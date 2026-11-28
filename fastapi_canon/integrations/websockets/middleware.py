@@ -160,6 +160,10 @@ class RpcMiddleware:
     async def notification_sent(self, name: str, size: int) -> None:
         pass
 
+    async def notification_dropped(self, name: str, dropped: int) -> None:
+        """Report the number of pending events discarded by this eviction."""
+        pass
+
     async def slow_consumer_closed(self, connection: RpcConnection) -> None:
         pass
 

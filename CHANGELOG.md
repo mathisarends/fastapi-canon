@@ -6,6 +6,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+- WebSocket responses and message streams can overtake queued passive events.
+  Consumers that need causal ordering across a call and an event should carry
+  a revision in both payloads. Budget for a separate buffer per event or set
+  `buffer=` explicitly when tuning connection memory.
+
 - **`CANON-030-SKILL-NAME`** — The bundled agent skill is renamed from
   `build-canon-backend` to `fastapi-canon` and installs to
   `.agents/skills/fastapi-canon` and `.claude/skills/fastapi-canon`. Run
@@ -20,6 +25,10 @@ All notable changes to `fastapi-canon` are documented in this file.
   Error registry conflicts include both exception classes.
 
 ### Added
+
+- WebSocket events accept per-connection overflow policies and buffer sizes.
+  RPC responses and message streams take priority over pending passive events.
+  Observe discarded updates with `RpcMiddleware.notification_dropped`.
 
 - `fastapi-canon inspect APP --rpc` shows mounted RPC methods and methods
   registered on the source channel after each mount.

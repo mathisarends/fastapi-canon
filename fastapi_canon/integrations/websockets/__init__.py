@@ -59,7 +59,7 @@ from .middleware import (
     RpcStreamScope,
 )
 from .policy import WebSocketPolicy
-from .protocol import RpcProtocol
+from .protocol import RpcEventErrorPolicy, RpcEventOverflow, RpcProtocol
 from .server import RpcErrorMapper, RpcResponseMessage, RpcServer
 from .sockets import (
     RpcMessageType,
@@ -100,6 +100,8 @@ __all__ = [
     "RpcErrorCode",
     "RpcErrorDeclaration",
     "RpcErrorMapper",
+    "RpcEventErrorPolicy",
+    "RpcEventOverflow",
     "RpcFailure",
     "RpcHandshake",
     "RpcInputEndMessage",

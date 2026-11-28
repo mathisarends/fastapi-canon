@@ -693,6 +693,12 @@ def _notifications(
     declarations: list[NotificationDecl] = []
     for notification in document.get("x-rpc-notifications", ()):
         *path, operation_name = notification["name"].split(".")
+        summary = notification.get("summary", "")
+        overflow = notification.get("x-rpc-event-overflow")
+        if overflow == "latest":
+            summary = f"{summary} Only the latest pending update is retained.".strip()
+        elif overflow == "drop_oldest":
+            summary = f"{summary} Older pending updates may be dropped.".strip()
         declarations.append(
             NotificationDecl(
                 rpc_name=notification["name"],
@@ -700,7 +706,7 @@ def _notifications(
                 path=tuple(path),
                 payload=type_expression(notification["payload"]),
                 message=type_expression(notification["message"]),
-                summary=notification.get("summary", ""),
+                summary=summary,
                 errors=tuple(_error(error) for error in notification.get("errors", ())),
                 server=_server_reference(
                     notification,
