@@ -271,10 +271,11 @@ capacity as `x-rpc-event-overflow` and `x-rpc-event-buffer`.
 Declare expected source failures with `@channel.event(raises=[binding])`.
 Events inherit channel error declarations. A binding with `rejection=` closes
 the connection using its own message and rejection before falling back to the
-connection policies. With `on_error=RpcEventErrorPolicy.CLOSE` (or `"close"`), a binding without a rejection
-closes with `POLICY_VIOLATION` and its message; an unmapped failure closes with
-`INTERNAL_ERROR` and is logged. The default `on_error="continue"` logs unexpected
-source failures and keeps the connection open.
+connection policies. With `on_error=RpcEventErrorPolicy.CLOSE`, a binding without
+a rejection closes with `POLICY_VIOLATION` and its message. An unmapped failure
+closes with `INTERNAL_ERROR` and is logged. The default
+`RpcEventErrorPolicy.CONTINUE` logs unexpected source failures and keeps the
+connection open.
 
 Events expect no answer. The server cannot call methods on the client; when it
 needs input from the client, let the client call a server method instead.

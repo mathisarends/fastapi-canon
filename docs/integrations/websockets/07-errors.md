@@ -184,8 +184,9 @@ Subscription failures send a terminal notification with `complete: false` and
 an `error` object containing JSON-RPC `code`, `message`, and `data` (application
 code and typed details). Generated Python and TypeScript iterators raise the
 declared client error. Undeclared failures send `internal_error` and are logged.
-An event binding with `rejection=` closes the connection with that rejection;
-otherwise `on_error="close"` uses its mapped message as the close reason.
+An event binding with `rejection=` closes the connection with that rejection.
+Otherwise `on_error=RpcEventErrorPolicy.CLOSE` uses its mapped message as the
+close reason.
 
 ## Unexpected exceptions
 

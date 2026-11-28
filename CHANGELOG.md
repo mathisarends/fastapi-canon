@@ -6,6 +6,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+- WebSocket `@channel.event()` requires enum members for explicit policies.
+  Import `RpcEventErrorPolicy` and `RpcEventOverflow` from
+  `fastapi_canon.integrations.websockets`. Replace `on_error="close"` with
+  `on_error=RpcEventErrorPolicy.CLOSE` and omit `on_error="continue"` to use
+  the default. For the new overflow option, use e.g. `overflow=RpcEventOverflow.LATEST`.
 - WebSocket responses and message streams can overtake queued passive events.
   Consumers that need causal ordering across a call and an event should carry
   a revision in both payloads. Budget for a separate buffer per event or set
