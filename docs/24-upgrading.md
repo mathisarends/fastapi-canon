@@ -13,7 +13,7 @@ PyPI project or add further Python import changes.
 
 ## Upgrade to 0.30.0
 
-Version 0.30.0 is prepared and unreleased. See the [changelog](../CHANGELOG.md).
+See the [changelog](../CHANGELOG.md#0300---2026-11-28).
 
 - Import `RpcEventErrorPolicy` from `fastapi_canon.integrations.websockets`.
   Replace `on_error="close"` with `on_error=RpcEventErrorPolicy.CLOSE` and omit
