@@ -82,6 +82,7 @@ architecture:
         - fastapi_canon.error.rendering
         - fastapi_canon.error.contracts
         - fastapi_canon.diagnostics
+        - fastapi_canon.media_types
         - fastapi_canon._version
     responses:
       path: response
