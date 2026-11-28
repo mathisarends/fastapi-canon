@@ -28,7 +28,6 @@ from fastapi_canon.error.types import (
     http_problem_title,
 )
 from fastapi_canon.errors import ErrorConfigurationError
-from fastapi_canon.routing.traversal import iter_contract_routes
 
 if TYPE_CHECKING:
     from starlette.datastructures import URLPath
@@ -261,6 +260,9 @@ class _OpenAPIInstallation:
 def _inherited_operations(
     app: FastAPI,
 ) -> dict[str, tuple[tuple[AnyError, ...], tuple[int, ...]]]:
+    # The routing facade loads route classes that use this module's contract marker.
+    from fastapi_canon.routing.traversal import iter_contract_routes
+
     result: dict[str, tuple[tuple[AnyError, ...], tuple[int, ...]]] = {}
     for path, route in iter_contract_routes(app.routes, include_mounts=False):
         errors, statuses = inherited_contract(route)
@@ -699,19 +701,21 @@ def _schema_for_static_value(value: JsonValue) -> dict[str, Any]:
 
 
 def _json_type(value: object) -> str:
-    if value is None:
-        return "null"
-    if isinstance(value, bool):
-        return "boolean"
-    if isinstance(value, int):
-        return "integer"
-    if isinstance(value, float):
-        return "number"
-    if isinstance(value, str):
-        return "string"
-    if isinstance(value, list):
-        return "array"
-    return "object"
+    match value:
+        case None:
+            return "null"
+        case bool():
+            return "boolean"
+        case int():
+            return "integer"
+        case float():
+            return "number"
+        case str():
+            return "string"
+        case list():
+            return "array"
+        case _:
+            return "object"
 
 
 def _validate_example(error: AnyError, type_uri: str, example: dict[str, Any]) -> None:

@@ -3,9 +3,9 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from functools import cache
-from importlib.metadata import entry_points
+from importlib.metadata import EntryPoint, entry_points
 from pathlib import Path
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, cast
 
 GROUP = "fastapi_canon.generators"
 
@@ -92,14 +92,14 @@ def load_generator(name: str) -> Generator:
             f"Unknown generator {name!r}; installed generators: {available}. "
             "Install the extra or package that provides it."
         )
-    generator: Generator = registered[name].load()
+    generator: object = registered[name].load()
     if not isinstance(getattr(generator, "contract", None), str) or not callable(
         getattr(generator, "render", None)
     ):
         raise TypeError(f"Generator {name!r} does not implement Generator")
-    return generator
+    return cast(Generator, generator)
 
 
 @cache
-def _registered() -> dict[str, Any]:
+def _registered() -> dict[str, EntryPoint]:
     return {point.name: point for point in entry_points(group=GROUP)}

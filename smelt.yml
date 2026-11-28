@@ -401,6 +401,7 @@ rules:
   layout/reexport-only-module: hint
   layout/misplaced-module-logger: error
   visibility/reexport-convention: error
+  visibility/deep-package-reexport: warning
   complexity/inline-constructor-receiver: hint
   architecture/unclassified-module: error
   layout/definition-order: error
@@ -412,6 +413,7 @@ rules:
   layout/misplaced-static-helper: error
   layout/misplaced-private-constant: error
   modeling/redundant-str-enum-value: error
+  modeling/prefer-error-name: error
   imports/prefer-package-import: error
   imports/excess-module-imports: {severity: hint, max: 20}
   architecture/missing-facade-export: hint
@@ -446,6 +448,7 @@ rules:
   modeling/str-enum-value-convention: error
   visibility/redundant-private-delegate: error
   idioms/redundant-name-alias: error
+  idioms/redundant-getattr: hint
   typing/prefer-deferred-annotations: hint
   typing/anonymous-tuple-type: hint
   # Contract prose belongs where names and types do not explain the behavior.
@@ -454,6 +457,7 @@ rules:
   idioms/missing-broad-except-reason: error
   modeling/missing-dataclass-option: error
   complexity/duplicate-function: error
+  complexity/duplicate-parameter-group: hint
   modeling/prefer-project-base-class: error
   # Configuration errors, protocol failures and programming errors have different bases.
   modeling/prefer-domain-exception: off

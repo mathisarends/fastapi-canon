@@ -1,5 +1,7 @@
 from ._version import __version__
 from .composition import (
+    APIRouter,
+    ChannelOptions,
     Composition,
     ErrorOptions,
     Feature,
@@ -11,16 +13,15 @@ from .composition import (
 from .contracts import export_contracts
 from .error import Error
 from .response import CanonResponse, ResponseHeaders
-from .routing.api_router import APIRouter, ChannelOptions
-from .routing.binary_body import BinaryBody
-from .routing.http import (
+from .routing import (
     APIRouteOptions,
+    BinaryBody,
     IncludeRouterOptions,
+    Inject,
     RouteOptions,
     RouterOptions,
+    RouterPolicy,
 )
-from .routing.injection import Inject
-from .routing.policy import RouterPolicy
 
 __all__ = [
     "APIRouteOptions",

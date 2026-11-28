@@ -187,8 +187,7 @@ def _dependencies(
     *,
     application_dependencies: Sequence[Depends],
 ) -> tuple[DependencyInfo, ...]:
-    original = getattr(source, "original_route", source)
-    local = {id(dependency) for dependency in original.dependencies}
+    local = {id(dependency) for dependency in source.original_route.dependencies}
     provenance = route_provenance(source.openapi_extra)
     declared = dict(provenance.dependency_origins) if provenance is not None else {}
     origins = {
