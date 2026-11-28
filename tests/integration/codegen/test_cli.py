@@ -384,7 +384,13 @@ def test_offline_webrtc_target_generates_and_checks_specialized_client(
     assert result.returncode == 0, result.stdout + result.stderr
     assert (tmp_path / "video/client.ts").is_file()
     assert (tmp_path / "video/.fastapi-webrtc.json").is_file()
-    assert _run(tmp_path, "--offline", "--check").returncode == 0
+    (contracts / "openapi.json").write_text("{", encoding="utf-8")
+    with (tmp_path / "fastapi-canon.toml").open("a", encoding="utf-8") as config:
+        config.write(
+            '[codegen.targets.streams]\ngenerator = "sse"\noutput = "streams"\n'
+        )
+    checked = _run(tmp_path, "--offline", "--check", "--target", "video")
+    assert checked.returncode == 0, checked.stdout + checked.stderr
 
 
 def _external_config(project: Path, name: str, script: str) -> None:
