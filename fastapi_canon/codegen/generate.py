@@ -40,8 +40,12 @@ def generate(
     check = check or diff
     selected = _select_targets(config, targets, native=native)
     root = config.path.parent
-    filenames = contract_kinds()
     if offline:
+        filenames = {
+            load_generator(target.generator).contract
+            for target in selected
+            if target.generator != "external"
+        }
         documents = {
             kind: json.loads(path.read_text(encoding="utf-8"))
             for kind in filenames
@@ -59,7 +63,7 @@ def generate(
             config.contracts / f"{kind}.json": _json(documents[kind])
             if kind in documents
             else ""
-            for kind in sorted(filenames | documents.keys())
+            for kind in sorted(contract_kinds() | documents.keys())
         }
     documents = {
         kind: json.loads(_json(document)) for kind, document in documents.items()
