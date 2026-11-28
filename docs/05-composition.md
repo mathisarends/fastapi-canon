@@ -134,11 +134,13 @@ def test_lists_projects() -> None:
         assert client.get("/projects").json() == []
 ```
 
-Overrides may only replace existing bindings, so typos and stale fakes fail.
+Overrides may only replace existing bindings. Integration final providers can decorate
+the effective bindings or add new ones. Rebinding an override fails preflight.
 
 ## Outside the app
 
-Scripts, workers and CLI commands can open the same container:
+Scripts, workers and CLI commands can open the provider graph independently of
+HTTP routing. Put error definitions needed by a worker in its features.
 
 ```python
 async with composition.container() as container:

@@ -28,10 +28,11 @@ from fastapi_canon.integration import Installer
 from fastapi_canon.openapi import (
     validate_openapi_contracts,
 )
+from fastapi_canon.routing.api_router import activate_child_policies
 from fastapi_canon.routing.traversal import iter_contract_mounts, iter_contract_routes
 
 if TYPE_CHECKING:
-    from fastapi_canon.composition.configuration import CompositionSource
+    from fastapi_canon.composition.configuration import CompositionConfig
     from fastapi_canon.composition.feature import ErrorOptions, Feature
 
 INSTALLATION_STATE_KEY = "_fastapi_canon_installation"
@@ -108,7 +109,7 @@ class IntegrationFinalizers:
 
 
 def pending_finalizers(
-    app: object, composition: CompositionSource
+    app: object, composition: CompositionConfig
 ) -> IntegrationFinalizers:
     """Return the finalizers a first installation into *app* becomes responsible for."""
     if (
@@ -127,7 +128,7 @@ def pending_finalizers(
 
 def apply_composition(
     app: FastAPI,
-    composition: CompositionSource,
+    composition: CompositionConfig,
     finalizers: IntegrationFinalizers,
 ) -> bool:
     raw_app: object = app
@@ -234,6 +235,8 @@ def apply_composition(
         description=prepared.description,
         contract_routes=contract_routes,
     )
+    for router in installed_routers:
+        activate_child_policies(router)
     setattr(app.state, INSTALLATION_STATE_KEY, completed)
     return True
 
@@ -254,7 +257,7 @@ async def close_installed_app(app: FastAPI) -> None:
         await installed.finalizers.close(installed.container)
 
 
-def validate_applied_composition(app: object, composition: CompositionSource) -> None:
+def validate_applied_composition(app: object, composition: CompositionConfig) -> None:
     if not isinstance(app, FastAPI):
         msg = "app must be a FastAPI instance"
         raise FeatureConfigurationError(msg)

@@ -276,6 +276,31 @@ def test_native_child_routes_added_after_startup_cannot_bypass_the_policy() -> N
     assert calls == []
 
 
+def test_check_leaves_feature_router_reusable_under_a_different_policy() -> None:
+    child = APIRouter()
+    feature = Feature(name="chat", routers=[child])
+    protected = Composition(
+        features=[feature],
+        router_factory=lambda: APIRouter(websocket_policy=AUTHENTICATED),
+    )
+    assert not protected.check(FastAPI()).has_errors
+
+    child.websocket("/chat")(native)
+    assert not Composition(features=[feature]).check(FastAPI()).has_errors
+    assert protected.check(FastAPI()).has_errors
+
+
+def test_build_enforces_factory_policy_on_later_child_routes() -> None:
+    child = APIRouter()
+    Composition(
+        features=[Feature(name="chat", routers=[child])],
+        router_factory=lambda: APIRouter(websocket_policy=AUTHENTICATED),
+    ).build(FastAPI())
+
+    with pytest.raises(ConfigurationError, match="websocket_policy"):
+        child.websocket("/chat")(native)
+
+
 def test_included_routers_cannot_add_routes_without_the_policy_later() -> None:
     parent = APIRouter(websocket_policy=AUTHENTICATED)
     child = APIRouter()

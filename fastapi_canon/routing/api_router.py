@@ -93,6 +93,7 @@ class APIRouter(CanonRouter):
         self.websocket_policy = websocket_policy
         self._required_websocket_policies: list[WebSocketPolicy] = []
         self._websocket_children: list[APIRouter] = []
+        self._defer_child_policies = False
         super().__init__(**kwargs)
 
     @property
@@ -168,8 +169,9 @@ class APIRouter(CanonRouter):
         super().include_router(router, **options)
         if isinstance(router, APIRouter):
             self._websocket_children.append(router)
-            for policy in requirements:
-                router._require_websocket_policy(policy)
+            if not self._defer_child_policies:
+                for policy in requirements:
+                    router._require_websocket_policy(policy)
 
     def include_channel(
         self,
@@ -478,6 +480,25 @@ class APIRouter(CanonRouter):
             dependencies=[*dependencies, *route.dependencies],
         )
         self._included_error_registries.extend(error_registries(adapter))
+
+
+def prepare_router_inclusions(
+    wrapper: FastAPIRouter, routers: Sequence[FastAPIRouter]
+) -> None:
+    """Compose a fresh wrapper while keeping its policies local until installation."""
+    if isinstance(wrapper, APIRouter):
+        wrapper._defer_child_policies = True
+    for router in routers:
+        wrapper.include_router(router)
+
+
+def activate_child_policies(router: FastAPIRouter) -> None:
+    """Apply a prepared wrapper's policies to future declarations on live children."""
+    if isinstance(router, APIRouter) and router._defer_child_policies:
+        for child in router._websocket_children:
+            for policy in router._websocket_requirements():
+                child._require_websocket_policy(policy)
+        router._defer_child_policies = False
 
 
 def _channel_path_model(protocol: RpcProtocol) -> type[BaseModel] | None:
