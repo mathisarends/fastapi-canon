@@ -97,7 +97,7 @@ application behavior. Independent failures can appear together.
 | `canon.providers.E003` | An HTTP/SSE endpoint root is unavailable at its execution scope, or its declarations are unreadable. |
 | `canon.providers.E004` | A WebRTC factory injects a service unavailable through APP/SESSION scope. |
 | `canon.providers.E005` | A feature lifespan injects a service without an APP-scope binding. |
-| `canon.providers.E006` | A feature or integration binds a service that another integration also binds. |
+| `canon.providers.E006` | An integration binds a dependency already supplied by a feature, another provider phase or an override. |
 | `canon.providers.E007` | A composition middleware injects a service without an APP-scope binding, or also receives it explicitly. |
 | `canon.description.E001` | HTTP metadata cannot be described against the composed catalog. |
 | `canon.contracts.E001` | HTTP/OpenAPI response contracts cannot be compiled. |
@@ -366,7 +366,9 @@ fastapi-canon check errors src --strict --require-complete
 
 See [source error checking](07-error-checking.md) for its coverage and exit policy.
 
-### Inspect RPC mounts (unreleased)
+### Inspect RPC mounts
+
+Available in Canon 0.30.0.
 
 ```console
 fastapi-canon inspect app.main:app --rpc
@@ -382,7 +384,7 @@ with `path`, `methods` and `methods_added_after_mount` for each endpoint.
 
 `fastapi-canon explain CODE` gives the meaning, a minimal example, a repair and
 an authoritative guide for a built-in code. This page describes the current
-source interface; see [changes](../CHANGELOG.md#0200---2026-11-13) and the
+source interface. See the [changelog](../CHANGELOG.md) and
 [publication record](93-releases.md#current-versions).
 
 ```console
@@ -409,7 +411,8 @@ and application documentation, rather than a built-in catalogue entry.
 | `CAN002` | A supported explicit application exception lacks a known mapping; see [source checking](07-error-checking.md). |
 | `CAN003` | Source analysis is incomplete; see [analysis boundaries](07-error-checking.md#analysis-boundaries). |
 | `canon.*` composition codes | Configuration, routing, provider-root and contract checks; see [findings and coverage](23-checks-and-diagnostics.md#findings-and-coverage). |
-| `CANON-029-*` (unreleased) | Migration instructions for [upgrading to 0.29](24-upgrading.md#upgrade-to-0290). |
+| `CANON-029-*` | Migration instructions for [upgrading to 0.29](24-upgrading.md#upgrade-to-0290), available in the CLI from 0.30.0. |
+| `CANON-030-SKILL-NAME` | Skill rename instructions for [upgrading to 0.30](24-upgrading.md#upgrade-to-0300). |
 
 The catalogue also links specific [RPC roots](23-checks-and-diagnostics.md#rpc-method-dependency-preflight),
 [HTTP/SSE roots](23-checks-and-diagnostics.md#http-and-sse-endpoint-dependency-preflight),

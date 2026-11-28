@@ -134,8 +134,9 @@ def test_lists_projects() -> None:
         assert client.get("/projects").json() == []
 ```
 
-Overrides may only replace existing bindings. Integration final providers can decorate
-the effective bindings or add new ones. Rebinding an override fails preflight.
+Overrides replace bindings from features or an integration's `providers()`.
+Use a Dishka decorator in `final_providers()` to wrap an effective binding.
+Rebinding an existing dependency in this phase fails preflight.
 
 ## Outside the app
 

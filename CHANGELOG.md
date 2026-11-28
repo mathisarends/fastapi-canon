@@ -2,9 +2,11 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## Unreleased
+## 0.30.0 - Unreleased
 
 ### Breaking changes
+
+See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0300).
 
 - WebSocket `@channel.event()` requires enum members for explicit policies.
   Import `RpcEventErrorPolicy` and `RpcEventOverflow` from
@@ -16,9 +18,10 @@ All notable changes to `fastapi-canon` are documented in this file.
   a revision in both payloads. Budget for a separate buffer per event or set
   `buffer=` explicitly when tuning connection memory.
 
-- A custom integration's `final_providers()` must preserve bindings from
-  features, other integrations and explicit overrides. Use a Dishka decorator
-  to wrap an existing binding or use `Composition.override()` to replace it.
+- A custom integration's `final_providers()` cannot rebind an existing
+  dependency. Use a Dishka decorator to wrap it. Declare integration bindings
+  that applications need to replace in `providers()` and replace them with
+  `Composition.override()`.
 - Standalone containers skip the HTTP router factory and exception handlers.
   Declare error mappings needed by CLI or worker providers on a feature.
 
@@ -31,19 +34,23 @@ All notable changes to `fastapi-canon` are documented in this file.
 ### Changed
 
 - The skill is a short overview that points agents to the installed source
-  for details, and matches the 0.29 API.
+  for details.
 - SSE logs identify registered errors missing from a stream's `raises=`.
   Error registry conflicts include both exception classes.
 
 ### Added
 
 - WebSocket events accept per-connection overflow policies and buffer sizes.
-  RPC responses and message streams take priority over pending passive events.
   Observe discarded updates with `RpcMiddleware.notification_dropped`.
 
 - `fastapi-canon inspect APP --rpc` shows mounted RPC methods and methods
   registered on the source channel after each mount.
-- `fastapi-canon explain` accepts the 0.29 migration IDs from the changelog.
+- `fastapi-canon explain` accepts the 0.29 migration IDs and `CANON-030-SKILL-NAME`.
+
+### Fixed
+
+- `generate --offline` reads saved contracts only for the selected native
+  targets. Unrelated saved contracts no longer block offline generation.
 
 ## 0.29.0 - 2026-11-25
 

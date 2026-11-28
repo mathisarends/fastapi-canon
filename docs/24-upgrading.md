@@ -11,11 +11,35 @@ The [repository migration](94-repository-migration.md) records the
 source history and publishing setup. The repository move does not rename the
 PyPI project or add further Python import changes.
 
+## Upgrade to 0.30.0
+
+Version 0.30.0 is prepared and unreleased. See the [changelog](../CHANGELOG.md).
+
+- Import `RpcEventErrorPolicy` from `fastapi_canon.integrations.websockets`.
+  Replace `on_error="close"` with `on_error=RpcEventErrorPolicy.CLOSE` and omit
+  `on_error="continue"` to keep the default.
+- RPC responses and message-stream frames can overtake pending events. Carry
+  a revision in both payloads when clients need to correlate them. Each event
+  has a separate buffer per connection. Review `RpcLimits.max_queue_size` and
+  set `buffer=` for individual events as needed. See
+  [event delivery](integrations/websockets/03-connections-and-events.md#push-typed-events).
+- If a custom `final_providers()` rebinds a dependency, remove the duplicate
+  binding or wrap it with a Dishka decorator. Put integration bindings that
+  callers need to replace in `providers()` so `Composition.override()` can
+  replace them.
+- Move any worker or CLI error mappings from the HTTP router factory to a
+  feature's `errors=`. `Composition.container()` skips the HTTP router factory
+  and exception-handler checks.
+- Run `uv run fastapi-canon skill install` to install the renamed skill. Then
+  remove the old `build-canon-backend` directories under `.agents/skills/` and
+  `.claude/skills/`. Run `fastapi-canon explain CANON-030-SKILL-NAME` for the
+  CLI migration instructions.
+
 ## Upgrade to 0.29.0
 
 See the [changelog](../CHANGELOG.md#0290---2026-11-25).
 
-Unreleased builds can look up 0.29 migration IDs from the changelog, for example
+Canon 0.30.0 adds lookup for 0.29 migration IDs from the changelog, for example
 `fastapi-canon explain CANON-029-NATIVE-SSE-ROUTES`.
 
 - Regenerate strict SSE clients. If generation reports a stale allowance,
