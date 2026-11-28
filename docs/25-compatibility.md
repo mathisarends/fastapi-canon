@@ -1,5 +1,19 @@
 # 25. Compatibility
 
+## Canon 0.30.0
+
+Published on 2026-11-28. Follow the [upgrade guide](24-upgrading.md#upgrade-to-0300)
+for WebSocket event, composition and bundled skill changes.
+
+CI passed on Linux with Python 3.12 through 3.14 and on Windows with Python
+3.14, including PostgreSQL and Chromium/WebRTC. Both 20-combination wheel
+matrices and the installed SSE and WebRTC CLI checks passed on the released
+artifacts.
+
+All 15 public-index installation combinations passed. A fresh Windows/Python
+3.12 installation reported 0.30.0. The wheel and sdist hashes match across PyPI,
+GitHub and the manifest. See the [publication record](93-releases.md#current-versions).
+
 ## Canon 0.29.0
 
 Published on 2026-11-25. Follow the [upgrade guide](24-upgrading.md#upgrade-to-0290)
