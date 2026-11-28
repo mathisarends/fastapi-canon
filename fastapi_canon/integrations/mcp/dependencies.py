@@ -7,7 +7,7 @@ from typing import Any, get_type_hints
 
 from dishka import AsyncContainer, Scope
 
-from fastapi_canon.routing.injection import Inject as Inject
+from fastapi_canon.routing import Inject as Inject
 from fastapi_canon.routing.injection import injected_dependency
 
 _ACTIVE: ContextVar[AsyncContainer] = ContextVar("canon_mcp_container")

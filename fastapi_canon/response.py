@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
@@ -15,12 +14,10 @@ from fastapi_canon.error.types import (
     OpenAPIResponses,
 )
 from fastapi_canon.errors import ErrorConfigurationError
+from fastapi_canon.media_types import normalize_media_type as normalize_media_type
 
 type ResponseHeaders = Sequence[str] | Mapping[str, OpenAPIHeader]
 
-_MEDIA_TYPE_PATTERN = re.compile(
-    r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+/[!#$%&'*+.^_`|~0-9A-Za-z-]+$"
-)
 _NO_CONTENT_STATUSES = frozenset({204, 304})
 
 
@@ -166,15 +163,6 @@ class CanonResponse:
         # FastAPI omits null extension values when serializing OpenAPI.
         response[SUCCESS_EXTENSION] = self.media_type or ""
         return {self.status: response}
-
-
-def normalize_media_type(value: object) -> str | None:
-    if value is None:
-        return None
-    if not isinstance(value, str) or _MEDIA_TYPE_PATTERN.fullmatch(value) is None:
-        msg = "media_type must be a valid type/subtype string or None"
-        raise ErrorConfigurationError(msg)
-    return value.lower()
 
 
 def _validate_status(value: object) -> int:

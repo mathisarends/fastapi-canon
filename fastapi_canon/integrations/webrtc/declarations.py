@@ -225,6 +225,14 @@ class DataChannelSpec(Generic[Receive, Send]):
     def send_format(self) -> MessageFormat:
         return _format(self.send_model)
 
+    @cached_property
+    def receive_adapter(self) -> TypeAdapter[Any] | None:
+        return _adapter(self.receive_model)
+
+    @cached_property
+    def send_adapter(self) -> TypeAdapter[Any] | None:
+        return _adapter(self.send_model)
+
     def _validate(self) -> None:
         if not _CHANNEL_NAME.fullmatch(self.name):
             raise ValueError(
@@ -250,14 +258,6 @@ class DataChannelSpec(Generic[Receive, Send]):
             raise ValueError("max_message_bytes must be positive")
         if self.id is not None and not 0 <= self.id <= 65534:
             raise ValueError("Data channel IDs must be between 0 and 65534")
-
-    @cached_property
-    def receive_adapter(self) -> TypeAdapter[Any] | None:
-        return _adapter(self.receive_model)
-
-    @cached_property
-    def send_adapter(self) -> TypeAdapter[Any] | None:
-        return _adapter(self.send_model)
 
 
 def _adapter(model: Any) -> TypeAdapter[Any] | None:

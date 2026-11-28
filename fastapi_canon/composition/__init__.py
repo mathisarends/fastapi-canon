@@ -1,8 +1,11 @@
+from ..routing.api_router import APIRouter, ChannelOptions
 from .application import Composition, check_app, inspect_app
 from .feature import ErrorOptions, Feature
 from .scopes import Scoped, ServiceScope
 
 __all__ = [
+    "APIRouter",
+    "ChannelOptions",
     "Composition",
     "ErrorOptions",
     "Feature",

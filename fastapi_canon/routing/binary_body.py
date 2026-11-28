@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.response import normalize_media_type
+from fastapi_canon.media_types import normalize_media_type
 
 
 @dataclass(frozen=True, slots=True)

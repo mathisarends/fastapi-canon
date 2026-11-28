@@ -23,7 +23,6 @@ from fastapi.datastructures import DefaultPlaceholder
 from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute
 from fastapi.utils import is_body_allowed_for_status_code
-from starlette.middleware import Middleware
 from starlette.routing import Route, WebSocketRoute, compile_path
 from starlette.types import ExceptionHandler
 
@@ -271,60 +270,6 @@ def integration_parts(
     )
 
 
-def check_integration_routes(
-    app: FastAPI,
-    features: tuple[Feature, ...],
-    routers: tuple[APIRouter, ...],
-    *,
-    container: AsyncContainer | None,
-    issues: list[CheckIssue],
-    checks: list[CheckResult],
-) -> None:
-    entries = [
-        ("<application>", path, route.endpoint)
-        for path, route in iter_contract_routes(app.router.routes, include_mounts=False)
-        if attached_route(getattr(route, "endpoint", None)) is not None
-    ]
-    wrapper = APIRouter(prefix=app.router.prefix)
-    for router in routers:
-        wrapper.include_router(router)
-    owners = [
-        feature.name
-        for feature in features
-        for router in feature.routers
-        for _, route in iter_contract_routes(router.routes, include_mounts=False)
-        if attached_route(getattr(route, "endpoint", None)) is not None
-    ]
-    effective = [
-        (path, route.endpoint)
-        for path, route in iter_contract_routes(wrapper.routes, include_mounts=False)
-        if attached_route(getattr(route, "endpoint", None)) is not None
-    ]
-    entries.extend(
-        (owner, path, endpoint)
-        for owner, (path, endpoint) in zip(owners, effective, strict=True)
-    )
-    external = (
-        container is None and getattr(app.state, "dishka_container", None) is not None
-    )
-    for owner, path, endpoint in entries:
-        route = attached_route(endpoint)
-        assert route is not None
-        route.check(
-            RouteContext(
-                feature=owner,
-                path=path,
-                container=container,
-                external_container=external,
-                available=lambda key, scope: dependency_available(
-                    container, key, scope
-                ),
-                _issues=issues,
-                _checks=checks,
-            )
-        )
-
-
 def dependency_available(
     container: AsyncContainer | None, key: DependencyKey, through_scope: Scope
 ) -> bool:
@@ -347,95 +292,6 @@ def dependency_available(
     return False
 
 
-def check_http_dependencies(
-    app: FastAPI,
-    features: tuple[Feature, ...],
-    description: CompositionInfo,
-    *,
-    container: AsyncContainer | None,
-    issues: list[CheckIssue],
-    checks: list[CheckResult],
-) -> None:
-    entries = [
-        ("<application>", route.path, route) for route in http_routes(app.router)
-    ]
-    sources = [
-        (feature.name, route)
-        for feature in features
-        for router in feature.routers
-        for route in http_routes(router)
-    ]
-    entries.extend(
-        (owner, operation.path, route)
-        for (owner, route), operation in zip(
-            sources, description.operations, strict=True
-        )
-    )
-    external = (
-        container is None and getattr(app.state, "dishka_container", None) is not None
-    )
-    for owner, path, route in entries:
-        original = route.original_route
-        name = f"http.endpoint_dependencies:{owner}:{'|'.join(route.methods)}:{path}"
-        if type(original) not in (InjectedRoute, DishkaRoute, APIRoute):
-            checks.append(CheckResult(name, "skipped"))
-            continue
-        if type(original) is APIRoute and not (
-            is_dishka_injected(original.endpoint)
-            or hasattr(original.endpoint, "__canon_http_dependency_roots__")
-        ):
-            continue
-        provenance = route_provenance(route.openapi_extra)
-        endpoint = provenance.endpoint if provenance is not None else original.endpoint
-        try:
-            dependencies = endpoint_dependencies(endpoint)
-        # User endpoint wrappers may fail during inspection; report the dependency check
-        # as a diagnostic.
-        except Exception:
-            issues.append(
-                CheckIssue(
-                    "canon.providers.E003",
-                    f"HTTP endpoint dependencies at {path!r} could not be inspected",
-                    "Check endpoint injection annotations and wrapper metadata.",
-                    feature_names=(owner,),
-                    locations=(f"{'|'.join(route.methods)} {path}",),
-                )
-            )
-            checks.append(CheckResult(name, "incomplete"))
-            continue
-        nested = nested_injections(route.dependant)
-        if (dependencies or nested) and external:
-            checks.append(CheckResult(name, "skipped"))
-            continue
-        stream = bool(route.openapi_extra and "x-canon-stream" in route.openapi_extra)
-        scope = Scope.APP if stream else Scope.REQUEST
-        # FastAPI dependencies run before a stream starts, inside the request scope.
-        missing = [
-            key
-            for key in dependencies
-            if not dependency_available(container, key, scope)
-        ] + [
-            key
-            for key in nested
-            if key not in dependencies
-            and not dependency_available(container, key, Scope.REQUEST)
-        ]
-        for key in missing:
-            qualified = qualified_name(key.type_hint)
-            issues.append(
-                CheckIssue(
-                    "canon.providers.E003",
-                    f"{'SSE' if stream else 'HTTP'} endpoint {path!r} injects {qualified} without a binding available through {scope.name} scope (component {key.component!r})",
-                    "Use APP services or an APP-scoped ServiceScope factory for stream work; HTTP REQUEST resources close before streaming."
-                    if stream
-                    else "Register this endpoint service and component in a feature provider at APP/SESSION/REQUEST scope.",
-                    feature_names=(owner,),
-                    locations=(f"{'|'.join(route.methods)} {path}", qualified),
-                )
-            )
-        checks.append(CheckResult(name, "failed" if missing else "passed"))
-
-
 def nested_injections(dependant: Dependant | None) -> tuple[DependencyKey, ...]:
     pending = list(dependant.dependencies) if dependant is not None else []
     keys: list[DependencyKey] = []
@@ -446,88 +302,6 @@ def nested_injections(dependant: Dependant | None) -> tuple[DependencyKey, ...]:
             keys.append(DependencyKey(service, DEFAULT_COMPONENT))
         pending.extend(current.dependencies)
     return tuple(dict.fromkeys(keys))
-
-
-def check_lifespan_dependencies(
-    app: FastAPI,
-    features: tuple[Feature, ...],
-    *,
-    container: AsyncContainer | None,
-    issues: list[CheckIssue],
-    checks: list[CheckResult],
-) -> None:
-    external = (
-        container is None and getattr(app.state, "dishka_container", None) is not None
-    )
-    for feature in features:
-        if feature.lifespan is None:
-            continue
-        injection = lifespan_injection(feature.lifespan, feature_name=feature.name)
-        if not injection.dependencies:
-            continue
-        name = f"feature.lifespan_dependencies:{feature.name}"
-        if external:
-            checks.append(CheckResult(name, "skipped"))
-            continue
-        missing = [
-            dependency
-            for _, dependency in injection.dependencies
-            if not dependency_available(
-                container, DependencyKey(dependency, DEFAULT_COMPONENT), Scope.APP
-            )
-        ]
-        for dependency in missing:
-            qualified = qualified_name(dependency)
-            issues.append(
-                CheckIssue(
-                    "canon.providers.E005",
-                    f"Feature {feature.name!r} lifespan injects {qualified} without an APP-scope binding",
-                    "Register this service at APP scope, or inject an APP-scoped ServiceScope factory for short REQUEST work.",
-                    feature_names=(feature.name,),
-                    locations=(qualified_name(feature.lifespan), qualified),
-                )
-            )
-        checks.append(CheckResult(name, "failed" if missing else "passed"))
-
-
-def check_middleware_dependencies(
-    app: FastAPI,
-    middleware: tuple[Middleware, ...],
-    *,
-    container: AsyncContainer | None,
-    issues: list[CheckIssue],
-    checks: list[CheckResult],
-) -> None:
-    external = (
-        container is None and getattr(app.state, "dishka_container", None) is not None
-    )
-    for declared in middleware:
-        dependencies = middleware_dependencies(declared)
-        if not dependencies:
-            continue
-        owner = qualified_name(declared.cls)
-        name = f"middleware.dependencies:{owner}"
-        if external:
-            checks.append(CheckResult(name, "skipped"))
-            continue
-        missing = [
-            dependency
-            for _, dependency in dependencies
-            if not dependency_available(
-                container, DependencyKey(dependency, DEFAULT_COMPONENT), Scope.APP
-            )
-        ]
-        for dependency in missing:
-            qualified = qualified_name(dependency)
-            issues.append(
-                CheckIssue(
-                    "canon.providers.E007",
-                    f"Middleware {owner} injects {qualified} without an APP-scope binding",
-                    "Register this service at APP scope, or inject an APP-scoped ServiceScope factory for short REQUEST work.",
-                    locations=(owner, qualified),
-                )
-            )
-        checks.append(CheckResult(name, "failed" if missing else "passed"))
 
 
 def check_installed(
@@ -1269,14 +1043,53 @@ class _CheckComposition:
         self.container = container
 
     def _integration_routes(self) -> None:
-        check_integration_routes(
-            self.app,
-            self.composition.features,
-            self._require_routers(),
-            container=self.container,
-            issues=self.issues,
-            checks=self.checks,
+        app = self.app
+        container = self.container
+        entries = [
+            ("<application>", path, route.endpoint)
+            for path, route in iter_contract_routes(
+                app.router.routes, include_mounts=False
+            )
+            if attached_route(getattr(route, "endpoint", None)) is not None
+        ]
+        wrapper = APIRouter(prefix=app.router.prefix)
+        for router in self._require_routers():
+            wrapper.include_router(router)
+        owners = [
+            feature.name
+            for feature in self.composition.features
+            for router in feature.routers
+            for _, route in iter_contract_routes(router.routes, include_mounts=False)
+            if attached_route(getattr(route, "endpoint", None)) is not None
+        ]
+        effective = [
+            (path, route.endpoint)
+            for path, route in iter_contract_routes(
+                wrapper.routes, include_mounts=False
+            )
+            if attached_route(getattr(route, "endpoint", None)) is not None
+        ]
+        entries.extend(
+            (owner, path, endpoint)
+            for owner, (path, endpoint) in zip(owners, effective, strict=True)
         )
+        external = self._uses_external_container()
+        for owner, path, endpoint in entries:
+            route = attached_route(endpoint)
+            assert route is not None
+            route.check(
+                RouteContext(
+                    feature=owner,
+                    path=path,
+                    container=container,
+                    external_container=external,
+                    available=lambda key, scope: dependency_available(
+                        container, key, scope
+                    ),
+                    _issues=self.issues,
+                    _checks=self.checks,
+                )
+            )
 
     def _prepare_integration(self, integration: Integration) -> None:
         installer = integration.prepare(
@@ -1322,31 +1135,162 @@ class _CheckComposition:
         )
 
     def _http_dependencies(self) -> None:
-        check_http_dependencies(
-            self.app,
-            self.composition.features,
-            self._require_description(),
-            container=self.container,
-            issues=self.issues,
-            checks=self.checks,
+        description = self._require_description()
+        entries = [
+            ("<application>", route.path, route)
+            for route in http_routes(self.app.router)
+        ]
+        sources = [
+            (feature.name, route)
+            for feature in self.composition.features
+            for router in feature.routers
+            for route in http_routes(router)
+        ]
+        entries.extend(
+            (owner, operation.path, route)
+            for (owner, route), operation in zip(
+                sources, description.operations, strict=True
+            )
         )
+        external = self._uses_external_container()
+        for owner, path, route in entries:
+            original = route.original_route
+            name = (
+                f"http.endpoint_dependencies:{owner}:{'|'.join(route.methods)}:{path}"
+            )
+            if type(original) not in (InjectedRoute, DishkaRoute, APIRoute):
+                self.checks.append(CheckResult(name, "skipped"))
+                continue
+            if type(original) is APIRoute and not (
+                is_dishka_injected(original.endpoint)
+                or hasattr(original.endpoint, "__canon_http_dependency_roots__")
+            ):
+                continue
+            provenance = route_provenance(route.openapi_extra)
+            endpoint = (
+                provenance.endpoint if provenance is not None else original.endpoint
+            )
+            try:
+                dependencies = endpoint_dependencies(endpoint)
+            # User endpoint wrappers may fail during inspection; report the dependency check
+            # as a diagnostic.
+            except Exception:
+                self.issues.append(
+                    CheckIssue(
+                        "canon.providers.E003",
+                        f"HTTP endpoint dependencies at {path!r} could not be inspected",
+                        "Check endpoint injection annotations and wrapper metadata.",
+                        feature_names=(owner,),
+                        locations=(f"{'|'.join(route.methods)} {path}",),
+                    )
+                )
+                self.checks.append(CheckResult(name, "incomplete"))
+                continue
+            nested = nested_injections(route.dependant)
+            if (dependencies or nested) and external:
+                self.checks.append(CheckResult(name, "skipped"))
+                continue
+            stream = bool(
+                route.openapi_extra and "x-canon-stream" in route.openapi_extra
+            )
+            scope = Scope.APP if stream else Scope.REQUEST
+            # FastAPI dependencies run before a stream starts, inside the request scope.
+            missing = [
+                key
+                for key in dependencies
+                if not dependency_available(self.container, key, scope)
+            ] + [
+                key
+                for key in nested
+                if key not in dependencies
+                and not dependency_available(self.container, key, Scope.REQUEST)
+            ]
+            for key in missing:
+                qualified = qualified_name(key.type_hint)
+                self.issues.append(
+                    CheckIssue(
+                        "canon.providers.E003",
+                        f"{'SSE' if stream else 'HTTP'} endpoint {path!r} injects {qualified} without a binding available through {scope.name} scope (component {key.component!r})",
+                        "Use APP services or an APP-scoped ServiceScope factory for stream work; HTTP REQUEST resources close before streaming."
+                        if stream
+                        else "Register this endpoint service and component in a feature provider at APP/SESSION/REQUEST scope.",
+                        feature_names=(owner,),
+                        locations=(f"{'|'.join(route.methods)} {path}", qualified),
+                    )
+                )
+            self.checks.append(CheckResult(name, "failed" if missing else "passed"))
 
     def _lifespan_dependencies(self) -> None:
-        check_lifespan_dependencies(
-            self.app,
-            self.composition.features,
-            container=self.container,
-            issues=self.issues,
-            checks=self.checks,
-        )
+        external = self._uses_external_container()
+        for feature in self.composition.features:
+            if feature.lifespan is None:
+                continue
+            injection = lifespan_injection(feature.lifespan, feature_name=feature.name)
+            if not injection.dependencies:
+                continue
+            name = f"feature.lifespan_dependencies:{feature.name}"
+            if external:
+                self.checks.append(CheckResult(name, "skipped"))
+                continue
+            missing = [
+                dependency
+                for _, dependency in injection.dependencies
+                if not dependency_available(
+                    self.container,
+                    DependencyKey(dependency, DEFAULT_COMPONENT),
+                    Scope.APP,
+                )
+            ]
+            for dependency in missing:
+                qualified = qualified_name(dependency)
+                self.issues.append(
+                    CheckIssue(
+                        "canon.providers.E005",
+                        f"Feature {feature.name!r} lifespan injects {qualified} without an APP-scope binding",
+                        "Register this service at APP scope, or inject an APP-scoped ServiceScope factory for short REQUEST work.",
+                        feature_names=(feature.name,),
+                        locations=(qualified_name(feature.lifespan), qualified),
+                    )
+                )
+            self.checks.append(CheckResult(name, "failed" if missing else "passed"))
 
     def _middleware_dependencies(self) -> None:
-        check_middleware_dependencies(
-            self.app,
-            (*self.composition.outer_middleware, *self.composition.middleware),
-            container=self.container,
-            issues=self.issues,
-            checks=self.checks,
+        middleware = (*self.composition.outer_middleware, *self.composition.middleware)
+        external = self._uses_external_container()
+        for declared in middleware:
+            dependencies = middleware_dependencies(declared)
+            if not dependencies:
+                continue
+            owner = qualified_name(declared.cls)
+            name = f"middleware.dependencies:{owner}"
+            if external:
+                self.checks.append(CheckResult(name, "skipped"))
+                continue
+            missing = [
+                dependency
+                for _, dependency in dependencies
+                if not dependency_available(
+                    self.container,
+                    DependencyKey(dependency, DEFAULT_COMPONENT),
+                    Scope.APP,
+                )
+            ]
+            for dependency in missing:
+                qualified = qualified_name(dependency)
+                self.issues.append(
+                    CheckIssue(
+                        "canon.providers.E007",
+                        f"Middleware {owner} injects {qualified} without an APP-scope binding",
+                        "Register this service at APP scope, or inject an APP-scoped ServiceScope factory for short REQUEST work.",
+                        locations=(owner, qualified),
+                    )
+                )
+            self.checks.append(CheckResult(name, "failed" if missing else "passed"))
+
+    def _uses_external_container(self) -> bool:
+        return (
+            self.container is None
+            and getattr(self.app.state, "dishka_container", None) is not None
         )
 
     def _contracts(self) -> None:
