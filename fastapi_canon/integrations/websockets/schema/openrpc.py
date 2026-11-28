@@ -12,6 +12,7 @@ from fastapi_canon.integrations.websockets.errors import (
     contract_of,
 )
 from fastapi_canon.integrations.websockets.protocol import (
+    RpcEventOverflow,
     RpcMethodDefinition,
     RpcNotificationDefinition,
     RpcProtocol,
@@ -114,6 +115,16 @@ def render_openrpc(
                 _with_server(
                     {
                         "name": notification.name,
+                        **(
+                            {"x-rpc-event-overflow": notification.overflow.value}
+                            if notification.overflow is not RpcEventOverflow.BLOCK
+                            else {}
+                        ),
+                        **(
+                            {"x-rpc-event-buffer": notification.buffer}
+                            if notification.buffer is not None
+                            else {}
+                        ),
                         "payload": outputs[("notification", notification.name)],
                         "message": _ref(envelopes[("notification", notification.name)]),
                         **(

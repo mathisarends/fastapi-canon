@@ -31,6 +31,8 @@ from fastapi_canon.integrations.websockets.middleware import (  # smelt: ignore[
     RpcMiddlewareLike,
 )
 from fastapi_canon.integrations.websockets.protocol import (
+    RpcEventErrorPolicy,
+    RpcEventOverflow,
     RpcNotificationDefinition,
     RpcProtocol,
     RpcSocketDefinition,
@@ -254,7 +256,9 @@ class RpcChannel:
         *,
         payload: Any = None,
         summary: str | None = None,
-        on_error: str = "continue",
+        on_error: RpcEventErrorPolicy | str = RpcEventErrorPolicy.CONTINUE,
+        overflow: RpcEventOverflow = RpcEventOverflow.BLOCK,
+        buffer: int | None = None,
         raises: Iterable[RpcErrorDeclaration] = (),
     ) -> Callable[[FunctionType], FunctionType]: ...
 
@@ -265,17 +269,26 @@ class RpcChannel:
         *,
         payload: Any = None,
         summary: str | None = None,
-        on_error: str = "continue",
+        on_error: RpcEventErrorPolicy | str = RpcEventErrorPolicy.CONTINUE,
+        overflow: RpcEventOverflow = RpcEventOverflow.BLOCK,
+        buffer: int | None = None,
         raises: Iterable[RpcErrorDeclaration] = (),
     ) -> Any:
         channel = self
         channel.ensure_mutable()
         if isinstance(name, FunctionType):
             return self.event()(name)
-        if on_error not in ("continue", "close"):
+        try:
+            error_policy = RpcEventErrorPolicy(on_error)
+            overflow = RpcEventOverflow(overflow)
+        except ValueError as error:
             raise ProtocolDefinitionError(
-                "RPC event on_error must be 'continue' or 'close'"
-            )
+                f"Invalid RPC event policy: {error}"
+            ) from error
+        if buffer is not None and (type(buffer) is not int or buffer < 1):
+            raise ProtocolDefinitionError("RPC event buffer must be a positive integer")
+        if overflow is RpcEventOverflow.LATEST and buffer not in (None, 1):
+            raise ProtocolDefinitionError("RPC event latest buffer must be 1")
         if name is not None and not isinstance(name, str):
             raise ProtocolDefinitionError(
                 "RPC event decorator expects a function or name"
@@ -297,7 +310,9 @@ class RpcChannel:
                 function=function,
                 summary=summary or _docstring_summary(function),
                 server=None,
-                on_error=on_error,
+                on_error=error_policy,
+                overflow=overflow,
+                buffer=buffer,
                 raises=merged_raises,
             )
             channel.reserve_name(wire_name)

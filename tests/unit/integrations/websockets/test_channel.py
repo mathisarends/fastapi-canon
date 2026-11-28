@@ -6,9 +6,12 @@ from fastapi_canon.integrations.websockets import (
     ProtocolDefinitionError,
     RpcChannel,
     RpcError,
+    RpcEventErrorPolicy,
+    RpcEventOverflow,
     RpcServer,
 )
 from fastapi_canon.integrations.websockets.definition import RpcDefinition
+from fastapi_canon.integrations.websockets.schema import render_openrpc
 from pydantic import Field
 
 from tests.fixtures.websockets import CamelModel
@@ -24,6 +27,40 @@ class LocalError(RpcError):
 
 class Event(CamelModel):
     value: str
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"overflow": "unknown"},
+        {"on_error": "skip"},
+        {"buffer": 0},
+        {"buffer": True},
+        {"overflow": "latest", "buffer": 2},
+    ],
+)
+def test_invalid_event_delivery_policy_is_rejected_at_declaration(options):
+    with pytest.raises(ProtocolDefinitionError):
+        RpcChannel(namespace="events").event(**options)
+
+
+def test_event_policy_survives_composition_and_openrpc_export():
+    channel = RpcChannel(namespace="events")
+
+    @channel.event(overflow="drop_oldest", buffer=3, on_error="close")
+    async def log() -> AsyncIterator[Event]:
+        yield Event(value="ready")
+
+    session = RpcChannel(namespace="session")
+    session.include_channel(channel)
+    protocol = session.freeze()
+    (event,) = protocol.notifications
+    assert event.overflow is RpcEventOverflow.DROP_OLDEST
+    assert event.on_error is RpcEventErrorPolicy.CLOSE
+    document = render_openrpc(protocol, title="Session")
+    (exported,) = document["x-rpc-notifications"]
+    assert exported["x-rpc-event-overflow"] == "drop_oldest"
+    assert exported["x-rpc-event-buffer"] == 3
 
 
 @pytest.mark.parametrize("timeout", [0, -1, True, float("nan"), float("inf"), "5"])

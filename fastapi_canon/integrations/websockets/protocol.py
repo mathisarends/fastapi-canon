@@ -5,6 +5,7 @@ from collections import Counter
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterable
 from copy import deepcopy
 from dataclasses import dataclass
+from enum import StrEnum
 from functools import partial
 from itertools import chain
 from types import FunctionType, UnionType
@@ -109,6 +110,17 @@ class RpcMethodDefinition:
         return self._has_timeout
 
 
+class RpcEventOverflow(StrEnum):
+    BLOCK = "block"
+    DROP_OLDEST = "drop_oldest"
+    LATEST = "latest"
+
+
+class RpcEventErrorPolicy(StrEnum):
+    CONTINUE = "continue"
+    CLOSE = "close"
+
+
 @dataclass(frozen=True, slots=True)
 class RpcNotificationDefinition:
     name: str
@@ -117,8 +129,10 @@ class RpcNotificationDefinition:
     server: str | None = None
     function: FunctionType | None = None
     injected_parameters: tuple[RpcInjectedParameter, ...] = ()
-    on_error: str = "continue"
+    on_error: RpcEventErrorPolicy = RpcEventErrorPolicy.CONTINUE
     raises: tuple[type[RpcError], ...] = ()
+    overflow: RpcEventOverflow = RpcEventOverflow.BLOCK
+    buffer: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -368,7 +382,9 @@ def notification_definition(
     function: FunctionType,
     summary: str | None,
     server: str | None,
-    on_error: str = "continue",
+    overflow: RpcEventOverflow,
+    buffer: int | None,
+    on_error: RpcEventErrorPolicy,
     raises: tuple[type[RpcError], ...] = (),
 ) -> RpcNotificationDefinition:
     if not inspect.isasyncgenfunction(function):
@@ -408,6 +424,8 @@ def notification_definition(
         function=function,
         injected_parameters=signature.injected,
         on_error=on_error,
+        buffer=buffer,
+        overflow=overflow,
         raises=raises,
     )
 

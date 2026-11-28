@@ -89,6 +89,22 @@ def test_notifications_are_lowered(document: dict[str, Any]) -> None:
     assert ir.notifications[0].payload == NamedType("GreetingUpdate")
 
 
+@pytest.mark.parametrize(
+    ("policy", "notice"),
+    [
+        ("latest", "Only the latest pending update is retained."),
+        ("drop_oldest", "Older pending updates may be dropped."),
+    ],
+)
+def test_client_event_summary_explains_server_side_loss(document, policy, notice):
+    deployed = deepcopy(document)
+    deployed["x-rpc-notifications"][0].update(
+        {"summary": "Watch this event.", "x-rpc-event-overflow": policy}
+    )
+    (event,) = build_ir(deployed).notifications
+    assert event.summary == f"Watch this event. {notice}"
+
+
 def test_notification_server_metadata_is_preserved(
     document: dict[str, Any],
 ) -> None:

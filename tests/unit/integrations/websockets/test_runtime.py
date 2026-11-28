@@ -16,6 +16,7 @@ from fastapi_canon.integrations.websockets import (
     RpcDisconnect,
     RpcErrorBinding,
     RpcErrorCode,
+    RpcEventOverflow,
     RpcHandshake,
     RpcLimits,
     RpcMiddleware,
@@ -1176,6 +1177,58 @@ async def test_server_events_are_sent_as_typed_notifications() -> None:
     assert notification == ("events.changed", {"value": "ready"})
     assert event_metrics.sent[0][0] == "events.changed"
     assert event_metrics.sent[0][1] > 0
+
+
+@pytest.mark.parametrize(
+    ("policy", "buffer", "expected", "drops"),
+    [
+        (RpcEventOverflow.LATEST, None, [0, 4], 3),
+        (RpcEventOverflow.DROP_OLDEST, 2, [0, 3, 4], 2),
+        (RpcEventOverflow.BLOCK, 2, [0, 1, 2, 3, 4], 0),
+    ],
+)
+async def test_event_overflow_with_a_blocked_writer(policy, buffer, expected, drops):
+    events = RpcChannel(namespace="events")
+    socket = InMemorySocket("/events")
+    gate = socket.server_to_client
+    gate.block()
+    release_writer = asyncio.Event()
+    discarded = []
+    sent = []
+
+    class Metrics(RpcMiddleware):
+        async def notification_dropped(self, name, dropped):
+            discarded.extend([name] * dropped)
+
+        async def notification_sent(self, name, size):
+            sent.append(name)
+
+    @events.event(overflow=policy, buffer=buffer)
+    async def progress() -> AsyncIterator[Params]:
+        yield Params(value="0")
+        await gate.blocked.wait()
+        for number in range(1, 5):
+            if number == 3 and policy == RpcEventOverflow.BLOCK:
+                release_writer.set()
+            yield Params(value=str(number))
+        release_writer.set()
+
+    rpc = RpcDefinition(middleware=[Metrics()])
+    rpc.socket("/events", channels=(events,), close_when_events_complete=True)
+    async with asyncio.timeout(2):
+        serving = asyncio.create_task(rpc.serve(socket))
+        try:
+            await release_writer.wait()
+            assert sent == []
+        finally:
+            gate.unblock()
+            await serving
+        frames = [await socket.client_receive() for _ in expected]
+
+    assert [int(json.loads(frame)["params"]["value"]) for frame in frames] == expected
+    assert discarded == ["events.progress"] * drops
+    assert sent == ["events.progress"] * len(expected)
+    assert socket.closed == (RpcConnectionClose.NORMAL, "")
 
 
 async def test_invalid_server_event_does_not_close_connection() -> None:

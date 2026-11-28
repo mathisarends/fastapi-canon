@@ -203,8 +203,8 @@ remain unchanged.
 
 ## Push typed events
 
-An event is an async generator. Each yielded Pydantic value becomes a JSON-RPC
-notification sent to every connection on that endpoint:
+An event is an async generator. Each connection starts its own event source. Yield
+a Pydantic value to queue a JSON-RPC notification for that connection:
 
 ```python
 class TaskUpdated(BaseModel):
@@ -231,10 +231,47 @@ The payload type comes from `AsyncIterator[T]`, so events do not need
 `payload=`. The optional `@channel.event(payload=...)` only asserts that type
 and fails at definition time when it differs from the yielded type.
 
+Use an event for updates every connected client needs. Use a
+[message stream](02-message-streams.md) when clients should opt in.
+
+Choose how much pending history each connection keeps for an event:
+
+```python
+from fastapi_canon.integrations.websockets import RpcEventOverflow
+from pydantic import BaseModel
+
+
+class Progress(BaseModel):
+    percent: int
+
+
+@tasks.event(overflow=RpcEventOverflow.LATEST)
+async def progress(job: Inject[Job]) -> AsyncIterator[Progress]:
+    async for percent in job.progress():
+        yield Progress(percent=percent)
+```
+
+| Policy | When its buffer is full |
+| --- | --- |
+| `BLOCK` (default) | Wait for room. Use for ordered changes. |
+| `DROP_OLDEST` | Discard the oldest pending value. Use `buffer=200` for a tail of 200 log lines. |
+| `LATEST` | Replace the single pending value. Use for complete state snapshots. |
+
+Responses and message-stream frames go first at the next write. Passive events
+then take turns across ready sources. A frame already being sent can still
+block the socket. A timed-out write or blocked enqueue closes the connection.
+Delivery across disconnects requires application-level recovery.
+
+Each connection has one response/stream queue and one buffer per active event.
+`RpcLimits.max_queue_size` sets the capacity of the priority queue and the
+default event capacity. `buffer` overrides the latter for one event;
+`LATEST` always uses one slot. OpenRPC exposes non-default overflow and explicit
+capacity as `x-rpc-event-overflow` and `x-rpc-event-buffer`.
+
 Declare expected source failures with `@channel.event(raises=[binding])`.
 Events inherit channel error declarations. A binding with `rejection=` closes
 the connection using its own message and rejection before falling back to the
-connection policies. With `on_error="close"`, a binding without a rejection
+connection policies. With `on_error=RpcEventErrorPolicy.CLOSE` (or `"close"`), a binding without a rejection
 closes with `POLICY_VIOLATION` and its message; an unmapped failure closes with
 `INTERNAL_ERROR` and is logged. The default `on_error="continue"` logs unexpected
 source failures and keeps the connection open.
@@ -268,7 +305,7 @@ described in [Map failures to rejections](#map-failures-to-rejections). The
 service rejects the option on a socket whose channels declare no events.
 
 An event source can also close earlier with `await connection.close()`; the
-notifications it yielded before are still delivered.
+pending notifications retained by its overflow policy are flushed on normal close.
 
 ## Message streams with parameters
 
@@ -325,8 +362,9 @@ router.include_channel(tasks, path="/rpc", middleware=[GatewayMetrics()])
 Scope failures are logged without replacing the serving error. `RpcMiddleware`
 provides no-op scopes and live activity callbacks; `RpcMiddlewareLike` supports
 structural lifecycle implementations. Requests expose `scope.request.connection`
-for socket calls and `None` for a standalone server. Optional callbacks
-`notification_sent(name, size)`, `stream_frame_sent(connection, size)`,
+for socket calls and `None` for a standalone server. The optional callback
+`notification_dropped(name, dropped)` reports server-side evictions (add the
+count to a counter for that event). `notification_sent(name, size)`, `stream_frame_sent(connection, size)`,
 `stream_frame_received(connection, size)`, and `slow_consumer_closed(connection)`
 report live activity and backpressure; size counts bytes. Use lifecycle scopes
 for completion rather than separate start/finish or connection-close callbacks.
@@ -348,7 +386,7 @@ limits = RpcLimits(
 
 `max_concurrency` bounds in-flight calls, `max_pending_requests` bounds calls
 that are running or waiting for a slot (further calls are answered with a
-`pending_limit` error), `max_queue_size` bounds outgoing responses and events,
+`pending_limit` error), `max_queue_size` sets outgoing queue capacities,
 and `max_message_bytes` rejects oversized incoming frames. Calls on one connection may finish out of order; set concurrency to
 `1` when strict arrival order is required. Pass `None` only when intentionally
 disabling the byte limit.

@@ -73,8 +73,10 @@ from fastapi_canon.integrations.websockets.middleware import (
     serving_scope,
     stream_scope,
 )
+from fastapi_canon.integrations.websockets.outgoing import OutgoingQueues
 from fastapi_canon.integrations.websockets.protocol import (
     ChannelPathParams,
+    RpcEventErrorPolicy,
     RpcNotificationDefinition,
 )
 from fastapi_canon.integrations.websockets.server import (
@@ -294,7 +296,7 @@ async def _run_rpc_endpoint(
 
 
 async def _flush(
-    outgoing: asyncio.Queue[str],
+    outgoing: OutgoingQueues,
     writer: asyncio.Task[None],
     timeout_seconds: float | None,
 ) -> None:
@@ -339,7 +341,7 @@ class _RpcSession:
             "",
         )
         self.client_closed = False
-        self._outgoing: asyncio.Queue[str] = asyncio.Queue(self.limits.max_queue_size)
+        self._outgoing = OutgoingQueues(self.limits.max_queue_size)
         self._slow_consumer_reported = False
         self._pending_rejections = 0
         self.pending = PendingRequests(self.limits.max_pending_requests)
@@ -453,9 +455,15 @@ class _RpcSession:
                 message = await self._outgoing.get()
                 try:
                     async with asyncio.timeout(self.limits.send_timeout_seconds):
-                        await self.socket.send(message)
+                        await self.socket.send(message.text)
+                    if message.event_name is not None and self.activity is not None:
+                        await self.activity(
+                            "notification_sent",
+                            message.event_name,
+                            len(message.text.encode()),
+                        )
                 finally:
-                    self._outgoing.task_done()
+                    message.task_done()
         except asyncio.CancelledError:
             raise
         except RpcDisconnect as error:
@@ -677,10 +685,18 @@ class _RpcSession:
                 self._codec.encode(completed if batch else completed[0])
             )
 
-    async def _send_outgoing(self, message: str) -> None:
+    async def _send_outgoing(
+        self, message: str, *, event: RpcNotificationDefinition | None = None
+    ) -> None:
         try:
             async with asyncio.timeout(self.limits.send_timeout_seconds):
-                await self._outgoing.put(message)
+                dropped = await self._outgoing.put(message, event)
+            if dropped and event is not None:
+                await notify_activity(
+                    self.activity, "notification_dropped", event.name, 1
+                )
+                # A synchronous burst from an async generator must yield to the writer.
+                await asyncio.sleep(0)
         except TimeoutError:
             logger.warning("RPC client too slow: outgoing queue blocked")
             self.request_close(RpcConnectionClose.POLICY_VIOLATION, "Client too slow")
@@ -760,20 +776,20 @@ class _RpcSession:
         return True
 
     async def _events(self) -> None:
-        try:
-            await asyncio.gather(
-                *(
-                    _event_source(
-                        event,
-                        self.scoped,
-                        self._send_outgoing,
-                        activity=self.activity,
-                        rejections=self.rejections,
-                        server=self.server,
-                    )
-                    for event in self.endpoint.protocol.notifications
+        sources = [
+            asyncio.create_task(
+                _event_source(
+                    event,
+                    self.scoped,
+                    partial(self._send_outgoing, event=event),
+                    rejections=self.rejections,
+                    server=self.server,
                 )
             )
+            for event in self.endpoint.protocol.notifications
+        ]
+        try:
+            await asyncio.gather(*sources)
         except asyncio.CancelledError:
             raise
         # Application event sources may fail arbitrarily; translate failures into the
@@ -789,6 +805,10 @@ class _RpcSession:
             logger.exception("RPC event source failed")
             self.request_close(RpcConnectionClose.INTERNAL_ERROR, "Internal error")
             return
+        finally:
+            for source in sources:
+                source.cancel()
+            await asyncio.gather(*sources, return_exceptions=True)
         if self.endpoint.close_when_events_complete:
             self.request_close(RpcConnectionClose.NORMAL, "")
 
@@ -810,7 +830,6 @@ async def _event_source(
     resolver: RpcResolver,
     send: Callable[[str], Awaitable[None]],
     *,
-    activity: NotifyActivity | None,
     rejections: RpcRejections | None,
     server: RpcServer,
 ) -> None:
@@ -834,13 +853,10 @@ async def _event_source(
             # skip-or-close policy.
             except Exception:
                 logger.exception("RPC event %s produced an invalid payload", event.name)
-                if event.on_error == "close":
+                if event.on_error is RpcEventErrorPolicy.CLOSE:
                     raise
                 continue
             await send(message)
-            await notify_activity(
-                activity, "notification_sent", event.name, len(message.encode())
-            )
     except asyncio.CancelledError:
         raise
     # Application event sources may fail arbitrarily; map declared errors before closing
@@ -869,7 +885,7 @@ async def _event_source(
         if rejected is not None:
             raise rejected from error
         mapped = server.map_error(error, event.name, declared=event.raises)
-        if event.on_error == "close":
+        if event.on_error is RpcEventErrorPolicy.CLOSE:
             rejection = (
                 RpcRejection.INTERNAL_ERROR
                 if isinstance(mapped, RpcInternalError)
