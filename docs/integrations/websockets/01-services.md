@@ -168,7 +168,7 @@ A namespace may itself be dotted, such as `RpcChannel(namespace="voice.turn")`.
 
 `include_channel` mounts a snapshot. Later registrations on the source channel
 do not change an endpoint that is already mounted.
-The unreleased [RPC inspection command](../../23-checks-and-diagnostics.md#inspect-rpc-mounts-unreleased)
+The [RPC inspection command](../../23-checks-and-diagnostics.md#inspect-rpc-mounts)
 shows each mount's effective path and methods.
 
 ## Protocol version
@@ -260,8 +260,9 @@ excess notifications are dropped without a response. Invalid items retain
 Reservations are released when dispatch finishes or is cancelled, with fallback
 cleanup for tasks cancelled before they start. Executing items count toward both
 pending capacity and `max_concurrency`. Response collectors are separately bounded
-by `max_pending_requests + max_queue_size`, and outgoing frames use the bounded
-queue and send timeout. Responses to server-to-client calls bypass admission,
+by `max_pending_requests + max_queue_size`. Outgoing frames use the send timeout
+and [outgoing queue capacities](03-connections-and-events.md#push-typed-events).
+Responses to server-to-client calls bypass admission,
 including responses received inside batches. The reader checks this control path
 before reserving work; `$/cancelRequest` uses the same location and does not need
 a handler slot. Invalid requests, parse failures, and admission rejections run

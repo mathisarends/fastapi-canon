@@ -32,10 +32,10 @@ class Integration:
         return ()
 
     def final_providers(self, context: ProviderContext) -> Sequence[Provider]:
-        """Return providers added after every binding and override.
+        """Return providers added after regular providers and overrides.
 
-        Use this phase to decorate the effective bindings, independent of the
-        order in which integrations are listed.
+        Add new bindings or decorate effective ones. Declare bindings that
+        applications may override in providers().
         """
         return ()
 

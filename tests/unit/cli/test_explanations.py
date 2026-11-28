@@ -63,22 +63,35 @@ def test_text_explanations_keep_existing_code_names(
 
 
 @pytest.mark.parametrize(
-    ("code", "replacement"),
+    ("code", "replacement", "guide_anchor"),
     [
-        ("CANON-029-NATIVE-SSE-ROUTES", "response_class=EventSourceResponse"),
-        ("CANON-029-RPC-CHANNEL-ROUTING", "router.include_channel("),
-        ("CANON-029-WEBSOCKETS-FACADE", "Import Inject from fastapi_canon."),
+        (
+            "CANON-029-NATIVE-SSE-ROUTES",
+            "response_class=EventSourceResponse",
+            "upgrade-to-0290",
+        ),
+        ("CANON-029-RPC-CHANNEL-ROUTING", "router.include_channel(", "upgrade-to-0290"),
+        (
+            "CANON-029-WEBSOCKETS-FACADE",
+            "Import Inject from fastapi_canon.",
+            "upgrade-to-0290",
+        ),
+        (
+            "CANON-030-SKILL-NAME",
+            "uv run fastapi-canon skill install",
+            "upgrade-to-0300",
+        ),
     ],
 )
 def test_migration_id_explains_replacement_and_links_upgrade_guide(
-    code: str, replacement: str, capsys: pytest.CaptureFixture[str]
+    code: str, replacement: str, guide_anchor: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert canon_cli.main(["explain", code, "--format", "json"]) == 0
     report = json.loads(capsys.readouterr().out)
     assert report["schema_version"] == 1
     assert report["code"] == code
     assert replacement in report["repair"]
-    assert report["guide"].endswith("24-upgrading.md#upgrade-to-0290")
+    assert report["guide"].endswith(f"24-upgrading.md#{guide_anchor}")
 
 
 @pytest.mark.parametrize("code", ["CAN999", "projects.W001"])

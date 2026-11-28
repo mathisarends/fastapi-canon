@@ -107,6 +107,12 @@ _EXPLANATIONS = {
         "Run fastapi-canon check errors src --strict and review the new traces. Declare public failures, handle internal failures and use the reported root causes to resolve remaining CAN003 findings.",
         _UPGRADE_029,
     ),
+    "CANON-030-SKILL-NAME": _Explanation(
+        "The bundled agent skill is now named fastapi-canon.",
+        "A project has the skill installed in .agents/skills/build-canon-backend or .claude/skills/build-canon-backend.",
+        "Run uv run fastapi-canon skill install, then remove the old build-canon-backend skill directories.",
+        _DOCS + "24-upgrading.md#upgrade-to-0300",
+    ),
     "canon.composition.E001": _Explanation(
         "The application cannot accept this composition at its current installation phase or with its current integration options.",
         "A different composition is installed on an app that already owns another installed composition.",
@@ -211,9 +217,9 @@ _EXPLANATIONS = {
         _DOCS + "05-composition.md#feature-lifespans",
     ),
     "canon.providers.E006": _Explanation(
-        "A feature or integration binds a service that another integration also binds, so one binding would be silently ignored.",
-        "Feature(providers=[EngineProvider]) binds AsyncEngine while Composition(integrations=[database]) binds it too.",
-        "Remove one binding. To replace an integration binding, for example in tests, use Composition.override(...).",
+        "An integration binds a dependency already supplied by a feature, another provider phase or an override.",
+        "An integration's final_providers() binds a service already supplied by a feature.",
+        "Remove the duplicate binding or wrap the existing binding with a Dishka decorator in final_providers(). To allow an application to replace an integration binding with Composition.override(...), declare it in providers().",
         _DOCS + "05-composition.md#overriding-providers-in-tests",
     ),
     "canon.providers.E007": _Explanation(
@@ -252,8 +258,8 @@ _EXPLANATIONS = {
 def main(arguments: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="fastapi-canon explain",
-        description="Explain built-in diagnostics and Canon 0.29 migration IDs without importing application code.",
-        epilog="Examples: CAN003, canon.routing.E002, CANON-029-NATIVE-SSE-ROUTES. Codes are case-sensitive. Exit codes: 0 explained; 2 unknown code or invalid arguments. Application-defined codes use their own CheckIssue hint.",
+        description="Explain built-in diagnostics and migration IDs without importing application code.",
+        epilog="Examples: CAN003, canon.routing.E002, CANON-030-SKILL-NAME. Codes are case-sensitive. Exit codes: 0 explained; 2 unknown code or invalid arguments. Application-defined codes use their own CheckIssue hint.",
     )
     parser.add_argument(
         "code", help="Diagnostic code or migration ID from the changelog"

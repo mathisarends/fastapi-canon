@@ -39,7 +39,7 @@ scope.
 | HTTP routes and contracts | `fastapi_canon.APIRouter`, `RouterPolicy`, `Error`, `ErrorOptions`, `CanonResponse`; `Problem`; `fastapi_canon.error.ErrorRegistry` for manual assembly without `Composition` | [HTTP contracts](02-errors.md) |
 | Streaming HTTP request bodies | `fastapi_canon.BinaryBody` (0.28.0) | [File uploads](08-file-transfers.md#streaming-uploads) |
 | Typed SSE | `APIRouter.get(..., response_class=EventSourceResponse)` | [SSE contracts](03-streaming.md) |
-| WebSocket event policies | `RpcEventOverflow` and `RpcEventErrorPolicy` from `fastapi_canon.integrations.websockets` | [Connections and events](integrations/websockets/03-connections-and-events.md) |
+| WebSocket event policies (0.30.0) | `RpcEventOverflow` and `RpcEventErrorPolicy` from `fastapi_canon.integrations.websockets` | [Connections and events](integrations/websockets/03-connections-and-events.md) |
 | WebSocket JSON-RPC | `APIRouter.include_channel()` with `fastapi_canon.integrations.websockets.RpcChannel`; `Annotated[T, Path()]` for path variables | [WebSockets](04-websockets.md) |
 | Typed or raw WebSocket messages and binary streams | `@APIRouter.socket()`, `@APIRouter.binary_stream()`; `RpcSocket` | [Sockets](integrations/websockets/05-sockets.md), [binary streams](integrations/websockets/04-streams.md) |
 | Shared WebSocket connection options | `APIRouter(websocket_policy=...)` with `fastapi_canon.integrations.websockets.WebSocketPolicy` | [Connection policy](20-routers.md#share-websocket-connection-policy) |

@@ -121,6 +121,9 @@ def test_final_provider_cannot_replace_an_explicit_override() -> None:
         features=[Feature(name="greetings", providers=[GreeterProvider])],
         integrations=[LateGreeterIntegration()],
     ).override(FakeGreeterProvider)
+    (issue,) = composition.check(FastAPI()).issues
+    assert issue.code == "canon.providers.E006"
+    assert issue.hint and "Dishka decorator" in issue.hint
 
     with pytest.raises(
         FeatureConfigurationError, match=r"canon\.providers\.E006: composition override"

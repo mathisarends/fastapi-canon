@@ -1,8 +1,9 @@
 # Migrate WebSocket applications to Canon
 
-From 0.29.0, applications declare WebSocket endpoints on `APIRouter`; follow the
-[0.29.0 upgrade](../../24-upgrading.md#upgrade-to-0290). The sections below
-describe earlier migrations.
+For event policies and delivery order, follow the
+[0.30.0 upgrade](../../24-upgrading.md#upgrade-to-0300). For declaring endpoints
+on `APIRouter`, follow the [0.29.0 upgrade](../../24-upgrading.md#upgrade-to-0290).
+The sections below describe earlier migrations.
 
 ## Canon 0.13.0 server composition
 

@@ -10,6 +10,9 @@ version; the reference service is an example. `release.toml` and
 [upgrade guide](24-upgrading.md#upgrade-to-0290) for FastAPI, SSE and RPC changes
 and the [changelog](../CHANGELOG.md#0290---2026-11-25).
 
+**Prepared: 0.30.0 (unreleased).** See the
+[upgrade guide](24-upgrading.md#upgrade-to-0300).
+
 Published artifacts, manifests and run results are linked below. They record
 verified publications; prepared source versions are not publication evidence.
 Historical links retain their original repositories.

@@ -14,7 +14,6 @@ from pydantic import BaseModel
 
 tasks = RpcChannel(namespace="tasks")
 router = APIRouter()
-router.include_channel(tasks, path="/rpc")
 ```
 
 Headers are case-insensitive. `RpcConnection` also exposes `endpoint`, `path`,
@@ -234,11 +233,11 @@ and fails at definition time when it differs from the yielded type.
 Use an event for updates every connected client needs. Use a
 [message stream](02-message-streams.md) when clients should opt in.
 
-Choose how much pending history each connection keeps for an event:
+From Canon 0.30.0, choose how much pending history each connection keeps for an
+event. Mount the channel after declaring its handlers.
 
 ```python
 from fastapi_canon.integrations.websockets import RpcEventOverflow
-from pydantic import BaseModel
 
 
 class Progress(BaseModel):
@@ -249,6 +248,9 @@ class Progress(BaseModel):
 async def progress(job: Inject[Job]) -> AsyncIterator[Progress]:
     async for percent in job.progress():
         yield Progress(percent=percent)
+
+
+router.include_channel(tasks, path="/rpc")
 ```
 
 | Policy | When its buffer is full |

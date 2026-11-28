@@ -825,8 +825,9 @@ def reject_shadowed_bindings(
                 "canon.providers.E006",
                 f"{owners[key]} binds {qualified_name(key.type_hint)}, which "
                 f"{claimant} also binds",
-                "Remove one binding; use Composition.override(...) to replace "
-                "an integration binding.",
+                "Remove the duplicate binding or wrap the existing binding "
+                "with a Dishka decorator in final_providers(). Declare integration bindings in "
+                "providers() to make them replaceable with Composition.override(...).",
             )
     owners.update(dict.fromkeys(keys, claimant))
 
