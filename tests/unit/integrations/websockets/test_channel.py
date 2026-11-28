@@ -32,11 +32,11 @@ class Event(CamelModel):
 @pytest.mark.parametrize(
     "options",
     [
-        {"overflow": "unknown"},
-        {"on_error": "skip"},
+        {"overflow": "latest"},
+        {"on_error": "close"},
         {"buffer": 0},
         {"buffer": True},
-        {"overflow": "latest", "buffer": 2},
+        {"overflow": RpcEventOverflow.LATEST, "buffer": 2},
     ],
 )
 def test_invalid_event_delivery_policy_is_rejected_at_declaration(options):
@@ -47,7 +47,11 @@ def test_invalid_event_delivery_policy_is_rejected_at_declaration(options):
 def test_event_policy_survives_composition_and_openrpc_export():
     channel = RpcChannel(namespace="events")
 
-    @channel.event(overflow="drop_oldest", buffer=3, on_error="close")
+    @channel.event(
+        overflow=RpcEventOverflow.DROP_OLDEST,
+        buffer=3,
+        on_error=RpcEventErrorPolicy.CLOSE,
+    )
     async def log() -> AsyncIterator[Event]:
         yield Event(value="ready")
 

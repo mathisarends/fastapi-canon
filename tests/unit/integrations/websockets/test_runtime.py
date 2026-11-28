@@ -16,6 +16,7 @@ from fastapi_canon.integrations.websockets import (
     RpcDisconnect,
     RpcErrorBinding,
     RpcErrorCode,
+    RpcEventErrorPolicy,
     RpcEventOverflow,
     RpcHandshake,
     RpcLimits,
@@ -1256,7 +1257,7 @@ async def test_invalid_server_event_does_not_close_connection() -> None:
 async def test_event_can_opt_in_to_closing_on_error() -> None:
     events = RpcChannel(namespace="events")
 
-    @events.event(payload=Params, on_error="close")
+    @events.event(payload=Params, on_error=RpcEventErrorPolicy.CLOSE)
     async def changed() -> AsyncIterator[Params]:
         yield {}  # type: ignore[misc]  # Invalid event payload under test.
 
@@ -1483,7 +1484,9 @@ async def test_event_bindings_are_scoped_and_exported(declared, caplog) -> None:
     )
     channel = RpcChannel(namespace="session", raises=[fallback] if declared else [])
 
-    @channel.event(raises=[binding] if declared else [], on_error="close")
+    @channel.event(
+        raises=[binding] if declared else [], on_error=RpcEventErrorPolicy.CLOSE
+    )
     async def updates() -> AsyncIterator[Params]:
         raise SessionNotFound("private lookup text")
         yield Params(value="never")

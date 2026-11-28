@@ -256,7 +256,7 @@ class RpcChannel:
         *,
         payload: Any = None,
         summary: str | None = None,
-        on_error: RpcEventErrorPolicy | str = RpcEventErrorPolicy.CONTINUE,
+        on_error: RpcEventErrorPolicy = RpcEventErrorPolicy.CONTINUE,
         overflow: RpcEventOverflow = RpcEventOverflow.BLOCK,
         buffer: int | None = None,
         raises: Iterable[RpcErrorDeclaration] = (),
@@ -269,36 +269,32 @@ class RpcChannel:
         *,
         payload: Any = None,
         summary: str | None = None,
-        on_error: RpcEventErrorPolicy | str = RpcEventErrorPolicy.CONTINUE,
+        on_error: RpcEventErrorPolicy = RpcEventErrorPolicy.CONTINUE,
         overflow: RpcEventOverflow = RpcEventOverflow.BLOCK,
         buffer: int | None = None,
         raises: Iterable[RpcErrorDeclaration] = (),
     ) -> Any:
         channel = self
         channel.ensure_mutable()
-        if isinstance(name, FunctionType):
-            return self.event()(name)
-        try:
-            error_policy = RpcEventErrorPolicy(on_error)
-            overflow = RpcEventOverflow(overflow)
-        except ValueError as error:
-            raise ProtocolDefinitionError(
-                f"Invalid RPC event policy: {error}"
-            ) from error
+        if not isinstance(on_error, RpcEventErrorPolicy):
+            raise ProtocolDefinitionError("Use RpcEventErrorPolicy for event on_error")
+        if not isinstance(overflow, RpcEventOverflow):
+            raise ProtocolDefinitionError("Use RpcEventOverflow for event overflow")
         if buffer is not None and (type(buffer) is not int or buffer < 1):
             raise ProtocolDefinitionError("RPC event buffer must be a positive integer")
         if overflow is RpcEventOverflow.LATEST and buffer not in (None, 1):
             raise ProtocolDefinitionError("RPC event latest buffer must be 1")
-        if name is not None and not isinstance(name, str):
+        if name is not None and not isinstance(name, (str, FunctionType)):
             raise ProtocolDefinitionError(
                 "RPC event decorator expects a function or name"
             )
+        event_name = name if isinstance(name, str) else None
         raises = tuple(raises)
 
         def decorate(function: FunctionType) -> FunctionType:
             channel.validate_function(function, "event", coroutine=False)
             wire_name = join_rpc_name(
-                channel.namespace, _name(name or function.__name__, "event name")
+                channel.namespace, _name(event_name or function.__name__, "event name")
             )
             merged_raises = channel.merge_raises(
                 raises,
@@ -310,7 +306,7 @@ class RpcChannel:
                 function=function,
                 summary=summary or _docstring_summary(function),
                 server=None,
-                on_error=error_policy,
+                on_error=on_error,
                 overflow=overflow,
                 buffer=buffer,
                 raises=merged_raises,
@@ -319,7 +315,7 @@ class RpcChannel:
             channel._events.append(definition)
             return function
 
-        return decorate
+        return decorate(name) if isinstance(name, FunctionType) else decorate
 
     @overload
     def stream(self, function: FunctionType, /) -> FunctionType: ...
