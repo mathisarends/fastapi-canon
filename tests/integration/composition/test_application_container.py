@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import pytest
 from dishka import AsyncContainer, Provider, Scope, provide
 from dishka.exceptions import NoFactoryError
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 
 from fastapi_canon import Composition, Feature, ServiceScope
 from fastapi_canon.errors import FeatureConfigurationError
@@ -76,6 +76,18 @@ async def test_container_resolves_feature_and_integration_bindings() -> None:
 
     assert greeting.text == "real"
     assert configured is telemetry
+
+
+async def test_standalone_container_skips_http_router_preparation() -> None:
+    def http_router() -> APIRouter:
+        raise RuntimeError("HTTP configuration unavailable in this worker")
+
+    composition = Composition(
+        features=[Feature(name="greetings", providers=[GreetingProvider])],
+        router_factory=http_router,
+    )
+    async with composition.container() as container:
+        assert (await container.get(Greeting)).text == "real"
 
 
 async def test_container_applies_overrides() -> None:

@@ -41,6 +41,9 @@ connect to a database or apply migrations. It can execute provider and router
 factories to inspect their configuration. Keep these factories free of resource
 acquisition and other startup work.
 
+A preflight also leaves feature routers available for use under a different
+WebSocket policy. Building the app activates its policy on included routers.
+
 `build` uses the same preparation and checks, and raises
 `FeatureConfigurationError` for errors before installation. A new build runs
 feature checks once during preparation, validates installed OpenAPI and returns

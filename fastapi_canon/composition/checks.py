@@ -58,13 +58,14 @@ from fastapi_canon.integration import (
     attached_route,
 )
 from fastapi_canon.openapi import install_openapi_contracts
+from fastapi_canon.routing.api_router import prepare_router_inclusions
 from fastapi_canon.routing.http import CanonRouter, route_provenance
 from fastapi_canon.routing.injected_route import InjectedRoute, endpoint_dependencies
 from fastapi_canon.routing.injection import injected_resolver_dependency
 from fastapi_canon.routing.traversal import iter_contract_routes
 
 if TYPE_CHECKING:
-    from fastapi_canon.composition.configuration import CompositionSource
+    from fastapi_canon.composition.configuration import CompositionConfig
     from fastapi_canon.composition.feature import Feature
 
 _DEFAULT_TYPE_BASE = "urn:fastapi-canon:problem"
@@ -93,13 +94,13 @@ class WebSocketPathError(FeatureConfigurationError):
         self.issue = issue
 
 
-def prepare_composition(app: FastAPI, composition: CompositionSource) -> Preparation:
+def prepare_composition(app: FastAPI, composition: CompositionConfig) -> Preparation:
     return _CheckComposition(app, composition)()
 
 
-def prepare_standalone_container(composition: CompositionSource) -> AsyncContainer:
+def prepare_standalone_container(composition: CompositionConfig) -> AsyncContainer:
     """Validate the composed provider graph and build it without an application."""
-    check = _CheckComposition(FastAPI(), composition)
+    check = _CheckComposition(None, composition)
     prepared = check.provider_graph()
     if prepared.missing_dependency is not None:
         raise prepared.missing_dependency
@@ -107,15 +108,15 @@ def prepare_standalone_container(composition: CompositionSource) -> AsyncContain
     return prepared.container or make_async_container()
 
 
-def validate_runtime_options(app: FastAPI, composition: CompositionSource) -> None:
-    if app.middleware_stack is not None:
+def validate_runtime_options(
+    app: FastAPI | None, composition: CompositionConfig
+) -> None:
+    if app is not None and app.middleware_stack is not None:
         raise FeatureConfigurationError("install features before the app starts")
-    if app.openapi_schema is not None:
+    if app is not None and app.openapi_schema is not None:
         raise FeatureConfigurationError(
             "install features before generating or caching OpenAPI"
         )
-    if composition.request_logging and app.middleware_stack is not None:
-        raise FeatureConfigurationError("install request logging before the app starts")
     enabled = {type(integration) for integration in composition.integrations}
     for feature in composition.features:
         for part in feature.integrations:
@@ -130,7 +131,7 @@ def validate_runtime_options(app: FastAPI, composition: CompositionSource) -> No
 
 
 def prepare_feature_routers(
-    app: FastAPI, composition: CompositionSource
+    app: FastAPI, composition: CompositionConfig
 ) -> tuple[APIRouter, ...]:
     reject_duplicate_contributions(composition.features, "routers", "router")
     return prepare_routers(
@@ -176,7 +177,9 @@ def validate_websocket_paths(
 
 
 def prepare_registry(
-    app: FastAPI, composition: CompositionSource, routers: tuple[APIRouter, ...] | None
+    app: FastAPI | None,
+    composition: CompositionConfig,
+    routers: tuple[APIRouter, ...] | None,
 ) -> ErrorRegistry:
     registries = tuple(
         (feature.name, feature_registry)
@@ -208,7 +211,7 @@ def prepare_registry(
 
 
 def prepare_container(
-    app: FastAPI, composition: CompositionSource, errors: ErrorCatalog | None
+    composition: CompositionConfig, errors: ErrorCatalog | None
 ) -> AsyncContainer | None:
     reject_duplicate_contributions(composition.features, "providers", "provider source")
     materialized = materialize_providers(flatten_provider_sources(composition.features))
@@ -238,26 +241,27 @@ def prepare_container(
         )
         overrides = tuple(item.provider for item in materialized_overrides)
         reject_unmatched_overrides(providers, overrides)
+        owners.update(
+            (key, "composition override")
+            for provider in overrides
+            for key in provided_keys(provider)
+        )
         providers = (*providers, *overrides)
     for integration in composition.integrations:
-        providers = (
-            *providers,
-            *integration.final_providers(
+        contributed = tuple(
+            integration.final_providers(
                 ProviderContext(
                     integration_parts(composition, integration), providers, errors
                 )
-            ),
+            )
         )
-    container = make_container(providers)
-    if container is not None and app.middleware_stack is not None:
-        raise FeatureConfigurationError(
-            "features with providers must be installed before the app starts"
-        )
-    return container
+        reject_shadowed_bindings(integration, contributed, owners)
+        providers = (*providers, *contributed)
+    return make_container(providers)
 
 
 def integration_parts(
-    composition: CompositionSource, integration: Integration
+    composition: CompositionConfig, integration: Integration
 ) -> tuple[tuple[str, object], ...]:
     return tuple(
         (feature.name, part)
@@ -814,17 +818,17 @@ def reject_shadowed_bindings(
     owners: dict[DependencyKey, str],
 ) -> None:
     claimant = f"integration {type(integration).__name__}"
-    for provider in contributed:
-        for key in provided_keys(provider):
-            owner = owners.setdefault(key, claimant)
-            if owner != claimant:
-                raise IntegrationError(
-                    "canon.providers.E006",
-                    f"{owner} binds {qualified_name(key.type_hint)}, which "
-                    f"{claimant} also binds",
-                    "Remove one binding; use Composition.override(...) to replace "
-                    "an integration binding.",
-                )
+    keys = tuple(key for provider in contributed for key in provided_keys(provider))
+    for key in keys:
+        if key in owners:
+            raise IntegrationError(
+                "canon.providers.E006",
+                f"{owners[key]} binds {qualified_name(key.type_hint)}, which "
+                f"{claimant} also binds",
+                "Remove one binding; use Composition.override(...) to replace "
+                "an integration binding.",
+            )
+    owners.update(dict.fromkeys(keys, claimant))
 
 
 def reject_unmatched_overrides(
@@ -871,8 +875,7 @@ def prepare_routers(
         raise FeatureConfigurationError(msg)
     validate_paths(wrapper.prefix)
     try:
-        for router in routers:
-            wrapper.include_router(router)
+        prepare_router_inclusions(wrapper, routers)
     except Exception as error:
         msg = f"composition router failed to include feature routers: {error}"
         raise FeatureConfigurationError(msg) from error
@@ -1039,8 +1042,8 @@ class _CheckStep:
 
 
 class _CheckComposition:
-    def __init__(self, app: FastAPI, composition: CompositionSource) -> None:
-        self.app = app
+    def __init__(self, app: FastAPI | None, composition: CompositionConfig) -> None:
+        self._app = app
         self.composition = composition
         self.issues: list[CheckIssue] = []
         self.checks: list[CheckResult] = []
@@ -1053,7 +1056,20 @@ class _CheckComposition:
 
     def __call__(self) -> Preparation:
         steps = (
-            *self._provider_graph_steps(),
+            *self._preparation_steps(
+                _CheckStep(
+                    "http.routers",
+                    self._prepare_routers,
+                    code="canon.routing.E001",
+                    hint="Contribute each router once and return a fresh empty application router.",
+                ),
+                _CheckStep(
+                    "handlers",
+                    self._handlers,
+                    code="canon.handlers.E001",
+                    hint="Keep one handler per exception across the application and its features.",
+                ),
+            ),
             _CheckStep(
                 "integration.routes",
                 self._integration_routes,
@@ -1118,11 +1134,17 @@ class _CheckComposition:
             self.checks.append(CheckResult("feature.checks", "skipped"))
         return self._preparation()
 
+    @property
+    def app(self) -> FastAPI:
+        if self._app is None:
+            raise RuntimeError("HTTP checks require an application")
+        return self._app
+
     def provider_graph(self) -> Preparation:
-        self._run_steps(self._provider_graph_steps())
+        self._run_steps(self._preparation_steps())
         return self._preparation()
 
-    def _provider_graph_steps(self) -> tuple[_CheckStep, ...]:
+    def _preparation_steps(self, *http_steps: _CheckStep) -> tuple[_CheckStep, ...]:
         return (
             _CheckStep(
                 "installation",
@@ -1130,18 +1152,7 @@ class _CheckComposition:
                 code="canon.composition.E001",
                 hint="Install before startup and OpenAPI generation; check integration options.",
             ),
-            _CheckStep(
-                "http.routers",
-                self._prepare_routers,
-                code="canon.routing.E001",
-                hint="Contribute each router once and return a fresh empty application router.",
-            ),
-            _CheckStep(
-                "handlers",
-                self._handlers,
-                code="canon.handlers.E001",
-                hint="Keep one handler per exception across the application and its features.",
-            ),
+            *http_steps,
             _CheckStep(
                 "errors",
                 self._prepare_errors,
@@ -1233,7 +1244,7 @@ class _CheckComposition:
         self.checks.append(CheckResult(step.name, "failed"))
 
     def _runtime_options(self) -> None:
-        validate_runtime_options(self.app, self.composition)
+        validate_runtime_options(self._app, self.composition)
 
     def _prepare_routers(self) -> None:
         self.routers = prepare_feature_routers(self.app, self.composition)
@@ -1242,10 +1253,19 @@ class _CheckComposition:
         validate_handlers(self.app, self.composition.features)
 
     def _prepare_errors(self) -> None:
-        self.registry = prepare_registry(self.app, self.composition, self.routers)
+        self.registry = prepare_registry(self._app, self.composition, self.routers)
 
     def _providers(self) -> None:
-        self.container = prepare_container(self.app, self.composition, self.registry)
+        container = prepare_container(self.composition, self.registry)
+        if (
+            container is not None
+            and self._app is not None
+            and self._app.middleware_stack is not None
+        ):
+            raise FeatureConfigurationError(
+                "features with providers must be installed before the app starts"
+            )
+        self.container = container
 
     def _integration_routes(self) -> None:
         check_integration_routes(

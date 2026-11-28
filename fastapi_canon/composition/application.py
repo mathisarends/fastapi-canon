@@ -17,6 +17,7 @@ from fastapi_canon.composition.checks import (
     prepare_standalone_container,
     raise_check_errors,
 )
+from fastapi_canon.composition.configuration import CompositionConfig
 from fastapi_canon.composition.feature import (
     ErrorOptions,
     Feature,
@@ -47,17 +48,8 @@ from fastapi_canon.openapi import (
 
 
 @dataclass(frozen=True, slots=True, init=False)
-class Composition:
+class Composition(CompositionConfig):
     """An ordered, reusable declaration of an application's features."""
-
-    features: tuple[Feature, ...]
-    errors: ErrorOptions
-    router_factory: Callable[[], APIRouter] | None
-    integrations: tuple[Integration, ...]
-    request_logging: bool
-    overrides: tuple[Provider | Callable[[], Provider], ...]
-    middleware: tuple[Middleware, ...]
-    outer_middleware: tuple[Middleware, ...]
 
     def __init__(
         self,
@@ -153,8 +145,8 @@ class Composition:
     async def container(self) -> AsyncGenerator[AsyncContainer, None]:
         """Open the composed APP-scope container without a FastAPI application.
 
-        It holds the providers ``build()`` installs, validated the same way, and
-        closes on exit. Feature and integration lifespans are not entered.
+        It validates feature and integration providers against feature error
+        declarations, skips HTTP setup and lifespans, and closes on exit.
         """
         container = prepare_standalone_container(self)
         try:

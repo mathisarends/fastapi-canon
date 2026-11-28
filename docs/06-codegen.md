@@ -53,7 +53,7 @@ The same file can hold the application's [check settings](07-error-checking.md#s
 fastapi-canon generate                  # export contracts, write clients
 fastapi-canon generate --check --diff   # CI: fail on drift, show the diff
 fastapi-canon generate --target rpc     # one target
-fastapi-canon generate --offline        # from saved contracts, without importing the app
+fastapi-canon generate --offline        # read saved contracts for the selected native targets
 ```
 
 Exit codes: `0` clean, `1` drift, `2` error. Add `--format json` for a machine

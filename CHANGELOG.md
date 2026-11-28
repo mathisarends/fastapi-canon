@@ -11,6 +11,12 @@ All notable changes to `fastapi-canon` are documented in this file.
   a revision in both payloads. Budget for a separate buffer per event or set
   `buffer=` explicitly when tuning connection memory.
 
+- A custom integration's `final_providers()` must preserve bindings from
+  features, other integrations and explicit overrides. Use a Dishka decorator
+  to wrap an existing binding or use `Composition.override()` to replace it.
+- Standalone containers skip the HTTP router factory and exception handlers.
+  Declare error mappings needed by CLI or worker providers on a feature.
+
 - **`CANON-030-SKILL-NAME`** — The bundled agent skill is renamed from
   `build-canon-backend` to `fastapi-canon` and installs to
   `.agents/skills/fastapi-canon` and `.claude/skills/fastapi-canon`. Run

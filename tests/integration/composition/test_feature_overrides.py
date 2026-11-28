@@ -55,6 +55,11 @@ class GreeterIntegration(Integration):
         return (GreeterProvider(),)
 
 
+class LateGreeterIntegration(Integration):
+    def final_providers(self, context: ProviderContext) -> Sequence[Provider]:
+        return (GreeterProvider(),)
+
+
 def _composition() -> Composition:
     router = APIRouter(route_class=DishkaRoute)
 
@@ -109,6 +114,18 @@ def test_feature_binding_shadowed_by_an_integration_fails_preflight() -> None:
     report = composition.check(FastAPI())
 
     assert [issue.code for issue in report.issues] == ["canon.providers.E006"]
+
+
+def test_final_provider_cannot_replace_an_explicit_override() -> None:
+    composition = Composition(
+        features=[Feature(name="greetings", providers=[GreeterProvider])],
+        integrations=[LateGreeterIntegration()],
+    ).override(FakeGreeterProvider)
+
+    with pytest.raises(
+        FeatureConfigurationError, match=r"canon\.providers\.E006: composition override"
+    ):
+        composition.build(FastAPI())
 
 
 def test_override_requires_a_provider() -> None:
