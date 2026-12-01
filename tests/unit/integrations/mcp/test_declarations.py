@@ -32,10 +32,18 @@ def test_endpoint_path_is_normalized() -> None:
     assert Mcp(path="/agent/").path == "/agent"
 
 
-@pytest.mark.parametrize("name", ["", "   "])
-def test_empty_server_name(name: str) -> None:
-    with pytest.raises(FeatureConfigurationError, match="name"):
-        Mcp(name=name)
+@pytest.mark.parametrize(
+    "parameter", ["name", "instructions", "version", "website_url"]
+)
+@pytest.mark.parametrize("value", ["", "   ", 1])
+def test_server_texts_reject_other_values(parameter: str, value: object) -> None:
+    with pytest.raises(FeatureConfigurationError, match=parameter):
+        Mcp(**{parameter: value})  # type: ignore[arg-type]  # Invalid option value under test.
+
+
+def test_icons_reject_other_objects() -> None:
+    with pytest.raises(FeatureConfigurationError, match="icons"):
+        Mcp(icons=("https://example.com/icon.png",))  # type: ignore[arg-type]  # Invalid option value under test.
 
 
 @pytest.mark.parametrize("parameter", ["auth_factory", "middleware_factory"])

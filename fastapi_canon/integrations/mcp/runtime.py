@@ -25,6 +25,10 @@ def prepare_mcp_server(
 ) -> FastMCP:
     server = FastMCP(
         name,
+        options.instructions,
+        version=options.version,
+        icons=list(options.icons) or None,
+        website_url=options.website_url,
         on_duplicate="error",
         auth=configuration.auth,
         mask_error_details=options.mask_error_details,

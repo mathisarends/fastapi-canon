@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from fastmcp.server.extensions import ServerExtension
     from fastmcp.server.middleware import Middleware
     from mcp.server.request_state import RequestStateSecurity
+    from mcp.types import Icon
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -43,6 +44,10 @@ class Mcp(Integration):
     cache_ttl: int | None = None
     cache_scope: Literal["public", "private"] | None = None
     extensions: tuple[ServerExtension, ...] = ()
+    instructions: str | None = None
+    version: str | None = None
+    icons: tuple[Icon, ...] = ()
+    website_url: str | None = None
 
     def __post_init__(self) -> None:
         if self.auth is not None and self.auth_factory is not None:
@@ -81,12 +86,10 @@ class Mcp(Integration):
         _validate_cache(self.cache_ttl, self.cache_scope)
         object.__setattr__(self, "extensions", tuple(self.extensions))
         _validate_extensions(self.extensions)
-        if self.name is not None and (
-            not isinstance(self.name, str) or not self.name.strip()
-        ):
-            raise FeatureConfigurationError(
-                "MCP name must be a non-empty string or None"
-            )
+        for parameter in ("name", "instructions", "version", "website_url"):
+            _validate_text(parameter, getattr(self, parameter))
+        object.__setattr__(self, "icons", tuple(self.icons))
+        _validate_icons(self.icons)
         if (
             not isinstance(self.path, str)
             or not self.path.startswith("/")
@@ -195,6 +198,22 @@ def _validate_cache(ttl: Any, scope: Any) -> None:
         )
     if scope is not None and ttl is None:
         raise FeatureConfigurationError("MCP cache_scope requires cache_ttl")
+
+
+def _validate_text(parameter: str, value: Any) -> None:
+    if value is not None and (not isinstance(value, str) or not value.strip()):
+        raise FeatureConfigurationError(
+            f"MCP {parameter} must be a non-empty string or None"
+        )
+
+
+def _validate_icons(icons: tuple[Any, ...]) -> None:
+    if not icons:
+        return
+    from mcp.types import Icon
+
+    if any(not isinstance(item, Icon) for item in icons):
+        raise FeatureConfigurationError("MCP icons must contain Icon instances")
 
 
 def _validate_extensions(extensions: tuple[Any, ...]) -> None:
