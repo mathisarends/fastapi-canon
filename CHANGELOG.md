@@ -15,6 +15,9 @@ All notable changes to `fastapi-canon` are documented in this file.
   [`SkillCatalogProvider`](docs/12-mcp.md#ship-a-skill-with-your-tools).
 - `Mcp(request_state_security=...)` lets replicas continue a tool's
   [question to the user](docs/12-mcp.md#ask-the-user).
+- `Mcp(cache_ttl=..., cache_scope=...)` and `Mcp(extensions=...)` configure
+  client caching and FastMCP server extensions for the
+  [MCP endpoint](docs/12-mcp.md#good-to-know).
 
 ## 0.30.0 - 2026-11-28
 

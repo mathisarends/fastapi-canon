@@ -11,10 +11,14 @@ from fastapi import FastAPI
 from fastmcp import Client, Context, FastMCP, Skill
 from fastmcp.client.transports import StreamableHttpTransport
 from fastmcp.server.auth import AccessToken, TokenVerifier
+from fastmcp.server.auth.providers.jwt import StaticTokenVerifier
+from fastmcp.server.extensions import ServerExtension
 from fastmcp.server.middleware import Middleware, MiddlewareContext
+from fastmcp.server.sessions import UserSession
 from fastmcp.skills import SkillsClientExtension
 from fastmcp.skills.provider import SkillCatalogProvider
 from fastmcp.utilities.asgi_transport import StreamingASGITransport
+from key_value.aio.stores.memory import MemoryStore
 from mcp import MCPError
 from mcp.server.request_state import RequestStateSecurity
 from mcp.types import (
@@ -127,18 +131,14 @@ class _ToolCallsRotate:
 
 
 def application(
-    server: FastMCP,
-    events: list[str],
-    path: str = "/mcp",
-    *,
-    security: RequestStateSecurity | None = None,
+    server: FastMCP, events: list[str], path: str = "/mcp", **settings: Any
 ) -> FastAPI:
     feature = Feature(
         name="portfolio",
         providers=[lambda: Services(events, identifier_prefix=f"{path}:")],
         integrations=[McpMount(server=server, namespace="portfolio")],
     )
-    options = Mcp(path=path, request_state_security=security)
+    options = Mcp(path=path, **settings)
     return Composition(features=[feature], integrations=[options]).build(
         FastAPI(title="Maximus")
     )
@@ -186,8 +186,12 @@ async def test_replicas_continue_a_question_with_a_shared_state_key() -> None:
     security = RequestStateSecurity(keys=["k" * 32])
     asked: list[str] = []
     answered: list[str] = []
-    first = application(confirming_server(), asked, "/a", security=security)
-    second = application(confirming_server(), answered, "/a", security=security)
+    first = application(
+        confirming_server(), asked, "/a", request_state_security=security
+    )
+    second = application(
+        confirming_server(), answered, "/a", request_state_security=security
+    )
 
     async with (
         second.router.lifespan_context(second),
@@ -235,6 +239,81 @@ async def test_mount_serves_skill_catalog_alongside_feature_tools() -> None:
         assert retrieved.files == review.files
         result = await client.call_tool("portfolio_holdings")
         assert result.data == ["equities"]
+
+
+async def test_cache_hint_reaches_the_mounted_tool_list() -> None:
+    app = application(McpServer("Portfolio"), [], cache_ttl=60)
+
+    async with connected(app) as client:
+        listing = await client.list_tools_mcp()
+
+    assert (listing.ttl_ms, listing.cache_scope) == (60_000, "private")
+
+
+async def test_extension_serves_the_endpoint_and_its_mounted_tools() -> None:
+    events: list[str] = []
+
+    class Audit(ServerExtension):
+        identifier = "com.example/audit"
+
+        @asynccontextmanager
+        async def lifespan(self) -> AsyncIterator[None]:
+            events.append("audit started")
+            yield
+            events.append("audit stopped")
+
+        async def intercept_tool_call(
+            self, params: Any, context: Any, call_next: Any
+        ) -> Any:
+            events.append(params.name)
+            return await call_next()
+
+    server = McpServer("Portfolio")
+
+    @server.tool
+    async def holdings() -> list[str]:
+        return ["equities"]
+
+    app = application(server, events, extensions=[Audit()])
+    async with connected(app) as client:
+        capabilities = client.server_capabilities
+        await client.call_tool("portfolio_holdings")
+
+    assert capabilities is not None
+    assert "com.example/audit" in (capabilities.extensions or {})
+
+    assert events == ["audit started", "portfolio_holdings", "audit stopped"]
+
+
+async def test_replicas_share_user_sessions_through_the_feature_server_store() -> None:
+    store = MemoryStore()
+
+    def replica() -> FastAPI:
+        server = McpServer("Portfolio", session_state_store=store)
+
+        @server.tool
+        async def remember(
+            fact: str, session: UserSession, service: Inject[Service]
+        ) -> str:
+            await session.set("fact", fact)
+            return service.identifier
+
+        @server.tool
+        async def recall(session: UserSession) -> str:
+            return str(await session.get("fact"))
+
+        tokens = {"secret": {"client_id": "test", "scopes": []}}
+        return application(server, [], auth=StaticTokenVerifier(tokens=tokens))
+
+    first, second = replica(), replica()
+    async with (
+        second.router.lifespan_context(second),
+        connected(first, auth="secret", peer=second) as client,
+    ):
+        await client.call_tool("portfolio_remember", {"fact": "prefers bonds"})
+        recalled = await client.call_tool("portfolio_recall")
+
+    assert recalled.data == "prefers bonds"
 
 
 async def test_schema_and_shared_request_scope() -> None:
@@ -482,8 +561,6 @@ async def test_shared_database_transactions_commit_and_rollback() -> None:
 
 
 def test_child_http_auth_is_rejected_instead_of_silently_ignored() -> None:
-    from fastmcp.server.auth.providers.jwt import StaticTokenVerifier
-
     server = FastMCP(
         "Protected",
         auth=StaticTokenVerifier(
@@ -498,8 +575,6 @@ def test_child_http_auth_is_rejected_instead_of_silently_ignored() -> None:
 
 
 async def test_root_http_auth_rejects_unauthenticated_requests() -> None:
-    from fastmcp.server.auth.providers.jwt import StaticTokenVerifier
-
     auth = StaticTokenVerifier(tokens={"secret": {"client_id": "test", "scopes": []}})
     app = Composition(integrations=[Mcp(auth=auth)]).build(FastAPI())
     async with (

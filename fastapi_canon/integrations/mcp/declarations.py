@@ -4,7 +4,7 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from inspect import iscoroutinefunction
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import (
@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from dishka import AsyncContainer
     from fastmcp import FastMCP
     from fastmcp.server.auth import AuthProvider
+    from fastmcp.server.extensions import ServerExtension
     from fastmcp.server.middleware import Middleware
     from mcp.server.request_state import RequestStateSecurity
 
@@ -39,6 +40,9 @@ class Mcp(Integration):
     auth_factory: Callable[[AsyncContainer], AuthProvider] | None = None
     middleware_factory: Callable[[AsyncContainer], Sequence[Middleware]] | None = None
     request_state_security: RequestStateSecurity | None = None
+    cache_ttl: int | None = None
+    cache_scope: Literal["public", "private"] | None = None
+    extensions: tuple[ServerExtension, ...] = ()
 
     def __post_init__(self) -> None:
         if self.auth is not None and self.auth_factory is not None:
@@ -74,6 +78,9 @@ class Mcp(Integration):
                 raise FeatureConfigurationError(
                     "MCP request_state_security must be a RequestStateSecurity or None"
                 )
+        _validate_cache(self.cache_ttl, self.cache_scope)
+        object.__setattr__(self, "extensions", tuple(self.extensions))
+        _validate_extensions(self.extensions)
         if self.name is not None and (
             not isinstance(self.name, str) or not self.name.strip()
         ):
@@ -161,3 +168,29 @@ class McpMount:
             ) from error
         if not isinstance(self.server, FastMCP):
             raise FeatureConfigurationError("MCP server must be a FastMCP instance")
+
+
+def _validate_cache(ttl: Any, scope: Any) -> None:
+    if ttl is not None and (
+        isinstance(ttl, bool) or not isinstance(ttl, int) or ttl <= 0
+    ):
+        raise FeatureConfigurationError(
+            "MCP cache_ttl must be a positive number of seconds or None"
+        )
+    if scope not in (None, "public", "private"):
+        raise FeatureConfigurationError(
+            "MCP cache_scope must be 'public', 'private' or None"
+        )
+    if scope is not None and ttl is None:
+        raise FeatureConfigurationError("MCP cache_scope requires cache_ttl")
+
+
+def _validate_extensions(extensions: tuple[Any, ...]) -> None:
+    if not extensions:
+        return
+    from fastmcp.server.extensions import ServerExtension
+
+    if any(not isinstance(item, ServerExtension) for item in extensions):
+        raise FeatureConfigurationError(
+            "MCP extensions must contain ServerExtension instances"
+        )
