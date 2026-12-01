@@ -53,6 +53,11 @@ def test_runtime_flags_reject_non_booleans(parameter: str) -> None:
         Mcp(**{parameter: "true"})  # type: ignore[arg-type]  # Invalid option value under test.
 
 
+def test_request_state_security_rejects_a_bare_key() -> None:
+    with pytest.raises(FeatureConfigurationError, match="request_state_security"):
+        Mcp(request_state_security="k" * 32)  # type: ignore[arg-type]  # Invalid option value under test.
+
+
 def test_runtime_defaults_preserve_fastmcp_settings() -> None:
     options = Mcp()
     assert options.stateless_http is None

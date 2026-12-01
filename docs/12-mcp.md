@@ -73,6 +73,55 @@ name (`portfolio_get_portfolio`) in the instructions. For an on-disk skill,
 use `Skill.from_directory(...)`. For a caller-specific catalog, override
 `SkillCatalogProvider.load_skills()`. See [Skills over MCP](https://gofastmcp.com/docs/servers/skills).
 
+## Ask the user
+
+Return an `InputRequiredResult` to ask a question. The client repeats the call
+with the answer.
+
+```python
+from fastmcp import Context
+from fastmcp.exceptions import ToolError
+from mcp.types import (
+    ElicitRequest,
+    ElicitRequestFormParams,
+    ElicitResult,
+    InputRequiredResult,
+)
+
+
+@portfolio_mcp.tool
+async def export_portfolio(
+    portfolio_id: str, ctx: Context, service: Inject[PortfolioService]
+) -> dict[str, str] | InputRequiredResult:
+    if ctx.input_responses is None:
+        question = ElicitRequestFormParams(
+            message=f"Export {portfolio_id}?",
+            requested_schema={
+                "type": "object",
+                "properties": {"confirmed": {"type": "boolean"}},
+                "required": ["confirmed"],
+            },
+        )
+        return InputRequiredResult(
+            input_requests={"confirm": ElicitRequest(params=question)}
+        )
+    answer = ctx.input_responses["confirm"]
+    if not isinstance(answer, ElicitResult) or answer.action != "accept":
+        raise ToolError("Export declined")
+    return await service.get(portfolio_id)
+```
+
+Every round runs the tool from the top in a fresh request scope, so change
+state only after the answer arrives. Carry small values between rounds in
+`request_state`. Replicas need the same server name and, with the upcoming
+Canon 0.31.0 release, a shared key:
+
+```python
+from mcp.server.request_state import RequestStateSecurity
+
+options = Mcp(request_state_security=RequestStateSecurity(keys=[state_key]))
+```
+
 ## Authentication
 
 FastAPI dependencies and router policies do not protect MCP routes. Pass a

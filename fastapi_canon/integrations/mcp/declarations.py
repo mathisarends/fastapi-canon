@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from fastmcp import FastMCP
     from fastmcp.server.auth import AuthProvider
     from fastmcp.server.middleware import Middleware
+    from mcp.server.request_state import RequestStateSecurity
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -37,6 +38,7 @@ class Mcp(Integration):
     middleware: tuple[Middleware, ...] = ()
     auth_factory: Callable[[AsyncContainer], AuthProvider] | None = None
     middleware_factory: Callable[[AsyncContainer], Sequence[Middleware]] | None = None
+    request_state_security: RequestStateSecurity | None = None
 
     def __post_init__(self) -> None:
         if self.auth is not None and self.auth_factory is not None:
@@ -64,6 +66,13 @@ class Mcp(Integration):
             if any(not isinstance(item, Middleware) for item in self.middleware):
                 raise FeatureConfigurationError(
                     "MCP middleware must contain Middleware instances"
+                )
+        if self.request_state_security is not None:
+            from mcp.server.request_state import RequestStateSecurity
+
+            if not isinstance(self.request_state_security, RequestStateSecurity):
+                raise FeatureConfigurationError(
+                    "MCP request_state_security must be a RequestStateSecurity or None"
                 )
         if self.name is not None and (
             not isinstance(self.name, str) or not self.name.strip()
