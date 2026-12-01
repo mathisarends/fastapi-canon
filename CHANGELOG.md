@@ -8,8 +8,8 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0310).
 
-- The `mcp` extra requires FastMCP `>=4.2.0,<5`. Replace incompatible FastMCP
-  pins and refresh your lockfile when upgrading.
+- The `mcp` extra requires FastMCP 4.2 or newer in the 4.x series. Update any
+  FastMCP 4.1 pin and refresh your lockfile when upgrading.
 
 ### Added
 
