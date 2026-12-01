@@ -73,11 +73,6 @@ class LoopbackTransport:
 
 
 @pytest.fixture
-def handler() -> GreetingState:
-    return GreetingState()
-
-
-@pytest.fixture
 def transport(
     handler: GreetingState,
     generated_client: ModuleType,

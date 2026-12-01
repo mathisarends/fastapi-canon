@@ -7,6 +7,37 @@ current configuration and complete rule contracts, see the [README](README.md),
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-11-28
+
+See [upgrading from 0.20.0](docs/upgrading.md#0200-to-0210) for hook pins,
+the MOD002 rename and the expanded TST007 check.
+
+- Enable [FWK003](docs/rules/FWK003.md) and [FWK004](docs/rules/FWK004.md) to flag
+  wire models and HTTP error values defined in FastAPI Canon router modules.
+- Enable [CPX010](docs/rules/CPX010.md) to review constructors with too many
+  named parameters, including keyword-only parameters. The default limit is eight.
+- Enable [TYP009](docs/rules/TYP009.md) to review dictionary returns that spell
+  out fixed string-key records. The default threshold is three distinct keys.
+- [TST007](docs/rules/TST007.md) now also reviews tests whose outcome evidence
+  only runs under a result-dependent `if` or `match`.
+- Enable [TST016](docs/rules/TST016.md) to review local fixtures that shadow a
+  fixture of the same registered name from an ancestor `conftest.py`.
+- Project rules can use `references.to(...)` for resolved value and attribute
+  loads, and `.outside(...)` on either matcher to exclude named modules and
+  their descendants. See [project rules](docs/project-rules.md).
+- [MOD002](docs/rules/MOD002.md) is now `modeling/forbidden-class-affix`. Use
+  `style.forbidden_class_affixes` to set prefixes and suffixes per package.
+  The default still checks `Base`. Use `smelt config migrate --write` for YAML
+  selectors and update inline suppressions that use the old name.
+- Enable [TST014](docs/rules/TST014.md) to review port doubles repeated across
+  test modules in one workspace member. `tests.duplicate_test_double_min_modules`
+  sets the threshold, which defaults to three modules.
+- Enable [TST015](docs/rules/TST015.md) to review unspecced mocks when a test uses
+  collaborator attributes. Callback-only mocks and mock control attributes stay quiet.
+- Enable [`visibility/foreign-package-reexport` (VIS012)](docs/rules/VIS012.md)
+  to report package initializers that re-export names defined outside their
+  package. Composition roots and declared wiring modules are skipped.
+
 ## [0.20.0] - 2026-11-27
 
 See [upgrading from 0.19.0](docs/upgrading.md#0190-to-0200) for hook pins and
@@ -1818,7 +1849,8 @@ smelt explain SMT313 --format json
 - Import fanout, match suggestions and missing-assertion checks are review aids;
   their default severities differ. Configure policy and severity deliberately.
 
-[Unreleased]: https://github.com/mathisarends/smelt/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/mathisarends/smelt/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/mathisarends/smelt/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/mathisarends/smelt/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/mathisarends/smelt/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/mathisarends/smelt/compare/v0.17.0...v0.18.0

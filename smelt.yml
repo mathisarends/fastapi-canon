@@ -353,6 +353,8 @@ style:
     yaml_extension: yml
     compose_basename: compose
   forbidden_names: [utils, helpers, common, misc]
+  reexports: all
+  forbidden_class_affixes: [Base, Abstract, Impl, Helper, Manager, Util, Utils, Mixin, Interface]
   str_enum_values: explicit
   call_argument_kinds: [await]
   overrides:
@@ -374,6 +376,9 @@ style:
         constants_exempt: true
     reference-application:
       match: app
+      rules:
+        frameworks/fastapi-canon-wire-model-in-router: error
+        frameworks/fastapi-canon-error-in-router: error
       dataclass_options: [frozen, slots]
       bases:
         pydantic.BaseModel: app.presentation.schema.Schema
@@ -399,10 +404,10 @@ tests:
         tests/integration/scripts/test_benchmark_tests.py, examples/reference-service/tests/**]
 rules:
   architecture/import-cycle: error
-  layout/reexport-only-module: hint
+  layout/reexport-only-module: error
   layout/misplaced-module-logger: error
   visibility/reexport-convention: error
-  visibility/deep-package-reexport: warning
+  visibility/deep-package-reexport: error
   complexity/inline-constructor-receiver: hint
   architecture/unclassified-module: error
   layout/definition-order: error
@@ -416,18 +421,18 @@ rules:
   modeling/redundant-str-enum-value: error
   modeling/prefer-error-name: error
   imports/prefer-package-import: error
-  imports/excess-module-imports: {severity: hint, max: 20}
+  imports/excess-module-imports: {severity: warning, max: 20}
   architecture/missing-facade-export: hint
   modeling/prefer-str-enum-discriminator: hint
   typing/implicit-optional-default: error
   complexity/excess-attribute-depth: hint
-  modeling/forbidden-base-class-affix: error
+  modeling/forbidden-class-affix: error
   frameworks/prefer-secret-type: error
-  frameworks/redundant-dishka-provider: hint
+  frameworks/redundant-dishka-provider: error
   layout/callee-before-caller: error
   idioms/prefer-callable-instance: hint
-  layout/redundant-module-name: hint
-  typing/redundant-future-annotations: hint
+  layout/redundant-module-name: error
+  typing/redundant-future-annotations: error
   idioms/prefer-match-type-dispatch: hint
   tests/private-access: error
   tests/string-patch-target: error
@@ -436,6 +441,9 @@ rules:
   tests/unbounded-wait: error
   tests/independent-case-loop: hint
   tests/missing-await-assertion: error
+  tests/duplicate-test-double: warning
+  tests/missing-mock-spec: error
+  tests/duplicate-fixture-name: error
   visibility/test-only-public-function: error
   tests/nondeterministic-data: error
   typing/deprecated-async-contextmanager-return: error
@@ -445,11 +453,12 @@ rules:
   # These counts flag code for review. Cohesion and safe extraction need judgment.
   complexity/excess-comprehension-loops: {severity: hint, max: 2}
   complexity/excess-constructor-decisions: {severity: hint, max: 4}
+  complexity/excess-constructor-parameters: {severity: error, max: 10}
   visibility/excess-private-definitions: {severity: hint, max: 12}
   modeling/str-enum-value-convention: error
   visibility/redundant-private-delegate: error
   idioms/redundant-name-alias: error
-  idioms/redundant-getattr: hint
+  idioms/redundant-getattr: error
   typing/prefer-deferred-annotations: hint
   typing/anonymous-tuple-type: hint
   # Contract prose belongs where names and types do not explain the behavior.

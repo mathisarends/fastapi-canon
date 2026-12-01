@@ -47,10 +47,13 @@ rules:
 | TST004 | Literal string targets of patch, patch.dict, patch.multiple and MonkeyPatch setattr/delattr |
 | TST005 | Recognized patch calls exceeding the per-test limit, including decorators, patch.object and MonkeyPatch attribute replacement |
 | TST006 | No recognized explicit outcome assertion (warning by default) |
-| TST007 | Every recognized outcome can disappear or pass trivially on empty input (warning) |
+| TST007 | Every recognized outcome can be skipped or pass trivially (warning) |
 | TST008 | Known waits without local deadlines or replacement of the asyncio scheduler clock (warning) |
 | TST009 | Small literal loops containing candidate independent cases (hint) |
 | TST010 | Call-only assertions on known async mocks without corresponding await evidence (warning) |
+| [TST014](rules/TST014.md) | Explicit doubles of the same project port across test modules in one workspace member (hint) |
+| [TST015](rules/TST015.md) | Unspecced mocks used through collaborator attributes (hint) |
+| [TST016](rules/TST016.md) | Module-level fixtures that shadow an ancestor conftest fixture (hint) |
 | VIS009 | Public module functions accessed from tests but not from other analyzed production modules (warning) |
 | VIS010 | Public data attributes read from tests with no observed production access outside their visibility boundary (warning) |
 
@@ -103,6 +106,11 @@ retains the same review. An assertion on an unfiltered collection does not prove
 that a filtered subset contains any items; prefer expected artifacts or an
 explicit check of the collection actually iterated.
 
+TST007 also reviews checks that only run under a result-dependent `if` or
+`match`. An explicit `else` or unguarded catch-all with outcome checks on
+every branch is enough. Conditions based only on direct pytest parametrization
+or recognized platform and environment reads are exempt.
+
 TST008 checks known subprocess calls for their own timeout, and known asyncio
 Event/Task/Future and subprocess Process waits for local guards such as `wait_for`, `asyncio.timeout`,
 AnyIO/Trio timeout contexts or configured qualified `timeout_helpers`. Async
@@ -135,6 +143,11 @@ Simple single-assignment locals can carry history into assertions; inherited or
 arbitrarily decorated methods, transitive helpers and general data flow remain
 outside scope. A finding concerns an individual test, not the suite's ability to
 catch the regression. There is no automatic assertion rewrite.
+
+Enable `tests/duplicate-test-double` to review repeated port doubles.
+`tests.duplicate_test_double_min_modules` sets the threshold, which defaults
+to three. Enable `tests/missing-mock-spec` to review unspecced collaborator
+mocks, or `tests/duplicate-fixture-name` to review shadowing fixtures.
 
 VIS009 reviews functions such as `drag_gesture` that are used inside their own
 module but exposed publicly only to tests. Its finding points at the definition,

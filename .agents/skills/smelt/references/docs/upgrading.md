@@ -1,5 +1,25 @@
 # Upgrading Smelt
 
+## 0.20.0 to 0.21.0
+
+1. Update your [hook and CI pins](integrations.md) to 0.21.0 and refresh the
+   bundled agent reference with `smelt skill install --force`.
+2. If your policy names [MOD002](rules/MOD002.md), preview the YAML changes with
+   `smelt config migrate` and apply them with `smelt config migrate --write`.
+   Replace `modeling/forbidden-base-class-affix` with
+   `modeling/forbidden-class-affix` in inline suppressions, CLI selectors and
+   scripts that match rule names. Preview inline repairs with
+   `smelt check --select MET001 --diff`. Existing `MOD002` codes and debt
+   entries still work. The default checks `Base`. Set
+   `style.forbidden_class_affixes` to supply a replacement list, including
+   `Base` if it should still be checked.
+3. If you enable [TST007](rules/TST007.md), review new findings for tests whose
+   outcome checks can all be skipped by a result-dependent `if` or `match`.
+   Assert the expected condition directly or check the outcome on every branch.
+4. Enable the [new rules](../CHANGELOG.md#0210---2026-11-28) individually if
+   they fit your policy. Project plugins can also use
+   [reference matchers and module exclusions](project-rules.md#match-references-and-exclude-modules).
+
 ## 0.19.0 to 0.20.0
 
 1. Update your [hook and CI pins](integrations.md) to 0.20.0 and refresh the

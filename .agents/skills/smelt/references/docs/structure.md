@@ -39,12 +39,14 @@ Options configure rules; they never enable them:
 | `module_docstrings` | LAY002 | none |
 | `future_annotations` | TYP001, TYP002 | none |
 | `private_modules` | LAY003 | none |
+| `forbidden_class_affixes` | [MOD002](rules/MOD002.md) | `[Base]` |
 | `public_attribute_boundary` | VIS004 | `class` |
 | `private_attribute_boundary` | VIS005 | `module` |
 | `type_dispatch` | IDM002 | none |
 | `navigation` | CPX001 | none |
 | `call_argument_kinds` | CPX002 | `[await, comprehension, aggregate]` |
 | `str_enum_values` | MOD004 | `explicit` |
+| `anonymous_dict_min_keys` | [TYP009](rules/TYP009.md) | 3 |
 | `dataclass_options` | MOD006 | none |
 | `bases` | MOD007 | none |
 | `third_party_reexports` | IMP004 | none |
@@ -100,6 +102,7 @@ enables the rule is a configuration error. Families and `ALL` take no `max`.
 | [CPX003 `complexity/excess-positional-parameters`](rules/CPX003.md) | 5 |
 | [CPX006 `complexity/excess-comprehension-loops`](rules/CPX006.md) | 1 (minimum 1) |
 | [CPX007 `complexity/excess-constructor-decisions`](rules/CPX007.md) | 2 |
+| [CPX010 `complexity/excess-constructor-parameters`](rules/CPX010.md) | 8 |
 | [VIS007 `visibility/excess-private-definitions`](rules/VIS007.md) | 12 |
 | [TST005 `tests/excess-patches`](rules/TST005.md) | required; project-wide only |
 
@@ -338,6 +341,7 @@ rules:
   idioms/redundant-name-alias: hint
   typing/prefer-deferred-annotations: hint
   typing/anonymous-tuple-type: hint
+  typing/anonymous-dict-type: hint
 ```
 
 [VIS006](rules/VIS006.md) reviews methods that only forward unchanged arguments
@@ -359,7 +363,12 @@ source spans and version pairs may intentionally retain tuple semantics. The
 rule excludes variable-length tuples, two distinct element types, quoted
 annotations and externally defined override/dunder/overload signatures.
 
-These four rules skip tests and perform no automatic rewrite. Read each rule's
+[TYP009](rules/TYP009.md) reviews dictionary returns with fixed string keys.
+Use a `TypedDict` when the result needs to stay a dictionary or a dataclass
+when callers benefit from a domain value. Set `style.anonymous_dict_min_keys`
+to change the threshold for a project or package.
+
+These rules skip tests and perform no automatic rewrite. Read each rule's
 scope and valid counterexamples before deciding on a repair.
 
 ## Module names without private prefixes
@@ -562,6 +571,10 @@ style:
 The rule uses direct, unambiguous import bindings. Real renames such as
 `from .models import Event as PublicEvent` can use `__all__` in either style.
 Selecting VIS008 directly uses `all` wherever the project has set no convention.
+
+Enable [VIS012](rules/VIS012.md) to review re-exports from other project packages.
+Declared composition roots and wiring modules are exempt. Check supported import
+paths before moving a public re-export.
 
 ## Suggestions to bundle implementation imports
 
