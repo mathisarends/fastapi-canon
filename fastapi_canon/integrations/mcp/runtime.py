@@ -27,6 +27,7 @@ def install_mcp(
         on_duplicate="error",
         auth=configuration.auth,
         mask_error_details=options.mask_error_details,
+        request_state_security=options.request_state_security,
     )
     if container is not None:
         server.add_middleware(_DishkaScope(container))

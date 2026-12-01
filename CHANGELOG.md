@@ -13,6 +13,8 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 - Publish skills alongside a feature's MCP tools with FastMCP's
   [`SkillCatalogProvider`](docs/12-mcp.md#ship-a-skill-with-your-tools).
+- `Mcp(request_state_security=...)` lets replicas continue a tool's
+  [question to the user](docs/12-mcp.md#ask-the-user).
 
 ## 0.30.0 - 2026-11-28
 

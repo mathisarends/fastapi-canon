@@ -53,7 +53,7 @@ architecture:
         # Installed-wheel resource smoke checks also exercise SQLAlchemy.
         allow: [packaging, fastapi, pydantic, pydantic_core, typing_extensions, starlette, dishka, 
               httpx, httpx2, jsonschema, jinja2, pytest, uvicorn, anyio, aiortc, av, opentelemetry, 
-              sqlalchemy, sqlmodel, alembic, fastmcp]
+              sqlalchemy, sqlmodel, alembic, fastmcp, mcp]
       modules:
         - scripts
     showcase:
@@ -162,7 +162,7 @@ architecture:
       may_depend_on: [values, responses, adapters, routing, extension]
       third_party:
         default: deny
-        allow: [dishka, fastapi, starlette, pydantic, fastmcp]
+        allow: [dishka, fastapi, starlette, pydantic, fastmcp, mcp]
       modules:
         - fastapi_canon.integrations.mcp
     sse:

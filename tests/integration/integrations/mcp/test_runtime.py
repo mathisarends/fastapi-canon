@@ -1,14 +1,14 @@
 import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
-from itertools import count
+from itertools import count, cycle
 from typing import Any
 
 import httpx2
 import pytest
 from dishka import AsyncContainer, Provider, Scope, make_async_container, provide
 from fastapi import FastAPI
-from fastmcp import Client, FastMCP, Skill
+from fastmcp import Client, Context, FastMCP, Skill
 from fastmcp.client.transports import StreamableHttpTransport
 from fastmcp.server.auth import AccessToken, TokenVerifier
 from fastmcp.server.middleware import Middleware, MiddlewareContext
@@ -16,6 +16,15 @@ from fastmcp.skills import SkillsClientExtension
 from fastmcp.skills.provider import SkillCatalogProvider
 from fastmcp.utilities.asgi_transport import StreamingASGITransport
 from mcp import MCPError
+from mcp.server.request_state import RequestStateSecurity
+from mcp.types import (
+    ElicitRequest,
+    ElicitRequestFormParams,
+    ElicitResult,
+    InputRequiredResult,
+)
+from starlette.types import Receive, Send
+from starlette.types import Scope as AsgiScope
 
 from fastapi_canon import Composition, Feature
 from fastapi_canon.errors import FeatureConfigurationError
@@ -59,8 +68,16 @@ class Services(Provider):
 
 @asynccontextmanager
 async def connected(
-    app: FastAPI, path: str = "/mcp", *, auth: str | None = None, skills: bool = False
+    app: FastAPI,
+    path: str = "/mcp",
+    *,
+    auth: str | None = None,
+    skills: bool = False,
+    answers: dict[str, Any] | None = None,
+    peer: FastAPI | None = None,
 ) -> AsyncIterator[Client[Any]]:
+    replicas = _ToolCallsRotate(app, peer or app)
+
     def factory(
         headers: dict[str, str] | None = None,
         timeout: httpx2.Timeout | None = None,
@@ -68,12 +85,15 @@ async def connected(
         **kwargs: Any,
     ) -> httpx2.AsyncClient:
         return httpx2.AsyncClient(
-            transport=StreamingASGITransport(app),
+            transport=StreamingASGITransport(replicas),
             headers=headers,
             timeout=timeout,
             auth=auth,
             **kwargs,
         )
+
+    async def answer(*_: Any) -> dict[str, Any] | None:
+        return answers
 
     transport = StreamableHttpTransport(
         "http://testserver" + path, httpx_client_factory=factory
@@ -85,20 +105,113 @@ async def connected(
             timeout=5,
             auth=auth,
             extensions=[SkillsClientExtension()] if skills else (),
+            elicitation_handler=answer if answers is not None else None,
         ) as client,
     ):
         yield client
 
 
-def application(server: FastMCP, events: list[str], path: str = "/mcp") -> FastAPI:
+class _ToolCallsRotate:
+    """Send each served tools/call to the next replica, everything else to the first."""
+
+    def __init__(self, app: FastAPI, peer: FastAPI) -> None:
+        self._first = app
+        self._replicas = cycle([app, peer])
+
+    async def __call__(self, scope: AsgiScope, receive: Receive, send: Send) -> None:
+        replica = self._first
+        served = scope["path"].endswith("/")  # The bare mount path only redirects.
+        if served and (b"mcp-method", b"tools/call") in scope["headers"]:
+            replica = next(self._replicas)
+        await replica(scope, receive, send)
+
+
+def application(
+    server: FastMCP,
+    events: list[str],
+    path: str = "/mcp",
+    *,
+    security: RequestStateSecurity | None = None,
+) -> FastAPI:
     feature = Feature(
         name="portfolio",
         providers=[lambda: Services(events, identifier_prefix=f"{path}:")],
         integrations=[McpMount(server=server, namespace="portfolio")],
     )
-    return Composition(features=[feature], integrations=[Mcp(path=path)]).build(
+    options = Mcp(path=path, request_state_security=security)
+    return Composition(features=[feature], integrations=[options]).build(
         FastAPI(title="Maximus")
     )
+
+
+def confirming_server() -> McpServer:
+    server = McpServer("Portfolio")
+
+    @server.tool
+    async def sell(
+        position: str, ctx: Context, service: Inject[Service]
+    ) -> str | InputRequiredResult:
+        if ctx.input_responses is None:
+            question = ElicitRequestFormParams(
+                message=f"Sell {position}?",
+                requested_schema={
+                    "type": "object",
+                    "properties": {"confirmed": {"type": "boolean"}},
+                    "required": ["confirmed"],
+                },
+            )
+            return InputRequiredResult(
+                input_requests={"confirm": ElicitRequest(params=question)},
+                request_state=service.identifier,
+            )
+        answer = ctx.input_responses["confirm"]
+        assert isinstance(answer, ElicitResult)
+        return f"{answer.action} asked={ctx.request_state} sold={service.identifier}"
+
+    return server
+
+
+async def test_tool_asks_the_user_with_a_fresh_request_scope_per_round() -> None:
+    events: list[str] = []
+    app = application(confirming_server(), events)
+
+    async with connected(app, answers={"confirmed": True}) as client:
+        result = await client.call_tool("portfolio_sell", {"position": "ACME"})
+
+    assert result.data == "accept asked=/mcp:0 sold=/mcp:1"
+    assert events == ["open", "commit", "close"] * 2
+
+
+async def test_replicas_continue_a_question_with_a_shared_state_key() -> None:
+    security = RequestStateSecurity(keys=["k" * 32])
+    asked: list[str] = []
+    answered: list[str] = []
+    first = application(confirming_server(), asked, "/a", security=security)
+    second = application(confirming_server(), answered, "/a", security=security)
+
+    async with (
+        second.router.lifespan_context(second),
+        connected(first, "/a", answers={"confirmed": True}, peer=second) as client,
+    ):
+        result = await client.call_tool("portfolio_sell", {"position": "ACME"})
+
+    assert result.data == "accept asked=/a:0 sold=/a:0"
+    assert asked == answered == ["open", "commit", "close"]
+
+
+async def test_replicas_without_a_shared_state_key_reject_the_answer() -> None:
+    answered: list[str] = []
+    first = application(confirming_server(), [])
+    second = application(confirming_server(), answered)
+
+    async with (
+        second.router.lifespan_context(second),
+        connected(first, answers={"confirmed": True}, peer=second) as client,
+    ):
+        with pytest.raises(MCPError):
+            await client.call_tool("portfolio_sell", {"position": "ACME"})
+
+    assert answered == []
 
 
 async def test_mount_serves_skill_catalog_alongside_feature_tools() -> None:
