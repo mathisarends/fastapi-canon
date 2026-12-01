@@ -106,6 +106,7 @@ class Mcp(Integration):
             from fastapi_canon.integrations.mcp.configuration import prepare_runtime
             from fastapi_canon.integrations.mcp.runtime import (
                 install_mcp,
+                prepare_mcp_server,
                 validate_mounts,
                 validate_routes,
             )
@@ -136,9 +137,20 @@ class Mcp(Integration):
                 "Use synchronous factories that borrow the APP container without "
                 "starting resources.",
             ) from error
+        name = self.name if self.name is not None else context.app.title
+        try:
+            server = prepare_mcp_server(
+                name, self, container=context.container, configuration=runtime
+            )
+        except FeatureConfigurationError as error:
+            raise IntegrationError(
+                "canon.mcp.E003",
+                str(error),
+                "Use extensions with distinct identifiers that can produce an unbound clone.",
+            ) from error
         return Installer(
             lambda app, container: install_mcp(
-                app, mounts, self, container=container, configuration=runtime
+                app, mounts, self, container=container, server=server
             )
         )
 

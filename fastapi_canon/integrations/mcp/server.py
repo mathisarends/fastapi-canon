@@ -1,7 +1,10 @@
 from collections.abc import Callable, Sequence
+from functools import cache
 from typing import Any, overload
 
 from fastmcp import FastMCP
+from fastmcp.tools import FunctionTool, InputRequiredToolResult
+from mcp.types import InputRequiredResult
 
 from fastapi_canon.error import AnyError
 from fastapi_canon.integrations.mcp.dependencies import inject_handler
@@ -70,4 +73,23 @@ class McpServer(FastMCP):
     ) -> Callable[..., Any]:
         own = {error.exception for error in errors}
         inherited = (error for error in self._raises if error.exception not in own)
-        return map_errors(inject_handler(function), (*errors, *inherited))
+
+        @cache
+        def tool_definition() -> FunctionTool:
+            # FastMCP attaches task and schema options to the outermost wrapper.
+            return FunctionTool.from_function(handler)
+
+        def prepare_result(result: Any) -> Any:
+            if isinstance(result, InputRequiredResult | InputRequiredToolResult):
+                return result
+            tool = tool_definition()
+            if not tool.task_config.supports_tasks():
+                return result
+            # Verify serialization before the worker closes the transaction.
+            converted = tool.convert_result(result)
+            converted.model_dump(mode="json")
+            return converted
+
+        injected = inject_handler(function, prepare_background_result=prepare_result)
+        handler = map_errors(injected, (*errors, *inherited))
+        return handler

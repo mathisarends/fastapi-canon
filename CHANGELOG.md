@@ -25,6 +25,13 @@ All notable changes to `fastapi-canon` are documented in this file.
 - `McpServer(raises=...)` and `@server.tool(raises=...)` send
   [declared errors](docs/12-mcp.md#errors) to the agent as a stable code.
 
+### Fixed
+
+- MCP background tools using `Inject[T]` serialize results inside their request
+  scope, so a serialization failure rolls back database changes.
+- `Mcp(extensions=...)` clones each extension per app and validates registration
+  before adding routes.
+
 ## 0.30.0 - 2026-11-28
 
 ### Breaking changes

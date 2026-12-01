@@ -32,7 +32,7 @@ from mcp.types import (
 from starlette.types import Receive, Send
 from starlette.types import Scope as AsgiScope
 
-from fastapi_canon import Composition, Feature
+from fastapi_canon import APIRouter, Composition, Error, Feature
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations.mcp import (
     Inject,
@@ -146,10 +146,10 @@ def application(
     )
 
 
-def confirming_server() -> McpServer:
+def confirming_server(*, background: bool = False) -> McpServer:
     server = McpServer("Portfolio")
 
-    @server.tool
+    @server.tool(task=background)
     async def sell(
         position: str, ctx: Context, service: Inject[Service]
     ) -> str | InputRequiredResult:
@@ -173,9 +173,14 @@ def confirming_server() -> McpServer:
     return server
 
 
-async def test_tool_asks_the_user_with_a_fresh_request_scope_per_round() -> None:
+@pytest.mark.parametrize("background", [False, True])
+async def test_tool_asks_the_user_with_a_fresh_request_scope_per_round(
+    background: bool,
+) -> None:
     events: list[str] = []
-    app = application(confirming_server(), events)
+    server = confirming_server(background=background)
+    extensions = (TasksExtension(),) if background else ()
+    app = application(server, events, extensions=extensions)
 
     async with connected(app, answers={"confirmed": True}) as client:
         result = await client.call_tool("portfolio_sell", {"position": "ACME"})
@@ -260,14 +265,14 @@ async def test_extension_serves_the_endpoint_and_its_mounted_tools() -> None:
 
         @asynccontextmanager
         async def lifespan(self) -> AsyncIterator[None]:
-            events.append("audit started")
+            events.append(f"{self.server.name} started")
             yield
-            events.append("audit stopped")
+            events.append(f"{self.server.name} stopped")
 
         async def intercept_tool_call(
             self, params: Any, context: Any, call_next: Any
         ) -> Any:
-            events.append(params.name)
+            events.append(f"{self.server.name} {params.name}")
             return await call_next()
 
     server = McpServer("Portfolio")
@@ -276,15 +281,55 @@ async def test_extension_serves_the_endpoint_and_its_mounted_tools() -> None:
     async def holdings() -> list[str]:
         return ["equities"]
 
-    app = application(server, events, extensions=[Audit()])
-    async with connected(app) as client:
-        capabilities = client.server_capabilities
-        await client.call_tool("portfolio_holdings")
+    feature = Feature(
+        name="portfolio",
+        integrations=[McpMount(server=server, namespace="portfolio")],
+    )
+    composition = Composition(
+        features=[feature], integrations=[Mcp(extensions=(Audit(),))]
+    )
+    first = composition.build(FastAPI(title="first"))
+    second = composition.build(FastAPI(title="second"))
+    async with connected(first) as first_client, connected(second) as second_client:
+        for client in (first_client, second_client):
+            capabilities = client.server_capabilities
+            assert capabilities is not None
+            assert "com.example/audit" in (capabilities.extensions or {})
+            result = await client.call_tool("portfolio_holdings")
+            assert result.data == ["equities"]
 
-    assert capabilities is not None
-    assert "com.example/audit" in (capabilities.extensions or {})
+    assert events == [
+        "first started",
+        "second started",
+        "first portfolio_holdings",
+        "second portfolio_holdings",
+        "second stopped",
+        "first stopped",
+    ]
 
-    assert events == ["audit started", "portfolio_holdings", "audit stopped"]
+
+def test_duplicate_extensions_fail_before_adding_routes() -> None:
+    class Audit(ServerExtension):
+        identifier = "com.example/audit"
+
+    router = APIRouter()
+
+    @router.get("/holdings")
+    async def holdings() -> list[str]:
+        return ["equities"]
+
+    feature = Feature(name="portfolio", routers=[router])
+    options = Mcp(extensions=(Audit(), Audit()))
+    composition = Composition(features=[feature], integrations=[options])
+    app = FastAPI()
+
+    report = composition.check(app)
+    assert [issue.code for issue in report.issues] == ["canon.mcp.E003"]
+    with pytest.raises(
+        FeatureConfigurationError, match="Could not configure MCP extension"
+    ):
+        composition.build(app)
+    assert app.openapi()["paths"] == {}
 
 
 @pytest.mark.parametrize(
@@ -502,15 +547,18 @@ async def test_composition_is_idempotent_with_mcp() -> None:
         Composition(features=[feature], integrations=[Mcp(path="/other")]).build(app)
 
 
-async def test_response_serialization_failure_rolls_back() -> None:
+@pytest.mark.parametrize("background", [False, True])
+async def test_response_serialization_failure_rolls_back(background: bool) -> None:
     events: list[str] = []
-    server = McpServer("Portfolio")
+    missing_service = Error(LookupError, status=404, code="service_missing")
+    server = McpServer("Portfolio", raises=(missing_service,))
 
-    @server.tool
+    @server.tool(task=background)
     async def invalid(service: Inject[Service]) -> dict[str, object]:
         return {"invalid": service}
 
-    async with connected(application(server, events)) as client:
+    extensions = (TasksExtension(),) if background else ()
+    async with connected(application(server, events, extensions=extensions)) as client:
         result = await client.call_tool("portfolio_invalid", raise_on_error=False)
         assert result.is_error
     assert events == ["open", "rollback", "close"]

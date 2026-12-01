@@ -16,16 +16,15 @@ from fastapi_canon.integrations.mcp.configuration import McpRuntime
 from fastapi_canon.integrations.mcp.dependencies import application_container
 
 
-def install_mcp(
-    app: FastAPI,
-    mounts: Sequence[McpMount],
+def prepare_mcp_server(
+    name: str,
     options: Mcp,
     *,
     container: AsyncContainer | None,
     configuration: McpRuntime,
-) -> Lifespan[FastAPI]:
+) -> FastMCP:
     server = FastMCP(
-        options.name or app.title,
+        name,
         on_duplicate="error",
         auth=configuration.auth,
         mask_error_details=options.mask_error_details,
@@ -34,12 +33,30 @@ def install_mcp(
         cache_scope=options.cache_scope,
     )
     for extension in options.extensions:
-        server.add_extension(extension)
+        try:
+            clone = extension.clone()
+            server.add_extension(clone)
+        except Exception as error:
+            # Custom extensions can fail while cloning or building method bindings.
+            raise FeatureConfigurationError(
+                f"Could not configure MCP extension {type(extension).__name__}"
+            ) from error
     if container is not None:
         server.add_middleware(_DishkaScope(container))
     server.add_middleware(ComponentValidation(server))
     for middleware in (*options.middleware, *configuration.middleware):
         server.add_middleware(middleware)
+    return server
+
+
+def install_mcp(
+    app: FastAPI,
+    mounts: Sequence[McpMount],
+    options: Mcp,
+    *,
+    container: AsyncContainer | None,
+    server: FastMCP,
+) -> Lifespan[FastAPI]:
     for mount in mounts:
         server.mount(mount.server, namespace=mount.namespace)
     mcp_app = server.http_app(path="/", stateless_http=options.stateless_http)
