@@ -10,6 +10,7 @@ from fastapi_canon.integrations.webrtc.engines import (
     ChannelState,
     ConnectionState,
     DescriptionType,
+    PeerObserver,
     SignalingState,
     TransceiverDirection,
 )
@@ -38,7 +39,7 @@ async def test_native_track_kinds_are_converted(kind: MediaKind) -> None:
 
 async def test_native_states_and_enum_inputs_across_negotiation() -> None:
     connection = RTCPeerConnection()
-    observer = Mock()
+    observer = Mock(spec=PeerObserver)
     peer = AiortcPeer(connection, observer, {MediaKind.AUDIO: ("audio/opus",)})
     try:
         initial_signaling_state = peer.signaling_state

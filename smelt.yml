@@ -353,6 +353,8 @@ style:
     yaml_extension: yml
     compose_basename: compose
   forbidden_names: [utils, helpers, common, misc]
+  reexports: all
+  forbidden_class_affixes: [Base, Abstract, Impl, Helper, Manager, Util, Utils, Mixin, Interface]
   str_enum_values: explicit
   call_argument_kinds: [await]
   overrides:
@@ -374,6 +376,9 @@ style:
         constants_exempt: true
     reference-application:
       match: app
+      rules:
+        frameworks/fastapi-canon-wire-model-in-router: error
+        frameworks/fastapi-canon-error-in-router: error
       dataclass_options: [frozen, slots]
       bases:
         pydantic.BaseModel: app.presentation.schema.Schema
@@ -399,10 +404,11 @@ tests:
         tests/integration/scripts/test_benchmark_tests.py, examples/reference-service/tests/**]
 rules:
   architecture/import-cycle: error
-  layout/reexport-only-module: hint
+  layout/reexport-only-module: error
   layout/misplaced-module-logger: error
   visibility/reexport-convention: error
-  visibility/deep-package-reexport: warning
+  visibility/deep-package-reexport: error
+  visibility/foreign-package-reexport: error
   complexity/inline-constructor-receiver: hint
   architecture/unclassified-module: error
   layout/definition-order: error
@@ -416,18 +422,18 @@ rules:
   modeling/redundant-str-enum-value: error
   modeling/prefer-error-name: error
   imports/prefer-package-import: error
-  imports/excess-module-imports: {severity: hint, max: 20}
+  imports/excess-module-imports: {severity: warning, max: 20}
   architecture/missing-facade-export: hint
   modeling/prefer-str-enum-discriminator: hint
   typing/implicit-optional-default: error
   complexity/excess-attribute-depth: hint
-  modeling/forbidden-base-class-affix: error
+  modeling/forbidden-class-affix: error
   frameworks/prefer-secret-type: error
-  frameworks/redundant-dishka-provider: hint
+  frameworks/redundant-dishka-provider: error
   layout/callee-before-caller: error
   idioms/prefer-callable-instance: hint
-  layout/redundant-module-name: hint
-  typing/redundant-future-annotations: hint
+  layout/redundant-module-name: error
+  typing/redundant-future-annotations: error
   idioms/prefer-match-type-dispatch: hint
   tests/private-access: error
   tests/string-patch-target: error
@@ -436,6 +442,9 @@ rules:
   tests/unbounded-wait: error
   tests/independent-case-loop: hint
   tests/missing-await-assertion: error
+  tests/duplicate-test-double: warning
+  tests/missing-mock-spec: error
+  tests/duplicate-fixture-name: error
   visibility/test-only-public-function: error
   tests/nondeterministic-data: error
   typing/deprecated-async-contextmanager-return: error
@@ -445,11 +454,12 @@ rules:
   # These counts flag code for review. Cohesion and safe extraction need judgment.
   complexity/excess-comprehension-loops: {severity: hint, max: 2}
   complexity/excess-constructor-decisions: {severity: hint, max: 4}
+  complexity/excess-constructor-parameters: {severity: error, max: 10}
   visibility/excess-private-definitions: {severity: hint, max: 12}
   modeling/str-enum-value-convention: error
   visibility/redundant-private-delegate: error
   idioms/redundant-name-alias: error
-  idioms/redundant-getattr: hint
+  idioms/redundant-getattr: error
   typing/prefer-deferred-annotations: hint
   typing/anonymous-tuple-type: hint
   # Contract prose belongs where names and types do not explain the behavior.
@@ -516,3 +526,34 @@ ignore:
     paths: [examples/reference-service/src/app/features/tasks/infrastructure/repository.py]
     reason: Concrete repository implementations deliberately import their owned ABC from its 
       definition for nominal conformance and IDE navigation.
+  - rule: visibility/foreign-package-reexport
+    paths: [fastapi_canon/error/__init__.py]
+    reason: fastapi_canon.error.ErrorConfigurationError is a published import path; removing it
+      is a breaking change for the next minor release.
+  - rule: visibility/foreign-package-reexport
+    paths: [fastapi_canon/composition/__init__.py]
+    reason: The composition layer owns routing.api_router, which still lives in the routing
+      directory; the root facade reaches APIRouter through its owning layer.
+  - rule: visibility/foreign-package-reexport
+    paths: [fastapi_canon/integrations/webrtc/engines/__init__.py]
+    reason: fastapi_canon.integrations.webrtc.engines is the documented import path of the engine
+      contract, which is defined in the sibling engine module.
+  - rule: meta/uncovered-package-facade
+    paths: [fastapi_canon/codegen/__init__.py]
+    reason: fastapi_canon.codegen.generators is the documented generator namespace; commands and
+      transport generators import the single codegen stage they run.
+  - rule: meta/uncovered-package-facade
+    paths: [fastapi_canon/integrations/sse/codegen/__init__.py]
+    reason: Callers import one pipeline stage; an initializer that bundles them would load Jinja2
+      with every stage.
+  - rule: meta/uncovered-package-facade
+    paths: [fastapi_canon/integrations/websockets/adapters/__init__.py]
+    reason: Each adapter module is the import path of one framework integration; the initializer
+      does not load them together.
+  - rule: meta/uncovered-package-facade
+    paths: [fastapi_canon/checks/__init__.py]
+    reason: The source checks have no consumer API; the CLI imports the stage it runs.
+  - rule: meta/uncovered-package-facade
+    paths: [fastapi_canon/cli/__init__.py]
+    reason: cli.application belongs to the generation layer; generators cannot import it through
+      the cli-layer initializer.

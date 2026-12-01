@@ -782,6 +782,67 @@
             }
           ]
         },
+        "forbidden_class_affixes": {
+          "description": "Class-name prefixes and suffixes forbidden by MOD002. Matching is case-sensitive. [] lifts the restriction. The omitted option preserves the Base convention.",
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Class-name prefixes and suffixes forbidden by MOD002. Matching is case-sensitive. [] lifts the restriction. The omitted option preserves the Base convention.",
+              "title": "Forbidden Class Affixes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "reason"
+              ],
+              "properties": {
+                "value": {
+                  "allOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Class-name prefixes and suffixes forbidden by MOD002. Matching is case-sensitive. [] lifts the restriction. The omitted option preserves the Base convention.",
+                      "title": "Forbidden Class Affixes"
+                    },
+                    {
+                      "not": {
+                        "type": "null"
+                      }
+                    }
+                  ]
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "\\S"
+                }
+              }
+            }
+          ]
+        },
         "public_attribute_boundary": {
           "description": "Visibility boundary for public data attributes: class uses the owning class; module also allows other production code in the defining module. Setting it, including class, enables VIS004. VIS010 uses the same boundary when selected separately. Omitted means class.",
           "anyOf": [
@@ -1156,6 +1217,63 @@
                       "default": null,
                       "description": "StrEnum value convention (MOD004): explicit reports auto() members; auto reports explicit strings that auto() derives, except in classes with custom values. Setting it enables modeling/str-enum-value-convention. Omitted means explicit.",
                       "title": "Str Enum Values"
+                    },
+                    {
+                      "not": {
+                        "type": "null"
+                      }
+                    }
+                  ]
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "\\S"
+                }
+              }
+            }
+          ]
+        },
+        "anonymous_dict_min_keys": {
+          "description": "Minimum distinct fixed string keys in a dictionary return literal (TYP009). Omitted means three.",
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Minimum distinct fixed string keys in a dictionary return literal (TYP009). Omitted means three.",
+              "title": "Anonymous Dict Min Keys"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "reason"
+              ],
+              "properties": {
+                "value": {
+                  "allOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "minimum": 2,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Minimum distinct fixed string keys in a dictionary return literal (TYP009). Omitted means three.",
+                      "title": "Anonymous Dict Min Keys"
                     },
                     {
                       "not": {
@@ -2171,6 +2289,67 @@
             }
           ]
         },
+        "forbidden_class_affixes": {
+          "description": "Class-name prefixes and suffixes forbidden by MOD002. Matching is case-sensitive. [] lifts the restriction. The omitted option preserves the Base convention.",
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Class-name prefixes and suffixes forbidden by MOD002. Matching is case-sensitive. [] lifts the restriction. The omitted option preserves the Base convention.",
+              "title": "Forbidden Class Affixes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "reason"
+              ],
+              "properties": {
+                "value": {
+                  "allOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Class-name prefixes and suffixes forbidden by MOD002. Matching is case-sensitive. [] lifts the restriction. The omitted option preserves the Base convention.",
+                      "title": "Forbidden Class Affixes"
+                    },
+                    {
+                      "not": {
+                        "type": "null"
+                      }
+                    }
+                  ]
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "\\S"
+                }
+              }
+            }
+          ]
+        },
         "public_attribute_boundary": {
           "description": "Visibility boundary for public data attributes: class uses the owning class; module also allows other production code in the defining module. Setting it, including class, enables VIS004. VIS010 uses the same boundary when selected separately. Omitted means class.",
           "anyOf": [
@@ -2545,6 +2724,63 @@
                       "default": null,
                       "description": "StrEnum value convention (MOD004): explicit reports auto() members; auto reports explicit strings that auto() derives, except in classes with custom values. Setting it enables modeling/str-enum-value-convention. Omitted means explicit.",
                       "title": "Str Enum Values"
+                    },
+                    {
+                      "not": {
+                        "type": "null"
+                      }
+                    }
+                  ]
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "\\S"
+                }
+              }
+            }
+          ]
+        },
+        "anonymous_dict_min_keys": {
+          "description": "Minimum distinct fixed string keys in a dictionary return literal (TYP009). Omitted means three.",
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Minimum distinct fixed string keys in a dictionary return literal (TYP009). Omitted means three.",
+              "title": "Anonymous Dict Min Keys"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "reason"
+              ],
+              "properties": {
+                "value": {
+                  "allOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "minimum": 2,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Minimum distinct fixed string keys in a dictionary return literal (TYP009). Omitted means three.",
+                      "title": "Anonymous Dict Min Keys"
                     },
                     {
                       "not": {
@@ -3197,6 +3433,67 @@
             }
           ]
         },
+        "forbidden_class_affixes": {
+          "description": "Class-name prefixes and suffixes forbidden by MOD002. Matching is case-sensitive. [] lifts the restriction. The omitted option preserves the Base convention.",
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Class-name prefixes and suffixes forbidden by MOD002. Matching is case-sensitive. [] lifts the restriction. The omitted option preserves the Base convention.",
+              "title": "Forbidden Class Affixes"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "reason"
+              ],
+              "properties": {
+                "value": {
+                  "allOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Class-name prefixes and suffixes forbidden by MOD002. Matching is case-sensitive. [] lifts the restriction. The omitted option preserves the Base convention.",
+                      "title": "Forbidden Class Affixes"
+                    },
+                    {
+                      "not": {
+                        "type": "null"
+                      }
+                    }
+                  ]
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "\\S"
+                }
+              }
+            }
+          ]
+        },
         "public_attribute_boundary": {
           "description": "Visibility boundary for public data attributes: class uses the owning class; module also allows other production code in the defining module. Setting it, including class, enables VIS004. VIS010 uses the same boundary when selected separately. Omitted means class.",
           "anyOf": [
@@ -3588,6 +3885,63 @@
             }
           ]
         },
+        "anonymous_dict_min_keys": {
+          "description": "Minimum distinct fixed string keys in a dictionary return literal (TYP009). Omitted means three.",
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Minimum distinct fixed string keys in a dictionary return literal (TYP009). Omitted means three.",
+              "title": "Anonymous Dict Min Keys"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "reason"
+              ],
+              "properties": {
+                "value": {
+                  "allOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "minimum": 2,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null,
+                      "description": "Minimum distinct fixed string keys in a dictionary return literal (TYP009). Omitted means three.",
+                      "title": "Anonymous Dict Min Keys"
+                    },
+                    {
+                      "not": {
+                        "type": "null"
+                      }
+                    }
+                  ]
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "\\S"
+                }
+              }
+            }
+          ]
+        },
         "dataclass_options": {
           "description": "Dataclass options every production @dataclass must set to True (MOD006): frozen, slots or kw_only. [] lifts an outer requirement. Missing slots is not reported for classes with a base from outside the project or a functools.cached_property. No automatic rewrite.",
           "anyOf": [
@@ -3923,6 +4277,13 @@
           "description": "Rust regular expression a skip, xfail or rerun reason must contain unless an environment condition explains it (TST013). The default accepts an issue reference such as #123 or a link.",
           "title": "Skip Reason Pattern",
           "type": "string"
+        },
+        "duplicate_test_double_min_modules": {
+          "default": 3,
+          "description": "Minimum number of test modules in a member with doubles for the same port (TST014).",
+          "minimum": 2,
+          "title": "Duplicate Test Double Min Modules",
+          "type": "integer"
         }
       },
       "title": "TestsConfig",
@@ -4227,6 +4588,15 @@
           ],
           "$ref": "#/$defs/RuleSetting"
         },
+        "complexity/excess-constructor-parameters": {
+          "title": "CPX010: An explicit constructor takes more parameters than the configured limit.",
+          "description": "An explicit constructor takes more parameters than the configured limit. A long construction signature can expose several responsibilities or a group of values that travels together. This opt-in hint counts positional and keyword-only parameters in explicit production __init__ methods, excluding the receiver and variadics. It counts all parameter roles. Generated constructors, recognized override and overload decorators, and classes with directly imported external bases are outside the check. The hint cannot judge whether fields or collaborators should be grouped. The limit defaults to eight. Repair: Look for cohesive groups of parameters or separable responsibilities. Tune the rule entry's max by package when legitimate constructors need a different limit.",
+          "markdownDescription": "**CPX010 \u2014 complexity/excess-constructor-parameters**\n\nAn explicit constructor takes more parameters than the configured limit.\n\nA long construction signature can expose several responsibilities or a group of values that travels together. This opt-in hint counts positional and keyword-only parameters in explicit production __init__ methods, excluding the receiver and variadics. It counts all parameter roles. Generated constructors, recognized override and overload decorators, and classes with directly imported external bases are outside the check. The hint cannot judge whether fields or collaborators should be grouped. The limit defaults to eight.\n\n**Problem**\n```python\nclass Service:\n    def __init__(self, *, store, cache, clock, log, metrics, auth, users, mail, queue): ...\n```\n\n**Preferred**\n```python\nclass Service:\n    def __init__(self, *, store, runtime: RuntimeServices): ...\n```\n\nLook for cohesive groups of parameters or separable responsibilities. Tune the rule entry's max by package when legitimate constructors need a different limit.\n\nRun `smelt explain complexity/excess-constructor-parameters` for details.",
+          "examples": [
+            "hint"
+          ],
+          "$ref": "#/$defs/RuleSetting"
+        },
         "frameworks/prefer-secret-type": {
           "title": "FWK001: A secret-named settings field accepts an unwrapped str or bytes value.",
           "description": "A secret-named settings field accepts an unwrapped str or bytes value. Pydantic SecretStr and SecretBytes mask ordinary string/repr/JSON representations. This opt-in review recognizes top-level, undecorated BaseSettings classes and same-file subclasses through stable direct import aliases. Secret names are password, passwd, secret, api_key, private_key, access_token, refresh_token and token, including underscore-delimited suffixes. It reviews str/bytes inside quoted annotations, unions, Optional and Annotated. Correct Secret types, unknown/custom types, cross-file inheritance, dynamic aliases and shadowed bindings are outside this check. Public keys, token counts and nonsecret settings remain valid. Field names are review evidence, not proof of sensitivity or absence of leaks. Defaults and secret values are never included in diagnostics. Repair: Use SecretStr for textual credentials or SecretBytes for binary credentials. Update deliberate plaintext consumers to unwrap explicitly and verify serialization. Keep nonsecret fields unchanged or suppress a misleading field name with a reason. No type annotations or consumers are rewritten automatically. Enable rules: {frameworks/prefer-secret-type: warning}; package overrides can restrict adoption.",
@@ -4242,6 +4612,24 @@
           "markdownDescription": "**FWK002 \u2014 frameworks/redundant-dishka-provider**\n\nA Dishka provider method only forwards typed dependencies to a constructor.\n\nDishka can register constructors directly using provide(Implementation, provides=Interface). This opt-in review recognizes direct, undecorated Provider subclasses and synchronous @provide methods containing only one return of a class-shaped constructor call. Every typed dependency must be forwarded once, with matching keyword names or unchanged positional order. Stable direct Dishka import aliases are supported. Defaults, variadic signatures, extra decorators, mixins, async/generator/resource factories, transformations and unknown decorator options are excluded. Constructor annotations and dependency markers are not proven equivalent; the finding is a review candidate and never a graph validation or resource-ownership guarantee.\n\n**Problem**\n```python\nfrom dishka import Provider, Scope, provide\n\nclass AdminProvider(Provider):\n    scope = Scope.REQUEST\n    @provide\n    def query(self, session: AsyncSession) -> AdminUserQuery:\n        return SqlAdminUserQuery(session)\n```\n\n**Preferred**\n```python\nfrom dishka import Provider, Scope, provide\n\nclass AdminProvider(Provider):\n    scope = Scope.REQUEST\n    query = provide(SqlAdminUserQuery, provides=AdminUserQuery)\n```\n\nReview registering the constructor directly. Verify its type hints and Dishka dependency/component markers supply the same inputs. Preserve class-level scope and explicit scope/cache/provides/override options. Keep factories with initialization logic or finalization. Suggested registrations use the canonical provide spelling; preserve the actual import alias when editing. No automatic rewrite is performed. Enable rules: {frameworks/redundant-dishka-provider: hint}.\n\nRun `smelt explain frameworks/redundant-dishka-provider` for details.",
           "examples": [
             "hint"
+          ],
+          "$ref": "#/$defs/RuleSetting"
+        },
+        "frameworks/fastapi-canon-wire-model-in-router": {
+          "title": "FWK003: A FastAPI Canon router module defines a Pydantic wire model.",
+          "description": "A FastAPI Canon router module defines a Pydantic wire model. Keep transport schemas separate from route registration and handlers so routes can share their contracts. Smelt recognizes an APIRouter from FastAPI Canon assigned to a name at module scope, including unambiguous import aliases. It checks top-level classes with known Pydantic base classes, including through analyzed project classes and direct re-exports. Plain FastAPI routers, router factories, guarded or wildcard imports and unresolved model bases are outside its scope. Repair: Move the wire model into schemas.py and import it into the router.",
+          "markdownDescription": "**FWK003 \u2014 frameworks/fastapi-canon-wire-model-in-router**\n\nA FastAPI Canon router module defines a Pydantic wire model.\n\nKeep transport schemas separate from route registration and handlers so routes can share their contracts. Smelt recognizes an APIRouter from FastAPI Canon assigned to a name at module scope, including unambiguous import aliases. It checks top-level classes with known Pydantic base classes, including through analyzed project classes and direct re-exports. Plain FastAPI routers, router factories, guarded or wildcard imports and unresolved model bases are outside its scope.\n\n**Problem**\n```python\nfrom fastapi_canon import APIRouter\nfrom pydantic import BaseModel\n\nrouter = APIRouter()\n\nclass CreateUserRequest(BaseModel):\n    name: str\n```\n\n**Preferred**\n```python\n# schemas.py\nfrom pydantic import BaseModel\n\nclass CreateUserRequest(BaseModel):\n    name: str\n\n# router.py\nfrom fastapi_canon import APIRouter\nfrom .schemas import CreateUserRequest\n\nrouter = APIRouter()\n```\n\nMove the wire model into schemas.py and import it into the router.\n\nRun `smelt explain frameworks/fastapi-canon-wire-model-in-router` for details.",
+          "examples": [
+            "warning"
+          ],
+          "$ref": "#/$defs/RuleSetting"
+        },
+        "frameworks/fastapi-canon-error-in-router": {
+          "title": "FWK004: A FastAPI Canon router module defines an HTTP error value.",
+          "description": "A FastAPI Canon router module defines an HTTP error value. Define public transport errors once so routes can share their status and problem details. Smelt recognizes a direct assignment of a FastAPI Canon Error call in a module that assigns a FastAPI Canon APIRouter to a name at module scope. Unambiguous import aliases are supported. Imported error values, raises declarations, inline handler exceptions, router factories and plain FastAPI routers are outside its scope. Repair: Move the error value into errors.py and import it into the router.",
+          "markdownDescription": "**FWK004 \u2014 frameworks/fastapi-canon-error-in-router**\n\nA FastAPI Canon router module defines an HTTP error value.\n\nDefine public transport errors once so routes can share their status and problem details. Smelt recognizes a direct assignment of a FastAPI Canon Error call in a module that assigns a FastAPI Canon APIRouter to a name at module scope. Unambiguous import aliases are supported. Imported error values, raises declarations, inline handler exceptions, router factories and plain FastAPI routers are outside its scope.\n\n**Problem**\n```python\nfrom fastapi_canon import APIRouter, Error\nfrom ..application import UserNotFoundError\n\nUSER_NOT_FOUND = Error(UserNotFoundError, status=404, code=\"user_not_found\")\nrouter = APIRouter(raises=[USER_NOT_FOUND])\n```\n\n**Preferred**\n```python\n# errors.py\nfrom fastapi_canon import Error\nfrom ..application import UserNotFoundError\n\nUSER_NOT_FOUND = Error(UserNotFoundError, status=404, code=\"user_not_found\")\n\n# router.py\nfrom fastapi_canon import APIRouter\nfrom .errors import USER_NOT_FOUND\n\nrouter = APIRouter(raises=[USER_NOT_FOUND])\n```\n\nMove the error value into errors.py and import it into the router.\n\nRun `smelt explain frameworks/fastapi-canon-error-in-router` for details.",
+          "examples": [
+            "warning"
           ],
           "$ref": "#/$defs/RuleSetting"
         },
@@ -4542,10 +4930,10 @@
           ],
           "$ref": "#/$defs/RuleSetting"
         },
-        "modeling/forbidden-base-class-affix": {
-          "title": "MOD002: A class definition carries a Base prefix or suffix instead of a responsibility.",
-          "description": "A class definition carries a Base prefix or suffix instead of a responsibility. BaseService and MessageBase name a position in an inheritance hierarchy rather than the abstraction's responsibility. A responsibility-based name such as Service keeps that implementation choice out of the name. The affix does not itself create dependency coupling, and inheritance can be intentional, so this is an opt-in naming convention rather than a correctness check or an inheritance ban. It checks all class definitions in production modules, including private, nested and local classes, without inferring whether they have subclasses. After leading underscores, a prefix Base must be the whole name or be followed by an uppercase letter or underscore; a suffix Base must follow a non-empty name. Baseline, Baseball, Database and Base64 remain valid. Imports, aliases, base-class expressions, function names and test files are outside scope; inheriting from an imported BaseModel is allowed. Repair: Choose a name describing the class's responsibility or contract, then update references and deliberate exports. Preserve inheritance where it serves the design. A more specific package rule can disable the convention for compatibility, or a reasoned suppression can preserve a published name. No symbols are renamed automatically. Enable with rules: {modeling/forbidden-base-class-affix: error}, globally or in a style override, or --select MOD002.",
-          "markdownDescription": "**MOD002 \u2014 modeling/forbidden-base-class-affix**\n\nA class definition carries a Base prefix or suffix instead of a responsibility.\n\nBaseService and MessageBase name a position in an inheritance hierarchy rather than the abstraction's responsibility. A responsibility-based name such as Service keeps that implementation choice out of the name. The affix does not itself create dependency coupling, and inheritance can be intentional, so this is an opt-in naming convention rather than a correctness check or an inheritance ban. It checks all class definitions in production modules, including private, nested and local classes, without inferring whether they have subclasses. After leading underscores, a prefix Base must be the whole name or be followed by an uppercase letter or underscore; a suffix Base must follow a non-empty name. Baseline, Baseball, Database and Base64 remain valid. Imports, aliases, base-class expressions, function names and test files are outside scope; inheriting from an imported BaseModel is allowed.\n\n**Problem**\n```python\nclass BaseRepository:\n    ...\n\nclass _MessageBase:\n    ...\n\nclass SqlRepository(BaseRepository):\n    ...\n```\n\n**Preferred**\n```python\nclass Repository:\n    ...\n\nclass Message:\n    ...\n\nclass SqlRepository(Repository):\n    ...\n```\n\nChoose a name describing the class's responsibility or contract, then update references and deliberate exports. Preserve inheritance where it serves the design. A more specific package rule can disable the convention for compatibility, or a reasoned suppression can preserve a published name. No symbols are renamed automatically. Enable with rules: {modeling/forbidden-base-class-affix: error}, globally or in a style override, or --select MOD002.\n\nRun `smelt explain modeling/forbidden-base-class-affix` for details.",
+        "modeling/forbidden-class-affix": {
+          "title": "MOD002: A class definition uses a prefix or suffix forbidden by the naming policy.",
+          "description": "A class definition uses a prefix or suffix forbidden by the naming policy. BaseService and MessageBase name a position in an inheritance hierarchy rather than the abstraction's responsibility. A responsibility-based name such as Service keeps that implementation choice out of the name. The affix does not itself create dependency coupling, and inheritance can be intentional, so this is an opt-in naming convention rather than a correctness check or an inheritance ban. It checks all class definitions in production modules, including private, nested and local classes. The default forbids Base, including a class named Base. To choose other affixes, set style.forbidden_class_affixes at the project or package level. After leading underscores, a configured prefix must be followed by an uppercase letter or underscore and a suffix must follow a non-empty name. Matching is case-sensitive, so Data, Database and Metadata remain valid with Data configured. An empty list lifts the restriction. Imports, aliases, base-class expressions, function names and test files are outside scope; inheriting from an imported BaseModel is allowed. Repair: Choose a name describing the class's responsibility or contract, then update references and deliberate exports. Preserve inheritance where it serves the design. A more specific package rule can disable the convention for compatibility, or a reasoned suppression can preserve a published name. No symbols are renamed automatically. Enable with rules: {modeling/forbidden-class-affix: error}, globally or in a style override, or --select MOD002.",
+          "markdownDescription": "**MOD002 \u2014 modeling/forbidden-class-affix**\n\nA class definition uses a prefix or suffix forbidden by the naming policy.\n\nBaseService and MessageBase name a position in an inheritance hierarchy rather than the abstraction's responsibility. A responsibility-based name such as Service keeps that implementation choice out of the name. The affix does not itself create dependency coupling, and inheritance can be intentional, so this is an opt-in naming convention rather than a correctness check or an inheritance ban. It checks all class definitions in production modules, including private, nested and local classes. The default forbids Base, including a class named Base. To choose other affixes, set style.forbidden_class_affixes at the project or package level. After leading underscores, a configured prefix must be followed by an uppercase letter or underscore and a suffix must follow a non-empty name. Matching is case-sensitive, so Data, Database and Metadata remain valid with Data configured. An empty list lifts the restriction. Imports, aliases, base-class expressions, function names and test files are outside scope; inheriting from an imported BaseModel is allowed.\n\n**Problem**\n```python\nclass BaseRepository:\n    ...\n\nclass _MessageBase:\n    ...\n\nclass SqlRepository(BaseRepository):\n    ...\n```\n\n**Preferred**\n```python\nclass Repository:\n    ...\n\nclass Message:\n    ...\n\nclass SqlRepository(Repository):\n    ...\n```\n\nChoose a name describing the class's responsibility or contract, then update references and deliberate exports. Preserve inheritance where it serves the design. A more specific package rule can disable the convention for compatibility, or a reasoned suppression can preserve a published name. No symbols are renamed automatically. Enable with rules: {modeling/forbidden-class-affix: error}, globally or in a style override, or --select MOD002.\n\nRun `smelt explain modeling/forbidden-class-affix` for details.",
           "examples": [
             "error"
           ],
@@ -4705,9 +5093,9 @@
           "$ref": "#/$defs/RuleSetting"
         },
         "tests/vacuous-assertion": {
-          "title": "TST007: Every recognized outcome can disappear or pass trivially on empty input.",
-          "description": "Every recognized outcome can disappear or pass trivially on empty input. Assertions confined to a result-dependent loop never execute if the result is empty. A positive all(...) assertion also accepts an empty collection. This opt-in review aid reports tests whose entire recognized evidence has one of these shapes, including assertions inside one directly executed same-file helper. Empty iteration inside a helper or around its call remains subject to review. Literal nonempty iteration without filters, explicit empty-result comparisons and tests with an additional independent outcome check are retained. It does not prove collection cardinality, reachability or test effectiveness, and can flag intentional universal properties over empty collections. Checked inline Python subprocesses using an unshadowed sys.executable and literal or locally bound script text can provide direct top-level assert evidence. Dynamic scripts, files, optimized Python, shell commands and unchecked exits remain unknown; no analyzed code is executed. Repair: Compare the complete result with an independent expectation, or check expected presence/cardinality before universal checks. Keep intentional empty-result cases explicit; do not add cosmetic assertions.",
-          "markdownDescription": "**TST007 \u2014 tests/vacuous-assertion**\n\nEvery recognized outcome can disappear or pass trivially on empty input.\n\nAssertions confined to a result-dependent loop never execute if the result is empty. A positive all(...) assertion also accepts an empty collection. This opt-in review aid reports tests whose entire recognized evidence has one of these shapes, including assertions inside one directly executed same-file helper. Empty iteration inside a helper or around its call remains subject to review. Literal nonempty iteration without filters, explicit empty-result comparisons and tests with an additional independent outcome check are retained. It does not prove collection cardinality, reachability or test effectiveness, and can flag intentional universal properties over empty collections. Checked inline Python subprocesses using an unshadowed sys.executable and literal or locally bound script text can provide direct top-level assert evidence. Dynamic scripts, files, optimized Python, shell commands and unchecked exits remain unknown; no analyzed code is executed.\n\n**Problem**\n```python\ndef test_codegen():\n    for name, content in generate().items():\n        assert committed[name] == content\n```\n\n**Preferred**\n```python\ndef test_codegen():\n    assert generate() == independently_loaded_committed_files()\n```\n\nCompare the complete result with an independent expectation, or check expected presence/cardinality before universal checks. Keep intentional empty-result cases explicit; do not add cosmetic assertions.\n\nRun `smelt explain tests/vacuous-assertion` for details.",
+          "title": "TST007: Every recognized outcome can be skipped or pass trivially on empty input.",
+          "description": "Every recognized outcome can be skipped or pass trivially on empty input. Assertions confined to a result-dependent loop never execute if the result is empty. A positive all(...) assertion also accepts an empty collection. This opt-in review aid reports tests whose entire recognized evidence has one of these shapes, including assertions inside one directly executed same-file helper. Empty iteration inside a helper or around its call remains subject to review. Literal nonempty iteration without filters, explicit empty-result comparisons and tests with an additional independent outcome check are retained. It does not prove collection cardinality, reachability or test effectiveness, and can flag intentional universal properties over empty collections. An if or match whose outcome checks can all be skipped is also reviewed. An explicit else or unguarded catch-all case with checks on every branch is retained, including branches that call pytest.fail or pytest.skip. Conditions based only on direct pytest.mark.parametrize inputs or recognized platform and environment reads are exempt. Runtime reachability and match exhaustiveness beyond the catch-all shape are not inferred. Checked inline Python subprocesses using an unshadowed sys.executable and literal or locally bound script text can provide direct top-level assert evidence. Dynamic scripts, files, optimized Python, shell commands and unchecked exits remain unknown; no analyzed code is executed. Repair: Compare the complete result with an independent expectation, check expected presence before universal checks or assert the expected condition before checking its fields.",
+          "markdownDescription": "**TST007 \u2014 tests/vacuous-assertion**\n\nEvery recognized outcome can be skipped or pass trivially on empty input.\n\nAssertions confined to a result-dependent loop never execute if the result is empty. A positive all(...) assertion also accepts an empty collection. This opt-in review aid reports tests whose entire recognized evidence has one of these shapes, including assertions inside one directly executed same-file helper. Empty iteration inside a helper or around its call remains subject to review. Literal nonempty iteration without filters, explicit empty-result comparisons and tests with an additional independent outcome check are retained. It does not prove collection cardinality, reachability or test effectiveness, and can flag intentional universal properties over empty collections. An if or match whose outcome checks can all be skipped is also reviewed. An explicit else or unguarded catch-all case with checks on every branch is retained, including branches that call pytest.fail or pytest.skip. Conditions based only on direct pytest.mark.parametrize inputs or recognized platform and environment reads are exempt. Runtime reachability and match exhaustiveness beyond the catch-all shape are not inferred. Checked inline Python subprocesses using an unshadowed sys.executable and literal or locally bound script text can provide direct top-level assert evidence. Dynamic scripts, files, optimized Python, shell commands and unchecked exits remain unknown; no analyzed code is executed.\n\n**Problem**\n```python\ndef test_codegen():\n    for name, content in generate().items():\n        assert committed[name] == content\n```\n\n**Preferred**\n```python\ndef test_codegen():\n    assert generate() == independently_loaded_committed_files()\n```\n\nCompare the complete result with an independent expectation, check expected presence before universal checks or assert the expected condition before checking its fields.\n\nRun `smelt explain tests/vacuous-assertion` for details.",
           "examples": [
             "warning"
           ],
@@ -4764,6 +5152,33 @@
           "markdownDescription": "**TST013 \u2014 tests/missing-skip-reason**\n\nA test is skipped, expected to fail or rerun without a tracked reason.\n\nSwitching a failing test off is quicker than fixing it, and without a trace of why, the skip stays long after its cause is gone. This opt-in review reports pytest.mark.skip, skipif, xfail and flaky markers, pytest.skip and pytest.xfail calls, unittest.skip, skipIf, skipUnless and expectedFailure, and the flaky and pytest-rerunfailures flaky decorators, wherever they appear in analyzed test modules: as decorators, pytestmark values, pytest.param marks or markers added in conftest.py hooks. A quarantine needs a reason that matches tests.skip_reason_pattern, a Rust regular expression that matches an issue reference or a link by default, in its reason argument or in a comment on its line or directly above. An environment limit only needs a non-empty reason: skipif and xfail with a runtime condition, a strict xfail, and skip or xfail calls inside an if branch or except handler. Literal conditions such as True are not an environment limit. A reason that is not a string literal is accepted because its text is unknown. pytest.importorskip is a dependency check and is not reported. Per-test timeouts belong to tests/unbounded-wait and are out of scope. Test-quality exclusions apply.\n\n**Problem**\n```python\nimport pytest\n\n@pytest.mark.skip\ndef test_sync(): ...\n\n@pytest.mark.flaky(reruns=3)\ndef test_stream(): ...\n```\n\n**Preferred**\n```python\nimport sys\n\nimport pytest\n\n@pytest.mark.skip(reason=\"#123: the sync API returns stale pages\")\ndef test_sync(): ...\n\n@pytest.mark.skipif(sys.platform == \"win32\", reason=\"needs POSIX signals\")\ndef test_signals(): ...\n```\n\nFix the test where possible. Otherwise give a quarantine a tracked reason such as reason=\"#123: <why>\", or a comment that references the issue, and name the environment limit in the reason of a conditional skip. Set tests.skip_reason_pattern to your tracker's references, for example 'PROJ-\\d+'. No source is rewritten. Enable rules: {tests/missing-skip-reason: warning} or select TST013.\n\nRun `smelt explain tests/missing-skip-reason` for details.",
           "examples": [
             "warning"
+          ],
+          "$ref": "#/$defs/RuleSetting"
+        },
+        "tests/duplicate-test-double": {
+          "title": "TST014: Several test modules in one member define doubles of the same project port.",
+          "description": "Several test modules in one member define doubles of the same project port. Each local implementation must be kept in step with the port. The review groups top-level classes in test_*.py and *_test.py that explicitly inherit the same project ABC or Protocol through a resolved import. It recognizes explicit ABC, ABCMeta and Protocol declarations. Shared support modules, structural implementations, function-local classes and mock specs do not count. The method sets can differ because the review looks for opportunities to share a contract; it cannot prove the doubles are interchangeable. Workspace members are considered independently. Repair: Share a compatible double in a support module or a conftest fixture. Keep scenario-specific behavior local when sharing would obscure the test.",
+          "markdownDescription": "**TST014 \u2014 tests/duplicate-test-double**\n\nSeveral test modules in one member define doubles of the same project port.\n\nEach local implementation must be kept in step with the port. The review groups top-level classes in test_*.py and *_test.py that explicitly inherit the same project ABC or Protocol through a resolved import. It recognizes explicit ABC, ABCMeta and Protocol declarations. Shared support modules, structural implementations, function-local classes and mock specs do not count. The method sets can differ because the review looks for opportunities to share a contract; it cannot prove the doubles are interchangeable. Workspace members are considered independently.\n\n**Problem**\n```python\n# test_create.py\nclass CreateStore(Store): ...\n# test_update.py\nclass UpdateStore(Store): ...\n# test_delete.py\nclass DeleteStore(Store): ...\n```\n\n**Preferred**\n```python\n# tests/support.py\nclass InMemoryStore(Store): ...\n# tests import InMemoryStore and give it scenario data.\n```\n\nShare a compatible double in a support module or a conftest fixture. Keep scenario-specific behavior local when sharing would obscure the test.\n\nRun `smelt explain tests/duplicate-test-double` for details.",
+          "examples": [
+            "hint"
+          ],
+          "$ref": "#/$defs/RuleSetting"
+        },
+        "tests/missing-mock-spec": {
+          "title": "TST015: A mock stands in for an object without specifying its interface.",
+          "description": "A mock stands in for an object without specifying its interface. An unrestricted mock can keep answering an attribute after it was removed from the real collaborator. This opt-in review follows recognized Mock, MagicMock, NonCallableMock, NonCallableMagicMock and AsyncMock constructions to direct reads or writes of collaborator attributes. Calls on the mock itself and its own control attributes are allowed. A positional spec, spec, spec_set or wraps satisfies the check. The review leaves argument unpacking, patch and autospec calls, and mock provenance through fixtures or helpers to the reader. If the mock ban applies in the same check, it takes precedence. Repair: Pass the collaborator type as a spec or use create_autospec when the test also needs signature enforcement.",
+          "markdownDescription": "**TST015 \u2014 tests/missing-mock-spec**\n\nA mock stands in for an object without specifying its interface.\n\nAn unrestricted mock can keep answering an attribute after it was removed from the real collaborator. This opt-in review follows recognized Mock, MagicMock, NonCallableMock, NonCallableMagicMock and AsyncMock constructions to direct reads or writes of collaborator attributes. Calls on the mock itself and its own control attributes are allowed. A positional spec, spec, spec_set or wraps satisfies the check. The review leaves argument unpacking, patch and autospec calls, and mock provenance through fixtures or helpers to the reader. If the mock ban applies in the same check, it takes precedence.\n\n**Problem**\n```python\ngateway = AsyncMock()\ngateway.fetch.return_value = response\n```\n\n**Preferred**\n```python\ngateway = AsyncMock(spec=Gateway)\ngateway.fetch.return_value = response\n```\n\nPass the collaborator type as a spec or use create_autospec when the test also needs signature enforcement.\n\nRun `smelt explain tests/missing-mock-spec` for details.",
+          "examples": [
+            "hint"
+          ],
+          "$ref": "#/$defs/RuleSetting"
+        },
+        "tests/duplicate-fixture-name": {
+          "title": "TST016: A module-level test fixture shadows an ancestor conftest fixture.",
+          "description": "A module-level test fixture shadows an ancestor conftest fixture. Tests requesting the same fixture name in different modules can run with different setup. This opt-in hint compares module-level pytest and pytest-asyncio fixtures to the nearest ancestor conftest.py that declares the same registered name. Literal name= aliases are honored. A local fixture that asks for the previous fixture by name is an intentional extension. Nested conftest overrides are also allowed. Dynamic aliases, fixtures registered by plugins, and class-local fixtures are outside the check. Repair: Give a distinct fixture variant its own registered name, then request it explicitly from the tests that use it.",
+          "markdownDescription": "**TST016 \u2014 tests/duplicate-fixture-name**\n\nA module-level test fixture shadows an ancestor conftest fixture.\n\nTests requesting the same fixture name in different modules can run with different setup. This opt-in hint compares module-level pytest and pytest-asyncio fixtures to the nearest ancestor conftest.py that declares the same registered name. Literal name= aliases are honored. A local fixture that asks for the previous fixture by name is an intentional extension. Nested conftest overrides are also allowed. Dynamic aliases, fixtures registered by plugins, and class-local fixtures are outside the check.\n\n**Problem**\n```python\nimport pytest\n\n# conftest.py already declares engine.\n@pytest.fixture\ndef engine():\n    return production_engine()\n```\n\n**Preferred**\n```python\nimport pytest\n\n@pytest.fixture\ndef production_engine_fixture():\n    return production_engine()\n```\n\nGive a distinct fixture variant its own registered name, then request it explicitly from the tests that use it.\n\nRun `smelt explain tests/duplicate-fixture-name` for details.",
+          "examples": [
+            "hint"
           ],
           "$ref": "#/$defs/RuleSetting"
         },
@@ -4834,6 +5249,15 @@
           "title": "TYP008: A generic class uses an explicit Generic[...] base on a Python 3.12+ target.",
           "description": "A generic class uses an explicit Generic[...] base on a Python 3.12+ target. PEP 695 puts type parameters on the class declaration and scopes them to the class. This opt-in rule reports parameterized Generic bases resolved through stable, direct module imports from typing or typing_extensions, including aliases. It uses project.python_version or the owning project's requires-python. A minimum below 3.12 or an unknown minimum leaves legacy syntax valid. Generic subclasses without an explicit Generic base, functions and type aliases are outside this check. Ruff UP046 covers similar syntax. Use this rule to apply Smelt's version and package policy. Repair: Declare the parameters on the class, remove the Generic base and keep any other bases. Preserve parameter order, bounds and constraints, and check whether the target supports any parameter defaults. Review inferred variance, shared type variable uses and runtime introspection before migrating. A class that needs to retain explicit variance can use a reasoned Smelt suppression. check --fix --unsafe-fixes migrates classes whose parameters are module-level TypeVar, ParamSpec or TypeVarTuple declarations without variance or defaults, and removes declarations and imports nothing else uses; inferred variance can differ from the declared one. Enable rules: {typing/prefer-inline-type-parameters: hint}, or select TYP008.",
           "markdownDescription": "**TYP008 \u2014 typing/prefer-inline-type-parameters**\n\nA generic class uses an explicit Generic[...] base on a Python 3.12+ target.\n\nPEP 695 puts type parameters on the class declaration and scopes them to the class. This opt-in rule reports parameterized Generic bases resolved through stable, direct module imports from typing or typing_extensions, including aliases. It uses project.python_version or the owning project's requires-python. A minimum below 3.12 or an unknown minimum leaves legacy syntax valid. Generic subclasses without an explicit Generic base, functions and type aliases are outside this check. Ruff UP046 covers similar syntax. Use this rule to apply Smelt's version and package policy.\n\n**Problem**\n```python\nfrom typing import Generic, TypeVar\n\nT = TypeVar(\"T\")\n\nclass Box(Generic[T]):\n    value: T\n```\n\n**Preferred**\n```python\nclass Box[T]:\n    value: T\n```\n\nDeclare the parameters on the class, remove the Generic base and keep any other bases. Preserve parameter order, bounds and constraints, and check whether the target supports any parameter defaults. Review inferred variance, shared type variable uses and runtime introspection before migrating. A class that needs to retain explicit variance can use a reasoned Smelt suppression. check --fix --unsafe-fixes migrates classes whose parameters are module-level TypeVar, ParamSpec or TypeVarTuple declarations without variance or defaults, and removes declarations and imports nothing else uses; inferred variance can differ from the declared one. Enable rules: {typing/prefer-inline-type-parameters: hint}, or select TYP008.\n\nRun `smelt explain typing/prefer-inline-type-parameters` for details.",
+          "examples": [
+            "hint"
+          ],
+          "$ref": "#/$defs/RuleSetting"
+        },
+        "typing/anonymous-dict-type": {
+          "title": "TYP009: A function returns a dictionary literal that spells out a fixed record.",
+          "description": "A function returns a dictionary literal that spells out a fixed record. Fixed fields can be hard to discover and type-check when they only appear as string keys in a return expression. This opt-in hint requires at least three distinct literal string keys by default, with no unpacking or computed keys. It checks unannotated functions and conventional dictionary or mapping return annotations with string keys. It skips named or quoted return types, dict comprehensions, dunder methods, common serialization method names, and recognized override and overload decorators. A broad dict[str, Any] annotation alone is insufficient evidence of a fixed record. Use a package rule override for other serialization boundaries. Repair: Use a TypedDict for a record that stays a dictionary or a dataclass for a domain value. Preserve wire representations at serialization boundaries.",
+          "markdownDescription": "**TYP009 \u2014 typing/anonymous-dict-type**\n\nA function returns a dictionary literal that spells out a fixed record.\n\nFixed fields can be hard to discover and type-check when they only appear as string keys in a return expression. This opt-in hint requires at least three distinct literal string keys by default, with no unpacking or computed keys. It checks unannotated functions and conventional dictionary or mapping return annotations with string keys. It skips named or quoted return types, dict comprehensions, dunder methods, common serialization method names, and recognized override and overload decorators. A broad dict[str, Any] annotation alone is insufficient evidence of a fixed record. Use a package rule override for other serialization boundaries.\n\n**Problem**\n```python\ndef totals() -> dict[str, int]:\n    return {'orders': 3, 'units': 4, 'cents': 1500}\n```\n\n**Preferred**\n```python\nfrom typing import TypedDict\n\nclass Totals(TypedDict):\n    orders: int\n    units: int\n    cents: int\n\ndef totals() -> Totals:\n    return {'orders': 3, 'units': 4, 'cents': 1500}\n```\n\nUse a TypedDict for a record that stays a dictionary or a dataclass for a domain value. Preserve wire representations at serialization boundaries.\n\nRun `smelt explain typing/anonymous-dict-type` for details.",
           "examples": [
             "hint"
           ],
@@ -4938,6 +5362,15 @@
           ],
           "$ref": "#/$defs/RuleSetting"
         },
+        "visibility/foreign-package-reexport": {
+          "title": "VIS012: A package initializer re-exports a name defined outside its package.",
+          "description": "A package initializer re-exports a name defined outside its package. A package initializer is the public API of the code below it. Re-exporting a sibling's or parent's name gives it a second import path that the owning package does not control: callers couple to the forwarding package, and a move in the owner breaks them through a module they never chose. The opt-in rule checks unconditional relative and absolute from-imports in production __init__.py files whose source module is a project module outside the initializer's package. A name counts as a re-export when a static __all__ lists it or a same-name alias marks it; renamed imports count through __all__. Composition roots and declared wiring modules assemble names they do not own and are skipped, because architecture/composition-root-leak guards their importers. Guarded or rebound bindings, star imports, dynamic export lists and third-party sources are outside its inference. Repair: Import the names from their owning package where they are used, or export them from a package that contains the defining module. When the module assembles the application, declare it as the composition root or a wiring module instead. Check published import paths and import cycles before removing a re-export.",
+          "markdownDescription": "**VIS012 \u2014 visibility/foreign-package-reexport**\n\nA package initializer re-exports a name defined outside its package.\n\nA package initializer is the public API of the code below it. Re-exporting a sibling's or parent's name gives it a second import path that the owning package does not control: callers couple to the forwarding package, and a move in the owner breaks them through a module they never chose. The opt-in rule checks unconditional relative and absolute from-imports in production __init__.py files whose source module is a project module outside the initializer's package. A name counts as a re-export when a static __all__ lists it or a same-name alias marks it; renamed imports count through __all__. Composition roots and declared wiring modules assemble names they do not own and are skipped, because architecture/composition-root-leak guards their importers. Guarded or rebound bindings, star imports, dynamic export lists and third-party sources are outside its inference.\n\n**Problem**\n```python\n# app/assembly/__init__.py\nfrom ..rtc.router import router as rtc_router\nfrom ..tools import agent_server\n\n__all__ = [\"agent_server\", \"rtc_router\"]\n\n# app/server.py\nfrom .assembly import agent_server, rtc_router\n```\n\n**Preferred**\n```python\n# app/server.py\nfrom .rtc.router import router as rtc_router\nfrom .tools import agent_server\n```\n\nImport the names from their owning package where they are used, or export them from a package that contains the defining module. When the module assembles the application, declare it as the composition root or a wiring module instead. Check published import paths and import cycles before removing a re-export.\n\nRun `smelt explain visibility/foreign-package-reexport` for details.",
+          "examples": [
+            "warning"
+          ],
+          "$ref": "#/$defs/RuleSetting"
+        },
         "architecture": {
           "$ref": "#/$defs/BroadRuleSetting",
           "title": "architecture: every rule in the architecture family",
@@ -4965,7 +5398,7 @@
         "visibility": {
           "$ref": "#/$defs/BroadRuleSetting",
           "title": "visibility: every rule in the visibility family",
-          "description": "visibility: every rule in the visibility family. Members: visibility/internal-public-member, visibility/internal-public-module-symbol, visibility/misplaced-dunder-all, visibility/internal-public-attribute, visibility/foreign-private-access, visibility/redundant-private-delegate, visibility/excess-private-definitions, visibility/reexport-convention, visibility/test-only-public-function, visibility/test-only-public-attribute, visibility/deep-package-reexport. Disable or cap active rules; individual entries take precedence.",
+          "description": "visibility: every rule in the visibility family. Members: visibility/internal-public-member, visibility/internal-public-module-symbol, visibility/misplaced-dunder-all, visibility/internal-public-attribute, visibility/foreign-private-access, visibility/redundant-private-delegate, visibility/excess-private-definitions, visibility/reexport-convention, visibility/test-only-public-function, visibility/test-only-public-attribute, visibility/deep-package-reexport, visibility/foreign-package-reexport. Disable or cap active rules; individual entries take precedence.",
           "examples": [
             "off"
           ]
@@ -4973,7 +5406,7 @@
         "modeling": {
           "$ref": "#/$defs/BroadRuleSetting",
           "title": "modeling: every rule in the modeling family",
-          "description": "modeling: every rule in the modeling family. Members: modeling/redundant-str-enum-value, modeling/forbidden-base-class-affix, modeling/prefer-str-enum-discriminator, modeling/str-enum-value-convention, modeling/dataclass-field-mutation, modeling/missing-dataclass-option, modeling/prefer-project-base-class, modeling/prefer-domain-exception, modeling/duplicate-class-name, modeling/implicit-duration-unit, modeling/mutable-field-in-frozen-dataclass, modeling/parallel-record-fields, modeling/prefer-error-name. Disable or cap active rules; individual entries take precedence.",
+          "description": "modeling: every rule in the modeling family. Members: modeling/redundant-str-enum-value, modeling/forbidden-class-affix, modeling/prefer-str-enum-discriminator, modeling/str-enum-value-convention, modeling/dataclass-field-mutation, modeling/missing-dataclass-option, modeling/prefer-project-base-class, modeling/prefer-domain-exception, modeling/duplicate-class-name, modeling/implicit-duration-unit, modeling/mutable-field-in-frozen-dataclass, modeling/parallel-record-fields, modeling/prefer-error-name. Disable or cap active rules; individual entries take precedence.",
           "examples": [
             "off"
           ]
@@ -4981,7 +5414,7 @@
         "typing": {
           "$ref": "#/$defs/BroadRuleSetting",
           "title": "typing: every rule in the typing family",
-          "description": "typing: every rule in the typing family. Members: typing/forbidden-future-annotations, typing/redundant-future-annotations, typing/implicit-optional-default, typing/deprecated-async-contextmanager-return, typing/duplicate-literal-type, typing/prefer-deferred-annotations, typing/anonymous-tuple-type, typing/prefer-inline-type-parameters. Disable or cap active rules; individual entries take precedence.",
+          "description": "typing: every rule in the typing family. Members: typing/forbidden-future-annotations, typing/redundant-future-annotations, typing/implicit-optional-default, typing/deprecated-async-contextmanager-return, typing/duplicate-literal-type, typing/prefer-deferred-annotations, typing/anonymous-tuple-type, typing/prefer-inline-type-parameters, typing/anonymous-dict-type. Disable or cap active rules; individual entries take precedence.",
           "examples": [
             "off"
           ]
@@ -4989,7 +5422,7 @@
         "complexity": {
           "$ref": "#/$defs/BroadRuleSetting",
           "title": "complexity: every rule in the complexity family",
-          "description": "complexity: every rule in the complexity family. Members: complexity/excess-attribute-depth, complexity/inline-call-argument, complexity/excess-positional-parameters, complexity/duplicate-function, complexity/forbidden-nested-conditional, complexity/excess-comprehension-loops, complexity/excess-constructor-decisions, complexity/inline-constructor-receiver, complexity/duplicate-parameter-group. Disable or cap active rules; individual entries take precedence.",
+          "description": "complexity: every rule in the complexity family. Members: complexity/excess-attribute-depth, complexity/inline-call-argument, complexity/excess-positional-parameters, complexity/duplicate-function, complexity/forbidden-nested-conditional, complexity/excess-comprehension-loops, complexity/excess-constructor-decisions, complexity/inline-constructor-receiver, complexity/duplicate-parameter-group, complexity/excess-constructor-parameters. Disable or cap active rules; individual entries take precedence.",
           "examples": [
             "off"
           ]
@@ -5005,7 +5438,7 @@
         "frameworks": {
           "$ref": "#/$defs/BroadRuleSetting",
           "title": "frameworks: every rule in the frameworks family",
-          "description": "frameworks: every rule in the frameworks family. Members: frameworks/prefer-secret-type, frameworks/redundant-dishka-provider. Disable or cap active rules; individual entries take precedence.",
+          "description": "frameworks: every rule in the frameworks family. Members: frameworks/prefer-secret-type, frameworks/redundant-dishka-provider, frameworks/fastapi-canon-wire-model-in-router, frameworks/fastapi-canon-error-in-router. Disable or cap active rules; individual entries take precedence.",
           "examples": [
             "off"
           ]
@@ -5013,7 +5446,7 @@
         "tests": {
           "$ref": "#/$defs/BroadRuleSetting",
           "title": "tests: every rule in the tests family",
-          "description": "tests: every rule in the tests family. Members: tests/misplaced-test, tests/private-access, tests/forbidden-mock, tests/string-patch-target, tests/excess-patches, tests/missing-outcome-check, tests/vacuous-assertion, tests/unbounded-wait, tests/independent-case-loop, tests/missing-await-assertion, tests/nondeterministic-data, tests/missing-mirror-test, tests/missing-skip-reason. Disable or cap active rules; individual entries take precedence.",
+          "description": "tests: every rule in the tests family. Members: tests/misplaced-test, tests/private-access, tests/forbidden-mock, tests/string-patch-target, tests/excess-patches, tests/missing-outcome-check, tests/vacuous-assertion, tests/unbounded-wait, tests/independent-case-loop, tests/missing-await-assertion, tests/nondeterministic-data, tests/missing-mirror-test, tests/missing-skip-reason, tests/duplicate-test-double, tests/missing-mock-spec, tests/duplicate-fixture-name. Disable or cap active rules; individual entries take precedence.",
           "examples": [
             "off"
           ]
@@ -5037,7 +5470,7 @@
         "ALL": {
           "$ref": "#/$defs/BroadRuleSetting",
           "title": "ALL: every rule in the catalog",
-          "description": "ALL: every rule in the catalog. Members: architecture/layer-boundary, architecture/cross-feature-import, architecture/forbidden-third-party-import, architecture/import-cycle, architecture/shared-imports-feature, architecture/composition-root-leak, architecture/non-public-module-import, architecture/missing-facade-export, architecture/member-boundary, architecture/undeclared-member-dependency, architecture/unknown-layer, architecture/unclassified-module, architecture/uncovered-source, architecture/missing-required-module, complexity/excess-attribute-depth, complexity/inline-call-argument, complexity/excess-positional-parameters, complexity/duplicate-function, complexity/forbidden-nested-conditional, complexity/excess-comprehension-loops, complexity/excess-constructor-decisions, complexity/inline-constructor-receiver, complexity/duplicate-parameter-group, frameworks/prefer-secret-type, frameworks/redundant-dishka-provider, idioms/bundled-instance-assignment, idioms/prefer-match-type-dispatch, idioms/prefer-callable-instance, idioms/redundant-name-alias, idioms/missing-interface-docstring, idioms/missing-broad-except-reason, idioms/duplicate-narrowing-assert, idioms/loop-invariant-collection, idioms/redundant-getattr, imports/excess-package-imports, imports/excess-module-imports, imports/forbidden-import-style, imports/prefer-package-import, layout/forbidden-module-name, layout/module-docstring-convention, layout/forbidden-private-module, layout/definition-order, layout/misplaced-static-helper, layout/callee-before-caller, layout/file-name-convention, layout/misplaced-private-constant, layout/redundant-module-name, layout/reexport-only-module, layout/misplaced-module-logger, layout/redundant-comment, layout/workspace-layout-convention, meta/unused-suppression, meta/missing-suppression-reason, meta/resolved-debt, meta/missing-rule-policy, meta/uncovered-package-facade, meta/missing-tool-suppression-reason, modeling/redundant-str-enum-value, modeling/forbidden-base-class-affix, modeling/prefer-str-enum-discriminator, modeling/str-enum-value-convention, modeling/dataclass-field-mutation, modeling/missing-dataclass-option, modeling/prefer-project-base-class, modeling/prefer-domain-exception, modeling/duplicate-class-name, modeling/implicit-duration-unit, modeling/mutable-field-in-frozen-dataclass, modeling/parallel-record-fields, modeling/prefer-error-name, tests/misplaced-test, tests/private-access, tests/forbidden-mock, tests/string-patch-target, tests/excess-patches, tests/missing-outcome-check, tests/vacuous-assertion, tests/unbounded-wait, tests/independent-case-loop, tests/missing-await-assertion, tests/nondeterministic-data, tests/missing-mirror-test, tests/missing-skip-reason, typing/forbidden-future-annotations, typing/redundant-future-annotations, typing/implicit-optional-default, typing/deprecated-async-contextmanager-return, typing/duplicate-literal-type, typing/prefer-deferred-annotations, typing/anonymous-tuple-type, typing/prefer-inline-type-parameters, visibility/internal-public-member, visibility/internal-public-module-symbol, visibility/misplaced-dunder-all, visibility/internal-public-attribute, visibility/foreign-private-access, visibility/redundant-private-delegate, visibility/excess-private-definitions, visibility/reexport-convention, visibility/test-only-public-function, visibility/test-only-public-attribute, visibility/deep-package-reexport. Disable or cap active rules; individual entries take precedence.",
+          "description": "ALL: every rule in the catalog. Members: architecture/layer-boundary, architecture/cross-feature-import, architecture/forbidden-third-party-import, architecture/import-cycle, architecture/shared-imports-feature, architecture/composition-root-leak, architecture/non-public-module-import, architecture/missing-facade-export, architecture/member-boundary, architecture/undeclared-member-dependency, architecture/unknown-layer, architecture/unclassified-module, architecture/uncovered-source, architecture/missing-required-module, complexity/excess-attribute-depth, complexity/inline-call-argument, complexity/excess-positional-parameters, complexity/duplicate-function, complexity/forbidden-nested-conditional, complexity/excess-comprehension-loops, complexity/excess-constructor-decisions, complexity/inline-constructor-receiver, complexity/duplicate-parameter-group, complexity/excess-constructor-parameters, frameworks/prefer-secret-type, frameworks/redundant-dishka-provider, frameworks/fastapi-canon-wire-model-in-router, frameworks/fastapi-canon-error-in-router, idioms/bundled-instance-assignment, idioms/prefer-match-type-dispatch, idioms/prefer-callable-instance, idioms/redundant-name-alias, idioms/missing-interface-docstring, idioms/missing-broad-except-reason, idioms/duplicate-narrowing-assert, idioms/loop-invariant-collection, idioms/redundant-getattr, imports/excess-package-imports, imports/excess-module-imports, imports/forbidden-import-style, imports/prefer-package-import, layout/forbidden-module-name, layout/module-docstring-convention, layout/forbidden-private-module, layout/definition-order, layout/misplaced-static-helper, layout/callee-before-caller, layout/file-name-convention, layout/misplaced-private-constant, layout/redundant-module-name, layout/reexport-only-module, layout/misplaced-module-logger, layout/redundant-comment, layout/workspace-layout-convention, meta/unused-suppression, meta/missing-suppression-reason, meta/resolved-debt, meta/missing-rule-policy, meta/uncovered-package-facade, meta/missing-tool-suppression-reason, modeling/redundant-str-enum-value, modeling/forbidden-class-affix, modeling/prefer-str-enum-discriminator, modeling/str-enum-value-convention, modeling/dataclass-field-mutation, modeling/missing-dataclass-option, modeling/prefer-project-base-class, modeling/prefer-domain-exception, modeling/duplicate-class-name, modeling/implicit-duration-unit, modeling/mutable-field-in-frozen-dataclass, modeling/parallel-record-fields, modeling/prefer-error-name, tests/misplaced-test, tests/private-access, tests/forbidden-mock, tests/string-patch-target, tests/excess-patches, tests/missing-outcome-check, tests/vacuous-assertion, tests/unbounded-wait, tests/independent-case-loop, tests/missing-await-assertion, tests/nondeterministic-data, tests/missing-mirror-test, tests/missing-skip-reason, tests/duplicate-test-double, tests/missing-mock-spec, tests/duplicate-fixture-name, typing/forbidden-future-annotations, typing/redundant-future-annotations, typing/implicit-optional-default, typing/deprecated-async-contextmanager-return, typing/duplicate-literal-type, typing/prefer-deferred-annotations, typing/anonymous-tuple-type, typing/prefer-inline-type-parameters, typing/anonymous-dict-type, visibility/internal-public-member, visibility/internal-public-module-symbol, visibility/misplaced-dunder-all, visibility/internal-public-attribute, visibility/foreign-private-access, visibility/redundant-private-delegate, visibility/excess-private-definitions, visibility/reexport-convention, visibility/test-only-public-function, visibility/test-only-public-attribute, visibility/deep-package-reexport, visibility/foreign-package-reexport. Disable or cap active rules; individual entries take precedence.",
           "examples": [
             "off"
           ]
@@ -5251,6 +5684,15 @@
           ],
           "$ref": "#/$defs/RuleSetting"
         },
+        "^CPX010$": {
+          "title": "CPX010: An explicit constructor takes more parameters than the configured limit.",
+          "description": "An explicit constructor takes more parameters than the configured limit. A long construction signature can expose several responsibilities or a group of values that travels together. This opt-in hint counts positional and keyword-only parameters in explicit production __init__ methods, excluding the receiver and variadics. It counts all parameter roles. Generated constructors, recognized override and overload decorators, and classes with directly imported external bases are outside the check. The hint cannot judge whether fields or collaborators should be grouped. The limit defaults to eight. Repair: Look for cohesive groups of parameters or separable responsibilities. Tune the rule entry's max by package when legitimate constructors need a different limit.",
+          "markdownDescription": "**CPX010 \u2014 complexity/excess-constructor-parameters**\n\nAn explicit constructor takes more parameters than the configured limit.\n\nA long construction signature can expose several responsibilities or a group of values that travels together. This opt-in hint counts positional and keyword-only parameters in explicit production __init__ methods, excluding the receiver and variadics. It counts all parameter roles. Generated constructors, recognized override and overload decorators, and classes with directly imported external bases are outside the check. The hint cannot judge whether fields or collaborators should be grouped. The limit defaults to eight.\n\n**Problem**\n```python\nclass Service:\n    def __init__(self, *, store, cache, clock, log, metrics, auth, users, mail, queue): ...\n```\n\n**Preferred**\n```python\nclass Service:\n    def __init__(self, *, store, runtime: RuntimeServices): ...\n```\n\nLook for cohesive groups of parameters or separable responsibilities. Tune the rule entry's max by package when legitimate constructors need a different limit.\n\nRun `smelt explain complexity/excess-constructor-parameters` for details.",
+          "examples": [
+            "hint"
+          ],
+          "$ref": "#/$defs/RuleSetting"
+        },
         "^FWK001$": {
           "title": "FWK001: A secret-named settings field accepts an unwrapped str or bytes value.",
           "description": "A secret-named settings field accepts an unwrapped str or bytes value. Pydantic SecretStr and SecretBytes mask ordinary string/repr/JSON representations. This opt-in review recognizes top-level, undecorated BaseSettings classes and same-file subclasses through stable direct import aliases. Secret names are password, passwd, secret, api_key, private_key, access_token, refresh_token and token, including underscore-delimited suffixes. It reviews str/bytes inside quoted annotations, unions, Optional and Annotated. Correct Secret types, unknown/custom types, cross-file inheritance, dynamic aliases and shadowed bindings are outside this check. Public keys, token counts and nonsecret settings remain valid. Field names are review evidence, not proof of sensitivity or absence of leaks. Defaults and secret values are never included in diagnostics. Repair: Use SecretStr for textual credentials or SecretBytes for binary credentials. Update deliberate plaintext consumers to unwrap explicitly and verify serialization. Keep nonsecret fields unchanged or suppress a misleading field name with a reason. No type annotations or consumers are rewritten automatically. Enable rules: {frameworks/prefer-secret-type: warning}; package overrides can restrict adoption.",
@@ -5266,6 +5708,24 @@
           "markdownDescription": "**FWK002 \u2014 frameworks/redundant-dishka-provider**\n\nA Dishka provider method only forwards typed dependencies to a constructor.\n\nDishka can register constructors directly using provide(Implementation, provides=Interface). This opt-in review recognizes direct, undecorated Provider subclasses and synchronous @provide methods containing only one return of a class-shaped constructor call. Every typed dependency must be forwarded once, with matching keyword names or unchanged positional order. Stable direct Dishka import aliases are supported. Defaults, variadic signatures, extra decorators, mixins, async/generator/resource factories, transformations and unknown decorator options are excluded. Constructor annotations and dependency markers are not proven equivalent; the finding is a review candidate and never a graph validation or resource-ownership guarantee.\n\n**Problem**\n```python\nfrom dishka import Provider, Scope, provide\n\nclass AdminProvider(Provider):\n    scope = Scope.REQUEST\n    @provide\n    def query(self, session: AsyncSession) -> AdminUserQuery:\n        return SqlAdminUserQuery(session)\n```\n\n**Preferred**\n```python\nfrom dishka import Provider, Scope, provide\n\nclass AdminProvider(Provider):\n    scope = Scope.REQUEST\n    query = provide(SqlAdminUserQuery, provides=AdminUserQuery)\n```\n\nReview registering the constructor directly. Verify its type hints and Dishka dependency/component markers supply the same inputs. Preserve class-level scope and explicit scope/cache/provides/override options. Keep factories with initialization logic or finalization. Suggested registrations use the canonical provide spelling; preserve the actual import alias when editing. No automatic rewrite is performed. Enable rules: {frameworks/redundant-dishka-provider: hint}.\n\nRun `smelt explain frameworks/redundant-dishka-provider` for details.",
           "examples": [
             "hint"
+          ],
+          "$ref": "#/$defs/RuleSetting"
+        },
+        "^FWK003$": {
+          "title": "FWK003: A FastAPI Canon router module defines a Pydantic wire model.",
+          "description": "A FastAPI Canon router module defines a Pydantic wire model. Keep transport schemas separate from route registration and handlers so routes can share their contracts. Smelt recognizes an APIRouter from FastAPI Canon assigned to a name at module scope, including unambiguous import aliases. It checks top-level classes with known Pydantic base classes, including through analyzed project classes and direct re-exports. Plain FastAPI routers, router factories, guarded or wildcard imports and unresolved model bases are outside its scope. Repair: Move the wire model into schemas.py and import it into the router.",
+          "markdownDescription": "**FWK003 \u2014 frameworks/fastapi-canon-wire-model-in-router**\n\nA FastAPI Canon router module defines a Pydantic wire model.\n\nKeep transport schemas separate from route registration and handlers so routes can share their contracts. Smelt recognizes an APIRouter from FastAPI Canon assigned to a name at module scope, including unambiguous import aliases. It checks top-level classes with known Pydantic base classes, including through analyzed project classes and direct re-exports. Plain FastAPI routers, router factories, guarded or wildcard imports and unresolved model bases are outside its scope.\n\n**Problem**\n```python\nfrom fastapi_canon import APIRouter\nfrom pydantic import BaseModel\n\nrouter = APIRouter()\n\nclass CreateUserRequest(BaseModel):\n    name: str\n```\n\n**Preferred**\n```python\n# schemas.py\nfrom pydantic import BaseModel\n\nclass CreateUserRequest(BaseModel):\n    name: str\n\n# router.py\nfrom fastapi_canon import APIRouter\nfrom .schemas import CreateUserRequest\n\nrouter = APIRouter()\n```\n\nMove the wire model into schemas.py and import it into the router.\n\nRun `smelt explain frameworks/fastapi-canon-wire-model-in-router` for details.",
+          "examples": [
+            "warning"
+          ],
+          "$ref": "#/$defs/RuleSetting"
+        },
+        "^FWK004$": {
+          "title": "FWK004: A FastAPI Canon router module defines an HTTP error value.",
+          "description": "A FastAPI Canon router module defines an HTTP error value. Define public transport errors once so routes can share their status and problem details. Smelt recognizes a direct assignment of a FastAPI Canon Error call in a module that assigns a FastAPI Canon APIRouter to a name at module scope. Unambiguous import aliases are supported. Imported error values, raises declarations, inline handler exceptions, router factories and plain FastAPI routers are outside its scope. Repair: Move the error value into errors.py and import it into the router.",
+          "markdownDescription": "**FWK004 \u2014 frameworks/fastapi-canon-error-in-router**\n\nA FastAPI Canon router module defines an HTTP error value.\n\nDefine public transport errors once so routes can share their status and problem details. Smelt recognizes a direct assignment of a FastAPI Canon Error call in a module that assigns a FastAPI Canon APIRouter to a name at module scope. Unambiguous import aliases are supported. Imported error values, raises declarations, inline handler exceptions, router factories and plain FastAPI routers are outside its scope.\n\n**Problem**\n```python\nfrom fastapi_canon import APIRouter, Error\nfrom ..application import UserNotFoundError\n\nUSER_NOT_FOUND = Error(UserNotFoundError, status=404, code=\"user_not_found\")\nrouter = APIRouter(raises=[USER_NOT_FOUND])\n```\n\n**Preferred**\n```python\n# errors.py\nfrom fastapi_canon import Error\nfrom ..application import UserNotFoundError\n\nUSER_NOT_FOUND = Error(UserNotFoundError, status=404, code=\"user_not_found\")\n\n# router.py\nfrom fastapi_canon import APIRouter\nfrom .errors import USER_NOT_FOUND\n\nrouter = APIRouter(raises=[USER_NOT_FOUND])\n```\n\nMove the error value into errors.py and import it into the router.\n\nRun `smelt explain frameworks/fastapi-canon-error-in-router` for details.",
+          "examples": [
+            "warning"
           ],
           "$ref": "#/$defs/RuleSetting"
         },
@@ -5567,9 +6027,9 @@
           "$ref": "#/$defs/RuleSetting"
         },
         "^MOD002$": {
-          "title": "MOD002: A class definition carries a Base prefix or suffix instead of a responsibility.",
-          "description": "A class definition carries a Base prefix or suffix instead of a responsibility. BaseService and MessageBase name a position in an inheritance hierarchy rather than the abstraction's responsibility. A responsibility-based name such as Service keeps that implementation choice out of the name. The affix does not itself create dependency coupling, and inheritance can be intentional, so this is an opt-in naming convention rather than a correctness check or an inheritance ban. It checks all class definitions in production modules, including private, nested and local classes, without inferring whether they have subclasses. After leading underscores, a prefix Base must be the whole name or be followed by an uppercase letter or underscore; a suffix Base must follow a non-empty name. Baseline, Baseball, Database and Base64 remain valid. Imports, aliases, base-class expressions, function names and test files are outside scope; inheriting from an imported BaseModel is allowed. Repair: Choose a name describing the class's responsibility or contract, then update references and deliberate exports. Preserve inheritance where it serves the design. A more specific package rule can disable the convention for compatibility, or a reasoned suppression can preserve a published name. No symbols are renamed automatically. Enable with rules: {modeling/forbidden-base-class-affix: error}, globally or in a style override, or --select MOD002.",
-          "markdownDescription": "**MOD002 \u2014 modeling/forbidden-base-class-affix**\n\nA class definition carries a Base prefix or suffix instead of a responsibility.\n\nBaseService and MessageBase name a position in an inheritance hierarchy rather than the abstraction's responsibility. A responsibility-based name such as Service keeps that implementation choice out of the name. The affix does not itself create dependency coupling, and inheritance can be intentional, so this is an opt-in naming convention rather than a correctness check or an inheritance ban. It checks all class definitions in production modules, including private, nested and local classes, without inferring whether they have subclasses. After leading underscores, a prefix Base must be the whole name or be followed by an uppercase letter or underscore; a suffix Base must follow a non-empty name. Baseline, Baseball, Database and Base64 remain valid. Imports, aliases, base-class expressions, function names and test files are outside scope; inheriting from an imported BaseModel is allowed.\n\n**Problem**\n```python\nclass BaseRepository:\n    ...\n\nclass _MessageBase:\n    ...\n\nclass SqlRepository(BaseRepository):\n    ...\n```\n\n**Preferred**\n```python\nclass Repository:\n    ...\n\nclass Message:\n    ...\n\nclass SqlRepository(Repository):\n    ...\n```\n\nChoose a name describing the class's responsibility or contract, then update references and deliberate exports. Preserve inheritance where it serves the design. A more specific package rule can disable the convention for compatibility, or a reasoned suppression can preserve a published name. No symbols are renamed automatically. Enable with rules: {modeling/forbidden-base-class-affix: error}, globally or in a style override, or --select MOD002.\n\nRun `smelt explain modeling/forbidden-base-class-affix` for details.",
+          "title": "MOD002: A class definition uses a prefix or suffix forbidden by the naming policy.",
+          "description": "A class definition uses a prefix or suffix forbidden by the naming policy. BaseService and MessageBase name a position in an inheritance hierarchy rather than the abstraction's responsibility. A responsibility-based name such as Service keeps that implementation choice out of the name. The affix does not itself create dependency coupling, and inheritance can be intentional, so this is an opt-in naming convention rather than a correctness check or an inheritance ban. It checks all class definitions in production modules, including private, nested and local classes. The default forbids Base, including a class named Base. To choose other affixes, set style.forbidden_class_affixes at the project or package level. After leading underscores, a configured prefix must be followed by an uppercase letter or underscore and a suffix must follow a non-empty name. Matching is case-sensitive, so Data, Database and Metadata remain valid with Data configured. An empty list lifts the restriction. Imports, aliases, base-class expressions, function names and test files are outside scope; inheriting from an imported BaseModel is allowed. Repair: Choose a name describing the class's responsibility or contract, then update references and deliberate exports. Preserve inheritance where it serves the design. A more specific package rule can disable the convention for compatibility, or a reasoned suppression can preserve a published name. No symbols are renamed automatically. Enable with rules: {modeling/forbidden-class-affix: error}, globally or in a style override, or --select MOD002.",
+          "markdownDescription": "**MOD002 \u2014 modeling/forbidden-class-affix**\n\nA class definition uses a prefix or suffix forbidden by the naming policy.\n\nBaseService and MessageBase name a position in an inheritance hierarchy rather than the abstraction's responsibility. A responsibility-based name such as Service keeps that implementation choice out of the name. The affix does not itself create dependency coupling, and inheritance can be intentional, so this is an opt-in naming convention rather than a correctness check or an inheritance ban. It checks all class definitions in production modules, including private, nested and local classes. The default forbids Base, including a class named Base. To choose other affixes, set style.forbidden_class_affixes at the project or package level. After leading underscores, a configured prefix must be followed by an uppercase letter or underscore and a suffix must follow a non-empty name. Matching is case-sensitive, so Data, Database and Metadata remain valid with Data configured. An empty list lifts the restriction. Imports, aliases, base-class expressions, function names and test files are outside scope; inheriting from an imported BaseModel is allowed.\n\n**Problem**\n```python\nclass BaseRepository:\n    ...\n\nclass _MessageBase:\n    ...\n\nclass SqlRepository(BaseRepository):\n    ...\n```\n\n**Preferred**\n```python\nclass Repository:\n    ...\n\nclass Message:\n    ...\n\nclass SqlRepository(Repository):\n    ...\n```\n\nChoose a name describing the class's responsibility or contract, then update references and deliberate exports. Preserve inheritance where it serves the design. A more specific package rule can disable the convention for compatibility, or a reasoned suppression can preserve a published name. No symbols are renamed automatically. Enable with rules: {modeling/forbidden-class-affix: error}, globally or in a style override, or --select MOD002.\n\nRun `smelt explain modeling/forbidden-class-affix` for details.",
           "examples": [
             "error"
           ],
@@ -5729,9 +6189,9 @@
           "$ref": "#/$defs/RuleSetting"
         },
         "^TST007$": {
-          "title": "TST007: Every recognized outcome can disappear or pass trivially on empty input.",
-          "description": "Every recognized outcome can disappear or pass trivially on empty input. Assertions confined to a result-dependent loop never execute if the result is empty. A positive all(...) assertion also accepts an empty collection. This opt-in review aid reports tests whose entire recognized evidence has one of these shapes, including assertions inside one directly executed same-file helper. Empty iteration inside a helper or around its call remains subject to review. Literal nonempty iteration without filters, explicit empty-result comparisons and tests with an additional independent outcome check are retained. It does not prove collection cardinality, reachability or test effectiveness, and can flag intentional universal properties over empty collections. Checked inline Python subprocesses using an unshadowed sys.executable and literal or locally bound script text can provide direct top-level assert evidence. Dynamic scripts, files, optimized Python, shell commands and unchecked exits remain unknown; no analyzed code is executed. Repair: Compare the complete result with an independent expectation, or check expected presence/cardinality before universal checks. Keep intentional empty-result cases explicit; do not add cosmetic assertions.",
-          "markdownDescription": "**TST007 \u2014 tests/vacuous-assertion**\n\nEvery recognized outcome can disappear or pass trivially on empty input.\n\nAssertions confined to a result-dependent loop never execute if the result is empty. A positive all(...) assertion also accepts an empty collection. This opt-in review aid reports tests whose entire recognized evidence has one of these shapes, including assertions inside one directly executed same-file helper. Empty iteration inside a helper or around its call remains subject to review. Literal nonempty iteration without filters, explicit empty-result comparisons and tests with an additional independent outcome check are retained. It does not prove collection cardinality, reachability or test effectiveness, and can flag intentional universal properties over empty collections. Checked inline Python subprocesses using an unshadowed sys.executable and literal or locally bound script text can provide direct top-level assert evidence. Dynamic scripts, files, optimized Python, shell commands and unchecked exits remain unknown; no analyzed code is executed.\n\n**Problem**\n```python\ndef test_codegen():\n    for name, content in generate().items():\n        assert committed[name] == content\n```\n\n**Preferred**\n```python\ndef test_codegen():\n    assert generate() == independently_loaded_committed_files()\n```\n\nCompare the complete result with an independent expectation, or check expected presence/cardinality before universal checks. Keep intentional empty-result cases explicit; do not add cosmetic assertions.\n\nRun `smelt explain tests/vacuous-assertion` for details.",
+          "title": "TST007: Every recognized outcome can be skipped or pass trivially on empty input.",
+          "description": "Every recognized outcome can be skipped or pass trivially on empty input. Assertions confined to a result-dependent loop never execute if the result is empty. A positive all(...) assertion also accepts an empty collection. This opt-in review aid reports tests whose entire recognized evidence has one of these shapes, including assertions inside one directly executed same-file helper. Empty iteration inside a helper or around its call remains subject to review. Literal nonempty iteration without filters, explicit empty-result comparisons and tests with an additional independent outcome check are retained. It does not prove collection cardinality, reachability or test effectiveness, and can flag intentional universal properties over empty collections. An if or match whose outcome checks can all be skipped is also reviewed. An explicit else or unguarded catch-all case with checks on every branch is retained, including branches that call pytest.fail or pytest.skip. Conditions based only on direct pytest.mark.parametrize inputs or recognized platform and environment reads are exempt. Runtime reachability and match exhaustiveness beyond the catch-all shape are not inferred. Checked inline Python subprocesses using an unshadowed sys.executable and literal or locally bound script text can provide direct top-level assert evidence. Dynamic scripts, files, optimized Python, shell commands and unchecked exits remain unknown; no analyzed code is executed. Repair: Compare the complete result with an independent expectation, check expected presence before universal checks or assert the expected condition before checking its fields.",
+          "markdownDescription": "**TST007 \u2014 tests/vacuous-assertion**\n\nEvery recognized outcome can be skipped or pass trivially on empty input.\n\nAssertions confined to a result-dependent loop never execute if the result is empty. A positive all(...) assertion also accepts an empty collection. This opt-in review aid reports tests whose entire recognized evidence has one of these shapes, including assertions inside one directly executed same-file helper. Empty iteration inside a helper or around its call remains subject to review. Literal nonempty iteration without filters, explicit empty-result comparisons and tests with an additional independent outcome check are retained. It does not prove collection cardinality, reachability or test effectiveness, and can flag intentional universal properties over empty collections. An if or match whose outcome checks can all be skipped is also reviewed. An explicit else or unguarded catch-all case with checks on every branch is retained, including branches that call pytest.fail or pytest.skip. Conditions based only on direct pytest.mark.parametrize inputs or recognized platform and environment reads are exempt. Runtime reachability and match exhaustiveness beyond the catch-all shape are not inferred. Checked inline Python subprocesses using an unshadowed sys.executable and literal or locally bound script text can provide direct top-level assert evidence. Dynamic scripts, files, optimized Python, shell commands and unchecked exits remain unknown; no analyzed code is executed.\n\n**Problem**\n```python\ndef test_codegen():\n    for name, content in generate().items():\n        assert committed[name] == content\n```\n\n**Preferred**\n```python\ndef test_codegen():\n    assert generate() == independently_loaded_committed_files()\n```\n\nCompare the complete result with an independent expectation, check expected presence before universal checks or assert the expected condition before checking its fields.\n\nRun `smelt explain tests/vacuous-assertion` for details.",
           "examples": [
             "warning"
           ],
@@ -5788,6 +6248,33 @@
           "markdownDescription": "**TST013 \u2014 tests/missing-skip-reason**\n\nA test is skipped, expected to fail or rerun without a tracked reason.\n\nSwitching a failing test off is quicker than fixing it, and without a trace of why, the skip stays long after its cause is gone. This opt-in review reports pytest.mark.skip, skipif, xfail and flaky markers, pytest.skip and pytest.xfail calls, unittest.skip, skipIf, skipUnless and expectedFailure, and the flaky and pytest-rerunfailures flaky decorators, wherever they appear in analyzed test modules: as decorators, pytestmark values, pytest.param marks or markers added in conftest.py hooks. A quarantine needs a reason that matches tests.skip_reason_pattern, a Rust regular expression that matches an issue reference or a link by default, in its reason argument or in a comment on its line or directly above. An environment limit only needs a non-empty reason: skipif and xfail with a runtime condition, a strict xfail, and skip or xfail calls inside an if branch or except handler. Literal conditions such as True are not an environment limit. A reason that is not a string literal is accepted because its text is unknown. pytest.importorskip is a dependency check and is not reported. Per-test timeouts belong to tests/unbounded-wait and are out of scope. Test-quality exclusions apply.\n\n**Problem**\n```python\nimport pytest\n\n@pytest.mark.skip\ndef test_sync(): ...\n\n@pytest.mark.flaky(reruns=3)\ndef test_stream(): ...\n```\n\n**Preferred**\n```python\nimport sys\n\nimport pytest\n\n@pytest.mark.skip(reason=\"#123: the sync API returns stale pages\")\ndef test_sync(): ...\n\n@pytest.mark.skipif(sys.platform == \"win32\", reason=\"needs POSIX signals\")\ndef test_signals(): ...\n```\n\nFix the test where possible. Otherwise give a quarantine a tracked reason such as reason=\"#123: <why>\", or a comment that references the issue, and name the environment limit in the reason of a conditional skip. Set tests.skip_reason_pattern to your tracker's references, for example 'PROJ-\\d+'. No source is rewritten. Enable rules: {tests/missing-skip-reason: warning} or select TST013.\n\nRun `smelt explain tests/missing-skip-reason` for details.",
           "examples": [
             "warning"
+          ],
+          "$ref": "#/$defs/RuleSetting"
+        },
+        "^TST014$": {
+          "title": "TST014: Several test modules in one member define doubles of the same project port.",
+          "description": "Several test modules in one member define doubles of the same project port. Each local implementation must be kept in step with the port. The review groups top-level classes in test_*.py and *_test.py that explicitly inherit the same project ABC or Protocol through a resolved import. It recognizes explicit ABC, ABCMeta and Protocol declarations. Shared support modules, structural implementations, function-local classes and mock specs do not count. The method sets can differ because the review looks for opportunities to share a contract; it cannot prove the doubles are interchangeable. Workspace members are considered independently. Repair: Share a compatible double in a support module or a conftest fixture. Keep scenario-specific behavior local when sharing would obscure the test.",
+          "markdownDescription": "**TST014 \u2014 tests/duplicate-test-double**\n\nSeveral test modules in one member define doubles of the same project port.\n\nEach local implementation must be kept in step with the port. The review groups top-level classes in test_*.py and *_test.py that explicitly inherit the same project ABC or Protocol through a resolved import. It recognizes explicit ABC, ABCMeta and Protocol declarations. Shared support modules, structural implementations, function-local classes and mock specs do not count. The method sets can differ because the review looks for opportunities to share a contract; it cannot prove the doubles are interchangeable. Workspace members are considered independently.\n\n**Problem**\n```python\n# test_create.py\nclass CreateStore(Store): ...\n# test_update.py\nclass UpdateStore(Store): ...\n# test_delete.py\nclass DeleteStore(Store): ...\n```\n\n**Preferred**\n```python\n# tests/support.py\nclass InMemoryStore(Store): ...\n# tests import InMemoryStore and give it scenario data.\n```\n\nShare a compatible double in a support module or a conftest fixture. Keep scenario-specific behavior local when sharing would obscure the test.\n\nRun `smelt explain tests/duplicate-test-double` for details.",
+          "examples": [
+            "hint"
+          ],
+          "$ref": "#/$defs/RuleSetting"
+        },
+        "^TST015$": {
+          "title": "TST015: A mock stands in for an object without specifying its interface.",
+          "description": "A mock stands in for an object without specifying its interface. An unrestricted mock can keep answering an attribute after it was removed from the real collaborator. This opt-in review follows recognized Mock, MagicMock, NonCallableMock, NonCallableMagicMock and AsyncMock constructions to direct reads or writes of collaborator attributes. Calls on the mock itself and its own control attributes are allowed. A positional spec, spec, spec_set or wraps satisfies the check. The review leaves argument unpacking, patch and autospec calls, and mock provenance through fixtures or helpers to the reader. If the mock ban applies in the same check, it takes precedence. Repair: Pass the collaborator type as a spec or use create_autospec when the test also needs signature enforcement.",
+          "markdownDescription": "**TST015 \u2014 tests/missing-mock-spec**\n\nA mock stands in for an object without specifying its interface.\n\nAn unrestricted mock can keep answering an attribute after it was removed from the real collaborator. This opt-in review follows recognized Mock, MagicMock, NonCallableMock, NonCallableMagicMock and AsyncMock constructions to direct reads or writes of collaborator attributes. Calls on the mock itself and its own control attributes are allowed. A positional spec, spec, spec_set or wraps satisfies the check. The review leaves argument unpacking, patch and autospec calls, and mock provenance through fixtures or helpers to the reader. If the mock ban applies in the same check, it takes precedence.\n\n**Problem**\n```python\ngateway = AsyncMock()\ngateway.fetch.return_value = response\n```\n\n**Preferred**\n```python\ngateway = AsyncMock(spec=Gateway)\ngateway.fetch.return_value = response\n```\n\nPass the collaborator type as a spec or use create_autospec when the test also needs signature enforcement.\n\nRun `smelt explain tests/missing-mock-spec` for details.",
+          "examples": [
+            "hint"
+          ],
+          "$ref": "#/$defs/RuleSetting"
+        },
+        "^TST016$": {
+          "title": "TST016: A module-level test fixture shadows an ancestor conftest fixture.",
+          "description": "A module-level test fixture shadows an ancestor conftest fixture. Tests requesting the same fixture name in different modules can run with different setup. This opt-in hint compares module-level pytest and pytest-asyncio fixtures to the nearest ancestor conftest.py that declares the same registered name. Literal name= aliases are honored. A local fixture that asks for the previous fixture by name is an intentional extension. Nested conftest overrides are also allowed. Dynamic aliases, fixtures registered by plugins, and class-local fixtures are outside the check. Repair: Give a distinct fixture variant its own registered name, then request it explicitly from the tests that use it.",
+          "markdownDescription": "**TST016 \u2014 tests/duplicate-fixture-name**\n\nA module-level test fixture shadows an ancestor conftest fixture.\n\nTests requesting the same fixture name in different modules can run with different setup. This opt-in hint compares module-level pytest and pytest-asyncio fixtures to the nearest ancestor conftest.py that declares the same registered name. Literal name= aliases are honored. A local fixture that asks for the previous fixture by name is an intentional extension. Nested conftest overrides are also allowed. Dynamic aliases, fixtures registered by plugins, and class-local fixtures are outside the check.\n\n**Problem**\n```python\nimport pytest\n\n# conftest.py already declares engine.\n@pytest.fixture\ndef engine():\n    return production_engine()\n```\n\n**Preferred**\n```python\nimport pytest\n\n@pytest.fixture\ndef production_engine_fixture():\n    return production_engine()\n```\n\nGive a distinct fixture variant its own registered name, then request it explicitly from the tests that use it.\n\nRun `smelt explain tests/duplicate-fixture-name` for details.",
+          "examples": [
+            "hint"
           ],
           "$ref": "#/$defs/RuleSetting"
         },
@@ -5858,6 +6345,15 @@
           "title": "TYP008: A generic class uses an explicit Generic[...] base on a Python 3.12+ target.",
           "description": "A generic class uses an explicit Generic[...] base on a Python 3.12+ target. PEP 695 puts type parameters on the class declaration and scopes them to the class. This opt-in rule reports parameterized Generic bases resolved through stable, direct module imports from typing or typing_extensions, including aliases. It uses project.python_version or the owning project's requires-python. A minimum below 3.12 or an unknown minimum leaves legacy syntax valid. Generic subclasses without an explicit Generic base, functions and type aliases are outside this check. Ruff UP046 covers similar syntax. Use this rule to apply Smelt's version and package policy. Repair: Declare the parameters on the class, remove the Generic base and keep any other bases. Preserve parameter order, bounds and constraints, and check whether the target supports any parameter defaults. Review inferred variance, shared type variable uses and runtime introspection before migrating. A class that needs to retain explicit variance can use a reasoned Smelt suppression. check --fix --unsafe-fixes migrates classes whose parameters are module-level TypeVar, ParamSpec or TypeVarTuple declarations without variance or defaults, and removes declarations and imports nothing else uses; inferred variance can differ from the declared one. Enable rules: {typing/prefer-inline-type-parameters: hint}, or select TYP008.",
           "markdownDescription": "**TYP008 \u2014 typing/prefer-inline-type-parameters**\n\nA generic class uses an explicit Generic[...] base on a Python 3.12+ target.\n\nPEP 695 puts type parameters on the class declaration and scopes them to the class. This opt-in rule reports parameterized Generic bases resolved through stable, direct module imports from typing or typing_extensions, including aliases. It uses project.python_version or the owning project's requires-python. A minimum below 3.12 or an unknown minimum leaves legacy syntax valid. Generic subclasses without an explicit Generic base, functions and type aliases are outside this check. Ruff UP046 covers similar syntax. Use this rule to apply Smelt's version and package policy.\n\n**Problem**\n```python\nfrom typing import Generic, TypeVar\n\nT = TypeVar(\"T\")\n\nclass Box(Generic[T]):\n    value: T\n```\n\n**Preferred**\n```python\nclass Box[T]:\n    value: T\n```\n\nDeclare the parameters on the class, remove the Generic base and keep any other bases. Preserve parameter order, bounds and constraints, and check whether the target supports any parameter defaults. Review inferred variance, shared type variable uses and runtime introspection before migrating. A class that needs to retain explicit variance can use a reasoned Smelt suppression. check --fix --unsafe-fixes migrates classes whose parameters are module-level TypeVar, ParamSpec or TypeVarTuple declarations without variance or defaults, and removes declarations and imports nothing else uses; inferred variance can differ from the declared one. Enable rules: {typing/prefer-inline-type-parameters: hint}, or select TYP008.\n\nRun `smelt explain typing/prefer-inline-type-parameters` for details.",
+          "examples": [
+            "hint"
+          ],
+          "$ref": "#/$defs/RuleSetting"
+        },
+        "^TYP009$": {
+          "title": "TYP009: A function returns a dictionary literal that spells out a fixed record.",
+          "description": "A function returns a dictionary literal that spells out a fixed record. Fixed fields can be hard to discover and type-check when they only appear as string keys in a return expression. This opt-in hint requires at least three distinct literal string keys by default, with no unpacking or computed keys. It checks unannotated functions and conventional dictionary or mapping return annotations with string keys. It skips named or quoted return types, dict comprehensions, dunder methods, common serialization method names, and recognized override and overload decorators. A broad dict[str, Any] annotation alone is insufficient evidence of a fixed record. Use a package rule override for other serialization boundaries. Repair: Use a TypedDict for a record that stays a dictionary or a dataclass for a domain value. Preserve wire representations at serialization boundaries.",
+          "markdownDescription": "**TYP009 \u2014 typing/anonymous-dict-type**\n\nA function returns a dictionary literal that spells out a fixed record.\n\nFixed fields can be hard to discover and type-check when they only appear as string keys in a return expression. This opt-in hint requires at least three distinct literal string keys by default, with no unpacking or computed keys. It checks unannotated functions and conventional dictionary or mapping return annotations with string keys. It skips named or quoted return types, dict comprehensions, dunder methods, common serialization method names, and recognized override and overload decorators. A broad dict[str, Any] annotation alone is insufficient evidence of a fixed record. Use a package rule override for other serialization boundaries.\n\n**Problem**\n```python\ndef totals() -> dict[str, int]:\n    return {'orders': 3, 'units': 4, 'cents': 1500}\n```\n\n**Preferred**\n```python\nfrom typing import TypedDict\n\nclass Totals(TypedDict):\n    orders: int\n    units: int\n    cents: int\n\ndef totals() -> Totals:\n    return {'orders': 3, 'units': 4, 'cents': 1500}\n```\n\nUse a TypedDict for a record that stays a dictionary or a dataclass for a domain value. Preserve wire representations at serialization boundaries.\n\nRun `smelt explain typing/anonymous-dict-type` for details.",
           "examples": [
             "hint"
           ],
@@ -5957,6 +6453,15 @@
           "title": "VIS011: A package initializer re-exports a name through a deeper import path.",
           "description": "A package initializer re-exports a name through a deeper import path. When a package re-exports a name from a descendant module, every intervening package should expose it through its initializer. Each step in the export chain crosses one package boundary, so a subpackage can move its implementation without changing the parent initializer. The opt-in rule checks unconditional relative and absolute from-imports in production __init__.py files when the source module and the immediate subpackage initializer are in the project. Static __all__ identifies exports when present. Otherwise, imported bindings without a leading underscore count as public, including same-name aliases. Guarded or rebound bindings, star imports and dynamic export lists are outside its inference. Repair: Expose the imported names from the immediate subpackage, then import them from that package in the parent initializer. Apply the same pattern at each deeper package boundary. Preserve the parent's public aliases and review name collisions and import cycles before editing.",
           "markdownDescription": "**VIS011 \u2014 visibility/deep-package-reexport**\n\nA package initializer re-exports a name through a deeper import path.\n\nWhen a package re-exports a name from a descendant module, every intervening package should expose it through its initializer. Each step in the export chain crosses one package boundary, so a subpackage can move its implementation without changing the parent initializer. The opt-in rule checks unconditional relative and absolute from-imports in production __init__.py files when the source module and the immediate subpackage initializer are in the project. Static __all__ identifies exports when present. Otherwise, imported bindings without a leading underscore count as public, including same-name aliases. Guarded or rebound bindings, star imports and dynamic export lists are outside its inference.\n\n**Problem**\n```python\n# app/__init__.py\nfrom .runtime.hooks import ExecuteTool\n\n__all__ = [\"ExecuteTool\"]\n```\n\n**Preferred**\n```python\n# app/runtime/__init__.py\nfrom .hooks import ExecuteTool\n\n__all__ = [\"ExecuteTool\"]\n\n# app/__init__.py\nfrom .runtime import ExecuteTool\n\n__all__ = [\"ExecuteTool\"]\n```\n\nExpose the imported names from the immediate subpackage, then import them from that package in the parent initializer. Apply the same pattern at each deeper package boundary. Preserve the parent's public aliases and review name collisions and import cycles before editing.\n\nRun `smelt explain visibility/deep-package-reexport` for details.",
+          "examples": [
+            "warning"
+          ],
+          "$ref": "#/$defs/RuleSetting"
+        },
+        "^VIS012$": {
+          "title": "VIS012: A package initializer re-exports a name defined outside its package.",
+          "description": "A package initializer re-exports a name defined outside its package. A package initializer is the public API of the code below it. Re-exporting a sibling's or parent's name gives it a second import path that the owning package does not control: callers couple to the forwarding package, and a move in the owner breaks them through a module they never chose. The opt-in rule checks unconditional relative and absolute from-imports in production __init__.py files whose source module is a project module outside the initializer's package. A name counts as a re-export when a static __all__ lists it or a same-name alias marks it; renamed imports count through __all__. Composition roots and declared wiring modules assemble names they do not own and are skipped, because architecture/composition-root-leak guards their importers. Guarded or rebound bindings, star imports, dynamic export lists and third-party sources are outside its inference. Repair: Import the names from their owning package where they are used, or export them from a package that contains the defining module. When the module assembles the application, declare it as the composition root or a wiring module instead. Check published import paths and import cycles before removing a re-export.",
+          "markdownDescription": "**VIS012 \u2014 visibility/foreign-package-reexport**\n\nA package initializer re-exports a name defined outside its package.\n\nA package initializer is the public API of the code below it. Re-exporting a sibling's or parent's name gives it a second import path that the owning package does not control: callers couple to the forwarding package, and a move in the owner breaks them through a module they never chose. The opt-in rule checks unconditional relative and absolute from-imports in production __init__.py files whose source module is a project module outside the initializer's package. A name counts as a re-export when a static __all__ lists it or a same-name alias marks it; renamed imports count through __all__. Composition roots and declared wiring modules assemble names they do not own and are skipped, because architecture/composition-root-leak guards their importers. Guarded or rebound bindings, star imports, dynamic export lists and third-party sources are outside its inference.\n\n**Problem**\n```python\n# app/assembly/__init__.py\nfrom ..rtc.router import router as rtc_router\nfrom ..tools import agent_server\n\n__all__ = [\"agent_server\", \"rtc_router\"]\n\n# app/server.py\nfrom .assembly import agent_server, rtc_router\n```\n\n**Preferred**\n```python\n# app/server.py\nfrom .rtc.router import router as rtc_router\nfrom .tools import agent_server\n```\n\nImport the names from their owning package where they are used, or export them from a package that contains the defining module. When the module assembles the application, declare it as the composition root or a wiring module instead. Check published import paths and import cycles before removing a re-export.\n\nRun `smelt explain visibility/foreign-package-reexport` for details.",
           "examples": [
             "warning"
           ],
@@ -6170,6 +6675,15 @@
           ],
           "$ref": "#/$defs/RuleSetting"
         },
+        "complexity/excess-constructor-parameters": {
+          "title": "CPX010: An explicit constructor takes more parameters than the configured limit.",
+          "description": "An explicit constructor takes more parameters than the configured limit. A long construction signature can expose several responsibilities or a group of values that travels together. This opt-in hint counts positional and keyword-only parameters in explicit production __init__ methods, excluding the receiver and variadics. It counts all parameter roles. Generated constructors, recognized override and overload decorators, and classes with directly imported external bases are outside the check. The hint cannot judge whether fields or collaborators should be grouped. The limit defaults to eight. Repair: Look for cohesive groups of parameters or separable responsibilities. Tune the rule entry's max by package when legitimate constructors need a different limit.",
+          "markdownDescription": "**CPX010 \u2014 complexity/excess-constructor-parameters**\n\nAn explicit constructor takes more parameters than the configured limit.\n\nA long construction signature can expose several responsibilities or a group of values that travels together. This opt-in hint counts positional and keyword-only parameters in explicit production __init__ methods, excluding the receiver and variadics. It counts all parameter roles. Generated constructors, recognized override and overload decorators, and classes with directly imported external bases are outside the check. The hint cannot judge whether fields or collaborators should be grouped. The limit defaults to eight.\n\n**Problem**\n```python\nclass Service:\n    def __init__(self, *, store, cache, clock, log, metrics, auth, users, mail, queue): ...\n```\n\n**Preferred**\n```python\nclass Service:\n    def __init__(self, *, store, runtime: RuntimeServices): ...\n```\n\nLook for cohesive groups of parameters or separable responsibilities. Tune the rule entry's max by package when legitimate constructors need a different limit.\n\nRun `smelt explain complexity/excess-constructor-parameters` for details.",
+          "examples": [
+            "hint"
+          ],
+          "$ref": "#/$defs/RuleSetting"
+        },
         "frameworks/prefer-secret-type": {
           "title": "FWK001: A secret-named settings field accepts an unwrapped str or bytes value.",
           "description": "A secret-named settings field accepts an unwrapped str or bytes value. Pydantic SecretStr and SecretBytes mask ordinary string/repr/JSON representations. This opt-in review recognizes top-level, undecorated BaseSettings classes and same-file subclasses through stable direct import aliases. Secret names are password, passwd, secret, api_key, private_key, access_token, refresh_token and token, including underscore-delimited suffixes. It reviews str/bytes inside quoted annotations, unions, Optional and Annotated. Correct Secret types, unknown/custom types, cross-file inheritance, dynamic aliases and shadowed bindings are outside this check. Public keys, token counts and nonsecret settings remain valid. Field names are review evidence, not proof of sensitivity or absence of leaks. Defaults and secret values are never included in diagnostics. Repair: Use SecretStr for textual credentials or SecretBytes for binary credentials. Update deliberate plaintext consumers to unwrap explicitly and verify serialization. Keep nonsecret fields unchanged or suppress a misleading field name with a reason. No type annotations or consumers are rewritten automatically. Enable rules: {frameworks/prefer-secret-type: warning}; package overrides can restrict adoption.",
@@ -6185,6 +6699,24 @@
           "markdownDescription": "**FWK002 \u2014 frameworks/redundant-dishka-provider**\n\nA Dishka provider method only forwards typed dependencies to a constructor.\n\nDishka can register constructors directly using provide(Implementation, provides=Interface). This opt-in review recognizes direct, undecorated Provider subclasses and synchronous @provide methods containing only one return of a class-shaped constructor call. Every typed dependency must be forwarded once, with matching keyword names or unchanged positional order. Stable direct Dishka import aliases are supported. Defaults, variadic signatures, extra decorators, mixins, async/generator/resource factories, transformations and unknown decorator options are excluded. Constructor annotations and dependency markers are not proven equivalent; the finding is a review candidate and never a graph validation or resource-ownership guarantee.\n\n**Problem**\n```python\nfrom dishka import Provider, Scope, provide\n\nclass AdminProvider(Provider):\n    scope = Scope.REQUEST\n    @provide\n    def query(self, session: AsyncSession) -> AdminUserQuery:\n        return SqlAdminUserQuery(session)\n```\n\n**Preferred**\n```python\nfrom dishka import Provider, Scope, provide\n\nclass AdminProvider(Provider):\n    scope = Scope.REQUEST\n    query = provide(SqlAdminUserQuery, provides=AdminUserQuery)\n```\n\nReview registering the constructor directly. Verify its type hints and Dishka dependency/component markers supply the same inputs. Preserve class-level scope and explicit scope/cache/provides/override options. Keep factories with initialization logic or finalization. Suggested registrations use the canonical provide spelling; preserve the actual import alias when editing. No automatic rewrite is performed. Enable rules: {frameworks/redundant-dishka-provider: hint}.\n\nRun `smelt explain frameworks/redundant-dishka-provider` for details.",
           "examples": [
             "hint"
+          ],
+          "$ref": "#/$defs/RuleSetting"
+        },
+        "frameworks/fastapi-canon-wire-model-in-router": {
+          "title": "FWK003: A FastAPI Canon router module defines a Pydantic wire model.",
+          "description": "A FastAPI Canon router module defines a Pydantic wire model. Keep transport schemas separate from route registration and handlers so routes can share their contracts. Smelt recognizes an APIRouter from FastAPI Canon assigned to a name at module scope, including unambiguous import aliases. It checks top-level classes with known Pydantic base classes, including through analyzed project classes and direct re-exports. Plain FastAPI routers, router factories, guarded or wildcard imports and unresolved model bases are outside its scope. Repair: Move the wire model into schemas.py and import it into the router.",
+          "markdownDescription": "**FWK003 \u2014 frameworks/fastapi-canon-wire-model-in-router**\n\nA FastAPI Canon router module defines a Pydantic wire model.\n\nKeep transport schemas separate from route registration and handlers so routes can share their contracts. Smelt recognizes an APIRouter from FastAPI Canon assigned to a name at module scope, including unambiguous import aliases. It checks top-level classes with known Pydantic base classes, including through analyzed project classes and direct re-exports. Plain FastAPI routers, router factories, guarded or wildcard imports and unresolved model bases are outside its scope.\n\n**Problem**\n```python\nfrom fastapi_canon import APIRouter\nfrom pydantic import BaseModel\n\nrouter = APIRouter()\n\nclass CreateUserRequest(BaseModel):\n    name: str\n```\n\n**Preferred**\n```python\n# schemas.py\nfrom pydantic import BaseModel\n\nclass CreateUserRequest(BaseModel):\n    name: str\n\n# router.py\nfrom fastapi_canon import APIRouter\nfrom .schemas import CreateUserRequest\n\nrouter = APIRouter()\n```\n\nMove the wire model into schemas.py and import it into the router.\n\nRun `smelt explain frameworks/fastapi-canon-wire-model-in-router` for details.",
+          "examples": [
+            "warning"
+          ],
+          "$ref": "#/$defs/RuleSetting"
+        },
+        "frameworks/fastapi-canon-error-in-router": {
+          "title": "FWK004: A FastAPI Canon router module defines an HTTP error value.",
+          "description": "A FastAPI Canon router module defines an HTTP error value. Define public transport errors once so routes can share their status and problem details. Smelt recognizes a direct assignment of a FastAPI Canon Error call in a module that assigns a FastAPI Canon APIRouter to a name at module scope. Unambiguous import aliases are supported. Imported error values, raises declarations, inline handler exceptions, router factories and plain FastAPI routers are outside its scope. Repair: Move the error value into errors.py and import it into the router.",
+          "markdownDescription": "**FWK004 \u2014 frameworks/fastapi-canon-error-in-router**\n\nA FastAPI Canon router module defines an HTTP error value.\n\nDefine public transport errors once so routes can share their status and problem details. Smelt recognizes a direct assignment of a FastAPI Canon Error call in a module that assigns a FastAPI Canon APIRouter to a name at module scope. Unambiguous import aliases are supported. Imported error values, raises declarations, inline handler exceptions, router factories and plain FastAPI routers are outside its scope.\n\n**Problem**\n```python\nfrom fastapi_canon import APIRouter, Error\nfrom ..application import UserNotFoundError\n\nUSER_NOT_FOUND = Error(UserNotFoundError, status=404, code=\"user_not_found\")\nrouter = APIRouter(raises=[USER_NOT_FOUND])\n```\n\n**Preferred**\n```python\n# errors.py\nfrom fastapi_canon import Error\nfrom ..application import UserNotFoundError\n\nUSER_NOT_FOUND = Error(UserNotFoundError, status=404, code=\"user_not_found\")\n\n# router.py\nfrom fastapi_canon import APIRouter\nfrom .errors import USER_NOT_FOUND\n\nrouter = APIRouter(raises=[USER_NOT_FOUND])\n```\n\nMove the error value into errors.py and import it into the router.\n\nRun `smelt explain frameworks/fastapi-canon-error-in-router` for details.",
+          "examples": [
+            "warning"
           ],
           "$ref": "#/$defs/RuleSetting"
         },
@@ -6422,10 +6954,10 @@
           ],
           "$ref": "#/$defs/RuleSetting"
         },
-        "modeling/forbidden-base-class-affix": {
-          "title": "MOD002: A class definition carries a Base prefix or suffix instead of a responsibility.",
-          "description": "A class definition carries a Base prefix or suffix instead of a responsibility. BaseService and MessageBase name a position in an inheritance hierarchy rather than the abstraction's responsibility. A responsibility-based name such as Service keeps that implementation choice out of the name. The affix does not itself create dependency coupling, and inheritance can be intentional, so this is an opt-in naming convention rather than a correctness check or an inheritance ban. It checks all class definitions in production modules, including private, nested and local classes, without inferring whether they have subclasses. After leading underscores, a prefix Base must be the whole name or be followed by an uppercase letter or underscore; a suffix Base must follow a non-empty name. Baseline, Baseball, Database and Base64 remain valid. Imports, aliases, base-class expressions, function names and test files are outside scope; inheriting from an imported BaseModel is allowed. Repair: Choose a name describing the class's responsibility or contract, then update references and deliberate exports. Preserve inheritance where it serves the design. A more specific package rule can disable the convention for compatibility, or a reasoned suppression can preserve a published name. No symbols are renamed automatically. Enable with rules: {modeling/forbidden-base-class-affix: error}, globally or in a style override, or --select MOD002.",
-          "markdownDescription": "**MOD002 \u2014 modeling/forbidden-base-class-affix**\n\nA class definition carries a Base prefix or suffix instead of a responsibility.\n\nBaseService and MessageBase name a position in an inheritance hierarchy rather than the abstraction's responsibility. A responsibility-based name such as Service keeps that implementation choice out of the name. The affix does not itself create dependency coupling, and inheritance can be intentional, so this is an opt-in naming convention rather than a correctness check or an inheritance ban. It checks all class definitions in production modules, including private, nested and local classes, without inferring whether they have subclasses. After leading underscores, a prefix Base must be the whole name or be followed by an uppercase letter or underscore; a suffix Base must follow a non-empty name. Baseline, Baseball, Database and Base64 remain valid. Imports, aliases, base-class expressions, function names and test files are outside scope; inheriting from an imported BaseModel is allowed.\n\n**Problem**\n```python\nclass BaseRepository:\n    ...\n\nclass _MessageBase:\n    ...\n\nclass SqlRepository(BaseRepository):\n    ...\n```\n\n**Preferred**\n```python\nclass Repository:\n    ...\n\nclass Message:\n    ...\n\nclass SqlRepository(Repository):\n    ...\n```\n\nChoose a name describing the class's responsibility or contract, then update references and deliberate exports. Preserve inheritance where it serves the design. A more specific package rule can disable the convention for compatibility, or a reasoned suppression can preserve a published name. No symbols are renamed automatically. Enable with rules: {modeling/forbidden-base-class-affix: error}, globally or in a style override, or --select MOD002.\n\nRun `smelt explain modeling/forbidden-base-class-affix` for details.",
+        "modeling/forbidden-class-affix": {
+          "title": "MOD002: A class definition uses a prefix or suffix forbidden by the naming policy.",
+          "description": "A class definition uses a prefix or suffix forbidden by the naming policy. BaseService and MessageBase name a position in an inheritance hierarchy rather than the abstraction's responsibility. A responsibility-based name such as Service keeps that implementation choice out of the name. The affix does not itself create dependency coupling, and inheritance can be intentional, so this is an opt-in naming convention rather than a correctness check or an inheritance ban. It checks all class definitions in production modules, including private, nested and local classes. The default forbids Base, including a class named Base. To choose other affixes, set style.forbidden_class_affixes at the project or package level. After leading underscores, a configured prefix must be followed by an uppercase letter or underscore and a suffix must follow a non-empty name. Matching is case-sensitive, so Data, Database and Metadata remain valid with Data configured. An empty list lifts the restriction. Imports, aliases, base-class expressions, function names and test files are outside scope; inheriting from an imported BaseModel is allowed. Repair: Choose a name describing the class's responsibility or contract, then update references and deliberate exports. Preserve inheritance where it serves the design. A more specific package rule can disable the convention for compatibility, or a reasoned suppression can preserve a published name. No symbols are renamed automatically. Enable with rules: {modeling/forbidden-class-affix: error}, globally or in a style override, or --select MOD002.",
+          "markdownDescription": "**MOD002 \u2014 modeling/forbidden-class-affix**\n\nA class definition uses a prefix or suffix forbidden by the naming policy.\n\nBaseService and MessageBase name a position in an inheritance hierarchy rather than the abstraction's responsibility. A responsibility-based name such as Service keeps that implementation choice out of the name. The affix does not itself create dependency coupling, and inheritance can be intentional, so this is an opt-in naming convention rather than a correctness check or an inheritance ban. It checks all class definitions in production modules, including private, nested and local classes. The default forbids Base, including a class named Base. To choose other affixes, set style.forbidden_class_affixes at the project or package level. After leading underscores, a configured prefix must be followed by an uppercase letter or underscore and a suffix must follow a non-empty name. Matching is case-sensitive, so Data, Database and Metadata remain valid with Data configured. An empty list lifts the restriction. Imports, aliases, base-class expressions, function names and test files are outside scope; inheriting from an imported BaseModel is allowed.\n\n**Problem**\n```python\nclass BaseRepository:\n    ...\n\nclass _MessageBase:\n    ...\n\nclass SqlRepository(BaseRepository):\n    ...\n```\n\n**Preferred**\n```python\nclass Repository:\n    ...\n\nclass Message:\n    ...\n\nclass SqlRepository(Repository):\n    ...\n```\n\nChoose a name describing the class's responsibility or contract, then update references and deliberate exports. Preserve inheritance where it serves the design. A more specific package rule can disable the convention for compatibility, or a reasoned suppression can preserve a published name. No symbols are renamed automatically. Enable with rules: {modeling/forbidden-class-affix: error}, globally or in a style override, or --select MOD002.\n\nRun `smelt explain modeling/forbidden-class-affix` for details.",
           "examples": [
             "error"
           ],
@@ -6602,6 +7134,15 @@
           ],
           "$ref": "#/$defs/RuleSetting"
         },
+        "typing/anonymous-dict-type": {
+          "title": "TYP009: A function returns a dictionary literal that spells out a fixed record.",
+          "description": "A function returns a dictionary literal that spells out a fixed record. Fixed fields can be hard to discover and type-check when they only appear as string keys in a return expression. This opt-in hint requires at least three distinct literal string keys by default, with no unpacking or computed keys. It checks unannotated functions and conventional dictionary or mapping return annotations with string keys. It skips named or quoted return types, dict comprehensions, dunder methods, common serialization method names, and recognized override and overload decorators. A broad dict[str, Any] annotation alone is insufficient evidence of a fixed record. Use a package rule override for other serialization boundaries. Repair: Use a TypedDict for a record that stays a dictionary or a dataclass for a domain value. Preserve wire representations at serialization boundaries.",
+          "markdownDescription": "**TYP009 \u2014 typing/anonymous-dict-type**\n\nA function returns a dictionary literal that spells out a fixed record.\n\nFixed fields can be hard to discover and type-check when they only appear as string keys in a return expression. This opt-in hint requires at least three distinct literal string keys by default, with no unpacking or computed keys. It checks unannotated functions and conventional dictionary or mapping return annotations with string keys. It skips named or quoted return types, dict comprehensions, dunder methods, common serialization method names, and recognized override and overload decorators. A broad dict[str, Any] annotation alone is insufficient evidence of a fixed record. Use a package rule override for other serialization boundaries.\n\n**Problem**\n```python\ndef totals() -> dict[str, int]:\n    return {'orders': 3, 'units': 4, 'cents': 1500}\n```\n\n**Preferred**\n```python\nfrom typing import TypedDict\n\nclass Totals(TypedDict):\n    orders: int\n    units: int\n    cents: int\n\ndef totals() -> Totals:\n    return {'orders': 3, 'units': 4, 'cents': 1500}\n```\n\nUse a TypedDict for a record that stays a dictionary or a dataclass for a domain value. Preserve wire representations at serialization boundaries.\n\nRun `smelt explain typing/anonymous-dict-type` for details.",
+          "examples": [
+            "hint"
+          ],
+          "$ref": "#/$defs/RuleSetting"
+        },
         "visibility/internal-public-member": {
           "title": "VIS001: A public module function or instance method has no observed use outside its module or class.",
           "description": "A public module function or instance method has no observed use outside its module or class. An implementation helper should not advertise a public interface solely because it lacks a leading underscore. This opt-in package review includes unused definitions and internally used sync/async functions and ordinary instance methods. Imports and module escapes preserve module functions; known test accesses also count as external use, leaving test-only public functions to VIS009. Explicit module __all__ exports and decorated functions are preserved. Methods on decorated, inherited or subclassed classes, special/private methods, properties and class/static methods are excluded. For methods, even unresolved same-named attribute accesses outside the owning class conservatively preserve visibility. External libraries, frameworks, dynamic reflection and unscanned callers cannot be ruled out. This finding asks for review and does not prove a rename is safe. Excluded files, unselected packages and external consumers are unassessed; findings expose usage_scope so absence of observed callers is not mistaken for a whole-project proof. Classes explicitly exported through __all__ or public package-facade bindings preserve their public methods, including aliased re-export chains. Literal lazy-export tables are recognized only with a matching guarded importlib.import_module/getattr forwarder and optional globals cache. The table may supply __all__ through sorted/list/tuple. Arbitrary __getattr__, mutated/escaped tables and stubs alone do not verify runtime exports. Declared composition roots can expose entry points to a runtime and are skipped. Repair: Review the supported interface and callers. For a genuine internal helper, add a leading underscore and update calls and callback references. Resolve existing private-name collisions before renaming. Preserve deliberate public APIs with __all__ for module functions or append `# smelt: ignore[VIS001] -- <specific API reason>` to the reported definition. Keep the concrete reason beside the code; Smelt cannot verify its truth. No automatic rename is performed.",
@@ -6701,6 +7242,15 @@
           ],
           "$ref": "#/$defs/RuleSetting"
         },
+        "visibility/foreign-package-reexport": {
+          "title": "VIS012: A package initializer re-exports a name defined outside its package.",
+          "description": "A package initializer re-exports a name defined outside its package. A package initializer is the public API of the code below it. Re-exporting a sibling's or parent's name gives it a second import path that the owning package does not control: callers couple to the forwarding package, and a move in the owner breaks them through a module they never chose. The opt-in rule checks unconditional relative and absolute from-imports in production __init__.py files whose source module is a project module outside the initializer's package. A name counts as a re-export when a static __all__ lists it or a same-name alias marks it; renamed imports count through __all__. Composition roots and declared wiring modules assemble names they do not own and are skipped, because architecture/composition-root-leak guards their importers. Guarded or rebound bindings, star imports, dynamic export lists and third-party sources are outside its inference. Repair: Import the names from their owning package where they are used, or export them from a package that contains the defining module. When the module assembles the application, declare it as the composition root or a wiring module instead. Check published import paths and import cycles before removing a re-export.",
+          "markdownDescription": "**VIS012 \u2014 visibility/foreign-package-reexport**\n\nA package initializer re-exports a name defined outside its package.\n\nA package initializer is the public API of the code below it. Re-exporting a sibling's or parent's name gives it a second import path that the owning package does not control: callers couple to the forwarding package, and a move in the owner breaks them through a module they never chose. The opt-in rule checks unconditional relative and absolute from-imports in production __init__.py files whose source module is a project module outside the initializer's package. A name counts as a re-export when a static __all__ lists it or a same-name alias marks it; renamed imports count through __all__. Composition roots and declared wiring modules assemble names they do not own and are skipped, because architecture/composition-root-leak guards their importers. Guarded or rebound bindings, star imports, dynamic export lists and third-party sources are outside its inference.\n\n**Problem**\n```python\n# app/assembly/__init__.py\nfrom ..rtc.router import router as rtc_router\nfrom ..tools import agent_server\n\n__all__ = [\"agent_server\", \"rtc_router\"]\n\n# app/server.py\nfrom .assembly import agent_server, rtc_router\n```\n\n**Preferred**\n```python\n# app/server.py\nfrom .rtc.router import router as rtc_router\nfrom .tools import agent_server\n```\n\nImport the names from their owning package where they are used, or export them from a package that contains the defining module. When the module assembles the application, declare it as the composition root or a wiring module instead. Check published import paths and import cycles before removing a re-export.\n\nRun `smelt explain visibility/foreign-package-reexport` for details.",
+          "examples": [
+            "warning"
+          ],
+          "$ref": "#/$defs/RuleSetting"
+        },
         "architecture": {
           "$ref": "#/$defs/BroadRuleSetting",
           "title": "architecture: the source rules in the architecture family",
@@ -6728,7 +7278,7 @@
         "visibility": {
           "$ref": "#/$defs/BroadRuleSetting",
           "title": "visibility: the source rules in the visibility family",
-          "description": "visibility: the source rules in the visibility family. Members: visibility/internal-public-member, visibility/internal-public-module-symbol, visibility/misplaced-dunder-all, visibility/internal-public-attribute, visibility/foreign-private-access, visibility/redundant-private-delegate, visibility/excess-private-definitions, visibility/reexport-convention, visibility/test-only-public-function, visibility/test-only-public-attribute, visibility/deep-package-reexport. Disable or cap active rules; individual entries take precedence.",
+          "description": "visibility: the source rules in the visibility family. Members: visibility/internal-public-member, visibility/internal-public-module-symbol, visibility/misplaced-dunder-all, visibility/internal-public-attribute, visibility/foreign-private-access, visibility/redundant-private-delegate, visibility/excess-private-definitions, visibility/reexport-convention, visibility/test-only-public-function, visibility/test-only-public-attribute, visibility/deep-package-reexport, visibility/foreign-package-reexport. Disable or cap active rules; individual entries take precedence.",
           "examples": [
             "off"
           ]
@@ -6736,7 +7286,7 @@
         "modeling": {
           "$ref": "#/$defs/BroadRuleSetting",
           "title": "modeling: the source rules in the modeling family",
-          "description": "modeling: the source rules in the modeling family. Members: modeling/redundant-str-enum-value, modeling/forbidden-base-class-affix, modeling/prefer-str-enum-discriminator, modeling/str-enum-value-convention, modeling/dataclass-field-mutation, modeling/missing-dataclass-option, modeling/prefer-project-base-class, modeling/prefer-domain-exception, modeling/duplicate-class-name, modeling/implicit-duration-unit, modeling/mutable-field-in-frozen-dataclass, modeling/parallel-record-fields, modeling/prefer-error-name. Disable or cap active rules; individual entries take precedence.",
+          "description": "modeling: the source rules in the modeling family. Members: modeling/redundant-str-enum-value, modeling/forbidden-class-affix, modeling/prefer-str-enum-discriminator, modeling/str-enum-value-convention, modeling/dataclass-field-mutation, modeling/missing-dataclass-option, modeling/prefer-project-base-class, modeling/prefer-domain-exception, modeling/duplicate-class-name, modeling/implicit-duration-unit, modeling/mutable-field-in-frozen-dataclass, modeling/parallel-record-fields, modeling/prefer-error-name. Disable or cap active rules; individual entries take precedence.",
           "examples": [
             "off"
           ]
@@ -6744,7 +7294,7 @@
         "typing": {
           "$ref": "#/$defs/BroadRuleSetting",
           "title": "typing: the source rules in the typing family",
-          "description": "typing: the source rules in the typing family. Members: typing/forbidden-future-annotations, typing/redundant-future-annotations, typing/implicit-optional-default, typing/deprecated-async-contextmanager-return, typing/duplicate-literal-type, typing/prefer-deferred-annotations, typing/anonymous-tuple-type, typing/prefer-inline-type-parameters. Disable or cap active rules; individual entries take precedence.",
+          "description": "typing: the source rules in the typing family. Members: typing/forbidden-future-annotations, typing/redundant-future-annotations, typing/implicit-optional-default, typing/deprecated-async-contextmanager-return, typing/duplicate-literal-type, typing/prefer-deferred-annotations, typing/anonymous-tuple-type, typing/prefer-inline-type-parameters, typing/anonymous-dict-type. Disable or cap active rules; individual entries take precedence.",
           "examples": [
             "off"
           ]
@@ -6752,7 +7302,7 @@
         "complexity": {
           "$ref": "#/$defs/BroadRuleSetting",
           "title": "complexity: the source rules in the complexity family",
-          "description": "complexity: the source rules in the complexity family. Members: complexity/excess-attribute-depth, complexity/inline-call-argument, complexity/excess-positional-parameters, complexity/duplicate-function, complexity/forbidden-nested-conditional, complexity/excess-comprehension-loops, complexity/excess-constructor-decisions, complexity/inline-constructor-receiver, complexity/duplicate-parameter-group. Disable or cap active rules; individual entries take precedence.",
+          "description": "complexity: the source rules in the complexity family. Members: complexity/excess-attribute-depth, complexity/inline-call-argument, complexity/excess-positional-parameters, complexity/duplicate-function, complexity/forbidden-nested-conditional, complexity/excess-comprehension-loops, complexity/excess-constructor-decisions, complexity/inline-constructor-receiver, complexity/duplicate-parameter-group, complexity/excess-constructor-parameters. Disable or cap active rules; individual entries take precedence.",
           "examples": [
             "off"
           ]
@@ -6768,7 +7318,7 @@
         "frameworks": {
           "$ref": "#/$defs/BroadRuleSetting",
           "title": "frameworks: the source rules in the frameworks family",
-          "description": "frameworks: the source rules in the frameworks family. Members: frameworks/prefer-secret-type, frameworks/redundant-dishka-provider. Disable or cap active rules; individual entries take precedence.",
+          "description": "frameworks: the source rules in the frameworks family. Members: frameworks/prefer-secret-type, frameworks/redundant-dishka-provider, frameworks/fastapi-canon-wire-model-in-router, frameworks/fastapi-canon-error-in-router. Disable or cap active rules; individual entries take precedence.",
           "examples": [
             "off"
           ]
@@ -6784,7 +7334,7 @@
         "ALL": {
           "$ref": "#/$defs/BroadRuleSetting",
           "title": "ALL: every source rule in the catalog",
-          "description": "ALL: every source rule in the catalog. Members: architecture/layer-boundary, architecture/cross-feature-import, architecture/forbidden-third-party-import, architecture/import-cycle, architecture/shared-imports-feature, architecture/composition-root-leak, architecture/non-public-module-import, architecture/missing-facade-export, architecture/member-boundary, architecture/undeclared-member-dependency, architecture/unknown-layer, architecture/unclassified-module, architecture/missing-required-module, complexity/excess-attribute-depth, complexity/inline-call-argument, complexity/excess-positional-parameters, complexity/duplicate-function, complexity/forbidden-nested-conditional, complexity/excess-comprehension-loops, complexity/excess-constructor-decisions, complexity/inline-constructor-receiver, complexity/duplicate-parameter-group, frameworks/prefer-secret-type, frameworks/redundant-dishka-provider, idioms/bundled-instance-assignment, idioms/prefer-match-type-dispatch, idioms/prefer-callable-instance, idioms/redundant-name-alias, idioms/missing-interface-docstring, idioms/missing-broad-except-reason, idioms/duplicate-narrowing-assert, idioms/loop-invariant-collection, idioms/redundant-getattr, imports/excess-package-imports, imports/excess-module-imports, imports/forbidden-import-style, imports/prefer-package-import, layout/forbidden-module-name, layout/module-docstring-convention, layout/forbidden-private-module, layout/definition-order, layout/misplaced-static-helper, layout/callee-before-caller, layout/misplaced-private-constant, layout/redundant-module-name, layout/reexport-only-module, layout/misplaced-module-logger, layout/redundant-comment, meta/missing-tool-suppression-reason, modeling/redundant-str-enum-value, modeling/forbidden-base-class-affix, modeling/prefer-str-enum-discriminator, modeling/str-enum-value-convention, modeling/dataclass-field-mutation, modeling/missing-dataclass-option, modeling/prefer-project-base-class, modeling/prefer-domain-exception, modeling/duplicate-class-name, modeling/implicit-duration-unit, modeling/mutable-field-in-frozen-dataclass, modeling/parallel-record-fields, modeling/prefer-error-name, typing/forbidden-future-annotations, typing/redundant-future-annotations, typing/implicit-optional-default, typing/deprecated-async-contextmanager-return, typing/duplicate-literal-type, typing/prefer-deferred-annotations, typing/anonymous-tuple-type, typing/prefer-inline-type-parameters, visibility/internal-public-member, visibility/internal-public-module-symbol, visibility/misplaced-dunder-all, visibility/internal-public-attribute, visibility/foreign-private-access, visibility/redundant-private-delegate, visibility/excess-private-definitions, visibility/reexport-convention, visibility/test-only-public-function, visibility/test-only-public-attribute, visibility/deep-package-reexport. Disable or cap active rules; individual entries take precedence.",
+          "description": "ALL: every source rule in the catalog. Members: architecture/layer-boundary, architecture/cross-feature-import, architecture/forbidden-third-party-import, architecture/import-cycle, architecture/shared-imports-feature, architecture/composition-root-leak, architecture/non-public-module-import, architecture/missing-facade-export, architecture/member-boundary, architecture/undeclared-member-dependency, architecture/unknown-layer, architecture/unclassified-module, architecture/missing-required-module, complexity/excess-attribute-depth, complexity/inline-call-argument, complexity/excess-positional-parameters, complexity/duplicate-function, complexity/forbidden-nested-conditional, complexity/excess-comprehension-loops, complexity/excess-constructor-decisions, complexity/inline-constructor-receiver, complexity/duplicate-parameter-group, complexity/excess-constructor-parameters, frameworks/prefer-secret-type, frameworks/redundant-dishka-provider, frameworks/fastapi-canon-wire-model-in-router, frameworks/fastapi-canon-error-in-router, idioms/bundled-instance-assignment, idioms/prefer-match-type-dispatch, idioms/prefer-callable-instance, idioms/redundant-name-alias, idioms/missing-interface-docstring, idioms/missing-broad-except-reason, idioms/duplicate-narrowing-assert, idioms/loop-invariant-collection, idioms/redundant-getattr, imports/excess-package-imports, imports/excess-module-imports, imports/forbidden-import-style, imports/prefer-package-import, layout/forbidden-module-name, layout/module-docstring-convention, layout/forbidden-private-module, layout/definition-order, layout/misplaced-static-helper, layout/callee-before-caller, layout/misplaced-private-constant, layout/redundant-module-name, layout/reexport-only-module, layout/misplaced-module-logger, layout/redundant-comment, meta/missing-tool-suppression-reason, modeling/redundant-str-enum-value, modeling/forbidden-class-affix, modeling/prefer-str-enum-discriminator, modeling/str-enum-value-convention, modeling/dataclass-field-mutation, modeling/missing-dataclass-option, modeling/prefer-project-base-class, modeling/prefer-domain-exception, modeling/duplicate-class-name, modeling/implicit-duration-unit, modeling/mutable-field-in-frozen-dataclass, modeling/parallel-record-fields, modeling/prefer-error-name, typing/forbidden-future-annotations, typing/redundant-future-annotations, typing/implicit-optional-default, typing/deprecated-async-contextmanager-return, typing/duplicate-literal-type, typing/prefer-deferred-annotations, typing/anonymous-tuple-type, typing/prefer-inline-type-parameters, typing/anonymous-dict-type, visibility/internal-public-member, visibility/internal-public-module-symbol, visibility/misplaced-dunder-all, visibility/internal-public-attribute, visibility/foreign-private-access, visibility/redundant-private-delegate, visibility/excess-private-definitions, visibility/reexport-convention, visibility/test-only-public-function, visibility/test-only-public-attribute, visibility/deep-package-reexport, visibility/foreign-package-reexport. Disable or cap active rules; individual entries take precedence.",
           "examples": [
             "off"
           ]
@@ -6989,6 +7539,15 @@
           ],
           "$ref": "#/$defs/RuleSetting"
         },
+        "^CPX010$": {
+          "title": "CPX010: An explicit constructor takes more parameters than the configured limit.",
+          "description": "An explicit constructor takes more parameters than the configured limit. A long construction signature can expose several responsibilities or a group of values that travels together. This opt-in hint counts positional and keyword-only parameters in explicit production __init__ methods, excluding the receiver and variadics. It counts all parameter roles. Generated constructors, recognized override and overload decorators, and classes with directly imported external bases are outside the check. The hint cannot judge whether fields or collaborators should be grouped. The limit defaults to eight. Repair: Look for cohesive groups of parameters or separable responsibilities. Tune the rule entry's max by package when legitimate constructors need a different limit.",
+          "markdownDescription": "**CPX010 \u2014 complexity/excess-constructor-parameters**\n\nAn explicit constructor takes more parameters than the configured limit.\n\nA long construction signature can expose several responsibilities or a group of values that travels together. This opt-in hint counts positional and keyword-only parameters in explicit production __init__ methods, excluding the receiver and variadics. It counts all parameter roles. Generated constructors, recognized override and overload decorators, and classes with directly imported external bases are outside the check. The hint cannot judge whether fields or collaborators should be grouped. The limit defaults to eight.\n\n**Problem**\n```python\nclass Service:\n    def __init__(self, *, store, cache, clock, log, metrics, auth, users, mail, queue): ...\n```\n\n**Preferred**\n```python\nclass Service:\n    def __init__(self, *, store, runtime: RuntimeServices): ...\n```\n\nLook for cohesive groups of parameters or separable responsibilities. Tune the rule entry's max by package when legitimate constructors need a different limit.\n\nRun `smelt explain complexity/excess-constructor-parameters` for details.",
+          "examples": [
+            "hint"
+          ],
+          "$ref": "#/$defs/RuleSetting"
+        },
         "^FWK001$": {
           "title": "FWK001: A secret-named settings field accepts an unwrapped str or bytes value.",
           "description": "A secret-named settings field accepts an unwrapped str or bytes value. Pydantic SecretStr and SecretBytes mask ordinary string/repr/JSON representations. This opt-in review recognizes top-level, undecorated BaseSettings classes and same-file subclasses through stable direct import aliases. Secret names are password, passwd, secret, api_key, private_key, access_token, refresh_token and token, including underscore-delimited suffixes. It reviews str/bytes inside quoted annotations, unions, Optional and Annotated. Correct Secret types, unknown/custom types, cross-file inheritance, dynamic aliases and shadowed bindings are outside this check. Public keys, token counts and nonsecret settings remain valid. Field names are review evidence, not proof of sensitivity or absence of leaks. Defaults and secret values are never included in diagnostics. Repair: Use SecretStr for textual credentials or SecretBytes for binary credentials. Update deliberate plaintext consumers to unwrap explicitly and verify serialization. Keep nonsecret fields unchanged or suppress a misleading field name with a reason. No type annotations or consumers are rewritten automatically. Enable rules: {frameworks/prefer-secret-type: warning}; package overrides can restrict adoption.",
@@ -7004,6 +7563,24 @@
           "markdownDescription": "**FWK002 \u2014 frameworks/redundant-dishka-provider**\n\nA Dishka provider method only forwards typed dependencies to a constructor.\n\nDishka can register constructors directly using provide(Implementation, provides=Interface). This opt-in review recognizes direct, undecorated Provider subclasses and synchronous @provide methods containing only one return of a class-shaped constructor call. Every typed dependency must be forwarded once, with matching keyword names or unchanged positional order. Stable direct Dishka import aliases are supported. Defaults, variadic signatures, extra decorators, mixins, async/generator/resource factories, transformations and unknown decorator options are excluded. Constructor annotations and dependency markers are not proven equivalent; the finding is a review candidate and never a graph validation or resource-ownership guarantee.\n\n**Problem**\n```python\nfrom dishka import Provider, Scope, provide\n\nclass AdminProvider(Provider):\n    scope = Scope.REQUEST\n    @provide\n    def query(self, session: AsyncSession) -> AdminUserQuery:\n        return SqlAdminUserQuery(session)\n```\n\n**Preferred**\n```python\nfrom dishka import Provider, Scope, provide\n\nclass AdminProvider(Provider):\n    scope = Scope.REQUEST\n    query = provide(SqlAdminUserQuery, provides=AdminUserQuery)\n```\n\nReview registering the constructor directly. Verify its type hints and Dishka dependency/component markers supply the same inputs. Preserve class-level scope and explicit scope/cache/provides/override options. Keep factories with initialization logic or finalization. Suggested registrations use the canonical provide spelling; preserve the actual import alias when editing. No automatic rewrite is performed. Enable rules: {frameworks/redundant-dishka-provider: hint}.\n\nRun `smelt explain frameworks/redundant-dishka-provider` for details.",
           "examples": [
             "hint"
+          ],
+          "$ref": "#/$defs/RuleSetting"
+        },
+        "^FWK003$": {
+          "title": "FWK003: A FastAPI Canon router module defines a Pydantic wire model.",
+          "description": "A FastAPI Canon router module defines a Pydantic wire model. Keep transport schemas separate from route registration and handlers so routes can share their contracts. Smelt recognizes an APIRouter from FastAPI Canon assigned to a name at module scope, including unambiguous import aliases. It checks top-level classes with known Pydantic base classes, including through analyzed project classes and direct re-exports. Plain FastAPI routers, router factories, guarded or wildcard imports and unresolved model bases are outside its scope. Repair: Move the wire model into schemas.py and import it into the router.",
+          "markdownDescription": "**FWK003 \u2014 frameworks/fastapi-canon-wire-model-in-router**\n\nA FastAPI Canon router module defines a Pydantic wire model.\n\nKeep transport schemas separate from route registration and handlers so routes can share their contracts. Smelt recognizes an APIRouter from FastAPI Canon assigned to a name at module scope, including unambiguous import aliases. It checks top-level classes with known Pydantic base classes, including through analyzed project classes and direct re-exports. Plain FastAPI routers, router factories, guarded or wildcard imports and unresolved model bases are outside its scope.\n\n**Problem**\n```python\nfrom fastapi_canon import APIRouter\nfrom pydantic import BaseModel\n\nrouter = APIRouter()\n\nclass CreateUserRequest(BaseModel):\n    name: str\n```\n\n**Preferred**\n```python\n# schemas.py\nfrom pydantic import BaseModel\n\nclass CreateUserRequest(BaseModel):\n    name: str\n\n# router.py\nfrom fastapi_canon import APIRouter\nfrom .schemas import CreateUserRequest\n\nrouter = APIRouter()\n```\n\nMove the wire model into schemas.py and import it into the router.\n\nRun `smelt explain frameworks/fastapi-canon-wire-model-in-router` for details.",
+          "examples": [
+            "warning"
+          ],
+          "$ref": "#/$defs/RuleSetting"
+        },
+        "^FWK004$": {
+          "title": "FWK004: A FastAPI Canon router module defines an HTTP error value.",
+          "description": "A FastAPI Canon router module defines an HTTP error value. Define public transport errors once so routes can share their status and problem details. Smelt recognizes a direct assignment of a FastAPI Canon Error call in a module that assigns a FastAPI Canon APIRouter to a name at module scope. Unambiguous import aliases are supported. Imported error values, raises declarations, inline handler exceptions, router factories and plain FastAPI routers are outside its scope. Repair: Move the error value into errors.py and import it into the router.",
+          "markdownDescription": "**FWK004 \u2014 frameworks/fastapi-canon-error-in-router**\n\nA FastAPI Canon router module defines an HTTP error value.\n\nDefine public transport errors once so routes can share their status and problem details. Smelt recognizes a direct assignment of a FastAPI Canon Error call in a module that assigns a FastAPI Canon APIRouter to a name at module scope. Unambiguous import aliases are supported. Imported error values, raises declarations, inline handler exceptions, router factories and plain FastAPI routers are outside its scope.\n\n**Problem**\n```python\nfrom fastapi_canon import APIRouter, Error\nfrom ..application import UserNotFoundError\n\nUSER_NOT_FOUND = Error(UserNotFoundError, status=404, code=\"user_not_found\")\nrouter = APIRouter(raises=[USER_NOT_FOUND])\n```\n\n**Preferred**\n```python\n# errors.py\nfrom fastapi_canon import Error\nfrom ..application import UserNotFoundError\n\nUSER_NOT_FOUND = Error(UserNotFoundError, status=404, code=\"user_not_found\")\n\n# router.py\nfrom fastapi_canon import APIRouter\nfrom .errors import USER_NOT_FOUND\n\nrouter = APIRouter(raises=[USER_NOT_FOUND])\n```\n\nMove the error value into errors.py and import it into the router.\n\nRun `smelt explain frameworks/fastapi-canon-error-in-router` for details.",
+          "examples": [
+            "warning"
           ],
           "$ref": "#/$defs/RuleSetting"
         },
@@ -7242,9 +7819,9 @@
           "$ref": "#/$defs/RuleSetting"
         },
         "^MOD002$": {
-          "title": "MOD002: A class definition carries a Base prefix or suffix instead of a responsibility.",
-          "description": "A class definition carries a Base prefix or suffix instead of a responsibility. BaseService and MessageBase name a position in an inheritance hierarchy rather than the abstraction's responsibility. A responsibility-based name such as Service keeps that implementation choice out of the name. The affix does not itself create dependency coupling, and inheritance can be intentional, so this is an opt-in naming convention rather than a correctness check or an inheritance ban. It checks all class definitions in production modules, including private, nested and local classes, without inferring whether they have subclasses. After leading underscores, a prefix Base must be the whole name or be followed by an uppercase letter or underscore; a suffix Base must follow a non-empty name. Baseline, Baseball, Database and Base64 remain valid. Imports, aliases, base-class expressions, function names and test files are outside scope; inheriting from an imported BaseModel is allowed. Repair: Choose a name describing the class's responsibility or contract, then update references and deliberate exports. Preserve inheritance where it serves the design. A more specific package rule can disable the convention for compatibility, or a reasoned suppression can preserve a published name. No symbols are renamed automatically. Enable with rules: {modeling/forbidden-base-class-affix: error}, globally or in a style override, or --select MOD002.",
-          "markdownDescription": "**MOD002 \u2014 modeling/forbidden-base-class-affix**\n\nA class definition carries a Base prefix or suffix instead of a responsibility.\n\nBaseService and MessageBase name a position in an inheritance hierarchy rather than the abstraction's responsibility. A responsibility-based name such as Service keeps that implementation choice out of the name. The affix does not itself create dependency coupling, and inheritance can be intentional, so this is an opt-in naming convention rather than a correctness check or an inheritance ban. It checks all class definitions in production modules, including private, nested and local classes, without inferring whether they have subclasses. After leading underscores, a prefix Base must be the whole name or be followed by an uppercase letter or underscore; a suffix Base must follow a non-empty name. Baseline, Baseball, Database and Base64 remain valid. Imports, aliases, base-class expressions, function names and test files are outside scope; inheriting from an imported BaseModel is allowed.\n\n**Problem**\n```python\nclass BaseRepository:\n    ...\n\nclass _MessageBase:\n    ...\n\nclass SqlRepository(BaseRepository):\n    ...\n```\n\n**Preferred**\n```python\nclass Repository:\n    ...\n\nclass Message:\n    ...\n\nclass SqlRepository(Repository):\n    ...\n```\n\nChoose a name describing the class's responsibility or contract, then update references and deliberate exports. Preserve inheritance where it serves the design. A more specific package rule can disable the convention for compatibility, or a reasoned suppression can preserve a published name. No symbols are renamed automatically. Enable with rules: {modeling/forbidden-base-class-affix: error}, globally or in a style override, or --select MOD002.\n\nRun `smelt explain modeling/forbidden-base-class-affix` for details.",
+          "title": "MOD002: A class definition uses a prefix or suffix forbidden by the naming policy.",
+          "description": "A class definition uses a prefix or suffix forbidden by the naming policy. BaseService and MessageBase name a position in an inheritance hierarchy rather than the abstraction's responsibility. A responsibility-based name such as Service keeps that implementation choice out of the name. The affix does not itself create dependency coupling, and inheritance can be intentional, so this is an opt-in naming convention rather than a correctness check or an inheritance ban. It checks all class definitions in production modules, including private, nested and local classes. The default forbids Base, including a class named Base. To choose other affixes, set style.forbidden_class_affixes at the project or package level. After leading underscores, a configured prefix must be followed by an uppercase letter or underscore and a suffix must follow a non-empty name. Matching is case-sensitive, so Data, Database and Metadata remain valid with Data configured. An empty list lifts the restriction. Imports, aliases, base-class expressions, function names and test files are outside scope; inheriting from an imported BaseModel is allowed. Repair: Choose a name describing the class's responsibility or contract, then update references and deliberate exports. Preserve inheritance where it serves the design. A more specific package rule can disable the convention for compatibility, or a reasoned suppression can preserve a published name. No symbols are renamed automatically. Enable with rules: {modeling/forbidden-class-affix: error}, globally or in a style override, or --select MOD002.",
+          "markdownDescription": "**MOD002 \u2014 modeling/forbidden-class-affix**\n\nA class definition uses a prefix or suffix forbidden by the naming policy.\n\nBaseService and MessageBase name a position in an inheritance hierarchy rather than the abstraction's responsibility. A responsibility-based name such as Service keeps that implementation choice out of the name. The affix does not itself create dependency coupling, and inheritance can be intentional, so this is an opt-in naming convention rather than a correctness check or an inheritance ban. It checks all class definitions in production modules, including private, nested and local classes. The default forbids Base, including a class named Base. To choose other affixes, set style.forbidden_class_affixes at the project or package level. After leading underscores, a configured prefix must be followed by an uppercase letter or underscore and a suffix must follow a non-empty name. Matching is case-sensitive, so Data, Database and Metadata remain valid with Data configured. An empty list lifts the restriction. Imports, aliases, base-class expressions, function names and test files are outside scope; inheriting from an imported BaseModel is allowed.\n\n**Problem**\n```python\nclass BaseRepository:\n    ...\n\nclass _MessageBase:\n    ...\n\nclass SqlRepository(BaseRepository):\n    ...\n```\n\n**Preferred**\n```python\nclass Repository:\n    ...\n\nclass Message:\n    ...\n\nclass SqlRepository(Repository):\n    ...\n```\n\nChoose a name describing the class's responsibility or contract, then update references and deliberate exports. Preserve inheritance where it serves the design. A more specific package rule can disable the convention for compatibility, or a reasoned suppression can preserve a published name. No symbols are renamed automatically. Enable with rules: {modeling/forbidden-class-affix: error}, globally or in a style override, or --select MOD002.\n\nRun `smelt explain modeling/forbidden-class-affix` for details.",
           "examples": [
             "error"
           ],
@@ -7421,6 +7998,15 @@
           ],
           "$ref": "#/$defs/RuleSetting"
         },
+        "^TYP009$": {
+          "title": "TYP009: A function returns a dictionary literal that spells out a fixed record.",
+          "description": "A function returns a dictionary literal that spells out a fixed record. Fixed fields can be hard to discover and type-check when they only appear as string keys in a return expression. This opt-in hint requires at least three distinct literal string keys by default, with no unpacking or computed keys. It checks unannotated functions and conventional dictionary or mapping return annotations with string keys. It skips named or quoted return types, dict comprehensions, dunder methods, common serialization method names, and recognized override and overload decorators. A broad dict[str, Any] annotation alone is insufficient evidence of a fixed record. Use a package rule override for other serialization boundaries. Repair: Use a TypedDict for a record that stays a dictionary or a dataclass for a domain value. Preserve wire representations at serialization boundaries.",
+          "markdownDescription": "**TYP009 \u2014 typing/anonymous-dict-type**\n\nA function returns a dictionary literal that spells out a fixed record.\n\nFixed fields can be hard to discover and type-check when they only appear as string keys in a return expression. This opt-in hint requires at least three distinct literal string keys by default, with no unpacking or computed keys. It checks unannotated functions and conventional dictionary or mapping return annotations with string keys. It skips named or quoted return types, dict comprehensions, dunder methods, common serialization method names, and recognized override and overload decorators. A broad dict[str, Any] annotation alone is insufficient evidence of a fixed record. Use a package rule override for other serialization boundaries.\n\n**Problem**\n```python\ndef totals() -> dict[str, int]:\n    return {'orders': 3, 'units': 4, 'cents': 1500}\n```\n\n**Preferred**\n```python\nfrom typing import TypedDict\n\nclass Totals(TypedDict):\n    orders: int\n    units: int\n    cents: int\n\ndef totals() -> Totals:\n    return {'orders': 3, 'units': 4, 'cents': 1500}\n```\n\nUse a TypedDict for a record that stays a dictionary or a dataclass for a domain value. Preserve wire representations at serialization boundaries.\n\nRun `smelt explain typing/anonymous-dict-type` for details.",
+          "examples": [
+            "hint"
+          ],
+          "$ref": "#/$defs/RuleSetting"
+        },
         "^VIS001$": {
           "title": "VIS001: A public module function or instance method has no observed use outside its module or class.",
           "description": "A public module function or instance method has no observed use outside its module or class. An implementation helper should not advertise a public interface solely because it lacks a leading underscore. This opt-in package review includes unused definitions and internally used sync/async functions and ordinary instance methods. Imports and module escapes preserve module functions; known test accesses also count as external use, leaving test-only public functions to VIS009. Explicit module __all__ exports and decorated functions are preserved. Methods on decorated, inherited or subclassed classes, special/private methods, properties and class/static methods are excluded. For methods, even unresolved same-named attribute accesses outside the owning class conservatively preserve visibility. External libraries, frameworks, dynamic reflection and unscanned callers cannot be ruled out. This finding asks for review and does not prove a rename is safe. Excluded files, unselected packages and external consumers are unassessed; findings expose usage_scope so absence of observed callers is not mistaken for a whole-project proof. Classes explicitly exported through __all__ or public package-facade bindings preserve their public methods, including aliased re-export chains. Literal lazy-export tables are recognized only with a matching guarded importlib.import_module/getattr forwarder and optional globals cache. The table may supply __all__ through sorted/list/tuple. Arbitrary __getattr__, mutated/escaped tables and stubs alone do not verify runtime exports. Declared composition roots can expose entry points to a runtime and are skipped. Repair: Review the supported interface and callers. For a genuine internal helper, add a leading underscore and update calls and callback references. Resolve existing private-name collisions before renaming. Preserve deliberate public APIs with __all__ for module functions or append `# smelt: ignore[VIS001] -- <specific API reason>` to the reported definition. Keep the concrete reason beside the code; Smelt cannot verify its truth. No automatic rename is performed.",
@@ -7515,6 +8101,15 @@
           "title": "VIS011: A package initializer re-exports a name through a deeper import path.",
           "description": "A package initializer re-exports a name through a deeper import path. When a package re-exports a name from a descendant module, every intervening package should expose it through its initializer. Each step in the export chain crosses one package boundary, so a subpackage can move its implementation without changing the parent initializer. The opt-in rule checks unconditional relative and absolute from-imports in production __init__.py files when the source module and the immediate subpackage initializer are in the project. Static __all__ identifies exports when present. Otherwise, imported bindings without a leading underscore count as public, including same-name aliases. Guarded or rebound bindings, star imports and dynamic export lists are outside its inference. Repair: Expose the imported names from the immediate subpackage, then import them from that package in the parent initializer. Apply the same pattern at each deeper package boundary. Preserve the parent's public aliases and review name collisions and import cycles before editing.",
           "markdownDescription": "**VIS011 \u2014 visibility/deep-package-reexport**\n\nA package initializer re-exports a name through a deeper import path.\n\nWhen a package re-exports a name from a descendant module, every intervening package should expose it through its initializer. Each step in the export chain crosses one package boundary, so a subpackage can move its implementation without changing the parent initializer. The opt-in rule checks unconditional relative and absolute from-imports in production __init__.py files when the source module and the immediate subpackage initializer are in the project. Static __all__ identifies exports when present. Otherwise, imported bindings without a leading underscore count as public, including same-name aliases. Guarded or rebound bindings, star imports and dynamic export lists are outside its inference.\n\n**Problem**\n```python\n# app/__init__.py\nfrom .runtime.hooks import ExecuteTool\n\n__all__ = [\"ExecuteTool\"]\n```\n\n**Preferred**\n```python\n# app/runtime/__init__.py\nfrom .hooks import ExecuteTool\n\n__all__ = [\"ExecuteTool\"]\n\n# app/__init__.py\nfrom .runtime import ExecuteTool\n\n__all__ = [\"ExecuteTool\"]\n```\n\nExpose the imported names from the immediate subpackage, then import them from that package in the parent initializer. Apply the same pattern at each deeper package boundary. Preserve the parent's public aliases and review name collisions and import cycles before editing.\n\nRun `smelt explain visibility/deep-package-reexport` for details.",
+          "examples": [
+            "warning"
+          ],
+          "$ref": "#/$defs/RuleSetting"
+        },
+        "^VIS012$": {
+          "title": "VIS012: A package initializer re-exports a name defined outside its package.",
+          "description": "A package initializer re-exports a name defined outside its package. A package initializer is the public API of the code below it. Re-exporting a sibling's or parent's name gives it a second import path that the owning package does not control: callers couple to the forwarding package, and a move in the owner breaks them through a module they never chose. The opt-in rule checks unconditional relative and absolute from-imports in production __init__.py files whose source module is a project module outside the initializer's package. A name counts as a re-export when a static __all__ lists it or a same-name alias marks it; renamed imports count through __all__. Composition roots and declared wiring modules assemble names they do not own and are skipped, because architecture/composition-root-leak guards their importers. Guarded or rebound bindings, star imports, dynamic export lists and third-party sources are outside its inference. Repair: Import the names from their owning package where they are used, or export them from a package that contains the defining module. When the module assembles the application, declare it as the composition root or a wiring module instead. Check published import paths and import cycles before removing a re-export.",
+          "markdownDescription": "**VIS012 \u2014 visibility/foreign-package-reexport**\n\nA package initializer re-exports a name defined outside its package.\n\nA package initializer is the public API of the code below it. Re-exporting a sibling's or parent's name gives it a second import path that the owning package does not control: callers couple to the forwarding package, and a move in the owner breaks them through a module they never chose. The opt-in rule checks unconditional relative and absolute from-imports in production __init__.py files whose source module is a project module outside the initializer's package. A name counts as a re-export when a static __all__ lists it or a same-name alias marks it; renamed imports count through __all__. Composition roots and declared wiring modules assemble names they do not own and are skipped, because architecture/composition-root-leak guards their importers. Guarded or rebound bindings, star imports, dynamic export lists and third-party sources are outside its inference.\n\n**Problem**\n```python\n# app/assembly/__init__.py\nfrom ..rtc.router import router as rtc_router\nfrom ..tools import agent_server\n\n__all__ = [\"agent_server\", \"rtc_router\"]\n\n# app/server.py\nfrom .assembly import agent_server, rtc_router\n```\n\n**Preferred**\n```python\n# app/server.py\nfrom .rtc.router import router as rtc_router\nfrom .tools import agent_server\n```\n\nImport the names from their owning package where they are used, or export them from a package that contains the defining module. When the module assembles the application, declare it as the composition root or a wiring module instead. Check published import paths and import cycles before removing a re-export.\n\nRun `smelt explain visibility/foreign-package-reexport` for details.",
           "examples": [
             "warning"
           ],

@@ -140,17 +140,17 @@ BINDING = EchoBinding()
 
 
 @pytest.fixture(scope="module")
-def document() -> dict[str, Any]:
+def echo_document() -> dict[str, Any]:
     return service.contract(title="Echo", base_url="ws://localhost").to_openrpc()
 
 
 @pytest.fixture(scope="module")
 def client_package(
-    document: dict[str, Any], tmp_path_factory: pytest.TempPathFactory
+    echo_document: dict[str, Any], tmp_path_factory: pytest.TempPathFactory
 ) -> Iterator[ModuleType]:
     root = tmp_path_factory.mktemp("bound_client")
     generate_python_client(
-        document,
+        echo_document,
         root / PACKAGE,
         PythonClientOptions(
             package=PACKAGE, client_name="EchoClient", bindings=(EchoBinding(),)
@@ -202,15 +202,17 @@ async def test_sockets_without_a_bound_protocol_stay_generic(
         assert await socket.receive() == b"\x00"
 
 
-def test_unbound_protocols_generate_a_generic_socket(document: dict[str, Any]) -> None:
-    files = render_python_client(document, PythonClientOptions(package=PACKAGE))
+def test_unbound_protocols_generate_a_generic_socket(
+    echo_document: dict[str, Any],
+) -> None:
+    files = render_python_client(echo_document, PythonClientOptions(package=PACKAGE))
 
     assert not any(name.startswith("bindings/") for name in files)
     assert "AbstractAsyncContextManager[Socket]" in files["namespaces/echo.py"]
 
 
 def test_bindings_see_the_declared_protocols_and_resolved_schemas(
-    document: dict[str, Any], tmp_path: Path
+    echo_document: dict[str, Any], tmp_path: Path
 ) -> None:
     binding = EchoBinding()
     contract = tmp_path / "contracts" / "echo.openrpc.json"
@@ -218,7 +220,7 @@ def test_bindings_see_the_declared_protocols_and_resolved_schemas(
         package=PACKAGE, bindings=(binding,), contract=contract
     )
 
-    files = render_python_client(document, options)
+    files = render_python_client(echo_document, options)
 
     (context,) = binding.contexts
     assert context.language == "python"
@@ -269,12 +271,12 @@ def _result(module: str = "m", open: str = "open_m", session: str = "M") -> Any:
 
 @pytest.mark.parametrize("api_root", [None, "echo"])
 async def test_python_bindings_can_export_identical_names(
-    document: dict[str, Any],
+    echo_document: dict[str, Any],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     api_root: str | None,
 ) -> None:
-    deployed = json.loads(json.dumps(document))
+    deployed = json.loads(json.dumps(echo_document))
     deployed["x-rpckit-sockets"][1]["x-rpckit-protocol"] = {"name": "other"}
     package_name = "collision_client"
     generate_python_client(
@@ -369,9 +371,9 @@ def test_unloadable_bindings_are_reported(reference: str, message: str) -> None:
 
 
 def test_the_cli_loads_bindings_next_to_the_config(
-    document: dict[str, Any], tmp_path: Path
+    echo_document: dict[str, Any], tmp_path: Path
 ) -> None:
-    (tmp_path / "echo.openrpc.json").write_text(json.dumps(document), "utf-8")
+    (tmp_path / "echo.openrpc.json").write_text(json.dumps(echo_document), "utf-8")
     (tmp_path / "local_echo_binding.py").write_text(
         dedent(
             f"""
@@ -417,10 +419,10 @@ def test_the_cli_loads_bindings_next_to_the_config(
 
 
 def test_the_cli_reports_unknown_bindings(
-    document: dict[str, Any], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    echo_document: dict[str, Any], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     schema = tmp_path / "echo.openrpc.json"
-    schema.write_text(json.dumps(document), "utf-8")
+    schema.write_text(json.dumps(echo_document), "utf-8")
 
     code = main(
         [
@@ -544,14 +546,14 @@ def _tools() -> tuple[str, str]:
 
 
 def test_bound_typescript_sockets_return_the_binding_session(
-    document: dict[str, Any], tmp_path: Path
+    echo_document: dict[str, Any], tmp_path: Path
 ) -> None:
     pnpm, node = _tools()
     output = tmp_path / "generated"
     deployed = {
-        **document,
+        **echo_document,
         "x-rpckit-sockets": [
-            *document["x-rpckit-sockets"],
+            *echo_document["x-rpckit-sockets"],
             {
                 "name": "echo.other",
                 "url": "ws://localhost/other",

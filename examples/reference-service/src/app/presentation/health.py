@@ -1,13 +1,9 @@
 from fastapi import status
 from fastapi_canon import APIRouter
 
-from app.presentation.schema import Schema
+from app.presentation.schemas import HealthResponse
 
 router = APIRouter(namespace="system", tags=["system"])
-
-
-class HealthResponse(Schema):
-    status: str
 
 
 @router.get(

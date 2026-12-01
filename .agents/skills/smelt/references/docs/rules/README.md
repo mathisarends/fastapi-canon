@@ -25,8 +25,11 @@
 | [CPX007](CPX007.md) | complexity/excess-constructor-decisions | complexity | explicit | hint |
 | [CPX008](CPX008.md) | complexity/inline-constructor-receiver | complexity | explicit | hint |
 | [CPX009](CPX009.md) | complexity/duplicate-parameter-group | complexity | explicit | hint |
+| [CPX010](CPX010.md) | complexity/excess-constructor-parameters | complexity | explicit | hint |
 | [FWK001](FWK001.md) | frameworks/prefer-secret-type | frameworks | explicit | warning |
 | [FWK002](FWK002.md) | frameworks/redundant-dishka-provider | frameworks | explicit | hint |
+| [FWK003](FWK003.md) | frameworks/fastapi-canon-wire-model-in-router | frameworks | explicit | warning |
+| [FWK004](FWK004.md) | frameworks/fastapi-canon-error-in-router | frameworks | explicit | warning |
 | [IDM001](IDM001.md) | idioms/bundled-instance-assignment | idioms | explicit | error |
 | [IDM002](IDM002.md) | idioms/prefer-match-type-dispatch | idioms | explicit | hint |
 | [IDM003](IDM003.md) | idioms/prefer-callable-instance | idioms | explicit | hint |
@@ -60,7 +63,7 @@
 | [MET005](MET005.md) | meta/uncovered-package-facade | meta | default | hint |
 | [MET006](MET006.md) | meta/missing-tool-suppression-reason | meta | explicit | warning |
 | [MOD001](MOD001.md) | modeling/redundant-str-enum-value | modeling | explicit | hint |
-| [MOD002](MOD002.md) | modeling/forbidden-base-class-affix | modeling | explicit | error |
+| [MOD002](MOD002.md) | modeling/forbidden-class-affix | modeling | explicit | error |
 | [MOD003](MOD003.md) | modeling/prefer-str-enum-discriminator | modeling | explicit | hint |
 | [MOD004](MOD004.md) | modeling/str-enum-value-convention | modeling | explicit | hint |
 | [MOD005](MOD005.md) | modeling/dataclass-field-mutation | modeling | explicit | hint |
@@ -85,6 +88,9 @@
 | [TST011](TST011.md) | tests/nondeterministic-data | tests | explicit | warning |
 | [TST012](TST012.md) | tests/missing-mirror-test | tests | explicit | warning |
 | [TST013](TST013.md) | tests/missing-skip-reason | tests | explicit | warning |
+| [TST014](TST014.md) | tests/duplicate-test-double | tests | explicit | hint |
+| [TST015](TST015.md) | tests/missing-mock-spec | tests | explicit | hint |
+| [TST016](TST016.md) | tests/duplicate-fixture-name | tests | explicit | hint |
 | [TYP001](TYP001.md) | typing/forbidden-future-annotations | typing | explicit | error |
 | [TYP002](TYP002.md) | typing/redundant-future-annotations | typing | explicit | hint |
 | [TYP003](TYP003.md) | typing/implicit-optional-default | typing | explicit | warning |
@@ -93,6 +99,7 @@
 | [TYP006](TYP006.md) | typing/prefer-deferred-annotations | typing | explicit | hint |
 | [TYP007](TYP007.md) | typing/anonymous-tuple-type | typing | explicit | hint |
 | [TYP008](TYP008.md) | typing/prefer-inline-type-parameters | typing | explicit | hint |
+| [TYP009](TYP009.md) | typing/anonymous-dict-type | typing | explicit | hint |
 | [VIS001](VIS001.md) | visibility/internal-public-member | visibility | explicit | warning |
 | [VIS002](VIS002.md) | visibility/internal-public-module-symbol | visibility | explicit | warning |
 | [VIS003](VIS003.md) | visibility/misplaced-dunder-all | visibility | explicit | error |
@@ -104,5 +111,6 @@
 | [VIS009](VIS009.md) | visibility/test-only-public-function | visibility | explicit | warning |
 | [VIS010](VIS010.md) | visibility/test-only-public-attribute | visibility | explicit | warning |
 | [VIS011](VIS011.md) | visibility/deep-package-reexport | visibility | explicit | warning |
+| [VIS012](VIS012.md) | visibility/foreign-package-reexport | visibility | explicit | warning |
 
 `smelt rules` prints the same catalog in the terminal.

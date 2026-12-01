@@ -49,7 +49,7 @@ class Error[ExceptionT: Exception]:
     example: Mapping[str, JsonValue] | None = field(default=None, kw_only=True)
     schema_name: str | None = field(default=None, kw_only=True)
 
-    def __init__(
+    def __init__(  # smelt: ignore[CPX010] -- documented public error contract
         self,
         exception: builtins.type[ExceptionT],
         *,

@@ -47,7 +47,37 @@ rule, missing plugin file, failing module, invalid export or duplicate identity
 is a configuration error that names the file and, where known, the line. Use a
 namespace distinct from built-in families.
 
-## Execute the matcher in Rust
+## Match references and exclude modules
+
+Use a reference matcher to apply a convention to every resolved load of a
+name or attribute. Combine it with an exclusion to limit where the convention
+applies.
+
+```python
+from smelt.rules import Rule, references
+
+environment_access = Rule(
+    name="acme/environment-access",
+    match=references.to("os.environ").outside("acme.settings"),
+    message="Environment variables are read outside the settings package.",
+    guide="Read environment variables through the settings API.",
+)
+
+rules = [environment_access]
+```
+
+`references.to("os.environ")` covers subscripting, membership tests, passing the
+mapping as a value and using it as the receiver of `.get(...)`. It also recognizes
+`from os import environ as env`. It reports the matching expression once per
+load. Imports and assignment targets are outside the match.
+
+Both matcher types accept `.outside("acme.settings", "acme.bootstrap")`. Each
+argument names a module or package. The exclusion covers the named module and
+its descendants, so `acme.settings_extra` remains in scope. `.outside(...)` can
+be combined with `.in_layer(...)` in either order. `smelt explain` shows the
+matcher and its scope.
+
+## Execute matchers in Rust
 
 The example describes two operations: resolve calls to a qualified name, and
 restrict them to modules assigned to a layer. Running the module produces a
@@ -105,10 +135,10 @@ check reads the listed module from the Git index, but modules it imports come
 from the working tree. Plugin paths must name `.py` files inside the project.
 A root policy can inherit its plugin list from a local `extends` base.
 
-`calls.to("package.function")` checks production modules; adding
+Both matchers check production modules. Adding
 `.in_layer("domain")` restricts it to that architecture layer. The checker
 resolves unambiguous module-level imports. It skips names rebound anywhere in
-the file and wildcard imports. This conservative rule can leave calls
+the file and wildcard imports. This conservative rule can leave uses
 unreported even when shadowing occurs in a different function.
 
 Inspect the registered rule with `smelt explain acme/domain-clock`, run it
