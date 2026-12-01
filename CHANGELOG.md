@@ -24,6 +24,8 @@ All notable changes to `fastapi-canon` are documented in this file.
   gets a request scope for every run.
 - `McpServer(raises=...)` and `@server.tool(raises=...)` send
   [declared errors](docs/12-mcp.md#errors) to the agent as a stable code.
+- `Mcp(instructions=..., version=..., icons=..., website_url=...)` describes the
+  [MCP endpoint](docs/12-mcp.md#good-to-know) to clients.
 
 ### Fixed
 

@@ -27,6 +27,7 @@ from mcp.types import (
     ElicitRequest,
     ElicitRequestFormParams,
     ElicitResult,
+    Icon,
     InputRequiredResult,
 )
 from starlette.types import Receive, Send
@@ -255,6 +256,28 @@ async def test_cache_hint_reaches_the_mounted_tool_list() -> None:
         listing = await client.list_tools_mcp()
 
     assert (listing.ttl_ms, listing.cache_scope) == (60_000, "private")
+
+
+async def test_server_metadata_reaches_the_client() -> None:
+    icon = Icon(src="https://example.com/icon.png")
+    app = application(
+        McpServer("Portfolio", instructions="Feature instructions"),
+        [],
+        instructions="Manage a portfolio.",
+        version="1.4.0",
+        icons=[icon],
+        website_url="https://example.com",
+    )
+
+    async with connected(app) as client:
+        info = client.server_info
+        instructions = client.instructions
+
+    assert info is not None
+    assert instructions == "Manage a portfolio."
+    assert (info.name, info.version) == ("Maximus", "1.4.0")
+    assert info.icons == [icon]
+    assert info.website_url == "https://example.com"
 
 
 async def test_extension_serves_the_endpoint_and_its_mounted_tools() -> None:

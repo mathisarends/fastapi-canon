@@ -215,6 +215,9 @@ the error's extensions. `detail` falls back to the title.
 ## Good to know
 
 - `Mcp(name="Agent API", path="/agent")` changes the server name and path.
+- With the upcoming Canon 0.31.0 release, `Mcp(instructions=..., version=...,
+  icons=..., website_url=...)` describes the server to clients. Instructions of a
+  mounted feature server are not sent.
 - `Mcp(stateless_http=True)` for deployments without session affinity.
 - With the upcoming Canon 0.31.0 release, `Mcp(cache_ttl=60)` lets clients cache
   lists and resource reads for a minute; `cache_scope="public"` shares them
