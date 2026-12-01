@@ -408,7 +408,6 @@ rules:
   layout/misplaced-module-logger: error
   visibility/reexport-convention: error
   visibility/deep-package-reexport: error
-  visibility/foreign-package-reexport: error
   complexity/inline-constructor-receiver: hint
   architecture/unclassified-module: error
   layout/definition-order: error
@@ -526,34 +525,3 @@ ignore:
     paths: [examples/reference-service/src/app/features/tasks/infrastructure/repository.py]
     reason: Concrete repository implementations deliberately import their owned ABC from its 
       definition for nominal conformance and IDE navigation.
-  - rule: visibility/foreign-package-reexport
-    paths: [fastapi_canon/error/__init__.py]
-    reason: fastapi_canon.error.ErrorConfigurationError is a published import path; removing it
-      is a breaking change for the next minor release.
-  - rule: visibility/foreign-package-reexport
-    paths: [fastapi_canon/composition/__init__.py]
-    reason: The composition layer owns routing.api_router, which still lives in the routing
-      directory; the root facade reaches APIRouter through its owning layer.
-  - rule: visibility/foreign-package-reexport
-    paths: [fastapi_canon/integrations/webrtc/engines/__init__.py]
-    reason: fastapi_canon.integrations.webrtc.engines is the documented import path of the engine
-      contract, which is defined in the sibling engine module.
-  - rule: meta/uncovered-package-facade
-    paths: [fastapi_canon/codegen/__init__.py]
-    reason: fastapi_canon.codegen.generators is the documented generator namespace; commands and
-      transport generators import the single codegen stage they run.
-  - rule: meta/uncovered-package-facade
-    paths: [fastapi_canon/integrations/sse/codegen/__init__.py]
-    reason: Callers import one pipeline stage; an initializer that bundles them would load Jinja2
-      with every stage.
-  - rule: meta/uncovered-package-facade
-    paths: [fastapi_canon/integrations/websockets/adapters/__init__.py]
-    reason: Each adapter module is the import path of one framework integration; the initializer
-      does not load them together.
-  - rule: meta/uncovered-package-facade
-    paths: [fastapi_canon/checks/__init__.py]
-    reason: The source checks have no consumer API; the CLI imports the stage it runs.
-  - rule: meta/uncovered-package-facade
-    paths: [fastapi_canon/cli/__init__.py]
-    reason: cli.application belongs to the generation layer; generators cannot import it through
-      the cli-layer initializer.

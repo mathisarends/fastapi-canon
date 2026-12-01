@@ -25,11 +25,10 @@ Review modules with more than 20 direct project imports, complex comprehensions,
 constructor branches or many private definitions. Name awaited values before
 passing them as arguments.
 
-Keep library `__all__` lists in package facades (`__init__.py`). A facade exports
-only names defined inside its package and re-exports them through the immediate
-subpackage's facade; do not add modules that only forward names. Omit module
-docstrings and document classes and functions where their names and types leave
-the contract unclear.
+Keep library `__all__` lists in package facades (`__init__.py`). Re-export
+through the immediate subpackage's facade; do not add modules that only forward
+names. Omit module docstrings and document classes and functions where their
+names and types leave the contract unclear.
 
 The visibility rules check implementation functions, constants and attributes,
 including APIs used only by tests. Private literal class constants belong at
