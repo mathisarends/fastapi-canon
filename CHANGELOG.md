@@ -8,6 +8,9 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 - The `mcp` extra requires FastMCP 4.2 or newer in the 4.x series. Update any
   FastMCP 4.1 pin and refresh your lockfile when upgrading.
+- `Mcp(mask_error_details=True)` rejects a mounted server that does not mask its
+  own errors, because its tools would still expose them. Create every mounted
+  server with `mask_error_details=True`.
 
 ### Added
 

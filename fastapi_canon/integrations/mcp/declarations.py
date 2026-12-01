@@ -120,7 +120,7 @@ class Mcp(Integration):
                 "Install fastapi-canon[mcp] to enable MCP"
             ) from error
         mounts: tuple[McpMount, ...] = tuple(part for _, part in context.parts)
-        validate_mounts(mounts)
+        validate_mounts(mounts, masked=self.mask_error_details is True)
         if context.app.middleware_stack is not None:
             raise FeatureConfigurationError("install MCP before the app starts")
         try:
