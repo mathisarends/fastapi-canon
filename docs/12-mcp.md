@@ -166,6 +166,13 @@ text stays private.
 
 - `Mcp(name="Agent API", path="/agent")` changes the server name and path.
 - `Mcp(stateless_http=True)` for deployments without session affinity.
+- With the upcoming Canon 0.31.0 release, `Mcp(cache_ttl=60)` lets clients cache
+  lists and resource reads for a minute; `cache_scope="public"` shares them
+  between callers.
+- `Mcp(extensions=(extension,))`, also upcoming, registers FastMCP server
+  extensions on the endpoint; they see every mounted tool.
+- Share `UserSession` state between replicas with
+  `McpServer("Name", session_state_store=store)`.
 - Work that outlives a request enters its own scope with `McpScope`.
 - A plain `FastMCP` server can be mounted too; it uses FastMCP's own dependencies.
 

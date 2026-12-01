@@ -28,7 +28,11 @@ def install_mcp(
         auth=configuration.auth,
         mask_error_details=options.mask_error_details,
         request_state_security=options.request_state_security,
+        cache_ttl=options.cache_ttl,
+        cache_scope=options.cache_scope,
     )
+    for extension in options.extensions:
+        server.add_extension(extension)
     if container is not None:
         server.add_middleware(_DishkaScope(container))
     server.add_middleware(ComponentValidation(server))

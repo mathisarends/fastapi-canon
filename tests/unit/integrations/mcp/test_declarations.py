@@ -58,6 +58,20 @@ def test_request_state_security_rejects_a_bare_key() -> None:
         Mcp(request_state_security="k" * 32)  # type: ignore[arg-type]  # Invalid option value under test.
 
 
+@pytest.mark.parametrize(
+    ("ttl", "scope"),
+    [(0, None), (True, None), (60, "shared"), (None, "private")],
+)
+def test_invalid_cache_hints(ttl: object, scope: object) -> None:
+    with pytest.raises(FeatureConfigurationError, match="cache_"):
+        Mcp(cache_ttl=ttl, cache_scope=scope)  # type: ignore[arg-type]  # Invalid option value under test.
+
+
+def test_extensions_reject_other_objects() -> None:
+    with pytest.raises(FeatureConfigurationError, match="extensions"):
+        Mcp(extensions=("io.modelcontextprotocol/tasks",))  # type: ignore[arg-type]  # Invalid option value under test.
+
+
 def test_runtime_defaults_preserve_fastmcp_settings() -> None:
     options = Mcp()
     assert options.stateless_http is None
