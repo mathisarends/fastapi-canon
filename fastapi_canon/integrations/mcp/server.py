@@ -1,7 +1,8 @@
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any, overload
 
 from fastmcp import FastMCP
+from fastmcp.server.providers import Provider
 
 from fastapi_canon.integrations.mcp.dependencies import inject_handler
 
@@ -9,10 +10,12 @@ from fastapi_canon.integrations.mcp.dependencies import inject_handler
 class McpServer(FastMCP):
     """FastMCP with registration-time support for Canon's Inject[T] marker."""
 
-    def __init__(self, *args: Any, **options: Any) -> None:
+    def __init__(
+        self, *args: Any, providers: Sequence[Provider] | None = None, **options: Any
+    ) -> None:
         if options.get("tasks"):
             raise ValueError("Canon MCP does not yet support background tasks")
-        super().__init__(*args, **options)
+        super().__init__(*args, providers=providers, **options)
 
     def add_tool(self, tool: Any) -> Any:
         return super().add_tool(inject_handler(tool) if callable(tool) else tool)

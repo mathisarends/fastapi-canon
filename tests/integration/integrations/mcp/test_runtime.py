@@ -8,10 +8,12 @@ import httpx2
 import pytest
 from dishka import AsyncContainer, Provider, Scope, make_async_container, provide
 from fastapi import FastAPI
-from fastmcp import Client, FastMCP
+from fastmcp import Client, FastMCP, Skill
 from fastmcp.client.transports import StreamableHttpTransport
 from fastmcp.server.auth import AccessToken, TokenVerifier
 from fastmcp.server.middleware import Middleware, MiddlewareContext
+from fastmcp.skills import SkillsClientExtension
+from fastmcp.skills.provider import SkillCatalogProvider
 from fastmcp.utilities.asgi_transport import StreamingASGITransport
 from mcp import MCPError
 
@@ -57,7 +59,7 @@ class Services(Provider):
 
 @asynccontextmanager
 async def connected(
-    app: FastAPI, path: str = "/mcp", *, auth: str | None = None
+    app: FastAPI, path: str = "/mcp", *, auth: str | None = None, skills: bool = False
 ) -> AsyncIterator[Client[Any]]:
     def factory(
         headers: dict[str, str] | None = None,
@@ -78,7 +80,12 @@ async def connected(
     )
     async with (
         app.router.lifespan_context(app),
-        Client(transport, timeout=5, auth=auth) as client,
+        Client(
+            transport,
+            timeout=5,
+            auth=auth,
+            extensions=[SkillsClientExtension()] if skills else (),
+        ) as client,
     ):
         yield client
 
@@ -92,6 +99,29 @@ def application(server: FastMCP, events: list[str], path: str = "/mcp") -> FastA
     return Composition(features=[feature], integrations=[Mcp(path=path)]).build(
         FastAPI(title="Maximus")
     )
+
+
+async def test_mount_serves_skill_catalog_alongside_feature_tools() -> None:
+    review = Skill(
+        name="review",
+        description="Review a portfolio",
+        instructions="Call portfolio_holdings and use the criteria in checks.md.",
+        files={"checks.md": "Check asset allocation."},
+    )
+    server = McpServer("Portfolio", providers=[SkillCatalogProvider([review])])
+
+    @server.tool
+    async def holdings() -> list[str]:
+        return ["equities"]
+
+    async with connected(application(server, []), skills=True) as client:
+        entries = await client.list_skills()
+        (entry,) = entries
+        assert str(entry.uri) == "skill://portfolio/review/SKILL.md"
+        retrieved = await client.read_skill(entry.uri)
+        assert retrieved.files == review.files
+        result = await client.call_tool("portfolio_holdings")
+        assert result.data == ["equities"]
 
 
 async def test_schema_and_shared_request_scope() -> None:

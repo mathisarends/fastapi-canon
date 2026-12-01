@@ -2,6 +2,18 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## 0.31.0 - unreleased
+
+### Breaking changes
+
+- The `mcp` extra requires FastMCP 4.2 or newer in the 4.x series. Update any
+  FastMCP 4.1 pin and refresh your lockfile when upgrading.
+
+### Added
+
+- Publish skills alongside a feature's MCP tools with FastMCP's
+  [`SkillCatalogProvider`](docs/12-mcp.md#ship-a-skill-with-your-tools).
+
 ## 0.30.0 - 2026-11-28
 
 ### Breaking changes

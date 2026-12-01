@@ -50,7 +50,7 @@ codegen = [
     "pydantic>=2.11.2,<3", "typing-extensions>=4.12.2",
 ]
 mcp = [
-    "fastmcp>=4.1.3,<5",
+    "fastmcp>=4.2.0,<5",
     "pydantic>=2.12,<3",
 ]
 
