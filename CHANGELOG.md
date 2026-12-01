@@ -6,8 +6,10 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
-- The `mcp` extra requires FastMCP 4.2 or newer in the 4.x series. Update any
-  FastMCP 4.1 pin and refresh your lockfile when upgrading.
+See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0310).
+
+- The `mcp` extra requires FastMCP `>=4.2.0,<5`. Replace incompatible FastMCP
+  pins and refresh your lockfile when upgrading.
 
 ### Added
 
@@ -20,10 +22,10 @@ All notable changes to `fastapi-canon` are documented in this file.
   [MCP endpoint](docs/12-mcp.md#good-to-know).
 - Run MCP tools as
   [background tasks](docs/12-mcp.md#run-long-work-in-the-background) with the
-  new `mcp-tasks` extra. `McpServer` accepts `task=True`, and `Inject[T]`
-  gets a request scope for every run.
+  new `mcp-tasks` extra. Register `TasksExtension()` with `Mcp` and set
+  `task=True` on the tool. Each run gets its own request scope for `Inject[T]`.
 - `McpServer(raises=...)` and `@server.tool(raises=...)` send
-  [declared errors](docs/12-mcp.md#errors) to the agent as a stable code.
+  [declared errors](docs/12-mcp.md#errors) to the agent with `code` and `detail`.
 - `Mcp(instructions=..., version=..., icons=..., website_url=...)` describes the
   [MCP endpoint](docs/12-mcp.md#good-to-know) to clients.
 

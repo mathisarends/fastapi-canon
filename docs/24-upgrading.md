@@ -11,6 +11,18 @@ The [repository migration](94-repository-migration.md) records the
 source history and publishing setup. The repository move does not rename the
 PyPI project or add further Python import changes.
 
+## Upgrade to 0.31.0
+
+Canon 0.31.0 is prepared for release. See the [changelog](../CHANGELOG.md).
+
+- If you use `fastapi-canon[mcp]`, make sure any direct FastMCP requirement
+  allows a version in `>=4.2.0,<5`, then refresh your lockfile.
+- If you set `Mcp(mask_error_details=True)`, also set `mask_error_details=True`
+  on each mounted `McpServer` or `FastMCP`, including any nested servers.
+- To opt into [background tools](12-mcp.md#run-long-work-in-the-background),
+  install `fastapi-canon[mcp-tasks]`, register `TasksExtension()` with `Mcp`,
+  and set `task=True` on the tool.
+
 ## Upgrade to 0.30.0
 
 See the [changelog](../CHANGELOG.md#0300---2026-11-28).

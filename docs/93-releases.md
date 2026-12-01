@@ -7,6 +7,7 @@ version; the reference service is an example. `release.toml` and
 ## Current versions
 
 **Prepared: 0.31.0 (unreleased).** See the
+[upgrade guide](24-upgrading.md#upgrade-to-0310) and the
 [changelog](../CHANGELOG.md#0310---unreleased).
 
 **Published: 0.30.0 (2026-11-28).** See the
