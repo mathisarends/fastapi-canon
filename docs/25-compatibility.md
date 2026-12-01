@@ -266,9 +266,9 @@ release after the canary passes. Run the canary manually with
 
 ## MCP integration
 
-Canon 0.15.0 adds the optional `mcp` extra with FastMCP >=4.1.3,<5 and
-Pydantic >=2.12,<3; core installations retain Pydantic >=2.9. The minimum
-installed-wheel matrix exercises FastMCP 4.1.3 and Pydantic 2.12.0 on Python 3.12.
+The upcoming 0.31.0 release requires FastMCP >=4.2.0,<5 for the optional
+`mcp` extra, which supports [mounted skills](12-mcp.md#ship-a-skill-with-your-tools).
+The extra requires Pydantic >=2.12,<3. Core installations support Pydantic >=2.9.
 Both wheel matrices and public-index verification exercise a mounted HTTP tool,
 injected input schema, tool result and Dishka request-scope cleanup. Core-only
 smokes check that importing MCP declarations does not load FastMCP. See the

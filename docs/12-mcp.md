@@ -51,6 +51,28 @@ injected parameters are hidden from the input schema. Each tool call gets its
 own request scope. Mounts never open an endpoint on their own: `Mcp()` must be
 enabled on the composition, which is also where authentication lives.
 
+## Ship a skill with your tools
+
+With the upcoming Canon 0.31.0 release, register a FastMCP skill provider on
+your feature server. Load a skill shipped as Python package data with
+`Skill.from_package()`.
+
+```python
+from fastmcp import Skill
+from fastmcp.skills.provider import SkillCatalogProvider
+
+from fastapi_canon.integrations.mcp import McpServer
+
+review = Skill.from_package("myapp.portfolio", "skills/portfolio-review")
+portfolio_mcp = McpServer("Portfolio", providers=[SkillCatalogProvider([review])])
+```
+
+With the `portfolio` mount above, a skills-aware client discovers
+`skill://portfolio/portfolio-review/SKILL.md` at `/mcp`. Use the mounted tool
+name (`portfolio_get_portfolio`) in the instructions. For an on-disk skill,
+use `Skill.from_directory(...)`. For a caller-specific catalog, override
+`SkillCatalogProvider.load_skills()`. See [Skills over MCP](https://gofastmcp.com/docs/servers/skills).
+
 ## Authentication
 
 FastAPI dependencies and router policies do not protect MCP routes. Pass a
