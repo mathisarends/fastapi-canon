@@ -18,6 +18,10 @@ All notable changes to `fastapi-canon` are documented in this file.
 - `Mcp(cache_ttl=..., cache_scope=...)` and `Mcp(extensions=...)` configure
   client caching and FastMCP server extensions for the
   [MCP endpoint](docs/12-mcp.md#good-to-know).
+- Run MCP tools as
+  [background tasks](docs/12-mcp.md#run-long-work-in-the-background) with the
+  new `mcp-tasks` extra. `McpServer` accepts `task=True`, and `Inject[T]`
+  gets a request scope for every run.
 
 ## 0.30.0 - 2026-11-28
 

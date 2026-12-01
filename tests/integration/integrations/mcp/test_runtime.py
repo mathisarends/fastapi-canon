@@ -10,6 +10,7 @@ from dishka import AsyncContainer, Provider, Scope, make_async_container, provid
 from fastapi import FastAPI
 from fastmcp import Client, Context, FastMCP, Skill
 from fastmcp.client.transports import StreamableHttpTransport
+from fastmcp.exceptions import ToolError
 from fastmcp.server.auth import AccessToken, TokenVerifier
 from fastmcp.server.auth.providers.jwt import StaticTokenVerifier
 from fastmcp.server.extensions import ServerExtension
@@ -18,6 +19,7 @@ from fastmcp.server.sessions import UserSession
 from fastmcp.skills import SkillsClientExtension
 from fastmcp.skills.provider import SkillCatalogProvider
 from fastmcp.utilities.asgi_transport import StreamingASGITransport
+from fastmcp_tasks import TasksExtension
 from key_value.aio.stores.memory import MemoryStore
 from mcp import MCPError
 from mcp.server.request_state import RequestStateSecurity
@@ -285,6 +287,32 @@ async def test_extension_serves_the_endpoint_and_its_mounted_tools() -> None:
     assert events == ["audit started", "portfolio_holdings", "audit stopped"]
 
 
+@pytest.mark.parametrize(
+    ("dataset", "outcome"), [("q3", "commit"), ("missing", "rollback")]
+)
+async def test_background_task_runs_in_its_own_request_scope(
+    dataset: str, outcome: str
+) -> None:
+    events: list[str] = []
+    server = McpServer("Portfolio")
+
+    @server.tool(task=True)
+    async def report(dataset: str, ctx: Context, service: Inject[Service]) -> str:
+        if dataset == "missing":
+            raise ToolError("No such dataset")
+        return f"{dataset} background={ctx.is_background_task}"
+
+    app = application(server, events, extensions=(TasksExtension(),))
+    async with connected(app) as client:
+        result = await client.call_tool(
+            "portfolio_report", {"dataset": dataset}, raise_on_error=False
+        )
+
+    assert result.is_error == (outcome == "rollback")
+    assert result.is_error or result.data == "q3 background=True"
+    assert events == ["open", outcome, "close"]
+
+
 async def test_replicas_share_user_sessions_through_the_feature_server_store() -> None:
     store = MemoryStore()
 
@@ -427,12 +455,6 @@ def test_duplicate_namespaces_are_rejected() -> None:
     )
     with pytest.raises(FeatureConfigurationError, match="Duplicate MCP"):
         Composition(features=[feature], integrations=[Mcp()]).build(FastAPI())
-
-
-def test_background_tools_are_rejected_explicitly() -> None:
-    server = McpServer("Portfolio")
-    with pytest.raises(ValueError, match="background"):
-        server.tool(task=True)
 
 
 async def test_native_fastmcp_tools_need_no_providers() -> None:

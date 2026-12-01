@@ -122,6 +122,30 @@ from mcp.server.request_state import RequestStateSecurity
 options = Mcp(request_state_security=RequestStateSecurity(keys=[state_key]))
 ```
 
+## Run long work in the background
+
+With the upcoming Canon 0.31.0 release, install `fastapi-canon[mcp-tasks]`,
+mark the tool and register FastMCP's tasks extension.
+
+```python
+from fastmcp_tasks import TasksExtension
+
+
+@portfolio_mcp.tool(task=True)
+async def build_report(
+    portfolio_id: str, service: Inject[PortfolioService]
+) -> dict[str, str]:
+    return await service.get(portfolio_id)
+
+
+options = Mcp(extensions=(TasksExtension(),))
+```
+
+The client gets a task handle at once and polls for the result. Every run has
+its own request scope. The worker runs inside your application; use
+`TasksExtension(url="redis://...")` to share the queue between replicas. A
+separate worker process cannot resolve `Inject[T]`.
+
 ## Authentication
 
 FastAPI dependencies and router policies do not protect MCP routes. Pass a

@@ -223,6 +223,7 @@ def verify_published(report: dict[str, Any], root: Path = ROOT) -> None:
             "[websockets]",
             "[webrtc]",
             "[mcp]",
+            "[mcp-tasks]",
             "[uploads,codegen]",
             "[sse,websockets,webrtc,aiortc,codegen,otel,mcp,uploads]",
         )
@@ -263,8 +264,10 @@ def verify_published(report: dict[str, Any], root: Path = ROOT) -> None:
                 selected.append("--migrations")
             if "sqlmodel" in extras:
                 selected.append("--sqlmodel")
-            if "mcp" in extras:
+            if extras & {"mcp", "mcp-tasks"}:
                 selected.append("--mcp")
+            if "mcp-tasks" in extras:
+                selected.append("--mcp-tasks")
             if "uploads" in extras:
                 selected.append("--uploads")
             _run(
