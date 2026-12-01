@@ -53,6 +53,7 @@ mcp = [
     "fastmcp>=4.2.0,<5",
     "pydantic>=2.12,<3",
 ]
+mcp-tasks = ["fastapi-canon[mcp]==0.30.0", "fastmcp[tasks]>=4.2.0,<5"]
 
 [project.scripts]
 fastapi-canon = "fastapi_canon.cli:main"
@@ -94,7 +95,7 @@ exclude = ["**/AGENTS.md", "**/.ruff.toml"]
 dev = [
     "build>=1.2",
     "fastapi-canon-reference[otel]",
-    "fastapi-canon[aiortc,codegen,mcp,migrations,otel,postgres,sqlite,sqlmodel,sse,uploads,webrtc,websockets]==0.30.0",
+    "fastapi-canon[aiortc,codegen,mcp,mcp-tasks,migrations,otel,postgres,sqlite,sqlmodel,sse,uploads,webrtc,websockets]==0.30.0",
     "httpx2>=2.13.1,<3",
     "httpx>=0.28",
     "jsonschema>=4.23",

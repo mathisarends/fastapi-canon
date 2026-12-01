@@ -1,4 +1,5 @@
-from collections.abc import Sequence
+from collections.abc import AsyncGenerator, Sequence
+from contextlib import asynccontextmanager
 from typing import Any
 
 from dishka import AsyncContainer
@@ -12,6 +13,7 @@ from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations.mcp import Mcp, McpMount, McpScope
 from fastapi_canon.integrations.mcp.component_validation import ComponentValidation
 from fastapi_canon.integrations.mcp.configuration import McpRuntime
+from fastapi_canon.integrations.mcp.dependencies import application_container
 
 
 def install_mcp(
@@ -42,7 +44,9 @@ def install_mcp(
         server.mount(mount.server, namespace=mount.namespace)
     mcp_app = server.http_app(path="/", stateless_http=options.stateless_http)
     app.mount(options.path, mcp_app)
-    return mcp_app.lifespan
+    if container is None:
+        return mcp_app.lifespan
+    return _with_application_container(mcp_app.lifespan, container)
 
 
 def validate_mounts(mounts: Sequence[McpMount]) -> None:
@@ -80,6 +84,18 @@ def validate_routes(app: FastAPI, routers: tuple[APIRouter, ...], path: str) -> 
                             f"MCP path {path!r} conflicts with an existing route "
                             f"matching {method} {endpoint}"
                         )
+
+
+def _with_application_container(
+    lifespan: Any, container: AsyncContainer
+) -> Lifespan[FastAPI]:
+    @asynccontextmanager
+    async def bound(app: FastAPI) -> AsyncGenerator[Any, None]:
+        with application_container(container):
+            async with lifespan(app) as state:
+                yield state
+
+    return bound
 
 
 class _DishkaScope(Middleware):

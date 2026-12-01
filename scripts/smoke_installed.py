@@ -320,16 +320,21 @@ def _mcp_check(selected: set[str]) -> None:
 
     server = McpServer("Installed")
 
-    @server.tool
+    @server.tool(task="--mcp-tasks" in selected)
     async def echo(value: str, label: Inject[str]) -> str:
         return f"{label}:{value}"
 
+    options = Mcp()
+    if "--mcp-tasks" in selected:
+        from fastmcp_tasks import TasksExtension
+
+        options = Mcp(extensions=(TasksExtension(),))
     feature = Feature(
         name="installed-mcp",
         providers=[Services],
         integrations=[McpMount(server=server, namespace="smoke")],
     )
-    app = Composition(features=[feature], integrations=[Mcp()]).build(FastAPI())
+    app = Composition(features=[feature], integrations=[options]).build(FastAPI())
 
     def factory(**kwargs: object) -> httpx2.AsyncClient:
         return httpx2.AsyncClient(transport=StreamingASGITransport(app), **kwargs)

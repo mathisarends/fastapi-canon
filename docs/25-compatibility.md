@@ -269,6 +269,8 @@ release after the canary passes. Run the canary manually with
 The upcoming 0.31.0 release requires FastMCP >=4.2.0,<5 for the optional
 `mcp` extra, which supports [mounted skills](12-mcp.md#ship-a-skill-with-your-tools).
 The extra requires Pydantic >=2.12,<3. Core installations support Pydantic >=2.9.
+The `mcp-tasks` extra adds `fastmcp[tasks]` in the same range; both wheel
+matrices run an injected [background task](12-mcp.md#run-long-work-in-the-background).
 Both wheel matrices and public-index verification exercise a mounted HTTP tool,
 injected input schema, tool result and Dishka request-scope cleanup. Core-only
 smokes check that importing MCP declarations does not load FastMCP. See the
