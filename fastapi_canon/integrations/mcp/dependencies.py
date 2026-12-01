@@ -35,7 +35,11 @@ class McpScope:
                 _ACTIVE.reset(token)
 
 
-def inject_handler(function: Callable[..., Any]) -> Callable[..., Any]:
+def inject_handler(
+    function: Callable[..., Any],
+    *,
+    prepare_background_result: Callable[[Any], Any] | None = None,
+) -> Callable[..., Any]:
     hints = get_type_hints(function, include_extras=True)
     sig = signature(function)
     dependencies: dict[str, Any] = {}
@@ -64,7 +68,10 @@ def inject_handler(function: Callable[..., Any]) -> Callable[..., Any]:
         if application is None:
             raise RuntimeError("MCP injection requires an active Canon composition")
         async with McpScope(application)() as scoped:
-            return await call(scoped, arguments)
+            result = await call(scoped, arguments)
+            if prepare_background_result is not None:
+                return prepare_background_result(result)
+            return result
 
     parameters = [
         parameter.replace(annotation=hints.get(name, parameter.annotation))

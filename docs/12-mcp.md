@@ -142,7 +142,9 @@ options = Mcp(extensions=(TasksExtension(),))
 ```
 
 The client gets a task handle at once and polls for the result. Every run has
-its own request scope. The worker runs inside your application; use
+its own request scope. For tools using `Inject[T]`, result serialization runs
+inside that scope so a serialization failure rolls back request transactions.
+The worker runs inside your application. Use
 `TasksExtension(url="redis://...")` to share the queue between replicas. A
 separate worker process cannot resolve `Inject[T]`.
 
@@ -193,8 +195,10 @@ text stays private.
 - With the upcoming Canon 0.31.0 release, `Mcp(cache_ttl=60)` lets clients cache
   lists and resource reads for a minute; `cache_scope="public"` shares them
   between callers.
-- `Mcp(extensions=(extension,))`, also upcoming, registers FastMCP server
-  extensions on the endpoint; they see every mounted tool.
+- `Mcp(extensions=(extension,))`, also upcoming, registers FastMCP extensions
+  for all mounted tools. Canon clones each extension for the app. Override
+  `ServerExtension.clone()` if the extension holds objects that cannot be
+  deep-copied.
 - Share `UserSession` state between replicas with
   `McpServer("Name", session_state_store=store)`.
 - Work that outlives a request enters its own scope with `McpScope`.
