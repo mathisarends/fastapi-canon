@@ -90,6 +90,7 @@ Composition(
 | HTTP route, or SSE before the first event | `application/problem+json` response |
 | SSE after the stream started | a terminal `canon.problem` event |
 | RPC method | JSON-RPC error with the problem in `error.data.problem` |
+| [MCP tool](12-mcp.md#errors) | tool error with `code`, `detail` and extensions as JSON |
 
 Generated Python and TypeScript clients raise `ProblemError`, with a subclass per
 known error such as `ProjectMissingError`. Branch on the error class or the

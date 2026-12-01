@@ -181,10 +181,34 @@ options = Mcp(auth_factory=PortfolioVerifier)
 
 ## Errors
 
-Tools use FastMCP's error handling, not Problem Details. Raise
-`fastmcp.exceptions.ToolError` for messages meant for the agent, and create
-servers with `McpServer("Name", mask_error_details=True)` so internal exception
-text stays private.
+With the upcoming Canon 0.31.0 release, declare the errors a tool may raise:
+
+```python
+from fastapi_canon import Error
+
+
+class PortfolioMissing(Exception): ...
+
+
+portfolio_missing = Error(PortfolioMissing, status=404, code="portfolio_missing")
+
+
+@portfolio_mcp.tool(raises=[portfolio_missing])
+async def archive_portfolio(
+    portfolio_id: str, service: Inject[PortfolioService]
+) -> None: ...
+```
+
+When the tool raises `PortfolioMissing`, its request scope rolls back and the
+agent reads `{"code": "portfolio_missing", "detail": "Portfolio missing"}` plus
+the error's extensions. `detail` falls back to the title.
+
+- `McpServer("Portfolio", raises=[...])` shares errors between its tools; a
+  tool's own error for the same exception wins.
+- Code that runs tools itself catches `DeclaredToolError` and reads `payload`.
+- Everything undeclared keeps FastMCP's handling. Raise
+  `fastmcp.exceptions.ToolError` for one-off messages, and create servers with
+  `mask_error_details=True` so internal exception text stays private.
 
 ## Good to know
 
