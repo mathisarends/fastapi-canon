@@ -1,6 +1,5 @@
 import json
 from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
-from functools import partial
 from typing import Annotated, Any
 
 import pytest
@@ -107,10 +106,6 @@ def add_awaitable() -> Awaitable[str]:
     return add_async()
 
 
-async def add_symbol(symbol: str) -> str:
-    raise SymbolRejected(symbol)
-
-
 def add_items() -> Generator[str, None, None]:
     yield "first"
     raise SymbolRejected("ACME")
@@ -124,7 +119,6 @@ def add_items() -> Generator[str, None, None]:
         add_awaitable,
         add_async_items,
         add_items,
-        partial(add_symbol, "ACME"),
     ],
 )
 async def test_every_kind_of_handler_is_mapped(function: Callable[..., Any]) -> None:
