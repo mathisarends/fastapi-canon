@@ -21,6 +21,7 @@ import fastapi_canon.cli as canon_cli
         "canon.database.E001",
         "canon.mcp.E001",
         "canon.mcp.E002",
+        "canon.mcp.E003",
         "canon.handlers.E001",
         "canon.errors.E001",
         "canon.providers.E001",
