@@ -1,5 +1,20 @@
 # 25. Compatibility
 
+## Canon 0.31.0
+
+Published on 2026-12-02. Follow the [upgrade guide](24-upgrading.md#upgrade-to-0310)
+for the FastMCP 4.2 requirement and MCP error masking.
+
+CI passed on Linux with Python 3.12 through 3.14, on Windows with Python 3.14
+and with minimum dependencies, including PostgreSQL. Browser checks were not
+selected for this source. Both wheel matrices and the installed SSE and WebRTC
+CLI checks passed on the released artifacts.
+
+All 15 public-index installation combinations passed, including MCP with
+background tasks. A fresh Windows/Python 3.12 installation reported 0.31.0 with
+FastMCP 4.2.6. The wheel and sdist hashes match across PyPI, GitHub and the
+manifest. See the [publication record](93-releases.md#current-versions).
+
 ## Canon 0.30.0
 
 Published on 2026-11-28. Follow the [upgrade guide](24-upgrading.md#upgrade-to-0300)
@@ -266,8 +281,8 @@ release after the canary passes. Run the canary manually with
 
 ## MCP integration
 
-The upcoming 0.31.0 release requires FastMCP >=4.2.0,<5 for the optional
-`mcp` extra, which supports [mounted skills](12-mcp.md#ship-a-skill-with-your-tools).
+Canon 0.31.0 requires FastMCP >=4.2.0,<5 for the optional `mcp` extra, which
+supports [mounted skills](12-mcp.md#ship-a-skill-with-your-tools).
 The extra requires Pydantic >=2.12,<3. Core installations support Pydantic >=2.9.
 The `mcp-tasks` extra adds `fastmcp[tasks]` in the same range; both wheel
 matrices run an injected [background task](12-mcp.md#run-long-work-in-the-background).
