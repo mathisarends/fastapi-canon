@@ -173,6 +173,12 @@ _EXPLANATIONS = {
         "Use a synchronous factory that borrows the APP container without starting resources, and verify its returned adapter and optional MCP dependencies.",
         _CHECKS,
     ),
+    "canon.mcp.E003": _Explanation(
+        "An MCP extension cannot be cloned or registered during preflight.",
+        "Mcp(extensions=...) contains two extensions with the same identifier.",
+        "Use extensions with distinct identifiers that can produce an unbound clone, then rerun composition preflight.",
+        _CHECKS,
+    ),
     "canon.handlers.E001": _Explanation(
         "Features contribute conflicting exception handlers for the same exception type.",
         "Two features each register exception_handlers={Missing: handler}, using different handlers.",

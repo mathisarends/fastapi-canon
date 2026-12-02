@@ -181,6 +181,35 @@ class PortfolioVerifier(TokenVerifier):
 options = Mcp(auth_factory=PortfolioVerifier)
 ```
 
+Routes added with FastMCP's `@server.custom_route` are public, even with MCP
+authentication. Use a FastAPI route instead.
+
+## Middleware
+
+Run the same FastMCP middleware for every mounted server. It sees the names
+clients use, such as `portfolio_get_portfolio`:
+
+```python
+from fastmcp.server.middleware import Middleware
+
+
+class ToolPolicy(Middleware):
+    def __init__(self, container: AsyncContainer) -> None:
+        self.container = container
+
+    async def on_call_tool(self, context, call_next):
+        policy = await self.container.get(PortfolioPolicy)
+        await policy.check(context.message.name)
+        return await call_next(context)
+
+
+options = Mcp(middleware_factory=lambda container: [ToolPolicy(container)])
+```
+
+`PortfolioPolicy` is your own APP-scoped service; raise FastMCP's `ToolError` to
+reject a call. The factory is synchronous. Use `Mcp(middleware=...)` for
+middleware without Dishka services.
+
 ## Errors
 
 With the upcoming Canon 0.31.0 release, declare the errors a tool may raise:
