@@ -53,9 +53,8 @@ enabled on the composition, which is also where authentication lives.
 
 ## Ship a skill with your tools
 
-With the upcoming Canon 0.31.0 release, register a FastMCP skill provider on
-your feature server. Load a skill shipped as Python package data with
-`Skill.from_package()`.
+Register a FastMCP skill provider on your feature server. Load a skill shipped
+as Python package data with `Skill.from_package()`.
 
 ```python
 from fastmcp import Skill
@@ -113,8 +112,7 @@ async def export_portfolio(
 
 Every round runs the tool from the top in a fresh request scope, so change
 state only after the answer arrives. Carry small values between rounds in
-`request_state`. Replicas need the same server name and, with the upcoming
-Canon 0.31.0 release, a shared key:
+`request_state`. Replicas need the same server name and a shared key:
 
 ```python
 from mcp.server.request_state import RequestStateSecurity
@@ -124,8 +122,8 @@ options = Mcp(request_state_security=RequestStateSecurity(keys=[state_key]))
 
 ## Run long work in the background
 
-With the upcoming Canon 0.31.0 release, install `fastapi-canon[mcp-tasks]`,
-mark the tool and register FastMCP's tasks extension.
+Install `fastapi-canon[mcp-tasks]`, mark the tool and register FastMCP's tasks
+extension.
 
 ```python
 from fastmcp_tasks import TasksExtension
@@ -212,7 +210,7 @@ middleware without Dishka services.
 
 ## Errors
 
-With the upcoming Canon 0.31.0 release, declare the errors a tool may raise:
+Declare the errors a tool may raise:
 
 ```python
 from fastapi_canon import Error
@@ -245,15 +243,13 @@ the error's extensions. `detail` falls back to the title.
 ## Good to know
 
 - `Mcp(name="Agent API", path="/agent")` changes the server name and path.
-- With the upcoming Canon 0.31.0 release, `Mcp(instructions=..., version=...,
-  icons=..., website_url=...)` describes the server to clients. Instructions of a
-  mounted feature server are not sent.
+- `Mcp(instructions=..., version=..., icons=..., website_url=...)` describes
+  the server to clients. Instructions of a mounted feature server are not sent.
 - `Mcp(stateless_http=True)` for deployments without session affinity.
-- With the upcoming Canon 0.31.0 release, `Mcp(cache_ttl=60)` lets clients cache
-  lists and resource reads for a minute; `cache_scope="public"` shares them
-  between callers.
-- `Mcp(extensions=(extension,))`, also upcoming, registers FastMCP extensions
-  for all mounted tools. Canon clones each extension for the app. Override
+- `Mcp(cache_ttl=60)` lets clients cache lists and resource reads for a minute;
+  `cache_scope="public"` shares them between callers.
+- `Mcp(extensions=(extension,))` registers FastMCP extensions for all mounted
+  tools. Canon clones each extension for the app. Override
   `ServerExtension.clone()` if the extension holds objects that cannot be
   deep-copied.
 - Share `UserSession` state between replicas with
