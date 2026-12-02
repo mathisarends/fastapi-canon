@@ -64,7 +64,8 @@ The generated client is one call: `task = await client.tasks.complete(task_id=1)
 uv add fastapi-canon
 ```
 
-Python 3.12–3.14. Extras: `sse`, `websockets`, `webrtc`, `mcp`, `codegen`.
+Python 3.12–3.15 on `main`. See [compatibility](docs/25-compatibility.md) for
+published releases. Extras: `sse`, `websockets`, `webrtc`, `mcp`, `codegen`.
 Upgrading? See the [changelog](CHANGELOG.md) and [upgrade guide](docs/24-upgrading.md).
 
 ## Learn Canon

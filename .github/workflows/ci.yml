@@ -55,9 +55,9 @@ jobs:
           fi
           if [[ "$full" == true ]]; then
             code=true dependencies=true browser=true
-            matrix='[{"os":"ubuntu-latest","python":"3.12"},{"os":"ubuntu-latest","python":"3.13"},{"os":"ubuntu-latest","python":"3.14"},{"os":"windows-latest","python":"3.14"}]'
+            matrix='[{"os":"ubuntu-latest","python":"3.12"},{"os":"ubuntu-latest","python":"3.13"},{"os":"ubuntu-latest","python":"3.14"},{"os":"ubuntu-latest","python":"3.15"},{"os":"windows-latest","python":"3.14"},{"os":"windows-latest","python":"3.15"}]'
           else
-            matrix='[{"os":"ubuntu-latest","python":"3.12"},{"os":"ubuntu-latest","python":"3.14"}]'
+            matrix='[{"os":"ubuntu-latest","python":"3.12"},{"os":"ubuntu-latest","python":"3.15"}]'
           fi
           {
             echo "full=$full"
@@ -183,16 +183,16 @@ jobs:
       - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
         name: Native telemetry bridge against minimum and locked FastAPI
         run: uv run --locked python scripts/check_telemetry_compatibility.py --python 3.12
-      - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.14' && needs.changes.outputs.browser == 'true'
+      - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.15' && needs.changes.outputs.browser == 'true'
         name: WebRTC sessions in Chromium
         run: |
           pnpm exec playwright install --with-deps chromium
           uv run --locked python scripts/check.py browser --report-dir dist/checks
-      - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.14' && needs.changes.outputs.dependencies == 'true'
+      - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.15' && needs.changes.outputs.dependencies == 'true'
         run: uv run --locked python scripts/check_distributions.py
-      - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.14' && needs.changes.outputs.full == 'true'
+      - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.15' && needs.changes.outputs.full == 'true'
         run: uv run --locked python scripts/check_streams_artifacts.py
-      - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.14' && needs.changes.outputs.full == 'true'
+      - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.15' && needs.changes.outputs.full == 'true'
         run: uv run --locked python scripts/check_webrtc_artifacts.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

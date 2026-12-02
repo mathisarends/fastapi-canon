@@ -1,5 +1,8 @@
 # 25. Compatibility
 
+The development branch adds Python 3.15 support. The published versions below
+record the Python versions tested for each release.
+
 ## Canon 0.31.0
 
 Published on 2026-12-02. Follow the [upgrade guide](24-upgrading.md#upgrade-to-0310)
@@ -272,9 +275,10 @@ code moves to a documented API.
 
 FastAPI releases minor versions too often to cap the core range per minor.
 Instead, the weekly `Upstream canary` workflow upgrades `uv.lock` in CI only and
-runs `scripts/check.py all`, the telemetry bridge check and the distribution
-smoke against the newest versions the declared ranges allow on Python 3.12–3.14. On 2026-11-05 the
-full suite passed with FastAPI 0.162.0, Starlette 1.10.0 and aioice 0.13.0.
+runs `scripts/check.py all` and the telemetry bridge check on Python 3.12–3.15,
+plus the distribution smoke on Python 3.15, against the newest allowed dependencies.
+On 2026-11-05 the full suite passed with FastAPI 0.162.0, Starlette 1.10.0 and
+aioice 0.13.0.
 Dishka and aiortc ranges are capped at the verified minor and widened in a
 release after the canary passes. Run the canary manually with
 `workflow_dispatch` before widening a range.
@@ -503,19 +507,19 @@ minimum dependencies are checked separately. See the
 bridging, instrumentation ownership, and operation-span limits.
 
 CI runs the root Python suite and reference-service suite on Linux with Python
-3.12–3.14 and Windows with Python 3.14. Linux/Python 3.14 also runs
-Chromium/aiortc browser tests and installed
-artifact checks. A separate job resolves the lowest direct dependencies the
-declared ranges allow (`uv lock --resolution lowest-direct`) and runs the full
-Python suite on Python 3.12. Because the development environment installs every
-extra together, it exercises their jointly lowest versions; the installed-wheel minimum matrix
-covers each combination at its own bounds.
+3.12–3.15 and Windows with Python 3.14 and 3.15. Linux/Python 3.15 also runs
+Chromium/aiortc browser tests and installed artifact checks. A separate job
+resolves the lowest direct dependencies the declared ranges allow
+(`uv lock --resolution lowest-direct`) and runs the full Python suite on Python
+3.12. The development environment exercises the jointly lowest versions of all
+extras. The installed-wheel minimum matrix covers each combination at its own
+bounds.
 
 Pushes to `main`, manual runs and pull requests labeled `full-ci` run all of these
 checks. Architecture, lint, types, client drift and the standalone TypeScript
 suites run once on Linux/Python 3.12. Python and generated-client runtime tests
 run across the selected Python/platform matrix. Other pull requests select Python
-3.12 and 3.14; documentation-only changes skip the suite, and dependency, browser
+3.12 and 3.15; documentation-only changes skip the suite, and dependency, browser
 and artifact checks run when their inputs change. See the
 [active CI workflow](../.github/workflows/ci.yml).
 

@@ -2,6 +2,18 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Breaking changes
+
+- The `aiortc` extra excludes `cryptography` 51.0.0 because WebRTC DTLS
+  handshakes can time out. Remove any `cryptography==51.0.0` pin and refresh
+  your lockfile when upgrading.
+
+### Added
+
+- Support Python 3.15.
+
 ## 0.31.0 - 2026-12-02
 
 ### Breaking changes
