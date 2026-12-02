@@ -11,6 +11,14 @@ The [repository migration](94-repository-migration.md) records the
 source history and publishing setup. The repository move does not rename the
 PyPI project or add further Python import changes.
 
+## Upgrade to 0.31.0
+
+See the [changelog](../CHANGELOG.md#0310---2026-12-02).
+
+- Install FastMCP 4.2 or newer in the 4.x series with the `mcp` extra.
+- With `Mcp(mask_error_details=True)`, create every mounted server with
+  `mask_error_details=True`.
+
 ## Upgrade to 0.30.0
 
 See the [changelog](../CHANGELOG.md#0300---2026-11-28).
