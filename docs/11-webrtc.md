@@ -3,6 +3,7 @@
 Real-time audio, video and typed data channels, for example voice agents.
 Sessions are declared like routes; a typed browser client is generated.
 Install `fastapi-canon[webrtc,aiortc]`.
+The `aiortc` extra excludes `cryptography` 51.0.0 due to DTLS handshake timeouts.
 
 ## A session
 
