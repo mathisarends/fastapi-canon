@@ -211,6 +211,7 @@ the error's extensions. `detail` falls back to the title.
 - Everything undeclared keeps FastMCP's handling. Raise
   `fastmcp.exceptions.ToolError` for one-off messages, and create servers with
   `mask_error_details=True` so internal exception text stays private.
+  `Mcp(mask_error_details=True)` refuses to start until every mounted server does.
 
 ## Good to know
 

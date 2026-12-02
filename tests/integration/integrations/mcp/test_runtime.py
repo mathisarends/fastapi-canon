@@ -966,7 +966,7 @@ async def test_root_masks_forwarded_execution_failures_when_requested(
         ) -> Any:
             raise RuntimeError("private-operation-detail")
 
-    server = FastMCP("Native", middleware=[Failure()])
+    server = FastMCP("Native", middleware=[Failure()], mask_error_details=True)
 
     @server.tool
     async def greet() -> str:
@@ -986,6 +986,31 @@ async def test_root_masks_forwarded_execution_failures_when_requested(
         result = await client.call_tool("native_greet", raise_on_error=False)
     assert result.is_error
     assert ("private-operation-detail" in str(result.content)) is not masked
+
+
+@pytest.mark.parametrize("server_type", [FastMCP, McpServer])
+def test_masking_endpoint_rejects_a_server_that_exposes_error_details(
+    server_type: type[FastMCP],
+) -> None:
+    app = FastAPI()
+    composition = Composition(
+        features=[
+            Feature(
+                name="portfolio",
+                integrations=[
+                    McpMount(
+                        server=server_type("Masked", mask_error_details=True),
+                        namespace="masked",
+                    ),
+                    McpMount(server=server_type("Portfolio"), namespace="portfolio"),
+                ],
+            )
+        ],
+        integrations=[Mcp(mask_error_details=True)],
+    )
+
+    with pytest.raises(FeatureConfigurationError, match="MCP server 'Portfolio'"):
+        composition.build(app)
 
 
 async def test_concatenated_tool_names_cannot_be_discovered(

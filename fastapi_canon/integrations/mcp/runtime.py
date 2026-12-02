@@ -70,13 +70,19 @@ def install_mcp(
     return _with_application_container(mcp_app.lifespan, container)
 
 
-def validate_mounts(mounts: Sequence[McpMount]) -> None:
+def validate_mounts(mounts: Sequence[McpMount], *, masked: bool) -> None:
     namespaces: set[str] = set()
     servers: set[int] = set()
     for mount in mounts:
         if mount.server.auth is not None:
             raise FeatureConfigurationError(
                 "Configure MCP HTTP authentication on Mcp(auth=...), not a mounted feature server"
+            )
+        # FastMCP masks where a handler runs and offers no public way to read it.
+        if masked and not mount.server._mask_error_details:
+            raise FeatureConfigurationError(
+                f"Mcp(mask_error_details=True) cannot mask MCP server "
+                f"{mount.server.name!r}; create it with mask_error_details=True"
             )
         if mount.namespace in namespaces or id(mount.server) in servers:
             raise FeatureConfigurationError(
