@@ -1,6 +1,6 @@
 # 90. Contributing
 
-Use Python 3.12–3.14, uv 0.9.2 or newer, Node.js 24 and pnpm 12.14.0.
+Use Python 3.12–3.15, uv 0.9.2 or newer, Node.js 24 and pnpm 12.14.0.
 Run commands from the repository root.
 
 ## Set up

@@ -2,6 +2,12 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Added
+
+- Support Python 3.15.
+
 ## 0.31.0 - 2026-12-02
 
 ### Breaking changes

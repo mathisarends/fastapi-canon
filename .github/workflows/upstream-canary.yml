@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ['3.12', '3.13', '3.14']
+        python: ['3.12', '3.13', '3.14', '3.15']
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -51,5 +51,5 @@ jobs:
       - run: uv run --locked python scripts/check.py all
       - name: Native telemetry bridge against the newest allowed FastAPI
         run: uv run --locked python scripts/check_telemetry_compatibility.py --python ${{ matrix.python }} --fastapi "$(uv run --locked python -c 'from importlib.metadata import version; print(version("fastapi"))')"
-      - if: matrix.python == '3.14'
+      - if: matrix.python == '3.15'
         run: uv run --locked python scripts/check_distributions.py
