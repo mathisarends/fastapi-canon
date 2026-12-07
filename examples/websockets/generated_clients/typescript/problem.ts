@@ -59,3 +59,27 @@ export function parseProblem(value: unknown, embedded = false): Problem {
   }
   return p as Problem;
 }
+
+/** Return the Problem carried by an error from any generated Canon client.
+ * Reads `error.problem`, or the details of an `HttpError`, and falls back to
+ * the response status when the problem omits it. Returns `null` otherwise.
+ */
+export function problemFrom(error: unknown): Problem | null {
+  if (typeof error !== "object" || error === null) return null;
+  const carrier = error as Record<string, unknown>;
+  if ("problem" in carrier) return validProblem(carrier.problem);
+  if (carrier.name !== "HttpError" || !("details" in carrier)) return null;
+  const problem = validProblem(carrier.details);
+  if (problem === null || problem.status === carrier.status) return problem;
+  return problem.status === undefined
+    ? validProblem({ ...problem, status: carrier.status })
+    : null;
+}
+
+function validProblem(value: unknown): Problem | null {
+  try {
+    return parseProblem(value);
+  } catch {
+    return null;
+  }
+}

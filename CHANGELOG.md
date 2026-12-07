@@ -15,6 +15,9 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0320-unreleased).
 ### Added
 
 - Support Python 3.15.
+- Generated TypeScript SSE and RPC clients export
+  [`problemFrom(error)`](docs/06-codegen.md#errors-in-clients), which reads a
+  problem from errors of any generated client.
 - `Composition.for_test(features=[...], integrations=[...])` builds a test app
   that serves only the named features with all application providers; see
   [testing selected features](docs/05-composition.md#testing-selected-features).

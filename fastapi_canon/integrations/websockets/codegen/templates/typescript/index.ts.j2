@@ -1,4 +1,9 @@
-export { ProblemError, ProtocolError, TransportError } from "./problem";
+export {
+  ProblemError,
+  ProtocolError,
+  TransportError,
+  problemFrom,
+} from "./problem";
 export type { Problem } from "./problem";
 export { {{ client_name }} } from "./client";
 {% if nodes %}export * from "./namespaces";
