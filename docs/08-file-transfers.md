@@ -100,6 +100,43 @@ Check access before returning: once a download has started, an error can only
 cut it short. More response contracts are in the
 [router reference](20-routers.md#success-response-contracts).
 
+Use a request-scoped `yield` dependency to open a stream before sending headers
+and close it when the response finishes or the client disconnects.
+
+```python
+from collections.abc import AsyncIterator
+from typing import Annotated
+
+from anyio import AsyncFile, open_file
+from fastapi import Depends
+from fastapi.responses import StreamingResponse
+from fastapi_canon import CanonResponse
+
+
+async def open_report() -> AsyncIterator[AsyncFile[bytes]]:
+    async with await open_file("report.csv", "rb") as source:
+        yield source
+
+
+async def report_chunks(source: AsyncFile[bytes]) -> AsyncIterator[bytes]:
+    while chunk := await source.read(64 * 1024):
+        yield chunk
+
+
+@router.get(
+    "/report.csv",
+    response=CanonResponse.binary("text/csv", headers=["Content-Disposition"]),
+)
+async def download_report(
+    source: Annotated[AsyncFile[bytes], Depends(open_report, scope="request")],
+) -> StreamingResponse:
+    return StreamingResponse(
+        report_chunks(source),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="report.csv"'},
+    )
+```
+
 Runnable: [`examples/uploads`](../examples/uploads/app.py)
 (`uv run --frozen uvicorn examples.uploads.app:app --reload`).
 
