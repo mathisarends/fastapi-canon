@@ -100,7 +100,7 @@ class SchemaTypes:
     def _reference(self, ref: str, *, use: SchemaUse) -> str:
         value = resolve_pointer(self.document, ref)
         if isinstance(value, dict) and "$ref" in value:
-            self.resolve(value)
+            self._annotations(value)
         parts = [
             key.replace("~1", "/").replace("~0", "~")
             for key in unquote(ref[2:]).split("/")
@@ -163,7 +163,7 @@ class SchemaTypes:
                 props = {
                     key: value
                     for key, value in props.items()
-                    if not (isinstance(value, dict) and self.resolve(value).get(hidden))
+                    if hidden not in self._annotations(value)
                 }
                 required = schema.get("required", [])
                 members = [
@@ -184,6 +184,24 @@ class SchemaTypes:
                 )
             case _:
                 raise ValueError(f"Unsupported JSON Schema type: {kind!r}")
+
+    def _annotations(self, schema: Any) -> set[str]:
+        # JSON Schema references may end in true or false. OpenAPI Reference
+        # Objects used for parameters and responses must instead end in objects.
+        annotations: set[str] = set()
+        visited: set[str] = set()
+        while isinstance(schema, dict):
+            annotations.update(
+                key for key in ("readOnly", "writeOnly") if schema.get(key) is True
+            )
+            if "$ref" not in schema:
+                break
+            ref = schema["$ref"]
+            if ref in visited:
+                raise ValueError(f"Cyclic OpenAPI schema reference: {ref}")
+            visited.add(ref)
+            schema = resolve_pointer(self.document, ref)
+        return annotations
 
 
 def _directional_schemas(schemas: dict[str, Any]) -> set[str]:

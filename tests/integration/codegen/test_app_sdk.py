@@ -291,7 +291,17 @@ def _http_contract() -> dict[str, Any]:
         "paths": paths,
         "components": {
             "schemas": {
-                "Echo": {"type": "object", "additionalProperties": True},
+                "Opaque": True,
+                "OpaqueAlias": {"$ref": "#/components/schemas/Opaque"},
+                "Echo": {
+                    "type": "object",
+                    "additionalProperties": True,
+                    "properties": {
+                        "metadata": {"$ref": "#/components/schemas/OpaqueAlias"},
+                        "internal": {"$ref": "#/components/schemas/Forbidden"},
+                    },
+                },
+                "Forbidden": False,
                 "Record": {
                     "type": "object",
                     "required": ["id", "secret"],

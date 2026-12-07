@@ -243,9 +243,9 @@ def _body(types: SchemaTypes, request: dict[str, Any]) -> tuple[str, dict[str, s
             raise ValueError(f"Unsupported request media or custom encoding: {name}")
         media[name] = kind
         schema = entry.get("schema", {})
-        if kind in {"form", "multipart"}:
+        if kind == "multipart":
             shape = types.expression(schema, use="form")
-        elif kind == "json":
+        elif kind in {"json", "form"}:
             shape = types.expression(schema, use="input")
         elif kind == "text":
             shape = "string"
