@@ -6,6 +6,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from starlette.requests import Request
+from starlette.responses import Response
+from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.websockets import WebSocket
 
 from examples.canonical_errors.app import create_app
 from examples.websockets.generated_clients.automation import app as automation
@@ -35,7 +39,14 @@ def test_http_sdk_executes_documented_wire_formats(tmp_path: Path) -> None:
 async def test_application_sdk_combines_live_transports_and_owns_their_lifetime(
     tmp_path: Path,
 ) -> None:
-    config = _project(tmp_path)
+    config = _project(tmp_path, canon=True)
+    config.write_text(
+        config.read_text(encoding="utf-8").replace(
+            'Problem = "HttpProblem"',
+            'Problem = "HttpProblem", ProjectEvent = "EventPayload", ProjectsCancelParams = "CancelPayload"',
+        ),
+        encoding="utf-8",
+    )
     assert generate(load_config(config))[1].status == "updated"
     with config.open("a", encoding="utf-8") as file:
         file.write('"rtc:clock" = "studio.clock.connect"\n')
@@ -43,9 +54,17 @@ async def test_application_sdk_combines_live_transports_and_owns_their_lifetime(
         _ROOT / "examples/webrtc/practice/contract.json",
         tmp_path / "contracts/webrtc.json",
     )
+    openapi = tmp_path / "contracts/openapi.json"
+    contract = json.loads(openapi.read_bytes())
+    contract["paths"]["/projects/{project_id}/events"]["get"]["parameters"].append(
+        {"name": "X-Stream-Tag", "in": "header", "required": True, "schema": _STRING}
+    )
+    openapi.write_text(json.dumps(contract), encoding="utf-8")
     generate(load_config(config), offline=True)
     _build(tmp_path, "app-consumer.ts")
-    async with asyncio.timeout(30), serve(create_app()) as base:
+    app = create_app()
+    app.add_middleware(_authenticated)
+    async with asyncio.timeout(30), serve(app) as base:
         runtime = await asyncio.to_thread(
             _node, tmp_path, "application.mjs", base.replace("ws://", "http://")
         )
@@ -69,7 +88,7 @@ async def test_application_sdk_combines_live_transports_and_owns_their_lifetime(
 async def test_rpc_notifications_and_dedicated_sockets_share_client_lifetime(
     tmp_path: Path,
 ) -> None:
-    config = _project(tmp_path)
+    config = _project(tmp_path, canon=True)
     config.write_text(
         config.read_text(encoding="utf-8").replace(
             "examples.canonical_errors.app:create_app",
@@ -93,6 +112,33 @@ async def test_rpc_notifications_and_dedicated_sockets_share_client_lifetime(
         ("collision", "collision"),
         ("encoding", "custom encoding"),
         ("reference", "local OpenAPI"),
+        *(
+            (name, "model-names")
+            for name in (
+                "Problem",
+                "Client",
+                "HttpError",
+                "ClientOptions",
+                "HttpOptions",
+                "ProtocolError",
+            )
+        ),
+        *(
+            (style, "serialization")
+            for style in (
+                "matrix",
+                "label",
+                "spaceDelimited",
+                "pipeDelimited",
+                "deepObject",
+            )
+        ),
+        ("object-query", "Unsupported wire shape"),
+        ("header-array", "Unsupported wire shape"),
+        ("different-model", "Incompatible WebRTC definition.*Echo"),
+        ("3XX", "Unsupported response status"),
+        ("302", "Unsupported response status"),
+        ("2XX", "Unsupported response status"),
     ],
 )
 def test_invalid_http_contract_leaves_prior_output_intact(
@@ -115,6 +161,37 @@ def test_invalid_http_contract_leaves_prior_output_intact(
         paths["/body"]["post"]["requestBody"]["content"]["multipart/form-data"][
             "encoding"
         ] = {"file": {"contentType": "image/png"}}
+    elif change in {"matrix", "label", "spaceDelimited", "pipeDelimited", "deepObject"}:
+        params = paths["/path/{item_id}"]["get"]["parameters"]
+        param = next(
+            p
+            for p in params
+            if p["in"] == ("path" if change in {"matrix", "label"} else "query")
+        )
+        param["style"] = change
+    elif change == "different-model":
+        media = json.loads(
+            (_ROOT / "examples/webrtc/practice/contract.json").read_bytes()
+        )
+        media["definitions"]["Echo"] = {"type": "integer"}
+        (tmp_path / "contracts/webrtc.json").write_text(
+            json.dumps(media), encoding="utf-8"
+        )
+    elif change in {"object-query", "header-array"}:
+        param = next(
+            p
+            for p in paths["/path/{item_id}"]["get"]["parameters"]
+            if p["name"] == ("ids" if change == "object-query" else "X-ID")
+        )
+        param["schema"] = (
+            {"type": "object"}
+            if change == "object-query"
+            else {"type": "array", "items": _STRING}
+        )
+    elif change in {"3XX", "302", "2XX"}:
+        paths["/shared"]["get"]["responses"][change] = {"description": "unsupported"}
+    elif change != "reference":
+        document["components"]["schemas"][change] = {"type": "string"}
     else:
         document["components"]["schemas"]["Echo"] = {"$ref": "elsewhere.json#/Echo"}
     path.write_text(json.dumps(document), encoding="utf-8")
@@ -125,13 +202,38 @@ def test_invalid_http_contract_leaves_prior_output_intact(
     } == before
 
 
-def _project(root: Path) -> Path:
+def _authenticated(app: ASGIApp) -> ASGIApp:
+    async def serve_request(scope: Scope, receive: Receive, send: Send) -> None:
+        if (
+            scope["type"] == "http"
+            and Request(scope).headers.get("authorization") != "Bearer current"
+        ):
+            await Response(status_code=401)(scope, receive, send)
+        elif (
+            scope["type"] == "http"
+            and scope["path"].endswith("/events")
+            and Request(scope).headers.get("X-Stream-Tag") != "test"
+        ):
+            await Response(status_code=400)(scope, receive, send)
+        elif (
+            scope["type"] == "websocket"
+            and WebSocket(scope, receive, send).query_params.get("ticket") != "current"
+        ):
+            await WebSocket(scope, receive, send).close(code=1008)
+        else:
+            await app(scope, receive, send)
+
+    return serve_request
+
+
+def _project(root: Path, *, canon: bool = False) -> Path:
     (root / "contracts").mkdir()
     path = root / "fastapi-canon.toml"
     path.write_text(
         '[codegen]\nversion=2\napp="examples.canonical_errors.app:create_app"\n'
         '[codegen.targets.sdk]\ngenerator="app-sdk"\noutput="sdk"\npackage-name="@example/api"\n'
-        "[codegen.targets.sdk.operation-names]\n",
+        + ('model-names = {Problem = "HttpProblem"}\n' if canon else "")
+        + "[codegen.targets.sdk.operation-names]\n",
         encoding="utf-8",
     )
     return path
@@ -192,47 +294,23 @@ def _http_contract() -> dict[str, Any]:
         return {"name": name, "in": location, "schema": schema, **kwargs}
 
     strings = {"type": "array", "items": _STRING}
-    obj = {"type": "object", "additionalProperties": _STRING}
     ok = {"200": response("application/json", {"$ref": "#/components/schemas/Echo"})}
     paths = {
         "/shared": {"get": operation("shared", ok)},
-        "/path/{id}/{matrix}/{label}": {
+        "/path/{item_id}": {
             "parameters": [
-                param("id", "path", _STRING, required=True),
+                param("item_id", "path", _STRING, required=True),
                 param("x-id", "header", _STRING),
             ],
             "get": operation(
                 "encode",
                 ok,
                 parameters=[
-                    param("id", "path", _STRING, required=True),
-                    param(
-                        "matrix",
-                        "path",
-                        obj,
-                        required=True,
-                        style="matrix",
-                        explode=True,
-                    ),
-                    param(
-                        "label",
-                        "path",
-                        strings,
-                        required=True,
-                        style="label",
-                        explode=True,
-                    ),
+                    param("item_id", "path", _STRING, required=True),
                     param("ids", "query", strings),
-                    {
-                        "in": "query",
-                        "name": "json",
-                        "content": {"application/json": {"schema": obj}},
-                    },
+                    param("page_size", "query", {"type": "integer"}),
                     param("empty", "query", _STRING),
-                    param("filter", "query", obj, style="deepObject", explode=True),
-                    param("flags", "query", strings, style="pipeDelimited"),
-                    param("values", "query", obj, style="spaceDelimited"),
-                    param("X-ID", "header", strings, required=True),
+                    param("X-ID", "header", _STRING, required=True),
                 ],
             ),
         },
@@ -272,7 +350,7 @@ def _http_contract() -> dict[str, Any]:
                     "202": response("text/plain"),
                     "204": {"description": "empty"},
                     "304": {"description": "cached"},
-                    "2XX": response("application/json", _STRING),
+                    "206": response("application/json", _STRING),
                 },
                 parameters=[param("mode", "path", _STRING, required=True)],
             )
@@ -281,7 +359,7 @@ def _http_contract() -> dict[str, Any]:
             "head": operation("head", {"200": response("application/json", _STRING)})
         },
         "/redirect": {
-            "get": operation("redirect", {"302": {"description": "location"}})
+            "get": operation("redirect", {"307": {"description": "location"}})
         },
         "/pending": {"get": operation("pending", ok)},
     }

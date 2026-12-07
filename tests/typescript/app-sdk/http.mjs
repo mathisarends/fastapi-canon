@@ -12,18 +12,23 @@ let pending;
 const started = new Promise((resolve) => {
   pending = resolve;
 });
+let deniedWrites = 0;
 const server = createServer(async (req, res) => {
   const path = req.url.split("?")[0];
   const send = (status, type, body) => {
     res.writeHead(status, { "content-type": type });
     res.end(body);
   };
+  if (req.method === "POST" && req.headers.authorization === "expired") {
+    deniedWrites++;
+    return send(401, "text/plain", "expired");
+  }
   if (path === "/prefix/pending") {
     pending();
     return;
   }
   if (path === "/prefix/redirect") {
-    res.writeHead(302, { location: "/unreachable" });
+    res.writeHead(307, { location: "/unreachable" });
     res.end();
     return;
   }
@@ -96,33 +101,51 @@ const api = createClient({
 });
 try {
   const input = {
-    id: "a/b ?#%!",
-    matrix: { key: "=: /" },
-    label: ["one", "two three"],
-    headers: { "X-ID": ["a", "b"] },
-    query: {
-      ids: ["x&y", "ü"],
-      empty: "",
-      json: { tag: "a&b" },
-      filter: { "a b": "c+d" },
-      flags: ["p", "q"],
-      values: { a: "x", b: "y" },
-    },
+    item_id: "a/b ?#%!",
+    headers: { "X-ID": "a,b" },
+    query: { ids: ["x&y", "\u00fc"], page_size: 2, empty: "" },
   };
   const echo = await api.wire.encode(input, { headers: { "x-app": "local" } });
   assert.equal(
     echo.url,
-    "/prefix/path/a%2Fb%20%3F%23%25%21/;key=%3D%3A%20%2F/.one.two%20three?ids=x%26y&ids=%C3%BC&json=%7B%22tag%22%3A%22a%26b%22%7D&empty=&filter%5Ba%20b%5D=c%2Bd&flags=p%7Cq&values=a%20x%20b%20y",
+    "/prefix/path/a%2Fb%20%3F%23%25%21?ids=x%26y&ids=%C3%BC&page_size=2&empty=",
   );
   assert.equal(echo.id, "a,b");
   assert.equal(echo.accept, "application/json");
   assert.equal(echo.base, "local");
   assert.equal((await api.wire.shared()).base, "shared");
-  await assert.rejects(api.wire.encode({ ...input, id: ".." }), /Dot segments/);
   await assert.rejects(
-    api.wire.encode({ ...input, id: undefined }),
+    api.wire.encode({ ...input, item_id: ".." }),
+    /Dot segments/,
+  );
+  await assert.rejects(
+    api.wire.encode({ ...input, item_id: undefined }),
     /Missing path/,
   );
+  let credential = "expired";
+  const authenticated = createClient({
+    baseUrl,
+    auth: {
+      getCredentials: () => ({ headers: { authorization: credential } }),
+      onCredentialsExpired: () => {
+        credential = "current";
+      },
+    },
+  });
+  try {
+    const post = () =>
+      authenticated.wire.body({
+        body: { contentType: "text/plain", value: "write" },
+      });
+    await assert.rejects(
+      post(),
+      (error) => error instanceof HttpError && error.status === 401,
+    );
+    assert.equal(deniedWrites, 1);
+    assert.equal((await post()).body, "write");
+  } finally {
+    await authenticated.close();
+  }
   const body = (contentType, value) =>
     api.wire.body({ body: { contentType, value } });
   assert.equal((await body("application/vnd.test+json", null)).body, "null");
@@ -154,7 +177,7 @@ try {
   assert.equal(await api.wire.head(), undefined);
   const redirect = await api.wire.redirect();
   assert.equal(redirect.headers.get("location"), "/unreachable");
-  assert.equal(redirect.status, 302);
+  assert.equal(redirect.status, 307);
   for (const mode of ["broken", "wrong-media"])
     await assert.rejects(result(mode), ProtocolError);
   await assert.rejects(

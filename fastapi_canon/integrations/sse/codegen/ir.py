@@ -193,6 +193,7 @@ def build_ir(
     diagnostics: list[GenerationDiagnostic] | None = None,
     include_operations: tuple[str, ...] | None = None,
     component_names: dict[str, str] | None = None,
+    wire_names: bool = False,
 ) -> Contract:
     validate_contract(document)
     if include_operations is not None and (
@@ -321,7 +322,7 @@ def build_ir(
                         f"Only {supported} {location} parameters are supported: "
                         f"{param_name}"
                     )
-                argument = identifier(param_name)
+                argument = param_name if wire_names else identifier(param_name)
                 if argument in arguments:
                     raise ContractError(f"Parameter name collision: {argument}")
                 arguments.add(argument)

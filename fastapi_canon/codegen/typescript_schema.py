@@ -1,9 +1,10 @@
 import json
 import re
-from collections.abc import Mapping
 from typing import Any, Literal
 from urllib.parse import unquote
 
+from fastapi_canon.codegen.schema_emitter import SchemaEmitter
+from fastapi_canon.codegen.sdk_models import SdkModels
 from fastapi_canon.integrations.sse.codegen.names import identifier
 from fastapi_canon.integrations.sse.codegen.openapi import resolve_pointer, resolve_ref
 
@@ -11,40 +12,36 @@ type SchemaUse = Literal["input", "output", "form"]
 
 
 class SchemaTypes:
-    def __init__(self, document: dict[str, Any]) -> None:
+    def __init__(self, document: dict[str, Any], models: SdkModels) -> None:
         if not re.fullmatch(
             r"3\.[012]\.\d+(?:[-+].+)?", str(document.get("openapi", ""))
         ):
             raise ValueError("The app SDK requires OpenAPI 3.0, 3.1 or 3.2")
         self.document = document
-        self.schemas: dict[str, Any] = document.get("components", {}).get("schemas", {})
-        self.names = {name: identifier(name, upper=True) for name in self.schemas}
-        self.extra: dict[str, tuple[str, SchemaUse]] = {}
-        self._directional = _directional_schemas(self.schemas)
-        if len(set(self.names.values())) != len(self.names):
-            raise ValueError(
-                "OpenAPI component names collide after TypeScript normalization"
-            )
+        self.models = models
+        self._document = {
+            **document,
+            "components": {**document.get("components", {}), "schemas": models.schemas},
+        }
+        self._extra: dict[str, tuple[str, SchemaUse]] = {}
+        self._directional = _directional_schemas(models.schemas)
 
-    def definitions(self, shared: Mapping[str, tuple[str, str]]) -> str:
+    def definitions(self) -> str:
         lines = []
-        for raw, name in sorted(self.names.items()):
-            if raw in shared and raw not in self._directional:
-                module, exported = shared[raw]
-                symbol = name if name == exported else f"{exported} as {name}"
-                lines.append(
-                    f'import type {{ {symbol} }} from "./runtime/{module}.js";'
-                )
-                lines.append(f"export type {{ {name} }};")
+        for raw, name in sorted(self.models.names.items()):
+            schema = self.models.schemas[raw]
+            if base := self.models.embedded.get(raw):
+                keys = " | ".join(json.dumps(key) for key in schema["properties"])
+                shape = f"globalThis.Pick<{self.models.names[base]}, {keys}> & {{status?: never; [key: string]: unknown}}"
             else:
-                shape = self.expression(self.schemas[raw], prefix="")
-                lines.append(f"export type {name} = {shape};")
+                shape = self.expression(schema, prefix="")
+            lines.append(f"export type {name} = {shape};")
         emitted: set[str] = set()
-        while pending := sorted(self.extra.keys() - emitted):
+        while pending := sorted(self._extra.keys() - emitted):
             for name in pending:
-                ref, use = self.extra[name]
+                ref, use = self._extra[name]
                 shape = self.expression(
-                    resolve_pointer(self.document, ref), prefix="", use=use
+                    resolve_pointer(self._document, ref), prefix="", use=use
                 )
                 lines.append(f"export type {name} = {shape};")
             emitted.update(pending)
@@ -56,49 +53,50 @@ class SchemaTypes:
     def expression(
         self, schema: Any, *, prefix: str = "M.", use: SchemaUse = "output"
     ) -> str:
-        if schema is True or schema == {}:
-            return "unknown"
-        if schema is False:
-            return "never"
-        if not isinstance(schema, dict):
-            raise ValueError(f"Invalid Schema Object: {schema!r}")
-        parts: list[str] = []
-        if "$ref" in schema:
-            ref = schema["$ref"]
-            parts.append(prefix + self._reference(ref, use=use))
-        if "const" in schema:
-            parts.append(_literal(schema["const"]))
-        if "enum" in schema:
-            parts.append(_union([_literal(value) for value in schema["enum"]]))
-        for key in ("anyOf", "oneOf"):
-            if key in schema:
-                parts.append(
-                    _union(
-                        [
-                            self.expression(s, prefix=prefix, use=use)
-                            for s in schema[key]
-                        ]
-                    )
-                )
-        if "allOf" in schema:
-            parts.extend(
-                self.expression(s, prefix=prefix, use=use) for s in schema["allOf"]
+        emitter = SchemaEmitter(
+            self.models.names,
+            prefix,
+            reference=lambda ref: self._reference(ref, use=use),
+            project=lambda node: self._project(node, use),
+            binary=use == "form",
+        )
+        return emitter.type(schema)
+
+    def _project(self, node: dict[str, Any], use: SchemaUse) -> dict[str, Any]:
+        if node.pop("nullable", False):
+            return {"anyOf": [node, {"type": "null"}]}
+        if "properties" in node:
+            hidden = "writeOnly" if use == "output" else "readOnly"
+            node["properties"] = {
+                key: value
+                for key, value in node["properties"].items()
+                if hidden not in self._annotations(value)
+            }
+            if node.get("additionalProperties") is True and node["properties"]:
+                node["additionalProperties"] = {}
+        if "prefixItems" in node:
+            node.setdefault("minItems", 0)
+        if "additionalProperties" in node:
+            node.setdefault("type", "object")
+        constraints = [
+            key
+            for key in ("$ref", "const", "enum", "anyOf", "oneOf", "allOf")
+            if key in node
+        ]
+        if len(constraints) > 1 or (
+            constraints
+            and (
+                "properties" in node
+                or "items" in node
+                or ("type" in node and constraints[0] not in {"const", "enum"})
             )
-        kind = schema.get("type")
-        kinds = kind if isinstance(kind, list) else [kind]
-        if (
-            kind is not None
-            or "properties" in schema
-            or "additionalProperties" in schema
         ):
-            parts.append(
-                _union([self._shape(k, schema, prefix=prefix, use=use) for k in kinds])
-            )
-        result = " & ".join(dict.fromkeys(parts)) or "unknown"
-        return f"(({result}) | null)" if schema.get("nullable") else result
+            parts = [{key: node.pop(key)} for key in constraints]
+            return {"allOf": [*parts, node]}
+        return node
 
     def _reference(self, ref: str, *, use: SchemaUse) -> str:
-        value = resolve_pointer(self.document, ref)
+        value = resolve_pointer(self._document, ref)
         if isinstance(value, dict) and "$ref" in value:
             self._annotations(value)
         parts = [
@@ -113,77 +111,24 @@ class SchemaTypes:
                 or (use == "input" and parts[2] not in self._directional)
             )
         ):
-            return self.names[parts[2]]
-        suffix = parts[2:] if parts[:2] == ["components", "schemas"] else parts
-        name = (
-            identifier(" ".join(suffix), upper=True)
-            + {"form": "Form", "input": "Input", "output": ""}[use]
+            return self.models.names[parts[2]]
+        base = (
+            self.models.names[parts[2]]
+            if len(parts) == 3 and parts[:2] == ["components", "schemas"]
+            else identifier(
+                " ".join(
+                    parts[2:] if parts[:2] == ["components", "schemas"] else parts
+                ),
+                upper=True,
+            )
         )
-        if name in self.names.values() or self.extra.setdefault(name, (ref, use)) != (
+        name = base + {"form": "Form", "input": "Input", "output": ""}[use]
+        if name in self.models.reserved or self._extra.setdefault(name, (ref, use)) != (
             ref,
             use,
         ):
             raise ValueError(f"OpenAPI reference names collide at {name}: {ref}")
         return name
-
-    def _shape(
-        self, kind: str | None, schema: dict[str, Any], *, prefix: str, use: SchemaUse
-    ) -> str:
-        match kind:
-            case "integer" | "number":
-                return "number"
-            case "null" | "boolean":
-                return kind
-            case "string":
-                binary = (
-                    schema.get("format") == "binary"
-                    or schema.get("contentMediaType") == "application/octet-stream"
-                )
-                return "globalThis.Blob" if use == "form" and binary else "string"
-            case "array":
-                items = schema.get("items", {})
-                if "prefixItems" in schema:
-                    parts = [
-                        self.expression(s, prefix=prefix, use=use)
-                        for s in schema["prefixItems"]
-                    ]
-                    minimum = schema.get("minItems", 0)
-                    parts = [
-                        v if i < minimum else f"({v})?" for i, v in enumerate(parts)
-                    ]
-                    if items is not False and schema.get("maxItems") != len(parts):
-                        parts.append(
-                            f"...({self.expression(items, prefix=prefix, use=use)})[]"
-                        )
-                    return "[" + ", ".join(parts) + "]"
-                return f"({self.expression(items, prefix=prefix, use=use)})[]"
-            case "object" | None:
-                props = schema.get("properties", {})
-                hidden = "writeOnly" if use == "output" else "readOnly"
-                props = {
-                    key: value
-                    for key, value in props.items()
-                    if hidden not in self._annotations(value)
-                }
-                required = schema.get("required", [])
-                members = [
-                    f"{json.dumps(k)}{'' if k in required else '?'}: {self.expression(v, prefix=prefix, use=use)}"
-                    for k, v in props.items()
-                ]
-                extra = schema.get("additionalProperties", not members)
-                if extra is not False:
-                    extra_type = self.expression(extra, prefix=prefix, use=use)
-                    # Known properties may have types outside additionalProperties.
-                    members.append(
-                        f"[key: string]: {extra_type if not members else 'unknown'}"
-                    )
-                return (
-                    "{ " + "; ".join(members) + " }"
-                    if members
-                    else "{ [key: string]: never }"
-                )
-            case _:
-                raise ValueError(f"Unsupported JSON Schema type: {kind!r}")
 
     def _annotations(self, schema: Any) -> set[str]:
         # JSON Schema references may end in true or false. OpenAPI Reference
@@ -200,7 +145,7 @@ class SchemaTypes:
             if ref in visited:
                 raise ValueError(f"Cyclic OpenAPI schema reference: {ref}")
             visited.add(ref)
-            schema = resolve_pointer(self.document, ref)
+            schema = resolve_pointer(self._document, ref)
         return annotations
 
 
@@ -229,22 +174,3 @@ def _directional_schemas(schemas: dict[str, Any]) -> set[str]:
     ):
         marked.update(parents)
     return marked
-
-
-def _literal(value: Any) -> str:
-    if isinstance(value, dict):
-        return (
-            "{ "
-            + "; ".join(f"{json.dumps(k)}: {_literal(v)}" for k, v in value.items())
-            + " }"
-        )
-    if isinstance(value, list):
-        return "[" + ", ".join(_literal(v) for v in value) + "]"
-    return json.dumps(value, allow_nan=False)
-
-
-def _union(parts: list[str]) -> str:
-    unique = list(dict.fromkeys(parts))
-    if len(unique) == 1:
-        return unique[0]
-    return "(" + " | ".join(unique) + ")" if unique else "never"

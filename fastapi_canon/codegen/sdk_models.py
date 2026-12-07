@@ -1,0 +1,143 @@
+from collections.abc import Mapping
+from typing import Any
+from urllib.parse import unquote
+
+from fastapi_canon.integrations.sse.codegen.names import identifier
+
+# These exports belong to the SDK entry points, including optional transports.
+_RESERVED = frozenset(
+    {
+        "Client",
+        "ClientOptions",
+        "AuthContext",
+        "AuthCredentials",
+        "ClientAuth",
+        "HttpError",
+        "HttpOptions",
+        "Problem",
+        "ProblemError",
+        "ProtocolError",
+        "RtcError",
+        "createClient",
+        "problemFrom",
+        "problemCodes",
+    }
+)
+
+
+class SdkModels:
+    """One definition and one exported TypeScript name per application model."""
+
+    def __init__(
+        self, documents: Mapping[str, Any], aliases: Mapping[str, str]
+    ) -> None:
+        http = documents["openapi"].get("components", {}).get("schemas", {})
+        rpc = documents.get("openrpc", {}).get("components", {}).get("schemas", {})
+        media = documents.get("webrtc", {}).get("definitions", {})
+        self.schemas: dict[str, Any] = dict(http)
+        self.embedded = {
+            name: base
+            for name, schema in http.items()
+            if (base := name.removesuffix("Embedded")) != name
+            and base in http
+            and _embedded_problem(http[base], schema)
+        }
+        self.rpc = {name: name for name in rpc}
+        for name in http.keys() & rpc.keys():
+            if http[name] != rpc[name] and _embedded_problem(http[name], rpc[name]):
+                variant = name + "Embedded"
+                if (
+                    variant in rpc
+                    or variant in media
+                    or (variant in http and self.embedded.get(variant) != name)
+                ):
+                    raise ValueError(
+                        f"Embedded RPC problem model collides at {variant}"
+                    )
+                self.rpc[name] = variant
+                self.embedded[variant] = name
+        for name, schema in rpc.items():
+            self._add(
+                self.rpc[name],
+                _references(schema, "#/components/schemas/", self.rpc),
+                "OpenRPC",
+            )
+        for name, schema in media.items():
+            self._add(name, _references(schema, "#/definitions/", {}), "WebRTC")
+        if not isinstance(aliases, Mapping) or aliases.keys() - self.schemas.keys():
+            raise ValueError(
+                "model-names must map existing schema names to TypeScript names"
+            )
+        self.names = {
+            raw: aliases[raw] if raw in aliases else identifier(raw, upper=True)
+            for raw in self.schemas
+        }
+        used = set(_RESERVED)
+        for raw, name in sorted(self.names.items()):
+            if (
+                not isinstance(name, str)
+                or not name.isascii()
+                or not name.isidentifier()
+                or (raw in aliases and not name[0].isupper())
+                or name in used
+            ):
+                raise ValueError(
+                    f"SDK model {raw!r} collides with an export or has an invalid name {name!r}; set model-names to a unique PascalCase name"
+                )
+            used.add(name)
+        self.reserved = used
+
+    def transport_document(
+        self, document: dict[str, Any], *, rpc: bool = False
+    ) -> dict[str, Any]:
+        schemas = document.get("components", {}).get("schemas", {})
+        exported = {raw: self.names[self.rpc[raw] if rpc else raw] for raw in schemas}
+        if all(raw == name for raw, name in exported.items()):
+            return document
+        # Apply public aliases before the specialist checks its own identifiers.
+        localized: dict[str, Any] = _references(
+            document, "#/components/schemas/", exported
+        )
+        localized["components"]["schemas"] = {
+            exported[raw]: schema
+            for raw, schema in localized["components"]["schemas"].items()
+        }
+        return localized
+
+    def _add(self, name: str, schema: Any, source: str) -> None:
+        if name in self.schemas and self.schemas[name] != schema:
+            raise ValueError(
+                f"Incompatible {source} definition for shared SDK model {name!r}"
+            )
+        self.schemas[name] = schema
+
+
+def _embedded_problem(http: Any, rpc: Any) -> bool:
+    if (
+        not isinstance(http, dict)
+        or not http.get("x-canon-problem")
+        or not isinstance(rpc, dict)
+    ):
+        return False
+    properties = dict(http.get("properties", {}))
+    if properties.pop("status", None) is None:
+        return False
+    return {
+        **http,
+        "properties": properties,
+        "required": [key for key in http.get("required", []) if key != "status"],
+    } == rpc
+
+
+def _references(value: Any, prefix: str, names: Mapping[str, str]) -> Any:
+    if isinstance(value, list):
+        return [_references(item, prefix, names) for item in value]
+    if not isinstance(value, dict):
+        return value
+    result = {key: _references(item, prefix, names) for key, item in value.items()}
+    if isinstance(ref := value.get("$ref"), str) and ref.startswith(prefix):
+        first, separator, rest = ref[len(prefix) :].partition("/")
+        raw = unquote(first).replace("~1", "/").replace("~0", "~")
+        wire = names.get(raw, raw).replace("~", "~0").replace("/", "~1")
+        result["$ref"] = "#/components/schemas/" + wire + separator + rest
+    return result

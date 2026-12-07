@@ -8,6 +8,7 @@ from typing import Any
 from fastapi_canon.codegen.generators import Rendering, TargetConfig
 from fastapi_canon.codegen.http_contract import SdkOperation, http_operations
 from fastapi_canon.codegen.problems import problem_runtime
+from fastapi_canon.codegen.sdk_models import SdkModels
 from fastapi_canon.codegen.sdk_transports import Transports, render_transports
 from fastapi_canon.codegen.typescript_schema import SchemaTypes
 from fastapi_canon.codegen.writer import write_generated_files
@@ -23,7 +24,7 @@ class AppSdkGenerator:
     contract = "openapi"
     optional_contracts = ("openrpc", "webrtc")
     settings: Mapping[str, frozenset[str]] = {
-        "typescript": frozenset({"package-name", "operation-names"})
+        "typescript": frozenset({"package-name", "operation-names", "model-names"})
     }
 
     def render(
@@ -45,7 +46,8 @@ class AppSdkGenerator:
             or len(package) > 214
         ):
             raise ValueError(f"Invalid SDK package-name: {package!r}")
-        types = SchemaTypes(documents["openapi"])
+        models = SdkModels(documents, target.options.get("model-names", {}))
+        types = SchemaTypes(documents["openapi"], models)
         transports = render_transports(documents, types)
         operations = [*http_operations(types), *transports.operations]
         tree = _namespace(operations, target.options.get("operation-names", {}))
@@ -57,9 +59,10 @@ class AppSdkGenerator:
             "src/context.ts": env.get_template("app-context.ts.j2").render(
                 flags=transports.flags
             ),
+            "src/runtime/auth.ts": env.get_template("app-auth.ts").render(),
             "src/runtime/http.ts": env.get_template("app-http.ts").render(),
             "src/runtime/problem.ts": problem_runtime("typescript"),
-            "src/models.ts": types.definitions(transports.shared),
+            "src/models.ts": types.definitions(),
             "src/index.ts": _index(documents, transports),
         }
         if "notifications" in transports.flags:
@@ -223,15 +226,13 @@ def _index(documents: dict[str, Any], transports: Transports) -> str:
     lines = [
         'export { createClient, type Client } from "./client.js";',
         'export type { ClientOptions } from "./context.js";',
+        'export type { ClientAuth, AuthContext, AuthCredentials } from "./runtime/auth.js";',
         'export type * from "./models.js";',
         'export { HttpError, type HttpOptions } from "./runtime/http.js";',
         'export { ProblemError, ProtocolError, problemFrom, type Problem } from "./runtime/problem.js";',
     ]
     if "rtc" in transports.flags:
         lines.append('export { RtcError } from "./runtime/rtc/runtime.js";')
-        lines.append('export type * as MediaModels from "./runtime/rtc/models.js";')
-    if "rpcModels" in transports.flags:
-        lines.append('export type * as RpcModels from "./runtime/rpc/models.js";')
     codes: dict[str, str] = {}
     for kind in ("openapi", "openrpc"):
         schemas = documents.get(kind, {}).get("components", {}).get("schemas", {})

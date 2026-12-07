@@ -1,3 +1,4 @@
+import { sessionAuth, type ClientAuth } from "./runtime/auth.js";
 import { createHttp, type HttpConfig } from "./runtime/http.js";
 {% if "sse" in flags %}
 import { createClient as createStreams } from "./runtime/sse/client.js";
@@ -7,15 +8,16 @@ import { RpcClient } from "./runtime/rpc/client.js";
 {% endif %}
 {% if "rtc" in flags %}
 import { MediaClient } from "./runtime/rtc/client.js";
-import type { ClientConfig as MediaConfig } from "./runtime/rtc/runtime.js";
+import { sessionUrl, type ClientConfig as MediaConfig } from "./runtime/rtc/runtime.js";
 {% endif %}
 
 export interface ClientOptions extends HttpConfig {
+  auth?: ClientAuth;
 {% if "rpc" in flags %}
-  rpc?: Omit<NonNullable<Parameters<typeof RpcClient.connect>[0]>, "lazy" | "signal">;
+  rpc?: Omit<NonNullable<Parameters<typeof RpcClient.connect>[0]>, "lazy" | "signal" | "credentials" | "onCredentialsExpired">;
 {% endif %}
 {% if "rtc" in flags %}
-  rtc?: Omit<MediaConfig, "baseUrl">;
+  rtc?: Omit<MediaConfig, "baseUrl" | "query">;
 {% endif %}
 }
 
@@ -30,13 +32,14 @@ export interface Context {
   rpc(): Promise<RpcClient>;
 {% endif %}
 {% if "rtc" in flags %}
-  rtc: MediaClient;
+  media(descriptor: Parameters<typeof sessionUrl>[1], input: Readonly<Record<string, unknown>>, signal: AbortSignal): MediaClient;
 {% endif %}
 }
 
 export function makeContext(config: ClientOptions): Context {
   const life = new AbortController();
-  const http = createHttp(config, life.signal);
+  const auth = sessionAuth(config, config.auth, life.signal);
+  const http = createHttp({...config, fetch: auth.fetchFor("http")}, life.signal);
 {% if "rpc" in flags %}
   let opening: Promise<RpcClient> | undefined;
   async function rpc(): Promise<RpcClient> {
@@ -46,6 +49,17 @@ export function makeContext(config: ClientOptions): Context {
       baseUrl: config.baseUrl.replace(/^http/i, "ws").replace(/\/$/, ""),
 {% endif %}
       ...config.rpc, lazy: true, signal: life.signal,
+      ...(config.auth && {
+        credentials: async (endpoint, openingSignal) => {
+          const signal = openingSignal ? AbortSignal.any([openingSignal, life.signal]) : life.signal;
+          const url = new URL(endpoint.url);
+          const value = await auth.credentials({transport:"rpc", url: new URL(url), signal});
+          for (const [key, entry] of Object.entries(value.query ?? {})) url.searchParams.set(key, entry);
+          return {url, subprotocols: [...new Set([...(endpoint.subprotocols ?? []), ...(value.subprotocols ?? [])])]};
+        },
+        ...(config.auth.onCredentialsExpired && {onCredentialsExpired: ({endpoint, signal}) =>
+          auth.renew({transport:"rpc", url:new URL(endpoint.url), signal: AbortSignal.any([signal,life.signal])})}),
+      }),
 {% for flag, prop in [("sockets", "socketConnectionFactory"), ("binary", "streamSocketFactory")] %}
 {% if flag in flags %}
       {{ prop }}: (url, protocols) => {
@@ -84,10 +98,16 @@ export function makeContext(config: ClientOptions): Context {
     rpc,
 {% endif %}
 {% if "sse" in flags %}
-    sse: createStreams(config),
+    sse: createStreams({...config, fetch: auth.fetchFor("sse")}),
 {% endif %}
 {% if "rtc" in flags %}
-    rtc: new MediaClient({...config.rtc, baseUrl: config.baseUrl}),
+    media: (descriptor, input, signal) => new MediaClient({
+      ...config.rtc, baseUrl: config.baseUrl,
+      ...(config.auth && {query: async () => {
+        const url = new URL(sessionUrl(config.baseUrl, descriptor, input));
+        return (await auth.credentials({transport: "webrtc", url, signal})).query ?? {};
+      }}),
+    }),
 {% endif %}
   };
 }

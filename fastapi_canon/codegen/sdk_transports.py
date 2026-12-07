@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+import json
 from itertools import chain
 from typing import Any
 from urllib.parse import unquote
@@ -12,7 +12,6 @@ class Transports:
     def __init__(self) -> None:
         self.files: dict[str, str] = {}
         self.operations: list[SdkOperation] = []
-        self.shared: dict[str, tuple[str, str]] = {}
         self.flags: set[str] = set()
 
     def include(self, kind: str, files: dict[str, str]) -> None:
@@ -36,7 +35,7 @@ def render_transports(documents: dict[str, Any], types: SchemaTypes) -> Transpor
     if "openrpc" in documents:
         _rpc(result, documents["openrpc"], types)
     if "webrtc" in documents:
-        _rtc(result, documents["webrtc"])
+        _rtc(result, documents["webrtc"], types)
     return result
 
 
@@ -45,13 +44,15 @@ def _sse(result: Transports, types: SchemaTypes) -> None:
     from fastapi_canon.integrations.sse.codegen.typescript import generate_typescript
 
     names: dict[str, str] = {}
-    ir = build_ir(types.document, target="typescript", component_names=names)
-    files = generate_typescript(ir)
+    document = types.models.transport_document(types.document)
+    ir = build_ir(document, target="typescript", component_names=names, wire_names=True)
+    exports = {
+        local: unquote(ref.split("/", 3)[-1]).replace("~1", "/").replace("~0", "~")
+        for ref, local in names.items()
+    }
+    files = generate_typescript(ir, model_exports=exports)
     files["transport/problem.ts"] = 'export * from "../../problem.js";\n'
     result.include("sse", files)
-    for ref, name in names.items():
-        raw = unquote(ref.split("/", 3)[-1]).replace("~1", "/").replace("~0", "~")
-        result.shared[raw] = ("sse/types", name)
     for op in ir.operations:
         path = (*map(identifier, op.group), op.name)
         member = "ctx.sse." + ".".join(path)
@@ -81,19 +82,23 @@ def _rpc(result: Transports, document: dict[str, Any], types: SchemaTypes) -> No
         SocketDecl,
         connect_variables,
     )
-    from fastapi_canon.integrations.websockets.codegen.names import pascal_case
     from fastapi_canon.integrations.websockets.codegen.typescript import (
         render_files,
         typescript_identifier,
     )
 
+    document = types.models.transport_document(document, rpc=True)
     ir = build_ir(document)
     if not (ir.operations or ir.notifications or ir.binary_streams or ir.sockets):
         return
     if not ir.servers:
         raise ValueError("The app SDK needs a server in the OpenRPC contract")
     files = render_files(
-        ir, TypeScriptClientOptions(client_name="RpcClient", with_transport="websocket")
+        ir,
+        TypeScriptClientOptions(client_name="RpcClient", with_transport="websocket"),
+        model_exports={
+            name: name for name in document.get("components", {}).get("schemas", {})
+        },
     )
     files["problem.ts"] = 'export * from "../problem.js";\n'
     result.include("rpc", files)
@@ -103,23 +108,6 @@ def _rpc(result: Transports, document: dict[str, Any], types: SchemaTypes) -> No
         result.flags.add("sockets")
     if ir.binary_streams:
         result.flags.add("binary")
-    if "models.ts" in files:
-        result.flags.add("rpcModels")
-    schemas = document.get("components", {}).get("schemas", {})
-    matched = set(types.schemas) & set(schemas)
-    matched = {key for key in matched if types.schemas[key] == schemas[key]}
-    # Equal root objects can still refer to different definitions in another document.
-    while invalid := {
-        name for name in matched if set(_dependencies(schemas[name])) - matched
-    }:
-        matched -= invalid
-    for declaration in ir.declarations:
-        name = declaration.name
-        if name in matched:
-            emitted = pascal_case(name)
-            result.shared.setdefault(
-                name, ("rpc/models", "_" + emitted if emitted[0].isdigit() else emitted)
-            )
     for op in chain[RouteDecl | NotificationDecl | BinaryStreamDecl | SocketDecl](
         ir.operations, ir.notifications, ir.binary_streams, ir.sockets
     ):
@@ -139,30 +127,16 @@ def _rpc(result: Transports, document: dict[str, Any], types: SchemaTypes) -> No
         )
 
 
-def _dependencies(schema: Any) -> Iterator[str]:
-    if isinstance(schema, list):
-        for item in schema:
-            yield from _dependencies(item)
-    elif isinstance(schema, dict):
-        if "$ref" in schema:
-            ref = schema["$ref"]
-            yield (
-                unquote(ref.removeprefix("#/components/schemas/"))
-                .replace("~1", "/")
-                .replace("~0", "~")
-            )
-        for value in schema.values():
-            yield from _dependencies(value)
-
-
-def _rtc(result: Transports, document: dict[str, Any]) -> None:
+def _rtc(result: Transports, document: dict[str, Any], types: SchemaTypes) -> None:
     from fastapi_canon.integrations.webrtc.codegen.typescript import (
         generate_typescript,
         session_member,
         session_type_name,
     )
 
-    files = generate_typescript(document, client_name="MediaClient")
+    files = generate_typescript(
+        document, client_name="MediaClient", model_exports=types.models.names
+    )
     result.include("rtc", files)
     for session in document["sessions"]:
         raw = session["name"]
@@ -178,7 +152,16 @@ def _rtc(result: Transports, document: dict[str, Any]) -> None:
             args = f"input: {params}{'' if required else ' = {}'}, "
             passed = "...input, "
             opts = f"Omit<{opts}, keyof {params}>"
-        expr = f"({args}options: {opts} = {{}}): Promise<Media.{name}Session> => ctx.rtc.{member}.connect({{...options, {passed}signal: ctx.signal(options.signal)}})"
+        descriptor = {
+            "path": session["path"],
+            "parameters": [
+                {"key": p["name"], "name": p["name"], "in": "path", "required": True}
+                for p in parameters or ()
+                if p["in"] == "path"
+            ],
+        }
+        values = "input" if parameters else "{}"
+        expr = f"({args}options: {opts} = {{}}): Promise<Media.{name}Session> => {{ const signal = ctx.signal(options.signal); return ctx.media({json.dumps(descriptor)}, {values}, signal).{member}.connect({{...options, {passed}signal}}); }}"
         result.operations.append(
             SdkOperation(path=path, source="rtc:" + raw, expression=expr)
         )

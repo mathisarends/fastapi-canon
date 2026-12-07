@@ -44,19 +44,26 @@ test("closing the application SDK closes its live WebRTC session", async ({ page
   const result = await page.evaluate(async () => {
     const moduleUrl = "/static/sdk/dist/index.js";
     const { createClient } = await import(moduleUrl);
-    const api = createClient({ baseUrl: location.origin });
+    const credentials: string[] = [];
+    const api = createClient({
+      baseUrl: location.origin,
+      auth: { async getCredentials({transport, url}: {transport: string; url: URL}) {
+        credentials.push(transport + " " + url.protocol + url.pathname);
+        return {query: {interval_ms: "100"}};
+      }},
+    });
     try {
       let received!: (value: number) => void;
       const firstTick = new Promise<number>(resolve => { received = resolve; });
-      const session = await api.studio.clock.connect({ intervalMs: 100 }, {
+      const session = await api.studio.clock.connect({}, {
         onMessage: { ticks: (tick: { sequence: number }) => received(tick.sequence) },
       });
       const tick = await firstTick;
       await api.close();
-      return { tick, state: session.state, reason: (await session.closed).code };
+      return { credentials, tick, state: session.state, reason: (await session.closed).code };
     } finally {
       await api.close();
     }
   });
-  expect(result).toEqual({ tick: 0, state: "closed", reason: "closed" });
+  expect(result).toEqual({ credentials: ["webrtc ws:/rtc/clock"], tick: 0, state: "closed", reason: "closed" });
 });

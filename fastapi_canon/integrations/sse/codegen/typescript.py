@@ -1,5 +1,6 @@
 import json
 import re
+from collections.abc import Mapping
 from importlib.resources import files
 
 from fastapi_canon.codegen.problems import problem_runtime
@@ -83,7 +84,9 @@ def _render_type(type_: Type, prefix: str = "") -> str:
             )
 
 
-def generate_typescript(contract: Contract) -> dict[str, str]:
+def generate_typescript(
+    contract: Contract, *, model_exports: Mapping[str, str] | None = None
+) -> dict[str, str]:
     public_names = {
         "Problem",
         "ProblemError",
@@ -98,6 +101,8 @@ def generate_typescript(contract: Contract) -> dict[str, str]:
         "TransportError",
     }
     for declaration in contract.declarations:
+        if model_exports is not None and declaration.name in model_exports:
+            continue
         if declaration.name in public_names:
             raise ContractError(f"Reserved TypeScript model name: {declaration.name}")
         public_names.add(declaration.name)
@@ -125,6 +130,12 @@ def generate_typescript(contract: Contract) -> dict[str, str]:
     def event_policy(operation: Operation) -> str | None:
         return _event_policy(contract, operation)
 
+    def access(key: str) -> str:
+        return "[" + json.dumps(key) + "]" if model_exports is not None else "." + key
+
+    def path(operation: Operation) -> str:
+        return _path(operation, wire_names=model_exports is not None)
+
     add_filters(
         env,
         ts_type=_render_type,
@@ -133,7 +144,9 @@ def generate_typescript(contract: Contract) -> dict[str, str]:
         input_name=_input_name,
         required=_required,
         error_type=_error_type,
-        path=_path,
+        path=path,
+        param_key=json.dumps if model_exports is not None else str,
+        access=access,
         operation_doc=documentation,
         event_policy=event_policy,
     )
@@ -141,6 +154,19 @@ def generate_typescript(contract: Contract) -> dict[str, str]:
     declarations: list[str] = []
     for declaration in contract.declarations:
         name, type_ = declaration.name, declaration.type
+        if model_exports is not None and name in model_exports:
+            public = model_exports[name]
+            declarations.append(
+                f'export type {name} = import("../../models.js").{public};'
+            )
+            if isinstance(type_, StringEnum):
+                members = {member.name: member.value for member in type_.members}
+                declarations.append(
+                    f"export const {name} = {json.dumps(members)} as const;"
+                )
+            elif isinstance(type_, EnumAlias):
+                declarations.append(f"export const {name} = {type_.target};")
+            continue
         if isinstance(type_, StringEnum):
             members = "\n".join(
                 f"  {member.name}: {json.dumps(member.value)},"
@@ -296,13 +322,15 @@ def _property_name(name: str) -> str:
     return name if re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", name) else json.dumps(name)
 
 
-def _path(operation: Operation) -> str:
+def _path(operation: Operation, *, wire_names: bool = False) -> str:
     parts: list[str] = []
     cursor = 0
     by_name = {param.name: param.argument for param in operation.parameters}
     for match in re.finditer(r"\{([^{}]+)\}", operation.path):
         parts.append(json.dumps(operation.path[cursor : match.start()]))
-        parts.append(f"encodePath(input.{by_name[match[1]]})")
+        arg = by_name[match[1]]
+        access = "[" + json.dumps(arg) + "]" if wire_names else "." + arg
+        parts.append(f"encodePath(input{access})")
         cursor = match.end()
     parts.append(json.dumps(operation.path[cursor:]))
     return " + ".join(parts)

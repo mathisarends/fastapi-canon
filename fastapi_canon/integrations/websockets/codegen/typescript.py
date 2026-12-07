@@ -49,7 +49,12 @@ from fastapi_canon.integrations.websockets.codegen.options import (
 from fastapi_canon.integrations.websockets.codegen.templating import render_template
 
 
-def render_files(ir: ClientIr, options: TypeScriptClientOptions) -> dict[str, str]:
+def render_files(
+    ir: ClientIr,
+    options: TypeScriptClientOptions,
+    *,
+    model_exports: Mapping[str, str] | None = None,
+) -> dict[str, str]:
     """Render one generated TypeScript leaf package."""
     view = client_view(ir, api_root=options.api_root, api_names=options.api_names)
     client_name = _client_name(ir, options)
@@ -84,7 +89,7 @@ def render_files(ir: ClientIr, options: TypeScriptClientOptions) -> dict[str, st
         "index.ts": renderer.index(),
     }
     if ir.declarations:
-        files["models.ts"] = renderer.models()
+        files["models.ts"] = renderer.models(model_exports)
     if ir.operations or ir.notifications:
         files["routes.ts"] = renderer.routes()
     files["errors.ts"] = renderer.errors()
@@ -159,8 +164,22 @@ class _Renderer:
         self.options = options
         self.client_name = client_name
 
-    def models(self) -> str:
-        return self.module(self._template("models", declarations=self._ir.declarations))
+    def models(self, model_exports: Mapping[str, str] | None) -> str:
+        exports = model_exports or {}
+        lines = []
+        local = []
+        for decl in self._ir.declarations:
+            if decl.name not in exports:
+                local.append(decl)
+                continue
+            name = _schema_name(decl.name)
+            public = exports[decl.name]
+            lines.append(f'export type {name} = import("../../models.js").{public};')
+            if isinstance(decl, EnumDecl):
+                members = {member.name: member.value for member in decl.members}
+                lines.append(f"export const {name} = {json.dumps(members)} as const;")
+        lines.append(self._template("models", declarations=local))
+        return self.module("\n".join(lines))
 
     def namespaces_index(self) -> str:
         return self.module(self._template("namespace_index", nodes=self.nodes))

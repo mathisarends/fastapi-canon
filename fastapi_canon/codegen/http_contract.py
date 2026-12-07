@@ -49,6 +49,7 @@ def _operation(
     method: str,
 ) -> SdkOperation | None:
     result_types, responses = _responses(types, op, method)
+    inputs, parameters, required = _parameters(types, item, op, path=path)
     if any("text/event-stream" in content for content in responses.values()):
         if sum(len(content) for content in responses.values()) != 1:
             raise ValueError(
@@ -62,7 +63,6 @@ def _operation(
     source = op.get("operationId")
     if not isinstance(source, str) or not source:
         raise ValueError("Expected a non-empty operationId")
-    inputs, parameters, required = _parameters(types, item, op, path=path)
     request = types.resolve(op.get("requestBody", {}))
     if request and method in {"get", "head"}:
         raise ValueError("Fetch cannot send a body with GET or HEAD")
@@ -103,13 +103,17 @@ def _responses(
     variants = []
     statuses: dict[str, dict[str, str]] = {}
     for status, value in operation.get("responses", {}).items():
-        if status == "3XX":
-            variants.append("void")
-        if status in {"301", "302", "303", "307", "308", "3XX"}:
+        if status == "307":
             variants.append("Response")
             statuses[status] = {}
             continue
-        if not re.fullmatch(r"2(?:[0-9]{2}|XX)|304|default", status):
+        if not re.fullmatch(r"[2-5][0-9]{2}", status) or (
+            status.startswith("3") and status != "304"
+        ):
+            raise ValueError(
+                f"Unsupported response status {status!r} in the Canon HTTP profile"
+            )
+        if not status.startswith("2") and status != "304":
             continue
         content = types.resolve(value).get("content", {})
         media = {}
@@ -129,11 +133,6 @@ def _responses(
                 else:
                     variants.append("Blob")
         statuses[status] = media
-    if ("2XX" in statuses or "default" in statuses) and not {
-        "204",
-        "205",
-    } <= statuses.keys():
-        variants.append("void")
     return variants, statuses
 
 
@@ -164,45 +163,24 @@ def _parameters(
         if loc not in fields:
             raise ValueError(f"Unsupported parameter location: {loc}")
         schema = p.get("schema")
-        if "content" in p:
-            content = p["content"]
-            if (
-                schema is not None
-                or len(content) != 1
-                or _media_kind(next(iter(content))) != "json"
-                or "style" in p
-                or "explode" in p
-            ):
-                raise ValueError(
-                    f"Unsupported content serialization of {loc} parameter {wire!r}"
-                )
-            schema = next(iter(content.values())).get("schema", {})
-        if schema is None:
-            raise ValueError(
-                f"Expected schema or JSON content for {loc} parameter {wire!r}"
-            )
-        default_style = "form" if loc == "query" else "simple"
-        style = p.get("style", default_style)
-        if style not in {
-            "path": {"simple", "label", "matrix"},
-            "header": {"simple"},
-            "query": {"form", "deepObject", "spaceDelimited", "pipeDelimited"},
-        }[loc] or p.get("allowReserved"):
-            raise ValueError(f"Unsupported serialization of {loc} parameter {wire!r}")
-        explode = p.get("explode", style == "form")
-        if (style == "deepObject" and not explode) or (
-            style in {"pipeDelimited", "spaceDelimited"} and explode
+        if schema is None or "content" in p:
+            raise ValueError(f"Expected schema for {loc} parameter {wire!r}")
+        style = "form" if loc == "query" else "simple"
+        if (
+            p.get("style", style) != style
+            or p.get("explode", loc == "query") != (loc == "query")
+            or p.get("allowReserved")
         ):
             raise ValueError(
-                f"Unsupported explode={explode} for {style} parameter {wire!r}"
+                f"Unsupported serialization of {loc} parameter {wire!r} in the Canon HTTP profile"
             )
+        if not _wire_parameter(types, schema, arrays=loc == "query"):
+            raise ValueError(f"Unsupported wire shape for {loc} parameter {wire!r}")
         if loc == "path" and not p.get("required"):
             raise ValueError(f"Path parameter {wire} must be required")
-        key = identifier(wire) if loc == "path" else wire
+        key = wire
         if loc == "path" and key in {"headers", "query", "body", "contentType"}:
             raise ValueError(f"Path input {key} collides with request options")
-        if any(v["location"] == loc and v["key"] == key for v in parameters):
-            raise ValueError(f"Duplicate parameter input {key}")
         required = bool(p.get("required"))
         if required:
             needed.add(loc)
@@ -212,11 +190,7 @@ def _parameters(
         parameters.append(
             {
                 "name": wire,
-                "key": key,
                 "location": loc,
-                "json": "content" in p,
-                "style": style,
-                "explode": explode,
                 "required": required,
             }
         )
@@ -227,6 +201,48 @@ def _parameters(
                 f"{group}{'' if loc in needed else '?'}: {{ {'; '.join(fields[loc])} }}"
             )
     return inputs, parameters, bool(needed)
+
+
+def _wire_parameter(
+    types: SchemaTypes,
+    schema: Any,
+    *,
+    arrays: bool,
+    visited: frozenset[str] = frozenset(),
+) -> bool:
+    if not isinstance(schema, dict):
+        return False
+    if "$ref" in schema:
+        ref = schema["$ref"]
+        if ref in visited:
+            return False
+        return _wire_parameter(
+            types, types.resolve(schema), arrays=arrays, visited=visited | {ref}
+        )
+    for key in ("anyOf", "oneOf", "allOf"):
+        if key in schema:
+            return bool(schema[key]) and all(
+                _wire_parameter(types, item, arrays=arrays, visited=visited)
+                for item in schema[key]
+            )
+    kind = schema.get("type")
+    if isinstance(kind, list):
+        return all(
+            _wire_parameter(
+                types, {**schema, "type": t}, arrays=arrays, visited=visited
+            )
+            for t in kind
+        )
+    if kind == "array":
+        return arrays and _wire_parameter(
+            types, schema.get("items"), arrays=False, visited=visited
+        )
+    if "const" in schema or "enum" in schema:
+        return all(
+            not isinstance(v, (list, dict))
+            for v in schema.get("enum", [schema.get("const")])
+        )
+    return kind in ("string", "integer", "number", "boolean", "null")
 
 
 def _body(types: SchemaTypes, request: dict[str, Any]) -> tuple[str, dict[str, str]]:

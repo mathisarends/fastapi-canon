@@ -10,12 +10,8 @@ export interface HttpConfig {
 
 interface Parameter {
   name: string;
-  key: string;
   location: "path" | "query" | "header";
-  style: string;
-  explode: boolean;
   required: boolean;
-  json: boolean;
 }
 
 interface Operation {
@@ -77,19 +73,20 @@ export function createHttp(config: HttpConfig, lifetime: AbortSignal) {
           ? data
           : data[p.location === "header" ? "headers" : "query"];
       const raw =
-        isObject(values) && Object.hasOwn(values, p.key)
-          ? values[p.key]
+        isObject(values) && Object.hasOwn(values, p.name)
+          ? values[p.name]
           : undefined;
-      if (raw === undefined || (raw === null && !p.json)) {
+      if (raw == null) {
         if (p.required)
           throw new TypeError(`Missing ${p.location} parameter ${p.name}`);
         continue;
       }
-      const value = p.json ? JSON.stringify(raw) : raw;
-      if (p.location === "header")
-        headers.set(p.name, segment(p, value, scalar));
-      else if (p.location === "query") query.push(...queryPairs(p, value));
-      else path = path.split(`{${p.name}}`).join(segment(p, value, encoded));
+      if (p.location === "path")
+        path = path.split(`{${p.name}}`).join(encoded(raw));
+      else if (p.location === "header") headers.set(p.name, scalar(raw));
+      else
+        for (const value of Array.isArray(raw) ? raw : [raw])
+          query.push(encoded(p.name) + "=" + encoded(value));
     }
     if (path.split("/").some((part) => /^(?:\.|%2e){1,2}$/i.test(part)))
       throw new TypeError("Dot segments are invalid in HTTP paths");
@@ -97,9 +94,6 @@ export function createHttp(config: HttpConfig, lifetime: AbortSignal) {
     url.pathname = base.pathname.replace(/\/+$/, "") + path;
     url.search = query.join("&");
     const body = requestBody(op, data.body, headers);
-    const redirect = Object.keys(op.responses).some(
-      (status) => status.startsWith("3") && status !== "304",
-    );
     const response = await (config.fetch ?? globalThis.fetch)(url, {
       method: op.method,
       headers,
@@ -111,22 +105,13 @@ export function createHttp(config: HttpConfig, lifetime: AbortSignal) {
         : { credentials: config.credentials }),
     });
     if (
-      redirect &&
-      (response.type === "opaqueredirect" ||
-        (response.status !== 304 &&
-          response.status >= 300 &&
-          response.status < 400 &&
-          (Object.hasOwn(op.responses, String(response.status)) ||
-            Object.hasOwn(op.responses, "3XX"))))
+      Object.hasOwn(op.responses, "307") &&
+      (response.status === 307 || response.type === "opaqueredirect")
     )
       return response as T;
     if (
       !response.ok &&
-      !(
-        response.status === 304 &&
-        (Object.hasOwn(op.responses, "304") ||
-          Object.hasOwn(op.responses, "3XX"))
-      )
+      !(response.status === 304 && Object.hasOwn(op.responses, "304"))
     ) {
       const text = await response.text();
       let details: unknown = text;
@@ -142,10 +127,7 @@ export function createHttp(config: HttpConfig, lifetime: AbortSignal) {
       if (problem) throw new ProblemError(problem);
       throw error;
     }
-    const content =
-      op.responses[String(response.status)] ??
-      op.responses[response.status === 304 ? "3XX" : "2XX"] ??
-      op.responses.default;
+    const content = op.responses[String(response.status)];
     if (!content)
       throw new ProtocolError(`Undeclared HTTP status ${response.status}`);
     if (
@@ -244,68 +226,6 @@ function* formFields(value: unknown): Generator<[string, unknown]> {
     for (const item of Array.isArray(field) ? field : [field])
       yield [key, item];
   }
-}
-
-function queryPairs(p: Parameter, value: unknown): string[] {
-  const name = encoded(p.name);
-  const pair = (key: string, val: unknown) => encoded(key) + "=" + encoded(val);
-  if (p.style === "deepObject") {
-    if (!isObject(value)) throw new TypeError(`Expected object for ${p.name}`);
-    return Object.entries(value).map(([k, v]) =>
-      pair(p.name + "[" + k + "]", v),
-    );
-  }
-  const delimiter =
-    p.style === "pipeDelimited"
-      ? "%7C"
-      : p.style === "spaceDelimited"
-        ? "%20"
-        : ",";
-  if (Array.isArray(value)) {
-    if (p.explode) return value.map((v) => pair(p.name, v));
-    return [name + "=" + value.map(encoded).join(delimiter)];
-  }
-  if (isObject(value)) {
-    const entries = Object.entries(value);
-    return p.explode
-      ? entries.map(([k, v]) => pair(k, v))
-      : [
-          name +
-            "=" +
-            entries
-              .flatMap(([k, v]) => [encoded(k), encoded(v)])
-              .join(delimiter),
-        ];
-  }
-  return [pair(p.name, value)];
-}
-
-function segment(
-  p: Parameter,
-  value: unknown,
-  encode: (v: unknown) => string,
-): string {
-  const matrix = p.style === "matrix",
-    label = p.style === "label";
-  const name = encode(p.name);
-  const prefix = matrix ? ";" + name + "=" : label ? "." : "";
-  const sep = p.explode && label ? "." : ",";
-  if (Array.isArray(value))
-    return prefix + value.map(encode).join(matrix && p.explode ? prefix : sep);
-  if (isObject(value)) {
-    const entries = Object.entries(value);
-    if (p.explode)
-      return (
-        (matrix ? ";" : prefix) +
-        entries
-          .map(([k, v]) => encode(k) + "=" + encode(v))
-          .join(matrix ? ";" : sep)
-      );
-    return (
-      prefix + entries.flatMap(([k, v]) => [encode(k), encode(v)]).join(",")
-    );
-  }
-  return prefix + encode(value);
 }
 
 function scalar(value: unknown): string {

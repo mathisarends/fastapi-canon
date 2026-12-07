@@ -14,7 +14,7 @@ import { {{ child.factory }} } from "./{{ child.directory }}/api.js";
 {% if operation.parameters or operation.body %}
 export interface {{ operation | input_name }} {
 {% for param in operation.parameters %}
-  {{ param.argument }}{{ '' if param.required else '?' }}: {{ param.type | ts_type('Types.') }};
+  {{ param.argument | param_key }}{{ '' if param.required else '?' }}: {{ param.type | ts_type('Types.') }};
 {% endfor %}
 {% if operation.body %}
   body{{ '' if operation.body.required else '?' }}: {{ operation.body.type | ts_type('Types.') }};
@@ -47,9 +47,9 @@ export function {{ factory }}(client: ClientOptions) {
       const headers = new Headers();
 {% for param in operation.parameters %}
 {% if param.location == 'query' %}
-      appendQuery(query, {{ param.name | json }}, input.{{ param.argument }}, {{ 'true' if param.explode else 'false' }}{{ ', true' if param.required else '' }});
+      appendQuery(query, {{ param.name | json }}, input{{ param.argument | access }}, {{ 'true' if param.explode else 'false' }}{{ ', true' if param.required else '' }});
 {% elif param.location == 'header' %}
-      setHeader(headers, {{ param.name | json }}, input.{{ param.argument }}{{ ', true' if param.required else '' }});
+      setHeader(headers, {{ param.name | json }}, input{{ param.argument | access }}{{ ', true' if param.required else '' }});
 {% endif %}
 {% endfor %}
       return stream<{{ operation.event | ts_type('Types.') }}>(client, {
