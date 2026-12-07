@@ -15,6 +15,9 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0320-unreleased).
 ### Added
 
 - Support Python 3.15.
+- Generated TypeScript SSE and RPC clients export
+  [`problemFrom(error)`](docs/06-codegen.md#errors-in-clients), which reads a
+  problem from errors of any generated client.
 
 ## 0.31.0 - 2026-12-02
 

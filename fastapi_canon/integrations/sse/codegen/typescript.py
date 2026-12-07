@@ -93,6 +93,7 @@ def generate_typescript(contract: Contract) -> dict[str, str]:
         "RequestOptions",
         "HttpError",
         "isHttpError",
+        "problemFrom",
         "StreamParseError",
         "TransportError",
     }
@@ -185,7 +186,8 @@ def generate_typescript(contract: Contract) -> dict[str, str]:
         'export type { Client } from "./client.js";',
         'export * from "./types.js";',
         'export type { ClientOptions, RequestOptions } from "./transport/sse.js";',
-        'export { ProblemError, ProtocolError } from "./transport/problem.js";',
+        "export { ProblemError, ProtocolError, problemFrom } "
+        'from "./transport/problem.js";',
         'export type { Problem } from "./transport/problem.js";',
         "export { HttpError, isHttpError, TransportError, StreamParseError } "
         'from "./transport/errors.js";',

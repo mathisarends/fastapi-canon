@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createClient, HttpError, isHttpError, ProblemError, TransportError } from "../../../examples/sse/agent_runs/generated/index.js";
+import { createClient, HttpError, isHttpError, ProblemError, problemFrom, TransportError } from "../../../examples/sse/agent_runs/generated/index.js";
 import { consumeWithErrors, decodeValidationError } from "../../../examples/sse/agent_runs/errors.js";
 
 type MissingProblem = {
@@ -54,6 +54,22 @@ test("body guards leave status and operation checks to callers", () => {
   const error = new HttpError(502, body, new Response(null, { status: 502 }));
   assert.equal(isHttpError(error, isMissingProblem), true);
   assert.equal(error.status, 502);
+});
+
+test("problemFrom reads problems and rejects other failures", () => {
+  const problem = { type: "urn:example:missing", title: "Not found", code: "missing", detail: "Gone", retry_after: 3 };
+  const response = (status: number) => new Response(null, { status });
+  assert.equal(problemFrom(new ProblemError(problem)), problem);
+  assert.deepEqual(problemFrom(new HttpError(404, problem, response(404))), { ...problem, status: 404 });
+  assert.deepEqual(problemFrom(new HttpError(404, { ...problem, status: 404 }, response(404))), { ...problem, status: 404 });
+  for (const failure of [
+    null, "boom", problem, new Error("boom"), new TransportError("offline"),
+    { problem: { title: "No type" } },
+    new HttpError(502, "<html>Bad gateway</html>", response(502)),
+    new HttpError(502, { ...problem, status: 404 }, response(502)),
+  ]) {
+    assert.equal(problemFrom(failure), null);
+  }
 });
 
 const validation = {

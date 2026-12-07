@@ -698,6 +698,15 @@ const client = (wire, status = 200, type = "text/event-stream") => sse.createCli
   assert(error instanceof rpc.ProjectMissingError);
   assert.equal(error.problem.replacement, null);
   assert.throws(() => rpcErrors.errorFromResponse(-32000,"","Bad",undefined,{...payload,status:404}),rpc.ProtocolError);
+  assert.deepEqual(sse.problemFrom(error), payload);
+  const streamed = await collect(client(`event: canon.problem\ndata: ${JSON.stringify(payload)}\n\n`).projects.events({project_id:2})).catch(e => e);
+  assert.deepEqual(rpc.problemFrom(streamed), payload);
+  const proxied = {...payload, detail: "Project 7 was deleted", instance: "/projects/7", retry_after: 30};
+  const http = await collect(client(JSON.stringify(proxied), 409, "application/json").projects.events({project_id:7})).catch(e => e);
+  assert(http instanceof sse.HttpError);
+  assert.deepEqual(rpc.problemFrom(http), {...proxied, status: 409});
+  const offline = await collect(sse.createClient({baseUrl: "https://test", fetch: async () => { throw new TypeError("offline"); }}).projects.events({project_id:1})).catch(e => e);
+  assert.equal(rpc.problemFrom(offline), null);
 })().catch(e => { console.error(e); process.exitCode = 1; });
 """,
         encoding="utf-8",

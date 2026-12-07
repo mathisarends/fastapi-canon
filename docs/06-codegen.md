@@ -65,8 +65,18 @@ them are never touched, and stale generated files are removed.
 ## Errors in clients
 
 Every client raises `ProblemError` with a subclass per declared error. Classes
-from different clients are distinct, so normalize them in an adapter if your app
-uses several clients.
+from different clients are distinct. Generated TypeScript SSE and RPC clients
+export `problemFrom`, which reads the problem from either client's errors and
+from an SSE `HttpError` whose body is a problem:
+
+```ts
+import { problemFrom } from "./generated-rpc/index.js";
+
+const problem = problemFrom(error); // Problem | null
+if (problem?.code === "invalid_credentials") showSignIn();
+```
+
+It returns `null` for network failures, other exceptions and malformed bodies.
 
 ## Go deeper
 
