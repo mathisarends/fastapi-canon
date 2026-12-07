@@ -138,6 +138,21 @@ Overrides replace bindings from features or an integration's `providers()`.
 Use a Dishka decorator in `final_providers()` to wrap an effective binding.
 Rebinding an existing dependency in this phase fails preflight.
 
+## Testing selected features
+
+```python
+app = composition.for_test(
+    features=["watchlist"],
+    integrations=[test_database, Telemetry.disabled()],
+).build(FastAPI())
+```
+
+Only the named features mount routes, run lifespans and run checks. Every
+feature still contributes its providers, errors and exception handlers.
+`integrations=` replaces the enabled integrations; parts of omitted ones are
+dropped. Unknown names fail immediately and missing providers fail at build.
+Combine it with `.override(...)`; the original composition stays unchanged.
+
 ## Outside the app
 
 Scripts, workers and CLI commands can open the provider graph independently of

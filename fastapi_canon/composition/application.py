@@ -141,6 +141,57 @@ class Composition(CompositionConfig):
         object.__setattr__(copy, "overrides", overrides)
         return copy
 
+    def for_test(
+        self,
+        *,
+        features: Sequence[str],
+        integrations: Sequence[Integration] | None = None,
+    ) -> Composition:
+        """Return a copy that serves only the named *features*.
+
+        Selected features keep their routers, lifespans and checks in the
+        original order. Every other feature still contributes its providers,
+        errors and exception handlers. *integrations* replaces the enabled
+        integrations; parts of integrations that are no longer enabled are
+        dropped.
+        """
+        raw_features: object = features
+        if not isinstance(raw_features, Sequence) or isinstance(raw_features, str):
+            raise FeatureConfigurationError("for_test features must be a list of names")
+        if not features:
+            raise FeatureConfigurationError("for_test expects at least one feature")
+        known = {feature.name for feature in self.features}
+        selected: set[str] = set()
+        for index, name in enumerate(features):
+            if name not in known:
+                available = ", ".join(repr(feature.name) for feature in self.features)
+                msg = (
+                    f"for_test features[{index}] names unknown feature {name!r}; "
+                    f"available: {available or 'none'}"
+                )
+                raise FeatureConfigurationError(msg)
+            if name in selected:
+                msg = f"for_test features[{index}] repeats feature {name!r}"
+                raise FeatureConfigurationError(msg)
+            selected.add(name)
+        active = self.integrations if integrations is None else tuple(integrations)
+        enabled = {type(integration) for integration in active}
+        return Composition(
+            features=[
+                _test_feature(
+                    feature, selected=feature.name in selected, enabled=enabled
+                )
+                for feature in self.features
+            ],
+            errors=self.errors,
+            router_factory=self.router_factory,
+            integrations=active,
+            request_logging=self.request_logging,
+            overrides=self.overrides,
+            middleware=self.middleware,
+            outer_middleware=self.outer_middleware,
+        )
+
     @asynccontextmanager
     async def container(self) -> AsyncGenerator[AsyncContainer, None]:
         """Open the composed APP-scope container without a FastAPI application.
@@ -199,3 +250,30 @@ def inspect_app(app: FastAPI) -> CompositionInfo:
     if not isinstance(raw_app, FastAPI):
         raise FeatureConfigurationError("app must be a FastAPI instance")
     return installed_description(app)
+
+
+def _test_feature(
+    feature: Feature, *, selected: bool, enabled: set[type[Integration]]
+) -> Feature:
+    parts = tuple(part for part in feature.integrations if part.integration in enabled)
+    if selected:
+        if parts == feature.integrations:
+            return feature
+        return Feature(
+            name=feature.name,
+            routers=feature.routers,
+            providers=feature.providers,
+            integrations=parts,
+            errors=feature.errors,
+            exception_handlers=feature.exception_handlers,
+            lifespan=feature.lifespan,
+            checks=feature.checks,
+        )
+    registry = feature.error_registry
+    return Feature(
+        name=feature.name,
+        providers=feature.providers,
+        integrations=parts,
+        errors=tuple(registry) if registry is not None else (),
+        exception_handlers=feature.exception_handlers,
+    )
