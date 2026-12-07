@@ -4,6 +4,7 @@ Run from the package directory: ``python -m tests.browser.webrtc.server``.
 """
 
 import os
+import subprocess
 from pathlib import Path
 
 import uvicorn
@@ -13,6 +14,8 @@ from fastapi.staticfiles import StaticFiles
 
 from examples.webrtc.practice.app import practice_feature
 from fastapi_canon import Composition
+from fastapi_canon.codegen.config import load_config
+from fastapi_canon.codegen.generate import generate
 
 HERE = Path(__file__).parent
 
@@ -31,4 +34,9 @@ def health() -> dict[str, str]:
 
 
 if __name__ == "__main__":
+    generate(load_config(HERE / "sdk.toml"))
+    tsc = HERE.parents[2] / "node_modules/typescript/bin/tsc"
+    subprocess.run(
+        ["node", str(tsc), "-p", str(HERE / "dist/sdk")], check=True, timeout=30
+    )
     uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("PORT", "8765")))

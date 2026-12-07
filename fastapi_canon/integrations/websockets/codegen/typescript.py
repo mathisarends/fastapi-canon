@@ -105,6 +105,19 @@ def render_files(ir: ClientIr, options: TypeScriptClientOptions) -> dict[str, st
     return {path: _esm_imports(content, path, files) for path, content in files.items()}
 
 
+def typescript_identifier(value: str) -> str:
+    identifier = camel_case(value)
+    if not identifier:
+        raise UnsupportedSchemaError(
+            f"Cannot derive a TypeScript identifier from {value!r}"
+        )
+    if identifier[0].isdigit():
+        identifier = f"_{identifier}"
+    if identifier in _RESERVED_WORDS:
+        identifier = f"{identifier}_"
+    return identifier
+
+
 def _esm_imports(content: str, path: str, files: Mapping[str, str]) -> str:
     def module(match: re.Match[str]) -> str:
         value = match.group(2)
@@ -455,7 +468,7 @@ class _Renderer:
             "message_call": self._message_stream_call,
             "enum_decl": lambda declaration: isinstance(declaration, EnumDecl),
             "enum_type_alias": _enum_type_alias,
-            "identifier": _identifier,
+            "identifier": typescript_identifier,
             "literal": _ts_literal,
             "model_decl": lambda declaration: isinstance(declaration, ModelDecl),
             "null_type": _is_null,
@@ -567,7 +580,7 @@ class _Renderer:
                     f"params: {_schema_name(event.params_model)}{default}"
                 )
         parameters.append("options?: { readonly signal?: AbortSignal }")
-        name = f"  {_identifier(event.operation_name)}"
+        name = f"  {typescript_identifier(event.operation_name)}"
         suffix = f"): Promise<RpcStream<{self._type(event.payload)}>> {{"
         inline = f"{name}({', '.join(parameters)}{suffix}"
         if len(inline) <= _TS_WIDTH:
@@ -609,7 +622,7 @@ class _Renderer:
         parameters.append("options?: RpcRequestOptions")
         prefix = "async " if _is_null(route.result) else ""
         returns = "void" if _is_null(route.result) else self._type(route.result)
-        name = f"  {prefix}{_identifier(route.operation_name)}"
+        name = f"  {prefix}{typescript_identifier(route.operation_name)}"
         suffix = f"): Promise<{returns}> {{"
         inline = f"{name}({', '.join(parameters)}{suffix}"
         if len(inline) <= 80:
@@ -728,7 +741,7 @@ def _validate(
         assert_unique_names(
             f"model {model.name}",
             (
-                NameBinding(field.name, _identifier(field.name))
+                NameBinding(field.name, typescript_identifier(field.name))
                 for field in model.fields
             ),
         )
@@ -739,15 +752,15 @@ def _validate(
         NameBinding("<client.states>", "states"),
         NameBinding("<client.droppedNotifications>", "droppedNotifications"),
         *(
-            NameBinding(node.source_path[-1], _identifier(node.segment))
+            NameBinding(node.source_path[-1], typescript_identifier(node.segment))
             for node in nodes
         ),
         *(
-            NameBinding(route.rpc_name, _identifier(route.operation_name))
+            NameBinding(route.rpc_name, typescript_identifier(route.operation_name))
             for route in root_operations
         ),
         *(
-            NameBinding(event.rpc_name, _identifier(event.operation_name))
+            NameBinding(event.rpc_name, typescript_identifier(event.operation_name))
             for event in client_view(
                 ir,
                 api_root=options.api_root,
@@ -755,7 +768,7 @@ def _validate(
             ).root_notifications
         ),
         *(
-            NameBinding(stream.rpc_name, _identifier(stream.operation_name))
+            NameBinding(stream.rpc_name, typescript_identifier(stream.operation_name))
             for stream in root_streams
         ),
     ]
@@ -766,7 +779,7 @@ def _validate(
             NameBinding("<connect.signal>", "signal"),
             *(NameBinding(option, option) for option in _CONNECT_OPTIONS),
             *(
-                NameBinding(variable.name, _identifier(variable.name))
+                NameBinding(variable.name, typescript_identifier(variable.name))
                 for variable in connect_variables(ir)
             ),
         ]
@@ -790,10 +803,10 @@ def _validate(
             )
         assert_unique_names("connect options", connect_options)
     assert_unique_names("root client", client_members)
-    validate_namespace_names(nodes, _identifier)
+    validate_namespace_names(nodes, typescript_identifier)
     for node in nodes:
         assert_unique_names(
-            f"TypeScript namespace module {_identifier(node.segment)!r}",
+            f"TypeScript namespace module {typescript_identifier(node.segment)!r}",
             (
                 NameBinding(".".join(item.source_path), _api_class(item.path))
                 for item in walk_namespaces((node,))
@@ -801,24 +814,30 @@ def _validate(
         )
     assert_unique_names(
         "servers",
-        (NameBinding(server.name, _identifier(server.name)) for server in ir.servers),
+        (
+            NameBinding(server.name, typescript_identifier(server.name))
+            for server in ir.servers
+        ),
     )
     assert_unique_names(
         "binary streams",
         (
-            NameBinding(stream.name, _identifier(stream.name))
+            NameBinding(stream.name, typescript_identifier(stream.name))
             for stream in ir.binary_streams
         ),
     )
     assert_unique_names(
         "sockets",
-        (NameBinding(socket.name, _identifier(socket.name)) for socket in ir.sockets),
+        (
+            NameBinding(socket.name, typescript_identifier(socket.name))
+            for socket in ir.sockets
+        ),
     )
     for server in ir.servers:
         assert_unique_names(
             f"server {server.name}",
             (
-                NameBinding(variable.name, _identifier(variable.name))
+                NameBinding(variable.name, typescript_identifier(variable.name))
                 for variable in server.variables
             ),
         )
@@ -833,7 +852,7 @@ def _property(value: str) -> str:
 
 
 def _route_key(route: RouteDecl | NotificationDecl) -> str:
-    return _identifier(route.rpc_name)
+    return typescript_identifier(route.rpc_name)
 
 
 def _api_class(path: tuple[str, ...]) -> str:
@@ -841,7 +860,7 @@ def _api_class(path: tuple[str, ...]) -> str:
 
 
 def _api_file(node: NamespaceViewNode) -> str:
-    return f"namespaces/{_identifier(node.path[0])}.ts"
+    return f"namespaces/{typescript_identifier(node.path[0])}.ts"
 
 
 def _route_model_names(routes: Iterable[RouteDecl]) -> set[str]:
@@ -927,7 +946,7 @@ def _stream_connection(stream: BinaryStreamDecl) -> str:
 
 
 def _socket_signature(stream: BinaryStreamDecl | SocketDecl, returns: str) -> str:
-    name = _identifier(stream.operation_name)
+    name = typescript_identifier(stream.operation_name)
     if not stream.call_variables:
         return _socket_return_signature(f"  {name}()", returns)
     fields = [
@@ -972,7 +991,7 @@ def _stream_endpoint(stream: BinaryStreamDecl, rpc: str) -> str:
     """The ``resolveStreamEndpoint(...)`` argument, laid out as Prettier would."""
     return _socket_endpoint(
         stream,
-        f"binaryStreams.{_identifier(stream.name)}",
+        f"binaryStreams.{typescript_identifier(stream.name)}",
         rpc,
         function="resolveStreamEndpoint",
     )
@@ -981,23 +1000,10 @@ def _stream_endpoint(stream: BinaryStreamDecl, rpc: str) -> str:
 def _socket_handle_endpoint(socket: SocketDecl, rpc: str) -> str:
     return _socket_endpoint(
         socket,
-        f"sockets.{_identifier(socket.name)}",
+        f"sockets.{typescript_identifier(socket.name)}",
         rpc,
         function="resolveSocketEndpoint",
     )
-
-
-def _identifier(value: str) -> str:
-    identifier = camel_case(value)
-    if not identifier:
-        raise UnsupportedSchemaError(
-            f"Cannot derive a TypeScript identifier from {value!r}"
-        )
-    if identifier[0].isdigit():
-        identifier = f"_{identifier}"
-    if identifier in _RESERVED_WORDS:
-        identifier = f"{identifier}_"
-    return identifier
 
 
 def _socket_endpoint(

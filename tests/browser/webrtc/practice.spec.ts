@@ -38,3 +38,25 @@ test("server-offered sessions deliver video and typed ticks", async ({ page }) =
 test("adding a track renegotiates an open session", async ({ page }) => {
   expect(await run(page, "renegotiate")).toEqual({ remote: 1, live: true });
 });
+
+test("closing the application SDK closes its live WebRTC session", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const moduleUrl = "/static/sdk/dist/index.js";
+    const { createClient } = await import(moduleUrl);
+    const api = createClient({ baseUrl: location.origin });
+    try {
+      let received!: (value: number) => void;
+      const firstTick = new Promise<number>(resolve => { received = resolve; });
+      const session = await api.studio.clock.connect({ intervalMs: 100 }, {
+        onMessage: { ticks: (tick: { sequence: number }) => received(tick.sequence) },
+      });
+      const tick = await firstTick;
+      await api.close();
+      return { tick, state: session.state, reason: (await session.closed).code };
+    } finally {
+      await api.close();
+    }
+  });
+  expect(result).toEqual({ tick: 0, state: "closed", reason: "closed" });
+});

@@ -1,0 +1,93 @@
+import { createHttp, type HttpConfig } from "./runtime/http.js";
+{% if "sse" in flags %}
+import { createClient as createStreams } from "./runtime/sse/client.js";
+{% endif %}
+{% if "rpc" in flags %}
+import { RpcClient } from "./runtime/rpc/client.js";
+{% endif %}
+{% if "rtc" in flags %}
+import { MediaClient } from "./runtime/rtc/client.js";
+import type { ClientConfig as MediaConfig } from "./runtime/rtc/runtime.js";
+{% endif %}
+
+export interface ClientOptions extends HttpConfig {
+{% if "rpc" in flags %}
+  rpc?: Omit<NonNullable<Parameters<typeof RpcClient.connect>[0]>, "lazy" | "signal">;
+{% endif %}
+{% if "rtc" in flags %}
+  rtc?: Omit<MediaConfig, "baseUrl">;
+{% endif %}
+}
+
+export interface Context {
+  http: ReturnType<typeof createHttp>;
+  signal(signal?: AbortSignal): AbortSignal;
+  close(): Promise<void>;
+{% if "sse" in flags %}
+  sse: ReturnType<typeof createStreams>;
+{% endif %}
+{% if "rpc" in flags %}
+  rpc(): Promise<RpcClient>;
+{% endif %}
+{% if "rtc" in flags %}
+  rtc: MediaClient;
+{% endif %}
+}
+
+export function makeContext(config: ClientOptions): Context {
+  const life = new AbortController();
+  const http = createHttp(config, life.signal);
+{% if "rpc" in flags %}
+  let opening: Promise<RpcClient> | undefined;
+  async function rpc(): Promise<RpcClient> {
+    life.signal.throwIfAborted();
+    opening ??= RpcClient.connect({
+{% if "rpcBase" in flags %}
+      baseUrl: config.baseUrl.replace(/^http/i, "ws").replace(/\/$/, ""),
+{% endif %}
+      ...config.rpc, lazy: true, signal: life.signal,
+{% for flag, prop in [("sockets", "socketConnectionFactory"), ("binary", "streamSocketFactory")] %}
+{% if flag in flags %}
+      {{ prop }}: (url, protocols) => {
+        life.signal.throwIfAborted();
+        const socket: ReturnType<NonNullable<NonNullable<ClientOptions["rpc"]>["{{ prop }}"]>> = config.rpc?.{{ prop }}?.(url, protocols)
+          ?? new WebSocket(url, protocols && [...protocols]);
+        const close = () => socket.close();
+        life.signal.addEventListener("abort", close, {once:true});
+        socket.addEventListener("close", () => life.signal.removeEventListener("abort", close));
+        return socket;
+      },
+{% endif %}
+{% endfor %}
+    }).catch(error => { opening = undefined; throw error; });
+    const client = await opening;
+    life.signal.throwIfAborted();
+    return client;
+  }
+{% endif %}
+  let closing: Promise<void> | undefined;
+  function close(): Promise<void> {
+    if (!closing) {
+{% if "rpc" in flags %}
+      closing = opening?.then(client => client.close(), () => {}) ?? Promise.resolve();
+{% else %}
+      closing = Promise.resolve();
+{% endif %}
+      life.abort();
+    }
+    return closing;
+  }
+  return {
+    http, close,
+    signal: signal => signal ? AbortSignal.any([life.signal, signal]) : life.signal,
+{% if "rpc" in flags %}
+    rpc,
+{% endif %}
+{% if "sse" in flags %}
+    sse: createStreams(config),
+{% endif %}
+{% if "rtc" in flags %}
+    rtc: new MediaClient({...config.rtc, baseUrl: config.baseUrl}),
+{% endif %}
+  };
+}

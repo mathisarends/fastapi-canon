@@ -1,0 +1,313 @@
+import asyncio
+import json
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from examples.canonical_errors.app import create_app
+from examples.websockets.generated_clients.automation import app as automation
+from fastapi_canon.codegen.config import load_config
+from fastapi_canon.codegen.generate import generate
+from tests.unit.integrations.webrtc.server import serve
+
+_ROOT = Path(__file__).parents[3]
+_STRING = {"type": "string"}
+
+
+def test_http_sdk_executes_documented_wire_formats(tmp_path: Path) -> None:
+    config = _project(tmp_path)
+    (config.parent / "contracts/openapi.json").write_text(
+        json.dumps(_http_contract()), encoding="utf-8"
+    )
+    assert generate(load_config(config), offline=True)[1].status == "updated"
+    assert (
+        generate(load_config(config), offline=True, check=True)[1].status == "current"
+    )
+    _build(tmp_path, "http-consumer.ts")
+    runtime = _node(tmp_path, "http.mjs")
+    assert runtime.returncode == 0, runtime.stderr
+
+
+@pytest.mark.asyncio
+async def test_application_sdk_combines_live_transports_and_owns_their_lifetime(
+    tmp_path: Path,
+) -> None:
+    config = _project(tmp_path)
+    assert generate(load_config(config))[1].status == "updated"
+    with config.open("a", encoding="utf-8") as file:
+        file.write('"rtc:clock" = "studio.clock.connect"\n')
+    shutil.copyfile(
+        _ROOT / "examples/webrtc/practice/contract.json",
+        tmp_path / "contracts/webrtc.json",
+    )
+    generate(load_config(config), offline=True)
+    _build(tmp_path, "app-consumer.ts")
+    async with asyncio.timeout(30), serve(create_app()) as base:
+        runtime = await asyncio.to_thread(
+            _node, tmp_path, "application.mjs", base.replace("ws://", "http://")
+        )
+        assert runtime.returncode == 0, runtime.stderr
+    (tmp_path / "contracts/webrtc.json").unlink()
+    config.write_text(
+        config.read_text(encoding="utf-8").replace(
+            '"rtc:clock" = "studio.clock.connect"', ""
+        ),
+        encoding="utf-8",
+    )
+    handwritten = tmp_path / "sdk/notes.txt"
+    handwritten.write_text("keep", encoding="utf-8")
+    assert generate(load_config(config), offline=True, check=True)[1].status == "drift"
+    generate(load_config(config), offline=True)
+    assert not (tmp_path / "sdk/src/runtime/rtc").exists()
+    assert handwritten.read_text(encoding="utf-8") == "keep"
+
+
+@pytest.mark.asyncio
+async def test_rpc_notifications_and_dedicated_sockets_share_client_lifetime(
+    tmp_path: Path,
+) -> None:
+    config = _project(tmp_path)
+    config.write_text(
+        config.read_text(encoding="utf-8").replace(
+            "examples.canonical_errors.app:create_app",
+            "examples.websockets.generated_clients.automation:app",
+        ),
+        encoding="utf-8",
+    )
+    generate(load_config(config))
+    _build(tmp_path)
+    async with asyncio.timeout(30), serve(automation) as base:
+        runtime = await asyncio.to_thread(
+            _node, tmp_path, "websockets.mjs", base.replace("ws://", "http://")
+        )
+        assert runtime.returncode == 0, runtime.stderr
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ("placeholder", "placeholders"),
+        ("collision", "collision"),
+        ("encoding", "custom encoding"),
+        ("reference", "local OpenAPI"),
+    ],
+)
+def test_invalid_http_contract_leaves_prior_output_intact(
+    tmp_path: Path, change: str, message: str
+) -> None:
+    config = _project(tmp_path)
+    path = tmp_path / "contracts/openapi.json"
+    document = _http_contract()
+    path.write_text(json.dumps(document), encoding="utf-8")
+    generate(load_config(config), offline=True)
+    before = {p: p.read_bytes() for p in (tmp_path / "sdk").rglob("*") if p.is_file()}
+    paths = document["paths"]
+    if change == "placeholder":
+        paths["/unexpected/{extra}"] = paths.pop("/shared")
+    elif change == "collision":
+        paths["/other"] = {
+            "get": {**paths["/shared"]["get"], "operationId": "wire.Shared"}
+        }
+    elif change == "encoding":
+        paths["/body"]["post"]["requestBody"]["content"]["multipart/form-data"][
+            "encoding"
+        ] = {"file": {"contentType": "image/png"}}
+    else:
+        document["components"]["schemas"]["Echo"] = {"$ref": "elsewhere.json#/Echo"}
+    path.write_text(json.dumps(document), encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
+        generate(load_config(config), offline=True)
+    assert {
+        p: p.read_bytes() for p in (tmp_path / "sdk").rglob("*") if p.is_file()
+    } == before
+
+
+def _project(root: Path) -> Path:
+    (root / "contracts").mkdir()
+    path = root / "fastapi-canon.toml"
+    path.write_text(
+        '[codegen]\nversion=2\napp="examples.canonical_errors.app:create_app"\n'
+        '[codegen.targets.sdk]\ngenerator="app-sdk"\noutput="sdk"\npackage-name="@example/api"\n'
+        "[codegen.targets.sdk.operation-names]\n",
+        encoding="utf-8",
+    )
+    return path
+
+
+def _build(root: Path, usage: str | None = None) -> None:
+    node = shutil.which("node")
+    tsc = _ROOT / "node_modules/typescript/bin/tsc"
+    if not node or not tsc.is_file():
+        pytest.skip("Install the pinned TypeScript dependencies to compile the SDK")
+    subprocess.run([node, str(tsc), "-p", "sdk"], cwd=root, check=True, timeout=40)
+    if usage is None:
+        return
+    # A separate consumer compiles strictly against the package exports and emitted declarations.
+    project = root / "sdk"
+    shutil.copyfile(_ROOT / "tests/typescript/app-sdk" / usage, project / "consumer.ts")
+    subprocess.run(
+        [
+            node,
+            str(tsc),
+            "--module",
+            "NodeNext",
+            "--target",
+            "ES2022",
+            "--lib",
+            "ES2022,DOM,ESNext.Disposable",
+            "--strict",
+            "--noUncheckedIndexedAccess",
+            "--exactOptionalPropertyTypes",
+            "--noEmit",
+            "consumer.ts",
+        ],
+        cwd=project,
+        check=True,
+        timeout=40,
+    )
+
+
+def _node(root: Path, script: str, *args: str) -> subprocess.CompletedProcess[str]:
+    shutil.copyfile(_ROOT / "tests/typescript/app-sdk" / script, root / "sdk" / script)
+    return subprocess.run(
+        ["node", script, *args],
+        cwd=root / "sdk",
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+
+
+def _http_contract() -> dict[str, Any]:
+    def response(media: str, schema: Any = None) -> dict[str, Any]:
+        return {"description": "response", "content": {media: {"schema": schema or {}}}}
+
+    def operation(name: str, responses: Any, **kwargs: Any) -> dict[str, Any]:
+        return {"operationId": "wire." + name, "responses": responses, **kwargs}
+
+    def param(name: str, location: str, schema: Any, **kwargs: Any) -> dict[str, Any]:
+        return {"name": name, "in": location, "schema": schema, **kwargs}
+
+    strings = {"type": "array", "items": _STRING}
+    obj = {"type": "object", "additionalProperties": _STRING}
+    ok = {"200": response("application/json", {"$ref": "#/components/schemas/Echo"})}
+    paths = {
+        "/shared": {"get": operation("shared", ok)},
+        "/path/{id}/{matrix}/{label}": {
+            "parameters": [
+                param("id", "path", _STRING, required=True),
+                param("x-id", "header", _STRING),
+            ],
+            "get": operation(
+                "encode",
+                ok,
+                parameters=[
+                    param("id", "path", _STRING, required=True),
+                    param(
+                        "matrix",
+                        "path",
+                        obj,
+                        required=True,
+                        style="matrix",
+                        explode=True,
+                    ),
+                    param(
+                        "label",
+                        "path",
+                        strings,
+                        required=True,
+                        style="label",
+                        explode=True,
+                    ),
+                    param("ids", "query", strings),
+                    {
+                        "in": "query",
+                        "name": "json",
+                        "content": {"application/json": {"schema": obj}},
+                    },
+                    param("empty", "query", _STRING),
+                    param("filter", "query", obj, style="deepObject", explode=True),
+                    param("flags", "query", strings, style="pipeDelimited"),
+                    param("values", "query", obj, style="spaceDelimited"),
+                    param("X-ID", "header", strings, required=True),
+                ],
+            ),
+        },
+        "/body": {
+            "post": operation(
+                "body",
+                ok,
+                requestBody={
+                    "required": True,
+                    "content": {
+                        "application/vnd.test+json": {
+                            "schema": {
+                                "anyOf": [
+                                    {"type": "null"},
+                                    {"$ref": "#/components/schemas/Record"},
+                                ]
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {"$ref": "#/components/schemas/Upload"}
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {"type": "object", "properties": {"ids": strings}}
+                        },
+                        "application/octet-stream": {},
+                        "text/plain": {},
+                    },
+                },
+            )
+        },
+        "/result/{mode}": {
+            "get": operation(
+                "result",
+                {
+                    "200": response("application/json", _STRING),
+                    "201": response("image/*"),
+                    "202": response("text/plain"),
+                    "204": {"description": "empty"},
+                    "304": {"description": "cached"},
+                    "2XX": response("application/json", _STRING),
+                },
+                parameters=[param("mode", "path", _STRING, required=True)],
+            )
+        },
+        "/head": {
+            "head": operation("head", {"200": response("application/json", _STRING)})
+        },
+        "/redirect": {
+            "get": operation("redirect", {"302": {"description": "location"}})
+        },
+        "/pending": {"get": operation("pending", ok)},
+    }
+    return {
+        "openapi": "3.1.0",
+        "info": {"title": "Wire tests", "version": "1"},
+        "paths": paths,
+        "components": {
+            "schemas": {
+                "Echo": {"type": "object", "additionalProperties": True},
+                "Record": {
+                    "type": "object",
+                    "required": ["id", "secret"],
+                    "properties": {
+                        "id": {"type": "integer", "readOnly": True},
+                        "secret": {"type": "string", "writeOnly": True},
+                    },
+                },
+                "Upload": {
+                    "type": "object",
+                    "required": ["file"],
+                    "properties": {
+                        "file": {"type": "string", "format": "binary"},
+                        "tag": strings,
+                    },
+                },
+            }
+        },
+    }

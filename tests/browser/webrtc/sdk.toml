@@ -1,0 +1,11 @@
+[codegen]
+version = 2
+app = "examples.webrtc.practice.app:app"
+contracts = "dist/sdk-contracts"
+
+[codegen.targets.app]
+generator = "app-sdk"
+output = "dist/sdk"
+
+[codegen.targets.app.operation-names]
+"rtc:clock" = "studio.clock.connect"

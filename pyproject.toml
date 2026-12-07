@@ -66,6 +66,7 @@ webrtc = "fastapi_canon.integrations.webrtc.codegen.cli:main"
 websockets = "fastapi_canon.integrations.websockets.codegen.cli:main"
 
 [project.entry-points."fastapi_canon.generators"]
+app-sdk = "fastapi_canon.codegen.app_sdk:GENERATOR"
 sse = "fastapi_canon.integrations.sse.codegen.generator:GENERATOR"
 webrtc = "fastapi_canon.integrations.webrtc.codegen.generator:GENERATOR"
 websockets = "fastapi_canon.integrations.websockets.codegen.generator:GENERATOR"

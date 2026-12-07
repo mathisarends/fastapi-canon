@@ -192,6 +192,7 @@ def build_ir(
     target: ClientLanguage = "python",
     diagnostics: list[GenerationDiagnostic] | None = None,
     include_operations: tuple[str, ...] | None = None,
+    component_names: dict[str, str] | None = None,
 ) -> Contract:
     validate_contract(document)
     if include_operations is not None and (
@@ -423,6 +424,8 @@ def build_ir(
     from fastapi_canon.integrations.sse.codegen.enums import with_enums
 
     contract = with_enums(Contract(tuple(operations), types.declarations(), schemes))
+    if component_names is not None:
+        component_names.update((ref, name) for name, ref in types.names.items())
     found = collect_diagnostics(document, contract, target)
     if diagnostics is None:
         emit_diagnostics(found)

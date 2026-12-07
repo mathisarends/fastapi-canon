@@ -131,15 +131,15 @@ def generate_typescript(
     claim(names_in_use, client_name, "the client class")
     members = {"config": "the client configuration member"}
     for session in sessions:
-        pascal = _pascal(session["name"])
+        pascal = session_type_name(session["name"])
         owner = f"session {session['name']!r}"
-        claim(members, _camel(session["name"]), owner)
+        claim(members, session_member(session["name"]), owner)
         for name in (
             f"{pascal}Channels",
             f"{pascal}Parameters",
             f"{pascal}ConnectOptions",
             f"{pascal}Session",
-            f"{_camel(session['name'])}Descriptor",
+            f"{session_member(session['name'])}Descriptor",
         ):
             claim(names_in_use, name, owner)
     names = _definition_names(contract.get("definitions", {}), set(names_in_use))
@@ -164,6 +164,19 @@ def runtime_source() -> str:  # smelt: ignore[VIS009] -- external API
         .joinpath("templates/runtime.ts")
         .read_text(encoding="utf-8")
     )
+
+
+def session_member(name: str) -> str:
+    pascal = session_type_name(name).lstrip("_")
+    result = pascal[:1].lower() + pascal[1:]
+    if not result or result[0].isdigit() or result in _RESERVED_WORDS:
+        return f"_{result}"
+    return result
+
+
+def session_type_name(name: str) -> str:
+    result = "".join(word[:1].upper() + word[1:] for word in _words(name)) or "Session"
+    return f"_{result}" if result[0].isdigit() else result
 
 
 # ------------------------------------------------------------------ client
@@ -402,8 +415,8 @@ def _client(
 
 def _session_types(session: Mapping[str, Any], models: _Emitter) -> str:
     name: str = session["name"]
-    pascal = _pascal(name)
-    camel = _camel(name)
+    pascal = session_type_name(name)
+    camel = session_member(name)
     parts: list[str] = []
 
     channels: Sequence[Mapping[str, Any]] = session["channels"]
@@ -528,7 +541,7 @@ def _parameters(
     for parameter in session.get("parameters", []):
         if parameter.get("in") not in ("path", "query"):
             raise ContractError(f"Unsupported parameter location {parameter!r}")
-        key = _camel(parameter["name"])
+        key = session_member(parameter["name"])
         if key in _RESERVED_OPTIONS:
             raise ContractError(
                 f"Parameter {parameter['name']!r} of session {session['name']!r} "
@@ -551,20 +564,20 @@ def _client_class(sessions: Sequence[Mapping[str, Any]], client_name: str) -> st
         f"export class {client_name} {{",
     ]
     for session in sessions:
-        pascal = _pascal(session["name"])
+        pascal = session_type_name(session["name"])
         doc = _doc(session.get("description"), "  ")
         if doc:
             lines.append(doc.rstrip("\n"))
         lines.append(
-            f"  readonly {_camel(session['name'])}: "
+            f"  readonly {session_member(session['name'])}: "
             f"SessionApi<{pascal}Channels, {pascal}ConnectOptions>;"
         )
     if sessions:
         lines.append("")
     lines.append("  constructor(readonly config: ClientConfig = {}) {")
     for session in sessions:
-        pascal = _pascal(session["name"])
-        camel = _camel(session["name"])
+        pascal = session_type_name(session["name"])
+        camel = session_member(session["name"])
         lines.append(
             f"    this.{camel} = sessionApi<{pascal}Channels, {pascal}ConnectOptions>"
             f"(config, {camel}Descriptor);"
@@ -604,16 +617,3 @@ def _ts_value(value: Any, indent: str) -> str:
 def _words(name: str) -> list[str]:
     spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name)
     return [word for word in re.split(r"[^A-Za-z0-9]+", spaced) if word]
-
-
-def _camel(name: str) -> str:
-    pascal = _pascal(name).lstrip("_")
-    result = pascal[:1].lower() + pascal[1:]
-    if not result or result[0].isdigit() or result in _RESERVED_WORDS:
-        return f"_{result}"
-    return result
-
-
-def _pascal(name: str) -> str:
-    result = "".join(word[:1].upper() + word[1:] for word in _words(name)) or "Session"
-    return f"_{result}" if result[0].isdigit() else result

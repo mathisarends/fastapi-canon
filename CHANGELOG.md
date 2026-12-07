@@ -14,6 +14,8 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0320-unreleased).
 
 ### Added
 
+- Generate a TypeScript application SDK for HTTP, SSE, WebSocket RPC and WebRTC
+  with the optional `app-sdk` target.
 - Support Python 3.15.
 - Generated TypeScript SSE and RPC clients export
   [`problemFrom(error)`](docs/06-codegen.md#errors-in-clients), which reads a

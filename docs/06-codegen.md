@@ -7,14 +7,82 @@ Generate typed clients from your app and fail CI when they drift. Install
 
 | Transport | Generator | Languages |
 | --- | --- | --- |
+| Application SDK (HTTP, SSE, WebSockets, WebRTC) | `app-sdk` | TypeScript |
 | SSE streams | `sse` | Python, TypeScript |
 | WebSocket RPC | `websockets` | Python, TypeScript |
 | WebRTC sessions | `webrtc` | TypeScript |
-| Plain HTTP | your OpenAPI tool (Orval, openapi-ts, …) | any |
+| External HTTP client | your OpenAPI tool (Orval, openapi-ts, …) | any |
 
-Each transport gets its own client, so HTTP tools keep their query and mutation
-helpers while stream clients keep their own cancellation rules. Your Python
-models and `Error` declarations are the single source.
+Choose `app-sdk` for one client grouped by feature. Choose an individual target
+when an application needs only that transport's SDK.
+
+## One TypeScript package
+
+Add this target to the configuration below and run `fastapi-canon generate`.
+Install its development dependency with `pnpm --dir clients/app install`, then
+run `pnpm --dir clients/app build` and link the package to your frontend.
+
+```toml
+[codegen.targets.app]
+generator = "app-sdk"
+output = "clients/app"
+package-name = "@example/api"
+```
+
+With the [projects example](../examples/canonical_errors/app.py), one client covers all three operations:
+
+```ts
+import { createClient } from "@example/api";
+
+const api = createClient({ baseUrl: "https://api.example.com" });
+try {
+  const project = await api.projects.get({ projectId: 1 });          // HTTP
+  for await (const event of api.projects.events({ projectId: 1 })) { // SSE
+    console.log(project.id, event.sequence);
+  }
+  await api.projects.cancel({ project_id: 1 });                      // RPC
+} finally {
+  await api.close();
+}
+```
+
+HTTP and SSE share Fetch settings. RPC opens connections on demand and accepts
+WebSocket credentials under `rpc`. WebRTC accepts peer and signaling settings
+under `rtc`. Each `connect` returns its own session. For example, the
+[practice service](../examples/webrtc/practice/contract.json) exposes
+`await api.clock.connect({ intervalMs: 200 }, { signal, onTrack })`.
+Closing the client cancels active requests and streams and closes its sessions.
+
+Dotted operation IDs become nested members. Other HTTP operations use the first
+tag (default `http`), and other SSE operations use the first tag (default
+`streams`). Override names or resolve collisions explicitly:
+
+```toml
+[codegen.targets.app.operation-names]
+"http:projects.get" = "projects.byId"
+"rtc:clock" = "studio.clock.connect"
+```
+
+The package exports `createClient`, model types, `problemCodes` and `problemFrom`.
+Its `src/features/` contains the domain APIs and `src/runtime/` contains the
+transports present in the contracts. `--offline` reads `openapi.json` and any
+saved `openrpc.json` and `webrtc.json` in the same contract directory.
+
+### HTTP conventions
+
+- Pass path parameters on the input object. Use wire names inside `query`
+  and `headers`, and pass a per-call `signal` in the options argument.
+  Browser cookies use the client's Fetch `credentials` setting.
+- Pass `body` for a single request media type. For several media types use
+  `body: { contentType, value }`. Multipart files accept `Blob` or `File`.
+- JSON responses decode to the declared type, text to `string`, downloads to
+  `Blob` and bodyless successes to `undefined`. Declared redirects return
+  a Fetch `Response`; browsers can expose an opaque redirect. HTTP failures
+  carry a Canon Problem or an `HttpError` with its status and details.
+- Generation rejects external references, custom form encodings,
+  `allowReserved` query serialization and unsupported parameter styles.
+  JSON Schema model types describe the wire shape. Runtime JSON parsing checks
+  syntax; the server enforces schema constraints.
 
 ## Configure
 

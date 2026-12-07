@@ -1,0 +1,192 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import {
+  createClient,
+  HttpError,
+  ProtocolError,
+  problemFrom,
+} from "@example/api";
+
+let pending;
+const started = new Promise((resolve) => {
+  pending = resolve;
+});
+const server = createServer(async (req, res) => {
+  const path = req.url.split("?")[0];
+  const send = (status, type, body) => {
+    res.writeHead(status, { "content-type": type });
+    res.end(body);
+  };
+  if (path === "/prefix/pending") {
+    pending();
+    return;
+  }
+  if (path === "/prefix/redirect") {
+    res.writeHead(302, { location: "/unreachable" });
+    res.end();
+    return;
+  }
+  if (path === "/prefix/head") return send(200, "application/json");
+  if (path.startsWith("/prefix/result/")) {
+    switch (path.split("/").pop()) {
+      case "wild":
+        return send(201, "image/png", Buffer.from([1, 2]));
+      case "text":
+        return send(202, "text/plain; charset=utf-8", "hallo");
+      case "range":
+        return send(206, "application/json", '"partial"');
+      case "empty":
+        return send(204, "text/plain");
+      case "cached":
+        return send(304, "text/plain");
+      case "broken":
+        return send(200, "application/json", "{broken");
+      case "wrong-media":
+        return send(200, "text/plain", "surprise");
+      case "plain-error":
+        return send(400, "text/plain", "bad data");
+      case "malformed":
+        return send(400, "application/problem+json", '{"code":3}');
+      case "problem":
+        return send(
+          409,
+          "application/problem+json",
+          JSON.stringify({
+            title: "Busy",
+            type: "urn:busy",
+            code: "busy",
+            detail: "Try later",
+            retry_after: 8,
+          }),
+        );
+    }
+  }
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  const bytes = Buffer.concat(chunks);
+  const type = req.headers["content-type"] ?? "";
+  let body = bytes.toString();
+  if (type.startsWith("multipart/form-data")) {
+    const form = await new Response(bytes, {
+      headers: { "content-type": type },
+    }).formData();
+    body = { file: await form.get("file").text(), tag: form.getAll("tag") };
+  }
+  send(
+    200,
+    "application/json; charset=utf-8",
+    JSON.stringify({
+      url: req.url,
+      id: req.headers["x-id"],
+      accept: req.headers.accept,
+      base: req.headers["x-app"],
+      type,
+      body,
+      bytes: [...bytes],
+    }),
+  );
+});
+server.listen(0, "127.0.0.1");
+await once(server, "listening");
+const baseUrl = "http://127.0.0.1:" + server.address().port + "/prefix/";
+const api = createClient({
+  baseUrl,
+  headers: { "x-app": "shared", "x-id": "shared" },
+});
+try {
+  const input = {
+    id: "a/b ?#%!",
+    matrix: { key: "=: /" },
+    label: ["one", "two three"],
+    headers: { "X-ID": ["a", "b"] },
+    query: {
+      ids: ["x&y", "ü"],
+      empty: "",
+      json: { tag: "a&b" },
+      filter: { "a b": "c+d" },
+      flags: ["p", "q"],
+      values: { a: "x", b: "y" },
+    },
+  };
+  const echo = await api.wire.encode(input, { headers: { "x-app": "local" } });
+  assert.equal(
+    echo.url,
+    "/prefix/path/a%2Fb%20%3F%23%25%21/;key=%3D%3A%20%2F/.one.two%20three?ids=x%26y&ids=%C3%BC&json=%7B%22tag%22%3A%22a%26b%22%7D&empty=&filter%5Ba%20b%5D=c%2Bd&flags=p%7Cq&values=a%20x%20b%20y",
+  );
+  assert.equal(echo.id, "a,b");
+  assert.equal(echo.accept, "application/json");
+  assert.equal(echo.base, "local");
+  assert.equal((await api.wire.shared()).base, "shared");
+  await assert.rejects(api.wire.encode({ ...input, id: ".." }), /Dot segments/);
+  await assert.rejects(
+    api.wire.encode({ ...input, id: undefined }),
+    /Missing path/,
+  );
+  const body = (contentType, value) =>
+    api.wire.body({ body: { contentType, value } });
+  assert.equal((await body("application/vnd.test+json", null)).body, "null");
+  assert.equal((await body("text/plain", "")).body, "");
+  assert.deepEqual(
+    (await body("application/octet-stream", new Uint8Array([0, 255, 1]))).bytes,
+    [0, 255, 1],
+  );
+  assert.equal(
+    (await body("application/x-www-form-urlencoded", { ids: ["a b", "+"] }))
+      .body,
+    "ids=a+b&ids=%2B",
+  );
+  const multipart = await body("multipart/form-data", {
+    file: new Blob(["contents"]),
+    tag: ["x", "y"],
+  });
+  assert.match(multipart.type, /^multipart\/form-data; boundary=/);
+  assert.deepEqual(multipart.body, { file: "contents", tag: ["x", "y"] });
+  const result = (mode) => api.wire.result({ mode });
+  assert.deepEqual(
+    [...new Uint8Array(await (await result("wild")).arrayBuffer())],
+    [1, 2],
+  );
+  assert.equal(await result("text"), "hallo");
+  assert.equal(await result("range"), "partial");
+  assert.equal(await result("empty"), undefined);
+  assert.equal(await result("cached"), undefined);
+  assert.equal(await api.wire.head(), undefined);
+  const redirect = await api.wire.redirect();
+  assert.equal(redirect.headers.get("location"), "/unreachable");
+  assert.equal(redirect.status, 302);
+  for (const mode of ["broken", "wrong-media"])
+    await assert.rejects(result(mode), ProtocolError);
+  await assert.rejects(
+    result("plain-error"),
+    (error) => error instanceof HttpError && error.details === "bad data",
+  );
+  await assert.rejects(
+    result("malformed"),
+    (error) => error instanceof HttpError && problemFrom(error) === null,
+  );
+  await assert.rejects(result("problem"), (error) => {
+    assert.deepEqual(problemFrom(error), {
+      type: "urn:busy",
+      title: "Busy",
+      code: "busy",
+      detail: "Try later",
+      retry_after: 8,
+      status: 409,
+    });
+    return true;
+  });
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(api.wire.shared({ signal: controller.signal }), {
+    name: "AbortError",
+  });
+  const waiting = assert.rejects(api.wire.pending(), { name: "AbortError" });
+  await started;
+  await api.close();
+  await waiting;
+} finally {
+  await api.close();
+  server.closeAllConnections();
+  await new Promise((resolve) => server.close(resolve));
+}
