@@ -9,6 +9,7 @@ from fastapi_canon.integrations.sse.codegen.openapi import (
     ContractError,
     Document,
     ParameterKey,
+    is_event_stream,
     resolve_pointer,
     resolve_ref,
     validate_contract,
@@ -233,8 +234,12 @@ def build_ir(
             for status, value in sorted(responses.items()):
                 response = resolve_ref(document, value)
                 content: Document = response.get("content", {})
-                if status.startswith("2") and "text/event-stream" in content:
-                    streams.append((status, content["text/event-stream"]))
+                if status.startswith("2"):
+                    streams.extend(
+                        (status, entry)
+                        for name, entry in content.items()
+                        if is_event_stream(name)
+                    )
             if not streams:
                 continue
             operation_id: str = raw.get("operationId", "")

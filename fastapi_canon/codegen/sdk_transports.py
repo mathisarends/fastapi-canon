@@ -7,6 +7,7 @@ from fastapi_canon.codegen.http_contract import SdkOperation, operation_doc
 from fastapi_canon.codegen.schema_emitter import SharedModels
 from fastapi_canon.codegen.typescript_schema import SchemaTypes
 from fastapi_canon.integrations.sse.codegen.names import identifier
+from fastapi_canon.integrations.sse.codegen.openapi import is_event_stream
 
 # Transport clients live two directories below the package's model module.
 _MODELS = "../../models.js"
@@ -28,12 +29,13 @@ class Transports:
 def render_transports(documents: dict[str, Any], types: SchemaTypes) -> Transports:
     result = Transports()
     if any(
-        "text/event-stream" in types.resolve(response).get("content", {})
+        is_event_stream(name)
         for item in types.document.get("paths", {}).values()
         for op in types.resolve(item).values()
         if isinstance(op, dict)
         for status, response in op.get("responses", {}).items()
         if status.startswith("2")
+        for name in types.resolve(response).get("content", {})
     ):
         _sse(result, types)
     if "openrpc" in documents:
@@ -53,6 +55,7 @@ def _sse(result: Transports, types: SchemaTypes) -> None:
     exports = {
         local: unquote(ref.split("/", 3)[-1]).replace("~1", "/").replace("~0", "~")
         for ref, local in names.items()
+        if len(unquote(ref).split("/")) == 4
     }
     files = generate_typescript(
         ir, shared_models=SharedModels(module=_MODELS, names=exports)

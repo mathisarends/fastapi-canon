@@ -72,6 +72,24 @@ async def test_application_sdk_combines_live_transports_and_owns_their_lifetime(
     contract["paths"]["/projects/{project_id}/events"]["get"]["parameters"].append(
         {"name": "X-Stream-Tag", "in": "header", "required": True, "schema": _STRING}
     )
+    stream = contract["paths"]["/projects/{project_id}/events"]["get"]
+    content = stream["responses"]["200"]["content"]
+    content["text/event-stream; charset=utf-8"] = content.pop("text/event-stream")
+    stream["parameters"].append(
+        {
+            "name": "tags",
+            "in": "query",
+            "explode": False,
+            "schema": {"type": "array", "items": _STRING},
+        }
+    )
+    contract["components"]["schemas"]["Wrapper"] = {
+        "type": "object",
+        "properties": {"event": contract["components"]["schemas"]["ProjectEvent"]},
+    }
+    stream["x-canon-stream"]["businessItemSchema"]["properties"]["data"][
+        "contentSchema"
+    ] = {"$ref": "#/components/schemas/Wrapper/properties/event"}
     contract["paths"]["/start/{project_id}"] = {
         "post": {
             **contract["paths"]["/projects/{project_id}/events"]["get"],

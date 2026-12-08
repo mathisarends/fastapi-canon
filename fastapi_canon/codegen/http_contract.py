@@ -7,6 +7,7 @@ from typing import Any
 from fastapi_canon.codegen.schema_emitter import property_name
 from fastapi_canon.codegen.typescript_schema import SchemaTypes
 from fastapi_canon.integrations.sse.codegen.names import identifier
+from fastapi_canon.integrations.sse.codegen.openapi import is_event_stream
 
 _METHODS = frozenset(
     {"get", "head", "post", "put", "patch", "delete", "options", "trace"}
@@ -63,18 +64,24 @@ def _operation(
     path: str,
     method: str,
 ) -> SdkOperation | None:
+    success_media = [
+        name
+        for status, response in op.get("responses", {}).items()
+        if status.startswith("2")
+        for name in types.resolve(response).get("content", {})
+    ]
+    if any(is_event_stream(name) for name in success_media):
+        if len(success_media) != 1:
+            raise ValueError(
+                "Mixed SSE and ordinary HTTP success representations need separate operations"
+            )
+        return None
     referenced = types.references
     result_types, responses = _responses(types, op, method)
     request = types.resolve(op.get("requestBody", {}))
     inputs, parameters, required = _parameters(
         types, item, op, path=path, body=bool(request)
     )
-    if any("text/event-stream" in content for content in responses.values()):
-        if sum(len(content) for content in responses.values()) != 1:
-            raise ValueError(
-                "Mixed SSE and ordinary HTTP success representations need separate operations"
-            )
-        return None
     if method == "trace":
         raise ValueError("Fetch does not support TRACE")
     if not op.get("responses"):
