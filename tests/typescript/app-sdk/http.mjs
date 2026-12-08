@@ -4,6 +4,7 @@ import { once } from "node:events";
 import {
   createClient,
   HttpError,
+  ProblemError,
   ProtocolError,
   problemFrom,
 } from "@example/api";
@@ -51,6 +52,12 @@ const server = createServer(async (req, res) => {
         return send(200, "text/plain", "surprise");
       case "plain-error":
         return send(400, "text/plain", "bad data");
+      case "json-error":
+        return send(
+          409,
+          "application/json; charset=utf-8",
+          '{"type":"urn:busy","title":"Busy","code":"busy"}',
+        );
       case "malformed":
         return send(400, "application/problem+json", '{"code":3}');
       case "problem":
@@ -254,7 +261,18 @@ try {
     result("malformed"),
     (error) => error instanceof HttpError && problemFrom(error) === null,
   );
+  await assert.rejects(result("json-error"), (error) => {
+    assert.ok(error instanceof HttpError);
+    assert.equal(error.status, 409);
+    assert.deepEqual(error.details, {
+      type: "urn:busy",
+      title: "Busy",
+      code: "busy",
+    });
+    return true;
+  });
   await assert.rejects(result("problem"), (error) => {
+    assert.ok(error instanceof ProblemError);
     assert.deepEqual(problemFrom(error), {
       type: "urn:busy",
       title: "Busy",

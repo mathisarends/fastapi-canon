@@ -20,8 +20,7 @@ when an application needs only that transport's SDK.
 
 The `app-sdk` target is experimental: its generated API may change in a minor release.
 
-Add the target, run `fastapi-canon generate`, then build the package with
-`pnpm --dir clients/app install` and `pnpm --dir clients/app build`.
+Add the target to your [codegen configuration](#configure).
 
 ```toml
 [codegen.targets.app]
@@ -29,6 +28,17 @@ generator = "app-sdk"
 output = "clients/app"
 package-name = "@example/api"
 ```
+
+Generate and build the package from the directory with the codegen configuration.
+
+```console
+fastapi-canon generate
+pnpm --dir clients/app install
+pnpm --dir clients/app build
+```
+
+In your frontend, run `pnpm add ./clients/app`, using the path relative to the
+frontend's `package.json`.
 
 With the [projects example](../examples/canonical_errors/app.py), one client covers all three operations:
 
@@ -109,8 +119,8 @@ shape differs between two contracts, fails generation and names the schema.
   `Blob` and bodyless successes to `undefined`. A declared redirect returns the
   Fetch `Response`. In browsers, manual redirects have status `0` and hide the
   `Location` header. The client cannot distinguish individual redirect codes there.
-  HTTP and SSE share the package-root `HttpError` for
-  ordinary HTTP failures. Canon problems throw `ProblemError`.
+  HTTP and SSE share the package-root `HttpError` for ordinary HTTP failures.
+  A valid Canon `application/problem+json` response throws `ProblemError`.
 - Declare successes with explicit status codes. Generation rejects `default` responses,
   success status ranges, custom parameter styles and form
   encodings, structured URL parameters and external references.

@@ -101,9 +101,10 @@ export function createHttp(config: HttpConfig, lifetime: AbortSignal) {
       !response.ok &&
       !(response.status === 304 && Object.hasOwn(op.responses, "304"))
     ) {
+      const media = mediaType(response);
       const text = await response.text();
       let details: unknown = text;
-      if (text && isJson(mediaType(response))) {
+      if (text && isJson(media)) {
         try {
           details = JSON.parse(text);
         } catch {
@@ -111,8 +112,10 @@ export function createHttp(config: HttpConfig, lifetime: AbortSignal) {
         }
       }
       const error = new HttpError(response, details);
-      const problem = problemFrom(error);
-      if (problem) throw new ProblemError(problem);
+      if (media === "application/problem+json") {
+        const problem = problemFrom(error);
+        if (problem) throw new ProblemError(problem);
+      }
       throw error;
     }
     const content = op.responses[String(response.status)];

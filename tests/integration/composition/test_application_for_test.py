@@ -107,37 +107,33 @@ def test_for_test_rejects_an_unknown_feature() -> None:
 
 
 @pytest.mark.parametrize(
-    ("integrations", "expected_status", "expected_events"),
+    ("feature", "integrations", "expected"),
     [
-        (lambda events: None, 200, ["clock.start", "clock.stop"]),
-        (lambda events: [], 404, []),
+        pytest.param("time", None, (200, ["clock.start", "clock.stop"]), id="selected"),
+        pytest.param("time", [], (404, []), id="disabled-integration"),
+        pytest.param("other", None, (404, []), id="unselected"),
     ],
-    ids=["kept", "omitted"],
 )
-def test_for_test_integrations_decide_integration_contributions(
-    integrations: Callable[[list[str]], list[Integration] | None],
-    expected_status: int,
-    expected_events: list[str],
+def test_for_test_mounts_only_selected_parts_of_enabled_integrations(
+    feature: str,
+    integrations: list[Integration] | None,
+    expected: tuple[int, list[str]],
 ) -> None:
     events: list[str] = []
-    router = APIRouter()
-
-    @router.get("/time")
-    async def time() -> str:
-        return "now"
-
     production = Composition(
-        features=[Feature(name="time", routers=[router], integrations=[ClockMount()])],
+        features=[
+            Feature(name="time", integrations=[ClockMount()]),
+            Feature(name="other"),
+        ],
         integrations=[Clocks(events)],
     )
-
-    app = production.for_test(
-        features=["time"], integrations=integrations(events)
-    ).build(FastAPI())
+    app = production.for_test(features=[feature], integrations=integrations).build(
+        FastAPI()
+    )
     with TestClient(app) as client:
         status = client.get("/clock").status_code
 
-    assert (status, events) == (expected_status, expected_events)
+    assert (status, events) == expected
 
 
 def test_for_test_reports_a_dependency_of_an_omitted_integration_at_build() -> None:
