@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from fastapi_canon.codegen.schema_emitter import property_name
+from fastapi_canon.codegen.typescript_layout import BODY_INDENT, call
 from fastapi_canon.codegen.typescript_schema import SchemaTypes
 from fastapi_canon.integrations.sse.codegen.names import identifier
 from fastapi_canon.integrations.sse.codegen.openapi import is_event_stream
@@ -18,14 +19,24 @@ _FAILURE_RANGES = frozenset({"4XX", "5XX"})
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Argument:
+    """One method parameter, with a wrapped form for a line that grows too long."""
+
+    text: str
+    wrapped: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class SdkOperation:
     path: tuple[str, ...]
     source: str
-    expression: str
-    # Runtime modules the expression names: models, http, sse, rpc, rtc, observe.
+    arguments: tuple[Argument, ...]
+    returns: str
+    # Statements of the class method, laid out for BODY_INDENT.
+    body: tuple[str, ...]
+    # Runtime modules the method names: models, http, sse, rpc, rtc, observe.
     imports: frozenset[str]
     doc: str = ""
-    descriptor: dict[str, Any] | None = None
 
 
 def operation_doc(*parts: str | None, deprecated: bool = False) -> str:
@@ -95,29 +106,33 @@ def _operation(
     if body:
         inputs.append(body)
         required |= bool(request.get("required"))
-    descriptor = {
-        "method": method.upper(),
-        "path": path,
-        "parameters": parameters,
-        "media": media,
-        "bodyRequired": bool(request.get("required")),
-        "responses": responses,
-        "accept": ", ".join(
-            dict.fromkeys(media for content in responses.values() for media in content)
-        ),
-    }
-    field_type = "{ " + "; ".join(inputs) + " }"
-    argument = f"input: {field_type}{'' if required else ' = {}'}, " if inputs else ""
+    # The runtime defaults omitted fields and derives Accept from the responses.
+    descriptor: dict[str, Any] = {"method": method.upper(), "path": path}
+    if parameters:
+        descriptor["parameters"] = parameters
+    if media:
+        descriptor["media"] = media
+    if request.get("required"):
+        descriptor["bodyRequired"] = True
+    descriptor["responses"] = responses
+    arguments = (_input_argument(inputs, required=required),) if inputs else ()
     payload = "input" if inputs else "{}"
     result = " | ".join(dict.fromkeys(result_types)) or "never"
-    expression = f"({argument}options: HttpOptions = {{}}): Promise<{result}> => ctx.http(operations[{json.dumps('http:' + source)}], {payload}, options)"
     names = source.split(".")
     if len(names) == 1:
         names.insert(0, (op.get("tags") or ["http"])[0])
     return SdkOperation(
         path=tuple(identifier(n) for n in names),
         source="http:" + source,
-        expression=expression,
+        arguments=(*arguments, Argument(text="options: HttpOptions = {}")),
+        returns=f"Promise<{result}>",
+        body=(
+            call(
+                "return this.#ctx.http",
+                [descriptor, payload, "options"],
+                BODY_INDENT,
+            ),
+        ),
         imports=frozenset(
             {"http", "models"} if types.references != referenced else {"http"}
         ),
@@ -127,7 +142,15 @@ def _operation(
             f"HTTP {method.upper()} {path}",
             deprecated=op.get("deprecated") is True,
         ),
-        descriptor=descriptor,
+    )
+
+
+def _input_argument(fields: list[str], *, required: bool) -> Argument:
+    """Return the input object that carries an HTTP method's fields."""
+    default = "" if required else " = {}"
+    return Argument(
+        text=f"input: {{ {'; '.join(fields)} }}{default}",
+        wrapped=("input: {", *(f"  {field};" for field in fields), "}" + default),
     )
 
 

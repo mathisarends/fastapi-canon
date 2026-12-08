@@ -47,6 +47,9 @@ def test_http_sdk_executes_documented_wire_formats(tmp_path: Path) -> None:
     assert (
         generate(load_config(config), offline=True, check=True)[1].status == "current"
     )
+    manifest = json.loads((tmp_path / "sdk/.canon-app-sdk.json").read_bytes())
+    features = [name for name in manifest["files"] if name.startswith("src/features/")]
+    assert features == ["src/features/wire.ts"]
     _build(tmp_path, "http-consumer.ts")
     runtime = _node(tmp_path, "http.mjs")
     assert runtime.returncode == 0, runtime.stderr
@@ -192,6 +195,7 @@ def test_rpc_model_alias_cannot_overwrite_internal_envelope(tmp_path: Path) -> N
     [
         ("placeholder", "placeholders"),
         ("collision", "collision"),
+        ("class-name", "Client class name collision at WireABCApi"),
         ("encoding", "custom encoding"),
         ("reference", "local OpenAPI"),
         ("reserved-model", "model-names"),
@@ -222,6 +226,11 @@ def test_invalid_http_contract_leaves_prior_output_intact(
         paths["/other"] = {
             "get": {**paths["/shared"]["get"], "operationId": "wire.Shared"}
         }
+    elif change == "class-name":
+        for name in ("a.bC.x", "aB.c.y"):
+            paths["/" + name] = {
+                "get": {**paths["/shared"]["get"], "operationId": "wire." + name}
+            }
     elif change == "encoding":
         paths["/body"]["post"]["requestBody"]["content"]["multipart/form-data"][
             "encoding"
@@ -343,6 +352,8 @@ def _build(root: Path, usage: str | None = None) -> None:
             "--noUncheckedIndexedAccess",
             "--exactOptionalPropertyTypes",
             "--noEmit",
+            # The consumer checks the emitted package, not the SDK's own tsconfig.
+            "--ignoreConfig",
             "consumer.ts",
         ],
         cwd=project,

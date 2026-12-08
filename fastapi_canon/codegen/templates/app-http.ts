@@ -19,10 +19,11 @@ interface Parameter {
 interface Operation {
   method: string;
   path: string;
-  parameters: readonly Parameter[];
-  media: Record<string, string>;
-  bodyRequired: boolean;
-  accept: string;
+  parameters?: readonly Parameter[];
+  /** Request media types and how to encode each. */
+  media?: Record<string, string>;
+  bodyRequired?: boolean;
+  /** Success statuses with their response media types and how to decode each. */
   responses: Record<string, Record<string, string>>;
 }
 
@@ -55,10 +56,13 @@ export function createHttp(config: HttpConfig, lifetime: AbortSignal) {
     new Headers(options.headers).forEach((value, key) =>
       headers.set(key, value),
     );
-    if (op.accept && !headers.has("Accept")) headers.set("Accept", op.accept);
+    const accept = [
+      ...new Set(Object.values(op.responses).flatMap((media) => Object.keys(media))),
+    ].join(", ");
+    if (accept && !headers.has("Accept")) headers.set("Accept", accept);
     const query: string[] = [];
     let path = op.path;
-    for (const p of op.parameters) {
+    for (const p of op.parameters ?? []) {
       const raw = Object.hasOwn(data, p.name) ? data[p.name] : undefined;
       if (raw == null) {
         if (p.required)
@@ -161,7 +165,8 @@ function requestBody(
   input: unknown,
   headers: Headers,
 ): BodyInit | undefined {
-  const names = Object.keys(op.media);
+  const media = op.media ?? {};
+  const names = Object.keys(media);
   if (!names.length) return undefined;
   if (input === undefined) {
     if (op.bodyRequired) throw new TypeError("Missing request body");
@@ -173,13 +178,13 @@ function requestBody(
     if (
       !isObject(input) ||
       typeof input.contentType !== "string" ||
-      !Object.hasOwn(op.media, input.contentType)
+      !Object.hasOwn(media, input.contentType)
     )
       throw new TypeError("Select a declared request contentType");
     name = input.contentType;
     value = input.value;
   }
-  const kind = op.media[name];
+  const kind = media[name];
   if (kind === "multipart") {
     const form = new FormData();
     for (const [k, v] of formFields(value)) {
