@@ -1,0 +1,499 @@
+import asyncio
+import json
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+from starlette.requests import Request
+from starlette.responses import RedirectResponse, Response
+from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.websockets import WebSocket
+
+from examples.canonical_errors.app import create_app
+from examples.websockets.generated_clients.automation import app as automation
+from fastapi_canon.codegen.config import load_config
+from fastapi_canon.codegen.generate import generate
+from tests.unit.integrations.webrtc.server import serve
+
+_ROOT = Path(__file__).parents[3]
+_STRING = {"type": "string"}
+
+
+@pytest.mark.parametrize("filename", ["package.json", "tsconfig.json"])
+def test_sdk_preflight_preserves_existing_project(
+    tmp_path: Path, filename: str
+) -> None:
+    config = _project(tmp_path)
+    output = tmp_path / "sdk"
+    output.mkdir()
+    existing = output / filename
+    existing.write_text('{"scripts":{"dev":"vite"}}', encoding="utf-8")
+    with pytest.raises(ValueError, match="not owned") as failure:
+        generate(load_config(config))
+    assert str(existing) in str(failure.value)
+    assert existing.read_text(encoding="utf-8") == '{"scripts":{"dev":"vite"}}'
+    assert list(output.iterdir()) == [existing]
+    assert not list((tmp_path / "contracts").iterdir())
+
+
+def test_http_sdk_executes_documented_wire_formats(tmp_path: Path) -> None:
+    config = _project(tmp_path)
+    (config.parent / "contracts/openapi.json").write_text(
+        json.dumps(_http_contract()), encoding="utf-8"
+    )
+    assert generate(load_config(config), offline=True)[1].status == "updated"
+    assert (
+        generate(load_config(config), offline=True, check=True)[1].status == "current"
+    )
+    _build(tmp_path, "http-consumer.ts")
+    runtime = _node(tmp_path, "http.mjs")
+    assert runtime.returncode == 0, runtime.stderr
+
+
+@pytest.mark.asyncio
+async def test_application_sdk_combines_live_transports_and_owns_their_lifetime(
+    tmp_path: Path,
+) -> None:
+    config = _project(
+        tmp_path,
+        'model-names = {ProjectEvent = "EventPayload", ProjectsCancelParams = "CancelPayload"}',
+    )
+    assert generate(load_config(config))[1].status == "updated"
+    with config.open("a", encoding="utf-8") as file:
+        file.write('"rtc:clock" = "studio.clock.connect"\n')
+    shutil.copyfile(
+        _ROOT / "examples/webrtc/practice/contract.json",
+        tmp_path / "contracts/webrtc.json",
+    )
+    openapi = tmp_path / "contracts/openapi.json"
+    contract = json.loads(openapi.read_bytes())
+    contract["paths"]["/projects/{project_id}/events"]["get"]["parameters"].append(
+        {"name": "X-Stream-Tag", "in": "header", "required": True, "schema": _STRING}
+    )
+    stream = contract["paths"]["/projects/{project_id}/events"]["get"]
+    content = stream["responses"]["200"]["content"]
+    content["text/event-stream; charset=utf-8"] = content.pop("text/event-stream")
+    stream["parameters"].append(
+        {
+            "name": "tags",
+            "in": "query",
+            "explode": False,
+            "schema": {"type": "array", "items": _STRING},
+        }
+    )
+    contract["components"]["schemas"]["Wrapper"] = {
+        "type": "object",
+        "properties": {"event": contract["components"]["schemas"]["ProjectEvent"]},
+    }
+    stream["x-canon-stream"]["businessItemSchema"]["properties"]["data"][
+        "contentSchema"
+    ] = {"$ref": "#/components/schemas/Wrapper/properties/event"}
+    contract["paths"]["/start/{project_id}"] = {
+        "post": {
+            **contract["paths"]["/projects/{project_id}/events"]["get"],
+            "operationId": "projects.start",
+        }
+    }
+    openapi.write_text(json.dumps(contract), encoding="utf-8")
+    generate(load_config(config), offline=True)
+    _build(tmp_path, "app-consumer.ts")
+    app = create_app()
+    started: list[int] = []
+
+    @app.post("/start/{project_id}")
+    async def start(project_id: int) -> RedirectResponse:
+        started.append(project_id)
+        return RedirectResponse(f"/projects/{project_id}/events", status_code=303)
+
+    app.add_middleware(_authenticated)
+    async with asyncio.timeout(30), serve(app) as base:
+        runtime = await asyncio.to_thread(
+            _node, tmp_path, "application.mjs", base.replace("ws://", "http://")
+        )
+        assert runtime.returncode == 0, runtime.stderr
+    assert started == [1]
+    (tmp_path / "contracts/webrtc.json").unlink()
+    config.write_text(
+        config.read_text(encoding="utf-8").replace(
+            '"rtc:clock" = "studio.clock.connect"', ""
+        ),
+        encoding="utf-8",
+    )
+    handwritten = tmp_path / "sdk/notes.txt"
+    handwritten.write_text("keep", encoding="utf-8")
+    assert generate(load_config(config), offline=True, check=True)[1].status == "drift"
+    generate(load_config(config), offline=True)
+    assert not (tmp_path / "sdk/src/runtime/rtc").exists()
+    assert handwritten.read_text(encoding="utf-8") == "keep"
+
+
+@pytest.mark.asyncio
+async def test_rpc_notifications_and_dedicated_sockets_share_client_lifetime(
+    tmp_path: Path,
+) -> None:
+    config = _project(tmp_path)
+    config.write_text(
+        config.read_text(encoding="utf-8").replace(
+            "examples.canonical_errors.app:create_app",
+            "examples.websockets.generated_clients.automation:app",
+        ),
+        encoding="utf-8",
+    )
+    generate(load_config(config))
+    _build(tmp_path)
+    async with asyncio.timeout(30), serve(automation) as base:
+        runtime = await asyncio.to_thread(
+            _node, tmp_path, "websockets.mjs", base.replace("ws://", "http://")
+        )
+        assert runtime.returncode == 0, runtime.stderr
+
+
+def test_models_shared_by_http_and_rpc_may_differ_in_annotations(
+    tmp_path: Path,
+) -> None:
+    config = _project(tmp_path)
+    generate(load_config(config))
+    openapi = tmp_path / "contracts/openapi.json"
+    document = json.loads(openapi.read_bytes())
+    rpc = json.loads((tmp_path / "contracts/openrpc.json").read_bytes())
+    shared = rpc["components"]["schemas"]["ProjectsCancelParams"]
+    # FastAPI and the RPC exporter annotate one Pydantic model differently.
+    project_id = {**shared["properties"]["project_id"], "default": None}
+    document["components"]["schemas"]["ProjectsCancelParams"] = {
+        **shared,
+        "description": "Sent over HTTP too.",
+        "properties": {"project_id": project_id},
+    }
+    openapi.write_text(json.dumps(document), encoding="utf-8")
+    assert generate(load_config(config), offline=True)[1].status == "current"
+
+    project_id["type"] = "string"
+    openapi.write_text(json.dumps(document), encoding="utf-8")
+    with pytest.raises(ValueError, match="Incompatible OpenRPC definition"):
+        generate(load_config(config), offline=True)
+
+
+def test_rpc_model_alias_cannot_overwrite_internal_envelope(tmp_path: Path) -> None:
+    config = _project(
+        tmp_path, 'model-names = { ProjectsCancelParams = "ProjectsCancelRequest" }'
+    )
+    with pytest.raises(
+        ValueError,
+        match=r"ProjectsCancelParams.*internal OpenRPC schema.*ProjectsCancelRequest",
+    ):
+        generate(load_config(config))
+    assert not (tmp_path / "sdk").exists()
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ("placeholder", "placeholders"),
+        ("collision", "collision"),
+        ("encoding", "custom encoding"),
+        ("reference", "local OpenAPI"),
+        ("reserved-model", "model-names"),
+        ("deepObject", "serialization"),
+        ("object-query", "Unsupported wire shape"),
+        ("header-array", "Unsupported wire shape"),
+        ("required-nullable", "Unsupported wire shape"),
+        ("nullable-items", "Unsupported wire shape"),
+        ("shared-input", "names both a path parameter and a query parameter"),
+        ("different-model", "Incompatible WebRTC definition.*Echo"),
+        ("2XX", "Unsupported response status"),
+        ("default", "Unsupported response status.*default"),
+    ],
+)
+def test_invalid_http_contract_leaves_prior_output_intact(
+    tmp_path: Path, change: str, message: str
+) -> None:
+    config = _project(tmp_path)
+    path = tmp_path / "contracts/openapi.json"
+    document = _http_contract()
+    path.write_text(json.dumps(document), encoding="utf-8")
+    generate(load_config(config), offline=True)
+    before = {p: p.read_bytes() for p in (tmp_path / "sdk").rglob("*") if p.is_file()}
+    paths = document["paths"]
+    if change == "placeholder":
+        paths["/unexpected/{extra}"] = paths.pop("/shared")
+    elif change == "collision":
+        paths["/other"] = {
+            "get": {**paths["/shared"]["get"], "operationId": "wire.Shared"}
+        }
+    elif change == "encoding":
+        paths["/body"]["post"]["requestBody"]["content"]["multipart/form-data"][
+            "encoding"
+        ] = {"file": {"contentType": "image/png"}}
+    elif change == "deepObject":
+        params = paths["/path/{item_id}"]["get"]["parameters"]
+        next(p for p in params if p["in"] == "query")["style"] = change
+    elif change == "shared-input":
+        paths["/path/{item_id}"]["get"]["parameters"].append(
+            {"name": "item_id", "in": "query", "schema": _STRING}
+        )
+    elif change in {"required-nullable", "nullable-items"}:
+        param = next(
+            p
+            for p in paths["/path/{item_id}"]["get"]["parameters"]
+            if p["name"] == "ids"
+        )
+        nullable = {"anyOf": [_STRING, {"type": "null"}]}
+        param["required"] = change == "required-nullable"
+        param["schema"] = (
+            nullable if param["required"] else {"type": "array", "items": nullable}
+        )
+    elif change == "different-model":
+        media = json.loads(
+            (_ROOT / "examples/webrtc/practice/contract.json").read_bytes()
+        )
+        media["definitions"]["Echo"] = {"type": "integer"}
+        (tmp_path / "contracts/webrtc.json").write_text(
+            json.dumps(media), encoding="utf-8"
+        )
+    elif change in {"object-query", "header-array"}:
+        param = next(
+            p
+            for p in paths["/path/{item_id}"]["get"]["parameters"]
+            if p["name"] == ("ids" if change == "object-query" else "X-ID")
+        )
+        param["schema"] = (
+            {"type": "object"}
+            if change == "object-query"
+            else {"type": "array", "items": _STRING}
+        )
+    elif change == "default":
+        paths["/shared"]["get"]["responses"] = {
+            "default": paths["/shared"]["get"]["responses"]["200"]
+        }
+    elif change == "2XX":
+        paths["/shared"]["get"]["responses"][change] = {"description": "unsupported"}
+    elif change == "reserved-model":
+        document["components"]["schemas"]["Client"] = {"type": "string"}
+    else:
+        document["components"]["schemas"]["Echo"] = {"$ref": "elsewhere.json#/Echo"}
+    path.write_text(json.dumps(document), encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
+        generate(load_config(config), offline=True)
+    assert {
+        p: p.read_bytes() for p in (tmp_path / "sdk").rglob("*") if p.is_file()
+    } == before
+
+
+def _authenticated(app: ASGIApp) -> ASGIApp:
+    async def serve_request(scope: Scope, receive: Receive, send: Send) -> None:
+        if (
+            scope["type"] == "http"
+            and not scope["path"].startswith("/start/")
+            and Request(scope).headers.get("authorization") != "Bearer current"
+        ):
+            await Response(status_code=401)(scope, receive, send)
+        elif (
+            scope["type"] == "http"
+            and scope["path"].endswith("/events")
+            and Request(scope).headers.get("X-Stream-Tag") != "test"
+        ):
+            await Response(status_code=400)(scope, receive, send)
+        elif (
+            scope["type"] == "websocket"
+            and WebSocket(scope, receive, send).query_params.get("ticket") != "current"
+        ):
+            await WebSocket(scope, receive, send).close(code=1008)
+        else:
+            await app(scope, receive, send)
+
+    return serve_request
+
+
+def _project(root: Path, options: str = "") -> Path:
+    (root / "contracts").mkdir()
+    path = root / "fastapi-canon.toml"
+    path.write_text(
+        '[codegen]\nversion=2\napp="examples.canonical_errors.app:create_app"\n'
+        '[codegen.targets.sdk]\ngenerator="app-sdk"\noutput="sdk"\npackage-name="@example/api"\n'
+        f"{options}\n[codegen.targets.sdk.operation-names]\n",
+        encoding="utf-8",
+    )
+    return path
+
+
+def _build(root: Path, usage: str | None = None) -> None:
+    node = shutil.which("node")
+    tsc = _ROOT / "node_modules/typescript/bin/tsc"
+    if not node or not tsc.is_file():
+        pytest.skip("Install the pinned TypeScript dependencies to compile the SDK")
+    subprocess.run([node, str(tsc), "-p", "sdk"], cwd=root, check=True, timeout=40)
+    if usage is None:
+        return
+    # A separate consumer compiles strictly against the package exports and emitted declarations.
+    project = root / "sdk"
+    shutil.copyfile(_ROOT / "tests/typescript/app-sdk" / usage, project / "consumer.ts")
+    subprocess.run(
+        [
+            node,
+            str(tsc),
+            "--module",
+            "NodeNext",
+            "--target",
+            "ES2022",
+            "--lib",
+            "ES2022,DOM,ESNext.Disposable",
+            "--strict",
+            "--noUncheckedIndexedAccess",
+            "--exactOptionalPropertyTypes",
+            "--noEmit",
+            "consumer.ts",
+        ],
+        cwd=project,
+        check=True,
+        timeout=40,
+    )
+
+
+def _node(root: Path, script: str, *args: str) -> subprocess.CompletedProcess[str]:
+    shutil.copyfile(_ROOT / "tests/typescript/app-sdk" / script, root / "sdk" / script)
+    return subprocess.run(
+        ["node", script, *args],
+        cwd=root / "sdk",
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+
+
+def _http_contract() -> dict[str, Any]:
+    def response(media: str, schema: Any = None) -> dict[str, Any]:
+        return {"description": "response", "content": {media: {"schema": schema or {}}}}
+
+    def operation(name: str, responses: Any, **kwargs: Any) -> dict[str, Any]:
+        return {"operationId": "wire." + name, "responses": responses, **kwargs}
+
+    def param(name: str, location: str, schema: Any, **kwargs: Any) -> dict[str, Any]:
+        return {"name": name, "in": location, "schema": schema, **kwargs}
+
+    strings = {"type": "array", "items": _STRING}
+    ok = {"200": response("application/json", {"$ref": "#/components/schemas/Echo"})}
+    failures = {"4XX": {"description": "rejected"}, "5XX": {"description": "failure"}}
+    paths = {
+        "/shared": {"get": operation("shared", {**ok, **failures})},
+        "/path/{item_id}": {
+            "parameters": [
+                param("item_id", "path", _STRING, required=True),
+                param("x-id", "header", _STRING),
+            ],
+            "get": operation(
+                "encode",
+                ok,
+                parameters=[
+                    param("item_id", "path", _STRING, required=True),
+                    param("ids", "query", strings),
+                    param("page_size", "query", {"type": "integer"}),
+                    param("empty", "query", _STRING),
+                    param("body", "query", _STRING),
+                    param("X-ID", "header", _STRING, required=True),
+                ],
+            ),
+        },
+        "/body": {
+            "post": operation(
+                "body",
+                ok,
+                requestBody={
+                    "required": True,
+                    "content": {
+                        "application/vnd.test+json": {
+                            "schema": {
+                                "anyOf": [
+                                    {"type": "null"},
+                                    {"$ref": "#/components/schemas/Record"},
+                                ]
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {"$ref": "#/components/schemas/Upload"}
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {"type": "object", "properties": {"ids": strings}}
+                        },
+                        "application/octet-stream": {},
+                        "text/plain": {},
+                    },
+                },
+            )
+        },
+        "/result/{mode}": {
+            "get": operation(
+                "result",
+                {
+                    "200": response("application/json", _STRING),
+                    "201": response("image/*"),
+                    "202": response("text/plain"),
+                    "204": {"description": "empty"},
+                    "304": {"description": "cached"},
+                    "206": response("application/json", _STRING),
+                },
+                parameters=[param("mode", "path", _STRING, required=True)],
+            )
+        },
+        "/head": {
+            "head": operation("head", {"200": response("application/json", _STRING)})
+        },
+        "/redirect": {
+            "get": operation("redirect", {"303": {"description": "location"}})
+        },
+        "/pending": {"get": operation("pending", ok)},
+    }
+    return {
+        "openapi": "3.1.0",
+        "info": {"title": "Wire tests", "version": "1"},
+        "paths": paths,
+        "components": {
+            "schemas": {
+                "Node": {
+                    "type": "object",
+                    "additionalProperties": {"$ref": "#/components/schemas/Node"},
+                },
+                **{
+                    name: {
+                        "type": "object",
+                        "properties": {
+                            "type": {"const": "order"},
+                            "code": {"const": code},
+                        },
+                    }
+                    for name, code in (
+                        ("EventOne", "order.created"),
+                        ("EventTwo", "order_created"),
+                    )
+                },
+                "Opaque": True,
+                "OpaqueAlias": {"$ref": "#/components/schemas/Opaque"},
+                "Echo": {
+                    "type": "object",
+                    "additionalProperties": True,
+                    "properties": {
+                        "metadata": {"$ref": "#/components/schemas/OpaqueAlias"},
+                        "internal": {"$ref": "#/components/schemas/Forbidden"},
+                    },
+                },
+                "Forbidden": False,
+                "Record": {
+                    "type": "object",
+                    "required": ["id", "secret"],
+                    "properties": {
+                        "id": {"type": "integer", "readOnly": True},
+                        "secret": {"type": "string", "writeOnly": True},
+                    },
+                },
+                "Upload": {
+                    "type": "object",
+                    "required": ["file"],
+                    "properties": {
+                        "file": {"type": "string", "format": "binary"},
+                        "tag": strings,
+                    },
+                },
+            }
+        },
+    }

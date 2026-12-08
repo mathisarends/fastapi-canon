@@ -7,13 +7,22 @@ export type { Problem } from "./problem.js";
 export class HttpError<T = unknown> extends TransportError {
   override readonly name: string = "HttpError";
 
+  readonly status: number;
+  readonly response: Response;
+
+  constructor(response: Response, details: T);
+  constructor(status: number, details: T, response: Response, options?: ErrorOptions);
   constructor(
-    readonly status: number,
+    statusOrResponse: number | Response,
     readonly details: T,
-    readonly response: Response,
+    source?: Response,
     options?: ErrorOptions,
   ) {
+    const response = typeof statusOrResponse === "number" ? source! : statusOrResponse;
+    const status = typeof statusOrResponse === "number" ? statusOrResponse : response.status;
     super(`HTTP ${status} ${response.statusText}`.trim(), options);
+    this.status = status;
+    this.response = response;
   }
 }
 

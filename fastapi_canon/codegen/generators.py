@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from functools import cache
 from importlib.metadata import EntryPoint, entry_points
 from pathlib import Path
-from typing import Any, Literal, Protocol, cast
+from typing import Any, Literal, Protocol, cast, runtime_checkable
 
 GROUP = "fastapi_canon.generators"
 
@@ -72,12 +72,26 @@ class Generator(Protocol):
         ...
 
 
+@runtime_checkable
+class ApplicationGenerator(Protocol):
+    """Optional extension for generators combining the live app's contracts."""
+
+    optional_contracts: tuple[str, ...]
+
+    def render_application(
+        self, target: TargetConfig, documents: dict[str, Any], contracts: Path
+    ) -> Rendering: ...
+
+
 def contract_kinds() -> frozenset[str]:
     """Return ``openapi`` and every contract kind read by an installed generator."""
     kinds = {"openapi"}
     for name in _registered():
         try:
-            kinds.add(load_generator(name).contract)
+            generator = load_generator(name)
+            kinds.add(generator.contract)
+            if isinstance(generator, ApplicationGenerator):
+                kinds.update(generator.optional_contracts)
         except (ImportError, TypeError):
             continue
     return frozenset(kinds)

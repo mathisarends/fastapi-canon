@@ -38,3 +38,48 @@ test("server-offered sessions deliver video and typed ticks", async ({ page }) =
 test("adding a track renegotiates an open session", async ({ page }) => {
   expect(await run(page, "renegotiate")).toEqual({ remote: 1, live: true });
 });
+
+test("manual redirects expose an opaque response in Chromium", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const moduleUrl = "/static/sdk/dist/index.js";
+    const { createClient } = await import(moduleUrl);
+    const api = createClient({ baseUrl: location.origin });
+    try {
+      const response = await api.navigation.redirect();
+      return { type: response.type, status: response.status, location: response.headers.get("Location") };
+    } finally {
+      await api.close();
+    }
+  });
+  expect(result).toEqual({ type: "opaqueredirect", status: 0, location: null });
+});
+
+test("closing the application SDK closes its live WebRTC session", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const moduleUrl = "/static/sdk/dist/index.js";
+    const { createClient } = await import(moduleUrl);
+    const credentials: string[] = [];
+    const api = createClient({
+      baseUrl: location.origin,
+      auth: { async getCredentials({transport, url}: {transport: string; url: URL}) {
+        credentials.push(transport + " " + url.protocol + url.pathname);
+        return {query: {interval_ms: "100"}};
+      }},
+    });
+    try {
+      let received!: (value: number) => void;
+      const firstTick = new Promise<number>(resolve => { received = resolve; });
+      const session = await api.studio.clock.connect({}, {
+        onMessage: { ticks: (tick: { sequence: number }) => received(tick.sequence) },
+      });
+      const tick = await firstTick;
+      await api.close();
+      return { credentials, tick, state: session.state, reason: (await session.closed).code };
+    } finally {
+      await api.close();
+    }
+  });
+  expect(result).toEqual({ credentials: ["webrtc ws:/rtc/clock"], tick: 0, state: "closed", reason: "closed" });
+});

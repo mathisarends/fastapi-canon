@@ -21,6 +21,10 @@ class ParameterKey(NamedTuple):
     name: str
 
 
+def is_event_stream(media_type: str) -> bool:
+    return media_type.partition(";")[0].strip().lower() == "text/event-stream"
+
+
 def resolve_ref(document: Document, value: Document) -> Document:
     """Resolve local JSON Pointer references, detecting reference-only cycles."""
     seen: set[str] = set()

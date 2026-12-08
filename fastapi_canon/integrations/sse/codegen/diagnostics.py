@@ -19,6 +19,7 @@ from fastapi_canon.integrations.sse.codegen.openapi import (
     ContractError,
     Document,
     ParameterKey,
+    is_event_stream,
     resolve_pointer,
 )
 
@@ -127,12 +128,12 @@ def collect_diagnostics(
             pointer = operation_pointer + "/responses/" + _escape(status)
             resolved, pointer = visitor.resolve(response, pointer)
             for media, value in resolved.get("content", {}).items():
-                if status.startswith("2") and media != "text/event-stream":
+                if status.startswith("2") and not is_event_stream(media):
                     continue
                 visitor.openapi(
                     value,
                     pointer + "/content/" + _escape(media),
-                    event=media == "text/event-stream" and status.startswith("2"),
+                    event=is_event_stream(media) and status.startswith("2"),
                 )
     return sorted(result.values(), key=lambda item: (item.pointer, item.id))
 

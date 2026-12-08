@@ -12,6 +12,7 @@ from typing import Any
 from fastapi_canon.cli.application import open_application
 from fastapi_canon.codegen.config import Configuration
 from fastapi_canon.codegen.generators import (
+    ApplicationGenerator,
     TargetConfig,
     contract_kinds,
     load_generator,
@@ -41,11 +42,13 @@ def generate(
     selected = _select_targets(config, targets, native=native)
     root = config.path.parent
     if offline:
-        filenames = {
-            load_generator(target.generator).contract
-            for target in selected
-            if target.generator != "external"
-        }
+        filenames: set[str] = set()
+        for target in selected:
+            if target.generator != "external":
+                generator = load_generator(target.generator)
+                filenames.add(generator.contract)
+                if isinstance(generator, ApplicationGenerator):
+                    filenames.update(generator.optional_contracts)
         documents = {
             kind: json.loads(path.read_text(encoding="utf-8"))
             for kind in filenames
@@ -175,7 +178,10 @@ def _render(
         raise ValueError(
             f"Target {target.name} needs a registered {generator.contract} contract"
         )
-    rendering = generator.render(target, documents[generator.contract], contracts)
+    if isinstance(generator, ApplicationGenerator):
+        rendering = generator.render_application(target, documents, contracts)
+    else:
+        rendering = generator.render(target, documents[generator.contract], contracts)
     return rendering.files, rendering.write
 
 

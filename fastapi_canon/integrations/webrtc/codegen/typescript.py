@@ -6,6 +6,13 @@ from collections.abc import Mapping, Sequence
 from importlib import resources
 from typing import Any
 
+from fastapi_canon.codegen.schema_emitter import (
+    SchemaEmitter,
+    SharedModels,
+    property_name,
+    schema_description,
+    typescript_doc,
+)
 from fastapi_canon.integrations.webrtc.protocol import PROTOCOL_VERSION, SUBPROTOCOL
 
 _CONTRACT_VERSION = 1
@@ -109,6 +116,7 @@ def generate_typescript(
     *,
     client_name: str = DEFAULT_CLIENT_NAME,
     header: str = "",
+    shared_models: SharedModels | None = None,
 ) -> dict[str, str]:
     """Return the generated files, keyed by their relative path."""
     _check_contract(contract)
@@ -131,24 +139,35 @@ def generate_typescript(
     claim(names_in_use, client_name, "the client class")
     members = {"config": "the client configuration member"}
     for session in sessions:
-        pascal = _pascal(session["name"])
+        pascal = session_type_name(session["name"])
         owner = f"session {session['name']!r}"
-        claim(members, _camel(session["name"]), owner)
+        claim(members, session_member(session["name"]), owner)
         for name in (
             f"{pascal}Channels",
             f"{pascal}Parameters",
             f"{pascal}ConnectOptions",
             f"{pascal}Session",
-            f"{_camel(session['name'])}Descriptor",
+            f"{session_member(session['name'])}Descriptor",
         ):
             claim(names_in_use, name, owner)
     names = _definition_names(contract.get("definitions", {}), set(names_in_use))
-    emitter = _Emitter(names)
+    emitter = SchemaEmitter(names, error=ContractError)
+    if shared_models is None:
+        models = _models(contract.get("definitions", {}), emitter)
+    else:
+        models = (
+            "".join(
+                shared_models.alias(local, raw) + "\n" for raw, local in names.items()
+            )
+            or "export {};\n"
+        )
+
     banner = _banner(header)
     return {
         "runtime.ts": runtime,
-        "models.ts": banner + _models(contract.get("definitions", {}), emitter),
-        "client.ts": banner + _client(sessions, client_name, emitter),
+        "models.ts": banner + models,
+        "client.ts": banner
+        + _client(sessions, client_name, emitter, wire_names=shared_models is not None),
         "index.ts": banner
         + 'export * from "./runtime.js";\n'
         + 'export * from "./models.js";\n'
@@ -164,6 +183,19 @@ def runtime_source() -> str:  # smelt: ignore[VIS009] -- external API
         .joinpath("templates/runtime.ts")
         .read_text(encoding="utf-8")
     )
+
+
+def session_member(name: str) -> str:
+    pascal = session_type_name(name).lstrip("_")
+    result = pascal[:1].lower() + pascal[1:]
+    if not result or result[0].isdigit() or result in _RESERVED_WORDS:
+        return f"_{result}"
+    return result
+
+
+def session_type_name(name: str) -> str:
+    result = "".join(word[:1].upper() + word[1:] for word in _words(name)) or "Session"
+    return f"_{result}" if result[0].isdigit() else result
 
 
 # ------------------------------------------------------------------ client
@@ -233,14 +265,14 @@ def _definition_names(
     return names
 
 
-def _models(definitions: Mapping[str, Any], emitter: _Emitter) -> str:
+def _models(definitions: Mapping[str, Any], emitter: SchemaEmitter) -> str:
     if not definitions:
         return "export {};\n"
     blocks: list[str] = []
     for name in sorted(definitions):
         schema = definitions[name]
         identifier = emitter.names[name]
-        doc = _doc(_schema_doc(schema), "")
+        doc = typescript_doc(schema_description(schema), "")
         if _is_plain_object(schema):
             body = emitter.object_body(schema, "")
             blocks.append(f"{doc}export interface {identifier} {body}\n")
@@ -258,126 +290,12 @@ def _is_plain_object(schema: Any) -> bool:
     )
 
 
-class _Emitter:
-    """Translate the JSON Schema subset produced by Pydantic into TypeScript."""
-
-    def __init__(self, names: Mapping[str, str], prefix: str = "") -> None:
-        self.names = names
-        self.prefix = prefix
-
-    def scoped(self, prefix: str) -> _Emitter:
-        return _Emitter(self.names, prefix)
-
-    def type(self, schema: Any, indent: str = "") -> str:
-        if schema is True or schema is None:
-            return "unknown"
-        if schema is False:
-            return "never"
-        if not isinstance(schema, Mapping):
-            raise ContractError(f"Invalid JSON Schema: {schema!r}")
-        if "$ref" in schema:
-            reference = schema["$ref"]
-            prefix = "#/definitions/"
-            if not isinstance(reference, str) or not reference.startswith(prefix):
-                raise ContractError(f"Unsupported schema reference {reference!r}")
-            target = reference.removeprefix(prefix)
-            if target not in self.names:
-                raise ContractError(f"Unknown schema reference {reference!r}")
-            return self.prefix + self.names[target]
-        if "const" in schema:
-            return _literal(schema["const"])
-        if "enum" in schema:
-            values = schema["enum"]
-            if not isinstance(values, list) or not values:
-                return "never"
-            literals = [_literal(value) for value in values]
-            return _union(literals)
-        for key in ("anyOf", "oneOf"):
-            if key in schema:
-                alternatives = [self.type(item, indent) for item in schema[key]]
-                return _union(alternatives)
-        if "allOf" in schema:
-            parts = [self.type(item, indent) for item in schema["allOf"]]
-            return " & ".join(_wrap(part) for part in parts) if parts else "unknown"
-        kind = schema.get("type")
-        if isinstance(kind, list):
-            alternatives = [
-                self.type({**schema, "type": item}, indent) for item in kind
-            ]
-            return _union(alternatives)
-        if kind == "string":
-            return "string"
-        if kind in ("integer", "number"):
-            return "number"
-        if kind == "boolean":
-            return "boolean"
-        if kind == "null":
-            return "null"
-        if kind == "array":
-            return self._array(schema, indent)
-        if kind == "object" or "properties" in schema:
-            return self.object_body(schema, indent)
-        return "unknown"
-
-    def object_body(self, schema: Mapping[str, Any], indent: str) -> str:
-        properties: Mapping[str, Any] = schema.get("properties", {})
-        required = set(schema.get("required", ()))
-        additional = schema.get("additionalProperties", True)
-        if not properties:
-            if additional is False:
-                return "Record<string, never>"
-            value = "unknown" if additional is True else self.type(additional, indent)
-            return f"Record<string, {value}>"
-        inner = indent + "  "
-        lines = ["{"]
-        for name, item in properties.items():
-            optional = "" if name in required else "?"
-            lines.append(_doc(_schema_doc(item), inner).rstrip("\n"))
-            lines.append(
-                f"{inner}{_property(name)}{optional}: {self.type(item, inner)};"
-            )
-        if additional is not True and additional is not False:
-            lines.append(f"{inner}[key: string]: unknown;")
-        lines.append(f"{indent}}}")
-        return "\n".join(line for line in lines if line)
-
-    def _array(self, schema: Mapping[str, Any], indent: str) -> str:
-        prefix_items = schema.get("prefixItems")
-        items = schema.get("items", True)
-        if isinstance(prefix_items, list):
-            elements = [self.type(item, indent) for item in prefix_items]
-            minimum = schema.get("minItems", len(elements))
-            rendered = [
-                element if index < minimum else f"{_wrap(element)}?"
-                for index, element in enumerate(elements)
-            ]
-            if items is not False and schema.get("maxItems") != len(elements):
-                rendered.append(f"...{_wrap(self.type(items, indent))}[]")
-            return f"[{', '.join(rendered)}]"
-        return f"{_wrap(self.type(items, indent))}[]"
-
-
-def _literal(value: Any) -> str:
-    if value is None or isinstance(value, bool | int | float | str):
-        return json.dumps(value)
-    raise ContractError(f"Unsupported literal {value!r}")
-
-
-def _union(parts: Sequence[str]) -> str:
-    unique = list(dict.fromkeys(parts))
-    if "unknown" in unique:
-        return "unknown"
-    return " | ".join(unique) if unique else "never"
-
-
-def _wrap(part: str) -> str:
-    if " | " in part or " & " in part or part.startswith("..."):
-        return f"({part})"
-    return part
-
-
 def _client(
-    sessions: Sequence[Mapping[str, Any]], client_name: str, emitter: _Emitter
+    sessions: Sequence[Mapping[str, Any]],
+    client_name: str,
+    emitter: SchemaEmitter,
+    *,
+    wire_names: bool,
 ) -> str:
     models = emitter.scoped("models.")
     runtime_types = [
@@ -395,15 +313,17 @@ def _client(
         + '} from "./runtime.js";\n',
     ]
     for session in sessions:
-        out.append("\n" + _session_types(session, models))
+        out.append("\n" + _session_types(session, models, wire_names=wire_names))
     out.append(_client_class(sessions, client_name))
     return "".join(out)
 
 
-def _session_types(session: Mapping[str, Any], models: _Emitter) -> str:
+def _session_types(
+    session: Mapping[str, Any], models: SchemaEmitter, *, wire_names: bool
+) -> str:
     name: str = session["name"]
-    pascal = _pascal(name)
-    camel = _camel(name)
+    pascal = session_type_name(name)
+    camel = session_member(name)
     parts: list[str] = []
 
     channels: Sequence[Mapping[str, Any]] = session["channels"]
@@ -427,7 +347,7 @@ def _session_types(session: Mapping[str, Any], models: _Emitter) -> str:
                 models=models,
             )
             lines.append(
-                f"  readonly {_property(channel['name'])}: {{\n"
+                f"  readonly {property_name(channel['name'])}: {{\n"
                 f"    readonly send: {send};\n"
                 f"    readonly receive: {receive};\n"
                 "  };"
@@ -437,7 +357,7 @@ def _session_types(session: Mapping[str, Any], models: _Emitter) -> str:
     else:
         parts.append(f"export type {pascal}Channels = Record<never, never>;\n")
 
-    parameters = _parameters(session)
+    parameters = _parameters(session, wire_names=wire_names)
     options = f"ConnectOptions<{pascal}Channels>"
     if parameters:
         lines = [
@@ -450,9 +370,13 @@ def _session_types(session: Mapping[str, Any], models: _Emitter) -> str:
             optional = (
                 "" if parameter["required"] and parameter["in"] == "path" else "?"
             )
-            lines.append(_doc(_schema_doc(parameter.get("schema")), "  ").rstrip("\n"))
+            lines.append(
+                typescript_doc(
+                    schema_description(parameter.get("schema")), "  "
+                ).rstrip("\n")
+            )
             value = models.type(parameter.get("schema"), "  ")
-            lines.append(f"  readonly {key}{optional}: {value};")
+            lines.append(f"  readonly {property_name(key)}{optional}: {value};")
         lines.append("};\n")
         parts.append("\n".join(line for line in lines if line))
         options = f"{options} & {pascal}Parameters"
@@ -494,23 +418,12 @@ def _session_types(session: Mapping[str, Any], models: _Emitter) -> str:
     return "".join(parts)
 
 
-def _schema_doc(schema: Any) -> str | None:
-    if not isinstance(schema, Mapping):
-        return None
-    description = schema.get("description")
-    return description if isinstance(description, str) else None
-
-
-def _property(name: str) -> str:
-    return name if _IDENTIFIER.fullmatch(name) else json.dumps(name)
-
-
 def _message_type(
     message_format: str,
     schema: Any,
     fallback: Mapping[str, str],
     *,
-    models: _Emitter,
+    models: SchemaEmitter,
 ) -> str:
     if message_format == "json":
         return models.type(schema, "    ")
@@ -521,14 +434,14 @@ def _message_type(
 
 
 def _parameters(
-    session: Mapping[str, Any],
+    session: Mapping[str, Any], *, wire_names: bool
 ) -> list[tuple[str, Mapping[str, Any]]]:
     result: list[tuple[str, Mapping[str, Any]]] = []
     keys: dict[str, str] = {}
     for parameter in session.get("parameters", []):
         if parameter.get("in") not in ("path", "query"):
             raise ContractError(f"Unsupported parameter location {parameter!r}")
-        key = _camel(parameter["name"])
+        key = parameter["name"] if wire_names else session_member(parameter["name"])
         if key in _RESERVED_OPTIONS:
             raise ContractError(
                 f"Parameter {parameter['name']!r} of session {session['name']!r} "
@@ -551,20 +464,20 @@ def _client_class(sessions: Sequence[Mapping[str, Any]], client_name: str) -> st
         f"export class {client_name} {{",
     ]
     for session in sessions:
-        pascal = _pascal(session["name"])
-        doc = _doc(session.get("description"), "  ")
+        pascal = session_type_name(session["name"])
+        doc = typescript_doc(session.get("description"), "  ")
         if doc:
             lines.append(doc.rstrip("\n"))
         lines.append(
-            f"  readonly {_camel(session['name'])}: "
+            f"  readonly {session_member(session['name'])}: "
             f"SessionApi<{pascal}Channels, {pascal}ConnectOptions>;"
         )
     if sessions:
         lines.append("")
     lines.append("  constructor(readonly config: ClientConfig = {}) {")
     for session in sessions:
-        pascal = _pascal(session["name"])
-        camel = _camel(session["name"])
+        pascal = session_type_name(session["name"])
+        camel = session_member(session["name"])
         lines.append(
             f"    this.{camel} = sessionApi<{pascal}Channels, {pascal}ConnectOptions>"
             f"(config, {camel}Descriptor);"
@@ -574,23 +487,14 @@ def _client_class(sessions: Sequence[Mapping[str, Any]], client_name: str) -> st
     return "\n".join(lines) + "\n"
 
 
-def _doc(text: str | None, indent: str) -> str:
-    if not text:
-        return ""
-    lines = text.replace("*/", "*\\/").strip().splitlines()
-    if len(lines) == 1:
-        return f"{indent}/** {lines[0]} */\n"
-    body = "\n".join(f"{indent} *{' ' + line if line else ''}" for line in lines)
-    return f"{indent}/**\n{body}\n{indent} */\n"
-
-
 def _ts_value(value: Any, indent: str) -> str:
     inner = indent + "  "
     if isinstance(value, Mapping):
         if not value:
             return "{}"
         items = [
-            f"{inner}{_property(k)}: {_ts_value(v, inner)}," for k, v in value.items()
+            f"{inner}{property_name(k)}: {_ts_value(v, inner)},"
+            for k, v in value.items()
         ]
         return "{\n" + "\n".join(items) + f"\n{indent}}}"
     if isinstance(value, list):
@@ -604,16 +508,3 @@ def _ts_value(value: Any, indent: str) -> str:
 def _words(name: str) -> list[str]:
     spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name)
     return [word for word in re.split(r"[^A-Za-z0-9]+", spaced) if word]
-
-
-def _camel(name: str) -> str:
-    pascal = _pascal(name).lstrip("_")
-    result = pascal[:1].lower() + pascal[1:]
-    if not result or result[0].isdigit() or result in _RESERVED_WORDS:
-        return f"_{result}"
-    return result
-
-
-def _pascal(name: str) -> str:
-    result = "".join(word[:1].upper() + word[1:] for word in _words(name)) or "Session"
-    return f"_{result}" if result[0].isdigit() else result

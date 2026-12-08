@@ -7,14 +7,116 @@ Generate typed clients from your app and fail CI when they drift. Install
 
 | Transport | Generator | Languages |
 | --- | --- | --- |
+| Application SDK (HTTP, SSE, WebSockets, WebRTC) | `app-sdk` | TypeScript |
 | SSE streams | `sse` | Python, TypeScript |
 | WebSocket RPC | `websockets` | Python, TypeScript |
 | WebRTC sessions | `webrtc` | TypeScript |
-| Plain HTTP | your OpenAPI tool (Orval, openapi-ts, …) | any |
+| External HTTP client | your OpenAPI tool (Orval, openapi-ts, …) | any |
 
-Each transport gets its own client, so HTTP tools keep their query and mutation
-helpers while stream clients keep their own cancellation rules. Your Python
-models and `Error` declarations are the single source.
+Choose `app-sdk` for one client grouped by feature. Choose an individual target
+when an application needs only that transport's SDK.
+
+## One TypeScript package
+
+The `app-sdk` target is experimental: its generated API may change in a minor release.
+
+Add the target, run `fastapi-canon generate`, then build the package with
+`pnpm --dir clients/app install` and `pnpm --dir clients/app build`.
+
+```toml
+[codegen.targets.app]
+generator = "app-sdk"
+output = "clients/app"
+package-name = "@example/api"
+```
+
+With the [projects example](../examples/canonical_errors/app.py), one client covers all three operations:
+
+```ts
+import { createClient } from "@example/api";
+
+const api = createClient({ baseUrl: "https://api.example.com" });
+try {
+  const project = await api.projects.get({ project_id: 1 });          // HTTP
+  for await (const event of api.projects.events({ project_id: 1 })) { // SSE
+    console.log(project.id, event.sequence);
+  }
+  await api.projects.cancel({ project_id: 1 });                      // RPC
+} finally {
+  await api.close();
+}
+```
+
+Every transport takes its parameters by wire name on one input object; an HTTP
+request body goes in `body`. WebRTC returns a session per connection, e.g.
+`await api.clock.connect({ interval_ms: 200 }, { signal, onTrack })`.
+Closing the client cancels active requests and streams and closes its sessions.
+
+### Authentication
+
+HTTP and SSE send headers, RPC takes query parameters or subprotocols and
+WebRTC signaling takes query parameters. An unsupported credential field raises
+a `TypeError`. SSE wraps credential-provider failures in a transport error whose
+`cause` is the original exception.
+
+```ts
+const api = createClient({
+  baseUrl,
+  auth: {
+    async getCredentials({ transport, url, signal }) {
+      if (transport === "http" || transport === "sse") {
+        return { headers: { Authorization: `Bearer ${await tokens.read(signal)}` } };
+      }
+      return { query: { ticket: await tokens.socketTicket(url, signal) } };
+    },
+    onCredentialsExpired: ({ signal }) => tokens.refresh(signal),
+  },
+});
+```
+
+After a 401, HTTP and SSE share one credential refresh across concurrent requests.
+GET and HEAD retry once. Other methods return the original failure unless
+`auth.allowWriteRetry({ transport, method, url })` explicitly allows a retry for
+that endpoint. Enable it only when the operation can safely run twice. A write
+that cannot be retried keeps its original 401 if the refresh fails.
+RPC reconnects through its own expiry signal.
+
+### Names
+
+Dotted operation IDs become nested members; other operations use their first
+tag (default `http` or `streams`). Rename operations and models explicitly:
+
+```toml
+[codegen.targets.app.model-names]
+Task = "TaskModel"
+
+[codegen.targets.app.operation-names]
+"http:projects.get" = "projects.byId"
+"rtc:clock" = "studio.clock.connect"
+```
+
+The package root exports each model once, next to `problemCodes` and `problemFrom`.
+Canon's HTTP `Problem` schema is exported as `HttpProblem`; the runtime `Problem`
+also accepts embedded errors. A model that collides with an SDK export, or whose
+shape differs between two contracts, fails generation and names the schema.
+`--offline` reads `openapi.json` and any saved `openrpc.json` and `webrtc.json`.
+
+### HTTP conventions
+
+- For several request media types pass `body: { contentType, value }`.
+  Multipart files accept `Blob` or `File`.
+- JSON responses decode to the declared type, text to `string`, downloads to
+  `Blob` and bodyless successes to `undefined`. A declared redirect returns the
+  Fetch `Response`. In browsers, manual redirects have status `0` and hide the
+  `Location` header. The client cannot distinguish individual redirect codes there.
+  HTTP and SSE share the package-root `HttpError` for
+  ordinary HTTP failures. Canon problems throw `ProblemError`.
+- Declare successes with explicit status codes. Generation rejects `default` responses,
+  success status ranges, custom parameter styles and form
+  encodings, structured URL parameters and external references.
+- An optional scalar parameter set to `null` is omitted. Required parameters
+  and array elements must have a non-nullable wire type.
+- Types describe the wire shape; responses are not validated at runtime.
 
 ## Configure
 

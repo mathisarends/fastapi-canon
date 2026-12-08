@@ -11,6 +11,7 @@ def write_generated_files(
     manifest: str | None = None,
     legacy_manifests: tuple[str, ...] = (),
     check: bool = False,
+    protect_unowned: bool = False,
     sort_files: bool = True,
     remove_empty_directories: bool = False,
 ) -> tuple[Path, ...]:
@@ -32,6 +33,12 @@ def write_generated_files(
         if name in legacy_manifests:
             previous.add(name)
     paths = {name: _owned_path(output, name) for name in set(files) | previous}
+    if protect_unowned:
+        for name in sorted(files.keys() - previous):
+            if paths[name].exists():
+                raise ValueError(
+                    f"Existing file is not owned by the generator: {paths[name]}"
+                )
     changed: list[Path] = []
     items = sorted(files.items()) if sort_files else files.items()
     for name, content in items:

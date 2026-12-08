@@ -9,6 +9,7 @@ from fastapi_canon.integrations.sse.codegen.openapi import (
     ContractError,
     Document,
     ParameterKey,
+    is_event_stream,
     resolve_pointer,
     resolve_ref,
     validate_contract,
@@ -192,6 +193,8 @@ def build_ir(
     target: ClientLanguage = "python",
     diagnostics: list[GenerationDiagnostic] | None = None,
     include_operations: tuple[str, ...] | None = None,
+    component_names: dict[str, str] | None = None,
+    wire_names: bool = False,
 ) -> Contract:
     validate_contract(document)
     if include_operations is not None and (
@@ -231,8 +234,12 @@ def build_ir(
             for status, value in sorted(responses.items()):
                 response = resolve_ref(document, value)
                 content: Document = response.get("content", {})
-                if status.startswith("2") and "text/event-stream" in content:
-                    streams.append((status, content["text/event-stream"]))
+                if status.startswith("2"):
+                    streams.extend(
+                        (status, entry)
+                        for name, entry in content.items()
+                        if is_event_stream(name)
+                    )
             if not streams:
                 continue
             operation_id: str = raw.get("operationId", "")
@@ -320,7 +327,7 @@ def build_ir(
                         f"Only {supported} {location} parameters are supported: "
                         f"{param_name}"
                     )
-                argument = identifier(param_name)
+                argument = param_name if wire_names else identifier(param_name)
                 if argument in arguments:
                     raise ContractError(f"Parameter name collision: {argument}")
                 arguments.add(argument)
@@ -423,6 +430,8 @@ def build_ir(
     from fastapi_canon.integrations.sse.codegen.enums import with_enums
 
     contract = with_enums(Contract(tuple(operations), types.declarations(), schemes))
+    if component_names is not None:
+        component_names.update((ref, name) for name, ref in types.names.items())
     found = collect_diagnostics(document, contract, target)
     if diagnostics is None:
         emit_diagnostics(found)
