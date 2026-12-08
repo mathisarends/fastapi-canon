@@ -10,6 +10,9 @@ version; the reference service is an example. `release.toml` and
 [upgrade guide](24-upgrading.md#upgrade-to-0320) and the
 [changelog](../CHANGELOG.md#0320---2026-12-08).
 
+**Prepared: 0.33.0 (unreleased).** See the
+[upgrade guide](24-upgrading.md#upgrade-to-0330-unreleased).
+
 Published artifacts, manifests and run results are linked below. They record
 verified publications; prepared source versions are not publication evidence.
 Historical links retain their original repositories.
