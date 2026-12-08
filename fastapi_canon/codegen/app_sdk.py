@@ -2,6 +2,7 @@ import json
 import re
 from collections.abc import Mapping
 from functools import partial
+from importlib.resources import files as resource_files
 from pathlib import Path
 from typing import Any
 
@@ -69,6 +70,11 @@ class AppSdkGenerator:
                 flags=transports.flags
             ),
             "src/runtime/auth.ts": env.get_template("app-auth.ts").render(),
+            "src/runtime/http-errors.ts": resource_files(
+                "fastapi_canon.integrations.sse.codegen"
+            )
+            .joinpath("templates/errors.ts")
+            .read_text(encoding="utf-8"),
             "src/runtime/http.ts": env.get_template("app-http.ts").render(),
             "src/runtime/problem.ts": problem_runtime("typescript"),
             "src/models.ts": types.definitions(),

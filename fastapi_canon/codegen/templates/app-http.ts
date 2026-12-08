@@ -1,3 +1,5 @@
+import { HttpError } from "./http-errors.js";
+export { HttpError } from "./http-errors.js";
 import { ProblemError, ProtocolError, problemFrom } from "./problem.js";
 
 export type HttpOptions = { headers?: HeadersInit; signal?: AbortSignal };
@@ -25,19 +27,6 @@ interface Operation {
 }
 
 const REDIRECTS = ["301", "302", "303", "307", "308"];
-
-export class HttpError extends Error {
-  override readonly name = "HttpError";
-  constructor(
-    readonly response: Response,
-    readonly details: unknown,
-  ) {
-    super(`HTTP ${response.status} ${response.statusText}`.trim());
-  }
-  get status(): number {
-    return this.response.status;
-  }
-}
 
 export function createHttp(config: HttpConfig, lifetime: AbortSignal) {
   const base = new URL(config.baseUrl);
@@ -127,23 +116,29 @@ export function createHttp(config: HttpConfig, lifetime: AbortSignal) {
       throw error;
     }
     const content = op.responses[String(response.status)];
-    if (!content)
+    if (!content) {
+      await response.body?.cancel();
       throw new ProtocolError(`Undeclared HTTP status ${response.status}`);
+    }
     if (
       op.method === "HEAD" ||
       [204, 205, 304].includes(response.status) ||
       !Object.keys(content).length
-    )
+    ) {
+      await response.body?.cancel();
       return undefined as T;
+    }
     const media = mediaType(response);
     const match = [media, media.split("/")[0] + "/*", "*/*"].find((key) =>
       Object.hasOwn(content, key),
     );
     const kind = match && content[match];
-    if (!kind)
+    if (!kind) {
+      await response.body?.cancel();
       throw new ProtocolError(
         `Undeclared response media type ${media || "(missing)"}`,
       );
+    }
     if (kind === "json") {
       const text = await response.text();
       try {

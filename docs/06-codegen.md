@@ -55,7 +55,9 @@ Closing the client cancels active requests and streams and closes its sessions.
 ### Authentication
 
 HTTP and SSE send headers, RPC takes query parameters or subprotocols and
-WebRTC signaling takes query parameters. Any other field throws a `TypeError`.
+WebRTC signaling takes query parameters. An unsupported credential field raises
+a `TypeError`. SSE wraps credential-provider failures in a transport error whose
+`cause` is the original exception.
 
 ```ts
 const api = createClient({
@@ -75,7 +77,8 @@ const api = createClient({
 After a 401, HTTP and SSE share one credential refresh across concurrent requests.
 GET and HEAD retry once. Other methods return the original failure unless
 `auth.allowWriteRetry({ transport, method, url })` explicitly allows a retry for
-that endpoint. Enable it only when the operation can safely run twice.
+that endpoint. Enable it only when the operation can safely run twice. A write
+that cannot be retried keeps its original 401 if the refresh fails.
 RPC reconnects through its own expiry signal.
 
 ### Names
@@ -104,7 +107,8 @@ shape differs between two contracts, fails generation and names the schema.
   Multipart files accept `Blob` or `File`.
 - JSON responses decode to the declared type, text to `string`, downloads to
   `Blob` and bodyless successes to `undefined`. A declared redirect returns the
-  Fetch `Response`. Failures throw a `ProblemError` or an `HttpError`.
+  Fetch `Response`. HTTP and SSE share the package-root `HttpError` for
+  ordinary HTTP failures. Canon problems throw `ProblemError`.
 - Declare successes with explicit status codes. Generation rejects `default` responses,
   success status ranges, custom parameter styles and form
   encodings, structured URL parameters and external references.

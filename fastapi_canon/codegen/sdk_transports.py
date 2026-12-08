@@ -60,6 +60,7 @@ def _sse(result: Transports, types: SchemaTypes) -> None:
     files = generate_typescript(
         ir, shared_models=SharedModels(module=_MODELS, names=exports)
     )
+    files["transport/errors.ts"] = 'export * from "../../http-errors.js";\n'
     files["transport/problem.ts"] = 'export * from "../../problem.js";\n'
     result.include("sse", files)
     for op in ir.operations:

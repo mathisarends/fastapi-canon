@@ -90,18 +90,18 @@ export function sessionAuth(
       };
       const { response, version } = await send();
       if (response.status !== 401) return response;
+      let retry = false;
       try {
-        if (!(await expired(context, version))) return response;
-        if (input instanceof Request || init?.body instanceof ReadableStream)
-          return response;
         const method = (init?.method ?? "GET").toUpperCase();
-        if (
-          method !== "GET" &&
-          method !== "HEAD" &&
-          !provider.allowWriteRetry?.({ ...context, method })
-        )
-          return response;
+        retry =
+          !(input instanceof Request) &&
+          !(init?.body instanceof ReadableStream) &&
+          (method === "GET" ||
+            method === "HEAD" ||
+            provider.allowWriteRetry?.({ ...context, method }) === true);
+        if (!(await expired(context, version)) || !retry) return response;
       } catch (error) {
+        if (!retry) return response;
         await response.body?.cancel();
         throw error;
       }

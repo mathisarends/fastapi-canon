@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   createClient,
+  HttpError,
   ProblemError,
   RtcError,
   problemCodes,
@@ -58,7 +59,7 @@ try {
     Array.fromAsync(
       writer.projects.start({ project_id: 1, "X-Stream-Tag": "test" }),
     ),
-    (error) => error.status === 401,
+    (error) => error instanceof HttpError && error.status === 401,
   );
   assert.equal(streamToken, "current");
   assert.deepEqual(seen, []);

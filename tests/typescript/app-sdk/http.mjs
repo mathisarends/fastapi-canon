@@ -125,6 +125,32 @@ try {
     api.wire.encode({ ...input, item_id: undefined }),
     /Missing path/,
   );
+  for (const [status, type, run] of [
+    [203, "application/json", (client) => client.wire.shared()],
+    [200, "text/plain", (client) => client.wire.shared()],
+    [200, "application/json", (client) => client.wire.head()],
+  ]) {
+    let cancelled = false;
+    const client = createClient({
+      baseUrl,
+      fetch: async () =>
+        new Response(
+          new ReadableStream({
+            cancel() {
+              cancelled = true;
+            },
+          }),
+          { status, headers: { "content-type": type } },
+        ),
+    });
+    try {
+      if (status === 200 && type === "application/json") await run(client);
+      else await assert.rejects(run(client), ProtocolError);
+      assert.equal(cancelled, true);
+    } finally {
+      await client.close();
+    }
+  }
   let credential = "expired";
   let renewal = "current";
   let allowWrite = false;
@@ -138,6 +164,7 @@ try {
         method === "POST" &&
         url.pathname === "/prefix/body",
       onCredentialsExpired: () => {
+        if (renewal === "failed") throw new Error("refresh failed");
         credential = renewal;
       },
     },
@@ -157,17 +184,27 @@ try {
     );
     assert.equal(deniedWrites, 1);
     assert.equal(credential, "current");
+    credential = "expired";
+    renewal = "failed";
+    await assert.rejects(
+      post(),
+      (error) =>
+        error instanceof HttpError &&
+        error.status === 401 &&
+        error.details === "expired",
+    );
+    renewal = "current";
     allowWrite = true;
     credential = "expired";
     assert.equal((await post()).body, "write");
-    assert.equal(deniedWrites, 2);
+    assert.equal(deniedWrites, 3);
     // A refresh that does not help is reported after one repeat.
     credential = renewal = "expired";
     await assert.rejects(
       post(),
       (error) => error instanceof HttpError && error.status === 401,
     );
-    assert.equal(deniedWrites, 4);
+    assert.equal(deniedWrites, 5);
     await assert.rejects(
       misconfigured.wire.shared(),
       /http credentials cannot use query/,
