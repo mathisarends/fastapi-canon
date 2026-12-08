@@ -108,7 +108,7 @@ def generate_typescript(
         public_names.add(declaration.name)
     for operation in contract.operations:
         names = (
-            [_input_name(operation)] if operation.parameters or operation.body else []
+            [input_name(operation)] if operation.parameters or operation.body else []
         )
         if operation.errors:
             names.extend(
@@ -141,7 +141,7 @@ def generate_typescript(
         ts_type=_render_type,
         json=json.dumps,
         pascal=pascal,
-        input_name=_input_name,
+        input_name=input_name,
         required=_required,
         error_type=_error_type,
         path=path,
@@ -260,6 +260,10 @@ def generate_typescript(
     return output
 
 
+def input_name(operation: Operation) -> str:
+    return identifier(operation.operation_id, upper=True) + "Params"
+
+
 def _event_policy(contract: Contract, operation: Operation) -> str | None:
     """Discriminator and known tags for the `unknownEvents: "ignore"` option."""
     types = {item.name: item.type for item in contract.declarations}
@@ -309,10 +313,6 @@ def _event_policy(contract: Contract, operation: Operation) -> str | None:
         known.extend(values)
     policy = {"discriminator": union.discriminator, "known": sorted(set(known))}
     return json.dumps(policy, ensure_ascii=False)
-
-
-def _input_name(operation: Operation) -> str:
-    return identifier(operation.operation_id, upper=True) + "Params"
 
 
 def _property_name(name: str) -> str:

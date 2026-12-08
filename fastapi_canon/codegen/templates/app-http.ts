@@ -10,24 +10,41 @@ export interface HttpConfig {
   fetch?: typeof globalThis.fetch;
 }
 
-interface Parameter {
-  name: string;
-  location: "path" | "query" | "header";
-  required: boolean;
+/** The caller's options with what a generated method adds to them. */
+export interface HttpRequest extends HttpOptions {
+  /** Query parameters by wire name; an array repeats its name. */
+  query?: Record<string, unknown>;
+  /** Header parameters by wire name; they replace the caller's headers. */
+  header?: Record<string, unknown>;
+  body?: unknown;
+  /** The body's media type, or those a `{ contentType, value }` body selects. */
+  contentType?: string | readonly string[];
+  /** Accepted response media types, which also select the decoding. */
+  accept?: string;
+  /** Return redirect responses instead of rejecting them. */
+  redirect?: "manual";
 }
 
-interface Operation {
-  method: string;
-  path: string;
-  parameters?: readonly Parameter[];
-  /** Request media types and how to encode each. */
-  media?: Record<string, string>;
-  bodyRequired?: boolean;
-  /** Success statuses with their response media types and how to decode each. */
-  responses: Record<string, Record<string, string>>;
-}
+/** A request path, or a template from `path` that encodes it when sent. */
+export type HttpPath = string | (() => string);
 
-const REDIRECTS = ["301", "302", "303", "307", "308"];
+export type Http = ReturnType<typeof createHttp>;
+
+const JSON_MEDIA = "application/json";
+const REDIRECTS = [301, 302, 303, 307, 308];
+
+/** Encode each template value as one path segment. */
+export function path(
+  strings: TemplateStringsArray,
+  ...values: unknown[]
+): HttpPath {
+  return () =>
+    strings.reduce((result, part, index) => {
+      const value = values[index - 1];
+      if (value == null) throw new TypeError("Missing path parameter");
+      return result + encoded(value) + part;
+    });
+}
 
 export function createHttp(config: HttpConfig, lifetime: AbortSignal) {
   const base = new URL(config.baseUrl);
@@ -42,48 +59,32 @@ export function createHttp(config: HttpConfig, lifetime: AbortSignal) {
       "baseUrl must be an HTTP(S) URL with an optional path prefix",
     );
   }
-  return async function http<T>(
-    op: Operation,
-    input: object,
-    options: HttpOptions,
+  async function send<T>(
+    method: string,
+    target: HttpPath,
+    request: HttpRequest = {},
   ): Promise<T> {
-    const signal = options.signal
-      ? AbortSignal.any([lifetime, options.signal])
+    const signal = request.signal
+      ? AbortSignal.any([lifetime, request.signal])
       : lifetime;
     signal.throwIfAborted();
-    const data = input as Record<string, unknown>;
     const headers = new Headers(config.headers);
-    new Headers(options.headers).forEach((value, key) =>
+    new Headers(request.headers).forEach((value, key) =>
       headers.set(key, value),
     );
-    const accept = [
-      ...new Set(Object.values(op.responses).flatMap((media) => Object.keys(media))),
-    ].join(", ");
-    if (accept && !headers.has("Accept")) headers.set("Accept", accept);
-    const query: string[] = [];
-    let path = op.path;
-    for (const p of op.parameters ?? []) {
-      const raw = Object.hasOwn(data, p.name) ? data[p.name] : undefined;
-      if (raw == null) {
-        if (p.required)
-          throw new TypeError(`Missing ${p.location} parameter ${p.name}`);
-        continue;
-      }
-      if (p.location === "path")
-        path = path.split(`{${p.name}}`).join(encoded(raw));
-      else if (p.location === "header") headers.set(p.name, scalar(raw));
-      else
-        for (const value of Array.isArray(raw) ? raw : [raw])
-          query.push(encoded(p.name) + "=" + encoded(value));
-    }
+    for (const [name, value] of Object.entries(request.header ?? {}))
+      if (value != null) headers.set(name, scalar(value));
+    const accept = request.accept ?? JSON_MEDIA;
+    if (!headers.has("Accept")) headers.set("Accept", accept);
+    const path = typeof target === "string" ? target : target();
     if (path.split("/").some((part) => /^(?:\.|%2e){1,2}$/i.test(part)))
       throw new TypeError("Dot segments are invalid in HTTP paths");
     const url = new URL(base);
     url.pathname = base.pathname.replace(/\/+$/, "") + path;
-    url.search = query.join("&");
-    const body = requestBody(op, data.body, headers);
+    url.search = queryString(request.query ?? {});
+    const body = requestBody(request, headers);
     const response = await (config.fetch ?? globalThis.fetch)(url, {
-      method: op.method,
+      method,
       headers,
       signal,
       redirect: "manual",
@@ -92,19 +93,13 @@ export function createHttp(config: HttpConfig, lifetime: AbortSignal) {
         ? {}
         : { credentials: config.credentials }),
     });
-    const redirects = REDIRECTS.filter((status) =>
-      Object.hasOwn(op.responses, status),
-    );
     if (
-      redirects.length &&
+      request.redirect === "manual" &&
       (response.type === "opaqueredirect" ||
-        redirects.includes(String(response.status)))
+        REDIRECTS.includes(response.status))
     )
       return response as T;
-    if (
-      !response.ok &&
-      !(response.status === 304 && Object.hasOwn(op.responses, "304"))
-    ) {
+    if (!response.ok && response.status !== 304) {
       const media = mediaType(response);
       const text = await response.text();
       let details: unknown = text;
@@ -122,70 +117,92 @@ export function createHttp(config: HttpConfig, lifetime: AbortSignal) {
       }
       throw error;
     }
-    const content = op.responses[String(response.status)];
-    if (!content) {
-      await response.body?.cancel();
-      throw new ProtocolError(`Undeclared HTTP status ${response.status}`);
-    }
-    if (
-      op.method === "HEAD" ||
-      [204, 205, 304].includes(response.status) ||
-      !Object.keys(content).length
-    ) {
-      await response.body?.cancel();
-      return undefined as T;
-    }
-    const media = mediaType(response);
-    const match = [media, media.split("/")[0] + "/*", "*/*"].find((key) =>
-      Object.hasOwn(content, key),
-    );
-    const kind = match && content[match];
-    if (!kind) {
-      await response.body?.cancel();
-      throw new ProtocolError(
-        `Undeclared response media type ${media || "(missing)"}`,
-      );
-    }
-    if (kind === "json") {
-      const text = await response.text();
-      try {
-        return JSON.parse(text) as T;
-      } catch (cause) {
-        throw new ProtocolError("Invalid JSON success response", { cause });
-      }
-    }
-    return (
-      kind === "text" ? await response.text() : await response.blob()
-    ) as T;
+    return (await decoded(method, response, accept)) as T;
+  }
+  const verb =
+    (method: string) =>
+    <T>(path: HttpPath, request?: HttpRequest) =>
+      send<T>(method, path, request);
+  return {
+    get: verb("GET"),
+    head: verb("HEAD"),
+    post: verb("POST"),
+    put: verb("PUT"),
+    patch: verb("PATCH"),
+    delete: verb("DELETE"),
+    options: verb("OPTIONS"),
   };
 }
 
-function requestBody(
-  op: Operation,
-  input: unknown,
-  headers: Headers,
-): BodyInit | undefined {
-  const media = op.media ?? {};
-  const names = Object.keys(media);
-  if (!names.length) return undefined;
-  if (input === undefined) {
-    if (op.bodyRequired) throw new TypeError("Missing request body");
+async function decoded(
+  method: string,
+  response: Response,
+  accept: string,
+): Promise<unknown> {
+  const media = mediaType(response);
+  // A success without a media type has no body to decode.
+  if (
+    method === "HEAD" ||
+    [204, 205, 304].includes(response.status) ||
+    !media
+  ) {
+    await response.body?.cancel();
     return undefined;
   }
-  let name = names[0]!;
-  let value: unknown = input;
-  if (names.length > 1) {
+  const accepted = accept
+    .split(",")
+    .map((entry) => entry.split(";")[0]!.trim().toLowerCase());
+  const match = [media, media.split("/")[0] + "/*", "*/*"].find((key) =>
+    accepted.includes(key),
+  );
+  if (!match) {
+    await response.body?.cancel();
+    throw new ProtocolError(`Undeclared response media type ${media}`);
+  }
+  const kind = mediaKind(match);
+  if (kind === "json") {
+    const text = await response.text();
+    try {
+      return JSON.parse(text);
+    } catch (cause) {
+      throw new ProtocolError("Invalid JSON success response", { cause });
+    }
+  }
+  return kind === "text" ? await response.text() : await response.blob();
+}
+
+function queryString(query: Record<string, unknown>): string {
+  const pairs: string[] = [];
+  for (const [name, value] of Object.entries(query)) {
+    if (value == null) continue;
+    for (const item of Array.isArray(value) ? value : [value])
+      pairs.push(encoded(name) + "=" + encoded(item));
+  }
+  return pairs.join("&");
+}
+
+function requestBody(
+  request: HttpRequest,
+  headers: Headers,
+): BodyInit | undefined {
+  if (request.body === undefined) return undefined;
+  const declared = request.contentType ?? JSON_MEDIA;
+  let name: string;
+  let value: unknown = request.body;
+  if (typeof declared === "string") {
+    name = declared;
+  } else {
     if (
-      !isObject(input) ||
-      typeof input.contentType !== "string" ||
-      !Object.hasOwn(media, input.contentType)
+      !isObject(value) ||
+      typeof value.contentType !== "string" ||
+      !declared.includes(value.contentType)
     )
       throw new TypeError("Select a declared request contentType");
-    name = input.contentType;
-    value = input.value;
+    name = value.contentType;
+    value = value.value;
   }
-  const kind = media[name];
-  if (kind === "multipart") {
+  const media = name.split(";")[0]!.trim().toLowerCase();
+  if (media === "multipart/form-data") {
     const form = new FormData();
     for (const [k, v] of formFields(value)) {
       if (v instanceof Blob) form.append(k, v);
@@ -200,12 +217,12 @@ function requestBody(
     return form;
   }
   headers.set("Content-Type", name);
-  if (kind === "json") {
+  if (isJson(media)) {
     const json = JSON.stringify(value);
     if (json === undefined) throw new TypeError("Expected a JSON request body");
     return json;
   }
-  if (kind === "form") {
+  if (media === "application/x-www-form-urlencoded") {
     const form = new URLSearchParams();
     for (const [key, field] of formFields(value)) {
       if (isObject(field) && !(field instanceof Blob)) {
@@ -217,7 +234,7 @@ function requestBody(
     }
     return form;
   }
-  if (kind === "text") return scalar(value);
+  if (mediaKind(media) === "text") return scalar(value);
   return value as BodyInit;
 }
 
@@ -256,4 +273,14 @@ function mediaType(response: Response): string {
 }
 function isJson(media: string): boolean {
   return media === "application/json" || media.endsWith("+json");
+}
+// Mirrors the generator's media kinds, which also choose the TypeScript type.
+function mediaKind(media: string): "json" | "text" | "binary" {
+  if (isJson(media)) return "json";
+  return media.startsWith("text/") ||
+    media === "application/xml" ||
+    media === "application/javascript" ||
+    media.endsWith("+xml")
+    ? "text"
+    : "binary";
 }

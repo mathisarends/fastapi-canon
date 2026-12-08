@@ -49,7 +49,7 @@ const server = createServer(async (req, res) => {
       case "broken":
         return send(200, "application/json", "{broken");
       case "wrong-media":
-        return send(200, "text/plain", "surprise");
+        return send(200, "application/xml", "<surprise/>");
       case "plain-error":
         return send(400, "text/plain", "bad data");
       case "json-error":
@@ -133,7 +133,6 @@ try {
     /Missing path/,
   );
   for (const [status, type, run] of [
-    [203, "application/json", (client) => client.wire.shared()],
     [200, "text/plain", (client) => client.wire.shared()],
     [200, "application/json", (client) => client.wire.head()],
   ]) {

@@ -196,6 +196,7 @@ def test_rpc_model_alias_cannot_overwrite_internal_envelope(tmp_path: Path) -> N
         ("placeholder", "placeholders"),
         ("collision", "collision"),
         ("class-name", "Client class name collision at WireABCApi"),
+        ("resource-member", "Reserved or ungrouped client path.*wire.signal"),
         ("encoding", "custom encoding"),
         ("reference", "local OpenAPI"),
         ("reserved-model", "model-names"),
@@ -231,6 +232,10 @@ def test_invalid_http_contract_leaves_prior_output_intact(
             paths["/" + name] = {
                 "get": {**paths["/shared"]["get"], "operationId": "wire." + name}
             }
+    elif change == "resource-member":
+        paths["/other"] = {
+            "get": {**paths["/shared"]["get"], "operationId": "wire.signal"}
+        }
     elif change == "encoding":
         paths["/body"]["post"]["requestBody"]["content"]["multipart/form-data"][
             "encoding"

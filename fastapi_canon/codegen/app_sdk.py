@@ -18,10 +18,13 @@ from fastapi_canon.codegen.writer import write_generated_files
 from fastapi_canon.integrations.sse.codegen.names import identifier
 
 _MANIFEST = ".canon-app-sdk.json"
+# Members of the generated classes' Resource base.
+_RESOURCE_MEMBERS = frozenset({"http", "signal", "sse", "rpc", "media"})
 _IMPORTS = {
     "models": 'import type * as M from "../models.js";',
     "http": 'import type { HttpOptions } from "../runtime/http.js";',
-    "sse": 'import type { RequestOptions as StreamOptions } from "../runtime/sse/transport/sse.js";',
+    "path": 'import { path, type HttpOptions } from "../runtime/http.js";',
+    "sse": 'import type * as Sse from "../runtime/sse/index.js";',
     "rpc": 'import type { RpcClient } from "../runtime/rpc/client.js";',
     "rtc": 'import type * as Media from "../runtime/rtc/client.js";',
     "observe": 'import { observe } from "../runtime/observe.js";',
@@ -128,6 +131,7 @@ def _namespace(operations: list[SdkOperation], aliases: Any) -> Namespace:
                 part in {"__proto__", "prototype", "constructor", "then"}
                 for part in path
             )
+            or not _RESOURCE_MEMBERS.isdisjoint(path[1:])
         ):
             raise ValueError(
                 f"Reserved or ungrouped client path for {source}: {'.'.join(path)}"
@@ -193,7 +197,9 @@ def _feature(feature: str, methods: Namespace) -> str:
     used: set[str] = set()
     classes: dict[str, list[str]] = {}
     _class((feature,), methods, classes=classes, used=used)
-    lines = ['import type { Context } from "../context.js";']
+    if "path" in used:
+        used.discard("http")  # The path import also names HttpOptions.
+    lines = ['import { Resource } from "../context.js";']
     lines.extend(statement for module, statement in _IMPORTS.items() if module in used)
     for declaration in classes.values():
         lines += ["", *declaration]
@@ -211,29 +217,21 @@ def _class(
     if name in classes:
         raise ValueError(f"Client class name collision at {name}; set operation-names")
     # Reserve the position so a class precedes its nested namespaces.
-    lines = classes[name] = [f"export class {name} {{"]
+    lines = classes[name] = [f"export class {name} extends Resource {{"]
     children = {
         key: _class((*path, key), value, classes=classes, used=used)
         for key, value in sorted(node.items())
         if isinstance(value, dict)
     }
-    operations = {
-        key: value
-        for key, value in sorted(node.items())
-        if isinstance(value, SdkOperation)
-    }
-    lines += [f"  readonly {key}: {child};" for key, child in children.items()]
-    if operations:
-        # A private name cannot collide with a generated member.
-        lines.append("  readonly #ctx: Context;")
-    lines += ["", "  constructor(ctx: Context) {"]
-    if operations:
-        lines.append("    this.#ctx = ctx;")
-    lines += [f"    this.{key} = new {child}(ctx);" for key, child in children.items()]
-    lines.append("  }")
-    for key, operation in operations.items():
+    lines += [
+        f"  readonly {key} = new {child}(this);" for key, child in children.items()
+    ]
+    for key, operation in sorted(node.items()):
+        if not isinstance(operation, SdkOperation):
+            continue
         used.update(operation.imports)
-        lines.append("")
+        if len(lines) > 1:
+            lines.append("")
         if doc := typescript_doc(operation.doc, "  "):
             lines += doc.rstrip("\n").split("\n")
         lines += _method(key, operation)
@@ -248,7 +246,9 @@ def _class_name(path: tuple[str, ...]) -> str:
 def _method(key: str, operation: SdkOperation) -> list[str]:
     """Lay out a class method, wrapping its parameters like Prettier."""
     arguments = operation.arguments
-    lines = [f"  {key}({', '.join(a.text for a in arguments)}): {operation.returns} {{"]
+    # Without a declared return type, TypeScript infers it from the body.
+    returns = f": {operation.returns} {{" if operation.returns else " {"
+    lines = [f"  {key}({', '.join(a.text for a in arguments)}){returns}"]
     if arguments and not _fits(lines[0]):
         lines = [f"  {key}("]
         for argument in arguments:
@@ -259,7 +259,7 @@ def _method(key: str, operation: SdkOperation) -> list[str]:
                 lines[-1] += comma
             else:
                 lines.append(f"    {argument.text}{comma}")
-        lines.append(f"  ): {operation.returns} {{")
+        lines.append(f"  ){returns}")
     lines += [" " * BODY_INDENT + statement for statement in operation.body]
     lines.append("  }")
     return [_continued(line) for line in lines]

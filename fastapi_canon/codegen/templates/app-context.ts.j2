@@ -1,5 +1,5 @@
 import { sessionAuth, type ClientAuth } from "./runtime/auth.js";
-import { createHttp, type HttpConfig } from "./runtime/http.js";
+import { createHttp, type Http, type HttpConfig } from "./runtime/http.js";
 {% if "sse" in flags %}
 import { createClient as createStreams } from "./runtime/sse/client.js";
 {% endif %}
@@ -22,7 +22,7 @@ export interface ClientOptions extends HttpConfig {
 }
 
 export interface Context {
-  http: ReturnType<typeof createHttp>;
+  http: Http;
   signal(signal?: AbortSignal): AbortSignal;
   close(): Promise<void>;
 {% if "sse" in flags %}
@@ -33,6 +33,42 @@ export interface Context {
 {% endif %}
 {% if "rtc" in flags %}
   media(descriptor: Parameters<typeof sessionUrl>[1], input: Readonly<Record<string, unknown>>, signal: AbortSignal): MediaClient;
+{% endif %}
+}
+
+/** Gives the generated API classes their client's shared transports. */
+export abstract class Resource {
+  readonly #context: Context;
+
+  constructor(parent: Context | Resource) {
+    this.#context = parent instanceof Resource ? parent.#context : parent;
+  }
+
+  protected get http(): Http {
+    return this.#context.http;
+  }
+
+  /** Combine a caller's signal with the client's lifetime. */
+  protected signal(signal?: AbortSignal): AbortSignal {
+    return this.#context.signal(signal);
+  }
+{% if "sse" in flags %}
+
+  protected get sse(): Context["sse"] {
+    return this.#context.sse;
+  }
+{% endif %}
+{% if "rpc" in flags %}
+
+  protected rpc(): Promise<RpcClient> {
+    return this.#context.rpc();
+  }
+{% endif %}
+{% if "rtc" in flags %}
+
+  protected media(...args: Parameters<Context["media"]>): MediaClient {
+    return this.#context.media(...args);
+  }
 {% endif %}
 }
 
