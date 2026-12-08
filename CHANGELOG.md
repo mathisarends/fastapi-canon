@@ -2,9 +2,11 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## Unreleased
+## 0.33.0 - Unreleased
 
 ### Breaking changes
+
+See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0330-unreleased).
 
 - `app-sdk` generates one class per namespace, such as `ChannelsApi` in
   `src/features/channels.ts`, whose methods read like their requests
