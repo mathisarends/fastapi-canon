@@ -9,7 +9,7 @@ from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from examples.webrtc.practice.app import practice_feature
@@ -19,8 +19,18 @@ from fastapi_canon.codegen.generate import generate
 
 HERE = Path(__file__).parent
 
-app = Composition(features=[practice_feature]).build(FastAPI())
+app = FastAPI()
 app.mount("/static", StaticFiles(directory=HERE / "dist", check_dir=False))
+
+
+@app.get(
+    "/redirect",
+    operation_id="navigation.redirect",
+    status_code=307,
+    response_class=RedirectResponse,
+)
+def redirect() -> RedirectResponse:
+    return RedirectResponse("/health", status_code=307)
 
 
 @app.get("/", include_in_schema=False)
@@ -31,6 +41,9 @@ def index() -> FileResponse:
 @app.get("/health", include_in_schema=False)
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+app = Composition(features=[practice_feature]).build(app)
 
 
 if __name__ == "__main__":

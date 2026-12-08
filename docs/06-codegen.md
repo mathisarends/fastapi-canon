@@ -107,7 +107,9 @@ shape differs between two contracts, fails generation and names the schema.
   Multipart files accept `Blob` or `File`.
 - JSON responses decode to the declared type, text to `string`, downloads to
   `Blob` and bodyless successes to `undefined`. A declared redirect returns the
-  Fetch `Response`. HTTP and SSE share the package-root `HttpError` for
+  Fetch `Response`. In browsers, manual redirects have status `0` and hide the
+  `Location` header. The client cannot distinguish individual redirect codes there.
+  HTTP and SSE share the package-root `HttpError` for
   ordinary HTTP failures. Canon problems throw `ProblemError`.
 - Declare successes with explicit status codes. Generation rejects `default` responses,
   success status ranges, custom parameter styles and form

@@ -51,7 +51,7 @@ jobs:
             # Only documentation changed: keep the documentation and lint gates.
             grep -Evq '^(docs/|tickets/|LICENSE$)|\.md$' <<<"$changed" || code=false
             matches '^(pyproject\.toml|uv\.lock|release\.toml|examples/reference-service/pyproject\.toml|scripts/(check_distributions|smoke_installed|check_streams_artifacts|check_webrtc_artifacts|check_telemetry_compatibility)\.py)$' && dependencies=true
-            matches '^(fastapi_canon/integrations/webrtc/|examples/webrtc/|tests/browser/|package\.json$|pnpm-lock\.yaml$)' && browser=true
+            matches '^(fastapi_canon/codegen/|fastapi_canon/integrations/webrtc/|examples/webrtc/|tests/browser/|package\.json$|pnpm-lock\.yaml$)' && browser=true
           fi
           if [[ "$full" == true ]]; then
             code=true dependencies=true browser=true

@@ -39,6 +39,22 @@ test("adding a track renegotiates an open session", async ({ page }) => {
   expect(await run(page, "renegotiate")).toEqual({ remote: 1, live: true });
 });
 
+test("manual redirects expose an opaque response in Chromium", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const moduleUrl = "/static/sdk/dist/index.js";
+    const { createClient } = await import(moduleUrl);
+    const api = createClient({ baseUrl: location.origin });
+    try {
+      const response = await api.navigation.redirect();
+      return { type: response.type, status: response.status, location: response.headers.get("Location") };
+    } finally {
+      await api.close();
+    }
+  });
+  expect(result).toEqual({ type: "opaqueredirect", status: 0, location: null });
+});
+
 test("closing the application SDK closes its live WebRTC session", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
