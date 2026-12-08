@@ -11,11 +11,12 @@ The [repository migration](94-repository-migration.md) records the
 source history and publishing setup. The repository move does not rename the
 PyPI project or add further Python import changes.
 
-## Upgrade to 0.32.0 (unreleased)
+## Upgrade to 0.32.0
 
-If you install the `aiortc` extra, remove any `cryptography==51.0.0` pin and
-refresh your lockfile. The extra excludes this version because WebRTC DTLS
-handshakes can time out.
+- If you install the `aiortc` extra, remove any `cryptography==51.0.0` pin and
+  refresh your lockfile. This version can cause WebRTC DTLS handshake timeouts.
+- Regenerate your TypeScript SSE and RPC clients to use
+  [`problemFrom(error)`](06-codegen.md#errors-in-clients).
 
 ## Upgrade to 0.31.0
 

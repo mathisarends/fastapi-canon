@@ -149,11 +149,10 @@ class Composition(CompositionConfig):
     ) -> Composition:
         """Return a copy that serves only the named *features*.
 
-        Selected features keep their routers, lifespans and checks in the
-        original order. Every other feature still contributes its providers,
-        errors and exception handlers. *integrations* replaces the enabled
-        integrations; parts of integrations that are no longer enabled are
-        dropped.
+        Selected features keep their routers, lifespans, checks and parts for
+        enabled integrations in the original order. Every feature contributes
+        its providers, errors and exception handlers. Pass *integrations* to
+        replace the enabled integrations.
         """
         raw_features: object = features
         if not isinstance(raw_features, Sequence) or isinstance(raw_features, str):
@@ -255,8 +254,10 @@ def inspect_app(app: FastAPI) -> CompositionInfo:
 def _test_feature(
     feature: Feature, *, selected: bool, enabled: set[type[Integration]]
 ) -> Feature:
-    parts = tuple(part for part in feature.integrations if part.integration in enabled)
     if selected:
+        parts = tuple(
+            part for part in feature.integrations if part.integration in enabled
+        )
         if parts == feature.integrations:
             return feature
         return Feature(
@@ -273,7 +274,6 @@ def _test_feature(
     return Feature(
         name=feature.name,
         providers=feature.providers,
-        integrations=parts,
         errors=tuple(registry) if registry is not None else (),
         exception_handlers=feature.exception_handlers,
     )

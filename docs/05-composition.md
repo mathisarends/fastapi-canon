@@ -147,10 +147,10 @@ app = composition.for_test(
 ).build(FastAPI())
 ```
 
-Only the named features mount routes, run lifespans and run checks. Every
-feature still contributes its providers, errors and exception handlers.
-`integrations=` replaces the enabled integrations; parts of omitted ones are
-dropped. Unknown names fail immediately and missing providers fail at build.
+Named features contribute their routes, lifespans, checks and parts for enabled
+integrations. Every feature contributes its providers, errors and exception
+handlers. `integrations=` replaces the enabled integrations. Unknown names fail
+immediately and missing providers fail at build.
 Combine it with `.override(...)`; the original composition stays unchanged.
 
 ## Outside the app

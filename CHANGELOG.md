@@ -6,7 +6,7 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
-See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0320-unreleased).
+See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0320).
 
 - The `aiortc` extra excludes `cryptography` 51.0.0 because WebRTC DTLS
   handshakes can time out. Remove any `cryptography==51.0.0` pin and refresh
@@ -19,11 +19,11 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0320-unreleased).
   target.
 - Support Python 3.15.
 - Generated TypeScript SSE and RPC clients export
-  [`problemFrom(error)`](docs/06-codegen.md#errors-in-clients), which reads a
-  problem from errors of any generated client.
-- `Composition.for_test(features=[...], integrations=[...])` builds a test app
-  that serves only the named features with all application providers; see
-  [testing selected features](docs/05-composition.md#testing-selected-features).
+  [`problemFrom(error)`](docs/06-codegen.md#errors-in-clients) to read a Canon
+  problem across clients without depending on their error classes.
+- `Composition.for_test(features=[...], integrations=[...])` runs selected
+  features, including their contributions to enabled integrations, with all
+  feature providers. See [testing selected features](docs/05-composition.md#testing-selected-features).
 
 ## 0.31.0 - 2026-12-02
 
