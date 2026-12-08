@@ -1,7 +1,19 @@
 # 25. Compatibility
 
-The development branch adds Python 3.15 support. The published versions below
-record the Python versions tested for each release.
+## Canon 0.32.0
+
+Published on 2026-12-08. For the `aiortc` dependency change and optional client
+regeneration, see the [upgrade guide](24-upgrading.md#upgrade-to-0320).
+
+CI passed on Linux with Python 3.12 through 3.15 and on Windows with Python 3.14
+and 3.15. PostgreSQL, Chromium and minimum-dependency checks passed. Both wheel
+matrices and the installed SSE and WebRTC CLI checks passed on the release
+artifacts.
+
+All 16 public-index installation combinations passed. A fresh Windows/Python
+3.15.2 install generated and compiled the application SDK. The wheel and sdist
+hashes match across PyPI, GitHub and the manifest. See the
+[publication record](93-releases.md#current-versions).
 
 ## Canon 0.31.0
 
