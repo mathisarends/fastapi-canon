@@ -1,9 +1,9 @@
 import json
 import re
-from collections.abc import Mapping
 from importlib.resources import files
 
 from fastapi_canon.codegen.problems import problem_runtime
+from fastapi_canon.codegen.schema_emitter import SharedModels
 from fastapi_canon.integrations.sse.codegen.documentation import operation_doc
 from fastapi_canon.integrations.sse.codegen.ir import (
     Array,
@@ -85,7 +85,7 @@ def _render_type(type_: Type, prefix: str = "") -> str:
 
 
 def generate_typescript(
-    contract: Contract, *, model_exports: Mapping[str, str] | None = None
+    contract: Contract, *, shared_models: SharedModels | None = None
 ) -> dict[str, str]:
     public_names = {
         "Problem",
@@ -101,7 +101,7 @@ def generate_typescript(
         "TransportError",
     }
     for declaration in contract.declarations:
-        if model_exports is not None and declaration.name in model_exports:
+        if shared_models is not None and declaration.name in shared_models.names:
             continue
         if declaration.name in public_names:
             raise ContractError(f"Reserved TypeScript model name: {declaration.name}")
@@ -131,10 +131,10 @@ def generate_typescript(
         return _event_policy(contract, operation)
 
     def access(key: str) -> str:
-        return "[" + json.dumps(key) + "]" if model_exports is not None else "." + key
+        return "[" + json.dumps(key) + "]" if shared_models is not None else "." + key
 
     def path(operation: Operation) -> str:
-        return _path(operation, wire_names=model_exports is not None)
+        return _path(operation, wire_names=shared_models is not None)
 
     add_filters(
         env,
@@ -145,7 +145,7 @@ def generate_typescript(
         required=_required,
         error_type=_error_type,
         path=path,
-        param_key=json.dumps if model_exports is not None else str,
+        param_key=json.dumps if shared_models is not None else str,
         access=access,
         operation_doc=documentation,
         event_policy=event_policy,
@@ -154,11 +154,8 @@ def generate_typescript(
     declarations: list[str] = []
     for declaration in contract.declarations:
         name, type_ = declaration.name, declaration.type
-        if model_exports is not None and name in model_exports:
-            public = model_exports[name]
-            declarations.append(
-                f'export type {name} = import("../../models.js").{public};'
-            )
+        if shared_models is not None and name in shared_models.names:
+            declarations.append(shared_models.alias(name, name))
             if isinstance(type_, StringEnum):
                 members = {member.name: member.value for member in type_.members}
                 declarations.append(

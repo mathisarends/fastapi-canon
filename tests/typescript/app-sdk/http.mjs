@@ -28,7 +28,7 @@ const server = createServer(async (req, res) => {
     return;
   }
   if (path === "/prefix/redirect") {
-    res.writeHead(307, { location: "/unreachable" });
+    res.writeHead(303, { location: "/unreachable" });
     res.end();
     return;
   }
@@ -102,8 +102,10 @@ const api = createClient({
 try {
   const input = {
     item_id: "a/b ?#%!",
-    headers: { "X-ID": "a,b" },
-    query: { ids: ["x&y", "\u00fc"], page_size: 2, empty: "" },
+    "X-ID": "a,b",
+    ids: ["x&y", "\u00fc"],
+    page_size: 2,
+    empty: "",
   };
   const echo = await api.wire.encode(input, { headers: { "x-app": "local" } });
   assert.equal(
@@ -123,28 +125,40 @@ try {
     /Missing path/,
   );
   let credential = "expired";
+  let renewal = "current";
   const authenticated = createClient({
     baseUrl,
     auth: {
       getCredentials: () => ({ headers: { authorization: credential } }),
       onCredentialsExpired: () => {
-        credential = "current";
+        credential = renewal;
       },
     },
+  });
+  const misconfigured = createClient({
+    baseUrl,
+    auth: { getCredentials: () => ({ query: { ticket: "socket" } }) },
   });
   try {
     const post = () =>
       authenticated.wire.body({
         body: { contentType: "text/plain", value: "write" },
       });
+    assert.equal((await post()).body, "write");
+    assert.equal(deniedWrites, 1);
+    // A refresh that does not help is reported after one repeat.
+    credential = renewal = "expired";
     await assert.rejects(
       post(),
       (error) => error instanceof HttpError && error.status === 401,
     );
-    assert.equal(deniedWrites, 1);
-    assert.equal((await post()).body, "write");
+    assert.equal(deniedWrites, 3);
+    await assert.rejects(
+      misconfigured.wire.shared(),
+      /http credentials cannot use query/,
+    );
   } finally {
-    await authenticated.close();
+    await Promise.all([authenticated.close(), misconfigured.close()]);
   }
   const body = (contentType, value) =>
     api.wire.body({ body: { contentType, value } });
@@ -177,7 +191,7 @@ try {
   assert.equal(await api.wire.head(), undefined);
   const redirect = await api.wire.redirect();
   assert.equal(redirect.headers.get("location"), "/unreachable");
-  assert.equal(redirect.status, 307);
+  assert.equal(redirect.status, 303);
   for (const mode of ["broken", "wrong-media"])
     await assert.rejects(result(mode), ProtocolError);
   await assert.rejects(

@@ -8,6 +8,7 @@ from typing import Any
 from fastapi_canon.codegen.generators import Rendering, TargetConfig
 from fastapi_canon.codegen.http_contract import SdkOperation, http_operations
 from fastapi_canon.codegen.problems import problem_runtime
+from fastapi_canon.codegen.schema_emitter import typescript_doc
 from fastapi_canon.codegen.sdk_models import SdkModels
 from fastapi_canon.codegen.sdk_transports import Transports, render_transports
 from fastapi_canon.codegen.typescript_schema import SchemaTypes
@@ -15,6 +16,14 @@ from fastapi_canon.codegen.writer import write_generated_files
 from fastapi_canon.integrations.sse.codegen.names import identifier
 
 _MANIFEST = ".canon-app-sdk.json"
+_IMPORTS = {
+    "models": 'import type * as M from "../models.js";',
+    "http": 'import type { HttpOptions } from "../runtime/http.js";',
+    "sse": 'import type { RequestOptions as StreamOptions } from "../runtime/sse/transport/sse.js";',
+    "rpc": 'import type { RpcClient } from "../runtime/rpc/client.js";',
+    "rtc": 'import type * as Media from "../runtime/rtc/client.js";',
+    "observe": 'import { observe } from "../runtime/observe.js";',
+}
 type Namespace = dict[str, SdkOperation | Namespace]
 
 
@@ -151,24 +160,12 @@ def _features(tree: Namespace) -> dict[str, str]:
         fields.append(f"  readonly {feature}: ReturnType<typeof {factory}>;")
         members.append(f"    {feature}: {factory}(ctx),")
         declarations: dict[str, Any] = {}
-        expressions = _object(methods, 2, declarations)
+        used: set[str] = set()
+        expressions = _object(methods, 2, declarations=declarations, used=used)
         lines = ['import type { Context } from "../context.js";']
-        for token, statement in (
-            ("M.", 'import type * as M from "../models.js";'),
-            ("HttpOptions", 'import type { HttpOptions } from "../runtime/http.js";'),
-            (
-                "StreamOptions",
-                'import type { RequestOptions as StreamOptions } from "../runtime/sse/transport/sse.js";',
-            ),
-            (
-                "RpcClient[",
-                'import type { RpcClient } from "../runtime/rpc/client.js";',
-            ),
-            ("Media.", 'import type * as Media from "../runtime/rtc/client.js";'),
-            ("=> observe(", 'import { observe } from "../runtime/observe.js";'),
-        ):
-            if token in expressions:
-                lines.append(statement)
+        lines.extend(
+            statement for module, statement in _IMPORTS.items() if module in used
+        )
         if declarations:
             lines.extend(
                 [
@@ -209,17 +206,22 @@ def _features(tree: Namespace) -> dict[str, str]:
     return result
 
 
-def _object(node: Namespace, indent: int, declarations: dict[str, Any]) -> str:
+def _object(
+    node: Namespace, indent: int, *, declarations: dict[str, Any], used: set[str]
+) -> str:
     fields = []
+    inner = " " * (indent + 2)
     for key, value in sorted(node.items()):
         if isinstance(value, dict):
-            expr = _object(value, indent + 2, declarations)
+            expr = _object(value, indent + 2, declarations=declarations, used=used)
         else:
             expr = value.expression
+            used.update(value.imports)
+            fields.append(typescript_doc(value.doc, inner).rstrip("\n"))
             if value.descriptor is not None:
                 declarations[value.source] = value.descriptor
-        fields.append(" " * (indent + 2) + f"{key}: {expr},")
-    return "{\n" + "\n".join(fields) + "\n" + " " * indent + "}"
+        fields.append(f"{inner}{key}: {expr},")
+    return "{\n" + "\n".join(filter(None, fields)) + "\n" + " " * indent + "}"
 
 
 def _index(documents: dict[str, Any], transports: Transports) -> str:

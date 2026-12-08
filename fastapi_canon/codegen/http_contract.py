@@ -4,12 +4,16 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
+from fastapi_canon.codegen.schema_emitter import property_name
 from fastapi_canon.codegen.typescript_schema import SchemaTypes
 from fastapi_canon.integrations.sse.codegen.names import identifier
 
 _METHODS = frozenset(
     {"get", "head", "post", "put", "patch", "delete", "options", "trace"}
 )
+_REDIRECTS = frozenset({"301", "302", "303", "307", "308"})
+# These describe failures, which reach callers as HttpError or ProblemError.
+_FAILURE_RANGES = frozenset({"4XX", "5XX", "default"})
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -17,7 +21,18 @@ class SdkOperation:
     path: tuple[str, ...]
     source: str
     expression: str
+    # Runtime modules the expression names: models, http, sse, rpc, rtc, observe.
+    imports: frozenset[str]
+    doc: str = ""
     descriptor: dict[str, Any] | None = None
+
+
+def operation_doc(*parts: str | None, deprecated: bool = False) -> str:
+    """Join the distinct non-empty parts of an operation's documentation."""
+    lines = list(dict.fromkeys(part.strip() for part in parts if part and part.strip()))
+    if deprecated:
+        lines.append("@deprecated")
+    return "\n\n".join(lines)
 
 
 def http_operations(types: SchemaTypes) -> Iterator[SdkOperation]:
@@ -48,8 +63,12 @@ def _operation(
     path: str,
     method: str,
 ) -> SdkOperation | None:
+    referenced = types.references
     result_types, responses = _responses(types, op, method)
-    inputs, parameters, required = _parameters(types, item, op, path=path)
+    request = types.resolve(op.get("requestBody", {}))
+    inputs, parameters, required = _parameters(
+        types, item, op, path=path, body=bool(request)
+    )
     if any("text/event-stream" in content for content in responses.values()):
         if sum(len(content) for content in responses.values()) != 1:
             raise ValueError(
@@ -63,7 +82,6 @@ def _operation(
     source = op.get("operationId")
     if not isinstance(source, str) or not source:
         raise ValueError("Expected a non-empty operationId")
-    request = types.resolve(op.get("requestBody", {}))
     if request and method in {"get", "head"}:
         raise ValueError("Fetch cannot send a body with GET or HEAD")
     body, media = _body(types, request)
@@ -93,6 +111,15 @@ def _operation(
         path=tuple(identifier(n) for n in names),
         source="http:" + source,
         expression=expression,
+        imports=frozenset(
+            {"http", "models"} if types.references != referenced else {"http"}
+        ),
+        doc=operation_doc(
+            op.get("summary"),
+            op.get("description"),
+            f"HTTP {method.upper()} {path}",
+            deprecated=op.get("deprecated") is True,
+        ),
         descriptor=descriptor,
     )
 
@@ -103,9 +130,11 @@ def _responses(
     variants = []
     statuses: dict[str, dict[str, str]] = {}
     for status, value in operation.get("responses", {}).items():
-        if status == "307":
+        if status in _REDIRECTS:
             variants.append("Response")
             statuses[status] = {}
+            continue
+        if status in _FAILURE_RANGES:
             continue
         if not re.fullmatch(r"[2-5][0-9]{2}", status) or (
             status.startswith("3") and status != "304"
@@ -137,7 +166,12 @@ def _responses(
 
 
 def _parameters(
-    types: SchemaTypes, item: dict[str, Any], op: dict[str, Any], *, path: str
+    types: SchemaTypes,
+    item: dict[str, Any],
+    op: dict[str, Any],
+    *,
+    path: str,
+    body: bool,
 ) -> tuple[list[str], list[dict[str, Any]], bool]:
     merged = {}
     for layer in (item, op):
@@ -153,14 +187,15 @@ def _parameters(
     markers = set(re.findall(r"\{([^{}]+)\}", path))
     if markers != {wire for loc, wire in merged if loc == "path"}:
         raise ValueError("Path placeholders and declared path parameters differ")
-    fields: dict[str, list[str]] = {"path": [], "query": [], "header": []}
-    needed = set()
+    inputs: list[str] = []
+    needed = False
     parameters: list[dict[str, Any]] = []
+    owners: dict[str, str] = {"body": "the request body"} if body else {}
     for (loc, _), p in merged.items():
         wire = p["name"]
         if loc == "cookie":
             continue  # Browsers manage cookies via Fetch credentials.
-        if loc not in fields:
+        if loc not in {"path", "query", "header"}:
             raise ValueError(f"Unsupported parameter location: {loc}")
         schema = p.get("schema")
         if schema is None or "content" in p:
@@ -178,14 +213,16 @@ def _parameters(
             raise ValueError(f"Unsupported wire shape for {loc} parameter {wire!r}")
         if loc == "path" and not p.get("required"):
             raise ValueError(f"Path parameter {wire} must be required")
-        key = wire
-        if loc == "path" and key in {"headers", "query", "body", "contentType"}:
-            raise ValueError(f"Path input {key} collides with request options")
+        # One flat input object carries every parameter, as in the stream client.
+        if wire in owners:
+            raise ValueError(
+                f"Input {wire!r} names both {owners[wire]} and a {loc} parameter"
+            )
+        owners[wire] = f"a {loc} parameter"
         required = bool(p.get("required"))
-        if required:
-            needed.add(loc)
-        fields[loc].append(
-            f"{json.dumps(key)}{'' if required else '?'}: {types.expression(schema, use='input')}"
+        needed |= required
+        inputs.append(
+            f"{property_name(wire)}{'' if required else '?'}: {types.expression(schema, use='input')}"
         )
         parameters.append(
             {
@@ -194,13 +231,7 @@ def _parameters(
                 "required": required,
             }
         )
-    inputs = fields["path"]
-    for loc, group in (("query", "query"), ("header", "headers")):
-        if fields[loc]:
-            inputs.append(
-                f"{group}{'' if loc in needed else '?'}: {{ {'; '.join(fields[loc])} }}"
-            )
-    return inputs, parameters, bool(needed)
+    return inputs, parameters, needed
 
 
 def _wire_parameter(

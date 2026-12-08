@@ -23,6 +23,8 @@ class SchemaTypes:
             **document,
             "components": {**document.get("components", {}), "schemas": models.schemas},
         }
+        # Counts named model references, so callers can tell whether they used any.
+        self.references = 0
         self._extra: dict[str, tuple[str, SchemaUse]] = {}
         self._directional = _directional_schemas(models.schemas)
 
@@ -96,6 +98,7 @@ class SchemaTypes:
         return node
 
     def _reference(self, ref: str, *, use: SchemaUse) -> str:
+        self.references += 1
         value = resolve_pointer(self._document, ref)
         if isinstance(value, dict) and "$ref" in value:
             self._annotations(value)

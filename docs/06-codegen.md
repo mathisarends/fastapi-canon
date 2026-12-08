@@ -18,16 +18,16 @@ when an application needs only that transport's SDK.
 
 ## One TypeScript package
 
-Add this target to the configuration below and run `fastapi-canon generate`.
-Install its development dependency with `pnpm --dir clients/app install`, then
-run `pnpm --dir clients/app build` and link the package to your frontend.
+The `app-sdk` target is experimental: its generated API may change in a minor release.
+
+Add the target, run `fastapi-canon generate`, then build the package with
+`pnpm --dir clients/app install` and `pnpm --dir clients/app build`.
 
 ```toml
 [codegen.targets.app]
 generator = "app-sdk"
 output = "clients/app"
 package-name = "@example/api"
-model-names = { Problem = "HttpProblem" }
 ```
 
 With the [projects example](../examples/canonical_errors/app.py), one client covers all three operations:
@@ -47,12 +47,15 @@ try {
 }
 ```
 
-Wire fields keep their contract spelling across transports. WebRTC returns a session
-per connection, e.g. `await api.clock.connect({ interval_ms: 200 }, { signal, onTrack })`.
+Every transport takes its parameters by wire name on one input object; an HTTP
+request body goes in `body`. WebRTC returns a session per connection, e.g.
+`await api.clock.connect({ interval_ms: 200 }, { signal, onTrack })`.
 Closing the client cancels active requests and streams and closes its sessions.
 
-Configure authentication once. HTTP and SSE send headers, RPC accepts query
-parameters or subprotocols, and WebRTC signaling accepts query parameters:
+### Authentication
+
+HTTP and SSE send headers, RPC takes query parameters or subprotocols and
+WebRTC signaling takes query parameters. Any other field throws a `TypeError`.
 
 ```ts
 const api = createClient({
@@ -69,48 +72,39 @@ const api = createClient({
 });
 ```
 
-HTTP and SSE report the original 401 after refresh. Concurrent requests share
-one refresh and callers decide which requests to repeat. RPC uses its native
-credential-expiry signal. Browsers hide the status of a rejected WebRTC
-WebSocket handshake. Each new connection asks for fresh credentials.
+After a 401, HTTP and SSE refresh once, share that refresh between concurrent
+requests and repeat the request once. RPC reconnects through its own expiry signal.
 
-Dotted operation IDs become nested members. Other HTTP operations use the first
-tag (default `http`), and other SSE operations use the first tag (default
-`streams`). Override names or resolve collisions explicitly:
+### Names
+
+Dotted operation IDs become nested members; other operations use their first
+tag (default `http` or `streams`). Rename operations and models explicitly:
 
 ```toml
+[codegen.targets.app.model-names]
+Task = "TaskModel"
+
 [codegen.targets.app.operation-names]
 "http:projects.get" = "projects.byId"
 "rtc:clock" = "studio.clock.connect"
 ```
 
-Import named models from the package root across all four transports. The runtime
-`Problem` accepts embedded errors. Canon's HTTP schema requires `status`, so the
-configuration above exports it as `HttpProblem`. Name collisions fail generation
-and identify the schema to rename. Different wire definitions with the same name
-must be disambiguated in the source contracts. The package also exports
-`problemCodes` and `problemFrom`.
-Its `src/features/` contains the domain APIs and `src/runtime/` contains the
-transports present in the contracts. `--offline` reads `openapi.json` and any
-saved `openrpc.json` and `webrtc.json` in the same contract directory.
+The package root exports each model once, next to `problemCodes` and `problemFrom`.
+Canon's HTTP `Problem` schema is exported as `HttpProblem`; the runtime `Problem`
+also accepts embedded errors. A model that collides with an SDK export, or whose
+shape differs between two contracts, fails generation and names the schema.
+`--offline` reads `openapi.json` and any saved `openrpc.json` and `webrtc.json`.
 
 ### HTTP conventions
 
-- Pass scalar path parameters on the input object. Use wire names in `query`
-  and `headers`. Query arrays repeat their key. Pass a per-call `signal` in options.
-  Browser cookies use the client's Fetch `credentials` setting.
-- Pass `body` for a single request media type. For several media types use
-  `body: { contentType, value }`. Multipart files accept `Blob` or `File`.
+- For several request media types pass `body: { contentType, value }`.
+  Multipart files accept `Blob` or `File`.
 - JSON responses decode to the declared type, text to `string`, downloads to
-  `Blob` and bodyless successes to `undefined`. A declared 307 returns
-  the Fetch `Response` (possibly an opaque redirect). A declared 304 returns
-  `undefined`. HTTP failures
-  carry a Canon Problem or an `HttpError` with its status and details.
-- Use exact response status codes. The generator rejects other redirects,
-  status ranges, custom parameter styles and form encodings, structured URL
-  parameters, repeated headers and external references.
-  JSON Schema model types describe the wire shape. Runtime JSON parsing checks
-  syntax; the server enforces schema constraints.
+  `Blob` and bodyless successes to `undefined`. A declared redirect returns the
+  Fetch `Response`. Failures throw a `ProblemError` or an `HttpError`.
+- Generation rejects success status ranges, custom parameter styles and form
+  encodings, structured URL parameters and external references.
+- Types describe the wire shape; responses are not validated at runtime.
 
 ## Configure
 

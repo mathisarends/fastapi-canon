@@ -5,6 +5,7 @@ from collections.abc import Iterable, Mapping
 from itertools import chain
 
 from fastapi_canon.codegen.problems import problem_runtime
+from fastapi_canon.codegen.schema_emitter import SharedModels
 from fastapi_canon.integrations.websockets.codegen.bindings import (
     SocketBinding,
     bind_sockets,
@@ -53,7 +54,7 @@ def render_files(
     ir: ClientIr,
     options: TypeScriptClientOptions,
     *,
-    model_exports: Mapping[str, str] | None = None,
+    shared_models: SharedModels | None = None,
 ) -> dict[str, str]:
     """Render one generated TypeScript leaf package."""
     view = client_view(ir, api_root=options.api_root, api_names=options.api_names)
@@ -89,7 +90,7 @@ def render_files(
         "index.ts": renderer.index(),
     }
     if ir.declarations:
-        files["models.ts"] = renderer.models(model_exports)
+        files["models.ts"] = renderer.models(shared_models)
     if ir.operations or ir.notifications:
         files["routes.ts"] = renderer.routes()
     files["errors.ts"] = renderer.errors()
@@ -164,17 +165,15 @@ class _Renderer:
         self.options = options
         self.client_name = client_name
 
-    def models(self, model_exports: Mapping[str, str] | None) -> str:
-        exports = model_exports or {}
+    def models(self, shared_models: SharedModels | None) -> str:
         lines = []
         local = []
         for decl in self._ir.declarations:
-            if decl.name not in exports:
+            if shared_models is None or decl.name not in shared_models.names:
                 local.append(decl)
                 continue
             name = _schema_name(decl.name)
-            public = exports[decl.name]
-            lines.append(f'export type {name} = import("../../models.js").{public};')
+            lines.append(shared_models.alias(name, decl.name))
             if isinstance(decl, EnumDecl):
                 members = {member.name: member.value for member in decl.members}
                 lines.append(f"export const {name} = {json.dumps(members)} as const;")

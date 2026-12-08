@@ -8,6 +8,7 @@ from typing import Any
 
 from fastapi_canon.codegen.schema_emitter import (
     SchemaEmitter,
+    SharedModels,
     property_name,
     schema_description,
     typescript_doc,
@@ -115,7 +116,7 @@ def generate_typescript(
     *,
     client_name: str = DEFAULT_CLIENT_NAME,
     header: str = "",
-    model_exports: Mapping[str, str] | None = None,
+    shared_models: SharedModels | None = None,
 ) -> dict[str, str]:
     """Return the generated files, keyed by their relative path."""
     _check_contract(contract)
@@ -151,14 +152,12 @@ def generate_typescript(
             claim(names_in_use, name, owner)
     names = _definition_names(contract.get("definitions", {}), set(names_in_use))
     emitter = SchemaEmitter(names, error=ContractError)
-    if model_exports is None:
+    if shared_models is None:
         models = _models(contract.get("definitions", {}), emitter)
     else:
         models = (
             "".join(
-                f'export type {local} = import("../../models.js").'
-                f"{model_exports[raw]};\n"
-                for raw, local in names.items()
+                shared_models.alias(local, raw) + "\n" for raw, local in names.items()
             )
             or "export {};\n"
         )
@@ -168,7 +167,7 @@ def generate_typescript(
         "runtime.ts": runtime,
         "models.ts": banner + models,
         "client.ts": banner
-        + _client(sessions, client_name, emitter, wire_names=model_exports is not None),
+        + _client(sessions, client_name, emitter, wire_names=shared_models is not None),
         "index.ts": banner
         + 'export * from "./runtime.js";\n'
         + 'export * from "./models.js";\n'

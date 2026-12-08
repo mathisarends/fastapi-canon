@@ -19,6 +19,13 @@ export interface ClientAuth {
   onCredentialsExpired?(context: AuthContext): void | Promise<void>;
 }
 
+const CARRIERS = {
+  http: ["headers"],
+  sse: ["headers"],
+  rpc: ["query", "subprotocols"],
+  webrtc: ["query"],
+} as const;
+
 export function sessionAuth(
   config: HttpConfig,
   provider: ClientAuth | undefined,
@@ -36,10 +43,18 @@ export function sessionAuth(
           context.signal,
         )
       : {};
+    const carriers: readonly string[] = CARRIERS[context.transport];
+    for (const key of ["headers", "query", "subprotocols"] as const)
+      if (value[key] !== undefined && !carriers.includes(key))
+        throw new TypeError(
+          `${context.transport} credentials cannot use ${key}; return ${carriers.join(" or ")}`,
+        );
     return { value, version };
   }
+  /** Resolves true once credentials newer than `version` are available. */
   async function expired(context: AuthContext, version: number) {
-    if (!provider?.onCredentialsExpired || version !== generation) return;
+    if (!provider?.onCredentialsExpired) return false;
+    if (version !== generation) return true;
     if (!refreshing) {
       const renew = provider.onCredentialsExpired.bind(provider);
       // A caller can cancel its wait while other operations finish the same refresh.
@@ -53,6 +68,7 @@ export function sessionAuth(
         });
     }
     await untilAbort(refreshing, context.signal);
+    return true;
   }
   function fetchFor(transport: "http" | "sse"): typeof globalThis.fetch {
     const fetch = config.fetch ?? globalThis.fetch;
@@ -61,29 +77,39 @@ export function sessionAuth(
       const url = new URL(input instanceof Request ? input.url : input);
       const signal = init?.signal ?? lifetime;
       const context = { transport, url, signal };
-      const { value, version } = await snapshot(context);
-      const headers = new Headers(value.headers);
-      new Headers(init?.headers).forEach((value, key) =>
-        headers.set(key, value),
-      );
-      if (init?.body instanceof FormData) headers.delete("Content-Type");
-      const response = await fetch(input, { ...init, headers });
-      if (response.status === 401) {
-        try {
-          await expired(context, version);
-        } catch (error) {
-          await response.body?.cancel();
-          throw error;
-        }
+      const send = async () => {
+        const { value, version } = await snapshot(context);
+        const headers = new Headers(value.headers);
+        new Headers(init?.headers).forEach((value, key) =>
+          headers.set(key, value),
+        );
+        if (init?.body instanceof FormData) headers.delete("Content-Type");
+        return { response: await fetch(input, { ...init, headers }), version };
+      };
+      const { response, version } = await send();
+      if (response.status !== 401) return response;
+      let renewed: boolean;
+      try {
+        renewed = await expired(context, version);
+      } catch (error) {
+        await response.body?.cancel();
+        throw error;
       }
-      return response;
+      // The server rejected the request before acting on it, so one repeat is safe.
+      const replayable =
+        !(input instanceof Request) && !(init?.body instanceof ReadableStream);
+      if (!renewed || !replayable) return response;
+      await response.body?.cancel();
+      return (await send()).response;
     };
   }
   return {
     credentials: async (context: AuthContext) =>
       (await snapshot(context)).value,
     fetchFor,
-    renew: (context: AuthContext) => expired(context, generation),
+    renew: async (context: AuthContext) => {
+      await expired(context, generation);
+    },
   };
 }
 

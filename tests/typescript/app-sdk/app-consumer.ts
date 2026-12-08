@@ -10,6 +10,8 @@ import {
   type Project,
   type EventPayload,
 } from "@example/api";
+// @ts-expect-error JSON-RPC envelopes stay internal to the transport.
+import type { ProjectsCancelRequest } from "@example/api";
 
 export async function useApplication(
   api: ReturnType<typeof createClient>,

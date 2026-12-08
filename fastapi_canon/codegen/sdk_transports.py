@@ -3,9 +3,13 @@ from itertools import chain
 from typing import Any
 from urllib.parse import unquote
 
-from fastapi_canon.codegen.http_contract import SdkOperation
+from fastapi_canon.codegen.http_contract import SdkOperation, operation_doc
+from fastapi_canon.codegen.schema_emitter import SharedModels
 from fastapi_canon.codegen.typescript_schema import SchemaTypes
 from fastapi_canon.integrations.sse.codegen.names import identifier
+
+# Transport clients live two directories below the package's model module.
+_MODELS = "../../models.js"
 
 
 class Transports:
@@ -50,7 +54,9 @@ def _sse(result: Transports, types: SchemaTypes) -> None:
         local: unquote(ref.split("/", 3)[-1]).replace("~1", "/").replace("~0", "~")
         for ref, local in names.items()
     }
-    files = generate_typescript(ir, model_exports=exports)
+    files = generate_typescript(
+        ir, shared_models=SharedModels(module=_MODELS, names=exports)
+    )
     files["transport/problem.ts"] = 'export * from "../../problem.js";\n'
     result.include("sse", files)
     for op in ir.operations:
@@ -66,7 +72,18 @@ def _sse(result: Transports, types: SchemaTypes) -> None:
             passed = "input, "
         expr = f"({argument}options: StreamOptions = {{}}): ReturnType<typeof {member}> => {member}({passed}{{...options, signal: ctx.signal(options.signal)}})"
         result.operations.append(
-            SdkOperation(path=path, source="sse:" + op.operation_id, expression=expr)
+            SdkOperation(
+                path=path,
+                source="sse:" + op.operation_id,
+                expression=expr,
+                imports=frozenset({"sse"}),
+                doc=operation_doc(
+                    op.summary,
+                    op.description,
+                    f"SSE {op.method.upper()} {op.path}",
+                    deprecated=op.deprecated,
+                ),
+            )
         )
 
 
@@ -96,9 +113,7 @@ def _rpc(result: Transports, document: dict[str, Any], types: SchemaTypes) -> No
     files = render_files(
         ir,
         TypeScriptClientOptions(client_name="RpcClient", with_transport="websocket"),
-        model_exports={
-            name: name for name in document.get("components", {}).get("schemas", {})
-        },
+        shared_models=SharedModels(module=_MODELS, names=types.models.rpc_names()),
     )
     files["problem.ts"] = 'export * from "../problem.js";\n'
     result.include("rpc", files)
@@ -115,14 +130,22 @@ def _rpc(result: Transports, document: dict[str, Any], types: SchemaTypes) -> No
         member = ".".join(path)
         method = "RpcClient" + "".join(f'["{part}"]' for part in path)
         expr = f"(...args: Parameters<{method}>): ReturnType<{method}> => ctx.rpc().then(c => c.{member}(...args))"
+        imports = {"rpc"}
         if isinstance(op, NotificationDecl) and not op.subscription:
             result.flags.add("notifications")
+            imports.add("observe")
             expr = f"(options: {{signal?: AbortSignal}} = {{}}): ReturnType<{method}> => observe(() => ctx.rpc().then(c => c.{member}()), ctx.signal(options.signal))"
         result.operations.append(
             SdkOperation(
                 path=path if len(path) > 1 else ("rpc", *path),
                 source="rpc:" + op.rpc_name,
                 expression=expr,
+                imports=frozenset(imports),
+                doc=operation_doc(
+                    op.summary,
+                    "" if isinstance(op, NotificationDecl) else op.description,
+                    f"RPC {op.rpc_name}",
+                ),
             )
         )
 
@@ -135,7 +158,9 @@ def _rtc(result: Transports, document: dict[str, Any], types: SchemaTypes) -> No
     )
 
     files = generate_typescript(
-        document, client_name="MediaClient", model_exports=types.models.names
+        document,
+        client_name="MediaClient",
+        shared_models=SharedModels(module=_MODELS, names=types.models.names),
     )
     result.include("rtc", files)
     for session in document["sessions"]:
@@ -163,5 +188,13 @@ def _rtc(result: Transports, document: dict[str, Any], types: SchemaTypes) -> No
         values = "input" if parameters else "{}"
         expr = f"({args}options: {opts} = {{}}): Promise<Media.{name}Session> => {{ const signal = ctx.signal(options.signal); return ctx.media({json.dumps(descriptor)}, {values}, signal).{member}.connect({{...options, {passed}signal}}); }}"
         result.operations.append(
-            SdkOperation(path=path, source="rtc:" + raw, expression=expr)
+            SdkOperation(
+                path=path,
+                source="rtc:" + raw,
+                expression=expr,
+                imports=frozenset({"rtc"}),
+                doc=operation_doc(
+                    session.get("description"), f"WebRTC {session['path']}"
+                ),
+            )
         )

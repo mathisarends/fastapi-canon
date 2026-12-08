@@ -24,6 +24,8 @@ interface Operation {
   responses: Record<string, Record<string, string>>;
 }
 
+const REDIRECTS = ["301", "302", "303", "307", "308"];
+
 export class HttpError extends Error {
   override readonly name = "HttpError";
   constructor(
@@ -68,14 +70,7 @@ export function createHttp(config: HttpConfig, lifetime: AbortSignal) {
     const query: string[] = [];
     let path = op.path;
     for (const p of op.parameters) {
-      const values =
-        p.location === "path"
-          ? data
-          : data[p.location === "header" ? "headers" : "query"];
-      const raw =
-        isObject(values) && Object.hasOwn(values, p.name)
-          ? values[p.name]
-          : undefined;
+      const raw = Object.hasOwn(data, p.name) ? data[p.name] : undefined;
       if (raw == null) {
         if (p.required)
           throw new TypeError(`Missing ${p.location} parameter ${p.name}`);
@@ -104,9 +99,13 @@ export function createHttp(config: HttpConfig, lifetime: AbortSignal) {
         ? {}
         : { credentials: config.credentials }),
     });
+    const redirects = REDIRECTS.filter((status) =>
+      Object.hasOwn(op.responses, status),
+    );
     if (
-      Object.hasOwn(op.responses, "307") &&
-      (response.status === 307 || response.type === "opaqueredirect")
+      redirects.length &&
+      (response.type === "opaqueredirect" ||
+        redirects.includes(String(response.status)))
     )
       return response as T;
     if (

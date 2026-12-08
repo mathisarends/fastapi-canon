@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 _IDENTIFIER = re.compile(r"^[A-Za-z_$][A-Za-z0-9_$]*$")
@@ -27,6 +28,17 @@ def schema_description(schema: Any) -> str | None:
 
 def property_name(name: str) -> str:
     return name if _IDENTIFIER.fullmatch(name) else json.dumps(name)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SharedModels:
+    """Models a transport client imports from one module instead of declaring."""
+
+    module: str
+    names: Mapping[str, str]
+
+    def alias(self, local: str, key: str) -> str:
+        return f"export type {local} = import({json.dumps(self.module)}).{self.names[key]};"
 
 
 class SchemaEmitter:

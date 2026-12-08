@@ -22,10 +22,9 @@ const api = createClient({
       seen.push(transport);
       if (seen.length === 2) ready.resolve();
       if (current === "expired") await ready.promise;
-      return {
-        headers: { authorization: "Bearer " + current },
-        query: { ticket: current },
-      };
+      return transport === "http" || transport === "sse"
+        ? { headers: { authorization: "Bearer " + current } }
+        : { query: { ticket: current } };
     },
     async onCredentialsExpired() {
       refreshes++;
@@ -44,18 +43,14 @@ async function events(id) {
 }
 try {
   assert.deepEqual(seen, []);
-  const expired = await Promise.allSettled([
+  // Both requests start with the expired token and repeat after one shared refresh.
+  const renewed = await Promise.all([
     api.projects.get({ project_id: 1 }),
     events(1),
   ]);
-  assert.deepEqual(
-    expired.map((result) => result.reason.status),
-    [401, 401],
-  );
+  assert.deepEqual(renewed, [{ id: 1 }, [{ sequence: 1 }]]);
   assert.equal(refreshes, 1);
-  assert.deepEqual(seen.sort(), ["http", "sse"]);
-  assert.deepEqual(await api.projects.get({ project_id: 1 }), { id: 1 });
-  assert.deepEqual(await events(1), [{ sequence: 1 }]);
+  assert.deepEqual(seen.sort(), ["http", "http", "sse", "sse"]);
   await Promise.all([
     api.projects.cancel({ project_id: 1 }),
     api.projects.cancel({ project_id: 1 }),

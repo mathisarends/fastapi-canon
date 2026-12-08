@@ -39,13 +39,9 @@ def test_http_sdk_executes_documented_wire_formats(tmp_path: Path) -> None:
 async def test_application_sdk_combines_live_transports_and_owns_their_lifetime(
     tmp_path: Path,
 ) -> None:
-    config = _project(tmp_path, canon=True)
-    config.write_text(
-        config.read_text(encoding="utf-8").replace(
-            'Problem = "HttpProblem"',
-            'Problem = "HttpProblem", ProjectEvent = "EventPayload", ProjectsCancelParams = "CancelPayload"',
-        ),
-        encoding="utf-8",
+    config = _project(
+        tmp_path,
+        'model-names = {ProjectEvent = "EventPayload", ProjectsCancelParams = "CancelPayload"}',
     )
     assert generate(load_config(config))[1].status == "updated"
     with config.open("a", encoding="utf-8") as file:
@@ -88,7 +84,7 @@ async def test_application_sdk_combines_live_transports_and_owns_their_lifetime(
 async def test_rpc_notifications_and_dedicated_sockets_share_client_lifetime(
     tmp_path: Path,
 ) -> None:
-    config = _project(tmp_path, canon=True)
+    config = _project(tmp_path)
     config.write_text(
         config.read_text(encoding="utf-8").replace(
             "examples.canonical_errors.app:create_app",
@@ -105,6 +101,31 @@ async def test_rpc_notifications_and_dedicated_sockets_share_client_lifetime(
         assert runtime.returncode == 0, runtime.stderr
 
 
+def test_models_shared_by_http_and_rpc_may_differ_in_annotations(
+    tmp_path: Path,
+) -> None:
+    config = _project(tmp_path)
+    generate(load_config(config))
+    openapi = tmp_path / "contracts/openapi.json"
+    document = json.loads(openapi.read_bytes())
+    rpc = json.loads((tmp_path / "contracts/openrpc.json").read_bytes())
+    shared = rpc["components"]["schemas"]["ProjectsCancelParams"]
+    # FastAPI and the RPC exporter annotate one Pydantic model differently.
+    project_id = {**shared["properties"]["project_id"], "default": None}
+    document["components"]["schemas"]["ProjectsCancelParams"] = {
+        **shared,
+        "description": "Sent over HTTP too.",
+        "properties": {"project_id": project_id},
+    }
+    openapi.write_text(json.dumps(document), encoding="utf-8")
+    assert generate(load_config(config), offline=True)[1].status == "current"
+
+    project_id["type"] = "string"
+    openapi.write_text(json.dumps(document), encoding="utf-8")
+    with pytest.raises(ValueError, match="Incompatible OpenRPC definition"):
+        generate(load_config(config), offline=True)
+
+
 @pytest.mark.parametrize(
     ("change", "message"),
     [
@@ -112,32 +133,12 @@ async def test_rpc_notifications_and_dedicated_sockets_share_client_lifetime(
         ("collision", "collision"),
         ("encoding", "custom encoding"),
         ("reference", "local OpenAPI"),
-        *(
-            (name, "model-names")
-            for name in (
-                "Problem",
-                "Client",
-                "HttpError",
-                "ClientOptions",
-                "HttpOptions",
-                "ProtocolError",
-            )
-        ),
-        *(
-            (style, "serialization")
-            for style in (
-                "matrix",
-                "label",
-                "spaceDelimited",
-                "pipeDelimited",
-                "deepObject",
-            )
-        ),
+        ("reserved-model", "model-names"),
+        ("deepObject", "serialization"),
         ("object-query", "Unsupported wire shape"),
         ("header-array", "Unsupported wire shape"),
+        ("shared-input", "names both a path parameter and a query parameter"),
         ("different-model", "Incompatible WebRTC definition.*Echo"),
-        ("3XX", "Unsupported response status"),
-        ("302", "Unsupported response status"),
         ("2XX", "Unsupported response status"),
     ],
 )
@@ -161,14 +162,13 @@ def test_invalid_http_contract_leaves_prior_output_intact(
         paths["/body"]["post"]["requestBody"]["content"]["multipart/form-data"][
             "encoding"
         ] = {"file": {"contentType": "image/png"}}
-    elif change in {"matrix", "label", "spaceDelimited", "pipeDelimited", "deepObject"}:
+    elif change == "deepObject":
         params = paths["/path/{item_id}"]["get"]["parameters"]
-        param = next(
-            p
-            for p in params
-            if p["in"] == ("path" if change in {"matrix", "label"} else "query")
+        next(p for p in params if p["in"] == "query")["style"] = change
+    elif change == "shared-input":
+        paths["/path/{item_id}"]["get"]["parameters"].append(
+            {"name": "item_id", "in": "query", "schema": _STRING}
         )
-        param["style"] = change
     elif change == "different-model":
         media = json.loads(
             (_ROOT / "examples/webrtc/practice/contract.json").read_bytes()
@@ -188,10 +188,10 @@ def test_invalid_http_contract_leaves_prior_output_intact(
             if change == "object-query"
             else {"type": "array", "items": _STRING}
         )
-    elif change in {"3XX", "302", "2XX"}:
+    elif change == "2XX":
         paths["/shared"]["get"]["responses"][change] = {"description": "unsupported"}
-    elif change != "reference":
-        document["components"]["schemas"][change] = {"type": "string"}
+    elif change == "reserved-model":
+        document["components"]["schemas"]["Client"] = {"type": "string"}
     else:
         document["components"]["schemas"]["Echo"] = {"$ref": "elsewhere.json#/Echo"}
     path.write_text(json.dumps(document), encoding="utf-8")
@@ -226,14 +226,13 @@ def _authenticated(app: ASGIApp) -> ASGIApp:
     return serve_request
 
 
-def _project(root: Path, *, canon: bool = False) -> Path:
+def _project(root: Path, options: str = "") -> Path:
     (root / "contracts").mkdir()
     path = root / "fastapi-canon.toml"
     path.write_text(
         '[codegen]\nversion=2\napp="examples.canonical_errors.app:create_app"\n'
         '[codegen.targets.sdk]\ngenerator="app-sdk"\noutput="sdk"\npackage-name="@example/api"\n'
-        + ('model-names = {Problem = "HttpProblem"}\n' if canon else "")
-        + "[codegen.targets.sdk.operation-names]\n",
+        f"{options}\n[codegen.targets.sdk.operation-names]\n",
         encoding="utf-8",
     )
     return path
@@ -295,8 +294,9 @@ def _http_contract() -> dict[str, Any]:
 
     strings = {"type": "array", "items": _STRING}
     ok = {"200": response("application/json", {"$ref": "#/components/schemas/Echo"})}
+    failures = {"4XX": {"description": "rejected"}, "default": {"description": "any"}}
     paths = {
-        "/shared": {"get": operation("shared", ok)},
+        "/shared": {"get": operation("shared", {**ok, **failures})},
         "/path/{item_id}": {
             "parameters": [
                 param("item_id", "path", _STRING, required=True),
@@ -359,7 +359,7 @@ def _http_contract() -> dict[str, Any]:
             "head": operation("head", {"200": response("application/json", _STRING)})
         },
         "/redirect": {
-            "get": operation("redirect", {"307": {"description": "location"}})
+            "get": operation("redirect", {"303": {"description": "location"}})
         },
         "/pending": {"get": operation("pending", ok)},
     }

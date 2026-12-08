@@ -5,7 +5,6 @@ contracts = "dist/sdk-contracts"
 
 [codegen.targets.app]
 generator = "app-sdk"
-model-names = { Problem = "HttpProblem" }
 output = "dist/sdk"
 
 [codegen.targets.app.operation-names]
