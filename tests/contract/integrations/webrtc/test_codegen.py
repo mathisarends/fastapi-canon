@@ -81,7 +81,7 @@ def test_generated_files() -> None:
     assert "// v1\n" in files["client.ts"]
     models = files["models.ts"]
     assert "/** A position on the board. */\nexport interface Point {" in models
-    assert "  pieces: Record<string, Point>;" in models
+    assert "  pieces: { [key: string]: Point };" in models
     assert "  last: [number, number] | null;" in models
     assert '  kind?: "move";' in models
     client = files["client.ts"]
@@ -237,7 +237,7 @@ async def test_query_models_generate_working_flat_connections(
         ({"type": "object", "additionalProperties": False}, "Record<string, never>"),
         (
             {"type": "object", "additionalProperties": {"type": "integer"}},
-            "Record<string, number>",
+            "{ [key: string]: number }",
         ),
         ({"format": "date"}, "unknown"),
     ],

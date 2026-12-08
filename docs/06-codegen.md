@@ -108,6 +108,8 @@ shape differs between two contracts, fails generation and names the schema.
 - Declare successes with explicit status codes. Generation rejects `default` responses,
   success status ranges, custom parameter styles and form
   encodings, structured URL parameters and external references.
+- An optional scalar parameter set to `null` is omitted. Required parameters
+  and array elements must have a non-nullable wire type.
 - Types describe the wire shape; responses are not validated at runtime.
 
 ## Configure

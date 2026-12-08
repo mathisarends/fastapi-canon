@@ -240,7 +240,10 @@ def _index(documents: dict[str, Any], transports: Transports) -> str:
     for kind in ("openapi", "openrpc"):
         schemas = documents.get(kind, {}).get("components", {}).get("schemas", {})
         for schema in schemas.values():
-            if not isinstance(schema, dict):
+            if (
+                not isinstance(schema, dict)
+                or schema.get("x-canon-problem") is not True
+            ):
                 continue
             props = schema.get("properties", {})
             code = props.get("code", {})

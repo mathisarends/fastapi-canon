@@ -141,8 +141,10 @@ class SchemaEmitter:
             )
             if additional is False:
                 return f"{record}<string, never>"
-            value = "unknown" if additional is True else self.type(additional, indent)
-            return f"{record}<string, {value}>"
+            if additional is True:
+                return f"{record}<string, unknown>"
+            # An index signature also permits recursive dictionary aliases.
+            return f"{{ [key: string]: {self.type(additional, indent)} }}"
         inner = indent + "  "
         lines = ["{"]
         for name, item in properties.items():

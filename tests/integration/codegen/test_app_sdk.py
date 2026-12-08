@@ -198,6 +198,8 @@ def test_rpc_model_alias_cannot_overwrite_internal_envelope(tmp_path: Path) -> N
         ("deepObject", "serialization"),
         ("object-query", "Unsupported wire shape"),
         ("header-array", "Unsupported wire shape"),
+        ("required-nullable", "Unsupported wire shape"),
+        ("nullable-items", "Unsupported wire shape"),
         ("shared-input", "names both a path parameter and a query parameter"),
         ("different-model", "Incompatible WebRTC definition.*Echo"),
         ("2XX", "Unsupported response status"),
@@ -230,6 +232,17 @@ def test_invalid_http_contract_leaves_prior_output_intact(
     elif change == "shared-input":
         paths["/path/{item_id}"]["get"]["parameters"].append(
             {"name": "item_id", "in": "query", "schema": _STRING}
+        )
+    elif change in {"required-nullable", "nullable-items"}:
+        param = next(
+            p
+            for p in paths["/path/{item_id}"]["get"]["parameters"]
+            if p["name"] == "ids"
+        )
+        nullable = {"anyOf": [_STRING, {"type": "null"}]}
+        param["required"] = change == "required-nullable"
+        param["schema"] = (
+            nullable if param["required"] else {"type": "array", "items": nullable}
         )
     elif change == "different-model":
         media = json.loads(
@@ -437,6 +450,23 @@ def _http_contract() -> dict[str, Any]:
         "paths": paths,
         "components": {
             "schemas": {
+                "Node": {
+                    "type": "object",
+                    "additionalProperties": {"$ref": "#/components/schemas/Node"},
+                },
+                **{
+                    name: {
+                        "type": "object",
+                        "properties": {
+                            "type": {"const": "order"},
+                            "code": {"const": code},
+                        },
+                    }
+                    for name, code in (
+                        ("EventOne", "order.created"),
+                        ("EventTwo", "order_created"),
+                    )
+                },
                 "Opaque": True,
                 "OpaqueAlias": {"$ref": "#/components/schemas/Opaque"},
                 "Echo": {

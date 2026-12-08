@@ -216,7 +216,10 @@ def _parameters(
             raise ValueError(
                 f"Unsupported serialization of {loc} parameter {wire!r} in the Canon HTTP profile"
             )
-        if not _wire_parameter(types, schema, arrays=loc == "query"):
+        required = bool(p.get("required"))
+        if not _wire_parameter(
+            types, schema, arrays=loc == "query", nullable=not required
+        ):
             raise ValueError(f"Unsupported wire shape for {loc} parameter {wire!r}")
         if loc == "path" and not p.get("required"):
             raise ValueError(f"Path parameter {wire} must be required")
@@ -226,7 +229,6 @@ def _parameters(
                 f"Input {wire!r} names both {owners[wire]} and a {loc} parameter"
             )
         owners[wire] = f"a {loc} parameter"
-        required = bool(p.get("required"))
         needed |= required
         inputs.append(
             f"{property_name(wire)}{'' if required else '?'}: {types.expression(schema, use='input')}"
@@ -246,41 +248,54 @@ def _wire_parameter(
     schema: Any,
     *,
     arrays: bool,
+    nullable: bool,
     visited: frozenset[str] = frozenset(),
 ) -> bool:
-    if not isinstance(schema, dict):
+    if not isinstance(schema, dict) or (schema.get("nullable") and not nullable):
         return False
     if "$ref" in schema:
         ref = schema["$ref"]
         if ref in visited:
             return False
         return _wire_parameter(
-            types, types.resolve(schema), arrays=arrays, visited=visited | {ref}
+            types,
+            types.resolve(schema),
+            arrays=arrays,
+            nullable=nullable,
+            visited=visited | {ref},
         )
     for key in ("anyOf", "oneOf", "allOf"):
         if key in schema:
             return bool(schema[key]) and all(
-                _wire_parameter(types, item, arrays=arrays, visited=visited)
+                _wire_parameter(
+                    types, item, arrays=arrays, nullable=nullable, visited=visited
+                )
                 for item in schema[key]
             )
     kind = schema.get("type")
     if isinstance(kind, list):
         return all(
             _wire_parameter(
-                types, {**schema, "type": t}, arrays=arrays, visited=visited
+                types,
+                {**schema, "type": t},
+                arrays=arrays,
+                nullable=nullable,
+                visited=visited,
             )
             for t in kind
         )
     if kind == "array":
         return arrays and _wire_parameter(
-            types, schema.get("items"), arrays=False, visited=visited
+            types, schema.get("items"), arrays=False, nullable=False, visited=visited
         )
     if "const" in schema or "enum" in schema:
         return all(
-            not isinstance(v, (list, dict))
+            not isinstance(v, (list, dict)) and (v is not None or nullable)
             for v in schema.get("enum", [schema.get("const")])
         )
-    return kind in ("string", "integer", "number", "boolean", "null")
+    return kind in ("string", "integer", "number", "boolean") or (
+        kind == "null" and nullable
+    )
 
 
 def _body(types: SchemaTypes, request: dict[str, Any]) -> tuple[str, dict[str, str]]:
