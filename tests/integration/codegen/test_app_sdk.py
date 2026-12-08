@@ -21,6 +21,23 @@ _ROOT = Path(__file__).parents[3]
 _STRING = {"type": "string"}
 
 
+@pytest.mark.parametrize("filename", ["package.json", "tsconfig.json"])
+def test_sdk_preflight_preserves_existing_project(
+    tmp_path: Path, filename: str
+) -> None:
+    config = _project(tmp_path)
+    output = tmp_path / "sdk"
+    output.mkdir()
+    existing = output / filename
+    existing.write_text('{"scripts":{"dev":"vite"}}', encoding="utf-8")
+    with pytest.raises(ValueError, match="not owned") as failure:
+        generate(load_config(config))
+    assert str(existing) in str(failure.value)
+    assert existing.read_text(encoding="utf-8") == '{"scripts":{"dev":"vite"}}'
+    assert list(output.iterdir()) == [existing]
+    assert not list((tmp_path / "contracts").iterdir())
+
+
 def test_http_sdk_executes_documented_wire_formats(tmp_path: Path) -> None:
     config = _project(tmp_path)
     (config.parent / "contracts/openapi.json").write_text(

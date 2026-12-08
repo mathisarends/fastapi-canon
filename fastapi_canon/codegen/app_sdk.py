@@ -87,6 +87,7 @@ class AppSdkGenerator:
                 target.output,
                 files,
                 manifest=_MANIFEST,
+                protect_unowned=True,
                 remove_empty_directories=True,
             ),
         )
