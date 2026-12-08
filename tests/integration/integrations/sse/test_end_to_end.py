@@ -271,6 +271,8 @@ def test_current_generated_typescript_client_streaming_and_cleanup(
             "NodeNext",
             "--typeRoots",
             str(ROOT / "node_modules/@types"),
+            "--types",
+            "node",
             "--outDir",
             "dist",
             "compat-client.ts",

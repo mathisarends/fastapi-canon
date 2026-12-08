@@ -1,16 +1,18 @@
-import json
 from itertools import chain
 from typing import Any
 from urllib.parse import unquote
 
-from fastapi_canon.codegen.http_contract import SdkOperation, operation_doc
+from fastapi_canon.codegen.http_contract import Argument, SdkOperation, operation_doc
 from fastapi_canon.codegen.schema_emitter import SharedModels
+from fastapi_canon.codegen.typescript_layout import BODY_INDENT, Code, call
 from fastapi_canon.codegen.typescript_schema import SchemaTypes
 from fastapi_canon.integrations.sse.codegen.names import identifier
 from fastapi_canon.integrations.sse.codegen.openapi import is_event_stream
 
 # Transport clients live two directories below the package's model module.
 _MODELS = "../../models.js"
+# Binds a call to the client's lifetime, which close() aborts.
+_SIGNAL = "this.signal(options?.signal)"
 
 
 class Transports:
@@ -47,7 +49,10 @@ def render_transports(documents: dict[str, Any], types: SchemaTypes) -> Transpor
 
 def _sse(result: Transports, types: SchemaTypes) -> None:
     from fastapi_canon.integrations.sse.codegen.ir import build_ir
-    from fastapi_canon.integrations.sse.codegen.typescript import generate_typescript
+    from fastapi_canon.integrations.sse.codegen.typescript import (
+        generate_typescript,
+        input_name,
+    )
 
     names: dict[str, str] = {}
     document = types.models.transport_document(types.document)
@@ -65,21 +70,24 @@ def _sse(result: Transports, types: SchemaTypes) -> None:
     result.include("sse", files)
     for op in ir.operations:
         path = (*map(identifier, op.group), op.name)
-        member = "ctx.sse." + ".".join(path)
-        argument = ""
-        passed = ""
+        arguments = []
         if op.parameters or op.body:
             required = any(p.required for p in op.parameters) or (
                 op.body and op.body.required
             )
-            argument = f"input: NonNullable<Parameters<typeof {member}>[0]>{'' if required else ' = {}'}, "
-            passed = "input, "
-        expr = f"({argument}options: StreamOptions = {{}}): ReturnType<typeof {member}> => {member}({passed}{{...options, signal: ctx.signal(options.signal)}})"
+            default = "" if required else " = {}"
+            arguments.append(Argument(text=f"input: Sse.{input_name(op)}{default}"))
+        options = {Code(text="...options"): None, "signal": Code(text=_SIGNAL)}
+        stream = "return this.sse." + ".".join(path)
         result.operations.append(
             SdkOperation(
                 path=path,
                 source="sse:" + op.operation_id,
-                expression=expr,
+                arguments=(*arguments, Argument(text="options?: Sse.RequestOptions")),
+                returns="",
+                body=(
+                    call(stream, [*("input" for _ in arguments), options], BODY_INDENT),
+                ),
                 imports=frozenset({"sse"}),
                 doc=operation_doc(
                     op.summary,
@@ -133,17 +141,27 @@ def _rpc(result: Transports, document: dict[str, Any], types: SchemaTypes) -> No
         path = tuple(map(typescript_identifier, (*op.path, op.operation_name)))
         member = ".".join(path)
         method = "RpcClient" + "".join(f'["{part}"]' for part in path)
-        expr = f"(...args: Parameters<{method}>): ReturnType<{method}> => ctx.rpc().then(c => c.{member}(...args))"
+        argument = Argument(text=f"...args: Parameters<{method}>")
+        body = call(
+            "return this.rpc().then", [f"(c) => c.{member}(...args)"], BODY_INDENT
+        )
         imports = {"rpc"}
         if isinstance(op, NotificationDecl) and not op.subscription:
             result.flags.add("notifications")
             imports.add("observe")
-            expr = f"(options: {{signal?: AbortSignal}} = {{}}): ReturnType<{method}> => observe(() => ctx.rpc().then(c => c.{member}()), ctx.signal(options.signal))"
+            argument = Argument(text="options?: { signal?: AbortSignal }")
+            body = call(
+                "return observe",
+                [f"() => this.rpc().then((c) => c.{member}())", _SIGNAL],
+                BODY_INDENT,
+            )
         result.operations.append(
             SdkOperation(
                 path=path if len(path) > 1 else ("rpc", *path),
                 source="rpc:" + op.rpc_name,
-                expression=expr,
+                arguments=(argument,),
+                returns=f"ReturnType<{method}>",
+                body=(body,),
                 imports=frozenset(imports),
                 doc=operation_doc(
                     op.summary,
@@ -173,12 +191,13 @@ def _rtc(result: Transports, document: dict[str, Any], types: SchemaTypes) -> No
         name = session_type_name(raw)
         path = (member, "connect")
         opts = f"Media.{name}ConnectOptions"
-        args = ""
+        arguments = []
         passed = ""
         if parameters := session.get("parameters"):
             params = f"Media.{name}Parameters"
             required = any(p["in"] == "path" and p["required"] for p in parameters)
-            args = f"input: {params}{'' if required else ' = {}'}, "
+            default = "" if required else " = {}"
+            arguments.append(Argument(text=f"input: {params}{default}"))
             passed = "...input, "
             opts = f"Omit<{opts}, keyof {params}>"
         descriptor = {
@@ -190,12 +209,21 @@ def _rtc(result: Transports, document: dict[str, Any], types: SchemaTypes) -> No
             ],
         }
         values = "input" if parameters else "{}"
-        expr = f"({args}options: {opts} = {{}}): Promise<Media.{name}Session> => {{ const signal = ctx.signal(options.signal); return ctx.media({json.dumps(descriptor)}, {values}, signal).{member}.connect({{...options, {passed}signal}}); }}"
         result.operations.append(
             SdkOperation(
                 path=path,
                 source="rtc:" + raw,
-                expression=expr,
+                arguments=(*arguments, Argument(text=f"options?: {opts}")),
+                returns=f"Promise<Media.{name}Session>",
+                body=(
+                    f"const signal = {_SIGNAL};",
+                    call(
+                        "const media = this.media",
+                        [descriptor, values, "signal"],
+                        BODY_INDENT,
+                    ),
+                    f"return media.{member}.connect({{ ...options, {passed}signal }});",
+                ),
                 imports=frozenset({"rtc"}),
                 doc=operation_doc(
                     session.get("description"), f"WebRTC {session['path']}"

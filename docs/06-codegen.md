@@ -58,7 +58,8 @@ try {
 ```
 
 Every transport takes its parameters by wire name on one input object; an HTTP
-request body goes in `body`. WebRTC returns a session per connection, e.g.
+request body goes in `body`. Each namespace is a class, so call its methods on
+it instead of destructuring them. WebRTC returns a session per connection, e.g.
 `await api.clock.connect({ interval_ms: 200 }, { signal, onTrack })`.
 Closing the client cancels active requests and streams and closes its sessions.
 

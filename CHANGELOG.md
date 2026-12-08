@@ -2,6 +2,29 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Breaking changes
+
+- `app-sdk` generates one class per namespace, such as `ChannelsApi` in
+  `src/features/channels.ts`, whose methods read like their requests
+  (`this.http.get("/channels", options)`)
+  ([#299](https://github.com/mathisarends/fastapi-canon/issues/299)). Call
+  methods on their namespace (`api.channels.list()`) instead of destructuring
+  them. Rename operations called `http`, `signal`, `sse`, `rpc` or `media`
+  inside a feature with `operation-names`.
+
+### Changed
+
+- `app-sdk` HTTP methods accept undeclared success statuses and decode bodies by
+  the operation's declared media types.
+
+### Fixed
+
+- `app-sdk` packages with RPC sockets or binary streams type-check with
+  TypeScript 6, which the generated package now pins
+  ([#298](https://github.com/mathisarends/fastapi-canon/issues/298)).
+
 ## 0.32.0 - 2026-12-08
 
 ### Breaking changes

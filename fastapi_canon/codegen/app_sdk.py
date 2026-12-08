@@ -12,15 +12,19 @@ from fastapi_canon.codegen.problems import problem_runtime
 from fastapi_canon.codegen.schema_emitter import typescript_doc
 from fastapi_canon.codegen.sdk_models import SdkModels
 from fastapi_canon.codegen.sdk_transports import Transports, render_transports
+from fastapi_canon.codegen.typescript_layout import BODY_INDENT, WIDTH, literal
 from fastapi_canon.codegen.typescript_schema import SchemaTypes
 from fastapi_canon.codegen.writer import write_generated_files
 from fastapi_canon.integrations.sse.codegen.names import identifier
 
 _MANIFEST = ".canon-app-sdk.json"
+# Members of the generated classes' Resource base.
+_RESOURCE_MEMBERS = frozenset({"http", "signal", "sse", "rpc", "media"})
 _IMPORTS = {
     "models": 'import type * as M from "../models.js";',
     "http": 'import type { HttpOptions } from "../runtime/http.js";',
-    "sse": 'import type { RequestOptions as StreamOptions } from "../runtime/sse/transport/sse.js";',
+    "path": 'import { path, type HttpOptions } from "../runtime/http.js";',
+    "sse": 'import type * as Sse from "../runtime/sse/index.js";',
     "rpc": 'import type { RpcClient } from "../runtime/rpc/client.js";',
     "rtc": 'import type * as Media from "../runtime/rtc/client.js";',
     "observe": 'import { observe } from "../runtime/observe.js";',
@@ -127,6 +131,7 @@ def _namespace(operations: list[SdkOperation], aliases: Any) -> Namespace:
                 part in {"__proto__", "prototype", "constructor", "then"}
                 for part in path
             )
+            or not _RESOURCE_MEMBERS.isdisjoint(path[1:])
         ):
             raise ValueError(
                 f"Reserved or ungrouped client path for {source}: {'.'.join(path)}"
@@ -154,43 +159,17 @@ def _namespace(operations: list[SdkOperation], aliases: Any) -> Namespace:
 
 
 def _features(tree: Namespace) -> dict[str, str]:
-    imports = ['import { makeContext, type ClientOptions } from "./context.js";']
+    imports = _import(["makeContext", "type ClientOptions"], "./context.js")
     fields = []
     members = []
     result = {}
     for feature, methods in sorted(tree.items()):
         assert isinstance(methods, dict)
-        factory = f"create_{feature}"
-        imports.append(
-            f'import {{ createApi as {factory} }} from "./features/api-{feature}.js";'
-        )
-        fields.append(f"  readonly {feature}: ReturnType<typeof {factory}>;")
-        members.append(f"    {feature}: {factory}(ctx),")
-        declarations: dict[str, Any] = {}
-        used: set[str] = set()
-        expressions = _object(methods, 2, declarations=declarations, used=used)
-        lines = ['import type { Context } from "../context.js";']
-        lines.extend(
-            statement for module, statement in _IMPORTS.items() if module in used
-        )
-        if declarations:
-            lines.extend(
-                [
-                    "",
-                    "const operations = "
-                    + json.dumps(declarations, indent=2, sort_keys=True)
-                    + " as const;",
-                ]
-            )
-        lines.extend(
-            [
-                "",
-                "export function createApi(ctx: Context) {",
-                "  return " + expressions + ";",
-                "}",
-            ]
-        )
-        result[f"src/features/api-{feature}.ts"] = "\n".join(lines) + "\n"
+        api = _class_name((feature,))
+        imports += _import([api], f"./features/{feature}.js")
+        fields.append(f"  readonly {feature}: {api};")
+        members.append(f"    {feature}: new {api}(ctx),")
+        result[f"src/features/{feature}.ts"] = _feature(feature, methods)
     result["src/client.ts"] = "\n".join(
         [
             *imports,
@@ -213,32 +192,105 @@ def _features(tree: Namespace) -> dict[str, str]:
     return result
 
 
-def _object(
-    node: Namespace, indent: int, *, declarations: dict[str, Any], used: set[str]
+def _feature(feature: str, methods: Namespace) -> str:
+    """Render one class per namespace of a feature, like the Python client."""
+    used: set[str] = set()
+    classes: dict[str, list[str]] = {}
+    _class((feature,), methods, classes=classes, used=used)
+    if "path" in used:
+        used.discard("http")  # The path import also names HttpOptions.
+    lines = ['import { Resource } from "../context.js";']
+    lines.extend(statement for module, statement in _IMPORTS.items() if module in used)
+    for declaration in classes.values():
+        lines += ["", *declaration]
+    return "\n".join(lines) + "\n"
+
+
+def _class(
+    path: tuple[str, ...],
+    node: Namespace,
+    *,
+    classes: dict[str, list[str]],
+    used: set[str],
 ) -> str:
-    fields = []
-    inner = " " * (indent + 2)
-    for key, value in sorted(node.items()):
-        if isinstance(value, dict):
-            expr = _object(value, indent + 2, declarations=declarations, used=used)
-        else:
-            expr = value.expression
-            used.update(value.imports)
-            fields.append(typescript_doc(value.doc, inner).rstrip("\n"))
-            if value.descriptor is not None:
-                declarations[value.source] = value.descriptor
-        fields.append(f"{inner}{key}: {expr},")
-    return "{\n" + "\n".join(filter(None, fields)) + "\n" + " " * indent + "}"
+    name = _class_name(path)
+    if name in classes:
+        raise ValueError(f"Client class name collision at {name}; set operation-names")
+    # Reserve the position so a class precedes its nested namespaces.
+    lines = classes[name] = [f"export class {name} extends Resource {{"]
+    children = {
+        key: _class((*path, key), value, classes=classes, used=used)
+        for key, value in sorted(node.items())
+        if isinstance(value, dict)
+    }
+    lines += [
+        f"  readonly {key} = new {child}(this);" for key, child in children.items()
+    ]
+    for key, operation in sorted(node.items()):
+        if not isinstance(operation, SdkOperation):
+            continue
+        used.update(operation.imports)
+        if len(lines) > 1:
+            lines.append("")
+        if doc := typescript_doc(operation.doc, "  "):
+            lines += doc.rstrip("\n").split("\n")
+        lines += _method(key, operation)
+    lines.append("}")
+    return name
+
+
+def _class_name(path: tuple[str, ...]) -> str:
+    return "".join(part[:1].upper() + part[1:] for part in path) + "Api"
+
+
+def _method(key: str, operation: SdkOperation) -> list[str]:
+    """Lay out a class method, wrapping its parameters like Prettier."""
+    arguments = operation.arguments
+    # Without a declared return type, TypeScript infers it from the body.
+    returns = f": {operation.returns} {{" if operation.returns else " {"
+    lines = [f"  {key}({', '.join(a.text for a in arguments)}){returns}"]
+    if arguments and not _fits(lines[0]):
+        lines = [f"  {key}("]
+        for argument in arguments:
+            # A rest parameter cannot take a trailing comma.
+            comma = "" if argument.text.startswith("...") else ","
+            if argument.wrapped and not _fits(f"    {argument.text}{comma}"):
+                lines += [f"    {line}" for line in argument.wrapped]
+                lines[-1] += comma
+            else:
+                lines.append(f"    {argument.text}{comma}")
+        lines.append(f"  ){returns}")
+    lines += [" " * BODY_INDENT + statement for statement in operation.body]
+    lines.append("  }")
+    return [_continued(line) for line in lines]
+
+
+def _fits(line: str) -> bool:
+    return "\n" not in line and len(line) <= WIDTH
+
+
+def _continued(line: str) -> str:
+    """Indent a multi-line part's later lines from the line where it starts."""
+    indent = line[: len(line) - len(line.lstrip())]
+    return line.replace("\n", "\n" + indent)
 
 
 def _index(documents: dict[str, Any], transports: Transports) -> str:
     lines = [
         'export { createClient, type Client } from "./client.js";',
         'export type { ClientOptions } from "./context.js";',
-        'export type { ClientAuth, AuthContext, AuthCredentials } from "./runtime/auth.js";',
+        *_import(
+            ["ClientAuth", "AuthContext", "AuthCredentials"],
+            "./runtime/auth.js",
+            "export type",
+        ),
         'export type * from "./models.js";',
         'export { HttpError, type HttpOptions } from "./runtime/http.js";',
-        'export { ProblemError, ProtocolError, problemFrom, type Problem } from "./runtime/problem.js";',
+        *_import(
+            ["ProblemError", "ProtocolError", "problemFrom", "type Problem"],
+            "./runtime/problem.js",
+            "export",
+        ),
     ]
     if "rtc" in transports.flags:
         lines.append('export { RtcError } from "./runtime/rtc/runtime.js";')
@@ -262,11 +314,10 @@ def _index(documents: dict[str, Any], transports: Transports) -> str:
             name = identifier(code)
             if codes.setdefault(name, code) != code:
                 raise ValueError(f"Problem codes collide at {name}")
-    lines.append(
-        "export const problemCodes = "
-        + json.dumps(codes, sort_keys=True)
-        + " as const;"
-    )
+    declaration = "export const problemCodes = "
+    room = WIDTH - len(declaration + " as const;")
+    codes = dict(sorted(codes.items()))
+    lines.append(declaration + literal(codes, 0, room) + " as const;")
     return "\n".join(lines) + "\n"
 
 
@@ -280,7 +331,7 @@ def _package(name: str) -> dict[str, str]:
                 "type": "module",
                 "exports": {".": "./dist/index.js", "./models": "./dist/models.js"},
                 "scripts": {"build": "tsc -p tsconfig.json"},
-                "devDependencies": {"typescript": "~5.9.3"},
+                "devDependencies": {"typescript": "~6.0.3"},
             }
         ),
         "tsconfig.json": _json(
@@ -303,3 +354,14 @@ def _package(name: str) -> dict[str, str]:
 
 def _json(value: Any) -> str:
     return json.dumps(value, indent=2, ensure_ascii=True) + "\n"
+
+
+def _import(names: list[str], module: str, statement: str = "import") -> list[str]:
+    line = f'{statement} {{ {", ".join(names)} }} from "{module}";'
+    if len(line) <= WIDTH or len(names) == 1:
+        return [line]
+    return [
+        f"{statement} {{",
+        *(f"  {name}," for name in names),
+        f'}} from "{module}";',
+    ]

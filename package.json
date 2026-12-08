@@ -20,7 +20,7 @@
   "type": "module",
   "devDependencies": {
     "@types/node": "^24.0.0",
-    "typescript": "^5.9.0",
+    "typescript": "^6.0.3",
     "prettier": "^3.6.2",
     "@playwright/test": "^1.56.0"
   }
