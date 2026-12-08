@@ -11,7 +11,7 @@ The [repository migration](94-repository-migration.md) records the
 source history and publishing setup. The repository move does not rename the
 PyPI project or add further Python import changes.
 
-## Upgrade to 0.33.0 (unreleased)
+## Upgrade to 0.33.0
 
 Regenerate your TypeScript `app-sdk`. Call methods on their namespace, such as
 `api.channels.list()`. To pass a method as a callback, use
