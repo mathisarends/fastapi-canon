@@ -106,11 +106,12 @@ try {
     ids: ["x&y", "\u00fc"],
     page_size: 2,
     empty: "",
+    body: "search",
   };
   const echo = await api.wire.encode(input, { headers: { "x-app": "local" } });
   assert.equal(
     echo.url,
-    "/prefix/path/a%2Fb%20%3F%23%25%21?ids=x%26y&ids=%C3%BC&page_size=2&empty=",
+    "/prefix/path/a%2Fb%20%3F%23%25%21?ids=x%26y&ids=%C3%BC&page_size=2&empty=&body=search",
   );
   assert.equal(echo.id, "a,b");
   assert.equal(echo.accept, "application/json");
@@ -126,10 +127,16 @@ try {
   );
   let credential = "expired";
   let renewal = "current";
+  let allowWrite = false;
   const authenticated = createClient({
     baseUrl,
     auth: {
       getCredentials: () => ({ headers: { authorization: credential } }),
+      allowWriteRetry: ({ transport, method, url }) =>
+        allowWrite &&
+        transport === "http" &&
+        method === "POST" &&
+        url.pathname === "/prefix/body",
       onCredentialsExpired: () => {
         credential = renewal;
       },
@@ -144,15 +151,23 @@ try {
       authenticated.wire.body({
         body: { contentType: "text/plain", value: "write" },
       });
-    assert.equal((await post()).body, "write");
+    await assert.rejects(
+      post(),
+      (error) => error instanceof HttpError && error.status === 401,
+    );
     assert.equal(deniedWrites, 1);
+    assert.equal(credential, "current");
+    allowWrite = true;
+    credential = "expired";
+    assert.equal((await post()).body, "write");
+    assert.equal(deniedWrites, 2);
     // A refresh that does not help is reported after one repeat.
     credential = renewal = "expired";
     await assert.rejects(
       post(),
       (error) => error instanceof HttpError && error.status === 401,
     );
-    assert.equal(deniedWrites, 3);
+    assert.equal(deniedWrites, 4);
     await assert.rejects(
       misconfigured.wire.shared(),
       /http credentials cannot use query/,

@@ -36,12 +36,31 @@ const other = createClient({
   baseUrl,
   headers: { authorization: "Bearer current" },
 });
+let streamToken = "expired";
+const writer = createClient({
+  baseUrl,
+  auth: {
+    getCredentials: () => ({
+      headers: { authorization: "Bearer " + streamToken },
+    }),
+    onCredentialsExpired: () => {
+      streamToken = "current";
+    },
+  },
+});
 async function events(id) {
   return Array.fromAsync(
     api.projects.events({ project_id: id, "X-Stream-Tag": "test" }),
   );
 }
 try {
+  await assert.rejects(
+    Array.fromAsync(
+      writer.projects.start({ project_id: 1, "X-Stream-Tag": "test" }),
+    ),
+    (error) => error.status === 401,
+  );
+  assert.equal(streamToken, "current");
   assert.deepEqual(seen, []);
   // Both requests start with the expired token and repeat after one shared refresh.
   const renewed = await Promise.all([
@@ -87,5 +106,5 @@ try {
   );
   assert.deepEqual(await other.projects.get({ project_id: 1 }), { id: 1 });
 } finally {
-  await Promise.all([api.close(), other.close()]);
+  await Promise.all([api.close(), other.close(), writer.close()]);
 }

@@ -72,8 +72,11 @@ const api = createClient({
 });
 ```
 
-After a 401, HTTP and SSE refresh once, share that refresh between concurrent
-requests and repeat the request once. RPC reconnects through its own expiry signal.
+After a 401, HTTP and SSE share one credential refresh across concurrent requests.
+GET and HEAD retry once. Other methods return the original failure unless
+`auth.allowWriteRetry({ transport, method, url })` explicitly allows a retry for
+that endpoint. Enable it only when the operation can safely run twice.
+RPC reconnects through its own expiry signal.
 
 ### Names
 
@@ -102,7 +105,8 @@ shape differs between two contracts, fails generation and names the schema.
 - JSON responses decode to the declared type, text to `string`, downloads to
   `Blob` and bodyless successes to `undefined`. A declared redirect returns the
   Fetch `Response`. Failures throw a `ProblemError` or an `HttpError`.
-- Generation rejects success status ranges, custom parameter styles and form
+- Declare successes with explicit status codes. Generation rejects `default` responses,
+  success status ranges, custom parameter styles and form
   encodings, structured URL parameters and external references.
 - Types describe the wire shape; responses are not validated at runtime.
 

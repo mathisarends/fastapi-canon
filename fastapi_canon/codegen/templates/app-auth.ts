@@ -17,6 +17,8 @@ export interface ClientAuth {
     context: AuthContext,
   ): AuthCredentials | Promise<AuthCredentials>;
   onCredentialsExpired?(context: AuthContext): void | Promise<void>;
+  /** Allow one retry of an otherwise non-retried method for a specific endpoint. */
+  allowWriteRetry?(context: AuthContext & { readonly method: string }): boolean;
 }
 
 const CARRIERS = {
@@ -88,17 +90,21 @@ export function sessionAuth(
       };
       const { response, version } = await send();
       if (response.status !== 401) return response;
-      let renewed: boolean;
       try {
-        renewed = await expired(context, version);
+        if (!(await expired(context, version))) return response;
+        if (input instanceof Request || init?.body instanceof ReadableStream)
+          return response;
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (
+          method !== "GET" &&
+          method !== "HEAD" &&
+          !provider.allowWriteRetry?.({ ...context, method })
+        )
+          return response;
       } catch (error) {
         await response.body?.cancel();
         throw error;
       }
-      // The server rejected the request before acting on it, so one repeat is safe.
-      const replayable =
-        !(input instanceof Request) && !(init?.body instanceof ReadableStream);
-      if (!renewed || !replayable) return response;
       await response.body?.cancel();
       return (await send()).response;
     };

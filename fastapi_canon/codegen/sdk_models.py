@@ -107,6 +107,13 @@ class SdkModels:
             for raw in schemas
             if not rpc or raw in self.rpc
         }
+        internal = schemas.keys() - exported.keys()
+        for raw, name in exported.items():
+            if name in internal:
+                raise ValueError(
+                    f"SDK model {raw!r} maps to internal OpenRPC schema {name!r}; "
+                    "choose a different model-names alias"
+                )
         if all(raw == name for raw, name in exported.items()):
             return document
         # Apply public aliases before the specialist checks its own identifiers.

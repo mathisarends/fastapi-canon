@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import RedirectResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.websockets import WebSocket
 
@@ -55,16 +55,30 @@ async def test_application_sdk_combines_live_transports_and_owns_their_lifetime(
     contract["paths"]["/projects/{project_id}/events"]["get"]["parameters"].append(
         {"name": "X-Stream-Tag", "in": "header", "required": True, "schema": _STRING}
     )
+    contract["paths"]["/start/{project_id}"] = {
+        "post": {
+            **contract["paths"]["/projects/{project_id}/events"]["get"],
+            "operationId": "projects.start",
+        }
+    }
     openapi.write_text(json.dumps(contract), encoding="utf-8")
     generate(load_config(config), offline=True)
     _build(tmp_path, "app-consumer.ts")
     app = create_app()
+    started: list[int] = []
+
+    @app.post("/start/{project_id}")
+    async def start(project_id: int) -> RedirectResponse:
+        started.append(project_id)
+        return RedirectResponse(f"/projects/{project_id}/events", status_code=303)
+
     app.add_middleware(_authenticated)
     async with asyncio.timeout(30), serve(app) as base:
         runtime = await asyncio.to_thread(
             _node, tmp_path, "application.mjs", base.replace("ws://", "http://")
         )
         assert runtime.returncode == 0, runtime.stderr
+    assert started == [1]
     (tmp_path / "contracts/webrtc.json").unlink()
     config.write_text(
         config.read_text(encoding="utf-8").replace(
@@ -126,6 +140,18 @@ def test_models_shared_by_http_and_rpc_may_differ_in_annotations(
         generate(load_config(config), offline=True)
 
 
+def test_rpc_model_alias_cannot_overwrite_internal_envelope(tmp_path: Path) -> None:
+    config = _project(
+        tmp_path, 'model-names = { ProjectsCancelParams = "ProjectsCancelRequest" }'
+    )
+    with pytest.raises(
+        ValueError,
+        match=r"ProjectsCancelParams.*internal OpenRPC schema.*ProjectsCancelRequest",
+    ):
+        generate(load_config(config))
+    assert not (tmp_path / "sdk").exists()
+
+
 @pytest.mark.parametrize(
     ("change", "message"),
     [
@@ -140,6 +166,7 @@ def test_models_shared_by_http_and_rpc_may_differ_in_annotations(
         ("shared-input", "names both a path parameter and a query parameter"),
         ("different-model", "Incompatible WebRTC definition.*Echo"),
         ("2XX", "Unsupported response status"),
+        ("default", "Unsupported response status.*default"),
     ],
 )
 def test_invalid_http_contract_leaves_prior_output_intact(
@@ -188,6 +215,10 @@ def test_invalid_http_contract_leaves_prior_output_intact(
             if change == "object-query"
             else {"type": "array", "items": _STRING}
         )
+    elif change == "default":
+        paths["/shared"]["get"]["responses"] = {
+            "default": paths["/shared"]["get"]["responses"]["200"]
+        }
     elif change == "2XX":
         paths["/shared"]["get"]["responses"][change] = {"description": "unsupported"}
     elif change == "reserved-model":
@@ -206,6 +237,7 @@ def _authenticated(app: ASGIApp) -> ASGIApp:
     async def serve_request(scope: Scope, receive: Receive, send: Send) -> None:
         if (
             scope["type"] == "http"
+            and not scope["path"].startswith("/start/")
             and Request(scope).headers.get("authorization") != "Bearer current"
         ):
             await Response(status_code=401)(scope, receive, send)
@@ -294,7 +326,7 @@ def _http_contract() -> dict[str, Any]:
 
     strings = {"type": "array", "items": _STRING}
     ok = {"200": response("application/json", {"$ref": "#/components/schemas/Echo"})}
-    failures = {"4XX": {"description": "rejected"}, "default": {"description": "any"}}
+    failures = {"4XX": {"description": "rejected"}, "5XX": {"description": "failure"}}
     paths = {
         "/shared": {"get": operation("shared", {**ok, **failures})},
         "/path/{item_id}": {
@@ -310,6 +342,7 @@ def _http_contract() -> dict[str, Any]:
                     param("ids", "query", strings),
                     param("page_size", "query", {"type": "integer"}),
                     param("empty", "query", _STRING),
+                    param("body", "query", _STRING),
                     param("X-ID", "header", _STRING, required=True),
                 ],
             ),

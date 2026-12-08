@@ -13,7 +13,7 @@ _METHODS = frozenset(
 )
 _REDIRECTS = frozenset({"301", "302", "303", "307", "308"})
 # These describe failures, which reach callers as HttpError or ProblemError.
-_FAILURE_RANGES = frozenset({"4XX", "5XX", "default"})
+_FAILURE_RANGES = frozenset({"4XX", "5XX"})
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

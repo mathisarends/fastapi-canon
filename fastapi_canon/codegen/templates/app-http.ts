@@ -163,12 +163,13 @@ function requestBody(
   input: unknown,
   headers: Headers,
 ): BodyInit | undefined {
+  const names = Object.keys(op.media);
+  if (!names.length) return undefined;
   if (input === undefined) {
     if (op.bodyRequired) throw new TypeError("Missing request body");
     return undefined;
   }
-  const names = Object.keys(op.media);
-  let name: string | undefined = names[0];
+  let name = names[0]!;
   let value: unknown = input;
   if (names.length > 1) {
     if (
@@ -180,7 +181,6 @@ function requestBody(
     name = input.contentType;
     value = input.value;
   }
-  if (!name) throw new TypeError("Unexpected request body");
   const kind = op.media[name];
   if (kind === "multipart") {
     const form = new FormData();
