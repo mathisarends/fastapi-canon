@@ -1,5 +1,19 @@
 # 25. Compatibility
 
+## Canon 0.34.1
+
+Published on 2026-12-09. Regenerate the [TypeScript `app-sdk`](06-codegen.md#one-typescript-package)
+to see explicit parameter and return types on unary RPC and message stream methods.
+Existing calls remain compatible.
+
+CI passed on Linux with Python 3.12 through 3.15 and on Windows with Python 3.14
+and 3.15. PostgreSQL, Chromium, minimum-dependency checks, both wheel matrices
+and the installed SSE and WebRTC CLI checks passed.
+
+All 16 public-index installation combinations passed. A fresh Windows/Python
+3.12 install passed core, WebSocket and code generation smoke checks. PyPI and
+GitHub artifacts match the manifest. See the [publication record](93-releases.md#current-versions).
+
 ## Canon 0.34.0
 
 Published on 2026-12-09. Regenerate the TypeScript `app-sdk` and add the tag
