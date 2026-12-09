@@ -1,5 +1,21 @@
 # 25. Compatibility
 
+## Canon 0.34.0
+
+Published on 2026-12-09. Regenerate the TypeScript `app-sdk` and add the tag
+where TypeScript code builds a discriminated union member. See the
+[upgrade guide](24-upgrading.md#upgrade-to-0340).
+
+CI passed on Linux with Python 3.12 through 3.15 and on Windows with Python 3.14
+and 3.15. PostgreSQL, Chromium and minimum-dependency checks passed. Both wheel
+matrices and the installed SSE and WebRTC CLI checks passed on the release
+artifacts.
+
+All 16 public-index installation combinations passed. A fresh Windows/Python
+3.12 install imported Canon and ran its CLI. The wheel and sdist hashes match
+across PyPI, GitHub and the manifest. See the
+[publication record](93-releases.md#current-versions).
+
 ## Canon 0.33.0
 
 Published on 2026-12-08. Regenerate the TypeScript `app-sdk` and update calls
