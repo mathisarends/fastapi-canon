@@ -15,6 +15,7 @@ from examples.canonical_errors.app import create_app
 from examples.websockets.generated_clients.automation import app as automation
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
+from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.unit.integrations.webrtc.server import serve
 
 _ROOT = Path(__file__).parents[3]
@@ -151,6 +152,27 @@ async def test_rpc_notifications_and_dedicated_sockets_share_client_lifetime(
             _node, tmp_path, "websockets.mjs", base.replace("ws://", "http://")
         )
         assert runtime.returncode == 0, runtime.stderr
+
+
+@pytest.mark.asyncio
+async def test_dedicated_channels_run_on_session_connections(tmp_path: Path) -> None:
+    config = _sessions_project(tmp_path)
+    generate(load_config(config))
+    _build(tmp_path, "sessions-consumer.ts")
+    async with asyncio.timeout(30), serve(sessions) as base:
+        runtime = await asyncio.to_thread(
+            _node, tmp_path, "sessions.mjs", base.replace("ws://", "http://")
+        )
+        assert runtime.returncode == 0, runtime.stderr
+
+
+def test_session_operations_stay_in_their_namespace(tmp_path: Path) -> None:
+    config = _sessions_project(tmp_path)
+    with config.open("a", encoding="utf-8") as file:
+        file.write('"rpc:terminal.write" = "jobs.write"\n')
+    with pytest.raises(ValueError, match=r"must stay inside terminal.*jobs\.write"):
+        generate(load_config(config))
+    assert not (tmp_path / "sdk").exists()
 
 
 def test_discriminated_members_require_their_tag(tmp_path: Path) -> None:
@@ -345,6 +367,18 @@ def _project(root: Path, options: str = "") -> Path:
         encoding="utf-8",
     )
     return path
+
+
+def _sessions_project(root: Path) -> Path:
+    config = _project(root)
+    config.write_text(
+        config.read_text(encoding="utf-8").replace(
+            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.app_sdk_sessions:app",
+        ),
+        encoding="utf-8",
+    )
+    return config
 
 
 def _build(root: Path, usage: str | None = None) -> None:

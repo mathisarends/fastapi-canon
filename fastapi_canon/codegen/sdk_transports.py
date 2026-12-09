@@ -155,10 +155,14 @@ def _rpc(result: Transports, document: dict[str, Any], types: SchemaTypes) -> No
                 [f"() => this.rpc().then((c) => c.{member}())", _SIGNAL],
                 BODY_INDENT,
             )
+        session = op.session if isinstance(op, RouteDecl | NotificationDecl) else None
         result.operations.append(
             SdkOperation(
                 path=path if len(path) > 1 else ("rpc", *path),
                 source="rpc:" + op.rpc_name,
+                session=None
+                if session is None
+                else tuple(map(typescript_identifier, session.split("."))),
                 arguments=(argument,),
                 returns=f"ReturnType<{method}>",
                 body=(body,),

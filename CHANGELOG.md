@@ -11,6 +11,24 @@ All notable changes to `fastapi-canon` are documented in this file.
   selects that member ([#305](https://github.com/mathisarends/fastapi-canon/issues/305)).
   Add the tag where TypeScript code builds such a model. Python models no longer
   need to list the tag as required to get usable unions.
+- With RPC operations, `app-sdk` reserves the exports `RpcConnectOptions` and
+  `RpcClientError`. Rename a colliding model with `model-names`.
+
+### Added
+
+- Mark an RPC channel
+  [`connection="dedicated"`](docs/integrations/websockets/01-services.md#dedicated-connections)
+  when its server state lives as long as the connection, such as a terminal
+  ([#304](https://github.com/mathisarends/fastapi-canon/issues/304)). OpenRPC
+  names its namespace in `x-rpc-session`, and `app-sdk` offers its operations
+  only on a session from `api.terminal.connect({ reconnect, signal })`, with
+  `state`, `closed` and `close()`.
+- The `app-sdk` package root exports `RpcClientError`.
+
+### Fixed
+
+- After the shared `app-sdk` RPC connection closes for good, the next call
+  opens a new one instead of failing.
 
 ## 0.33.0 - 2026-12-08
 

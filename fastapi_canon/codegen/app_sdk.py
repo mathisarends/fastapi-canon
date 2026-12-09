@@ -1,18 +1,23 @@
 import json
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from functools import partial
 from importlib.resources import files as resource_files
 from pathlib import Path
 from typing import Any
 
 from fastapi_canon.codegen.generators import Rendering, TargetConfig
-from fastapi_canon.codegen.http_contract import SdkOperation, http_operations
+from fastapi_canon.codegen.http_contract import (
+    Argument,
+    SdkOperation,
+    http_operations,
+)
 from fastapi_canon.codegen.problems import problem_runtime
 from fastapi_canon.codegen.schema_emitter import typescript_doc
 from fastapi_canon.codegen.sdk_models import SdkModels, require_discriminator_tags
 from fastapi_canon.codegen.sdk_transports import Transports, render_transports
-from fastapi_canon.codegen.typescript_layout import BODY_INDENT, WIDTH, literal
+from fastapi_canon.codegen.typescript_layout import BODY_INDENT, WIDTH, call, literal
 from fastapi_canon.codegen.typescript_schema import SchemaTypes
 from fastapi_canon.codegen.writer import write_generated_files
 from fastapi_canon.integrations.sse.codegen.names import identifier
@@ -20,6 +25,8 @@ from fastapi_canon.integrations.sse.codegen.names import identifier
 _MANIFEST = ".canon-app-sdk.json"
 # Members of the generated classes' Resource base.
 _RESOURCE_MEMBERS = frozenset({"http", "signal", "sse", "rpc", "media"})
+# Members of the Session base of a dedicated connection's class.
+_SESSION_MEMBERS = frozenset({"state", "closed", "close"})
 _IMPORTS = {
     "models": 'import type * as M from "../models.js";',
     "http": 'import type { HttpOptions } from "../runtime/http.js";',
@@ -29,7 +36,14 @@ _IMPORTS = {
     "rtc": 'import type * as Media from "../runtime/rtc/client.js";',
     "observe": 'import { observe } from "../runtime/observe.js";',
 }
-type Namespace = dict[str, SdkOperation | Namespace]
+type Namespace = dict[str, SdkOperation | SessionNamespace | Namespace]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionNamespace:
+    """Operations that share a dedicated connection, opened by ``connect()``."""
+
+    members: Namespace
 
 
 class AppSdkGenerator:
@@ -138,18 +152,31 @@ def _namespace(operations: list[SdkOperation], aliases: Any) -> Namespace:
                 f"Reserved or ungrouped client path for {source}: {'.'.join(path)}"
             )
         node = tree
-        for part in path[:-1]:
-            child = node.setdefault(part, {})
-            if isinstance(child, SdkOperation):
+        local = path
+        if root := operation.session:
+            if (
+                len(path) <= len(root)
+                or path[: len(root)] != root
+                or path[len(root)] in _SESSION_MEMBERS
+            ):
                 raise ValueError(
-                    f"Client namespace collision at {'.'.join(path)} ({source})"
+                    f"Session operation {source} must stay inside "
+                    f"{'.'.join(root)}, without a state, closed or close "
+                    f"member: {'.'.join(path)}"
                 )
-            node = child
-        if path[-1] in node:
+            node = _descend(tree, root, path=path, source=source)
+            session = node.setdefault("connect", SessionNamespace(members={}))
+            if not isinstance(session, SessionNamespace):
+                raise ValueError(
+                    f"Client member collision at {'.'.join(root)}.connect ({source})"
+                )
+            node, local = session.members, path[len(root) :]
+        node = _descend(node, local[:-1], path=path, source=source)
+        if local[-1] in node:
             raise ValueError(
                 f"Client member collision at {'.'.join(path)} ({source}); set operation-names"
             )
-        node[path[-1]] = operation
+        node[local[-1]] = operation
     if missing := aliases.keys() - sources:
         raise ValueError("Unknown operation-names: " + ", ".join(sorted(missing)))
     if len({k.casefold() for k in tree}) != len(tree):
@@ -157,6 +184,19 @@ def _namespace(operations: list[SdkOperation], aliases: Any) -> Namespace:
             "Client feature directory names collide on a case-insensitive filesystem"
         )
     return tree
+
+
+def _descend(
+    node: Namespace, parts: tuple[str, ...], *, path: tuple[str, ...], source: str
+) -> Namespace:
+    for part in parts:
+        child = node.setdefault(part, {})
+        if not isinstance(child, dict):
+            raise ValueError(
+                f"Client namespace collision at {'.'.join(path)} ({source})"
+            )
+        node = child
+    return node
 
 
 def _features(tree: Namespace) -> dict[str, str]:
@@ -200,7 +240,10 @@ def _feature(feature: str, methods: Namespace) -> str:
     _class((feature,), methods, classes=classes, used=used)
     if "path" in used:
         used.discard("http")  # The path import also names HttpOptions.
-    lines = ['import { Resource } from "../context.js";']
+    context = ["Resource"]
+    if "session" in used:
+        context += ["Session", "type RpcConnectOptions"]
+    lines = _import(context, "../context.js")
     lines.extend(statement for module, statement in _IMPORTS.items() if module in used)
     for declaration in classes.values():
         lines += ["", *declaration]
@@ -213,12 +256,14 @@ def _class(
     *,
     classes: dict[str, list[str]],
     used: set[str],
+    name: str = "",
+    base: str = "Resource",
 ) -> str:
-    name = _class_name(path)
+    name = name or _class_name(path)
     if name in classes:
         raise ValueError(f"Client class name collision at {name}; set operation-names")
     # Reserve the position so a class precedes its nested namespaces.
-    lines = classes[name] = [f"export class {name} extends Resource {{"]
+    lines = classes[name] = [f"export class {name} extends {base} {{"]
     children = {
         key: _class((*path, key), value, classes=classes, used=used)
         for key, value in sorted(node.items())
@@ -228,7 +273,9 @@ def _class(
         f"  readonly {key} = new {child}(this);" for key, child in children.items()
     ]
     for key, operation in sorted(node.items()):
-        if not isinstance(operation, SdkOperation):
+        if isinstance(operation, SessionNamespace):
+            operation = _connect(path, operation, classes=classes, used=used)
+        elif not isinstance(operation, SdkOperation):
             continue
         used.update(operation.imports)
         if len(lines) > 1:
@@ -238,6 +285,40 @@ def _class(
         lines += _method(key, operation)
     lines.append("}")
     return name
+
+
+def _connect(
+    path: tuple[str, ...],
+    session: SessionNamespace,
+    *,
+    classes: dict[str, list[str]],
+    used: set[str],
+) -> SdkOperation:
+    """Render the session class and the method that opens its connection."""
+    name = _class_name(path).removesuffix("Api") + "Session"
+    _class(
+        (*path, "session"),
+        session.members,
+        classes=classes,
+        used=used,
+        name=name,
+        base="Session",
+    )
+    return SdkOperation(
+        path=(*path, "connect"),
+        source="",
+        arguments=(Argument(text="options?: RpcConnectOptions"),),
+        returns=f"Promise<{name}>",
+        body=(
+            call(
+                "return Resource.connection(this, options).then",
+                [f"(c) => new {name}(c)"],
+                BODY_INDENT,
+            ),
+        ),
+        imports=frozenset({"session"}),
+        doc="Open a session on a dedicated RPC connection.",
+    )
 
 
 def _class_name(path: tuple[str, ...]) -> str:
@@ -277,9 +358,14 @@ def _continued(line: str) -> str:
 
 
 def _index(documents: dict[str, Any], transports: Transports) -> str:
+    rpc = "rpc" in transports.flags
     lines = [
         'export { createClient, type Client } from "./client.js";',
-        'export type { ClientOptions } from "./context.js";',
+        *_import(
+            ["ClientOptions", *(["RpcConnectOptions"] if rpc else [])],
+            "./context.js",
+            "export type",
+        ),
         *_import(
             ["ClientAuth", "AuthContext", "AuthCredentials"],
             "./runtime/auth.js",
@@ -293,6 +379,8 @@ def _index(documents: dict[str, Any], transports: Transports) -> str:
             "export",
         ),
     ]
+    if rpc:
+        lines.append('export { RpcClientError } from "./runtime/rpc/index.js";')
     if "rtc" in transports.flags:
         lines.append('export { RtcError } from "./runtime/rtc/runtime.js";')
     codes: dict[str, str] = {}

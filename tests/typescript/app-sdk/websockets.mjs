@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { createClient } from "@example/api";
 
 const sockets = [];
+let sharedClosed;
+const closing = new Promise((resolve) => (sharedClosed = resolve));
 const api = createClient({
   baseUrl: process.argv[2],
   rpc: {
@@ -9,6 +11,9 @@ const api = createClient({
       const socket = new WebSocket(url, protocols);
       sockets.push(socket);
       return socket;
+    },
+    onStateChange: (server, state) => {
+      if (state === "closed") sharedClosed(server);
     },
   },
 });
@@ -27,6 +32,14 @@ try {
   controller.abort();
   await pending;
   assert.equal(sockets[0].readyState, WebSocket.OPEN);
+
+  // The next call replaces a shared connection that closed for good.
+  sockets[0].close();
+  assert.equal(await closing, "production");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const replaced = sockets.length;
+  await api.tasks.list();
+  assert.equal(sockets.length, replaced + 1);
 
   const frames = await api.browser.screencast.frames();
   assert.deepEqual(

@@ -125,6 +125,7 @@ def render_openrpc(
                             if notification.buffer is not None
                             else {}
                         ),
+                        **_session(notification.session),
                         "payload": outputs[("notification", notification.name)],
                         "message": _ref(envelopes[("notification", notification.name)]),
                         **(
@@ -155,6 +156,7 @@ def render_openrpc(
                             if subscription.params_default is not None
                             else {}
                         ),
+                        **_session(subscription.session),
                         "open": f"{subscription.name}.open",
                         "cancel": f"{subscription.name}.cancel",
                         "id": "streamId",
@@ -224,6 +226,7 @@ def _method(
         document["x-rpc-idempotent"] = True
     if method.has_timeout:
         document["x-rpc-request-timeout"] = method.timeout_seconds
+    document |= _session(method.session)
     if method.summary is not None:
         document["summary"] = method.summary
     document |= {
@@ -239,6 +242,11 @@ def _method(
     if method.server is not None:
         document["servers"] = [servers[method.server]]
     return document
+
+
+def _session(session: str | None) -> dict[str, str]:
+    """Name the namespace whose dedicated connection carries an operation."""
+    return {} if session is None else {"x-rpc-session": session}
 
 
 def _error(

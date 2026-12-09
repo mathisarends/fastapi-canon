@@ -38,6 +38,8 @@ class SdkOperation:
     # Runtime modules the method names: models, http, sse, rpc, rtc, observe.
     imports: frozenset[str]
     doc: str = ""
+    # The client path of the namespace whose dedicated connection runs it.
+    session: tuple[str, ...] | None = None
 
 
 def operation_doc(*parts: str | None, deprecated: bool = False) -> str:

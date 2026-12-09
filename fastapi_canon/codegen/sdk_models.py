@@ -19,6 +19,8 @@ _RESERVED = frozenset(
         "ProblemError",
         "ProtocolError",
         "RtcError",
+        "RpcClientError",
+        "RpcConnectOptions",
         "createClient",
         "problemFrom",
         "problemCodes",
