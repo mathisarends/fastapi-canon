@@ -1,5 +1,9 @@
 name: Set up Canon checks
 description: Install the locked Python and Node development environments.
+inputs:
+  sync-python:
+    description: Install the locked Python environment before running checks.
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -16,7 +20,8 @@ runs:
       with:
         version: '0.9.2'
         enable-cache: true
-    - shell: bash
+    - if: inputs.sync-python == 'true'
+      shell: bash
       run: uv sync --locked --all-groups
     - shell: bash
       run: pnpm install --frozen-lockfile --ignore-scripts

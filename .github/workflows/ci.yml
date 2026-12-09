@@ -210,6 +210,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-checks
+        with:
+          sync-python: 'false'
       # The development environment combines every extra, so this resolves the
       # lowest versions that satisfy all bounds together and runs the full suite.
       - name: Resolve the lowest allowed direct dependencies

@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable
@@ -7,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from fastapi_canon.cli import main
 from fastapi_canon.codegen.generators import Rendering, TargetConfig
 
 
@@ -20,31 +22,22 @@ def test_generator_extension_values_reject_positional_arguments(
 
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
-    example = Path(__file__).parents[3] / "examples/canonical_errors"
-    (tmp_path / "application.py").write_text(
-        "print('private app output')\n"
-        + (example / "app.py").read_text(encoding="utf-8"),
-        encoding="utf-8",
-    )
-    (tmp_path / "fastapi-canon.toml").write_text(
-        """[codegen]
-version = 2
-app = "application:create_app"
-contracts = "contracts"
-[codegen.targets.streams]
-generator = "sse"
-language = "python"
-output = "streams"
-[codegen.targets.rpc]
-generator = "websockets"
-language = "python"
-output = "rpc"
-package = "rpc"
-client-name = "ProjectsClient"
-""",
-        encoding="utf-8",
-    )
+    _write_project(tmp_path)
     return tmp_path
+
+
+@pytest.fixture(scope="module")
+def generated_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = tmp_path_factory.mktemp("generated")
+    _write_project(root)
+    result = _run(root)
+    assert result.returncode == 0, result.stderr + result.stdout
+    return root
+
+
+@pytest.fixture
+def generated_project(generated_template: Path, tmp_path: Path) -> Path:
+    return shutil.copytree(generated_template, tmp_path / "project")
 
 
 def test_generate_and_read_only_check_use_specialized_manifests(project: Path) -> None:
@@ -70,50 +63,47 @@ def test_generate_and_read_only_check_use_specialized_manifests(project: Path) -
     "target,filename", [("streams", "models.py"), ("rpc", "models.py")]
 )
 def test_diff_selects_one_target_and_preserves_all_files(
-    project: Path, target: str, filename: str
+    generated_project: Path, target: str, filename: str
 ) -> None:
-    assert _run(project).returncode == 0
-    path = project / target / filename
+    path = generated_project / target / filename
     path.write_text(
         path.read_text(encoding="utf-8") + "# manual drift\n", encoding="utf-8"
     )
-    before = _artifacts(project)
-    checked = _run(project, "--diff", "--target", target)
+    before = _artifacts(generated_project)
+    checked = _run(generated_project, "--diff", "--target", target)
     assert checked.returncode == 1, checked.stdout + checked.stderr
     report = json.loads(checked.stdout)
     assert [step["name"] for step in report["steps"]] == ["contracts", target]
     assert "manual drift" in report["steps"][1]["diff"]
-    assert _artifacts(project) == before
+    assert _artifacts(generated_project) == before
 
 
 def test_contract_drift_blocks_clients_and_removes_stale_contract_on_generation(
-    project: Path,
+    generated_project: Path,
 ) -> None:
-    assert _run(project).returncode == 0
-    path = project / "contracts/openapi.json"
+    path = generated_project / "contracts/openapi.json"
     path.write_text("{}\n", encoding="utf-8")
-    stale = project / "contracts/webrtc.json"
+    stale = generated_project / "contracts/webrtc.json"
     stale.write_text("{}\n", encoding="utf-8")
-    before = _artifacts(project)
-    checked = _run(project, "--diff")
+    before = _artifacts(generated_project)
+    checked = _run(generated_project, "--diff")
     assert checked.returncode == 1
     report = json.loads(checked.stdout)
     assert report["steps"][0]["status"] == "drift"
     assert [step["status"] for step in report["steps"][1:]] == ["blocked", "blocked"]
-    assert _artifacts(project) == before
-    assert _run(project).returncode == 0
+    assert _artifacts(generated_project) == before
+    assert _run(generated_project).returncode == 0
     assert not stale.exists()
     assert json.loads(path.read_text(encoding="utf-8"))["openapi"].startswith("3.")
 
 
-def test_offline_does_not_import_the_application(project: Path) -> None:
-    assert _run(project).returncode == 0
-    (project / "application.py").write_text(
+def test_offline_does_not_import_the_application(generated_project: Path) -> None:
+    (generated_project / "application.py").write_text(
         "raise RuntimeError('do not import')\n", encoding="utf-8"
     )
-    checked = _run(project, "--offline", "--check")
+    checked = _run(generated_project, "--offline", "--check")
     assert checked.returncode == 0, checked.stdout + checked.stderr
-    assert (project / "rpc/client.py").is_file()
+    assert (generated_project / "rpc/client.py").is_file()
 
 
 def test_external_commands_run_from_config_root_and_report_drift(project: Path) -> None:
@@ -162,17 +152,23 @@ def test_native_check_runs_native_targets_without_external_commands(
     assert not (project / "external-ran.txt").exists()
 
 
-def test_native_with_explicit_target_is_a_usage_error(project: Path) -> None:
-    result = _run(project, "--native", "--target", "rpc")
+def test_native_with_explicit_target_is_a_usage_error(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    result = _generate_from_config(
+        project / "fastapi-canon.toml", "--native", "--target", "rpc"
+    )
 
-    assert result.returncode == 2
-    report = json.loads(result.stdout)
+    assert result == 2
+    report = json.loads(capsys.readouterr().out)
     assert report["status"] == "error"
     assert report["steps"] == []
     assert not (project / "contracts").exists()
 
 
-def test_native_without_native_targets_is_a_usage_error(project: Path) -> None:
+def test_native_without_native_targets_is_a_usage_error(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     (project / "fastapi-canon.toml").write_text(
         '[codegen]\nversion = 2\napp = "application:create_app"\n'
         'contracts = "contracts"\n',
@@ -180,25 +176,27 @@ def test_native_without_native_targets_is_a_usage_error(project: Path) -> None:
     )
     _external_config(project, "http", "external.py")
 
-    result = _run(project, "--native")
+    result = _generate_from_config(project / "fastapi-canon.toml", "--native")
 
-    assert result.returncode == 2
-    report = json.loads(result.stdout)
+    assert result == 2
+    report = json.loads(capsys.readouterr().out)
     assert "no native generation targets" in report["error"]
     assert report["steps"] == []
 
 
-def test_old_configuration_fails_before_writing(project: Path) -> None:
+def test_old_configuration_fails_before_writing(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     path = project / "fastapi-canon.toml"
     path.write_text(
         path.read_text(encoding="utf-8").replace("version = 2", "version = 1"),
         encoding="utf-8",
     )
-    result = _run(project)
-    assert result.returncode == 2
+    result = _generate_from_config(path)
+    assert result == 2
     assert (
         "version 1 domain SDK generation was removed"
-        in json.loads(result.stdout)["error"]
+        in json.loads(capsys.readouterr().out)["error"]
     )
     assert not (project / "contracts").exists()
 
@@ -216,15 +214,15 @@ def test_old_configuration_fails_before_writing(project: Path) -> None:
     ids=["unknown-generator", "foreign-generator-key"],
 )
 def test_generator_registry_rejects_targets_before_writing(
-    project: Path, old: str, new: str, message: str
+    project: Path, capsys: pytest.CaptureFixture[str], old: str, new: str, message: str
 ) -> None:
     path = project / "fastapi-canon.toml"
     path.write_text(
         path.read_text(encoding="utf-8").replace(old, new), encoding="utf-8"
     )
-    result = _run(project)
-    assert result.returncode == 2
-    assert message in json.loads(result.stdout)["error"]
+    result = _generate_from_config(path)
+    assert result == 2
+    assert message in json.loads(capsys.readouterr().out)["error"]
     assert not (project / "contracts").exists()
 
 
@@ -283,19 +281,27 @@ def test_strict_sse_diagnostics_can_be_reviewed_before_any_generation(
 
 
 @pytest.mark.parametrize(
-    "options",
+    ("options", "error"),
     [
-        'strict = "yes"',
-        "include-operations = []",
-        'include-operations = ["events", "events"]',
-        "include-operations = [7]",
-        'diagnostics = "contracts/openapi.json"',
-        'diagnostics = "streams/models.py"',
-        'diagnostics = "fastapi-canon.toml"',
-        'diagnostics = "allowances.json"\nallow-diagnostics = "allowances.json"',
+        ('strict = "yes"', "strict must be a boolean"),
+        ("include-operations = []", "unique nonempty IDs"),
+        ('include-operations = ["events", "events"]', "unique nonempty IDs"),
+        ("include-operations = [7]", "unique nonempty IDs"),
+        (
+            'diagnostics = "contracts/openapi.json"',
+            "outside inputs and generated outputs",
+        ),
+        ('diagnostics = "streams/models.py"', "outside inputs and generated outputs"),
+        ('diagnostics = "fastapi-canon.toml"', "outside inputs and generated outputs"),
+        (
+            'diagnostics = "allowances.json"\nallow-diagnostics = "allowances.json"',
+            "outside inputs and generated outputs",
+        ),
     ],
 )
-def test_invalid_sse_options_fail_without_writes(project: Path, options: str) -> None:
+def test_invalid_sse_options_fail_without_writes(
+    project: Path, options: str, error: str, capsys: pytest.CaptureFixture[str]
+) -> None:
     config = project / "fastapi-canon.toml"
     config.write_text(
         config.read_text().replace(
@@ -304,16 +310,15 @@ def test_invalid_sse_options_fail_without_writes(project: Path, options: str) ->
         encoding="utf-8",
     )
     before = _artifacts(project)
-    result = _run(project)
-    assert result.returncode == 2
+    assert _generate_from_config(config) == 2
+    assert error in json.loads(capsys.readouterr().out)["error"]
     assert _artifacts(project) == before
 
 
-def test_sse_selection_never_hides_live_contract_drift(project: Path) -> None:
-    assert _run(project).returncode == 0
-    schema = json.loads((project / "contracts/openapi.json").read_text())
+def test_sse_selection_never_hides_live_contract_drift(generated_project: Path) -> None:
+    schema = json.loads((generated_project / "contracts/openapi.json").read_text())
     operation = schema["paths"]["/projects/{project_id}/events"]["get"]["operationId"]
-    config = project / "fastapi-canon.toml"
+    config = generated_project / "fastapi-canon.toml"
     config.write_text(
         config.read_text().replace(
             "[codegen.targets.rpc]",
@@ -321,12 +326,12 @@ def test_sse_selection_never_hides_live_contract_drift(project: Path) -> None:
         ),
         encoding="utf-8",
     )
-    assert _run(project).returncode == 0
-    app = project / "application.py"
+    assert _run(generated_project).returncode == 0
+    app = generated_project / "application.py"
     app.write_text(
         app.read_text().replace('title="Projects"', 'title="Changed"'), encoding="utf-8"
     )
-    checked = _run(project, "--check", "--target", "streams")
+    checked = _run(generated_project, "--check", "--target", "streams")
     assert checked.returncode == 1
     assert json.loads(checked.stdout)["steps"][-1]["status"] == "blocked"
 
@@ -347,10 +352,9 @@ def test_native_preflight_failure_leaves_contracts_and_clients_unwritten(
 
 
 def test_specialized_ownership_removes_stale_files_and_preserves_handwritten_files(
-    project: Path,
+    generated_project: Path,
 ) -> None:
-    assert _run(project).returncode == 0
-    output = project / "streams"
+    output = generated_project / "streams"
     manifest = output / ".fastapi-canon-sse.json"
     value = json.loads(manifest.read_text(encoding="utf-8"))
     value["files"].append("obsolete.py")
@@ -359,10 +363,10 @@ def test_specialized_ownership_removes_stale_files_and_preserves_handwritten_fil
     stale.write_text("# obsolete\n", encoding="utf-8")
     handwritten = output / "notes.txt"
     handwritten.write_text("keep me", encoding="utf-8")
-    before = _artifacts(project)
-    assert _run(project, "--check", "--target", "streams").returncode == 1
-    assert _artifacts(project) == before
-    assert _run(project, "--target", "streams").returncode == 0
+    before = _artifacts(generated_project)
+    assert _run(generated_project, "--check", "--target", "streams").returncode == 1
+    assert _artifacts(generated_project) == before
+    assert _run(generated_project, "--target", "streams").returncode == 0
     assert not stale.exists()
     assert handwritten.read_text(encoding="utf-8") == "keep me"
 
@@ -393,6 +397,33 @@ def test_offline_webrtc_target_generates_and_checks_specialized_client(
     assert checked.returncode == 0, checked.stdout + checked.stderr
 
 
+def _write_project(root: Path) -> None:
+    example = Path(__file__).parents[3] / "examples/canonical_errors"
+    (root / "application.py").write_text(
+        "print('private app output')\n"
+        + (example / "app.py").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    (root / "fastapi-canon.toml").write_text(
+        """[codegen]
+version = 2
+app = "application:create_app"
+contracts = "contracts"
+[codegen.targets.streams]
+generator = "sse"
+language = "python"
+output = "streams"
+[codegen.targets.rpc]
+generator = "websockets"
+language = "python"
+output = "rpc"
+package = "rpc"
+client-name = "ProjectsClient"
+""",
+        encoding="utf-8",
+    )
+
+
 def _external_config(project: Path, name: str, script: str) -> None:
     with (project / "fastapi-canon.toml").open("a", encoding="utf-8") as file:
         file.write(
@@ -401,6 +432,10 @@ def _external_config(project: Path, name: str, script: str) -> None:
             f"check-command = {json.dumps([sys.executable, script, 'check'])}\n"
             "timeout-seconds = 120\n"
         )
+
+
+def _generate_from_config(config: Path, *arguments: str) -> int:
+    return main(["generate", "--format", "json", "--config", str(config), *arguments])
 
 
 def _run(root: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
