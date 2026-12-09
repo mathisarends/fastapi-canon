@@ -30,6 +30,17 @@ def _checks_for(path: PurePosixPath) -> set[str]:
         and (len(parts) == 1 or parts[0] in {"docs", "examples", "tickets"})
     ) or parts == ("LICENSE",):
         return set()
+    if parts in {("pyproject.toml",), ("uv.lock",), ("release.toml",)} or parts == (
+        "examples",
+        "reference-service",
+        "pyproject.toml",
+    ):
+        return _STANDARD | {"browser", "dependencies"}
+    if parts[:3] == ("tests", "fixtures", "sse") and parts[3:4] in {
+        ("generated",),
+        ("generated_python",),
+    }:
+        return {"static", "types", "python", "clients"}
     if parts in {("package.json",), ("pnpm-lock.yaml",)}:
         return {"static", "types", "python", "clients", "browser"}
     if parts == ("smelt.yml",):
@@ -52,8 +63,6 @@ def _checks_for(path: PurePosixPath) -> set[str]:
             checks.add("postgres")
         return checks
     if parts[0] in {"fastapi_canon", "examples"}:
-        if path.name == "pyproject.toml":
-            return _FULL
         if parts[:2] == ("fastapi_canon", "checks"):
             return {"static", "types", "python", "clients"}
         if parts[:2] == ("fastapi_canon", "codegen") or (

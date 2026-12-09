@@ -51,8 +51,11 @@ committed clients through their generators before checking drift.
 | Browser tests | Architecture, lint, clients and Chromium |
 | WebRTC TypeScript tests | Architecture, lint and clients |
 | Client generators | Architecture, lint, types, clients, Python and Chromium |
+| Generated SSE test fixtures | Architecture, lint, types, clients and Python |
 | Node manifest or lockfile | Architecture, lint, types, clients, Python and Chromium |
-| Shared fixtures, Python dependencies, CI or unclassified paths | Full matrix |
+| Shared library or example code | Architecture, lint, types, clients, Python, PostgreSQL, telemetry and Chromium |
+| Python dependency or release manifests | Shared-code checks plus minimum dependencies and installed wheels |
+| Other shared fixtures, CI or unclassified paths | Full matrix |
 
 Mixed changes run the union of their checks. Add the `full-ci` label to request
 the full matrix. Pushes to `main` and manual runs always use it.

@@ -38,6 +38,10 @@ _FULL = {
             ["tests/unit/error/test_error.py", "tests/browser/webrtc/page.ts"],
             {"static", "types", "python", "clients", "browser"},
         ),
+        (
+            ["tests/fixtures/sse/generated/index.ts", "uv.lock"],
+            _FULL - {"full"},
+        ),
         (["tests/fixtures/new_input", "docs/moved.md"], _FULL),
     ],
 )
