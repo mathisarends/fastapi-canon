@@ -70,7 +70,7 @@ def test_release_rejects_stale_installation_docs(release_repo: Path) -> None:
     path = release_repo / "docs/03-streaming.md"
     path.write_text("uv add fastapi-streams==0.0.1", encoding="utf-8")
     with pytest.raises(ValueError, match="install fastapi-canon extras"):
-        release.validate_release("fastapi-canon", "0.33.0", root=release_repo)
+        release.validate_release("fastapi-canon", "0.34.0", root=release_repo)
 
 
 @pytest.mark.parametrize(
@@ -93,9 +93,9 @@ def test_release_cli_includes_only_unpublished_predecessor_migrations(
     )
     changelog = release_repo / "CHANGELOG.md"
     source = (
-        f"# Changelog\n\n## 0.33.0 - {target_date}\n\n### Breaking changes\n\n"
+        f"# Changelog\n\n## 0.34.0 - {target_date}\n\n### Breaking changes\n\n"
         "- Regenerate SDKs.\n\n"
-        f"## 0.32.0 - {previous_date}\n\n### Breaking changes\n\n"
+        f"## 0.33.0 - {previous_date}\n\n### Breaking changes\n\n"
         "- Consolidation migration: replace old packages and imports.\n"
         "- [Migration](docs/package-migration.md).\n\n"
         "## 0.16.0 - 2026-10-25\n\n- Already published changes.\n"
@@ -110,7 +110,7 @@ def test_release_cli_includes_only_unpublished_predecessor_migrations(
             "--package",
             "fastapi-canon",
             "--version",
-            "0.33.0",
+            "0.34.0",
             "--report",
             str(report),
         ],
@@ -207,7 +207,7 @@ def test_breaking_pre_one_releases_require_next_minor(
             release._check_breaking_version(changelog, version, section)
 
 
-@pytest.mark.parametrize(("name", "version"), [("fastapi-canon", "0.33.0")])
+@pytest.mark.parametrize(("name", "version"), [("fastapi-canon", "0.34.0")])
 def test_release_validates_sources_without_importing_business_modules(
     release_repo: Path, name: str, version: str
 ) -> None:
@@ -252,21 +252,21 @@ def test_release_excludes_nonlibrary_targets(release_repo: Path, name: str) -> N
 @pytest.mark.parametrize(
     ("path", "before", "after", "message"),
     [
-        ("uv.lock", 'version = "0.33.0"', 'version = "0.4.0"', "uv.lock"),
+        ("uv.lock", 'version = "0.34.0"', 'version = "0.4.0"', "uv.lock"),
         (
             "fastapi_canon/_version.py",
-            '__version__ = "0.33.0"',
+            '__version__ = "0.34.0"',
             '__version__ = "9.9.9"',
             "__version__",
         ),
-        ("pyproject.toml", "==0.33.0", "==0.0.1", "Dependency pin"),
+        ("pyproject.toml", "==0.34.0", "==0.0.1", "Dependency pin"),
         (
             "examples/reference-service/pyproject.toml",
-            "fastapi-canon>=0.33,<0.34",
+            "fastapi-canon>=0.34,<0.35",
             "fastapi-canon>=0.4,<0.5",
             "Reference service",
         ),
-        ("CHANGELOG.md", "## 0.33.0 -", "## 9.9.9 -", "Changelog"),
+        ("CHANGELOG.md", "## 0.34.0 -", "## 9.9.9 -", "Changelog"),
     ],
 )
 def test_release_rejects_inconsistent_metadata(
@@ -277,7 +277,7 @@ def test_release_rejects_inconsistent_metadata(
         target.read_text("utf-8").replace(before, after), encoding="utf-8"
     )
     with pytest.raises(ValueError, match=message):
-        release.validate_release("fastapi-canon", "0.33.0", root=release_repo)
+        release.validate_release("fastapi-canon", "0.34.0", root=release_repo)
 
 
 # registry and execution
@@ -352,13 +352,13 @@ def test_publication_requires_final_changelog(release_repo: Path) -> None:
     changelog = release_repo / "CHANGELOG.md"
     lines = changelog.read_text("utf-8").splitlines()
     heading = next(
-        index for index, line in enumerate(lines) if line.startswith("## 0.33.0")
+        index for index, line in enumerate(lines) if line.startswith("## 0.34.0")
     )
-    lines[heading] = "## 0.33.0 (unreleased)"
+    lines[heading] = "## 0.34.0 (unreleased)"
     changelog.write_text("\n".join(lines) + "\n", encoding="utf-8")
     with pytest.raises(ValueError, match="Finalize the changelog"):
         release.validate_release(
-            "fastapi-canon", "0.33.0", root=release_repo, publish=True
+            "fastapi-canon", "0.34.0", root=release_repo, publish=True
         )
 
 
@@ -366,14 +366,14 @@ def test_publication_accepts_final_changelog(release_repo: Path) -> None:
     path = release_repo / "CHANGELOG.md"
     path.write_text(
         path.read_text("utf-8").replace(
-            "## 0.33.0 - Unreleased", "## 0.33.0 - 2026-12-08"
+            "## 0.34.0 - Unreleased", "## 0.34.0 - 2026-12-09"
         ),
         encoding="utf-8",
     )
     report = release.validate_release(
-        "fastapi-canon", "0.33.0", root=release_repo, publish=True
+        "fastapi-canon", "0.34.0", root=release_repo, publish=True
     )
-    assert report["version"] == "0.33.0"
+    assert report["version"] == "0.34.0"
 
 
 def test_github_release_rejects_former_repository(
@@ -386,7 +386,7 @@ def test_github_release_rejects_former_repository(
     )
     with pytest.raises(ValueError, match="wrong repository"):
         release.validate_release(
-            "fastapi-canon", "0.33.0", root=release_repo, github=True
+            "fastapi-canon", "0.34.0", root=release_repo, github=True
         )
 
 
@@ -399,7 +399,7 @@ def test_github_release_requires_successful_ci_for_exact_commit(
     monkeypatch.setattr(release, "_gh", lambda endpoint: {"workflow_runs": []})
     with pytest.raises(ValueError, match="exact release commit"):
         release.validate_release(
-            "fastapi-canon", "0.33.0", root=release_repo, github=True
+            "fastapi-canon", "0.34.0", root=release_repo, github=True
         )
 
 
@@ -435,7 +435,7 @@ def test_existing_pypi_version(  # smelt: ignore[TST005] -- GitHub and PyPI
     monkeypatch.setattr(release, "_pypi", lambda name, version: {})
     with pytest.raises(ValueError, match="already exists on PyPI"):
         release.validate_release(
-            "fastapi-canon", "0.33.0", root=release_repo, github=True
+            "fastapi-canon", "0.34.0", root=release_repo, github=True
         )
 
 

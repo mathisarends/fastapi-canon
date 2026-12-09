@@ -11,6 +11,13 @@ The [repository migration](94-repository-migration.md) records the
 source history and publishing setup. The repository move does not rename the
 PyPI project or add further Python import changes.
 
+## Upgrade to 0.34.0
+
+Regenerate your TypeScript `app-sdk`. Where TypeScript code builds a member of
+a discriminated union, add its tag, such as `type: "opened"`. If generation
+reports a collision on `RpcConnectOptions` or `RpcClientError`, rename the
+model with [`model-names`](06-codegen.md#names).
+
 ## Upgrade to 0.33.0
 
 Regenerate your TypeScript `app-sdk`. Call methods on their namespace, such as
