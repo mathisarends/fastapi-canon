@@ -2,9 +2,11 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## Unreleased
+## 0.34.0 - 2026-12-09
 
 ### Breaking changes
+
+See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0340).
 
 - `app-sdk` models require the tag of each discriminated union member, as the
   standalone `websockets` client does, so `Extract<Event, { type: "opened" }>`
