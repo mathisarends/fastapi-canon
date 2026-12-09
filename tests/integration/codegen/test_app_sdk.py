@@ -153,6 +153,15 @@ async def test_rpc_notifications_and_dedicated_sockets_share_client_lifetime(
         assert runtime.returncode == 0, runtime.stderr
 
 
+def test_rpc_reserves_session_members(tmp_path: Path) -> None:
+    config = _project(tmp_path)
+    with config.open("a", encoding="utf-8") as file:
+        file.write('"rpc:projects.cancel" = "connect.cancel"\n')
+    with pytest.raises(ValueError, match=r"Reserved .* client path.*connect\.cancel"):
+        generate(load_config(config))
+    assert not (tmp_path / "sdk").exists()
+
+
 def test_models_shared_by_http_and_rpc_may_differ_in_annotations(
     tmp_path: Path,
 ) -> None:

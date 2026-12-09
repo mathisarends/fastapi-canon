@@ -1,7 +1,10 @@
 import {
   createClient,
   problemCodes,
+  RpcClientError,
   type Problem,
+  type RpcConnectOptions,
+  type RpcSession,
   type HttpProblem,
   type ProjectMissingProblem,
   type ProjectMissingProblemEmbedded,
@@ -42,6 +45,19 @@ export async function useApplication(
   // @ts-expect-error Path parameters use their declared wire name.
   api.projects.get({ projectId: 1 });
   return { events, code };
+}
+
+export async function useSession(
+  api: ReturnType<typeof createClient>,
+  options: RpcConnectOptions,
+) {
+  await using session: RpcSession = await api.connect(options);
+  await session.projects.cancel({ project_id: 1 });
+  const state: "connecting" | "connected" | "reconnecting" | "closed" =
+    session.state;
+  // @ts-expect-error A session only has the features that use RPC.
+  void session.studio;
+  return { state, closed: session.closed, lost: RpcClientError };
 }
 
 export function checkProblems(

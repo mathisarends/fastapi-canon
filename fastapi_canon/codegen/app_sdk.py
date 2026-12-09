@@ -20,6 +20,9 @@ from fastapi_canon.integrations.sse.codegen.names import identifier
 _MANIFEST = ".canon-app-sdk.json"
 # Members of the generated classes' Resource base.
 _RESOURCE_MEMBERS = frozenset({"http", "signal", "sse", "rpc", "media"})
+# Client members next to the features, and RpcSession members with RPC.
+_CLIENT_MEMBERS = frozenset({"close"})
+_RPC_CLIENT_MEMBERS = frozenset({"close", "connect", "state", "closed"})
 _IMPORTS = {
     "models": 'import type * as M from "../models.js";',
     "http": 'import type { HttpOptions } from "../runtime/http.js";',
@@ -64,12 +67,17 @@ class AppSdkGenerator:
         types = SchemaTypes(documents["openapi"], models)
         transports = render_transports(documents, types)
         operations = [*http_operations(types), *transports.operations]
-        tree = _namespace(operations, target.options.get("operation-names", {}))
+        rpc = "rpc" in transports.flags
+        tree = _namespace(
+            operations,
+            target.options.get("operation-names", {}),
+            reserved=_RPC_CLIENT_MEMBERS if rpc else _CLIENT_MEMBERS,
+        )
         env = template_environment("fastapi_canon.codegen", trim_blocks=True)
         files = {
             **transports.files,
             **_package(package),
-            **_features(tree),
+            **_features(tree, rpc=rpc),
             "src/context.ts": env.get_template("app-context.ts.j2").render(
                 flags=transports.flags
             ),
@@ -106,7 +114,9 @@ class AppSdkGenerator:
 GENERATOR = AppSdkGenerator()
 
 
-def _namespace(operations: list[SdkOperation], aliases: Any) -> Namespace:
+def _namespace(
+    operations: list[SdkOperation], aliases: Any, *, reserved: frozenset[str]
+) -> Namespace:
     if not isinstance(aliases, dict):
         raise ValueError("operation-names must map contract IDs to dotted client names")
     sources = set()
@@ -126,7 +136,7 @@ def _namespace(operations: list[SdkOperation], aliases: Any) -> Namespace:
             path = tuple(value.split("."))
         if (
             len(path) < 2
-            or path[0] == "close"
+            or path[0] in reserved
             or any(
                 part in {"__proto__", "prototype", "constructor", "then"}
                 for part in path
@@ -158,10 +168,19 @@ def _namespace(operations: list[SdkOperation], aliases: Any) -> Namespace:
     return tree
 
 
-def _features(tree: Namespace) -> dict[str, str]:
-    imports = _import(["makeContext", "type ClientOptions"], "./context.js")
+def _features(tree: Namespace, *, rpc: bool) -> dict[str, str]:
+    context = ["makeContext", "type ClientOptions"]
+    if rpc:
+        context.append("type RpcConnectOptions")
+    imports = _import(context, "./context.js")
+    if rpc:
+        imports += _import(
+            ["RpcConnectionState"], "./runtime/rpc/index.js", "import type"
+        )
     fields = []
     members = []
+    session_fields = []
+    session_members = []
     result = {}
     for feature, methods in sorted(tree.items()):
         assert isinstance(methods, dict)
@@ -169,11 +188,48 @@ def _features(tree: Namespace) -> dict[str, str]:
         imports += _import([api], f"./features/{feature}.js")
         fields.append(f"  readonly {feature}: {api};")
         members.append(f"    {feature}: new {api}(ctx),")
-        result[f"src/features/{feature}.ts"] = _feature(feature, methods)
+        used: set[str] = set()
+        result[f"src/features/{feature}.ts"] = _feature(feature, methods, used)
+        if "rpc" in used:
+            session_fields.append(f"  readonly {feature}: {api};")
+            session_members.append(f"        {feature}: new {api}(context),")
+    session = []
+    connect = []
+    if rpc:
+        session = [
+            "/** A dedicated RPC connection with the features that use RPC. */",
+            "export interface RpcSession extends AsyncDisposable {",
+            *session_fields,
+            "  readonly state: RpcConnectionState;",
+            "  /** Settles once the connection has closed for good. */",
+            "  readonly closed: Promise<unknown>;",
+            "  close(): Promise<void>;",
+            "}",
+            "",
+        ]
+        fields += [
+            "  /** Open an RPC connection that the caller owns and closes. */",
+            "  connect(options?: RpcConnectOptions): Promise<RpcSession>;",
+        ]
+        connect = [
+            "    connect: async (options) => {",
+            "      const { client, context } = await ctx.connect(options);",
+            "      return {",
+            *session_members,
+            "        get state() {",
+            "          return client.state;",
+            "        },",
+            "        closed: client.closed,",
+            "        close: () => client.close(),",
+            "        [Symbol.asyncDispose]: () => client.close(),",
+            "      };",
+            "    },",
+        ]
     result["src/client.ts"] = "\n".join(
         [
             *imports,
             "",
+            *session,
             "export interface Client {",
             *fields,
             "  close(): Promise<void>;",
@@ -183,6 +239,7 @@ def _features(tree: Namespace) -> dict[str, str]:
             "  const ctx = makeContext(config);",
             "  return {",
             *members,
+            *connect,
             "    close: ctx.close,",
             "  };",
             "}",
@@ -192,9 +249,11 @@ def _features(tree: Namespace) -> dict[str, str]:
     return result
 
 
-def _feature(feature: str, methods: Namespace) -> str:
-    """Render one class per namespace of a feature, like the Python client."""
-    used: set[str] = set()
+def _feature(feature: str, methods: Namespace, used: set[str]) -> str:
+    """Render one class per namespace of a feature, like the Python client.
+
+    Adds the runtime modules the feature imports to *used*.
+    """
     classes: dict[str, list[str]] = {}
     _class((feature,), methods, classes=classes, used=used)
     if "path" in used:
@@ -276,9 +335,18 @@ def _continued(line: str) -> str:
 
 
 def _index(documents: dict[str, Any], transports: Transports) -> str:
+    rpc = "rpc" in transports.flags
     lines = [
-        'export { createClient, type Client } from "./client.js";',
-        'export type { ClientOptions } from "./context.js";',
+        *_import(
+            ["createClient", "type Client", *(["type RpcSession"] if rpc else [])],
+            "./client.js",
+            "export",
+        ),
+        *_import(
+            ["ClientOptions", *(["RpcConnectOptions"] if rpc else [])],
+            "./context.js",
+            "export type",
+        ),
         *_import(
             ["ClientAuth", "AuthContext", "AuthCredentials"],
             "./runtime/auth.js",
@@ -292,6 +360,8 @@ def _index(documents: dict[str, Any], transports: Transports) -> str:
             "export",
         ),
     ]
+    if rpc:
+        lines.append('export { RpcClientError } from "./runtime/rpc/index.js";')
     if "rtc" in transports.flags:
         lines.append('export { RtcError } from "./runtime/rtc/runtime.js";')
     codes: dict[str, str] = {}

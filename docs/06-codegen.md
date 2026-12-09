@@ -63,6 +63,24 @@ it instead of destructuring them. WebRTC returns a session per connection, e.g.
 `await api.clock.connect({ interval_ms: 200 }, { signal, onTrack })`.
 Closing the client cancels active requests and streams and closes its sessions.
 
+### RPC connections
+
+RPC calls share one connection, opened on first use. It reconnects only with
+`rpc: { reconnect: true }`. After it closes for good, the next call opens a new one.
+When server state lives as long as its socket, such as a terminal, open a
+connection of your own:
+
+```ts
+const session = await api.connect({ signal });
+await session.projects.cancel({ project_id: 1 });
+await session.close();
+```
+
+`connect()` resolves once a socket to each RPC server is open. The session has
+the features that use RPC, plus `state`, `closed` and `close()`. It reconnects
+only with `reconnect: true` and closes when `signal` aborts or the client closes.
+RPC failures throw `RpcClientError`, exported from the package root.
+
 ### Authentication
 
 HTTP and SSE send headers, RPC takes query parameters or subprotocols and

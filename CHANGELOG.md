@@ -2,6 +2,29 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Breaking changes
+
+- With RPC operations, `app-sdk` reserves the features `connect`, `state` and
+  `closed` and the exports `RpcSession`, `RpcConnectOptions` and
+  `RpcClientError`. Rename a colliding feature with `operation-names` or a
+  model with `model-names`.
+
+### Added
+
+- `app-sdk` clients open
+  [RPC connections of their own](docs/06-codegen.md#rpc-connections) with
+  `client.connect({ reconnect, signal })`
+  ([#304](https://github.com/mathisarends/fastapi-canon/issues/304)). The
+  session has the features that use RPC, plus `state`, `closed` and `close()`.
+  The package root exports `RpcClientError`.
+
+### Fixed
+
+- After the shared `app-sdk` RPC connection closes for good, the next call
+  opens a new one instead of failing.
+
 ## 0.33.0 - 2026-12-08
 
 ### Breaking changes

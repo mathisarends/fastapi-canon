@@ -14,12 +14,31 @@ import { sessionUrl, type ClientConfig as MediaConfig } from "./runtime/rtc/runt
 export interface ClientOptions extends HttpConfig {
   auth?: ClientAuth;
 {% if "rpc" in flags %}
-  rpc?: Omit<NonNullable<Parameters<typeof RpcClient.connect>[0]>, "lazy" | "signal" | "credentials" | "onCredentialsExpired">;
+  rpc?: Omit<RpcOptions, "lazy" | "signal" | "credentials" | "onCredentialsExpired">;
 {% endif %}
 {% if "rtc" in flags %}
   rtc?: Omit<MediaConfig, "baseUrl" | "query">;
 {% endif %}
 }
+{% if "rpc" in flags %}
+
+type RpcOptions = NonNullable<Parameters<typeof RpcClient.connect>[0]>;
+
+/** Options for a dedicated RPC connection from `client.connect()`. */
+export interface RpcConnectOptions {
+  /** Reconnect dropped sockets; defaults to `false`. */
+  reconnect?: boolean;
+  /** Cancels opening; aborting it later closes the connection. */
+  signal?: AbortSignal;
+  onStateChange?: RpcOptions["onStateChange"];
+}
+
+/** A dedicated RPC connection and the context of its API classes. */
+export interface Connection {
+  client: RpcClient;
+  context: Context;
+}
+{% endif %}
 
 export interface Context {
   http: Http;
@@ -30,6 +49,7 @@ export interface Context {
 {% endif %}
 {% if "rpc" in flags %}
   rpc(): Promise<RpcClient>;
+  connect(options?: RpcConnectOptions): Promise<Connection>;
 {% endif %}
 {% if "rtc" in flags %}
   media(descriptor: Parameters<typeof sessionUrl>[1], input: Readonly<Record<string, unknown>>, signal: AbortSignal): MediaClient;
@@ -77,49 +97,93 @@ export function makeContext(config: ClientOptions): Context {
   const auth = sessionAuth(config, config.auth, life.signal);
   const http = createHttp({...config, fetch: auth.fetchFor("http")}, life.signal);
 {% if "rpc" in flags %}
-  let opening: Promise<RpcClient> | undefined;
-  async function rpc(): Promise<RpcClient> {
-    life.signal.throwIfAborted();
-    opening ??= RpcClient.connect({
+  function openRpc(lifetime: AbortSignal, options: Pick<RpcOptions, "lazy" | "reconnect" | "onStateChange">): Promise<RpcClient> {
+    return RpcClient.connect({
 {% if "rpcBase" in flags %}
       baseUrl: config.baseUrl.replace(/^http/i, "ws").replace(/\/$/, ""),
 {% endif %}
-      ...config.rpc, lazy: true, signal: life.signal,
+      ...config.rpc, ...options, signal: lifetime,
       ...(config.auth && {
         credentials: async (endpoint, openingSignal) => {
-          const signal = openingSignal ? AbortSignal.any([openingSignal, life.signal]) : life.signal;
+          const signal = openingSignal ? AbortSignal.any([openingSignal, lifetime]) : lifetime;
           const url = new URL(endpoint.url);
           const value = await auth.credentials({transport:"rpc", url: new URL(url), signal});
           for (const [key, entry] of Object.entries(value.query ?? {})) url.searchParams.set(key, entry);
           return {url, subprotocols: [...new Set([...(endpoint.subprotocols ?? []), ...(value.subprotocols ?? [])])]};
         },
         ...(config.auth.onCredentialsExpired && {onCredentialsExpired: ({endpoint, signal}) =>
-          auth.renew({transport:"rpc", url:new URL(endpoint.url), signal: AbortSignal.any([signal,life.signal])})}),
+          auth.renew({transport:"rpc", url:new URL(endpoint.url), signal: AbortSignal.any([signal,lifetime])})}),
       }),
 {% for flag, prop in [("sockets", "socketConnectionFactory"), ("binary", "streamSocketFactory")] %}
 {% if flag in flags %}
       {{ prop }}: (url, protocols) => {
-        life.signal.throwIfAborted();
+        lifetime.throwIfAborted();
         const socket: ReturnType<NonNullable<NonNullable<ClientOptions["rpc"]>["{{ prop }}"]>> = config.rpc?.{{ prop }}?.(url, protocols)
           ?? browserSocket(url, protocols);
         const close = () => socket.close();
-        life.signal.addEventListener("abort", close, {once:true});
-        socket.addEventListener("close", () => life.signal.removeEventListener("abort", close));
+        lifetime.addEventListener("abort", close, {once:true});
+        socket.addEventListener("close", () => lifetime.removeEventListener("abort", close));
         return socket;
       },
 {% endif %}
 {% endfor %}
-    }).catch(error => { opening = undefined; throw error; });
+    });
+  }
+  let opening: Promise<RpcClient> | undefined;
+  async function rpc(): Promise<RpcClient> {
+    life.signal.throwIfAborted();
+    if (!opening) {
+      const pending: Promise<RpcClient> = openRpc(life.signal, {lazy: true}).catch(error => {
+        if (opening === pending) opening = undefined;
+        throw error;
+      });
+      opening = pending;
+      // The next call replaces a shared connection that closed for good.
+      void pending.then(async client => {
+        await client.closed;
+        if (opening === pending) opening = undefined;
+        await client.close();
+      }).catch(() => {});
+    }
     const client = await opening;
     life.signal.throwIfAborted();
     return client;
+  }
+  const connections = new Set<RpcClient>();
+  async function connect(options: RpcConnectOptions = {}): Promise<Connection> {
+    life.signal.throwIfAborted();
+    const ended = new AbortController();
+    const lifetime = AbortSignal.any([life.signal, ended.signal, ...(options.signal ? [options.signal] : [])]);
+    const client = await openRpc(lifetime, {
+      lazy: false, reconnect: options.reconnect ?? false, onStateChange: options.onStateChange,
+    });
+    if (lifetime.aborted) {
+      await client.close();
+      lifetime.throwIfAborted();
+    }
+    connections.add(client);
+    lifetime.addEventListener("abort", () => void client.close(), {once:true});
+    void client.closed.then(() => {
+      connections.delete(client);
+      ended.abort();
+    });
+    return {client, context: {
+      ...context,
+      signal: signal => signal ? AbortSignal.any([lifetime, signal]) : lifetime,
+      rpc: async () => {
+        lifetime.throwIfAborted();
+        return client;
+      },
+      close: () => client.close(),
+    }};
   }
 {% endif %}
   let closing: Promise<void> | undefined;
   function close(): Promise<void> {
     if (!closing) {
 {% if "rpc" in flags %}
-      closing = opening?.then(client => client.close(), () => {}) ?? Promise.resolve();
+      const clients = [...connections].map(client => client.close());
+      closing = Promise.all([opening?.then(client => client.close(), () => {}), ...clients]).then(() => {});
 {% else %}
       closing = Promise.resolve();
 {% endif %}
@@ -127,11 +191,11 @@ export function makeContext(config: ClientOptions): Context {
     }
     return closing;
   }
-  return {
+  const context: Context = {
     http, close,
     signal: signal => signal ? AbortSignal.any([life.signal, signal]) : life.signal,
 {% if "rpc" in flags %}
-    rpc,
+    rpc, connect,
 {% endif %}
 {% if "sse" in flags %}
     sse: createStreams({...config, fetch: auth.fetchFor("sse")}),
@@ -146,6 +210,7 @@ export function makeContext(config: ClientOptions): Context {
     }),
 {% endif %}
   };
+  return context;
 }
 {% if "sockets" in flags or "binary" in flags %}
 
