@@ -168,6 +168,21 @@ A namespace may itself be dotted, such as `RpcChannel(namespace="voice.turn")`.
 
 `include_channel` mounts a snapshot. Later registrations on the source channel
 do not change an endpoint that is already mounted.
+
+## Dedicated connections
+
+Mark a channel `connection="dedicated"` when its server state lives as long as
+the connection, such as a terminal. Its operations, including its children's,
+then share one connection that the client opens per session:
+
+```python
+terminal = RpcChannel(namespace="terminal", connection="dedicated")
+```
+
+OpenRPC names that namespace in each operation's `x-rpc-session`. The
+[`app-sdk`](../../06-codegen.md#rpc-connections) offers these operations only
+on a session from `api.terminal.connect()`. The standalone `websockets` clients
+ignore the marker, so open a separate client for each session there.
 The [RPC inspection command](../../23-checks-and-diagnostics.md#inspect-rpc-mounts)
 shows each mount's effective path and methods.
 

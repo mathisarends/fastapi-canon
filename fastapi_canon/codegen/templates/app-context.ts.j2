@@ -5,6 +5,7 @@ import { createClient as createStreams } from "./runtime/sse/client.js";
 {% endif %}
 {% if "rpc" in flags %}
 import { RpcClient } from "./runtime/rpc/client.js";
+import type { RpcConnectionState } from "./runtime/rpc/index.js";
 {% endif %}
 {% if "rtc" in flags %}
 import { MediaClient } from "./runtime/rtc/client.js";
@@ -24,7 +25,7 @@ export interface ClientOptions extends HttpConfig {
 
 type RpcOptions = NonNullable<Parameters<typeof RpcClient.connect>[0]>;
 
-/** Options for a dedicated RPC connection from `client.connect()`. */
+/** Options for a session's dedicated RPC connection. */
 export interface RpcConnectOptions {
   /** Reconnect dropped sockets; defaults to `false`. */
   reconnect?: boolean;
@@ -83,6 +84,11 @@ export abstract class Resource {
   protected rpc(): Promise<RpcClient> {
     return this.#context.rpc();
   }
+
+  /** Open a dedicated RPC connection for a session class. */
+  protected static connection(resource: Resource, options?: RpcConnectOptions): Promise<Connection> {
+    return resource.#context.connect(options);
+  }
 {% endif %}
 {% if "rtc" in flags %}
 
@@ -92,6 +98,35 @@ export abstract class Resource {
 {% endif %}
 }
 
+{% if "rpc" in flags %}
+/** A dedicated RPC connection that runs one namespace's operations. */
+export abstract class Session extends Resource implements AsyncDisposable {
+  readonly #client: RpcClient;
+
+  constructor(connection: Connection) {
+    super(connection.context);
+    this.#client = connection.client;
+  }
+
+  get state(): RpcConnectionState {
+    return this.#client.state;
+  }
+
+  /** Settles once the connection has closed for good. */
+  get closed(): Promise<unknown> {
+    return this.#client.closed;
+  }
+
+  close(): Promise<void> {
+    return this.#client.close();
+  }
+
+  [Symbol.asyncDispose](): Promise<void> {
+    return this.close();
+  }
+}
+
+{% endif %}
 export function makeContext(config: ClientOptions): Context {
   const life = new AbortController();
   const auth = sessionAuth(config, config.auth, life.signal);

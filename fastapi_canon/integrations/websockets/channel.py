@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from enum import Enum
 from math import isfinite
 from types import FunctionType
-from typing import Any, overload
+from typing import Any, Literal, overload
 
 from fastapi_canon.error import Error, ErrorRegistry
 from fastapi_canon.integrations.websockets.connection import RpcLimits
@@ -65,6 +65,7 @@ class _TimeoutDefault(Enum):
 
 
 _INHERIT_TIMEOUT = _TimeoutDefault.INHERIT
+type _Connection = Literal["shared", "dedicated"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,6 +92,9 @@ class RpcChannel:
 
     Operation names are ``<namespace>.<function_name>``. Including a channel in
     another prefixes its operations with the parent's namespace.
+
+    With ``connection="dedicated"``, clients run the channel's operations,
+    including its children's, on a connection of their own per session.
     """
 
     def __init__(
@@ -99,10 +103,18 @@ class RpcChannel:
         namespace: str = "",
         raises: Iterable[RpcErrorDeclaration] = (),
         resolver_scope: RpcResolverScope = call_scope,
+        connection: _Connection = "shared",
     ) -> None:
         if not isinstance(namespace, str):
             raise ProtocolDefinitionError("RPC namespace must be a string")
+        if connection not in ("shared", "dedicated"):
+            raise ProtocolDefinitionError(
+                'RPC channel connection must be "shared" or "dedicated"'
+            )
         self._namespace = normalize_namespace(namespace)
+        if connection == "dedicated" and not self._namespace:
+            raise ProtocolDefinitionError("A dedicated RPC channel needs a namespace")
+        self._connection = connection
         self._name = self._namespace or "channel"
         # Collected from raises; Composition merges it into the application catalog.
         self.error_registry: ErrorRegistry | None = None
@@ -127,6 +139,10 @@ class RpcChannel:
     @property
     def namespace(self) -> str:
         return self._namespace
+
+    @property
+    def connection(self) -> _Connection:
+        return self._connection
 
     @property
     def raises(self) -> tuple[type[RpcError], ...]:
@@ -422,6 +438,7 @@ class RpcChannel:
         *,
         raises: Iterable[RpcErrorDeclaration] = (),
         resolver_scope: RpcResolverScope | None = None,
+        connection: _Connection = "shared",
     ) -> RpcChannel:
         self.ensure_mutable()
         local = _name(name, "child channel name")
@@ -430,6 +447,7 @@ class RpcChannel:
             resolver_scope=resolver_scope
             if resolver_scope is not None
             else self.resolver_scope,
+            connection=connection,
         )
         child._name = join_rpc_name(self.name, local)
         child.error_registry = self.error_registry
@@ -521,6 +539,12 @@ class RpcChannel:
                 )
                 for d in definitions
             ]
+            if self.connection == "dedicated":
+                # A dedicated channel's session also carries its children.
+                session = self.namespace
+                definitions = [replace(d, session=session) for d in definitions]
+                notifications = [replace(n, session=session) for n in notifications]
+                subscriptions = [replace(s, session=session) for s in subscriptions]
             self._protocol = RpcProtocol(
                 methods=definitions,
                 notifications=notifications,
@@ -577,7 +601,11 @@ class RpcChannel:
         self._names.add(name)
 
     def snapshot(self, namespace: str) -> RpcChannel:
-        snapshot = RpcChannel(namespace=namespace, resolver_scope=self.resolver_scope)
+        snapshot = RpcChannel(
+            namespace=namespace,
+            resolver_scope=self.resolver_scope,
+            connection=self.connection,
+        )
         snapshot._name = self.name
         snapshot.error_registry = self.error_registry
         snapshot._raises = self.raises

@@ -99,6 +99,8 @@ class RpcMethodDefinition:
     path_parameters: tuple[str, ...] = ()
     path_model: type[BaseModel] | None = None
     params_default: Callable[[], Any] | None = None
+    # The namespace whose dedicated client connection carries the operation.
+    session: str | None = None
 
     def __post_init__(self) -> None:
         if type(self.idempotent) is not bool:
@@ -133,6 +135,7 @@ class RpcNotificationDefinition:
     raises: tuple[type[RpcError], ...] = ()
     overflow: RpcEventOverflow = RpcEventOverflow.BLOCK
     buffer: int | None = None
+    session: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,6 +155,7 @@ class RpcSubscriptionDefinition:
     path_parameters: tuple[str, ...] = ()
     path_model: type[BaseModel] | None = None
     params_default: Callable[[], Any] | None = None
+    session: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

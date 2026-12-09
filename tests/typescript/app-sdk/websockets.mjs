@@ -33,30 +33,6 @@ try {
   await pending;
   assert.equal(sockets[0].readyState, WebSocket.OPEN);
 
-  // A dedicated connection opens its own sockets and closes on its own.
-  const shared = sockets.length;
-  const session = await api.connect();
-  assert.equal(session.state, "connected");
-  assert.ok(sockets.length > shared);
-  const tab = await session.browser.tabs.open({ url: "https://example.com" });
-  assert.equal(tab.url, "https://example.com");
-  await session.close();
-  await session.closed;
-  assert.equal(session.state, "closed");
-  assert.ok(sockets.slice(shared).every((s) => s.readyState >= WebSocket.CLOSING));
-  await assert.rejects(session.tasks.list(), { name: "AbortError" });
-  await api.tasks.list();
-  assert.equal(sockets[0].readyState, WebSocket.OPEN);
-
-  const scope = new AbortController();
-  const scoped = await api.connect({ signal: scope.signal });
-  scope.abort();
-  await scoped.closed;
-  assert.equal(scoped.state, "closed");
-  await assert.rejects(api.connect({ signal: AbortSignal.abort() }), {
-    name: "AbortError",
-  });
-
   // The next call replaces a shared connection that closed for good.
   sockets[0].close();
   assert.equal(await closing, "production");
@@ -64,7 +40,6 @@ try {
   const replaced = sockets.length;
   await api.tasks.list();
   assert.equal(sockets.length, replaced + 1);
-  const owned = await api.connect();
 
   const frames = await api.browser.screencast.frames();
   assert.deepEqual(
@@ -79,10 +54,7 @@ try {
   const closed = assert.rejects(channel.receive());
   await api.close();
   await closed;
-  await owned.closed;
-  assert.equal(owned.state, "closed");
   await assert.rejects(api.browser.cdp(), { name: "AbortError" });
-  await assert.rejects(api.connect(), { name: "AbortError" });
 } finally {
   await api.close();
 }

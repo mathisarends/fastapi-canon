@@ -372,3 +372,65 @@ def test_stream_control_names_cannot_be_shadowed(suffix: str) -> None:
 
     with pytest.raises(ProtocolDefinitionError, match="stream control collides"):
         channel.freeze()
+
+
+def test_dedicated_channels_name_the_session_of_each_operation() -> None:
+    terminal = RpcChannel(namespace="terminal", connection="dedicated")
+    tabs = terminal.child("tabs")
+
+    @terminal.method()
+    async def write(data: str) -> str:
+        return data
+
+    @terminal.event()
+    async def resized() -> AsyncIterator[Event]:
+        yield Event(value="80x24")
+
+    @terminal.stream()
+    async def output() -> AsyncIterator[Event]:
+        yield Event(value="$ ")
+
+    @tabs.method()
+    async def count() -> int:
+        return 1
+
+    app = RpcChannel(namespace="app")
+    voice = app.child("voice", connection="dedicated")
+
+    @voice.method()
+    async def speak() -> None: ...
+
+    @app.method()
+    async def status() -> None: ...
+
+    app.include_channel(terminal)
+    definition = RpcDefinition()
+    definition.socket("/rpc", channels=[app])
+    document = definition.contract(title="Sessions", base_url="ws://x").to_openrpc()
+    entries = [
+        *document["methods"],
+        *document["x-rpc-notifications"],
+        *document["x-rpc-streams"],
+    ]
+    assert {entry["name"]: entry.get("x-rpc-session") for entry in entries} == {
+        "app.status": None,
+        "app.voice.speak": "app.voice",
+        "app.terminal.write": "app.terminal",
+        "app.terminal.tabs.count": "app.terminal",
+        "app.terminal.resized": "app.terminal",
+        "app.terminal.output": "app.terminal",
+    }
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        ({"connection": "dedicated"}, "needs a namespace"),
+        ({"namespace": "terminal", "connection": "own"}, "shared.*dedicated"),
+    ],
+)
+def test_channel_connection_needs_a_known_mode_and_namespace(
+    options: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(ProtocolDefinitionError, match=message):
+        RpcChannel(**options)

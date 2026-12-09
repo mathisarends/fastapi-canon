@@ -6,19 +6,19 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
-- With RPC operations, `app-sdk` reserves the features `connect`, `state` and
-  `closed` and the exports `RpcSession`, `RpcConnectOptions` and
-  `RpcClientError`. Rename a colliding feature with `operation-names` or a
-  model with `model-names`.
+- With RPC operations, `app-sdk` reserves the exports `RpcConnectOptions` and
+  `RpcClientError`. Rename a colliding model with `model-names`.
 
 ### Added
 
-- `app-sdk` clients open
-  [RPC connections of their own](docs/06-codegen.md#rpc-connections) with
-  `client.connect({ reconnect, signal })`
-  ([#304](https://github.com/mathisarends/fastapi-canon/issues/304)). The
-  session has the features that use RPC, plus `state`, `closed` and `close()`.
-  The package root exports `RpcClientError`.
+- Mark an RPC channel
+  [`connection="dedicated"`](docs/integrations/websockets/01-services.md#dedicated-connections)
+  when its server state lives as long as the connection, such as a terminal
+  ([#304](https://github.com/mathisarends/fastapi-canon/issues/304)). OpenRPC
+  names its namespace in `x-rpc-session`, and `app-sdk` offers its operations
+  only on a session from `api.terminal.connect({ reconnect, signal })`, with
+  `state`, `closed` and `close()`.
+- The `app-sdk` package root exports `RpcClientError`.
 
 ### Fixed
 

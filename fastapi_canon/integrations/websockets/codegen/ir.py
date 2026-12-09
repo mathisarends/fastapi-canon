@@ -141,6 +141,8 @@ class RouteDecl:
     idempotent: bool = False
     params_optional: bool = False
     accepts_extra_params: bool = False
+    # The namespace whose dedicated connection carries the operation.
+    session: str | None = None
 
     @property
     def name(self) -> str:
@@ -289,6 +291,7 @@ class NotificationDecl:
     params: tuple[ParamDecl, ...] = ()
     errors: tuple[ErrorDecl, ...] = ()
     accepts_extra_params: bool = False
+    session: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -657,6 +660,7 @@ def _route(method: dict[str, Any], schemas: dict[str, Any]) -> RouteDecl:
         deprecated=bool(method.get("deprecated", False)),
         params_optional=method.get("x-rpc-params-optional") is True,
         idempotent=method.get("x-rpc-idempotent") is True,
+        session=_session(method, owner=f"Method {method['name']!r}"),
     )
 
 
@@ -712,6 +716,9 @@ def _notifications(
                     notification,
                     owner=f"Notification {notification['name']!r}",
                 ),
+                session=_session(
+                    notification, owner=f"Notification {notification['name']!r}"
+                ),
             )
         )
     for subscription in document.get("x-rpc-streams", ()):
@@ -739,6 +746,9 @@ def _notifications(
                     owner=f"Stream {subscription['name']!r}",
                 ),
                 subscription=True,
+                session=_session(
+                    subscription, owner=f"Stream {subscription['name']!r}"
+                ),
                 params_optional=subscription.get("x-rpc-params-optional") is True,
                 errors=tuple(_error(error) for error in subscription.get("errors", ())),
                 params_model=params_model,
@@ -755,6 +765,17 @@ def _notifications(
             )
         )
     return tuple(declarations)
+
+
+def _session(operation: dict[str, Any], *, owner: str) -> str | None:
+    session = operation.get("x-rpc-session")
+    if session is not None and (
+        not isinstance(session, str) or not operation["name"].startswith(session + ".")
+    ):
+        raise UnsupportedSchemaError(
+            f"{owner} needs an x-rpc-session naming one of its namespaces"
+        )
+    return session
 
 
 def _additional_properties(schema: dict[str, Any]) -> TypeExpr | None:

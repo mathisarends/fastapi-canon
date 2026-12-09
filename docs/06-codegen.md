@@ -67,19 +67,20 @@ Closing the client cancels active requests and streams and closes its sessions.
 
 RPC calls share one connection, opened on first use. It reconnects only with
 `rpc: { reconnect: true }`. After it closes for good, the next call opens a new one.
-When server state lives as long as its socket, such as a terminal, open a
-connection of your own:
+
+A [dedicated channel](integrations/websockets/01-services.md#dedicated-connections)
+runs on a connection of its own per session instead:
 
 ```ts
-const session = await api.connect({ signal });
-await session.projects.cancel({ project_id: 1 });
-await session.close();
+await using terminal = await api.terminal.connect({ signal });
+await terminal.write({ data: "ls\n" });
 ```
 
 `connect()` resolves once a socket to each RPC server is open. The session has
-the features that use RPC, plus `state`, `closed` and `close()`. It reconnects
-only with `reconnect: true` and closes when `signal` aborts or the client closes.
-RPC failures throw `RpcClientError`, exported from the package root.
+the channel's operations, including its children's, plus `state`, `closed` and
+`close()`. It reconnects only with `reconnect: true` and closes when `signal`
+aborts or the client closes. RPC failures throw `RpcClientError`, exported from
+the package root.
 
 ### Authentication
 
