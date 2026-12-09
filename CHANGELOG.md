@@ -2,6 +2,16 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Breaking changes
+
+- `app-sdk` models require the tag of each discriminated union member, as the
+  standalone `websockets` client does, so `Extract<Event, { type: "opened" }>`
+  selects that member ([#305](https://github.com/mathisarends/fastapi-canon/issues/305)).
+  Add the tag where TypeScript code builds such a model. Python models no longer
+  need to list the tag as required to get usable unions.
+
 ## 0.33.0 - 2026-12-08
 
 ### Breaking changes

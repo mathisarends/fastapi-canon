@@ -153,6 +153,21 @@ async def test_rpc_notifications_and_dedicated_sockets_share_client_lifetime(
         assert runtime.returncode == 0, runtime.stderr
 
 
+def test_discriminated_members_require_their_tag(tmp_path: Path) -> None:
+    config = _project(tmp_path)
+    config.write_text(
+        config.read_text(encoding="utf-8").replace(
+            "examples.canonical_errors.app:create_app", "tests.fixtures.app_sdk:app"
+        ),
+        encoding="utf-8",
+    )
+    generate(load_config(config))
+    rpc = json.loads((tmp_path / "contracts/openrpc.json").read_bytes())
+    # The contract keeps Pydantic's optional tag; only the SDK requires it.
+    assert rpc["components"]["schemas"]["Opened"]["required"] == ["id"]
+    _build(tmp_path, "events-consumer.ts")
+
+
 def test_models_shared_by_http_and_rpc_may_differ_in_annotations(
     tmp_path: Path,
 ) -> None:
