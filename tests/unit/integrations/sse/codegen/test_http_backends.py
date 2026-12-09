@@ -220,10 +220,16 @@ async def test_backend_native_failures_and_response_cleanup(http_backend, case):
             assert source.closed
 
 
-@pytest.fixture(params=["httpx", "httpx2"])
-def http_backend(request, tmp_path):
+@pytest.fixture(scope="module", params=["httpx", "httpx2"])
+def backend_files(request):
     http = importlib.import_module(request.param)
     files = generate_python(build_ir(export_schema(app)), http_client=request.param)
+    return http, files
+
+
+@pytest.fixture
+def http_backend(backend_files, tmp_path):
+    http, files = backend_files
     with load_package(tmp_path / "sdk", files) as sdk:
         yield http, sdk
 

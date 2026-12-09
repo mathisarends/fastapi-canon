@@ -35,6 +35,9 @@ All library Python tests share one root invocation. Select paths for focused wor
 uv run --frozen pytest tests/unit/error tests/integration/error tests/contract/error
 ```
 
+To reproduce the CI run with four workers, use
+`uv run --frozen python scripts/check.py test --parallel-tests`. Each test file
+runs on one worker, and the coverage threshold applies to their combined results.
 The test gate also runs the reference service's application suite. Regenerate
 committed clients through their generators before checking drift.
 

@@ -118,6 +118,7 @@ dev = [
     "types-jsonschema>=4.26",
     "uvicorn>=0.53",
     "websockets>=15",
+    "pytest-xdist>=3.8,<4",
 ]
 
 [tool.uv.sources]

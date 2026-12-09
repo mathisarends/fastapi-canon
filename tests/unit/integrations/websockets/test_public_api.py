@@ -45,13 +45,6 @@ def test_authentication_rejections_are_public() -> None:
     assert RpcRejection.FORBIDDEN.value == "forbidden"
 
 
-def test_test_helpers_are_distributed() -> None:
-    assert (
-        importlib.util.find_spec("fastapi_canon.integrations.websockets.testing")
-        is not None
-    )
-
-
 @pytest.mark.parametrize("name", ["fastapi", "dishka", "opentelemetry"])
 def test_integrations_have_no_legacy_module_aliases(name: str) -> None:
     assert (

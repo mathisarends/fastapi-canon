@@ -15,45 +15,18 @@ def schema(document: dict[str, Any], tmp_path: Path) -> Path:
     return path
 
 
-def test_generate_writes_the_package(schema: Path, tmp_path: Path) -> None:
-    output = tmp_path / PACKAGE
-
-    assert (
-        main(
-            [
-                "generate",
-                str(schema),
-                "--language",
-                "python",
-                "--output",
-                str(output),
-            ]
-        )
-        == 0
-    )
-    assert (output / "client.py").exists()
-    assert (output / "namespaces" / "greeting.py").exists()
-
-
-def test_the_package_name_defaults_to_the_output_directory(
-    schema: Path,
-    tmp_path: Path,
+def test_generate_writes_and_checks_the_default_package(
+    schema: Path, tmp_path: Path
 ) -> None:
     output = tmp_path / PACKAGE
-    main(
-        [
-            "generate",
-            str(schema),
-            "--language",
-            "python",
-            "--output",
-            str(output),
-        ]
-    )
+    args = ["generate", str(schema), "--language", "python", "--output", str(output)]
 
+    assert main(args) == 0
+    assert (output / "client.py").is_file()
     assert f"from {PACKAGE}.models import" in (
         output / "namespaces" / "greeting.py"
     ).read_text(encoding="utf-8")
+    assert main([*args, "--check"]) == 0
 
 
 def test_the_client_class_can_be_named(schema: Path, tmp_path: Path) -> None:
@@ -92,38 +65,6 @@ def test_check_fails_when_the_client_is_missing(schema: Path, tmp_path: Path) ->
         == 1
     )
     assert not output.exists()
-
-
-def test_check_passes_once_the_client_is_generated(
-    schema: Path,
-    tmp_path: Path,
-) -> None:
-    output = tmp_path / PACKAGE
-    main(
-        [
-            "generate",
-            str(schema),
-            "--language",
-            "python",
-            "--output",
-            str(output),
-        ]
-    )
-
-    assert (
-        main(
-            [
-                "generate",
-                str(schema),
-                "--language",
-                "python",
-                "--output",
-                str(output),
-                "--check",
-            ]
-        )
-        == 0
-    )
 
 
 def test_generate_writes_a_typescript_client(schema: Path, tmp_path: Path) -> None:

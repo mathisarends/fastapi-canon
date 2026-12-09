@@ -47,7 +47,7 @@ jobs:
             changed=$(git diff --name-only "$BASE"...HEAD)
             printf 'Changed files:\n%s\n' "$changed"
             matches() { grep -Eq "$1" <<<"$changed"; }
-            matches '^\.github/workflows/ci\.yml$' && full=true
+            matches '^\.github/(workflows/ci\.yml$|actions/setup-checks/)' && full=true
             # Only documentation changed: keep the documentation and lint gates.
             grep -Evq '^(docs/|tickets/|LICENSE$)|\.md$' <<<"$changed" || code=false
             matches '^(pyproject\.toml|uv\.lock|release\.toml|examples/reference-service/pyproject\.toml|scripts/(check_distributions|smoke_installed|check_streams_artifacts|check_webrtc_artifacts|check_telemetry_compatibility)\.py)$' && dependencies=true
@@ -78,21 +78,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with:
-          python-version: '3.12'
-      - uses: pnpm/action-setup@f520eceda224fe1a4aed5a2a27a194379a409996 # v6
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: '24'
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
-        with:
-          version: '0.9.2'
-          enable-cache: true
-      - run: uv sync --locked --all-groups --python 3.12
-      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: ./.github/actions/setup-checks
       - run: uv run --locked python scripts/check.py architecture --report-dir dist/checks
       - run: uv run --locked python scripts/check.py lint --report-dir dist/checks
       - if: needs.changes.outputs.code == 'true'
@@ -162,44 +148,66 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with:
-          python-version: ${{ matrix.python }}
-      - uses: pnpm/action-setup@f520eceda224fe1a4aed5a2a27a194379a409996 # v6
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: '24'
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
-        with:
-          version: '0.9.2'
-          enable-cache: true
-      - run: uv sync --locked --all-groups --python ${{ matrix.python }}
-      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: ./.github/actions/setup-checks
       # Static gates run once; real Python and generated-client runtime tests
       # retain the complete supported platform/version matrix.
-      - run: uv run --locked python scripts/check.py test --report-dir dist/checks
+      - run: uv run --locked python scripts/check.py test --parallel-tests --report-dir dist/checks
       - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
         name: Native telemetry bridge against minimum and locked FastAPI
         run: uv run --locked python scripts/check_telemetry_compatibility.py --python 3.12
-      - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.15' && needs.changes.outputs.browser == 'true'
-        name: WebRTC sessions in Chromium
-        run: |
-          pnpm exec playwright install --with-deps chromium
-          uv run --locked python scripts/check.py browser --report-dir dist/checks
-      - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.15' && needs.changes.outputs.dependencies == 'true'
-        run: uv run --locked python scripts/check_distributions.py
-      - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.15' && needs.changes.outputs.full == 'true'
-        run: uv run --locked python scripts/check_streams_artifacts.py
-      - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.15' && needs.changes.outputs.full == 'true'
-        run: uv run --locked python scripts/check_webrtc_artifacts.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: checks-${{ matrix.os }}-${{ matrix.python }}
           path: dist/checks/
           if-no-files-found: ignore
+
+  browser:
+    name: WebRTC sessions in Chromium
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.browser == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      UV_PYTHON: '3.15'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-checks
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: uv run --locked python scripts/check.py browser --report-dir dist/checks
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: checks-browser
+          path: dist/checks/
+          if-no-files-found: ignore
+
+  wheels:
+    name: Installed wheels / ${{ matrix.dependencies }} dependencies
+    needs: changes
+    if: needs.changes.outputs.dependencies == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {python: '3.12', dependencies: minimum}
+          - {python: '3.15', dependencies: latest}
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-checks
+      - run: uv run --locked python scripts/check_distributions.py --dependencies ${{ matrix.dependencies }}
+      - if: matrix.dependencies == 'latest' && needs.changes.outputs.full == 'true'
+        run: uv run --locked python scripts/check_streams_artifacts.py --artifacts dist/fastapi-canon
+      - if: matrix.dependencies == 'latest' && needs.changes.outputs.full == 'true'
+        run: uv run --locked python scripts/check_webrtc_artifacts.py --artifacts dist/fastapi-canon
 
   minimum-dependencies:
     name: Minimum dependencies / Python 3.12
@@ -213,24 +221,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with:
-          python-version: '3.12'
-      - uses: pnpm/action-setup@f520eceda224fe1a4aed5a2a27a194379a409996 # v6
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: '24'
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
-        with:
-          version: '0.9.2'
-          enable-cache: true
-      - run: uv sync --locked --all-groups --python 3.12
-      - run: pnpm install --frozen-lockfile --ignore-scripts
-      # Each extra on its own, installed from built wheels at its lowest bounds.
-      - name: Installed wheels with minimum direct dependencies
-        run: uv run --locked python scripts/check_distributions.py --python 3.12 --dependencies minimum
+      - uses: ./.github/actions/setup-checks
       # The development environment combines every extra, so this resolves the
       # lowest versions that satisfy all bounds together and runs the full suite.
       - name: Resolve the lowest allowed direct dependencies
@@ -241,7 +232,7 @@ jobs:
         run: >-
           uv pip list --python .venv |
           grep -Ei '^(fastapi|starlette|pydantic|pydantic-core|dishka|anyio|aiortc|fastmcp|opentelemetry-(api|instrumentation)|sqlalchemy|httpx) '
-      - run: uv run --frozen pytest -q --durations=30 --junitxml=dist/checks/minimum.xml
+      - run: uv run --frozen pytest -q -n 4 --dist loadfile --durations=30 --junitxml=dist/checks/minimum.xml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
