@@ -2,6 +2,15 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## 0.34.1 - 2026-12-09
+
+### Fixed
+
+- The TypeScript `app-sdk` shows named parameters and concrete return types for
+  unary RPC calls and message streams on shared and dedicated connections.
+  Regenerate the SDK to update its declarations.
+  ([#311](https://github.com/mathisarends/fastapi-canon/issues/311))
+
 ## 0.34.0 - 2026-12-09
 
 ### Breaking changes
