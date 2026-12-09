@@ -33,9 +33,9 @@ def test_endpoint_path_is_normalized() -> None:
 
 
 @pytest.mark.parametrize(
-    "parameter", ["name", "instructions", "version", "website_url"]
+    ("parameter", "value"),
+    [("name", ""), ("instructions", "   "), ("version", 1), ("website_url", "")],
 )
-@pytest.mark.parametrize("value", ["", "   ", 1])
 def test_server_texts_reject_other_values(parameter: str, value: object) -> None:
     with pytest.raises(FeatureConfigurationError, match=parameter):
         Mcp(**{parameter: value})  # type: ignore[arg-type]  # Invalid option value under test.

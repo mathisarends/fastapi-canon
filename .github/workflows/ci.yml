@@ -1,7 +1,7 @@
 name: Canon
 
-# Pull requests run the static gates and the Python suite on the oldest and
-# newest supported Python. Heavier checks run only when their inputs change.
+# Pull requests select checks by changed input. The Python suite runs on the
+# oldest and newest supported versions whenever it is selected.
 # Pushes to main, manual runs and PRs labeled `full-ci` run everything; the
 # release workflow requires that full push run on the exact release commit.
 on:
@@ -24,10 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      full: ${{ steps.select.outputs.full }}
-      code: ${{ steps.select.outputs.code }}
-      dependencies: ${{ steps.select.outputs.dependencies }}
-      browser: ${{ steps.select.outputs.browser }}
+      checks: ${{ steps.select.outputs.checks }}
       matrix: ${{ steps.select.outputs.matrix }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -35,41 +32,32 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: select
+        shell: bash
         env:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'full-ci') }}
         run: |
-          full=false code=true dependencies=false browser=false
-          if [[ "$EVENT" != pull_request || "$FULL_LABEL" == true ]]; then
-            full=true
+          if [[ "$EVENT" == pull_request && "$FULL_LABEL" != true ]]; then
+            checks=$(git diff --no-renames --name-only -z "$BASE"...HEAD | python3 scripts/select_ci_checks.py)
           else
-            changed=$(git diff --name-only "$BASE"...HEAD)
-            printf 'Changed files:\n%s\n' "$changed"
-            matches() { grep -Eq "$1" <<<"$changed"; }
-            matches '^\.github/(workflows/ci\.yml$|actions/setup-checks/)' && full=true
-            # Only documentation changed: keep the documentation and lint gates.
-            grep -Evq '^(docs/|tickets/|LICENSE$)|\.md$' <<<"$changed" || code=false
-            matches '^(pyproject\.toml|uv\.lock|release\.toml|examples/reference-service/pyproject\.toml|scripts/(check_distributions|smoke_installed|check_streams_artifacts|check_webrtc_artifacts|check_telemetry_compatibility)\.py)$' && dependencies=true
-            matches '^(fastapi_canon/codegen/|fastapi_canon/integrations/webrtc/|examples/webrtc/|tests/browser/|package\.json$|pnpm-lock\.yaml$)' && browser=true
+            checks=$(python3 scripts/select_ci_checks.py --full)
           fi
-          if [[ "$full" == true ]]; then
-            code=true dependencies=true browser=true
+          echo "checks=$checks" >> "$GITHUB_OUTPUT"
+          if jq -e 'index("full") != null' <<<"$checks" >/dev/null; then
             matrix='[{"os":"ubuntu-latest","python":"3.12"},{"os":"ubuntu-latest","python":"3.13"},{"os":"ubuntu-latest","python":"3.14"},{"os":"ubuntu-latest","python":"3.15"},{"os":"windows-latest","python":"3.14"},{"os":"windows-latest","python":"3.15"}]'
           else
             matrix='[{"os":"ubuntu-latest","python":"3.12"},{"os":"ubuntu-latest","python":"3.15"}]'
           fi
-          {
-            echo "full=$full"
-            echo "code=$code"
-            echo "dependencies=$dependencies"
-            echo "browser=$browser"
-            echo "matrix=$matrix"
-          } | tee -a "$GITHUB_OUTPUT"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+      - name: Check documentation
+        if: steps.select.outputs.checks == '[]'
+        run: python3 scripts/check_documentation.py
 
   static:
     name: Architecture, lint, types and clients
     needs: changes
+    if: contains(fromJSON(needs.changes.outputs.checks), 'static')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -81,9 +69,9 @@ jobs:
       - uses: ./.github/actions/setup-checks
       - run: uv run --locked python scripts/check.py architecture --report-dir dist/checks
       - run: uv run --locked python scripts/check.py lint --report-dir dist/checks
-      - if: needs.changes.outputs.code == 'true'
+      - if: contains(fromJSON(needs.changes.outputs.checks), 'types')
         run: uv run --locked python scripts/check.py types --report-dir dist/checks
-      - if: needs.changes.outputs.code == 'true'
+      - if: contains(fromJSON(needs.changes.outputs.checks), 'clients')
         run: uv run --locked python scripts/check.py clients --report-dir dist/checks
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
@@ -95,7 +83,7 @@ jobs:
   database-postgres:
     name: PostgreSQL database and migration contracts
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: contains(fromJSON(needs.changes.outputs.checks), 'postgres')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
@@ -135,7 +123,7 @@ jobs:
   verify:
     name: ${{ matrix.os }} / Python ${{ matrix.python }}
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: contains(fromJSON(needs.changes.outputs.checks), 'python')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
@@ -152,7 +140,7 @@ jobs:
       # Static gates run once; real Python and generated-client runtime tests
       # retain the complete supported platform/version matrix.
       - run: uv run --locked python scripts/check.py test --parallel-tests --report-dir dist/checks
-      - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+      - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12' && contains(fromJSON(needs.changes.outputs.checks), 'telemetry')
         name: Native telemetry bridge against minimum and locked FastAPI
         run: uv run --locked python scripts/check_telemetry_compatibility.py --python 3.12
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -165,7 +153,7 @@ jobs:
   browser:
     name: WebRTC sessions in Chromium
     needs: changes
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.browser == 'true'
+    if: contains(fromJSON(needs.changes.outputs.checks), 'browser')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -187,7 +175,7 @@ jobs:
   wheels:
     name: Installed wheels / ${{ matrix.dependencies }} dependencies
     needs: changes
-    if: needs.changes.outputs.dependencies == 'true'
+    if: contains(fromJSON(needs.changes.outputs.checks), 'dependencies')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -204,15 +192,15 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-checks
       - run: uv run --locked python scripts/check_distributions.py --dependencies ${{ matrix.dependencies }}
-      - if: matrix.dependencies == 'latest' && needs.changes.outputs.full == 'true'
+      - if: matrix.dependencies == 'latest' && contains(fromJSON(needs.changes.outputs.checks), 'full')
         run: uv run --locked python scripts/check_streams_artifacts.py --artifacts dist/fastapi-canon
-      - if: matrix.dependencies == 'latest' && needs.changes.outputs.full == 'true'
+      - if: matrix.dependencies == 'latest' && contains(fromJSON(needs.changes.outputs.checks), 'full')
         run: uv run --locked python scripts/check_webrtc_artifacts.py --artifacts dist/fastapi-canon
 
   minimum-dependencies:
     name: Minimum dependencies / Python 3.12
     needs: changes
-    if: needs.changes.outputs.dependencies == 'true'
+    if: contains(fromJSON(needs.changes.outputs.checks), 'dependencies')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
