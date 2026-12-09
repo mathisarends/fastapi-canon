@@ -65,6 +65,9 @@ Closing the client cancels active requests and streams and closes its sessions.
 
 ### RPC connections
 
+Generated unary RPC and message stream methods show their parameter and return
+types directly in the SDK.
+
 RPC calls share one connection, opened on first use. It reconnects only with
 `rpc: { reconnect: true }`. After it closes for good, the next call opens a new one.
 
