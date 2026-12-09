@@ -110,9 +110,11 @@ def _rpc(result: Transports, document: dict[str, Any], types: SchemaTypes) -> No
         RouteDecl,
         SocketDecl,
         connect_variables,
+        named_types,
     )
     from fastapi_canon.integrations.websockets.codegen.typescript import (
         render_files,
+        rpc_method_signature,
         typescript_identifier,
     )
 
@@ -140,16 +142,35 @@ def _rpc(result: Transports, document: dict[str, Any], types: SchemaTypes) -> No
     ):
         path = tuple(map(typescript_identifier, (*op.path, op.operation_name)))
         member = ".".join(path)
-        method = "RpcClient" + "".join(f'["{part}"]' for part in path)
-        argument = Argument(text=f"...args: Parameters<{method}>")
+        imports: set[str] = set()
+        if isinstance(op, RouteDecl) or (
+            isinstance(op, NotificationDecl) and op.subscription
+        ):
+            signature = rpc_method_signature(op, model_name=lambda name: f"M.{name}")
+            if isinstance(op, RouteDecl):
+                imports.add("RpcRequestOptions")
+                payload = op.result
+            else:
+                imports.add("RpcStream")
+                payload = op.payload
+            if signature.params is not None or named_types(payload):
+                imports.add("models")
+            arguments = tuple(Argument(text=p) for p in signature.parameters)
+            returns = signature.returns
+            passed = ", ".join(signature.arguments)
+        else:
+            imports.add("rpc")
+            method = "RpcClient" + "".join(f'["{part}"]' for part in path)
+            returns = f"ReturnType<{method}>"
+            arguments = (Argument(text=f"...args: Parameters<{method}>"),)
+            passed = "...args"
         body = call(
-            "return this.rpc().then", [f"(c) => c.{member}(...args)"], BODY_INDENT
+            "return this.rpc().then", [f"(c) => c.{member}({passed})"], BODY_INDENT
         )
-        imports = {"rpc"}
         if isinstance(op, NotificationDecl) and not op.subscription:
             result.flags.add("notifications")
             imports.add("observe")
-            argument = Argument(text="options?: { signal?: AbortSignal }")
+            arguments = (Argument(text="options?: { signal?: AbortSignal }"),)
             body = call(
                 "return observe",
                 [f"() => this.rpc().then((c) => c.{member}())", _SIGNAL],
@@ -163,8 +184,8 @@ def _rpc(result: Transports, document: dict[str, Any], types: SchemaTypes) -> No
                 session=None
                 if session is None
                 else tuple(map(typescript_identifier, session.split("."))),
-                arguments=(argument,),
-                returns=f"ReturnType<{method}>",
+                arguments=arguments,
+                returns=returns,
                 body=(body,),
                 imports=frozenset(imports),
                 doc=operation_doc(

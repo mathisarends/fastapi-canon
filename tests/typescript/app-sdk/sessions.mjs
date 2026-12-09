@@ -21,6 +21,10 @@ try {
   assert.equal(terminal.state, "connected");
   assert.equal(sockets.length, 2);
   assert.equal(await terminal.write({ data: "ls" }), "ls");
+  await using output = await terminal.output();
+  assert.deepEqual((await output.next()).value, { data: "$ " });
+  await using updates = await api.jobs.updates({ prefix: "next:" });
+  assert.deepEqual((await updates.next()).value, { data: "next:build" });
   assert.equal(await terminal.tabs.count(), 1);
   assert.deepEqual(await api.terminal.history(), ["ls"]);
   assert.equal(sockets.length, 2);

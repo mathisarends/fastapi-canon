@@ -40,6 +40,11 @@ async def list_jobs() -> list[str]:
     return ["build"]
 
 
+@jobs.stream()
+async def updates(prefix: str = "") -> AsyncIterator[Chunk]:
+    yield Chunk(data=f"{prefix}build")
+
+
 rpc = RpcChannel()
 rpc.include_channel(terminal)
 rpc.include_channel(jobs)
