@@ -1,4 +1,5 @@
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from copy import deepcopy
 from typing import Any
 from urllib.parse import unquote
 
@@ -31,6 +32,58 @@ _ANNOTATIONS = frozenset(
 )
 _NAMED_SCHEMAS = frozenset({"$defs", "definitions", "patternProperties", "properties"})
 _LITERALS = frozenset({"const", "enum"})
+# Where each contract keeps the named models the SDK merges by name.
+_MODEL_PREFIXES = {
+    "openapi": "#/components/schemas/",
+    "openrpc": "#/components/schemas/",
+    "webrtc": "#/definitions/",
+}
+
+
+def require_discriminator_tags(documents: Mapping[str, Any]) -> dict[str, Any]:
+    """Return copies of *documents* in which every discriminated member requires its tag.
+
+    Pydantic leaves a defaulted tag out of ``required``, although it always
+    serializes the tag and needs it to select a member on input. An optional tag
+    would make ``Extract<Union, { type: "a" }>`` resolve to ``never``.
+    """
+    result = deepcopy(dict(documents))
+    tags: dict[str, set[str]] = {}
+    for kind, document in result.items():
+        prefix = _MODEL_PREFIXES.get(kind)
+        for node in _objects(document):
+            discriminator = node.get("discriminator")
+            if not isinstance(discriminator, dict):
+                continue
+            field = discriminator.get("propertyName")
+            mapping = discriminator.get("mapping", {})
+            if not isinstance(field, str) or not isinstance(mapping, dict):
+                continue
+            members = [
+                *({"$ref": ref} for ref in mapping.values()),
+                *node.get("oneOf", []),
+                *node.get("anyOf", []),
+            ]
+            for member in members:
+                ref = member.get("$ref") if isinstance(member, dict) else None
+                if ref is None:
+                    _require(member, field)
+                elif prefix and isinstance(ref, str) and ref.startswith(prefix):
+                    name = unquote(ref[len(prefix) :])
+                    if "/" not in name:
+                        name = name.replace("~1", "/").replace("~0", "~")
+                        tags.setdefault(name, set()).add(field)
+    # The SDK emits one type per model name, so every contract's copy agrees.
+    for kind, document in result.items():
+        container = (
+            document.get("definitions", {})
+            if kind == "webrtc"
+            else document.get("components", {}).get("schemas", {})
+        )
+        for name, fields in tags.items():
+            for field in fields:
+                _require(container.get(name), field)
+    return result
 
 
 class SdkModels:
@@ -206,3 +259,22 @@ def _shape(schema: Any) -> Any:
         else:
             result[key] = value if key in _LITERALS else _shape(value)
     return result
+
+
+def _objects(value: Any) -> Iterator[dict[str, Any]]:
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, dict):
+            yield item
+            pending.extend(item.values())
+        elif isinstance(item, list):
+            pending.extend(item)
+
+
+def _require(schema: Any, field: str) -> None:
+    if not isinstance(schema, dict) or field not in schema.get("properties", {}):
+        return
+    required = schema.get("required", [])
+    if isinstance(required, list) and field not in required:
+        schema["required"] = [*required, field]

@@ -108,8 +108,10 @@ Task = "TaskModel"
 
 The package root exports each model once, next to `problemCodes` and `problemFrom`.
 Canon's HTTP `Problem` schema is exported as `HttpProblem`; the runtime `Problem`
-also accepts embedded errors. A model that collides with an SDK export, or whose
-shape differs between two contracts, fails generation and names the schema.
+also accepts embedded errors. Each member of a discriminated union requires its
+tag, even when the Python model defaults it, so the union narrows by that tag.
+A model that collides with an SDK export, or whose shape differs between two
+contracts, fails generation and names the schema.
 `--offline` reads `openapi.json` and any saved `openrpc.json` and `webrtc.json`.
 
 ### HTTP conventions

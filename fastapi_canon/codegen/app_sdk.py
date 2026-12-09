@@ -10,7 +10,7 @@ from fastapi_canon.codegen.generators import Rendering, TargetConfig
 from fastapi_canon.codegen.http_contract import SdkOperation, http_operations
 from fastapi_canon.codegen.problems import problem_runtime
 from fastapi_canon.codegen.schema_emitter import typescript_doc
-from fastapi_canon.codegen.sdk_models import SdkModels
+from fastapi_canon.codegen.sdk_models import SdkModels, require_discriminator_tags
 from fastapi_canon.codegen.sdk_transports import Transports, render_transports
 from fastapi_canon.codegen.typescript_layout import BODY_INDENT, WIDTH, literal
 from fastapi_canon.codegen.typescript_schema import SchemaTypes
@@ -60,6 +60,7 @@ class AppSdkGenerator:
             or len(package) > 214
         ):
             raise ValueError(f"Invalid SDK package-name: {package!r}")
+        documents = require_discriminator_tags(documents)
         models = SdkModels(documents, target.options.get("model-names", {}))
         types = SchemaTypes(documents["openapi"], models)
         transports = render_transports(documents, types)
