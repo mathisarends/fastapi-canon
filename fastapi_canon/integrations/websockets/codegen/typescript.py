@@ -1,7 +1,8 @@
 import json
 import posixpath
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
 from itertools import chain
 
 from fastapi_canon.codegen.problems import problem_runtime
@@ -122,6 +123,44 @@ def typescript_identifier(value: str) -> str:
     if identifier in _RESERVED_WORDS:
         identifier = f"{identifier}_"
     return identifier
+
+
+@dataclass(frozen=True, slots=True)
+class RpcMethodSignature:
+    params: str | None
+    options: str
+    returns: str
+
+    @property
+    def parameters(self) -> tuple[str, ...]:
+        return (self.options,) if self.params is None else (self.params, self.options)
+
+    @property
+    def arguments(self) -> tuple[str, ...]:
+        return ("options",) if self.params is None else ("params", "options")
+
+
+def rpc_method_signature(
+    op: RouteDecl | NotificationDecl, *, model_name: Callable[[str], str]
+) -> RpcMethodSignature:
+    """Describe a unary or message-stream call in the caller's import scope."""
+    params = None
+    if op.params_model is not None and (
+        isinstance(op, NotificationDecl) or op.params or op.accepts_extra_params
+    ):
+        model = model_name(op.params_model)
+        if op.params_optional:
+            params = f"params?: {model}"
+        else:
+            default = "" if any(p.required for p in op.params) else " = {}"
+            params = f"params: {model}{default}"
+    if isinstance(op, RouteDecl):
+        options = "options?: RpcRequestOptions"
+        result = "void" if _is_null(op.result) else _type(op.result, model_name)
+    else:
+        options = "options?: { readonly signal?: AbortSignal }"
+        result = f"RpcStream<{_type(op.payload, model_name)}>"
+    return RpcMethodSignature(params, options, f"Promise<{result}>")
 
 
 def _esm_imports(content: str, path: str, files: Mapping[str, str]) -> str:
@@ -482,7 +521,7 @@ class _Renderer:
             "array": _array,
             "comment": _comment,
             "compact_notification": self._compact_notification,
-            "message_signature": self._message_stream_signature,
+            "message_signature": _method_signature,
             "message_call": self._message_stream_call,
             "enum_decl": lambda declaration: isinstance(declaration, EnumDecl),
             "enum_type_alias": _enum_type_alias,
@@ -490,7 +529,7 @@ class _Renderer:
             "literal": _ts_literal,
             "model_decl": lambda declaration: isinstance(declaration, ModelDecl),
             "null_type": _is_null,
-            "operation_signature": self._operation_signature,
+            "operation_signature": _method_signature,
             "operation_call": self._operation_call,
             "optional_field": lambda field: (
                 not field.required and not _is_discriminator(field.name, field.type)
@@ -513,7 +552,7 @@ class _Renderer:
             "stream_signature": _stream_signature,
             "stream_connection": _stream_connection,
             "subprotocols": _server_subprotocols,
-            "type": self._type,
+            "type": _type,
             "union_alias": _union_alias,
         }
 
@@ -550,8 +589,8 @@ class _Renderer:
         if binding is None and socket.client_message is not None:
             assert socket.server_message is not None
             session = (
-                f"Socket<{self._type(socket.server_message)}, "
-                f"{self._type(socket.client_message)}>"
+                f"Socket<{_type(socket.server_message)}, "
+                f"{_type(socket.client_message)}>"
             )
         return _socket_signature(socket, f"Promise<{session}>")
 
@@ -562,8 +601,8 @@ class _Renderer:
         if socket.client_message is not None:
             assert socket.server_message is not None
             create = (
-                f"new Socket<{self._type(socket.server_message)}, "
-                f"{self._type(socket.client_message)}>(transport, endpoint, true)"
+                f"new Socket<{_type(socket.server_message)}, "
+                f"{_type(socket.client_message)}>(transport, endpoint, true)"
             )
         if binding is None:
             inline = f"      (transport, endpoint) => {create},"
@@ -587,28 +626,6 @@ class _Renderer:
             return None
         return self._bound.get(socket.protocol.name)
 
-    def _message_stream_signature(self, event: NotificationDecl) -> str:
-        parameters = []
-        if event.params_model is not None:
-            if event.params_optional:
-                parameters.append(f"params?: {_schema_name(event.params_model)}")
-            else:
-                default = "" if any(p.required for p in event.params) else " = {}"
-                parameters.append(
-                    f"params: {_schema_name(event.params_model)}{default}"
-                )
-        parameters.append("options?: { readonly signal?: AbortSignal }")
-        name = f"  {typescript_identifier(event.operation_name)}"
-        suffix = f"): Promise<RpcStream<{self._type(event.payload)}>> {{"
-        inline = f"{name}({', '.join(parameters)}{suffix}"
-        if len(inline) <= _TS_WIDTH:
-            return inline
-        return (
-            f"{name}(\n"
-            + "".join(f"    {item},\n" for item in parameters)
-            + f"  {suffix}"
-        )
-
     def _message_stream_call(self, event: NotificationDecl, root: bool) -> str:
         receiver = "this.#rpc"
         arguments = [
@@ -625,27 +642,6 @@ class _Renderer:
             + "".join(f"      {item},\n" for item in arguments)
             + "    );"
         )
-
-    def _operation_signature(self, route: RouteDecl) -> str:
-        parameters = []
-        if route.params_model is not None and (
-            route.params or route.accepts_extra_params
-        ):
-            default = " = {}" if all(not p.required for p in route.params) else ""
-            model = _schema_name(route.params_model)
-            if route.params_optional:
-                parameters.append(f"params?: {model}")
-            else:
-                parameters.append(f"params: {model}{default}")
-        parameters.append("options?: RpcRequestOptions")
-        prefix = "async " if _is_null(route.result) else ""
-        returns = "void" if _is_null(route.result) else self._type(route.result)
-        name = f"  {prefix}{typescript_identifier(route.operation_name)}"
-        suffix = f"): Promise<{returns}> {{"
-        inline = f"{name}({', '.join(parameters)}{suffix}"
-        if len(inline) <= 80:
-            return inline
-        return f"{name}(\n" + "".join(f"    {p},\n" for p in parameters) + f"  {suffix}"
 
     def _operation_call(self, route: RouteDecl, root: bool) -> str:
         rpc = "this.#rpc"
@@ -675,27 +671,17 @@ class _Renderer:
             return "./transport"
         return self.options.transport_module
 
-    def _type(self, expression: TypeExpr) -> str:
-        if isinstance(expression, PrimitiveType):
-            return _PRIMITIVES[expression.primitive]
-        if isinstance(expression, NamedType):
-            return _schema_name(expression.name)
-        if isinstance(expression, LiteralType):
-            return json.dumps(expression.value)
-        if isinstance(expression, EnumLiteralType):
-            return f"typeof {_schema_name(expression.enum)}.{expression.member}"
-        if isinstance(expression, ListType):
-            item = self._type(expression.item)
-            if isinstance(expression.item, UnionType):
-                item = f"({item})"
-            return f"{item}[]"
-        if isinstance(expression, MapType):
-            return f"Record<string, {self._type(expression.value)}>"
-        if isinstance(expression, UnionType):
-            return " | ".join(
-                dict.fromkeys(self._type(member) for member in expression.members)
-            )
-        raise TypeError(f"Unsupported type: {type(expression).__name__}")
+
+def _method_signature(op: RouteDecl | NotificationDecl) -> str:
+    signature = rpc_method_signature(op, model_name=_schema_name)
+    prefix = "async " if isinstance(op, RouteDecl) and _is_null(op.result) else ""
+    name = f"  {prefix}{typescript_identifier(op.operation_name)}"
+    suffix = f"): {signature.returns} {{"
+    inline = f"{name}({', '.join(signature.parameters)}{suffix}"
+    if len(inline) <= _TS_WIDTH:
+        return inline
+    body = "".join(f"    {p},\n" for p in signature.parameters)
+    return f"{name}(\n{body}  {suffix}"
 
 
 def _validate(
@@ -1003,6 +989,29 @@ def _schema_name(value: str) -> str:
     if name[0].isdigit():
         name = f"_{name}"
     return name
+
+
+def _type(expression: TypeExpr, model_name: Callable[[str], str] = _schema_name) -> str:
+    if isinstance(expression, PrimitiveType):
+        return _PRIMITIVES[expression.primitive]
+    if isinstance(expression, NamedType):
+        return model_name(expression.name)
+    if isinstance(expression, LiteralType):
+        return json.dumps(expression.value)
+    if isinstance(expression, EnumLiteralType):
+        return f"typeof {model_name(expression.enum)}.{expression.member}"
+    if isinstance(expression, ListType):
+        item = _type(expression.item, model_name)
+        if isinstance(expression.item, UnionType):
+            item = f"({item})"
+        return f"{item}[]"
+    if isinstance(expression, MapType):
+        return f"Record<string, {_type(expression.value, model_name)}>"
+    if isinstance(expression, UnionType):
+        return " | ".join(
+            dict.fromkeys(_type(m, model_name) for m in expression.members)
+        )
+    raise TypeError(f"Unsupported type: {type(expression).__name__}")
 
 
 def _stream_endpoint(stream: BinaryStreamDecl, rpc: str) -> str:

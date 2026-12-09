@@ -245,6 +245,9 @@ def _feature(feature: str, methods: Namespace) -> str:
         context += ["Session", "type RpcConnectOptions"]
     lines = _import(context, "../context.js")
     lines.extend(statement for module, statement in _IMPORTS.items() if module in used)
+    rpc_types = sorted(used & {"RpcRequestOptions", "RpcStream"})
+    if rpc_types:
+        lines += _import(rpc_types, "../runtime/rpc/core.js", "import type")
     for declaration in classes.values():
         lines += ["", *declaration]
     return "\n".join(lines) + "\n"

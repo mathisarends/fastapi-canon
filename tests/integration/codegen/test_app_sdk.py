@@ -159,6 +159,22 @@ async def test_dedicated_channels_run_on_session_connections(tmp_path: Path) -> 
     config = _sessions_project(tmp_path)
     generate(load_config(config))
     _build(tmp_path, "sessions-consumer.ts")
+    features = tmp_path / "sdk/dist/features"
+    terminal = " ".join((features / "terminal.d.ts").read_text().split())
+    jobs = " ".join((features / "jobs.d.ts").read_text().split())
+    assert (
+        "write(params: M.TerminalInput, options?: RpcRequestOptions): Promise<string>;"
+        in terminal
+    )
+    assert (
+        "output(options?: { readonly signal?: AbortSignal; }): Promise<RpcStream<M.TerminalIOFrame>>;"
+        in terminal
+    )
+    assert "list(options?: RpcRequestOptions): Promise<string[]>;" in jobs
+    assert (
+        "updates(params?: M.JobsUpdatesParams, options?: { readonly signal?: AbortSignal; }): "
+        "Promise<RpcStream<M.TerminalIOFrame>>;" in jobs
+    )
     async with asyncio.timeout(30), serve(sessions) as base:
         runtime = await asyncio.to_thread(
             _node, tmp_path, "sessions.mjs", base.replace("ws://", "http://")
@@ -370,7 +386,10 @@ def _project(root: Path, options: str = "") -> Path:
 
 
 def _sessions_project(root: Path) -> Path:
-    config = _project(root)
+    config = _project(
+        root,
+        'model-names = { TerminalWriteParams = "TerminalInput", Chunk = "TerminalIOFrame" }',
+    )
     config.write_text(
         config.read_text(encoding="utf-8").replace(
             "examples.canonical_errors.app:create_app",
