@@ -5,7 +5,9 @@ from pathlib import Path
 import pytest
 
 EXAMPLES = tuple(
-    sorted((Path(__file__).parents[4] / "examples/websockets").glob("*.py"))
+    path
+    for path in sorted((Path(__file__).parents[4] / "examples/websockets").glob("*.py"))
+    if path.name != "__init__.py"
 )
 
 

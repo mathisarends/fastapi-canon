@@ -23,6 +23,11 @@ def _main() -> None:
         choices=("all", "architecture", "lint", "types", "test", "clients", "browser"),
     )
     parser.add_argument("--report-dir", type=Path)
+    parser.add_argument(
+        "--parallel-tests",
+        action="store_true",
+        help="Run the root suite on four pytest workers",
+    )
     args = parser.parse_args()
     runner = _RunCheck(args.report_dir)
     gates = (
@@ -137,6 +142,7 @@ def _main() -> None:
                 "-m",
                 "pytest",
                 "-q",
+                *(("-n", "4", "--dist", "loadfile") if args.parallel_tests else ()),
                 "--cov=fastapi_canon.integrations.webrtc",
                 "--cov-branch",
                 "--cov-fail-under=85",

@@ -224,20 +224,27 @@ def test_transport_export_rejects_a_factory_with_required_arguments(
     assert not (application_module / f"{kind}.json").exists()
 
 
-@pytest.mark.parametrize("kind", ["inspect", "check", "contracts", "generate"])
+# Every command must render both loader error types. The loader itself resolves
+# the remaining target shapes before returning control to any command.
 @pytest.mark.parametrize(
-    ("reference", "hint"),
+    ("kind", "reference", "hint"),
     [
-        ("eager:app", "import"),
-        ("targets:nested.missing", "attribute"),
-        ("targets:required_factory", "zero-argument"),
-        ("targets:async_factory", "synchronous"),
-        ("targets:awaitable_factory", "synchronous"),
-        ("targets:generator_factory", "generator"),
-        ("targets:async_generator_factory", "generator"),
-        ("targets:async_instance", "synchronous"),
-        ("targets:opaque_factory", "inspectable"),
-        ("targets:failing_factory", "factory"),
+        (kind, reference, hint)
+        for kind in ("inspect", "check", "contracts", "generate")
+        for reference, hint in (
+            ("targets:failing_factory", "factory"),
+            ("targets:awaitable_factory", "synchronous"),
+        )
+    ]
+    + [
+        ("inspect", "eager:app", "import"),
+        ("inspect", "targets:nested.missing", "attribute"),
+        ("inspect", "targets:required_factory", "zero-argument"),
+        ("inspect", "targets:async_factory", "synchronous"),
+        ("inspect", "targets:generator_factory", "generator"),
+        ("inspect", "targets:async_generator_factory", "generator"),
+        ("inspect", "targets:async_instance", "synchronous"),
+        ("inspect", "targets:opaque_factory", "inspectable"),
     ],
 )
 def test_invalid_targets_have_actionable_sanitized_diagnostics(

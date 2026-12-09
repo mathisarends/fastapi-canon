@@ -35,8 +35,30 @@ All library Python tests share one root invocation. Select paths for focused wor
 uv run --frozen pytest tests/unit/error tests/integration/error tests/contract/error
 ```
 
+To reproduce the CI run with four workers, use
+`uv run --frozen python scripts/check.py test --parallel-tests`. Each test file
+runs on one worker, and the coverage threshold applies to their combined results.
 The test gate also runs the reference service's application suite. Regenerate
 committed clients through their generators before checking drift.
+
+## Pull request checks
+
+| Changed input | Checks |
+| --- | --- |
+| Root, guide or example Markdown, license | Documentation |
+| Smelt policy | Architecture and lint |
+| Python test modules | Architecture, lint, types and the Python suite on 3.12 and 3.15. Database integration tests also select PostgreSQL. |
+| Browser tests | Architecture, lint, clients and Chromium |
+| WebRTC TypeScript tests | Architecture, lint and clients |
+| Client generators | Architecture, lint, types, clients, Python and Chromium |
+| Generated SSE test fixtures | Architecture, lint, types, clients and Python |
+| Node manifest or lockfile | Architecture, lint, types, clients, Python and Chromium |
+| Shared library or example code | Architecture, lint, types, clients, Python, PostgreSQL, telemetry and Chromium |
+| Python dependency or release manifests | Shared-code checks plus minimum dependencies and installed wheels |
+| Other shared fixtures, CI or unclassified paths | Full matrix |
+
+Mixed changes run the union of their checks. Add the `full-ci` label to request
+the full matrix. Pushes to `main` and manual runs always use it.
 
 ## Choose tests
 

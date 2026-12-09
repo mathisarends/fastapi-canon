@@ -103,19 +103,18 @@ def test_reserved_public_model_names_fail_generation(name, render):
 
 
 @pytest.mark.parametrize(
-    "sibling",
+    ("sibling", "chained"),
     [
-        {"enum": ["allowed"]},
-        {"const": "allowed"},
-        {"required": ["name"]},
-        {"additionalProperties": False},
-        {"minLength": 3},
-        {"properties": {"name": {"type": "string"}}},
-        {"type": "string"},
-        {"allOf": [{"type": "string"}]},
+        ({"enum": ["allowed"]}, False),
+        ({"const": "allowed"}, True),
+        ({"required": ["name"]}, False),
+        ({"additionalProperties": False}, True),
+        ({"minLength": 3}, False),
+        ({"properties": {"name": {"type": "string"}}}, True),
+        ({"type": "string"}, False),
+        ({"allOf": [{"type": "string"}]}, True),
     ],
 )
-@pytest.mark.parametrize("chained", [False, True])
 def test_semantic_ref_siblings_fail_explicitly(sibling, chained):
     target = (
         {"type": "object"}

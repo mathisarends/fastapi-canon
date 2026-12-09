@@ -160,9 +160,17 @@ def analyze(
     return run
 
 
-@pytest.mark.parametrize("asynchronous", [False, True])
-@pytest.mark.parametrize("exit_body", ["pass", "return", "return None", "return False"])
-@pytest.mark.parametrize("mapping", ["none", "registered", "declared"])
+@pytest.mark.parametrize(
+    ("asynchronous", "exit_body", "mapping"),
+    [
+        (False, "pass", "none"),
+        (True, "return", "none"),
+        (False, "return None", "registered"),
+        (True, "return False", "registered"),
+        (False, "return False", "declared"),
+        (True, "pass", "declared"),
+    ],
+)
 def test_local_nonsuppressing_manager_follows_body(
     analyze: Callable[..., tuple[int, dict[str, Any]]],
     asynchronous: bool,

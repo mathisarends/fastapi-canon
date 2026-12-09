@@ -15,8 +15,9 @@ sys.modules[_spec.name] = release
 _spec.loader.exec_module(release)
 
 
-@pytest.fixture
-def release_repo(tmp_path: Path) -> Path:
+@pytest.fixture(scope="module")
+def release_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = tmp_path_factory.mktemp("release-template")
     files = [
         "release.toml",
         "pyproject.toml",
@@ -37,7 +38,7 @@ def release_repo(tmp_path: Path) -> Path:
         if package.name != "fastapi-canon":
             files.append(f"{package.directory}/{package.module}/__init__.py")
     for name in files:
-        destination = tmp_path / name
+        destination = root / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(release.ROOT / name, destination)
     for arguments in [
@@ -56,10 +57,13 @@ def release_repo(tmp_path: Path) -> Path:
         ],
         ["update-ref", "refs/remotes/origin/main", "HEAD"],
     ]:
-        subprocess.run(
-            ["git", *arguments], cwd=tmp_path, check=True, capture_output=True
-        )
-    return tmp_path
+        subprocess.run(["git", *arguments], cwd=root, check=True, capture_output=True)
+    return root
+
+
+@pytest.fixture
+def release_repo(release_template: Path, tmp_path: Path) -> Path:
+    return shutil.copytree(release_template, tmp_path / "repo")
 
 
 def test_release_rejects_stale_installation_docs(release_repo: Path) -> None:

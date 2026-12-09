@@ -546,9 +546,9 @@ bounds.
 Pushes to `main`, manual runs and pull requests labeled `full-ci` run all of these
 checks. Architecture, lint, types, client drift and the standalone TypeScript
 suites run once on Linux/Python 3.12. Python and generated-client runtime tests
-run across the selected Python/platform matrix. Other pull requests select Python
-3.12 and 3.15; documentation-only changes skip the suite, and dependency, browser
-and artifact checks run when their inputs change. See the
+run across the selected Python/platform matrix. On other PRs, the type, client and runtime gates follow the
+changed inputs. Python suites run on 3.12 and 3.15 when selected. See the
+[PR check selection](90-contributing.md#pull-request-checks) and the
 [active CI workflow](../.github/workflows/ci.yml).
 
 The installed-wheel matrix covers:

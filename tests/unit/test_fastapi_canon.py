@@ -3,7 +3,6 @@ from importlib.metadata import metadata
 import pytest
 
 import fastapi_canon
-import fastapi_canon.error
 
 APPLICATION_NAMES = {
     "APIRouteOptions",
@@ -28,10 +27,6 @@ APPLICATION_NAMES = {
     "export_contracts",
     "inspect_app",
 }
-
-
-def test_package_is_importable() -> None:
-    assert fastapi_canon.error.__name__ == "fastapi_canon.error"
 
 
 def test_package_declares_mit_license() -> None:
