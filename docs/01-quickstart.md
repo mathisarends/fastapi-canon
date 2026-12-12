@@ -120,7 +120,7 @@ to find exceptions missing from operation declarations.
 
 ## Step 5: generate a client
 
-For Canon 0.35.0 (prepared), save this as `fastapi-canon.toml` next to `src/`.
+Save this as `fastapi-canon.toml` next to `src/`.
 
 ```toml
 [codegen]

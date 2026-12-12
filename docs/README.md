@@ -1,8 +1,7 @@
 # Canon docs
 
 Start with the [quickstart](01-quickstart.md) or
-[upgrade to 0.35.0](24-upgrading.md#upgrade-to-0350) (prepared).
-See [compatibility](25-compatibility.md) for the published version.
+[upgrade to 0.35.0](24-upgrading.md#upgrade-to-0350).
 
 ## Learn
 

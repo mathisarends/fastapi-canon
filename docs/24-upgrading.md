@@ -5,7 +5,7 @@ Apply the sections newer than your installed version. See the
 
 ## Upgrade to 0.35.0
 
-**Prepared.** Existing version-2 targets and TypeScript calls keep working.
+Existing version-2 targets and TypeScript calls keep working.
 To add Python, copy the [Python target](06-codegen.md#configure) into
 `fastapi-canon.toml`, choose a fresh output directory and run
 `uv run fastapi-canon generate`. Install `pydantic`, `httpx2` and, for RPC,
