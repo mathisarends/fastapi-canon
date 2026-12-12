@@ -6,12 +6,9 @@ version; the reference service is an example. `release.toml` and
 
 ## Current versions
 
-**Published: 0.34.1 (2026-12-09).** See the
-[changelog](../CHANGELOG.md#0341---2026-12-09).
-
-Published artifacts, manifests and run results are linked below. They record
-verified publications; prepared source versions are not publication evidence.
-Historical links retain their original repositories.
+**0.35.0 is prepared.** See the [upgrade guide](24-upgrading.md#upgrade-to-0350)
+and [changelog](../CHANGELOG.md#0350---2026-12-12).
+The latest verified publication is **0.34.1**.
 
 | Version | Source | CI | Dry run | Publication | Wheel, sdist and manifest |
 | --- | --- | --- | --- | --- | --- |

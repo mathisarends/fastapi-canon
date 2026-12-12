@@ -1,5 +1,4 @@
 import keyword
-import re
 from typing import Any
 
 from fastapi_canon.codegen.generators import TargetConfig
@@ -9,7 +8,6 @@ from fastapi_canon.codegen.python_transports import PythonTransports, stream_con
 from fastapi_canon.codegen.sdk_models import SdkModels, require_discriminator_tags
 from fastapi_canon.codegen.templating import template_environment
 from fastapi_canon.integrations.sse.codegen.names import identifier
-from fastapi_canon.integrations.sse.codegen.openapi import resolve_ref
 from fastapi_canon.integrations.sse.codegen.python import PythonModels
 
 type _Group = dict[str, PythonMethod | _Group]
@@ -33,9 +31,7 @@ if TYPE_CHECKING:
 
 
 def python_files(target: TargetConfig, documents: dict[str, Any]) -> dict[str, str]:
-    selected = {
-        "openapi": _selected(documents["openapi"], target.options.get("include-tags"))
-    }
+    selected = {"openapi": documents["openapi"]}
     if "openrpc" in documents:
         selected["openrpc"] = documents["openrpc"]
     selected = require_discriminator_tags(selected)
@@ -101,36 +97,6 @@ def python_files(target: TargetConfig, documents: dict[str, Any]) -> dict[str, s
     )
     package = target.package.replace(".", "/")
     return {f"{package}/{name}": text for name, text in files.items()}
-
-
-def _selected(document: dict[str, Any], tags: Any) -> dict[str, Any]:
-    if not re.fullmatch(r"3\.[012]\.\d+(?:[-+].+)?", str(document.get("openapi", ""))):
-        raise ValueError("The app SDK requires OpenAPI 3.0, 3.1 or 3.2")
-    if tags is None:
-        return document
-    if (
-        not isinstance(tags, list)
-        or not tags
-        or any(not isinstance(tag, str) or not tag for tag in tags)
-        or len(set(tags)) != len(tags)
-    ):
-        raise ValueError("include-tags must contain unique nonempty OpenAPI tags")
-    wanted = set(tags)
-    found: set[str] = set()
-    paths = {}
-    for path, raw in document.get("paths", {}).items():
-        item = {}
-        for key, op in resolve_ref(document, raw).items():
-            if isinstance(op, dict) and "responses" in op:
-                matching = wanted.intersection(op.get("tags", []))
-                if not matching:
-                    continue
-                found.update(matching)
-            item[key] = op
-        paths[path] = item
-    if missing := wanted - found:
-        raise ValueError("Unknown include-tags: " + ", ".join(sorted(missing)))
-    return {**document, "paths": paths}
 
 
 class _SessionGroup(dict[str, PythonMethod | _Group]):

@@ -7,13 +7,10 @@
 [![Checked with mypy](https://img.shields.io/badge/mypy-checked-2a6db2)](https://mypy-lang.org/)
 [![License](https://img.shields.io/pypi/l/fastapi-canon)](LICENSE)
 
-**FastAPI for streams, WebSockets and AI apps, with typed clients.**
+Generate typed Python and TypeScript clients for HTTP, server-sent events
+and WebSocket RPC from one FastAPI app.
 
-FastAPI is great at JSON endpoints. WebSockets, streams and their errors are
-left to you, and none of it shows up in OpenAPI. Canon makes them typed
-contracts and generates Python and TypeScript clients.
-
-**Plain FastAPI:** your own protocol, dispatch and error format, no schema.
+**Plain FastAPI** needs a WebSocket message format, dispatch and error handling.
 
 ```python
 @app.websocket("/ws")
@@ -33,7 +30,7 @@ async def ws(websocket: WebSocket) -> None:
             await websocket.send_json({"id": message["id"], "error": "not found"})
 ```
 
-**Canon:** a typed method with a declared error.
+**Canon** derives the RPC contract from the method and its declared error.
 
 ```python
 tasks = RpcChannel(namespace="tasks")
@@ -47,16 +44,15 @@ async def complete(task_id: int, service: Inject[TaskService]) -> Task:
 router.include_channel(tasks, path="/ws")
 ```
 
-The generated client is one call: `task = await client.tasks.complete(task_id=1)`.
+Both [generated clients](docs/06-codegen.md) expose `tasks.complete`.
 
-## What Canon adds
+```python
+task = await client.tasks.complete(task_id=1)
+```
 
-- **Errors, declared once.** Raise plain exceptions; get the response, OpenAPI
-  entry and client error from one `Error`.
-- **WebSocket RPC.** Typed methods, streams and events, no request-ID plumbing.
-- **Typed SSE.** Clients iterate typed events and know when a stream failed.
-- **Everything in the contract.** HTTP, streams, sockets and WebRTC, checked in CI.
-- **One app model.** Features, Dishka dependencies and lifecycles for every transport.
+```ts
+const task = await client.tasks.complete({ task_id: 1 });
+```
 
 ## Installation
 
@@ -64,27 +60,9 @@ The generated client is one call: `task = await client.tasks.complete(task_id=1)
 uv add fastapi-canon
 ```
 
-Python 3.12–3.15. See [compatibility](docs/25-compatibility.md) for tested
-dependency combinations. Extras: `sse`, `websockets`, `webrtc`, `mcp`, `codegen`.
-Upgrading? See the [changelog](CHANGELOG.md) and [upgrade guide](docs/24-upgrading.md).
+Python 3.12–3.15. For the [quickstart](docs/01-quickstart.md), install
+`fastapi-canon[sse,websockets]` and add `fastapi-canon[codegen]` for development.
 
-## Learn Canon
-
-The [docs](docs/README.md) are a learning path; start with the
-[quickstart](docs/01-quickstart.md).
-
-| Step | Guide | You learn |
-| --- | --- | --- |
-| 1 | [Quickstart](docs/01-quickstart.md) | HTTP, SSE and RPC with one error, plus generated clients |
-| 2 | [Errors](docs/02-errors.md) | Public errors, fields and headers |
-| 3 | [Streaming](docs/03-streaming.md) | Typed SSE, POST streams, event unions |
-| 4 | [WebSockets](docs/04-websockets.md) | Methods, streams and events |
-| 5 | [Composition](docs/05-composition.md) | Features, Dishka services, policies, tests |
-| 6 | [Client generation](docs/06-codegen.md) | Generating clients and catching drift |
-| 7 | [Error checking](docs/07-error-checking.md) | Finding undeclared errors before runtime |
-| 8–10 | [Files](docs/08-file-transfers.md), [database](docs/09-database.md), [observability](docs/10-observability.md) | Production concerns |
-| 11–12 | [WebRTC](docs/11-webrtc.md), [MCP](docs/12-mcp.md) | Media sessions and agent tools |
-
-Runnable apps are in [`examples/`](examples/README.md). Coding agents can install
-the [bundled agent skill](fastapi_canon/skills/fastapi-canon/SKILL.md)
-with `uv run fastapi-canon skill install`.
+[Guides](docs/README.md) · [Examples](examples/README.md) ·
+[Compatibility](docs/25-compatibility.md) · [Upgrading](docs/24-upgrading.md) ·
+[Changelog](CHANGELOG.md)

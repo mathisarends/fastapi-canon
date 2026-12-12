@@ -17,6 +17,8 @@ export async function useApplication(
   api: ReturnType<typeof createClient>,
   signal: AbortSignal,
 ) {
+  // @ts-expect-error The selected tags exclude private streams.
+  api.projects.internal({ project_id: 1, "X-Stream-Tag": "test" });
   const project: Project = await api.projects.get(
     { project_id: 1 },
     { signal },

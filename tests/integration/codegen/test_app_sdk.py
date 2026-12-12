@@ -62,6 +62,7 @@ async def test_application_sdk_combines_live_transports_and_owns_their_lifetime(
 ) -> None:
     config = _project(
         tmp_path,
+        'include-tags = ["projects"]\n'
         'model-names = {ProjectEvent = "EventPayload", ProjectsCancelParams = "CancelPayload"}',
     )
     assert generate(load_config(config))[1].status == "updated"
@@ -99,6 +100,9 @@ async def test_application_sdk_combines_live_transports_and_owns_their_lifetime(
             **contract["paths"]["/projects/{project_id}/events"]["get"],
             "operationId": "projects.start",
         }
+    }
+    contract["paths"]["/internal/{project_id}"] = {
+        "get": {**stream, "tags": ["private"], "operationId": "projects.internal"}
     }
     openapi.write_text(json.dumps(contract), encoding="utf-8")
     generate(load_config(config), offline=True)

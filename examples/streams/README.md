@@ -34,8 +34,8 @@ schemas:
 uv run --locked fastapi-canon contracts export --app examples.streams.app:app --output-dir contracts
 ```
 
-Use [`fastapi-canon generate`](../../docs/06-codegen.md) to coordinate separate
-Python or TypeScript stream clients. HTTP generation uses external tooling.
+[Generate a client](../../docs/06-codegen.md) with `sse` for streams alone
+or `app-sdk` for streams and HTTP together.
 
 ## Tests
 

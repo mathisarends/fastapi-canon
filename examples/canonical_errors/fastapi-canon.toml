@@ -3,6 +3,20 @@ version = 2
 app = "app:create_app"
 contracts = "contracts"
 
+[codegen.targets.python]
+generator = "app-sdk"
+language = "python"
+output = "dist/python"
+package = "projects_client"
+client-name = "ProjectsClient"
+
+[codegen.targets.web]
+generator = "app-sdk"
+language = "typescript"
+output = "dist/web"
+package-name = "@example/projects"
+
+# Standalone clients used by the version-1 migration example.
 [codegen.targets.streams]
 generator = "sse"
 language = "typescript"

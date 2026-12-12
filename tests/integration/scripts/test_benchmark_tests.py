@@ -9,6 +9,7 @@ _SCRIPT = Path(__file__).resolve().parents[3] / "scripts/benchmark_tests.py"
 def test_benchmark_records_real_test_phases_fixtures_and_subprocesses(
     tmp_path: Path,
 ) -> None:
+    # Confine nested pytest collection to this test, away from other temp files.
     source = tmp_path / "test_sample.py"
     source.write_text(
         "import subprocess\n"
@@ -31,6 +32,7 @@ def test_benchmark_records_real_test_phases_fixtures_and_subprocesses(
             "--output",
             str(output),
             "--",
+            f"--confcutdir={tmp_path}",
             str(source),
         ],
         capture_output=True,
@@ -41,7 +43,7 @@ def test_benchmark_records_real_test_phases_fixtures_and_subprocesses(
 
     assert result.returncode == 0, result.stdout + result.stderr
     report = json.loads(output.read_text("utf-8"))
-    assert report["pytest_args"] == [str(source)]
+    assert report["pytest_args"] == [f"--confcutdir={tmp_path}", str(source)]
     assert report["median_seconds"] > 0
     assert len(report["rounds"]) == 2
     measured = report["rounds"][0]
@@ -73,6 +75,7 @@ def test_benchmark_preserves_failures_and_stops_repeating(tmp_path: Path) -> Non
             "--output",
             str(output),
             "--",
+            f"--confcutdir={tmp_path}",
             str(source),
         ],
         capture_output=True,

@@ -74,7 +74,8 @@ async def test_one_python_feature_shares_http_sse_and_rpc(tmp_path: Path) -> Non
     async with (
         asyncio.timeout(15),
         serve(create_app()) as base,
-        sdk.Service(base.replace("ws://", "http://")) as api,
+        httpx2.AsyncClient() as http,
+        sdk.Service(base.replace("ws://", "http://"), http_client=http) as api,
     ):
         project = await api.projects.get(project_id=1)
         assert isinstance(project, sdk.Project)
@@ -88,6 +89,11 @@ async def test_one_python_feature_shares_http_sse_and_rpc(tmp_path: Path) -> Non
             async for _ in api.projects.events(project_id=2):
                 pass
         assert isinstance(stream.value.problem, sdk.ProjectMissingProblemEmbedded)
+        pending = api.projects.events(project_id=1)
+        await api.aclose()
+        with pytest.raises(RuntimeError, match="closed"):
+            await anext(pending)
+        assert not http.is_closed
     with pytest.raises(RuntimeError, match="closed"):
         await api.projects.get(project_id=1)
 
@@ -143,9 +149,13 @@ async def test_dedicated_rpc_sessions_are_scoped_to_the_python_client(
     ):
         assert await api.terminal.history() == ["ls"]
         assert await api.jobs.list() == ["build"]
+        async with api.jobs.updates(prefix="next:") as updates:
+            assert await anext(updates) == sdk.Chunk(data="next:build")
         assert not hasattr(api.terminal, "write")
         async with api.terminal.connect() as session:
             assert await session.write(data="hello") == "hello"
+            async with session.output() as output:
+                assert await anext(output) == sdk.Chunk(data="$ ")
             assert await session.tabs.count() == 1
             await api.aclose()
             assert session.closed.done()

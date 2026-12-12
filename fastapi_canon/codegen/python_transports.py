@@ -57,7 +57,7 @@ class PythonTransports:
                 PythonMethod(
                     source="sse:" + operation.operation_id,
                     path=path,
-                    binding="ctx.sse." + ".".join(path),
+                    binding=f"ctx.stream(ctx.sse.{'.'.join(path)})",
                 )
             )
 

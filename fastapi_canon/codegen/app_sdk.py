@@ -21,6 +21,7 @@ from fastapi_canon.codegen.typescript_layout import BODY_INDENT, WIDTH, call, li
 from fastapi_canon.codegen.typescript_schema import SchemaTypes
 from fastapi_canon.codegen.writer import write_generated_files
 from fastapi_canon.integrations.sse.codegen.names import identifier
+from fastapi_canon.integrations.sse.codegen.openapi import resolve_ref
 
 _MANIFEST = ".canon-app-sdk.json"
 # Members of the generated classes' Resource base.
@@ -52,7 +53,9 @@ class AppSdkGenerator:
     contract = "openapi"
     optional_contracts = ("openrpc", "webrtc")
     settings: Mapping[str, frozenset[str]] = {
-        "typescript": frozenset({"package-name", "operation-names", "model-names"}),
+        "typescript": frozenset(
+            {"package-name", "include-tags", "operation-names", "model-names"}
+        ),
         "python": frozenset(
             {
                 "package",
@@ -73,6 +76,12 @@ class AppSdkGenerator:
     def render_application(
         self, target: TargetConfig, documents: dict[str, Any], contracts: Path
     ) -> Rendering:
+        documents = {
+            **documents,
+            "openapi": _selected(
+                documents["openapi"], target.options.get("include-tags")
+            ),
+        }
         if target.language == "python":
             from fastapi_canon.codegen.python_sdk import python_files
 
@@ -95,6 +104,36 @@ class AppSdkGenerator:
 
 
 GENERATOR = AppSdkGenerator()
+
+
+def _selected(document: dict[str, Any], tags: Any) -> dict[str, Any]:
+    if not re.fullmatch(r"3\.[012]\.\d+(?:[-+].+)?", str(document.get("openapi", ""))):
+        raise ValueError("The app SDK requires OpenAPI 3.0, 3.1 or 3.2")
+    if tags is None:
+        return document
+    if (
+        not isinstance(tags, list)
+        or not tags
+        or any(not isinstance(tag, str) or not tag for tag in tags)
+        or len(set(tags)) != len(tags)
+    ):
+        raise ValueError("include-tags must contain unique nonempty OpenAPI tags")
+    wanted = set(tags)
+    found: set[str] = set()
+    paths = {}
+    for path, raw in document.get("paths", {}).items():
+        item = {}
+        for key, op in resolve_ref(document, raw).items():
+            if isinstance(op, dict) and "responses" in op:
+                matching = wanted.intersection(op.get("tags", []))
+                if not matching:
+                    continue
+                found.update(matching)
+            item[key] = op
+        paths[path] = item
+    if missing := wanted - found:
+        raise ValueError("Unknown include-tags: " + ", ".join(sorted(missing)))
+    return {**document, "paths": paths}
 
 
 def _typescript_files(

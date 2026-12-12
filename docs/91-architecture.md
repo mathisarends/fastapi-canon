@@ -35,7 +35,7 @@ The dependency map and source policies are enforced by [Smelt](../smelt.yml).
 | Composition | Owns feature installation, routing, Dishka and lifecycle integration |
 | Contracts | Exports the installed application's contracts without starting its runtime |
 | Integrations | Own their transport or resource lifecycle; transports do not import siblings |
-| Generation | Reads contracts and coordinates specialized or external generators |
+| Generation | Builds app SDKs and coordinates standalone and external generators |
 | CLI | Adapts commands to composition, analysis, export and generation |
 | Analysis | Checks source without importing application code; standard library only |
 

@@ -1,15 +1,27 @@
 # 24. Upgrading
 
-The 0.10.0 release includes composition, HTTP contracts, SSE, WebSocket
-RPC/sockets, WebRTC and their client generators in one `fastapi-canon` wheel.
-Earlier independent distributions remain available at their existing published
-versions.
+Apply the sections newer than your installed version. See the
+[changelog](../CHANGELOG.md) for all changes.
 
-Development and future releases now use
-[`mathisarends/fastapi-canon`](https://github.com/mathisarends/fastapi-canon).
-The [repository migration](94-repository-migration.md) records the
-source history and publishing setup. The repository move does not rename the
-PyPI project or add further Python import changes.
+## Upgrade to 0.35.0
+
+**Prepared.** Existing version-2 targets and TypeScript calls keep working.
+To add Python, copy the [Python target](06-codegen.md#configure) into
+`fastapi-canon.toml`, choose a fresh output directory and run
+`uv run fastapi-canon generate`. Install `pydantic`, `httpx2` and, for RPC,
+`websockets` in the consuming project.
+
+Both clients expose the same feature paths. For example, TypeScript's
+`api.projects.get({ project_id: 1 })` becomes `api.projects.get(project_id=1)`
+in Python. Use `async with` for the Python client and its dedicated sessions.
+
+If you set `include-tags`, regenerate both clients and check call sites for
+omitted HTTP or SSE methods. Leave it unset to keep all operations.
+
+## Upgrade to 0.34.1
+
+Regenerate your TypeScript client to see named RPC parameters and concrete
+return types. Existing calls keep working.
 
 ## Upgrade to 0.34.0
 
@@ -35,15 +47,11 @@ Regenerate your TypeScript `app-sdk`. Call methods on their namespace, such as
 
 ## Upgrade to 0.31.0
 
-See the [changelog](../CHANGELOG.md#0310---2026-12-02).
-
 - Install FastMCP 4.2 or newer in the 4.x series with the `mcp` extra.
 - With `Mcp(mask_error_details=True)`, create every mounted server with
   `mask_error_details=True`.
 
 ## Upgrade to 0.30.0
-
-See the [changelog](../CHANGELOG.md#0300---2026-11-28).
 
 - Import `RpcEventErrorPolicy` from `fastapi_canon.integrations.websockets`.
   Replace `on_error="close"` with `on_error=RpcEventErrorPolicy.CLOSE` and omit
@@ -66,8 +74,6 @@ See the [changelog](../CHANGELOG.md#0300---2026-11-28).
   CLI migration instructions.
 
 ## Upgrade to 0.29.0
-
-See the [changelog](../CHANGELOG.md#0290---2026-11-25).
 
 Canon 0.30.0 adds lookup for 0.29 migration IDs from the changelog, for example
 `fastapi-canon explain CANON-029-NATIVE-SSE-ROUTES`.
@@ -166,9 +172,6 @@ Canon 0.30.0 adds lookup for 0.29 migration IDs from the changelog, for example
 
 ## Upgrade to 0.28.0
 
-Version 0.28.0 was published on 2026-11-25. See the
-[changelog](../CHANGELOG.md#0280---2026-11-25).
-
 - Rerun `fastapi-canon check composition --app module:app --fail-on warning`.
   If it reports `canon.contracts.W001`, declare the GET response with
   `response=CanonResponse.binary("application/pdf")` using its actual media type,
@@ -187,9 +190,6 @@ Version 0.28.0 was published on 2026-11-25. See the
 
 ## Upgrade to 0.27.0
 
-Version 0.27.0 was published on 2026-11-24. See the
-[changelog](../CHANGELOG.md#0270---2026-11-24).
-
 - Pass a fresh app factory to `fastapi-canon check composition --app`. The CLI
   releases its Canon resources even if checks fail. For a shared app, pass
   `--app module:app` or call `check_app(app)` in Python.
@@ -201,9 +201,6 @@ Version 0.27.0 was published on 2026-11-24. See the
   with `onCredentialsExpired`.
 
 ## Upgrade to 0.26.0
-
-Version 0.26.0 was published on 2026-11-23. See the
-[changelog](../CHANGELOG.md#0260---2026-11-23).
 
 ### Read merged feature errors from the registry
 
@@ -613,7 +610,7 @@ shows separate clients, problem normalization and resource ownership.
 ## Upgrade to 0.17.0
 
 Canon 0.17.0 replaces domain SDK generation with a version-2 workflow.
-Use external HTTP tooling and specialized clients; see [migration](24-upgrading.md#codegen-version-1-to-2).
+See [codegen version 1 to 2](#codegen-version-1-to-2) for current targets.
 The error checker also follows additional call paths and can report previously
 missed CAN001/CAN002 findings. Run it against all application import roots,
 map escaping application exceptions with `Error` and declare them on operations
@@ -866,163 +863,50 @@ for the release's migration details.
 
 ## Installation
 
+If you still depend on `fastapi-streams`, `fastapi-rpckit` or `fastapi-webrtc`,
+replace them with the [extras](21-public-api.md#package-and-dependencies) you
+use. Rename the old `streams` extra to `sse`.
+
 ```console
 uv add "fastapi-canon[sse,websockets,webrtc]"
 uv add --dev "fastapi-canon[codegen]"
 ```
 
-For the reference WebRTC engine, also select `aiortc`:
-
-```console
-uv add "fastapi-canon[webrtc,aiortc]"
-```
-
-Every install contains all Python feature modules and generator templates.
-Extras install the dependency versions needed by a feature; they do not install
-another Canon distribution. SSE selects FastAPI >=0.143.3 and Pydantic >=2.11.2,
-while base composition requires FastAPI >=0.121 and Pydantic >=2.9 in 0.13.0.
-The published 0.12.0 base requires FastAPI >=0.115. WebSockets
-selects its Pydantic and typing requirements. WebRTC selects its AnyIO, Starlette
-and typing requirements. `codegen` selects the template/schema tooling and model
-dependencies needed to generate clients from saved contracts. It does not
-require an application import or the aiortc engine.
-
-Dishka is a base dependency. Python server WebSockets use FastAPI/Starlette;
-the `websockets` Python client package is only needed by generated client
-applications that select that transport. Generated SSE consumers install their
-selected HTTP backend (`httpx` or `httpx2`) separately. From 0.20.0, core and
-`otel` require FastAPI >=0.143.1; `otel` adds OpenTelemetry API >=1.40,<2
-for native HTTP telemetry, Dishka port observations and WebSocket middleware. Application
-providers/exporters remain application-owned. See the [telemetry guide](10-observability.md).
-
-Remove the old `fastapi-streams`, `fastapi-rpckit` and `fastapi-webrtc` direct
-dependencies from your application. Replace Canon's former `streams` extra with
-`sse`. There are no imports forwarded to the earlier distributions.
-
-## Agent skill
-
-From your application project, install the bundled `fastapi-canon` agent skill:
-
-```console
-uv run fastapi-canon skill install
-```
-
-This copies the skill and its references to `.agents/skills/fastapi-canon`
-and `.claude/skills/fastapi-canon`. To update both from your installed Canon
-version:
-
-```console
-uv sync --upgrade-package fastapi-canon
-uv run fastapi-canon skill install --force
-```
-
-`--force` replaces the complete destination directories, including local edits.
-Keep custom guidance elsewhere. Use `--destination <skill-directory>` for a
-single custom destination. Installation uses the installed Canon bundle and
-does not download another skill version.
+Add `aiortc` for the reference WebRTC engine. Install the selected HTTP backend
+and `websockets` in Python projects that use the generated clients.
 
 ## Python imports
 
-| Earlier import | Canon import |
+| Earlier import | Current import |
 | --- | --- |
 | `fastapi_streams` | `fastapi_canon.integrations.sse` |
 | `fastapi_rpckit` | `fastapi_canon.integrations.websockets` |
+| `fastapi_rpckit.integrations` | `fastapi_canon.integrations.websockets.adapters` |
 | `fastapi_webrtc` | `fastapi_canon.integrations.webrtc` |
-| `fastapi_canon.integrations.streams` | `APIRouter.sse()` |
 
-Declare SSE streams with `APIRouter.sse()`. In 0.21.0, declare WebRTC sessions
-with `WebRtcRouter.session()` and contribute that router through `Feature.routers`.
-Versions 0.16.0–0.20.0 used `APIRouter.webrtc()` instead.
-WebRTC value types such as `Session` and `SessionCapacity` remain in
-`fastapi_canon.integrations.webrtc`, and engine adapter types live in
-`fastapi_canon.integrations.webrtc.engines`.
-In 0.13.0, use `CanonWebSocketRouter` instead of the earlier service and adapter
-factories; follow the [WebSocket migration guide](integrations/websockets/11-migration.md).
-Use `fastapi_canon.__version__` for the single Canon version.
-
-WebSocket framework adapters live under
-`fastapi_canon.integrations.websockets.adapters`, for example `.adapters.dishka`.
-Replace the former `fastapi_rpckit.integrations` prefix with that path.
-Import the optional media adapter from
-`fastapi_canon.integrations.webrtc.engines.aiortc`. WebSocket logger filters
-should use `fastapi_canon.integrations.websockets`.
-
-Earlier prepared snapshots used `fastapi_canon.sse`, `.websockets` and `.webrtc`.
-Replace those short paths with `fastapi_canon.integrations.sse`, `.websockets`
-and `.webrtc`. There are no parallel short namespace aliases. See the
-[canonical API](21-public-api.md) for the public namespace map.
+For routes, use [`EventSourceResponse`](03-streaming.md),
+[`APIRouter.include_channel()`](04-websockets.md) or
+[`WebRtcRouter.session()`](11-webrtc.md).
 
 ## Commands
 
-In 0.10.0, replace the previous `canon` executable with `fastapi-canon` in scripts
-and CI. Subcommand options stay the same.
-
-```console
-uv run fastapi-canon --help
-uv run fastapi-canon --version
-uv run fastapi-canon check errors src --strict
-
-uv run fastapi-canon sse schema --app app.main:app --output contracts/openapi.json
-uv run fastapi-canon sse generate --schema contracts/openapi.json --language typescript --output frontend/generated/sse
-uv run fastapi-canon sse sync --config pyproject.toml --check --diff
-
-uv run fastapi-canon websockets schema app.contracts:contract --output contracts/openrpc.json
-uv run fastapi-canon websockets generate --config rpcgen.toml --check
-
-uv run fastapi-canon webrtc contract --app app.main:app --output contracts/webrtc.json
-uv run fastapi-canon webrtc generate --contract contracts/webrtc.json --output frontend/generated/webrtc --check
-```
-
-`python -m fastapi_canon` accepts the same arguments as `fastapi-canon`. Each transport
-retains its existing command options, strict diagnostics, configuration format
-and owned output directory. SSE uses `[tool.fastapi-canon.sse]`; its former
-`[tool.fastapi-streams]` table remains accepted for one transition release with
-a deprecation warning. WebSocket `rpcgen.toml` is retained. Update command names
-and application imports, then regenerate all clients to update their manifests.
-Binding plugins must declare `fastapi_canon.integrations.websockets.socket_bindings` entry
-points and import the Canon binding APIs.
-
-The packaging migration retains WebRTC signaling identifiers and existing
-output ownership manifests. Canon 0.10.0 adds the shared application-error
-bindings and generated-client changes described in [canonical errors](02-errors.md).
-Regenerate clients and follow that guide when adopting the new stream profile.
-
-## Common codegen workflow
-
-Canon 0.10.0 added version-1 `fastapi-canon generate` configuration, shared model/error
-identity and a domain SDK facade. JSON HTTP calls, SSE, JSON-RPC and sessions can
-contribute to one output per language. Put generation settings in `[codegen]` in
-`fastapi-canon.toml`, or `[tool.fastapi-canon.codegen]` in `pyproject.toml`. Follow the
-[codegen guide](06-codegen.md) and choose a fresh output
-when adopting the common workflow. Specialized generator commands remain
-available with their own configuration and ownership; never point multiple
-generators at the same SDK directory.
+Replace `canon` with `fastapi-canon` in scripts and CI. Move SSE settings to
+`[tool.fastapi-canon.sse]` and keep `rpcgen.toml` for standalone RPC clients.
+Register socket bindings under
+`fastapi_canon.integrations.websockets.socket_bindings`.
+Regenerate clients to update their manifests.
 
 ## Codegen version 1 to 2
 
-Version-1 domain SDK generation is removed. There is no compatibility facade.
-Replace `sources`, `identities`, `names`, operation mappings and combined language
-targets with the version-2 app/target configuration. Use fresh, separate native
-output directories and an external HTTP generator. Review old SDK-owned files
-before deleting them; version 2 does not interpret `.canon-codegen.json`.
-
-Update call sites to the specialized client APIs and your HTTP tool's generated
-functions/query helpers. Replace facade-specific `.safe()`, connection options,
-model imports and error-class checks. RPC/SSE/media connection lifetimes remain
-explicit. No wire-protocol migration is required solely for this workflow change.
-The server no longer adds SDK-only `x-canon-model-id`/`x-canon-model-name` hints;
-standard JSON Schema IDs supplied by applications remain untouched. Update JSON
-report consumers from the old SDK-oriented schema to the per-step version 2.
-
-The [shared-error example](../examples/canonical_errors/README.md) demonstrates
-separate native clients. Standalone [SSE](integrations/sse/02-codegen.md),
-[WebSocket](integrations/websockets/08-clients.md) and
-[WebRTC](11-webrtc.md) workflows remain available.
-
-For an executable consumer migration, follow the example's
-[Python and TypeScript adapters](../examples/canonical_errors/README.md#replace-a-version-1-sdk-consumer).
-It covers a borrowed HTTPX2 pool, SSE admission and terminal problems, error
-normalization across generated classes, and separately owned RPC connections with
-session renewal. Supply your application's authentication policy; the public demo
-does not implement session management. Keep connection cancellation, reconnect and
-pool ownership explicit when replacing version-1 bindings.
+1. Replace `sources`, `identities`, `names` and combined targets with the
+   [version-2 configuration](06-codegen.md#configure). Choose `app-sdk` per
+   language or keep separate transport clients and your own HTTP generator.
+2. Use fresh output directories. Version 2 ignores `.canon-codegen.json`.
+   Review the old generated files before deleting them.
+3. Update model imports, connection handling and error checks. Replace
+   `.safe()` with [exception handling](06-codegen.md#errors-in-clients).
+   The [migration example](../examples/canonical_errors/README.md#replace-a-version-1-sdk-consumer)
+   shows how to share a pool and handle errors across standalone clients.
+4. Update CI to read per-step JSON reports. Exported schemas no longer carry
+   `x-canon-model-id` or `x-canon-model-name`. Application JSON Schema IDs
+   and the wire protocol stay unchanged.

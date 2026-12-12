@@ -2,9 +2,8 @@
 
 [Documentation](../../03-streaming.md) · [Project](../../03-streaming.md)
 
-Use the [generation workflow](../../06-codegen.md) to coordinate specialized
-clients and external HTTP tooling. This guide documents standalone generation
-and transport-specific options.
+For one client with HTTP, SSE and RPC, use the [app SDK](../../06-codegen.md).
+This guide covers standalone clients.
 
 ## Export and generate
 
