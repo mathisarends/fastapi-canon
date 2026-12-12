@@ -1,6 +1,6 @@
 import json
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -8,7 +8,7 @@ from fastapi_canon.codegen.schema_emitter import property_name
 from fastapi_canon.codegen.typescript_layout import BODY_INDENT, Code, call
 from fastapi_canon.codegen.typescript_schema import SchemaTypes
 from fastapi_canon.integrations.sse.codegen.names import identifier
-from fastapi_canon.integrations.sse.codegen.openapi import is_event_stream
+from fastapi_canon.integrations.sse.codegen.openapi import is_event_stream, resolve_ref
 
 _METHODS = frozenset(
     {"get", "head", "post", "put", "patch", "delete", "options", "trace"}
@@ -51,38 +51,58 @@ def operation_doc(*parts: str | None, deprecated: bool = False) -> str:
 
 
 def http_operations(types: SchemaTypes) -> Iterator[SdkOperation]:
-    for path, raw_item in types.document.get("paths", {}).items():
+    for endpoint in _http_endpoints(types.document):
+        try:
+            yield _operation(types, endpoint)
+        except ValueError as error:
+            raise ValueError(
+                f"{endpoint.method.upper()} {endpoint.path}: {error}"
+            ) from error
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _HttpEndpoint:
+    path: str
+    method: str
+    operation: Mapping[str, Any]
+    parameters: tuple[dict[str, Any], ...]
+    request: Mapping[str, Any]
+    responses: Mapping[str, dict[str, Any]]
+
+
+def _http_endpoints(document: dict[str, Any]) -> Iterator[_HttpEndpoint]:
+    for path, raw_item in document.get("paths", {}).items():
         if (
             not path.startswith("/")
             or re.search(r"[?#\\\x00-\x20]", path)
             or any(p in {".", ".."} for p in path.split("/"))
         ):
             raise ValueError(f"Invalid HTTP contract path: {path!r}")
-        item = types.resolve(raw_item)
+        item = resolve_ref(document, raw_item)
         for method, operation in item.items():
             if method not in _METHODS:
                 continue
             try:
-                result = _operation(types, item, operation, path=path, method=method)
+                result = _endpoint(document, item, operation, path=path, method=method)
             except ValueError as error:
                 raise ValueError(f"{method.upper()} {path}: {error}") from error
             if result is not None:
                 yield result
 
 
-def _operation(
-    types: SchemaTypes,
+def _endpoint(
+    document: dict[str, Any],
     item: dict[str, Any],
     op: dict[str, Any],
     *,
     path: str,
     method: str,
-) -> SdkOperation | None:
+) -> _HttpEndpoint | None:
     success_media = [
         name
         for status, response in op.get("responses", {}).items()
         if status.startswith("2")
-        for name in types.resolve(response).get("content", {})
+        for name in resolve_ref(document, response).get("content", {})
     ]
     if any(is_event_stream(name) for name in success_media):
         if len(success_media) != 1:
@@ -90,19 +110,39 @@ def _operation(
                 "Mixed SSE and ordinary HTTP success representations need separate operations"
             )
         return None
-    referenced = types.references
-    result_types, responses = _responses(types, op, method)
-    request = types.resolve(op.get("requestBody", {}))
-    inputs, parameters, required = _parameters(
-        types, item, op, path=path, body=bool(request)
-    )
-    if method == "trace":
-        raise ValueError("Fetch does not support TRACE")
+    request = resolve_ref(document, op.get("requestBody", {}))
+    parameters = _parameters(document, item, op, path=path, body=bool(request))
     if not op.get("responses"):
         raise ValueError("Declare at least one HTTP response")
     source = op.get("operationId")
     if not isinstance(source, str) or not source:
         raise ValueError("Expected a non-empty operationId")
+    return _HttpEndpoint(
+        path=path,
+        method=method,
+        operation=op,
+        parameters=parameters,
+        request=request,
+        responses=_responses(document, op, method),
+    )
+
+
+def _operation(types: SchemaTypes, endpoint: _HttpEndpoint) -> SdkOperation:
+    path, method, op = endpoint.path, endpoint.method, endpoint.operation
+    request, parameters = endpoint.request, endpoint.parameters
+    source = op["operationId"]
+    if method == "trace":
+        raise ValueError("Fetch does not support TRACE")
+    referenced = types.references
+    result_types, responses = _response_types(types, endpoint.responses)
+    inputs = []
+    required = False
+    for p in parameters:
+        wire, schema = p["name"], p["schema"]
+        required |= bool(p.get("required"))
+        inputs.append(
+            f"{property_name(wire)}{'' if p.get('required') else '?'}: {types.expression(schema, use='input')}"
+        )
     if request and method in {"get", "head"}:
         raise ValueError("Fetch cannot send a body with GET or HEAD")
     body, media = _body(types, request)
@@ -115,7 +155,7 @@ def _operation(
         if values := {
             p["name"]: Code(text=_input(p["name"]))
             for p in parameters
-            if p["location"] == location
+            if p["in"] == location
         }:
             parts[location] = values
     if media:
@@ -186,13 +226,11 @@ def _path_expression(path: str) -> str:
 
 
 def _responses(
-    types: SchemaTypes, operation: dict[str, Any], method: str
-) -> tuple[list[str], dict[str, dict[str, str]]]:
-    variants = []
-    statuses: dict[str, dict[str, str]] = {}
+    document: dict[str, Any], operation: dict[str, Any], method: str
+) -> dict[str, dict[str, Any]]:
+    statuses: dict[str, dict[str, Any]] = {}
     for status, value in operation.get("responses", {}).items():
         if status in _REDIRECTS:
-            variants.append("Response")
             statuses[status] = {}
             continue
         if status in _FAILURE_RANGES:
@@ -205,9 +243,23 @@ def _responses(
             )
         if not status.startswith("2") and status != "304":
             continue
-        content = types.resolve(value).get("content", {})
+        content = resolve_ref(document, value).get("content", {})
+        statuses[status] = (
+            {} if method == "head" or status in {"204", "205", "304"} else content
+        )
+    return statuses
+
+
+def _response_types(
+    types: SchemaTypes, contents: Mapping[str, dict[str, Any]]
+) -> tuple[list[str], dict[str, dict[str, str]]]:
+    variants = []
+    statuses: dict[str, dict[str, str]] = {}
+    for status, content in contents.items():
         media = {}
-        if method == "head" or status in {"204", "205", "304"} or not content:
+        if status in _REDIRECTS:
+            variants.append("Response")
+        elif not content:
             variants.append("void")
         else:
             for name, entry in content.items():
@@ -227,18 +279,18 @@ def _responses(
 
 
 def _parameters(
-    types: SchemaTypes,
+    document: dict[str, Any],
     item: dict[str, Any],
     op: dict[str, Any],
     *,
     path: str,
     body: bool,
-) -> tuple[list[str], list[dict[str, Any]], bool]:
+) -> tuple[dict[str, Any], ...]:
     merged = {}
     for layer in (item, op):
         local = {}
         for raw in layer.get("parameters", []):
-            parameter = types.resolve(raw)
+            parameter = resolve_ref(document, raw)
             location, wire = parameter["in"], parameter["name"]
             identity = (location, wire.lower() if location == "header" else wire)
             if identity in local:
@@ -248,8 +300,6 @@ def _parameters(
     markers = set(re.findall(r"\{([^{}]+)\}", path))
     if markers != {wire for loc, wire in merged if loc == "path"}:
         raise ValueError("Path placeholders and declared path parameters differ")
-    inputs: list[str] = []
-    needed = False
     parameters: list[dict[str, Any]] = []
     owners: dict[str, str] = {"body": "the request body"} if body else {}
     for (loc, _), p in merged.items():
@@ -272,7 +322,7 @@ def _parameters(
             )
         required = bool(p.get("required"))
         if not _wire_parameter(
-            types, schema, arrays=loc == "query", nullable=not required
+            document, schema, arrays=loc == "query", nullable=not required
         ):
             raise ValueError(f"Unsupported wire shape for {loc} parameter {wire!r}")
         if loc == "path" and not p.get("required"):
@@ -283,16 +333,12 @@ def _parameters(
                 f"Input {wire!r} names both {owners[wire]} and a {loc} parameter"
             )
         owners[wire] = f"a {loc} parameter"
-        needed |= required
-        inputs.append(
-            f"{property_name(wire)}{'' if required else '?'}: {types.expression(schema, use='input')}"
-        )
-        parameters.append({"name": wire, "location": loc})
-    return inputs, parameters, needed
+        parameters.append(p)
+    return tuple(parameters)
 
 
 def _wire_parameter(
-    types: SchemaTypes,
+    document: dict[str, Any],
     schema: Any,
     *,
     arrays: bool,
@@ -306,8 +352,8 @@ def _wire_parameter(
         if ref in visited:
             return False
         return _wire_parameter(
-            types,
-            types.resolve(schema),
+            document,
+            resolve_ref(document, schema),
             arrays=arrays,
             nullable=nullable,
             visited=visited | {ref},
@@ -316,7 +362,7 @@ def _wire_parameter(
         if key in schema:
             return bool(schema[key]) and all(
                 _wire_parameter(
-                    types, item, arrays=arrays, nullable=nullable, visited=visited
+                    document, item, arrays=arrays, nullable=nullable, visited=visited
                 )
                 for item in schema[key]
             )
@@ -324,7 +370,7 @@ def _wire_parameter(
     if isinstance(kind, list):
         return all(
             _wire_parameter(
-                types,
+                document,
                 {**schema, "type": t},
                 arrays=arrays,
                 nullable=nullable,
@@ -334,7 +380,7 @@ def _wire_parameter(
         )
     if kind == "array":
         return arrays and _wire_parameter(
-            types, schema.get("items"), arrays=False, nullable=False, visited=visited
+            document, schema.get("items"), arrays=False, nullable=False, visited=visited
         )
     if "const" in schema or "enum" in schema:
         return all(
@@ -346,7 +392,7 @@ def _wire_parameter(
     )
 
 
-def _body(types: SchemaTypes, request: dict[str, Any]) -> tuple[str, dict[str, str]]:
+def _body(types: SchemaTypes, request: Mapping[str, Any]) -> tuple[str, dict[str, str]]:
     if not request:
         return "", {}
     content = request.get("content", {})
