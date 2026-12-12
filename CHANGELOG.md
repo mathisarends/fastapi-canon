@@ -2,6 +2,15 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Added
+
+- Generate a typed async Python client with `generator = "app-sdk"` and
+  `language = "python"`. HTTP, SSE and WebSocket RPC share feature namespaces.
+  See [client generation](docs/06-codegen.md#one-python-package-unreleased)
+  ([#315](https://github.com/mathisarends/fastapi-canon/issues/315)).
+
 ## 0.34.1 - 2026-12-09
 
 ### Fixed
