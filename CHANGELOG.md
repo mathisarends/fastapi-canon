@@ -6,10 +6,12 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
-- Regenerate the Python `app-sdk` and pass `uuid.UUID` values for OpenAPI
-  `uuid` strings. Remove manual parsing of response fields. Invalid UUIDs now
-  fail validation. The wire format is unchanged
-  ([#319](https://github.com/mathisarends/fastapi-canon/issues/319)).
+- Regenerate the Python `app-sdk` and pass `uuid.UUID` and timezone-aware
+  `datetime.datetime` values for OpenAPI `uuid` and `date-time` strings.
+  Remove manual parsing of response fields. Invalid values and timestamps
+  without an offset now fail validation. The wire format is unchanged
+  ([#319](https://github.com/mathisarends/fastapi-canon/issues/319),
+  [#320](https://github.com/mathisarends/fastapi-canon/issues/320)).
 
 ## 0.35.0 - 2026-12-12
 
