@@ -1,5 +1,4 @@
 import json
-import re
 from typing import Any, Literal
 from urllib.parse import unquote
 
@@ -13,10 +12,6 @@ type SchemaUse = Literal["input", "output", "form"]
 
 class SchemaTypes:
     def __init__(self, document: dict[str, Any], models: SdkModels) -> None:
-        if not re.fullmatch(
-            r"3\.[012]\.\d+(?:[-+].+)?", str(document.get("openapi", ""))
-        ):
-            raise ValueError("The app SDK requires OpenAPI 3.0, 3.1 or 3.2")
         self.document = document
         self.models = models
         self._document = {

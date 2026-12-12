@@ -3,6 +3,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Self
+{% if "sse" in flags %}
+from collections.abc import AsyncGenerator, Callable
+from contextlib import aclosing
+from functools import wraps
+{% endif %}
 {% if "sessions" in flags %}
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -43,6 +48,21 @@ class Context:
         self.http = Http(base_url, headers, http_client)
 {% if "sse" in flags %}
         self.sse = StreamClient(base_url, headers=headers, http_client=self.http.client)
+{% endif %}
+{% if "sse" in flags %}
+
+    def stream[**P, T](
+        self, method: Callable[P, AsyncGenerator[T, None]],
+    ) -> Callable[P, AsyncGenerator[T, None]]:
+        @wraps(method)
+        async def events(*args: P.args, **kwargs: P.kwargs) -> AsyncGenerator[T, None]:
+            if self.http.closed:
+                raise RuntimeError("The client is closed")
+            async with aclosing(method(*args, **kwargs)) as source:
+                async for event in source:
+                    yield event
+
+        return events
 {% endif %}
 {% if "rpc" in flags %}
 
