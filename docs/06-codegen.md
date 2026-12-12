@@ -54,7 +54,7 @@ Use snake_case keywords and one request media type per endpoint. Pass a model
 or bytes as `body`. A 204 returns `None`. For downloads, iterate
 `response.aiter_bytes()` inside `async with api.files.download() as response`.
 
-[0.36.0 (unreleased)](24-upgrading.md#upgrade-to-0360) maps OpenAPI `uuid` to
+[Canon 0.36.0](24-upgrading.md#upgrade-to-0360) maps OpenAPI `uuid` to
 `uuid.UUID` and `date-time` to timezone-aware `datetime.datetime`.
 
 HTTP and SSE share `headers` and a pool. Close any injected `http_client`
