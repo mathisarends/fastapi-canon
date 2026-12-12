@@ -57,6 +57,10 @@ Use snake_case keyword arguments. Pass a model or bytes as `body`. For downloads
 use `async with api.files.download() as response` and iterate `response.aiter_bytes()`.
 A 204 returns `None`. Use one request media type per endpoint.
 
+In the unreleased Python SDK, OpenAPI strings with `format: uuid` become
+`uuid.UUID`. Pass these objects directly in models and HTTP parameters.
+Plain strings stay `str`.
+
 HTTP and SSE share `headers` and a pool. An injected `http_client` stays open
 after `api.aclose()`. Set `python-http-client = "httpx"` to use HTTPX instead
 of HTTPX2. Pass WebSocket headers separately as `rpc_headers`.

@@ -42,6 +42,7 @@ class Scalar:
         "string", "integer", "number", "boolean", "null", "never", "JsonValue"
     ]
     constraints: tuple[tuple[str, str | int | float], ...] = ()
+    format: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -563,6 +564,7 @@ class OpenApiTypes:
                     (constraints[key], node[key])
                     for key in sorted(applicable & node.keys())
                 ),
+                node.get("format") if kind == "string" else None,
             )
         if kind == "array":
             if "prefixItems" in node:

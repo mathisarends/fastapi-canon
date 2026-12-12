@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Never
 
 from pydantic import JsonValue
 
+from .. import formats as _formats
 from .. import http as _http
 from .. import models as M
 
@@ -38,7 +39,7 @@ def python_files(target: TargetConfig, documents: dict[str, Any]) -> dict[str, s
     catalog = SdkModels(selected, target.options.get("model-names", {}))
     document = catalog.transport_document(selected["openapi"])
     streams = stream_contract(document)
-    models = PythonModels(streams.declarations)
+    models = PythonModels(streams.declarations, native_formats=True)
     http = PythonHttp(document, models)
     transports = PythonTransports()
     transports.streams(target, streams, models)
@@ -89,6 +90,7 @@ def python_files(target: TargetConfig, documents: dict[str, Any]) -> dict[str, s
         sse="sse" in transports.flags,
         problems=problems,
     )
+    files["formats.py"] = env.get_template("app-formats.py.j2").render()
     files["problem.py"] = problem_runtime("python")
     files["features/__init__.py"] = ""
     files["py.typed"] = ""
