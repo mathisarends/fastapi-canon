@@ -5,7 +5,7 @@ For older releases, follow the linked guides for complete instructions.
 
 ## Upgrade to 0.36.0
 
-**Unreleased.** Regenerate the Python `app-sdk` with `uv run fastapi-canon generate`.
+Regenerate the Python `app-sdk` with `uv run fastapi-canon generate`.
 Use these types in models and in HTTP and SSE calls.
 
 | OpenAPI string format | Python type |
