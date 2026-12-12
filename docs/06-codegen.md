@@ -7,7 +7,8 @@ Generate typed clients from your app and fail CI when they drift. Install
 
 | Transport | Generator | Languages |
 | --- | --- | --- |
-| Application SDK (HTTP, SSE, WebSockets, WebRTC) | `app-sdk` | TypeScript |
+| Application SDK (HTTP, SSE, WebSocket RPC) | `app-sdk` | Python (unreleased), TypeScript |
+| Application SDK with WebRTC | `app-sdk` | TypeScript |
 | SSE streams | `sse` | Python, TypeScript |
 | WebSocket RPC | `websockets` | Python, TypeScript |
 | WebRTC sessions | `webrtc` | TypeScript |
@@ -15,10 +16,60 @@ Generate typed clients from your app and fail CI when they drift. Install
 
 Choose `app-sdk` for one client grouped by feature. Choose an individual target
 when an application needs only that transport's SDK.
+The experimental `app-sdk` API may change in a minor release.
+
+## One Python package (unreleased)
+
+Add a target to the [configuration](#configure) and run `fastapi-canon generate`.
+This writes `clients/projects_client`. Put `clients` on your import path.
+Consumers need Python 3.12+, Pydantic 2, `httpx2` and, for RPC, `websockets`.
+
+```toml
+[codegen.targets.python]
+generator = "app-sdk"
+language = "python"
+output = "clients"
+package = "projects_client"
+client-name = "ProjectsClient"
+# include-tags = ["projects"]
+```
+
+By default the client includes all HTTP operations, SSE streams and registered
+RPC methods. `include-tags` selects HTTP and SSE operations matching any listed
+OpenAPI tag. RPC uses the separate OpenRPC contract. For an HTTP-only app,
+run `fastapi-canon generate --offline` with just `openapi.json`.
+
+```python
+from httpx2 import AsyncClient
+from projects_client import ProjectsClient
+
+
+async def watch(base_url: str, token: str) -> None:
+    headers = {"Authorization": f"Bearer {token}"}
+    async with (
+        AsyncClient() as http,
+        ProjectsClient(base_url, http_client=http, headers=headers) as api,
+    ):
+        project = await api.projects.get(project_id=1, timeout=5.0)
+        async for event in api.projects.events(project_id=project.id):
+            print(event.sequence)
+        await api.projects.cancel(project_id=project.id)
+```
+
+Use the [same namespaces](#names) with snake_case keyword arguments.
+Pass a Pydantic model or bytes as `body`. A 204 returns `None`.
+For a binary response, use `async with api.files.download() as response` and
+iterate `response.aiter_bytes()`. Leaving the block releases the response.
+Catch `ProblemError` to read `error.problem.status` and `error.problem.code`
+on HTTP failures, or `RequestValidationError` for declared validation problems.
+Use a single request media type and a separate endpoint for streamed downloads.
+
+HTTP and SSE share headers and the connection pool. A supplied client stays
+open after `api.aclose()`. Use `python-http-client = "httpx"` for an `httpx`
+client. RPC opens its own sockets on demand and takes `rpc_headers`.
+Use `async with api.terminal.connect() as session` for a dedicated channel.
 
 ## One TypeScript package
-
-The `app-sdk` target is experimental: its generated API may change in a minor release.
 
 Add the target to your [codegen configuration](#configure).
 

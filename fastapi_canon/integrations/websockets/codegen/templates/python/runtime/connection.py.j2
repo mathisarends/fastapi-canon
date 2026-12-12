@@ -353,7 +353,14 @@ class ClientConnection[ClientT: _Closable, ServerT: str]:
         self._eager = eager
         self._client: ClientT | None = None
 
-    async def open(self) -> ClientT:
+{% if app_sdk %}    def lazy_client(self) -> ClientT:
+        """Bind typed methods before the first call opens its server socket."""
+        if self._client is not None or self._eager:
+            raise RuntimeError("Expected an unused lazy connection")
+        self._client = self._client_factory(self._pool)
+        return self._client
+
+{% endif %}    async def open(self) -> ClientT:
         if self._client is not None:
             raise RuntimeError("A client connection cannot be opened more than once")
         if self._eager:

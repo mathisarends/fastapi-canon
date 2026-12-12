@@ -47,12 +47,22 @@ class SessionNamespace:
 
 
 class AppSdkGenerator:
-    """Generate an installable TypeScript client for one Canon application."""
+    """Generate a client for one Canon application."""
 
     contract = "openapi"
     optional_contracts = ("openrpc", "webrtc")
     settings: Mapping[str, frozenset[str]] = {
-        "typescript": frozenset({"package-name", "operation-names", "model-names"})
+        "typescript": frozenset({"package-name", "operation-names", "model-names"}),
+        "python": frozenset(
+            {
+                "package",
+                "client-name",
+                "python-http-client",
+                "include-tags",
+                "operation-names",
+                "model-names",
+            }
+        ),
     }
 
     def render(
@@ -63,46 +73,12 @@ class AppSdkGenerator:
     def render_application(
         self, target: TargetConfig, documents: dict[str, Any], contracts: Path
     ) -> Rendering:
-        from fastapi_canon.codegen.templating import template_environment
+        if target.language == "python":
+            from fastapi_canon.codegen.python_sdk import python_files
 
-        package = target.options.get("package-name", "app-client")
-        if (
-            not isinstance(package, str)
-            or not re.fullmatch(
-                r"(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*", package
-            )
-            or len(package) > 214
-        ):
-            raise ValueError(f"Invalid SDK package-name: {package!r}")
-        documents = require_discriminator_tags(documents)
-        models = SdkModels(documents, target.options.get("model-names", {}))
-        types = SchemaTypes(documents["openapi"], models)
-        transports = render_transports(documents, types)
-        operations = [*http_operations(types), *transports.operations]
-        tree = _namespace(operations, target.options.get("operation-names", {}))
-        env = template_environment("fastapi_canon.codegen", trim_blocks=True)
-        files = {
-            **transports.files,
-            **_package(package),
-            **_features(tree),
-            "src/context.ts": env.get_template("app-context.ts.j2").render(
-                flags=transports.flags
-            ),
-            "src/runtime/auth.ts": env.get_template("app-auth.ts").render(),
-            "src/runtime/http-errors.ts": resource_files(
-                "fastapi_canon.integrations.sse.codegen"
-            )
-            .joinpath("templates/errors.ts")
-            .read_text(encoding="utf-8"),
-            "src/runtime/http.ts": env.get_template("app-http.ts").render(),
-            "src/runtime/problem.ts": problem_runtime("typescript"),
-            "src/models.ts": types.definitions(),
-            "src/index.ts": _index(documents, transports),
-        }
-        if "notifications" in transports.flags:
-            files["src/runtime/observe.ts"] = env.get_template(
-                "app-observe.ts"
-            ).render()
+            files = python_files(target, documents)
+        else:
+            files = _typescript_files(target, documents)
         files[_MANIFEST] = _json({"files": sorted([*files, _MANIFEST])})
         assert target.output is not None
         return Rendering(
@@ -119,6 +95,48 @@ class AppSdkGenerator:
 
 
 GENERATOR = AppSdkGenerator()
+
+
+def _typescript_files(
+    target: TargetConfig, documents: dict[str, Any]
+) -> dict[str, str]:
+    from fastapi_canon.codegen.templating import template_environment
+
+    package = target.options.get("package-name", "app-client")
+    if (
+        not isinstance(package, str)
+        or not re.fullmatch(r"(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*", package)
+        or len(package) > 214
+    ):
+        raise ValueError(f"Invalid SDK package-name: {package!r}")
+    documents = require_discriminator_tags(documents)
+    models = SdkModels(documents, target.options.get("model-names", {}))
+    types = SchemaTypes(documents["openapi"], models)
+    transports = render_transports(documents, types)
+    operations = [*http_operations(types), *transports.operations]
+    tree = _namespace(operations, target.options.get("operation-names", {}))
+    env = template_environment("fastapi_canon.codegen", trim_blocks=True)
+    files = {
+        **transports.files,
+        **_package(package),
+        **_features(tree),
+        "src/context.ts": env.get_template("app-context.ts.j2").render(
+            flags=transports.flags
+        ),
+        "src/runtime/auth.ts": env.get_template("app-auth.ts").render(),
+        "src/runtime/http-errors.ts": resource_files(
+            "fastapi_canon.integrations.sse.codegen"
+        )
+        .joinpath("templates/errors.ts")
+        .read_text(encoding="utf-8"),
+        "src/runtime/http.ts": env.get_template("app-http.ts").render(),
+        "src/runtime/problem.ts": problem_runtime("typescript"),
+        "src/models.ts": types.definitions(),
+        "src/index.ts": _index(documents, transports),
+    }
+    if "notifications" in transports.flags:
+        files["src/runtime/observe.ts"] = env.get_template("app-observe.ts").render()
+    return files
 
 
 def _namespace(operations: list[SdkOperation], aliases: Any) -> Namespace:

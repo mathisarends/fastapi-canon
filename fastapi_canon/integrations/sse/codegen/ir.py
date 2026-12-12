@@ -205,7 +205,7 @@ def build_ir(
         raise ContractError(
             "include_operations must contain unique nonempty operation IDs"
         )
-    types = _Types(document)
+    types = OpenApiTypes(document)
     operations: list[Operation] = []
     ids: set[str] = set()
     public_names: set[str] = set()
@@ -440,7 +440,7 @@ def build_ir(
     return contract
 
 
-class _Types:
+class OpenApiTypes:
     def __init__(self, document: Document) -> None:
         self.document = document
         self.names: dict[str, str] = {}
@@ -619,7 +619,7 @@ class _Types:
 
 def _parameter_type(
     type_: Type,
-    types: _Types,
+    types: OpenApiTypes,
     seen: frozenset[str] = frozenset(),
     *,
     arrays: bool = True,

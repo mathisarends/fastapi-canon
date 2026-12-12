@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import re
 from collections.abc import Callable
 from dataclasses import replace
@@ -50,14 +52,18 @@ _MODEL_SYMBOLS = {
 
 
 def generate_python(
-    contract: Contract, *, http_client: HttpClient = "httpx"
+    contract: Contract,
+    *,
+    http_client: HttpClient = "httpx",
+    models: PythonModels | None = None,
 ) -> dict[str, str]:
     if http_client not in {"httpx", "httpx2"}:
         raise ContractError(f"Unsupported Python HTTP client: {http_client!r}")
     http_import = (
         "import httpx2 as httpx" if http_client == "httpx2" else "import httpx"
     )
-    models = _Models(contract.declarations)
+    if models is None:
+        models = PythonModels(contract.declarations)
     grouped: dict[tuple[str, ...], list[Operation]] = {}
     for operation in contract.operations:
         name = identifier(operation.operation_id, upper=True)
@@ -217,7 +223,7 @@ def runtime_source(*, http_client: HttpClient = "httpx") -> str:
     )
 
 
-class _Models:
+class PythonModels:
     def __init__(
         self,
         declarations: tuple[Declaration, ...],
@@ -227,15 +233,13 @@ class _Models:
         self.field_name = field_name if field_name is not None else _field_name
         self._custom_fields = field_name is not None
         self._python_patterns: set[str] = set()
-        if collisions := _MODEL_SYMBOLS & {
-            declaration.name for declaration in declarations
-        }:
-            raise ContractError(f"Reserved Python model names: {sorted(collisions)}")
         self.declarations = {
             declaration.name: declaration.type for declaration in declarations
         }
 
     def render(self) -> str:
+        if collisions := _MODEL_SYMBOLS & self.declarations.keys():
+            raise ContractError(f"Reserved Python model names: {sorted(collisions)}")
         blocks: dict[str, str] = {}
         classes: list[str] = []
         while pending := sorted(set(self.declarations) - set(blocks)):
