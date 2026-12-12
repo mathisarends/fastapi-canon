@@ -102,18 +102,13 @@ application behavior. Independent failures can appear together.
 | `canon.providers.E007` | A composition middleware injects a service without an APP-scope binding, or also receives it explicitly. |
 | `canon.description.E001` | HTTP metadata cannot be described against the composed catalog. |
 | `canon.contracts.E001` | HTTP/OpenAPI response contracts cannot be compiled. |
-| `canon.contracts.W001` | A raw GET success response has no documented content (0.28.0 or later). |
+| `canon.contracts.W001` | A raw GET success response has no documented content. |
 | `canon.checks.E001` | A feature check failed to return valid findings. |
 
-Use `fastapi-canon explain canon.routing.E002` for a built-in code's meaning,
-minimal example, repair and guide. [Diagnostic explanations](23-checks-and-diagnostics.md)
-also support JSON and source/generation code families without importing
-an application or executing its checks.
+Run `fastapi-canon explain canon.routing.E002` for an example and a fix.
 
-In 0.21.0, MCP preparation reports `integration.Mcp` instead of `mcp.routes` and
-`mcp.runtime`. Transport checks run under `integration.routes` and retain the
-detailed RPC/WebRTC result names described below. Enabled telemetry contributes
-`integration.Telemetry`; omitted integrations contribute no preparation step.
+MCP and telemetry report `integration.Mcp` and `integration.Telemetry` when
+enabled. Transport checks run under `integration.routes`.
 
 Built-in checks validate composition configuration, the provider graph, selected
 HTTP/SSE, RPC and WebRTC factory roots, HTTP contracts and registered WebSocket path
@@ -369,8 +364,6 @@ See [source error checking](07-error-checking.md) for its coverage and exit poli
 
 ### Inspect RPC mounts
 
-Available in Canon 0.30.0.
-
 ```console
 fastapi-canon inspect app.main:app --rpc
 ```
@@ -412,7 +405,7 @@ and application documentation, rather than a built-in catalogue entry.
 | `CAN002` | A supported explicit application exception lacks a known mapping; see [source checking](07-error-checking.md). |
 | `CAN003` | Source analysis is incomplete; see [analysis boundaries](07-error-checking.md#analysis-boundaries). |
 | `canon.*` composition codes | Configuration, routing, provider-root and contract checks; see [findings and coverage](23-checks-and-diagnostics.md#findings-and-coverage). |
-| `CANON-029-*` | Migration instructions for [upgrading to 0.29](24-upgrading.md#upgrade-to-0290), available in the CLI from 0.30.0. |
+| `CANON-029-*` | Migration instructions for [upgrading to 0.29](24-upgrading.md#upgrade-to-0290). |
 | `CANON-030-SKILL-NAME` | Skill rename instructions for [upgrading to 0.30](24-upgrading.md#upgrade-to-0300). |
 
 The catalogue also links specific [RPC roots](23-checks-and-diagnostics.md#rpc-method-dependency-preflight),

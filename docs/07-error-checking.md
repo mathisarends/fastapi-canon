@@ -68,7 +68,7 @@ scanned source. Policy, router and operation `raises` combine.
 Default mode reports and exits zero. `--strict` exits one for CAN001/CAN002;
 `--require-complete` independently exits one for CAN003 or a scan without
 supported operations. Invalid roots, duplicate modules and syntax errors exit two.
-The [quickstart](01-quickstart.md#step-6-keep-it-honest-in-ci) shows a minimal CI setup.
+The [quickstart](01-quickstart.md#step-6-check-for-drift-and-undeclared-errors) shows a minimal CI setup.
 
 For `CAN001`, follow the trace before changing the public contract. Add the existing
 error to `raises=` when clients are expected to handle it. Handle or translate

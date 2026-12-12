@@ -37,9 +37,9 @@ scope.
 | Database ownership, feature tables, migrations and locks | `fastapi_canon.integrations.database.Database`, `Tables`, `AlembicMigrations`, `AcquireTransactionLock` | [Databases](09-database.md) |
 | Short service scopes | `fastapi_canon.Scoped`, `ServiceScope` | [Databases](09-database.md) |
 | HTTP routes and contracts | `fastapi_canon.APIRouter`, `RouterPolicy`, `Error`, `ErrorOptions`, `CanonResponse`; `Problem`; `fastapi_canon.error.ErrorRegistry` for manual assembly without `Composition` | [HTTP contracts](02-errors.md) |
-| Streaming HTTP request bodies | `fastapi_canon.BinaryBody` (0.28.0) | [File uploads](08-file-transfers.md#streaming-uploads) |
+| Streaming HTTP request bodies | `fastapi_canon.BinaryBody` | [File uploads](08-file-transfers.md#streaming-uploads) |
 | Typed SSE | `APIRouter.get(..., response_class=EventSourceResponse)` | [SSE contracts](03-streaming.md) |
-| WebSocket event policies (0.30.0) | `RpcEventOverflow` and `RpcEventErrorPolicy` from `fastapi_canon.integrations.websockets` | [Connections and events](integrations/websockets/03-connections-and-events.md) |
+| WebSocket event policies | `RpcEventOverflow` and `RpcEventErrorPolicy` from `fastapi_canon.integrations.websockets` | [Connections and events](integrations/websockets/03-connections-and-events.md) |
 | WebSocket JSON-RPC | `APIRouter.include_channel()` with `fastapi_canon.integrations.websockets.RpcChannel`; `Annotated[T, Path()]` for path variables | [WebSockets](04-websockets.md) |
 | Typed or raw WebSocket messages and binary streams | `@APIRouter.socket()`, `@APIRouter.binary_stream()`; `RpcSocket` | [Sockets](integrations/websockets/05-sockets.md), [binary streams](integrations/websockets/04-streams.md) |
 | Shared WebSocket connection options | `APIRouter(websocket_policy=...)` with `fastapi_canon.integrations.websockets.WebSocketPolicy` | [Connection policy](20-routers.md#share-websocket-connection-policy) |
@@ -51,7 +51,7 @@ scope.
 | HTTP client and engine instrumentation | `HttpxClients`, `instrument_httpx` in `.opentelemetry.httpx`; `SqlAlchemyEngines`, `instrument_sqlalchemy` in `.opentelemetry.sqlalchemy` | [Resources](10-observability.md#useful-options) |
 | MCP features | `fastapi_canon.integrations.mcp.McpServer`, `McpMount`, `McpScope`, `Mcp`, `Inject`, `DeclaredToolError` | [MCP](12-mcp.md) |
 | Custom integrations | `fastapi_canon.integration.Integration`, `IntegrationPart`, `IntegrationContext`, `Installer`, `IntegrationError`, `IntegrationRoute`, `RouteContext`, `ContractExporter`, `attach_route` | [Integrations](05-composition.md#integrations) |
-| Generator extensions | `fastapi_canon.codegen.generators.Generator`, `TargetConfig`, `Rendering` | [Generator registration](06-codegen.md#go-deeper) |
+| Generator extensions | `fastapi_canon.codegen.generators.Generator`, `TargetConfig`, `Rendering` | [Generator registration](22-contracts.md#client-generation) |
 
 Import application-building names from `fastapi_canon` and optional types from
 their integration facade. Other implementation modules are internal, even without
@@ -69,24 +69,18 @@ Composition owns the application Dishka container and feature installation.
 Applications own authentication, business resources and telemetry providers.
 See [composition](05-composition.md) and the integration guides for lifecycle rules.
 
-In Canon 0.21.0 and later, optional arguments select their default only for
-`None`. Explicit empty values and callable objects with false truthiness retain
-their meaning; for example, `message=""` preserves an empty error message and
-an empty path-parameter mapping overrides the handshake parameters.
+Only `None` selects a default. Explicit empty values such as `message=""`
+keep their meaning.
 
 ## Commands and generated artifacts
 
 | Command | Responsibility |
 | --- | --- |
 | `fastapi-canon contracts export` | Export registered application contracts |
-| `fastapi-canon generate` | Run a version-2 workflow of specialized and external generators |
+| `fastapi-canon generate` | Generate Python and TypeScript app SDKs, standalone clients or external targets |
 | `fastapi-canon sse` | Export and generate specialized stream clients |
 | `fastapi-canon websockets` | Export OpenRPC and generate RPC/socket clients |
 | `fastapi-canon webrtc` | Export media contracts and generate TypeScript clients |
 
-The 0.17.0 workflow uses separate transport clients and external HTTP
-tooling. Use `generate --check --diff` for drift, `--target NAME` to select a
-client and `--offline` for saved contracts. See [configuration and migration](06-codegen.md).
-
-Use [contributing](90-contributing.md) for development commands and
-[architecture](91-architecture.md) for repository boundaries.
+See [client generation](06-codegen.md) for configuration, drift checks and
+offline generation.

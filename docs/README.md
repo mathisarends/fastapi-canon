@@ -1,7 +1,8 @@
 # Canon docs
 
-Work through 1–7 in order; pick 8–12 when you need them. Each page ends with a
-link to the next.
+Start with the [quickstart](01-quickstart.md) or
+[upgrade to 0.35.0](24-upgrading.md#upgrade-to-0350) (prepared).
+See [compatibility](25-compatibility.md) for the published version.
 
 ## Learn
 
@@ -12,7 +13,7 @@ link to the next.
 | 3 | [Streaming](03-streaming.md) | Typed SSE, the check-before-you-stream rule, POST streams |
 | 4 | [WebSockets](04-websockets.md) | Methods, streams and events in a channel |
 | 5 | [Composition](05-composition.md) | Features, Dishka services, policies and tests |
-| 6 | [Client generation](06-codegen.md) | Generating clients and catching drift in CI |
+| 6 | [Client generation](06-codegen.md) | Python and TypeScript app SDKs, drift checks |
 | 7 | [Error checking](07-error-checking.md) | Finding undeclared errors before runtime |
 
 ## Build for production
@@ -35,6 +36,7 @@ link to the next.
 | 23 | [Checks and diagnostics](23-checks-and-diagnostics.md): preflight checks and codes |
 | 24 | [Upgrading](24-upgrading.md): migration steps per release |
 | 25 | [Compatibility](25-compatibility.md): tested dependency versions |
+| 26 | [TypeScript client](26-typescript-client.md): credentials, HTTP and WebRTC |
 
 Transport details live in [`integrations/`](integrations): SSE, WebSockets and
 WebRTC deep dives, numbered in reading order. Runnable apps are in

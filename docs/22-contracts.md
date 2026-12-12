@@ -7,9 +7,6 @@ messages and operations, while registered routes determine their effective paths
 
 ## Python API
 
-The `selection` argument is available in Canon 0.20.0 and later. Contract kinds
-are plain strings from Canon 0.21.0; 0.20 uses `ContractKind`.
-
 ```python
 from fastapi_canon import export_contracts
 from fastapi_canon.contracts import Contracts
@@ -172,9 +169,7 @@ endpoints explicit names. Undeclared ordinary WebSockets are outside the typed
 contract.
 
 `projectId` and `sessionId` remain unresolved URL variables, without fabricated
-example IDs. With the current RPC SDK they belong to connection options; they are
-not inserted into each RPC method's business parameters. A future resource-bound
-client API can build on these contracts independently.
+example IDs. Pass them as connection options in the standalone RPC client.
 
 ## Export without runtime secrets
 
@@ -204,8 +199,20 @@ Do not inject placeholder secrets or silently disable authentication for export.
 
 ## Client generation
 
-The configured version-2 workflow still exports application-wide contracts;
-Python `ContractSelection` does not add selectors to its TOML targets. Use the
-[current generation workflow](06-codegen.md) for separate clients and external HTTP
-tools. The remaining target-selection and staging proposal is tracked in
-[issue #154](https://github.com/mathisarends/fastapi-canon/issues/154).
+[Generate an app SDK](06-codegen.md) to use HTTP, SSE and RPC from one client.
+The version-2 workflow exports the whole app. Set `include-tags` on an
+`app-sdk` target to filter HTTP and SSE methods in that client only.
+
+To keep your own HTTP generator, point it at `contracts/openapi.json` and
+add an external target to `fastapi-canon.toml`.
+
+```toml
+[codegen.targets.http]
+generator = "external"
+generate-command = ["pnpm", "--dir", "frontend", "run", "api:generate"]
+check-command = ["pnpm", "--dir", "frontend", "run", "api:check"]
+```
+
+Commands run without a shell. The external tool owns its output.
+For a native extension, register a `fastapi_canon.codegen.generators.Generator`
+under the `fastapi_canon.generators` entry-point group.

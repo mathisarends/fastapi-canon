@@ -43,7 +43,7 @@ def require_project(project_id: int) -> None:
         raise ProjectMissing()
 
 
-@router.get("/projects/{project_id}", raises=[project_missing])
+@router.get("/projects/{project_id}", tags=["projects"], raises=[project_missing])
 async def get(project_id: int) -> Project:
     require_project(project_id)
     return Project(id=project_id)
@@ -69,6 +69,7 @@ class ProjectEvent(BaseModel):
 
 @router.get(
     "/projects/{project_id}/events",
+    tags=["projects"],
     response_class=EventSourceResponse,
     dependencies=[Depends(require_project)],
     raises=[project_missing],
@@ -117,40 +118,54 @@ uv run uvicorn src.app:app --reload
 `build` checks composition before the app starts. Use the source check below
 to find exceptions missing from operation declarations.
 
-## Step 5: generate clients
+## Step 5: generate a client
 
-Save `fastapi-canon.toml` next to `src/`:
+For Canon 0.35.0 (prepared), save this as `fastapi-canon.toml` next to `src/`.
 
 ```toml
 [codegen]
 version = 2
 app = "src.app:app"
 
-[codegen.targets.streams]
-generator = "sse"
-output = "generated/streams"
-
-[codegen.targets.rpc]
-generator = "websockets"
-output = "generated/rpc"
+[codegen.targets.python]
+generator = "app-sdk"
+language = "python"
+output = "generated"
 ```
 
 ```console
 uv run fastapi-canon generate
+uv add httpx2 websockets
 ```
 
-You get a TypeScript stream client and an RPC client. Plug in your preferred
-OpenAPI generator for plain HTTP; [client generation](06-codegen.md) shows how.
+Save this as `generated/watch.py` so Python can import `api_client`.
 
-## Step 6: keep it honest in CI
+```python
+import asyncio
+from api_client import ApiClient
+
+
+async def main() -> None:
+    async with ApiClient("http://127.0.0.1:8000") as api:
+        project = await api.projects.get(project_id=1)
+        async for event in api.projects.events(project_id=project.id):
+            print(event.sequence)
+        await api.projects.cancel(project_id=project.id)
+
+
+asyncio.run(main())
+```
+
+With Uvicorn running, `uv run generated/watch.py` prints `1`.
+
+[Generate the TypeScript client](06-codegen.md#configure) for the same app.
+
+## Step 6: check for drift and undeclared errors
 
 ```console
 uv run fastapi-canon generate --check --diff
 uv run fastapi-canon check errors src --strict --require-complete
 ```
-
-The first command fails when clients drift from the server. The second finds
-exceptions that a route can raise but does not declare.
 
 ---
 
