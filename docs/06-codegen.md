@@ -3,7 +3,7 @@
 Generate one client per language from your FastAPI app. Both clients group
 HTTP, SSE and WebSocket RPC by feature. WebRTC is TypeScript-only.
 
-The experimental `app-sdk` adds Python and `include-tags` in 0.35.0 (prepared).
+The experimental `app-sdk` supports Python and `include-tags` from Canon 0.35.0.
 Install `fastapi-canon[codegen]` as a development dependency.
 
 ## Configure
