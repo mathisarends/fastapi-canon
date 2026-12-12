@@ -1,16 +1,14 @@
 # 6. Client generation
 
-Generate one client per language from your FastAPI app. Both clients group
-HTTP, SSE and WebSocket RPC by feature. WebRTC is TypeScript-only.
-
-The experimental `app-sdk` supports Python and `include-tags` from Canon 0.35.0.
-Install `fastapi-canon[codegen]` as a development dependency.
+Install `fastapi-canon[codegen]` for development. The experimental `app-sdk`
+groups HTTP, SSE and WebSocket RPC by feature in Python and TypeScript.
+WebRTC requires TypeScript.
 
 ## Configure
 
-Save `fastapi-canon.toml` next to the [quickstart](01-quickstart.md) app.
-Keep either target or both. Each target needs its own output directory.
-For `pyproject.toml`, prefix the tables with `tool.fastapi-canon.`
+Save either or both targets in `fastapi-canon.toml` next to the
+[quickstart](01-quickstart.md) app. Give each a separate directory.
+In `pyproject.toml`, prefix tables with `tool.fastapi-canon.`
 
 ```toml
 [codegen]
@@ -31,15 +29,14 @@ output = "clients/web"
 package-name = "@example/projects"
 ```
 
-Run `uv run fastapi-canon generate`. To limit HTTP and SSE methods, add
-`include-tags = ["projects"]` to a target. A method is included if any of its tags
-match. Unknown tags fail generation. RPC and WebRTC use separate
-contracts and keep all their operations.
+Run `uv run fastapi-canon generate`. To filter HTTP and SSE, set
+`include-tags = ["projects"]` on a target. Any matching tag includes the method.
+Unknown tags fail generation. RPC and WebRTC ignore this filter.
 
 ## One Python package
 
-Put `clients/python` on the import path. Consumers need Python 3.12+, Pydantic 2,
-`httpx2` and, for RPC, `websockets`.
+Add `clients/python` to the import path. Install Pydantic 2 and `httpx2` on
+Python 3.12+, plus `websockets` for RPC.
 
 ```python
 from projects_client import ProjectsClient
@@ -53,18 +50,15 @@ async def watch(base_url: str) -> None:
         await api.projects.cancel(project_id=project.id)
 ```
 
-Use snake_case keyword arguments. Pass a model or bytes as `body`. For downloads,
-use `async with api.files.download() as response` and iterate `response.aiter_bytes()`.
-A 204 returns `None`. Use one request media type per endpoint.
+Use snake_case keywords and one request media type per endpoint. Pass a model
+or bytes as `body`. A 204 returns `None`. For downloads, iterate
+`response.aiter_bytes()` inside `async with api.files.download() as response`.
 
-In the unreleased Python SDK, OpenAPI strings with `format: uuid` become
-`uuid.UUID` and `format: date-time` becomes timezone-aware `datetime.datetime`.
-Pass these objects directly in models and HTTP parameters. Timestamps need
-an RFC 3339 offset or `Z`. Naive datetimes are rejected. Plain strings stay `str`.
+[0.36.0 (unreleased)](24-upgrading.md#upgrade-to-0360) maps OpenAPI `uuid` to
+`uuid.UUID` and `date-time` to timezone-aware `datetime.datetime`.
 
-HTTP and SSE share `headers` and a pool. An injected `http_client` stays open
-after `api.aclose()`. Set `python-http-client = "httpx"` to use HTTPX instead
-of HTTPX2. Pass WebSocket headers separately as `rpc_headers`.
+HTTP and SSE share `headers` and a pool. Close any injected `http_client`
+yourself. For HTTPX, set `python-http-client = "httpx"`. Use `rpc_headers` for RPC.
 
 ## One TypeScript package
 
@@ -91,10 +85,8 @@ try {
 }
 ```
 
-Call methods on their namespace. Use wire names in the input object and put
-request data in `body`. A 204 returns `undefined`, downloads return a `Blob`.
-Responses are typed at compile time. Closing the client cancels active requests
-and streams and closes its sessions.
+Use wire names and put request data in `body`. `api.close()` cancels active
+requests and streams.
 
 ## RPC connections
 
@@ -147,10 +139,9 @@ uv run fastapi-canon generate --offline
 uv run fastapi-canon generate --check --diff
 ```
 
-`--offline` reads saved contracts. Commit the contracts and clients together.
-In CI, `--check --diff` reports drift without writing files. Exit codes are
-`0` for clean, `1` for drift and `2` for errors. Regeneration removes stale
-owned files and preserves handwritten files.
+Commit clients with their contracts. `--offline` uses saved contracts.
+`--check --diff` writes nothing and exits with `0` for clean, `1` for drift
+or `2` for errors. Regeneration removes stale owned files and keeps handwritten files.
 
 ## Go deeper
 

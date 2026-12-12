@@ -1,18 +1,22 @@
 # 93. Releases
 
-Only the root `fastapi-canon` distribution is published. Integrations share its
-version; the reference service is an example. `release.toml` and
-`scripts/release.py` define release metadata.
+Publish only `fastapi-canon`. Integrations share its version.
+Use `release.toml` and `scripts/release.py` for metadata.
 
 ## Current versions
 
-**Published [0.35.0](https://pypi.org/project/fastapi-canon/0.35.0/) on 2026-12-12.**
-See the [upgrade guide](24-upgrading.md#upgrade-to-0350) and
-[changelog](../CHANGELOG.md#0350---2026-12-12).
+- **Prepared, unpublished** [0.36.0 migration](24-upgrading.md#upgrade-to-0360)
+- **Published** [0.35.0 on PyPI](https://pypi.org/project/fastapi-canon/0.35.0/) · [Changelog](../CHANGELOG.md#0350---2026-12-12)
 
 | Version | Source | CI | Dry run | Publication | Wheel, sdist and manifest |
 | --- | --- | --- | --- | --- | --- |
 | 0.35.0 (2026-12-12) | [Source](https://github.com/mathisarends/fastapi-canon/commit/ef76483b134ba712ce22f4b58751528cd02e56c4) | [CI](https://github.com/mathisarends/fastapi-canon/actions/runs/49015514499) | [Dry run](https://github.com/mathisarends/fastapi-canon/actions/runs/49016070387) | [Publish](https://github.com/mathisarends/fastapi-canon/actions/runs/49016683821) | [Assets](https://github.com/mathisarends/fastapi-canon/releases/tag/fastapi-canon-v0.35.0) |
+
+<details>
+<summary>Earlier releases and original publication runs</summary>
+
+| Version | Source | CI | Dry run | Publication | Wheel, sdist and manifest |
+| --- | --- | --- | --- | --- | --- |
 | 0.34.1 (2026-12-09) | [Source](https://github.com/mathisarends/fastapi-canon/commit/5dbccb7b91b2b3cf3797d6b42513ea808b534859) | [CI](https://github.com/mathisarends/fastapi-canon/actions/runs/48312977255) | [Dry run](https://github.com/mathisarends/fastapi-canon/actions/runs/48313999765) | [Publish](https://github.com/mathisarends/fastapi-canon/actions/runs/48315332538) | [Assets](https://github.com/mathisarends/fastapi-canon/releases/tag/fastapi-canon-v0.34.1) |
 | 0.34.0 (2026-12-09) | [Source](https://github.com/mathisarends/fastapi-canon/commit/18c8c86a65b0cc00eb844a0a6dbe0ec2bfe7d941) | [CI](https://github.com/mathisarends/fastapi-canon/actions/runs/48290341421) | [Dry run](https://github.com/mathisarends/fastapi-canon/actions/runs/48291316266) | [Publish](https://github.com/mathisarends/fastapi-canon/actions/runs/48292428230) | [Assets](https://github.com/mathisarends/fastapi-canon/releases/tag/fastapi-canon-v0.34.0) |
 | 0.33.0 (2026-12-08) | [Source](https://github.com/mathisarends/fastapi-canon/commit/4f9fdf5439a58a32d8cea67e1540f2721ed9e365) | [CI](https://github.com/mathisarends/fastapi-canon/actions/runs/48181147375) | [Preparatory dry run](https://github.com/mathisarends/fastapi-canon/actions/runs/48180692228) | [Publish](https://github.com/mathisarends/fastapi-canon/actions/runs/48182677167) | [Assets](https://github.com/mathisarends/fastapi-canon/releases/tag/fastapi-canon-v0.33.0) |
@@ -40,50 +44,18 @@ See the [upgrade guide](24-upgrading.md#upgrade-to-0350) and
 | 0.11.0 (2026-11-01) | [Source](https://github.com/mathisarends/fastapi_canon/commit/2773b56498fad05ac9e1f1163ee33241b6d70eff) | [CI](https://github.com/mathisarends/fastapi_canon/actions/runs/41346976457) | [Dry run](https://github.com/mathisarends/fastapi_canon/actions/runs/41347623801) | [Publish](https://github.com/mathisarends/fastapi_canon/actions/runs/41348067349) | [Assets](https://github.com/mathisarends/fastapi_canon/releases/tag/fastapi-canon-v0.11.0) |
 | 0.10.0 (2026-11-01) | [Source](https://github.com/mathisarends/fastapi_canon/commit/4d9ce1842b350a9bf867d512cc89aafc4b44d53b) | [CI](https://github.com/mathisarends/fastapi_canon/actions/runs/41311732023) | [Dry run](https://github.com/mathisarends/fastapi_canon/actions/runs/41312304534) | [Publish](https://github.com/mathisarends/fastapi_canon/actions/runs/41312590718) | [Assets](https://github.com/mathisarends/fastapi_canon/releases/tag/fastapi-canon-v0.10.0) |
 
-The preparatory dry runs for 0.30.0, 0.29.0, 0.28.0, 0.27.0, 0.26.0, 0.25.0,
-0.24.0, 0.22.0, 0.19.0 and 0.17.0 predate changelog finalization. Each publication revalidated
-the final dated source and verified its public installs and attached artifacts.
+Preparatory dry runs preceded the dated changelog. Publications verified the
+final source and original artifacts, including retries. See
+[recovery notes](https://github.com/mathisarends/fastapi-canon/blob/6989ac9cedb8102ba273a047aa2f41bb1e68f2f5/docs/93-releases.md#current-versions)
+and [tested versions](25-compatibility.md). Canon 0.10.0 includes the 0.9.0 migrations.
 
-Recovery notes: 0.26.0 and 0.23.0 resumed public-index verification on their
-original runs after delayed index visibility and retained the original artifacts.
-0.20.0 retried public verification after delayed PyPI metadata;
-the original run retained the verified artifact bytes. Versions 0.19.0, 0.18.0,
-0.15.0 and 0.14.0 needed public-index verification after stale index results.
-The 0.19.0 retry invalidated the stale uv cache and reused
-the original verified artifacts; 0.11.0 needed GitHub finalization retried after incomplete PyPI
-metadata. Version 0.10.0 required publisher configuration and local public-index
-verification before finalization. All recoveries retained the original artifact
-bytes and source. Version 0.10.0 includes the unpublished 0.9.0 migrations.
-See [compatibility](25-compatibility.md) for tested scope.
+| Date | Source | CI | Publications in order |
+| --- | --- | --- | --- |
+| 2026-10-25 | [ebd725b](https://github.com/mathisarends/canon/commit/ebd725b14610f4017614281d9ad074920cf6f002) | [CI](https://github.com/mathisarends/canon/actions/runs/40237725498) | [Streams 0.5.0](https://github.com/mathisarends/canon/actions/runs/40238129418), [Canon 0.8.1](https://github.com/mathisarends/canon/actions/runs/40238523107), [RPCKit 0.4.1](https://github.com/mathisarends/canon/actions/runs/40238531843) |
+| 2026-10-25 | [50b8e4b](https://github.com/mathisarends/canon/commit/50b8e4b442b93ad75b8e2b36024487e38f308330) | [CI](https://github.com/mathisarends/canon/actions/runs/40213500982) | [Canon 0.8.0](https://github.com/mathisarends/canon/actions/runs/40214446851) |
+| 2026-10-24 | [6aad274](https://github.com/mathisarends/canon/commit/6aad274800d1960a8bbbcb0fd7d54ec3f6901c99) | - | [WebRTC 0.3.0](https://github.com/mathisarends/canon/actions/runs/40079433426), [Canon 0.7.0](https://github.com/mathisarends/canon/actions/runs/40079766254) |
 
-Older publication evidence:
-
-Streams 0.5.0, Canon 0.8.1 and RPCKit 0.4.1 were published on 2026-10-25 from
-[verified source `ebd725b`](https://github.com/mathisarends/canon/commit/ebd725b14610f4017614281d9ad074920cf6f002),
-after [exact-source CI](https://github.com/mathisarends/canon/actions/runs/40237725498). Streams was published
-before Canon, which pins it. Publication workflows:
-[Streams](https://github.com/mathisarends/canon/actions/runs/40238129418),
-[Canon](https://github.com/mathisarends/canon/actions/runs/40238523107) and
-[RPCKit](https://github.com/mathisarends/canon/actions/runs/40238531843). The RPCKit finalization job was rerun
-once on the original run after the PyPI API briefly reported an incomplete
-upload; no files were replaced. PyPI hashes match the GitHub Release assets and
-manifests, each tag points to the verified source, and a fresh Windows/Python 3.12
-public-index installation of all four current package versions passed import and
-CLI smoke checks.
-
-Before that, Canon 0.8.0 was published on 2026-10-25 from
-[verified source `50b8e4b`](https://github.com/mathisarends/canon/commit/50b8e4b442b93ad75b8e2b36024487e38f308330),
-after [exact-source CI](https://github.com/mathisarends/canon/actions/runs/40213500982)
-and the [publication workflow](https://github.com/mathisarends/canon/actions/runs/40214446851).
-
-Previously, WebRTC 0.3.0 and Canon 0.7.0 were published on 2026-10-24 from
-[verified source `6aad274`](https://github.com/mathisarends/canon/commit/6aad274800d1960a8bbbcb0fd7d54ec3f6901c99),
-in that order. Both publication workflows completed successfully:
-[WebRTC](https://github.com/mathisarends/canon/actions/runs/40079433426) and
-[Canon](https://github.com/mathisarends/canon/actions/runs/40079766254).
-Each has a matching tag and GitHub Release with its original wheel, sdist and
-manifest. PyPI file hashes, public installs, release notes and downloaded GitHub
-assets are verified.
+</details>
 
 ## Publisher setup
 
@@ -95,7 +67,7 @@ Publishing uses job-scoped OIDC. See the
 ## Prepare a version
 
 1. Classify changes. Before 1.0, breaking changes require the next minor version
-   with patch zero. Public signatures, stricter inputs/checks, defaults and client
+   with patch zero. Signature changes, stricter validation, new defaults and client
    incompatibilities count. Record concrete migrations under `### Breaking changes`.
 2. Update `pyproject.toml`, `fastapi_canon/_version.py`, self-pins, the reference
    service range and `uv.lock`. Regenerate committed clients through generators.
@@ -108,9 +80,8 @@ Publishing uses job-scoped OIDC. See the
 uv run --locked python scripts/release.py validate --package fastapi-canon --version NEXT_VERSION
 ```
 
-Local validation checks versions, pins, lockfile and changelog. The release
-workflow additionally checks main ancestry, clean source, exact-commit CI, tags
-and PyPI state. Local success alone does not establish publication readiness.
+The workflow also verifies a clean checkout, `main` ancestry, exact-commit
+CI, tags and PyPI availability.
 
 ## Dispatch a dry run
 
@@ -119,13 +90,10 @@ gh workflow run release.yml --repo mathisarends/fastapi-canon --ref main -f pack
 gh run list --repo mathisarends/fastapi-canon --workflow release.yml --limit 10
 ```
 
-Preparation builds and checks the selected wheel/sdist in fresh environments,
-with current and minimum direct dependencies and installed SSE/WebRTC CLI checks.
-The `release-fastapi-canon-VERSION` artifact contains `release/` and
-`release-report/`: hashes, source/run links, check results, manifest and notes.
-Notes include consecutive older unreleased sections; documentation links point
-to the verified source commit. Actions retains preparation artifacts for 90 days.
-Dry runs have no publication or repository write permissions.
+The read-only dry run checks both distributions, current and minimum
+dependencies and installed SSE/WebRTC clients. Download
+`release-fastapi-canon-VERSION` within 90 days for the artifacts, manifest,
+checks and release notes.
 
 ## Publish when explicitly authorized
 
@@ -136,15 +104,9 @@ exact-source CI again. Dispatch a real publication only with explicit authorizat
 gh workflow run release.yml --repo mathisarends/fastapi-canon --ref main -f package=fastapi-canon -f version=NEXT_VERSION -f dry_run=false
 ```
 
-The publish job verifies and uploads the prepared bytes from a separate staging
-directory. Existing PyPI files must match the manifest. Public-index checks cover
-core, uploads, database, telemetry, MCP and transports, including uploads with
-codegen and the combined installation. They exercise actual installed behavior.
-
-The finish job creates `fastapi-canon-vVERSION` and a matching GitHub Release
-at the verified commit, with notes, wheel, sdist and manifest attached.
-Publication is complete only after PyPI installs, hashes, tag, release and assets
-are verified. Prereleases receive prerelease GitHub Releases.
+Verify PyPI installs and hashes, the `fastapi-canon-vVERSION` tag at the
+tested commit and the matching GitHub Release with notes, wheel, sdist and
+manifest. Mark prereleases as such on GitHub.
 
 ## Resume and record the outcome
 
