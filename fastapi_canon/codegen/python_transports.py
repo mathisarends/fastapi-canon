@@ -4,10 +4,18 @@ from typing import Any
 from fastapi_canon.codegen.generators import TargetConfig
 from fastapi_canon.codegen.python_http import PythonMethod
 from fastapi_canon.codegen.sdk_models import SdkModels
+from fastapi_canon.integrations.sse.codegen.diagnostics import (
+    GenerationDiagnostic,
+    emit_diagnostics,
+)
 from fastapi_canon.integrations.sse.codegen.ir import Contract, build_ir
 from fastapi_canon.integrations.sse.codegen.names import python_identifier
 from fastapi_canon.integrations.sse.codegen.openapi import is_event_stream, resolve_ref
-from fastapi_canon.integrations.sse.codegen.python import PythonModels, generate_python
+from fastapi_canon.integrations.sse.codegen.python import (
+    STRING_FORMATS,
+    PythonModels,
+    generate_python,
+)
 
 _PROBLEM_EXPORTS = (
     "Problem",
@@ -28,7 +36,16 @@ def stream_contract(document: dict[str, Any]) -> Contract:
         if status.startswith("2")
         for media in resolve_ref(document, response).get("content", {})
     ):
-        return build_ir(document)
+        diagnostics: list[GenerationDiagnostic] = []
+        contract = build_ir(document, diagnostics=diagnostics)
+        emit_diagnostics(
+            [
+                item
+                for item in diagnostics
+                if item.keyword != "format" or item.value not in STRING_FORMATS
+            ]
+        )
+        return contract
     return Contract((), (), ())
 
 

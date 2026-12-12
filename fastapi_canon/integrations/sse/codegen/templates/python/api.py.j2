@@ -7,6 +7,9 @@ from typing import Any
 
 from pydantic import TypeAdapter
 
+{% if native_formats %}
+from {{ root }}. import formats as _formats
+{% endif %}
 from {{ root }} import models as Models
 {% endif %}
 from {{ root }}runtime import {{ runtime_imports | join(', ') }}

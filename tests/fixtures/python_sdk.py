@@ -1,8 +1,10 @@
 from collections.abc import AsyncIterator
 from typing import Annotated, Literal
+from uuid import UUID
 
 from fastapi import Body, FastAPI, Header, Query, Request, Response
 from fastapi.responses import StreamingResponse
+from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel, Field
 
 from fastapi_canon import APIRouter, Composition, Feature
@@ -22,7 +24,43 @@ class Entry(BaseModel):
     item: Annotated[Note | Link, Field(discriminator="kind")]
 
 
+class Record(BaseModel):
+    id: UUID
+    label: str
+    related_ids: list[Annotated[UUID, Field(json_schema_extra={"minLength": 36})]] = (
+        Field(alias="relatedIds")
+    )
+    parent_id: UUID | None = None
+
+
 router = APIRouter()
+
+
+@router.put(
+    "/records/{record_id}",
+    operation_id="records.save",
+    tags=["records"],
+    response_model_exclude_unset=True,
+)
+async def save_record(
+    record_id: UUID,
+    record: Record,
+    owner: UUID,
+    x_trace: Annotated[UUID, Header()],
+) -> Record:
+    return record
+
+
+@router.get(
+    "/records/{record_id}/events",
+    operation_id="records.events",
+    tags=["records"],
+    response_class=EventSourceResponse,
+)
+async def record_events(
+    record_id: UUID, owners: Annotated[list[UUID], Query()]
+) -> AsyncIterator[Record]:
+    yield Record(id=record_id, label="event", relatedIds=owners)
 
 
 @router.post("/items/{key}", operation_id="items.notes.save", tags=["public"])

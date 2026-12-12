@@ -11,7 +11,7 @@ from fastapi_canon.integrations.sse.codegen.names import (
     python_identifier,
 )
 from fastapi_canon.integrations.sse.codegen.openapi import resolve_ref
-from fastapi_canon.integrations.sse.codegen.python import PythonModels
+from fastapi_canon.integrations.sse.codegen.python import STRING_FORMATS, PythonModels
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -53,6 +53,7 @@ class PythonHttp:
         group, member = client_path(source, operation.get("tags") or ["http"])
         signature = []
         arguments = []
+        path_values = {}
         seen = {"self", "headers", "timeout"}
         if endpoint.request:
             seen.add("body")
@@ -67,15 +68,17 @@ class PythonHttp:
             )
             default = "" if p.get("required") else " | None = None"
             signature.append(f"{name}: {annotation}{default}")
-            if p["in"] != "path":
-                arguments.append(f"({p['in']!r}, {wire!r}, {name})")
-        parts = re.split(r"\{([^{}]+)\}", endpoint.path)
+            value = name
+            if self._formatted(p["schema"]):
+                value = f"_http.parameter({annotation}, {name})"
+            if p["in"] == "path":
+                path_values["{" + wire + "}"] = f"_http.encode_path({value})"
+            else:
+                arguments.append(f"({p['in']!r}, {wire!r}, {value})")
         path = " + ".join(
-            f"_http.encode_path({python_identifier(value)})"
-            if index % 2
-            else repr(value)
-            for index, value in enumerate(parts)
-            if value
+            path_values.get(part, repr(part))
+            for part in re.split(r"(\{[^{}]+\})", endpoint.path)
+            if part
         )
         kwargs = []
         if arguments:
@@ -104,6 +107,15 @@ class PythonHttp:
             arguments=",\n            ".join([path, *kwargs]),
             stream=stream,
         )
+
+    def _formatted(self, schema: dict[str, Any]) -> bool:
+        node = resolve_ref(self._types.document, schema)
+        if "items" in node:
+            return self._formatted(node["items"])
+        for key in ("anyOf", "oneOf", "allOf"):
+            if key in node:
+                return any(self._formatted(part) for part in node[key])
+        return node.get("format") in STRING_FORMATS
 
     def _body(
         self,

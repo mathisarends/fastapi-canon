@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from enum import Enum
 from functools import cache
 from typing import Any, Literal, cast
+from uuid import UUID
 
 import httpx
 from pydantic import JsonValue, TypeAdapter, ValidationError
@@ -62,7 +63,7 @@ class RequestOptions:
     unknown_events: Literal["error", "ignore"] = "error"
 
 
-type ParameterValue = str | int | float | bool | None
+type ParameterValue = str | int | float | bool | UUID | None
 
 
 def validate_parameter[T](adapter: TypeAdapter[T], value: T) -> T:
@@ -70,7 +71,7 @@ def validate_parameter[T](adapter: TypeAdapter[T], value: T) -> T:
     return _preserve_numbers(value, adapter.validate_python(value))
 
 
-def encode_path(value: str | int | float | bool | None) -> str:
+def encode_path(value: ParameterValue) -> str:
     from urllib.parse import quote
 
     text = scalar(value)
@@ -79,7 +80,7 @@ def encode_path(value: str | int | float | bool | None) -> str:
     return quote(text, safe="")
 
 
-def scalar(value: str | int | float | bool | None) -> str:
+def scalar(value: ParameterValue) -> str:
     if value is None:
         return "null"
     if isinstance(value, bool):
@@ -99,7 +100,7 @@ def append_query(
         if required:
             raise TypeError(f"Required query parameter {name} cannot be None")
         return
-    if not isinstance(value, str | int | float | bool):
+    if not isinstance(value, str | int | float | bool | UUID):
         if explode:
             query.extend((name, scalar(item)) for item in value)
         else:

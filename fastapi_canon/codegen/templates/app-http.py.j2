@@ -50,6 +50,13 @@ def adapter(annotation: Any) -> TypeAdapter[Any]:
     return TypeAdapter(annotation)
 
 
+def parameter(annotation: Any, value: object) -> object:
+    if value is None:
+        return None
+    codec = adapter(annotation)
+    return codec.dump_python(codec.validate_python(value), mode="json")
+
+
 def encode_path(value: object) -> str:
     text = _scalar(value)
     if value is None or text in {".", ".."}:
