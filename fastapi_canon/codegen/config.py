@@ -130,7 +130,9 @@ def _target(root: Path, name: str, value: object) -> TargetConfig:
         raise ValueError(
             f"Target {name} include-operations must contain unique nonempty IDs"
         )
-    http = value.get("python-http-client", "httpx")
+    http = value.get(
+        "python-http-client", "httpx2" if generator == "app-sdk" else "httpx"
+    )
     if http not in {"httpx", "httpx2"}:
         raise ValueError(f"Target {name} python-http-client must be httpx or httpx2")
     package = value.get("package", "api_client")

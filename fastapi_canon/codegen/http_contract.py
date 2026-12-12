@@ -50,18 +50,8 @@ def operation_doc(*parts: str | None, deprecated: bool = False) -> str:
     return "\n\n".join(lines)
 
 
-def http_operations(types: SchemaTypes) -> Iterator[SdkOperation]:
-    for endpoint in _http_endpoints(types.document):
-        try:
-            yield _operation(types, endpoint)
-        except ValueError as error:
-            raise ValueError(
-                f"{endpoint.method.upper()} {endpoint.path}: {error}"
-            ) from error
-
-
 @dataclass(frozen=True, slots=True, kw_only=True)
-class _HttpEndpoint:
+class HttpEndpoint:
     path: str
     method: str
     operation: Mapping[str, Any]
@@ -70,7 +60,17 @@ class _HttpEndpoint:
     responses: Mapping[str, dict[str, Any]]
 
 
-def _http_endpoints(document: dict[str, Any]) -> Iterator[_HttpEndpoint]:
+def http_operations(types: SchemaTypes) -> Iterator[SdkOperation]:
+    for endpoint in http_endpoints(types.document):
+        try:
+            yield _operation(types, endpoint)
+        except ValueError as error:
+            raise ValueError(
+                f"{endpoint.method.upper()} {endpoint.path}: {error}"
+            ) from error
+
+
+def http_endpoints(document: dict[str, Any]) -> Iterator[HttpEndpoint]:
     for path, raw_item in document.get("paths", {}).items():
         if (
             not path.startswith("/")
@@ -90,6 +90,23 @@ def _http_endpoints(document: dict[str, Any]) -> Iterator[_HttpEndpoint]:
                 yield result
 
 
+def media_kind(value: str) -> str:
+    media = value.partition(";")[0].strip().lower()
+    if media == "application/json" or media.endswith("+json"):
+        return "json"
+    if media == "application/x-www-form-urlencoded":
+        return "form"
+    if media == "multipart/form-data":
+        return "multipart"
+    if (
+        media.startswith("text/")
+        or media in {"application/xml", "application/javascript"}
+        or media.endswith("+xml")
+    ):
+        return "text"
+    return "binary"
+
+
 def _endpoint(
     document: dict[str, Any],
     item: dict[str, Any],
@@ -97,7 +114,7 @@ def _endpoint(
     *,
     path: str,
     method: str,
-) -> _HttpEndpoint | None:
+) -> HttpEndpoint | None:
     success_media = [
         name
         for status, response in op.get("responses", {}).items()
@@ -117,7 +134,7 @@ def _endpoint(
     source = op.get("operationId")
     if not isinstance(source, str) or not source:
         raise ValueError("Expected a non-empty operationId")
-    return _HttpEndpoint(
+    return HttpEndpoint(
         path=path,
         method=method,
         operation=op,
@@ -127,7 +144,7 @@ def _endpoint(
     )
 
 
-def _operation(types: SchemaTypes, endpoint: _HttpEndpoint) -> SdkOperation:
+def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:
     path, method, op = endpoint.path, endpoint.method, endpoint.operation
     request, parameters = endpoint.request, endpoint.parameters
     source = op["operationId"]
@@ -263,7 +280,7 @@ def _response_types(
             variants.append("void")
         else:
             for name, entry in content.items():
-                kind = _media_kind(name)
+                kind = media_kind(name)
                 normalized = name.partition(";")[0].strip().lower()
                 if normalized in media:
                     raise ValueError(f"Ambiguous response media type: {name}")
@@ -401,7 +418,7 @@ def _body(types: SchemaTypes, request: Mapping[str, Any]) -> tuple[str, dict[str
     media = {}
     choices = []
     for name, entry in content.items():
-        kind = _media_kind(name)
+        kind = media_kind(name)
         if "*" in name or entry.get("encoding"):
             raise ValueError(f"Unsupported request media or custom encoding: {name}")
         media[name] = kind
@@ -418,20 +435,3 @@ def _body(types: SchemaTypes, request: Mapping[str, Any]) -> tuple[str, dict[str
     if len(choices) > 1:
         shape = " | ".join(choices)
     return f"body{'' if request.get('required') else '?'}: {shape}", media
-
-
-def _media_kind(value: str) -> str:
-    media = value.partition(";")[0].strip().lower()
-    if media == "application/json" or media.endswith("+json"):
-        return "json"
-    if media == "application/x-www-form-urlencoded":
-        return "form"
-    if media == "multipart/form-data":
-        return "multipart"
-    if (
-        media.startswith("text/")
-        or media in {"application/xml", "application/javascript"}
-        or media.endswith("+xml")
-    ):
-        return "text"
-    return "binary"

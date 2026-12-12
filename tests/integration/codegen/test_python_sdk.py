@@ -1,0 +1,138 @@
+import asyncio
+import importlib
+import json
+import sys
+from pathlib import Path
+from types import ModuleType
+
+import httpx2
+import pytest
+
+from fastapi_canon.codegen.cli import main
+from fastapi_canon.codegen.config import load_config
+from fastapi_canon.codegen.generate import generate
+from tests.fixtures.python_sdk import app
+from tests.unit.integrations.webrtc.server import serve
+
+
+async def test_http_package_executes_typed_requests_and_releases_downloads(
+    tmp_path: Path,
+) -> None:
+    config = _project(tmp_path)
+    assert generate(load_config(config))[1].status == "updated"
+    sdk = _import(tmp_path, "transfer_client")
+    assert not (tmp_path / "clients/transfer_client/sse").exists()
+    assert not (tmp_path / "clients/transfer_client/rpc").exists()
+    timeouts = []
+
+    async def record(request: httpx2.Request) -> None:
+        timeouts.append(request.extensions["timeout"]["read"])
+
+    async with (
+        asyncio.timeout(15),
+        serve(app) as base,
+        httpx2.AsyncClient(event_hooks={"request": [record]}) as http,
+    ):
+        url = base.replace("ws://", "http://")
+        async with sdk.Service(
+            url, http_client=http, headers={"Authorization": "Bearer token"}
+        ) as api:
+            assert not hasattr(api, "internal")
+            note = sdk.Entry(item=sdk.Note(kind="note", text="Hello"))
+            args = dict(key="A #?", body=note, x_trace="trace", tags=["1", "2"])
+            saved = await api.items.notes.save(**args, timeout=1.5)
+            assert isinstance(saved, sdk.Entry)
+            assert isinstance(saved.item, sdk.Note)
+            assert saved.item.text == "A #?|Hello|trace|Bearer token|1|2"
+            assert timeouts == [1.5]
+            with pytest.raises(sdk.RequestValidationError) as failure:
+                await api.items.notes.save(**args, page=0)
+            problem = failure.value.problem
+            assert (problem.status, problem.code) == (422, "request_validation_error")
+            assert problem.errors[0].parameter == "page"
+            assert problem.detail is None and problem.instance is None
+            assert await api.files.send_data(body=b"\x00\xff") is None
+            async with api.files.download() as response:
+                assert not response.is_closed
+                async for chunk in response.aiter_bytes(chunk_size=2):
+                    assert chunk == b"ab"
+                    break
+            assert response.is_closed
+        assert not http.is_closed
+        assert (await http.get(url + "/internal")).json() is True
+
+
+def test_python_sdk_cli_diff_is_read_only_and_offline_regeneration_preserves_files(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    config = _project(tmp_path)
+    args = ["--config", str(config)]
+    assert main(args) == 0
+    contract = tmp_path / "contracts/openapi.json"
+    original = contract.read_bytes()
+    problem = json.loads(original)["components"]["schemas"]["RequestValidationProblem"]
+    assert "detail" not in problem["required"] and "instance" not in problem["required"]
+    package = tmp_path / "clients/transfer_client"
+    handwritten = package / "custom.py"
+    handwritten.write_text("# keep\n", encoding="utf-8")
+    client = package / "client.py"
+    generated = client.read_bytes()
+    client.write_bytes(b"# drift\n")
+    assert main([*args, "--check", "--diff"]) == 1
+    assert "-# drift" in capsys.readouterr().out
+    assert client.read_bytes() == b"# drift\n"
+    assert main([*args, "--offline"]) == 0
+    assert client.read_bytes() == generated
+    assert contract.read_bytes() == original
+    assert handwritten.read_bytes().strip() == b"# keep"
+    assert main([*args, "--check", "--diff"]) == 0
+
+
+@pytest.mark.parametrize(
+    ("setting", "message"),
+    [
+        ('include-tags = ["missing"]', "Unknown include-tags"),
+        ('operation-names = {"http:files.download" = "files.send_data"}', "collision"),
+    ],
+)
+def test_invalid_python_selection_fails_before_writing(
+    tmp_path: Path, setting: str, message: str
+) -> None:
+    config = _project(tmp_path, settings=setting)
+    with pytest.raises(ValueError, match=message):
+        generate(load_config(config))
+    assert not (tmp_path / "clients").exists()
+
+
+def _project(
+    root: Path,
+    source: str = "tests.fixtures.python_sdk:app",
+    package: str = "transfer_client",
+    settings: str = 'include-tags = ["public"]',
+) -> Path:
+    config = root / "fastapi-canon.toml"
+    config.write_text(
+        f'''[codegen]
+version = 2
+app = "{source}"
+
+[codegen.targets.sdk]
+generator = "app-sdk"
+language = "python"
+output = "clients"
+package = "{package}"
+client-name = "Service"
+{settings}
+''',
+        encoding="utf-8",
+    )
+    return config
+
+
+def _import(root: Path, name: str) -> ModuleType:
+    sys.path.insert(0, str(root / "clients"))
+    try:
+        return importlib.import_module(name)
+    finally:
+        sys.path.pop(0)

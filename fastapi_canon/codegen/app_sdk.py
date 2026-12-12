@@ -47,12 +47,22 @@ class SessionNamespace:
 
 
 class AppSdkGenerator:
-    """Generate an installable TypeScript client for one Canon application."""
+    """Generate a client for one Canon application."""
 
     contract = "openapi"
     optional_contracts = ("openrpc", "webrtc")
     settings: Mapping[str, frozenset[str]] = {
-        "typescript": frozenset({"package-name", "operation-names", "model-names"})
+        "typescript": frozenset({"package-name", "operation-names", "model-names"}),
+        "python": frozenset(
+            {
+                "package",
+                "client-name",
+                "python-http-client",
+                "include-tags",
+                "operation-names",
+                "model-names",
+            }
+        ),
     }
 
     def render(
@@ -63,7 +73,12 @@ class AppSdkGenerator:
     def render_application(
         self, target: TargetConfig, documents: dict[str, Any], contracts: Path
     ) -> Rendering:
-        files = _typescript_files(target, documents)
+        if target.language == "python":
+            from fastapi_canon.codegen.python_sdk import python_files
+
+            files = python_files(target, documents)
+        else:
+            files = _typescript_files(target, documents)
         files[_MANIFEST] = _json({"files": sorted([*files, _MANIFEST])})
         assert target.output is not None
         return Rendering(
