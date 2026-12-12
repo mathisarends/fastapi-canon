@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator
+from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -31,6 +32,8 @@ class Record(BaseModel):
         Field(alias="relatedIds")
     )
     parent_id: UUID | None = None
+    started_at: datetime
+    finished_at: datetime | None = None
 
 
 router = APIRouter()
@@ -47,6 +50,7 @@ async def save_record(
     record: Record,
     owner: UUID,
     x_trace: Annotated[UUID, Header()],
+    since: datetime,
 ) -> Record:
     return record
 
@@ -58,9 +62,9 @@ async def save_record(
     response_class=EventSourceResponse,
 )
 async def record_events(
-    record_id: UUID, owners: Annotated[list[UUID], Query()]
+    record_id: UUID, since: datetime, owners: Annotated[list[UUID], Query()]
 ) -> AsyncIterator[Record]:
-    yield Record(id=record_id, label="event", relatedIds=owners)
+    yield Record(id=record_id, label="event", relatedIds=owners, started_at=since)
 
 
 @router.post("/items/{key}", operation_id="items.notes.save", tags=["public"])

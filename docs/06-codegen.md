@@ -58,8 +58,9 @@ use `async with api.files.download() as response` and iterate `response.aiter_by
 A 204 returns `None`. Use one request media type per endpoint.
 
 In the unreleased Python SDK, OpenAPI strings with `format: uuid` become
-`uuid.UUID`. Pass these objects directly in models and HTTP parameters.
-Plain strings stay `str`.
+`uuid.UUID` and `format: date-time` becomes timezone-aware `datetime.datetime`.
+Pass these objects directly in models and HTTP parameters. Timestamps need
+an RFC 3339 offset or `Z`. Naive datetimes are rejected. Plain strings stay `str`.
 
 HTTP and SSE share `headers` and a pool. An injected `http_client` stays open
 after `api.aclose()`. Set `python-http-client = "httpx"` to use HTTPX instead

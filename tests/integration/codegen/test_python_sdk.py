@@ -3,6 +3,7 @@ import importlib
 import json
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 from types import ModuleType
 from typing import get_type_hints
@@ -35,6 +36,8 @@ async def test_python_sdk_round_trips_formatted_strings(
     records_sdk: ModuleType,
 ) -> None:
     record_id, owner, trace = UUID(int=1), UUID(int=2), UUID(int=3)
+    utc = datetime.fromisoformat("2026-12-12T19:39:00Z")
+    offset = datetime.fromisoformat("2026-12-13T01:09:00.123456+05:30")
     requests: list[httpx2.Request] = []
 
     async def capture(request: httpx2.Request) -> None:
@@ -49,33 +52,53 @@ async def test_python_sdk_round_trips_formatted_strings(
     ):
         hints = get_type_hints(api.records.save)
         assert hints["record_id"] is hints["owner"] is hints["x_trace"] is UUID
-        fields = dict(id=record_id, label="invalid", relatedIds=[owner])
-        params = dict(record_id=record_id, owner=owner, x_trace=trace)
+        assert hints["since"] is datetime
+        fields = dict(id=record_id, label="invalid", relatedIds=[owner], started_at=utc)
+        params = dict(record_id=record_id, owner=owner, x_trace=trace, since=offset)
         body = records_sdk.Record(**fields)
         saved = await api.records.save(**params, body=body)
         assert saved.id == record_id and saved.related_ids == [owner]
-        assert saved.label == "invalid"
-        assert saved.model_fields_set == {"id", "label", "related_ids"}
+        assert saved.started_at == utc and saved.label == "invalid"
+        assert saved.model_fields_set == {"id", "label", "related_ids", "started_at"}
         request = requests[0]
         assert request.url.path == f"/records/{record_id}"
-        assert dict(request.url.params) == {"owner": str(owner)}
+        assert dict(request.url.params) == {
+            "owner": str(owner),
+            "since": offset.isoformat(),
+        }
         assert request.headers["x-trace"] == str(trace)
         payload = json.loads(request.content)
         assert payload == {
             "id": str(record_id),
             "label": "invalid",
             "relatedIds": [str(owner)],
+            "started_at": "2026-12-12T19:39:00Z",
         }
 
-        updated = records_sdk.Record(**fields, parent_id=owner)
+        updated = records_sdk.Record(**fields, parent_id=owner, finished_at=offset)
         saved = await api.records.save(**params, body=updated)
-        assert saved.parent_id == owner
-        assert json.loads(requests[1].content) == {**payload, "parent_id": str(owner)}
-        cleared = records_sdk.Record(**fields, parent_id=None)
+        assert saved.parent_id == owner and saved.finished_at == offset
+        assert json.loads(requests[1].content) == {
+            **payload,
+            "parent_id": str(owner),
+            "finished_at": offset.isoformat(),
+        }
+        cleared = records_sdk.Record(**fields, parent_id=None, finished_at=None)
         saved = await api.records.save(**params, body=cleared)
-        assert saved.parent_id is None
-        assert "parent_id" in saved.model_fields_set
-        assert json.loads(requests[2].content) == {**payload, "parent_id": None}
+        assert saved.parent_id is saved.finished_at is None
+        assert {"parent_id", "finished_at"} <= saved.model_fields_set
+        assert json.loads(requests[2].content) == {
+            **payload,
+            "parent_id": None,
+            "finished_at": None,
+        }
+
+        naive = datetime(2026, 12, 12)
+        with pytest.raises(ValidationError, match="timezone"):
+            records_sdk.Record(**{**fields, "started_at": naive})
+        with pytest.raises(ValidationError, match="timezone"):
+            await api.records.save(**{**params, "since": naive}, body=body)
+        assert len(requests) == 3
 
 
 async def test_python_sdk_stream_uses_the_same_record_model_and_formats(
@@ -83,14 +106,17 @@ async def test_python_sdk_stream_uses_the_same_record_model_and_formats(
 ) -> None:
     record_id = UUID(int=1)
     owners = [UUID(int=2), UUID(int=3)]
+    since = datetime.fromisoformat("2026-12-12T19:39:00-03:00")
     async with (
         asyncio.timeout(15),
         serve(app) as base,
         records_sdk.Service(base.replace("ws://", "http://")) as api,
     ):
-        stream = api.records.events(record_id=record_id, owners=owners)
+        stream = api.records.events(record_id=record_id, since=since, owners=owners)
         assert [event async for event in stream] == [
-            records_sdk.Record(id=record_id, label="event", relatedIds=owners)
+            records_sdk.Record(
+                id=record_id, label="event", relatedIds=owners, started_at=since
+            )
         ]
 
 
@@ -100,6 +126,10 @@ async def test_python_sdk_stream_uses_the_same_record_model_and_formats(
         ("id", "invalid"),
         ("relatedIds", ["invalid"]),
         ("relatedIds", [UUID(int=1).hex]),
+        ("started_at", "invalid"),
+        ("started_at", "2026-12-12T19:39:00"),
+        ("started_at", "1700000000"),
+        ("started_at", 1700000000),
     ],
 )
 def test_python_sdk_rejects_malformed_response_fields(
@@ -109,6 +139,7 @@ def test_python_sdk_rejects_malformed_response_fields(
         "id": str(UUID(int=1)),
         "label": "test",
         "relatedIds": [],
+        "started_at": "2026-12-12T19:39:00Z",
     }
     with pytest.raises(ValidationError) as error:
         records_sdk.Record.model_validate_json(json.dumps({**payload, field: invalid}))

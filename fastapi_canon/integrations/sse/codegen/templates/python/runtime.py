@@ -5,6 +5,7 @@ import codecs
 import re
 from collections.abc import AsyncGenerator, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from enum import Enum
 from functools import cache
 from typing import Any, Literal, cast
@@ -63,7 +64,7 @@ class RequestOptions:
     unknown_events: Literal["error", "ignore"] = "error"
 
 
-type ParameterValue = str | int | float | bool | UUID | None
+type ParameterValue = str | int | float | bool | UUID | datetime | None
 
 
 def validate_parameter[T](adapter: TypeAdapter[T], value: T) -> T:
@@ -85,6 +86,8 @@ def scalar(value: ParameterValue) -> str:
         return "null"
     if isinstance(value, bool):
         return "true" if value else "false"
+    if isinstance(value, datetime):
+        return value.isoformat()
     return str(value)
 
 
@@ -100,7 +103,7 @@ def append_query(
         if required:
             raise TypeError(f"Required query parameter {name} cannot be None")
         return
-    if not isinstance(value, str | int | float | bool | UUID):
+    if not isinstance(value, str | int | float | bool | UUID | datetime):
         if explode:
             query.extend((name, scalar(item)) for item in value)
         else:
