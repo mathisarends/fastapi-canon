@@ -90,7 +90,18 @@ class _Imports:
         return module
 
 
-def render_files(ir: ClientIr, options: PythonClientOptions) -> dict[str, str]:
+def python_path(
+    operation: RouteDecl | NotificationDecl | BinaryStreamDecl | SocketDecl,
+) -> tuple[str, ...]:
+    return tuple(map(_identifier, (*operation.path, operation.operation_name)))
+
+
+def render_files(
+    ir: ClientIr,
+    options: PythonClientOptions,
+    *,
+    shared_models: frozenset[str] | None = None,
+) -> dict[str, str]:
     """Render one generated Python leaf package."""
     view = client_view(ir, api_root=options.api_root, api_names=options.api_names)
     client_name = _client_name(ir, options)
@@ -107,7 +118,7 @@ def render_files(ir: ClientIr, options: PythonClientOptions) -> dict[str, str]:
     )
     files = {
         "__init__.py": _render_package_init(ir, options, client_name, nodes=view.nodes),
-        **_render_runtime(ir, options),
+        **_render_runtime(ir, options, app_sdk=shared_models is not None),
         "client.py": _render_client(
             ir,
             view.root_operations,
@@ -121,7 +132,9 @@ def render_files(ir: ClientIr, options: PythonClientOptions) -> dict[str, str]:
         ),
     }
     if ir.declarations:
-        files["models.py"] = _render_models(ir, options)
+        files["models.py"] = _render_models(
+            ir, options, shared_models if shared_models is not None else frozenset()
+        )
     if ir.operations or ir.notifications:
         files["routes.py"] = _render_routes(ir, options)
     files["errors.py"] = _render_errors(ir, options)
@@ -154,7 +167,9 @@ def render_files(ir: ClientIr, options: PythonClientOptions) -> dict[str, str]:
     return files
 
 
-def _render_runtime(ir: ClientIr, options: PythonClientOptions) -> dict[str, str]:
+def _render_runtime(
+    ir: ClientIr, options: PythonClientOptions, *, app_sdk: bool
+) -> dict[str, str]:
     files = {
         "internal/__init__.py": _render_runtime_init(ir, options),
         "internal/core.py": _render_runtime_module(options, "core"),
@@ -170,6 +185,7 @@ def _render_runtime(ir: ClientIr, options: PythonClientOptions) -> dict[str, str
         files["internal/connection.py"] = _render_runtime_module(
             options,
             "connection",
+            app_sdk=app_sdk,
         )
     return files
 
@@ -274,13 +290,20 @@ def _render_runtime_init(ir: ClientIr, options: PythonClientOptions) -> str:
     return _module(options, imports, body)
 
 
-def _render_runtime_module(options: PythonClientOptions, name: str) -> str:
-    body = render_template(f"python/runtime/{name}.py.j2").rstrip()
+def _render_runtime_module(
+    options: PythonClientOptions, name: str, *, app_sdk: bool = False
+) -> str:
+    body = render_template(f"python/runtime/{name}.py.j2", app_sdk=app_sdk).rstrip()
     return _module(options, _Imports(), body)
 
 
-def _render_models(ir: ClientIr, options: PythonClientOptions) -> str:
+def _render_models(
+    ir: ClientIr, options: PythonClientOptions, shared: frozenset[str]
+) -> str:
     imports = _Imports()
+    for name in sorted(shared):
+        local = _schema_name(name)
+        imports.add("..models", f"{name} as {local}")
     if ir.models:
         imports.add("pydantic", "BaseModel", "ConfigDict")
     for declaration in ir.declarations:
@@ -291,8 +314,8 @@ def _render_models(ir: ClientIr, options: PythonClientOptions) -> str:
     body = render_template(
         "python/models.py.j2",
         filters=_template_filters(imports, options),
-        declarations=ir.declarations,
-        models=ir.models,
+        declarations=[d for d in ir.declarations if d.name not in shared],
+        models=[m for m in ir.models if m.name not in shared],
         base_model_name=options.base_model_name,
     )
     body = _collapse_blank_lines(body)

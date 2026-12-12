@@ -13,7 +13,11 @@ from pydantic import TypeAdapter
 
 from . import models as M
 from .problem import ProblemError, ProtocolError, parse_problem
+{% if sse %}
+from .sse.runtime import HttpError as HttpError
+{% else %}
 from .problem import HttpError as HttpError
+{% endif %}
 
 Response = httpx.Response
 type FormValue = str | int | float | bool | bytes | tuple[str, bytes, str]

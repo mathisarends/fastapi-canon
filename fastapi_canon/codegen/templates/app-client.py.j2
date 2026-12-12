@@ -3,10 +3,21 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Self
+{% if "sessions" in flags %}
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+{% endif %}
 
 import {{ target.http_client }} as httpx
 
 from .http import Http
+{% if "sse" in flags %}
+from .sse import Client as StreamClient
+{% endif %}
+{% if "rpc" in flags %}
+from .rpc import RpcClient, ServerName
+from .rpc.internal import ClientConnection
+{% endif %}
 {% for feature, name in features.items() %}
 from .features.{{ feature }} import {{ name }}
 {% endfor %}
@@ -15,11 +26,63 @@ from .features.{{ feature }} import {{ name }}
 class Context:
     def __init__(
         self, base_url: str, headers: Mapping[str, str] | None, http_client: httpx.AsyncClient | None,
+{% if "rpc" in flags %}
+        rpc_headers: Mapping[str, str] | None,
+{% endif %}
     ) -> None:
+{% if "rpc" in flags %}
+        self._rpc_headers = rpc_headers
+{% if "rpc_base" in flags %}
+        self._socket_url = base_url.rstrip("/").replace("https://", "wss://", 1).replace("http://", "ws://", 1)
+{% endif %}
+        self.rpc = self._connect(lazy=True).lazy_client()
+{% if "sessions" in flags %}
+        self._sessions: set[RpcClient] = set()
+{% endif %}
+{% endif %}
         self.http = Http(base_url, headers, http_client)
+{% if "sse" in flags %}
+        self.sse = StreamClient(base_url, headers=headers, http_client=self.http.client)
+{% endif %}
+{% if "rpc" in flags %}
+
+    def _connect(self, *, lazy: bool) -> ClientConnection[RpcClient, ServerName]:
+        return RpcClient.connect(
+{% if "rpc_base" in flags %}
+            base_url=self._socket_url,
+{% endif %}
+            headers=self._rpc_headers, lazy=lazy,
+        )
+{% endif %}
+{% if "sessions" in flags %}
+
+    @asynccontextmanager
+    async def session(self) -> AsyncIterator[RpcClient]:
+        if self.http.closed:
+            raise RuntimeError("The client is closed")
+        async with self._connect(lazy=False) as rpc:
+            if self.http.closed:
+                raise RuntimeError("The client is closed")
+            self._sessions.add(rpc)
+            try:
+                yield rpc
+            finally:
+                self._sessions.discard(rpc)
+{% endif %}
 
     async def close(self) -> None:
+{% if "rpc" in flags %}
+        try:
+            await self.http.close()
+        finally:
+{% if "sessions" in flags %}
+            for session in tuple(self._sessions):
+                await session.close()
+{% endif %}
+            await self.rpc.close()
+{% else %}
         await self.http.close()
+{% endif %}
 
 
 class {{ target.client_name }}:
@@ -29,8 +92,11 @@ class {{ target.client_name }}:
         *,
         headers: Mapping[str, str] | None = None,
         http_client: httpx.AsyncClient | None = None,
+{% if "rpc" in flags %}
+        rpc_headers: Mapping[str, str] | None = None,
+{% endif %}
     ) -> None:
-        self._ctx = Context(base_url, headers, http_client)
+        self._ctx = Context(base_url, headers, http_client{% if "rpc" in flags %}, rpc_headers{% endif %})
 {% for feature, name in features.items() %}
         self.{{ feature }} = {{ name }}(self._ctx)
 {% endfor %}

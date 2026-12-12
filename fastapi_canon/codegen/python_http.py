@@ -18,6 +18,8 @@ from fastapi_canon.integrations.sse.codegen.python import PythonModels
 class PythonMethod:
     source: str
     path: tuple[str, ...]
+    binding: str = ""
+    session: tuple[str, ...] = ()
     spec: str = ""
     signature: str = ""
     arguments: str = ""

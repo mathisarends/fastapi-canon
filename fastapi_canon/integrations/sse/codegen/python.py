@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import re
 from collections.abc import Callable
 from dataclasses import replace
@@ -50,14 +52,18 @@ _MODEL_SYMBOLS = {
 
 
 def generate_python(
-    contract: Contract, *, http_client: HttpClient = "httpx"
+    contract: Contract,
+    *,
+    http_client: HttpClient = "httpx",
+    models: PythonModels | None = None,
 ) -> dict[str, str]:
     if http_client not in {"httpx", "httpx2"}:
         raise ContractError(f"Unsupported Python HTTP client: {http_client!r}")
     http_import = (
         "import httpx2 as httpx" if http_client == "httpx2" else "import httpx"
     )
-    models = PythonModels(contract.declarations)
+    if models is None:
+        models = PythonModels(contract.declarations)
     grouped: dict[tuple[str, ...], list[Operation]] = {}
     for operation in contract.operations:
         name = identifier(operation.operation_id, upper=True)

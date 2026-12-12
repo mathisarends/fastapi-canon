@@ -1,6 +1,7 @@
 import asyncio
 import importlib
 import json
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -8,9 +9,11 @@ from types import ModuleType
 import httpx2
 import pytest
 
+from examples.canonical_errors.app import create_app
 from fastapi_canon.codegen.cli import main
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
+from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.fixtures.python_sdk import app
 from tests.unit.integrations.webrtc.server import serve
 
@@ -60,6 +63,92 @@ async def test_http_package_executes_typed_requests_and_releases_downloads(
             assert response.is_closed
         assert not http.is_closed
         assert (await http.get(url + "/internal")).json() is True
+
+
+async def test_one_python_feature_shares_http_sse_and_rpc(tmp_path: Path) -> None:
+    config = _project(
+        tmp_path, "examples.canonical_errors.app:create_app", "projects_client", ""
+    )
+    generate(load_config(config))
+    sdk = _import(tmp_path, "projects_client")
+    async with (
+        asyncio.timeout(15),
+        serve(create_app()) as base,
+        sdk.Service(base.replace("ws://", "http://")) as api,
+    ):
+        project = await api.projects.get(project_id=1)
+        assert isinstance(project, sdk.Project)
+        events = [event async for event in api.projects.events(project_id=project.id)]
+        assert events == [sdk.ProjectEvent(sequence=1)]
+        assert await api.projects.cancel(project_id=project.id) is None
+        with pytest.raises(sdk.ProblemError) as rpc:
+            await api.projects.cancel(project_id=0)
+        assert rpc.value.problem.code == "project_missing"
+        with pytest.raises(sdk.ProblemError) as stream:
+            async for _ in api.projects.events(project_id=2):
+                pass
+        assert isinstance(stream.value.problem, sdk.ProjectMissingProblemEmbedded)
+    with pytest.raises(RuntimeError, match="closed"):
+        await api.projects.get(project_id=1)
+
+
+def test_python_consumer_sees_concrete_types_across_transports(tmp_path: Path) -> None:
+    config = _project(
+        tmp_path, "examples.canonical_errors.app:create_app", "projects_client", ""
+    )
+    generate(load_config(config))
+    root = tmp_path / "clients"
+    (root / "consumer.py").write_text(
+        """from typing import assert_type
+from projects_client import Service, Project, ProjectEvent, RequestValidationError
+
+async def use(api: Service) -> None:
+    try:
+        assert_type(await api.projects.get(project_id=1), Project)
+        async for event in api.projects.events(project_id=1):
+            assert_type(event, ProjectEvent)
+        assert_type(await api.projects.cancel(project_id=1), None)
+    except RequestValidationError as error:
+        assert_type(error.problem.errors[0].detail, str)
+""",
+        encoding="utf-8",
+    )
+    # Keep the repository's [tool.ty.src] selection out of the consumer project.
+    (root / "ty.toml").write_text(
+        '[environment]\npython-version = "3.12"\n', encoding="utf-8"
+    )
+    checked = subprocess.run(
+        [sys.executable, "-m", "ty", "check", "--python", sys.executable],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+
+
+async def test_dedicated_rpc_sessions_are_scoped_to_the_python_client(
+    tmp_path: Path,
+) -> None:
+    config = _project(
+        tmp_path, "tests.fixtures.app_sdk_sessions:app", "terminal_client", ""
+    )
+    generate(load_config(config))
+    sdk = _import(tmp_path, "terminal_client")
+    async with (
+        asyncio.timeout(15),
+        serve(sessions) as base,
+        sdk.Service(base.replace("ws://", "http://")) as api,
+    ):
+        assert await api.terminal.history() == ["ls"]
+        assert await api.jobs.list() == ["build"]
+        assert not hasattr(api.terminal, "write")
+        async with api.terminal.connect() as session:
+            assert await session.write(data="hello") == "hello"
+            assert await session.tabs.count() == 1
+            await api.aclose()
+            assert session.closed.done()
 
 
 def test_python_sdk_cli_diff_is_read_only_and_offline_regeneration_preserves_files(
