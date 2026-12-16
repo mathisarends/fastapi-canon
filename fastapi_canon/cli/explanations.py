@@ -210,12 +210,6 @@ _EXPLANATIONS = {
         _DOCS
         + "23-checks-and-diagnostics.md#http-and-sse-endpoint-dependency-preflight",
     ),
-    "canon.providers.E004": _Explanation(
-        "A WebRTC factory injects a service unavailable through its WebSocket APP/SESSION lifetime.",
-        "@rtc.session('/media') uses Inject[Store], while Store is bound only at REQUEST scope.",
-        "Register factory services at APP or SESSION scope and use explicit child REQUEST scopes for per-message work. Review external-container and nested-dependency limits.",
-        _DOCS + "23-checks-and-diagnostics.md#webrtc-factory-dependency-preflight",
-    ),
     "canon.providers.E005": _Explanation(
         "A feature lifespan injects a service that the prepared container cannot supply at APP scope.",
         "A lifespan accepts worker: Inject[Worker], while Worker is unbound or bound only at REQUEST scope.",

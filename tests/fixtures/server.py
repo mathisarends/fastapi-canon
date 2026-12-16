@@ -1,4 +1,4 @@
-"""Run an ASGI application on a real local port for engine tests."""
+"""Run an ASGI application on a real local port for end-to-end tests."""
 
 from __future__ import annotations
 

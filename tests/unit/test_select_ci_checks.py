@@ -13,7 +13,6 @@ _FULL = {
     "python",
     "postgres",
     "telemetry",
-    "browser",
     "dependencies",
     "full",
 }
@@ -28,15 +27,14 @@ _FULL = {
             ["tests/integration/integrations/database/test_cli.py"],
             {"static", "types", "python", "postgres"},
         ),
-        (["tests/browser/webrtc/practice.spec.ts"], {"static", "clients", "browser"}),
         (["tests/typescript/app-sdk/http.mjs"], {"static", "clients", "python"}),
         (
             ["fastapi_canon/codegen/config.py", "docs/config.md"],
-            {"static", "types", "python", "clients", "browser"},
+            {"static", "types", "python", "clients"},
         ),
         (
-            ["tests/unit/error/test_error.py", "tests/browser/webrtc/page.ts"],
-            {"static", "types", "python", "clients", "browser"},
+            ["tests/unit/error/test_error.py", "tests/typescript/app-sdk/http.mjs"],
+            {"static", "types", "python", "clients"},
         ),
         (
             ["tests/fixtures/sse/generated/index.ts", "uv.lock"],

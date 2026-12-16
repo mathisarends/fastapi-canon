@@ -2154,8 +2154,6 @@ class ContractAnalyzer:
 HTTP_ROUTE_METHODS = frozenset(
     {"get", "post", "put", "patch", "delete", "head", "options", "trace", "api_route"}
 )
-TRANSPORT_METHODS = {"session": "webrtc"}
-"""Decorator names of non-HTTP route transports, mapped to their transport."""
 RPC_METHOD = "method"
 
 
@@ -2165,7 +2163,7 @@ def _operation_decorator(decorator: ast.expr) -> bool:
     return (
         isinstance(decorator, ast.Call)
         and isinstance(decorator.func, ast.Attribute)
-        and decorator.func.attr in {*HTTP_ROUTE_METHODS, *TRANSPORT_METHODS, RPC_METHOD}
+        and decorator.func.attr in {*HTTP_ROUTE_METHODS, RPC_METHOD}
     )
 
 

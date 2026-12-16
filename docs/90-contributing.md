@@ -37,7 +37,7 @@ uv run --frozen pytest tests/unit/error tests/integration/error tests/contract/e
 
 To reproduce the CI run with four workers, use
 `uv run --frozen python scripts/check.py test --parallel-tests`. Each test file
-runs on one worker, and the coverage threshold applies to their combined results.
+runs on one worker.
 The test gate also runs the reference service's application suite. Regenerate
 committed clients through their generators before checking drift.
 
@@ -48,12 +48,10 @@ committed clients through their generators before checking drift.
 | Root, guide or example Markdown, license | Documentation |
 | Smelt policy | Architecture and lint |
 | Python test modules | Architecture, lint, types and the Python suite on 3.12 and 3.15. Database integration tests also select PostgreSQL. |
-| Browser tests | Architecture, lint, clients and Chromium |
-| WebRTC TypeScript tests | Architecture, lint and clients |
-| Client generators | Architecture, lint, types, clients, Python and Chromium |
+| Client generators | Architecture, lint, types, clients and Python |
 | Generated SSE test fixtures | Architecture, lint, types, clients and Python |
-| Node manifest or lockfile | Architecture, lint, types, clients, Python and Chromium |
-| Shared library or example code | Architecture, lint, types, clients, Python, PostgreSQL, telemetry and Chromium |
+| Node manifest or lockfile | Architecture, lint, types, clients and Python |
+| Shared library or example code | Architecture, lint, types, clients, Python, PostgreSQL and telemetry |
 | Python dependency or release manifests | Shared-code checks plus minimum dependencies and installed wheels |
 | Other shared fixtures, CI or unclassified paths | Full matrix |
 
@@ -73,7 +71,7 @@ implementation contracts have descriptive
 names in their owning modules; supported consumer imports remain the documented
 package facades. Keep private helpers local to their module. WebSockets is
 checked by root strict mypy; installed-wheel API completeness is an additional
-consumer check. SSE and WebRTC keep their scoped type profiles.
+consumer check. SSE keeps its scoped type profile.
 
 Pure documentation, formatting and behavior-preserving refactors normally use
 the existing checks.
@@ -96,7 +94,7 @@ Record command timings and Python test reports without changing the selected gat
 
 ```console
 uv run --frozen python scripts/check.py all --report-dir dist/checks
-uv run --frozen python scripts/benchmark_tests.py --rounds 3 --output dist/benchmarks/before.json -- --cov=fastapi_canon.integrations.webrtc --cov-branch --cov-fail-under=85
+uv run --frozen python scripts/benchmark_tests.py --rounds 3 --output dist/benchmarks/before.json
 ```
 
 The benchmark runs the real suite in a fresh Python process per round. Its JSON
@@ -119,22 +117,13 @@ uv run --locked python scripts/check_distributions.py
 uv run --locked python scripts/check_distributions.py --python 3.12 --dependencies minimum
 uv run --frozen python scripts/check_telemetry_compatibility.py --python 3.12
 uv run --locked python scripts/check_streams_artifacts.py
-uv run --locked python scripts/check_webrtc_artifacts.py
 ```
 
 Distribution checks install wheels in fresh environments with current and minimum
 dependencies. Installed CLI checks generate and validate real clients.
 Reports and dependency inventories go in ignored `dist/`.
 
-The browser gate runs separately from `all`:
-
-```console
-pnpm exec playwright install chromium
-uv run --frozen python scripts/check.py browser
-```
-
-It exercises Chromium against aiortc. Live PostgreSQL contracts run in the CI
-database job. See [compatibility](25-compatibility.md) for tested scope and
+Live PostgreSQL contracts run in the CI database job. See [compatibility](25-compatibility.md) for tested scope and
 [releases](93-releases.md) for publication requirements.
 
 For applications to run locally, browse the [examples](../examples/README.md).

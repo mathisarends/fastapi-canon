@@ -35,7 +35,7 @@ class SdkOperation:
     returns: str
     # Statements of the class method, laid out for BODY_INDENT.
     body: tuple[str, ...]
-    # Runtime modules the method names: models, http, sse, rpc, rtc, observe.
+    # Runtime modules the method names: models, http, sse, rpc, observe.
     imports: frozenset[str]
     doc: str = ""
     # The client path of the namespace whose dedicated connection runs it.

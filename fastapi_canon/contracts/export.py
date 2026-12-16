@@ -61,7 +61,7 @@ class Contracts:
     """An application contract snapshot, keyed by contract kind.
 
     Kinds are ``openapi`` plus those of the integration routes that the
-    application registers, such as ``openrpc`` or ``webrtc``.
+    application registers, such as ``openrpc``.
     """
 
     documents: Mapping[str, dict[str, Any]] = field(default_factory=dict)

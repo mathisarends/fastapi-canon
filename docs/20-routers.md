@@ -13,14 +13,9 @@ can contribute HTTP calls, typed SSE and JSON-RPC channels:
 | `@router.socket(path)` | A typed or raw message socket on its own WebSocket |
 | `@router.websocket(...)` | Native FastAPI WebSocket handler and application protocol |
 
-WebRTC sessions use their own router: declare them with `@rtc.session(...)` on a
-`WebRtcRouter` from `fastapi_canon.integrations.webrtc` and add it to the same
-feature's `routers`.
-
-These additions are available in this checkout. Select the `sse`, `websockets`
-or `webrtc` extra for the transports you use. `aiortc` selects the reference
-WebRTC engine. Core router imports do not load these optional runtimes or SDK
-generators. Existing specialized routers remain supported.
+These additions are available in this checkout. Select the `sse` or `websockets`
+extra for the transports you use. Core router imports do not load these optional
+runtimes or SDK generators. Existing specialized routers remain supported.
 
 ## Typed HTTP options
 
@@ -346,16 +341,12 @@ See [WebSocket streams](04-websockets.md) for controls, limits,
 error mappings, dependency lifetimes and generated resource APIs. Operation names
 and endpoint names must be unique within their exported transport contract.
 
-## Typed SSE and WebRTC in the same feature
+## Typed SSE in the same feature
 
-With the relevant extras installed, extend the router above and add a
-`WebRtcRouter` for media sessions:
+With the `sse` extra installed, extend the router above:
 
 ```python
 from fastapi.sse import EventSourceResponse
-
-from fastapi_canon.integrations.webrtc import Session, WebRtcRouter
-from fastapi_canon.integrations.webrtc.engines.aiortc import AiortcEngine
 
 
 @router.get(
@@ -365,17 +356,6 @@ from fastapi_canon.integrations.webrtc.engines.aiortc import AiortcEngine
 )
 async def project_events(project_id: str) -> AsyncIterator[str]:
     yield f"Updated {project_id}"
-
-
-rtc = WebRtcRouter(prefix="/projects", engine=AiortcEngine())
-
-
-@rtc.session("/{project_id}/media")
-async def project_media(project_id: str) -> Session:
-    return Session()
-
-
-projects = Feature(name="projects", routers=[router, rtc])
 ```
 
 Make these declarations before composing the application. SSE infers its item
@@ -385,42 +365,9 @@ both pre-response failures and terminal stream failures with `raises=`. Errors
 are registered automatically; no separate registry entry is required.
 Perform admission checks in dependencies, before generator execution starts.
 
-`session()` accepts `name`, `role`, `media`, `data_channels`, `limits`,
-`max_sessions`, `capacity`, `dependencies` and `raises`. Engine, ICE-server,
-event-hook, origin, `raises` and HTTP router options belong to the `WebRtcRouter`;
-the factory may supply an engine through its returned `Session`.
-HTTP options such as `responses` and `redirect_slashes` retain FastAPI's behavior.
-A custom router `lifespan` keeps its yielded state and closes active sessions
-before its resources are released.
-`max_sessions` bounds one declaration. Pass one `SessionCapacity` to several
-declarations, also on different routers, to share a process-wide budget:
-
-```python
-from fastapi_canon.integrations.webrtc import SessionCapacity
-
-MEDIA = SessionCapacity(max_sessions=50)
-voice = WebRtcRouter(prefix="/voice", engine=ENGINE)
-video = WebRtcRouter(prefix="/video", engine=ENGINE)
-
-
-@voice.session("/calls/{call_id}", capacity=MEDIA)
-def call(call_id: str) -> Session:
-    return Session()
-
-
-@video.session("/rooms/{room_id}", capacity=MEDIA)
-def room(room_id: str) -> Session:
-    return Session()
-```
-
-`MEDIA.active` reports the sessions currently holding a slot. Each declaration owns its endpoint limits
-and cleanup. Yield dependencies remain open through session cleanup. Composition
-includes the WebRTC shutdown lifespan with the application's dependency lifetime.
-
-The protocols keep their distinct lifecycles: an RPC failure answers one call,
-an SSE failure terminates that stream, and accepted WebRTC sessions use their own
-signaling and media lifecycle. Their paths and contracts can all be exported with
-[`export_contracts(app)`](22-contracts.md) without starting factories or opening peers.
+The protocols keep their distinct lifecycles: an RPC failure answers one call and
+an SSE failure terminates that stream. Their paths and contracts can all be
+exported with [`export_contracts(app)`](22-contracts.md) without running handlers.
 
 ## Success response contracts
 

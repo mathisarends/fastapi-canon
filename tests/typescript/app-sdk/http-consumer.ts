@@ -22,8 +22,6 @@ export async function upload(
   await api.wire.encode({ item_id: "a", "X-ID": "b", page_size: 1 });
   // @ts-expect-error Query parameters sit beside path parameters.
   await api.wire.encode({ item_id: "a", "X-ID": "b", query: { page_size: 1 } });
-  // @ts-expect-error Application contracts without WebRTC have no RTC configuration.
-  createClient({ baseUrl: "https://example.test", rtc: {} });
   await api.wire.body({
     body: {
       contentType: "application/vnd.test+json",

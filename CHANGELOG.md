@@ -4,6 +4,14 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ## Unreleased
 
+### Breaking changes
+
+- Remove the WebRTC integration: `fastapi_canon.integrations.webrtc`, the
+  `webrtc` and `aiortc` extras, the `fastapi-canon webrtc` command and generator,
+  the `webrtc` contract kind and WebRTC sessions in the TypeScript `app-sdk`.
+  Stay on 0.36.0 or use a dedicated media library; see the
+  [upgrade guide](docs/24-upgrading.md#upgrade-to-0370).
+
 ### Fixed
 
 - RPC methods can share an `Error` in overlapping `raises=` lists without
@@ -326,7 +334,7 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0290).
 ### Documentation
 
 - The numbered [learning path](docs/README.md) includes a
-  [WebRTC example](docs/11-webrtc.md) with injected admission checks and a
+  [WebRTC example](https://github.com/mathisarends/fastapi-canon/blob/3901d217da91efd32e4f3c79bfaf1219d9310ea6/docs/11-webrtc.md) with injected admission checks and a
   declared error.
 - The [WebSocket authentication example](docs/integrations/websockets/03-connections-and-events.md#authentication-and-credential-expiry)
   shows how to set credential expiry from a typed connection hook.
@@ -664,7 +672,7 @@ superseded here. See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0210).
   `SessionOptions` is removed. Move engine, ICE-server, event-hook and origin
   options from the decorator to `WebRtcRouter`; keep per-session limits, media,
   dependencies and `raises` on `session()`. See
-  [router options](docs/20-routers.md#typed-sse-and-webrtc-in-the-same-feature).
+  [router options](https://github.com/mathisarends/fastapi-canon/blob/3901d217da91efd32e4f3c79bfaf1219d9310ea6/docs/20-routers.md#typed-sse-and-webrtc-in-the-same-feature).
 
 - **`CANON-021-CONTRACTS`** — `ContractKind` is removed; pass strings such as
   `kinds=("openapi", "openrpc")`. Omitted `kinds` now exports every available
@@ -2187,7 +2195,7 @@ and [PyPI](https://pypi.org/project/fastapi-canon/0.7.0/).
 - Validate declarations against the existing registry and map dependency/factory
   failures before peer allocation. Export with `build_contract(app)` after
   composition to use the application's problem type URIs. Follow the
-  [WebRTC admission guide](docs/11-webrtc.md) when migrating a plain router.
+  [WebRTC admission guide](https://github.com/mathisarends/fastapi-canon/blob/3901d217da91efd32e4f3c79bfaf1219d9310ea6/docs/11-webrtc.md) when migrating a plain router.
 
 ## 0.5.5 - 2026-10-20
 

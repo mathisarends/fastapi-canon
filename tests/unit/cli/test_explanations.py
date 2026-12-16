@@ -27,7 +27,6 @@ import fastapi_canon.cli as canon_cli
         "canon.providers.E001",
         "canon.providers.E002",
         "canon.providers.E003",
-        "canon.providers.E004",
         "canon.providers.E005",
         "canon.description.E001",
         "canon.contracts.E001",
@@ -132,7 +131,7 @@ def test_explanation_and_help_keep_optional_runtimes_and_apps_unimported() -> No
                     "    main(['explain', '--help'])",
                     "except SystemExit as error:",
                     "    assert error.code == 0",
-                    "assert not any(name in sys.modules for name in ('aiortc', 'jinja2', 'jsonschema', 'fastmcp', 'opentelemetry.sdk', 'examples.canonical_errors.app'))",
+                    "assert not any(name in sys.modules for name in ('jinja2', 'jsonschema', 'fastmcp', 'opentelemetry.sdk', 'examples.canonical_errors.app'))",
                 ]
             ),
         ],

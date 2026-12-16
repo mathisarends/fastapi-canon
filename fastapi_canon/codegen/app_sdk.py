@@ -25,7 +25,7 @@ from fastapi_canon.integrations.sse.codegen.openapi import resolve_ref
 
 _MANIFEST = ".canon-app-sdk.json"
 # Members of the generated classes' Resource base.
-_RESOURCE_MEMBERS = frozenset({"http", "signal", "sse", "rpc", "media"})
+_RESOURCE_MEMBERS = frozenset({"http", "signal", "sse", "rpc"})
 # Members of the Session base of a dedicated connection's class.
 _SESSION_MEMBERS = frozenset({"state", "closed", "close"})
 _IMPORTS = {
@@ -34,7 +34,6 @@ _IMPORTS = {
     "path": 'import { path, type HttpOptions } from "../runtime/http.js";',
     "sse": 'import type * as Sse from "../runtime/sse/index.js";',
     "rpc": 'import type { RpcClient } from "../runtime/rpc/client.js";',
-    "rtc": 'import type * as Media from "../runtime/rtc/client.js";',
     "observe": 'import { observe } from "../runtime/observe.js";',
 }
 type Namespace = dict[str, SdkOperation | SessionNamespace | Namespace]
@@ -51,7 +50,7 @@ class AppSdkGenerator:
     """Generate a client for one Canon application."""
 
     contract = "openapi"
-    optional_contracts = ("openrpc", "webrtc")
+    optional_contracts = ("openrpc",)
     settings: Mapping[str, frozenset[str]] = {
         "typescript": frozenset(
             {"package-name", "include-tags", "operation-names", "model-names"}
@@ -441,8 +440,6 @@ def _index(documents: dict[str, Any], transports: Transports) -> str:
     ]
     if rpc:
         lines.append('export { RpcClientError } from "./runtime/rpc/index.js";')
-    if "rtc" in transports.flags:
-        lines.append('export { RtcError } from "./runtime/rtc/runtime.js";')
     codes: dict[str, str] = {}
     for kind in ("openapi", "openrpc"):
         schemas = documents.get(kind, {}).get("components", {}).get("schemas", {})

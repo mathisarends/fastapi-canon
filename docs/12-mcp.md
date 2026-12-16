@@ -259,4 +259,4 @@ the error's extensions. `detail` falls back to the title.
 
 ---
 
-Previous: [11. WebRTC](11-webrtc.md) · [Learning path](12-mcp.md)
+Previous: [10. Observability](10-observability.md) · [Learning path](README.md)

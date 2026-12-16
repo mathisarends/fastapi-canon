@@ -13,7 +13,7 @@ def test_core_runtime_and_cli_help_work_without_optional_tools() -> None:
         class NoOptionalTools(MetaPathFinder):
             def find_spec(self, fullname, path=None, target=None):
                 if any(fullname == name or fullname.startswith(name + ".")
-                       for name in ("jinja2", "jsonschema", "aiortc", "opentelemetry")):
+                       for name in ("jinja2", "jsonschema", "opentelemetry")):
                     raise ModuleNotFoundError("Extension deliberately unavailable", name=fullname)
 
         from fastapi import FastAPI
@@ -33,17 +33,13 @@ def test_core_runtime_and_cli_help_work_without_optional_tools() -> None:
             assert client.get("/health").json() == {"status": "ok"}
         assert "/health" in app.openapi()["paths"]
         assert not any(name.startswith("fastapi_canon.integrations.sse") for name in sys.modules)
-        assert not any(name.startswith("fastapi_canon.integrations.webrtc") for name in sys.modules)
-        from fastapi_canon.integrations.webrtc import SessionCapacity
-        from fastapi_canon.integrations.webrtc.engines import Engine
         from fastapi_canon.integrations.websockets import RpcChannel
         from fastapi_canon.cli import main
-        for args in (["--help"], ["websockets", "--help"], ["webrtc", "--help"]):
+        for args in (["--help"], ["websockets", "--help"]):
             try:
                 main(args)
             except SystemExit as result:
                 assert result.code == 0
-        assert not any(name.startswith("aiortc") for name in sys.modules)
     """)
     result = subprocess.run(
         [sys.executable, "-I", "-c", script],

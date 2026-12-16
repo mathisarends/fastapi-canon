@@ -18,7 +18,6 @@ from fastapi_canon import (
 )
 from fastapi_canon.contracts import ContractSelection
 from fastapi_canon.integrations.sse.canon import CanonStreamRouter
-from fastapi_canon.integrations.webrtc import Session, WebRtcRouter
 from fastapi_canon.integrations.websockets import (
     ProtocolDefinitionError,
     RpcChannel,
@@ -105,7 +104,7 @@ def test_export_resolves_generated_params_names_across_mounted_namespaces() -> N
     )
 
 
-def test_export_matches_registered_http_sse_rpc_and_webrtc_paths() -> None:
+def test_export_matches_registered_http_sse_and_rpc_paths() -> None:
     channel = RpcChannel(namespace="control")
 
     @channel.method()
@@ -119,11 +118,6 @@ def test_export_matches_registered_http_sse_rpc_and_webrtc_paths() -> None:
     rpc = CanonWebSocketRouter()
     rpc.socket("/control", channels=[channel], name="control")
     rpc.stream("/frames", frames)
-    rtc = WebRtcRouter()
-
-    @rtc.session("/webrtc", name="screencast")
-    def screencast() -> Session:
-        raise AssertionError("Export must not invoke the session factory")
 
     http = CanonStreamRouter()
 
@@ -137,7 +131,6 @@ def test_export_matches_registered_http_sse_rpc_and_webrtc_paths() -> None:
 
     parent = APIRouter(prefix="/projects/{projectId}/sessions/{sessionId}")
     parent.include_router(rpc)
-    parent.include_router(rtc)
     parent.include_router(http)
     app = FastAPI(title="Browser tunnel")
     app.include_router(parent, prefix="/api/v1")
@@ -165,8 +158,6 @@ def test_export_matches_registered_http_sse_rpc_and_webrtc_paths() -> None:
         contracts.openrpc["x-rpckit-binary-streams"][0]["url"]
         == "wss://api.example.test" + prefix + "/frames"
     )
-    assert "webrtc" in contracts.documents
-    assert contracts.documents["webrtc"]["sessions"][0]["path"] == prefix + "/webrtc"
     with (
         TestClient(app) as client,
         client.websocket_connect("/api/v1/projects/p/sessions/s/control") as socket,
@@ -303,7 +294,6 @@ def test_export_never_enters_lifespan_and_absent_transports_are_none() -> None:
 
     assert set(contracts.documents) == {"openapi"}
     assert contracts.openrpc is None
-    assert "webrtc" not in contracts.documents
     assert app.openapi()["openapi"] == "3.1.0"
 
 

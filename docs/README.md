@@ -22,7 +22,6 @@ Start with the [quickstart](01-quickstart.md) or
 | 8 | [File transfers](08-file-transfers.md) | Uploads, streaming bodies and downloads |
 | 9 | [Database](09-database.md) | Transactions, short scopes and migrations |
 | 10 | [Observability](10-observability.md) | Tracing and request logs |
-| 11 | [WebRTC](11-webrtc.md) | Voice, video and data channels |
 | 12 | [MCP](12-mcp.md) | Tools for AI agents |
 
 ## Look up
@@ -31,14 +30,14 @@ Start with the [quickstart](01-quickstart.md) or
 | --- | --- |
 | 20 | [Routers](20-routers.md): every router and response option |
 | 21 | [Public API](21-public-api.md): import paths |
-| 22 | [Contract export](22-contracts.md): OpenAPI, OpenRPC and WebRTC documents |
+| 22 | [Contract export](22-contracts.md): OpenAPI and OpenRPC documents |
 | 23 | [Checks and diagnostics](23-checks-and-diagnostics.md): preflight checks and codes |
 | 24 | [Upgrading](24-upgrading.md): migration steps per release |
 | 25 | [Compatibility](25-compatibility.md): tested dependency versions |
-| 26 | [TypeScript client](26-typescript-client.md): credentials, HTTP and WebRTC |
+| 26 | [TypeScript client](26-typescript-client.md): credentials and HTTP |
 
-Transport details live in [`integrations/`](integrations): SSE, WebSockets and
-WebRTC deep dives, numbered in reading order. Runnable apps are in
+Transport details live in [`integrations/`](integrations): SSE and WebSockets
+deep dives, numbered in reading order. Runnable apps are in
 [`examples/`](../examples/README.md).
 
 ## Work on Canon

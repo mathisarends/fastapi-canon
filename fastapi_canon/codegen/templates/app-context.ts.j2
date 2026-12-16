@@ -7,18 +7,11 @@ import { createClient as createStreams } from "./runtime/sse/client.js";
 import { RpcClient } from "./runtime/rpc/client.js";
 import type { RpcConnectionState } from "./runtime/rpc/index.js";
 {% endif %}
-{% if "rtc" in flags %}
-import { MediaClient } from "./runtime/rtc/client.js";
-import { sessionUrl, type ClientConfig as MediaConfig } from "./runtime/rtc/runtime.js";
-{% endif %}
 
 export interface ClientOptions extends HttpConfig {
   auth?: ClientAuth;
 {% if "rpc" in flags %}
   rpc?: Omit<RpcOptions, "lazy" | "signal" | "credentials" | "onCredentialsExpired">;
-{% endif %}
-{% if "rtc" in flags %}
-  rtc?: Omit<MediaConfig, "baseUrl" | "query">;
 {% endif %}
 }
 {% if "rpc" in flags %}
@@ -51,9 +44,6 @@ export interface Context {
 {% if "rpc" in flags %}
   rpc(): Promise<RpcClient>;
   connect(options?: RpcConnectOptions): Promise<Connection>;
-{% endif %}
-{% if "rtc" in flags %}
-  media(descriptor: Parameters<typeof sessionUrl>[1], input: Readonly<Record<string, unknown>>, signal: AbortSignal): MediaClient;
 {% endif %}
 }
 
@@ -88,12 +78,6 @@ export abstract class Resource {
   /** Open a dedicated RPC connection for a session class. */
   protected static connection(resource: Resource, options?: RpcConnectOptions): Promise<Connection> {
     return resource.#context.connect(options);
-  }
-{% endif %}
-{% if "rtc" in flags %}
-
-  protected media(...args: Parameters<Context["media"]>): MediaClient {
-    return this.#context.media(...args);
   }
 {% endif %}
 }
@@ -234,15 +218,6 @@ export function makeContext(config: ClientOptions): Context {
 {% endif %}
 {% if "sse" in flags %}
     sse: createStreams({...config, fetch: auth.fetchFor("sse")}),
-{% endif %}
-{% if "rtc" in flags %}
-    media: (descriptor, input, signal) => new MediaClient({
-      ...config.rtc, baseUrl: config.baseUrl,
-      ...(config.auth && {query: async () => {
-        const url = new URL(sessionUrl(config.baseUrl, descriptor, input));
-        return (await auth.credentials({transport: "webrtc", url, signal})).query ?? {};
-      }}),
-    }),
 {% endif %}
   };
   return context;

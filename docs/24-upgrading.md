@@ -3,6 +3,19 @@
 Apply the steps between your installed and target versions, oldest first.
 For older releases, follow the linked guides for complete instructions.
 
+## Upgrade to 0.37.0
+
+**Unreleased.** Canon no longer includes WebRTC. Stay on 0.36.0 or move media
+sessions to a dedicated WebRTC library or service; a Canon HTTP route can still
+issue its session tokens with typed errors.
+
+- Remove the `webrtc` and `aiortc` extras, `fastapi_canon.integrations.webrtc`
+  imports and `fastapi-canon webrtc` commands.
+- Delete `generator = "webrtc"` targets, `rtc:` operation names and
+  `contracts/webrtc.json`, then regenerate the TypeScript `app-sdk`. It no
+  longer exports `RtcError` or accepts the `rtc` option, and
+  `AuthContext.transport` no longer includes `"webrtc"`.
+
 ## Upgrade to 0.36.0
 
 Regenerate the Python `app-sdk` with `uv run fastapi-canon generate`.
@@ -215,17 +228,17 @@ request logging and per-call trace queries.
 
 ## Installation
 
-If you still depend on `fastapi-streams`, `fastapi-rpckit` or `fastapi-webrtc`,
-replace them with the [extras](21-public-api.md#package-and-dependencies) you
-use. Rename the old `streams` extra to `sse`.
+If you still depend on `fastapi-streams` or `fastapi-rpckit`, replace them with
+the [extras](21-public-api.md#package-and-dependencies) you use. Rename the old
+`streams` extra to `sse`. Canon has no replacement for `fastapi-webrtc`.
 
 ```console
-uv add "fastapi-canon[sse,websockets,webrtc]"
+uv add "fastapi-canon[sse,websockets]"
 uv add --dev "fastapi-canon[codegen]"
 ```
 
-Add `aiortc` for the reference WebRTC engine. Install the selected HTTP backend
-and `websockets` in Python projects that use the generated clients.
+Install the selected HTTP backend and `websockets` in Python projects that use
+the generated clients.
 
 ## Python imports
 
@@ -234,11 +247,9 @@ and `websockets` in Python projects that use the generated clients.
 | `fastapi_streams` | `fastapi_canon.integrations.sse` |
 | `fastapi_rpckit` | `fastapi_canon.integrations.websockets` |
 | `fastapi_rpckit.integrations` | `fastapi_canon.integrations.websockets.adapters` |
-| `fastapi_webrtc` | `fastapi_canon.integrations.webrtc` |
 
-For routes, use [`EventSourceResponse`](03-streaming.md),
-[`APIRouter.include_channel()`](04-websockets.md) or
-[`WebRtcRouter.session()`](11-webrtc.md).
+For routes, use [`EventSourceResponse`](03-streaming.md) or
+[`APIRouter.include_channel()`](04-websockets.md).
 
 ## Commands
 

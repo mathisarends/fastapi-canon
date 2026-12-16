@@ -1151,7 +1151,6 @@ class SourceIndex:
                 if value.name in _CONNECTIONS and dependency_transport in {
                     "http",
                     "sse",
-                    "webrtc",
                 }:
                     value = SymbolValue("starlette.requests.Request", instance=True)
                 if value.name or value.returns:

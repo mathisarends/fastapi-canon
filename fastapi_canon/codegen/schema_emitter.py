@@ -128,10 +128,10 @@ class SchemaEmitter:
         if kind == "array":
             return self._array(schema, indent)
         if kind == "object" or "properties" in schema:
-            return self.object_body(schema, indent)
+            return self._object_body(schema, indent)
         return "unknown"
 
-    def object_body(self, schema: Mapping[str, Any], indent: str) -> str:
+    def _object_body(self, schema: Mapping[str, Any], indent: str) -> str:
         properties: Mapping[str, Any] = schema.get("properties", {})
         required = set(schema.get("required", ()))
         additional = schema.get("additionalProperties", True)

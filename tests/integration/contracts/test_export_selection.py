@@ -13,7 +13,6 @@ from starlette.routing import Route
 
 from fastapi_canon import Composition, Feature, export_contracts
 from fastapi_canon.contracts import ContractSelection
-from fastapi_canon.integrations.webrtc import Session, WebRtcRouter
 from fastapi_canon.integrations.websockets import ProtocolDefinitionError, RpcChannel
 from fastapi_canon.integrations.websockets.adapters.fastapi import CanonWebSocketRouter
 
@@ -306,37 +305,6 @@ def test_openapi_selection_preserves_discriminator_mapping_schema_references() -
     assert document is not None
     assert set(document["components"]["schemas"]) == {"Animal", "Cat"}
     assert document["components"]["schemas"]["Cat"] == schemas["Cat"]
-
-
-def test_webrtc_selection_precedes_duplicate_session_name_validation() -> None:
-    first_router = WebRtcRouter()
-    second_router = WebRtcRouter()
-
-    @first_router.session("/first", name="media")
-    def first_session() -> Session:
-        raise AssertionError("Contract export must not acquire a media session")
-
-    @second_router.session("/second", name="media")
-    def second_session() -> Session:
-        raise AssertionError("Contract export must not acquire a media session")
-
-    first = Feature(name="first", routers=(first_router,))
-    second = Feature(name="second", routers=(second_router,))
-    app = Composition(features=(first, second)).build(FastAPI())
-
-    with pytest.raises(ValueError, match="declared more than once"):
-        export_contracts(app, kinds=("webrtc",))
-
-    document = export_contracts(
-        app,
-        kinds=("webrtc",),
-        selection=ContractSelection(features=(first,)),
-    ).documents.get("webrtc")
-
-    assert document is not None
-    assert [(session["name"], session["path"]) for session in document["sessions"]] == [
-        ("media", "/first")
-    ]
 
 
 def _rpc_feature(name: str, path: str, *, endpoint: str, version: int = 1) -> Feature:

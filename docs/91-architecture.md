@@ -15,7 +15,7 @@ fastapi_canon/          Library and public facades
   integrations/        Optional transports, database, MCP and telemetry
   codegen/             Client generation workflow and shared emitters
   checks/              Static error-contract analysis
-tests/                 Unit, integration, contract, TypeScript and browser suites
+tests/                 Unit, integration, contract and TypeScript suites
   fixtures/            Shared support, snapshots and generated clients
 examples/              Runnable applications
 docs/                  Task guides and contributor reference
@@ -41,8 +41,8 @@ The dependency map and source policies are enforced by [Smelt](../smelt.yml).
 
 The root facade exports application-building names. Optional types such as
 `Database` and `RpcChannel` come from integration facades. Core imports and CLI
-help must work without generator dependencies, telemetry runtimes or media
-engines. Composition delegates optional behavior lazily.
+help must work without generator dependencies or telemetry runtimes.
+Composition delegates optional behavior lazily.
 
 See [public imports](21-public-api.md) for supported consumer namespaces and
 [composition](05-composition.md) for application ownership.

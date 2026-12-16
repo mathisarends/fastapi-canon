@@ -9,7 +9,6 @@ from typing import Any, NamedTuple
 from fastapi_canon.checks.analysis import (
     HTTP_ROUTE_METHODS,
     RPC_METHOD,
-    TRANSPORT_METHODS,
     ContractAnalyzer,
     ExceptionFlow,
     UnknownValue,
@@ -24,12 +23,6 @@ _API_ROUTERS = frozenset(
 )
 _CANON_ROUTERS = frozenset({"fastapi_canon.routing.http.CanonRouter", *_API_ROUTERS})
 _EVENT_STREAM_RESPONSES = frozenset({"fastapi.sse.EventSourceResponse"})
-_WEBRTC_ROUTERS = frozenset(
-    {
-        "fastapi_canon.integrations.webrtc.WebRtcRouter",
-        "fastapi_canon.integrations.webrtc.canon.WebRtcRouter",
-    }
-)
 _ERROR = "fastapi_canon.Error"
 _ERRORS = frozenset(
     {_ERROR, "fastapi_canon.error.Error", "fastapi_canon.error.error.Error"}
@@ -162,13 +155,13 @@ class CheckContracts:
                     if rpc is not None:
                         operations.append(rpc)
                     continue
-                if not isinstance(decorator, ast.Call) or method not in {
-                    *HTTP_ROUTE_METHODS,
-                    *TRANSPORT_METHODS,
-                }:
+                if (
+                    not isinstance(decorator, ast.Call)
+                    or method not in HTTP_ROUTE_METHODS
+                ):
                     continue
                 module, router = self.source.value(owner, function.module)
-                transport = TRANSPORT_METHODS.get(method) or (
+                transport = (
                     "sse" if self._event_stream(decorator, function.module) else "http"
                 )
                 operation = _CheckOperation(
@@ -189,15 +182,7 @@ class CheckContracts:
                     if isinstance(router, ast.Call)
                     else None
                 )
-                if method == "session":
-                    supported = _WEBRTC_ROUTERS
-                elif transport == "sse":
-                    supported = _API_ROUTERS
-                else:
-                    supported = _CANON_ROUTERS
-                if method == "session" and constructor not in supported:
-                    # ``session`` is a common method name; only WebRTC routers declare.
-                    continue
+                supported = _API_ROUTERS if transport == "sse" else _CANON_ROUTERS
                 if constructor not in supported:
                     if constructor in {
                         "fastapi.APIRouter",
@@ -599,7 +584,7 @@ class CheckContracts:
             if self.source.framework_exception(escape.exception):
                 if self.source.websocket_exception(
                     escape.exception
-                ) and operation.transport in {"http", "sse", "webrtc"}:
+                ) and operation.transport in {"http", "sse"}:
                     origin = self.source.definitions[escape.trace[-1]]
                     operation.report(
                         _Diagnostic(

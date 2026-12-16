@@ -4,11 +4,10 @@ from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
 
 from fastapi_canon import APIRouter, Composition, Feature, export_contracts
-from fastapi_canon.integrations.webrtc import Session, WebRtcRouter
 from fastapi_canon.integrations.websockets import RpcChannel
 
 
-def test_one_router_exports_http_sse_rpc_and_webrtc_with_effective_paths() -> None:
+def test_one_router_exports_http_sse_and_rpc_with_effective_paths() -> None:
     called: list[str] = []
     router = APIRouter(prefix="/projects")
 
@@ -42,16 +41,8 @@ def test_one_router_exports_http_sse_rpc_and_webrtc_with_effective_paths() -> No
     session.include_channel(tasks)
     router.include_channel(session, path="/{project_id}/session")
 
-    rtc = WebRtcRouter(prefix="/projects")
-
-    @rtc.session("/{project_id}/media", name="project_media")
-    async def media(project_id: str) -> Session:
-        called.append(project_id)
-        return Session()
-
     parent = APIRouter(prefix="/v1")
     parent.include_router(router)
-    parent.include_router(rtc)
     app = Composition(features=[Feature(name="projects", routers=[parent])]).build(
         FastAPI()
     )
@@ -72,13 +63,6 @@ def test_one_router_exports_http_sse_rpc_and_webrtc_with_effective_paths() -> No
     assert contracts.openrpc["servers"][0]["url"] == (
         "{baseUrl}/v1/projects/{project_id}/session"
     )
-    assert "webrtc" in contracts.documents
-    assert contracts.documents["webrtc"]["subprotocol"] == "fastapi-webrtc.v1"
-    assert (
-        contracts.documents["webrtc"]["sessions"][0]["path"]
-        == "/v1/projects/{project_id}/media"
-    )
-    assert contracts.documents["webrtc"]["sessions"][0]["name"] == "project_media"
 
 
 def test_multiple_channel_endpoints_with_the_same_suffix_export_separately() -> None:
