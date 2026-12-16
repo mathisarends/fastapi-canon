@@ -7,11 +7,11 @@ import fastapi_canon.integrations.websockets.connection as module
 import pytest
 from fastapi_canon import Inject
 from fastapi_canon.integrations.websockets import (
-    RpcChannel,
     RpcConnectionClose,
     RpcConnectionExpiry,
     RpcMiddleware,
     RpcSocket,
+    WebSocketChannel,
 )
 from fastapi_canon.integrations.websockets.definition import RpcDefinition
 from fastapi_canon.integrations.websockets.testing import (
@@ -45,7 +45,7 @@ def expiry_clock(monkeypatch):
 
 
 def expiring_service(timestamp, *, middleware=()):
-    channel = RpcChannel(namespace="expiry")
+    channel = WebSocketChannel(namespace="expiry")
 
     @channel.method()
     async def ping() -> str:
@@ -208,7 +208,7 @@ async def test_expiry_interrupts_accepted_connection_initialization(
             if phase == "activity":
                 await block()
 
-    channel = RpcChannel(namespace="expiry")
+    channel = WebSocketChannel(namespace="expiry")
 
     @channel.stream()
     async def frames(dependency: Inject[Dependency]) -> AsyncIterator[bytes]:

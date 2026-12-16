@@ -3,7 +3,7 @@ import json
 import pytest
 from fastapi import FastAPI
 from fastapi_canon import APIRouter
-from fastapi_canon.integrations.websockets import RpcChannel, ServerVariable
+from fastapi_canon.integrations.websockets import ServerVariable, WebSocketChannel
 from fastapi_canon.integrations.websockets.schema.export import (
     ProtocolReferenceError,
     load_contract_source,
@@ -16,7 +16,7 @@ from tests.unit.integrations.websockets.test_contract import contract
 REFERENCE = "tests.unit.integrations.websockets.test_contract:contract"
 APP_REFERENCE = "tests.unit.integrations.websockets.test_schema_export:app"
 
-health = RpcChannel(namespace="health")
+health = WebSocketChannel(namespace="health")
 
 
 @health.method()
@@ -53,7 +53,7 @@ def test_server_options_require_an_application_reference() -> None:
 
 
 def test_channel_and_service_references_are_rejected() -> None:
-    with pytest.raises(ProtocolReferenceError, match="RpcChannel"):
+    with pytest.raises(ProtocolReferenceError, match="WebSocketChannel"):
         load_contract_source("tests.unit.integrations.websockets.test_contract:channel")
     with pytest.raises(ProtocolReferenceError, match="RpcDefinition"):
         load_contract_source("tests.unit.integrations.websockets.test_contract:service")

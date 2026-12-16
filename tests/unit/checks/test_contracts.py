@@ -15,7 +15,7 @@ from collections.abc import AsyncIterator
 from fastapi import Depends
 from fastapi.sse import EventSourceResponse
 from fastapi_canon import APIRouter, Error, Feature, Inject
-from fastapi_canon.integrations.websockets import RpcChannel
+from fastapi_canon.integrations.websockets import WebSocketChannel
 
 class Missing(Exception):
     pass
@@ -25,7 +25,7 @@ class Unmapped(Exception):
 
 missing = Error(Missing, status=404, code="missing", title="Missing")
 router = APIRouter()
-channel = RpcChannel(namespace="projects")
+channel = WebSocketChannel(namespace="projects")
 feature = Feature(name="projects", routers=[router], errors=[missing])
 """
 
@@ -140,8 +140,8 @@ def test_rpc_method_errors_need_raises(
 ) -> None:
     prelude = (
         PRELUDE.replace(
-            'RpcChannel(namespace="projects")',
-            'RpcChannel(namespace="projects", raises=[missing])',
+            'WebSocketChannel(namespace="projects")',
+            'WebSocketChannel(namespace="projects", raises=[missing])',
         )
         if shared
         else PRELUDE
@@ -222,7 +222,7 @@ from fastapi_canon.integrations.websockets import RpcError
 class ChildError(RpcError):
     code = "child_error"
 
-projects = RpcChannel(namespace="projects", raises=[missing])
+projects = WebSocketChannel(namespace="projects", raises=[missing])
 tasks = projects.child("tasks", raises=[ChildError])
 reviews = tasks.child("reviews")
 

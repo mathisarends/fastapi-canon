@@ -22,16 +22,19 @@ try {
   await Promise.all([api.tasks.list(), api.tasks.list()]);
   assert.equal(sockets.length, 1);
   const controller = new AbortController();
-  const updates = api.tasks
-    .updated({ signal: controller.signal })
-    [Symbol.asyncIterator]();
-  const update = updates.next();
-  await api.tasks.create({ title: "sdk event" });
-  assert.equal((await update).value.task.title, "sdk event");
-  const pending = assert.rejects(updates.next(), { name: "AbortError" });
+  await using updates = await api.tasks.updated({ signal: controller.signal });
+  await using other = await api.tasks.updated();
+  await api.tasks.create({ title: "first" });
+  assert.equal((await updates.next()).value.task.title, "first");
+  assert.equal((await other.next()).value.task.title, "first");
+  const pending = updates.next();
   controller.abort();
-  await pending;
+  assert.equal((await pending).done, true);
+  await updates.closed;
   assert.equal(sockets[0].readyState, WebSocket.OPEN);
+  await api.tasks.create({ title: "second" });
+  assert.equal((await other.next()).value.task.title, "second");
+  await other.close();
 
   // The next call replaces a shared connection that closed for good.
   sockets[0].close();

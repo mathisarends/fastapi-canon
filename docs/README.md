@@ -10,7 +10,7 @@ Start with the [quickstart](01-quickstart.md) or
 | 1 | [Quickstart](01-quickstart.md) | HTTP, SSE and RPC with one error, plus generated clients |
 | 2 | [Errors](02-errors.md) | Public errors, fields, headers and what clients receive |
 | 3 | [Streaming](03-streaming.md) | Typed SSE, the check-before-you-stream rule, POST streams |
-| 4 | [WebSockets](04-websockets.md) | Methods, streams and events in a channel |
+| 4 | [WebSockets](04-websockets.md) | RPCs and client-opened streams |
 | 5 | [Composition](05-composition.md) | Features, Dishka services, policies and tests |
 | 6 | [Client generation](06-codegen.md) | Python and TypeScript app SDKs, drift checks |
 | 7 | [Error checking](07-error-checking.md) | Finding undeclared errors before runtime |

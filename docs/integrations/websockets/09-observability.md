@@ -26,7 +26,7 @@ from fastapi_canon.integrations.websockets.adapters.opentelemetry import OpenTel
 router = APIRouter(prefix="/media", namespace="media")
 
 
-@router.binary_stream(
+@router.stream(
     "/frames",
     content_type="application/octet-stream",
     middleware=[OpenTelemetry()],
@@ -325,7 +325,7 @@ class Tracing:
 Use a W3C trace-context propagator in the application. Each retry creates a new
 attempt span under the caller's active context, shares the logical call ID, and
 injects fresh metadata. Open/cancel controls run through the same
-middleware; passive notification payload delivery does not. Python custom
+middleware. Python custom
 transports implement the keyword-only
 `metadata: Mapping[str, str] | None = None` in `request()` and serialize it as
 `meta`. The single generated `RpcTransport` protocol includes this keyword.

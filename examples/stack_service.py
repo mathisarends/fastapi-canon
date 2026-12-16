@@ -8,7 +8,7 @@ from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel
 
 from fastapi_canon import APIRouter, Composition, Feature, Inject
-from fastapi_canon.integrations.websockets import RpcChannel
+from fastapi_canon.integrations.websockets import WebSocketChannel
 
 __all__ = [
     "app",
@@ -62,7 +62,7 @@ class IncrementResult(BaseModel):
 
 def create_app() -> FastAPI:
     router = APIRouter()
-    channel = RpcChannel(namespace="counter")
+    channel = WebSocketChannel(namespace="counter")
 
     @router.post("/counter", operation_id="increment_counter")
     async def increment_http(

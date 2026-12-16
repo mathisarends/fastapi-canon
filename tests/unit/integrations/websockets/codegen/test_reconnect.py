@@ -3,7 +3,7 @@ import importlib
 from types import SimpleNamespace
 
 import pytest
-from fastapi_canon.integrations.websockets import RpcChannel
+from fastapi_canon.integrations.websockets import WebSocketChannel
 from fastapi_canon.integrations.websockets.definition import RpcDefinition
 from fastapi_canon.integrations.websockets.testing import InMemorySocketFactory
 from pydantic import BaseModel, TypeAdapter
@@ -409,7 +409,7 @@ async def test_proactive_recovery_refreshes_headers_or_surfaces_permanent_reject
     reject,
     close,
 ):
-    channel = RpcChannel(namespace="greeting")
+    channel = WebSocketChannel(namespace="greeting")
 
     class Params(BaseModel):
         name: str

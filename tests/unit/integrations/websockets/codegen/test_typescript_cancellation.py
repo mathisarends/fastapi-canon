@@ -3,7 +3,7 @@ import json
 import subprocess
 from textwrap import dedent
 
-from fastapi_canon.integrations.websockets import RpcChannel, RpcDisconnect
+from fastapi_canon.integrations.websockets import RpcDisconnect, WebSocketChannel
 from fastapi_canon.integrations.websockets.definition import RpcDefinition
 from fastapi_canon.integrations.websockets.testing import InMemorySocketFactory
 
@@ -387,7 +387,7 @@ async def test_typescript_abort_and_timeout_cancel_a_real_server(
         )
         entered, stopped = asyncio.Event(), asyncio.Event()
         cancellations = []
-        channel = RpcChannel(namespace="cancellation")
+        channel = WebSocketChannel(namespace="cancellation")
 
         @channel.method()
         async def work() -> None:

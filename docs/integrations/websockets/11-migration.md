@@ -1,8 +1,9 @@
 # Migrate WebSocket applications to Canon
 
-For event policies and delivery order, follow the
-[0.30.0 upgrade](../../24-upgrading.md#upgrade-to-0300). For declaring endpoints
-on `APIRouter`, follow the [0.29.0 upgrade](../../24-upgrading.md#upgrade-to-0290).
+For `WebSocketChannel`, explicit message streams and `@router.stream(path)`,
+follow the [unreleased channel migration](../../24-upgrading.md#websocket-channels-unreleased).
+For declaring endpoints on `APIRouter`, follow the
+[0.29.0 upgrade](../../24-upgrading.md#upgrade-to-0290).
 The sections below describe earlier migrations.
 
 ## Canon 0.13.0 server composition
@@ -14,7 +15,6 @@ If using an earlier development snapshot, replace `RpcRouter` with
 `Telemetry.websocket_middleware()`. Neither old name has a compatibility alias.
 
 ```python
-from fastapi_canon.integrations.websockets import RpcChannel
 from fastapi_canon.integrations.websockets.adapters.fastapi import CanonWebSocketRouter
 from fastapi_canon.integrations.websockets.adapters.dishka import Dishka
 
@@ -63,7 +63,7 @@ from fastapi_canon.integrations.websockets.adapters.fastapi import (
 ```
 
 The existing `fastapi_canon.integrations.websockets.adapters.fastapi` paths also remain valid.
-`RpcChannel`, endpoint registration, and `Inject` retain their behavior. With Canon,
+Channels, endpoint registration and `Inject` retain their behavior. With Canon,
 put `CanonWebSocketRouter(..., resolver=Dishka())` in a feature's routers; it uses
 Canon's application container, SESSION per connection, and REQUEST per call.
 See the [workspace example](../../../examples/stack_service.py).

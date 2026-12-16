@@ -6,7 +6,7 @@ from types import ModuleType
 from typing import Annotated, Any, Literal
 
 import pytest
-from fastapi_canon.integrations.websockets import RpcChannel, RpcServer
+from fastapi_canon.integrations.websockets import RpcServer, WebSocketChannel
 from fastapi_canon.integrations.websockets.codegen import (
     PythonClientOptions,
     generate_python_client,
@@ -110,7 +110,7 @@ async def test_generated_client_uses_validation_aliases_on_requests(
         model_config = ConfigDict(validate_by_alias=False, validate_by_name=True)
         limit: int = Field(alias="maxItems")
 
-    channel = RpcChannel(namespace="tasks")
+    channel = WebSocketChannel(namespace="tasks")
 
     default_page = Pagination(limit=10)
 
@@ -171,7 +171,7 @@ async def test_generated_rpc_preserves_open_models_and_aliased_union_tags(
     class Counts(RootModel[dict[str, int]]):
         pass
 
-    tasks = RpcChannel(namespace="tasks")
+    tasks = WebSocketChannel(namespace="tasks")
 
     @tasks.method()
     async def echo(update: Update) -> Update:
@@ -216,17 +216,10 @@ async def test_generated_rpc_preserves_open_models_and_aliased_union_tags(
 async def test_generated_request_envelope_keeps_a_same_named_params_model(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    class TasksUpdatedNotification(BaseModel):
-        task_id: int
-
     class CreateRequest(BaseModel):
         title: str
 
-    channel = RpcChannel(namespace="tasks")
-
-    @channel.event()
-    async def updated() -> AsyncIterator[TasksUpdatedNotification]:
-        yield TasksUpdatedNotification(task_id=7)
+    channel = WebSocketChannel(namespace="tasks")
 
     @channel.method()
     async def create(request: CreateRequest) -> str:
@@ -249,11 +242,6 @@ async def test_generated_request_envelope_keeps_a_same_named_params_model(
 
     async with asyncio.timeout(5), generated.TasksClient(transport) as client:
         assert await client.tasks.create(title="Ada") == "Ada"
-        transport.publish(
-            {"jsonrpc": "2.0", "method": "tasks.updated", "params": {"task_id": 7}}
-        )
-        update = await anext(client.tasks.updated())
-        assert update.task_id == 7
 
     method = document["methods"][0]
     schemas = document["components"]["schemas"]

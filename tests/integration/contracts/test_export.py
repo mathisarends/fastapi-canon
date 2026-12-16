@@ -20,41 +20,41 @@ from fastapi_canon.contracts import ContractSelection
 from fastapi_canon.integrations.sse.canon import CanonStreamRouter
 from fastapi_canon.integrations.websockets import (
     ProtocolDefinitionError,
-    RpcChannel,
     RpcSocket,
+    WebSocketChannel,
 )
 from fastapi_canon.integrations.websockets.adapters.fastapi import CanonWebSocketRouter
 from tests.fixtures.websockets import socket_of
 
 
 def test_export_resolves_generated_params_names_across_mounted_namespaces() -> None:
-    tasks = RpcChannel(namespace="tasks")
+    tasks = WebSocketChannel(namespace="tasks")
 
     @tasks.stream()
     async def watch(limit: int) -> AsyncIterator[int]:
         yield limit
 
-    dotted = RpcChannel(namespace="draft.team")
+    dotted = WebSocketChannel(namespace="draft.team")
     dotted.include_channel(tasks)
 
     @dotted.method("tasks.rename")
     async def rename_title(title: str) -> str:
         return title
 
-    underscored = RpcChannel(namespace="draft_team")
+    underscored = WebSocketChannel(namespace="draft_team")
     underscored.include_channel(tasks)
 
     @underscored.method("tasks.rename")
     async def rename_number(number: int) -> int:
         return number
 
-    published = RpcChannel(namespace="published")
+    published = WebSocketChannel(namespace="published")
 
     @published.method()
     async def archive(force: bool) -> bool:
         return force
 
-    def export(first: RpcChannel, second: RpcChannel) -> dict[str, Any]:
+    def export(first: WebSocketChannel, second: WebSocketChannel) -> dict[str, Any]:
         router = CanonRouter()
         router.include_channel(first, path="/first")
         router.include_channel(second, path="/second")
@@ -105,7 +105,7 @@ def test_export_resolves_generated_params_names_across_mounted_namespaces() -> N
 
 
 def test_export_matches_registered_http_sse_and_rpc_paths() -> None:
-    channel = RpcChannel(namespace="control")
+    channel = WebSocketChannel(namespace="control")
 
     @channel.method()
     async def ping() -> str:
@@ -173,8 +173,8 @@ def test_export_matches_registered_http_sse_and_rpc_paths() -> None:
 def test_export_omits_unmounted_endpoints_and_keeps_service_contract_independent() -> (
     None
 ):
-    public = RpcChannel(namespace="public")
-    private = RpcChannel(namespace="private")
+    public = WebSocketChannel(namespace="public")
+    private = WebSocketChannel(namespace="private")
 
     @public.method()
     async def ping() -> str:
@@ -207,7 +207,7 @@ def test_export_omits_unmounted_endpoints_and_keeps_service_contract_independent
 
 
 def test_export_reads_custom_handlers_and_mounted_subapplications() -> None:
-    channel = RpcChannel(namespace="custom")
+    channel = WebSocketChannel(namespace="custom")
 
     @channel.method()
     async def ping() -> None:
@@ -238,7 +238,7 @@ def test_export_disambiguates_default_rpc_names_using_mount_prefixes() -> None:
         ("users", None),
         ("health", "probe"),
     ):
-        channel = RpcChannel(namespace=namespace)
+        channel = WebSocketChannel(namespace=namespace)
 
         @channel.method()
         async def ping() -> str:
@@ -261,7 +261,7 @@ def test_export_disambiguates_default_rpc_names_using_mount_prefixes() -> None:
 
 
 def test_export_rejects_ambiguous_multiple_mounts_with_both_paths() -> None:
-    channel = RpcChannel(namespace="jobs")
+    channel = WebSocketChannel(namespace="jobs")
 
     @channel.method()
     async def ping() -> None:
@@ -305,7 +305,7 @@ def test_export_preserves_raw_sockets_and_composed_error_catalog(
         pass
 
     missing = Error(Missing, status=404, code="missing", title="Missing")
-    channel = RpcChannel(namespace="browser")
+    channel = WebSocketChannel(namespace="browser")
 
     @channel.method(raises=[missing])
     async def open() -> None:

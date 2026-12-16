@@ -16,6 +16,47 @@ issue its session tokens with typed errors.
   longer exports `RtcError` or accepts the `rtc` option, and
   `AuthContext.transport` no longer includes `"webrtc"`.
 
+### WebSocket channels (unreleased)
+
+| Before | Now |
+| --- | --- |
+| `from fastapi_canon.integrations.websockets import RpcChannel` | Import `WebSocketChannel` from the same module |
+| `@channel.event()` | `@channel.stream()`, opened explicitly by the client |
+| `@router.binary_stream("/screencast")` | `@router.stream("/screencast")` with the same options |
+
+Keep `@channel.method()`, `router.include_channel(...)` and `@router.socket(path)`.
+Binary endpoints keep their URLs, framing, content types and transfer directions.
+
+For former events, annotate the generator with `AsyncIterator[T]` and remove
+`payload=`, `buffer=`, `overflow=` and `on_error=`. Remove
+`close_when_events_complete=` from the mount. Completion or failure ends the
+stream and leaves the channel open. Handle errors on the iterator. If only
+the newest value matters, coalesce updates in your source. Remove imports of
+`RpcEventOverflow` and `RpcEventErrorPolicy`. Middleware no longer receives
+`notification_dropped`. For introspection, use `channel.subscriptions` and
+`protocol.subscriptions` in place of `channel.events` and `protocol.notifications`.
+
+Regenerate clients and upgrade them with the server. A parameterless stream
+can stay open for the entire session. For example, open `tasks.updated` once
+at startup and distribute its results to interested views.
+
+```python
+async with client.tasks.updated() as updates:
+    async for update in updates:
+        apply_update(update)
+```
+
+```typescript
+await using updates = await client.tasks.updated();
+for await (const update of updates) applyUpdate(update);
+```
+
+Each open creates an independent source. For shared state, close it when
+the last reader leaves and refresh the snapshot after reconnecting.
+Custom clients now use `x-rpc-streams` in OpenRPC, call `tasks.updated.open`,
+match `streamId` on payloads and terminal messages, and send
+`tasks.updated.cancel` to stop early. See [message streams](integrations/websockets/02-message-streams.md).
+
 ## Upgrade to 0.36.0
 
 Regenerate the Python `app-sdk` with `uv run fastapi-canon generate`.

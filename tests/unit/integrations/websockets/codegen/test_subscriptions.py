@@ -9,9 +9,9 @@ from typing import Any
 
 import pytest
 from fastapi_canon.integrations.websockets import (
-    RpcChannel,
     RpcDisconnect,
     RpcErrorBinding,
+    WebSocketChannel,
 )
 from fastapi_canon.integrations.websockets.codegen import generate_python_client
 from fastapi_canon.integrations.websockets.codegen.python import PythonClientOptions
@@ -44,7 +44,9 @@ async def test_generated_python_subscription_errors_are_typed(
 ) -> None:
     async with asyncio.timeout(10):
         default = RpcErrorBinding(SessionMissing, code="session_unavailable")
-        channel = RpcChannel(namespace="session", raises=[default] if declared else [])
+        channel = WebSocketChannel(
+            namespace="session", raises=[default] if declared else []
+        )
         binding = RpcErrorBinding(SessionMissing, details=FailureDetails)
 
         @channel.stream(raises=[binding] if declared else [])
@@ -116,7 +118,7 @@ async def test_generated_python_subscription_errors_are_typed(
 
 async def test_generated_python_subscription_roundtrip(tmp_path: Path) -> None:
     async with asyncio.timeout(10):
-        channel = RpcChannel(namespace="session")
+        channel = WebSocketChannel(namespace="session")
         stopped = asyncio.Event()
 
         @channel.stream()
@@ -179,7 +181,7 @@ async def test_generated_python_subscription_roundtrip(tmp_path: Path) -> None:
 
 
 async def test_subscription_resubscribes_after_reconnect(tmp_path: Path) -> None:
-    channel = RpcChannel(namespace="session")
+    channel = WebSocketChannel(namespace="session")
 
     @channel.stream()
     async def events(params: SessionParams) -> AsyncIterator[SessionEvent]:

@@ -37,7 +37,6 @@ from .models import (
     TaskList,
     TasksCreateParams,
     TasksDeleteParams,
-    TasksUpdatedNotification,
     TaskUpdated,
 )
 from .namespaces import Browser, Tasks
@@ -121,7 +120,6 @@ __all__ = [
     "Tasks",
     "TasksCreateParams",
     "TasksDeleteParams",
-    "TasksUpdatedNotification",
     "TransportError",
     "WebSocketTransport",
     "endpoints",

@@ -5,7 +5,10 @@ from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
 from fastapi_canon.integrations.websockets.adapters.fastapi import CanonWebSocketRouter
-from fastapi_canon.integrations.websockets.channel import RpcChannel, declare_socket
+from fastapi_canon.integrations.websockets.channel import (
+    WebSocketChannel,
+    declare_socket,
+)
 from fastapi_canon.integrations.websockets.definition import RpcDefinition
 
 
@@ -30,7 +33,7 @@ class CamelModel(BaseModel):
 
 
 def socket_of[Handler: Callable[..., Any]](
-    channel: RpcChannel, name: str | None = None, /, **options: Any
+    channel: WebSocketChannel, name: str | None = None, /, **options: Any
 ) -> Callable[[Handler], Handler]:
     """Declare a socket handler for mounting with the low-level adapter."""
 

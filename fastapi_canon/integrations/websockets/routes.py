@@ -7,7 +7,7 @@ from fastapi import FastAPI
 
 from fastapi_canon.diagnostics import CheckIssue, CheckResult, qualified_name
 from fastapi_canon.integration import IntegrationRoute, RouteContext
-from fastapi_canon.integrations.websockets.channel import RpcChannel
+from fastapi_canon.integrations.websockets.channel import WebSocketChannel
 from fastapi_canon.integrations.websockets.definition import (
     ENDPOINT_ATTRIBUTE,
     SOURCE_CHANNEL_ATTRIBUTE,
@@ -110,13 +110,13 @@ def inspect_rpc_mounts(app: FastAPI) -> tuple[RpcMountInfo, ...]:
         methods = tuple(sorted(method.name for method in endpoint.protocol.methods))
         source = getattr(handler, SOURCE_CHANNEL_ATTRIBUTE, None)
         added: tuple[str, ...] = ()
-        if isinstance(source, RpcChannel):
+        if isinstance(source, WebSocketChannel):
             added = tuple(sorted(set(_method_names(source)).difference(methods)))
         mounts.append(RpcMountInfo(path, methods, added))
     return tuple(mounts)
 
 
-def _method_names(channel: RpcChannel) -> Iterable[str]:
+def _method_names(channel: WebSocketChannel) -> Iterable[str]:
     for route in channel.routes:
         yield route.name
     for child in channel.children:

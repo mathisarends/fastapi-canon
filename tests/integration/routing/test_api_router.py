@@ -26,8 +26,8 @@ from fastapi_canon import (
 )
 from fastapi_canon.errors import ConfigurationError, ResponseConfigurationError
 from fastapi_canon.integrations.websockets import (
-    RpcChannel,
     RpcConnection,
+    WebSocketChannel,
 )
 
 
@@ -71,7 +71,7 @@ def test_feature_collects_errors_from_routes_declared_after_it(
             yield 1  # pragma: no cover
 
     else:
-        channel = RpcChannel()
+        channel = WebSocketChannel()
 
         @channel.method(raises=[missing])
         async def project() -> None:
@@ -118,7 +118,7 @@ def test_composed_channels_resolve_services_and_close_their_scopes(
             finally:
                 closed.append(identifier)
 
-    channel = RpcChannel()
+    channel = WebSocketChannel()
 
     @channel.method("read")
     async def read(store: Inject[Store]) -> int:
@@ -163,7 +163,7 @@ def test_composed_channels_preserve_an_explicit_resolver(
         assert dependency is Store
         return Store(42)
 
-    channel = RpcChannel()
+    channel = WebSocketChannel()
 
     @channel.method("read")
     async def read(store: Inject[Store]) -> int:
@@ -211,7 +211,7 @@ def test_rpc_preflight_accepts_context_and_hook_values_without_providers() -> No
         events.append("context")
         return Rename(title=str(store.identifier))
 
-    channel = RpcChannel()
+    channel = WebSocketChannel()
 
     @channel.method("read")
     async def read(
@@ -243,8 +243,8 @@ def test_rpc_preflight_accepts_context_and_hook_values_without_providers() -> No
 
 
 def test_composed_channels_share_one_connection_and_keep_path_context() -> None:
-    projects = RpcChannel(namespace="projects")
-    tasks = RpcChannel(namespace="tasks")
+    projects = WebSocketChannel(namespace="projects")
+    tasks = WebSocketChannel(namespace="tasks")
 
     @projects.method("rename")
     async def rename(title: str, project_id: Annotated[int, Path()]) -> str:
@@ -254,7 +254,7 @@ def test_composed_channels_share_one_connection_and_keep_path_context() -> None:
     async def create() -> str:
         return "created"
 
-    session = RpcChannel()
+    session = WebSocketChannel()
     session.include_channel(projects)
     session.include_channel(tasks)
     router = APIRouter(prefix="/projects")
@@ -285,7 +285,7 @@ def test_composed_channels_share_one_connection_and_keep_path_context() -> None:
 
 
 def test_mounting_snapshots_and_reuses_a_channel_at_different_paths() -> None:
-    source = RpcChannel(namespace="tasks")
+    source = WebSocketChannel(namespace="tasks")
 
     @source.method("first")
     async def first() -> str:
@@ -317,7 +317,7 @@ def test_mounting_snapshots_and_reuses_a_channel_at_different_paths() -> None:
 
 @pytest.mark.parametrize("include_prefix", [False, True])
 def test_typed_channel_paths_include_the_router_prefix(include_prefix: bool) -> None:
-    channel = RpcChannel()
+    channel = WebSocketChannel()
 
     @channel.method("read")
     async def read(project_id: Annotated[UUID, Path()]) -> UUID:
@@ -345,7 +345,7 @@ def test_nested_channel_errors_are_collected_and_do_not_close_the_connection() -
     missing = Error(
         MissingProject, status=404, code="project_missing", title="Project missing"
     )
-    projects = RpcChannel(namespace="projects")
+    projects = WebSocketChannel(namespace="projects")
 
     @projects.method("read", raises=[missing])
     async def read() -> None:
@@ -355,7 +355,7 @@ def test_nested_channel_errors_are_collected_and_do_not_close_the_connection() -
     async def ping() -> str:
         return "pong"
 
-    session = RpcChannel()
+    session = WebSocketChannel()
     session.include_channel(projects)
     router = APIRouter()
     router.include_channel(session, path="/session")
@@ -383,7 +383,7 @@ def test_nested_channel_errors_are_collected_and_do_not_close_the_connection() -
 
 def test_message_stream_cancel_keeps_methods_available_and_cleans_up() -> None:
     cleaned = asyncio.Event()
-    projects = RpcChannel(namespace="projects")
+    projects = WebSocketChannel(namespace="projects")
 
     @projects.stream("events")
     async def events() -> AsyncIterator[str]:
@@ -397,7 +397,7 @@ def test_message_stream_cancel_keeps_methods_available_and_cleans_up() -> None:
     async def ping() -> str:
         return "pong"
 
-    session = RpcChannel()
+    session = WebSocketChannel()
     session.include_channel(projects)
     router = APIRouter()
     router.include_channel(session, path="/session")
@@ -428,7 +428,7 @@ def test_message_stream_cancel_keeps_methods_available_and_cleans_up() -> None:
 
 def test_disconnect_closes_an_active_message_stream() -> None:
     cleaned = asyncio.Event()
-    channel = RpcChannel()
+    channel = WebSocketChannel()
 
     @channel.stream("events")
     async def events() -> AsyncIterator[str]:
@@ -462,7 +462,9 @@ def test_router_and_mount_dependencies_run_once_before_accept() -> None:
 
     router = APIRouter(prefix="/projects", dependencies=[Depends(authorize)])
     router.include_channel(
-        RpcChannel(), path="/{project_id}/session", dependencies=[Depends(authorize)]
+        WebSocketChannel(),
+        path="/{project_id}/session",
+        dependencies=[Depends(authorize)],
     )
     app = FastAPI()
     app.include_router(router)
@@ -475,7 +477,7 @@ def test_router_and_mount_dependencies_run_once_before_accept() -> None:
 
 
 def test_methods_execute_concurrently_on_the_same_connection() -> None:
-    channel = RpcChannel()
+    channel = WebSocketChannel()
     entered = asyncio.Event()
     release = asyncio.Event()
 
@@ -631,7 +633,7 @@ def test_binary_streams_and_typed_sockets_are_declared_on_the_router() -> None:
 
     router = APIRouter(prefix="/projects", namespace="projects")
 
-    @router.binary_stream("/{project_id}/preview", content_type="image/jpeg")
+    @router.stream("/{project_id}/preview", content_type="image/jpeg")
     async def preview(project_id: int, store: Inject[Store]) -> AsyncIterator[bytes]:
         yield f"{project_id}:{store.identifier}".encode()
 
@@ -660,14 +662,14 @@ def test_binary_streams_and_typed_sockets_are_declared_on_the_router() -> None:
 
 
 def test_channels_with_streams_or_sockets_point_to_router_declarations() -> None:
-    channel = RpcChannel(namespace="media")
+    channel = WebSocketChannel(namespace="media")
 
     @channel.stream(content_type="application/octet-stream")
     async def preview() -> AsyncIterator[bytes]:
         yield b""
 
     router = APIRouter()
-    with pytest.raises(ConfigurationError, match=r"@router.binary_stream"):
+    with pytest.raises(ConfigurationError, match=r"@router.stream"):
         router.include_channel(channel, path="/media")
     assert router.routes == []
 
@@ -681,7 +683,7 @@ def test_duplicate_websocket_paths_fail_before_mutating_routes() -> None:
 
     routes = tuple(router.routes)
     with pytest.raises(ConfigurationError, match="Duplicate WebSocket path"):
-        router.include_channel(RpcChannel(), path="/{other_id}/session")
+        router.include_channel(WebSocketChannel(), path="/{other_id}/session")
     assert tuple(router.routes) == routes
 
 
@@ -689,7 +691,7 @@ def test_separate_websocket_urls_and_shared_http_urls_remain_reachable() -> None
     first = APIRouter()
     second = APIRouter()
     first.get("/one", operation_id="http.one")(lambda: "http")
-    channel = RpcChannel()
+    channel = WebSocketChannel()
 
     @channel.method("read")
     async def read() -> str:
@@ -790,7 +792,7 @@ async def _receive(outgoing: asyncio.Queue[Message]) -> Any:
 
 
 async def test_channel_path_parameters_are_validated_before_accepting() -> None:
-    channel = RpcChannel(namespace="projects")
+    channel = WebSocketChannel(namespace="projects")
 
     @channel.method()
     async def read(project_id: Annotated[int, Path(gt=0)]) -> int:
@@ -840,7 +842,7 @@ async def test_channel_path_parameters_are_validated_before_accepting() -> None:
 async def test_channel_reads_aliased_path_parameters_from_the_mounted_url(
     validation_alias: AliasChoices | None,
 ) -> None:
-    channel = RpcChannel(namespace="projects")
+    channel = WebSocketChannel(namespace="projects")
     parameter = Path(alias="projectId", validation_alias=validation_alias, gt=0)
 
     @channel.method()
@@ -872,7 +874,7 @@ async def test_channel_reads_aliased_path_parameters_from_the_mounted_url(
 
 
 def test_channel_rejects_nested_alias_for_a_url_path_parameter() -> None:
-    channel = RpcChannel(namespace="projects")
+    channel = WebSocketChannel(namespace="projects")
     parameter = Path(validation_alias=AliasPath("project", "id"))
 
     @channel.method()
@@ -884,7 +886,7 @@ def test_channel_rejects_nested_alias_for_a_url_path_parameter() -> None:
 
 
 def test_export_rejects_rpc_path_parameters_missing_from_the_mount() -> None:
-    channel = RpcChannel(namespace="projects")
+    channel = WebSocketChannel(namespace="projects")
 
     @channel.method()
     async def read(project_id: Annotated[int, Path()]) -> int:
@@ -899,7 +901,7 @@ def test_export_rejects_rpc_path_parameters_missing_from_the_mount() -> None:
 
 
 def test_channel_rejects_conflicting_path_parameter_types() -> None:
-    channel = RpcChannel(namespace="projects")
+    channel = WebSocketChannel(namespace="projects")
 
     @channel.method()
     async def read(project_id: Annotated[int, Path()]) -> str:
@@ -919,7 +921,7 @@ def test_channel_rejects_conflicting_path_parameter_types() -> None:
 def test_channel_rejects_conflicting_path_validation_aliases(
     first_alias: str | None, second_alias: str | None
 ) -> None:
-    channel = RpcChannel(namespace="projects")
+    channel = WebSocketChannel(namespace="projects")
 
     @channel.method()
     async def read(
@@ -942,7 +944,7 @@ def test_channel_rejects_conflicting_path_validation_aliases(
 
 
 def test_channel_rejects_conflicting_path_constraints() -> None:
-    channel = RpcChannel(namespace="projects")
+    channel = WebSocketChannel(namespace="projects")
 
     @channel.method()
     async def read(project_id: Annotated[int, Path()]) -> int:
@@ -959,7 +961,7 @@ def test_channel_rejects_conflicting_path_constraints() -> None:
 
 
 def test_channel_rejects_conflicting_constraints_for_a_shared_alias() -> None:
-    channel = RpcChannel(namespace="projects")
+    channel = WebSocketChannel(namespace="projects")
 
     @channel.method()
     async def read(project_id: Annotated[int, Path(alias="projectId")]) -> int:
@@ -977,24 +979,43 @@ def test_channel_rejects_conflicting_constraints_for_a_shared_alias() -> None:
     assert router.routes == []
 
 
-def test_finite_event_channels_close_after_their_sources_complete() -> None:
-    channel = RpcChannel(namespace="exports")
+async def test_finite_stream_starts_on_open_and_leaves_the_channel_available() -> None:
+    channel = WebSocketChannel(namespace="exports")
+    opened = 0
 
-    @channel.event()
+    @channel.method()
+    async def starts() -> int:
+        return opened
+
+    @channel.stream()
     async def progress() -> AsyncIterator[Rename]:
+        nonlocal opened
+        opened += 1
         yield Rename(title="done")
 
     router = APIRouter()
-    router.include_channel(channel, path="/export", close_when_events_complete=True)
+    router.include_channel(channel, path="/export")
     app = FastAPI()
     app.include_router(router)
 
-    with TestClient(app) as client, client.websocket_connect("/export") as socket:
-        assert socket.receive_json()["params"] == {"title": "done"}
-        assert socket.receive()["type"] == "websocket.close"
+    async with _connection(app, "/export") as (incoming, outgoing):
+        await _send(incoming, 1, "exports.starts")
+        assert (await _receive(outgoing))["result"] == 0
+        await _send(incoming, 2, "exports.progress.open")
+        stream_id = (await _receive(outgoing))["result"]["streamId"]
+        assert (await _receive(outgoing))["params"] == {
+            "streamId": stream_id,
+            "payload": {"title": "done"},
+        }
+        assert (await _receive(outgoing))["params"] == {
+            "streamId": stream_id,
+            "complete": True,
+        }
+        await _send(incoming, 3, "exports.starts")
+        assert (await _receive(outgoing))["result"] == 1
 
 
-@pytest.mark.parametrize("transport", ["socket", "binary_stream"])
+@pytest.mark.parametrize("transport", ["socket", "stream"])
 def test_dedicated_socket_receives_aliased_path_argument(transport: str) -> None:
     router = APIRouter()
 
@@ -1007,7 +1028,7 @@ def test_dedicated_socket_receives_aliased_path_argument(transport: str) -> None
             return f"{project_id}:{message}"
     else:
 
-        @router.binary_stream("/echo", content_type="application/octet-stream")
+        @router.stream("/echo", content_type="application/octet-stream")
         async def frames(
             project_id: Annotated[int, Path(alias="projectId")],
         ) -> AsyncIterator[bytes]:
@@ -1031,7 +1052,7 @@ def test_message_stream_distinguishes_omitted_params_from_an_empty_object() -> N
     class Page(BaseModel):
         size: int = 100
 
-    channel = RpcChannel()
+    channel = WebSocketChannel()
 
     default_page = Page(size=10)
 

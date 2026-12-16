@@ -11,7 +11,7 @@ from fastapi_canon import APIRouter as ApplicationRouter
 from fastapi_canon import Composition, Feature, Inject
 from fastapi_canon.diagnostics import CheckContext, CheckIssue
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.websockets import RpcChannel
+from fastapi_canon.integrations.websockets import WebSocketChannel
 from fastapi_canon.integrations.websockets.adapters.fastapi import CanonWebSocketRouter
 
 
@@ -383,9 +383,9 @@ def test_websocket_paths_are_checked_across_composition_boundaries(
         async def raw(websocket: WebSocket) -> None:
             await websocket.accept()
     else:
-        first.include_channel(RpcChannel(), path=first_path, name="first")
+        first.include_channel(WebSocketChannel(), path=first_path, name="first")
     second = ApplicationRouter()
-    second.include_channel(RpcChannel(), path=second_path, name="second")
+    second.include_channel(WebSocketChannel(), path=second_path, name="second")
     parent = ApplicationRouter(prefix="/v1")
     parent.include_router(second)
     app = FastAPI()
@@ -432,7 +432,7 @@ def test_missing_rpc_method_bindings_fail_without_starting_resources(
     unrelated_provider: bool,
 ) -> None:
     events: list[str] = []
-    channel = RpcChannel(namespace="stores")
+    channel = WebSocketChannel(namespace="stores")
 
     @channel.method("read")
     async def read(store: Inject[MissingService]) -> str:
@@ -471,7 +471,7 @@ def test_missing_rpc_method_bindings_fail_without_starting_resources(
 
 
 def test_rpc_preflight_does_not_freeze_caller_owned_channels() -> None:
-    channel = RpcChannel()
+    channel = WebSocketChannel()
     router = CanonWebSocketRouter()
     router.socket("/rpc", channels=[channel])
     composition = Composition(features=[Feature(name="stores", routers=[router])])
@@ -498,7 +498,7 @@ def test_unused_context_hooks_do_not_supply_method_dependencies() -> None:
     async def context() -> Context:
         return Context()
 
-    channel = RpcChannel()
+    channel = WebSocketChannel()
 
     @channel.method("read")
     async def read(store: Inject[MissingService]) -> str:
@@ -525,7 +525,7 @@ def test_rpc_preflight_rejects_bindings_below_the_call_scope(scope: Scope) -> No
             created.append(value)
             return value
 
-    channel = RpcChannel()
+    channel = WebSocketChannel()
 
     @channel.method("read")
     async def read(store: Inject[MissingService]) -> str:

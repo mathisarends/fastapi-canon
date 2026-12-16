@@ -45,6 +45,7 @@ def test_root_exports_only_application_building_names() -> None:
     "name",
     [
         "RpcChannel",
+        "WebSocketChannel",
         "Database",
         "ErrorRegistry",
         "CanonRouter",

@@ -8,7 +8,6 @@ from urllib.parse import urlsplit
 import pytest
 from fastapi_canon import Inject
 from fastapi_canon.integrations.websockets import (
-    RpcChannel,
     RpcConnectionClose,
     RpcDisconnect,
     RpcErrorBinding,
@@ -16,6 +15,7 @@ from fastapi_canon.integrations.websockets import (
     RpcRejection,
     RpcSocket,
     RpcSocketProtocol,
+    WebSocketChannel,
 )
 from fastapi_canon.integrations.websockets.codegen import generate_python_client
 from fastapi_canon.integrations.websockets.codegen.python import PythonClientOptions
@@ -35,7 +35,7 @@ class BrowserNotFound(Exception):
     pass
 
 
-browser = RpcChannel(namespace="browser")
+browser = WebSocketChannel(namespace="browser")
 tabs = browser.child("tabs")
 
 

@@ -4,7 +4,7 @@ from typing import Literal
 from dishka import Provider, Scope
 from fastapi import FastAPI
 from fastapi_canon import APIRouter, Composition, Feature, Inject, export_contracts
-from fastapi_canon.integrations.websockets import RpcChannel
+from fastapi_canon.integrations.websockets import WebSocketChannel
 from pydantic import BaseModel
 
 
@@ -21,7 +21,7 @@ class JobFinished(BaseModel):
 
 type JobUpdate = JobStarted | JobFinished
 
-jobs = RpcChannel(namespace="jobs")
+jobs = WebSocketChannel(namespace="jobs")
 
 
 class JobEvents:
@@ -29,7 +29,7 @@ class JobEvents:
         yield JobStarted(job_id="job-42")
 
 
-@jobs.event(
+@jobs.stream(
     "changed",
     summary="Publish job lifecycle changes.",
 )
@@ -50,8 +50,8 @@ app = Composition(
 def main() -> None:
     contract = export_contracts(app, kinds=("openrpc",)).openrpc
     assert contract is not None
-    for notification in contract["x-rpc-notifications"]:
-        print(f"Notification: {notification['name']}")
+    for stream in contract["x-rpc-streams"]:
+        print(f"Stream: {stream['name']}")
 
 
 if __name__ == "__main__":

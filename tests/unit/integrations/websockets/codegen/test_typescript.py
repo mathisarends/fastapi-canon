@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi_canon import APIRouter, export_contracts
-from fastapi_canon.integrations.websockets import RpcChannel
+from fastapi_canon.integrations.websockets import WebSocketChannel
 from fastapi_canon.integrations.websockets.codegen import (
     generate_typescript_client,
     render_typescript_client,
@@ -501,7 +501,7 @@ def test_generated_typescript_passes_strict_type_checking(
 
 
 def test_contracts_without_models_do_not_export_a_models_module() -> None:
-    channel = RpcChannel(namespace="control")
+    channel = WebSocketChannel(namespace="control")
 
     @channel.method
     async def ping() -> str:
@@ -584,7 +584,7 @@ def test_default_model_and_directional_aliases_compile_for_both_rpc_calls(
         model_config = ConfigDict(validate_by_name=True, validate_by_alias=False)
         limit: int = Field(alias="maxItems")
 
-    channel = RpcChannel(namespace="tasks")
+    channel = WebSocketChannel(namespace="tasks")
     default_page = Page(limit=10)
 
     class Counts(RootModel[dict[str, int]]):

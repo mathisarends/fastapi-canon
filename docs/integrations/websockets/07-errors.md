@@ -57,7 +57,7 @@ Distinct declarations cannot share an application code.
 Errors may be declared for every method in a channel:
 
 ```python
-tasks = RpcChannel(namespace="tasks", raises=(PermissionDeniedError,))
+tasks = WebSocketChannel(namespace="tasks", raises=(PermissionDeniedError,))
 ```
 
 Operation-level declarations extend the channel-level set. A local binding
@@ -132,7 +132,7 @@ domain exception becomes a logged `internal_error` even with `strict_errors=Fals
 Different methods and channels can bind the same exception differently; two
 conflicting bindings for the same exception within one declaration are rejected
 immediately, with the channel or operation name in the error. A child channel's
-bindings override its parent's, and a method, event, or message stream's bindings
+bindings override its parent's, and a method or message stream's bindings
 override its channel's. Other inherited errors remain in effect, including
 bindings for more specific exception subclasses. Overrides do not mutate the
 parent channel or affect sibling operations.
@@ -141,7 +141,7 @@ parent channel or affect sibling operations.
 permission_denied = RpcErrorBinding(PermissionError, code="permission_denied")
 admin_required = RpcErrorBinding(PermissionError, code="admin_required")
 
-tasks = RpcChannel(namespace="tasks", raises=[permission_denied])
+tasks = WebSocketChannel(namespace="tasks", raises=[permission_denied])
 
 
 @tasks.method(raises=[admin_required])
@@ -183,14 +183,11 @@ domain exception. Access this class through `task_not_found.error_type`;
 there is no `binding.error` alias. Generated client exception names keep their
 `Error` suffix.
 
-Events and message streams also accept `raises=` and inherit channel declarations.
+Message streams also accept `raises=` and inherit channel declarations.
 Subscription failures send a terminal notification with `complete: false` and
 an `error` object containing JSON-RPC `code`, `message`, and `data` (application
 code and typed details). Generated Python and TypeScript iterators raise the
 declared client error. Undeclared failures send `internal_error` and are logged.
-An event binding with `rejection=` closes the connection with that rejection.
-Otherwise `on_error=RpcEventErrorPolicy.CLOSE` uses its mapped message as the
-close reason.
 
 ## Unexpected exceptions
 

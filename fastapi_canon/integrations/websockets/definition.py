@@ -16,14 +16,13 @@ from fastapi_canon.error.catalog import app_registry
 from fastapi_canon.integrations.websockets.protocol import (
     ChannelPathParams,
     RpcMethodDefinition,
-    RpcNotificationDefinition,
     RpcSubscriptionDefinition,
 )
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
 
-from fastapi_canon.integrations.websockets.channel import RpcChannel, request_name
+from fastapi_canon.integrations.websockets.channel import WebSocketChannel, request_name
 from fastapi_canon.integrations.websockets.connection import (
     RpcBeforeAccept,
     RpcLimits,
@@ -49,7 +48,6 @@ from fastapi_canon.integrations.websockets.errors import (
 )
 from fastapi_canon.integrations.websockets.middleware import RpcMiddlewareLike
 from fastapi_canon.integrations.websockets.protocol import (
-    RpcNotificationTypeDefinition,
     RpcProtocol,
     RpcSocketDefinition,
     RpcStreamDefinition,
@@ -69,7 +67,7 @@ class RpcEndpoint[ContextT]:
     service: RpcDefinition
     name: str
     path: str
-    channels: tuple[RpcChannel, ...]
+    channels: tuple[WebSocketChannel, ...]
     error_mapper: RpcErrorMapper | None
     limits: RpcLimits
     subprotocol: str | None
@@ -78,7 +76,6 @@ class RpcEndpoint[ContextT]:
     before_accept: RpcBeforeAccept | None = None
     path_model: type[BaseModel] | None = None
     context: type[ContextT] | None = None
-    close_when_events_complete: bool = False
     rejects: tuple[RpcErrorBinding[Any], ...] = ()
     middleware: tuple[RpcMiddlewareLike, ...] = ()
     _protocol: RpcProtocol | None = field(default=None, init=False, repr=False)
@@ -92,11 +89,6 @@ class RpcEndpoint[ContextT]:
         methods = tuple(
             method for method in service_protocol.methods if method.server == self.name
         )
-        notifications = tuple(
-            notification
-            for notification in service_protocol.notifications
-            if notification.server == self.name
-        )
         subscriptions = tuple(
             subscription
             for subscription in service_protocol.subscriptions
@@ -104,9 +96,7 @@ class RpcEndpoint[ContextT]:
         )
         protocol = RpcProtocol(
             methods=methods,
-            notifications=notifications,
             subscriptions=subscriptions,
-            notification_types=service_protocol.notification_types,
             version=self.service.version,
         )
         object.__setattr__(self, "_protocol", protocol)
@@ -289,7 +279,7 @@ class RpcDefinition:
         self.drain = drain if drain is not None else RpcDrain()
         self._rejects = rejecting_contracts(rejects, "RpcDefinition")
         self._endpoints: list[RpcAnyEndpoint] = []
-        self._channels: set[RpcChannel] = set()
+        self._channels: set[WebSocketChannel] = set()
         self._mounted_streams: set[FunctionType] = set()
         self._mounted_sockets: set[FunctionType] = set()
         self._protocol: RpcProtocol | None = None
@@ -320,7 +310,7 @@ class RpcDefinition:
         path: str,
         /,
         *,
-        channels: Sequence[RpcChannel],
+        channels: Sequence[WebSocketChannel],
         name: str | None = None,
         error_mapper: RpcErrorMapper | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
@@ -330,7 +320,6 @@ class RpcDefinition:
         before_accept: RpcBeforeAccept | None = None,
         path_model: type[BaseModel] | None = None,
         context: type[None] = NoneType,
-        close_when_events_complete: bool = False,
         rejects: Sequence[RpcRejectionDeclaration] = (),
     ) -> RpcEndpoint[None]: ...
 
@@ -340,7 +329,7 @@ class RpcDefinition:
         path: str,
         /,
         *,
-        channels: Sequence[RpcChannel],
+        channels: Sequence[WebSocketChannel],
         name: str | None = None,
         error_mapper: RpcErrorMapper | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
@@ -350,7 +339,6 @@ class RpcDefinition:
         before_accept: RpcBeforeAccept | None = None,
         path_model: type[BaseModel] | None = None,
         context: type[ContextT],
-        close_when_events_complete: bool = False,
         rejects: Sequence[RpcRejectionDeclaration] = (),
     ) -> RpcEndpoint[ContextT]: ...
 
@@ -394,10 +382,9 @@ class RpcDefinition:
         handler: Callable[..., Any] | None = None,
         /,
         *,
-        channels: Sequence[RpcChannel] | None = None,
+        channels: Sequence[WebSocketChannel] | None = None,
         error_mapper: RpcErrorMapper | None = None,
         path_model: type[BaseModel] | None = None,
-        close_when_events_complete: bool = False,
         **options: Any,
     ) -> RpcEndpoint[Any] | RpcSocketEndpoint[Any]:
         """Mount a WebSocket endpoint at ``path``.
@@ -415,20 +402,15 @@ class RpcDefinition:
                 channels=channels,
                 error_mapper=error_mapper,
                 path_model=path_model,
-                close_when_events_complete=close_when_events_complete,
                 **options,
             )
         if channels is not None:
             raise ProtocolDefinitionError(
                 "rpc.socket() accepts either channels=... or a socket handler"
             )
-        if (
-            error_mapper is not None
-            or path_model is not None
-            or close_when_events_complete
-        ):
+        if error_mapper is not None or path_model is not None:
             raise ProtocolDefinitionError(
-                "error_mapper, path_model and close_when_events_complete only apply "
+                "error_mapper and path_model only apply "
                 "to JSON-RPC sockets mounted with channels=..."
             )
         return self._handler_socket(path, handler, **options)
@@ -439,7 +421,7 @@ class RpcDefinition:
         path: str,
         /,
         *,
-        channels: Sequence[RpcChannel],
+        channels: Sequence[WebSocketChannel],
         name: str | None = None,
         error_mapper: RpcErrorMapper | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
@@ -449,7 +431,6 @@ class RpcDefinition:
         before_accept: RpcBeforeAccept | None = None,
         path_model: type[BaseModel] | None = None,
         context: type[None] = NoneType,
-        close_when_events_complete: bool = False,
         rejects: Sequence[RpcRejectionDeclaration] = (),
     ) -> RpcEndpoint[None]: ...
 
@@ -459,7 +440,7 @@ class RpcDefinition:
         path: str,
         /,
         *,
-        channels: Sequence[RpcChannel],
+        channels: Sequence[WebSocketChannel],
         name: str | None = None,
         error_mapper: RpcErrorMapper | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
@@ -469,7 +450,6 @@ class RpcDefinition:
         before_accept: RpcBeforeAccept | None = None,
         path_model: type[BaseModel] | None = None,
         context: type[ContextT],
-        close_when_events_complete: bool = False,
         rejects: Sequence[RpcRejectionDeclaration] = (),
     ) -> RpcEndpoint[ContextT]: ...
 
@@ -478,7 +458,7 @@ class RpcDefinition:
         path: str,
         /,
         *,
-        channels: Sequence[RpcChannel],
+        channels: Sequence[WebSocketChannel],
         name: str | None = None,
         error_mapper: RpcErrorMapper | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
@@ -488,7 +468,6 @@ class RpcDefinition:
         before_accept: RpcBeforeAccept | None = None,
         path_model: type[BaseModel] | None = None,
         context: type[Any] = NoneType,
-        close_when_events_complete: bool = False,
         rejects: Sequence[RpcRejectionDeclaration] = (),
     ) -> RpcEndpoint[Any]:
         self.ensure_mutable()
@@ -512,8 +491,8 @@ class RpcDefinition:
                 )
         if not channels:
             raise ProtocolDefinitionError("RPC sockets need at least one channel")
-        if any(not isinstance(channel, RpcChannel) for channel in channels):
-            raise ProtocolDefinitionError("RPC sockets accept RpcChannel objects")
+        if any(not isinstance(channel, WebSocketChannel) for channel in channels):
+            raise ProtocolDefinitionError("RPC sockets accept WebSocketChannel objects")
         if any(channel in self._channels for channel in channels):
             raise ProtocolDefinitionError("An RPC channel can only be mounted once")
         endpoint = RpcEndpoint(
@@ -529,7 +508,6 @@ class RpcDefinition:
             before_accept,
             path_model,
             None if context is NoneType else context,
-            close_when_events_complete,
             rejecting_contracts(rejects, f"RPC socket {path!r}"),
         )
         self._endpoints.append(endpoint)
@@ -748,47 +726,29 @@ class RpcDefinition:
         if self._protocol is not None:
             return self._protocol
         methods: list[RpcMethodDefinition] = []
-        notifications: list[RpcNotificationDefinition] = []
         subscriptions: list[RpcSubscriptionDefinition] = []
-        types: list[RpcNotificationTypeDefinition] = []
         streams = []
         sockets = []
         owners: dict[str, str] = {}
         errors: dict[str, type[RpcError]] = {}
         for endpoint in self.endpoints:
             if isinstance(endpoint, RpcEndpoint):
-                if endpoint.close_when_events_complete and not any(
-                    channel.freeze().notifications for channel in endpoint.channels
-                ):
-                    raise ProtocolDefinitionError(
-                        f"RPC socket {endpoint.name!r} sets close_when_events_complete "
-                        "but its channels declare no events"
-                    )
                 for channel in endpoint.channels:
                     protocol = channel.freeze()
                     methods.extend(
                         replace(item, server=endpoint.name) for item in protocol.methods
                     )
-                    notifications.extend(
-                        replace(item, server=endpoint.name)
-                        for item in protocol.notifications
-                    )
                     subscriptions.extend(
                         replace(item, server=endpoint.name)
                         for item in protocol.subscriptions
                     )
-                    types.extend(protocol.notification_types)
-                    for item in chain[
-                        RpcMethodDefinition
-                        | RpcNotificationDefinition
-                        | RpcSubscriptionDefinition
-                    ](protocol.methods, protocol.notifications, protocol.subscriptions):
+                    for item in chain[RpcMethodDefinition | RpcSubscriptionDefinition](
+                        protocol.methods, protocol.subscriptions
+                    ):
                         _unique_name(owners, item.name, channel.name)
                     for method in chain[
-                        RpcMethodDefinition
-                        | RpcNotificationDefinition
-                        | RpcSubscriptionDefinition
-                    ](protocol.methods, protocol.notifications, protocol.subscriptions):
+                        RpcMethodDefinition | RpcSubscriptionDefinition
+                    ](protocol.methods, protocol.subscriptions):
                         for error in method.raises:
                             previous = errors.get(error.code)
                             if previous is not None and declaration_of(
@@ -845,9 +805,7 @@ class RpcDefinition:
         ]
         self._protocol = RpcProtocol(
             methods=methods,
-            notifications=notifications,
             subscriptions=subscriptions,
-            notification_types=types,
             streams=streams,
             sockets=sockets,
             version=self.version,

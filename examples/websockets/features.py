@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi_canon import APIRouter, Composition, Feature, export_contracts
-from fastapi_canon.integrations.websockets import RpcChannel
+from fastapi_canon.integrations.websockets import WebSocketChannel
 from pydantic import BaseModel
 
 
@@ -12,8 +12,8 @@ class ProfileResult(BaseModel):
     name: str
 
 
-system = RpcChannel(namespace="system")
-account = RpcChannel(namespace="account")
+system = WebSocketChannel(namespace="system")
+account = WebSocketChannel(namespace="account")
 
 
 @system.method()
@@ -26,7 +26,7 @@ async def profile() -> ProfileResult:
     return ProfileResult(name="Mathis")
 
 
-session = RpcChannel()
+session = WebSocketChannel()
 session.include_channel(system)
 session.include_channel(account)
 

@@ -2,11 +2,11 @@ import asyncio
 
 import pytest
 from fastapi_canon.integrations.websockets import (
-    RpcChannel,
     RpcConnectionClose,
     RpcDisconnect,
     RpcReject,
     RpcRejection,
+    WebSocketChannel,
 )
 from fastapi_canon.integrations.websockets.definition import RpcDefinition
 from fastapi_canon.integrations.websockets.testing import (
@@ -18,7 +18,7 @@ from fastapi_canon.integrations.websockets.testing import (
     SocketFaults,
 )
 
-control_channel = RpcChannel(namespace="control")
+control_channel = WebSocketChannel(namespace="control")
 
 
 @control_channel.method("ping")

@@ -1,6 +1,6 @@
 # 20. Routers
 
-Import `APIRouter` from `fastapi_canon` and `RpcChannel` from
+Import `APIRouter` from `fastapi_canon` and `WebSocketChannel` from
 `fastapi_canon.integrations.websockets`. One application router
 can contribute HTTP calls, typed SSE and JSON-RPC channels:
 
@@ -9,7 +9,7 @@ can contribute HTTP calls, typed SSE and JSON-RPC channels:
 | `@router.get(...)`, `post(...)`, etc. | HTTP with Canon error/success contracts |
 | `@router.get(..., response_class=EventSourceResponse)` | Typed HTTP event stream, terminal problems and completion |
 | `router.include_channel(channel, path=...)` | JSON-RPC methods and message streams over one WebSocket |
-| `@router.binary_stream(path)` | A binary stream on its own WebSocket; the signature sets the direction |
+| `@router.stream(path)` | A binary stream on its own WebSocket; the signature sets the direction |
 | `@router.socket(path)` | A typed or raw message socket on its own WebSocket |
 | `@router.websocket(...)` | Native FastAPI WebSocket handler and application protocol |
 
@@ -153,7 +153,7 @@ rejected.
 
 `Feature.name` identifies a feature in diagnostics and lifecycle only; it is not a
 public API name. Public names come from the declaration that owns them: the
-router `namespace`, an explicit `operation_id` and `tags`, and an `RpcChannel`
+router `namespace`, an explicit `operation_id` and `tags`, and a `WebSocketChannel`
 namespace. To group a feature's operations, set the namespace where the router is
 declared (`APIRouter(namespace="projects")`) rather than expecting it from the
 feature. Generated SSE and RPC clients use the namespace as their group, so
@@ -198,10 +198,10 @@ from typing import Annotated
 from fastapi import FastAPI, Path
 
 from fastapi_canon import APIRouter, Composition, Feature
-from fastapi_canon.integrations.websockets import RpcChannel
+from fastapi_canon.integrations.websockets import WebSocketChannel
 
-projects = RpcChannel(namespace="projects")
-tasks = RpcChannel(namespace="tasks")
+projects = WebSocketChannel(namespace="projects")
+tasks = WebSocketChannel(namespace="tasks")
 
 
 @projects.method()
@@ -214,7 +214,7 @@ async def create() -> str:
     return "created"
 
 
-session = RpcChannel()
+session = WebSocketChannel()
 session.include_channel(projects)
 session.include_channel(tasks)
 
@@ -278,15 +278,12 @@ async def project_events() -> AsyncIterator[str]:
 Register the stream before including `projects` in `session`. The wire
 controls are `projects.events.open` and `projects.events.cancel`, using `streamId`.
 Stream parameters follow the same signature rules as methods.
-Normal completion and failures retain the existing terminal notifications.
-Cancelling one stream leaves other streams and methods usable; disconnect cleans
-up all connection-owned work. This adds no new wire protocol and requires no SDK
-runtime changes. Binary transfers and socket protocols use their own endpoints;
-they are not silently multiplexed into a JSON-RPC channel mount. Declare them on
-the same router:
+A stream ends with a completion or an error. Cancelling one stream leaves
+other streams and methods available. Declare binary transfers and sockets
+on the router with a dedicated path.
 
 ```python
-@router.binary_stream("/{project_id}/preview", content_type="image/jpeg")
+@router.stream("/{project_id}/preview", content_type="image/jpeg")
 async def preview(project_id: int) -> AsyncIterator[bytes]: ...
 
 
@@ -295,12 +292,12 @@ async def terminal(message: Command) -> Output: ...
 ```
 
 `include_channel()` rejects a channel that contains binary streams and points to
-`@router.binary_stream`.
+`@router.stream`.
 
 ## Share WebSocket connection policy
 
 Pass a `WebSocketPolicy` to the router to share connection options across its
-`include_channel()`, `socket()` and `binary_stream()` declarations.
+`include_channel()`, `socket()` and `stream()` declarations.
 
 ```python
 from fastapi_canon.integrations.websockets import WebSocketPolicy

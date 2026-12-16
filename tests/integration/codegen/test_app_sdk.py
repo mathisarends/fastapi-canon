@@ -132,7 +132,7 @@ async def test_application_sdk_combines_live_transports_and_owns_their_lifetime(
 
 
 @pytest.mark.asyncio
-async def test_rpc_notifications_and_dedicated_sockets_share_client_lifetime(
+async def test_message_streams_and_dedicated_sockets_share_client_lifetime(
     tmp_path: Path,
 ) -> None:
     config = _project(tmp_path)

@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 
 from fastapi_canon import APIRouter, Composition, Feature
-from fastapi_canon.integrations.websockets import RpcChannel
+from fastapi_canon.integrations.websockets import WebSocketChannel
 
 
 class Chunk(BaseModel):
@@ -12,7 +12,7 @@ class Chunk(BaseModel):
 
 
 # Clients open one connection per terminal session for its operations.
-terminal = RpcChannel(namespace="terminal", connection="dedicated")
+terminal = WebSocketChannel(namespace="terminal", connection="dedicated")
 tabs = terminal.child("tabs")
 
 
@@ -32,7 +32,7 @@ async def count() -> int:
     return 1
 
 
-jobs = RpcChannel(namespace="jobs")
+jobs = WebSocketChannel(namespace="jobs")
 
 
 @jobs.method("list")
@@ -45,7 +45,7 @@ async def updates(prefix: str = "") -> AsyncIterator[Chunk]:
     yield Chunk(data=f"{prefix}build")
 
 
-rpc = RpcChannel()
+rpc = WebSocketChannel()
 rpc.include_channel(terminal)
 rpc.include_channel(jobs)
 router = APIRouter()

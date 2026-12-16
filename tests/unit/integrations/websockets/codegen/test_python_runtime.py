@@ -385,12 +385,12 @@ async def test_abandoned_call_cancels_server_once_and_preserves_local_outcome(
     websocket_runtime, monkeypatch, ending
 ):
     async with asyncio.timeout(10):
-        from fastapi_canon.integrations.websockets import RpcChannel
+        from fastapi_canon.integrations.websockets import WebSocketChannel
         from fastapi_canon.integrations.websockets.testing import InMemorySocketFactory
 
         before = asyncio.all_tasks()
         clock = ClientDeadlines(monkeypatch, websocket_runtime)
-        channel = RpcChannel(namespace="cancellation")
+        channel = WebSocketChannel(namespace="cancellation")
         entered, stopped = asyncio.Event(), asyncio.Event()
         controls = []
 
@@ -538,11 +538,11 @@ async def test_late_response_from_a_served_endpoint_keeps_the_client_usable(
     websocket_runtime: ModuleType,
 ) -> None:
     async with asyncio.timeout(10):
-        from fastapi_canon.integrations.websockets import RpcChannel
+        from fastapi_canon.integrations.websockets import WebSocketChannel
         from fastapi_canon.integrations.websockets.testing import InMemorySocketFactory
 
         baseline = asyncio.all_tasks()
-        channel = RpcChannel(namespace="resilience")
+        channel = WebSocketChannel(namespace="resilience")
         entered, release = asyncio.Event(), asyncio.Event()
 
         @channel.method
@@ -806,13 +806,13 @@ async def test_served_close_preserves_code_in_requests_notifications_and_closed(
     async with asyncio.timeout(10):
         from fastapi_canon import Inject
         from fastapi_canon.integrations.websockets import (
-            RpcChannel,
             RpcConnection,
             RpcConnectionClose,
+            WebSocketChannel,
         )
         from fastapi_canon.integrations.websockets.testing import InMemorySocketFactory
 
-        channel = RpcChannel(namespace="disconnect")
+        channel = WebSocketChannel(namespace="disconnect")
 
         @channel.method
         async def fail(connection: Inject[RpcConnection]) -> None:
@@ -845,8 +845,8 @@ async def test_simultaneous_interrupted_sends_keep_their_own_delivery_state(
     websocket_runtime,
 ):
     from fastapi_canon.integrations.websockets import (
-        RpcChannel,
         RpcConnectionClose,
+        WebSocketChannel,
     )
     from fastapi_canon.integrations.websockets.testing import (
         InMemoryClientSocket,
@@ -854,7 +854,7 @@ async def test_simultaneous_interrupted_sends_keep_their_own_delivery_state(
     )
 
     app = RpcDefinition()
-    app.socket("/rpc", channels=[RpcChannel(namespace="pending")])
+    app.socket("/rpc", channels=[WebSocketChannel(namespace="pending")])
     entered = asyncio.Queue()
 
     class ClientSocket(InMemoryClientSocket):

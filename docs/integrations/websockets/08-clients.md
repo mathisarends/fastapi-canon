@@ -350,11 +350,9 @@ Callbacks run in state-transition order per server: initial `connecting`, then
 `connected`; a retryable drop emits `reconnecting`, then `connected` or `closed`.
 Keep callbacks quick and synchronous. Callback failures are reported and contained.
 Intentional close also reports `closed`; inspect the server and error arguments
-to distinguish affected endpoints and failures. Every reconnect can imply a notification gap; resync application
-state when connectivity returns. Remote message streams reacquire their server
-stream, and passive event iterators also resume on the replacement socket.
-See [Notification delivery](03-connections-and-events.md#notification-delivery-and-reconnects)
-for gap detection and overflow counters.
+to distinguish affected endpoints and failures. Reconnecting opens a fresh
+stream and may miss updates. [Resync application state](02-message-streams.md#resilience-and-slow-consumers)
+when connectivity returns.
 
 Backoff uses full jitter: a random fraction between zero and one times the current
 delay cap, which doubles from `reconnect_initial_delay` / `reconnectInitialDelayMs`
@@ -519,7 +517,7 @@ factory may provide more information. The flag is classification metadata for
 reconnect policy; this change does not add a new retry policy.
 
 Original transport errors are chained as Python `__cause__` or TypeScript `cause`.
-Request failures, notification/message-stream iterators, and the WebSocket
+Request failures, message-stream iterators, and the WebSocket
 transport's `closed` result preserve SDK error types. TypeScript now exposes
 `transport.closed`, resolving with the typed failure or `undefined` after explicit
 normal close; Python keeps its existing future, with `None` after normal close.
@@ -662,8 +660,7 @@ Keep per-request tracing metadata separate from user params.
 Middleware is the only client instrumentation API. Use it for per-attempt metrics,
 errors, and local span state; group attempts by logical ID for logical-call metrics.
 A deadline exhausted during backoff occurs outside an attempt scope. Open and
-cancel scopes are observable but never enter ordinary method retry. Passive
-notification payload delivery does not create request scopes.
+cancel scopes are observable but never enter ordinary method retry.
 
 All calls use the same attempt/validation pipeline, including an empty middleware
 chain. Successful outcomes contain the validated result returned to the caller.

@@ -2,7 +2,7 @@ import json
 
 from fastapi import FastAPI
 from fastapi_canon import APIRouter, Composition, Feature, export_contracts
-from fastapi_canon.integrations.websockets import RpcChannel
+from fastapi_canon.integrations.websockets import WebSocketChannel
 from pydantic import BaseModel
 
 
@@ -11,7 +11,7 @@ class SearchResult(BaseModel):
     next_page_token: str | None = None
 
 
-search = RpcChannel(namespace="search")
+search = WebSocketChannel(namespace="search")
 
 
 @search.method()

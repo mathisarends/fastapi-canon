@@ -3,7 +3,6 @@ import inspect
 import time
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager, nullcontext, suppress
-from itertools import chain
 from types import NoneType
 from typing import (
     Annotated,
@@ -37,7 +36,7 @@ from fastapi_canon.error.contributions import (
 from fastapi_canon.integration import attach_route
 from fastapi_canon.integrations.websockets.activity import notify_activity
 from fastapi_canon.integrations.websockets.adapters.contexts import ContextDependencies
-from fastapi_canon.integrations.websockets.channel import RpcChannel
+from fastapi_canon.integrations.websockets.channel import WebSocketChannel
 from fastapi_canon.integrations.websockets.connection import (
     REJECTION_CLOSES,
     RpcBeforeAccept,
@@ -86,9 +85,7 @@ from fastapi_canon.integrations.websockets.middleware import (
     serving_scope,
 )
 from fastapi_canon.integrations.websockets.protocol import (
-    RpcNotificationDefinition,
     RpcProtocol,
-    RpcSubscriptionDefinition,
 )
 from fastapi_canon.integrations.websockets.routes import RegisteredRpcRoute
 from fastapi_canon.integrations.websockets.runtime import map_rejection
@@ -285,7 +282,7 @@ class CanonWebSocketRouter(APIRouter):
         self,
         path: str | None = None,
         *,
-        channels: Sequence[RpcChannel] | None = None,
+        channels: Sequence[WebSocketChannel] | None = None,
         version: int = 1,
         context: Callable[..., Awaitable[Any]] | None = None,
         resolver: RpcResolverLike | FastApiResolver | None = None,
@@ -401,7 +398,7 @@ class CanonWebSocketRouter(APIRouter):
         path: str,
         /,
         *,
-        channels: Sequence[RpcChannel],
+        channels: Sequence[WebSocketChannel],
         name: str | None = None,
         error_mapper: RpcErrorMapper | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
@@ -411,7 +408,6 @@ class CanonWebSocketRouter(APIRouter):
         before_accept: RpcBeforeAccept | None = None,
         path_model: type[BaseModel] | None = None,
         context: type[None] = NoneType,
-        close_when_events_complete: bool = False,
         rejects: Sequence[RpcRejectionDeclaration] = (),
         serve: Callable[..., Awaitable[None]] | None = None,
     ) -> RpcEndpoint[None]: ...
@@ -422,7 +418,7 @@ class CanonWebSocketRouter(APIRouter):
         path: str,
         /,
         *,
-        channels: Sequence[RpcChannel],
+        channels: Sequence[WebSocketChannel],
         name: str | None = None,
         error_mapper: RpcErrorMapper | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
@@ -432,7 +428,6 @@ class CanonWebSocketRouter(APIRouter):
         before_accept: RpcBeforeAccept | None = None,
         path_model: type[BaseModel] | None = None,
         context: type[ContextT],
-        close_when_events_complete: bool = False,
         rejects: Sequence[RpcRejectionDeclaration] = (),
         serve: Callable[..., Awaitable[None]] | None = None,
     ) -> RpcEndpoint[ContextT]: ...
@@ -479,7 +474,7 @@ class CanonWebSocketRouter(APIRouter):
         handler: Callable[..., Any] | None = None,
         /,
         *,
-        channels: Sequence[RpcChannel] | None = None,
+        channels: Sequence[WebSocketChannel] | None = None,
         context: type[Any] | None = None,
         serve: Callable[..., Awaitable[None]] | None = None,
         **options: Any,
@@ -652,7 +647,7 @@ class CanonWebSocketRouter(APIRouter):
         if not isinstance(endpoint, RpcEndpoint):
             return ((endpoint.name, None),)
         # Inspect a snapshot: checking must not freeze caller-owned channels.
-        snapshot = RpcChannel()
+        snapshot = WebSocketChannel()
         for channel in endpoint.channels:
             snapshot.include_channel(channel)
         protocol = snapshot.freeze()
@@ -688,9 +683,7 @@ class CanonWebSocketRouter(APIRouter):
             )
         roots.extend(
             (operation.name, None)
-            for operation in chain[
-                RpcNotificationDefinition | RpcSubscriptionDefinition
-            ](protocol.notifications, protocol.subscriptions)
+            for operation in protocol.subscriptions
             if operation.injected_parameters
         )
         return tuple(roots)

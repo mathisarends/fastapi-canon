@@ -6,6 +6,14 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+- Import `WebSocketChannel` in place of `RpcChannel`. Keep `@channel.method()`
+  for single results and `router.include_channel(...)` for mounting.
+- Replace `@channel.event()` with `@channel.stream()` and explicitly open it
+  in each client. Regenerate the SDK and deploy both sides together. The
+  [migration guide](docs/24-upgrading.md#websocket-channels-unreleased)
+  covers stream IDs, cancellation, delivery and shared readers.
+- Rename `@router.binary_stream(path)` to `@router.stream(path)`. Binary
+  framing, upload and duplex options, and `@router.socket(path)` are unchanged.
 - Remove the WebRTC integration: `fastapi_canon.integrations.webrtc`, the
   `webrtc` and `aiortc` extras, the `fastapi-canon webrtc` command and generator,
   the `webrtc` contract kind and WebRTC sessions in the TypeScript `app-sdk`.

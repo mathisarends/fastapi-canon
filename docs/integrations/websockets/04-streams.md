@@ -18,8 +18,7 @@ The handler's signature determines the stream's direction:
 ```python
 from collections.abc import AsyncIterator
 
-from fastapi_canon import APIRouter
-from fastapi_canon import Inject
+from fastapi_canon import APIRouter, Inject
 
 
 class FrameSource:
@@ -30,7 +29,7 @@ class FrameSource:
 router = APIRouter(prefix="/projects", namespace="media")
 
 
-@router.binary_stream(
+@router.stream(
     "/{project_id}/preview", content_type="image/jpeg", summary="Live preview frames."
 )
 async def preview(source: Inject[FrameSource]) -> AsyncIterator[bytes]:
@@ -38,7 +37,7 @@ async def preview(source: Inject[FrameSource]) -> AsyncIterator[bytes]:
         yield frame
 ```
 
-`@router.binary_stream` accepts the connection options of `include_channel`
+`@router.stream` accepts the connection options of `include_channel`
 (`context=`, `hooks=`, `rejects=`, `limits=`, `middleware=` and so on). The
 operation name is the router's namespace plus the function name.
 
@@ -60,11 +59,11 @@ import asyncio
 from fastapi_canon.integrations.websockets import RpcBinaryInput, RpcBinaryOutput
 
 
-uploads = RpcChannel(namespace="uploads")
+uploads = APIRouter(namespace="uploads")
 
 
-@uploads.stream("audio", input_content_type="audio/pcm")
-async def upload_audio(
+@uploads.stream("/audio", input_content_type="audio/pcm")
+async def audio(
     frames: Inject[RpcBinaryInput],
     store: Inject[RecordingStore],
 ) -> None:
@@ -73,7 +72,7 @@ async def upload_audio(
             await recording.write(frame)
 
 
-@media.stream("talk", content_type="audio/opus", input_content_type="audio/pcm")
+@router.stream("/talk", content_type="audio/opus", input_content_type="audio/pcm")
 async def talk(
     frames: Inject[RpcBinaryInput],
     output: Inject[RpcBinaryOutput],
@@ -108,7 +107,7 @@ Handler parameters without `Inject[...]` are variables of the mounted path.
 Pydantic validates them before the WebSocket is accepted:
 
 ```python
-@router.binary_stream(
+@router.stream(
     "/v1/voice-sessions/{voice_session_id}/media",
     content_type="audio/pcm",
     input_content_type="audio/pcm",

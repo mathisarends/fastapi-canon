@@ -3,9 +3,9 @@ import json
 from contextlib import asynccontextmanager
 
 from fastapi_canon.integrations.websockets import (
-    RpcChannel,
     RpcLimits,
     RpcMiddleware,
+    WebSocketChannel,
 )
 from fastapi_canon.integrations.websockets.definition import RpcDefinition
 from fastapi_canon.integrations.websockets.testing import InMemorySocketFactory
@@ -23,7 +23,7 @@ async def test_ping_bypasses_saturated_handlers_and_observation():
                 middleware_calls.append(scope)
                 yield
 
-        channel = RpcChannel(namespace="test")
+        channel = WebSocketChannel(namespace="test")
 
         @channel.method()
         async def work() -> None:
