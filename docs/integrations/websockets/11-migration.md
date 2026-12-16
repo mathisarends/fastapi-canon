@@ -1,7 +1,7 @@
 # Migrate WebSocket applications to Canon
 
 For `WebSocketChannel`, explicit message streams and `@router.stream(path)`,
-follow the [unreleased channel migration](../../24-upgrading.md#websocket-channels-unreleased).
+follow the [0.37.0 channel migration](../../24-upgrading.md#websocket-channels).
 For declaring endpoints on `APIRouter`, follow the
 [0.29.0 upgrade](../../24-upgrading.md#upgrade-to-0290).
 The sections below describe earlier migrations.

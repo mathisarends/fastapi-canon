@@ -32,8 +32,8 @@ async def ws(websocket: WebSocket) -> None:
 
 **Canon** derives the RPC contract from the method and its declared error.
 
-The [new channel name](docs/24-upgrading.md#websocket-channels-unreleased)
-is unreleased. In 0.36.0 use `RpcChannel`.
+The example uses [`WebSocketChannel`](docs/24-upgrading.md#websocket-channels)
+from Canon 0.37.0.
 
 ```python
 from fastapi_canon.integrations.websockets import WebSocketChannel
