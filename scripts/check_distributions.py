@@ -64,8 +64,6 @@ def _main() -> None:
             "database,postgres,migrations",
             "sse",
             "websockets",
-            "webrtc",
-            "webrtc,aiortc",
             "codegen",
             "uploads,codegen",
             "mcp",
@@ -73,7 +71,7 @@ def _main() -> None:
             "sse,codegen",
             "websockets,codegen",
             "sse,websockets,codegen",
-            "sse,websockets,webrtc,aiortc,codegen,otel,mcp,uploads",
+            "sse,websockets,codegen,otel,mcp,uploads",
         )
     )
     for requirements in combinations:
@@ -105,7 +103,7 @@ def _main() -> None:
             )
             _run("uv", "pip", "check", "--python", str(python))
             extras = Requirement(requirements[0]).extras
-            names = ["fastapi-canon", *sorted(extras & {"sse", "websockets", "webrtc"})]
+            names = ["fastapi-canon", *sorted(extras & {"sse", "websockets"})]
             _run(
                 str(python),
                 "-I",

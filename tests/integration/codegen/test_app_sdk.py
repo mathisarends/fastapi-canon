@@ -16,7 +16,7 @@ from examples.websockets.generated_clients.automation import app as automation
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
 from tests.fixtures.app_sdk_sessions import app as sessions
-from tests.unit.integrations.webrtc.server import serve
+from tests.fixtures.server import serve
 
 _ROOT = Path(__file__).parents[3]
 _STRING = {"type": "string"}
@@ -66,12 +66,6 @@ async def test_application_sdk_combines_live_transports_and_owns_their_lifetime(
         'model-names = {ProjectEvent = "EventPayload", ProjectsCancelParams = "CancelPayload"}',
     )
     assert generate(load_config(config))[1].status == "updated"
-    with config.open("a", encoding="utf-8") as file:
-        file.write('"rtc:clock" = "studio.clock.connect"\n')
-    shutil.copyfile(
-        _ROOT / "examples/webrtc/practice/contract.json",
-        tmp_path / "contracts/webrtc.json",
-    )
     openapi = tmp_path / "contracts/openapi.json"
     contract = json.loads(openapi.read_bytes())
     contract["paths"]["/projects/{project_id}/events"]["get"]["parameters"].append(
@@ -122,10 +116,10 @@ async def test_application_sdk_combines_live_transports_and_owns_their_lifetime(
         )
         assert runtime.returncode == 0, runtime.stderr
     assert started == [1]
-    (tmp_path / "contracts/webrtc.json").unlink()
+    (tmp_path / "contracts/openrpc.json").unlink()
     config.write_text(
         config.read_text(encoding="utf-8").replace(
-            '"rtc:clock" = "studio.clock.connect"', ""
+            ', ProjectsCancelParams = "CancelPayload"', ""
         ),
         encoding="utf-8",
     )
@@ -133,7 +127,7 @@ async def test_application_sdk_combines_live_transports_and_owns_their_lifetime(
     handwritten.write_text("keep", encoding="utf-8")
     assert generate(load_config(config), offline=True, check=True)[1].status == "drift"
     generate(load_config(config), offline=True)
-    assert not (tmp_path / "sdk/src/runtime/rtc").exists()
+    assert not (tmp_path / "sdk/src/runtime/rpc").exists()
     assert handwritten.read_text(encoding="utf-8") == "keep"
 
 
@@ -263,7 +257,6 @@ def test_rpc_model_alias_cannot_overwrite_internal_envelope(tmp_path: Path) -> N
         ("required-nullable", "Unsupported wire shape"),
         ("nullable-items", "Unsupported wire shape"),
         ("shared-input", "names both a path parameter and a query parameter"),
-        ("different-model", "Incompatible WebRTC definition.*Echo"),
         ("2XX", "Unsupported response status"),
         ("default", "Unsupported response status.*default"),
     ],
@@ -314,14 +307,6 @@ def test_invalid_http_contract_leaves_prior_output_intact(
         param["required"] = change == "required-nullable"
         param["schema"] = (
             nullable if param["required"] else {"type": "array", "items": nullable}
-        )
-    elif change == "different-model":
-        media = json.loads(
-            (_ROOT / "examples/webrtc/practice/contract.json").read_bytes()
-        )
-        media["definitions"]["Echo"] = {"type": "integer"}
-        (tmp_path / "contracts/webrtc.json").write_text(
-            json.dumps(media), encoding="utf-8"
         )
     elif change in {"object-query", "header-array"}:
         param = next(

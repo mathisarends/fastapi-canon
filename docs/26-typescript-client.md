@@ -6,8 +6,7 @@
 ## Authentication
 
 Pass `headers` for static HTTP and SSE credentials. For rotating credentials,
-use `auth`. Browser RPC accepts query parameters or subprotocols. WebRTC
-signaling accepts query parameters.
+use `auth`. Browser RPC accepts query parameters or subprotocols.
 
 ```ts
 const api = createClient({
@@ -54,12 +53,3 @@ The root exports `HttpProblem` for HTTP responses and `Problem` for errors
 that can also occur inside a stream. Use `problemFrom(error)` to read either.
 RPC connection failures throw `RpcClientError`.
 
-## WebRTC
-
-Each call opens a separate [media session](11-webrtc.md).
-
-```ts
-const session = await api.clock.connect({ interval_ms: 200 }, { signal, onTrack });
-```
-
-Close it with `await session.close()` or close the client to end all sessions.

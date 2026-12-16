@@ -2,25 +2,23 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import tomllib
 from pathlib import Path
 from time import perf_counter
 
 _ROOT = Path(__file__).resolve().parents[1]
 _REFERENCE = _ROOT / "examples/reference-service"
-_TRANSPORTS = ("sse", "websockets", "webrtc")
+_TRANSPORTS = ("sse", "websockets")
 
 
 def _main() -> None:
     parser = argparse.ArgumentParser(description="Run Canon quality gates")
     parser.add_argument(
         "gate",
-        choices=("all", "architecture", "lint", "types", "test", "clients", "browser"),
+        choices=("all", "architecture", "lint", "types", "test", "clients"),
     )
     parser.add_argument("--report-dir", type=Path)
     parser.add_argument(
@@ -130,7 +128,6 @@ def _main() -> None:
                 python=False,
             )
             runner(_REFERENCE, "-m", "mypy", "src", "tests")
-            _check_webrtc_types(runner)
         elif gate == "test":
             reports = (
                 ("--junitxml", str(runner.directory / "python.xml"))
@@ -143,9 +140,6 @@ def _main() -> None:
                 "pytest",
                 "-q",
                 *(("-n", "4", "--dist", "loadfile") if args.parallel_tests else ()),
-                "--cov=fastapi_canon.integrations.webrtc",
-                "--cov-branch",
-                "--cov-fail-under=85",
                 "--durations=30",
                 *reports,
             )
@@ -169,67 +163,8 @@ def _main() -> None:
             runner(_ROOT, "scripts/sse/codegen.py", "--check")
             # Paths and options live in [tool.ty]; the dev group pins ty.
             runner(_ROOT, "-m", "ty", "check", "--python", sys.executable)
-            cli = ("-m", "fastapi_canon.integrations.webrtc.codegen.cli")
-            contract = "examples/webrtc/practice/contract.json"
-            runner(
-                _ROOT,
-                *cli,
-                "contract",
-                "--app",
-                "examples.webrtc.practice.app:app",
-                "--output",
-                contract,
-                "--check",
-            )
-            runner(
-                _ROOT,
-                *cli,
-                "generate",
-                "--contract",
-                contract,
-                "--client-name",
-                "PracticeRtcClient",
-                "--output",
-                "examples/webrtc/practice/client",
-                "--check",
-            )
             for task in ("typecheck", "test:coverage"):
                 runner(_ROOT, _pnpm(), "run", task, python=False)
-        elif gate == "browser":
-            environment = {**os.environ, "FASTAPI_WEBRTC_PYTHON": sys.executable}
-            runner(_ROOT, _pnpm(), "run", "test:browser", python=False, env=environment)
-
-
-def _check_webrtc_types(runner: _RunCheck) -> None:
-    # SSE uses pyright and WebSockets uses root mypy; WebRTC has this scoped profile.
-    config = """[tool.mypy]
-python_version = "3.12"
-strict = true
-explicit_package_bases = true
-exclude = ["node_modules"]
-pretty = true
-show_error_codes = true
-warn_unreachable = true
-
-[[tool.mypy.overrides]]
-module = ["av", "av.*"]
-ignore_missing_imports = true
-"""
-    with tempfile.TemporaryDirectory() as directory:
-        path = Path(directory) / "webrtc.toml"
-        path.write_text(config, encoding="utf-8")
-        runner(
-            _ROOT,
-            "-m",
-            "mypy",
-            "--config-file",
-            str(path),
-            "fastapi_canon/integrations/webrtc",
-            "tests/unit/integrations/webrtc",
-            "tests/integration/integrations/webrtc/engine",
-            "tests/contract/integrations/webrtc",
-            "examples/webrtc",
-        )
 
 
 def _pnpm() -> str:
@@ -249,17 +184,11 @@ class _RunCheck:
         if self.directory:
             self.directory.mkdir(parents=True, exist_ok=True)
 
-    def __call__(
-        self,
-        root: Path,
-        *arguments: str,
-        python: bool = True,
-        env: dict[str, str] | None = None,
-    ) -> None:
+    def __call__(self, root: Path, *arguments: str, python: bool = True) -> None:
         command = [sys.executable, *arguments] if python else list(arguments)
         print(f"[{root.relative_to(_ROOT)}] {' '.join(command)}", flush=True)
         started = perf_counter()
-        completed = subprocess.run(command, cwd=root, check=False, env=env)
+        completed = subprocess.run(command, cwd=root, check=False)
         elapsed = perf_counter() - started
         print(f"[{self.gate}] {elapsed:.2f}s; exit {completed.returncode}", flush=True)
         self._commands.append(

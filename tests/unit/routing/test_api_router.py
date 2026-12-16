@@ -29,7 +29,6 @@ def test_core_router_import_keeps_optional_transports_lazy() -> None:
             "router = APIRouter(); "
             "assert 'fastapi_canon.integrations.sse.canon' not in sys.modules; "
             "assert 'fastapi_canon.integrations.websockets' not in sys.modules; "
-            "assert 'aiortc' not in sys.modules; "
             "assert 'jinja2' not in sys.modules",
         ],
         capture_output=True,

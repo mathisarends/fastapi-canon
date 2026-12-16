@@ -83,8 +83,6 @@ def test_contract_drift_blocks_clients_and_removes_stale_contract_on_generation(
 ) -> None:
     path = generated_project / "contracts/openapi.json"
     path.write_text("{}\n", encoding="utf-8")
-    stale = generated_project / "contracts/webrtc.json"
-    stale.write_text("{}\n", encoding="utf-8")
     before = _artifacts(generated_project)
     checked = _run(generated_project, "--diff")
     assert checked.returncode == 1
@@ -92,8 +90,14 @@ def test_contract_drift_blocks_clients_and_removes_stale_contract_on_generation(
     assert report["steps"][0]["status"] == "drift"
     assert [step["status"] for step in report["steps"][1:]] == ["blocked", "blocked"]
     assert _artifacts(generated_project) == before
+    _remove_rpc(generated_project)
+    config = generated_project / "fastapi-canon.toml"
+    config.write_text(
+        config.read_text(encoding="utf-8").partition("[codegen.targets.rpc]")[0],
+        encoding="utf-8",
+    )
     assert _run(generated_project).returncode == 0
-    assert not stale.exists()
+    assert not (generated_project / "contracts/openrpc.json").exists()
     assert json.loads(path.read_text(encoding="utf-8"))["openapi"].startswith("3.")
 
 
@@ -339,13 +343,10 @@ def test_sse_selection_never_hides_live_contract_drift(generated_project: Path) 
 def test_native_preflight_failure_leaves_contracts_and_clients_unwritten(
     project: Path,
 ) -> None:
-    with (project / "fastapi-canon.toml").open("a", encoding="utf-8") as file:
-        file.write(
-            '\n[codegen.targets.video]\ngenerator = "webrtc"\noutput = "video"\n'
-        )
+    _remove_rpc(project)
     result = _run(project)
     assert result.returncode == 2
-    assert "registered webrtc contract" in json.loads(result.stdout)["error"]
+    assert "registered openrpc contract" in json.loads(result.stdout)["error"]
     assert not (project / "contracts").exists()
     assert not (project / "streams").exists()
     assert not (project / "rpc").exists()
@@ -369,32 +370,6 @@ def test_specialized_ownership_removes_stale_files_and_preserves_handwritten_fil
     assert _run(generated_project, "--target", "streams").returncode == 0
     assert not stale.exists()
     assert handwritten.read_text(encoding="utf-8") == "keep me"
-
-
-def test_offline_webrtc_target_generates_and_checks_specialized_client(
-    tmp_path: Path,
-) -> None:
-    root = Path(__file__).parents[3]
-    contracts = tmp_path / "contracts"
-    contracts.mkdir()
-    (contracts / "webrtc.json").write_bytes(
-        (root / "examples/webrtc/practice/contract.json").read_bytes()
-    )
-    (tmp_path / "fastapi-canon.toml").write_text(
-        '[codegen]\nversion = 2\napp = "unused:app"\n[codegen.targets.video]\ngenerator = "webrtc"\noutput = "video"\n',
-        encoding="utf-8",
-    )
-    result = _run(tmp_path, "--offline")
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert (tmp_path / "video/client.ts").is_file()
-    assert (tmp_path / "video/.fastapi-webrtc.json").is_file()
-    (contracts / "openapi.json").write_text("{", encoding="utf-8")
-    with (tmp_path / "fastapi-canon.toml").open("a", encoding="utf-8") as config:
-        config.write(
-            '[codegen.targets.streams]\ngenerator = "sse"\noutput = "streams"\n'
-        )
-    checked = _run(tmp_path, "--offline", "--check", "--target", "video")
-    assert checked.returncode == 0, checked.stdout + checked.stderr
 
 
 def _write_project(root: Path) -> None:
@@ -422,6 +397,14 @@ client-name = "ProjectsClient"
 """,
         encoding="utf-8",
     )
+
+
+def _remove_rpc(root: Path) -> None:
+    application = root / "application.py"
+    source = application.read_text(encoding="utf-8")
+    mount = 'router.include_channel(projects, path="/ws")\n'
+    assert mount in source
+    application.write_text(source.replace(mount, ""), encoding="utf-8")
 
 
 def _external_config(project: Path, name: str, script: str) -> None:

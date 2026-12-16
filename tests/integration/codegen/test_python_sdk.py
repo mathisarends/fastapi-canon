@@ -19,7 +19,7 @@ from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
 from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.fixtures.python_sdk import app
-from tests.unit.integrations.webrtc.server import serve
+from tests.fixtures.server import serve
 
 
 @pytest.fixture(scope="module")

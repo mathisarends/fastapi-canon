@@ -7,7 +7,7 @@ import sys
 from pathlib import PurePosixPath
 
 _STANDARD = {"static", "types", "clients", "python", "postgres", "telemetry"}
-_FULL = _STANDARD | {"browser", "dependencies", "full"}
+_FULL = _STANDARD | {"dependencies", "full"}
 
 
 def _main() -> None:
@@ -35,20 +35,16 @@ def _checks_for(path: PurePosixPath) -> set[str]:
         "reference-service",
         "pyproject.toml",
     ):
-        return _STANDARD | {"browser", "dependencies"}
+        return _STANDARD | {"dependencies"}
     if parts[:3] == ("tests", "fixtures", "sse") and parts[3:4] in {
         ("generated",),
         ("generated_python",),
     }:
         return {"static", "types", "python", "clients"}
     if parts in {("package.json",), ("pnpm-lock.yaml",)}:
-        return {"static", "types", "python", "clients", "browser"}
+        return {"static", "types", "python", "clients"}
     if parts == ("smelt.yml",):
         return {"static"}
-    if parts[:2] == ("tests", "browser"):
-        return {"static", "clients", "browser"}
-    if parts[:3] == ("tests", "typescript", "webrtc"):
-        return {"static", "clients"}
     if parts[:2] == ("tests", "typescript"):
         # Python integration tests also execute the SSE and app SDK consumers.
         return {"static", "clients", "python"}
@@ -69,8 +65,8 @@ def _checks_for(path: PurePosixPath) -> set[str]:
             parts[:2] == ("fastapi_canon", "integrations")
             and parts[3:4] == ("codegen",)
         ):
-            return {"static", "types", "python", "clients", "browser"}
-        return _STANDARD | {"browser"}
+            return {"static", "types", "python", "clients"}
+        return _STANDARD
     # Shared fixtures, dependency and workflow changes, and new top-level inputs.
     return _FULL
 

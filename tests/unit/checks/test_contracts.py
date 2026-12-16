@@ -125,30 +125,6 @@ async def events(service: Inject[Service]) -> AsyncIterator[int]:
 
 
 @pytest.mark.parametrize(
-    ("declaration", "expected"),
-    [("", [("webrtc", "CAN001", "raises")]), ("raises=[missing]", [])],
-)
-def test_webrtc_factory_errors_need_raises(
-    analyze: Callable[..., dict[str, Any]],
-    declaration: str,
-    expected: list[tuple[str, str, str]],
-) -> None:
-    report = analyze(
-        f"""
-from fastapi_canon.integrations.webrtc import WebRtcRouter
-
-rtc = WebRtcRouter()
-
-@rtc.session('/sessions/{{session_id}}', {declaration})
-async def session(session_id: str) -> object:
-    raise Missing()
-""",
-    )
-
-    assert findings(report) == expected
-
-
-@pytest.mark.parametrize(
     ("shared", "decorator", "expected"),
     [
         (False, "@channel.method", [("rpc", "CAN001", "raises")]),

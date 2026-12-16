@@ -16,9 +16,9 @@ Shared errors and common generation are documented in `docs/02-errors.md` and
   coordination project, `packages/` directory or Python/pnpm package workspace.
   Keep one root `uv.lock`, `package.json` and `pnpm-lock.yaml` for development.
 - Core composition and HTTP contracts stay in `fastapi_canon`. Optional SSE,
-  WebSockets, WebRTC and telemetry stay under `fastapi_canon.integrations`.
+  WebSockets and telemetry stay under `fastapi_canon.integrations`.
   WebSocket framework adapters live in `.websockets.adapters`. Core imports and
-  CLI help must work without codegen, telemetry runtimes or media engines.
+  CLI help must work without codegen or telemetry runtimes.
 - Keep value objects, metadata and rendering independent of FastAPI, Starlette
   and Dishka. HTTP/OpenAPI adapters consume the read-only `ErrorCatalog` protocol,
   without importing the concrete registry. Routing depends on adapters;
@@ -34,7 +34,7 @@ Shared errors and common generation are documented in `docs/02-errors.md` and
 - Tests mirror source under `tests/unit`, `tests/integration` and `tests/contract`.
   Topic suffixes are supported; package tests use `test_<package>.py`. Protocol
   scenario exceptions are explicit in Smelt. Shared snapshots belong under
-  `tests/fixtures`; TypeScript and real browser checks have their own test roots.
+  `tests/fixtures`; TypeScript checks have their own test root.
 - Integration and contract tests use real collaborators; mocks are forbidden.
   Unit tests may use at most one object-targeted patch. Test observable outcomes
   with finite local deadlines; do not access private production members to pass.
@@ -111,7 +111,7 @@ uv run --frozen smelt check --config smelt.yml --fail-on warning
 
 `uv run --frozen python scripts/check.py all` also runs the scoped transport type,
 client drift and TypeScript runtime/coverage checks. Gates are `architecture`,
-`lint`, `types`, `test`, `clients` and `browser`. All library Python tests share one
+`lint`, `types`, `test` and `clients`. All library Python tests share one
 root pytest invocation; use qualified test/example imports. The reference service
 also has a separate installed-application test invocation. Do not restore the old
 colliding package-local `tests` and `examples` namespaces.
@@ -144,10 +144,7 @@ Run the standalone minimum-dependency smoke matrix with
 `uv run --locked python scripts/check_distributions.py --python 3.12 --dependencies minimum`.
 The default mode checks current compatible dependencies. Both modes create fresh
 wheel environments and write dependency inventories under `dist/`. Check Streams'
-installed CLI/backends with `uv run --locked python scripts/check_streams_artifacts.py`
-and WebRTC's installed CLI and generated TypeScript client with
-`uv run --locked python scripts/check_webrtc_artifacts.py` (after
-`pnpm install --frozen-lockfile --ignore-scripts`).
+installed CLI/backends with `uv run --locked python scripts/check_streams_artifacts.py`.
 For an external RPC contract, follow the installed-wheel command in the parity
 report; SDK compilation alone does not establish a full application migration.
 

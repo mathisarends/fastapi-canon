@@ -46,7 +46,6 @@ def test_cli_exports_without_runtime_secrets_and_checks_drift(tmp_path: Path) ->
     assert document["info"]["title"] == "Büro"
     assert "/protected" in document["paths"]
     assert not (tmp_path / "contracts/openrpc.json").exists()
-    assert not (tmp_path / "contracts/webrtc.json").exists()
     original = path.read_bytes()
     checked = subprocess.run(
         [*command, "--check"],

@@ -17,7 +17,6 @@ Use these when you need the specific behavior; they are not additional quickstar
 - [WebSocket methods, notifications and protocols](websockets/README.md)
 - [Database resources and migrations](database/README.md)
 - [File uploads, multipart forms and downloads](../docs/08-file-transfers.md)
-- [WebRTC remote video](webrtc/remote_video/README.md)
 
 The remaining transport examples and generated artifacts support specialized
 recipes and contract checks. The [task guides](../docs/README.md) point to them

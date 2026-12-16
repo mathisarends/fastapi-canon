@@ -72,7 +72,7 @@ Publishing uses job-scoped OIDC. See the
    incompatibilities count. Record concrete migrations under `### Breaking changes`.
 2. Update `pyproject.toml`, `fastapi_canon/_version.py`, self-pins, the reference
    service range and `uv.lock`. Regenerate committed clients through generators.
-3. Run the repository, browser, current/minimum wheel and installed CLI checks
+3. Run the repository, current/minimum wheel and installed CLI checks
    listed in [contributing](90-contributing.md).
 4. Validate metadata locally, then merge to `main` and wait for the complete
    `ci.yml` push run on that exact commit.

@@ -5,7 +5,7 @@ and `fastapi_canon.inspect_app(app)` after installation to explain the effective
 HTTP composition. `check` needs the declaration because nothing is installed yet;
 `inspect_app` reads the snapshot that `build` recorded on the application. Both
 return immutable values from `fastapi_canon.diagnostics`.
-For HTTP/SSE, RPC and WebRTC schema documents, use the complementary
+For HTTP/SSE and RPC schema documents, use the complementary
 [application contract export](22-contracts.md); introspection describes ownership
 and declaration provenance.
 
@@ -96,7 +96,6 @@ application behavior. Independent failures can appear together.
 | `canon.providers.E001` | Provider sources, instrumentation declarations or the Dishka graph are invalid. |
 | `canon.providers.E002` | A mounted JSON-RPC method has a missing service root or unreadable dependency declarations. |
 | `canon.providers.E003` | An HTTP/SSE endpoint root is unavailable at its execution scope, or its declarations are unreadable. |
-| `canon.providers.E004` | A WebRTC factory injects a service unavailable through APP/SESSION scope. |
 | `canon.providers.E005` | A feature lifespan injects a service without an APP-scope binding. |
 | `canon.providers.E006` | An integration binds a dependency already supplied by a feature, another provider phase or an override. |
 | `canon.providers.E007` | A composition middleware injects a service without an APP-scope binding, or also receives it explicitly. |
@@ -111,11 +110,11 @@ MCP and telemetry report `integration.Mcp` and `integration.Telemetry` when
 enabled. Transport checks run under `integration.routes`.
 
 Built-in checks validate composition configuration, the provider graph, selected
-HTTP/SSE, RPC and WebRTC factory roots, HTTP contracts and registered WebSocket path
+HTTP/SSE and RPC roots, HTTP contracts and registered WebSocket path
 uniqueness during preflight. They do not
 infer whether a dependency enforces authentication, require
 authentication on every route, prove exception coverage, or validate the runtime
-behavior of RPC, SSE event bodies, WebRTC, MCP or application services. An SSE
+behavior of RPC, SSE event bodies, MCP or application services. An SSE
 route's HTTP admission surface is included when represented by an HTTP route.
 Database/deployment probes remain explicit operations outside this profile.
 
@@ -179,19 +178,6 @@ checks do not prove runtime context availability or activation conditions.
 Ordinary request parameters and schemas are unchanged; injected roots stay out
 of OpenAPI. This is preflight coverage; installed snapshots keep their existing
 HTTP contract/path checks.
-
-## WebRTC factory dependency preflight
-
-Automatically injected WebRTC factory roots are checked through APP/SESSION
-scope. `canon.providers.E004` reports the feature, effective WebSocket path,
-service and component. REQUEST resources belong in explicit short child scopes
-for message work; a factory cannot resolve them from its SESSION container.
-The check records `webrtc.factory_dependencies:<feature>:<path>` and never runs
-providers or the factory. External containers and uninspectable explicit Dishka
-wrappers are skipped. Arbitrary nested FastAPI `Depends`/`Security` dependencies,
-including markers already replaced by a synchronous `@inject` decorator, are
-outside this root check. Runtime admission, callback behavior and media engines
-remain outside composition preflight. See the [WebRTC scope guide](integrations/webrtc/01-canon-dishka.md).
 
 ## RPC method dependency preflight
 
@@ -390,7 +376,7 @@ fastapi-canon explain canon.routing.E002 --format json
 
 Copy the code exactly as printed: names are case-sensitive. Lookup is offline
 and never imports an application, starts its lifespan, runs a checker or loads
-an optional generator/media/MCP/telemetry runtime. It explains the code's scope;
+an optional generator/MCP/telemetry runtime. It explains the code's scope;
 it does not establish that a particular application's finding is repaired.
 
 Known codes exit 0. Unknown codes exit 2 with a hint to the command help.
@@ -409,8 +395,7 @@ and application documentation, rather than a built-in catalogue entry.
 | `CANON-030-SKILL-NAME` | Skill rename instructions for [upgrading to 0.30](24-upgrading.md#upgrade-to-0300). |
 
 The catalogue also links specific [RPC roots](23-checks-and-diagnostics.md#rpc-method-dependency-preflight),
-[HTTP/SSE roots](23-checks-and-diagnostics.md#http-and-sse-endpoint-dependency-preflight),
-[WebRTC factories](23-checks-and-diagnostics.md#webrtc-factory-dependency-preflight) and
+[HTTP/SSE roots](23-checks-and-diagnostics.md#http-and-sse-endpoint-dependency-preflight) and
 [feature checks](23-checks-and-diagnostics.md#add-a-feature-check) when those scopes matter.
 Existing emitted code names remain unchanged. Explanations are static CLI data;
 source analysis stays independent of composition and framework runtimes.

@@ -19,7 +19,7 @@ def main(
 ) -> int:
     parser = argparse.ArgumentParser(
         prog=prog,
-        description="Check explicit application exceptions against HTTP, SSE, WebRTC and RPC raises declarations without importing application code.",
+        description="Check explicit application exceptions against HTTP, SSE and RPC raises declarations without importing application code.",
         epilog="This is bounded source analysis, not proof of all runtime exception paths. "
         "Use --strict and --require-complete together to reject both contract gaps and incomplete analysis. "
         "Exit codes: 0 selected policy passes; 1 policy findings; 2 invalid roots, configuration, source or arguments. "

@@ -1,7 +1,7 @@
 import type { HttpConfig } from "./http.js";
 
 export interface AuthContext {
-  readonly transport: "http" | "sse" | "rpc" | "webrtc";
+  readonly transport: "http" | "sse" | "rpc";
   readonly url: URL;
   readonly signal: AbortSignal;
 }
@@ -25,7 +25,6 @@ const CARRIERS = {
   http: ["headers"],
   sse: ["headers"],
   rpc: ["query", "subprotocols"],
-  webrtc: ["query"],
 } as const;
 
 export function sessionAuth(

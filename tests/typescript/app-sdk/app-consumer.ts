@@ -6,7 +6,6 @@ import {
   type ProjectMissingProblem,
   type ProjectMissingProblemEmbedded,
   type CancelPayload,
-  type Tick,
   type Project,
   type EventPayload,
 } from "@example/api";
@@ -29,16 +28,7 @@ export async function useApplication(
   );
   const params: CancelPayload = { project_id: project.id };
   await api.projects.cancel(params, { signal });
-  const session = await api.studio.clock.connect(
-    { interval_ms: 200 },
-    {
-      signal,
-      onTrack: ({ track }) => void track.kind,
-      onMessage: { ticks: (tick: Tick) => void tick.lesson_count },
-    },
-  );
   const code: "project_missing" = problemCodes.projectMissing;
-  await session.close();
   // @ts-expect-error The server expects a numeric project ID.
   api.projects.get({ project_id: "one" });
   // @ts-expect-error Path parameters use their declared wire name.

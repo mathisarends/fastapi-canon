@@ -5,7 +5,7 @@ version: 2
 project:
   root_packages: [fastapi_canon, app, scripts, examples]
   source_roots: [., examples/reference-service/src]
-  test_roots: [tests/unit, tests/integration, tests/contract, tests/fixtures, tests/browser, 
+  test_roots: [tests/unit, tests/integration, tests/contract, tests/fixtures, 
         examples/reference-service/tests]
   exclude:
     - path: build/**
@@ -32,9 +32,6 @@ project:
     - path: examples/websockets/**
       reason: Runnable demos and generated SDKs; checked by lint, consumer and installed-artifact 
         suites.
-    - path: examples/webrtc/**
-      reason: Runnable demos and generated SDKs; checked by lint, consumer and installed-artifact 
-        suites.
     - path: '**/dist/**'
       reason: Build outputs and disposable validation environments.
 architecture:
@@ -47,19 +44,19 @@ architecture:
     tooling:
       path: scripts
       may_depend_on: [values, responses, adapters, routing, extension, composition, contracts, 
-            transport, sse, rpc, rtc, telemetry, generation, cli, analysis, persistence, mcp]
+            transport, sse, rpc, telemetry, generation, cli, analysis, persistence, mcp]
       third_party:
         default: deny
         # Installed-wheel resource smoke checks also exercise SQLAlchemy.
         allow: [packaging, fastapi, pydantic, pydantic_core, typing_extensions, starlette, dishka, 
-              httpx, httpx2, jsonschema, jinja2, pytest, uvicorn, anyio, aiortc, av, opentelemetry, 
+              httpx, httpx2, jsonschema, jinja2, pytest, uvicorn, anyio, opentelemetry, 
               sqlalchemy, sqlmodel, alembic, fastmcp, mcp, fastmcp_tasks]
       modules:
         - scripts
     showcase:
       path: examples
       may_depend_on: [values, responses, adapters, routing, extension, composition, contracts, 
-            transport, sse, rpc, rtc, telemetry, generation, cli, analysis, application, persistence,
+            transport, sse, rpc, telemetry, generation, cli, analysis, application, persistence,
         mcp]
       third_party:
         default: deny
@@ -141,7 +138,7 @@ architecture:
     persistence:
       path: database
       may_depend_on: [values, responses, adapters, routing, extension, composition, telemetry, rpc, 
-            rtc, mcp]
+            mcp]
       third_party:
         default: deny
         allow: [sqlalchemy, alembic, anyio, dishka, fastapi, starlette, pydantic, typing_extensions, 
@@ -183,24 +180,6 @@ architecture:
               opentelemetry]
       modules:
         - fastapi_canon.integrations.websockets
-    rtc:
-      path: webrtc
-      may_depend_on: [values, responses, adapters, routing, extension]
-      third_party:
-        default: deny
-        allow:
-          - dishka
-          - fastapi
-          - starlette
-          - pydantic
-          - typing_extensions
-          - pydantic_core
-          - anyio
-          - aiortc
-          - av
-          - jinja2
-      modules:
-        - fastapi_canon.integrations.webrtc
     telemetry:
       path: opentelemetry
       may_depend_on: [values, responses, adapters, routing, extension, rpc]
@@ -222,7 +201,6 @@ architecture:
         - extension
         - sse
         - rpc
-        - rtc
         - composition
         - contracts
         - telemetry
@@ -241,8 +219,6 @@ architecture:
           - jsonschema
           - jinja2
           - anyio
-          - aiortc
-          - av
           - opentelemetry
           - sqlalchemy
           - alembic
@@ -252,7 +228,6 @@ architecture:
         - fastapi_canon.codegen
         - fastapi_canon.integrations.sse.codegen
         - fastapi_canon.integrations.websockets.codegen
-        - fastapi_canon.integrations.webrtc.codegen
     cli:
       path: cli
       may_depend_on:
@@ -263,7 +238,6 @@ architecture:
         - extension
         - sse
         - rpc
-        - rtc
         - composition
         - contracts
         - generation
@@ -283,8 +257,6 @@ architecture:
           - jsonschema
           - jinja2
           - anyio
-          - aiortc
-          - av
           - opentelemetry
           - sqlalchemy
           - alembic
@@ -303,7 +275,7 @@ architecture:
     application:
       path: application
       may_depend_on: [values, responses, adapters, routing, extension, composition, contracts, 
-            telemetry, sse, rpc, rtc, persistence, mcp]
+            telemetry, sse, rpc, persistence, mcp]
       third_party:
         default: deny
         allow:

@@ -17,7 +17,6 @@ you use. All integrations share the Canon version.
 | Dishka | >=1.10,<1.11 |
 | Pydantic | >=2.9,<3 for core, >=2.11.2,<3 for codegen and SSE, >=2.11,<3 for WebSockets |
 | MCP | FastMCP >=4.2,<5 and Pydantic >=2.12,<3 |
-| WebRTC engine | aiortc >=1.14,<1.16 with cryptography >=44 except 51.0.0 |
 
 [Package metadata](../pyproject.toml) lists all bounds. The [lockfile](../uv.lock)
 pins development versions.
@@ -34,8 +33,6 @@ Minimum checks resolve the lowest compatible direct dependencies. Transitive
 dependencies resolve normally.
 
 - SSE clients run with HTTPX or HTTPX2. The Python app SDK defaults to HTTPX2.
-- WebRTC browser checks use Chromium and aiortc. Test your own TURN, NAT and
-  proxy configuration before deployment.
 - [RPC contract checks](95-rpc-parity.md) cover generated clients. Verify
   mounting, authentication and application dependencies in the consuming app.
 
@@ -46,14 +43,12 @@ Canon relies on some upstream behavior that is not documented as public API.
 | Upstream | Internal behavior | Used by | Guard |
 | --- | --- | --- | --- |
 | FastAPI | `app._telemetry` configuration dictionary | `otel` native bridge | Field check before installation; telemetry bridge check |
-| FastAPI | `APIRoute.dependant` / `Dependant` fields and `ModelField` attributes | Composition inspection, WebRTC contracts | Introspection and contract tests |
+| FastAPI | `APIRoute.dependant` / `Dependant` fields and `ModelField` attributes | Composition inspection | Introspection and contract tests |
 | FastAPI | `iter_route_contexts` and `RouteContext` | Effective route paths, contract export and selection | Core minimum 0.165.0; 0.143.1 is the first version with WebSocket paths for included routers; route and contract tests |
 | FastAPI | Mutating `router.routes` before `include_router` | Request-scope installation | Scope tests for direct and included routes |
 | FastAPI | `openapi_extra` passed by identity to included routes | Declaration origins and endpoint lookup | Introspection tests through nested includes |
 | Dishka | Container registry, provider factories and `__dishka_orig_func__` | Composition checks, injected routes | Range `<1.11` |
-| Dishka | `dishka.integrations.base` injection helpers | HTTP, WebSocket and WebRTC injection | Range `<1.11` |
-| aiortc | Transceiver `_codecs` / `_headerExtensions` | Re-offers keep negotiated codecs | Range `<1.16` |
-| aioice | `_connection._nominated` / `_protocols` | Selected-pair stats, Windows close workaround | Best effort; failures are suppressed |
+| Dishka | `dishka.integrations.base` injection helpers | HTTP and WebSocket injection | Range `<1.11` |
 
 The weekly upstream canary tests newer dependencies within the declared ranges.
 Check a specific FastAPI version with

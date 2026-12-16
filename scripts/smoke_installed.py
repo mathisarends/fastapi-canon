@@ -27,7 +27,6 @@ _MODULES = {
     "fastapi-canon": "fastapi_canon",
     "sse": "fastapi_canon.integrations.sse",
     "websockets": "fastapi_canon.integrations.websockets",
-    "webrtc": "fastapi_canon.integrations.webrtc",
 }
 _STACK = {"fastapi-canon", "sse", "websockets"}
 _MCP_SMOKE_TIMEOUT_SECONDS = 10
@@ -166,10 +165,6 @@ def _main() -> None:
         )
         routers.append(custom_rpc)
         _cli("websockets")
-    if "webrtc" in selected:
-        engine = _RecordingEngine()
-        routers.append(_webrtc_router(engine))
-        _cli("webrtc")
     if "fastapi-canon" in selected:
         from fastapi_canon import Composition, ErrorOptions, Feature
 
@@ -208,13 +203,9 @@ def _main() -> None:
                 assert websocket.receive_json() == {"value": 42}
             with client.websocket_connect("/custom") as websocket:
                 assert websocket.receive_text() == "ready"
-        if "webrtc" in selected:
-            _webrtc_sessions(client, engine)
     assert app.openapi()["openapi"]
     if "fastapi-canon" in selected:
         _router_policies()
-    if "webrtc" in selected:
-        _webrtc_codegen(app)
     if "websockets" in selected and importlib.util.find_spec("jinja2"):
         _rpc_codegen(rpc_service)
     if selected >= _STACK:
@@ -703,107 +694,6 @@ def _generation_pipeline() -> None:
         subprocess.run(command, cwd=root, check=True, timeout=30)
         subprocess.run([*command, "--check"], cwd=root, check=True, timeout=30)
         assert (root / "streams/.fastapi-canon-sse.json").is_file()
-
-
-class _RecordingEngine:
-    """Counts peers; admission must reject sessions before reaching it."""
-
-    def __init__(self) -> None:
-        from fastapi_canon.integrations.webrtc.engines import EngineCapabilities
-
-        self.capabilities = EngineCapabilities(
-            trickle_ice=True, ice_restart=False, renegotiation=False
-        )
-        self.created = 0
-
-    def track_kind(self, track):
-        raise TypeError("No local tracks in the installed-artifact check")
-
-    async def create_peer(self, config, observer):
-        self.created += 1
-        raise RuntimeError("The smoke engine allocates no peers")
-
-
-def _webrtc_router(engine):
-    from fastapi import Query
-    from fastapi_canon import Error
-    from fastapi_canon.integrations.webrtc import (
-        DataChannelSpec,
-        Session,
-        WebRtcRouter,
-    )
-
-    class AdmissionDenied(Exception):
-        pass
-
-    denied = Error(
-        AdmissionDenied,
-        status=403,
-        code="admission_denied",
-        title="Denied",
-        type="https://example.test/problems/admission_denied",
-    )
-    rtc = WebRtcRouter(prefix="/rtc", engine=engine, raises=[denied])
-
-    @rtc.session(
-        "/rooms/{room}",
-        data_channels=(DataChannelSpec(name="events", send_model=SocketOutput),),
-    )
-    def room(room: str, token: str = Query()) -> Session:
-        if token != "ok":
-            raise AdmissionDenied()
-        return Session()
-
-    return rtc
-
-
-def _webrtc_sessions(client, engine) -> None:
-    from fastapi_canon.integrations.webrtc import SUBPROTOCOL
-    from starlette.testclient import WebSocketDenialResponse
-
-    try:
-        with client.websocket_connect("/rtc/rooms/a?token=no", [SUBPROTOCOL]):
-            raise AssertionError("A denied session was accepted")
-    except WebSocketDenialResponse as error:
-        assert error.status_code == 403
-        assert error.json()["code"] == "admission_denied"
-    assert engine.created == 0
-    with client.websocket_connect("/rtc/rooms/a?token=ok", [SUBPROTOCOL]) as socket:
-        try:
-            socket.receive_text()
-        except WebSocketDisconnect as error:
-            assert (error.code, error.reason) == (1011, "engine_failure")
-        else:
-            raise AssertionError("Expected an engine_failure close")
-    assert engine.created == 1
-    if importlib.util.find_spec("aiortc") is None:
-        try:
-            importlib.import_module("fastapi_canon.integrations.webrtc.engines.aiortc")
-        except ImportError as error:
-            assert "fastapi-canon[webrtc,aiortc]" in str(error)
-        else:
-            raise AssertionError("The aiortc engine imported without aiortc")
-    else:
-        from fastapi_canon.integrations.webrtc.engines.aiortc import AiortcEngine
-
-        assert AiortcEngine().capabilities.renegotiation
-
-
-def _webrtc_codegen(app) -> None:
-    from fastapi_canon.integrations.webrtc.codegen.typescript import generate_typescript
-    from fastapi_canon.integrations.webrtc.codegen.writer import write_files
-    from fastapi_canon.integrations.webrtc.contract import build_contract
-
-    contract = build_contract(app)
-    (session,) = contract["sessions"]
-    assert session["path"] == "/rtc/rooms/{room}"
-    files = generate_typescript(contract)
-    assert "export class RtcClient {" in files["client.ts"]
-    assert "readonly room: SessionApi<" in files["client.ts"]
-    with tempfile.TemporaryDirectory(prefix="canon-webrtc-client-") as temporary:
-        output = Path(temporary) / "client"
-        assert write_files(output, files)
-        assert not write_files(output, files, check=True)
 
 
 def _rpc_codegen(rpc_service) -> None:

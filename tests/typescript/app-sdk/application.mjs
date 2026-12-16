@@ -3,7 +3,6 @@ import {
   createClient,
   HttpError,
   ProblemError,
-  RtcError,
   problemCodes,
   problemFrom,
 } from "@example/api";
@@ -101,10 +100,6 @@ try {
     name: "AbortError",
   });
   await assert.rejects(events(1));
-  await assert.rejects(
-    api.studio.clock.connect(),
-    (error) => error instanceof RtcError && error.code === "aborted",
-  );
   assert.deepEqual(await other.projects.get({ project_id: 1 }), { id: 1 });
 } finally {
   await Promise.all([api.close(), other.close(), writer.close()]);

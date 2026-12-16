@@ -25,7 +25,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     export.add_argument(
         "--kind",
         action="append",
-        help="Contract kind such as openapi, openrpc or webrtc; repeat for several",
+        help="Contract kind such as openapi or openrpc; repeat for several",
     )
     export.add_argument(
         "--base-url", default="{baseUrl}", help="Public RPC origin or template"

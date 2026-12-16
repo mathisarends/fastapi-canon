@@ -3,7 +3,7 @@
 Canon is one `fastapi-canon` distribution and one `fastapi_canon` import package.
 Integrations share its version; extras select optional dependencies.
 The base requires FastAPI, Pydantic and Dishka. Core imports and CLI help work
-without codegen dependencies, telemetry runtimes or media engines.
+without codegen dependencies or telemetry runtimes.
 
 These docs follow the checkout. See [releases](93-releases.md#current-versions) for
 published and prepared versions and [compatibility](25-compatibility.md) for tested
@@ -16,8 +16,6 @@ scope.
 | `uploads` | Multipart parser for single/multiple HTTP file uploads and form fields |
 | `sse` | Pydantic version required by typed SSE |
 | `websockets` | Pydantic, core-schema and typing requirements for RPC and sockets |
-| `webrtc` | AnyIO, Starlette and typing requirements for session signaling |
-| `aiortc` | Optional reference media engine; use with `webrtc` |
 | `otel` | Native FastAPI telemetry, observed Dishka ports and WebSocket middleware |
 | `otel-httpx`, `otel-sqlalchemy` | Automatic Dishka resource telemetry and explicit per-client/per-engine adapters |
 | `codegen` | Template, schema-validation and model dependencies for generators |
@@ -43,7 +41,6 @@ scope.
 | WebSocket JSON-RPC | `APIRouter.include_channel()` with `fastapi_canon.integrations.websockets.RpcChannel`; `Annotated[T, Path()]` for path variables | [WebSockets](04-websockets.md) |
 | Typed or raw WebSocket messages and binary streams | `@APIRouter.socket()`, `@APIRouter.binary_stream()`; `RpcSocket` | [Sockets](integrations/websockets/05-sockets.md), [binary streams](integrations/websockets/04-streams.md) |
 | Shared WebSocket connection options | `APIRouter(websocket_policy=...)` with `fastapi_canon.integrations.websockets.WebSocketPolicy` | [Connection policy](20-routers.md#share-websocket-connection-policy) |
-| WebRTC with Canon admission errors | `fastapi_canon.integrations.webrtc.WebRtcRouter` and `@rtc.session()`, `Session`, `SessionCapacity`; engine adapters in `.webrtc.engines` | [WebRTC admission](11-webrtc.md) |
 | Contract export | `fastapi_canon.export_contracts`; `fastapi_canon.contracts.Contracts`, `ContractSelection`; `fastapi-canon contracts export` | [Application export](22-contracts.md) |
 | OpenAPI contracts without `Composition` | `fastapi_canon.openapi.install_openapi_contracts`, `validate_openapi_contracts` | [Composition](05-composition.md) |
 | Startup configuration errors | `fastapi_canon.errors.ConfigurationError` and its subclasses | [Problems](02-errors.md) |
@@ -80,7 +77,6 @@ keep their meaning.
 | `fastapi-canon generate` | Generate Python and TypeScript app SDKs, standalone clients or external targets |
 | `fastapi-canon sse` | Export and generate specialized stream clients |
 | `fastapi-canon websockets` | Export OpenRPC and generate RPC/socket clients |
-| `fastapi-canon webrtc` | Export media contracts and generate TypeScript clients |
 
 See [client generation](06-codegen.md) for configuration, drift checks and
 offline generation.

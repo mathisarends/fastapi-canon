@@ -18,7 +18,6 @@ _RESERVED = frozenset(
         "Problem",
         "ProblemError",
         "ProtocolError",
-        "RtcError",
         "RpcClientError",
         "RpcConnectOptions",
         "createClient",
@@ -38,7 +37,6 @@ _LITERALS = frozenset({"const", "enum"})
 _MODEL_PREFIXES = {
     "openapi": "#/components/schemas/",
     "openrpc": "#/components/schemas/",
-    "webrtc": "#/definitions/",
 }
 
 
@@ -76,12 +74,8 @@ def require_discriminator_tags(documents: Mapping[str, Any]) -> dict[str, Any]:
                         name = name.replace("~1", "/").replace("~0", "~")
                         tags.setdefault(name, set()).add(field)
     # The SDK emits one type per model name, so every contract's copy agrees.
-    for kind, document in result.items():
-        container = (
-            document.get("definitions", {})
-            if kind == "webrtc"
-            else document.get("components", {}).get("schemas", {})
-        )
+    for document in result.values():
+        container = document.get("components", {}).get("schemas", {})
         for name, fields in tags.items():
             for field in fields:
                 _require(container.get(name), field)
@@ -96,7 +90,6 @@ class SdkModels:
     ) -> None:
         http = documents["openapi"].get("components", {}).get("schemas", {})
         rpc = _client_models(documents.get("openrpc", {}))
-        media = documents.get("webrtc", {}).get("definitions", {})
         self.schemas: dict[str, Any] = dict(http)
         self.embedded = {
             name: base
@@ -111,10 +104,8 @@ class SdkModels:
                 http[name], rpc[name]
             ):
                 variant = name + "Embedded"
-                if (
-                    variant in rpc
-                    or variant in media
-                    or (variant in http and self.embedded.get(variant) != name)
+                if variant in rpc or (
+                    variant in http and self.embedded.get(variant) != name
                 ):
                     raise ValueError(
                         f"Embedded RPC problem model collides at {variant}"
@@ -127,8 +118,6 @@ class SdkModels:
                 _references(schema, "#/components/schemas/", self.rpc),
                 "OpenRPC",
             )
-        for name, schema in media.items():
-            self._add(name, _references(schema, "#/definitions/", {}), "WebRTC")
         if not isinstance(aliases, Mapping) or aliases.keys() - self.schemas.keys():
             raise ValueError(
                 "model-names must map existing schema names to TypeScript names"

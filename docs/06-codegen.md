@@ -2,7 +2,6 @@
 
 Install `fastapi-canon[codegen]` for development. The experimental `app-sdk`
 groups HTTP, SSE and WebSocket RPC by feature in Python and TypeScript.
-WebRTC requires TypeScript.
 
 ## Configure
 
@@ -31,7 +30,7 @@ package-name = "@example/projects"
 
 Run `uv run fastapi-canon generate`. To filter HTTP and SSE, set
 `include-tags = ["projects"]` on a target. Any matching tag includes the method.
-Unknown tags fail generation. RPC and WebRTC ignore this filter.
+Unknown tags fail generation. RPC ignores this filter.
 
 ## One Python package
 
@@ -145,7 +144,7 @@ or `2` for errors. Regeneration removes stale owned files and keeps handwritten 
 
 ## Go deeper
 
-- [TypeScript authentication, HTTP and WebRTC](26-typescript-client.md)
+- [TypeScript authentication and HTTP](26-typescript-client.md)
 - Standalone [SSE](integrations/sse/02-codegen.md) and [WebSocket](integrations/websockets/08-clients.md) clients
 - [Contract export](22-contracts.md) and [other generators](22-contracts.md#client-generation)
 

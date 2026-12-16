@@ -81,7 +81,6 @@ def local_export_app(tmp_path: Path) -> Path:
         dedent("""
         from fastapi import FastAPI
         from pydantic import BaseModel, ConfigDict
-        from fastapi_canon.integrations.webrtc import DataChannelSpec, Session, WebRtcRouter
 
         def describe(schema):
             from schema_metadata import DESCRIPTION
@@ -91,15 +90,7 @@ def local_export_app(tmp_path: Path) -> Path:
             model_config = ConfigDict(json_schema_extra=describe)
             text: str
 
-        channel = DataChannelSpec('messages', receive_model=Message)
-        rtc = WebRtcRouter()
-
-        @rtc.session('/rtc', name='demo', data_channels=[channel])
-        def session() -> Session:
-            return Session()
-
         app = FastAPI()
-        app.include_router(rtc)
 
         @app.get('/message')
         def message() -> Message:
@@ -151,29 +142,6 @@ def test_installed_sse_sync_uses_configuration_root(local_export_app: Path) -> N
     )
 
 
-def test_installed_webrtc_cli_keeps_app_root_during_export(
-    local_export_app: Path,
-) -> None:
-    contract = local_export_app / "contract.json"
-    result = _run_installed_cli(
-        local_export_app,
-        "webrtc",
-        "contract",
-        "--app",
-        "app:app",
-        "--output",
-        contract.name,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    document = json.loads(contract.read_text(encoding="utf-8"))
-    assert document["definitions"]["Message"]["description"] == "Local message metadata"
-    result = _run_installed_cli(
-        local_export_app, "webrtc", "generate", "--app", "app:app", "--output", "sdk"
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert (local_export_app / "sdk" / "index.ts").is_file()
-
-
 def test_installed_sse_cli_accepts_importable_module_names(tmp_path: Path) -> None:
     (tmp_path / "my-app.py").write_text(
         "from fastapi import FastAPI\napp = FastAPI(title='Local app')\n",
@@ -187,9 +155,7 @@ def test_installed_sse_cli_accepts_importable_module_names(tmp_path: Path) -> No
     assert document["info"]["title"] == "Local app"
 
 
-@pytest.mark.parametrize(
-    "kind", ["inspect", "check", "contracts", "generate", "sse", "webrtc"]
-)
+@pytest.mark.parametrize("kind", ["inspect", "check", "contracts", "generate", "sse"])
 @pytest.mark.parametrize("attribute", ["nested.app", "nested.factory"])
 def test_commands_load_instances_or_one_factory_without_runtime_execution(
     application_module: Path, kind: str, attribute: str
@@ -207,21 +173,20 @@ def test_commands_load_instances_or_one_factory_without_runtime_execution(
             (application_module / "contracts/openapi.json").read_text()
         )
         assert document["paths"]["/ping"]["get"]["operationId"] == "demo.ping"
-    elif kind in {"sse", "webrtc"}:
-        document = json.loads((application_module / f"{kind}.json").read_text())
-        assert ("paths" if kind == "sse" else "sessions") in document
+    elif kind == "sse":
+        document = json.loads((application_module / "sse.json").read_text())
+        assert "paths" in document
     else:
         assert (application_module / "sdk/.fastapi-canon-sse.json").is_file()
 
 
-@pytest.mark.parametrize("kind", ["sse", "webrtc"])
 def test_transport_export_rejects_a_factory_with_required_arguments(
-    application_module: Path, kind: str
+    application_module: Path,
 ) -> None:
-    result = _run(application_module, kind, "targets:required_factory")
+    result = _run(application_module, "sse", "targets:required_factory")
     assert result.returncode == 2
     assert "zero-argument" in result.stderr
-    assert not (application_module / f"{kind}.json").exists()
+    assert not (application_module / "sse.json").exists()
 
 
 # Every command must render both loader error types. The loader itself resolves
@@ -348,9 +313,8 @@ def _run(
             "--output-dir",
             "contracts",
         ]
-    elif kind in {"sse", "webrtc"}:
-        subcommand = "schema" if kind == "sse" else "contract"
-        arguments = [kind, subcommand, "--app", reference, "--output", f"{kind}.json"]
+    elif kind == "sse":
+        arguments = ["sse", "schema", "--app", reference, "--output", "sse.json"]
     else:
         (directory / "fastapi-canon.toml").write_text(
             f'[codegen]\nversion = 2\napp = "{reference}"\n'

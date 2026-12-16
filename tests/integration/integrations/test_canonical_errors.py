@@ -209,7 +209,7 @@ async def test_rpc_router_contributes_catalog_and_uses_composition_type_base() -
     from fastapi import FastAPI
     from websockets.asyncio.client import connect
 
-    from tests.unit.integrations.webrtc.server import serve
+    from tests.fixtures.server import serve
 
     channel = RpcChannel(namespace="projects")
 
@@ -270,7 +270,7 @@ async def test_rpc_router_serves_all_endpoint_kinds_with_one_contract() -> None:
     from websockets.asyncio.client import connect
 
     from fastapi_canon.integrations.websockets import RpcSocket
-    from tests.unit.integrations.webrtc.server import serve
+    from tests.fixtures.server import serve
 
     channel = RpcChannel(namespace="demo")
 
@@ -583,7 +583,7 @@ def test_generated_python_rpc_error_uses_type_uri_and_preserves_extensions(
             )
 
         async def request() -> None:
-            from tests.unit.integrations.webrtc.server import serve
+            from tests.fixtures.server import serve
 
             transport_module = importlib.import_module("canonical_rpc_sdk.transport")
             async with asyncio.timeout(15), serve(create_app()) as base_url:

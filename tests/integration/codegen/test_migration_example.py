@@ -10,7 +10,7 @@ import pytest
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from examples.canonical_errors.app import create_app
-from tests.unit.integrations.webrtc.server import serve
+from tests.fixtures.server import serve
 
 
 @dataclass

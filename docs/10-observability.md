@@ -73,4 +73,4 @@ WebSocket tracing is covered in [WebSocket observability](integrations/websocket
 
 ---
 
-Previous: [9. Database](09-database.md) · [Learning path](README.md) · Next: [11. WebRTC](11-webrtc.md)
+Previous: [9. Database](09-database.md) · [Learning path](README.md) · Next: [12. MCP](12-mcp.md)

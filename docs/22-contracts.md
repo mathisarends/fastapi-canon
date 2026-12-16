@@ -1,9 +1,9 @@
 # 22. Contract export
 
 Compose the application once and export the routes registered on that application.
-HTTP and SSE share OpenAPI; JSON-RPC, binary streams and raw sockets use OpenRPC;
-WebRTC sessions retain their session contract. Router declarations describe the
-messages and operations, while registered routes determine their effective paths.
+HTTP and SSE share OpenAPI; JSON-RPC, binary streams and raw sockets use OpenRPC.
+Router declarations describe the messages and operations, while registered routes
+determine their effective paths.
 
 ## Python API
 
@@ -16,7 +16,6 @@ contracts: Contracts = export_contracts(app)
 
 openapi = contracts.openapi
 openrpc = contracts.openrpc
-webrtc = contracts.documents.get("webrtc")
 ```
 
 `Contracts` is a snapshot, independent of the application's cached OpenAPI document.
@@ -31,9 +30,9 @@ Omitting `kinds` exports all available kinds, including custom transport kinds.
 
 Select kinds with `export_contracts(app, kinds=("openapi",))`. Kinds are the
 document names: `openapi` for HTTP/SSE, and the kind each route transport
-exports, such as `openrpc` for WebSockets and `webrtc` for WebRTC sessions. They
-are also the `<kind>.json` filenames of `fastapi-canon contracts export`. The Python API
-uses FastAPI/Pydantic contract generation; the CLI and SDK pipeline additionally
+exports, such as `openrpc` for WebSockets. They are also the `<kind>.json`
+filenames of `fastapi-canon contracts export`. The Python API uses
+FastAPI/Pydantic contract generation; the CLI and SDK pipeline additionally
 validate OpenAPI against its meta-schema and JSON Schema. Those commands require
 `fastapi-canon[codegen]`.
 
@@ -98,7 +97,7 @@ A feature selects every installed occurrence, including mounted subapplications;
 combine it with `paths` to choose one occurrence. Selecting individual RPC methods
 is not supported: a registered endpoint retains its methods, events and streams.
 
-RPC and WebRTC selection happens before their aggregate contract validation.
+RPC selection happens before its aggregate contract validation.
 Separate selections can reuse names or have different RPC service versions;
 combining incompatible routes still fails. OpenAPI selection preserves each
 selected route's methods, metadata, used tags and reachable model schemas, and
@@ -108,7 +107,7 @@ canonical error identities remain application-wide.
 
 HTTP selection retains FastAPI's OpenAPI boundary. Export a mounted application
 directly for its HTTP document; selecting its prefixed HTTP path on the parent
-reports that separate boundary. RPC/WebRTC mount paths remain selectable. Apps
+reports that separate boundary. RPC mount paths remain selectable. Apps
 with independent error catalogs must still be exported separately.
 
 ## CLI
@@ -124,7 +123,7 @@ fastapi-canon contracts export --app backend.application:app --kind openapi --ou
 `--app` accepts an existing FastAPI instance or a synchronous zero-argument factory
 returning one. Instances are used directly; factories are called automatically,
 without an additional flag. Async factories are rejected. `--kind` is repeatable.
-All available kinds are selected by default, and absent RPC/WebRTC transports produce
+All available kinds are selected by default, and an absent RPC transport produces
 no file. Explicitly
 selecting a missing transport is an error. `--base-url` supplies the public RPC origin.
 
@@ -132,7 +131,7 @@ References accept dotted attributes such as `backend.application:bootstrap.app`
 or `backend.application:bootstrap.create_app`. Imports and synchronous construction
 execute normally; loading never enters lifespan or resolves runtime dependencies.
 
-The selected filenames `openapi.json`, `openrpc.json` and `webrtc.json` belong to
+The selected filenames `openapi.json` and `openrpc.json` belong to
 the export directory. Default export removes a stale selected file when its last
 transport is unregistered. Unselected formats and other filenames are preserved.
 Documents use sorted keys, UTF-8 and LF endings. Export and serialization complete

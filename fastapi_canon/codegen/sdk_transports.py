@@ -42,8 +42,6 @@ def render_transports(documents: dict[str, Any], types: SchemaTypes) -> Transpor
         _sse(result, types)
     if "openrpc" in documents:
         _rpc(result, documents["openrpc"], types)
-    if "webrtc" in documents:
-        _rtc(result, documents["webrtc"], types)
     return result
 
 
@@ -192,66 +190,6 @@ def _rpc(result: Transports, document: dict[str, Any], types: SchemaTypes) -> No
                     op.summary,
                     "" if isinstance(op, NotificationDecl) else op.description,
                     f"RPC {op.rpc_name}",
-                ),
-            )
-        )
-
-
-def _rtc(result: Transports, document: dict[str, Any], types: SchemaTypes) -> None:
-    from fastapi_canon.integrations.webrtc.codegen.typescript import (
-        generate_typescript,
-        session_member,
-        session_type_name,
-    )
-
-    files = generate_typescript(
-        document,
-        client_name="MediaClient",
-        shared_models=SharedModels(module=_MODELS, names=types.models.names),
-    )
-    result.include("rtc", files)
-    for session in document["sessions"]:
-        raw = session["name"]
-        member = session_member(raw)
-        name = session_type_name(raw)
-        path = (member, "connect")
-        opts = f"Media.{name}ConnectOptions"
-        arguments = []
-        passed = ""
-        if parameters := session.get("parameters"):
-            params = f"Media.{name}Parameters"
-            required = any(p["in"] == "path" and p["required"] for p in parameters)
-            default = "" if required else " = {}"
-            arguments.append(Argument(text=f"input: {params}{default}"))
-            passed = "...input, "
-            opts = f"Omit<{opts}, keyof {params}>"
-        descriptor = {
-            "path": session["path"],
-            "parameters": [
-                {"key": p["name"], "name": p["name"], "in": "path", "required": True}
-                for p in parameters or ()
-                if p["in"] == "path"
-            ],
-        }
-        values = "input" if parameters else "{}"
-        result.operations.append(
-            SdkOperation(
-                path=path,
-                source="rtc:" + raw,
-                arguments=(*arguments, Argument(text=f"options?: {opts}")),
-                returns=f"Promise<Media.{name}Session>",
-                body=(
-                    f"const signal = {_SIGNAL};",
-                    call(
-                        "const media = this.media",
-                        [descriptor, values, "signal"],
-                        BODY_INDENT,
-                    ),
-                    f"return media.{member}.connect({{ ...options, {passed}signal }});",
-                ),
-                imports=frozenset({"rtc"}),
-                doc=operation_doc(
-                    session.get("description"), f"WebRTC {session['path']}"
                 ),
             )
         )
