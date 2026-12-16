@@ -86,8 +86,8 @@ silently closed connection.
 
 ## Step 3: a WebSocket method
 
-This example uses the [unreleased channel name](24-upgrading.md#websocket-channels-unreleased).
-On 0.36.0 use `RpcChannel`.
+This example uses [`WebSocketChannel`](24-upgrading.md#websocket-channels)
+from Canon 0.37.0.
 
 ```python
 from fastapi_canon.integrations.websockets import WebSocketChannel

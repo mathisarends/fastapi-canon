@@ -5,7 +5,7 @@ For older releases, follow the linked guides for complete instructions.
 
 ## Upgrade to 0.37.0
 
-**Unreleased.** Canon no longer includes WebRTC. Stay on 0.36.0 or move media
+Canon 0.37.0 no longer includes WebRTC. Stay on 0.36.0 or move media
 sessions to a dedicated WebRTC library or service; a Canon HTTP route can still
 issue its session tokens with typed errors.
 
@@ -16,7 +16,7 @@ issue its session tokens with typed errors.
   longer exports `RtcError` or accepts the `rtc` option, and
   `AuthContext.transport` no longer includes `"webrtc"`.
 
-### WebSocket channels (unreleased)
+### WebSocket channels
 
 | Before | Now |
 | --- | --- |

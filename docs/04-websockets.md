@@ -1,8 +1,7 @@
 # 4. WebSockets
 
 Use one WebSocket for calls and JSON streams. Install
-`fastapi-canon[websockets]`. The
-[new channel names](24-upgrading.md#websocket-channels-unreleased) are unreleased.
+`fastapi-canon[websockets]` 0.37.0 or later.
 
 ## RPC calls
 

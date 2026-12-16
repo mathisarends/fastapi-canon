@@ -2,7 +2,7 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## 0.37.0 - unreleased
+## 0.37.0 - 2026-12-16
 
 ### Breaking changes
 
@@ -10,7 +10,7 @@ All notable changes to `fastapi-canon` are documented in this file.
   for single results and `router.include_channel(...)` for mounting.
 - Replace `@channel.event()` with `@channel.stream()` and explicitly open it
   in each client. Regenerate the SDK and deploy both sides together. The
-  [migration guide](docs/24-upgrading.md#websocket-channels-unreleased)
+  [migration guide](docs/24-upgrading.md#websocket-channels)
   covers stream IDs, cancellation, delivery and shared readers.
 - Rename `@router.binary_stream(path)` to `@router.stream(path)`. Binary
   framing, upload and duplex options, and `@router.socket(path)` are unchanged.
