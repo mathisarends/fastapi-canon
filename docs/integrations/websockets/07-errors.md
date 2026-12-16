@@ -50,6 +50,10 @@ underscores. JSON-RPC's standard and reserved numeric codes cannot be claimed
 by application errors. Details, when declared, must be a Pydantic model and
 are required when constructing the error.
 
+Reuse the same [`Error`](../../02-errors.md) instance in several methods'
+`raises=` lists, even when only some methods declare additional errors.
+Distinct declarations cannot share an application code.
+
 Errors may be declared for every method in a channel:
 
 ```python

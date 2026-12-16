@@ -2,6 +2,14 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Fixed
+
+- RPC methods can share an `Error` in overlapping `raises=` lists without
+  triggering a duplicate code error when mounting the channel
+  ([#325](https://github.com/mathisarends/fastapi-canon/issues/325)).
+
 ## 0.36.0 - 2026-12-12
 
 ### Breaking changes
