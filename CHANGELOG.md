@@ -2,7 +2,7 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## Unreleased
+## 0.37.0 - unreleased
 
 ### Breaking changes
 
@@ -1409,7 +1409,7 @@ Python/TypeScript SDKs together. See the [upgrade guide](docs/24-upgrading.md#up
   services/components at APP or SESSION scope and move per-message REQUEST work
   into explicit child scopes. External containers and unsupported explicit
   wrappers keep ownership with skipped coverage; nested FastAPI dependencies
-  remain outside this check. See [factory preflight](docs/23-checks-and-diagnostics.md#webrtc-factory-dependency-preflight).
+  remain outside this check. See [factory preflight](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.36.0/docs/23-checks-and-diagnostics.md#webrtc-factory-dependency-preflight).
 
 - Non-function endpoint callables now need inspectable, named parameter
   signatures. Opaque, variadic and remaining positional-only forms fail during

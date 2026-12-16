@@ -120,7 +120,7 @@ Regenerate your TypeScript `app-sdk`. Call methods on their namespace, such as
   a revision in both payloads when clients need to correlate them. Each event
   has a separate buffer per connection. Review `RpcLimits.max_queue_size` and
   set `buffer=` for individual events as needed. See
-  [event delivery](integrations/websockets/03-connections-and-events.md#push-typed-events).
+  [event delivery](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.30.0/docs/integrations/websockets/03-connections-and-events.md#push-typed-events).
 - If a custom `final_providers()` rebinds a dependency, remove the duplicate
   binding or wrap it with a Dishka decorator. Put integration bindings that
   callers need to replace in `providers()` so `Composition.override()` can
