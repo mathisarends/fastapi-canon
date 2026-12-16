@@ -44,6 +44,7 @@ from fastapi_canon.integrations.websockets.errors import (
     RpcErrorBinding,
     RpcRejectionDeclaration,
     contract_rejections,
+    declaration_of,
     rejecting_contracts,
 )
 from fastapi_canon.integrations.websockets.middleware import RpcMiddlewareLike
@@ -790,7 +791,9 @@ class RpcDefinition:
                     ](protocol.methods, protocol.notifications, protocol.subscriptions):
                         for error in method.raises:
                             previous = errors.get(error.code)
-                            if previous is not None and previous is not error:
+                            if previous is not None and declaration_of(
+                                previous
+                            ) is not declaration_of(error):
                                 raise ProtocolDefinitionError(
                                     f"Duplicate RPC error code: {error.code}"
                                 )

@@ -1,4 +1,5 @@
 import pytest
+from fastapi_canon import Error
 from fastapi_canon.integrations.websockets import (
     ProtocolDefinitionError,
     RpcChannel,
@@ -116,6 +117,45 @@ def test_method_names_collide_across_channels() -> None:
     service.socket("/rpc", channels=(first, second))
 
     with pytest.raises(ProtocolDefinitionError, match="Duplicate RPC name"):
+        service.freeze()
+
+
+def test_overlapping_raises_preserve_per_method_errors() -> None:
+    rooms = RpcChannel(namespace="rooms")
+    missing = Error(KeyError, status=404, code="missing")
+    locked = Error(PermissionError, status=403, code="locked")
+
+    @rooms.method(raises=[missing])
+    async def read() -> None: ...
+
+    @rooms.method(raises=[missing, locked])
+    async def update() -> None: ...
+
+    service = RpcDefinition()
+    service.socket("/rpc", channels=(rooms,))
+
+    assert {
+        method.name: [error.code for error in method.raises]
+        for method in service.protocol.methods
+    } == {"rooms.read": ["missing"], "rooms.update": ["missing", "locked"]}
+
+
+def test_distinct_error_declarations_cannot_share_a_code_across_channels() -> None:
+    rooms = RpcChannel(namespace="rooms")
+    users = RpcChannel(namespace="users")
+
+    @rooms.method(raises=[Error(KeyError, status=404, code="missing")])
+    async def read_room() -> None: ...
+
+    @users.method(raises=[Error(KeyError, status=404, code="missing")])
+    async def read_user() -> None: ...
+
+    service = RpcDefinition()
+    service.socket("/rpc", channels=(rooms, users))
+
+    with pytest.raises(
+        ProtocolDefinitionError, match="Duplicate RPC error code: missing"
+    ):
         service.freeze()
 
 

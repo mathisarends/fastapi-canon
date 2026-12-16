@@ -397,6 +397,12 @@ class CanonBinding(RpcErrorBinding[Exception]):
         return mapped
 
 
+def declaration_of(error: type[RpcError]) -> type[RpcError] | Error[Any]:
+    """Identify a shared Error across registry-specific RPC classes."""
+    binding = contract_of(error)
+    return binding.definition if isinstance(binding, CanonBinding) else error
+
+
 def contract_of(error: type[RpcError]) -> RpcErrorBinding[Any] | None:
     return error.__dict__.get("__rpckit_contract__")
 
