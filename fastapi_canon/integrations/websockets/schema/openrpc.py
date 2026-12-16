@@ -12,9 +12,7 @@ from fastapi_canon.integrations.websockets.errors import (
     contract_of,
 )
 from fastapi_canon.integrations.websockets.protocol import (
-    RpcEventOverflow,
     RpcMethodDefinition,
-    RpcNotificationDefinition,
     RpcProtocol,
     RpcSubscriptionDefinition,
 )
@@ -47,9 +45,9 @@ def render_openrpc(
     server_lookup = _server_lookup(server_documents)
     _validate_server_references(protocol, server_lookup)
     raw_schemas, params_names, raw_outputs, envelopes = components(protocol)
-    for operation in chain[
-        RpcMethodDefinition | RpcNotificationDefinition | RpcSubscriptionDefinition
-    ](protocol.methods, protocol.notifications, protocol.subscriptions):
+    for operation in chain[RpcMethodDefinition | RpcSubscriptionDefinition](
+        protocol.methods, protocol.subscriptions
+    ):
         for error in operation.raises:
             binding = contract_of(error)
             if not isinstance(binding, CanonBinding):
@@ -110,42 +108,7 @@ def render_openrpc(
             },
             "error": {"code": -32800, "x-rpckit-code": "request_cancelled"},
         },
-        "x-rpc-notifications": [
-            described(
-                _with_server(
-                    {
-                        "name": notification.name,
-                        **(
-                            {"x-rpc-event-overflow": notification.overflow.value}
-                            if notification.overflow is not RpcEventOverflow.BLOCK
-                            else {}
-                        ),
-                        **(
-                            {"x-rpc-event-buffer": notification.buffer}
-                            if notification.buffer is not None
-                            else {}
-                        ),
-                        **_session(notification.session),
-                        "payload": outputs[("notification", notification.name)],
-                        "message": _ref(envelopes[("notification", notification.name)]),
-                        **(
-                            {
-                                "errors": [
-                                    _error(error, outputs)
-                                    for error in notification.raises
-                                ]
-                            }
-                            if notification.raises
-                            else {}
-                        ),
-                    },
-                    notification.server,
-                    server_lookup,
-                ),
-                notification.summary,
-            )
-            for notification in protocol.notifications
-        ],
+        "x-rpc-notifications": [],
         "x-rpc-streams": [
             described(
                 _with_server(
@@ -188,10 +151,7 @@ def render_openrpc(
             )
             for subscription in protocol.subscriptions
         ],
-        "x-rpc-notification-types": [
-            {"name": item.name, "payload": outputs[type_name(item.payload)]}
-            for item in protocol.notification_types
-        ],
+        "x-rpc-notification-types": [],
     }
     streams = [dict(stream) for stream in binary_streams]
     if streams:
@@ -293,11 +253,6 @@ def _validate_server_references(
         for method in protocol.methods
         if method.server is not None
     ]
-    references.extend(
-        ("notification", notification.name, notification.server)
-        for notification in protocol.notifications
-        if notification.server is not None
-    )
     references.extend(
         ("subscription", item.name, item.server)
         for item in protocol.subscriptions

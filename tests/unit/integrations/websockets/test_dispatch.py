@@ -2,10 +2,10 @@ from decimal import Decimal
 
 import pytest
 from fastapi_canon.integrations.websockets import (
-    RpcChannel,
     RpcInvalidParamsError,
     RpcMethodNotFoundError,
     RpcProtocol,
+    WebSocketChannel,
 )
 from fastapi_canon.integrations.websockets.definition import RpcDefinition
 from fastapi_canon.integrations.websockets.dispatch import RpcDispatcher
@@ -117,7 +117,7 @@ def test_foreign_model_params_keep_declared_class_and_field_names() -> None:
     class ForeignParams(BaseModel):
         user_id: int
 
-    channel = RpcChannel(namespace="foreign")
+    channel = WebSocketChannel(namespace="foreign")
 
     @channel.method()
     async def accept(params: ForeignParams) -> None: ...
@@ -145,7 +145,7 @@ class PriceView(BaseModel):
 async def test_results_are_serialized_as_the_declared_model(
     returned: BaseModel,
 ) -> None:
-    channel = RpcChannel(namespace="catalog")
+    channel = WebSocketChannel(namespace="catalog")
 
     @channel.method()
     async def price() -> PriceView:

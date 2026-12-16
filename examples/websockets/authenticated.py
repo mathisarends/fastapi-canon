@@ -5,10 +5,10 @@ from dishka import Provider, Scope, from_context, provide
 from fastapi import FastAPI, WebSocket
 from fastapi_canon import APIRouter, Composition, Feature, Inject
 from fastapi_canon.integrations.websockets import (
-    RpcChannel,
     RpcConnectionExpiry,
     RpcErrorBinding,
     RpcRejection,
+    WebSocketChannel,
     WebSocketPolicy,
 )
 from fastapi_canon.integrations.websockets.adapters.dishka import Dishka
@@ -76,7 +76,7 @@ def create_app() -> FastAPI:
         ),
     )
     router = APIRouter(websocket_policy=authenticated)
-    channel = RpcChannel(namespace="account")
+    channel = WebSocketChannel(namespace="account")
 
     @channel.method()
     async def whoami(identity: Inject[RequestIdentity]) -> str:

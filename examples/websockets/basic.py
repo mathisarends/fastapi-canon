@@ -4,7 +4,7 @@ from dishka import Provider, Scope
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from fastapi_canon import APIRouter, Composition, Feature, Inject
-from fastapi_canon.integrations.websockets import RpcChannel
+from fastapi_canon.integrations.websockets import WebSocketChannel
 from pydantic import BaseModel
 
 
@@ -17,7 +17,7 @@ class Greeter:
     salutation: str
 
 
-greeting = RpcChannel(namespace="greeting")
+greeting = WebSocketChannel(namespace="greeting")
 
 
 @greeting.method()

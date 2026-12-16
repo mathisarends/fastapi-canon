@@ -1,9 +1,11 @@
 import importlib
+import json
 import shutil
 import subprocess
 import sys
 from collections.abc import Iterator
 from copy import deepcopy
+from pathlib import Path
 from textwrap import dedent
 from types import ModuleType
 from typing import Any
@@ -17,16 +19,18 @@ from fastapi_canon.integrations.websockets.codegen.python import PythonClientOpt
 from fastapi_canon.integrations.websockets.codegen.typescript import (
     TypeScriptClientOptions,
 )
-from fastapi_canon.integrations.websockets.schema import render_openrpc
-
-from tests.unit.integrations.websockets.conftest import greeting_app
 
 PACKAGE = "greeting_client"
 
 
 @pytest.fixture(scope="session")
 def document() -> dict[str, Any]:
-    return render_openrpc(greeting_app.protocol, title="Greeting")
+    # Exercise generation for saved contracts from servers with passive notifications.
+    fixture = (
+        Path(__file__).resolve().parents[4]
+        / "fixtures/greeting_notifications.openrpc.json"
+    )
+    return json.loads(fixture.read_text(encoding="utf-8"))
 
 
 @pytest.fixture(scope="session")

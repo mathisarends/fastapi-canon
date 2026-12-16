@@ -4,7 +4,11 @@ from typing import Literal, cast
 
 import pytest
 from fastapi_canon import Inject
-from fastapi_canon.integrations.websockets import RpcChannel, RpcError, RpcProtocol
+from fastapi_canon.integrations.websockets import (
+    RpcError,
+    RpcProtocol,
+    WebSocketChannel,
+)
 from pydantic import BaseModel
 
 
@@ -13,10 +17,6 @@ class GreetingRpcMethod(StrEnum):
     FORGET = "greeting.forget"
     GREETED = "greeting.greeted"
     CLEAR = "greeting.clear"
-
-
-class GreetingNotificationMethod(StrEnum):
-    CHANGED = "greeting.changed"
 
 
 class SayParams(BaseModel):
@@ -53,7 +53,7 @@ class UnknownGreetingError(RpcError):
     message = "Unknown greeting"
 
 
-greeting_channel = RpcChannel(namespace="greeting")
+greeting_channel = WebSocketChannel(namespace="greeting")
 
 
 class GreetingState:
@@ -95,9 +95,8 @@ async def clear(state: Inject[GreetingState]) -> None:
     state.greeted.clear()
 
 
-@greeting_channel.event(
+@greeting_channel.stream(
     "changed",
-    payload=GreetingUpdate,
     summary="Publish a greeting change.",
 )
 async def greeting_changed() -> AsyncIterator[GreetingUpdate]:

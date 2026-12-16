@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from fastapi import FastAPI
 
-from fastapi_canon.integrations.websockets.channel import RpcChannel
+from fastapi_canon.integrations.websockets.channel import WebSocketChannel
 from fastapi_canon.integrations.websockets.contract import RpcContract, ServerVariable
 from fastapi_canon.integrations.websockets.definition import RpcDefinition
 from fastapi_canon.integrations.websockets.protocol import RpcProtocol
@@ -19,7 +19,7 @@ class ProtocolReferenceError(Exception):
 def load_protocol(  # smelt: ignore[VIS009] -- external API
     reference: str,
 ) -> RpcProtocol:
-    """Import a channel or contract and return its internal protocol."""
+    """Load the protocol from a FastAPI application or RPC contract."""
     source = load_contract_source(reference)
     return source.protocol
 
@@ -72,10 +72,10 @@ def load_contract_source(
             f"{reference} is an RpcDefinition; reference the FastAPI application "
             "that mounts it instead"
         )
-    if isinstance(source, RpcChannel):
+    if isinstance(source, WebSocketChannel):
         raise ProtocolReferenceError(
-            f"{reference} is an RpcChannel; mount it with router.include_channel() "
-            "and reference the FastAPI application instead"
+            f"{reference} is a WebSocketChannel. Mount it with "
+            "router.include_channel() and reference the FastAPI application"
         )
     if not isinstance(source, RpcContract):
         raise ProtocolReferenceError(

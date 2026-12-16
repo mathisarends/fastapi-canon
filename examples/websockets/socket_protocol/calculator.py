@@ -17,10 +17,10 @@ from collections.abc import Callable
 from fastapi import FastAPI
 from fastapi_canon import APIRouter, Composition, Feature, Inject
 from fastapi_canon.integrations.websockets import (
-    RpcChannel,
     RpcMessageType,
     RpcSocket,
     RpcSocketProtocol,
+    WebSocketChannel,
 )
 
 CALC = RpcSocketProtocol(name="calc", version="1")
@@ -30,7 +30,7 @@ OPERATIONS: dict[str, Callable[[float, float], float]] = {
     "multiply": lambda a, b: a * b,
 }
 
-calculator = RpcChannel(namespace="calculator")
+calculator = WebSocketChannel(namespace="calculator")
 
 
 @calculator.method(summary="List the operations the calc protocol supports.")

@@ -654,12 +654,12 @@ def test_duplicate_instrumentation_is_rejected(
 
 def test_websocket_controllers_export_independent_traces_before_disconnect() -> None:
     from fastapi_canon.integrations.websockets import (
-        RpcChannel,
+        WebSocketChannel,
     )
 
     with SpanCapture() as capture:
         options = Telemetry(tracer_provider=capture.provider)
-        channel = RpcChannel(namespace="tasks")
+        channel = WebSocketChannel(namespace="tasks")
         tracer = capture.provider.get_tracer("application")
 
         @channel.method("ping")

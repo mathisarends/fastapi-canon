@@ -1,13 +1,13 @@
 # Examples
 
-Each example declares an `RpcChannel` and mounts it on a feature router:
+Each example declares a `WebSocketChannel` and mounts it on a feature router:
 
 ```python
 router = APIRouter()
 router.include_channel(channel, path="/rpc")
 ```
 
-Binary streams and sockets use `@router.binary_stream()` and `@router.socket()`.
+Binary streams and sockets use `@router.stream()` and `@router.socket()`.
 Each file is standalone and executable.
 
 - [`authenticated.py`](authenticated.py) authenticates the WebSocket handshake,
@@ -17,13 +17,13 @@ Each file is standalone and executable.
   one JSON-RPC request and prints the response.
 - [`features.py`](features.py) mounts multiple channels on one versioned
   endpoint.
-- [`notifications.py`](notifications.py) decorates an injected async event
-  source and declares its typed payload.
+- [`message_streams.py`](message_streams.py) exposes a typed stream of job changes
+  that the client opens explicitly.
 - [`schemas.py`](schemas.py) exports the OpenRPC document of an application.
 - [`generated_clients`](generated_clients) contains inspectable Python and
   TypeScript clients generated from
   [`automation.py`](generated_clients/automation.py). That module declares
-  server methods, an event, binary streams, and a raw socket, and exports the
+  methods, a message stream, binary streams and a raw socket, and exports the
   contract that becomes
   [`automation.openrpc.json`](generated_clients/automation.openrpc.json). The
   binary streams generate
@@ -48,6 +48,6 @@ Run an example from the repository root:
 ```bash
 uv run python examples/websockets/basic.py
 uv run python examples/websockets/features.py
-uv run python examples/websockets/notifications.py
+uv run python examples/websockets/message_streams.py
 uv run python examples/websockets/schemas.py
 ```

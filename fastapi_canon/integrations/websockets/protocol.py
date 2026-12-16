@@ -5,7 +5,6 @@ from collections import Counter
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterable
 from copy import deepcopy
 from dataclasses import dataclass
-from enum import StrEnum
 from functools import partial
 from itertools import chain
 from types import FunctionType, UnionType
@@ -112,32 +111,6 @@ class RpcMethodDefinition:
         return self._has_timeout
 
 
-class RpcEventOverflow(StrEnum):
-    BLOCK = "block"
-    DROP_OLDEST = "drop_oldest"
-    LATEST = "latest"
-
-
-class RpcEventErrorPolicy(StrEnum):
-    CONTINUE = "continue"
-    CLOSE = "close"
-
-
-@dataclass(frozen=True, slots=True)
-class RpcNotificationDefinition:
-    name: str
-    payload: Any
-    summary: str | None = None
-    server: str | None = None
-    function: FunctionType | None = None
-    injected_parameters: tuple[RpcInjectedParameter, ...] = ()
-    on_error: RpcEventErrorPolicy = RpcEventErrorPolicy.CONTINUE
-    raises: tuple[type[RpcError], ...] = ()
-    overflow: RpcEventOverflow = RpcEventOverflow.BLOCK
-    buffer: int | None = None
-    session: str | None = None
-
-
 @dataclass(frozen=True, slots=True)
 class RpcSubscriptionDefinition:
     name: str
@@ -198,22 +171,14 @@ class RpcSocketDefinition:
     message_parameter: str | None = None
 
 
-@dataclass(frozen=True, slots=True)
-class RpcNotificationTypeDefinition:
-    name: str
-    payload: type[BaseModel]
-
-
 class RpcProtocol:
-    """The immutable protocol materialized by an ``RpcChannel``."""
+    """The immutable protocol materialized by a ``WebSocketChannel``."""
 
     def __init__(
         self,
         *,
         methods: Iterable[RpcMethodDefinition] = (),
-        notifications: Iterable[RpcNotificationDefinition] = (),
         subscriptions: Iterable[RpcSubscriptionDefinition] = (),
-        notification_types: Iterable[RpcNotificationTypeDefinition] = (),
         streams: Iterable[RpcStreamDefinition] = (),
         sockets: Iterable[RpcSocketDefinition] = (),
         version: int = 1,
@@ -223,22 +188,12 @@ class RpcProtocol:
             "method",
             ((method.name, method) for method in methods),
         )
-        self._notifications = _unique(
-            "notification",
-            ((notification.name, notification) for notification in notifications),
-        )
         self._subscriptions = _unique(
             "subscription", ((item.name, item) for item in subscriptions)
         )
-        self._notification_types = _unique(
-            "notification type",
-            ((item.name, item) for item in notification_types),
-        )
         self._streams = _unique("stream", ((item.name, item) for item in streams))
         self._sockets = _unique("socket", ((item.name, item) for item in sockets))
-        operation_names = (
-            set(self._methods) | set(self._notifications) | set(self._subscriptions)
-        )
+        operation_names = set(self._methods) | set(self._subscriptions)
         for stream in self._subscriptions.values():
             for suffix in ("open", "cancel"):
                 control = f"{stream.name}.{suffix}"
@@ -246,9 +201,9 @@ class RpcProtocol:
                     raise ProtocolDefinitionError(
                         f"RPC stream control collides with an operation: {control}"
                     )
-        for operation in chain[
-            RpcMethodDefinition | RpcNotificationDefinition | RpcSubscriptionDefinition
-        ](self.methods, self.notifications, self.subscriptions):
+        for operation in chain[RpcMethodDefinition | RpcSubscriptionDefinition](
+            self.methods, self.subscriptions
+        ):
             bind_contracts(
                 (
                     contract
@@ -267,16 +222,8 @@ class RpcProtocol:
         return tuple(self._methods.values())
 
     @property
-    def notifications(self) -> tuple[RpcNotificationDefinition, ...]:
-        return tuple(self._notifications.values())
-
-    @property
     def subscriptions(self) -> tuple[RpcSubscriptionDefinition, ...]:
         return tuple(self._subscriptions.values())
-
-    @property
-    def notification_types(self) -> tuple[RpcNotificationTypeDefinition, ...]:
-        return tuple(self._notification_types.values())
 
     @property
     def streams(self) -> tuple[RpcStreamDefinition, ...]:
@@ -358,79 +305,6 @@ def method_definition(
         params_default=signature.default,
         path_parameters=signature.path_parameters,
         path_model=signature.path_model,
-    )
-
-
-def notification_type_definitions(
-    annotation: Any,
-) -> tuple[RpcNotificationTypeDefinition, ...]:
-    definitions: list[RpcNotificationTypeDefinition] = []
-    messages = _notification_message_types(annotation)
-    for message in messages:
-        name = _declared_notification_type(message)
-        if not isinstance(name, str):
-            if len(messages) == 1:
-                continue
-            raise ProtocolDefinitionError(
-                f"RPC notification type {message.__name__} needs a type field "
-                "pinned to a string literal when used in a union"
-            )
-        definitions.append(RpcNotificationTypeDefinition(name, message))
-    return tuple(definitions)
-
-
-def notification_definition(
-    *,
-    name: str,
-    payload: Any | None,
-    function: FunctionType,
-    summary: str | None,
-    server: str | None,
-    overflow: RpcEventOverflow,
-    buffer: int | None,
-    on_error: RpcEventErrorPolicy,
-    raises: tuple[type[RpcError], ...] = (),
-) -> RpcNotificationDefinition:
-    if not inspect.isasyncgenfunction(function):
-        raise ProtocolDefinitionError(
-            f"RPC event source {function.__qualname__} must be an async generator"
-        )
-    hints = get_type_hints(function, include_extras=True)
-    result = hints.get("return")
-    if result is None:
-        raise ProtocolDefinitionError(
-            f"RPC event source {function.__qualname__} needs a return annotation"
-        )
-    origin = get_origin(result)
-    if origin not in (AsyncIterator, AsyncGenerator):
-        raise ProtocolDefinitionError(
-            f"RPC event source {function.__qualname__} must return "
-            "AsyncIterator[Payload]"
-        )
-    yielded = get_args(result)[0]
-    if payload is None:
-        payload = yielded
-    if yielded != payload:
-        raise ProtocolDefinitionError(
-            f"RPC event source {function.__qualname__} yields {yielded!r}, "
-            f"expected {payload!r}"
-        )
-    signature = _router_params_model(function, name, "event source")
-    if signature.model is not None or signature.path_model is not None:
-        raise ProtocolDefinitionError(
-            f"RPC event source {function.__qualname__} parameters must use Inject[T]"
-        )
-    return RpcNotificationDefinition(
-        name=name,
-        payload=payload,
-        summary=summary,
-        server=server,
-        function=function,
-        injected_parameters=signature.injected,
-        on_error=on_error,
-        buffer=buffer,
-        overflow=overflow,
-        raises=raises,
     )
 
 
@@ -853,23 +727,6 @@ def _path_type_message(name: str, kind: str) -> str:
         "path variables are scalars such as str, int, UUID, or an Enum, and "
         "dependencies use Inject[T]"
     )
-
-
-def _notification_message_types(annotation: Any) -> tuple[type[BaseModel], ...]:
-    value = (
-        annotation.__value__ if isinstance(annotation, TypeAliasType) else annotation
-    )
-    if get_origin(value) is Annotated:
-        value = get_args(value)[0]
-    members = get_args(value) if get_origin(value) in (Union, UnionType) else (value,)
-    if not all(_is_model(member) for member in members):
-        raise ProtocolDefinitionError("RPC event payload must contain Pydantic models")
-    return members
-
-
-def _declared_notification_type(message: type[BaseModel]) -> Any:
-    schema = message.model_json_schema(mode="serialization", by_alias=True)
-    return schema.get("properties", {}).get("type", {}).get("const")
 
 
 def _unique[ValueT](

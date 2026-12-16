@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
 
 from fastapi_canon import APIRouter, Composition, Feature, export_contracts
-from fastapi_canon.integrations.websockets import RpcChannel
+from fastapi_canon.integrations.websockets import WebSocketChannel
 
 
 def test_one_router_exports_http_sse_and_rpc_with_effective_paths() -> None:
@@ -25,8 +25,8 @@ def test_one_router_exports_http_sse_and_rpc_with_effective_paths() -> None:
         called.append("sse")
         yield project_id
 
-    projects = RpcChannel(namespace="projects")
-    tasks = RpcChannel(namespace="tasks")
+    projects = WebSocketChannel(namespace="projects")
+    tasks = WebSocketChannel(namespace="tasks")
 
     @projects.method("rename")
     async def rename() -> None:
@@ -36,7 +36,7 @@ def test_one_router_exports_http_sse_and_rpc_with_effective_paths() -> None:
     async def create() -> None:
         called.append("rpc")
 
-    session = RpcChannel()
+    session = WebSocketChannel()
     session.include_channel(projects)
     session.include_channel(tasks)
     router.include_channel(session, path="/{project_id}/session")
@@ -66,8 +66,8 @@ def test_one_router_exports_http_sse_and_rpc_with_effective_paths() -> None:
 
 
 def test_multiple_channel_endpoints_with_the_same_suffix_export_separately() -> None:
-    projects = RpcChannel(namespace="projects")
-    tasks = RpcChannel(namespace="tasks")
+    projects = WebSocketChannel(namespace="projects")
+    tasks = WebSocketChannel(namespace="tasks")
 
     @projects.method("rename")
     async def rename() -> None:

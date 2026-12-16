@@ -2,13 +2,20 @@ import importlib.util
 
 import fastapi_canon.integrations.websockets
 import pytest
-from fastapi_canon.integrations.websockets import RpcRejection, RpcServer
+from fastapi_canon.integrations.websockets import (
+    RpcRejection,
+    RpcServer,
+    WebSocketChannel,
+)
 from fastapi_canon.integrations.websockets.definition import RpcDefinition
 
 
 @pytest.mark.parametrize(
     "name",
     (
+        "RpcChannel",
+        "RpcEventOverflow",
+        "RpcEventErrorPolicy",
         "RpcService",
         "RpcRouter",
         "RpcDefinition",
@@ -35,8 +42,15 @@ def test_removed_pre_v1_composition_symbols_are_not_public(name: str) -> None:
     assert not hasattr(fastapi_canon.integrations.websockets, name)
 
 
+def test_channel_has_no_legacy_decorator_aliases() -> None:
+    channel = WebSocketChannel()
+    assert not hasattr(channel, "rpc")
+    assert not hasattr(channel, "push")
+    assert not hasattr(channel, "event")
+
+
 def test_servers_are_created_by_an_app() -> None:
-    with pytest.raises(TypeError, match=r"RpcChannel.create_server"):
+    with pytest.raises(TypeError, match=r"WebSocketChannel.create_server"):
         RpcServer()
 
 
@@ -61,6 +75,7 @@ def test_integrations_have_no_legacy_module_aliases(name: str) -> None:
 
 def test_public_signature_types_are_exported() -> None:
     for name in (
+        "WebSocketChannel",
         "RpcResolverLike",
         "RpcResponseMessage",
         "RpcProtocol",
@@ -79,9 +94,7 @@ def test_observer_module_is_removed():
 
 @pytest.mark.parametrize("factory", ["service", "channel", "endpoint"])
 def test_observer_registration_is_removed(factory):
-    from fastapi_canon.integrations.websockets import RpcChannel
-
-    channel = RpcChannel(namespace="test")
+    channel = WebSocketChannel(namespace="test")
     with pytest.raises(TypeError, match="observer"):
         if factory == "service":
             RpcDefinition(observer=object())

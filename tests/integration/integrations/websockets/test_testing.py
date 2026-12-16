@@ -8,7 +8,7 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketException
 from pydantic import BaseModel
 
 from fastapi_canon import APIRouter, Composition, Error, Feature, Inject
-from fastapi_canon.integrations.websockets import RpcChannel, RpcRejection
+from fastapi_canon.integrations.websockets import RpcRejection, WebSocketChannel
 from fastapi_canon.integrations.websockets.adapters.dishka import Dishka
 from fastapi_canon.integrations.websockets.testing import (
     RpcTestClient,
@@ -54,7 +54,7 @@ async def test_composed_asgi_client_runs_auth_di_errors_and_cleanup(
     mounted: bool,
 ) -> None:
     events: list[str] = []
-    channel = RpcChannel(namespace="items")
+    channel = WebSocketChannel(namespace="items")
     missing = Error(Missing, status=404, code="missing", title="Missing")
 
     @channel.method(raises=[missing])
@@ -111,7 +111,7 @@ async def test_router_only_binary_stream_and_raw_socket_use_the_registered_route
 ):
     router = APIRouter(prefix="/api")
 
-    @router.binary_stream("/{item_id}/frames")
+    @router.stream("/{item_id}/frames")
     async def frames(item_id: int) -> AsyncIterator[bytes]:
         yield str(item_id).encode()
 
@@ -136,7 +136,7 @@ async def test_http_handshake_denial_keeps_the_production_status_and_body() -> N
     async def deny() -> str:
         raise HTTPException(401, "sign in")
 
-    channel = RpcChannel()
+    channel = WebSocketChannel()
 
     @channel.method()
     async def ping() -> str:
@@ -155,7 +155,7 @@ async def test_http_handshake_denial_keeps_the_production_status_and_body() -> N
 
 
 async def test_rpc_error_propagates_through_the_application_lifespan() -> None:
-    channel = RpcChannel(namespace="items")
+    channel = WebSocketChannel(namespace="items")
     missing = Error(Missing, status=404, code="missing", title="Missing")
 
     @channel.method(raises=[missing])
@@ -180,7 +180,7 @@ async def test_rpc_error_propagates_through_the_application_lifespan() -> None:
 
 
 async def test_asgi_application_failure_unblocks_pending_requests() -> None:
-    channel = RpcChannel(namespace="items")
+    channel = WebSocketChannel(namespace="items")
 
     @channel.method
     async def ping() -> str:

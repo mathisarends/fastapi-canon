@@ -3,8 +3,6 @@
 
 from __future__ import annotations
 
-from typing import Literal
-
 from pydantic import BaseModel, ConfigDict
 
 
@@ -51,13 +49,6 @@ class TasksDeleteParams(RpcModel):
     task_id: str
 
 
-class TasksUpdatedNotification(RpcModel):
-    model_config = ConfigDict(extra="forbid")
-    jsonrpc: Literal["2.0"]
-    method: Literal["tasks.updated"]
-    params: TaskUpdated
-
-
 BrowserScreencastStartParams.model_rebuild()
 BrowserTabsOpenParams.model_rebuild()
 Tab.model_rebuild()
@@ -66,4 +57,3 @@ TaskList.model_rebuild()
 TaskUpdated.model_rebuild()
 TasksCreateParams.model_rebuild()
 TasksDeleteParams.model_rebuild()
-TasksUpdatedNotification.model_rebuild()

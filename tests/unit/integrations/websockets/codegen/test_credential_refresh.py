@@ -2,10 +2,10 @@ import asyncio
 
 import pytest
 from fastapi_canon.integrations.websockets import (
-    RpcChannel,
     RpcConnectionExpiry,
     RpcReject,
     RpcRejection,
+    WebSocketChannel,
 )
 from fastapi_canon.integrations.websockets.definition import RpcDefinition
 from fastapi_canon.integrations.websockets.testing import InMemorySocketFactory
@@ -23,7 +23,7 @@ async def test_expiry_refreshes_python_headers_or_stops_on_denial(
     client_module, expiry_clock, reject_refresh
 ):
     headers_seen, states = [], asyncio.Queue()
-    channel = RpcChannel(namespace="greeting")
+    channel = WebSocketChannel(namespace="greeting")
 
     class Params(BaseModel):
         name: str

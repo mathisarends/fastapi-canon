@@ -3,13 +3,16 @@
 All transports reuse the feature's services and `Error` definitions.
 
 ```python
+from fastapi_canon.integrations.websockets import WebSocketChannel
+
+
 @router.get("/events", response_class=EventSourceResponse, raises=[PROJECT_MISSING])
 async def events(projects: Inject[ProjectService]) -> AsyncIterator[ProjectEvent]:
     async for event in projects.events():
         yield event  # projects.events() can raise ProjectMissing after yielding
 
 
-channel = RpcChannel(namespace="projects")  # WebSocket JSON-RPC
+channel = WebSocketChannel(namespace="projects")  # WebSocket JSON-RPC
 
 
 @channel.method("rename", raises=[PROJECT_MISSING])
@@ -24,6 +27,8 @@ router.include_channel(channel, path="/rpc")  # after declaring methods
 - SSE runs after the response starts. Inject APP-scoped services or use an
   APP-scoped `ServiceScope` to open short scopes. Let declared errors propagate
   so Canon sends the terminal `canon.problem` event.
+- Use `@channel.method()` for one result, `@channel.stream()` for a client-opened
+  JSON sequence and `@router.stream(path)` for a dedicated binary WebSocket.
 - If an RPC method is missing, run `fastapi-canon inspect backend.app:create_app --rpc`
   to see the methods captured at each mount.
 - MCP: `McpServer` + `McpMount` on the feature, `Mcp()` on the composition.

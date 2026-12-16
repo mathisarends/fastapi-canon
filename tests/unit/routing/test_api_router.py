@@ -15,7 +15,7 @@ from fastapi_canon import (
     RouteOptions,
 )
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.integrations.websockets import RpcChannel, WebSocketPolicy
+from fastapi_canon.integrations.websockets import WebSocketChannel, WebSocketPolicy
 from fastapi_canon.integrations.websockets.adapters.fastapi import CanonWebSocketRouter
 from fastapi_canon.routing.http import FastAPIRouterOptions
 
@@ -41,7 +41,7 @@ def test_core_router_import_keeps_optional_transports_lazy() -> None:
 
 def test_invalid_channel_does_not_change_routes() -> None:
     router = APIRouter()
-    with pytest.raises(ConfigurationError, match="RpcChannel"):
+    with pytest.raises(ConfigurationError, match="WebSocketChannel"):
         router.include_channel(object(), path="/session")  # type: ignore[arg-type]  # Invalid argument under test.
     assert router.routes == []
 
@@ -63,7 +63,7 @@ def test_declarations_conflicting_with_the_policy_fail_before_registration() -> 
     with pytest.raises(ConfigurationError, match="strict_errors"):
         router.socket("/socket", strict_errors=False)
     with pytest.raises(ConfigurationError, match="strict_errors"):
-        router.include_channel(RpcChannel(), path="/session", strict_errors=False)
+        router.include_channel(WebSocketChannel(), path="/session", strict_errors=False)
     assert router.routes == []
 
 

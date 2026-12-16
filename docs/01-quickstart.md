@@ -86,10 +86,13 @@ silently closed connection.
 
 ## Step 3: a WebSocket method
 
-```python
-from fastapi_canon.integrations.websockets import RpcChannel
+This example uses the [unreleased channel name](24-upgrading.md#websocket-channels-unreleased).
+On 0.36.0 use `RpcChannel`.
 
-projects = RpcChannel(namespace="projects")
+```python
+from fastapi_canon.integrations.websockets import WebSocketChannel
+
+projects = WebSocketChannel(namespace="projects")
 
 
 @projects.method(raises=[project_missing])

@@ -94,18 +94,15 @@ describe connecting/connected/reconnecting/closed. `client.closed` now describes
 terminal closure and stays pending through recoverable drops. Explicit close
 interrupts opening, backoff, waiting iterators, and SDK-owned cleanup.
 
-Passive notification iterators resume and remote message streams obtain fresh
-server stream IDs. Delivery remains at-most-once: reconnect can lose events,
-and bounded queues can drop the oldest item. Use state transitions to resync your
-application and `on_overflow` / `onOverflow` plus dropped counters to detect local
-loss. Durable replay, sequence numbers, and acknowledgements remain application
-responsibilities. See [Notification delivery](03-connections-and-events.md#notification-delivery-and-reconnects).
+Message streams reopen with fresh stream IDs. Reconnection may miss updates.
+Use state transitions to refresh a snapshot or resume from a cursor.
+See [Resilience and slow consumers](02-message-streams.md#resilience-and-slow-consumers).
 
 ## Shutdown and credentials
 
 Call `await service.drain.drain(timeout_seconds=...)` through an authenticated pre-stop
 path **before** process termination. It rejects new connections, denies new
-ordinary calls with `server_shutting_down`, stops passive producers, and allows
+ordinary calls with `server_shutting_down` and allows
 admitted work/replies to finish within the budget. Remaining sockets close with
 1012 so reconnecting clients can recover. Uvicorn lifespan teardown alone happens
 too late to initiate this grace period. See [Graceful drain](13-transports.md).

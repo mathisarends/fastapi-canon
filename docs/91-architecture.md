@@ -40,7 +40,7 @@ The dependency map and source policies are enforced by [Smelt](../smelt.yml).
 | Analysis | Checks source without importing application code; standard library only |
 
 The root facade exports application-building names. Optional types such as
-`Database` and `RpcChannel` come from integration facades. Core imports and CLI
+`Database` and `WebSocketChannel` come from integration facades. Core imports and CLI
 help must work without generator dependencies or telemetry runtimes.
 Composition delegates optional behavior lazily.
 

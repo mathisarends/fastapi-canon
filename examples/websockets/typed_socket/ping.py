@@ -2,7 +2,7 @@ from typing import Literal
 
 from fastapi import FastAPI
 from fastapi_canon import APIRouter, Composition, Feature, Inject
-from fastapi_canon.integrations.websockets import RpcChannel, RpcSocket
+from fastapi_canon.integrations.websockets import RpcSocket, WebSocketChannel
 from pydantic import BaseModel, ConfigDict
 
 
@@ -18,7 +18,7 @@ class Pong(BaseModel):
     value: int
 
 
-messages = RpcChannel(namespace="messages")
+messages = WebSocketChannel(namespace="messages")
 type PingSocket = RpcSocket[Ping, Pong]
 
 

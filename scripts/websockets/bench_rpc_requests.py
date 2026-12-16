@@ -10,7 +10,7 @@ import sys
 import time
 from pathlib import Path
 
-from fastapi_canon.integrations.websockets import RpcChannel
+from fastapi_canon.integrations.websockets import WebSocketChannel
 from fastapi_canon.integrations.websockets.adapters.fastapi import CanonWebSocketRouter
 from fastapi_canon.integrations.websockets.testing import InMemorySocket
 from pydantic import BaseModel, ConfigDict
@@ -34,7 +34,7 @@ class PlainEcho(BaseModel):
     text: str
 
 
-bench = RpcChannel(namespace="bench")
+bench = WebSocketChannel(namespace="bench")
 
 
 @bench.method()

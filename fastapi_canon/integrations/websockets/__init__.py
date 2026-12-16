@@ -1,6 +1,6 @@
 from fastapi_canon._version import __version__
 
-from .channel import RpcChannel
+from .channel import WebSocketChannel
 from .codec import RpcCodec
 from .connection import (
     RpcBeforeAccept,
@@ -59,7 +59,7 @@ from .middleware import (
     RpcStreamScope,
 )
 from .policy import WebSocketPolicy
-from .protocol import RpcEventErrorPolicy, RpcEventOverflow, RpcProtocol
+from .protocol import RpcProtocol
 from .server import RpcErrorMapper, RpcResponseMessage, RpcServer
 from .sockets import (
     RpcMessageType,
@@ -83,7 +83,6 @@ __all__ = [
     "RpcBeforeAccept",
     "RpcBinaryInput",
     "RpcBinaryOutput",
-    "RpcChannel",
     "RpcCodec",
     "RpcConnection",
     "RpcConnectionClose",
@@ -100,8 +99,6 @@ __all__ = [
     "RpcErrorCode",
     "RpcErrorDeclaration",
     "RpcErrorMapper",
-    "RpcEventErrorPolicy",
-    "RpcEventOverflow",
     "RpcFailure",
     "RpcHandshake",
     "RpcInputEndMessage",
@@ -149,6 +146,7 @@ __all__ = [
     "RpcValidationIssue",
     "RpcWebSocket",
     "ServerVariable",
+    "WebSocketChannel",
     "WebSocketPolicy",
     "__version__",
     "call_scope",

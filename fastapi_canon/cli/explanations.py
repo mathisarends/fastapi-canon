@@ -74,7 +74,7 @@ _EXPLANATIONS = {
     "CANON-029-RPC-CHANNEL-ROUTING": _Explanation(
         "APIRouter.channel() and RpcChannel.socket() were removed.",
         "router.channel('/rpc', namespace='tasks')",
-        "Declare RpcChannel(namespace='tasks') and its handlers, then call router.include_channel(channel, path='/rpc'). Declare sockets with @router.socket() and use Annotated[T, Path()] in place of path_model=.",
+        "Declare WebSocketChannel(namespace='tasks') and its handlers, then call router.include_channel(channel, path='/rpc'). Declare sockets with @router.socket() and use Annotated[T, Path()] in place of path_model=.",
         _UPGRADE_029,
     ),
     "CANON-029-RPC-PATH-DECLARATIONS": _Explanation(
@@ -84,9 +84,9 @@ _EXPLANATIONS = {
         _UPGRADE_029,
     ),
     "CANON-029-RPC-CHANNEL-NAMESPACE": _Explanation(
-        "RpcChannel now accepts namespace as a keyword only.",
+        "The WebSocket channel namespace is keyword-only.",
         "RpcChannel('tasks')",
-        "Use RpcChannel(namespace='tasks').",
+        "Use WebSocketChannel(namespace='tasks').",
         _UPGRADE_029,
     ),
     "CANON-029-BODY-LIMIT-PROBLEMS": _Explanation(

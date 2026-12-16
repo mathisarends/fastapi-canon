@@ -25,7 +25,6 @@ from fastapi_canon.integrations.websockets.definition import (
 from fastapi_canon.integrations.websockets.errors import ProtocolDefinitionError
 from fastapi_canon.integrations.websockets.protocol import (
     RpcMethodDefinition,
-    RpcNotificationDefinition,
     RpcProtocol,
     RpcSocketDefinition,
     RpcStreamDefinition,
@@ -104,9 +103,7 @@ def application_rpc_contract(
         )
 
     methods: list[RpcMethodDefinition] = []
-    notifications: list[RpcNotificationDefinition] = []
     subscriptions: list[RpcSubscriptionDefinition] = []
-    notification_types: dict[str, Any] = {}
     streams = []
     sockets = []
     for endpoint in sorted(endpoints, key=lambda item: item.name):
@@ -122,21 +119,10 @@ def application_rpc_contract(
                         )
                         for item in protocol.methods
                     )
-                    notifications.extend(
-                        replace(item, server=endpoint.name)
-                        for item in protocol.notifications
-                    )
                     subscriptions.extend(
                         replace(item, server=endpoint.name)
                         for item in protocol.subscriptions
                     )
-                    for item in protocol.notification_types:
-                        previous = notification_types.get(item.name)
-                        if previous is not None and previous != item:
-                            raise ProtocolDefinitionError(
-                                f"Conflicting notification type {item.name!r}"
-                            )
-                        notification_types[item.name] = item
             case RpcStreamEndpoint():
                 streams.append(replace(endpoint.stream, server=endpoint.name))
             case RpcSocketEndpoint():
@@ -144,11 +130,10 @@ def application_rpc_contract(
     names: set[str] = set()
     for operation in chain[
         RpcMethodDefinition
-        | RpcNotificationDefinition
         | RpcSubscriptionDefinition
         | RpcStreamDefinition
         | RpcSocketDefinition
-    ](methods, notifications, subscriptions, streams, sockets):
+    ](methods, subscriptions, streams, sockets):
         if operation.name in names:
             raise ProtocolDefinitionError(
                 f"Duplicate mounted RPC operation {operation.name!r}"
@@ -162,9 +147,7 @@ def application_rpc_contract(
             )
     protocol = RpcProtocol(
         methods=methods,
-        notifications=notifications,
         subscriptions=subscriptions,
-        notification_types=notification_types.values(),
         streams=streams,
         sockets=sockets,
         version=versions.pop(),

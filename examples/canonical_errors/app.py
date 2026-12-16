@@ -11,7 +11,7 @@ from fastapi_canon import (
     ErrorOptions,
     Feature,
 )
-from fastapi_canon.integrations.websockets import RpcChannel
+from fastapi_canon.integrations.websockets import WebSocketChannel
 
 
 class ProjectMissing(Exception):
@@ -40,7 +40,7 @@ project_missing = Error(
     extensions={"replacement": None},
 )
 router = APIRouter(namespace="projects")
-projects = RpcChannel(namespace="projects")
+projects = WebSocketChannel(namespace="projects")
 
 
 def require_project(project_id: int) -> None:

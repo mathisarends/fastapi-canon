@@ -17,7 +17,6 @@ from fastapi_canon.integrations.websockets import (
     ProtocolDefinitionError,
     RpcBinaryInput,
     RpcBinaryOutput,
-    RpcChannel,
     RpcConnection,
     RpcDisconnect,
     RpcErrorBinding,
@@ -25,6 +24,7 @@ from fastapi_canon.integrations.websockets import (
     RpcRejection,
     RpcRejections,
     RpcSocket,
+    WebSocketChannel,
 )
 from fastapi_canon.integrations.websockets.adapters.fastapi import (
     CanonWebSocketRouter,
@@ -45,7 +45,7 @@ class EchoParams(BaseModel):
 def create_service(
     *, path: str = "/rpc", connections: list[RpcConnection] | None = None
 ) -> RpcDefinition:
-    channel = RpcChannel(namespace="demo")
+    channel = WebSocketChannel(namespace="demo")
 
     @channel.method()
     async def echo(params: EchoParams, connection: Inject[RpcConnection]) -> EchoParams:
@@ -124,7 +124,7 @@ def test_repeated_test_client_disconnects_do_not_leak_cancellation() -> None:
 
 
 def test_router_serves_binary_stream() -> None:
-    channel = RpcChannel(namespace="media")
+    channel = WebSocketChannel(namespace="media")
 
     @channel.stream()
     async def frames() -> AsyncIterator[bytes]:
@@ -171,7 +171,7 @@ async def test_send_preserves_unexpected_runtime_errors() -> None:
 
 
 def test_router_serves_bidirectional_streams_without_cancellation_leaks() -> None:
-    channel = RpcChannel(namespace="voice")
+    channel = WebSocketChannel(namespace="voice")
 
     @channel.stream()
     async def media(
@@ -197,7 +197,7 @@ def test_router_serves_bidirectional_streams_without_cancellation_leaks() -> Non
 
 
 def test_router_rejects_invalid_stream_path_variables_as_not_found() -> None:
-    channel = RpcChannel(namespace="voice")
+    channel = WebSocketChannel(namespace="voice")
 
     @channel.stream()
     async def media(session_id: int, output: Inject[RpcBinaryOutput]) -> None: ...
@@ -249,7 +249,7 @@ def test_before_accept_supplies_injected_context() -> None:
         def __init__(self, name: str) -> None:
             self.name = name
 
-    channel = RpcChannel(namespace="auth")
+    channel = WebSocketChannel(namespace="auth")
 
     @channel.method()
     async def who(principal: Inject[Principal]) -> str:
@@ -415,13 +415,13 @@ def create_job_service(
     *,
     rejects: tuple[RpcErrorBinding[Any], ...] = (),
 ) -> RpcDefinition:
-    events = RpcChannel(namespace="jobs")
+    events = WebSocketChannel(namespace="jobs")
 
     @events.method()
     async def describe(session: Inject[JobSession]) -> str:
         return f"{session.actor.name}:{session.job.id}"
 
-    output = RpcChannel(namespace="output")
+    output = WebSocketChannel(namespace="output")
 
     @output.stream()
     async def frames(
@@ -435,7 +435,7 @@ def create_job_service(
             if released is not None:
                 released.append(True)
 
-    failing = RpcChannel(namespace="failing")
+    failing = WebSocketChannel(namespace="failing")
 
     @failing.stream()
     async def broken(session: Inject[JobSession]) -> AsyncIterator[bytes]:
@@ -851,7 +851,7 @@ def test_custom_handlers_use_rejection_precedence_after_acceptance(policy: str) 
     route_binding = RpcErrorBinding(
         JobNotFound, message="routes", rejection=RpcRejection.FORBIDDEN
     )
-    channel = RpcChannel(namespace="jobs")
+    channel = WebSocketChannel(namespace="jobs")
     service = RpcDefinition(rejects=(service_binding,))
     endpoint = service.socket(
         "/jobs/{job_id}/events",
@@ -1114,7 +1114,7 @@ class JobDeleted(Exception):
 
 
 def create_socket_app(released: list[bool]) -> FastAPI:
-    shell = RpcChannel(namespace="jobs")
+    shell = WebSocketChannel(namespace="jobs")
 
     @socket_of(
         shell,

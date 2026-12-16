@@ -6,12 +6,12 @@ from fastapi_canon import APIRouter, Composition, Feature, Inject
 from fastapi_canon.integrations.websockets import (
     RpcBinaryInput,
     RpcBinaryOutput,
-    RpcChannel,
     RpcErrorBinding,
     RpcMessageType,
     RpcRejection,
     RpcSocket,
     RpcSocketProtocol,
+    WebSocketChannel,
 )
 from pydantic import BaseModel
 
@@ -47,16 +47,16 @@ BROWSER_NOT_FOUND = RpcErrorBinding(
 )
 
 
-tasks = RpcChannel(namespace="tasks")
+tasks = WebSocketChannel(namespace="tasks")
 # Declared for the contract; clients without a binding get a generic socket.
 CDP = RpcSocketProtocol(name="cdp", version="1.3")
 
-browser = RpcChannel(namespace="browser")
+browser = WebSocketChannel(namespace="browser")
 tabs = browser.child("tabs")
 screencast = browser.child("screencast")
 
 _tasks: dict[str, Task] = {}
-_updates: asyncio.Queue[Task] = asyncio.Queue()
+_subscribers: set[asyncio.Queue[Task]] = set()
 
 
 @tasks.method("list", summary="List all tasks.")
@@ -68,7 +68,10 @@ async def list_tasks() -> TaskList:
 async def create(title: str) -> Task:
     task = Task(id=str(len(_tasks) + 1), title=title)
     _tasks[task.id] = task
-    await _updates.put(task)
+    for queue in _subscribers:
+        if queue.full():
+            queue.get_nowait()
+        queue.put_nowait(task)
     return task
 
 
@@ -77,10 +80,16 @@ async def delete(task_id: str) -> bool:
     return _tasks.pop(task_id, None) is not None
 
 
-@tasks.event(summary="Stream task updates.")
+@tasks.stream(summary="Stream task updates.")
 async def updated() -> AsyncIterator[TaskUpdated]:
-    while True:
-        yield TaskUpdated(task=await _updates.get())
+    # Each reader keeps the latest creation while it is busy.
+    queue: asyncio.Queue[Task] = asyncio.Queue(maxsize=1)
+    _subscribers.add(queue)
+    try:
+        while True:
+            yield TaskUpdated(task=await queue.get())
+    finally:
+        _subscribers.remove(queue)
 
 
 @tabs.method(summary="Open a browser tab.")
@@ -106,7 +115,7 @@ router.include_channel(
 frames_router = APIRouter(prefix="/browser/screencast", namespace="browser.screencast")
 
 
-@frames_router.binary_stream(
+@frames_router.stream(
     "",
     content_type="image/jpeg",
     summary="Raw screencast frames as binary WebSocket messages.",
@@ -116,7 +125,7 @@ async def frames() -> AsyncIterator[bytes]:
     yield b"\xff\xd8\xff\xd9"
 
 
-@frames_router.binary_stream(
+@frames_router.stream(
     "/upload",
     input_content_type="video/webm",
     summary="Upload a recorded screencast as binary WebSocket messages.",
@@ -127,7 +136,7 @@ async def upload(recording: Inject[RpcBinaryInput]) -> None:
         pass
 
 
-@frames_router.binary_stream(
+@frames_router.stream(
     "/control",
     content_type="image/jpeg",
     input_content_type="application/x-input-event",

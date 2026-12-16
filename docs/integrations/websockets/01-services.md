@@ -28,7 +28,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 
 from fastapi_canon import APIRouter, Composition, Feature, export_contracts
-from fastapi_canon.integrations.websockets import RpcChannel
+from fastapi_canon.integrations.websockets import WebSocketChannel
 
 
 class Task(BaseModel):
@@ -36,7 +36,7 @@ class Task(BaseModel):
     title: str
 
 
-tasks = RpcChannel(namespace="tasks")
+tasks = WebSocketChannel(namespace="tasks")
 
 
 @tasks.method()
@@ -76,8 +76,8 @@ Operation names are `<namespace>.<function_name>`. Omit the namespace for
 root-level names:
 
 ```python
-admin = RpcChannel(namespace="internal.admin")
-system = RpcChannel()
+admin = WebSocketChannel(namespace="internal.admin")
+system = WebSocketChannel()
 ```
 
 Channels, operations, and namespaces must remain unambiguous across a service.
@@ -101,7 +101,7 @@ To serve several channels on one socket, include them in a root channel and
 mount that. Included channels keep their namespace, prefixed with the parent's:
 
 ```python
-project = RpcChannel()
+project = WebSocketChannel()
 project.include_channel(tasks)  # tasks.create
 project.include_channel(admin)  # internal.admin.*
 
@@ -139,7 +139,7 @@ Use child channels for nested wire namespaces. Mount only the root; its children
 inherit declared errors and the resolver scope:
 
 ```python
-voice = RpcChannel(namespace="voice", raises=(ResourceNotFoundError,))
+voice = WebSocketChannel(namespace="voice", raises=(ResourceNotFoundError,))
 turn = voice.child("turn")
 
 
@@ -164,7 +164,7 @@ own `raises=` or `resolver_scope=`; local bindings override inherited bindings
 for the same domain exception. A dotted name uses its channel's
 configuration.
 
-A namespace may itself be dotted, such as `RpcChannel(namespace="voice.turn")`.
+A namespace may itself be dotted, such as `WebSocketChannel(namespace="voice.turn")`.
 
 `include_channel` mounts a snapshot. Later registrations on the source channel
 do not change an endpoint that is already mounted.
@@ -178,7 +178,7 @@ the connection, such as a terminal. Its operations, including its children's,
 then share one connection that the client opens per session:
 
 ```python
-terminal = RpcChannel(namespace="terminal", connection="dedicated")
+terminal = WebSocketChannel(namespace="terminal", connection="dedicated")
 ```
 
 OpenRPC names that namespace in each operation's `x-rpc-session`. The
@@ -276,7 +276,7 @@ Reservations are released when dispatch finishes or is cancelled, with fallback
 cleanup for tasks cancelled before they start. Executing items count toward both
 pending capacity and `max_concurrency`. Response collectors are separately bounded
 by `max_pending_requests + max_queue_size`. Outgoing frames use the send timeout
-and [outgoing queue capacities](03-connections-and-events.md#push-typed-events).
+and [outgoing queue capacities](03-connections-and-events.md#runtime-limits).
 Responses to server-to-client calls bypass admission,
 including responses received inside batches. The reader checks this control path
 before reserving work; `$/cancelRequest` uses the same location and does not need

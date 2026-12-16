@@ -36,9 +36,3 @@ export type TasksCreateParams = {
 export type TasksDeleteParams = {
   task_id: string;
 };
-
-export type TasksUpdatedNotification = {
-  jsonrpc: "2.0";
-  method: "tasks.updated";
-  params: TaskUpdated;
-};

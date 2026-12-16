@@ -1,11 +1,14 @@
 from collections.abc import AsyncIterator
 
 import pytest
-from fastapi_canon.integrations.websockets import ProtocolDefinitionError, RpcChannel
+from fastapi_canon.integrations.websockets import (
+    ProtocolDefinitionError,
+    WebSocketChannel,
+)
 
 
 def test_anonymous_channels_have_unprefixed_operations() -> None:
-    channel = RpcChannel()
+    channel = WebSocketChannel()
 
     @channel.method("rename")
     async def rename() -> str:
@@ -16,7 +19,7 @@ def test_anonymous_channels_have_unprefixed_operations() -> None:
 
 
 def test_included_channels_keep_their_namespace_under_the_parent() -> None:
-    projects = RpcChannel(namespace="projects")
+    projects = WebSocketChannel(namespace="projects")
     tasks = projects.child("tasks")
 
     @projects.method("rename")
@@ -27,9 +30,9 @@ def test_included_channels_keep_their_namespace_under_the_parent() -> None:
     async def create() -> None:
         return None
 
-    session = RpcChannel()
+    session = WebSocketChannel()
     session.include_channel(projects)
-    workspace = RpcChannel(namespace="workspace")
+    workspace = WebSocketChannel(namespace="workspace")
     workspace.include_channel(projects)
     assert [method.name for method in session.freeze().methods] == [
         "projects.rename",
@@ -42,13 +45,13 @@ def test_included_channels_keep_their_namespace_under_the_parent() -> None:
 
 
 def test_inclusion_snapshots_without_freezing_the_source() -> None:
-    source = RpcChannel(namespace="tasks")
+    source = WebSocketChannel(namespace="tasks")
 
     @source.method("first")
     async def first() -> None:
         return None
 
-    session = RpcChannel()
+    session = WebSocketChannel()
     session.include_channel(source)
 
     @source.method("later")
@@ -63,13 +66,13 @@ def test_inclusion_snapshots_without_freezing_the_source() -> None:
 
 
 def test_duplicate_inclusion_fails_atomically() -> None:
-    source = RpcChannel(namespace="tasks")
+    source = WebSocketChannel(namespace="tasks")
 
     @source.method("read")
     async def read() -> None:
         return None
 
-    session = RpcChannel()
+    session = WebSocketChannel()
     session.include_channel(source)
     with pytest.raises(ProtocolDefinitionError, match="Duplicate RPC route"):
         session.include_channel(source)
@@ -77,13 +80,13 @@ def test_duplicate_inclusion_fails_atomically() -> None:
 
 
 def test_operations_cannot_become_included_namespaces() -> None:
-    source = RpcChannel(namespace="tasks")
+    source = WebSocketChannel(namespace="tasks")
 
     @source.method("read")
     async def read() -> None:
         return None
 
-    session = RpcChannel()
+    session = WebSocketChannel()
 
     @session.method("tasks")
     async def tasks() -> None:
@@ -95,13 +98,13 @@ def test_operations_cannot_become_included_namespaces() -> None:
 
 
 def test_message_stream_names_and_controls_are_composed() -> None:
-    source = RpcChannel(namespace="projects")
+    source = WebSocketChannel(namespace="projects")
 
     @source.stream("events")
     async def events() -> AsyncIterator[str]:
         yield "updated"
 
-    session = RpcChannel()
+    session = WebSocketChannel()
     session.include_channel(source)
 
     async def shadow() -> None:
@@ -115,7 +118,7 @@ def test_message_stream_names_and_controls_are_composed() -> None:
 
 
 def test_channels_cannot_include_themselves() -> None:
-    channel = RpcChannel()
+    channel = WebSocketChannel()
     with pytest.raises(ProtocolDefinitionError, match="itself"):
         channel.include_channel(channel)
     assert channel.children == ()
@@ -124,4 +127,4 @@ def test_channels_cannot_include_themselves() -> None:
 @pytest.mark.parametrize("namespace", [None, 4, "bad/name", "two..parts"])
 def test_channels_reject_invalid_namespaces(namespace: object) -> None:
     with pytest.raises(ProtocolDefinitionError, match="namespace"):
-        RpcChannel(namespace=namespace)  # type: ignore[arg-type]  # Invalid namespace under test.
+        WebSocketChannel(namespace=namespace)  # type: ignore[arg-type]  # Invalid namespace under test.

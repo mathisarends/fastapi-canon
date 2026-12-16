@@ -74,7 +74,9 @@ class RpcServer:
     _scope_methods: dict[str, RpcMethodDefinition]
 
     def __init__(self) -> None:
-        raise TypeError("RpcServer instances are created by RpcChannel.create_server()")
+        raise TypeError(
+            "RpcServer instances are created by WebSocketChannel.create_server()"
+        )
 
     @classmethod
     def from_channel(

@@ -217,7 +217,7 @@ class CheckContracts:
         *,
         nested: set[int],
     ) -> _CheckOperation | None:
-        # `method` is a common attribute name: only resolved RpcChannels count.
+        # Only check @method on resolved WebSocket channels.
         self.source.reset_usage({function.module})
         contract = self.source.rpc_channel_contract(owner, function.module)
         if contract is None:

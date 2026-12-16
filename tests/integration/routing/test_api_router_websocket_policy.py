@@ -14,12 +14,12 @@ from fastapi_canon import APIRouter, Composition, Error, Feature, Inject
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.integrations.websockets import (
     ProtocolDefinitionError,
-    RpcChannel,
     RpcConnectionScope,
     RpcErrorBinding,
     RpcMiddleware,
     RpcRejection,
     RpcSocket,
+    WebSocketChannel,
     WebSocketPolicy,
 )
 
@@ -68,14 +68,14 @@ class Recorder(RpcMiddleware):
 AUTHENTICATED = WebSocketPolicy(context=authenticate, rejects=[UNAUTHORIZED])
 
 
-@pytest.mark.parametrize("kind", ["channel", "socket", "binary_stream"])
+@pytest.mark.parametrize("kind", ["channel", "socket", "stream"])
 def test_policy_admits_each_connection_before_accepting_it(kind: str) -> None:
     events: list[str] = []
     policy = AUTHENTICATED.extend(middleware=[Recorder("policy", events)])
     router = APIRouter(prefix="/me", namespace="me", websocket_policy=policy)
     endpoint = {"middleware": [Recorder("endpoint", events)]}
     if kind == "channel":
-        session = RpcChannel(namespace="me")
+        session = WebSocketChannel(namespace="me")
 
         @session.method()
         async def name(user: Inject[User]) -> str:
@@ -91,7 +91,7 @@ def test_policy_admits_each_connection_before_accepting_it(kind: str) -> None:
 
     else:
 
-        @router.binary_stream("/session", **endpoint)
+        @router.stream("/session", **endpoint)
         async def frames(user: Inject[User]) -> AsyncIterator[bytes]:
             yield user.name.encode()
 
@@ -134,7 +134,7 @@ def test_one_error_declaration_answers_http_and_rejects_the_handshake() -> None:
     async def name() -> str:
         return "ada"
 
-    @router.binary_stream("/session")
+    @router.stream("/session")
     async def frames(user: Inject[User]) -> AsyncIterator[bytes]:
         yield user.name.encode()
 
@@ -156,7 +156,7 @@ def test_error_status_without_a_rejection_is_refused_at_declaration() -> None:
     conflict = Error(Unknown, status=409, code="user_conflict")
 
     with pytest.raises(ProtocolDefinitionError, match="status 409"):
-        APIRouter(websocket_policy=WebSocketPolicy(rejects=[conflict])).binary_stream(
+        APIRouter(websocket_policy=WebSocketPolicy(rejects=[conflict])).stream(
             "/session"
         )(_frames)
 
@@ -172,7 +172,7 @@ def test_routers_with_an_extended_policy_can_be_included(native_wrapper: bool) -
         prefix="/users", websocket_policy=AUTHENTICATED.extend(rejects=[UNKNOWN])
     )
 
-    @child.binary_stream("/me")
+    @child.stream("/me")
     async def me(user: Inject[User]) -> AsyncIterator[bytes]:
         yield user.name.encode()
 

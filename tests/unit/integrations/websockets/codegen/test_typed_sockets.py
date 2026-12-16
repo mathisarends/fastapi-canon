@@ -8,8 +8,8 @@ from urllib.parse import urlsplit
 
 import pytest
 from fastapi_canon.integrations.websockets import (
-    RpcChannel,
     RpcSocketProtocol,
+    WebSocketChannel,
 )
 from fastapi_canon.integrations.websockets.codegen import (
     PythonClientOptions,
@@ -37,7 +37,7 @@ from tests.unit.integrations.websockets.test_typed_connections import (
 )
 from tests.unit.integrations.websockets.test_typed_sockets import Ping, Pong
 
-channel = RpcChannel(namespace="messages")
+channel = WebSocketChannel(namespace="messages")
 
 
 @socket_of(channel, protocol=RpcSocketProtocol("example"))

@@ -51,9 +51,9 @@ from fastapi import FastAPI
 
 from fastapi_canon import APIRouter, Composition, Feature, export_contracts
 from fastapi_canon.contracts import ContractSelection
-from fastapi_canon.integrations.websockets import RpcChannel
+from fastapi_canon.integrations.websockets import WebSocketChannel
 
-control = RpcChannel(namespace="browser")
+control = WebSocketChannel(namespace="browser")
 
 
 @control.method()
@@ -95,7 +95,7 @@ duplicate references/paths, unmatched paths and selections without documented
 routes for the requested formats fail. Omit `selection` for a full export.
 A feature selects every installed occurrence, including mounted subapplications;
 combine it with `paths` to choose one occurrence. Selecting individual RPC methods
-is not supported: a registered endpoint retains its methods, events and streams.
+is not supported: a registered endpoint retains its methods and streams.
 
 RPC selection happens before its aggregate contract validation.
 Separate selections can reuse names or have different RPC service versions;

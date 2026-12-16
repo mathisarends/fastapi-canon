@@ -1,13 +1,14 @@
 import asyncio
 import json
-from collections.abc import AsyncIterator
 
 import pytest
-from fastapi_canon.integrations.websockets import RpcChannel
+from fastapi_canon import Inject
+from fastapi_canon.integrations.websockets import RpcSocket, WebSocketChannel
 from fastapi_canon.integrations.websockets.definition import RpcDefinition
 from fastapi_canon.integrations.websockets.testing import InMemorySocketFactory
 from pydantic import BaseModel, TypeAdapter
 
+from tests.fixtures.websockets import socket_of
 from tests.unit.integrations.websockets.codegen.test_connect import (
     client_module as client_module,
 )
@@ -62,21 +63,30 @@ class Notifications:
             self.closed.set_result(None)
 
 
-async def test_passive_events_resume_against_a_real_served_endpoint(client_module):
+async def test_legacy_notifications_resume_against_a_real_served_endpoint(
+    client_module,
+):
     events = asyncio.Queue()
     states = asyncio.Queue()
-    channel = RpcChannel(namespace="events")
+    channel = WebSocketChannel(namespace="events")
 
-    class Update(BaseModel):
-        value: int
-
-    @channel.event(payload=Update)
-    async def updates() -> AsyncIterator[Update]:
+    # A legacy peer sends notifications as soon as the connection is open.
+    @socket_of(channel)
+    async def updates(socket: Inject[RpcSocket]) -> None:
         while True:
-            yield Update(value=await events.get())
+            value = await events.get()
+            await socket.send(
+                json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "method": "events.updates",
+                        "params": {"value": value},
+                    }
+                )
+            )
 
     service = RpcDefinition()
-    service.socket("/rpc", channels=[channel])
+    service.socket("/rpc", updates)
     service.freeze()
     async with InMemorySocketFactory(service) as factory:
         client = await client_module.GreetingClient.connect(

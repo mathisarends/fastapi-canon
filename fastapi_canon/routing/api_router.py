@@ -27,7 +27,6 @@ if TYPE_CHECKING:
     from fastapi_canon.error import AnyError
     from fastapi_canon.integrations.websockets import (
         RpcBeforeAccept,
-        RpcChannel,
         RpcDrain,
         RpcErrorMapper,
         RpcLimits,
@@ -38,6 +37,7 @@ if TYPE_CHECKING:
         RpcRejections,
         RpcResolverLike,
         RpcSocketProtocol,
+        WebSocketChannel,
         WebSocketPolicy,
     )
     from fastapi_canon.integrations.websockets.adapters.fastapi import (
@@ -175,39 +175,36 @@ class APIRouter(CanonRouter):
 
     def include_channel(
         self,
-        channel: RpcChannel,
+        channel: WebSocketChannel,
         *,
         path: str,
         name: str | None = None,
         dependencies: Sequence[Depends] = (),
         subprotocol: str | None = None,
         summary: str | None = None,
-        close_when_events_complete: bool = False,
         **options: Unpack[ChannelOptions],
     ) -> None:
         """Mount a channel snapshot at one JSON-RPC WebSocket endpoint.
 
         Operations keep the channel's namespace. Parameters annotated with
         ``Path()`` read this endpoint's path variables, validated at handshake.
-        ``close_when_events_complete`` closes the connection once every event
-        source has finished.
         Endpoint names default to the complete local path, including the prefix.
         The source channel stays reusable and mutable after registration.
         """
-        from fastapi_canon.integrations.websockets import RpcChannel
+        from fastapi_canon.integrations.websockets import WebSocketChannel
         from fastapi_canon.integrations.websockets.adapters.fastapi import (
             CanonWebSocketRouter,
         )
 
-        if not isinstance(channel, RpcChannel):
-            raise ConfigurationError("include_channel expects an RpcChannel")
-        snapshot = RpcChannel()
+        if not isinstance(channel, WebSocketChannel):
+            raise ConfigurationError("include_channel expects a WebSocketChannel")
+        snapshot = WebSocketChannel()
         snapshot.include_channel(channel)
         protocol = snapshot.freeze()
         if protocol.streams or protocol.sockets:
             raise ConfigurationError(
-                "include_channel accepts JSON-RPC methods, events and message streams; "
-                "declare binary streams with @router.binary_stream and sockets with @router.socket"
+                "include_channel accepts JSON-RPC methods and message streams; "
+                "declare binary streams with @router.stream and sockets with @router.socket"
             )
         adapter = CanonWebSocketRouter(
             prefix=self.prefix, **self._connection_options(options)
@@ -219,7 +216,6 @@ class APIRouter(CanonRouter):
             path_model=_channel_path_model(protocol),
             subprotocol=subprotocol,
             summary=summary,
-            close_when_events_complete=close_when_events_complete,
         )
         self._include_websocket_adapter(
             adapter,
@@ -229,7 +225,7 @@ class APIRouter(CanonRouter):
             source_channel=channel,
         )
 
-    def binary_stream[Stream: Callable[..., Any]](
+    def stream[Stream: Callable[..., Any]](
         self,
         path: str,
         *,
@@ -248,7 +244,7 @@ class APIRouter(CanonRouter):
         send them. The operation name is the router's ``namespace`` and the
         function name. Connection options match ``include_channel``.
         """
-        from fastapi_canon.integrations.websockets import RpcChannel
+        from fastapi_canon.integrations.websockets import WebSocketChannel
         from fastapi_canon.integrations.websockets.adapters.fastapi import (
             CanonWebSocketRouter,
         )
@@ -256,7 +252,7 @@ class APIRouter(CanonRouter):
         connection = self._connection_options(options)
 
         def decorate(stream: Stream) -> Stream:
-            channel = RpcChannel(namespace=self.namespace or "")
+            channel = WebSocketChannel(namespace=self.namespace or "")
             declare: Any = channel.stream(
                 content_type=content_type,
                 input_content_type=input_content_type,
@@ -298,7 +294,7 @@ class APIRouter(CanonRouter):
         unchanged. The operation name is the router's ``namespace`` and the
         function name. Connection options match ``include_channel``.
         """
-        from fastapi_canon.integrations.websockets import RpcChannel
+        from fastapi_canon.integrations.websockets import WebSocketChannel
         from fastapi_canon.integrations.websockets.adapters.fastapi import (
             CanonWebSocketRouter,
         )
@@ -307,7 +303,7 @@ class APIRouter(CanonRouter):
         connection = self._connection_options(options)
 
         def decorate(handler: Handler) -> Handler:
-            channel = RpcChannel(namespace=self.namespace or "")
+            channel = WebSocketChannel(namespace=self.namespace or "")
             declaration: dict[str, Any] = {
                 "protocol": protocol,
                 "closes": closes,
@@ -452,7 +448,7 @@ class APIRouter(CanonRouter):
         dependencies: Sequence[Depends],
         *,
         default_name: bool,
-        source_channel: RpcChannel | None = None,
+        source_channel: WebSocketChannel | None = None,
     ) -> None:
         from fastapi_canon.integrations.websockets.definition import (
             DEFAULT_ENDPOINT_NAME_ATTRIBUTE,

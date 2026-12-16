@@ -13,8 +13,8 @@ from fastapi_canon.error import ErrorRegistry
 from fastapi_canon.integrations.websockets import (
     RpcBinaryInput,
     RpcBinaryOutput,
-    RpcChannel,
     RpcError,
+    WebSocketChannel,
 )
 from fastapi_canon.integrations.websockets.codegen import (
     UnsupportedSchemaError,
@@ -678,8 +678,8 @@ def test_long_event_models_and_route_annotations_are_ruff_clean(
     assert _assert_ruff_clean(deployed, options, tmp_path)
 
 
-def _methods_only() -> RpcChannel:
-    channel = RpcChannel(namespace="demo")
+def _methods_only() -> WebSocketChannel:
+    channel = WebSocketChannel(namespace="demo")
 
     @channel.method
     async def echo(params: _Params) -> _Result: ...
@@ -696,7 +696,7 @@ def _error_document(*, with_errors: bool) -> dict[str, Any]:
         missing = Error(
             LookupError, status=404, code="project_missing", title="Missing project"
         )
-        channel = RpcChannel(namespace="demo", raises=(UnavailableError, missing))
+        channel = WebSocketChannel(namespace="demo", raises=(UnavailableError, missing))
         # Manual assembly: an installed catalog resolves problem type URIs.
         app = FastAPI()
         ErrorRegistry(errors=[missing], type_base="urn:example:problems").install(app)
@@ -715,31 +715,31 @@ def _error_document(*, with_errors: bool) -> dict[str, Any]:
     ).to_openrpc()
 
 
-def _events_only() -> RpcChannel:
-    channel = RpcChannel(namespace="demo")
+def _streams_only() -> WebSocketChannel:
+    channel = WebSocketChannel(namespace="demo")
 
-    @channel.event
+    @channel.stream
     async def ticks() -> AsyncIterator[_Tick]:
         yield _Tick(n=1)
 
     return channel
 
 
-def _methods_and_events() -> RpcChannel:
-    channel = RpcChannel(namespace="demo", raises=(_MissingError,))
+def _methods_and_streams() -> WebSocketChannel:
+    channel = WebSocketChannel(namespace="demo", raises=(_MissingError,))
 
     @channel.method
     async def echo(params: _Params) -> _Result: ...
 
-    @channel.event
+    @channel.stream
     async def ticks() -> AsyncIterator[_Tick]:
         yield _Tick(n=1)
 
     return channel
 
 
-def _all_stream_directions() -> RpcChannel:
-    channel = RpcChannel(namespace="media")
+def _all_stream_directions() -> WebSocketChannel:
+    channel = WebSocketChannel(namespace="media")
 
     @channel.method
     async def echo(params: _Params) -> _Result: ...
@@ -765,11 +765,11 @@ def _all_stream_directions() -> RpcChannel:
 
 @pytest.mark.parametrize(
     "channel",
-    [_methods_only, _events_only, _methods_and_events, _all_stream_directions],
+    [_methods_only, _streams_only, _methods_and_streams, _all_stream_directions],
 )
 @pytest.mark.parametrize("transport", [None, "websocket"])
 def test_generated_python_from_services_is_ruff_clean(
-    channel: Callable[[], RpcChannel],
+    channel: Callable[[], WebSocketChannel],
     transport: str | None,
     tmp_path: Path,
 ) -> None:

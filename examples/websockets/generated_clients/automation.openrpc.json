@@ -654,30 +654,6 @@
           "method"
         ],
         "description": "Start the browser screencast."
-      },
-      "TasksUpdatedNotification": {
-        "additionalProperties": false,
-        "type": "object",
-        "title": "TasksUpdatedNotification",
-        "properties": {
-          "jsonrpc": {
-            "const": "2.0",
-            "type": "string"
-          },
-          "method": {
-            "const": "tasks.updated",
-            "type": "string"
-          },
-          "params": {
-            "$ref": "#/components/schemas/TaskUpdated"
-          }
-        },
-        "required": [
-          "jsonrpc",
-          "method",
-          "params"
-        ],
-        "description": "Stream task updates."
       }
     }
   },
@@ -721,14 +697,23 @@
       "x-rpckit-code": "request_cancelled"
     }
   },
-  "x-rpc-notifications": [
+  "x-rpc-notifications": [],
+  "x-rpc-streams": [
     {
       "name": "tasks.updated",
+      "open": "tasks.updated.open",
+      "cancel": "tasks.updated.cancel",
+      "id": "streamId",
+      "direction": "server-to-client",
+      "encoding": "json",
+      "overflow": "error",
+      "reconnect": {
+        "default": "fail",
+        "optIn": "restart"
+      },
+      "params": null,
       "payload": {
         "$ref": "#/components/schemas/TaskUpdated"
-      },
-      "message": {
-        "$ref": "#/components/schemas/TasksUpdatedNotification"
       },
       "servers": [
         {
@@ -749,7 +734,6 @@
       "summary": "Stream task updates."
     }
   ],
-  "x-rpc-streams": [],
   "x-rpc-notification-types": [],
   "x-rpckit-binary-streams": [
     {

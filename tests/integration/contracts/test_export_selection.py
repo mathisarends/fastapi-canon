@@ -13,7 +13,10 @@ from starlette.routing import Route
 
 from fastapi_canon import Composition, Feature, export_contracts
 from fastapi_canon.contracts import ContractSelection
-from fastapi_canon.integrations.websockets import ProtocolDefinitionError, RpcChannel
+from fastapi_canon.integrations.websockets import (
+    ProtocolDefinitionError,
+    WebSocketChannel,
+)
 from fastapi_canon.integrations.websockets.adapters.fastapi import CanonWebSocketRouter
 
 
@@ -308,7 +311,7 @@ def test_openapi_selection_preserves_discriminator_mapping_schema_references() -
 
 
 def _rpc_feature(name: str, path: str, *, endpoint: str, version: int = 1) -> Feature:
-    channel = RpcChannel(namespace="control")
+    channel = WebSocketChannel(namespace="control")
 
     @channel.method()
     async def ping() -> str:

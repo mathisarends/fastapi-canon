@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
 from fastapi_canon import APIRouter, Composition, Feature
-from fastapi_canon.integrations.websockets import RpcChannel
+from fastapi_canon.integrations.websockets import WebSocketChannel
 
 
 class Opened(BaseModel):
@@ -21,10 +21,10 @@ class Closed(BaseModel):
 
 type SessionEvent = Annotated[Opened | Closed, Field(discriminator="type")]
 
-sessions = RpcChannel(namespace="sessions")
+sessions = WebSocketChannel(namespace="sessions")
 
 
-@sessions.event("changed", summary="Publish session changes.")
+@sessions.stream("changed", summary="Publish session changes.")
 async def session_changes() -> AsyncIterator[SessionEvent]:
     yield Opened(id="session-1")
 

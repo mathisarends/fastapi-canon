@@ -177,8 +177,8 @@ _ITERATORS = frozenset(
 )
 _RPC_CHANNELS = frozenset(
     {
-        "fastapi_canon.integrations.websockets.RpcChannel",
-        "fastapi_canon.integrations.websockets.channel.RpcChannel",
+        "fastapi_canon.integrations.websockets.WebSocketChannel",
+        "fastapi_canon.integrations.websockets.channel.WebSocketChannel",
     }
 )
 _ROUTER_DECLARATIONS = _RPC_CHANNELS | frozenset(

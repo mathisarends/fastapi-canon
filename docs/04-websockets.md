@@ -1,24 +1,25 @@
 # 4. WebSockets
 
-Group typed methods, streams and events in a channel and mount it next to your
-HTTP routes. Install `fastapi-canon[websockets]`.
+Use one WebSocket for calls and JSON streams. Install
+`fastapi-canon[websockets]`. The
+[new channel names](24-upgrading.md#websocket-channels-unreleased) are unreleased.
 
-## Methods
+## RPC calls
+
+Use `method()` when the client asks for one result.
 
 ```python
-from fastapi_canon import APIRouter, Inject
-from fastapi_canon.integrations.websockets import RpcChannel
+from collections.abc import AsyncIterator
 
-tasks = RpcChannel(namespace="tasks")
+from fastapi_canon import APIRouter, Inject
+from fastapi_canon.integrations.websockets import WebSocketChannel
+
+tasks = WebSocketChannel(namespace="tasks")
 
 
 @tasks.method(raises=[task_missing])
 async def complete(task_id: int, service: Inject[TaskService]) -> Task:
     return await service.complete(task_id)
-
-
-router = APIRouter()
-router.include_channel(tasks, path="/ws")
 ```
 
 Parameters work like FastAPI: named parameters form the request, a single
@@ -29,47 +30,50 @@ calls `tasks.complete`:
 task = await client.tasks.complete(task_id=1)
 ```
 
-Request IDs, correlation, timeouts and typed errors are handled for you.
-Register any streams and events before `include_channel()` captures the channel.
+Canon handles request IDs, correlation, timeouts and typed errors.
 
 ## Streams
 
-Return an `AsyncIterator` to send many results for one call, such as LLM tokens
-or job progress:
+Use `stream()` when the client chooses when to start receiving updates.
+One call can return a task's history or keep sending live changes indefinitely.
+Each call starts a separate generator that the client can cancel independently.
 
 ```python
 @tasks.stream()
-async def progress(task_id: int) -> AsyncIterator[Progress]:
-    yield Progress(percent=0)
-    yield Progress(percent=100)
-```
-
-```python
-async with client.tasks.progress(task_id=1) as updates:
-    async for update in updates:
-        print(update.percent)
-```
-
-## Events
-
-Push notifications to every connected client:
-
-```python
-@tasks.event()
-async def updated(events: Inject[TaskEvents]) -> AsyncIterator[TaskUpdated]:
-    async for update in events.subscribe():
+async def history(
+    task_id: int, events: Inject[TaskEvents]
+) -> AsyncIterator[TaskUpdated]:
+    async for update in events.history(task_id):
         yield update
+```
+
+```python
+async with client.tasks.history(task_id=1) as updates:
+    async for update in updates:
+        print(update.title)
+```
+
+For live updates, open a parameterless stream once when the app starts.
+If several views need the same data, share the results in the app.
+
+## Mount the channel
+
+Register all handlers before mounting. The router captures the declarations
+at that point.
+
+```python
+router = APIRouter()
+router.include_channel(tasks, path="/ws")
 ```
 
 ## Which one?
 
 | Need | Use | Guide |
 | --- | --- | --- |
-| One result | `@channel.method()` | [Methods](integrations/websockets/01-services.md) |
-| Many results for one call | `@channel.stream()` | [Message streams](integrations/websockets/02-message-streams.md) |
-| Server-initiated updates | `@channel.event()` | [Connections and events](integrations/websockets/03-connections-and-events.md) |
-| Raw bytes | `@router.binary_stream()` | [Binary streams](integrations/websockets/04-streams.md) |
-| An existing protocol | typed or raw socket | [Sockets](integrations/websockets/05-sockets.md) |
+| One result per call | `@channel.method()` | [Methods](integrations/websockets/01-services.md) |
+| Finite or live JSON updates | `@channel.stream()` | [Message streams](integrations/websockets/02-message-streams.md) |
+| Binary download, upload or duplex | `@router.stream(path)` | [Binary streams](integrations/websockets/04-streams.md) |
+| Independent send and receive loops | `@router.socket(path)` | [Sockets](integrations/websockets/05-sockets.md) |
 
 ## Go deeper
 

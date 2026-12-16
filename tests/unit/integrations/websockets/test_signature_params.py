@@ -4,8 +4,8 @@ from typing import Any
 import pytest
 from fastapi_canon.integrations.websockets import (
     ProtocolDefinitionError,
-    RpcChannel,
     RpcServer,
+    WebSocketChannel,
 )
 from pydantic import BaseModel
 
@@ -19,7 +19,7 @@ def _request(method: str, params: dict[str, Any]) -> dict[str, Any]:
 
 
 async def test_named_parameters_are_the_params_object() -> None:
-    channel = RpcChannel(namespace="greeting")
+    channel = WebSocketChannel(namespace="greeting")
 
     @channel.method()
     async def say(name: str, times: int = 1) -> str:
@@ -41,7 +41,7 @@ async def test_named_parameters_are_the_params_object() -> None:
 
 
 async def test_a_single_model_parameter_is_the_whole_params_object() -> None:
-    channel = RpcChannel(namespace="greeting")
+    channel = WebSocketChannel(namespace="greeting")
 
     @channel.method()
     async def echo(greeting: Greeting) -> Greeting:
@@ -61,7 +61,7 @@ async def test_a_single_model_parameter_is_the_whole_params_object() -> None:
 
 
 async def test_message_streams_take_named_parameters() -> None:
-    channel = RpcChannel(namespace="counter")
+    channel = WebSocketChannel(namespace="counter")
 
     @channel.stream()
     async def count(limit: int) -> AsyncIterator[int]:
@@ -75,7 +75,7 @@ async def test_message_streams_take_named_parameters() -> None:
 
 
 def test_parameters_must_be_passable_by_name() -> None:
-    channel = RpcChannel(namespace="greeting")
+    channel = WebSocketChannel(namespace="greeting")
 
     @channel.method()
     async def say(name: str, /) -> str:

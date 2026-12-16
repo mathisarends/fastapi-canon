@@ -1,7 +1,7 @@
 # 7. Error checking
 
 Run the source checker to find application exceptions missing from the
-`raises=` declarations of `APIRouter` operations, SSE streams and `RpcChannel`
+`raises=` declarations of `APIRouter` operations, SSE streams and `WebSocketChannel`
 methods:
 
 ```console
@@ -87,7 +87,7 @@ modules are private.
 | --- | --- |
 | `@router.get(...)` and other HTTP methods | Endpoint and dependency failures against policy, router and operation `raises=`. |
 | `@router.get(..., response_class=EventSourceResponse)` | Dependency and stream body failures, including iterated service generators, against router and stream `raises=`. |
-| `@channel.method` on an `RpcChannel` | Method failures against the channel and method `raises=`; an `RpcError` subclass or `RpcErrorBinding` there covers itself and its subclasses. |
+| `@channel.method` on a `WebSocketChannel` | Method failures against the channel and method `raises=`; an `RpcError` subclass or `RpcErrorBinding` there covers itself and its subclasses. |
 
 Unconditional module-level `parent.include_router(child)` calls pass a parent's
 `raises`, dependencies and `RouterPolicy` to its children. Plain FastAPI routers
@@ -156,8 +156,8 @@ Methods on `channel.child(...)` inherit the parent channel's `raises=` declarati
 
 <a name="rpc-channel-subclasses"></a>
 
-Methods of statically resolved `RpcChannel` subclasses are checked like methods of
-`RpcChannel` itself. A supported subclass has one base, no type arguments, class
+Methods of statically resolved `WebSocketChannel` subclasses are checked like methods of
+`WebSocketChannel` itself. A supported subclass has one base, no type arguments, class
 decorators or metaclass keywords, and a body of only `pass` or a docstring.
 
 ### Direct local route factories

@@ -12,7 +12,6 @@ from pydantic_core import core_schema
 from fastapi_canon.integrations.websockets.errors import ProtocolDefinitionError
 from fastapi_canon.integrations.websockets.protocol import (
     RpcMethodDefinition,
-    RpcNotificationDefinition,
     RpcProtocol,
     RpcSubscriptionDefinition,
 )
@@ -24,7 +23,7 @@ EMPTY_PARAMS_SCHEMA: dict[str, Any] = {
 """What a method without params accepts: an omitted or empty ``params`` member."""
 
 
-type EnvelopeKey = tuple[Literal["method", "notification", "client", "server"], str]
+type EnvelopeKey = tuple[Literal["method", "client", "server"], str]
 type SchemaKey = str | EnvelopeKey | tuple[Literal["stream"], str]
 
 
@@ -67,12 +66,6 @@ def components(protocol: RpcProtocol) -> SchemaComponents:
         )
         for stream in protocol.subscriptions
     )
-    adapters.extend(
-        _SchemaInput(
-            ("notification", event.name), "serialization", TypeAdapter(event.payload)
-        )
-        for event in protocol.notifications
-    )
     for socket in protocol.sockets:
         if socket.message_contract is not None:
             adapters.extend(
@@ -106,11 +99,6 @@ def components(protocol: RpcProtocol) -> SchemaComponents:
     outputs = {
         key: schema for (key, mode), schema in roots.items() if mode == "serialization"
     }
-    for notification in protocol.notifications:
-        name = envelopes[("notification", notification.name)]
-        definitions[name] = _notification_schema(
-            notification, name, outputs[("notification", notification.name)]
-        )
     for socket in protocol.sockets:
         if socket.message_contract is not None:
             for direction, mode in _SOCKET_MODES:
@@ -139,15 +127,11 @@ def _output_annotations(protocol: RpcProtocol) -> dict[str, Any]:
     annotations: dict[str, Any] = {}
     for method in protocol.methods:
         _add_result_types(annotations, method.result)
-    for notification in protocol.notifications:
-        _add_result_types(annotations, notification.payload)
     for subscription in protocol.subscriptions:
         _add_result_types(annotations, subscription.payload)
-    for notification_type in protocol.notification_types:
-        _add(annotations, notification_type.payload)
-    for operation in chain[
-        RpcMethodDefinition | RpcNotificationDefinition | RpcSubscriptionDefinition
-    ](protocol.methods, protocol.notifications, protocol.subscriptions):
+    for operation in chain[RpcMethodDefinition | RpcSubscriptionDefinition](
+        protocol.methods, protocol.subscriptions
+    ):
         for error in operation.raises:
             if error.details_type is not None:
                 _add(annotations, error.details_type)
@@ -208,10 +192,6 @@ def _envelope_names(
     preferred: dict[EnvelopeKey, str] = {
         ("method", item.name): item.request_name for item in protocol.methods
     }
-    for event in protocol.notifications:
-        preferred[("notification", event.name)] = (
-            _pascal_name(event.name) + "Notification"
-        )
     for socket in protocol.sockets:
         if socket.message_contract is not None:
             for direction, _ in _SOCKET_MODES:
@@ -282,27 +262,6 @@ def _request_schema(
     }
     if method.summary is not None:
         schema["description"] = method.summary
-    return schema
-
-
-def _notification_schema(
-    notification: RpcNotificationDefinition,
-    schema_name: str,
-    payload: dict[str, Any],
-) -> dict[str, Any]:
-    schema: dict[str, Any] = {
-        "additionalProperties": False,
-        "type": "object",
-        "title": schema_name,
-        "properties": {
-            "jsonrpc": {"const": "2.0", "type": "string"},
-            "method": {"const": notification.name, "type": "string"},
-            "params": payload,
-        },
-        "required": ["jsonrpc", "method", "params"],
-    }
-    if notification.summary is not None:
-        schema["description"] = notification.summary
     return schema
 
 

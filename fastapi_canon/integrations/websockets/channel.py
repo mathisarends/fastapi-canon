@@ -31,16 +31,11 @@ from fastapi_canon.integrations.websockets.middleware import (  # smelt: ignore[
     RpcMiddlewareLike,
 )
 from fastapi_canon.integrations.websockets.protocol import (
-    RpcEventErrorPolicy,
-    RpcEventOverflow,
-    RpcNotificationDefinition,
     RpcProtocol,
     RpcSocketDefinition,
     RpcStreamDefinition,
     RpcSubscriptionDefinition,
     method_definition,
-    notification_definition,
-    notification_type_definitions,
     socket_definition,
     stream_definition,
     stream_payload,
@@ -87,8 +82,8 @@ class RpcChannelMethod:
         return self._has_timeout
 
 
-class RpcChannel:
-    """JSON-RPC methods, events and message streams under one namespace.
+class WebSocketChannel:
+    """Group JSON-RPC methods and client-opened streams.
 
     Operation names are ``<namespace>.<function_name>``. Including a channel in
     another prefixes its operations with the parent's namespace.
@@ -124,11 +119,10 @@ class RpcChannel:
             raise ProtocolDefinitionError("RPC resolver scope must be callable")
         self._resolver_scope = resolver_scope
         self._routes: list[RpcChannelMethod] = []
-        self._events: list[RpcNotificationDefinition] = []
         self._subscriptions: list[RpcSubscriptionDefinition] = []
         self._streams: list[RpcStreamDefinition] = []
         self._sockets: list[RpcSocketDefinition] = []
-        self._children: list[RpcChannel] = []
+        self._children: list[WebSocketChannel] = []
         self._names: set[str] = set()
         self._protocol: RpcProtocol | None = None
 
@@ -157,10 +151,6 @@ class RpcChannel:
         return tuple(self._routes)
 
     @property
-    def events(self) -> tuple[RpcNotificationDefinition, ...]:
-        return tuple(self._events)
-
-    @property
     def subscriptions(self) -> tuple[RpcSubscriptionDefinition, ...]:
         return tuple(self._subscriptions)
 
@@ -173,7 +163,7 @@ class RpcChannel:
         return tuple(self._sockets)
 
     @property
-    def children(self) -> tuple[RpcChannel, ...]:
+    def children(self) -> tuple[WebSocketChannel, ...]:
         return tuple(self._children)
 
     @property
@@ -205,6 +195,7 @@ class RpcChannel:
         timeout_seconds: float | _TimeoutDefault | None = _INHERIT_TIMEOUT,
         idempotent: bool = False,
     ) -> Any:
+        """Register a JSON-RPC method that returns one result per call."""
         channel = self
         channel.ensure_mutable()
         if type(idempotent) is not bool:
@@ -262,78 +253,6 @@ class RpcChannel:
         return decorate
 
     @overload
-    def event(self, function: FunctionType, /) -> FunctionType: ...
-
-    @overload
-    def event(
-        self,
-        name: str | None = None,
-        /,
-        *,
-        payload: Any = None,
-        summary: str | None = None,
-        on_error: RpcEventErrorPolicy = RpcEventErrorPolicy.CONTINUE,
-        overflow: RpcEventOverflow = RpcEventOverflow.BLOCK,
-        buffer: int | None = None,
-        raises: Iterable[RpcErrorDeclaration] = (),
-    ) -> Callable[[FunctionType], FunctionType]: ...
-
-    def event(
-        self,
-        name: str | FunctionType | None = None,
-        /,
-        *,
-        payload: Any = None,
-        summary: str | None = None,
-        on_error: RpcEventErrorPolicy = RpcEventErrorPolicy.CONTINUE,
-        overflow: RpcEventOverflow = RpcEventOverflow.BLOCK,
-        buffer: int | None = None,
-        raises: Iterable[RpcErrorDeclaration] = (),
-    ) -> Any:
-        channel = self
-        channel.ensure_mutable()
-        if not isinstance(on_error, RpcEventErrorPolicy):
-            raise ProtocolDefinitionError("Use RpcEventErrorPolicy for event on_error")
-        if not isinstance(overflow, RpcEventOverflow):
-            raise ProtocolDefinitionError("Use RpcEventOverflow for event overflow")
-        if buffer is not None and (type(buffer) is not int or buffer < 1):
-            raise ProtocolDefinitionError("RPC event buffer must be a positive integer")
-        if overflow is RpcEventOverflow.LATEST and buffer not in (None, 1):
-            raise ProtocolDefinitionError("RPC event latest buffer must be 1")
-        if name is not None and not isinstance(name, (str, FunctionType)):
-            raise ProtocolDefinitionError(
-                "RPC event decorator expects a function or name"
-            )
-        event_name = name if isinstance(name, str) else None
-        raises = tuple(raises)
-
-        def decorate(function: FunctionType) -> FunctionType:
-            channel.validate_function(function, "event", coroutine=False)
-            wire_name = join_rpc_name(
-                channel.namespace, _name(event_name or function.__name__, "event name")
-            )
-            merged_raises = channel.merge_raises(
-                raises,
-                owner=f"RPC event {wire_name}",
-            )
-            definition = notification_definition(
-                name=wire_name,
-                payload=payload,
-                function=function,
-                summary=summary or _docstring_summary(function),
-                server=None,
-                on_error=on_error,
-                overflow=overflow,
-                buffer=buffer,
-                raises=merged_raises,
-            )
-            channel.reserve_name(wire_name)
-            channel._events.append(definition)
-            return function
-
-        return decorate(name) if isinstance(name, FunctionType) else decorate
-
-    @overload
     def stream(self, function: FunctionType, /) -> FunctionType: ...
 
     @overload
@@ -358,6 +277,7 @@ class RpcChannel:
         summary: str | None = None,
         raises: Iterable[RpcErrorDeclaration] = (),
     ) -> Any:
+        """Register a stream that the client can open and cancel independently."""
         channel = self
         channel.ensure_mutable()
         if isinstance(name, FunctionType):
@@ -439,10 +359,10 @@ class RpcChannel:
         raises: Iterable[RpcErrorDeclaration] = (),
         resolver_scope: RpcResolverScope | None = None,
         connection: _Connection = "shared",
-    ) -> RpcChannel:
+    ) -> WebSocketChannel:
         self.ensure_mutable()
         local = _name(name, "child channel name")
-        child = RpcChannel(
+        child = WebSocketChannel(
             namespace=join_rpc_name(self.namespace, local),
             resolver_scope=resolver_scope
             if resolver_scope is not None
@@ -456,7 +376,7 @@ class RpcChannel:
         self._children.append(child)
         return child
 
-    def include_channel(self, channel: RpcChannel) -> None:
+    def include_channel(self, channel: WebSocketChannel) -> None:
         """Include an independent snapshot under this channel's namespace.
 
         The included channel keeps its own namespace, prefixed with this one.
@@ -464,8 +384,8 @@ class RpcChannel:
         registrations on the original channel do not change this snapshot.
         """
         self.ensure_mutable()
-        if not isinstance(channel, RpcChannel):
-            raise ProtocolDefinitionError("include_channel expects an RpcChannel")
+        if not isinstance(channel, WebSocketChannel):
+            raise ProtocolDefinitionError("include_channel expects a WebSocketChannel")
         if channel is self:
             raise ProtocolDefinitionError("A channel cannot include itself")
         snapshot = channel.snapshot(join_rpc_name(self.namespace, channel.namespace))
@@ -508,21 +428,13 @@ class RpcChannel:
                 )
                 for r in self.routes
             ]
-            notifications = list(self.events)
             subscriptions = list(self.subscriptions)
-            notification_types = [
-                item
-                for event in self.events
-                for item in notification_type_definitions(event.payload)
-            ]
             streams = list(self.streams)
             sockets = list(self.sockets)
             for child in self.children:
                 protocol = child.freeze()
                 definitions.extend(protocol.methods)
-                notifications.extend(protocol.notifications)
                 subscriptions.extend(protocol.subscriptions)
-                notification_types.extend(protocol.notification_types)
                 streams.extend(protocol.streams)
                 sockets.extend(protocol.sockets)
             duplicate_requests = {
@@ -543,13 +455,10 @@ class RpcChannel:
                 # A dedicated channel's session also carries its children.
                 session = self.namespace
                 definitions = [replace(d, session=session) for d in definitions]
-                notifications = [replace(n, session=session) for n in notifications]
                 subscriptions = [replace(s, session=session) for s in subscriptions]
             self._protocol = RpcProtocol(
                 methods=definitions,
-                notifications=notifications,
                 subscriptions=subscriptions,
-                notification_types=notification_types,
                 streams=streams,
                 sockets=sockets,
             )
@@ -600,8 +509,8 @@ class RpcChannel:
             raise ProtocolDefinitionError(f"Duplicate RPC route: {name}")
         self._names.add(name)
 
-    def snapshot(self, namespace: str) -> RpcChannel:
-        snapshot = RpcChannel(
+    def snapshot(self, namespace: str) -> WebSocketChannel:
+        snapshot = WebSocketChannel(
             namespace=namespace,
             resolver_scope=self.resolver_scope,
             connection=self.connection,
@@ -616,9 +525,6 @@ class RpcChannel:
 
         snapshot._routes = [
             replace(route, name=rename(route.name)) for route in self.routes
-        ]
-        snapshot._events = [
-            replace(event, name=rename(event.name)) for event in self.events
         ]
         snapshot._subscriptions = [
             replace(stream, name=rename(stream.name)) for stream in self.subscriptions
@@ -648,13 +554,13 @@ class RpcChannel:
     def ensure_mutable(self) -> None:
         if self._protocol is not None:
             raise ProtocolDefinitionError(
-                f"RpcChannel {self.name!r} is frozen because its protocol was "
+                f"WebSocketChannel {self.name!r} is frozen because its protocol was "
                 "already materialized (directly or by RpcDefinition)"
             )
 
 
 def declare_socket(
-    channel: RpcChannel,
+    channel: WebSocketChannel,
     function: Any,
     *,
     name: str | None = None,
@@ -727,11 +633,11 @@ def _name(value: object, kind: str) -> str:
     return value
 
 
-def _channel_names(channel: RpcChannel) -> set[str]:
+def _channel_names(channel: WebSocketChannel) -> set[str]:
     return channel._names.union(*(_channel_names(child) for child in channel.children))
 
 
-def _channel_controls(channel: RpcChannel) -> set[str]:
+def _channel_controls(channel: WebSocketChannel) -> set[str]:
     return {
         f"{stream.name}.{suffix}"
         for stream in channel.subscriptions

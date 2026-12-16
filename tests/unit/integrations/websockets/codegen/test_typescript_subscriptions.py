@@ -6,8 +6,8 @@ from textwrap import dedent
 
 import pytest
 from fastapi_canon.integrations.websockets import (
-    RpcChannel,
     RpcErrorBinding,
+    WebSocketChannel,
 )
 from fastapi_canon.integrations.websockets.codegen import generate_typescript_client
 from fastapi_canon.integrations.websockets.codegen.typescript import (
@@ -37,7 +37,7 @@ def test_generated_typescript_subscription(tmp_path: Path) -> None:
     if pnpm is None or node is None:
         pytest.skip("Node.js and pnpm are required")
     default = RpcErrorBinding(SessionMissing, code="session_unavailable")
-    channel = RpcChannel(namespace="session", raises=[default])
+    channel = WebSocketChannel(namespace="session", raises=[default])
 
     @channel.stream(raises=[RpcErrorBinding(SessionMissing, details=SessionParams)])
     async def events(params: SessionParams) -> AsyncIterator[SessionEvent]:

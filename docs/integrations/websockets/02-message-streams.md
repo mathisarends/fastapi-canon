@@ -1,9 +1,14 @@
 # Message streams
 
-`@channel.stream()` declares an operation which delivers a sequence of results.
-`AsyncIterator[T]` selects JSON messages; binary frames use
-`@router.binary_stream()` on a dedicated endpoint. The signature is inspected at registration;
-no generator is executed to discover its transport. Use explicit annotations.
+`@channel.stream()` starts a generator each time a client opens a stream.
+One call can keep delivering updates until cancelled, even with no parameters.
+To share updates across views, open the stream once and distribute the
+results in the application. Close it when the last reader leaves.
+
+Use `@channel.stream()` for JSON messages on the channel and
+`@router.stream(path)` for binary frames on a dedicated WebSocket.
+Canon inspects the signature at registration without running
+the generator. Use explicit annotations.
 Unconstrained `Any` and a union mixing raw bytes with messages are rejected.
 Scalar values, models, collections and supported model unions are valid messages.
 
@@ -11,7 +16,7 @@ Scalar values, models, collections and supported model unions are valid messages
 from collections.abc import AsyncIterator
 
 from fastapi_canon import APIRouter
-from fastapi_canon.integrations.websockets import RpcChannel
+from fastapi_canon.integrations.websockets import WebSocketChannel
 from pydantic import BaseModel
 
 
@@ -19,7 +24,7 @@ class Progress(BaseModel):
     percent: int
 
 
-jobs = RpcChannel(namespace="jobs")
+jobs = WebSocketChannel(namespace="jobs")
 
 
 @jobs.stream()
@@ -32,7 +37,7 @@ router = APIRouter()
 router.include_channel(jobs, path="/rpc")
 
 
-@router.binary_stream("/download", content_type="application/octet-stream")
+@router.stream("/download", content_type="application/octet-stream")
 async def download() -> AsyncIterator[bytes]:
     yield b"first chunk"
     yield b"second chunk"
@@ -117,10 +122,8 @@ and permanent rejection surface the terminal cause.
 
 A full message-stream consumer queue fails that stream explicitly. A shared
 transport queue overflow that would discard stream data fails the transport.
-Passive events retain their configurable overflow behavior and counters. This
-bounded-buffer policy avoids silently turning a partial result into successful
-completion; it does not promise durable delivery across disconnects. Binary
-streams retain socket backpressure.
+After a reconnect, refresh shared state from a snapshot or resume from a
+cursor. Binary streams retain socket backpressure.
 
 For upgrades, follow the [0.15.0 migration](../../24-upgrading.md#upgrade-to-0150).
 The old `subscription()` decorator, `.subscribe` / `.unsubscribe` controls and

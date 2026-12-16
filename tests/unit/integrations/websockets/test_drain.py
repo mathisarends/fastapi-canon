@@ -11,12 +11,12 @@ import uvicorn
 from fastapi import FastAPI
 from fastapi_canon import Inject
 from fastapi_canon.integrations.websockets import (
-    RpcChannel,
     RpcConnectionClose,
     RpcDisconnect,
     RpcDrain,
     RpcMiddleware,
     RpcSocket,
+    WebSocketChannel,
 )
 from fastapi_canon.integrations.websockets.definition import RpcDefinition
 from fastapi_canon.integrations.websockets.testing import (
@@ -24,7 +24,6 @@ from fastapi_canon.integrations.websockets.testing import (
     InMemorySocketFactory,
     RpcTestHandshakeRejected,
 )
-from pydantic import BaseModel
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
@@ -37,7 +36,7 @@ def request(request_id, method="work.slow"):
 
 def slow_service(*, middleware=()):
     entered, release, cancelled = (asyncio.Event() for _ in range(3))
-    channel = RpcChannel(namespace="work")
+    channel = WebSocketChannel(namespace="work")
 
     @channel.method()
     async def slow() -> int:
@@ -151,24 +150,10 @@ async def test_controlled_grace_expiry_cancels_stuck_work_and_cleans_sessions(
         assert not asyncio.all_tasks() - before
 
 
-async def test_drain_stops_event_producer_and_flushes_queued_response():
+async def test_drain_flushes_queued_response_before_closing():
     async with asyncio.timeout(10):
-        producer_started, stopped, send_started, allow_send = (
-            asyncio.Event() for _ in range(4)
-        )
-        channel = RpcChannel(namespace="work")
-
-        class Update(BaseModel):
-            value: int
-
-        @channel.event()
-        async def updates() -> AsyncIterator[Update]:
-            producer_started.set()
-            try:
-                await asyncio.Future()
-                yield Update(value=1)
-            finally:
-                stopped.set()
+        send_started, allow_send = asyncio.Event(), asyncio.Event()
+        channel = WebSocketChannel(namespace="work")
 
         @channel.method()
         async def quick() -> int:
@@ -189,11 +174,10 @@ async def test_drain_stops_event_producer_and_flushes_queued_response():
 
         async with InMemorySocketFactory(service, configure=configure) as factory:
             client = await factory("ws://test/rpc")
-            await producer_started.wait()
             await client.send(request(1, "work.quick"))
             await send_started.wait()
             draining = asyncio.create_task(service.drain.drain(timeout_seconds=2))
-            await stopped.wait()
+            await asyncio.sleep(0)
             assert not draining.done()
             allow_send.set()
             assert json.loads(await client.recv())["result"] == 42
@@ -205,7 +189,7 @@ async def test_drain_stops_event_producer_and_flushes_queued_response():
 async def test_shutdown_cleans_subscription_while_another_request_is_stuck(drain):
     before = asyncio.all_tasks()
     subscribed, stopped, working = (asyncio.Event() for _ in range(3))
-    channel = RpcChannel(namespace="work")
+    channel = WebSocketChannel(namespace="work")
 
     @channel.stream()
     async def events() -> AsyncIterator[int]:
@@ -254,7 +238,7 @@ async def test_blocked_flush_is_cancelled_at_grace_expiry(monkeypatch):
         send_started, send_cancelled, expired, timer_started = (
             asyncio.Event() for _ in range(4)
         )
-        channel = RpcChannel(namespace="work")
+        channel = WebSocketChannel(namespace="work")
 
         @channel.method()
         async def quick() -> int:
@@ -311,7 +295,9 @@ async def test_drain_rechecks_handshake_after_authentication_race():
             await release.wait()
 
         service.socket(
-            "/rpc", channels=[RpcChannel(namespace="auth")], before_accept=authenticate
+            "/rpc",
+            channels=[WebSocketChannel(namespace="auth")],
+            before_accept=authenticate,
         )
         async with InMemorySocketFactory(service) as factory:
             opening = asyncio.create_task(factory("ws://test/rpc"))
@@ -349,7 +335,7 @@ async def test_long_lived_streams_close_with_restart_at_grace_expiry(kind, monke
         import fastapi_canon.integrations.websockets.drain as module
 
         entered, cancelled, expired, timer_started = (asyncio.Event() for _ in range(4))
-        channel = RpcChannel(namespace="streams")
+        channel = WebSocketChannel(namespace="streams")
 
         @channel.stream()
         async def frames() -> AsyncIterator[bytes]:

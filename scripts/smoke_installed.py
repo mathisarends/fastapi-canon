@@ -115,15 +115,15 @@ def _main() -> None:
     if "websockets" in selected:
         from fastapi_canon import APIRouter, Inject
         from fastapi_canon.integrations.websockets import (
-            RpcChannel,
             RpcMiddleware,
             RpcSocket,
+            WebSocketChannel,
         )
         from fastapi_canon.integrations.websockets.adapters.fastapi import (
             CanonWebSocketRouter,
         )
 
-        channel = RpcChannel(namespace="health")
+        channel = WebSocketChannel(namespace="health")
 
         @channel.method("ping")
         async def ping() -> str:
@@ -161,7 +161,7 @@ def _main() -> None:
             context=connection_label, middleware=[RpcMiddleware()]
         )
         custom_rpc.socket(
-            "/custom", channels=[RpcChannel(namespace="custom")], serve=custom
+            "/custom", channels=[WebSocketChannel(namespace="custom")], serve=custom
         )
         routers.append(custom_rpc)
         _cli("websockets")

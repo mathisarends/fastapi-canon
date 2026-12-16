@@ -10,12 +10,12 @@ import pytest
 from fastapi_canon import Inject
 from fastapi_canon.integrations.websockets import (
     ProtocolDefinitionError,
-    RpcChannel,
     RpcConnectionClose,
     RpcErrorBinding,
     RpcMessageType,
     RpcRejection,
     RpcSocketProtocol,
+    WebSocketChannel,
 )
 from fastapi_canon.integrations.websockets.definition import RpcDefinition
 from pydantic import BaseModel, ConfigDict, Field, field_serializer
@@ -35,7 +35,7 @@ class Pong(BaseModel):
     value: int
 
 
-channel = RpcChannel(namespace="messages")
+channel = WebSocketChannel(namespace="messages")
 
 
 @socket_of(channel, "ping")
@@ -76,7 +76,7 @@ async def test_message_calls_are_sequential_with_paths_and_invocation_scopes() -
         finally:
             released.append(invocation)
 
-    channel = RpcChannel(namespace="scoped", resolver_scope=scope)
+    channel = WebSocketChannel(namespace="scoped", resolver_scope=scope)
 
     @socket_of(channel)
     async def handle(payload: Ping, multiplier: int, offset: Inject[Offset]) -> Pong:
@@ -113,7 +113,7 @@ async def test_disconnect_cancels_a_message_call_and_releases_its_scope() -> Non
         finally:
             released.set()
 
-    channel = RpcChannel(namespace="cancel", resolver_scope=scope)
+    channel = WebSocketChannel(namespace="cancel", resolver_scope=scope)
 
     @socket_of(channel)
     async def handle(message: Ping) -> Pong:
@@ -135,7 +135,7 @@ async def test_message_handler_exceptions_use_declared_close_bindings() -> None:
     class Denied(Exception):
         pass
 
-    channel = RpcChannel(namespace="rejections")
+    channel = WebSocketChannel(namespace="rejections")
 
     @socket_of(
         channel,
@@ -166,7 +166,7 @@ async def test_invalid_queued_input_cancels_an_active_invocation_and_its_scope()
         finally:
             released.set()
 
-    channel = RpcChannel(namespace="invalid", resolver_scope=scope)
+    channel = WebSocketChannel(namespace="invalid", resolver_scope=scope)
 
     @socket_of(channel)
     async def handle(message: Ping) -> Pong:
@@ -188,7 +188,7 @@ async def test_invalid_queued_input_cancels_an_active_invocation_and_its_scope()
 
 
 async def test_none_response_is_json_null() -> None:
-    channel = RpcChannel(namespace="null")
+    channel = WebSocketChannel(namespace="null")
 
     @socket_of(channel)
     async def handle(message: Ping) -> None:
@@ -221,7 +221,7 @@ async def test_invalid_messages_close_without_reaching_the_handler(message) -> N
 
 
 async def test_invalid_outgoing_models_cannot_bypass_validation() -> None:
-    broken = RpcChannel(namespace="broken")
+    broken = WebSocketChannel(namespace="broken")
 
     @socket_of(broken)
     async def invalid(message: Ping) -> Pong:
@@ -257,7 +257,7 @@ type Incoming = Annotated[Ping | Pong, Field(discriminator="type")]
 
 
 async def test_discriminated_unions_are_preserved() -> None:
-    union = RpcChannel(namespace="union")
+    union = WebSocketChannel(namespace="union")
     received = []
 
     @socket_of(union)
@@ -282,7 +282,7 @@ class AliasedOutput(BaseModel):
 
 
 async def test_serialization_aliases_and_serializers_define_the_output() -> None:
-    channel = RpcChannel(namespace="aliases")
+    channel = WebSocketChannel(namespace="aliases")
 
     @socket_of(channel)
     async def handle(message: Ping) -> AliasedOutput:
@@ -305,13 +305,15 @@ async def test_serialization_aliases_and_serializers_define_the_output() -> None
 def test_typed_sockets_reject_incompatible_framing_and_encoding() -> None:
     with pytest.raises(ProtocolDefinitionError, match="text"):
 
-        @socket_of(RpcChannel(namespace="binary"), messages=(RpcMessageType.BINARY,))
+        @socket_of(
+            WebSocketChannel(namespace="binary"), messages=(RpcMessageType.BINARY,)
+        )
         async def binary(message: Ping) -> Pong: ...
 
     with pytest.raises(ProtocolDefinitionError, match="JSON"):
 
         @socket_of(
-            RpcChannel(namespace="encoding"),
+            WebSocketChannel(namespace="encoding"),
             protocol=RpcSocketProtocol("x", encoding="cbor"),
         )
         async def cbor(message: Ping) -> Pong: ...
@@ -320,23 +322,23 @@ def test_typed_sockets_reject_incompatible_framing_and_encoding() -> None:
 def test_message_handler_annotations_and_parameters_are_required() -> None:
     with pytest.raises(ProtocolDefinitionError, match="concrete"):
 
-        @socket_of(RpcChannel(namespace="unknown"))
+        @socket_of(WebSocketChannel(namespace="unknown"))
         async def unknown(message: Any) -> Pong: ...
 
     with pytest.raises(ProtocolDefinitionError, match="return annotations"):
 
-        @socket_of(RpcChannel(namespace="missing"))
+        @socket_of(WebSocketChannel(namespace="missing"))
         async def missing(message: Ping): ...
 
     with pytest.raises(ProtocolDefinitionError, match="required"):
 
-        @socket_of(RpcChannel(namespace="default"))
+        @socket_of(WebSocketChannel(namespace="default"))
         async def default(message: int = 0) -> int:
             return message
 
     with pytest.raises(ProtocolDefinitionError, match="passable by name"):
 
-        @socket_of(RpcChannel(namespace="positional"))
+        @socket_of(WebSocketChannel(namespace="positional"))
         async def positional(message: Ping, /) -> Pong: ...
 
     with pytest.raises(ProtocolDefinitionError, match="also be a path variable"):

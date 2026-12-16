@@ -3,9 +3,9 @@ from pathlib import Path
 
 import pytest
 from fastapi_canon.integrations.websockets import (
-    RpcChannel,
     RpcError,
     ServerVariable,
+    WebSocketChannel,
 )
 from fastapi_canon.integrations.websockets.definition import RpcDefinition
 from fastapi_canon.integrations.websockets.schema import render_openrpc
@@ -22,7 +22,7 @@ class MissingError(RpcError):
     details: Missing
 
 
-channel = RpcChannel(namespace="control")
+channel = WebSocketChannel(namespace="control")
 
 
 @channel.method(raises=[MissingError])

@@ -1,17 +1,16 @@
 import json
 
-from fastapi_canon.integrations.websockets import RpcChannel, RpcProtocol
+from fastapi_canon.integrations.websockets import RpcProtocol, WebSocketChannel
 from fastapi_canon.integrations.websockets.definition import RpcDefinition
 from fastapi_canon.integrations.websockets.schema import render_openrpc
 
 from tests.unit.integrations.websockets.conftest import (
-    GreetingNotificationMethod,
     GreetingRpcMethod,
 )
 
 
 def test_contract_exports_cancellation_and_only_explicit_method_deadlines():
-    channel = RpcChannel(namespace="deadlines")
+    channel = WebSocketChannel(namespace="deadlines")
 
     @channel.method()
     async def inherited() -> None: ...
@@ -57,20 +56,20 @@ def test_params_are_optional_when_the_model_has_no_required_fields(
     assert "params" in schemas["SayRequest"]["required"]
 
 
-def test_notifications_and_their_types_are_indexed_as_extensions(
-    protocol: RpcProtocol,
-) -> None:
+def test_openrpc_describes_the_typed_change_stream(protocol: RpcProtocol) -> None:
     document = render_openrpc(protocol, title="Greeting Protocol")
 
     assert document["x-rpc-protocol-version"] == protocol.version
-    assert [item["name"] for item in document["x-rpc-notification-types"]] == [
-        "greeting.said",
-        "greeting.forgotten",
-    ]
-    notification = document["x-rpc-notifications"][0]
-    assert notification["name"] == GreetingNotificationMethod.CHANGED
-    assert notification["message"] == {
-        "$ref": "#/components/schemas/GreetingChangedNotification"
+    assert document["x-rpc-notifications"] == []
+    (stream,) = document["x-rpc-streams"]
+    assert stream["name"] == "greeting.changed"
+    assert stream["open"] == "greeting.changed.open"
+    assert stream["cancel"] == "greeting.changed.cancel"
+    assert stream["payload"] == {
+        "anyOf": [
+            {"$ref": "#/components/schemas/GreetingSaid"},
+            {"$ref": "#/components/schemas/GreetingForgotten"},
+        ]
     }
 
 

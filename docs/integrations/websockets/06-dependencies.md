@@ -6,7 +6,7 @@ the handler.
 
 ```python
 from fastapi_canon import Inject
-from fastapi_canon.integrations.websockets import RpcChannel
+from fastapi_canon.integrations.websockets import WebSocketChannel
 
 
 class TaskStore:
@@ -14,7 +14,7 @@ class TaskStore:
         return 1
 
 
-tasks = RpcChannel(namespace="tasks")
+tasks = WebSocketChannel(namespace="tasks")
 
 
 @tasks.method()
@@ -92,13 +92,12 @@ looks for an optional `enter_scope()` async context manager on the resolver,
 which makes request-scoped cleanup possible:
 
 ```python
-channel = RpcChannel(namespace="tasks", resolver_scope=call_scope)
+channel = WebSocketChannel(namespace="tasks", resolver_scope=call_scope)
 ```
 
-After acceptance, fastapi_canon.integrations.websockets optionally enters the resolver's
-`enter_connection()` context for the socket lifetime. Event sources live in
-that connection scope; binary streams additionally enter their channel's
-resolver scope.
+After acceptance, Canon enters the resolver's optional `enter_connection()`
+context for the socket lifetime. Each message or binary stream also enters
+its channel's resolver scope.
 
 ## Dishka
 

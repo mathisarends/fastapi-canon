@@ -14,10 +14,10 @@ from urllib.parse import urlsplit
 import pytest
 from fastapi_canon import Inject
 from fastapi_canon.integrations.websockets import (
-    RpcChannel,
     RpcMessageType,
     RpcSocket,
     RpcSocketProtocol,
+    WebSocketChannel,
 )
 from fastapi_canon.integrations.websockets.codegen import (
     generate_python_client,
@@ -51,7 +51,7 @@ from tests.unit.integrations.websockets.codegen.test_socket_roundtrip import (
 
 PACKAGE = "echo_client"
 
-echo = RpcChannel(namespace="echo")
+echo = WebSocketChannel(namespace="echo")
 
 
 @socket_of(

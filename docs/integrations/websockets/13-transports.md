@@ -65,7 +65,7 @@ before mounting; each call takes a snapshot. RPC limits, middleware, error
 mapping and handshake rejection options are passed to `include_channel` and
 configure that endpoint. A router `prefix=` is included in endpoint paths and the
 contract. Binary streams and raw sockets are not JSON-RPC channels; declare them
-with `@router.binary_stream()` and `@router.socket()` as described in
+with `@router.stream()` and `@router.socket()` as described in
 [streams](04-streams.md) and [sockets](05-sockets.md).
 
 ### Mount endpoints with FastAPI dependencies
@@ -163,11 +163,11 @@ the ASGI routes, including authentication, hooks, middleware and Dishka scopes.
 
 ```python
 from fastapi_canon import APIRouter
-from fastapi_canon.integrations.websockets import RpcChannel
+from fastapi_canon.integrations.websockets import WebSocketChannel
 from fastapi_canon.integrations.websockets.testing import RpcTestClient
 
 router = APIRouter(prefix="/api")
-channel = RpcChannel(namespace="system")
+channel = WebSocketChannel(namespace="system")
 
 
 @channel.method()
