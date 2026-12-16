@@ -5,6 +5,8 @@ Use `release.toml` and `scripts/release.py` for metadata.
 
 ## Current versions
 
+**Prepared (unreleased)** [0.37.0 upgrade guide](24-upgrading.md#upgrade-to-0370)
+
 **Published** [0.36.0 on PyPI](https://pypi.org/project/fastapi-canon/0.36.0/) ·
 [Upgrade guide](24-upgrading.md#upgrade-to-0360) · [Changelog](../CHANGELOG.md#0360---2026-12-12)
 
@@ -91,8 +93,8 @@ gh workflow run release.yml --repo mathisarends/fastapi-canon --ref main -f pack
 gh run list --repo mathisarends/fastapi-canon --workflow release.yml --limit 10
 ```
 
-The read-only dry run checks both distributions, current and minimum
-dependencies and installed SSE/WebRTC clients. Download
+The dry run verifies the wheel and sdist, checks current and minimum
+dependencies and exercises the installed Streams CLI and backends. Download
 `release-fastapi-canon-VERSION` within 90 days for the artifacts, manifest,
 checks and release notes.
 
