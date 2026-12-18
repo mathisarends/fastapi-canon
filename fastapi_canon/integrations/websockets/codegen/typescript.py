@@ -510,7 +510,7 @@ class _Renderer:
             **context,
         ).rstrip()
 
-    def _filters(self) -> dict[str, object]:
+    def _filters(self) -> dict[str, Callable[..., object]]:
         return {
             "all_optional": lambda parameters: (
                 not any(parameter.required for parameter in parameters)

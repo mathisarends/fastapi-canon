@@ -79,6 +79,7 @@ class RpcDispatcher:
             return adapter(method.result).validate_python(result, from_attributes=True)
 
 
+# smelt: ignore-next[typing/untyped-dict-return] -- keyword arguments of the handler
 async def handler_arguments(
     definition: RpcMethodDefinition | RpcSubscriptionDefinition,
     params: BaseModel | None,

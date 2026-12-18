@@ -3,7 +3,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, NamedTuple
 
-from fastapi_canon.codegen.http_contract import HttpEndpoint, http_endpoints, media_kind
+from fastapi_canon.codegen.http_contract import (
+    HttpEndpoint,
+    HttpRequest,
+    http_endpoints,
+)
 from fastapi_canon.integrations.sse.codegen.ir import OpenApiTypes, Reference, Scalar
 from fastapi_canon.integrations.sse.codegen.names import (
     client_path,
@@ -53,10 +57,9 @@ class PythonHttp:
             models.declarations.setdefault(name, declaration.type)
 
     def _method(self, endpoint: HttpEndpoint) -> PythonMethod:
-        operation = endpoint.operation
-        source = operation["operationId"]
+        source = endpoint.source
         hint = identifier(source, upper=True)
-        group, member = client_path(source, operation.get("tags") or ["http"])
+        group, member = client_path(source, endpoint.tags)
         signature = []
         arguments = []
         path_values = {}
@@ -64,23 +67,21 @@ class PythonHttp:
         if endpoint.request:
             seen.add("body")
         for p in endpoint.parameters:
-            wire = p["name"]
+            wire = p.name
             name = python_identifier(wire)
             if name in seen:
                 raise ValueError(f"Reserved or duplicate Python argument: {name}")
             seen.add(name)
-            annotation = self._annotation(
-                p["schema"], hint + identifier(wire, upper=True)
-            )
-            default = "" if p.get("required") else " | None = None"
+            annotation = self._annotation(p.schema, hint + identifier(wire, upper=True))
+            default = "" if p.required else " | None = None"
             signature.append(f"{name}: {annotation}{default}")
             value = name
-            if self._formatted(p["schema"]):
+            if self._formatted(p.schema):
                 value = f"_http.parameter({annotation}, {name})"
-            if p["in"] == "path":
+            if p.location == "path":
                 path_values["{" + wire + "}"] = f"_http.encode_path({value})"
             else:
-                arguments.append(f"({p['in']!r}, {wire!r}, {value})")
+                arguments.append(f"({p.location!r}, {wire!r}, {value})")
         path = " + ".join(
             path_values.get(part, repr(part))
             for part in re.split(r"(\{[^{}]+\})", endpoint.path)
@@ -102,7 +103,7 @@ class PythonHttp:
         kwargs.extend(["headers=headers", "timeout=timeout"])
         response = self._response(endpoint, hint)
         options.append(response.options)
-        self._errors(operation)
+        self._errors(endpoint)
         return PythonMethod(
             source="http:" + source,
             path=tuple(map(python_identifier, (*group, member))),
@@ -114,8 +115,8 @@ class PythonHttp:
             stream=response.stream,
         )
 
-    def _formatted(self, schema: dict[str, Any]) -> bool:
-        node = resolve_ref(self._types.document, schema)
+    def _formatted(self, schema: Mapping[str, Any]) -> bool:
+        node = resolve_ref(self._types.document, dict(schema))
         if "items" in node:
             return self._formatted(node["items"])
         for key in ("anyOf", "oneOf", "allOf"):
@@ -125,61 +126,53 @@ class PythonHttp:
 
     def _body(
         self,
-        request: Mapping[str, Any],
+        request: HttpRequest,
         hint: str,
         *,
         signature: list[str],
         options: list[str],
     ) -> None:
-        content = request.get("content", {})
-        if len(content) != 1:
+        if len(request.contents) != 1:
             raise ValueError("Python methods need one request media type")
-        media, entry = next(iter(content.items()))
-        kind = media_kind(media)
-        if "*" in media or entry.get("encoding"):
-            raise ValueError(f"Unsupported request media or custom encoding: {media}")
-        if kind == "binary":
+        content = request.contents[0]
+        if content.kind == "binary":
             annotation = "bytes | AsyncIterable[bytes]"
-        elif kind == "text":
+        elif content.kind == "text":
             annotation = "str"
-        elif kind == "multipart":
-            schema = resolve_ref(self._types.document, entry.get("schema", {}))
+        elif content.kind == "multipart":
+            schema = resolve_ref(self._types.document, dict(content.schema))
             if not schema.get("properties"):
                 raise ValueError("Multipart requests need named fields")
             annotation = "Mapping[str, _http.FormValue]"
         else:
-            annotation = self._annotation(entry.get("schema", {}), hint + "Body")
+            annotation = self._annotation(content.schema, hint + "Body")
             options.append(f"encoder=_http.adapter({annotation})")
-        default = "" if request.get("required") else " | _http.Unset = _http.UNSET"
+        default = "" if request.required else " | _http.Unset = _http.UNSET"
         signature.append(f"body: {annotation}{default}")
-        options.extend([f"media={media!r}", f"kind={kind!r}"])
+        options.extend([f"media={content.name!r}", f"kind={content.kind!r}"])
 
     def _response(self, endpoint: HttpEndpoint, hint: str) -> _ResponseShape:
         annotations = []
         cases = []
         downloads = False
-        for status, content in endpoint.responses.items():
-            if not content:
+        for status, contents in endpoint.responses.items():
+            if not contents:
                 redirect = status.startswith("3") and status != "304"
                 annotations.append("_http.Response" if redirect else "None")
                 cases.append(f"{status}: {'_http.Response' if redirect else 'None'}")
                 continue
             media_types = []
-            for name, entry in content.items():
-                media = name.partition(";")[0].strip().lower()
-                kind = media_kind(name)
-                if kind == "json":
-                    result = self._annotation(
-                        entry.get("schema", {}), hint + "Response"
-                    )
+            for content in contents:
+                if content.kind == "json":
+                    result = self._annotation(content.schema, hint + "Response")
                     annotations.append(result)
-                    media_types.append(f"{media!r}: _http.adapter({result})")
-                elif kind == "text":
+                    media_types.append(f"{content.media!r}: _http.adapter({result})")
+                elif content.kind == "text":
                     annotations.append("str")
-                    media_types.append(f"{media!r}: str")
+                    media_types.append(f"{content.media!r}: str")
                 else:
                     downloads = True
-                    media_types.append(f"{media!r}: bytes")
+                    media_types.append(f"{content.media!r}: bytes")
             if media_types:
                 cases.append(f"{status}: {{" + ", ".join(media_types) + "}")
         if downloads:
@@ -198,11 +191,9 @@ class PythonHttp:
             options="responses={" + ", ".join(cases) + "}",
         )
 
-    def _errors(self, operation: Mapping[str, Any]) -> None:
+    def _errors(self, endpoint: HttpEndpoint) -> None:
         document = self._types.document
-        for status, raw in operation["responses"].items():
-            if not status.startswith(("4", "5")):
-                continue
+        for raw in endpoint.failures:
             for media, entry in resolve_ref(document, raw).get("content", {}).items():
                 if (
                     media.partition(";")[0].strip().lower()

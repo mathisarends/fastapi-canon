@@ -137,9 +137,8 @@ class RpcServer:
         if isinstance(raw_request, list):
             if not raw_request or len(raw_request) > self._limits.max_batch_size:
                 return await self.handle_failure(raw_request, RpcInvalidRequestError())
-            responses = await asyncio.gather(
-                *(self.handle_one_bounded(item) for item in raw_request)
-            )
+            handling = [self.handle_one_bounded(item) for item in raw_request]
+            responses = await asyncio.gather(*handling)
             return [response for response in responses if response is not None] or None
         return await self.handle_one_bounded(raw_request)
 

@@ -530,10 +530,10 @@ def _status_binding(error: Error[Any], rejection: RpcRejection) -> RpcErrorBindi
 
 
 def _check_details_fields(exception: type[Exception], details: type[BaseModel]) -> None:
-    attributes = set().union(
-        *(getattr(cls, "__annotations__", {}) for cls in exception.__mro__)
-    )
-    attributes.update(name for cls in exception.__mro__ for name in vars(cls))
+    attributes: set[str] = set()
+    for cls in exception.__mro__:
+        attributes.update(getattr(cls, "__annotations__", {}))
+        attributes.update(vars(cls))
     with suppress(TypeError, ValueError):
         attributes.update(
             name

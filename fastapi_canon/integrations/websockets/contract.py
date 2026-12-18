@@ -10,6 +10,17 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Self
 
 from fastapi_canon.error import ErrorCatalog, registry_scope
+from fastapi_canon.integrations.websockets.documents import (
+    BinaryStreamDocument,
+    CloseDocument,
+    ConnectionDetails,
+    ServerDocument,
+    SocketDetails,
+    SocketDocument,
+    SocketProtocolDocument,
+    StreamContentTypes,
+    TransportDocument,
+)
 from fastapi_canon.integrations.websockets.errors import (
     ProtocolDefinitionError,
     RpcErrorBinding,
@@ -29,6 +40,9 @@ if TYPE_CHECKING:
     from fastapi_canon.integrations.websockets.definition import (
         RpcAnyEndpoint,
         RpcDefinition,
+        RpcEndpoint,
+        RpcSocketEndpoint,
+        RpcStreamEndpoint,
     )
 
 
@@ -52,6 +66,7 @@ class ServerVariable:
                 "OpenRPC server variable default must be one of its enum values"
             )
 
+    # smelt: ignore-next[typing/untyped-dict-return] -- public OpenRPC object
     def document(self) -> dict[str, Any]:
         value: dict[str, Any] = {"default": self.default}
         if self.description is not None:
@@ -66,8 +81,11 @@ class RpcContract:
     protocol: RpcProtocol
     title: str
     description: str = "Typed JSON-RPC API."
+    # smelt: ignore-next[typing/untyped-dict-field] -- public, callers may add keys
     servers: tuple[Mapping[str, Any], ...] = ()
+    # smelt: ignore-next[typing/untyped-dict-field] -- public, callers may add keys
     binary_streams: tuple[Mapping[str, Any], ...] = ()
+    # smelt: ignore-next[typing/untyped-dict-field] -- public, callers may add keys
     sockets: tuple[Mapping[str, Any], ...] = ()
     _error_registry: ErrorCatalog | None = field(
         default=None, repr=False, compare=False
@@ -89,6 +107,7 @@ class RpcContract:
     def with_error_catalog(self, catalog: ErrorCatalog | None) -> Self:
         return replace(self, _error_registry=catalog)
 
+    # smelt: ignore-next[typing/untyped-dict-return] -- public OpenRPC document
     def to_openrpc(self) -> dict[str, Any]:
         from fastapi_canon.integrations.websockets.schema import render_openrpc
 
@@ -158,9 +177,9 @@ def contract_from_endpoints(
     base_url = base_url.rstrip("/")
     supplied = dict(variables if variables is not None else {})
     used: set[str] = set()
-    servers = []
-    streams = []
-    sockets = []
+    servers: list[ServerDocument] = []
+    streams: list[BinaryStreamDocument] = []
+    sockets: list[SocketDocument] = []
     for endpoint in endpoints:
         match endpoint:
             case RpcEndpoint():
@@ -182,68 +201,17 @@ def contract_from_endpoints(
         url = base_url + endpoint.path
         names = tuple(dict.fromkeys(re.findall(r"{([^{}]+)}", url)))
         used.update(names)
-        variable_docs = {
+        documented = {
             name: supplied.get(name, ServerVariable(default=f"{{{name}}}")).document()
             for name in names
         }
         match endpoint:
             case RpcEndpoint():
-                transport: dict[str, Any] = {
-                    "type": "websocket",
-                    "messageEncoding": "json",
-                    "frameType": "text",
-                }
-                if endpoint.subprotocol:
-                    transport["subprotocols"] = [endpoint.subprotocol]
-                server: dict[str, Any] = {
-                    "name": endpoint.name,
-                    "url": url,
-                    "x-rpckit-transport": transport,
-                }
-                if endpoint.summary:
-                    server["summary"] = endpoint.summary
-                if variable_docs:
-                    server["variables"] = variable_docs
-                servers.append(server)
+                servers.append(_server(endpoint, url, documented))
             case RpcStreamEndpoint():
-                stream = endpoint.stream
-                item: dict[str, Any] = {
-                    "name": stream.name,
-                    "url": url,
-                    "direction": stream.direction.value,
-                }
-                if stream.direction is not RpcStreamDirection.CLIENT_TO_SERVER:
-                    item["contentType"] = stream.content_type
-                if stream.input_content_type is not None:
-                    item["inputContentType"] = stream.input_content_type
-                item["frameType"] = "binary"
-                summary = stream.summary or endpoint.summary
-                if summary:
-                    item["summary"] = summary
-                if variable_docs:
-                    item["variables"] = variable_docs
-                if endpoint.subprotocol:
-                    item["subprotocols"] = [endpoint.subprotocol]
-                streams.append(item)
+                streams.append(_binary_stream(endpoint, url, documented))
             case RpcSocketEndpoint():
-                definition = endpoint.socket
-                entry: dict[str, Any] = {
-                    "name": definition.name,
-                    "url": url,
-                    "messageTypes": [item.value for item in definition.messages],
-                }
-                summary = definition.summary or endpoint.summary
-                if summary:
-                    entry["summary"] = summary
-                if variable_docs:
-                    entry["variables"] = variable_docs
-                if endpoint.subprotocol:
-                    entry["subprotocols"] = [endpoint.subprotocol]
-                if definition.closes:
-                    entry["closes"] = [_close(binding) for binding in definition.closes]
-                if definition.protocol is not None:
-                    entry["x-rpckit-protocol"] = _socket_protocol(definition.protocol)
-                sockets.append(entry)
+                sockets.append(_socket(endpoint, url, documented))
     unused = set(supplied) - used
     if unused:
         raise ProtocolDefinitionError(
@@ -260,22 +228,101 @@ def contract_from_endpoints(
     )
 
 
-def _close(binding: RpcErrorBinding[Any]) -> dict[str, Any]:
+def _server(
+    endpoint: RpcEndpoint[Any], url: str, variables: dict[str, dict[str, Any]]
+) -> ServerDocument:
+    transport: TransportDocument = {
+        "type": "websocket",
+        "messageEncoding": "json",
+        "frameType": "text",
+    }
+    if endpoint.subprotocol:
+        transport["subprotocols"] = [endpoint.subprotocol]
+    document: ServerDocument = {
+        "name": endpoint.name,
+        "url": url,
+        "x-rpckit-transport": transport,
+    }
+    if endpoint.summary:
+        document["summary"] = endpoint.summary
+    if variables:
+        document["variables"] = variables
+    return document
+
+
+def _binary_stream(
+    endpoint: RpcStreamEndpoint[Any], url: str, variables: dict[str, dict[str, Any]]
+) -> BinaryStreamDocument:
+    stream = endpoint.stream
+    content_types: StreamContentTypes = {}
+    if stream.direction is not RpcStreamDirection.CLIENT_TO_SERVER:
+        content_types["contentType"] = stream.content_type
+    if stream.input_content_type is not None:
+        content_types["inputContentType"] = stream.input_content_type
+    summary = stream.summary or endpoint.summary
+    return {
+        "name": stream.name,
+        "url": url,
+        "direction": stream.direction.value,
+        **content_types,
+        "frameType": "binary",
+        **_connection_details(summary, variables, endpoint.subprotocol),
+    }
+
+
+def _socket(
+    endpoint: RpcSocketEndpoint[Any], url: str, variables: dict[str, dict[str, Any]]
+) -> SocketDocument:
+    definition = endpoint.socket
+    details: SocketDetails = {}
+    if definition.closes:
+        details["closes"] = [_close(binding) for binding in definition.closes]
+    if definition.protocol is not None:
+        details["x-rpckit-protocol"] = _socket_protocol(definition.protocol)
+    summary = definition.summary or endpoint.summary
+    return {
+        "name": definition.name,
+        "url": url,
+        "messageTypes": [item.value for item in definition.messages],
+        **_connection_details(summary, variables, endpoint.subprotocol),
+        **details,
+    }
+
+
+def _connection_details(
+    summary: str | None, variables: dict[str, dict[str, Any]], subprotocol: str | None
+) -> ConnectionDetails:
+    details: ConnectionDetails = {}
+    if summary:
+        details["summary"] = summary
+    if variables:
+        details["variables"] = variables
+    if subprotocol:
+        details["subprotocols"] = [subprotocol]
+    return details
+
+
+def _close(binding: RpcErrorBinding[Any]) -> CloseDocument:
     assert binding.rejection is not None
-    close: dict[str, Any] = {
+    document: CloseDocument = {
         "code": REJECTION_CLOSE_CODES[binding.rejection],
         "x-rpckit-code": binding.code,
     }
     if (reason := binding.static_message) is not None:
-        close["reason"] = close_reason(reason)
-    return close
+        document["reason"] = close_reason(reason)
+    return document
 
 
-def _socket_protocol(protocol: RpcSocketProtocol) -> dict[str, Any]:
-    entry: dict[str, Any] = {"name": protocol.name}
-    if protocol.version is not None:
-        entry["version"] = protocol.version
-    entry["encoding"] = protocol.encoding
+def _socket_protocol(protocol: RpcSocketProtocol) -> SocketProtocolDocument:
+    document: SocketProtocolDocument
+    if protocol.version is None:
+        document = {"name": protocol.name, "encoding": protocol.encoding}
+    else:
+        document = {
+            "name": protocol.name,
+            "version": protocol.version,
+            "encoding": protocol.encoding,
+        }
     if protocol.schemas:
-        entry["schemas"] = list(protocol.schemas)
-    return entry
+        document["schemas"] = list(protocol.schemas)
+    return document

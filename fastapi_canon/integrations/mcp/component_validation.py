@@ -19,26 +19,9 @@ class ComponentValidation(Middleware):
         _validate_components(result)
         return result
 
-    async def on_list_prompts(
-        self, context: MiddlewareContext[Any], call_next: Any
-    ) -> Any:
-        result = await call_next(context)
-        _validate_components(result)
-        return result
-
-    async def on_list_resources(
-        self, context: MiddlewareContext[Any], call_next: Any
-    ) -> Any:
-        result = await call_next(context)
-        _validate_components(result)
-        return result
-
-    async def on_list_resource_templates(
-        self, context: MiddlewareContext[Any], call_next: Any
-    ) -> Any:
-        result = await call_next(context)
-        _validate_components(result)
-        return result
+    on_list_prompts = on_list_tools
+    on_list_resources = on_list_tools
+    on_list_resource_templates = on_list_tools
 
     async def on_call_tool(
         self, context: MiddlewareContext[Any], call_next: Any

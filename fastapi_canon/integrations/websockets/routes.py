@@ -4,6 +4,7 @@ from typing import Any
 
 from dishka import DependencyKey, Scope
 from fastapi import FastAPI
+from pydantic import JsonValue
 
 from fastapi_canon.diagnostics import CheckIssue, CheckResult, qualified_name
 from fastapi_canon.integration import IntegrationRoute, RouteContext
@@ -23,7 +24,7 @@ class OpenRpcExporter:
 
     def export(
         self, app: FastAPI, routes: Sequence[tuple[str, Any]], *, base_url: str
-    ) -> dict[str, Any] | None:
+    ) -> dict[str, JsonValue] | None:
         from fastapi_canon.integrations.websockets.schema.application import (
             export_rpc_contract,
         )

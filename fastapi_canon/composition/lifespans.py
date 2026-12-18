@@ -43,6 +43,7 @@ def bind_lifespan(
         return lifespan
 
     @asynccontextmanager
+    # smelt: ignore-next[typing/untyped-dict-return] -- Starlette lifespan state
     async def injected(app: FastAPI) -> AsyncGenerator[Mapping[str, Any] | None]:
         container = getattr(app.state, "dishka_container", None)
         if container is None:
@@ -128,6 +129,7 @@ def read_signature(target: Callable[..., Any]) -> Signature:
     return signature(target)
 
 
+# smelt: ignore-next[typing/untyped-dict-return] -- get_type_hints result
 def _parameter_hints(
     annotated: Any, parameters: tuple[Parameter, ...]
 ) -> dict[str, Any]:

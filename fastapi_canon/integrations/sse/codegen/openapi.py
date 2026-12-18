@@ -23,6 +23,7 @@ def is_event_stream(media_type: str) -> bool:
     return media_type.partition(";")[0].strip().lower() == "text/event-stream"
 
 
+# smelt: ignore-next[typing/untyped-dict-return] -- any OpenAPI object
 def resolve_ref(document: Document, value: Document) -> Document:
     seen: set[str] = set()
     while "$ref" in value:
@@ -54,6 +55,7 @@ def resolve_pointer(document: Document, ref: str) -> Any:
     return target
 
 
+# smelt: ignore-next[typing/untyped-dict-return] -- public OpenAPI document
 def export_schema(app: FastAPI) -> Document:
     try:
         document = export_openapi(app)

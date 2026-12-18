@@ -264,14 +264,14 @@ class APIRouter(CanonRouter):
 
         def decorate(handler: Handler) -> Handler:
             channel = WebSocketChannel(namespace=self.namespace or "")
-            declaration: dict[str, Any] = {
-                "protocol": protocol,
-                "closes": closes,
-                "summary": summary,
-            }
-            if messages is not None:
-                declaration["messages"] = messages
-            declare_socket(channel, handler, **declaration)
+            declare_socket(
+                channel,
+                handler,
+                protocol=protocol,
+                messages=messages,
+                closes=closes,
+                summary=summary,
+            )
             adapter = CanonWebSocketRouter(prefix=self.prefix, **connection)
             adapter.socket(
                 path,
@@ -345,7 +345,7 @@ class APIRouter(CanonRouter):
 
         return decorate
 
-    def _connection_options(self, options: ChannelOptions) -> dict[str, Any]:
+    def _connection_options(self, options: ChannelOptions) -> ChannelOptions:
         from fastapi_canon.integrations.websockets.policy import (
             apply_websocket_policy,
         )

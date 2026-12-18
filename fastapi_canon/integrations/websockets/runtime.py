@@ -6,7 +6,7 @@ import time
 from collections.abc import AsyncGenerator, Mapping, Sequence
 from contextlib import asynccontextmanager, nullcontext, suppress
 from functools import partial
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, Protocol
 
 from pydantic import BaseModel, ValidationError
 
@@ -644,11 +644,11 @@ class _RpcSession:
         controls: Sequence[RpcSuccess | RpcFailure] = (),
     ) -> None:
         try:
-            responses = (
-                [await self._collect_one(items[0])]
-                if len(items) == 1
-                else await asyncio.gather(*(self._collect_one(call) for call in items))
-            )
+            if len(items) == 1:
+                responses = [await self._collect_one(items[0])]
+            else:
+                collecting = [self._collect_one(call) for call in items]
+                responses = await asyncio.gather(*collecting)
         finally:
             unfinished = [call.task for call in items if not call.task.done()]
             for task in unfinished:
@@ -1053,14 +1053,7 @@ class _StreamSession:
     def request_close(
         self, code: RpcConnectionClose, reason: str, raw_close_code: int | None = None
     ) -> None:
-        if not self.close_event.is_set() or (
-            not self.client_closed
-            and self.close_value[0] == RpcConnectionClose.NORMAL
-            and (code != RpcConnectionClose.NORMAL)
-        ):
-            self.close_value = (code, reason)
-            self.connection.record_close(code, reason, raw_close_code)
-            self.close_event.set()
+        _request_session_close(self, code, reason, raw_close_code=raw_close_code)
 
     async def _write(self) -> None:
         try:
@@ -1298,14 +1291,7 @@ class _SocketSession:
     def request_close(
         self, code: RpcConnectionClose, reason: str, raw_close_code: int | None = None
     ) -> None:
-        if not self.close_event.is_set() or (
-            not self.client_closed
-            and self.close_value[0] == RpcConnectionClose.NORMAL
-            and (code != RpcConnectionClose.NORMAL)
-        ):
-            self.close_value = (code, reason)
-            self.connection.record_close(code, reason, raw_close_code)
-            self.close_event.set()
+        _request_session_close(self, code, reason, raw_close_code=raw_close_code)
 
     async def _handle(self) -> None:
         try:
@@ -1389,6 +1375,32 @@ class _SocketSession:
             self.request_close(RpcConnectionClose.INTERNAL_ERROR, "Internal error")
 
 
+class _ClosableSession(Protocol):
+    """A stream or socket session whose close the server or the peer can request."""
+
+    close_event: asyncio.Event
+    close_value: tuple[RpcConnectionClose, str]
+    client_closed: bool
+    connection: RpcConnection
+
+
+def _request_session_close(
+    session: _ClosableSession,
+    code: RpcConnectionClose,
+    reason: str,
+    *,
+    raw_close_code: int | None,
+) -> None:
+    if not session.close_event.is_set() or (
+        not session.client_closed
+        and session.close_value[0] == RpcConnectionClose.NORMAL
+        and (code != RpcConnectionClose.NORMAL)
+    ):
+        session.close_value = (code, reason)
+        session.connection.record_close(code, reason, raw_close_code)
+        session.close_event.set()
+
+
 def _leaf_exceptions(error: Exception) -> list[Exception]:
     if isinstance(error, ExceptionGroup):
         return [leaf for item in error.exceptions for leaf in _leaf_exceptions(item)]
@@ -1399,4 +1411,5 @@ class _Prepared(NamedTuple):
     connection: RpcConnection
     resolver: RpcResolver
     values: dict[type[Any], object]
+    # smelt: ignore-next[typing/untyped-dict-field] -- handler path parameters
     path_values: dict[str, Any]

@@ -7,6 +7,8 @@ from importlib.resources import files as resource_files
 from pathlib import Path
 from typing import Any
 
+from pydantic import JsonValue
+
 from fastapi_canon.codegen.generators import Rendering, TargetConfig
 from fastapi_canon.codegen.http_contract import (
     Argument,
@@ -99,7 +101,7 @@ class AppSdkGenerator:
 GENERATOR = AppSdkGenerator()
 
 
-def _selected(document: dict[str, Any], tags: Any) -> dict[str, Any]:
+def _selected(document: dict[str, Any], tags: Any) -> dict[str, JsonValue]:
     if not re.fullmatch(r"3\.[012]\.\d+(?:[-+].+)?", str(document.get("openapi", ""))):
         raise ValueError("The app SDK requires OpenAPI 3.0, 3.1 or 3.2")
     if tags is None:

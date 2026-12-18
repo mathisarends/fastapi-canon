@@ -1,3 +1,4 @@
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from fastapi_canon.codegen.templating import template_environment
@@ -6,7 +7,7 @@ from fastapi_canon.codegen.templating import template_environment
 def render_template(
     name: str,
     *,
-    filters: dict[str, Any] | None = None,
+    filters: Mapping[str, Callable[..., object]] | None = None,
     **context: Any,
 ) -> str:
     environment = template_environment("fastapi_canon.integrations.websockets.codegen")

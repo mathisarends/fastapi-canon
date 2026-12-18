@@ -94,6 +94,7 @@ class ContractExporter(Protocol):
         """The stable document name, also used as its ``<kind>.json`` filename."""
         ...
 
+    # smelt: ignore-next[typing/untyped-dict-return] -- public contract document
     def export(
         self, app: FastAPI, routes: Sequence[tuple[str, Any]], *, base_url: str
     ) -> dict[str, Any] | None:

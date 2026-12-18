@@ -25,6 +25,7 @@ router = APIRouter(
 
 @router.post(
     "",
+    operation_id="tasks.create",
     response_model=TaskResponse,
     status_code=status.HTTP_201_CREATED,
 )
@@ -42,6 +43,7 @@ async def create(
 
 @router.get(
     "",
+    operation_id="tasks.list_recent",
     response_model=TaskListResponse,
     status_code=status.HTTP_200_OK,
 )
@@ -59,6 +61,7 @@ async def list_recent(
 
 @router.post(
     "/{task_id}/completion",
+    operation_id="tasks.complete",
     response_model=TaskResponse,
     status_code=status.HTTP_200_OK,
     raises=[task_not_found],

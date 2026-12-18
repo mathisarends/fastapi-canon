@@ -482,9 +482,9 @@ class WebSocketChannel:
         return result
 
     def reserve_name(self, name: str) -> None:
-        included_controls = set().union(
-            *(_channel_controls(child) for child in self.children)
-        )
+        included_controls: set[str] = set()
+        for child in self.children:
+            included_controls |= _channel_controls(child)
         if name in _channel_names(self) or name in included_controls:
             raise ProtocolDefinitionError(f"Duplicate RPC route: {name}")
         self._names.add(name)
@@ -545,7 +545,7 @@ def declare_socket(
     *,
     name: str | None = None,
     protocol: RpcSocketProtocol | None = None,
-    messages: Iterable[RpcMessageType] = (RpcMessageType.TEXT, RpcMessageType.BINARY),
+    messages: Iterable[RpcMessageType] | None = None,
     closes: Iterable[RpcRejectionDeclaration] = (),
     summary: str | None = None,
 ) -> None:
@@ -554,6 +554,8 @@ def declare_socket(
         raise ProtocolDefinitionError(
             "RPC socket protocol must be an RpcSocketProtocol"
         )
+    if messages is None:
+        messages = tuple(RpcMessageType)
     try:
         declared = frozenset(RpcMessageType(item) for item in messages)
     except ValueError as error:
@@ -605,15 +607,21 @@ def _name(value: object, kind: str) -> str:
 
 
 def _channel_names(channel: WebSocketChannel) -> set[str]:
-    return channel._names.union(*(_channel_names(child) for child in channel.children))
+    names = set(channel._names)
+    for child in channel.children:
+        names |= _channel_names(child)
+    return names
 
 
 def _channel_controls(channel: WebSocketChannel) -> set[str]:
-    return {
+    controls = {
         f"{stream.name}.{suffix}"
         for stream in channel.subscriptions
         for suffix in ("open", "cancel")
-    }.union(*(_channel_controls(child) for child in channel.children))
+    }
+    for child in channel.children:
+        controls |= _channel_controls(child)
+    return controls
 
 
 def _is_free_function(function: FunctionType) -> bool:

@@ -2,6 +2,8 @@ import json
 from typing import Any, Literal
 from urllib.parse import unquote
 
+from pydantic import JsonValue
+
 from fastapi_canon.codegen.schema_emitter import SchemaEmitter
 from fastapi_canon.codegen.sdk_models import SdkModels
 from fastapi_canon.integrations.sse.codegen.names import identifier
@@ -59,7 +61,7 @@ class SchemaTypes:
         )
         return emitter.type(schema)
 
-    def _project(self, node: dict[str, Any], use: SchemaUse) -> dict[str, Any]:
+    def _project(self, node: dict[str, Any], use: SchemaUse) -> dict[str, JsonValue]:
         if node.pop("nullable", False):
             return {"anyOf": [node, {"type": "null"}]}
         if "properties" in node:
@@ -88,7 +90,7 @@ class SchemaTypes:
                 or ("type" in node and constraints[0] not in {"const", "enum"})
             )
         ):
-            parts = [{key: node.pop(key)} for key in constraints]
+            parts: list[JsonValue] = [{key: node.pop(key)} for key in constraints]
             return {"allOf": [*parts, node]}
         return node
 

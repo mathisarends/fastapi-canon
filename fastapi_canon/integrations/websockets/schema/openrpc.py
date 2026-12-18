@@ -5,6 +5,18 @@ from typing import Any
 
 from fastapi_canon.error import resolved_registry
 from fastapi_canon.error.catalog import problem_schema
+from fastapi_canon.integrations.websockets.documents import (
+    ContentDocument,
+    ErrorDocument,
+    JsonObject,
+    MethodDocument,
+    MethodOptions,
+    MethodReferences,
+    SchemaReference,
+    SubscriptionDocument,
+    SubscriptionOptions,
+    SubscriptionReferences,
+)
 from fastapi_canon.integrations.websockets.errors import (
     CanonBinding,
     ProtocolDefinitionError,
@@ -22,7 +34,6 @@ from fastapi_canon.integrations.websockets.request_metadata import (
 from fastapi_canon.integrations.websockets.schema.components import (
     SchemaKey,
     components,
-    described,
     type_name,
 )
 
@@ -39,7 +50,7 @@ def render_openrpc(
     servers: Iterable[Server] = (),
     binary_streams: Iterable[Mapping[str, Any]] = (),
     sockets: Iterable[Mapping[str, Any]] = (),
-) -> dict[str, Any]:
+) -> JsonObject:
     server_documents = tuple(dict(server) for server in servers)
     server_lookup = _server_lookup(server_documents)
     _validate_server_references(protocol, server_lookup)
@@ -49,31 +60,11 @@ def render_openrpc(
     ):
         for error in operation.raises:
             binding = contract_of(error)
-            if not isinstance(binding, CanonBinding):
-                continue
-            name = binding.definition.effective_schema_name
-            schema = problem_schema(
-                resolved_registry(binding.registry), binding.definition
-            )
-            schema.pop("$id", None)
-            schema["x-canon-problem"] = True
-            definitions = schema.pop("$defs", {})
-
-            for key, value in {
-                name: _prefix_problem_refs(schema, name),
-                **{
-                    name + key: _prefix_problem_refs(value, name)
-                    for key, value in definitions.items()
-                },
-            }.items():
-                if key in raw_schemas and raw_schemas[key] != value:
-                    raise ProtocolDefinitionError(
-                        f"Conflicting canonical problem schema {key!r}"
-                    )
-                raw_schemas[key] = value
+            if isinstance(binding, CanonBinding):
+                _add_problem_schemas(raw_schemas, binding)
     schemas = _rewrite_refs(raw_schemas)
-    outputs: dict[SchemaKey, dict[str, Any]] = _rewrite_refs(raw_outputs)
-    document = {
+    outputs: dict[SchemaKey, JsonObject] = _rewrite_refs(raw_outputs)
+    document: dict[str, Any] = {
         "openrpc": OPENRPC_VERSION,
         "info": {
             "title": title,
@@ -109,14 +100,7 @@ def render_openrpc(
         },
         "x-rpc-notifications": [],
         "x-rpc-streams": [
-            described(
-                _with_server(
-                    _stream(subscription, params_names, outputs),
-                    subscription.server,
-                    server_lookup,
-                ),
-                subscription.summary,
-            )
+            _subscription(subscription, params_names, server_lookup, outputs=outputs)
             for subscription in protocol.subscriptions
         ],
         "x-rpc-notification-types": [],
@@ -138,79 +122,105 @@ def render_openrpc(
     return document
 
 
+def _add_problem_schemas(schemas: dict[str, JsonObject], binding: CanonBinding) -> None:
+    name = binding.definition.effective_schema_name
+    problem = problem_schema(resolved_registry(binding.registry), binding.definition)
+    problem.pop("$id", None)
+    problem["x-canon-problem"] = True
+    definitions = problem.pop("$defs", {})
+    additions: dict[str, JsonObject] = {
+        name: _prefix_problem_refs(problem, name),
+        **{
+            name + key: _prefix_problem_refs(definition, name)
+            for key, definition in definitions.items()
+        },
+    }
+    for key, schema in additions.items():
+        if key in schemas and schemas[key] != schema:
+            raise ProtocolDefinitionError(
+                f"Conflicting canonical problem schema {key!r}"
+            )
+        schemas[key] = schema
+
+
 def _method(
     method: RpcMethodDefinition,
     components: dict[str, Any],
-    servers: Mapping[str, dict[str, Any]],
+    servers: Mapping[str, JsonObject],
     *,
     params_name: str | None,
     request_name: str,
-    outputs: Mapping[SchemaKey, dict[str, Any]],
-) -> dict[str, Any]:
-    document: dict[str, Any] = {"name": method.name}
+    outputs: Mapping[SchemaKey, JsonObject],
+) -> MethodDocument:
+    options: MethodOptions = {}
     if method.params_default is not None:
-        document["x-rpc-params-optional"] = True
+        options["x-rpc-params-optional"] = True
     if method.idempotent:
-        document["x-rpc-idempotent"] = True
+        options["x-rpc-idempotent"] = True
     if method.has_timeout:
-        document["x-rpc-request-timeout"] = method.timeout_seconds
-    document |= _session(method.session)
+        options["x-rpc-request-timeout"] = method.timeout_seconds
+    if method.session is not None:
+        options["x-rpc-session"] = method.session
     if method.summary is not None:
-        document["summary"] = method.summary
-    document |= {
+        options["summary"] = method.summary
+    references: MethodReferences = {}
+    if params_name is not None:
+        references["x-rpc-params-schema"] = _ref(params_name)
+    if method.raises:
+        references["errors"] = [_error(error, outputs) for error in method.raises]
+    if method.server is not None:
+        references["servers"] = [servers[method.server]]
+    return {
+        "name": method.name,
+        **options,
         "paramStructure": "by-name",
         "params": _params(params_name, components),
         "result": {"name": "result", "schema": outputs[("method", method.name)]},
         "x-rpc-request-schema": _ref(request_name),
+        **references,
     }
-    if params_name is not None:
-        document["x-rpc-params-schema"] = _ref(params_name)
-    if method.raises:
-        document["errors"] = [_error(error, outputs) for error in method.raises]
-    if method.server is not None:
-        document["servers"] = [servers[method.server]]
-    return document
 
 
-def _stream(
+def _subscription(
     subscription: RpcSubscriptionDefinition,
     params_names: Mapping[str, str],
-    outputs: Mapping[SchemaKey, dict[str, Any]],
-) -> dict[str, Any]:
-    document: dict[str, Any] = {"name": subscription.name}
+    servers: Mapping[str, JsonObject],
+    *,
+    outputs: Mapping[SchemaKey, JsonObject],
+) -> SubscriptionDocument:
+    options: SubscriptionOptions = {}
     if subscription.params_default is not None:
-        document["x-rpc-params-optional"] = True
-    document.update(_session(subscription.session))
-    document.update(
-        {
-            "open": f"{subscription.name}.open",
-            "cancel": f"{subscription.name}.cancel",
-            "id": "streamId",
-            "direction": "server-to-client",
-            "encoding": "json",
-            "overflow": "error",
-            "reconnect": {"default": "fail", "optIn": "restart"},
-            "params": (
-                _ref(params_names[subscription.name])
-                if subscription.name in params_names
-                else None
-            ),
-            "payload": outputs[("stream", subscription.name)],
-        }
-    )
+        options["x-rpc-params-optional"] = True
+    if subscription.session is not None:
+        options["x-rpc-session"] = subscription.session
+    references: SubscriptionReferences = {}
     if subscription.raises:
-        document["errors"] = [_error(error, outputs) for error in subscription.raises]
-    return document
-
-
-def _session(session: str | None) -> dict[str, str]:
-    return {} if session is None else {"x-rpc-session": session}
+        references["errors"] = [_error(error, outputs) for error in subscription.raises]
+    if subscription.server is not None:
+        references["servers"] = [servers[subscription.server]]
+    if subscription.summary is not None:
+        references["summary"] = subscription.summary
+    params_name = params_names.get(subscription.name)
+    return {
+        "name": subscription.name,
+        **options,
+        "open": f"{subscription.name}.open",
+        "cancel": f"{subscription.name}.cancel",
+        "id": "streamId",
+        "direction": "server-to-client",
+        "encoding": "json",
+        "overflow": "error",
+        "reconnect": {"default": "fail", "optIn": "restart"},
+        "params": None if params_name is None else _ref(params_name),
+        "payload": outputs[("stream", subscription.name)],
+        **references,
+    }
 
 
 def _error(
-    error: type[RpcError], outputs: Mapping[SchemaKey, dict[str, Any]]
-) -> dict[str, Any]:
-    document: dict[str, Any] = {
+    error: type[RpcError], outputs: Mapping[SchemaKey, JsonObject]
+) -> ErrorDocument:
+    document: ErrorDocument = {
         "code": int(error.rpc_code),
         "message": error.message,
         "x-rpckit-code": error.code,
@@ -228,10 +238,8 @@ def _error(
     return document
 
 
-def _server_lookup(
-    servers: Iterable[dict[str, Any]],
-) -> dict[str, dict[str, Any]]:
-    lookup: dict[str, dict[str, Any]] = {}
+def _server_lookup(servers: Iterable[JsonObject]) -> dict[str, JsonObject]:
+    lookup: dict[str, JsonObject] = {}
     for server in servers:
         name = server.get("name")
         if not isinstance(name, str) or not name:
@@ -244,7 +252,7 @@ def _server_lookup(
 
 def _validate_server_references(
     protocol: RpcProtocol,
-    servers: Mapping[str, dict[str, Any]],
+    servers: Mapping[str, JsonObject],
 ) -> None:
     references = [
         ("method", method.name, method.server)
@@ -266,20 +274,10 @@ def _validate_server_references(
         )
 
 
-def _with_server(
-    document: dict[str, Any],
-    server: str | None,
-    servers: Mapping[str, dict[str, Any]],
-) -> dict[str, Any]:
-    if server is not None:
-        document["servers"] = [servers[server]]
-    return document
-
-
 def _params(
     params_name: str | None,
     components: dict[str, Any],
-) -> list[dict[str, Any]]:
+) -> list[ContentDocument]:
     if params_name is None:
         return []
     schema = components[params_name]
@@ -290,7 +288,7 @@ def _params(
     ]
 
 
-def _ref(name: str) -> dict[str, str]:
+def _ref(name: str) -> SchemaReference:
     return {"$ref": f"#/components/schemas/{name}"}
 
 

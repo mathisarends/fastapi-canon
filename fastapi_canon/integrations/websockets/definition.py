@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from itertools import chain
 from types import FunctionType, NoneType
-from typing import TYPE_CHECKING, Any, overload
+from typing import TYPE_CHECKING, Any, TypedDict, Unpack, overload
 from urllib.parse import unquote
 
 from pydantic import BaseModel
@@ -385,7 +385,7 @@ class RpcDefinition:
         channels: Sequence[WebSocketChannel] | None = None,
         error_mapper: RpcErrorMapper | None = None,
         path_model: type[BaseModel] | None = None,
-        **options: Any,
+        **options: Unpack[_SocketOptions],
     ) -> RpcEndpoint[Any] | RpcSocketEndpoint[Any]:
         if handler is None:
             if channels is None:
@@ -897,6 +897,17 @@ def channel_name_for_path(path: str) -> str:
     value = re.sub(r"[{}]", "", path)
     value = re.sub(r"[^A-Za-z0-9_-]+", "_", value).strip("_")
     return f"rpc_{value}" if value else "rpc_root"
+
+
+class _SocketOptions(TypedDict, total=False):
+    name: str | None
+    middleware: Sequence[RpcMiddlewareLike]
+    limits: RpcLimits | None
+    subprotocol: str | None
+    summary: str | None
+    before_accept: RpcBeforeAccept | None
+    context: type[Any]
+    rejects: Sequence[RpcRejectionDeclaration]
 
 
 def _validate_context(context: object) -> None:

@@ -1,7 +1,7 @@
 import re
 from collections.abc import Mapping
 from http import HTTPStatus
-from typing import Protocol
+from typing import NotRequired, Protocol, TypedDict
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel
@@ -11,6 +11,22 @@ type JsonValue = JsonScalar | list[JsonValue] | dict[str, JsonValue]
 type OpenAPIHeader = Mapping[str, JsonValue]
 type OpenAPIResponse = dict[str, JsonValue]
 type OpenAPIResponses = dict[int | str, OpenAPIResponse]
+
+ProblemSchema = TypedDict(
+    "ProblemSchema",
+    {
+        "type": str,
+        "title": str,
+        "description": str,
+        "properties": dict[str, JsonValue],
+        "required": list[str],
+        "additionalProperties": bool,
+        "$defs": NotRequired[dict[str, JsonValue]],
+        "examples": NotRequired[list[dict[str, JsonValue]]],
+        "$id": NotRequired[str | None],
+        "x-canon-problem": NotRequired[bool],
+    },
+)
 
 
 class DetailRenderer[ExceptionT: Exception](Protocol):

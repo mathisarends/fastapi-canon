@@ -47,6 +47,7 @@ class ErrorCatalog(Protocol):
         ...
 
 
+# smelt: ignore-next[typing/untyped-dict-return] -- OpenAPI operations
 def iter_operations(
     document: Mapping[str, Any],
 ) -> Iterator[tuple[str, dict[str, Any]]]:

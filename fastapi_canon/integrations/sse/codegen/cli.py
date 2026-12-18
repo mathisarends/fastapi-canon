@@ -7,8 +7,11 @@ import json
 import sys
 import tomllib
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
+
+from pydantic import JsonValue
 
 from fastapi_canon import __version__
 from fastapi_canon.cli.application import open_application
@@ -247,50 +250,93 @@ def _add_diff(command: argparse.ArgumentParser) -> None:
 def _sync(config_path: Path, *, check: bool, diff: bool) -> int:
     config = _load_config(config_path)
     root = config_path.resolve().parent
-    schema = root / config["schema"]
+    schema = root / config.schema
     status = 0
-    if "app" in config:
+    if config.app is not None:
         status = _export_schema_file(
-            config["app"], schema, root=root, check=check, diff=diff
+            config.app, schema, root=root, check=check, diff=diff
         )
         if status == 1 and not schema.is_file():
             return status
     flags = [*(["--check"] if check else []), *(["--diff"] if diff else [])]
-    for client in config["clients"]:
+    for client in config.clients:
         step = [
             "generate",
             "--schema",
             str(schema),
             "--language",
-            client["language"],
+            client.language,
             "--output",
-            str(root / client["output"]),
+            str(root / client.output),
         ]
-        if "python-http-client" in client:
-            step += ["--python-http-client", client["python-http-client"]]
-        for operation in client.get("include-operations", []):
+        if client.python_http_client is not None:
+            step += ["--python-http-client", client.python_http_client]
+        for operation in client.include_operations:
             step += ["--include-operation", operation]
-        if client.get("strict"):
+        if client.strict:
             step.append("--strict")
-        for option in ("allow-diagnostics", "diagnostics"):
-            if option in client:
-                step += [f"--{option}", str(root / client[option])]
+        if client.allow_diagnostics is not None:
+            step += ["--allow-diagnostics", str(root / client.allow_diagnostics)]
+        if client.diagnostics is not None:
+            step += ["--diagnostics", str(root / client.diagnostics)]
         status = max(status, main(step + flags))
         if status == 2:
             break
     return status
 
 
-def _load_config(path: Path) -> dict[str, Any]:
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _ClientConfig:
+    language: str
+    output: str
+    python_http_client: str | None
+    include_operations: tuple[str, ...]
+    strict: bool
+    allow_diagnostics: str | None
+    diagnostics: str | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _SyncConfig:
+    schema: str
+    app: str | None
+    clients: tuple[_ClientConfig, ...]
+
+
+def _load_config(path: Path) -> _SyncConfig:
+    config = _config_table(path)
+    if unknown := set(config) - _CONFIG_KEYS:
+        raise ContractError(
+            f"Unknown [{_CONFIG_TABLE}] keys: {', '.join(sorted(unknown))}"
+        )
+    schema, app = config.get("schema"), config.get("app")
+    if not isinstance(schema, str):
+        raise ContractError(f"[{_CONFIG_TABLE}] requires schema = '<path>'")
+    if app is not None and not isinstance(app, str):
+        raise ContractError(f"[{_CONFIG_TABLE}] app must be 'module:attribute'")
+    tables = config.get("clients", [])
+    if not isinstance(tables, list):
+        raise ContractError(f"Use [[{_CONFIG_TABLE}.clients]] tables for clients")
+    clients = tuple(
+        _client_config(table, f"{_CONFIG_TABLE}.clients[{index}]")
+        for index, table in enumerate(cast(list[object], tables))
+    )
+    if not clients and app is None:
+        raise ContractError(f"[{_CONFIG_TABLE}] configures neither app nor clients")
+    return _SyncConfig(schema=schema, app=app, clients=clients)
+
+
+# smelt: ignore-next[typing/untyped-dict-return] -- raw TOML, parsed by callers
+def _config_table(path: Path) -> Mapping[str, object]:
     try:
         document = tomllib.loads(path.read_text(encoding="utf-8"))
     except tomllib.TOMLDecodeError as exc:
         raise ContractError(f"Invalid TOML in {path}: {exc}") from exc
     tool: object = document.get("tool", {})
-    tables = cast(dict[str, Any], tool) if isinstance(tool, dict) else {}
-    raw_canon: object = tables.get("fastapi-canon", {})
-    canon = cast(dict[str, Any], raw_canon) if isinstance(raw_canon, dict) else {}
-    config: object = canon.get("sse")
+    tables = cast(dict[str, object], tool) if isinstance(tool, dict) else {}
+    raw_canon = tables.get("fastapi-canon", {})
+    canon = cast(dict[str, object], raw_canon) if isinstance(raw_canon, dict) else {}
+    config = canon.get("sse")
     if "fastapi-streams" in tables:
         print(
             "DeprecationWarning: [tool.fastapi-streams] is deprecated; "
@@ -301,47 +347,55 @@ def _load_config(path: Path) -> dict[str, Any]:
             config = tables["fastapi-streams"]
     if not isinstance(config, dict):
         raise ContractError(f"{path} has no [{_CONFIG_TABLE}] table")
-    config = cast(dict[str, Any], config)
-    if unknown := set(config) - _CONFIG_KEYS:
-        raise ContractError(
-            f"Unknown [{_CONFIG_TABLE}] keys: {', '.join(sorted(unknown))}"
-        )
-    if not isinstance(config.get("schema"), str):
-        raise ContractError(f"[{_CONFIG_TABLE}] requires schema = '<path>'")
-    if "app" in config and not isinstance(config["app"], str):
-        raise ContractError(f"[{_CONFIG_TABLE}] app must be 'module:attribute'")
-    clients = config.get("clients", [])
-    if not isinstance(clients, list):
-        raise ContractError(f"Use [[{_CONFIG_TABLE}.clients]] tables for clients")
-    for index, client in enumerate(cast(list[Any], clients)):
-        where = f"{_CONFIG_TABLE}.clients[{index}]"
-        if not isinstance(client, dict):
-            raise ContractError(f"{where} must be a table")
-        client = cast(dict[str, Any], client)
-        if unknown := set(client) - _CLIENT_KEYS:
-            raise ContractError(f"Unknown {where} keys: {', '.join(sorted(unknown))}")
-        if client.get("language") not in {"typescript", "python"}:
-            raise ContractError(f"{where}.language must be 'typescript' or 'python'")
-        for key in ("output", "python-http-client", "allow-diagnostics", "diagnostics"):
-            if key in client and not isinstance(client[key], str):
-                raise ContractError(f"{where}.{key} must be a string")
-        if "output" not in client:
-            raise ContractError(f"{where} requires output = '<directory>'")
-        include: object = client.get("include-operations")
-        selections = cast(list[Any], include) if isinstance(include, list) else []
-        if "include-operations" in client and (
-            not selections
-            or any(not isinstance(item, str) or not item for item in selections)
-            or len(set(selections)) != len(selections)
-        ):
-            raise ContractError(
-                f"{where}.include-operations requires unique nonempty IDs"
-            )
-        if not isinstance(client.get("strict", False), bool):
-            raise ContractError(f"{where}.strict must be a boolean")
-    if not clients and "app" not in config:
-        raise ContractError(f"[{_CONFIG_TABLE}] configures neither app nor clients")
-    return {**config, "clients": clients}
+    return cast(dict[str, object], config)
+
+
+def _client_config(table: object, where: str) -> _ClientConfig:
+    if not isinstance(table, dict):
+        raise ContractError(f"{where} must be a table")
+    client = cast(dict[str, object], table)
+    if unknown := set(client) - _CLIENT_KEYS:
+        raise ContractError(f"Unknown {where} keys: {', '.join(sorted(unknown))}")
+    language = client.get("language")
+    if not isinstance(language, str) or language not in {"typescript", "python"}:
+        raise ContractError(f"{where}.language must be 'typescript' or 'python'")
+    output = _optional_string(client, "output", where)
+    python_http_client = _optional_string(client, "python-http-client", where)
+    allow_diagnostics = _optional_string(client, "allow-diagnostics", where)
+    diagnostics = _optional_string(client, "diagnostics", where)
+    if output is None:
+        raise ContractError(f"{where} requires output = '<directory>'")
+    include_operations = _included_operations(client, where)
+    strict = client.get("strict", False)
+    if not isinstance(strict, bool):
+        raise ContractError(f"{where}.strict must be a boolean")
+    return _ClientConfig(
+        language=language,
+        output=output,
+        python_http_client=python_http_client,
+        include_operations=include_operations,
+        strict=strict,
+        allow_diagnostics=allow_diagnostics,
+        diagnostics=diagnostics,
+    )
+
+
+def _optional_string(client: Mapping[str, object], key: str, where: str) -> str | None:
+    value = client.get(key)
+    if value is not None and not isinstance(value, str):
+        raise ContractError(f"{where}.{key} must be a string")
+    return value
+
+
+def _included_operations(client: Mapping[str, object], where: str) -> tuple[str, ...]:
+    if "include-operations" not in client:
+        return ()
+    selections = client["include-operations"]
+    items = cast(list[object], selections) if isinstance(selections, list) else []
+    names = tuple(item for item in items if isinstance(item, str) and item)
+    if not names or len(set(names)) != len(items):
+        raise ContractError(f"{where}.include-operations requires unique nonempty IDs")
+    return names
 
 
 def _export_schema_file(
@@ -365,7 +419,7 @@ def _export_schema_file(
     return 0
 
 
-def _app_schema(reference: str, *, root: Path) -> Document:
+def _app_schema(reference: str, *, root: Path) -> dict[str, JsonValue]:
     with open_application(reference, root=root) as app:
         return export_schema(app)
 

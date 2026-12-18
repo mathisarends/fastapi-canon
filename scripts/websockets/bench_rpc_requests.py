@@ -9,6 +9,7 @@ import statistics
 import sys
 import time
 from pathlib import Path
+from typing import TypedDict
 
 from fastapi_canon.integrations.websockets import WebSocketChannel
 from fastapi_canon.integrations.websockets.adapters.fastapi import CanonWebSocketRouter
@@ -32,6 +33,23 @@ class Echo(BaseModel):
 class PlainEcho(BaseModel):
     value: int
     text: str
+
+
+class _RequestResult(TypedDict):
+    method: str
+    text_bytes: int
+    requests: int
+    sequential_round_trip_us: float
+    pipelined_requests_per_s: int
+
+
+class _Report(TypedDict):
+    python: str
+    platform: str
+    scope: str
+    window: int
+    repeat: int
+    results: list[_RequestResult]
 
 
 bench = WebSocketChannel(namespace="bench")
@@ -82,13 +100,13 @@ def _main() -> None:
     if args.profile:
         profiler = cProfile.Profile()
         profiler.enable()
-        asyncio._run(_pipelined("bench.echo", args.requests, 16, window=args.window))
+        asyncio.run(_pipelined("bench.echo", args.requests, 16, window=args.window))
         profiler.disable()
         stream = io.StringIO()
         pstats.Stats(profiler, stream=stream).sort_stats("tottime").print_stats(25)
         print(stream.getvalue())
         return
-    report = asyncio._run(_run(args))
+    report = asyncio.run(_run(args))
     encoded = json.dumps(report, indent=2) + "\n"
     if args.output is not None:
         args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -114,8 +132,8 @@ async def _pipelined(method: str, count: int, length: int, *, window: int) -> fl
     return count / elapsed
 
 
-async def _run(args: argparse.Namespace) -> dict[str, object]:
-    results = []
+async def _run(args: argparse.Namespace) -> _Report:
+    results: list[_RequestResult] = []
     for method in ("bench.echo", "bench.plain", "bench.items"):
         for length in (16, 16_384):
             count = args.requests if length < 1024 else max(200, args.requests // 10)

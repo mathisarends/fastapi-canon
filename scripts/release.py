@@ -18,7 +18,7 @@ import zipfile
 from dataclasses import dataclass
 from email.parser import BytesParser
 from pathlib import Path
-from typing import Any
+from typing import Any, NotRequired, TypedDict, cast
 
 from packaging.requirements import Requirement
 from packaging.version import Version
@@ -39,6 +39,48 @@ class Package:
     tag_prefix: str
 
 
+class ReleaseChecks(TypedDict, total=False):
+    metadata: str
+    ci: str
+    artifacts: str
+
+
+class ReleaseReport(TypedDict):
+    package: str
+    version: str
+    commit: str
+    tag: str
+    pypi_url: str
+    checks: ReleaseChecks
+    workflow_url: NotRequired[str]
+    artifacts: NotRequired[dict[str, str]]
+
+
+class _PackageEntry(TypedDict):
+    name: str
+    directory: str
+    module: str
+    tag_prefix: str
+
+
+class _ReleaseConfig(TypedDict):
+    repository: str
+    package: list[_PackageEntry]
+
+
+class _Digests(TypedDict):
+    sha256: str
+
+
+class _PypiFile(TypedDict):
+    filename: str
+    digests: _Digests
+
+
+class _PypiRelease(TypedDict):
+    urls: list[_PypiFile]
+
+
 def validate_release(
     name: str,
     version: str,
@@ -46,7 +88,7 @@ def validate_release(
     root: Path = ROOT,
     publish: bool = False,
     github: bool = False,
-) -> dict[str, Any]:
+) -> ReleaseReport:
     package = _selection(name, version, root)
     documentation = subprocess.run(
         [
@@ -94,7 +136,7 @@ def validate_release(
     ):
         raise ValueError("Finalize the changelog date and commit it before publication")
     commit = _git(root, "rev-parse", "HEAD")
-    report: dict[str, Any] = {
+    report: ReleaseReport = {
         "package": name,
         "version": version,
         "commit": commit,
@@ -105,7 +147,7 @@ def validate_release(
     if github:
         if os.environ.get("GITHUB_REF") != "refs/heads/main":
             raise ValueError("Dispatch the release workflow from main")
-        repository = _toml(root / "release.toml")["repository"]
+        repository = _release_config(root)["repository"]
         if os.environ.get("GITHUB_REPOSITORY") != repository:
             raise ValueError("Release workflow is running in the wrong repository")
         _git(root, "merge-base", "--is-ancestor", commit, "refs/remotes/origin/main")
@@ -132,8 +174,16 @@ def validate_release(
 
 
 def packages(root: Path = ROOT) -> dict[str, Package]:
-    configuration = _toml(root / "release.toml")
-    selected = {entry["name"]: Package(**entry) for entry in configuration["package"]}
+    configuration = _release_config(root)
+    selected = {
+        entry["name"]: Package(
+            name=entry["name"],
+            directory=entry["directory"],
+            module=entry["module"],
+            tag_prefix=entry["tag_prefix"],
+        )
+        for entry in configuration["package"]
+    }
     if set(selected) != _ALLOWED or len(configuration["package"]) != len(_ALLOWED):
         raise ValueError("Only the Canon library distribution may be release targets")
     for name, package in selected.items():
@@ -191,7 +241,7 @@ def artifact_hashes(
     }
 
 
-def verify_published(report: dict[str, Any], root: Path = ROOT) -> None:
+def verify_published(report: ReleaseReport, root: Path = ROOT) -> None:
     combinations = [
         (f"fastapi-canon{extras}=={report['version']}",)
         for extras in (
@@ -265,7 +315,7 @@ def verify_published(report: dict[str, Any], root: Path = ROOT) -> None:
             )
 
 
-def publication_state(report: dict[str, Any]) -> str:
+def publication_state(report: ReleaseReport) -> str:
     document = _pypi(report["package"], report["version"])
     if document is None:
         return "absent"
@@ -415,7 +465,7 @@ def _release_notes(root: Path, package: Package, version: str, *, commit: str) -
             f"The following changes are included in {version} and were not "
             "published separately.\n\n" + "\n\n".join(unpublished)
         )
-    repository = _toml(root / "release.toml")["repository"]
+    repository = _release_config(root)["repository"]
     base = (
         f"https://github.com/{repository}/blob/{commit}/"
         f"{(Path(package.directory) / 'CHANGELOG.md').as_posix()}"
@@ -482,7 +532,7 @@ def _check_artifact_metadata(content: bytes, name: str, version: str) -> None:
             raise ValueError("Extensions must not depend on Canon or each other")
 
 
-def _await_publication(report: dict[str, Any]) -> None:
+def _await_publication(report: ReleaseReport) -> None:
     for attempt in range(12):
         if publication_state(report) == "complete":
             return
@@ -491,20 +541,21 @@ def _await_publication(report: dict[str, Any]) -> None:
     raise ValueError("PyPI does not yet expose all expected artifact hashes")
 
 
-def _pypi(name: str, version: str) -> dict[str, Any] | None:
+def _pypi(name: str, version: str) -> _PypiRelease | None:
     try:
         with urllib.request.urlopen(
             f"https://pypi.org/pypi/{name}/{version}/json", timeout=30
         ) as response:
-            return json.load(response)
+            release: _PypiRelease = json.load(response)
+            return release
     except urllib.error.HTTPError as error:
         if error.code == 404:
             return None
         raise
 
 
-def _finish(report: dict[str, Any], directory: Path, manifest: Path) -> None:
-    repository = _toml(ROOT / "release.toml")["repository"]
+def _finish(report: ReleaseReport, directory: Path, manifest: Path) -> None:
+    repository = _release_config(ROOT)["repository"]
     _check_remote_tag(repository, report["tag"], report["commit"])
     if (
         _gh(f"repos/{repository}/releases/tags/{report['tag']}", missing_ok=True)
@@ -559,6 +610,11 @@ def _git(root: Path, *arguments: str) -> str:
     return subprocess.check_output(["git", *arguments], cwd=root, text=True).strip()
 
 
+def _release_config(root: Path) -> _ReleaseConfig:
+    return cast(_ReleaseConfig, _toml(root / "release.toml"))
+
+
+# smelt: ignore-next[typing/untyped-dict-return] -- arbitrary TOML documents
 def _toml(path: Path) -> dict[str, Any]:
     return tomllib.loads(path.read_text("utf-8"))
 

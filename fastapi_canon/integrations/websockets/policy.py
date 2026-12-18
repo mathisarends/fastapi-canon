@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypedDict, cast
 
 from fastapi_canon.errors import ConfigurationError
 
@@ -75,7 +75,7 @@ class WebSocketPolicy:
         strict_errors: bool | None = None,
         before_accept: RpcBeforeAccept | None = None,
     ) -> WebSocketPolicy:
-        additions = {
+        provided = {
             name: value
             for name, value in {
                 "context": context,
@@ -90,17 +90,18 @@ class WebSocketPolicy:
             }.items()
             if value is not None and not (name in _SEQUENCES and not value)
         }
+        additions = cast(_PolicyOptions, provided)
         extended = WebSocketPolicy(**apply_websocket_policy(self, additions))
         object.__setattr__(extended, "_bases", (self, *self._bases))
         return extended
 
 
-def apply_websocket_policy(
-    policy: WebSocketPolicy | None, options: Mapping[str, Any]
-) -> dict[str, Any]:
-    merged = dict(options)
+def apply_websocket_policy[Options: Mapping[str, object]](
+    policy: WebSocketPolicy | None, options: Options
+) -> Options:
+    merged: dict[str, object] = dict(options)
     if policy is None:
-        return merged
+        return cast(Options, merged)
     for name in _SEQUENCES:
         inherited = getattr(policy, name)
         if inherited:
@@ -113,7 +114,7 @@ def apply_websocket_policy(
             msg = f"{name}= is already set by the router's websocket_policy"
             raise ConfigurationError(msg)
         merged[name] = inherited
-    return merged
+    return cast(Options, merged)
 
 
 def covers_websocket_policy(
@@ -133,6 +134,18 @@ _SCALARS = (
     "strict_errors",
     "before_accept",
 )
+
+
+class _PolicyOptions(TypedDict, total=False):
+    context: Callable[..., Awaitable[Any]] | None
+    hooks: Sequence[Callable[..., Any]]
+    resolver: RpcResolverLike | FastApiResolver | None
+    rejects: Sequence[RpcRejectionDeclaration]
+    rejections: RpcRejections | None
+    middleware: Sequence[RpcMiddlewareLike]
+    error_mapper: RpcErrorMapper | None
+    strict_errors: bool | None
+    before_accept: RpcBeforeAccept | None
 
 
 def _sequence(name: str, values: object) -> tuple[Any, ...]:

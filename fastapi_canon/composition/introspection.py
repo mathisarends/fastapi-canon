@@ -176,9 +176,11 @@ class _HttpRoute:
     unique_id: str
     methods: tuple[str, ...]
     include_in_schema: bool
+    # smelt: ignore-next[typing/untyped-dict-field] -- FastAPI route responses
     responses: Mapping[str, Any]
     dependencies: tuple[Depends, ...]
     dependant: Dependant | None
+    # smelt: ignore-next[typing/untyped-dict-field] -- FastAPI route openapi_extra
     openapi_extra: Mapping[str, Any] | None
     original_route: APIRoute
     callbacks: tuple[object, ...] = ()

@@ -1,6 +1,6 @@
 import json
 import keyword
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from itertools import chain
 from typing import Any
 
@@ -1020,7 +1020,7 @@ def _template_filters(
     imports: _Imports,
     options: PythonClientOptions,
     bound: Mapping[str, SocketBinding] | None = None,
-) -> dict[str, Any]:
+) -> dict[str, Callable[..., object]]:
     return {
         "socket_binding": lambda socket: _socket_binding(socket, bound or {}),
         "socket_return_type": lambda socket: (

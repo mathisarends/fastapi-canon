@@ -299,6 +299,7 @@ def compose_lifespan(
     finalizers: IntegrationFinalizers,
 ) -> FeatureLifespan:
     @asynccontextmanager
+    # smelt: ignore-next[typing/untyped-dict-return] -- Starlette lifespan state
     async def composed(app: FastAPI) -> AsyncGenerator[Mapping[str, Any], None]:
         async with AsyncExitStack() as stack:
             stack.push_async_callback(finalizers.close, container)

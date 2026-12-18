@@ -332,7 +332,7 @@ overrides:
   reference-application:
     match: app
     rules:
-      frameworks/fastapi-canon-contract-in-router: error
+      fastapi-canon/contract-in-router: error
     style:
       bases:
         pydantic.BaseModel: app.presentation.schema.Schema
@@ -414,6 +414,8 @@ rules:
   typing/prefer-inline-type-parameters: error
   typing/prefer-unquoted-annotations: error
   typing/redundant-future-annotations: error
+  typing/untyped-dict-field: error
+  typing/untyped-dict-return: error
 
   complexity/duplicate-function: error
   complexity/duplicate-parameter-group: hint
@@ -424,6 +426,7 @@ rules:
   complexity/excess-module-imports: {severity: error, max: 20}
   complexity/excess-positional-parameters: {severity: error, max: 3}
   complexity/excess-private-definitions: {severity: hint, max: 12}
+  complexity/forbidden-generator-unpacking: error
   complexity/forbidden-nested-conditional: error
   complexity/inline-call-argument: error
   complexity/inline-constructor-receiver: error
@@ -439,13 +442,17 @@ rules:
   idioms/redundant-getattr: error
   idioms/redundant-name-alias: error
 
-  frameworks/forbidden-settings-default: hint
-  frameworks/prefer-pydantic-model: off
-  frameworks/prefer-secret-type: error
-  frameworks/redundant-dishka-provider: error
+  fastapi/missing-route-contract: error
+  fastapi/redundant-router-name: error
+
+  pydantic/forbidden-settings-default: hint
+  pydantic/prefer-model: off
+  pydantic/prefer-secret-type: error
+  dishka/redundant-provider: error
 
   tests/duplicate-test-double: error
   tests/echoed-expectation: error
+  tests/elapsed-time-assertion: error
   tests/excess-patches: {severity: error, max: 1}
   tests/fixture-shadowing: error
   tests/forbidden-mock: error
@@ -459,6 +466,7 @@ rules:
   tests/nondeterministic-data: error
   tests/parameter-dependent-branch: hint
   tests/private-access: error
+  tests/real-time-wait: error
   tests/string-patch-target: error
   tests/stubbed-subject: error
   tests/unbounded-wait: error

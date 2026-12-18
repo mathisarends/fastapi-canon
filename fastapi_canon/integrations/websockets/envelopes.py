@@ -37,6 +37,7 @@ class RpcRequestEnvelope(RpcSchema):
     jsonrpc: Literal["2.0"]
     id: StrictStr | StrictInt | None = None
     method: str
+    # smelt: ignore-next[typing/untyped-dict-field] -- each RPC method owns its keys
     params: dict[str, Any] | list[Any] = Field(default_factory=dict)
     meta: dict[str, str] | None = None
 
@@ -60,6 +61,7 @@ class RpcProblemPayload(RpcSchema):
     problem: Problem
 
     @field_serializer("problem")
+    # smelt: ignore-next[typing/untyped-dict-return] -- open problem extensions
     def _serialize_problem(self, problem: Problem) -> dict[str, Any]:
         return problem.as_dict()
 
