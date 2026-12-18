@@ -31,6 +31,12 @@ _JSON = (
 )
 
 
+def _intersection_member(part: Type, *, prefix: str) -> str:
+    if isinstance(part, Union):
+        return f"({_render_type(part, prefix=prefix)})"
+    return _render_type(part, prefix=prefix)
+
+
 def _render_type(type_: Type, prefix: str = "") -> str:
     match type_:
         case Scalar(name="JsonValue"):
@@ -57,10 +63,7 @@ def _render_type(type_: Type, prefix: str = "") -> str:
             )
         case Intersection(members=members):
             return " & ".join(
-                f"({_render_type(part, prefix=prefix)})"
-                if isinstance(part, Union)
-                else _render_type(part, prefix=prefix)
-                for part in members
+                _intersection_member(part, prefix=prefix) for part in members
             )
         case Object(fields=fields, additional=additional):
             parts = [
@@ -76,7 +79,6 @@ def _render_type(type_: Type, prefix: str = "") -> str:
                 if any(not field.required for field in fields):
                     values.add("undefined")
                 parts.append(f"[key: string]: {' | '.join(sorted(values))};")
-            # An empty model is a JSON object, not TypeScript's non-nullish {} type.
             return (
                 "{\n" + "\n".join("  " + part for part in parts) + "\n}"
                 if parts
@@ -265,7 +267,6 @@ def input_name(operation: Operation) -> str:
 
 
 def _event_policy(contract: Contract, operation: Operation) -> str | None:
-    """Discriminator and known tags for the `unknownEvents: "ignore"` option."""
     types = {item.name: item.type for item in contract.declarations}
 
     def resolve(type_: Type) -> Type:

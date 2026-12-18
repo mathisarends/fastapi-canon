@@ -56,6 +56,7 @@ class _HttpTracer(trace.Tracer):
         self._tracer = tracer
         self._attributes = attributes
 
+    # smelt: ignore-next[typing/implicit-keyword-contract] -- OpenTelemetry Tracer.start_span signature
     def start_span(self, *args: Any, **kwargs: Any) -> Span:
         kwargs["attributes"] = {
             key: value

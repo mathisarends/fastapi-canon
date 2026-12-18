@@ -20,7 +20,6 @@ EMPTY_PARAMS_SCHEMA: dict[str, Any] = {
     "additionalProperties": False,
     "type": "object",
 }
-"""What a method without params accepts: an omitted or empty ``params`` member."""
 
 
 type EnvelopeKey = tuple[Literal["method", "client", "server"], str]
@@ -41,7 +40,6 @@ class SchemaComponents(NamedTuple):
 
 
 def components(protocol: RpcProtocol) -> SchemaComponents:
-    """Build the JSON Schema components referenced by the OpenRPC document."""
     annotations = _output_annotations(protocol)
     adapters: list[_SchemaInput] = [
         _SchemaInput(name, "serialization", TypeAdapter(annotation))
@@ -108,7 +106,6 @@ def components(protocol: RpcProtocol) -> SchemaComponents:
 
 
 def described(entry: dict[str, Any], summary: str | None) -> dict[str, Any]:
-    """Attach a summary only when the definition carries one."""
     if summary is not None:
         entry["summary"] = summary
     return entry
@@ -160,8 +157,6 @@ def _params_models(
         name = type_name(model)
         if counts[name] == 1 and name not in reserved_names:
             continue
-        # A channel can reuse the same params class under multiple wire names.
-        # Use separate schema models without modifying that runtime class.
         candidate = _distinct_schema_name(name, operation_name, used)
         params[operation_name] = create_model(candidate, __base__=model)
         used.add(candidate)
@@ -277,7 +272,6 @@ class _SchemaInput(NamedTuple):
 
 class _RpcJsonSchema(GenerateJsonSchema):
     def model_schema(self, schema: core_schema.ModelSchema) -> JsonSchemaValue:
-        # Inputs follow each model's accepted keys. RPC outputs always use aliases.
         previous = self.by_alias
         self.by_alias = self.mode != "validation" or schema["cls"].model_config.get(
             "validate_by_alias", True

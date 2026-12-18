@@ -1,14 +1,14 @@
 class ConfigurationError(ValueError):
-    """A Canon declaration cannot form a coherent application contract."""
+    pass
 
 
 class ErrorConfigurationError(ConfigurationError):
-    """Raised when error definitions cannot form a safe, coherent contract."""
+    pass
 
 
 class FeatureConfigurationError(ErrorConfigurationError):
-    """Raised when feature contributions cannot be installed coherently."""
+    pass
 
 
 class ResponseConfigurationError(ErrorConfigurationError):
-    """Raised when a Canon response conflicts with its FastAPI route."""
+    pass

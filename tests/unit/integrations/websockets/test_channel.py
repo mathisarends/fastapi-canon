@@ -78,6 +78,7 @@ def test_message_and_binary_stream_inference() -> None:
 
     @channel.stream(content_type="image/png")
     async def frames() -> AsyncIterator[bytes]:
+        # smelt: ignore-next[layout/forbidden-docstring] -- read as the summary
         """Published frames."""
         yield b"x"
 

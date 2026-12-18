@@ -247,7 +247,7 @@ class WebSocketTransport:
                         separators=(",", ":"),
                     )
                 )
-        except Exception:
+        except Exception:  # noqa: BLE001 -- cancellation is best effort
             # Cancellation is best effort and never changes the caller's outcome.
             pass
 
@@ -370,7 +370,7 @@ class WebSocketTransport:
                     raise RpcTransportError("Invalid JSON-RPC message")
         except asyncio.CancelledError:
             return
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 -- reader failures fail every pending call
             failure = (
                 error
                 if isinstance(error, RpcClientError)

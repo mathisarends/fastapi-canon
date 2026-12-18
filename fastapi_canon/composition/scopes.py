@@ -13,12 +13,6 @@ from starlette.types import Scope as ASGIScope
 
 
 class ServiceScope[ServiceT]:
-    """Resolve a service in a fresh scope, independently of an HTTP request.
-
-    Register this factory at APP scope. Each call borrows the application's
-    container and owns a new REQUEST scope; it never closes the parent.
-    """
-
     def __init__(
         self,
         container: AsyncContainer,
@@ -37,13 +31,6 @@ class ServiceScope[ServiceT]:
 
 
 class Scoped[UseCaseT]:
-    """Execute one async callable use case in a fresh ServiceScope per call.
-
-    Register at APP scope with the application container. The result is returned
-    only after scope cleanup succeeds. Database transaction behavior belongs to
-    the configured providers. Return materialized values, not scoped resources.
-    """
-
     def __init__(
         self,
         container: AsyncContainer,
@@ -78,9 +65,6 @@ def install_scopes(app: FastAPI, container: AsyncContainer) -> None:
     app.state.dishka_container = container
     app.add_middleware(_SocketScopeMiddleware)
     dependency = Depends(_http_request_scope, scope="function")
-    # Re-include already declared routes through FastAPI's public cloning API.
-    # Their existing app dependencies are already part of the route; temporarily
-    # omit those at the parent to avoid executing use_cache=False twice.
     existing = APIRouter()
     existing.routes.extend(app.router.routes)
     dependencies = app.router.dependencies
@@ -103,7 +87,4 @@ async def _http_request_scope(
         try:
             yield
         finally:
-            # Async generator injection runs on first iteration, after this
-            # scope exits. Keep APP dependencies and ServiceScope factories
-            # resolvable without reopening or retaining REQUEST resources.
             connection.state.dishka_container = connection.app.state.dishka_container

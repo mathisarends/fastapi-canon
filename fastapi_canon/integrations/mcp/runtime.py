@@ -41,7 +41,6 @@ def prepare_mcp_server(
             clone = extension.clone()
             server.add_extension(clone)
         except Exception as error:
-            # Custom extensions can fail while cloning or building method bindings.
             raise FeatureConfigurationError(
                 f"Could not configure MCP extension {type(extension).__name__}"
             ) from error
@@ -78,7 +77,6 @@ def validate_mounts(mounts: Sequence[McpMount], *, masked: bool) -> None:
             raise FeatureConfigurationError(
                 "Configure MCP HTTP authentication on Mcp(auth=...), not a mounted feature server"
             )
-        # FastMCP masks where a handler runs and offers no public way to read it.
         if masked and not mount.server._mask_error_details:
             raise FeatureConfigurationError(
                 f"Mcp(mask_error_details=True) cannot mask MCP server "

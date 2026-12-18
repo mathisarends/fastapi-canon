@@ -16,21 +16,22 @@ type OpenAPIResponses = dict[int | str, OpenAPIResponse]
 class DetailRenderer[ExceptionT: Exception](Protocol):
     """Render occurrence-specific human-readable detail."""
 
-    def __call__(self, exception: ExceptionT, /) -> str | None: ...
+    def __call__(self, exception: ExceptionT, /) -> str | None:
+        """Return the problem detail for the exception, or None to omit it."""
 
 
 class ExtensionsRenderer[ExceptionT: Exception](Protocol):
     """Render typed or JSON-native Problem Details extension members."""
 
-    def __call__(
-        self, exception: ExceptionT, /
-    ) -> Mapping[str, JsonValue] | BaseModel: ...
+    def __call__(self, exception: ExceptionT, /) -> Mapping[str, JsonValue] | BaseModel:
+        """Return the extension members for the exception."""
 
 
 class HeadersRenderer[ExceptionT: Exception](Protocol):
     """Render response headers for an error occurrence."""
 
-    def __call__(self, exception: ExceptionT, /) -> Mapping[str, str]: ...
+    def __call__(self, exception: ExceptionT, /) -> Mapping[str, str]:
+        """Return the response headers for the exception."""
 
 
 type Detail[ExceptionT: Exception] = str | DetailRenderer[ExceptionT] | None
@@ -45,7 +46,6 @@ CODE_PATTERN = re.compile(r"^[a-z][a-z0-9_]{2,}$")
 
 
 def http_problem_title(status: int) -> str:
-    """Return the stable title used for a normalized HTTP exception."""
     try:
         return HTTPStatus(status).phrase
     except ValueError:
@@ -53,7 +53,6 @@ def http_problem_title(status: int) -> str:
 
 
 def is_absolute_uri(value: str) -> bool:
-    """Return whether *value* is a usable RFC 3986 absolute URI."""
     if not value or any(character.isspace() for character in value):
         return False
 
@@ -68,7 +67,6 @@ def is_absolute_uri(value: str) -> bool:
 
 
 def is_uri_reference(value: str) -> bool:
-    """Return whether *value* is a non-empty RFC 3986 URI reference."""
     if not value or any(character.isspace() for character in value):
         return False
     try:

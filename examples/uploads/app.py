@@ -9,8 +9,6 @@ from pydantic import BaseModel
 
 from fastapi_canon import APIRouter, CanonResponse, Composition, Error, Feature, Inject
 
-__all__ = ["app", "create_app"]
-
 
 class FileMissing(Exception):
     pass
@@ -27,8 +25,6 @@ class StoredFile:
 
 
 class FileStore:
-    """Application-owned, in-memory storage for this example."""
-
     def __init__(self) -> None:
         self.files: dict[tuple[str, UUID], StoredFile] = {}
 
@@ -65,22 +61,28 @@ def create_app() -> FastAPI:
     async def upload(
         project_id: str,
         file: UploadFile,
+        *,
         title: Annotated[str, Form()],
         store: Inject[FileStore],
         description: Annotated[str | None, Form()] = None,
     ) -> FileInfo:
-        return await _save_file(store, project_id, file, title, description)
+        return await _save_file(
+            store, project_id, file, title=title, description=description
+        )
 
     @router.post("/projects/{project_id}/files")
     async def upload_many(
         project_id: str,
         files: list[UploadFile],
+        *,
         title: Annotated[str, Form()],
         store: Inject[FileStore],
         description: Annotated[str | None, Form()] = None,
     ) -> list[FileInfo]:
         return [
-            await _save_file(store, project_id, file, title, description)
+            await _save_file(
+                store, project_id, file, title=title, description=description
+            )
             for file in files
         ]
 
@@ -102,15 +104,17 @@ def create_app() -> FastAPI:
             headers={"Content-Disposition": f"attachment; filename*=UTF-8''{filename}"},
         )
 
-    return Composition(
+    composition = Composition(
         features=(Feature(name="files", routers=[router], providers=[UploadProvider]),)
-    ).build(FastAPI(title="Canon file uploads"))
+    )
+    return composition.build(FastAPI(title="Canon file uploads"))
 
 
 async def _save_file(
     store: FileStore,
     project_id: str,
     upload: UploadFile,
+    *,
     title: str,
     description: str | None,
 ) -> FileInfo:

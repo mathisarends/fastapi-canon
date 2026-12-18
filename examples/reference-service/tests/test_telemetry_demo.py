@@ -20,7 +20,6 @@ from opentelemetry.trace import SpanKind  # noqa: E402  # Follows the optional e
 import app.telemetry_demo as demo  # noqa: E402  # Follows the optional exporter guard.
 
 
-# providers and HTTP
 async def test_cross_service_trace(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

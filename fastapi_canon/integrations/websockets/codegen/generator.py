@@ -7,8 +7,6 @@ from fastapi_canon.codegen.generators import Rendering, TargetConfig
 
 
 class WebSocketGenerator:
-    """Render typed Python or TypeScript JSON-RPC clients from OpenRPC."""
-
     contract = "openrpc"
     settings: Mapping[str, frozenset[str]] = {
         "typescript": frozenset({"client-name"}),
@@ -18,7 +16,6 @@ class WebSocketGenerator:
     def render(
         self, target: TargetConfig, document: dict[str, Any], contracts: Path
     ) -> Rendering:
-        """Render *target* against the saved ``openrpc.json`` contract."""
         from fastapi_canon.integrations.websockets.codegen import (
             PythonClientOptions,
             TypeScriptClientOptions,

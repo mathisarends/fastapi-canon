@@ -40,6 +40,7 @@ def expiry_clock(monkeypatch):
         timers.put_nowait(timer)
         return timer
 
+    # smelt: ignore-next[tests/private-access] -- fires expiry on demand
     monkeypatch.setattr(module, "_schedule_expiry", schedule)
     return timers
 
@@ -146,14 +147,16 @@ async def test_expiry_can_be_renewed_or_removed_and_disconnect_cancels_timer(
         await client.close()
         await asyncio.wait_for(serving, 1)
         assert third.cancelled and connection._expiry_timer is None
-        third.callback()  # A stale callback cannot reopen or change the close.
+        third.callback()
         assert client.close_code == 1000
 
 
 async def test_expiry_waits_for_the_wall_clock_deadline():
     loop = asyncio.get_running_loop()
     started = loop.time()
-    deadline = time() + 0.2  # smelt: ignore[TST011] -- tests the wall-clock deadline
+    deadline = (
+        time() + 0.2
+    )  # smelt: ignore[tests/nondeterministic-data] -- tests the wall-clock deadline
     service = expiring_service(deadline)
     async with served(service, "/rpc") as (client, serving):
         await asyncio.wait_for(serving, 5)

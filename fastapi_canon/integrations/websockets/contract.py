@@ -106,7 +106,8 @@ class RpcContract:
         return json.dumps(self.to_openrpc(), indent=2, ensure_ascii=False) + "\n"
 
     def write(self, path: str | Path) -> None:
-        Path(path).write_text(self.to_json(), encoding="utf-8", newline="\n")
+        target = Path(path)
+        target.write_text(self.to_json(), encoding="utf-8", newline="\n")
 
 
 def contract_from_service(
@@ -265,7 +266,6 @@ def _close(binding: RpcErrorBinding[Any]) -> dict[str, Any]:
         "code": REJECTION_CLOSE_CODES[binding.rejection],
         "x-rpckit-code": binding.code,
     }
-    # A computed reason depends on the exception, so only a fixed one is known.
     if (reason := binding.static_message) is not None:
         close["reason"] = close_reason(reason)
     return close

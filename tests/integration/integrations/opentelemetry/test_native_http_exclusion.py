@@ -93,8 +93,7 @@ async def scenario(
         timeout=5,
     ) as outbound:
         HTTPX2ClientInstrumentor.instrument_client(
-            # OTel's HTTPX2 API still annotates clients as HTTPX.
-            outbound,  # type: ignore[arg-type]
+            outbound,  # type: ignore[arg-type]  # OTel annotates HTTPX clients
             tracer_provider=capture.provider,
             meter_provider=meter,
         )
@@ -126,8 +125,7 @@ async def scenario(
                 cancel_started,
             )
         finally:
-            # OTel's HTTPX2 API still annotates clients as HTTPX.
-            HTTPX2ClientInstrumentor.uninstrument_client(outbound)  # type: ignore[arg-type]
+            HTTPX2ClientInstrumentor.uninstrument_client(outbound)  # type: ignore[arg-type]  # OTel annotates HTTPX clients
 
 
 @pytest.mark.parametrize("native_signals", [True, False])

@@ -79,8 +79,6 @@ def test_declarations_conflicting_with_the_policy_fail_before_registration() -> 
 def test_http_options_match_fastapi(
     options: type, function: Callable[..., Any]
 ) -> None:
-    # The keyword surface is intentionally explicit; additions in a supported
-    # FastAPI version must be reviewed rather than silently accepted as Any.
     assert set(options.__annotations__) == _keywords(function) - {"path", "router"}
 
 

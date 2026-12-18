@@ -25,7 +25,6 @@ PACKAGE = "greeting_client"
 
 @pytest.fixture(scope="session")
 def document() -> dict[str, Any]:
-    # Exercise generation for saved contracts from servers with passive notifications.
     fixture = (
         Path(__file__).resolve().parents[4]
         / "fixtures/greeting_notifications.openrpc.json"
@@ -64,7 +63,6 @@ def generated_client(
             del sys.modules[name]
 
 
-# All consumers execute in fresh Node processes; only compiled files are shared.
 @pytest.fixture(scope="session")
 def compiled_typescript_sdk(document, tmp_path_factory):
     pnpm = shutil.which("pnpm.cmd") or shutil.which("pnpm")

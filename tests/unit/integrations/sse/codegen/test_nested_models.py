@@ -69,30 +69,29 @@ async def test_nested_python_models_and_parameters():
 
 
 @pytest.mark.snapshot
-def test_fixture_generation_is_current():
+@pytest.mark.parametrize(
+    ("language", "directory"),
+    [("typescript", "generated"), ("python", "generated_python")],
+)
+def test_fixture_generation_is_current(language, directory):
     document = export_schema(app)
     snapshot = Path("tests/fixtures/sse/models.openapi.json")
     assert json.loads(snapshot.read_text()) == document
-    # Verify both committed SDK fixtures against one shared exported contract.
-    for language, directory in (
-        ("typescript", "generated"),
-        ("python", "generated_python"),
-    ):
-        assert (
-            main(
-                [
-                    "check",
-                    "--schema",
-                    str(snapshot),
-                    "--language",
-                    language,
-                    "--output",
-                    f"tests/fixtures/sse/{directory}",
-                    "--strict",
-                ]
-            )
-            == 0
+    assert (
+        main(
+            [
+                "check",
+                "--schema",
+                str(snapshot),
+                "--language",
+                language,
+                "--output",
+                f"tests/fixtures/sse/{directory}",
+                "--strict",
+            ]
         )
+        == 0
+    )
 
 
 def test_refs_in_properties_named_like_schema_annotations_are_checked():

@@ -29,13 +29,6 @@ def instrument_sqlalchemy[T](
     pool_metrics: bool = True,
     capture_statement: bool = False,
 ) -> Iterator[T]:
-    """Attach only engine-local listeners and remove only those listeners on exit.
-
-    The resource owner must finish operations before leaving the scope. Neither
-    the engine nor borrowed SDK providers are closed. Query text is omitted unless
-    explicitly enabled; parameters and exception messages are never recorded.
-    Pool observations are independent of request suppression.
-    """
     if not telemetry.tracing and not telemetry.metrics:
         yield engine
         return
@@ -62,12 +55,6 @@ def instrument_sqlalchemy[T](
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SqlAlchemyEngines:
-    """Instrument every Dishka-provided SQLAlchemy ``Engine`` and ``AsyncEngine``.
-
-    Enabled by default through ``Telemetry(resources=None)``. Engines instrumented
-    with ``instrument_sqlalchemy`` are skipped; use it to name additional pools.
-    """
-
     pool_name: str = "default"
     pool_metrics: bool = True
     capture_statement: bool = False
@@ -171,6 +158,7 @@ class _EngineInstrumentation:
             event.remove(self._engine, name, callback)
         self._listeners.clear()
 
+    # smelt: ignore-next[typing/implicit-keyword-contract] -- SQLAlchemy passes every event argument by name
     def _before(self, *, statement: str, context: Any, **_: Any) -> None:
         from opentelemetry.instrumentation.utils import is_instrumentation_enabled
 
@@ -181,6 +169,7 @@ class _EngineInstrumentation:
         with self._lock:
             self._pending[id(context)] = manager
 
+    # smelt: ignore-next[typing/implicit-keyword-contract] -- SQLAlchemy passes every event argument by name
     def _after(self, *, context: Any, **_: Any) -> None:
         with self._lock:
             manager = self._pending.pop(id(context), None)

@@ -145,12 +145,11 @@ def _check_configured(args: argparse.Namespace) -> int:
         assert settings is not None
         args.app = settings.app
         args.require_complete = args.require_complete or settings.require_complete
-        if settings.fail_on == "warning":
+        if settings.fail_on_warning:
             args.fail_on = "warning"
         return _run(
             args, inspect=False, root=application.path.parent, name=application.name
         )
-    # Application imports and factories have process-wide effects; isolate each.
     status = 0
     reports: list[dict[str, Any]] = []
     for application in applications:

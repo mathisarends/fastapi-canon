@@ -29,8 +29,6 @@ _FORBIDDEN_RESPONSE_HEADERS = frozenset(
 
 @dataclass(frozen=True, slots=True, eq=False, init=False)
 class Error[ExceptionT: Exception]:
-    """An immutable error contract shared by runtime handling and OpenAPI."""
-
     exception: builtins.type[ExceptionT]
     status: int = field(kw_only=True)
     code: str = field(kw_only=True)
@@ -49,7 +47,8 @@ class Error[ExceptionT: Exception]:
     example: Mapping[str, JsonValue] | None = field(default=None, kw_only=True)
     schema_name: str | None = field(default=None, kw_only=True)
 
-    def __init__(  # smelt: ignore[CPX010] -- documented public error contract
+    # smelt: ignore-next[complexity/excess-constructor-parameters] -- documented public error contract
+    def __init__(
         self,
         exception: builtins.type[ExceptionT],
         *,
@@ -82,7 +81,6 @@ class Error[ExceptionT: Exception]:
         self.__post_init__()
 
     def __post_init__(self) -> None:
-        """Validate and detach all static inputs from caller-owned mutation."""
         self._validate_identity()
         self._validate_detail()
         self._validate_extensions()
@@ -91,7 +89,6 @@ class Error[ExceptionT: Exception]:
 
     @property
     def effective_schema_name(self) -> str:
-        """Return the explicit or deterministic OpenAPI component name."""
         if self.schema_name is not None:
             return self.schema_name
         return "".join(part.capitalize() for part in self.code.split("_")) + "Problem"
@@ -220,7 +217,6 @@ class Error[ExceptionT: Exception]:
         if isinstance(headers, Mapping):
             frozen_headers = freeze_headers(headers, path="headers")
             object.__setattr__(self, "headers", frozen_headers)
-            # Static headers document themselves; openapi_headers= refines them.
             for name, value in frozen_headers.items():
                 definitions[name] = freeze_json_mapping(
                     {"schema": {"type": "string", "const": value}},
@@ -284,29 +280,27 @@ def freeze_json_mapping[KeyT, ValueT](
 
 
 def _freeze_json(value: object, *, path: str) -> JsonValue:
-    if value is None or isinstance(value, bool | int | str):
-        return value
-    if isinstance(value, float):
-        if not math.isfinite(value):
+    match value:
+        case None | bool() | int() | str():
+            return value
+        case float() if not math.isfinite(value):
             msg = f"{path} must contain only finite JSON numbers"
             raise ErrorConfigurationError(msg)
-        return value
-    if isinstance(value, list):
-        return cast(
-            JsonValue,
-            tuple(
+        case float():
+            return value
+        case list():
+            items = tuple(
                 _freeze_json(item, path=f"{path}[{index}]")
                 for index, item in enumerate(value)
-            ),
-        )
-    if isinstance(value, Mapping):
-        return cast(JsonValue, freeze_json_mapping(value, path=path))
+            )
+            return cast(JsonValue, items)
+        case Mapping():
+            return cast(JsonValue, freeze_json_mapping(value, path=path))
     msg = f"{path} contains a non-JSON value of type {type(value).__name__}"
     raise ErrorConfigurationError(msg)
 
 
 def _returned_model(renderer: Callable[..., object]) -> builtins.type[BaseModel] | None:
-    # A renderer annotated "-> Model" declares its extension schema itself.
     target = renderer if inspect.isroutine(renderer) else type(renderer).__call__
     try:
         returned = get_type_hints(target).get("return")
@@ -320,7 +314,6 @@ def _returned_model(renderer: Callable[..., object]) -> builtins.type[BaseModel]
 def freeze_headers[KeyT, ValueT](
     value: Mapping[KeyT, ValueT], *, path: str
 ) -> Mapping[str, str]:
-    """Validate response headers and return an immutable detached mapping."""
     frozen: dict[str, str] = {}
     for name, header_value in value.items():
         header_name = validate_header_name(name, path=path)

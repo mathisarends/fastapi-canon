@@ -359,7 +359,6 @@ def test_ambiguous_bindings_are_rejected_during_registration(kind) -> None:
     ):
         decorate("custom.read", raises=[task_not_found, gone])(function)
 
-    # A rejected definition must not reserve its name.
     decorate("custom.read", raises=[gone])(function)
     definition = getattr(channel.protocol, collection)[0]
     assert definition.raises == (gone.error_type,)

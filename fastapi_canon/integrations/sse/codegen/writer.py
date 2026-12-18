@@ -16,10 +16,6 @@ def write_files(
     check: bool = False,
     generation: Mapping[str, str | None] | None = None,
 ) -> tuple[Path, ...]:
-    """Write deterministic output; only remove stale files owned by the manifest.
-
-    Check mode is read-only, including when output does not yet exist.
-    """
     expected = planned_files(files, generation=generation)
     return write_generated_files(
         output,
@@ -35,7 +31,6 @@ def planned_files(
     *,
     generation: Mapping[str, str | None] | None = None,
 ) -> dict[str, str]:
-    """Return the generated files plus the ownership manifest, keyed by path."""
     expected = dict(files)
     for name in (MANIFEST, _LEGACY_MANIFEST):
         if name in expected:

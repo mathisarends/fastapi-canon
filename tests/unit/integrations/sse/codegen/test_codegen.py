@@ -40,7 +40,6 @@ def test_cli_upgrades_legacy_manifest_without_a_diagnostic_report(
     assert not (output / "stale.txt").exists()
     assert handwritten.read_text() == "keep"
     assert main(["check", *flags]) == 0
-    # A different generator version is drift even if source files are identical.
     manifest["generation"]["generator_version"] = "0.0.1"
     (output / MANIFEST).write_text(json.dumps(manifest), encoding="utf-8")
     stale = (output / MANIFEST).read_bytes()
@@ -164,7 +163,6 @@ def test_writer_rejects_unsafe_new_paths(tmp_path, unsafe):
 def test_generator_rejects_untyped_streams_and_name_collisions():
     document = export_schema(app)
     operation = document["paths"]["/v1/runs/{run_id}/events"]["get"]
-    # Canon streams generate business events from the profile's item schema.
     operation["x-canon-stream"]["businessItemSchema"] = {}
     with pytest.raises(ContractError, match="contentSchema"):
         build_ir(document)

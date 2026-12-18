@@ -31,8 +31,6 @@ class RpcInvocation:
 
 
 class RpcDispatcher:
-    """Resolve, scope, and invoke the free functions in a protocol."""
-
     def __init__(
         self,
         protocol: RpcProtocol,
@@ -49,7 +47,6 @@ class RpcDispatcher:
         *,
         envelope: RpcRequestEnvelope | None = None,
     ) -> RpcInvocation:
-        """Validate a request, or reuse an `envelope` validated from `raw_request`."""
         if envelope is not None:
             request = envelope
         else:
@@ -87,7 +84,6 @@ async def handler_arguments(
     params: BaseModel | None,
     resolver: RpcResolver,
 ) -> dict[str, Any]:
-    """Return a handler's injected dependencies, params and path values."""
     arguments = {
         parameter.name: await resolver.resolve(parameter.dependency)
         for parameter in definition.injected_parameters
@@ -96,9 +92,8 @@ async def handler_arguments(
         if definition.params_parameter is not None:
             arguments[definition.params_parameter] = params
         elif definition.params_fields:
-            arguments.update(
-                {name: getattr(params, name) for name in definition.params_fields}
-            )
+            for name in definition.params_fields:
+                arguments[name] = getattr(params, name)
         else:
             raise ProtocolDefinitionError(
                 f"RPC operation {definition.name} has no params parameter"
@@ -111,9 +106,8 @@ async def handler_arguments(
             raise ProtocolDefinitionError(
                 f"RPC operation {definition.name} received invalid path values"
             ) from error
-        arguments.update(
-            {name: getattr(values, name) for name in definition.path_parameters}
-        )
+        for name in definition.path_parameters:
+            arguments[name] = getattr(values, name)
     return arguments
 
 

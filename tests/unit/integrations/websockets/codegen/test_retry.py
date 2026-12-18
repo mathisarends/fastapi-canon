@@ -239,7 +239,5 @@ async def test_per_attempt_timeout_can_retry_without_resetting_total_budget(
         assert await task == "ok"
         assert attempts == 2
         assert not total.expired()
-        assert (
-            clock.timers.qsize() == 1
-        )  # Second attempt, no replacement overall timer.
+        assert clock.timers.qsize() == 1
         await core.close()

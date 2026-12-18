@@ -6,8 +6,6 @@ from fastapi_canon.media_types import normalize_media_type
 
 @dataclass(frozen=True, slots=True)
 class BinaryBody:
-    """Declare a request stream on an async handler's AsyncIterator[bytes] parameter."""
-
     media_type: str
 
     def __post_init__(self) -> None:

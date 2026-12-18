@@ -169,7 +169,6 @@ async def test_request_metadata_overrides_handshake_and_links_connection(provide
         )
         serving = asyncio.create_task(service.serve(socket))
         try:
-            # Synchronize the handshake before checking trace parentage.
             await socket.wait_handshake()
             for identifier, metadata in [
                 (1, {"traceparent": f"00-{request_id}-{'4' * 16}-01"}),
@@ -265,7 +264,7 @@ async def test_subscription_metadata_parents_controls_and_generator(providers):
                 )
             )
             ack = json.loads(await socket.client_receive())
-            await socket.client_receive()  # First payload is outside the control span.
+            await socket.client_receive()
             parent = await stream_parent
             await socket.client_send(
                 json.dumps(
@@ -345,27 +344,17 @@ async def test_duplex_counts_empty_messages_and_excludes_input_end(providers):
             assert await client.next_frame() == frame
         await client.end_input()
         await client.closed()
-    # Compare both metric directions from the same completed duplex session.
-    for direction in (
-        "inbound",
-        "outbound",
-    ):
-        assert (
-            total(
-                reader,
-                "rpckit.stream.frames",
-                **{"rpckit.direction": direction},
-            )
-            == 2
-        )
-        assert (
-            total(
-                reader,
-                "rpckit.stream.bytes",
-                **{"rpckit.direction": direction},
-            )
-            == 3
-        )
+    directions = ("inbound", "outbound")
+    frames = [
+        total(reader, "rpckit.stream.frames", **{"rpckit.direction": direction})
+        for direction in directions
+    ]
+    sizes = [
+        total(reader, "rpckit.stream.bytes", **{"rpckit.direction": direction})
+        for direction in directions
+    ]
+    assert frames == [2, 2]
+    assert sizes == [3, 3]
     assert len(exporter.get_finished_spans()) == 1
 
 
@@ -516,7 +505,6 @@ async def test_excluded_connections_are_isolated(providers):
         ]
     )
     rpc.stream("/excluded", frames)
-    # Streams are mounted once; use a separate channel for the other connection.
     other = WebSocketChannel(namespace="other")
 
     @other.stream()

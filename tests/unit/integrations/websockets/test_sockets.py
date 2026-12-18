@@ -47,8 +47,6 @@ CDP_UNAVAILABLE = RpcErrorBinding(
 
 
 class Upstream:
-    """A fake upstream connection that echoes what the proxy forwards."""
-
     def __init__(self) -> None:
         self.inbox: asyncio.Queue[str | bytes] = asyncio.Queue()
         self.forwarded: list[str | bytes] = []

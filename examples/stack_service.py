@@ -10,11 +10,6 @@ from pydantic import BaseModel
 from fastapi_canon import APIRouter, Composition, Feature, Inject
 from fastapi_canon.integrations.websockets import WebSocketChannel
 
-__all__ = [
-    "app",
-    "create_app",
-]
-
 
 class Counter:
     def __init__(self) -> None:
@@ -86,7 +81,8 @@ def create_app() -> FastAPI:
 
     router.include_channel(channel, path="/rpc")
     feature = Feature(name="counter", routers=[router], providers=[StackProvider])
-    return Composition(features=(feature,)).build(FastAPI(title="Canon stack example"))
+    composition = Composition(features=(feature,))
+    return composition.build(FastAPI(title="Canon stack example"))
 
 
 app = create_app()

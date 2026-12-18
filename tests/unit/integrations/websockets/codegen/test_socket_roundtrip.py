@@ -98,8 +98,6 @@ def client_package(tmp_path_factory: pytest.TempPathFactory) -> Iterator[ModuleT
 
 
 class LoopbackSocket:
-    """A raw socket transport served by the real runtime over an in-memory socket."""
-
     def __init__(
         self, package: ModuleType, path: str, rpc: RpcDefinition = service
     ) -> None:

@@ -70,7 +70,6 @@ async def test_legacy_notifications_resume_against_a_real_served_endpoint(
     states = asyncio.Queue()
     channel = WebSocketChannel(namespace="events")
 
-    # A legacy peer sends notifications as soon as the connection is open.
     @socket_of(channel)
     async def updates(socket: Inject[RpcSocket]) -> None:
         while True:
@@ -175,7 +174,6 @@ async def test_ten_reconnects_share_one_pump_and_retire_old_hubs(pool_runtime, t
                     transports[-1].drop(pool_runtime)
                 transport = await created.get()
                 await transport.started.wait()
-                # Both consumers register before the one shared pump delivers.
                 while len(core._hubs[id(transport)].subscribers) != 2:
                     await asyncio.sleep(0)
                 transport.emit(generation)

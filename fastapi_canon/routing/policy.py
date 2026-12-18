@@ -9,12 +9,6 @@ from fastapi_canon.error.validation import unique_instances
 
 @dataclass(frozen=True, slots=True, init=False)
 class RouterPolicy:
-    """Reusable HTTP prerequisites and their declared error contracts.
-
-    Dependencies execute through FastAPI; ``raises`` documents possible errors.
-    Route classes remain a declaration-time choice on each router.
-    """
-
     dependencies: tuple[Depends, ...]
     raises: tuple[AnyError, ...]
 

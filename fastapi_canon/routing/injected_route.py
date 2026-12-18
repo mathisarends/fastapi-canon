@@ -34,15 +34,6 @@ from fastapi_canon.routing.injection import injected_dependency
 
 
 class InjectedRoute(APIRoute):
-    """Resolve endpoint dependencies from the request's Dishka container.
-
-    Behaves like Dishka's ``DishkaRoute`` and additionally accepts Canon's
-    transport-independent ``Inject[T]`` marker. Endpoints without injected
-    parameters, including ordinary functions already decorated with ``@inject``,
-    keep their behavior. Typed callable objects, bound methods and partials use
-    independent function adapters without changing the declared lookup identity.
-    """
-
     def __init__(self, path: str, endpoint: Callable[..., Any], **kwargs: Any) -> None:
         declared = _endpoint_signature(endpoint)
         body = _binary_body_parameter(declared)
@@ -57,8 +48,6 @@ class InjectedRoute(APIRoute):
 
     def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
         if self._streams_request_body:
-            # FastAPI rebuilds the dependency graph for lazy inclusions and
-            # exposes it to this hook through the same context its base uses.
             effective = _effective_route_context_var.get()
             route = (
                 effective
@@ -73,7 +62,6 @@ class InjectedRoute(APIRoute):
 
 
 def inject_endpoint[EndpointT: Callable[..., Any]](endpoint: EndpointT) -> EndpointT:
-    """Return *endpoint* with injected parameters resolved from Dishka."""
     return _inject_endpoint(endpoint, _endpoint_signature(endpoint))
 
 
@@ -239,7 +227,6 @@ def _adapt_endpoint(
 def _inject_async[EndpointT: Callable[..., Any]](
     endpoint: EndpointT, parameters: Any
 ) -> EndpointT:
-    # FastAPI supplies the request to only one parameter, so reuse an existing one.
     request_hints = get_type_hints(endpoint)
     request_name = next(
         (name for name in parameters if request_hints.get(name) is Request), None
@@ -266,8 +253,6 @@ def _inject_async[EndpointT: Callable[..., Any]](
 def _inject_sync[EndpointT: Callable[..., Any]](
     endpoint: EndpointT, hints: dict[str, Any], parameters: Any
 ) -> EndpointT:
-    # Synchronous endpoints run in a worker thread, so their dependencies are
-    # resolved by FastAPI beforehand, as Dishka's own route does.
     replaced: list[Parameter] = []
     annotations = dict(hints)
     for name, parameter in parameters.items():

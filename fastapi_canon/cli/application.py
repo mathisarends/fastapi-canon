@@ -17,7 +17,6 @@ def open_application(
     root: Path,
     close_factory: Callable[[FastAPI], Coroutine[Any, Any, None]] | None = None,
 ) -> Iterator[FastAPI]:
-    """Load an app and keep its project imports available to the caller."""
     with _application_path(root):
         value = _load_reference(reference)
         factory = callable(value) and not isinstance(value, FastAPI)
@@ -33,8 +32,7 @@ def open_application(
             if factory and close_factory is not None:
                 try:
                     asyncio.run(close_factory(value))
-                except (Exception, SystemExit) as error:
-                    # User-defined teardown can raise arbitrary application errors.
+                except (Exception, SystemExit) as error:  # noqa: BLE001 -- user-defined teardown can raise arbitrary errors
                     raise ValueError(
                         f"Cannot close app from factory {reference!r} ({type(error).__name__})"
                     ) from None
@@ -60,14 +58,14 @@ def _load_reference(reference: str) -> Any:
         )
     try:
         value: Any = import_module(module)
-    except (Exception, SystemExit) as error:
+    except (Exception, SystemExit) as error:  # noqa: BLE001 -- application imports may fail arbitrarily
         raise ValueError(
             f"Cannot import {reference!r} ({type(error).__name__}); check the module path and move runtime configuration into lifespan or runtime dependencies"
         ) from None
     try:
         for part in attributes:
             value = getattr(value, part)
-    except (Exception, SystemExit) as error:
+    except (Exception, SystemExit) as error:  # noqa: BLE001 -- attribute access runs application code
         raise ValueError(
             f"Cannot resolve attribute in {reference!r} ({type(error).__name__}); check each dotted attribute"
         ) from None
@@ -87,13 +85,13 @@ def _resolve_factory(value: Any, reference: str) -> Any:
         raise TypeError(f"{reference!r} cannot use a generator factory")
     try:
         inspect.signature(value).bind()
-    except (Exception, SystemExit):
+    except (Exception, SystemExit):  # noqa: BLE001 -- signature inspection runs application code
         raise TypeError(
             f"{reference!r} must be an inspectable zero-argument factory"
         ) from None
     try:
         result = value()
-    except (Exception, SystemExit) as error:
+    except (Exception, SystemExit) as error:  # noqa: BLE001 -- application factories may fail arbitrarily
         raise ValueError(
             f"Cannot call factory {reference!r} ({type(error).__name__}); move runtime configuration into lifespan or runtime dependencies"
         ) from None

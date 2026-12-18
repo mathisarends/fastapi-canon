@@ -199,7 +199,6 @@ def test_discriminated_members_require_their_tag(tmp_path: Path) -> None:
     )
     generate(load_config(config))
     rpc = json.loads((tmp_path / "contracts/openrpc.json").read_bytes())
-    # The contract keeps Pydantic's optional tag; only the SDK requires it.
     assert rpc["components"]["schemas"]["Opened"]["required"] == ["id"]
     _build(tmp_path, "events-consumer.ts")
 
@@ -213,7 +212,6 @@ def test_models_shared_by_http_and_rpc_may_differ_in_annotations(
     document = json.loads(openapi.read_bytes())
     rpc = json.loads((tmp_path / "contracts/openrpc.json").read_bytes())
     shared = rpc["components"]["schemas"]["ProjectsCancelParams"]
-    # FastAPI and the RPC exporter annotate one Pydantic model differently.
     project_id = {**shared["properties"]["project_id"], "default": None}
     document["components"]["schemas"]["ProjectsCancelParams"] = {
         **shared,
@@ -397,7 +395,6 @@ def _build(root: Path, usage: str | None = None) -> None:
     subprocess.run([node, str(tsc), "-p", "sdk"], cwd=root, check=True, timeout=40)
     if usage is None:
         return
-    # A separate consumer compiles strictly against the package exports and emitted declarations.
     project = root / "sdk"
     shutil.copyfile(_ROOT / "tests/typescript/app-sdk" / usage, project / "consumer.ts")
     subprocess.run(
@@ -414,7 +411,6 @@ def _build(root: Path, usage: str | None = None) -> None:
             "--noUncheckedIndexedAccess",
             "--exactOptionalPropertyTypes",
             "--noEmit",
-            # The consumer checks the emitted package, not the SDK's own tsconfig.
             "--ignoreConfig",
             "consumer.ts",
         ],

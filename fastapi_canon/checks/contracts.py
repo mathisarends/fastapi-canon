@@ -89,11 +89,11 @@ class ContractReport:
 
     @property
     def root_causes(self) -> tuple[RootCause, ...]:
-        affected: dict[tuple[str, int, str], set[str]] = {}
+        affected: dict[_CauseLocation, set[str]] = {}
         for operation in self.operations:
             for item in operation.diagnostics:
                 if item.code == "CAN003":
-                    key = (item.path, item.line, item.message)
+                    key = _CauseLocation(item.path, item.line, item.message)
                     affected.setdefault(key, set()).add(operation.function)
         causes = (
             RootCause(path, line, message, len(functions))
@@ -130,7 +130,6 @@ class CheckContracts:
     def __init__(self, source: SourceIndex) -> None:
         self.source = source
         self._catalog_cache: dict[str, str] | None = None
-        # flow-analysis unit seam
         self._analyzer = ContractAnalyzer(source)
 
     def __call__(self) -> ContractReport:
@@ -217,7 +216,6 @@ class CheckContracts:
         *,
         nested: set[int],
     ) -> _CheckOperation | None:
-        # Only check @method on resolved WebSocket channels.
         self.source.reset_usage({function.module})
         contract = self.source.rpc_channel_contract(owner, function.module)
         if contract is None:
@@ -303,7 +301,6 @@ class CheckContracts:
                 self._unknown(
                     operation, "expanded keyword arguments may change the contract"
                 )
-        # Composition maps every declared Error application-wide.
         catalog = dict(self._catalog())
         declared: dict[str, str] = {}
         for scope, layer in layers:
@@ -314,7 +311,6 @@ class CheckContracts:
             )
         catalog.update(declared)
         contracts_known = not operation.diagnostics
-        # SSE generator bodies run while the response streams; follow iterated calls.
         flow = self._analyzer.function(
             function,
             iterated=operation.transport == "sse",
@@ -430,7 +426,6 @@ class CheckContracts:
         for scope, dependency in self._sequence(
             _keyword(node, "dependencies"), module, operation
         ):
-            # Reuse the parameter-dependency reader with a synthetic annotated argument.
             argument = ast.arg(arg="dependency", annotation=dependency)
             function = ast.FunctionDef(
                 name="dependencies",
@@ -558,9 +553,6 @@ class CheckContracts:
                         )
                     )
                 elif target is not None and self.source.origin(target, module):
-                    # Library dependencies such as HTTPBearer() raise no
-                    # application exceptions and declare no application
-                    # sub-dependencies.
                     continue
                 else:
                     flow.add_unknown(
@@ -596,7 +588,6 @@ class CheckContracts:
                         )
                     )
                 continue
-            # Only application-defined exceptions are in scope, not implicit runtime failures.
             if escape.exception.startswith("builtins."):
                 continue
             if not contracts_known:
@@ -610,7 +601,6 @@ class CheckContracts:
                 None,
             )
             if mapped is None and operation.transport == "rpc":
-                # An undeclared RpcError still names its own contract.
                 mapped = next(
                     (
                         base
@@ -659,6 +649,12 @@ def analyze_error_contracts(
     roots: list[Path], references: Sequence[Path] = ()
 ) -> ContractReport:
     return CheckContracts(SourceIndex.read(roots, references))()
+
+
+class _CauseLocation(NamedTuple):
+    path: str
+    line: int
+    message: str
 
 
 class _ErrorMapping(NamedTuple):

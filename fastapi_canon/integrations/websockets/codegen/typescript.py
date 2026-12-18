@@ -57,7 +57,6 @@ def render_files(
     *,
     shared_models: SharedModels | None = None,
 ) -> dict[str, str]:
-    """Render one generated TypeScript leaf package."""
     view = client_view(ir, api_root=options.api_root, api_names=options.api_names)
     client_name = _client_name(ir, options)
     _validate(
@@ -143,7 +142,6 @@ class RpcMethodSignature:
 def rpc_method_signature(
     op: RouteDecl | NotificationDecl, *, model_name: Callable[[str], str]
 ) -> RpcMethodSignature:
-    """Describe a unary or message-stream call in the caller's import scope."""
     params = None
     if op.params_model is not None and (
         isinstance(op, NotificationDecl) or op.params or op.accepts_extra_params
@@ -595,7 +593,6 @@ class _Renderer:
         return _socket_signature(socket, f"Promise<{session}>")
 
     def _socket_handle_connect(self, socket: SocketDecl) -> str:
-        """The ``openSocket`` connect callback, laid out as Prettier would."""
         binding = self._socket_binding(socket)
         create = "new Socket(transport, endpoint)"
         if socket.client_message is not None:
@@ -895,7 +892,6 @@ def _stream_connections(streams: Iterable[BinaryStreamDecl]) -> list[str]:
 
 
 def _value_import(names: Iterable[str], module: str) -> str:
-    """Render one import, wrapped the way Prettier would wrap it."""
     values = list(names)
     inline = f'import {{ {", ".join(values)} }} from "{module}";'
     if len(inline) <= 80:
@@ -918,7 +914,6 @@ def _type_export(names: Iterable[str], module: str) -> str:
 
 
 def _union_alias(name: str, values: Iterable[str]) -> str:
-    """An exported union of string literals, wrapped the way Prettier would."""
     members = [_ts_literal(value) for value in values]
     inline = f"export type {name} = {' | '.join(members)};"
     if len(inline) <= _TS_WIDTH:
@@ -927,7 +922,6 @@ def _union_alias(name: str, values: Iterable[str]) -> str:
 
 
 def _schema_array(schemas: Iterable[str]) -> str:
-    """A protocol's ``schemas`` property, laid out as Prettier would."""
     values = [_ts_literal(value) for value in schemas]
     inline = f"      schemas: [{', '.join(values)}],"
     if len(inline) <= _TS_WIDTH:
@@ -937,7 +931,6 @@ def _schema_array(schemas: Iterable[str]) -> str:
 
 
 def _stream_signature(stream: BinaryStreamDecl) -> str:
-    """A stream method's opening line, laid out as Prettier would."""
     return _socket_signature(stream, f"Promise<{_stream_connection(stream)}>")
 
 
@@ -992,30 +985,28 @@ def _schema_name(value: str) -> str:
 
 
 def _type(expression: TypeExpr, model_name: Callable[[str], str] = _schema_name) -> str:
-    if isinstance(expression, PrimitiveType):
-        return _PRIMITIVES[expression.primitive]
-    if isinstance(expression, NamedType):
-        return model_name(expression.name)
-    if isinstance(expression, LiteralType):
-        return json.dumps(expression.value)
-    if isinstance(expression, EnumLiteralType):
-        return f"typeof {model_name(expression.enum)}.{expression.member}"
-    if isinstance(expression, ListType):
-        item = _type(expression.item, model_name)
-        if isinstance(expression.item, UnionType):
-            item = f"({item})"
-        return f"{item}[]"
-    if isinstance(expression, MapType):
-        return f"Record<string, {_type(expression.value, model_name)}>"
-    if isinstance(expression, UnionType):
-        return " | ".join(
-            dict.fromkeys(_type(m, model_name) for m in expression.members)
-        )
+    match expression:
+        case PrimitiveType():
+            return _PRIMITIVES[expression.primitive]
+        case NamedType():
+            return model_name(expression.name)
+        case LiteralType():
+            return json.dumps(expression.value)
+        case EnumLiteralType():
+            return f"typeof {model_name(expression.enum)}.{expression.member}"
+        case ListType(item=UnionType()):
+            return f"({_type(expression.item, model_name)})[]"
+        case ListType():
+            return f"{_type(expression.item, model_name)}[]"
+        case MapType():
+            return f"Record<string, {_type(expression.value, model_name)}>"
+        case UnionType():
+            members = dict.fromkeys(_type(m, model_name) for m in expression.members)
+            return " | ".join(members)
     raise TypeError(f"Unsupported type: {type(expression).__name__}")
 
 
 def _stream_endpoint(stream: BinaryStreamDecl, rpc: str) -> str:
-    """The ``resolveStreamEndpoint(...)`` argument, laid out as Prettier would."""
     return _socket_endpoint(
         stream,
         f"binaryStreams.{typescript_identifier(stream.name)}",

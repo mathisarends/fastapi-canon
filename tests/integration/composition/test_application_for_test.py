@@ -53,8 +53,6 @@ class ClockProvider(Provider):
 
 
 class Clocks(Integration):
-    """Serves ``/clock`` and starts a lifespan for its feature parts."""
-
     def __init__(self, events: list[str]) -> None:
         self.events = events
 

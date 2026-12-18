@@ -13,6 +13,7 @@ from fastapi_canon.checks.source import (
     SourceIndex,
     SymbolEnvironment,
     SymbolValue,
+    ValueSource,
 )
 
 _PLAIN_DECORATORS = frozenset(
@@ -39,7 +40,6 @@ class _Escape:
     trace: tuple[str, ...]
     line: int
     deferred: bool = False
-    """Raised after the creating call returns, outside its handlers."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,8 +50,6 @@ class UnknownValue:
 
 
 class ExceptionFlow:
-    """Accumulate one analysis path without sharing writable buffers with callers."""
-
     def __init__(
         self,
         escapes: Iterable[_Escape] = (),
@@ -91,7 +89,6 @@ class ExceptionFlow:
         self._escapes = [replace(escape, deferred=True) for escape in self._escapes]
 
     def deduplicate(self) -> None:
-        # Keep the first of the shortest paths, which recursion cannot lengthen.
         first: dict[tuple[str, bool], _Escape] = {}
         for item in self._escapes:
             known = first.get(_signature(item))
@@ -102,21 +99,12 @@ class ExceptionFlow:
 
 
 class ContractAnalyzer:
-    """Over-approximate the application exceptions that can escape a function.
-
-    Only a ``raise`` of an application exception and a call that reaches
-    application code can add an escape. Constructs without a model are
-    traversed generically; constructs that could only remove escapes, such as
-    library handlers and context managers, are assumed not to remove them.
-    """
-
     def __init__(self, source: SourceIndex) -> None:
         self.source = source
         self._summaries: dict[_SummaryKey, _Summary] = {}
         self._partial: dict[str, tuple[_Escape, ...]] = {}
         self._pending: list[set[str]] = []
         self._declarations: dict[int, dict[str, ast.expr]] = {}
-        # Types that nested functions see in their enclosing scope.
         self._closures: dict[str, SymbolEnvironment] = {}
 
     def function(
@@ -129,12 +117,6 @@ class ContractAnalyzer:
         dependency_transport: str | None = None,
         callables: _Callables = (),
     ) -> ExceptionFlow:
-        """Summarize *function*; iterated generators execute their bodies.
-
-        *callables* bind parameters to the application callables a caller
-        passes. A recursive call contributes the escapes computed so far for
-        its target, which is analyzed again until its escapes are stable.
-        """
         if function.name in stack:
             if self._pending:
                 self._pending[-1].add(function.name)
@@ -155,8 +137,6 @@ class ContractAnalyzer:
                 dependency_transport=dependency_transport,
                 callables=callables,
             )
-            # A result that used a partial summary of an active caller is
-            # recomputed when that caller iterates.
             if self._pending:
                 self._pending[-1].update(pending)
             if not pending:
@@ -177,25 +157,28 @@ class ContractAnalyzer:
         awaited: bool = False,
         iterated: bool = False,
     ) -> ExceptionFlow:
-        if isinstance(node, ast.Await):
-            return self.expression(
-                node.value, function, env, stack=stack, awaited=True, iterated=iterated
-            )
-        if isinstance(node, ast.Lambda):
-            return ExceptionFlow()
-        if isinstance(node, ast.GeneratorExp) and not iterated:
-            # The body runs whenever a consumer advances the generator.
-            deferred = self._comprehension(node, function, env, stack=stack)
-            deferred.defer()
-            return deferred
-        if isinstance(
-            node, ast.ListComp | ast.SetComp | ast.DictComp | ast.GeneratorExp
-        ):
-            return self._comprehension(node, function, env, stack=stack)
-        if isinstance(node, ast.Call):
-            return self._invocation(
-                node, function, env, stack=stack, awaited=awaited, iterated=iterated
-            )
+        match node:
+            case ast.Await():
+                return self.expression(
+                    node.value,
+                    function,
+                    env,
+                    stack=stack,
+                    awaited=True,
+                    iterated=iterated,
+                )
+            case ast.Lambda():
+                return ExceptionFlow()
+            case ast.GeneratorExp() if not iterated:
+                deferred = self._comprehension(node, function, env, stack=stack)
+                deferred.defer()
+                return deferred
+            case ast.ListComp() | ast.SetComp() | ast.DictComp() | ast.GeneratorExp():
+                return self._comprehension(node, function, env, stack=stack)
+            case ast.Call():
+                return self._invocation(
+                    node, function, env, stack=stack, awaited=awaited, iterated=iterated
+                )
         flow = ExceptionFlow()
         for child in ast.iter_child_nodes(node):
             if isinstance(child, ast.expr):
@@ -216,7 +199,6 @@ class ContractAnalyzer:
         reraised: tuple[_Escape, ...] | None = None,
         reraised_name: str | None = None,
     ) -> ExceptionFlow:
-        """Analyze *body*; inside a handler, *reraised* holds what it caught."""
         flow = ExceptionFlow()
         scope = _Scope(stack, reraised, reraised_name)
         for node in body:
@@ -242,7 +224,6 @@ class ContractAnalyzer:
                     )
                 self._invalidate(node, env)
                 if _exits(node.body) and not node.orelse:
-                    # Only a failed test continues after a guard that exits.
                     env.update(self._narrowed(node.test, function, env, negated=True))
                 selected = node.body if condition else node.orelse
                 if condition is not None and any(
@@ -264,8 +245,6 @@ class ContractAnalyzer:
         dependency_transport: str | None,
         callables: _Callables,
     ) -> tuple[ExceptionFlow, set[str]]:
-        # The escape sets are finite and grow monotonically with the partial
-        # summary, so iteration stops once a pass adds no exception.
         flow = ExceptionFlow()
         pending: set[str] = set()
         for _ in range(_FIXED_POINT_LIMIT):
@@ -280,8 +259,6 @@ class ContractAnalyzer:
             )
             previous = self._partial.get(function.name, ())
             flow.add_escapes(previous)
-            # The report retains the first path per exception. Propagation and
-            # catching depend on exception types, not duplicate paths to them.
             flow.deduplicate()
             pending = self._pending.pop()
             recursive = function.name in pending
@@ -325,8 +302,6 @@ class ContractAnalyzer:
                         )
                     ]
                 )
-            # Library decorators are assumed to add and remove no application
-            # exceptions; application decorators can wrap the call arbitrarily.
             if _operation_decorator(decorator) or (
                 self.source.origin(target, function.module) is not None
             ):
@@ -354,22 +329,23 @@ class ContractAnalyzer:
         scope: _Scope,
     ) -> ExceptionFlow:
         stack = scope.stack
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
-            return self._definition(node, function, env, scope=scope)
-        if isinstance(node, ast.Try | ast.TryStar):
-            flow, settled = self._try(node, function, env, scope=scope)
-            self._invalidate(node, env)
-            env.update(settled)
-            return flow
-        if isinstance(node, ast.With | ast.AsyncWith):
-            flow = self._context_manager(node, function, env, scope=scope)
-            self._invalidate(node, env)
-            return flow
-        if isinstance(node, ast.For | ast.AsyncFor | ast.While):
-            # Iterations may run zero or more times, like independent branches.
-            if isinstance(node, ast.While):
+        match node:
+            case ast.FunctionDef() | ast.AsyncFunctionDef() | ast.ClassDef():
+                return self._definition(node, function, env, scope=scope)
+            case ast.Try() | ast.TryStar():
+                flow, settled = self._try(node, function, env, scope=scope)
+                self._invalidate(node, env)
+                env.update(settled)
+                return flow
+            case ast.With() | ast.AsyncWith():
+                flow = self._context_manager(node, function, env, scope=scope)
+                self._invalidate(node, env)
+                return flow
+            case ast.While():
                 flow = self.expression(node.test, function, env, stack=stack)
-            else:
+                flow.extend(self._loop_body(node, function, env, scope=scope))
+                return flow
+            case ast.For() | ast.AsyncFor():
                 flow = self._iteration(
                     node.iter,
                     function,
@@ -379,22 +355,18 @@ class ContractAnalyzer:
                 )
                 self._invalidate(node.target, env)
                 self._bind_element(node.target, node.iter, function, env=env, local=env)
-            flow.extend(self._branch(node.body, function, env, scope=scope))
-            flow.extend(self._branch(node.orelse, function, env, scope=scope))
-            self._invalidate(node, env)
-            return flow
-        if isinstance(node, ast.Assign | ast.AnnAssign):
-            return self._assignment(node, function, env, stack=stack)
-        if isinstance(node, ast.Expr):
-            return self.expression(node.value, function, env, stack=stack)
-        if isinstance(node, ast.Match):
-            return self._match(node, function, env, scope=scope)
-        if isinstance(node, ast.Import | ast.ImportFrom):
-            for name, target in self.source.imports(node, function.module).items():
-                env[name] = SymbolValue(target)
-            return ExceptionFlow()
-        # Any other statement is harmless syntax: evaluate its expressions,
-        # analyze its blocks as possible branches and forget what it binds.
+                flow.extend(self._loop_body(node, function, env, scope=scope))
+                return flow
+            case ast.Assign() | ast.AnnAssign():
+                return self._assignment(node, function, env, stack=stack)
+            case ast.Expr():
+                return self.expression(node.value, function, env, stack=stack)
+            case ast.Match():
+                return self._match(node, function, env, scope=scope)
+            case ast.Import() | ast.ImportFrom():
+                for name, target in self.source.imports(node, function.module).items():
+                    env[name] = SymbolValue(target)
+                return ExceptionFlow()
         flow = ExceptionFlow()
         for _, value in ast.iter_fields(node):
             items = value if isinstance(value, list) else [value]
@@ -411,6 +383,19 @@ class ContractAnalyzer:
         self._invalidate(node, env)
         return flow
 
+    def _loop_body(
+        self,
+        node: ast.For | ast.AsyncFor | ast.While,
+        function: SourceDefinition,
+        env: SymbolEnvironment,
+        *,
+        scope: _Scope,
+    ) -> ExceptionFlow:
+        flow = self._branch(node.body, function, env, scope=scope)
+        flow.extend(self._branch(node.orelse, function, env, scope=scope))
+        self._invalidate(node, env)
+        return flow
+
     def _narrowed(
         self,
         test: ast.expr,
@@ -419,8 +404,6 @@ class ContractAnalyzer:
         *,
         negated: bool = False,
     ) -> SymbolEnvironment:
-        # isinstance(value, Class) holds where its test passed, and where a
-        # failed test of not isinstance(value, Class) continues.
         combined = ast.Or if negated else ast.And
         tests = (
             test.values
@@ -481,7 +464,6 @@ class ContractAnalyzer:
         *,
         scope: _Scope,
     ) -> ExceptionFlow:
-        # Function bodies run when called; a class body runs now.
         flow = ExceptionFlow()
         for expression in node.decorator_list:
             flow.extend(self.expression(expression, function, env, stack=scope.stack))
@@ -544,7 +526,6 @@ class ContractAnalyzer:
         ):
             flow.add_escape(_Escape(name, (function.name,), node.lineno))
         elif not (name and self.source.library(name)):
-            # A library exception is not an application error.
             flow.add_unknown(
                 UnknownValue(
                     f"unresolved raised exception: {ast.unparse(exception)}",
@@ -562,11 +543,6 @@ class ContractAnalyzer:
         *,
         scope: _Scope,
     ) -> tuple[ExceptionFlow, SymbolEnvironment]:
-        """Analyze *node* and return the bindings known after it.
-
-        When every handler exits, only a completed body continues, so the
-        names it binds keep their types unless ``finally`` rebinds them.
-        """
         flow = ExceptionFlow()
         completed = env.copy()
         attempted = self.block(
@@ -591,8 +567,6 @@ class ContractAnalyzer:
                 if item is not None
                 and (name := self.source.resolve(item, function.module, env))
             ]
-            # A handler catches an application exception only when its type is
-            # in the exception's resolved MRO; otherwise the exception escapes.
             caught = [
                 item
                 for item in remaining
@@ -614,7 +588,6 @@ class ContractAnalyzer:
                 handler_env[handler.name] = SymbolValue(
                     bound[0] if len(bound) == 1 else "", instance=True
                 )
-            # Implicit failures (e.g. int(value)) can reach handlers too.
             flow.extend(
                 self.block(
                     handler.body,
@@ -626,7 +599,6 @@ class ContractAnalyzer:
                 )
             )
         flow.add_escapes(remaining)
-        # A return in finally can only discard escapes; a raise there adds one.
         flow.extend(self._branch(node.orelse, function, completed, scope=scope))
         flow.extend(self._branch(node.finalbody, function, env, scope=scope))
         if not all(_exits(handler.body) for handler in node.handlers):
@@ -659,11 +631,8 @@ class ContractAnalyzer:
             inferred = self.source.typed(node.annotation, function.module)
         if not inferred.name and node.value is not None:
             inferred = self.source.infer(node.value, function.module, env)
-        # Every value is inferred before any target is bound.
         unpacked = [
-            self.source.unpack(target, node.value, function.module, env=env)
-            if isinstance(target, ast.Tuple | ast.List) and node.value is not None
-            else None
+            self._unpacked(target, node.value, function=function, env=env)
             for target in targets
         ]
         for target, values in zip(targets, unpacked, strict=True):
@@ -680,6 +649,18 @@ class ContractAnalyzer:
                 self._invalidate(target, env)
         return flow
 
+    def _unpacked(
+        self,
+        target: ast.expr,
+        value: ast.expr | None,
+        *,
+        function: SourceDefinition,
+        env: SymbolEnvironment,
+    ) -> list[SymbolValue] | None:
+        if isinstance(target, ast.Tuple | ast.List) and value is not None:
+            return self.source.unpack(target, value, function.module, env=env)
+        return None
+
     def _bind(
         self,
         target: ast.Name | ast.Attribute,
@@ -688,7 +669,6 @@ class ContractAnalyzer:
         *,
         env: SymbolEnvironment,
     ) -> None:
-        # An annotated local keeps its declared type in every assignment.
         if isinstance(target, ast.Name):
             declared = self._declared(function).get(target.id)
             if declared is not None:
@@ -753,7 +733,6 @@ class ContractAnalyzer:
         *,
         stack: tuple[str, ...],
     ) -> ExceptionFlow:
-        # Evaluate the expressions inside an assignment or deletion target.
         flow = ExceptionFlow()
         match node:
             case ast.Attribute(value=value):
@@ -780,7 +759,6 @@ class ContractAnalyzer:
     ) -> ExceptionFlow:
         flow = ExceptionFlow()
         for argument in [*node.args, *(kw.value for kw in node.keywords)]:
-            # The callee consumes a generator expression passed to it.
             flow.extend(
                 self.expression(
                     argument,
@@ -792,7 +770,6 @@ class ContractAnalyzer:
             )
         attribute = self.source.literal_getattr(node, function.module, env)
         if attribute is not None:
-            # getattr with a literal name reads that attribute.
             flow.extend(self._property(attribute, function, env, stack=stack))
             return flow
         read = self._computed_getattr(node, function, env, stack=stack)
@@ -808,7 +785,6 @@ class ContractAnalyzer:
             return flow
         target = self.source.infer(node.func, function.module, env)
         if target.instance and target.name in SCOPED_CALLS and target.arguments:
-            # Scoped[UseCase] calls the use case resolved in a fresh scope.
             target = SymbolValue(target.arguments[0], instance=True)
         name = target.name or self.source.resolve(node.func, function.module, env)
         definition = self.source.definition(name or "")
@@ -858,7 +834,6 @@ class ContractAnalyzer:
                     and receiver != definition.owner
                     and not self.source.classmethod(definition)
                 ):
-                    # The receiver may be a subclass that overrides the method.
                     candidates.extend(self._overrides(receiver, node.func.attr))
             for candidate, receiver_type in dict(candidates).items():
                 flow.extend(
@@ -927,28 +902,22 @@ class ContractAnalyzer:
         awaited: bool,
         iterated: bool,
     ) -> ExceptionFlow:
-        """Follow a call without a scanned target, or report its candidates.
-
-        Library code raises no application exceptions of its own; it reaches
-        them only through receivers and callables it is given.
-        """
         flow = ExceptionFlow()
         func = node.func
-        if isinstance(func, ast.Attribute):
-            flow.extend(self.expression(func.value, function, env, stack=stack))
-        elif isinstance(func, ast.Call) and (
-            self.source.resolve(func.func, function.module, env) == "builtins.getattr"
-        ):
-            # Only calling the looked-up attribute is unresolved.
-            for argument in func.args:
-                flow.extend(self.expression(argument, function, env, stack=stack))
-        elif isinstance(func, ast.Call):
-            flow.extend(self.expression(func, function, env, stack=stack))
+        match func:
+            case ast.Attribute():
+                flow.extend(self.expression(func.value, function, env, stack=stack))
+            case ast.Call() if (
+                self.source.resolve(func.func, function.module, env)
+                == "builtins.getattr"
+            ):
+                for argument in func.args:
+                    flow.extend(self.expression(argument, function, env, stack=stack))
+            case ast.Call():
+                flow.extend(self.expression(func, function, env, stack=stack))
         library = self.source.origin(func, function.module, env) is not None
         if not library and isinstance(func, ast.Attribute):
             imported = self.source.resolve(func.value, function.module, env)
-            # An import that is neither scanned nor locatable may be
-            # application code outside the roots.
             unlocated = imported is not None and self.source.unlocated(imported)
         else:
             unlocated = False
@@ -962,8 +931,6 @@ class ContractAnalyzer:
                 and isinstance(method.node, ast.FunctionDef | ast.AsyncFunctionDef)
                 and not self.source.getter(method)
             ):
-                # A receiver typed through a field, property or element: the
-                # scanned method or an override in a subclass runs.
                 flow.extend(
                     self._method_call(
                         node,
@@ -987,7 +954,6 @@ class ContractAnalyzer:
                     iterated=iterated,
                 )
                 if held is None:
-                    # An attribute that holds a callable of unknown origin.
                     flow.add_unknown(
                         UnknownValue(
                             f"unresolved call: {ast.unparse(func)}",
@@ -999,8 +965,6 @@ class ContractAnalyzer:
                     flow.extend(held)
                 return flow
             if owner is not None:
-                # No scanned class in the receiver's lineage defines the
-                # method: a library base does, unless a subclass overrides it.
                 for candidate, receiver_type in self._overrides(owner, func.attr):
                     flow.extend(
                         self._call(
@@ -1015,11 +979,9 @@ class ContractAnalyzer:
                     )
                 flow.extend(self._hooks(owner, function, stack))
                 library = True
-            elif receiver.instance and self.source.library(receiver.name):
-                library = True
-            elif not (candidates := self._accepting(node, func.attr)):
-                # No application member with the name accepts these arguments:
-                # the call cannot reach application code, whatever the receiver is.
+            elif (receiver.instance and self.source.library(receiver.name)) or not (
+                candidates := self._accepting(node, func.attr)
+            ):
                 library = True
             else:
                 flow.add_unknown(
@@ -1044,8 +1006,6 @@ class ContractAnalyzer:
         return flow
 
     def _accepting(self, node: ast.Call, name: str) -> list[str]:
-        # Members named *name* that can be called with the arguments of
-        # *node*; any other target raises TypeError before running.
         result = []
         for candidate in self.source.candidates(name):
             definition = self.source.definition(candidate)
@@ -1085,7 +1045,6 @@ class ContractAnalyzer:
         *,
         stack: tuple[str, ...],
     ) -> ExceptionFlow | None:
-        # getattr(instance, name) of a known type can run any of its getters.
         if (
             self.source.resolve(node.func, function.module, env) != "builtins.getattr"
             or node.keywords
@@ -1105,13 +1064,12 @@ class ContractAnalyzer:
             *self.source.subclasses(owner),
         ]
         flow = ExceptionFlow()
+        definitions = self.source.definitions
         for name in dict.fromkeys(classes):
-            definition = self.source.definitions[name]
+            definition = definitions[name]
             assert isinstance(definition.node, ast.ClassDef)
             for member in definition.node.body:
-                getter = self.source.definitions.get(
-                    f"{name}.{getattr(member, 'name', '')}"
-                )
+                getter = definitions.get(f"{name}.{getattr(member, 'name', '')}")
                 if (
                     getter is None
                     or self.source.abstract(getter)
@@ -1164,7 +1122,6 @@ class ContractAnalyzer:
     def _receiver_class(
         self, node: ast.expr, function: SourceDefinition, env: SymbolEnvironment
     ) -> str | None:
-        # The scanned class of an instance or class receiver, if known.
         value = self.source.infer(node, function.module, env)
         for name in (value.name, self.source.resolve(node, function.module, env)):
             definition = self.source.definition(name or "")
@@ -1180,8 +1137,6 @@ class ContractAnalyzer:
         *,
         stack: tuple[str, ...],
     ) -> ExceptionFlow:
-        # Reading a property runs its getter, or an implementation's getter
-        # when the property is abstract.
         name = self.source.resolve(node, function.module, env)
         member = self.source.definition(name or "")
         if member is None or not self.source.getter(member):
@@ -1207,7 +1162,6 @@ class ContractAnalyzer:
         flow.extend(self.function(member, stack))
         receiver = self.source.resolve(node.value, function.module, env)
         if receiver and receiver != member.owner:
-            # The receiver may be a subclass that overrides the property.
             for candidate, receiver_type in self._overrides(receiver, node.attr):
                 flow.extend(self.function(candidate, stack, receiver=receiver_type))
         return flow
@@ -1237,7 +1191,6 @@ class ContractAnalyzer:
         awaited: bool,
         iterated: bool,
     ) -> ExceptionFlow:
-        """Follow ``super().name(...)`` to the next scanned definition in the MRO."""
         assert isinstance(node.func, ast.Attribute)
         assert isinstance(node.func.value, ast.Call)
         call = node.func.value
@@ -1301,8 +1254,6 @@ class ContractAnalyzer:
     ) -> ExceptionFlow:
         flow = ExceptionFlow()
         local = env.copy()
-        # All targets are lexical locals, even in filters before a later for.
-        # The first iterable alone is evaluated in the enclosing environment.
         for generator in node.generators:
             self._invalidate(generator.target, local)
         for index, generator in enumerate(node.generators):
@@ -1337,7 +1288,6 @@ class ContractAnalyzer:
         env: SymbolEnvironment,
         local: SymbolEnvironment,
     ) -> None:
-        # A loop target takes the element type of its annotated container.
         if not isinstance(target, ast.Name):
             return
         element = self.source.infer(iterable, function.module, env).element
@@ -1353,7 +1303,6 @@ class ContractAnalyzer:
         stack: tuple[str, ...],
         asynchronous: bool,
     ) -> ExceptionFlow:
-        """Evaluate an iterable and follow a scanned class's iteration protocol."""
         flow = self.expression(node, function, env, stack=stack, iterated=True)
         value = self.source.infer(node, function.module, env)
         definition = self.source.definition(value.name) if value.instance else None
@@ -1399,8 +1348,6 @@ class ContractAnalyzer:
             self._invalidate(item.optional_vars, local)
         suppressed = self._suppressed(expression, function, env)
         if suppressed is not None or self._managed_call(expression, function, env):
-            # The protocol of an application generator manager runs with its
-            # call; neither kind is assumed to suppress unresolved types.
             names = suppressed or []
             if isinstance(item.optional_vars, ast.Name) and suppressed is None:
                 local[item.optional_vars.id] = self._yielded(expression, function, env)
@@ -1449,7 +1396,6 @@ class ContractAnalyzer:
                     )
                 )
             if isinstance(item.optional_vars, ast.Name) and entered:
-                # A typed manager enters its type argument.
                 local[item.optional_vars.id] = SymbolValue(entered, instance=True)
             elif isinstance(item.optional_vars, ast.Name) and library:
                 local[item.optional_vars.id] = (
@@ -1457,7 +1403,6 @@ class ContractAnalyzer:
                     if value.instance and self.source.library(value.name)
                     else SymbolValue(LIBRARY_VALUE, instance=True)
                 )
-            # A library manager is assumed not to suppress application errors.
             flow.extend(
                 self._context_manager(
                     node, function, local, scope=scope, index=index + 1
@@ -1509,7 +1454,6 @@ class ContractAnalyzer:
     def _suppressed(
         self, node: ast.expr, function: SourceDefinition, env: SymbolEnvironment
     ) -> list[str] | None:
-        # The exception types of a contextlib.suppress call; [] when unresolved.
         if not (
             isinstance(node, ast.Call)
             and self.source.resolve(node.func, function.module, env)
@@ -1527,21 +1471,22 @@ class ContractAnalyzer:
     def _yielded(
         self, node: ast.expr, function: SourceDefinition, env: SymbolEnvironment
     ) -> SymbolValue:
-        # A generator manager enters the value its generator yields; a typed
-        # manager, such as a port's AbstractAsyncContextManager[T], enters T.
         value = self.source.infer(node, function.module, env)
         if value.name in CONTEXT_MANAGERS and value.arguments and value.arguments[0]:
             return SymbolValue(value.arguments[0], instance=True)
         assert isinstance(node, ast.Call)
         elements = {
-            self.source.element(definition.node.returns, definition.module)
-            if isinstance(definition.node, ast.FunctionDef | ast.AsyncFunctionDef)
-            and definition.node.returns
-            else ""
+            self._returned_element(definition)
             for definition in self._targets(node, function, env)
         }
         element = elements.pop() if len(elements) == 1 else ""
         return SymbolValue(element, instance=True) if element else SymbolValue()
+
+    def _returned_element(self, definition: SourceDefinition) -> str:
+        node = definition.node
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.returns:
+            return self.source.element(node.returns, definition.module)
+        return ""
 
     def _managed_call(
         self, node: ast.expr, function: SourceDefinition, env: SymbolEnvironment
@@ -1554,8 +1499,6 @@ class ContractAnalyzer:
     def _targets(
         self, node: ast.Call, function: SourceDefinition, env: SymbolEnvironment
     ) -> list[SourceDefinition]:
-        # The scanned functions a call runs: a function, or the __call__ of an
-        # instance, dispatched to every implementation when it is abstract.
         target = self.source.infer(node.func, function.module, env)
         definition = self.source.definition(
             target.name or self.source.resolve(node.func, function.module, env) or ""
@@ -1588,7 +1531,6 @@ class ContractAnalyzer:
         transport: str | None = None,
         callables: _Callables = (),
     ) -> ExceptionFlow:
-        # A generator-based context manager runs its body around the with block.
         iterated_generator = (iterated or self._managed(definition)) and _generator(
             definition.node
         )
@@ -1608,12 +1550,10 @@ class ContractAnalyzer:
             and not awaited
             and not iterated_generator
         ):
-            # An unawaited coroutine runs later, outside this function's handlers.
             called.defer()
         return called
 
     def _managed(self, definition: SourceDefinition) -> bool:
-        # A generator function decorated with contextlib.(async)contextmanager.
         node = definition.node
         return isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and any(
             self.source.resolve(
@@ -1635,7 +1575,6 @@ class ContractAnalyzer:
         if isinstance(expression, ast.Call) and definition:
             if isinstance(definition.node, ast.ClassDef):
                 if self.source.infer(target, function.module, env).instance:
-                    # Calling an instance: its __call__ returns the manager.
                     return None
                 return definition.name if not awaited else None
             if (
@@ -1666,7 +1605,6 @@ class ContractAnalyzer:
         *,
         line: int,
     ) -> ExceptionFlow:
-        """Follow the application code that constructing *definition* runs."""
         flow = ExceptionFlow()
         lineage = self.source.lineage(definition.name)
         if lineage is None:
@@ -1699,7 +1637,6 @@ class ContractAnalyzer:
                 return flow
             external = True
         if not external and node.keywords:
-            # Class keywords of a scanned hierarchy reach its own __init_subclass__.
             flow.add_unknown(
                 UnknownValue(
                     "class decorators or metaclasses may change construction",
@@ -1734,11 +1671,6 @@ class ContractAnalyzer:
         *,
         library: bool = False,
     ) -> ExceptionFlow:
-        """Follow the application hooks a library base can call on *owner*.
-
-        These are post-init hooks and decorated methods such as Pydantic
-        validators and serializers.
-        """
         flow = ExceptionFlow()
         lineage = self.source.lineage(owner)
         if lineage is None or not (library or lineage[1]):
@@ -1779,7 +1711,6 @@ class ContractAnalyzer:
         *,
         stack: tuple[str, ...],
     ) -> ExceptionFlow:
-        """Assume library code calls the application callables it receives."""
         if isinstance(argument, ast.Starred):
             argument = argument.value
         if isinstance(argument, ast.Lambda):
@@ -1801,8 +1732,6 @@ class ContractAnalyzer:
         if definition is None:
             return ExceptionFlow()
         if isinstance(definition.node, ast.ClassDef):
-            # Typed parameters and attributes resolve to their class; they
-            # pass an instance, not a constructor.
             if inferred.instance:
                 method = self.source.method(definition.name, "__call__")
                 if method is not None and not self.source.abstract(method):
@@ -1824,7 +1753,6 @@ class ContractAnalyzer:
                 )
             return self._construct(definition, function, stack, line=argument.lineno)
         if definition.owner and self.source.abstract(definition):
-            # A bound port method runs one of its implementations.
             implementations = self._implementations(definition)
             if not implementations:
                 return ExceptionFlow(
@@ -1879,12 +1807,6 @@ class ContractAnalyzer:
         awaited: bool,
         iterated: bool,
     ) -> ExceptionFlow:
-        """Follow an abstract call to the implementations that can receive it.
-
-        Dishka providers in the source bind ports to implementations. Without
-        a statically known binding, every concrete scanned implementation of
-        the port can receive the call; the call contributes their union.
-        """
         flow = ExceptionFlow()
         candidates = self._implementations(port)
         provided = (
@@ -1905,7 +1827,6 @@ class ContractAnalyzer:
             else None
         )
         if followed is not None:
-            # A callable port that providers satisfy with functions or lambdas.
             return followed
         if not candidates:
             flow.add_unknown(
@@ -1937,8 +1858,6 @@ class ContractAnalyzer:
         *,
         env: SymbolEnvironment,
     ) -> str | None:
-        # An HTTP request passed to a connection parameter keeps the callee
-        # on the HTTP transport, so its WebSocket branches are unreachable.
         for argument in [*node.args, *(item.value for item in node.keywords)]:
             value = self.source.infer(argument, function.module, env)
             if self.source.http_request(value) and self.source.http_connection(
@@ -1955,8 +1874,6 @@ class ContractAnalyzer:
         *,
         env: SymbolEnvironment,
     ) -> _Callables:
-        # Application functions and bound methods passed as arguments, so a
-        # callee that calls its parameter follows the callable it received.
         parameters = self.source.parameters(callee, node)
         result: dict[str, SymbolValue] = {}
         for argument in [*node.args, *(item.value for item in node.keywords)]:
@@ -1976,7 +1893,6 @@ class ContractAnalyzer:
         awaited: bool,
         iterated: bool,
     ) -> ExceptionFlow | None:
-        # Calling an attribute runs what each construction stored in it.
         assert isinstance(node.func, ast.Attribute)
         sources = self.source.attribute_sources(owner, node.func.attr)
         if sources is None:
@@ -1993,16 +1909,13 @@ class ContractAnalyzer:
     def _follow(
         self,
         node: ast.Call,
-        sources: Iterable[tuple[SourceDefinition | None, str, ast.expr]],
+        sources: Iterable[ValueSource],
         *,
         function: SourceDefinition,
         stack: tuple[str, ...],
         awaited: bool,
         iterated: bool,
     ) -> ExceptionFlow | None:
-        # Call every callable that the source expressions evaluate to;
-        # None when one of them is not statically known. A value that no
-        # scanned code supplies comes from elsewhere and stays unknown.
         flow = ExceptionFlow()
         pending = list(sources)
         if not pending:
@@ -2033,7 +1946,6 @@ class ContractAnalyzer:
                     statement is definition.node
                     for statement in getattr(site.node, "body", [])
                 ):
-                    # A nested function sees the parameters of its definer.
                     self._closures.setdefault(definition.name, env)
                 flow.extend(
                     self._call(
@@ -2050,11 +1962,7 @@ class ContractAnalyzer:
                 return None
         return flow
 
-    def _forwarded(
-        self, site: SourceDefinition, name: str
-    ) -> list[tuple[SourceDefinition | None, str, ast.expr]] | None:
-        # A parameter that a constructor stores, or that Dishka fills for a
-        # provider method: follow what constructions pass or providers return.
+    def _forwarded(self, site: SourceDefinition, name: str) -> list[ValueSource] | None:
         node = site.node
         if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             return None
@@ -2064,7 +1972,6 @@ class ContractAnalyzer:
         return self.source.parameter_sources(site, name)
 
     def _site_environment(self, site: SourceDefinition | None) -> SymbolEnvironment:
-        # Parameters and nested functions visible where a value was passed.
         if site is None or not isinstance(
             site.node, ast.FunctionDef | ast.AsyncFunctionDef
         ):
@@ -2087,8 +1994,6 @@ class ContractAnalyzer:
         *,
         stack: tuple[str, ...],
     ) -> ExceptionFlow:
-        # A lambda passed to application code may run; its body is analyzed
-        # here, and the parameter it binds counts as already followed.
         flow = ExceptionFlow()
         for argument in [*node.args, *(item.value for item in node.keywords)]:
             if isinstance(argument, ast.Lambda):
@@ -2105,7 +2010,6 @@ class ContractAnalyzer:
             and node.args
             and self.source.resolve(node.func, module, env) == "functools.partial"
         ):
-            # Calling a partial calls the wrapped callable.
             return self._callable(node.args[0], module, env)
         value = self.source.infer(node, module, env)
         definition = self.source.definition(value.name)
@@ -2114,7 +2018,6 @@ class ContractAnalyzer:
             or definition is None
             or not isinstance(definition.node, ast.FunctionDef | ast.AsyncFunctionDef)
         ):
-            # A library function or method raises no application errors.
             library = (
                 not value.instance
                 and definition is None
@@ -2124,7 +2027,6 @@ class ContractAnalyzer:
         return value
 
     def _implementations(self, port: SourceDefinition) -> dict[SourceDefinition, str]:
-        # Concrete members that implement *port*, keyed to their class.
         assert port.owner is not None
         assert isinstance(port.node, ast.FunctionDef | ast.AsyncFunctionDef)
         candidates: dict[SourceDefinition, str] = {}
@@ -2135,8 +2037,6 @@ class ContractAnalyzer:
         return candidates
 
     def _implementing_classes(self, owner: str) -> list[str]:
-        # Dishka bindings in the source, or every scanned implementation
-        # when a binding is missing or not statically known.
         bound = self.source.implementations(owner)
         classes = [item for item in bound if item is not None]
         if len(classes) != len(bound) or not bound:
@@ -2220,7 +2120,6 @@ def _suppression(node: ast.AST) -> bool | None:
     ]
     if not returns:
         return False
-    # The bounded protocol model does not evaluate conditional return values.
     if len(returns) != 1 or returns[0] not in node.body:
         return None
     value = returns[0].value
@@ -2242,7 +2141,6 @@ def _generator(node: ast.AST) -> bool:
 
 
 def _accepts(definition: SourceDefinition, node: ast.Call, *, bound: bool) -> bool:
-    """Whether the arguments of *node* bind to the parameters of *definition*."""
     callee = definition.node
     if not isinstance(callee, ast.FunctionDef | ast.AsyncFunctionDef):
         return True
@@ -2281,7 +2179,6 @@ def _accepts(definition: SourceDefinition, node: ast.Call, *, bound: bool) -> bo
 
 
 def _exits(body: list[ast.stmt]) -> bool:
-    """Whether *body* always leaves its block before the next statement."""
     return any(
         isinstance(statement, ast.Return | ast.Raise | ast.Continue | ast.Break)
         for statement in body

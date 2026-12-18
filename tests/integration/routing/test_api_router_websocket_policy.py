@@ -264,7 +264,6 @@ def test_native_child_routes_added_after_startup_cannot_bypass_the_policy() -> N
         await websocket.close()
 
     with TestClient(app) as client:
-        # Warm FastAPI's included-router cache before the child changes.
         with client.websocket_connect("/protected", headers={"X-User": "ada"}):
             pass
         child.add_api_websocket_route("/late", late)

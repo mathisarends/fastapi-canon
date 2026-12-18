@@ -50,7 +50,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise ValueError(
                 "No registered endpoints for: " + ", ".join(sorted(missing))
             )
-        # Complete export and serialization before writing any document.
         outputs = {
             args.output_dir / f"{kind}.json": json.dumps(
                 document, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False
@@ -58,8 +57,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             + "\n"
             for kind, document in contracts.documents.items()
         }
-        # The selected stable filenames belong to this export directory. Removing
-        # a transport must not leave a stale contract available to offline SDKs.
         owned = set(kinds) if kinds is not None else contract_kinds()
         for kind in sorted(owned - contracts.documents.keys()):
             path = args.output_dir / f"{kind}.json"
@@ -97,8 +94,6 @@ def main(argv: Sequence[str] | None = None) -> int:
                 else:
                     path.unlink()
         return int(changed and (args.check or args.diff))
-    # Application imports and exporters may fail arbitrarily; return the CLI failure
-    # status.
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 -- application exports may fail; return the CLI failure status
         print(f"fastapi-canon contracts export: {exc}", file=sys.stderr)
         return 2

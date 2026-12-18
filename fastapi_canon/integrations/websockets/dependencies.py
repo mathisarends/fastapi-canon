@@ -12,14 +12,16 @@ class RpcResolver(Protocol):
     async def resolve[DependencyT](
         self,
         dependency: type[DependencyT],
-    ) -> DependencyT: ...
+    ) -> DependencyT:
+        """Return an instance of the requested dependency."""
 
 
 class RpcResolverScope(Protocol):
     def __call__(
         self,
         resolver: RpcResolver,
-    ) -> AbstractAsyncContextManager[RpcResolver]: ...
+    ) -> AbstractAsyncContextManager[RpcResolver]:
+        """Open a nested resolver scope for one RPC operation."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,11 +98,6 @@ def as_resolver(value: RpcResolverLike | None) -> RpcResolver:
 
 @asynccontextmanager
 async def call_scope(resolver: RpcResolver) -> AsyncGenerator[RpcResolver, None]:
-    """Enter one resolver scope for an RPC invocation.
-
-    Resolvers with scoped lifetimes may implement ``enter_scope()``. Stateless
-    resolvers need only implement ``resolve()`` and are yielded unchanged.
-    """
     enter_scope = getattr(resolver, "enter_scope", None)
     if enter_scope is None:
         yield resolver
@@ -114,7 +111,6 @@ async def connection_scope(
     resolver: RpcResolver,
     context: object | Mapping[type[Any], object] | None = None,
 ) -> AsyncGenerator[RpcResolver, None]:
-    """Enter a connection lifetime and expose its typed context to handlers."""
     values = context_values(context)
     enter_connection = getattr(resolver, "enter_connection", None)
     if enter_connection is None:

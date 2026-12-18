@@ -1,7 +1,7 @@
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, NamedTuple
 
 from fastapi_canon.codegen.http_contract import HttpEndpoint, http_endpoints, media_kind
 from fastapi_canon.integrations.sse.codegen.ir import OpenApiTypes, Reference, Scalar
@@ -24,6 +24,12 @@ class PythonMethod:
     signature: str = ""
     arguments: str = ""
     stream: bool = False
+
+
+class _ResponseShape(NamedTuple):
+    annotation: str
+    stream: bool
+    options: str
 
 
 class PythonHttp:
@@ -94,18 +100,18 @@ class PythonHttp:
             ]
         )
         kwargs.extend(["headers=headers", "timeout=timeout"])
-        response, stream, spec = self._response(endpoint, hint)
-        options.append(spec)
+        response = self._response(endpoint, hint)
+        options.append(response.options)
         self._errors(operation)
         return PythonMethod(
             source="http:" + source,
             path=tuple(map(python_identifier, (*group, member))),
             signature="(\n        self,\n        *,\n        "
             + ",\n        ".join(signature)
-            + f",\n    ) -> {response}:",
+            + f",\n    ) -> {response.annotation}:",
             spec="_http.Operation(" + ", ".join(options) + ")",
             arguments=",\n            ".join([path, *kwargs]),
-            stream=stream,
+            stream=response.stream,
         )
 
     def _formatted(self, schema: dict[str, Any]) -> bool:
@@ -148,7 +154,7 @@ class PythonHttp:
         signature.append(f"body: {annotation}{default}")
         options.extend([f"media={media!r}", f"kind={kind!r}"])
 
-    def _response(self, endpoint: HttpEndpoint, hint: str) -> tuple[str, bool, str]:
+    def _response(self, endpoint: HttpEndpoint, hint: str) -> _ResponseShape:
         annotations = []
         cases = []
         downloads = False
@@ -181,15 +187,15 @@ class PythonHttp:
                 raise ValueError(
                     "Streamed downloads need a separate operation from ordinary responses"
                 )
-            return (
-                "AbstractAsyncContextManager[_http.Response]",
-                True,
-                "responses={" + ", ".join(cases) + "}",
+            return _ResponseShape(
+                annotation="AbstractAsyncContextManager[_http.Response]",
+                stream=True,
+                options="responses={" + ", ".join(cases) + "}",
             )
-        return (
-            " | ".join(dict.fromkeys(annotations)) or "Never",
-            False,
-            "responses={" + ", ".join(cases) + "}",
+        return _ResponseShape(
+            annotation=" | ".join(dict.fromkeys(annotations)) or "Never",
+            stream=False,
+            options="responses={" + ", ".join(cases) + "}",
         )
 
     def _errors(self, operation: Mapping[str, Any]) -> None:

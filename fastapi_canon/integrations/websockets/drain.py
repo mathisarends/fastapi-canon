@@ -20,8 +20,6 @@ def current_drain_session() -> _DrainSession | None:
 
 
 class RpcDrain:
-    """One-way, shared shutdown coordinator for service connections."""
-
     def __init__(self) -> None:
         self._sessions: set[_DrainSession] = set()
         self._task: asyncio.Task[None] | None = None
@@ -39,7 +37,6 @@ class RpcDrain:
         *,
         timeout_seconds: float = 30.0,
     ) -> None:
-        """Reserve the final tenth of the timeout for cooperative cleanup."""
         if (
             isinstance(timeout_seconds, bool)
             or not isfinite(timeout_seconds)

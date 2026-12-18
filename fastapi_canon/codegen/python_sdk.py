@@ -94,15 +94,16 @@ def python_files(target: TargetConfig, documents: dict[str, Any]) -> dict[str, s
     files["problem.py"] = problem_runtime("python")
     files["features/__init__.py"] = ""
     files["py.typed"] = ""
+    error_names = [name for _, _, name in problems]
     files["__init__.py"] = _init(
-        target.client_name, models, transports, errors=[name for _, _, name in problems]
+        target.client_name, models, transports, errors=error_names
     )
     package = target.package.replace(".", "/")
     return {f"{package}/{name}": text for name, text in files.items()}
 
 
 class _SessionGroup(dict[str, PythonMethod | _Group]):
-    """Members available only after opening a dedicated RPC connection."""
+    pass
 
 
 def _groups(methods: list[PythonMethod], aliases: Any) -> _Group:
@@ -153,7 +154,8 @@ def _groups(methods: list[PythonMethod], aliases: Any) -> _Group:
         node[path[-1]] = method
     if missing := aliases.keys() - sources:
         raise ValueError("Unknown operation-names: " + ", ".join(sorted(missing)))
-    if len({k.casefold() for k in tree}) != len(tree):
+    folded_names = {name.casefold() for name in tree}
+    if len(folded_names) != len(tree):
         raise ValueError(
             "Python feature files collide on a case-insensitive filesystem"
         )

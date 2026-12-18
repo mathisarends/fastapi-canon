@@ -1,1 +1,1 @@
-"""Task HTTP adapter."""
+pass

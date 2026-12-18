@@ -28,8 +28,6 @@ class _RegistryEntry:
 
 @dataclass(frozen=True, slots=True, init=False)
 class ErrorRegistry:
-    """An immutable, explicitly composable collection of error definitions."""
-
     name: str | None
     type_base: str | None
     _entries: tuple[_RegistryEntry, ...] = field(repr=False)
@@ -74,7 +72,6 @@ class ErrorRegistry:
         name: str | None = None,
         type_base: str | None = None,
     ) -> Self:
-        """Compose registries and validate all collisions."""
         normalized_name = _validate_name(name)
         normalized_base = _validate_type_base(type_base)
         merged: dict[int, _RegistryEntry] = {}
@@ -103,13 +100,7 @@ class ErrorRegistry:
                     merged[identity] = replace(previous, type_uri=entry.type_uri)
 
         resolved = tuple(
-            entry
-            if entry.type_uri is not None or normalized_base is None
-            else replace(
-                entry,
-                type_uri=_resolve_type_uri(entry.error, normalized_base),
-            )
-            for entry in merged.values()
+            _with_type_uri(entry, normalized_base) for entry in merged.values()
         )
         instance = object.__new__(cls)
         instance._initialize(
@@ -121,11 +112,9 @@ class ErrorRegistry:
 
     @property
     def errors(self) -> tuple[AnyError, ...]:
-        """Return definitions in deterministic declaration order."""
         return tuple(entry.error for entry in self._entries)
 
     def resolve(self, exception: Exception) -> AnyError | None:
-        """Resolve the most specific registered error through normal Python MRO."""
         for exception_class in type(exception).__mro__:
             entry = self._by_exception.get(exception_class)
             if entry is not None:
@@ -133,7 +122,6 @@ class ErrorRegistry:
         return None
 
     def type_uri_for(self, error: AnyError) -> str | None:
-        """Return a member's resolved type URI, or None if still unresolved."""
         entry = self._by_exception.get(error.exception)
         if entry is None or entry.error is not error:
             msg = f"error {error.code!r} does not belong to this registry"
@@ -141,12 +129,10 @@ class ErrorRegistry:
         return entry.type_uri
 
     def contains(self, error: AnyError) -> bool:
-        """Check membership by definition identity."""
         entry = self._by_exception.get(error.exception)
         return entry is not None and entry.error is error
 
     def require_resolved(self) -> None:
-        """Reject registries with unresolved problem type URIs."""
         unresolved = [
             entry.error.code for entry in self._entries if entry.type_uri is None
         ]
@@ -164,7 +150,6 @@ class ErrorRegistry:
         http_statuses: Sequence[int] = (),
         success: CanonResponse | None = None,
     ) -> OpenAPIResponses:
-        """Compile domain and normalized HTTP responses for FastAPI routes."""
         raw_success: object = success
         if raw_success is not None and not isinstance(raw_success, CanonResponse):
             msg = "success must be a fastapi_canon.CanonResponse instance or None"
@@ -184,7 +169,6 @@ class ErrorRegistry:
         include_http_exceptions: bool = True,
         include_unhandled_error: bool = True,
     ) -> None:
-        """Install runtime handlers and OpenAPI integration."""
         install_handlers(
             self,
             app,
@@ -232,6 +216,12 @@ def _validate_type_base(value: object) -> str | None:
         msg = "type_base must not contain a query string"
         raise ErrorConfigurationError(msg)
     return value.rstrip("/")
+
+
+def _with_type_uri(entry: _RegistryEntry, type_base: str | None) -> _RegistryEntry:
+    if entry.type_uri is not None or type_base is None:
+        return entry
+    return replace(entry, type_uri=_resolve_type_uri(entry.error, type_base))
 
 
 def _resolve_type_uri(error: AnyError, type_base: str | None) -> str | None:

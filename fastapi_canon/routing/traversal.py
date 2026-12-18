@@ -8,7 +8,6 @@ from starlette.routing import BaseRoute, Mount
 def iter_contract_routes(
     routes: Sequence[BaseRoute], *, prefix: str = "", include_mounts: bool = True
 ) -> Iterator[tuple[str, Any]]:
-    """Include router prefixes and recursively traverse mounted applications."""
     contexts: Iterable[Any] = iter_route_contexts(routes)
     for route in contexts:
         original = getattr(route, "original_route", route)
@@ -26,7 +25,6 @@ def iter_contract_routes(
 def iter_contract_mounts(
     routes: Sequence[BaseRoute],
 ) -> Iterator[tuple[str, Any]]:
-    """Read mounted applications without entering their runtime."""
     contexts: Iterable[Any] = iter_route_contexts(routes)
     for route in contexts:
         original = getattr(route, "original_route", route)

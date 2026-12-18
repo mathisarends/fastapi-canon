@@ -1,5 +1,3 @@
-"""Select GitHub Actions checks from a PR diff, including both sides of renames."""
-
 import argparse
 import json
 import os
@@ -11,7 +9,12 @@ _FULL = _STANDARD | {"dependencies", "full"}
 
 
 def _main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=(
+            "Select GitHub Actions checks from a PR diff, "
+            "including both sides of renames."
+        )
+    )
     parser.add_argument("--full", action="store_true")
     if parser.parse_args().full:
         checks = _FULL
@@ -46,7 +49,6 @@ def _checks_for(path: PurePosixPath) -> set[str]:
     if parts == ("smelt.yml",):
         return {"static"}
     if parts[:2] == ("tests", "typescript"):
-        # Python integration tests also execute the SSE and app SDK consumers.
         return {"static", "clients", "python"}
     if (
         parts[0] == "tests"
@@ -67,7 +69,6 @@ def _checks_for(path: PurePosixPath) -> set[str]:
         ):
             return {"static", "types", "python", "clients"}
         return _STANDARD
-    # Shared fixtures, dependency and workflow changes, and new top-level inputs.
     return _FULL
 
 

@@ -26,21 +26,15 @@ logger = logging.getLogger(__name__)
 
 
 class CanonStreamRouter(CanonRouter, StreamRouter):
-    """Typed SSE with Canon HTTP admission and terminal problem contracts."""
-
     def stream[Endpoint: Callable[..., Any]](
         self,
         path: str,
         *,
         methods: list[str] | None = None,
         raises: Sequence[AnyError] = (),
+        # smelt: ignore-next[typing/implicit-keyword-contract] -- FastAPI route options
         **options: Any,
     ) -> Callable[[Endpoint], Endpoint]:
-        """Declare admission and terminal processing failures with raises.
-
-        Normal exhaustion sends canon.complete. Processing failures send a terminal
-        canon.problem. Disconnects and cancellation propagate through cleanup.
-        """
         local = normalize_raises(raises, parameter="raises")
         errors = tuple(dict.fromkeys((*self.raises, *local)))
         self._register_errors(errors)
@@ -133,8 +127,7 @@ def _terminal_stream(
                                 "utf-8"
                             )
                         )
-        # This boundary handles arbitrary application generator exceptions.
-        except Exception as exc:  # pylint: disable=broad-exception-caught
+        except Exception as exc:  # pylint: disable=broad-exception-caught  # generator boundary
             declared = catalog.resolve(exc)
             effective_errors = (*errors, *_inherited_stream_errors(request))
             problem = None
@@ -153,8 +146,7 @@ def _terminal_stream(
             else:
                 try:
                     problem = problem_for(catalog, exc)
-                # Public renderers are application callbacks and may fail arbitrarily.
-                except Exception:  # pylint: disable=broad-exception-caught
+                except Exception:  # pylint: disable=broad-exception-caught  # application renderer
                     logger.exception(
                         "SSE problem renderer failed for %s", endpoint.__qualname__
                     )
@@ -204,8 +196,6 @@ def _terminal_stream(
 
 
 def _inherited_stream_errors(request: Request) -> tuple[AnyError, ...]:
-    # Lazy FastAPI inclusion keeps parent callbacks on the effective route,
-    # while the request scope may still expose only the original child route.
     for _, route in iter_contract_routes(request.app.routes, include_mounts=False):
         match, _ = route.matches(request.scope)
         if match is Match.FULL:

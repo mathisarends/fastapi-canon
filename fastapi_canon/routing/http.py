@@ -26,16 +26,12 @@ from fastapi_canon.routing.policy import RouterPolicy, normalize_raises, validat
 
 
 class FormLimits(TypedDict, total=False):
-    """Limits FastAPI applies while parsing form and file parameters."""
-
     max_fields: int
     max_files: int
     max_part_size: int
 
 
 class OpenAPIOptions(TypedDict, total=False):
-    """Options accepted by both HTTP declarations and router inclusion."""
-
     tags: list[str | Enum] | None
     dependencies: Sequence[Depends] | None
     responses: dict[int | str, dict[str, Any]] | None
@@ -48,15 +44,11 @@ class OpenAPIOptions(TypedDict, total=False):
 
 
 class IncludeRouterOptions(OpenAPIOptions, total=False):
-    """FastAPI options accepted by ``include_router()``."""
-
     prefix: str
     default_response_class: type[Response]
 
 
 class FastAPIRouterOptions(IncludeRouterOptions, total=False):
-    """FastAPI constructor options preserved by Canon routers."""
-
     routes: list[BaseRoute] | None
     redirect_slashes: bool
     default: ASGIApp | None
@@ -69,8 +61,6 @@ class FastAPIRouterOptions(IncludeRouterOptions, total=False):
 
 
 class RouterOptions(FastAPIRouterOptions, total=False):
-    """Constructor options accepted by the public ``APIRouter``."""
-
     namespace: str | None
     raises: Sequence[AnyError]
     http_statuses: Sequence[int]
@@ -78,8 +68,6 @@ class RouterOptions(FastAPIRouterOptions, total=False):
 
 
 class RouteOptions(OpenAPIOptions, total=False):
-    """FastAPI options accepted by HTTP method decorators."""
-
     response_model: Any
     status_code: int | None
     summary: str | None
@@ -98,8 +86,6 @@ class RouteOptions(OpenAPIOptions, total=False):
 
 
 class APIRouteOptions(RouteOptions, total=False):
-    """FastAPI options accepted by the general ``api_route()`` decorator."""
-
     methods: list[str] | None
 
 
@@ -117,13 +103,6 @@ def route_provenance(value: object) -> RouteProvenance | None:
 
 
 class CanonRouter(APIRouter):
-    """Compose response contracts and name operations from their endpoint functions.
-
-    Like router dependencies, the router's ``raises``, ``http_statuses`` and
-    ``policy`` apply to its own operations and to every HTTP operation it
-    includes with ``include_router``.
-    """
-
     def __init__(
         self,
         *,
@@ -146,7 +125,6 @@ class CanonRouter(APIRouter):
         self.namespace = namespace
         validate_policy(policy)
         self.policy = policy
-        # Collected from raises; Composition merges it into the application catalog.
         self.error_registry: ErrorRegistry | None = None
         self._included_error_registries: list[ErrorRegistry] = []
         self.raises = normalize_raises(raises, parameter="raises")
@@ -162,11 +140,8 @@ class CanonRouter(APIRouter):
             "generate_unique_id_function", self._generate_operation_id
         )
         super().__init__(**kwargs)
-        # Specialized transport constructors need not accept HTTP naming options.
         self.generate_unique_id_function = generate_id
         if self.raises or self.http_statuses:
-            # FastAPI applies router callbacks to every operation the router adds
-            # or includes, which carries this contract to child routes.
             self.callbacks = [
                 *(self.callbacks or ()),
                 InheritedContract(self.raises, self.http_statuses),
@@ -174,7 +149,6 @@ class CanonRouter(APIRouter):
 
     @property
     def error_registries(self) -> tuple[ErrorRegistry, ...]:
-        """Registries owned by this router and its included Canon routers."""
         registries = (
             (() if self.error_registry is None else (self.error_registry,))
             + tuple(self._included_error_registries)
@@ -185,7 +159,6 @@ class CanonRouter(APIRouter):
     def include_router(
         self, router: APIRouter, **kwargs: Unpack[IncludeRouterOptions]
     ) -> None:
-        """Include routes and preserve ownership of their error definitions."""
         super().include_router(router, **kwargs)
         if isinstance(router, CanonRouter):
             self._included_error_registries.extend(router.error_registries)
@@ -218,7 +191,6 @@ class CanonRouter(APIRouter):
         response: CanonResponse | None = None,
         **kwargs: Unpack[APIRouteOptions],
     ) -> Callable[[CallableT], CallableT]:
-        """Declare a route and compile its inherited and local contracts."""
         local_raises = normalize_raises(raises, parameter="raises")
         self._register_errors(local_raises)
         raw_response: object = response
@@ -503,8 +475,6 @@ def distinct_errors(errors: Sequence[AnyError]) -> tuple[AnyError, ...]:
 
 
 class _RouteMetadata(dict[str, Any]):
-    """Retain declaration provenance across FastAPI route copies without JSON keys."""
-
     def __init__(
         self,
         values: Mapping[str, Any],

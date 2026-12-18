@@ -17,7 +17,6 @@ _RESERVED_MEMBERS = frozenset({"type", "title", "status", "detail", "instance", 
 def render_problem(
     error: AnyError, exception: Exception, *, type_uri: str
 ) -> tuple[Problem, dict[str, str]]:
-    """Render and validate one registered error occurrence atomically."""
     problem = render_problem_payload(
         error, exception, type_uri=type_uri, include_status=True
     )
@@ -32,7 +31,6 @@ def render_problem_payload(
     include_status: bool,
     instance: str | None = None,
 ) -> Problem:
-    """Render public problem data independently of HTTP response headers."""
     if not isinstance(exception, error.exception):
         msg = (
             f"cannot render {type(exception).__qualname__} with error for "
@@ -84,8 +82,8 @@ def _render_extensions(error: AnyError, exception: Exception) -> dict[str, JsonV
         return {}
     model = error.extensions_model
     if model is not None and isinstance(rendered, model):
-        # Already validated: serialize it, because output aliases are not input.
-        wire = TypeAdapter(model).dump_python(rendered, mode="json", by_alias=True)
+        adapter = TypeAdapter(model)
+        wire = adapter.dump_python(rendered, mode="json", by_alias=True)
         return cast(dict[str, JsonValue], wire)
     if isinstance(rendered, BaseModel):
         rendered = rendered.model_dump(mode="python", by_alias=True)
@@ -116,16 +114,15 @@ def _render_headers(error: AnyError, exception: Exception) -> dict[str, str]:
 
 
 def _json_extension(value: Any) -> JsonValue:
-    if isinstance(value, Mapping):
-        if any(not isinstance(key, str) for key in value):
+    match value:
+        case Mapping() if any(not isinstance(key, str) for key in value):
             raise ErrorConfigurationError("extension object keys must be strings")
-        return {key: _json_extension(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_json_extension(item) for item in value]
-    if isinstance(value, float):
-        if not math.isfinite(value):
+        case Mapping():
+            return {key: _json_extension(item) for key, item in value.items()}
+        case list() | tuple():
+            return [_json_extension(item) for item in value]
+        case float() if not math.isfinite(value):
             raise ErrorConfigurationError("extensions must contain finite JSON numbers")
-        return value
-    if value is None or isinstance(value, (str, bool, int)):
-        return value
+        case None | str() | bool() | int() | float():
+            return value
     raise ErrorConfigurationError("extensions must contain JSON-native values")

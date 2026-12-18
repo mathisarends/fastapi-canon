@@ -54,7 +54,6 @@ async def test_scoped_calls_have_independent_resources_and_close_before_return()
         assert len(resources) == 2
         assert resources[0] is not resources[1]
         assert resources[0].closed and resources[1].closed
-        # Reusing the wrapper also proves it did not close its parent container.
         assert await scoped(3) == 4
         assert len(resources) == 3 and resources[2].closed
 
@@ -104,8 +103,6 @@ async def test_scoped_unwinds_and_propagates_failures(outcome: str) -> None:
 
 
 async def test_routes_declared_before_build_share_the_request_scope() -> None:
-    # Direct and already included routes are re-wired by composition. This
-    # covers FastAPI's lazily included routers and runs against new releases.
     resources: list[Resource] = []
     calls: list[str] = []
 

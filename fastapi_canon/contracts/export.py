@@ -13,17 +13,10 @@ from fastapi_canon.openapi import export_openapi
 from fastapi_canon.routing.traversal import iter_contract_routes
 
 OPENAPI = "openapi"
-"""The contract kind of the application's HTTP OpenAPI document."""
 
 
 @dataclass(frozen=True, slots=True)
 class ContractSelection:
-    """Select installed feature objects and/or exact effective route paths.
-
-    Entries within a field are combined with OR; fields are combined with AND.
-    A feature reference selects all of its registered occurrences.
-    """
-
     features: tuple[Feature, ...] | None = None
     paths: tuple[str, ...] | None = None
 
@@ -58,12 +51,6 @@ class ContractSelection:
 
 @dataclass(frozen=True, slots=True)
 class Contracts:
-    """An application contract snapshot, keyed by contract kind.
-
-    Kinds are ``openapi`` plus those of the integration routes that the
-    application registers, such as ``openrpc``.
-    """
-
     documents: Mapping[str, dict[str, Any]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -71,12 +58,10 @@ class Contracts:
 
     @property
     def openapi(self) -> dict[str, Any] | None:
-        """The HTTP OpenAPI document, if selected."""
         return self.documents.get(OPENAPI)
 
     @property
     def openrpc(self) -> dict[str, Any] | None:
-        """The WebSocket OpenRPC document, if any RPC endpoint is registered."""
         return self.documents.get("openrpc")
 
 
@@ -87,17 +72,6 @@ def export_contracts(
     selection: ContractSelection | None = None,
     base_url: str = "{baseUrl}",
 ) -> Contracts:
-    """Export OpenAPI and the contracts of registered integration routes.
-
-    ``kinds`` selects documents by kind; ``None`` exports every available kind.
-
-    This never enters the lifespan or resolves dependencies. The application
-    must already be composed. Its factory and module imports still execute
-    normally; keep runtime settings and resource acquisition out of those steps.
-    ``base_url`` supplies the public RPC origin, independently of mounted paths.
-    Its default is a client-supplied ``baseUrl`` template.
-    Feature selections use installed object identity, never feature names.
-    """
     if not isinstance(app, FastAPI):
         raise TypeError("export_contracts requires a FastAPI application")
     selected = None if kinds is None else tuple(kinds)
@@ -132,7 +106,6 @@ def export_contracts(
 def route_exporters(
     routes: Sequence[tuple[str, Any]],
 ) -> dict[str, ContractExporter]:
-    """Return the distinct contract exporters of *routes*, keyed by kind."""
     exporters: dict[str, ContractExporter] = {}
     for _, route in routes:
         exporter = _exporter(route)
@@ -248,13 +221,13 @@ def _select_openapi(
         components["schemas"] = dict(sorted(reachable.items()))
     elif "components" in document and not components:
         del document["components"]
-    used_tags = {
-        tag
+    operations = [
+        operation
         for item in document["paths"].values()
         for name, operation in item.items()
         if name in http_methods
-        for tag in operation.get("tags", ())
-    }
+    ]
+    used_tags = {tag for operation in operations for tag in operation.get("tags", ())}
     if "tags" in document:
         tags = [tag for tag in document["tags"] if tag.get("name") in used_tags]
         if tags:

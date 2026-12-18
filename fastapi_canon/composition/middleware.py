@@ -19,7 +19,6 @@ from fastapi_canon.errors import FeatureConfigurationError
 
 
 def middleware_dependencies(declared: Middleware) -> tuple[tuple[str, Any], ...]:
-    """Return the ``Inject[T]`` constructor parameters of one declared middleware."""
     owner = f"middleware {qualified_name(declared.cls)}"
     try:
         names = tuple(read_signature(declared.cls).parameters)
@@ -41,11 +40,6 @@ def install_middleware(
     *,
     outer: tuple[Middleware, ...],
 ) -> tuple[ApplicationLifespan, ...]:
-    """Install ASGI middleware inside or around the framework stack.
-
-    Return a lifespan that reports an injected middleware's startup failure, so the
-    composed lifespan can unwind and close the container.
-    """
     startup = _StartupFailure()
     bound = tuple(_bind(app, entry, startup) for entry in declared)
     bound_outer = tuple(_bind(app, entry, startup) for entry in outer)
@@ -70,8 +64,7 @@ def _wrap_middleware_stack(app: FastAPI, declared: tuple[Middleware, ...]) -> No
             stack = entry.cls(stack, *entry.args, **entry.kwargs)
         return stack
 
-    # Keep FastAPI's lazy build so later app.add_middleware() calls still work.
-    app.build_middleware_stack = build_with_outer_middleware  # type: ignore[method-assign]
+    app.build_middleware_stack = build_with_outer_middleware  # type: ignore[method-assign]  # keeps later add_middleware() calls working
 
 
 def _bind(app: FastAPI, declared: Middleware, startup: _StartupFailure) -> Middleware:
@@ -88,8 +81,6 @@ def _bind(app: FastAPI, declared: Middleware, startup: _StartupFailure) -> Middl
 
 
 class _StartupFailure:
-    """Hold an instantiation failure until the composed lifespan can raise it."""
-
     def __init__(self) -> None:
         self.error: Exception | None = None
 
@@ -102,8 +93,6 @@ class _StartupFailure:
 
 
 class _InjectedMiddleware:
-    """Create one middleware on its first ASGI call, when services can be awaited."""
-
     def __init__(
         self,
         app: ASGIApp,
@@ -124,7 +113,6 @@ class _InjectedMiddleware:
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         try:
             instance = await self._resolved()
-        # Providers and constructors may fail arbitrarily; startup must still unwind.
         except Exception as error:
             if scope["type"] != "lifespan":
                 raise

@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
-from typing import Literal, Self
+from typing import Literal, NamedTuple, Self
 
 type _FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
 type SymbolEnvironment = dict[str, SymbolValue]
@@ -16,7 +16,6 @@ type _FactoryEnvironment = dict[str, tuple[str | None, ...]]
 type _RpcChannelStatus = Literal["supported", "incomplete"]
 
 _PROPERTIES = frozenset({"builtins.property", "functools.cached_property"})
-# Builtins that dispatch by computed names or code rather than protocol methods.
 _DYNAMIC = frozenset(
     f"builtins.{name}"
     for name in (
@@ -31,7 +30,6 @@ _DYNAMIC = frozenset(
     )
 )
 LIBRARY_VALUE = "builtins.object"
-"""Type of a value that is known not to be an application object."""
 _OPAQUE_ANNOTATIONS = frozenset(
     {
         "builtins.object",
@@ -129,7 +127,6 @@ _AWAITABLES = frozenset(
         "collections.abc.Coroutine",
     }
 )
-# Builtins that build a container from the iterable they receive.
 _COPIES = frozenset(
     f"builtins.{name}" for name in ("list", "tuple", "set", "frozenset", "sorted")
 )
@@ -142,7 +139,6 @@ CONTEXT_MANAGERS = frozenset(
         "typing.ContextManager",
     }
 )
-# Canon's scope factories resolve their type argument in a fresh Dishka scope.
 _SERVICE_SCOPES = frozenset(
     {
         "fastapi_canon.ServiceScope",
@@ -168,7 +164,6 @@ _PROVIDE = frozenset(
 )
 _ALIASES = frozenset({"dishka.alias", "dishka.provider.alias"})
 _PROTOCOLS = frozenset({"typing.Protocol", "typing_extensions.Protocol"})
-# Bases that add no application methods or exceptions to their subclasses.
 _MARKER_BASES = _PROTOCOLS | {"abc.ABC", "typing.Generic", "typing_extensions.Generic"}
 _ITERATORS = frozenset(
     f"{module}.{name}"
@@ -241,8 +236,6 @@ _RESULT_TYPES = frozenset(
     )
     for name in names
 )
-# Bounded external summaries: an awaited buffered execute returns a sync Result.
-# Values extracted from those results may be application objects and stay unknown.
 _EXTERNAL_RETURNS = {
     f"{owner}.{method}": (returned, True)
     for owner in (
@@ -277,12 +270,8 @@ class SymbolValue:
     name: str = ""
     instance: bool = False
     receiver: str | None = None
-    # The element type when iterating the value, from its container annotation.
     element: str = ""
-    # Type arguments of a parametrized annotation, such as ``Port[Service]``;
-    # for a bound method, those of its receiver.
     arguments: tuple[str, ...] = ()
-    # The result type of calling a ``Callable[..., R]`` value.
     returns: str = ""
 
 
@@ -296,9 +285,52 @@ class _RouterInclude:
     unconditional: bool
 
 
-class SourceIndex:
-    """Own source discovery, dependency tracking and memoized symbol resolution."""
+class ValueSource(NamedTuple):
+    site: SourceDefinition | None
+    module: str
+    value: ast.expr
 
+
+class _ConstructionSite(NamedTuple):
+    site: SourceDefinition | None
+    module: str
+    call: ast.Call
+
+
+class _MountCall(NamedTuple):
+    module: str
+    call: ast.Call
+    unconditional: bool | None
+
+
+class _ScopeBody(NamedTuple):
+    site: SourceDefinition | None
+    module: str
+    body: list[ast.stmt]
+
+
+class _StoredParameter(NamedTuple):
+    argument: str
+    position: int | None
+    default: ast.expr | None
+    module: str
+
+
+class _DeclaredField(NamedTuple):
+    name: str
+    statement: ast.AnnAssign
+    module: str
+
+
+@dataclass(frozen=True, slots=True)
+class _Constructions:
+    calls: dict[str, list[_ConstructionSite]]
+    escaped: set[str]
+    replaced: set[str] = field(default_factory=set)
+    injected: set[str] = field(default_factory=set)
+
+
+class SourceIndex:
     def __init__(self) -> None:
         self._paths: dict[str, Path] = {}
         self._definitions: dict[str, SourceDefinition] = {}
@@ -317,9 +349,7 @@ class SourceIndex:
         self._keys: dict[ast.expr, str] = {}
         self._mros: dict[str, tuple[tuple[str, ...] | None, frozenset[str]]] = {}
         self._trees: dict[str, ast.Module] = {}
-        self._provided_values: (
-            dict[str, list[tuple[SourceDefinition, str, ast.expr]] | None] | None
-        ) = None
+        self._provided_values: dict[str, list[ValueSource] | None] | None = None
         self._constructions: _Constructions | None = None
         self._ports: dict[str, list[tuple[str | None, str]]] | None = None
         self._fields: dict[str, tuple[dict[str, SymbolValue], frozenset[str]]] = {}
@@ -368,7 +398,6 @@ class SourceIndex:
         return layers, unresolved
 
     def referenced(self, module: str) -> bool:
-        """Whether *module* comes from a reference root."""
         return module in self._references
 
     @property
@@ -392,13 +421,11 @@ class SourceIndex:
         return found
 
     def local_definition(self, node: ast.AST) -> SourceDefinition | None:
-        """The indexed definition of a function nested in another function."""
         if self._local_definitions is None:
             self._local_definitions = {id(item.node): item for item in self._nested}
         return self._local_definitions.get(id(node))
 
     def imports(self, node: ast.Import | ast.ImportFrom, module: str) -> dict[str, str]:
-        """Local names that a function-level import binds, with their targets."""
         if isinstance(node, ast.Import):
             return {
                 alias.asname or alias.name.split(".")[0]: self._canonical(
@@ -438,13 +465,8 @@ class SourceIndex:
 
     @classmethod
     def read(cls, roots: list[Path], references: Sequence[Path] = ()) -> Self:
-        """Index *roots* and the definitions of *references*.
-
-        Reference modules resolve and are followed, but declare no operations,
-        catalog entries, router mounts or provider bindings.
-        """
         source = cls()
-        calls: list[tuple[str, ast.Call, bool | None]] = []
+        calls: list[_MountCall] = []
         for root, reference in [
             *((item, False) for item in roots),
             *((item, True) for item in references),
@@ -504,7 +526,7 @@ class SourceIndex:
                             )
                         ):
                             direct = node in unconditional if module_scope else None
-                            calls.append((module, node, direct))
+                            calls.append(_MountCall(module, node, direct))
                         elif (
                             isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
                             and id(node) not in indexed
@@ -528,7 +550,6 @@ class SourceIndex:
             scope, parent = self.value(call.func.value, module)
             extends = self._extends_included_routes(parent, scope, set())
             child = call.args[0] if call.args else _keyword(call, "router")
-            # Local parameters or assignments can shadow a module-level router.
             if child is not None and unconditional is not None:
                 child_scope, declaration = self.value(child, module)
                 if (
@@ -575,7 +596,6 @@ class SourceIndex:
     def _extends_included_routes(
         self, node: ast.expr, module: str, seen: set[int]
     ) -> bool:
-        # These Canon router options also affect included operations.
         module, node = self.value(node, module)
         if id(node) in seen:
             return False
@@ -586,7 +606,6 @@ class SourceIndex:
             name = self.resolve(node.func, module)
             keywords = node.keywords
         elif isinstance(node, ast.Name | ast.Attribute):
-            # A factory function passed by reference.
             name = self.resolve(node, module)
             keywords = []
         else:
@@ -728,41 +747,44 @@ class SourceIndex:
         if id(node) in seen:
             return False
         seen = seen | {id(node)}
-        if isinstance(node, ast.Constant):
-            return True
-        if isinstance(node, ast.Name | ast.Attribute):
-            resolved = self.resolve(node, module)
-            if resolved in _FACTORY_DECLARATIONS or resolved in self._definitions:
+        match node:
+            case ast.Constant():
                 return True
-            scope, value = self.value(node, module)
-            return (value is not node or scope != module) and self._route_factory_value(
-                value, scope, seen
-            )
-        if isinstance(node, ast.Call):
-            constructor = self.resolve(node.func, module)
-            declaration = (
-                constructor in _FACTORY_DECLARATIONS
-                or self.rpc_channel_contract(node, module) is not None
-            )
-            return declaration and all(
-                self._route_factory_value(value, module, seen)
-                for value in [*node.args, *(item.value for item in node.keywords)]
-            )
-        if isinstance(node, ast.List | ast.Tuple | ast.Set):
-            return all(
-                self._route_factory_value(value, module, seen) for value in node.elts
-            )
-        if isinstance(node, ast.Dict):
-            return all(
-                self._route_factory_value(value, module, seen)
-                for value in [*(key for key in node.keys if key), *node.values]
-            )
-        if isinstance(node, ast.Starred):
-            return self._route_factory_value(node.value, module, seen)
-        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
-            return self._route_factory_value(
-                node.left, module, seen
-            ) and self._route_factory_value(node.right, module, seen)
+            case ast.Name() | ast.Attribute():
+                resolved = self.resolve(node, module)
+                if resolved in _FACTORY_DECLARATIONS or resolved in self._definitions:
+                    return True
+                scope, value = self.value(node, module)
+                return (
+                    value is not node or scope != module
+                ) and self._route_factory_value(value, scope, seen)
+            case ast.Call():
+                constructor = self.resolve(node.func, module)
+                declaration = (
+                    constructor in _FACTORY_DECLARATIONS
+                    or self.rpc_channel_contract(node, module) is not None
+                )
+                arguments = [*node.args, *(item.value for item in node.keywords)]
+                return declaration and all(
+                    self._route_factory_value(value, module, seen)
+                    for value in arguments
+                )
+            case ast.List() | ast.Tuple() | ast.Set():
+                return all(
+                    self._route_factory_value(value, module, seen)
+                    for value in node.elts
+                )
+            case ast.Dict():
+                entries = [*(key for key in node.keys if key), *node.values]
+                return all(
+                    self._route_factory_value(value, module, seen) for value in entries
+                )
+            case ast.Starred():
+                return self._route_factory_value(node.value, module, seen)
+            case ast.BinOp(op=ast.Add()):
+                return self._route_factory_value(
+                    node.left, module, seen
+                ) and self._route_factory_value(node.right, module, seen)
         return False
 
     def _index(
@@ -843,7 +865,6 @@ class SourceIndex:
                                 )
                                 names.add(key)
                 case ast.If():
-                    # In particular, imports guarded by TYPE_CHECKING remain available.
                     self._index(module, node.body, package=package, names=names)
                     self._index(module, node.orelse, package=package, names=names)
                     if ast.unparse(node.test) not in {
@@ -876,8 +897,6 @@ class SourceIndex:
             return self._canonical(binding, seen | {name})
         if binding is not None and isinstance(binding[1], ast.Name | ast.Attribute):
             return self.resolve(binding[1], binding[0], seen=seen | {name}) or name
-        # Package attributes can share a name with a source module. Resolve
-        # aliases inside a namespace without rewriting an actual module prefix.
         prefix, separator, member = name.rpartition(".")
         if (
             separator
@@ -893,7 +912,6 @@ class SourceIndex:
     def rpc_channel_contract(
         self, node: ast.expr, module: str
     ) -> tuple[_RpcChannelStatus, list[tuple[str, ast.Call]]] | None:
-        """Resolve a channel declaration and its child calls in inheritance order."""
         scope, declaration = self.value(node, module)
         layers: list[tuple[str, ast.Call]] = []
         visited: set[ast.Call] = set()
@@ -914,7 +932,6 @@ class SourceIndex:
         return None
 
     def _rpc_channel(self, name: str | None) -> _RpcChannelStatus | None:
-        """Recognize RPC ancestry without executing class or constructor code."""
         pending = [name]
         seen: set[str] = set()
         recognized, supported = False, True
@@ -940,8 +957,6 @@ class SourceIndex:
                 )
                 for base in node.bases
             )
-            # Empty single-base classes preserve the constructor and decorator
-            # contracts without interpreting application class setup or dispatch.
             if (
                 len(node.bases) != 1
                 or isinstance(node.bases[0], ast.Subscript)
@@ -964,12 +979,6 @@ class SourceIndex:
         return "supported" if supported else "incomplete"
 
     def exception(self, name: str) -> bool:
-        """Whether *name* is an exception class.
-
-        A scanned class with a library base is assumed to be an exception: the
-        library hierarchy is not imported, and such a class is only checked
-        where it is raised, caught or mapped.
-        """
         order = self.mro(name) or ()
         return "builtins.Exception" in order or (
             name in self._definitions and any(self._opaque(item) for item in order)
@@ -983,7 +992,6 @@ class SourceIndex:
         *,
         seen: frozenset[str] = frozenset(),
     ) -> str | None:
-        """The external callable or value that *node* evaluates or derives from."""
         name = self.resolve(node, module, env)
         if name is not None:
             if name in _DYNAMIC or name in self._definitions or name in seen:
@@ -1020,8 +1028,6 @@ class SourceIndex:
                 return self.origin(node.value, module, env, seen=seen)
             case ast.Attribute():
                 receiver = self.origin(node.value, module, env, seen=seen)
-                # An untyped call result may be an application object returned
-                # by the library; application method names stay unresolved.
                 if receiver is None or (
                     isinstance(node.value, ast.Call | ast.Await | ast.Subscript)
                     and node.attr in self.members
@@ -1031,11 +1037,9 @@ class SourceIndex:
         return None
 
     def library(self, name: str) -> bool:
-        """Whether *name* lies outside the scanned roots in a locatable package."""
         return name not in self._definitions and self.external(name)
 
     def unlocated(self, name: str) -> bool:
-        """Whether *name* comes from a package that is neither scanned nor locatable."""
         if self._packages is None:
             self._packages = frozenset(
                 module.partition(".")[0] for module in self._paths
@@ -1049,13 +1053,11 @@ class SourceIndex:
         return "starlette.exceptions.WebSocketException" in (self.mro(name) or [])
 
     def rpc_error(self, name: str) -> bool:
-        """Whether *name* is an application RpcError, which is its own contract."""
         return name in self._definitions and not _RPC_ERRORS.isdisjoint(
             self.mro(name) or ()
         )
 
     def _opaque(self, name: str) -> bool:
-        # A library class whose own bases are not read.
         return (
             name not in self._definitions
             and not name.startswith("builtins.")
@@ -1097,10 +1099,8 @@ class SourceIndex:
             return [name, "builtins.object"]
         definition = self._definitions.get(name)
         if definition is None or not isinstance(definition.node, ast.ClassDef):
-            # Library bases are opaque: their own ancestors are not read.
             return [name, "builtins.object"] if self.library(name) else None
         bases = [
-            # A parametrized generic base has the methods of its origin class.
             self.resolve(
                 base.value if isinstance(base, ast.Subscript) else base,
                 definition.module,
@@ -1172,11 +1172,6 @@ class SourceIndex:
         return env
 
     def fields(self, owner: str) -> Mapping[str, SymbolValue]:
-        """Known attribute types of instances of the scanned class *owner*.
-
-        Class-body annotations and assignments come first; assignments in
-        ``__init__`` override them, and subclasses override their bases.
-        """
         if owner in self._fields:
             cached, modules = self._fields[owner]
             self._touched.update(modules)
@@ -1185,7 +1180,6 @@ class SourceIndex:
         if owner in self._building or definition is None:
             return {}
         if not isinstance(definition.node, ast.ClassDef):
-            # Attributes of functions and properties are not instance fields.
             return {}
         self._building.add(owner)
         previous = self._touched
@@ -1238,8 +1232,6 @@ class SourceIndex:
                             conflicting.add(attribute)
                         assigned[attribute] = value
                 for attribute in conflicting:
-                    # Branches assign different types: keep a declared class
-                    # annotation, otherwise the type is unknown.
                     assigned[attribute] = result.get(attribute, SymbolValue())
                 result.update(assigned)
         finally:
@@ -1251,7 +1243,6 @@ class SourceIndex:
         return result
 
     def attribute(self, owner: str, name: str) -> bool:
-        """Whether instances of *owner* may hold a callable in attribute *name*."""
         lineage = self.lineage(owner)
         classes = [*(lineage[0] if lineage else [owner]), *self.subclasses(owner)]
         return any(
@@ -1260,18 +1251,9 @@ class SourceIndex:
             if isinstance(self._definitions[item].node, ast.ClassDef)
         )
 
-    def attribute_sources(
-        self, owner: str, name: str
-    ) -> list[tuple[SourceDefinition | None, str, ast.expr]] | None:
-        """Every expression that constructing *owner* stores in attribute *name*.
-
-        Each entry is the enclosing function (``None`` at module level), its
-        module and the argument or default. ``None`` when another assignment,
-        an expanded argument or a class used as a value hides a source.
-        """
+    def attribute_sources(self, owner: str, name: str) -> list[ValueSource] | None:
         lineage = self.lineage(owner)
         if lineage is None or lineage[1]:
-            # A library base can construct the class with arguments of its own.
             return None
         classes = lineage[0]
         constructor = next(
@@ -1299,8 +1281,7 @@ class SourceIndex:
 
     def parameter_sources(
         self, constructor: SourceDefinition, name: str
-    ) -> list[tuple[SourceDefinition | None, str, ast.expr]] | None:
-        """Every expression that constructions pass to parameter *name* of an ``__init__``."""
+    ) -> list[ValueSource] | None:
         node = constructor.node
         if (
             constructor.owner is None
@@ -1329,11 +1310,6 @@ class SourceIndex:
         )
 
     def lineage(self, name: str) -> tuple[list[str], bool] | None:
-        """Scanned classes of *name*'s hierarchy and whether an external base joins.
-
-        Returns ``None`` when a base resolves neither to a scanned class nor to
-        an external package.
-        """
         order = self.mro(name)
         if order is None:
             return None
@@ -1342,7 +1318,6 @@ class SourceIndex:
         )
 
     def abstract(self, function: SourceDefinition) -> bool:
-        """Whether *function* is an abstract method or a Protocol member."""
         node = function.node
         if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             return False
@@ -1366,10 +1341,6 @@ class SourceIndex:
         )
 
     def implementations(self, port: str) -> tuple[str | None, ...]:
-        """Classes that Dishka providers in the source bind to *port*.
-
-        ``None`` marks a binding whose implementation is not statically known.
-        """
         if self._ports is None:
             previous = self._touched
             self._ports = {}
@@ -1389,8 +1360,7 @@ class SourceIndex:
 
     def injected_argument(
         self, constructor: SourceDefinition | None, argument: str
-    ) -> list[tuple[SourceDefinition, str, ast.expr]] | None:
-        """What provider methods return for a parameter that Dishka fills."""
+    ) -> list[ValueSource] | None:
         if constructor is None or not isinstance(
             constructor.node, ast.FunctionDef | ast.AsyncFunctionDef
         ):
@@ -1412,14 +1382,7 @@ class SourceIndex:
         port = self._port_key(parameter.annotation, constructor.module)
         return self.provided(port) if port else None
 
-    def provided(
-        self, port: str
-    ) -> list[tuple[SourceDefinition, str, ast.expr]] | None:
-        """Values that Dishka provider methods in the roots return for *port*.
-
-        *port* is the resolved name of the provided annotation, which may be a
-        type alias. ``None`` when no provider method or another binding provides it.
-        """
+    def provided(self, port: str) -> list[ValueSource] | None:
         if self._provided_values is None:
             previous = self._touched
             self._touched = set()
@@ -1440,7 +1403,6 @@ class SourceIndex:
         return values
 
     def provider_method(self, definition: SourceDefinition) -> bool:
-        """Whether Dishka calls *definition* and resolves its parameters."""
         return (
             definition.owner is not None
             and self._provider(definition.owner)
@@ -1460,7 +1422,7 @@ class SourceIndex:
         assert isinstance(provider.node, ast.ClassDef)
         for member in provider.node.body:
             port: str | None = None
-            values: list[tuple[SourceDefinition, str, ast.expr]] | None = None
+            values: list[ValueSource] | None = None
             definition = self._definitions.get(
                 f"{provider.name}.{getattr(member, 'name', '')}"
             )
@@ -1487,7 +1449,7 @@ class SourceIndex:
                 provides = provides or self._provided(member.returns, provider.module)
                 port = self._port_key(provides, provider.module) if provides else None
                 values = [
-                    (definition, provider.module, node.value)
+                    ValueSource(definition, provider.module, node.value)
                     for node in _executed(member.body)
                     if isinstance(node, ast.Return | ast.Yield)
                     and node.value is not None
@@ -1500,7 +1462,6 @@ class SourceIndex:
             )
 
     def _port_key(self, node: ast.expr, module: str) -> str | None:
-        # The resolved name a provider annotation or an injected parameter names.
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             try:
                 node = ast.parse(node.value, mode="eval").body
@@ -1517,11 +1478,6 @@ class SourceIndex:
         return self.resolve(node, module)
 
     def implementers(self, port: str) -> list[str]:
-        """Scanned classes that can stand in for *port*.
-
-        These are its subclasses and, for a ``Protocol``, classes that define
-        every method the protocol declares.
-        """
         result = self.subclasses(port)
         definition = self._definitions.get(port)
         if definition is None or not isinstance(definition.node, ast.ClassDef):
@@ -1556,19 +1512,20 @@ class SourceIndex:
         return result
 
     def subclasses(self, owner: str) -> list[str]:
-        """Classes in the source that inherit from *owner*."""
         return [
             name
             for name, definition in self._definitions.items()
-            if name != owner
-            and isinstance(definition.node, ast.ClassDef)
-            and owner in (self.mro(name) or ())
+            if name != owner and self._derives(definition, owner)
         ]
+
+    def _derives(self, definition: SourceDefinition, owner: str) -> bool:
+        return isinstance(definition.node, ast.ClassDef) and owner in (
+            self.mro(definition.name) or ()
+        )
 
     def http_connection(
         self, definition: SourceDefinition, node: ast.Call, argument: ast.expr
     ) -> bool:
-        """Whether *argument* fills a connection parameter of *definition*."""
         parameter = self.parameters(definition, node).get(id(argument))
         return (
             parameter is not None
@@ -1579,10 +1536,6 @@ class SourceIndex:
     def parameters(
         self, definition: SourceDefinition, node: ast.Call
     ) -> dict[int, ast.arg]:
-        """The parameters of *definition* that the arguments of *node* fill.
-
-        Keys are the ``id`` of each argument expression.
-        """
         callee = definition.node
         if not isinstance(callee, ast.FunctionDef | ast.AsyncFunctionDef):
             return {}
@@ -1602,7 +1555,6 @@ class SourceIndex:
     def literal_getattr(
         self, node: ast.Call, module: str, env: SymbolEnvironment
     ) -> ast.Attribute | None:
-        """``getattr(obj, "name"[, default])`` as the attribute read ``obj.name``."""
         if (
             self.resolve(node.func, module, env) != "builtins.getattr"
             or node.keywords
@@ -1628,7 +1580,6 @@ class SourceIndex:
         *,
         env: SymbolEnvironment,
     ) -> list[SymbolValue] | None:
-        """The values that unpacking *value* binds to *target*'s elements, if known."""
         if any(isinstance(item, ast.Starred) for item in target.elts):
             return None
         if isinstance(value, ast.Tuple | ast.List):
@@ -1643,10 +1594,7 @@ class SourceIndex:
             and len(inferred.arguments) == len(target.elts)
             and "..." not in inferred.arguments
         ):
-            return [
-                SymbolValue(item, instance=True) if item else SymbolValue()
-                for item in inferred.arguments
-            ]
+            return [_instance_value(item) for item in inferred.arguments]
         if inferred.element and inferred.name in _ITERABLES | _TUPLES:
             return [SymbolValue(inferred.element, instance=True)] * len(target.elts)
         return None
@@ -1659,7 +1607,7 @@ class SourceIndex:
         argument: str,
         position: int | None,
         default: tuple[ast.expr | None, str],
-    ) -> list[tuple[SourceDefinition | None, str, ast.expr]] | None:
+    ) -> list[ValueSource] | None:
         constructed = [owner]
         for subclass in self.subclasses(owner):
             sub_lineage = self.lineage(subclass)
@@ -1674,7 +1622,7 @@ class SourceIndex:
             if sub_constructor != constructor or constructor is None:
                 return None
             constructed.append(subclass)
-        sources: list[tuple[SourceDefinition | None, str, ast.expr]] = []
+        sources: list[ValueSource] = []
         for item in constructed:
             calls = self._constructions_of(item)
             if calls is None:
@@ -1700,24 +1648,19 @@ class SourceIndex:
                     else None,
                 )
                 if value is not None:
-                    sources.append((site, site_module, value))
+                    sources.append(ValueSource(site, site_module, value))
                 elif default[0] is not None:
-                    sources.append((None, default[1], default[0]))
+                    sources.append(ValueSource(None, default[1], default[0]))
         return sources
 
-    def _constructions_of(
-        self, owner: str
-    ) -> list[tuple[SourceDefinition | None, str, ast.Call]] | None:
-        # Calls in the roots that construct *owner*; None when the class is
-        # also handed to other code, which may construct it.
+    def _constructions_of(self, owner: str) -> list[_ConstructionSite] | None:
         index = self._construction_index()
         if owner in index.escaped:
             return None
         return index.calls.get(owner, [])
 
-    def _construction_index(self) -> "_Constructions":
+    def _construction_index(self) -> _Constructions:
         if self._constructions is None:
-            # Indexing reads every module; only the sources found count as used.
             previous = self._touched
             self._touched = set()
             try:
@@ -1726,13 +1669,13 @@ class SourceIndex:
                 self._touched = previous
         return self._constructions
 
-    def _index_constructions(self) -> "_Constructions":
+    def _index_constructions(self) -> _Constructions:
         index = _Constructions({}, set())
-        scopes: list[tuple[SourceDefinition | None, str, list[ast.stmt]]] = [
-            (None, module, tree.body) for module, tree in self._trees.items()
+        scopes = [
+            _ScopeBody(None, module, tree.body) for module, tree in self._trees.items()
         ]
         scopes.extend(
-            (definition, definition.module, definition.node.body)
+            _ScopeBody(definition, definition.module, definition.node.body)
             for definition in [*self._definitions.values(), *self._nested]
             if isinstance(definition.node, ast.FunctionDef | ast.AsyncFunctionDef)
         )
@@ -1744,13 +1687,11 @@ class SourceIndex:
                 allowed.update(id(item) for item in _reference_positions(node))
                 injected = self._injected_class(node, module)
                 if injected is not None:
-                    # Dishka builds the class from its constructor annotations.
                     index.injected.add(injected[0])
                     allowed.update(id(item) for item in injected[1])
             for node in nodes:
                 if isinstance(node, ast.Call):
                     if receiver is not None and _constructs_receiver(node, site):
-                        # cls(...) or type(self)(...) may build any subclass.
                         index.escaped.update([receiver, *self.subclasses(receiver)])
                     name = self.resolve(node.func, module)
                     if name in {"dataclasses.replace", "copy.replace"}:
@@ -1762,7 +1703,7 @@ class SourceIndex:
                         definition.node, ast.ClassDef
                     ):
                         index.calls.setdefault(definition.name, []).append(
-                            (site, module, node)
+                            _ConstructionSite(site, module, node)
                         )
                 elif (
                     isinstance(node, ast.Name | ast.Attribute)
@@ -1780,8 +1721,6 @@ class SourceIndex:
     def _injected_class(
         self, node: ast.AST, module: str
     ) -> tuple[str, list[ast.expr]] | None:
-        # The class of ``provide(Class, provides=Port)`` and the references
-        # that only name it or its port.
         if not isinstance(node, ast.Call) or (
             self.resolve(node.func, module) not in _PROVIDE - _ALIASES
         ):
@@ -1810,9 +1749,7 @@ class SourceIndex:
         classes: list[str],
         constructor: SourceDefinition | None,
         name: str,
-    ) -> tuple[str, int | None, ast.expr | None, str] | None:
-        # The constructor parameter, its position, default and module that
-        # an attribute holds; only the constructor may assign the attribute.
+    ) -> _StoredParameter | None:
         stores: list[tuple[SourceDefinition, ast.stmt]] = []
         for item in classes:
             definition = self._definitions[item]
@@ -1824,13 +1761,15 @@ class SourceIndex:
                 ):
                     continue
                 receiver = [*member.args.posonlyargs, *member.args.args][:1]
-                stores.extend(
-                    (method, statement)
-                    for statement in ast.walk(member)
-                    if isinstance(statement, ast.Assign | ast.AnnAssign | ast.AugAssign)
-                    and receiver
-                    and name in _assigned_names(statement, receiver[0].arg)
-                )
+                for statement in ast.walk(member):
+                    if (
+                        isinstance(
+                            statement, ast.Assign | ast.AnnAssign | ast.AugAssign
+                        )
+                        and receiver
+                        and name in _assigned_names(statement, receiver[0].arg)
+                    ):
+                        stores.append((method, statement))
         if constructor is not None:
             assert isinstance(constructor.node, ast.FunctionDef)
             arguments = constructor.node.args
@@ -1853,12 +1792,12 @@ class SourceIndex:
                 if any(item.arg == value.id for item in positional)
                 else None
             )
-            return value.id, index, defaults.get(value.id), constructor.module
+            return _StoredParameter(
+                value.id, index, defaults.get(value.id), constructor.module
+            )
         if stores:
             return None
-        # A dataclass or model field: its keyword and, for a dataclass, its
-        # position among the annotated fields of the hierarchy.
-        fields: list[tuple[str, ast.AnnAssign, str]] = []
+        fields: list[_DeclaredField] = []
         dataclass = False
         for item in reversed(classes):
             definition = self._definitions[item]
@@ -1871,23 +1810,27 @@ class SourceIndex:
                 == "dataclasses.dataclass"
                 for decorator in definition.node.decorator_list
             )
-            fields.extend(
-                (statement.target.id, statement, definition.module)
-                for statement in definition.node.body
-                if isinstance(statement, ast.AnnAssign)
-                and isinstance(statement.target, ast.Name)
-                and self.annotation(statement.annotation, definition.module)
-                != "typing.ClassVar"
-            )
-        names = [field[0] for field in fields]
+            for statement in definition.node.body:
+                if (
+                    isinstance(statement, ast.AnnAssign)
+                    and isinstance(statement.target, ast.Name)
+                    and self.annotation(statement.annotation, definition.module)
+                    != "typing.ClassVar"
+                ):
+                    fields.append(
+                        _DeclaredField(
+                            statement.target.id, statement, definition.module
+                        )
+                    )
+        names = [item.name for item in fields]
         if name not in names:
             return None
         _, statement, module = fields[names.index(name)]
         default = statement.value
         if isinstance(default, ast.Call):
-            # field(default_factory=...) and similar specifiers are not read.
             return None
-        return name, names.index(name) if dataclass else None, default, module
+        position = names.index(name) if dataclass else None
+        return _StoredParameter(name, position, default, module)
 
     def http_request(self, value: SymbolValue) -> bool:
         return value.instance and value.name in _REQUESTS
@@ -1918,7 +1861,6 @@ class SourceIndex:
                 parent = self.infer(node.value, module, env).name
             getter = self._definitions.get(parent or "")
             if getter is not None and self.getter(getter):
-                # Attributes of a property are attributes of its value.
                 assert isinstance(getter.node, ast.FunctionDef)
                 returns = getter.node.returns
                 parent = self.annotation(returns, getter.module) if returns else None
@@ -2046,8 +1988,6 @@ class SourceIndex:
                     for item in ast.walk(generator.target)
                     if isinstance(item, ast.Name)
                 }
-                # An element that reads no comprehension variable has the
-                # type it has outside the comprehension.
                 independent = not any(
                     isinstance(item, ast.Name) and item.id in targets
                     for item in ast.walk(node.elt)
@@ -2125,7 +2065,6 @@ class SourceIndex:
         return SymbolValue()
 
     def getter(self, function: SourceDefinition) -> bool:
-        """Whether *function* is a property getter, including cached ones."""
         return isinstance(function.node, ast.FunctionDef) and any(
             self.resolve(decorator, function.module) in _PROPERTIES
             for decorator in function.node.decorator_list
@@ -2157,10 +2096,6 @@ class SourceIndex:
         module: str,
         bindings: Mapping[str, str] | None = None,
     ) -> SymbolValue:
-        """The value of an expression annotated with *node*.
-
-        *bindings* substitute the type parameters of a parametrized receiver.
-        """
         name = self.annotation(node, module, bindings=bindings)
         if not name:
             returns = self._callable_result(node, module, bindings=bindings)
@@ -2180,7 +2115,6 @@ class SourceIndex:
         bindings: Mapping[str, str] | None = None,
         seen: frozenset[int] = frozenset(),
     ) -> str:
-        # R of a synchronous Callable[..., R], also through a type alias.
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             try:
                 node = ast.parse(node.value, mode="eval").body
@@ -2209,7 +2143,6 @@ class SourceIndex:
     def _type_bindings(
         self, method: SourceDefinition, arguments: tuple[str, ...]
     ) -> dict[str, str]:
-        # Type parameters of *method*'s class bound to a receiver's arguments.
         if not arguments or method.owner is None:
             return {}
         owner = self._definitions.get(method.owner)
@@ -2243,7 +2176,6 @@ class SourceIndex:
         *,
         bindings: Mapping[str, str] | None = None,
     ) -> tuple[str, ...]:
-        # Resolved arguments of a parametrized annotation; ``""`` when unknown.
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             try:
                 node = ast.parse(node.value, mode="eval").body
@@ -2285,11 +2217,15 @@ class SourceIndex:
         if wrapper in _OPAQUE_ANNOTATIONS:
             return ()
         return tuple(
-            "..."
-            if isinstance(item, ast.Constant) and item.value is Ellipsis
-            else self.annotation(item, module, bindings=bindings) or ""
-            for item in arguments
+            self._type_argument(item, module, bindings=bindings) for item in arguments
         )
+
+    def _type_argument(
+        self, item: ast.expr, module: str, *, bindings: Mapping[str, str] | None
+    ) -> str:
+        if isinstance(item, ast.Constant) and item.value is Ellipsis:
+            return "..."
+        return self.annotation(item, module, bindings=bindings) or ""
 
     def annotation(
         self,
@@ -2319,7 +2255,6 @@ class SourceIndex:
                 return self.annotation(arguments[0], module, seen, bindings=bindings)
             if wrapper in _UNIONS:
                 return self._union(arguments, module, seen, bindings=bindings)
-            # A parametrized class has the methods of its origin class.
             return None if wrapper in _OPAQUE_ANNOTATIONS else wrapper
         if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
             return self._union(_union_members(node), module, seen, bindings=bindings)
@@ -2334,8 +2269,6 @@ class SourceIndex:
         *,
         bindings: Mapping[str, str] | None = None,
     ) -> str | None:
-        # Optional[T] after a guard still has T's methods; absence adds no
-        # application-defined explicit exceptions.
         names = [
             self.annotation(member, module, seen, bindings=bindings)
             for member in members
@@ -2355,11 +2288,6 @@ class SourceIndex:
         *,
         bindings: Mapping[str, str] | None = None,
     ) -> str:
-        """The type that iterating a value annotated with *node* yields.
-
-        Sequences and iterators yield their item type, mappings their key
-        type and homogeneous tuples their shared type.
-        """
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             try:
                 node = ast.parse(node.value, mode="eval").body
@@ -2411,7 +2339,6 @@ class SourceIndex:
         *,
         seen: frozenset[str],
     ) -> str:
-        # The one instance type that all literal elements share.
         names = {
             value.name if value.instance else ""
             for value in (
@@ -2431,8 +2358,6 @@ class SourceIndex:
         env: SymbolEnvironment,
         seen: frozenset[str],
     ) -> SymbolValue:
-        # Subscripting an annotated container: a slice keeps the container,
-        # a mapping returns its value type, a sequence its element type.
         value = self.infer(container, module, env, seen=seen)
         if not value.instance or not value.name:
             return SymbolValue()
@@ -2462,8 +2387,6 @@ class SourceIndex:
         seen: frozenset[str],
         either: bool = False,
     ) -> SymbolValue:
-        # Operators on library values return library values. An expression
-        # that selects one of its operands keeps their shared type.
         values = [self.infer(item, module, env, seen=seen) for item in operands]
         names = {value.name for value in values}
         if (
@@ -2477,8 +2400,6 @@ class SourceIndex:
         return SymbolValue()
 
     def _library_class(self, name: str) -> bool:
-        # Calling a library class constructs a library value. Library
-        # functions can return application objects and stay unknown.
         if not name or name in _DYNAMIC or not self.library(name):
             return False
         if name.startswith("builtins.") and name.count(".") == 1:
@@ -2488,11 +2409,9 @@ class SourceIndex:
 
     @property
     def members(self) -> frozenset[str]:
-        """Attribute names through which a call can reach application code."""
         return frozenset(self._member_owners())
 
     def candidates(self, name: str) -> tuple[str, ...]:
-        """Scanned methods and attributes that an attribute call *name* can reach."""
         return tuple(sorted(self._member_owners().get(name, ())))
 
     def _member_owners(self) -> dict[str, list[str]]:
@@ -2518,7 +2437,6 @@ class SourceIndex:
         return self._members
 
     def _callable_attributes(self, definition: SourceDefinition) -> list[str]:
-        # Class and instance attributes that may hold application callables.
         node = definition.node
         assert isinstance(node, ast.ClassDef)
         result: list[str] = []
@@ -2554,7 +2472,6 @@ class SourceIndex:
         return self._keys[node]
 
     def method(self, owner: str, name: str) -> SourceDefinition | None:
-        # Direct methods can be resolved even when an external base is unknown.
         for base in self.mro(owner) or [owner]:
             definition = self._definitions.get(f"{base}.{name}")
             if definition is not None:
@@ -2570,8 +2487,6 @@ class SourceIndex:
             order, modules = self._mros[name]
             self._touched.update(modules)
             return order
-        # Resolution also records modules with uncertain declarations. Replay
-        # those dependencies on cache hits so completeness checks stay intact.
         previous = self._touched
         self._touched = set()
         try:
@@ -2637,7 +2552,6 @@ class SourceIndex:
                 )
 
     def _provided(self, node: ast.expr | None, module: str) -> ast.expr | None:
-        # Generator factories annotate Iterator[T] and similar; they provide T.
         if isinstance(node, ast.Subscript) and (
             self.resolve(node.value, module) in _ITERATORS
         ):
@@ -2647,7 +2561,6 @@ class SourceIndex:
         return node
 
     def _constructed(self, factory: _FunctionNode, module: str) -> list[str | None]:
-        # Follow values at each exit, rather than resolving all names after a walk.
         pending: list[ast.AST] = list(factory.body)
         yielding = False
         while pending:
@@ -2661,7 +2574,6 @@ class SourceIndex:
                 break
             pending.extend(ast.iter_child_nodes(node))
         arguments = factory.args
-        # A factory that returns a parameter binds the parameter's class.
         assigned: _FactoryEnvironment = {
             arg.arg: (self._class_name(arg.annotation, module),)
             for arg in [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs]
@@ -2721,7 +2633,6 @@ class SourceIndex:
                     | ast.AsyncFunctionDef(name=name)
                     | ast.ClassDef(name=name)
                 ):
-                    # Their bodies execute in a separate scope.
                     assigned[name] = (None,)
                 case ast.Pass():
                     continue
@@ -2731,8 +2642,6 @@ class SourceIndex:
                 ):
                     continue
                 case _:
-                    # Loops, exception handlers and other unmodeled control flow
-                    # cannot establish a complete provider implementation.
                     return [*result, None], None
         return result, assigned
 
@@ -2774,12 +2683,6 @@ class SourceIndex:
         return None
 
     def external(self, name: str) -> bool:
-        """Whether *name* belongs to an importable package outside the roots.
-
-        Locating the top-level package searches the import path without
-        executing it. A package that overlaps a scanned root, such as the
-        installed application of a partial scan, is not external.
-        """
         package = name.partition(".")[0]
         if package not in self._externals:
             self._externals[package] = self._locate(package)
@@ -2827,16 +2730,7 @@ class SourceIndex:
         return True
 
 
-@dataclass(frozen=True, slots=True)
-class _Constructions:
-    calls: dict[str, list[tuple[SourceDefinition | None, str, ast.Call]]]
-    escaped: set[str]
-    replaced: set[str] = field(default_factory=set)
-    injected: set[str] = field(default_factory=set)
-
-
 def _defaults(arguments: ast.arguments) -> dict[str, ast.expr]:
-    # Default values of a method's parameters after its receiver.
     positional = [item.arg for item in [*arguments.posonlyargs, *arguments.args]]
     defaults = dict(
         zip(
@@ -2856,7 +2750,6 @@ def _defaults(arguments: ast.arguments) -> dict[str, ast.expr]:
 
 
 def _constructs_receiver(node: ast.Call, site: SourceDefinition | None) -> bool:
-    # A method calling its first parameter, its type or its __class__.
     if site is None or not isinstance(
         site.node, ast.FunctionDef | ast.AsyncFunctionDef
     ):
@@ -2886,7 +2779,6 @@ def _constructs_receiver(node: ast.Call, site: SourceDefinition | None) -> bool:
 
 
 def _executed(body: list[ast.stmt]) -> Iterator[ast.AST]:
-    # Nodes of a function body outside nested functions, classes and lambdas.
     pending: list[ast.AST] = list(body)
     while pending:
         node = pending.pop()
@@ -2898,8 +2790,6 @@ def _executed(body: list[ast.stmt]) -> Iterator[ast.AST]:
 
 
 def _scope_nodes(statement: ast.stmt) -> Iterator[ast.AST]:
-    # Nodes a scope executes: nested function bodies are their own scopes,
-    # class bodies belong to the scope that defines them.
     pending: list[ast.AST] = [statement]
     while pending:
         node = pending.pop()
@@ -2913,8 +2803,6 @@ def _scope_nodes(statement: ast.stmt) -> Iterator[ast.AST]:
 
 
 def _reference_positions(node: ast.AST) -> Iterator[ast.AST]:
-    # Class references that do not hand the class to other code: calls,
-    # annotations, type checks, handlers, bases and attribute reads.
     match node:
         case ast.Call(func=func):
             yield func
@@ -2948,7 +2836,6 @@ def _keyword(node: ast.Call, name: str) -> ast.expr | None:
 
 
 def _nested_statements(body: list[ast.stmt]) -> Iterator[ast.stmt]:
-    # Statements of *body* and its blocks, without nested scopes.
     for statement in body:
         yield statement
         if isinstance(statement, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
@@ -2962,7 +2849,6 @@ def _nested_statements(body: list[ast.stmt]) -> Iterator[ast.stmt]:
 
 
 def _assigned_names(statement: ast.stmt, receiver: str | None) -> list[str]:
-    # Class-body names without a receiver; `receiver.name` inside a method.
     if isinstance(statement, ast.AnnAssign):
         targets: list[ast.expr] = [statement.target]
     elif isinstance(statement, ast.Assign):
@@ -3004,3 +2890,7 @@ def _walk_scopes(tree: ast.Module) -> Iterator[tuple[ast.AST, bool]]:
             | ast.GeneratorExp,
         )
         pending.extend((child, child_scope) for child in ast.iter_child_nodes(node))
+
+
+def _instance_value(name: str) -> SymbolValue:
+    return SymbolValue(name, instance=True) if name else SymbolValue()

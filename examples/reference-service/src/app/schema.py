@@ -1,12 +1,9 @@
-"""Bootstrap this disposable local example; persistent schemas use Alembic."""
-
 import asyncio
 
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlmodel import SQLModel
 
-# Import table modules before reading metadata.
-import app.features.tasks.infrastructure.models  # noqa: F401
+import app.features.tasks.infrastructure.models  # noqa: F401 -- registers table metadata
 from app.settings import DatabaseSettings
 
 

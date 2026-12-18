@@ -31,8 +31,6 @@ from fastapi_canon.errors import ErrorConfigurationError
 
 
 class DeclaredToolError(ToolError):
-    """A declared error leaving a tool; its text is the JSON sent to the agent."""
-
     def __init__(self, error: AnyError, payload: dict[str, JsonValue]) -> None:
         super().__init__(
             json.dumps(payload, ensure_ascii=False),
@@ -55,10 +53,10 @@ def declared_errors(raises: Sequence[AnyError]) -> tuple[AnyError, ...]:
 def map_errors(
     function: Callable[..., Any], errors: Sequence[AnyError]
 ) -> Callable[..., Any]:
-    """Translate the declared exceptions of *function*, keeping its signature and kind."""
     if not errors:
         return function
-    wrapper = _wrapper(function, {error.exception: error for error in errors})
+    declared = {error.exception: error for error in errors}
+    wrapper = _wrapper(function, declared)
     sig = signature(function)
     annotations = {
         name: parameter.annotation
@@ -71,11 +69,12 @@ def map_errors(
     annotations = {name: hints.get(name, value) for name, value in annotations.items()}
     wrapper.__name__ = getattr(function, "__name__", type(function).__name__)
     wrapper.__annotations__ = annotations
+    parameters = [
+        parameter.replace(annotation=annotations.get(name, Parameter.empty))
+        for name, parameter in sig.parameters.items()
+    ]
     wrapper.__signature__ = sig.replace(  # type: ignore[attr-defined]  # Public inspect signature override.
-        parameters=[
-            parameter.replace(annotation=annotations.get(name, Parameter.empty))
-            for name, parameter in sig.parameters.items()
-        ],
+        parameters=parameters,
         return_annotation=annotations.get("return", Parameter.empty),
     )
     return wrapper

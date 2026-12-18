@@ -18,8 +18,6 @@ from tests.unit.integrations.websockets.conftest import GreetingState, greeting_
 
 
 class LoopbackTransport:
-    """Carries requests straight into an RpcServer, over JSON like the wire."""
-
     def __init__(
         self,
         server: RpcServer,

@@ -248,7 +248,6 @@ def test_http_path_collisions_reject_before_installation(
 ) -> None:
     first = APIRouter(prefix="/v1")
     second = APIRouter()
-    # Schema visibility and operation IDs do not change HTTP dispatch.
     first.get(first_path, operation_id="first", include_in_schema=False)(lambda: "one")
     second.get(second_path, operation_id="second")(lambda: "two")
     nested = APIRouter(prefix="/v1")

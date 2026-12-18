@@ -1,5 +1,3 @@
-"""Reproducible source-checker timings; generated projects and reports stay in dist/."""
-
 import argparse
 import cProfile
 import hashlib
@@ -12,10 +10,13 @@ import tempfile
 from pathlib import Path
 from time import perf_counter
 
-from fastapi_canon.checks.contracts import (  # smelt: ignore[ARC007] -- Timing phases.
+# smelt: ignore-next[api/forbidden-module-import] -- Timing phases.
+from fastapi_canon.checks.contracts import (
     CheckContracts,
 )
-from fastapi_canon.checks.source import (  # smelt: ignore[ARC007] -- Timing phases.
+
+# smelt: ignore-next[api/forbidden-module-import] -- Timing phases.
+from fastapi_canon.checks.source import (
     SourceIndex,
 )
 
@@ -23,7 +24,9 @@ _ROOT = Path(__file__).resolve().parents[1]
 
 
 def _main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description="Time the source checker; projects and reports stay in dist/."
+    )
     parser.add_argument("--features", type=int, default=100)
     parser.add_argument("--routes-per-feature", type=int, default=10)
     parser.add_argument("--depth", type=int, default=5)
@@ -54,7 +57,12 @@ def _main() -> None:
         prefix="canon-check-benchmark-", dir=_ROOT / "dist"
     ) as temporary:
         root = Path(temporary)
-        _project(root, args.features, args.routes_per_feature, args.depth)
+        _project(
+            root,
+            features=args.features,
+            routes=args.routes_per_feature,
+            depth=args.depth,
+        )
         results["scenarios"]["synthetic"] = _measure(root, args.rounds, args.profile)
     if args.compare:
         before = json.loads(args.compare.read_text("utf-8"))
@@ -66,7 +74,7 @@ def _main() -> None:
     print(json.dumps(results, indent=2))
 
 
-def _project(root: Path, features: int, routes: int, depth: int) -> None:
+def _project(root: Path, *, features: int, routes: int, depth: int) -> None:
     (root / "errors.py").write_text(
         "from fastapi_canon import Error, Feature\n"
         "class Failure(Exception): pass\n"

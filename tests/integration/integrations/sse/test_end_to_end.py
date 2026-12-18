@@ -191,7 +191,6 @@ async def test_current_generated_python_client_preserves_wire_values_and_validat
                     server + "/v1/runs/bad/events", params={"delay": -1}
                 )
                 assert response.status_code == 422
-            # Canon streams report HTTP failures as problem details.
             with pytest.raises(sdk.ProblemError) as raised:
                 _ = [
                     event

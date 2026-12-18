@@ -1,10 +1,308 @@
 # Upgrading Smelt
 
+## Upgrade with a policy package
+
+Smelt reads a `pkg:<package>/<file>` base from the environment that runs it.
+An isolated `uv tool install` cannot find the package, and
+`smelt config migrate` never changes an installed package. Upgrade both in the
+project environment:
+
+1. Raise the pins of `smelt-cli` and of the policy package together.
+2. Run `uv lock`, then `uv sync`.
+3. Run `uv run smelt config migrate` for the project's own files, and
+   continue the release steps with `uv run smelt`.
+
+When the two do not match, `smelt check` names the package, its installed
+version and the format it uses.
+
+## Upgrade to YAML version 4
+
+Version 3 remains supported. `smelt config migrate --write` upgrades older
+files to version 3 and leaves versions 3 and 4 alone. To adopt version 4,
+upgrade Smelt in development and CI and refresh your editor schema. Review
+each composition of bases and project policy together. The effective version
+selects the syntax **after** mappings merge and lists replace. A workspace
+member inherits the root version unless it declares its own.
+
+For example, this version 3 project checks `app` and `app.models` without
+the models extra.
+
+```yaml
+version: 3
+project: {root_packages: [app]}
+architecture:
+  layers:
+    domain: {path: domain, third_party: deny}
+    api: {path: api, may_depend_on: [domain], third_party: {default: deny, allow: [fastapi]}}
+  optional_import_entries: [app]
+  optional_imports:
+    models: {entries: [app.models], imports: [pydantic_ai]}
+```
+
+The equivalent version 4 file keeps both entry points and the same permissions.
+
+```yaml
+version: 4
+project: {root_packages: [app]}
+architecture:
+  default_third_party: deny
+  layers:
+    domain:
+      root_path: domain
+      may_depend_on: []
+    api:
+      root_path: api
+      may_depend_on: [domain]
+      third_party: {allow: [fastapi]}
+  optional_imports:
+    default_entries: [app]
+    extras:
+      models: {add_entries: [app.models], imports: [pydantic_ai]}
+```
+
+- Use `feature_path` in a feature layout and `root_path` otherwise. Keep
+  existing `modules` alongside either path. For automatic assignment under
+  one package, see [layer placement](architecture.md#layer-placement-and-permissions).
+- Use `add_entries` to preserve the old union. An explicit `entries` list in
+  v4 replaces the defaults for that extra. Setting both is an error.
+- Keep each local `third_party.default` unless its value matches the shared
+  default. Check that layers with no local policy still have the intended access.
+- Named package and override maps, exclusion lists and cross-feature lists
+  remain valid. Only list entries take several `match` targets; a named entry
+  keeps one. If multiple overrides set an option on the same package,
+  more literal segments win, then the later declaration. Review ties when
+  moving to v4.
+
+Compare `smelt context` for representative modules and run `smelt check`
+before and after the edit. Review changes in the reported import paths and
+optional entry points as well as the finding count.
+
+## Upgrade to YAML version 3
+
+Since 0.25.0, Smelt no longer reads version 2 of `smelt.yml`. Convert it in
+the same change that raises the version. You can come directly from any release
+that uses version 2; the migration also knows the rule names they had.
+
+1. Install 0.26.0 locally, for example with `uv tool install smelt-cli==0.26.0`.
+   If you extend this repository's [house policy](https://github.com/mathisarends/smelt/blob/main/policies/README.md), set
+   its Git tag to `v0.26.0` together with the CLI. A project that extends
+   a `pkg:` base follows [Upgrade with a policy package](#upgrade-with-a-policy-package)
+   instead.
+2. Run `smelt config migrate --review-v3` on the v2 project. If it stops at
+   `call_argument_kinds`, replace that [setting](#inline-call-arguments) first.
+   Reconcile incompatible severities and partial selections in each affected scope.
+   An exception for a merged rule would cover more findings than before.
+   Write the new rule name to accept that scope, for example
+   `# smelt: ignore[visibility/prefer-private-symbol] -- External plugin API`,
+   or remove the exception. Move blanket or file exceptions to reasoned YAML
+   entries. If a debt file still records findings, keep a copy for review, then
+   remove the file and its `debt` setting. The next step converts empty ones.
+3. Run `smelt config migrate` to preview the changes to your local files. Use
+   `smelt config migrate --write` to apply a validated conversion. It also
+   updates the release in the editor schema URL. Refresh a local copy with
+   `smelt config schema > .smelt.schema.json`. Anchors and `<<` merge keys
+   survive; the summary names each entry the command had to write out.
+
+   You can upgrade a shared installed policy before or after this step. The
+   command reads either version and leaves the package alone, but `smelt check`
+   needs the upgraded policy.
+4. Run `smelt check --select meta/unused-suppression --fix` to rename the
+   remaining inline exceptions. The [catalog mapping](https://github.com/mathisarends/smelt/blob/main/docs/proposals/rule-catalog.md)
+   lists every former name. Then run `smelt config show --sources` and a full
+   `smelt check --show-hints`.
+5. Update your [hook and CI pins](integrations.md) to 0.26.0 and refresh the
+   bundled agent reference with `smelt skill install --force`. Scripts that
+   read JSON reports need the [new field names](#use-full-rule-names).
+
+The [billing example](https://github.com/mathisarends/smelt/blob/main/docs/proposals/billing-v3.yml) shows the resulting layout.
+Move package policies from `style.overrides` to `overrides` and put their
+conventions under `style`. Set thresholds on the [rule itself](configuration.md#rule-parameters).
+Declared policies activate their checks in scope. Use `rules` to select
+extra reviews, change severities or disable individual checks.
+
+## Remove project-defined rules
+
+Smelt 0.26.0 no longer loads project-defined rules. It runs only
+its built-in rules and executes no project code. A `smelt.yml` that still
+declares `plugins` is a configuration error, even with an empty list.
+
+1. Delete `plugins` from your `smelt.yml` and its local bases, and delete the
+   rule modules it lists. Coming from version 2, do this before
+   `smelt config migrate`, which otherwise stops at the key.
+2. Remove the names of those rules, such as `acme/domain-clock`, from `rules`,
+   `ignore`, `--select` and inline suppressions. Also remove a `project` family
+   entry from `rules`. Smelt reports names that are left over as unknown.
+3. Delete the entries of those rules from the debt file. `smelt debt` keeps
+   entries of rules it does not run.
+4. To keep banning a call or attribute, declare it in Ruff's
+   [`banned-api`](https://docs.astral.sh/ruff/settings/#lint_flake8-tidy-imports_banned-api)
+   and enable `TID251`. Exempt paths with `per-file-ignores`; Ruff does not know
+   Smelt's layers. To restrict who imports a package, use
+   [`architecture.importers`](architecture.md#restrict-direct-importers).
+
+Python code can no longer import `Rule`, `calls` or `references` from
+`smelt.rules`. Policies without `plugins` keep their findings and policy hash.
+
+## Remove tests/missing-mirror-test
+
+Smelt 0.26.0 removes `tests/missing-mirror-test` without a
+replacement. Delete it from `rules` and `ignore`; until then the configuration
+is rejected. `smelt config migrate` drops it from a version 2 file. Run
+`smelt check --select meta/unused-suppression --fix` to delete it from inline
+exceptions, and delete its entries from the debt file. Keep
+`tests.layout: mirror` to check where existing tests live.
+
+## Remove idioms/missing-broad-except-reason
+
+Smelt 0.26.0 removes `idioms/missing-broad-except-reason`. Delete it
+from `rules` and `ignore`; until then the configuration is rejected.
+`smelt config migrate` drops it from a version 2 file. Run
+`smelt check --select meta/unused-suppression --fix` to delete it from inline
+exceptions, and delete its entries from the debt file.
+
+Enable Ruff's [`BLE001`](https://docs.astral.sh/ruff/rules/blind-except/)
+instead. It accepts a handler that raises again or logs the traceback, not one
+that only has a comment. Catch the exceptions the code can handle, or log with
+`logger.exception`.
+
+## Use full rule names
+
+The catalog now has 114 built-in rules. Use the same qualified name in YAML,
+`--select`, `--ignore`, `explain` and source comments. For example, replace
+`VIS009` with `visibility/prefer-private-symbol` after reviewing the expanded
+scope. A family can cap active checks in YAML. Inline exceptions require one
+full name and a reason. The [mapping](https://github.com/mathisarends/smelt/blob/main/docs/proposals/rule-catalog.md) lists all 122
+previous names and the five groups that now share a severity.
+
+JSON reports use schema version 3. Read `rule` on findings and `name` on
+catalog entries. The old `code` field is gone. Debt format 3 identifies rules by
+name. Old baselines cannot be relabeled safely because a merged rule may report
+new findings. Keep a copy of the old baseline, compare findings without debt,
+and review each outstanding exception before recording a new baseline with
+`smelt debt`.
+
+## Inline call arguments
+
+Remove `call_argument_kinds` from `style` and from package overrides. If it
+was the only setting enabling [inline argument review](rules/complexity/inline-call-argument.md), add
+`complexity/inline-call-argument: hint` to `rules` in the same scope. Keep
+any existing rule severity or explicit disable. Review all three expression
+forms together, including those a previous filter excluded. Check evaluation
+order before introducing a local variable.
+
+## 0.23.0 to 0.24.0
+
+1. Update your [hook and CI pins](integrations.md) to 0.24.0 and refresh the
+   bundled agent reference with `smelt skill install --force`. If you pin the
+   editor schema, update its [URL](configuration.md#a-small-python-project)
+   to `v0.24.0` for completion of the new rule names.
+2. If you extend this repository's [house policy](https://github.com/mathisarends/smelt/blob/main/policies/README.md),
+   update its Git tag to `v0.24.0` together with the CLI. Smelt 0.23.0 rejects
+   the new rule names. Run `uv lock` and `uv run smelt check --fail-on warning`
+   to review the full project. The policy enables IDM010 as an error and
+   TYP011 and IDM011 as warnings. It also raises TYP009 from hint to warning.
+   FWK006 stays off unless you enable it.
+3. If you already enable [TYP009](rules/modeling/anonymous-dict-return.md), including through
+   `style.anonymous_dict_min_keys`, check for new findings at local dictionary
+   assignments. Smelt can trace `return user` back to the dictionary even
+   if a call such as `save_user(user)` intervenes. It now skips `to_json`,
+   so previous findings in that serializer disappear.
+4. Preview the four new rules without editing your configuration.
+
+   ```bash
+   smelt check --select TYP011,IDM010,IDM011,FWK006 --show-hints
+   ```
+
+   See [records and keyword arguments](structure.md#records-and-keyword-arguments)
+   for a configuration that limits FWK006 to input packages. Keep `TypedDict`
+   where callers require a mapping. When rewriting `**` expressions, preserve
+   evaluation order, key precedence and the difference between an omitted
+   field and a field set to `None`.
+
+## 0.22.1 to 0.23.0
+
+1. Update your [hook and CI pins](integrations.md) to 0.23.0 and refresh the
+   bundled agent reference with `smelt skill install --force`.
+2. Optionally move the rules and conventions you repeat in every repository
+   into one [installed policy package](configuration.md#policy-from-an-installed-package).
+   Create a package that holds a `base.yml`, install it beside `smelt-cli` in
+   the dependency group, hook and CI, and replace the copied entries with:
+
+   ```yaml
+   extends: [pkg:house_policy/base.yml]
+   ```
+
+   Keep project-specific architecture and deviations in the project's file.
+   `smelt config show --sources` lists the files a project loads. An existing
+   `extends: ../smelt.base.yml` needs no change.
+3. A declared policy now enables the rule that checks it. If 0.22 reported the
+   configuration warning `... is not enabled; add "<rule>: <severity>" under
+   rules`, that rule now runs at its catalog severity instead:
+
+   ```yaml
+   tests:
+     layout: mirror      # 0.22: warning about tests/misplaced-test
+                         # 0.23: tests/misplaced-test reports errors
+   ```
+
+   Run `smelt check` once after upgrading. For each rule that starts to report,
+   fix the findings, record them with `smelt debt`, or keep the policy
+   unchecked as before:
+
+   ```yaml
+   rules:
+     tests/misplaced-test: off
+   ```
+
+   A configuration without that warning behaves as before. Entries that only
+   repeat a declared policy at the catalog severity, such as
+   `architecture/layer-boundary: error` beside `architecture.layers`, are no
+   longer needed; keep them when you want the list in one place.
+   `smelt rules` shows which rules the configuration enables.
+4. Optionally replace a committed `.smelt.schema.json` with the published
+   schema. Change the modeline and delete the file:
+
+   ```yaml
+   # yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.23.0/smelt.schema.json
+   ```
+
+   Keep the local file if your editor works offline; `smelt init --schema-file`
+   still writes it.
+
+## 0.22.0 to 0.22.1
+
+1. Update your [hook and CI pins](integrations.md) to 0.22.1 and refresh the
+   bundled agent reference with `smelt skill install --force`.
+2. You can run Smelt on Python 3.15. CI exercises the full suite and checks
+   distribution installs on Linux, Windows and macOS.
+
+## 0.21.0 to 0.22.0
+
+1. Update your [hook and CI pins](integrations.md) to 0.22.0 and refresh the
+   bundled agent reference with `smelt skill install --force`. Existing policies,
+   debt files and report integrations can be used as-is.
+2. Preview the new test-quality hints with `smelt check --select TST017` and
+   `smelt check --select TST018`. [TST017](rules/tests/parameter-dependent-branch.md) reviews outcome checks
+   guarded by a branch on a parameter. [TST018](rules/tests/inline-cleanup.md) reviews test
+   bodies that clean up in a `finally` block. To keep both enabled, add them to
+   your existing `rules` map:
+
+   ```yaml
+   rules:
+     tests/parameter-dependent-branch: hint
+     tests/inline-cleanup: hint
+   ```
+
+3. Optionally enable [TYP010](rules/typing/literal-duplicates-enum.md) to review `Literal` types that
+   repeat a `StrEnum`'s values, or [FWK005](rules/frameworks/forbidden-settings-default.md) to warn about
+   Pydantic settings defaults. With FWK005, provide values in each environment
+   before removing defaults from settings classes.
+
 ## 0.20.0 to 0.21.0
 
 1. Update your [hook and CI pins](integrations.md) to 0.21.0 and refresh the
    bundled agent reference with `smelt skill install --force`.
-2. If your policy names [MOD002](rules/MOD002.md), preview the YAML changes with
+2. If your policy names [MOD002](rules/modeling/forbidden-class-affix.md), preview the YAML changes with
    `smelt config migrate` and apply them with `smelt config migrate --write`.
    Replace `modeling/forbidden-base-class-affix` with
    `modeling/forbidden-class-affix` in inline suppressions, CLI selectors and
@@ -13,12 +311,12 @@
    entries still work. The default checks `Base`. Set
    `style.forbidden_class_affixes` to supply a replacement list, including
    `Base` if it should still be checked.
-3. If you enable [TST007](rules/TST007.md), review new findings for tests whose
+3. If you enable [TST007](rules/tests/vacuous-assertion.md), review new findings for tests whose
    outcome checks can all be skipped by a result-dependent `if` or `match`.
    Assert the expected condition directly or check the outcome on every branch.
 4. Enable the [new rules](../CHANGELOG.md#0210---2026-11-28) individually if
    they fit your policy. Project plugins can also use
-   [reference matchers and module exclusions](project-rules.md#match-references-and-exclude-modules).
+   [reference matchers and module exclusions](https://github.com/mathisarends/smelt/blob/v0.25.0/docs/project-rules.md#match-references-and-exclude-modules).
 
 ## 0.19.0 to 0.20.0
 
@@ -27,7 +325,7 @@
 2. Selecting a single rule now produces a [grouped text report](cli.md#adopting-one-rule).
    If a script parses the previous finding-by-finding output, add `--verbose`
    or use `--format concise` or `--format json`.
-3. If you use [LAY004](rules/LAY004.md), review new ordering findings around
+3. If you use [LAY004](rules/layout/definition-order.md), review new ordering findings around
    methods decorated with `abstractmethod`, `cached_property`, `final` or
    `override`.
 
@@ -35,10 +333,10 @@
 
 1. Update your [hook and CI pins](integrations.md) to 0.19.0 and refresh the
    bundled agent reference with `smelt skill install --force`.
-2. If you use [IDM002](rules/IDM002.md), review new findings for adjacent
+2. If you use [IDM002](rules/idioms/prefer-match-type-dispatch.md), review new findings for adjacent
    `isinstance` guards that end in `return` or `raise`. The JSON field
    `expected.form` distinguishes `guard` from `elif` findings.
-3. To add [project rules](project-rules.md), list trusted local Python modules
+3. To add [project rules](https://github.com/mathisarends/smelt/blob/v0.25.0/docs/project-rules.md), list trusted local Python modules
    under `plugins` and enable their rules by name. Smelt runs these modules
    when it loads the policy, including in commit hooks and CI.
 
@@ -46,8 +344,8 @@
 
 1. Update your [hook and CI pins](integrations.md) to 0.18.0 and refresh the
    bundled agent reference with `smelt skill install --force`.
-2. If you already run [TST011](rules/TST011.md), review new findings for
-   wall-clock reads in tests. Projects running [IDM006](rules/IDM006.md) may
+2. If you already run [TST011](rules/tests/nondeterministic-data.md), review new findings for
+   wall-clock reads in tests. Projects running IDM006 may
    need to explain broad exception handlers where a linter directive was the
    only preceding comment.
 3. Existing policies, debt files and report integrations can be used as-is.
@@ -80,7 +378,7 @@
 2. Review the additional edits before running `smelt check --fix`. Use
    `smelt check --diff` to preview safe edits and add `--unsafe-fixes` to
    include edits that can change behavior. For example, splitting instance
-   assignments ([IDM001](rules/IDM001.md)) can write an attribute before a
+   assignments ([IDM001](rules/idioms/bundled-instance-assignment.md)) can write an attribute before a
    later value raises an exception.
 3. Use `smelt check --diff --suggestions` to preview fixes with the existing
    `display` applicability. Text and concise reports now label these fixes
@@ -94,7 +392,7 @@
 2. Run `smelt check --fail-on warning`. If an ARC007 or IMP001 suppression on
    a facade import becomes unused after the upgrade, review the import and
    remove the obsolete suppression.
-3. To get [IMP004](rules/IMP004.md) suggestions for third-party imports, list
+3. To get [IMP004](rules/api/prefer-facade-import.md) suggestions for third-party imports, list
    the packages in `style.third_party_reexports` and enable
    `imports/prefer-package-import`. Run Smelt in the environment that has
    those dependencies installed, including when invoking it from a hook.
@@ -236,8 +534,9 @@ with its new code. Prefer rule names in suppressions; they do not change. Existi
 
 ### Enable the rules your policies used to enable
 
-A declared policy no longer enables its rule. Name every rule you want checked
-under `rules`:
+Version 0.23.0 [enables the rule of a declared policy](#0221-to-0230) again;
+this step applies to 0.14 through 0.22. A declared policy no longer enables its
+rule. Name every rule you want checked under `rules`:
 
 ```yaml
 # before: layers and the mirror layout enabled their rules implicitly
@@ -558,7 +857,7 @@ new reviews require explicit selection. See the
    | Rule | Activation | Review |
    | --- | --- | --- |
    | [SMT366](https://github.com/mathisarends/smelt/blob/v0.12.0/docs/rules/SMT366.md) | `rules: {comprehension-in-call-argument: hint}` | List, set and dict comprehensions passed directly to calls |
-   | [SMT367](rules/VIS007.md) | `rules: {excess-private-definitions: hint}` | Modules above `structure.max_private_definitions` (default 12) |
+   | [SMT367](rules/complexity/excess-private-definitions.md) | `rules: {excess-private-definitions: hint}` | Modules above `structure.max_private_definitions` (default 12) |
 
    Repairs remain manual. SMT366 skips generator expressions and conditional
    or repeated expression contexts; preserve callable lookup and argument
@@ -631,9 +930,9 @@ new rules require explicit selection or package policy. See the
 
    | Rule | Activation | Review |
    | --- | --- | --- |
-   | [SMT110](rules/IMP002.md) | `structure.max_module_imports: 10` | Distinct direct imports across project packages; choose a threshold for your project |
-   | [SMT363](rules/CPX006.md) | `rules: {complex-comprehension: hint}` | Excessive iteration clauses, conditional elements and compound filters |
-   | [SMT364](rules/CPX007.md) | `rules: {constructor-logic: hint}` | Constructor decisions above `structure.max_constructor_decisions` (default 2) |
+   | [SMT110](rules/complexity/excess-module-imports.md) | `structure.max_module_imports: 10` | Distinct direct imports across project packages; choose a threshold for your project |
+   | [SMT363](rules/complexity/excess-comprehension-steps.md) | `rules: {complex-comprehension: hint}` | Excessive iteration clauses, conditional elements and compound filters |
+   | [SMT364](rules/complexity/excess-constructor-decisions.md) | `rules: {constructor-logic: hint}` | Constructor decisions above `structure.max_constructor_decisions` (default 2) |
    | [SMT365](https://github.com/mathisarends/smelt/blob/v0.11.0/docs/rules/SMT365.md) | `rules: {cross-module-private-attribute: warning}` | Private member accesses through known project receivers owned by another module |
 
    Repairs remain manual. SMT110 exempts package initializers and declared
@@ -675,8 +974,8 @@ new rules require explicit selection. See the
 
    | Rule | Activation | Review |
    | --- | --- | --- |
-   | [SMT361](rules/MOD012.md) | `rules: {parallel-record-fields: hint}` | Declared sequence fields of one instance paired with `zip` |
-   | [SMT362](rules/IDM008.md) | `rules: {loop-invariant-collection: hint}` | Repeated membership-set comprehensions over proven immutable inputs in passive `for` loops |
+   | [SMT361](rules/modeling/parallel-record-fields.md) | `rules: {parallel-record-fields: hint}` | Declared sequence fields of one instance paired with `zip` |
+   | [SMT362](rules/idioms/loop-invariant-collection.md) | `rules: {loop-invariant-collection: hint}` | Repeated membership-set comprehensions over proven immutable inputs in passive `for` loops |
 
    Repairs remain manual. Review whether parallel fields represent records or
    deliberate column storage before restructuring them. Preserve guards, empty
@@ -716,19 +1015,19 @@ new rules require explicit selection or package policy. See the
 
    | Rule | Activation | Review |
    | --- | --- | --- |
-   | [SMT348](rules/IDM005.md) | `rules: {missing-interface-docstring: hint}` | Abstract and Protocol method contracts without docstrings |
-   | [SMT349](rules/MOD005.md) | `rules: {stateful-dataclass: hint}` | Dataclasses that mutate their fields after construction |
-   | [SMT350](rules/IDM006.md) | `rules: {missing-broad-except-reason: hint}` | Broad exception handlers without an explanatory comment |
-   | [SMT351](rules/MOD006.md) | `structure.contracts.<name>: {match: app, dataclass_options: [slots]}` | Dataclasses missing required `frozen`, `slots` or `kw_only` options |
-   | [SMT352](rules/CPX004.md) | `rules: {duplicate-function: warning}` | Matching module-level function implementations within a root package |
-   | [SMT353](rules/MOD007.md) | `structure.contracts.<name>: {match: app, bases: {pydantic.BaseModel: app.core.Options}}` | Direct inheritance from an outside base with a project replacement |
-   | [SMT354](rules/MOD008.md) | `structure.contracts.<name>: {match: app, errors: {base: app.errors.AppError}}` | Builtin exceptions raised instead of the project hierarchy |
-   | [SMT355](rules/MOD009.md) | `rules: {duplicate-class-name: warning}` | Public top-level class names repeated within a package |
-   | [SMT356](rules/IDM007.md) | `rules: {duplicate-narrowing-assert: warning}` | Attribute narrowing assertions repeated across methods |
-   | [SMT357](rules/MOD010.md) | `rules: {missing-duration-unit: warning}` | Numeric duration names without a unit suffix |
+   | [SMT348](rules/layout/missing-interface-docstring.md) | `rules: {missing-interface-docstring: hint}` | Abstract and Protocol method contracts without docstrings |
+   | [SMT349](rules/modeling/dataclass-field-mutation.md) | `rules: {stateful-dataclass: hint}` | Dataclasses that mutate their fields after construction |
+   | [SMT350](https://github.com/mathisarends/smelt/blob/v0.25.0/docs/rules/idioms/missing-broad-except-reason.md) | `rules: {missing-broad-except-reason: hint}` | Broad exception handlers without an explanatory comment |
+   | [SMT351](rules/modeling/missing-dataclass-option.md) | `structure.contracts.<name>: {match: app, dataclass_options: [slots]}` | Dataclasses missing required `frozen`, `slots` or `kw_only` options |
+   | [SMT352](rules/complexity/duplicate-function.md) | `rules: {duplicate-function: warning}` | Matching module-level function implementations within a root package |
+   | [SMT353](rules/modeling/prefer-project-base-class.md) | `structure.contracts.<name>: {match: app, bases: {pydantic.BaseModel: app.core.Options}}` | Direct inheritance from an outside base with a project replacement |
+   | [SMT354](rules/modeling/prefer-domain-exception.md) | `structure.contracts.<name>: {match: app, errors: {base: app.errors.AppError}}` | Builtin exceptions raised instead of the project hierarchy |
+   | [SMT355](rules/modeling/duplicate-class-name.md) | `rules: {duplicate-class-name: warning}` | Public top-level class names repeated within a package |
+   | [SMT356](rules/idioms/duplicate-narrowing-assert.md) | `rules: {duplicate-narrowing-assert: warning}` | Attribute narrowing assertions repeated across methods |
+   | [SMT357](rules/modeling/implicit-duration-unit.md) | `rules: {missing-duration-unit: warning}` | Numeric duration names without a unit suffix |
    | [SMT358](https://github.com/mathisarends/smelt/blob/v0.9.0/docs/rules/SMT358.md) | `rules: {prefer-named-duration: warning}` | Literal durations in supported sleep, timeout and clock expressions |
-   | [SMT359](rules/CPX005.md) | `rules: {nested-conditional-expression: hint}` | Conditional expressions nested in result branches |
-   | [SMT360](rules/MOD011.md) | `rules: {mutable-field-in-frozen-dataclass: warning}` | Mutable container fields on frozen dataclasses |
+   | [SMT359](rules/complexity/forbidden-nested-conditional.md) | `rules: {nested-conditional-expression: hint}` | Conditional expressions nested in result branches |
+   | [SMT360](rules/modeling/mutable-field-in-frozen-dataclass.md) | `rules: {mutable-field-in-frozen-dataclass: warning}` | Mutable container fields on frozen dataclasses |
 
    Repairs remain manual. Preserve exception behavior and duration units when
    changing interfaces. Review ownership and caller aliases before replacing
@@ -768,11 +1067,11 @@ new rules require explicit selection or package policy. See the
 
    | Rule | Activation | Review |
    | --- | --- | --- |
-   | [SMT343](rules/VIS006.md) | `rules: {redundant-private-delegate: hint}` | Methods that only forward unchanged arguments to an exclusive private helper |
-   | [SMT344](rules/IDM004.md) | `rules: {redundant-name-alias: hint}` | Module aliases that only repeat a class or function name |
-   | [SMT345](rules/CPX003.md) | `structure.contracts.<name>: {match: app, max_positional_parameters: 2}` | Parameters beyond the package limit must be keyword-only |
-   | [SMT346](rules/TYP006.md) | `rules: {prefer-deferred-annotations: hint}` | Quoted annotations that can use deferred evaluation |
-   | [SMT347](rules/TYP007.md) | `rules: {anonymous-tuple-type: hint}` | Fixed tuple types with repeated element types or at least three fields |
+   | [SMT343](rules/visibility/redundant-private-delegate.md) | `rules: {redundant-private-delegate: hint}` | Methods that only forward unchanged arguments to an exclusive private helper |
+   | [SMT344](rules/idioms/redundant-name-alias.md) | `rules: {redundant-name-alias: hint}` | Module aliases that only repeat a class or function name |
+   | [SMT345](rules/complexity/excess-positional-parameters.md) | `structure.contracts.<name>: {match: app, max_positional_parameters: 2}` | Parameters beyond the package limit must be keyword-only |
+   | [SMT346](rules/typing/prefer-unquoted-annotations.md) | `rules: {prefer-deferred-annotations: hint}` | Quoted annotations that can use deferred evaluation |
+   | [SMT347](rules/modeling/anonymous-tuple-record.md) | `rules: {anonymous-tuple-type: hint}` | Fixed tuple types with repeated element types or at least three fields |
 
    Repairs remain manual. Update callers when making parameters keyword-only;
    preserve callbacks with externally defined positional signatures. Before
@@ -808,11 +1107,11 @@ new rules are opt-in. See the [changelog](../CHANGELOG.md#070---2026-11-14).
 
    | Rule | Activation | Review |
    | --- | --- | --- |
-   | [SMT337](rules/TYP004.md) | `rules: {deprecated-async-contextmanager-return: warning}` | `AsyncIterator` returns on `@asynccontextmanager` |
-   | [SMT338](rules/TYP005.md) | `rules: {duplicate-literal-type: hint}` | Repeated multi-value `Literal` types |
-   | [SMT339](rules/VIS005.md) | `rules: {private-symbol-import: warning}` | Production access to private project symbols |
-   | [SMT340](rules/CPX002.md) | `rules: {await-in-call-argument: hint}` | Awaited results passed directly as arguments |
-   | [SMT341](rules/MOD004.md) | `rules: {str-enum-auto-values: hint}` | `StrEnum` values via `auto()` |
+   | [SMT337](rules/typing/deprecated-async-contextmanager-return.md) | `rules: {deprecated-async-contextmanager-return: warning}` | `AsyncIterator` returns on `@asynccontextmanager` |
+   | [SMT338](rules/typing/duplicate-literal-type.md) | `rules: {duplicate-literal-type: hint}` | Repeated multi-value `Literal` types |
+   | [SMT339](rules/visibility/foreign-private-access.md) | `rules: {private-symbol-import: warning}` | Production access to private project symbols |
+   | [SMT340](rules/complexity/inline-call-argument.md) | `rules: {await-in-call-argument: hint}` | Awaited results passed directly as arguments |
+   | [SMT341](rules/modeling/str-enum-value-convention.md) | `rules: {str-enum-auto-values: hint}` | `StrEnum` values via `auto()` |
    | [SMT342](https://github.com/mathisarends/smelt/blob/v0.7.0/docs/rules/SMT342.md) | `rules: {str-enum-explicit-values: hint}` | `StrEnum` values as explicit strings |
 
    SMT341 and SMT342 enforce opposite conventions; enable at most one. All
@@ -859,12 +1158,12 @@ new rules are opt-in. See the [changelog](../CHANGELOG.md#060---2026-11-08).
 
    | Rule | Activation | Review |
    | --- | --- | --- |
-   | [SMT331](rules/LAY007.md) | `structure.file_naming.yaml_extension: yaml` (or `yml`) | Canonical YAML extensions |
+   | [SMT331](rules/layout/file-name-convention.md) | `structure.file_naming.yaml_extension: yaml` (or `yml`) | Canonical YAML extensions |
    | [SMT332](https://github.com/mathisarends/smelt/blob/v0.6.0/docs/rules/SMT332.md) | `structure.file_naming.compose_basename: compose` (or `docker-compose`) | Canonical Compose basenames |
-   | [SMT333](rules/IDM003.md) | `rules: {prefer-callable-instance: hint}` | Single public instance method |
-   | [SMT334](rules/LAY008.md) | `rules: {private-class-constant: warning}` | Private literal class constants |
-   | [SMT335](rules/VIS004.md) | `rules: {internal-public-attribute: warning}` | Public data without external use |
-   | [SMT336](rules/LAY009.md) | `rules: {redundant-module-name: hint}` | Module filenames repeating package context |
+   | [SMT333](rules/idioms/prefer-callable-instance.md) | `rules: {prefer-callable-instance: hint}` | Single public instance method |
+   | [SMT334](rules/layout/misplaced-private-constant.md) | `rules: {private-class-constant: warning}` | Private literal class constants |
+   | [SMT335](rules/visibility/prefer-private-symbol.md) | `rules: {internal-public-attribute: warning}` | Public data without external use |
+   | [SMT336](rules/layout/redundant-module-name.md) | `rules: {redundant-module-name: hint}` | Module filenames repeating package context |
 
    Filename, symbol and placement repairs remain manual. Review imports,
    inheritance, framework contracts and consumers outside the analysis scope
@@ -911,9 +1210,9 @@ SMT321 debt identities need review. See the
    `smelt debt --show` before pruning or re-recording it. Review unscoped SMT321
    debt explicitly; pruning does not accept current findings.
 
-3. Adopt new rules deliberately through `rules` or `--select`: [SMT324](rules/MOD003.md),
-   [SMT326](https://github.com/mathisarends/smelt/blob/v0.5.0/docs/rules/SMT326.md), [SMT327](rules/FWK001.md), [SMT328](rules/FWK002.md),
-   [SMT329](rules/LAY006.md), [SMT330](rules/VIS003.md) and [SMT431](rules/TST011.md).
+3. Adopt new rules deliberately through `rules` or `--select`: [SMT324](rules/modeling/prefer-str-enum-discriminator.md),
+   [SMT326](https://github.com/mathisarends/smelt/blob/v0.5.0/docs/rules/SMT326.md), [SMT327](rules/frameworks/prefer-secret-type.md), [SMT328](rules/frameworks/redundant-dishka-provider.md),
+   [SMT329](rules/layout/callee-before-caller.md), [SMT330](rules/api/misplaced-dunder-all.md) and [SMT431](rules/tests/nondeterministic-data.md).
    Activate [SMT325](https://github.com/mathisarends/smelt/blob/v0.5.0/docs/rules/SMT325.md) with a package contract's
    `module_docstrings: require`. These new checks do not rewrite code.
 
@@ -933,7 +1232,7 @@ function from hiding a newly introduced violation in another. Use `smelt debt
 
 ### Changes in findings
 
-With `bundle_imports_at: 2`, [SMT108](rules/IMP001.md) now reviews mixed package
+With `bundle_imports_at: 2`, [SMT108](rules/api/excess-package-import-paths.md) now reviews mixed package
 facade and implementation imports and includes missing export proposals. Bundling
 advice is withheld when the proposed caller/facade edges close a known runtime
 import cycle. Existing enabled policies can therefore produce different findings.
@@ -972,8 +1271,8 @@ the import migration below. See the
    SMT codes or prefixes in inline suppressions.
 
 4. Adopt new capabilities deliberately: [shared configuration](configuration.md#shared-local-policy)
-   uses `extends`; [SMT321](rules/TYP003.md), [SMT322](rules/CPX001.md) and
-   [SMT323](rules/MOD002.md) require rule selection. SMT321 rewrites require both
+   uses `extends`; [SMT321](rules/idioms/fallback-on-falsy-value.md), [SMT322](rules/complexity/excess-attribute-depth.md) and
+   [SMT323](rules/modeling/forbidden-class-affix.md) require rule selection. SMT321 rewrites require both
    `--fix` and `--unsafe-fixes`; review intentional falsy defaults first. SMT322
    and SMT323 never rename symbols or rewrite navigation.
 
@@ -1123,12 +1422,12 @@ structure:
       count_tests: false                 # true also counts discovered tests
 ```
 
-[SMT109](rules/ARC008.md) reviews widely imported implementation names missing
+[SMT109](rules/api/missing-facade-export.md) reviews widely imported implementation names missing
 from a package facade. Its default severity is `hint`, so use `--show-hints` to
 see it. Review ownership and initialization before adding exports; a missing
 cycle witness does not establish import safety.
 
-[SMT320](rules/VIS002.md) reviews public uppercase module assignments and PEP 695
+[SMT320](rules/visibility/prefer-private-symbol.md) reviews public uppercase module assignments and PEP 695
 type aliases without observed external use or public-signature evidence. Exports,
 analyzed callers and public annotations preserve names. Excluded and external
 consumers remain unassessed. Review the API before renaming. See the full

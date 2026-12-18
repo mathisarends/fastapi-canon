@@ -98,7 +98,6 @@ def prepare_composition(app: FastAPI, composition: CompositionConfig) -> Prepara
 
 
 def prepare_standalone_container(composition: CompositionConfig) -> AsyncContainer:
-    """Validate the composed provider graph and build it without an application."""
     check = _CheckComposition(None, composition)
     prepared = check.provider_graph()
     if prepared.missing_dependency is not None:
@@ -155,7 +154,6 @@ def validate_websocket_paths(
             if not isinstance(getattr(route, "original_route", route), WebSocketRoute):
                 continue
             path = shared_prefix + path
-            # Keep converter behavior while erasing declaration-only parameter names.
             pattern = compile_path(shared_prefix + route.path)[0].pattern
             key = re.sub(r"\(\?P<[^>]+>", "(?:", pattern)
             name = route.name
@@ -186,7 +184,6 @@ def prepare_registry(
         if (feature_registry := feature.error_registry) is not None
     )
     if composition.router_factory is not None and routers:
-        # The application router's own raises and policy extend every feature.
         root = routers[0]
         if isinstance(root, CanonRouter) and root.error_registry is not None:
             registries = (("router_factory", root.error_registry), *registries)
@@ -399,10 +396,12 @@ def check_http_paths(
         wrapper = APIRouter(prefix=application.prefix)
         for router in routers:
             wrapper.include_router(router)
+        feature_routers = [
+            (feature.name, router) for feature in features for router in feature.routers
+        ]
         owners = [
-            feature.name
-            for feature in features
-            for router in feature.routers
+            name
+            for name, router in feature_routers
             for _, route in iter_contract_routes(router.routes, include_mounts=False)
             if isinstance(getattr(route, "original_route", route), Route)
         ]
@@ -428,7 +427,6 @@ def check_http_paths(
             route, "unique_id", None
         )
         owner = installed.get((identity, path, methods), owner)
-        # Erase parameter names, retaining the exact converter regex and literals.
         path_regex = route.path_regex or compile_path(route.path)[0]
         pattern = re.sub(r"\(\?P<[^>]+>", "(?:", path_regex.pattern)
         for method in methods:
@@ -470,9 +468,7 @@ def run_feature_checks(
                 ):
                     raise TypeError("checks must return CheckIssue objects")
                 findings: tuple[CheckIssue, ...] = tuple(result)
-            # Feature checks are user callbacks; one failure must not prevent the
-            # remaining diagnostics.
-            except Exception:
+            except Exception:  # noqa: BLE001 -- one failing user check must not hide the remaining diagnostics
                 issues.append(
                     CheckIssue(
                         "canon.checks.E001",
@@ -1055,10 +1051,14 @@ class _CheckComposition:
         wrapper = APIRouter(prefix=app.router.prefix)
         for router in self._require_routers():
             wrapper.include_router(router)
-        owners = [
-            feature.name
+        feature_routers = [
+            (feature.name, router)
             for feature in self.composition.features
             for router in feature.routers
+        ]
+        owners = [
+            name
+            for name, router in feature_routers
             for _, route in iter_contract_routes(router.routes, include_mounts=False)
             if attached_route(getattr(route, "endpoint", None)) is not None
         ]
@@ -1140,10 +1140,14 @@ class _CheckComposition:
             ("<application>", route.path, route)
             for route in http_routes(self.app.router)
         ]
-        sources = [
-            (feature.name, route)
+        feature_routers = [
+            (feature.name, router)
             for feature in self.composition.features
             for router in feature.routers
+        ]
+        sources = [
+            (name, route)
+            for name, router in feature_routers
             for route in http_routes(router)
         ]
         entries.extend(
@@ -1172,9 +1176,7 @@ class _CheckComposition:
             )
             try:
                 dependencies = endpoint_dependencies(endpoint)
-            # User endpoint wrappers may fail during inspection; report the dependency check
-            # as a diagnostic.
-            except Exception:
+            except Exception:  # noqa: BLE001 -- user endpoint wrappers may fail during inspection
                 self.issues.append(
                     CheckIssue(
                         "canon.providers.E003",
@@ -1194,7 +1196,6 @@ class _CheckComposition:
                 route.openapi_extra and "x-canon-stream" in route.openapi_extra
             )
             scope = Scope.APP if stream else Scope.REQUEST
-            # FastAPI dependencies run before a stream starts, inside the request scope.
             missing = [
                 key
                 for key in dependencies

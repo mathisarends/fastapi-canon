@@ -13,8 +13,6 @@ _DIAGNOSTICS = frozenset(
 
 
 class SseGenerator:
-    """Render typed Python or TypeScript SSE clients from OpenAPI."""
-
     contract = "openapi"
     settings: Mapping[str, frozenset[str]] = {
         "typescript": _DIAGNOSTICS,
@@ -25,10 +23,8 @@ class SseGenerator:
         self,
         target: TargetConfig,
         document: dict[str, Any],
-        # Required by the Generator protocol; SSE renders from *document* alone.
-        contracts: Path,  # pylint: disable=unused-argument
+        contracts: Path,  # pylint: disable=unused-argument  # ClientGenerator signature
     ) -> Rendering:
-        """Render *target*, writing its diagnostics report when configured."""
         from fastapi_canon._version import __version__
         from fastapi_canon.integrations.sse.codegen.diagnostics import (
             GenerationDiagnostic,

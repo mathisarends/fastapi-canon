@@ -58,11 +58,6 @@ class ResourceInstrumentation(Protocol):
 
 @dataclass(frozen=True, slots=True, init=False)
 class Instrumentation:
-    """An immutable instrumentation declaration for ports, given to ``Telemetry``.
-
-    Create it with ``instrument``; one declaration is one feature integration part.
-    """
-
     integration: ClassVar[type[Integration]]
     ports: tuple[type[Any], ...]
     expected: tuple[type[Exception], ...]
@@ -107,43 +102,21 @@ def instrument(
     expected: Sequence[type[Exception]] = (),
     component: str = "",
 ) -> Instrumentation:
-    """Declare instrumentation for one or more ports or async callable use cases.
-
-    Pass the result to ``Feature(integrations=[instrument(Port, ...)])``. Shared
-    expected failures and the Dishka component apply to every port; use one
-    call per differently configured group. The composition must enable
-    ``Telemetry``; no OpenTelemetry import or Dishka decorator is created before
-    it composes. The default component is Dishka's empty component.
-    """
     return Instrumentation(port, *more_ports, expected=expected, component=component)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SdkProviders:
-    """The providers a ``Telemetry(sdk=...)`` factory yields.
-
-    A provider left as ``None`` keeps using the current global provider.
-    """
-
     tracer_provider: TracerProvider | None = None
     meter_provider: MeterProvider | None = None
     logger_provider: LoggerProvider | None = None
 
 
 type SdkFactory = Callable[[], AbstractContextManager[SdkProviders]]
-"""Create one container's SDK providers on entry; release them on exit."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Telemetry(Integration):
-    """Configure telemetry, with FastAPI automatic exporters disabled.
-
-    Enable it once with ``Composition(integrations=[Telemetry(...)])``. Every
-    Dishka component of the composition then binds this configuration, and
-    features instrument ports with ``instrument``. Pass ``sdk`` to let each
-    application own its SDK providers, or explicit providers to borrow them.
-    """
-
     exclude: Callable[[ASGIScope], bool] | None = None
     operation_spans: bool = True
     port_spans: bool = True
@@ -186,16 +159,9 @@ class Telemetry(Integration):
 
     @classmethod
     def disabled(cls) -> Telemetry:
-        """Return configuration for uninstrumented infrastructure, without OTEL imports."""
         return cls(tracing=False, metrics=False, logs=False, port_spans=False)
 
     def provider(self, *, component: str = "") -> Provider:
-        """Bind this configuration in a standalone Dishka container.
-
-        With ``sdk``, the default component's provider enters the factory once
-        per container, on first use, and exits it when the container closes.
-        Other components share those SDK providers.
-        """
         from dishka import Provider, Scope
 
         provider = Provider(component=component)
@@ -210,13 +176,6 @@ class Telemetry(Integration):
         return provider
 
     def websocket_middleware(self) -> OpenTelemetry:
-        """Create the WebSocket middleware explicitly, forwarding the same providers.
-
-        Install ``fastapi-canon[websockets,otel]`` and pass this to
-        ``middleware=`` of a WebSocket endpoint. Calls without message context start independent
-        traces. No connection span is added, and remote baggage remains disabled.
-        Providers owned through ``sdk`` do not exist yet, so ``sdk`` is rejected.
-        """
         if self.sdk is not None:
             raise FeatureConfigurationError(
                 "websocket_middleware() needs explicit providers; "
@@ -234,19 +193,12 @@ class Telemetry(Integration):
         )
 
     def finalizer(self) -> Callable[[], None] | None:
-        """Return the application-owned SDK shutdown callable."""
         return self.shutdown
 
     def providers(self, context: ProviderContext) -> tuple[Provider, ...]:
-        """Decorate the declared ports."""
         return instrumentation_providers(context.parts, self, context.errors)
 
     def final_providers(self, context: ProviderContext) -> tuple[Provider, ...]:
-        """Bind this configuration per component; decorate effective resources.
-
-        ``resources=None`` uses every installed ``fastapi_canon.telemetry_resources``
-        entry point; ``resources=[]`` instruments no resource.
-        """
         _reject_reserved_binding(context.providers)
         resources = self._resource_providers(context.providers)
         components = dict.fromkeys(
@@ -261,16 +213,11 @@ class Telemetry(Integration):
         )
 
     def prepare(self, context: IntegrationContext) -> Installer | None:
-        """Check FastAPI's native telemetry support; return the outer installer.
-
-        A configuration that records nothing, such as ``Telemetry.disabled()``,
-        installs nothing and imports no OpenTelemetry package.
-        """
         if not (self.tracing or self.metrics or self.logs or self.port_metrics):
             return None
         try:
-            # lazy telemetry adapter factory
-            from fastapi_canon.integrations.opentelemetry.native import (  # smelt: ignore[ARC004] -- factory cycle
+            # smelt: ignore-next[architecture/import-cycle] -- factory cycle
+            from fastapi_canon.integrations.opentelemetry.native import (
                 install,
                 validate_app,
             )
@@ -307,8 +254,6 @@ Instrumentation.integration = Telemetry
 
 
 class PortRegistration(NamedTuple):
-    """One instrumented port in composition order."""
-
     feature: str
     port: type[Any]
     spec: Instrumentation

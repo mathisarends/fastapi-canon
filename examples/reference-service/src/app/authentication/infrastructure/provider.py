@@ -6,7 +6,6 @@ from app.authentication.infrastructure.verifier import LocalTokenVerifier
 
 
 class AuthenticationProvider(Provider):
-    # Pydantic's environment controls are configuration, not DI dependencies.
     settings = provide(
         staticmethod(lambda: AuthenticationSettings()),
         provides=AuthenticationSettings,

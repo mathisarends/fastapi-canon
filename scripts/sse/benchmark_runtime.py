@@ -1,5 +1,3 @@
-"""Measure generated SDKs without network latency or performance assertions."""
-
 import argparse
 import asyncio
 import importlib
@@ -26,7 +24,11 @@ class BenchmarkEventType(StrEnum):
 
 
 def _main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=(
+            "Measure generated SDKs without network latency or performance assertions."
+        )
+    )
     parser.add_argument("--source-dir", type=Path, default=_ROOT)
     parser.add_argument(
         "--runtime", choices=("all", "python", "typescript"), default="all"
@@ -52,8 +54,6 @@ def _main():
 
 
 async def _benchmark(args, directory):
-    # Select source before importing, so one harness can compare revisions with
-    # the same interpreter, dependencies, payloads and measurement parameters.
     sys.path.insert(0, str(args.source_dir.resolve()))
     import fastapi_canon.integrations.sse
     import httpx
@@ -128,7 +128,9 @@ async def _benchmark(args, directory):
     if args.runtime in {"all", "python"}:
         write_files(directory / "python_sdk", generate_python(contract))
         sys.path.insert(0, str(directory))
+        # smelt: ignore-next[architecture/forbidden-layer-dependency] -- generated above
         sdk = importlib.import_module("python_sdk")
+        # smelt: ignore-next[architecture/forbidden-layer-dependency] -- generated above
         runtime = importlib.import_module("python_sdk.runtime")
 
         class Bytes(httpx.AsyncByteStream):
@@ -160,7 +162,7 @@ async def _benchmark(args, directory):
                 await stream.aclose()
 
             results["request_preparation"] = await _measure(
-                prepare, args.iterations * args.events, args, 1
+                prepare, args.iterations * args.events, args, units=1
             )
             for name in ("small", "nested"):
 
@@ -168,7 +170,7 @@ async def _benchmark(args, directory):
                     adapter.validate_json(payload)
 
                 results[f"decode_validate_{name}"] = await _measure(
-                    decode, args.iterations * args.events, args, 1
+                    decode, args.iterations * args.events, args, units=1
                 )
 
             for name in ("small", "nested", "fragmented", "unknown_ignore"):
@@ -199,7 +201,7 @@ async def _benchmark(args, directory):
                         raise RuntimeError("Incomplete benchmark stream")
 
                 results[f"stream_{name}"] = await _measure(
-                    consume, args.iterations, args, count
+                    consume, args.iterations, args, units=count
                 )
                 if name != "unknown_ignore":
 
@@ -210,7 +212,7 @@ async def _benchmark(args, directory):
                         await response.aclose()
 
                     results[f"frame_{name}"] = await _measure(
-                        frame, args.iterations, args, count
+                        frame, args.iterations, args, units=count
                     )
         report["runtimes"]["python"] = {
             "version": sys.version,
@@ -264,7 +266,7 @@ async def _benchmark(args, directory):
     return report
 
 
-async def _measure(operation, iterations, args, units):
+async def _measure(operation, iterations, args, *, units):
     for _ in range(3):
         await operation()
     wall, cpu = [], []

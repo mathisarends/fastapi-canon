@@ -18,9 +18,10 @@ CLOSE_CODES = MappingProxyType(
         RpcConnectionClose.OTHER: 1008,
     }
 )
-REJECTION_CLOSE_CODES = MappingProxyType(
-    {rejection: CLOSE_CODES[close] for rejection, close in REJECTION_CLOSES.items()}
-)
+_REJECTION_CLOSE_CODES = {
+    rejection: CLOSE_CODES[close] for rejection, close in REJECTION_CLOSES.items()
+}
+REJECTION_CLOSE_CODES = MappingProxyType(_REJECTION_CLOSE_CODES)
 MAX_CLOSE_REASON_BYTES = 123
 
 

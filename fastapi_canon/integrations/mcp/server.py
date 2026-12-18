@@ -12,12 +12,6 @@ from fastapi_canon.integrations.mcp.tool_errors import declared_errors, map_erro
 
 
 class McpServer(FastMCP):
-    """FastMCP with Canon's Inject[T] marker and declared tool errors.
-
-    ``raises`` applies to every tool registered here; a tool's own ``raises`` adds
-    errors and replaces the server's error for the same exception class.
-    """
-
     def __init__(
         self, *args: Any, raises: Sequence[AnyError] = (), **options: Any
     ) -> None:
@@ -76,7 +70,6 @@ class McpServer(FastMCP):
 
         @cache
         def tool_definition() -> FunctionTool:
-            # FastMCP attaches task and schema options to the outermost wrapper.
             return FunctionTool.from_function(handler)
 
         def prepare_result(result: Any) -> Any:
@@ -85,7 +78,6 @@ class McpServer(FastMCP):
             tool = tool_definition()
             if not tool.task_config.supports_tasks():
                 return result
-            # Verify serialization before the worker closes the transaction.
             converted = tool.convert_result(result)
             converted.model_dump(mode="json")
             return converted

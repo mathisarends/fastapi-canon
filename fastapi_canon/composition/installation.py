@@ -42,11 +42,6 @@ type FeatureLifespan = Lifespan[FastAPI]
 def installed_contract_routes(
     app: FastAPI,
 ) -> tuple[tuple[Feature, ...], tuple[ContractRoute, ...]]:
-    """Return installed features and the routes each registered, across mounts.
-
-    Each route records its feature, effective path and original route. Mounted
-    FastAPI applications contribute their own compositions under the mount path.
-    """
     installed = getattr(app.state, INSTALLATION_STATE_KEY, None)
     features = installed.features if isinstance(installed, Installation) else ()
     routes = installed.contract_routes if isinstance(installed, Installation) else ()
@@ -89,8 +84,6 @@ class Installation:
 
 
 class IntegrationFinalizers:
-    """Run integration finalizers at most once, last integration first."""
-
     def __init__(self, callbacks: tuple[Callable[[], None], ...]) -> None:
         self._callbacks = callbacks
 
@@ -111,7 +104,6 @@ class IntegrationFinalizers:
 def pending_finalizers(
     app: object, composition: CompositionConfig
 ) -> IntegrationFinalizers:
-    """Return the finalizers a first installation into *app* becomes responsible for."""
     if (
         not isinstance(app, FastAPI)
         or getattr(app.state, INSTALLATION_STATE_KEY, None) is not None
@@ -188,10 +180,14 @@ def apply_composition(
     previous_routes = len(tuple(iter_contract_routes(app.routes)))
     for router in installed_routers:
         app.include_router(router)
-    owners = tuple(
-        feature
+    feature_routers = [
+        (feature, router)
         for feature in composition.features
         for router in feature.routers
+    ]
+    owners = tuple(
+        feature
+        for feature, router in feature_routers
         for _ in iter_contract_routes(router.routes)
     )
     registered = tuple(iter_contract_routes(app.routes))[previous_routes:]
@@ -218,8 +214,6 @@ def apply_composition(
             *integrations.before_features,
             *lifespans,
             *integrations.after_features,
-            # include_router merged these into the app context after we captured
-            # original_lifespan. Retain them inside the dependency lifetime.
             *router_lifespans(original_lifespan, installed_routers),
         ),
         container,
@@ -251,7 +245,6 @@ def installed_description(app: FastAPI) -> CompositionInfo:
 
 
 async def close_installed_app(app: FastAPI) -> None:
-    """Release the installation of a disposable app whose lifespan never ran."""
     installed = getattr(app.state, INSTALLATION_STATE_KEY, None)
     if isinstance(installed, Installation):
         await installed.finalizers.close(installed.container)
@@ -289,14 +282,6 @@ def validate_applied_composition(app: object, composition: CompositionConfig) ->
 def router_lifespans(
     original: FeatureLifespan, routers: tuple[APIRouter, ...]
 ) -> tuple[FeatureLifespan, ...]:
-    """Return router lifespans that the composed app lifespan must run.
-
-    A router without ``lifespan=`` gets a default lifespan that runs its
-    ``on_startup``/``on_shutdown`` handlers. ``include_router`` also copies those
-    handlers to the app, whose own default lifespan runs them. Keep the router's
-    default lifespan only when the app's lifespan does not, so each handler runs
-    exactly once.
-    """
     default = type(APIRouter().lifespan_context)
     app_runs_handlers = isinstance(original, default)
     return tuple(
@@ -335,8 +320,6 @@ def compose_lifespan(
 
 
 class _IntegrationLifespans:
-    """Collects integration lifespans, grouped around the feature lifespans."""
-
     def __init__(self) -> None:
         self.before_features: list[FeatureLifespan] = []
         self.after_features: list[FeatureLifespan] = []

@@ -15,10 +15,12 @@ class SqlRepository[ModelT: DatabaseModel, DomainT](ABC):
         self._model = model
 
     @abstractmethod
-    def to_domain(self, model: ModelT) -> DomainT: ...
+    def to_domain(self, model: ModelT) -> DomainT:
+        """Map a database row to its domain entity."""
 
     @abstractmethod
-    def to_model(self, entity: DomainT) -> ModelT: ...
+    def to_model(self, entity: DomainT) -> ModelT:
+        """Map a domain entity to its database row."""
 
     async def find_by_id(self, entity_id: UUID) -> DomainT | None:
         model = await self._session.get(self._model, entity_id)

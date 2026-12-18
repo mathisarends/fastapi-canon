@@ -1,5 +1,3 @@
-"""Opt-in, application-owned OTLP traces and logs for the two-service demo."""
-
 import logging
 import os
 from abc import ABC, abstractmethod
@@ -81,7 +79,8 @@ def _telemetry(name: str) -> tuple[Telemetry, Lifespan[FastAPI]]:
 
 class NotificationGateway(ABC):
     @abstractmethod
-    async def send(self) -> None: ...
+    async def send(self) -> None:
+        """Notify the downstream service."""
 
 
 class HttpNotificationGateway(NotificationGateway):
@@ -99,8 +98,7 @@ def _notifier_client() -> httpx2.AsyncClient:
     )
 
 
-# Public demo application factory for standalone telemetry services.
-def create_tasks_app(  # smelt: ignore[VIS009] -- external API
+def create_tasks_app(  # smelt: ignore[visibility/prefer-private-symbol] -- external API
     *,
     telemetry: TelemetryFactory = _telemetry,
     notifier_client: NotifierClientFactory = _notifier_client,
@@ -108,18 +106,19 @@ def create_tasks_app(  # smelt: ignore[VIS009] -- external API
     options, lifecycle = telemetry("tasks")
     app = FastAPI(title="Canon telemetry: tasks", lifespan=lifecycle)
     app.include_router(health_router)
-    Composition(
+    composition = Composition(
         features=(*FEATURES, _notification_feature(notifier_client)),
         integrations=[options],
         request_logging=True,
         errors=ErrorOptions(type_base="https://api.example.test/problems"),
         router_factory=lambda: APIRouter(prefix="/api/v1"),
-    ).build(app)
+    )
+    composition.build(app)
     return app
 
 
-# Public demo application factory for standalone telemetry services.
-def create_notifier_app(  # smelt: ignore[VIS009] -- external API
+# smelt: ignore-next[visibility/prefer-private-symbol] -- external API
+def create_notifier_app(
     *,
     telemetry: TelemetryFactory = _telemetry,
 ) -> FastAPI:
@@ -131,11 +130,14 @@ def create_notifier_app(  # smelt: ignore[VIS009] -- external API
         logger.info("Notification received")
         return {"status": "received"}
 
-    return Composition(
+    composition = Composition(
         features=(Feature(name="notifications", routers=(router,)),),
         integrations=[options],
         request_logging=True,
-    ).build(FastAPI(title="Canon telemetry: notifier", lifespan=lifecycle))
+    )
+    return composition.build(
+        FastAPI(title="Canon telemetry: notifier", lifespan=lifecycle)
+    )
 
 
 def _notification_feature(notifier_client: NotifierClientFactory) -> Feature:

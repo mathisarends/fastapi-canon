@@ -149,7 +149,6 @@ async def endpoint(service: Inject[Service]) -> None:
 
 @pytest.fixture
 def repository(tmp_path: Path) -> Path:
-    """Two applications that bind one shared port to different implementations."""
     (tmp_path / "shared").mkdir()
     (tmp_path / "shared" / "shared.py").write_text(dedent(SHARED), encoding="utf-8")
     for name, error in (("alpha", "Missing"), ("beta", "Conflict")):

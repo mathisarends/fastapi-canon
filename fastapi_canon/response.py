@@ -23,8 +23,6 @@ _NO_CONTENT_STATUSES = frozenset({204, 304})
 
 @dataclass(frozen=True, slots=True, init=False)
 class CanonResponse:
-    """An immutable OpenAPI contract for one successful HTTP response."""
-
     status: int
     media_type: str | None
     schema: Mapping[str, JsonValue] | None = field(repr=False)
@@ -146,7 +144,6 @@ class CanonResponse:
         )
 
     def as_openapi(self) -> OpenAPIResponse:
-        """Return a detached FastAPI-compatible response declaration."""
         result: OpenAPIResponse = {"description": self.description}
         if self.media_type is not None:
             schema = _thaw(self.schema) if self.schema is not None else {}
@@ -158,9 +155,7 @@ class CanonResponse:
         return result
 
     def responses(self) -> OpenAPIResponses:
-        """Compile this contract for a FastAPI route's ``responses`` argument."""
         response = self.as_openapi()
-        # FastAPI omits null extension values when serializing OpenAPI.
         response[SUCCESS_EXTENSION] = self.media_type or ""
         return {self.status: response}
 

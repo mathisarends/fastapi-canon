@@ -14,8 +14,6 @@ from fastapi_canon.integrations.websockets.dependencies import RpcResolver
 
 
 class DishkaResolver:
-    """Adapt a Dishka container to connection and call-scoped RPC resolution."""
-
     def __init__(self, container: AsyncContainer) -> None:
         self._container = container
 
@@ -54,13 +52,6 @@ class DishkaResolver:
 
 
 class Dishka:
-    """Resolve ``CanonWebSocketRouter`` dependencies with the app's root container.
-
-    Context functions and hooks resolve in a short REQUEST scope before the
-    connection is accepted. Providers own resources and their cleanup.
-    Existing ``FromDishka[T]`` context parameters remain supported.
-    """
-
     def for_websocket(self, websocket: WebSocket) -> DishkaResolver:
         return DishkaResolver(websocket.app.state.dishka_container)
 
@@ -112,8 +103,6 @@ class Dishka:
                     annotation=WebSocket,
                 )
             )
-        # Dishka's FastAPI injector used Request for missing transport arguments
-        # in 1.7; a WebSocket dependency needs the WebSocket's container instead.
         return cast(
             FunctionT,
             wrap_injection(

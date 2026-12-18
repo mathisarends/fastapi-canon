@@ -31,9 +31,8 @@ from fastapi_canon.integrations.websockets.schema.export import (
 LANGUAGES = ("python", "typescript")
 
 
-def main(  # smelt: ignore[VIS009] -- fastapi_canon.commands entry point.
-    argv: Sequence[str] | None = None,
-) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
+    # smelt: ignore-next[layout/forbidden-docstring] -- the command list shows it
     """Export OpenRPC contracts and generate WebSocket clients."""
     parser = _parser()
     arguments = parser.parse_args(argv)
@@ -52,7 +51,6 @@ def main(  # smelt: ignore[VIS009] -- fastapi_canon.commands entry point.
 
 
 def _schema(arguments: argparse.Namespace) -> int:
-    """Render the contract of a protocol into the repository."""
     sys.path.insert(0, str(Path.cwd()))
     try:
         source = load_contract_source(arguments.source)
@@ -149,7 +147,6 @@ def _generate_config(path: Path, *, check: bool) -> int:
         raise ValueError("Each client needs its own output directory")
     contract_document = json.loads(contract_job[1]) if contract_job else None
     rendered: list[tuple[argparse.Namespace, dict[str, str]]] = []
-    # Bindings named as module:attr resolve relative to the config file.
     sys.path.insert(0, str(path.parent.resolve()))
     try:
         for arguments in arguments_list:

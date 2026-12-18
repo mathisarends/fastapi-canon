@@ -10,12 +10,6 @@ from fastapi_canon.integrations.opentelemetry.declarations import (
 
 
 def console(*, service_name: str) -> SdkFactory:
-    """Print spans to standard output, for ``Telemetry(sdk=console(...))``.
-
-    Each entry creates a tracer provider with the ``service.name`` resource and
-    a synchronous console exporter; exit flushes and shuts it down. Metrics and
-    logs keep using the global providers. Entering requires ``opentelemetry-sdk``.
-    """
     if not isinstance(service_name, str) or not service_name.strip():
         raise FeatureConfigurationError("service_name must be a non-empty string")
 

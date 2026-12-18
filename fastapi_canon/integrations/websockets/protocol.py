@@ -67,7 +67,6 @@ class ChannelPathParams(BaseModel):
         supplied = set(available)
         missing: set[str] = set()
         for name, field in cls.model_fields.items():
-            # Explicit Path() values can come from a later router inclusion prefix.
             if local and _is_path_parameter(cls.__annotations__.get(name)):
                 continue
             inputs = path_input_names(name, field)
@@ -98,7 +97,6 @@ class RpcMethodDefinition:
     path_parameters: tuple[str, ...] = ()
     path_model: type[BaseModel] | None = None
     params_default: Callable[[], Any] | None = None
-    # The namespace whose dedicated client connection carries the operation.
     session: str | None = None
 
     def __post_init__(self) -> None:
@@ -107,7 +105,6 @@ class RpcMethodDefinition:
 
     @property
     def has_timeout(self) -> bool:
-        """Whether the declaration overrides the inherited request timeout."""
         return self._has_timeout
 
 
@@ -172,8 +169,6 @@ class RpcSocketDefinition:
 
 
 class RpcProtocol:
-    """The immutable protocol materialized by a ``WebSocketChannel``."""
-
     def __init__(
         self,
         *,
@@ -241,7 +236,6 @@ class RpcProtocol:
 
 
 def path_input_names(name: str, field: FieldInfo) -> tuple[str, ...]:
-    """Return the route keys Pydantic reads for a path field."""
     match field.validation_alias:
         case AliasChoices() as choices:
             paths = choices.convert_to_aliases()
@@ -322,7 +316,8 @@ def subscription_definition(
         )
     hints = get_type_hints(function, include_extras=True)
     payload = stream_payload(function)
-    TypeAdapter(payload).json_schema()
+    adapter = TypeAdapter(payload)
+    adapter.json_schema()
     signature = _router_params_model(function, name, "message stream")
     params_parameter = signature.parameter
     return RpcSubscriptionDefinition(
@@ -509,10 +504,7 @@ def socket_definition(
                     "Typed sockets must inject RpcSocket[Incoming, Outgoing]"
                 )
             payload_types = arguments
-        injected = tuple(
-            RpcInjectedParameter(p.name, RpcSocket) if p is socket_parameter else p
-            for p in injected
-        )
+        injected = tuple(_socket_injection(p, socket_parameter) for p in injected)
         if result is not None and result is not type(None):
             raise ProtocolDefinitionError(
                 f"RPC socket {qualname} must return None; "
@@ -554,12 +546,6 @@ def socket_definition(
 
 
 def _router_params_model(function: Any, name: str, kind: str) -> _ParamsModel:
-    """Read a handler's JSON-RPC params, path values and injected dependencies.
-
-    A single positional Pydantic model is the complete params object. Other
-    named parameters form one generated params model, by name. Parameters
-    annotated with FastAPI's ``Path()`` read the connection's path values.
-    """
     hints, injected, parameters = _split_parameters(function)
     path_parameters = [p for p in parameters if _is_path_parameter(hints[p.name])]
     wire_parameters = [p for p in parameters if p not in path_parameters]
@@ -763,3 +749,11 @@ class _SplitParameters(NamedTuple):
     hints: dict[str, Any]
     injected: tuple[RpcInjectedParameter, ...]
     wire: list[inspect.Parameter]
+
+
+def _socket_injection(
+    parameter: RpcInjectedParameter, socket_parameter: RpcInjectedParameter
+) -> RpcInjectedParameter:
+    if parameter is socket_parameter:
+        return RpcInjectedParameter(parameter.name, RpcSocket)
+    return parameter

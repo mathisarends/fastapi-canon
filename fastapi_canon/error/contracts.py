@@ -25,18 +25,22 @@ class ErrorCatalog(Protocol):
     """Read-only error catalog consumed by HTTP and OpenAPI adapters."""
 
     @property
-    def errors(self) -> tuple[AnyError, ...]: ...
+    def errors(self) -> tuple[AnyError, ...]:
+        """Registered error definitions in registration order."""
 
     @property
-    def type_base(self) -> str | None: ...
+    def type_base(self) -> str | None:
+        """Base URI for problem types without an explicit type URI."""
 
     def resolve(self, exception: Exception) -> AnyError | None:
         """Use exception MRO order to select the most specific registered definition."""
         ...
 
-    def type_uri_for(self, error: AnyError) -> str | None: ...
+    def type_uri_for(self, error: AnyError) -> str | None:
+        """Return the problem type URI resolved for a registered error."""
 
-    def contains(self, error: AnyError) -> bool: ...
+    def contains(self, error: AnyError) -> bool:
+        """Report whether this catalog registers the error definition."""
 
     def require_resolved(self) -> None:
         """Reject installation while any registered problem type URI is unresolved."""
@@ -46,7 +50,6 @@ class ErrorCatalog(Protocol):
 def iter_operations(
     document: Mapping[str, Any],
 ) -> Iterator[tuple[str, dict[str, Any]]]:
-    """Read operations from the generated OpenAPI document, never router objects."""
     for section in ("paths", "webhooks"):
         for path, item in document.get(section, {}).items():
             if not isinstance(item, dict):

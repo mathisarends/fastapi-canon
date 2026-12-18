@@ -15,13 +15,6 @@ _APPLICATION: ContextVar[AsyncContainer] = ContextVar("canon_mcp_application")
 
 
 class McpScope:
-    """Own an independent MCP REQUEST scope while borrowing an APP container.
-
-    Register this reusable factory at APP scope. Enter it inside the task that
-    owns an operation, and keep result conversion inside the context manager.
-    The caller owns task cancellation, shielding and deduplication.
-    """
-
     def __init__(self, container: AsyncContainer) -> None:
         self._container = container
 
@@ -92,7 +85,6 @@ def inject_handler(
 
 @contextmanager
 def application_container(container: AsyncContainer) -> Generator[None]:
-    """Let work started here, such as a task worker, open its own request scopes."""
     token = _APPLICATION.set(container)
     try:
         yield

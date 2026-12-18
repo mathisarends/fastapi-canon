@@ -1,3 +1,4 @@
+# smelt: ignore-next[api/foreign-reexport] -- the composition layer assembles routers
 from ..routing.api_router import APIRouter, ChannelOptions
 from .application import Composition, check_app, inspect_app
 from .feature import ErrorOptions, Feature

@@ -247,7 +247,6 @@ async def use(api: Service) -> None:
 """,
         encoding="utf-8",
     )
-    # Keep the repository's [tool.ty.src] selection out of the consumer project.
     (root / "ty.toml").write_text(
         '[environment]\npython-version = "3.12"\n', encoding="utf-8"
     )

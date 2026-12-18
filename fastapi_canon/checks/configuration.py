@@ -2,15 +2,10 @@ import tomllib
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
-
-type FailOn = Literal["error", "warning"]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ErrorCheckConfig:
-    """The ``[checks.errors]`` table of one application."""
-
     roots: tuple[Path, ...]
     references: tuple[Path, ...]
     strict: bool
@@ -19,17 +14,13 @@ class ErrorCheckConfig:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CompositionCheckConfig:
-    """The ``[checks.composition]`` table of one application."""
-
     app: str
     require_complete: bool
-    fail_on: FailOn
+    fail_on_warning: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ApplicationConfig:
-    """The checks that one configuration file declares for its application."""
-
     name: str
     path: Path
     errors: ErrorCheckConfig | None
@@ -37,7 +28,6 @@ class ApplicationConfig:
 
 
 def load_applications(paths: Sequence[Path]) -> tuple[ApplicationConfig, ...]:
-    """Read one application per configuration file; names must be unique."""
     applications = tuple(_load(path) for path in paths)
     names = [application.name for application in applications]
     for name in names:
@@ -84,7 +74,6 @@ def _load(path: Path) -> ApplicationConfig:
     threshold = composition.get("fail-on", "error")
     if threshold not in ("error", "warning"):
         raise ValueError(f"{path}: checks.composition.fail-on must be error or warning")
-    fail_on: FailOn = "warning" if threshold == "warning" else "error"
     return ApplicationConfig(
         name=name,
         path=path,
@@ -94,7 +83,7 @@ def _load(path: Path) -> ApplicationConfig:
         else CompositionCheckConfig(
             app=app,
             require_complete=_flag(composition, "require-complete", path),
-            fail_on=fail_on,
+            fail_on_warning=threshold == "warning",
         ),
     )
 

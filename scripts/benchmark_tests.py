@@ -1,5 +1,3 @@
-"""Measure the real pytest suite in fresh processes; keep reports in dist/."""
-
 import argparse
 import hashlib
 import json
@@ -21,7 +19,11 @@ _ROOT = Path(__file__).resolve().parents[1]
 
 
 def _main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=(
+            "Measure the real pytest suite in fresh processes; keep reports in dist/."
+        )
+    )
     parser.add_argument("--rounds", type=int, default=3)
     parser.add_argument("--output", type=Path, default=Path("dist/test-benchmark.json"))
     parser.add_argument("--worker", type=Path, help=argparse.SUPPRESS)

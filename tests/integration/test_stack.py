@@ -27,7 +27,6 @@ def test_http_sse_and_rpc_share_application_state_and_close_scopes() -> None:
                     "result": {"value": value},
                 }
         assert '"value":3' in client.get("/counter/events").text
-        # Inspect the shared instance through its owning application container.
         counter = client.portal.call(app.state.dishka_container.get, example["Counter"])
         assert counter.calls_closed == 3
         assert not counter.closed

@@ -44,7 +44,6 @@ def is_claimed(resource: object) -> bool:
 
 
 def default_resources() -> tuple[ResourceInstrumentation, ...]:
-    """Create every installed adapter; skip those missing optional packages."""
     adapters = []
     for entry in sorted(entry_points(group=RESOURCE_GROUP), key=lambda item: item.name):
         try:
@@ -58,10 +57,6 @@ def resource_providers(
     providers: tuple[Provider, ...],
     adapters: Sequence[ResourceInstrumentation],
 ) -> tuple[Provider, ...]:
-    """Decorate each provided class that an adapter accepts, per component.
-
-    Each decorator receives the container's ``Telemetry`` binding.
-    """
     from dishka import Provider
 
     targets: dict[tuple[str, type[Any]], ResourceInstrumentation] = {}

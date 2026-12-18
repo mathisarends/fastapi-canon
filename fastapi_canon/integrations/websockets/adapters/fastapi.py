@@ -186,7 +186,8 @@ async def _reject(
         await websocket.close(REJECTION_CLOSE_CODES[rejection], close_reason(reason))
 
 
-async def serve_websocket(  # smelt: ignore[VIS009] -- external API
+# smelt: ignore-next[visibility/prefer-private-symbol] -- external API
+async def serve_websocket(
     endpoint: RpcAnyEndpoint,
     websocket: WebSocket,
     *,
@@ -245,11 +246,9 @@ async def serve_websocket(  # smelt: ignore[VIS009] -- external API
     task = asyncio.current_task()
     cancelling = task.cancelling() if task is not None else 0
     try:
-        # Preserve the caller's cancellation instead of a child's gather error.
         await asyncio.shield(serving)
     except asyncio.CancelledError as cancellation:
         if task is None or task.cancelling() == cancelling:
-            # Service drain can cancel the endpoint independently of ASGI.
             return
         serving.cancel()
         while not serving.done():
@@ -268,16 +267,16 @@ class FastApiResolver(Protocol):
     as ``resolver=`` to ``CanonWebSocketRouter`` to integrate Dishka.
     """
 
-    def for_websocket(self, websocket: WebSocket) -> RpcResolverLike: ...
+    def for_websocket(self, websocket: WebSocket) -> RpcResolverLike:
+        """Return the dependency resolver for one WebSocket connection."""
 
     def dependency[FunctionT: Callable[..., Any]](
         self, function: FunctionT
-    ) -> FunctionT: ...
+    ) -> FunctionT:
+        """Wrap a context function so FastAPI injects its dependencies."""
 
 
 class CanonWebSocketRouter(APIRouter):
-    """Define WebSocket endpoints, mount their routes and export one contract."""
-
     def __init__(
         self,
         path: str | None = None,
@@ -370,6 +369,7 @@ class CanonWebSocketRouter(APIRouter):
     def match(self, path: str) -> tuple[RpcAnyEndpoint, dict[str, str]] | None:
         return self._definition.match(path)
 
+    # smelt: ignore-next[typing/implicit-keyword-contract] -- forwards serve options
     async def serve(self, socket: RpcWebSocket, **options: Any) -> None:
         options.setdefault("resolver", self._resolver)
         options.setdefault("rejections", self._rejections)
@@ -477,13 +477,13 @@ class CanonWebSocketRouter(APIRouter):
         channels: Sequence[WebSocketChannel] | None = None,
         context: type[Any] | None = None,
         serve: Callable[..., Awaitable[None]] | None = None,
+        # smelt: ignore-next[typing/implicit-keyword-contract] -- endpoint options
         **options: Any,
     ) -> RpcEndpoint[Any] | RpcSocketEndpoint[Any]:
         options.setdefault("before_accept", self._before_accept)
         endpoint: RpcEndpoint[Any] | RpcSocketEndpoint[Any]
         selected_context = context or self._context_type or NoneType
         if handler is None:
-            # RpcDefinition owns validation of a missing/empty channel sequence.
             endpoint = self._definition.socket(
                 self.prefix + path,
                 channels=channels if channels is not None else (),
@@ -589,7 +589,6 @@ class CanonWebSocketRouter(APIRouter):
         *,
         handler: Callable[..., Awaitable[None]] | None = None,
     ) -> None:
-        """Add a WebSocket route for ``endpoint`` at its declared path."""
         if endpoint in self._mounted:
             raise ValueError(f"RPC endpoint {endpoint.name!r} is already mounted")
         self._check_context(endpoint)
@@ -646,7 +645,6 @@ class CanonWebSocketRouter(APIRouter):
     ) -> tuple[tuple[str, tuple[type[Any], ...] | None], ...]:
         if not isinstance(endpoint, RpcEndpoint):
             return ((endpoint.name, None),)
-        # Inspect a snapshot: checking must not freeze caller-owned channels.
         snapshot = WebSocketChannel()
         for channel in endpoint.channels:
             snapshot.include_channel(channel)
@@ -856,6 +854,7 @@ class CanonWebSocketRouter(APIRouter):
                 )
             )
 
+        # smelt: ignore-next[typing/implicit-keyword-contract] -- dynamic signature
         async def handler(**arguments: Any) -> None:
             websocket = arguments[websocket_name]
             observe = websocket.scope.get(_OBSERVED_SOCKET_KEY)
@@ -915,12 +914,9 @@ def _type_name(value: type[Any] | None) -> str:
 def _reject_failures(
     rejections: RpcRejections | None,
 ) -> Callable[[WebSocket], AsyncGenerator[None, None]]:
-    # Runs before context dependencies; connection middleware wraps its cleanup.
     async def reject_failures(websocket: WebSocket) -> AsyncGenerator[None, None]:
         try:
             yield
-        # Dependency and endpoint failures must become handshake rejections with
-        # request-scope cleanup.
         except Exception as error:
             state = current_serving()
             if (
@@ -1009,7 +1005,6 @@ async def _custom_connection(
         except WebSocketDisconnect as error:
             disconnected(error.code, error.reason)
             raise
-        # Delegated serving prepares its own connection and sends its callbacks.
         if message["type"] == "websocket.accept" and state.scope.connection is None:
             connection = RpcConnection.create(state.scope.endpoint.name, state.socket)
             connection.mark_accepted()

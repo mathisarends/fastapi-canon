@@ -1,1 +1,1 @@
-"""Application feature slices."""
+pass

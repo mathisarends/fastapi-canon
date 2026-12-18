@@ -9,8 +9,6 @@ from app.authentication.infrastructure.settings import AuthenticationSettings
 
 
 class LocalTokenVerifier(TokenVerifier):
-    """Verify the single opaque token used by this local reference service."""
-
     def __init__(self, settings: AuthenticationSettings) -> None:
         self._settings = settings
 

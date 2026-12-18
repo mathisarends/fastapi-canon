@@ -8,7 +8,6 @@ from fastapi_canon.error.openapi import install_openapi
 
 
 def export_openapi(app: FastAPI) -> dict[str, Any]:
-    """Snapshot native HTTP/SSE contracts as OpenAPI 3.2 without mutating the cache."""
     _validate_app(app)
     document = deepcopy(app.openapi())
     version = document.get("openapi", "")
@@ -26,7 +25,6 @@ def export_openapi(app: FastAPI) -> dict[str, Any]:
 
 
 def install_openapi_contracts(app: FastAPI) -> None:
-    """Install success-contract OpenAPI compilation on a FastAPI application."""
     _validate_app(app)
     if app.openapi_schema is not None:
         msg = "install OpenAPI contracts before generating or caching OpenAPI"
@@ -40,7 +38,6 @@ def install_openapi_contracts(app: FastAPI) -> None:
 
 
 def validate_openapi_contracts(app: FastAPI) -> None:
-    """Generate OpenAPI now so all installed canon contracts are validated."""
     _validate_app(app)
     app.openapi()
 

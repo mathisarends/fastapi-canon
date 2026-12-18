@@ -23,8 +23,6 @@ from fastapi_canon.integrations.opentelemetry import (
 
 
 class RecordingSdk:
-    """An SDK factory that gives every entry its own in-memory exporter."""
-
     def __init__(self) -> None:
         self.exporters: list[InMemorySpanExporter] = []
         self.events: list[str] = []

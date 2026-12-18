@@ -142,7 +142,7 @@ def test_release_notes_resolve_links_against_the_release_commit(
         encoding="utf-8",
     )
     original = path.read_bytes()
-    notes = release._release_notes(release_repo, package, "0.5.4", commit)
+    notes = release._release_notes(release_repo, package, "0.5.4", commit=commit)
     assert (
         f"https://github.com/mathisarends/fastapi-canon/blob/{commit}/"
         "docs/package-migration.md"
@@ -166,7 +166,7 @@ def test_release_notes_retain_external_links_titles_and_fragments(
         encoding="utf-8",
     )
     commit = "b" * 40
-    notes = release._release_notes(release_repo, package, "0.4.0", commit)
+    notes = release._release_notes(release_repo, package, "0.4.0", commit=commit)
     base = f"https://github.com/mathisarends/fastapi-canon/blob/{commit}"
     assert f'{base}/docs/codegen.md#validation "Read this"' in notes
     assert f"{base}/docs/releases.md#verified" in notes
@@ -280,7 +280,6 @@ def test_release_rejects_inconsistent_metadata(
         release.validate_release("fastapi-canon", "0.37.0", root=release_repo)
 
 
-# registry and execution
 def test_public_verify_plan(monkeypatch: pytest.MonkeyPatch) -> None:
     commands: list[list[str]] = []
     monkeypatch.setattr(
@@ -399,8 +398,8 @@ def test_github_release_requires_successful_ci_for_exact_commit(
         )
 
 
-# GitHub and PyPI
-def test_existing_pypi_version(  # smelt: ignore[TST005] -- GitHub and PyPI
+# smelt: ignore-next[tests/excess-patches] -- GitHub and PyPI
+def test_existing_pypi_version(
     release_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("GITHUB_REF", "refs/heads/main")

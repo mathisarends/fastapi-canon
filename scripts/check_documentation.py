@@ -7,7 +7,6 @@ _ROOT = Path(__file__).resolve().parents[1]
 
 
 def _check_documentation(root: Path = _ROOT) -> list[str]:
-    """Check active installation examples, leaving historical records intact."""
     errors: list[str] = []
     canon = tomllib.loads((root / "pyproject.toml").read_text("utf-8"))
     legacy = {"fastapi-streams", "fastapi-rpckit", "fastapi-webrtc"}

@@ -22,12 +22,6 @@ if TYPE_CHECKING:
 def instrument_httpx[T](
     client: T, telemetry: Telemetry, *, capture_url: bool = False
 ) -> Iterator[T]:
-    """Instrument only this client; detach without closing it or its providers.
-
-    URLs, headers, payloads and exception messages are omitted by default.
-    ``capture_url=True`` permits upstream URL attributes, including query strings.
-    Do not combine instrumentors on the same client or mutate it during this scope.
-    """
     if not telemetry.tracing and not telemetry.metrics:
         yield client
         return
@@ -57,8 +51,6 @@ def instrument_httpx[T](
         raise FeatureConfigurationError(
             "instrument_httpx requires an HTTPX or HTTPX2 client"
         )
-    # The public per-client API returns no ownership handle. This upstream marker
-    # is checked only to avoid removing instrumentation installed by another owner.
     if getattr(client, "_is_instrumented_by_opentelemetry", False):
         raise FeatureConfigurationError("the HTTP client is already instrumented")
     provider: TracerProvider = (
@@ -82,12 +74,6 @@ def instrument_httpx[T](
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class HttpxClients:
-    """Instrument every Dishka-provided HTTPX/HTTPX2 ``Client`` and ``AsyncClient``.
-
-    Enabled by default through ``Telemetry(resources=None)``. Requires
-    ``fastapi-canon[otel-httpx]``; clients instrumented elsewhere are skipped.
-    """
-
     capture_url: bool = False
 
     def __post_init__(self) -> None:

@@ -101,7 +101,7 @@ def test_sync_check_reports_every_stale_target_with_a_diff(tmp_path, capsys):
     assert "Out of date:" in captured.err and "types.ts" in captured.err
     assert "-// local edit" in captured.out
     assert "/web/generated/types.ts" in captured.out
-    assert "stale.py" not in captured.err  # Unowned files are never reported.
+    assert "stale.py" not in captured.err
     assert types.read_text("utf-8").endswith("// local edit\n")
 
 

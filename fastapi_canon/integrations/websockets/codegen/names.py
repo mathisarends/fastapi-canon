@@ -193,8 +193,6 @@ def event_view(
 
 
 class NameBinding(NamedTuple):
-    """A contract name and the identifier generated for it."""
-
     source: str
     identifier: str
 

@@ -7,8 +7,6 @@ from fastapi_canon.integrations.websockets.errors import RpcParseError
 
 
 class RpcCodec:
-    """Encode and decode JSON-RPC messages independently of a transport."""
-
     def decode(self, message: str | bytes | bytearray) -> object:
         try:
             return json.loads(message)

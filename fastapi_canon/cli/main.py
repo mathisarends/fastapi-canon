@@ -68,7 +68,6 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 COMMANDS = "fastapi_canon.commands"
-"""The entry-point group of ``fastapi-canon`` subcommands."""
 
 
 def _describe(load: Callable[[], object]) -> str:
@@ -153,8 +152,6 @@ def _install_skill(source: Path, destinations: Sequence[Path], *, force: bool) -
                 f"{destination} already exists; use --force to replace a skill directory"
             )
 
-    # Stage every copy before replacing any destination. Keep the previous trees
-    # until all replacements succeed so an installation error can restore them.
     with ExitStack() as stack:
         prepared: list[_StagedSkill] = []
         for destination in destinations:

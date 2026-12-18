@@ -41,7 +41,7 @@ class RpcErrorCode(IntEnum):
 
 
 class ProtocolDefinitionError(ErrorConfigurationError):
-    """A handler, notification, or feature is not a valid protocol definition."""
+    pass
 
 
 class RpcValidationIssue(BaseModel):
@@ -251,8 +251,6 @@ def declared_error(error: Any, registry: ErrorRegistry | None = None) -> type[Rp
 
 
 class RpcErrorBinding[ExceptionT: Exception]:
-    """Bind a domain exception to the RPC error and rejection it becomes."""
-
     __slots__ = ("_details", "_message", "error_type", "exception", "rejection")
 
     def __init__(
@@ -323,15 +321,12 @@ class RpcErrorBinding[ExceptionT: Exception]:
 
     @property
     def static_message(self) -> str | None:
-        """The declared reason when it does not require an exception instance."""
         return None if callable(self._message) else self.error_type.message
 
     def check(self, error: ExceptionT) -> None:
-        """Validate the details and message of a representative exception."""
         self.to_error(error)
 
     def to_error(self, error: ExceptionT) -> RpcError:
-        """Build the RPC error that answers a call failing with ``error``."""
         if not isinstance(error, self.exception):
             raise TypeError(
                 f"Expected {self.exception.__name__}, got {type(error).__name__}"
@@ -351,7 +346,6 @@ class RpcErrorBinding[ExceptionT: Exception]:
         return self.error_type(data, message=self.message_for(error))
 
     def reject(self, error: ExceptionT) -> RpcReject | None:
-        """Build the rejection for a connection failing with ``error``."""
         if self.rejection is None:
             return None
         return RpcReject(self.rejection, self.message_for(error))
@@ -368,8 +362,6 @@ class RpcErrorBinding[ExceptionT: Exception]:
 type RpcErrorDeclaration = type[RpcError] | RpcErrorBinding[Any] | Error[Any]
 
 type RpcRejectionDeclaration = RpcErrorBinding[Any] | Error[Any]
-"""A ``rejects=`` or ``closes=`` entry: a binding, or an ``Error`` whose status
-names its rejection."""
 
 
 class CanonBinding(RpcErrorBinding[Exception]):
@@ -398,7 +390,6 @@ class CanonBinding(RpcErrorBinding[Exception]):
 
 
 def declaration_of(error: type[RpcError]) -> type[RpcError] | Error[Any]:
-    """Identify a shared Error across registry-specific RPC classes."""
     binding = contract_of(error)
     return binding.definition if isinstance(binding, CanonBinding) else error
 
@@ -457,7 +448,6 @@ def error_declarations(
 def contract_for(
     error: Exception, contracts: Mapping[type[Exception], RpcErrorBinding[Any]]
 ) -> RpcErrorBinding[Any] | None:
-    """Find the contract bound to the most specific class of ``error``."""
     return next(
         (contracts[cls] for cls in type(error).__mro__ if cls in contracts), None
     )
@@ -466,10 +456,6 @@ def contract_for(
 def rejecting_contracts(
     rejects: Iterable[object], owner: str
 ) -> tuple[RpcErrorBinding[Any], ...]:
-    """Validate the ``rejects=`` of a connection: bindings with a rejection.
-
-    An ``Error`` becomes the binding its status names.
-    """
     contracts: list[RpcErrorBinding[Any]] = []
     for declared in dict.fromkeys(rejects):
         contract = (
@@ -506,7 +492,6 @@ def bind_contracts(
     *,
     owner: str = "RPC error bindings",
 ) -> dict[type[Exception], RpcErrorBinding[Any]]:
-    """Index bindings within one operation or rejection level."""
     bound: dict[type[Exception], RpcErrorBinding[Any]] = {}
     for contract in contracts:
         previous = bound.setdefault(contract.exception, contract)

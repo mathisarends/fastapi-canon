@@ -90,7 +90,6 @@ def with_enums(contract: Contract) -> Contract:
                             values,
                         )
                     )
-    # Overlapping unions share one enum class, keeping Python narrowing consistent.
     while candidates:
         name, fields, values = candidates.pop(0)
         aliases = {name}
@@ -118,9 +117,9 @@ def with_enums(contract: Contract) -> Contract:
             declarations[model_name] = replace(
                 model,
                 fields=tuple(
-                    replace(field, type=_enum_literals(field.type, canonical, by_value))
-                    if field.name == field_name
-                    else field
+                    _enum_field(
+                        field, field_name, canonical=canonical, by_value=by_value
+                    )
                     for field in model.fields
                 ),
             )
@@ -137,8 +136,6 @@ def with_enums(contract: Contract) -> Contract:
                 for part in literals
                 if isinstance(part, LiteralType) and isinstance(part.value, str)
             }
-            # A lone constant field is clearer as a literal. Discriminators have
-            # already been assigned their shared enum above; named enums remain.
             if len(values) > 1 and len(values) == len(literals):
                 enum_name = name + identifier(field.name, upper=True)
                 enum = StringEnum(_members(values))
@@ -200,6 +197,14 @@ def _members(values: set[str]) -> tuple[EnumMember, ...]:
     if len(member_names) != len(result):
         raise ContractError(f"Enum member names collide: {sorted(values)}")
     return result
+
+
+def _enum_field(
+    field: Field, field_name: str, *, canonical: str, by_value: dict[str, str]
+) -> Field:
+    if field.name != field_name:
+        return field
+    return replace(field, type=_enum_literals(field.type, canonical, by_value))
 
 
 def _enum_literals(type_: Type, enum: str, members: dict[str, str]) -> Type:

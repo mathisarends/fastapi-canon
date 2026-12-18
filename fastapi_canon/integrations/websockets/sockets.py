@@ -38,15 +38,6 @@ _TOKEN = re.compile(r"[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*")
 
 @dataclass(frozen=True, slots=True)
 class RpcSocketProtocol:
-    """The application protocol a socket carries, declared for its contract.
-
-    This declaration alone does not decode, validate, or dispatch messages. It
-    identifies the protocol so generators can select a client binding. Handler
-    annotations independently enable JSON validation.
-    ``schemas`` lists URI references to the protocol's specification files;
-    relative references resolve against the contract document's location.
-    """
-
     name: str
     version: str | None = None
     encoding: str = "json"
@@ -84,14 +75,8 @@ class RpcSocketProtocol:
         object.__setattr__(self, "schemas", values)
 
 
+# smelt: ignore-next[typing/prefer-inline-type-parameters] -- defaults need Python 3.13
 class RpcSocket(Generic[_IncomingT, _OutgoingT]):
-    """An accepted WebSocket with raw frames or annotation-validated JSON messages.
-
-    Iteration ends when the connection closes. Canon cancels the handler when
-    the client disconnects or the connection closes, so ``finally`` blocks and
-    context managers release upstream resources.
-    """
-
     __slots__ = (
         "_activity",
         "_connection",
@@ -153,12 +138,10 @@ class RpcSocket(Generic[_IncomingT, _OutgoingT]):
 
     @property
     def messages(self) -> tuple[RpcMessageType, ...]:
-        """The message types this endpoint declared."""
         return self._messages
 
     @property
     def protocol(self) -> RpcSocketProtocol | None:
-        """The application protocol this endpoint declared, if any."""
         return self._protocol
 
     def __aiter__(self) -> Self:
@@ -175,7 +158,6 @@ class RpcSocket(Generic[_IncomingT, _OutgoingT]):
         return self._connection.closed or self._connection.close_code is not None
 
     async def receive(self) -> _IncomingT:
-        """Receive a validated JSON value, or unchanged text/binary for raw sockets."""
         if self.closed and self._queue.empty():
             raise RpcDisconnect(
                 self._connection.close_code or RpcConnectionClose.NORMAL,
@@ -184,7 +166,6 @@ class RpcSocket(Generic[_IncomingT, _OutgoingT]):
         return await self._queue.get()
 
     async def send(self, message: _OutgoingT) -> None:
-        """Validate and serialize typed JSON, then wait on socket backpressure."""
         frame: Any = message
         if self._message_contract is not None:
             try:
@@ -239,7 +220,6 @@ class RpcSocket(Generic[_IncomingT, _OutgoingT]):
         *,
         reason: str = "",
     ) -> None:
-        """Close the connection and cancel its handler."""
         await self._connection.close(close, reason=reason)
 
     async def enqueue(self, message: RpcSocketMessage) -> bool:

@@ -31,7 +31,6 @@ def app_registry(app: FastAPI, fallback: ErrorRegistry | None = None) -> ErrorRe
 def installed_catalog(
     app: object, fallback: ErrorCatalog | None = None
 ) -> ErrorCatalog | None:
-    """Read an application's catalog without mutating its installation."""
     state = getattr(app, "state", None)
     return cast(
         ErrorCatalog | None, getattr(state, INSTALLED_REGISTRY_STATE_KEY, fallback)

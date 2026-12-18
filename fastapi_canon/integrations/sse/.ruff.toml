@@ -4,7 +4,7 @@ extend-exclude = ["../../../examples/sse/agent_runs/generated_python", "../../..
 [lint]
 preview = true
 explicit-preview-rules = true
-select = ["E", "F", "I", "UP", "B", "SIM", "PGH003", "RUF", "TID251", "PLC2701"]
+select = ["E", "F", "I", "UP", "B", "BLE", "SIM", "PGH003", "RUF", "TID251", "PLC2701"]
 
 [lint.flake8-tidy-imports.banned-api]
 "fastapi._compat".msg = "Use FastAPI's documented public API."

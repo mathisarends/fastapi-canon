@@ -26,12 +26,6 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Mcp(Integration):
-    """Serve the MCP servers that features mount, at one application path.
-
-    Enable it once with ``Composition(integrations=[Mcp(...)])``. Features add
-    servers with ``Feature(integrations=[McpMount(...)])``.
-    """
-
     name: str | None = None
     path: str = "/mcp"
     auth: AuthProvider | None = None
@@ -104,7 +98,6 @@ class Mcp(Integration):
         object.__setattr__(self, "path", self.path.rstrip("/"))
 
     def prepare(self, context: IntegrationContext) -> Installer:
-        """Check mounts, routes and runtime factories; return the MCP installer."""
         try:
             from fastapi_canon.integrations.mcp.configuration import prepare_runtime
             from fastapi_canon.integrations.mcp.runtime import (
@@ -160,8 +153,6 @@ class Mcp(Integration):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class McpMount:
-    """A feature's FastMCP server, mounted under *namespace* by ``Mcp``."""
-
     integration: ClassVar[type[Integration]] = Mcp
     server: FastMCP
     namespace: str

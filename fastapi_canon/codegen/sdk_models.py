@@ -5,7 +5,6 @@ from urllib.parse import unquote
 
 from fastapi_canon.integrations.sse.codegen.names import identifier
 
-# These exports belong to the SDK entry points, including optional transports.
 _RESERVED = frozenset(
     {
         "Client",
@@ -25,15 +24,12 @@ _RESERVED = frozenset(
         "problemCodes",
     }
 )
-# Canon's HTTP problem schema requires a status; the runtime Problem does not.
 _DEFAULT_NAMES = {"Problem": "HttpProblem"}
-# Annotations describe a schema without changing the TypeScript shape.
 _ANNOTATIONS = frozenset(
     {"default", "deprecated", "description", "example", "examples", "title"}
 )
 _NAMED_SCHEMAS = frozenset({"$defs", "definitions", "patternProperties", "properties"})
 _LITERALS = frozenset({"const", "enum"})
-# Where each contract keeps the named models the SDK merges by name.
 _MODEL_PREFIXES = {
     "openapi": "#/components/schemas/",
     "openrpc": "#/components/schemas/",
@@ -41,12 +37,6 @@ _MODEL_PREFIXES = {
 
 
 def require_discriminator_tags(documents: Mapping[str, Any]) -> dict[str, Any]:
-    """Return copies of *documents* in which every discriminated member requires its tag.
-
-    Pydantic leaves a defaulted tag out of ``required``, although it always
-    serializes the tag and needs it to select a member on input. An optional tag
-    would make ``Extract<Union, { type: "a" }>`` resolve to ``never``.
-    """
     result = deepcopy(dict(documents))
     tags: dict[str, set[str]] = {}
     for kind, document in result.items():
@@ -73,7 +63,6 @@ def require_discriminator_tags(documents: Mapping[str, Any]) -> dict[str, Any]:
                     if "/" not in name:
                         name = name.replace("~1", "/").replace("~0", "~")
                         tags.setdefault(name, set()).add(field)
-    # The SDK emits one type per model name, so every contract's copy agrees.
     for document in result.values():
         container = document.get("components", {}).get("schemas", {})
         for name, fields in tags.items():
@@ -83,21 +72,17 @@ def require_discriminator_tags(documents: Mapping[str, Any]) -> dict[str, Any]:
 
 
 class SdkModels:
-    """One definition and one exported TypeScript name per application model."""
-
     def __init__(
         self, documents: Mapping[str, Any], aliases: Mapping[str, str]
     ) -> None:
         http = documents["openapi"].get("components", {}).get("schemas", {})
         rpc = _client_models(documents.get("openrpc", {}))
         self.schemas: dict[str, Any] = dict(http)
-        self.embedded = {
-            name: base
-            for name, schema in http.items()
-            if (base := name.removesuffix("Embedded")) != name
-            and base in http
-            and _embedded_problem(http[base], schema)
-        }
+        self.embedded: dict[str, str] = {}
+        for name, schema in http.items():
+            base = name.removesuffix("Embedded")
+            if base != name and base in http and _embedded_problem(http[base], schema):
+                self.embedded[name] = base
         self.rpc = {name: name for name in rpc}
         for name in http.keys() & rpc.keys():
             if not _same_shape(http[name], rpc[name]) and _embedded_problem(
@@ -123,10 +108,7 @@ class SdkModels:
                 "model-names must map existing schema names to TypeScript names"
             )
         aliases = {**_DEFAULT_NAMES, **aliases}
-        self.names = {
-            raw: aliases[raw] if raw in aliases else identifier(raw, upper=True)
-            for raw in self.schemas
-        }
+        self.names = {raw: _type_name(raw, aliases) for raw in self.schemas}
         used = set(_RESERVED)
         for raw, name in sorted(self.names.items()):
             if (
@@ -160,7 +142,6 @@ class SdkModels:
                 )
         if all(raw == name for raw, name in exported.items()):
             return document
-        # Apply public aliases before the specialist checks its own identifiers.
         localized: dict[str, Any] = _references(
             document, "#/components/schemas/", exported
         )
@@ -171,7 +152,6 @@ class SdkModels:
         return localized
 
     def rpc_names(self) -> dict[str, str]:
-        """Exported names of the models the RPC client reaches."""
         return {(name := self.names[shared]): name for shared in self.rpc.values()}
 
     def _add(self, name: str, schema: Any, source: str) -> None:
@@ -189,7 +169,6 @@ def _client_models(document: Mapping[str, Any]) -> dict[str, Any]:
         return {}
     from fastapi_canon.integrations.websockets.codegen import build_ir
 
-    # JSON-RPC envelopes and other schemas the client never names stay internal.
     declared = {
         declaration.name for declaration in build_ir(dict(document)).declarations
     }
@@ -269,3 +248,9 @@ def _require(schema: Any, field: str) -> None:
     required = schema.get("required", [])
     if isinstance(required, list) and field not in required:
         schema["required"] = [*required, field]
+
+
+def _type_name(raw: str, aliases: Mapping[str, str]) -> str:
+    if raw in aliases:
+        return aliases[raw]
+    return identifier(raw, upper=True)
