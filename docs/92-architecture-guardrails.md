@@ -28,8 +28,9 @@ or calling their methods. Dispatch on three or more types with `match`, and
 build optional dictionary fields with explicit branches.
 
 Return and store named records (dataclasses, Pydantic models or `TypedDict`)
-instead of `dict[str, Any]`. Modules that own OpenAPI, OpenRPC or JSON Schema
-documents are exempt in `smelt.yml`. Name inputs before unpacking them with `*`.
+instead of `dict[str, Any]`, and `dict[str, JsonValue]` for JSON whose keys Canon
+does not own. Give a public document or foreign mapping an inline exception.
+Name inputs before unpacking them with `*`.
 FastAPI routes declare `operation_id`, `status_code` and `response_model`.
 Tests wait for events instead of sleeping and assert deadlines, not durations.
 

@@ -497,22 +497,3 @@ ignore:
   - rule: layout/module-docstring-convention
     paths: [examples/database/migrations/versions/**]
     reason: Alembic shows each revision's module docstring as its message.
-  - rule: typing/untyped-dict-return
-    paths: &wire-documents
-      - fastapi_canon/codegen/**
-      - fastapi_canon/contracts/**
-      - fastapi_canon/error/catalog.py
-      - fastapi_canon/error/contracts.py
-      - fastapi_canon/error/openapi.py
-      - fastapi_canon/integration.py
-      - fastapi_canon/integrations/sse/codegen/**
-      - fastapi_canon/integrations/sse/router.py
-      - fastapi_canon/integrations/websockets/contract.py
-      - fastapi_canon/integrations/websockets/envelopes.py
-      - fastapi_canon/integrations/websockets/routes.py
-      - fastapi_canon/integrations/websockets/schema/**
-      - fastapi_canon/openapi.py
-    reason: These modules build and read OpenAPI, OpenRPC, JSON Schema and JSON-RPC documents, whose keys the specifications and applications own.
-  - rule: typing/untyped-dict-field
-    paths: *wire-documents
-    reason: These modules carry OpenAPI, OpenRPC, JSON Schema and JSON-RPC documents, whose keys the specifications and applications own.

@@ -3,6 +3,8 @@ from copy import deepcopy
 from typing import Any
 from urllib.parse import unquote
 
+from pydantic import JsonValue
+
 from fastapi_canon.integrations.sse.codegen.names import identifier
 
 _RESERVED = frozenset(
@@ -36,7 +38,9 @@ _MODEL_PREFIXES = {
 }
 
 
-def require_discriminator_tags(documents: Mapping[str, Any]) -> dict[str, Any]:
+def require_discriminator_tags(
+    documents: Mapping[str, Any],
+) -> dict[str, dict[str, JsonValue]]:
     result = deepcopy(dict(documents))
     tags: dict[str, set[str]] = {}
     for kind, document in result.items():
@@ -126,7 +130,7 @@ class SdkModels:
 
     def transport_document(
         self, document: dict[str, Any], *, rpc: bool = False
-    ) -> dict[str, Any]:
+    ) -> dict[str, JsonValue]:
         schemas = document.get("components", {}).get("schemas", {})
         exported = {
             raw: self.names[self.rpc[raw] if rpc else raw]
@@ -163,7 +167,7 @@ class SdkModels:
             )
 
 
-def _client_models(document: Mapping[str, Any]) -> dict[str, Any]:
+def _client_models(document: Mapping[str, Any]) -> dict[str, JsonValue]:
     schemas: dict[str, Any] = document.get("components", {}).get("schemas", {})
     if not schemas:
         return {}
@@ -231,6 +235,7 @@ def _shape(schema: Any) -> Any:
     return result
 
 
+# smelt: ignore-next[typing/untyped-dict-return] -- JSON Schema nodes
 def _objects(value: Any) -> Iterator[dict[str, Any]]:
     pending = [value]
     while pending:

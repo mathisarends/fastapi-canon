@@ -29,6 +29,7 @@ class TargetConfig:
     diagnostics: Path | None = None
     allow_diagnostics: Path | None = None
     include_operations: tuple[str, ...] | None = None
+    # smelt: ignore-next[typing/untyped-dict-field] -- keys each generator declares
     options: Mapping[str, Any] = field(default_factory=dict)
 
 

@@ -22,6 +22,7 @@ from fastapi_canon.integrations.websockets.definition import (
     RpcStreamEndpoint,
     channel_name_for_path,
 )
+from fastapi_canon.integrations.websockets.documents import JsonObject
 from fastapi_canon.integrations.websockets.errors import ProtocolDefinitionError
 from fastapi_canon.integrations.websockets.protocol import (
     RpcMethodDefinition,
@@ -38,7 +39,7 @@ def export_rpc_contract(
     *,
     base_url: str = "{baseUrl}",
     registered_routes: Sequence[tuple[str, Any]] | None = None,
-) -> dict[str, Any] | None:
+) -> JsonObject | None:
     contract = application_rpc_contract(
         app, base_url=base_url, registered_routes=registered_routes
     )

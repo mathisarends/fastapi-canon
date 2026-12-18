@@ -326,6 +326,7 @@ class _SourceDiagnostics:
             if keyword in node:
                 self.schema(node[keyword], pointer + "/" + keyword, event=event)
 
+    # smelt: ignore-next[typing/untyped-dict-return] -- JSON Schema node
     def resolve(self, node: Document, pointer: str) -> tuple[Document, str]:
         pointer = self.locations.get(id(node), pointer)
         seen: set[str] = set()

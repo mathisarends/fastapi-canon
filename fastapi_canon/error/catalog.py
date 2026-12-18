@@ -1,7 +1,7 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import Any, cast
+from typing import cast
 
 from fastapi import FastAPI
 
@@ -14,6 +14,7 @@ from fastapi_canon.error.openapi import compile_problem_schema
 from fastapi_canon.error.problem import Problem
 from fastapi_canon.error.registry import ErrorRegistry
 from fastapi_canon.error.rendering import render_problem_payload
+from fastapi_canon.error.types import ProblemSchema
 from fastapi_canon.errors import ErrorConfigurationError
 
 _current_registry: ContextVar[ErrorCatalog | None] = ContextVar(
@@ -79,7 +80,7 @@ def problem_for(
 
 def problem_schema(
     registry: ErrorCatalog, error: AnyError, *, include_status: bool = False
-) -> dict[str, Any]:
+) -> ProblemSchema:
     if type(include_status) is not bool:
         raise ErrorConfigurationError("include_status must be a bool")
     schema = compile_problem_schema(registry, error, include_status=include_status)

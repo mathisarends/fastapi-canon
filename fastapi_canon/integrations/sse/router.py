@@ -9,7 +9,15 @@ from collections.abc import (
     Iterator,
 )
 from types import UnionType
-from typing import Any, TypeAliasType, Union, get_args, get_origin, get_type_hints
+from typing import (
+    Any,
+    TypeAliasType,
+    TypedDict,
+    Union,
+    get_args,
+    get_origin,
+    get_type_hints,
+)
 
 from fastapi import APIRouter
 from fastapi.datastructures import DefaultPlaceholder
@@ -19,6 +27,11 @@ from pydantic import TypeAdapter
 
 _ASYNC = (AsyncIterator, AsyncIterable, AsyncGenerator)
 _SYNC = (Iterator, Iterable, Generator)
+
+
+class _RouteIdentity(TypedDict, total=False):
+    operation_id: str
+    generate_unique_id_function: Callable[[APIRoute], str]
 
 
 class StreamRouter(APIRouter):
@@ -75,7 +88,11 @@ class StreamRouter(APIRouter):
 
         def decorator(endpoint: Endpoint) -> Endpoint:
             validate_endpoint(endpoint)
-            for method, route_options in self._routes(selected, options).items():
+            for method in selected:
+                route_options = dict(options)
+                if len(selected) > 1:
+                    identity = self._route_identity(options, method.lower())
+                    route_options.update(identity)
                 self.api_route(
                     path,
                     methods=[method],
@@ -86,29 +103,20 @@ class StreamRouter(APIRouter):
 
         return decorator
 
-    def _routes(
-        self, methods: list[str], options: dict[str, Any]
-    ) -> dict[str, dict[str, Any]]:
-        if len(methods) == 1:
-            return {methods[0]: options}
-        return {
-            method: self._suffixed_id(options, method.lower()) for method in methods
-        }
-
-    def _suffixed_id(self, options: dict[str, Any], suffix: str) -> dict[str, Any]:
+    def _route_identity(self, options: dict[str, Any], suffix: str) -> _RouteIdentity:
         explicit = options.get("operation_id")
         if explicit is not None:
-            return {**options, "operation_id": f"{explicit}_{suffix}"}
+            return {"operation_id": f"{explicit}_{suffix}"}
         generate = options.get(
             "generate_unique_id_function", self.generate_unique_id_function
         )
         if isinstance(generate, DefaultPlaceholder):
-            return options
+            return {}
 
         def suffixed(route: APIRoute) -> str:
             return f"{generate(route)}_{suffix}"
 
-        return {**options, "generate_unique_id_function": suffixed}
+        return {"generate_unique_id_function": suffixed}
 
 
 def validate_endpoint(endpoint: Callable[..., Any]) -> Any:

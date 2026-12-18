@@ -1,5 +1,6 @@
 import re
 from collections import Counter
+from collections.abc import Mapping
 from enum import Enum
 from hashlib import sha256
 from itertools import chain
@@ -9,6 +10,7 @@ from pydantic import AliasChoices, BaseModel, TypeAdapter, create_model
 from pydantic.json_schema import GenerateJsonSchema, JsonSchemaMode, JsonSchemaValue
 from pydantic_core import core_schema
 
+from fastapi_canon.integrations.websockets.documents import JsonObject, SchemaReference
 from fastapi_canon.integrations.websockets.errors import ProtocolDefinitionError
 from fastapi_canon.integrations.websockets.protocol import (
     RpcMethodDefinition,
@@ -33,9 +35,9 @@ _SOCKET_MODES: tuple[tuple[Literal["client", "server"], JsonSchemaMode], ...] = 
 
 
 class SchemaComponents(NamedTuple):
-    schemas: dict[str, Any]
+    schemas: dict[str, JsonObject]
     params: dict[str, str]
-    outputs: dict[SchemaKey, dict[str, Any]]
+    outputs: dict[SchemaKey, JsonObject]
     envelopes: dict[EnvelopeKey, str]
 
 
@@ -105,12 +107,6 @@ def components(protocol: RpcProtocol) -> SchemaComponents:
     return SchemaComponents(definitions, params_names, outputs, envelopes)
 
 
-def described(entry: dict[str, Any], summary: str | None) -> dict[str, Any]:
-    if summary is not None:
-        entry["summary"] = summary
-    return entry
-
-
 def type_name(annotation: Any) -> str:
     name = getattr(annotation, "__name__", None)
     if not isinstance(name, str):
@@ -120,6 +116,7 @@ def type_name(annotation: Any) -> str:
     return name
 
 
+# smelt: ignore-next[typing/untyped-dict-return] -- Python annotations as values
 def _output_annotations(protocol: RpcProtocol) -> dict[str, Any]:
     annotations: dict[str, Any] = {}
     for method in protocol.methods:
@@ -221,11 +218,10 @@ def _request_schema(
     *,
     name: str,
     params_name: str | None,
-) -> dict[str, Any]:
+) -> JsonObject:
     required = ["jsonrpc", "method"]
-    if params_name is None:
-        params = EMPTY_PARAMS_SCHEMA
-    else:
+    params: Mapping[str, Any] = EMPTY_PARAMS_SCHEMA
+    if params_name is not None:
         params = _ref(params_name)
         if method.params_default is None and definitions[params_name].get("required"):
             required.append("params")
@@ -260,7 +256,7 @@ def _request_schema(
     return schema
 
 
-def _ref(name: str) -> dict[str, str]:
+def _ref(name: str) -> SchemaReference:
     return {"$ref": f"#/$defs/{name}"}
 
 

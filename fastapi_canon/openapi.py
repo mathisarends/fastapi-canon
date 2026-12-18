@@ -7,6 +7,7 @@ from fastapi_canon.error import ErrorConfigurationError
 from fastapi_canon.error.openapi import install_openapi
 
 
+# smelt: ignore-next[typing/untyped-dict-return] -- public OpenAPI document
 def export_openapi(app: FastAPI) -> dict[str, Any]:
     _validate_app(app)
     document = deepcopy(app.openapi())

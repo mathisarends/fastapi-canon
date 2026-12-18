@@ -22,9 +22,11 @@ from fastapi_canon.error.contracts import (
 )
 from fastapi_canon.error.problem import Problem
 from fastapi_canon.error.types import (
+    CODE_PATTERN,
     JsonValue,
     OpenAPIResponse,
     OpenAPIResponses,
+    ProblemSchema,
     http_problem_title,
 )
 from fastapi_canon.errors import ErrorConfigurationError
@@ -102,7 +104,7 @@ def install_openapi(
     previous_openapi = app.openapi
     installation = _OpenAPIInstallation(configuration)
 
-    def openapi() -> dict[str, Any]:
+    def openapi() -> dict[str, JsonValue]:
         if app.openapi_schema is not None:
             return app.openapi_schema
         document = previous_openapi()
@@ -194,27 +196,18 @@ def compile_problem_schema(
     error: AnyError,
     *,
     include_status: bool,
-) -> dict[str, Any]:
+) -> ProblemSchema:
     type_uri = registry.type_uri_for(error)
     if type_uri is None:
         msg = f"error {error.code!r} has no resolved problem type URI"
         raise ErrorConfigurationError(msg)
-    schema = _base_problem_schema()
-    schema["title"] = error.effective_schema_name
-    properties = cast(dict[str, Any], schema["properties"])
-    properties.update(
-        {
-            "type": {"type": "string", "format": "uri-reference", "const": type_uri},
-            "title": {"type": "string"},
-            "status": {"type": "integer", "const": error.status},
-            "code": {"type": "string", "const": error.code},
-        }
+    schema = _problem_schema(
+        error.effective_schema_name,
+        type_uri=type_uri,
+        status=error.status if include_status else None,
+        code=error.code,
     )
-
-    required = cast(list[str], schema["required"])
-    if not include_status:
-        properties.pop("status")
-        required.remove("status")
+    properties, required = schema["properties"], schema["required"]
     if error.extensions_model is not None:
         extension_schema = error.extensions_model.model_json_schema(
             mode="serialization", by_alias=True
@@ -268,11 +261,11 @@ def _compile_document(
     include_http_exceptions: bool,
     include_internal_error: bool = False,
     inherited: Mapping[str, tuple[tuple[AnyError, ...], tuple[int, ...]]] | None = None,
-) -> dict[str, Any]:
+) -> dict[str, JsonValue]:
     result = copy.deepcopy(document)
     components = result.setdefault("components", {}).setdefault("schemas", {})
     if registry is not None:
-        _add_problem_component(components, "Problem", _base_problem_schema())
+        _add_problem_component(components, "Problem", _generic_problem_schema())
 
         for error in registry.errors:
             _add_problem_component(
@@ -418,9 +411,9 @@ def _compile_document(
 def _compile_error_schema(
     registry: ErrorCatalog,
     error: AnyError,
-) -> dict[str, Any]:
+) -> ProblemSchema:
     return cast(
-        dict[str, Any],
+        ProblemSchema,
         _rewrite_local_definitions(
             compile_problem_schema(registry, error, include_status=True),
             error.effective_schema_name,
@@ -544,23 +537,13 @@ def _identify_problem_types(
     schema["discriminator"] = {"propertyName": "type", "mapping": mapping}
 
 
-def _http_problem_schema(status: int) -> dict[str, Any]:
-    schema = _base_problem_schema()
-    schema["title"] = _http_component_name(status)
-    properties = cast(dict[str, Any], schema["properties"])
-    properties.update(
-        {
-            "type": {
-                "type": "string",
-                "format": "uri-reference",
-                "const": "about:blank",
-            },
-            "title": {"type": "string"},
-            "status": {"type": "integer", "const": status},
-            "code": {"type": "string", "const": f"http_{status}"},
-        }
+def _http_problem_schema(status: int) -> ProblemSchema:
+    return _problem_schema(
+        _http_component_name(status),
+        type_uri="about:blank",
+        status=status,
+        code=f"http_{status}",
     )
-    return schema
 
 
 def _http_component_name(status: int) -> str:
@@ -624,44 +607,36 @@ def _is_default_validation_response(response: Any) -> bool:
     return schema == {"$ref": "#/components/schemas/HTTPValidationError"}
 
 
-def _request_validation_schema(registry: ErrorCatalog) -> dict[str, Any]:
+def _request_validation_schema(registry: ErrorCatalog) -> ProblemSchema:
     if registry.type_base is None:
         msg = "type_base is required for the request validation schema"
         raise ErrorConfigurationError(msg)
-    schema = _base_problem_schema()
-    properties = cast(dict[str, Any], schema["properties"])
-    properties.update(
-        {
-            "type": {
-                "type": "string",
-                "format": "uri-reference",
-                "const": f"{registry.type_base}/request_validation_error",
-            },
-            "title": {"type": "string"},
-            "status": {"type": "integer", "const": 422},
-            "code": {"type": "string", "const": "request_validation_error"},
-            "errors": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "properties": {
-                        "code": {"type": "string"},
-                        "detail": {"type": "string"},
-                        "pointer": {"type": "string"},
-                        "parameter": {"type": "string"},
-                        "in": {
-                            "type": "string",
-                            "enum": ["path", "query", "header", "cookie"],
-                        },
-                    },
-                    "required": ["code", "detail"],
-                    "additionalProperties": False,
+    code = "request_validation_error"
+    schema = _problem_schema(
+        "RequestValidationProblem",
+        type_uri=f"{registry.type_base}/{code}",
+        status=422,
+        code=code,
+    )
+    schema["properties"]["errors"] = {
+        "type": "array",
+        "items": {
+            "type": "object",
+            "properties": {
+                "code": {"type": "string"},
+                "detail": {"type": "string"},
+                "pointer": {"type": "string"},
+                "parameter": {"type": "string"},
+                "in": {
+                    "type": "string",
+                    "enum": ["path", "query", "header", "cookie"],
                 },
             },
-        }
-    )
-    cast(list[str], schema["required"]).append("errors")
-    schema["title"] = "RequestValidationProblem"
+            "required": ["code", "detail"],
+            "additionalProperties": False,
+        },
+    }
+    schema["required"].append("errors")
     return schema
 
 
@@ -681,7 +656,7 @@ def _rewrite_local_definitions(value: Any, component: str) -> Any:
     return value
 
 
-def _schema_for_static_value(value: JsonValue) -> dict[str, Any]:
+def _schema_for_static_value(value: JsonValue) -> dict[str, JsonValue]:
     thawed = _thaw(value)
     return {"const": thawed, "type": _json_type(thawed)}
 
@@ -757,11 +732,22 @@ def _compile_stream_contract(
         if base
         else "urn:fastapi-canon:internal_server_error"
     )
-    internal = _base_problem_schema()
-    internal["properties"].pop("status")
-    internal["required"].remove("status")
-    internal["properties"]["type"]["const"] = internal_type
-    internal["properties"]["code"]["const"] = "internal_server_error"
+    internal = _problem_document(
+        "Problem",
+        {
+            "type": {
+                "type": "string",
+                "format": "uri-reference",
+                "const": internal_type,
+            },
+            "title": {"type": "string"},
+            "code": {
+                "type": "string",
+                "pattern": CODE_PATTERN.pattern,
+                "const": "internal_server_error",
+            },
+        },
+    )
     name = "CanonInternalServerErrorEmbedded"
     _add_problem_component(components, name, internal)
     problems = [*profile["problems"], {"$ref": f"#/components/schemas/{name}"}]
@@ -778,32 +764,34 @@ def _compile_stream_contract(
         business.setdefault("properties", {}).setdefault("event", {}).update(
             {"not": {"pattern": "^canon\\."}}
         )
-
-        def control(event: str, data: dict[str, Any]) -> dict[str, Any]:
-            return {
-                "type": "object",
-                "properties": {
-                    "event": {"type": "string", "const": event},
-                    "data": {
-                        "type": "string",
-                        "contentMediaType": "application/json",
-                        "contentSchema": data,
-                    },
-                },
-                "required": ["event", "data"],
-            }
-
         media["itemSchema"] = {
             "oneOf": [
                 business,
-                control("canon.problem", {"anyOf": problems}),
-                control("canon.complete", {"type": "object", "maxProperties": 0}),
+                _control_event("canon.problem", {"anyOf": problems}),
+                _control_event(
+                    "canon.complete", {"type": "object", "maxProperties": 0}
+                ),
             ]
         }
 
 
+def _control_event(event: str, data: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    return {
+        "type": "object",
+        "properties": {
+            "event": {"type": "string", "const": event},
+            "data": {
+                "type": "string",
+                "contentMediaType": "application/json",
+                "contentSchema": data,
+            },
+        },
+        "required": ["event", "data"],
+    }
+
+
 def _add_problem_component(
-    components: dict[str, Any], name: str, schema: dict[str, Any]
+    components: dict[str, Any], name: str, schema: ProblemSchema
 ) -> None:
     schema = {**schema, "x-canon-problem": True}
     existing = components.get(name)
@@ -865,37 +853,51 @@ def _add_builtin_response(
         mapping[identity] = reference
 
 
-def _internal_error_schema(registry: ErrorCatalog) -> dict[str, Any]:
-    schema = _base_problem_schema()
-    schema["title"] = "InternalServerProblem"
-    schema["properties"].update(
-        {
-            "type": {
-                "type": "string",
-                "format": "uri-reference",
-                "const": f"{registry.type_base}/internal_server_error",
-            },
-            "title": {"type": "string"},
-            "status": {"type": "integer", "const": 500},
-            "code": {"type": "string", "const": "internal_server_error"},
-        }
+def _internal_error_schema(registry: ErrorCatalog) -> ProblemSchema:
+    code = "internal_server_error"
+    return _problem_schema(
+        "InternalServerProblem",
+        type_uri=f"{registry.type_base}/{code}",
+        status=500,
+        code=code,
     )
-    return schema
 
 
-def _base_problem_schema() -> dict[str, Any]:
-    return {
-        "type": "object",
-        "title": "Problem",
-        "description": "RFC 9457 Problem Details with a stable application code.",
-        "properties": {
+def _generic_problem_schema() -> ProblemSchema:
+    return _problem_document(
+        "Problem",
+        {
             "type": {"type": "string", "format": "uri-reference"},
             "title": {"type": "string"},
             "status": {"type": "integer", "minimum": 100, "maximum": 599},
-            "code": {"type": "string", "pattern": "^[a-z][a-z0-9_]{2,}$"},
+            "code": {"type": "string", "pattern": CODE_PATTERN.pattern},
+        },
+    )
+
+
+def _problem_schema(
+    name: str, *, type_uri: str, status: int | None, code: str
+) -> ProblemSchema:
+    members: dict[str, JsonValue] = {
+        "type": {"type": "string", "format": "uri-reference", "const": type_uri},
+        "title": {"type": "string"},
+    }
+    if status is not None:
+        members["status"] = {"type": "integer", "const": status}
+    members["code"] = {"type": "string", "const": code}
+    return _problem_document(name, members)
+
+
+def _problem_document(name: str, members: dict[str, JsonValue]) -> ProblemSchema:
+    return {
+        "type": "object",
+        "title": name,
+        "description": "RFC 9457 Problem Details with a stable application code.",
+        "properties": {
+            **members,
             "detail": {"type": "string"},
             "instance": {"type": "string", "format": "uri-reference"},
         },
-        "required": ["type", "title", "status", "code"],
+        "required": list(members),
         "additionalProperties": True,
     }

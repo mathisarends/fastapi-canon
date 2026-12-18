@@ -51,16 +51,19 @@ class ContractSelection:
 
 @dataclass(frozen=True, slots=True)
 class Contracts:
+    # smelt: ignore-next[typing/untyped-dict-field] -- public contract documents
     documents: Mapping[str, dict[str, Any]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "documents", MappingProxyType(dict(self.documents)))
 
     @property
+    # smelt: ignore-next[typing/untyped-dict-return] -- public OpenAPI document
     def openapi(self) -> dict[str, Any] | None:
         return self.documents.get(OPENAPI)
 
     @property
+    # smelt: ignore-next[typing/untyped-dict-return] -- public OpenRPC document
     def openrpc(self) -> dict[str, Any] | None:
         return self.documents.get("openrpc")
 

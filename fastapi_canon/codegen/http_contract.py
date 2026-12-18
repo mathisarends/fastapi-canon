@@ -4,6 +4,8 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from pydantic import JsonValue
+
 from fastapi_canon.codegen.schema_emitter import property_name
 from fastapi_canon.codegen.typescript_layout import BODY_INDENT, Code, call
 from fastapi_canon.codegen.typescript_schema import SchemaTypes
@@ -44,13 +46,40 @@ def operation_doc(*parts: str | None, deprecated: bool = False) -> str:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class HttpParameter:
+    name: str
+    location: str
+    required: bool
+    schema: Mapping[str, JsonValue]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class HttpContent:
+    name: str
+    media: str
+    kind: str
+    schema: Mapping[str, JsonValue]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class HttpRequest:
+    required: bool
+    contents: tuple[HttpContent, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class HttpEndpoint:
     path: str
     method: str
-    operation: Mapping[str, Any]
-    parameters: tuple[dict[str, Any], ...]
-    request: Mapping[str, Any]
-    responses: Mapping[str, dict[str, Any]]
+    source: str
+    tags: tuple[str, ...]
+    summary: str | None
+    description: str | None
+    deprecated: bool
+    parameters: tuple[HttpParameter, ...]
+    request: HttpRequest | None
+    responses: Mapping[str, tuple[HttpContent, ...]]
+    failures: tuple[dict[str, JsonValue], ...]
 
 
 def http_operations(types: SchemaTypes) -> Iterator[SdkOperation]:
@@ -83,23 +112,6 @@ def http_endpoints(document: dict[str, Any]) -> Iterator[HttpEndpoint]:
                 yield result
 
 
-def media_kind(value: str) -> str:
-    media = value.partition(";")[0].strip().lower()
-    if media == "application/json" or media.endswith("+json"):
-        return "json"
-    if media == "application/x-www-form-urlencoded":
-        return "form"
-    if media == "multipart/form-data":
-        return "multipart"
-    if (
-        media.startswith("text/")
-        or media in {"application/xml", "application/javascript"}
-        or media.endswith("+xml")
-    ):
-        return "text"
-    return "binary"
-
-
 def _endpoint(
     document: dict[str, Any],
     item: dict[str, Any],
@@ -120,8 +132,8 @@ def _endpoint(
                 "Mixed SSE and ordinary HTTP success representations need separate operations"
             )
         return None
-    request = resolve_ref(document, op.get("requestBody", {}))
-    parameters = _parameters(document, item, op, path=path, body=bool(request))
+    request = _request(resolve_ref(document, op.get("requestBody", {})))
+    parameters = _parameters(document, item, op, path=path, body=request is not None)
     if not op.get("responses"):
         raise ValueError("Declare at least one HTTP response")
     source = op.get("operationId")
@@ -130,17 +142,92 @@ def _endpoint(
     return HttpEndpoint(
         path=path,
         method=method,
-        operation=op,
+        source=source,
+        tags=tuple(op.get("tags") or ["http"]),
+        summary=op.get("summary"),
+        description=op.get("description"),
+        deprecated=op.get("deprecated") is True,
         parameters=parameters,
         request=request,
         responses=_responses(document, op, method),
+        failures=tuple(
+            response
+            for status, response in op["responses"].items()
+            if status.startswith(("4", "5"))
+        ),
     )
 
 
+def _request(request: dict[str, Any]) -> HttpRequest | None:
+    if not request:
+        return None
+    content = request.get("content", {})
+    for name, entry in content.items():
+        if "*" in name or entry.get("encoding"):
+            raise ValueError(f"Unsupported request media or custom encoding: {name}")
+    return HttpRequest(
+        required=bool(request.get("required")), contents=_contents(content)
+    )
+
+
+def _responses(
+    document: dict[str, Any], operation: dict[str, Any], method: str
+) -> dict[str, tuple[HttpContent, ...]]:
+    statuses: dict[str, tuple[HttpContent, ...]] = {}
+    for status, value in operation.get("responses", {}).items():
+        if status in _REDIRECTS:
+            statuses[status] = ()
+            continue
+        if status in _FAILURE_RANGES:
+            continue
+        if not re.fullmatch(r"[2-5][0-9]{2}", status) or (
+            status.startswith("3") and status != "304"
+        ):
+            raise ValueError(
+                f"Unsupported response status {status!r} in the Canon HTTP profile"
+            )
+        if not status.startswith("2") and status != "304":
+            continue
+        content = resolve_ref(document, value).get("content", {})
+        empty = method == "head" or status in {"204", "205", "304"}
+        statuses[status] = () if empty else _contents(content)
+    return statuses
+
+
+def _contents(content: dict[str, Any]) -> tuple[HttpContent, ...]:
+    contents = []
+    for name, entry in content.items():
+        media = name.partition(";")[0].strip().lower()
+        contents.append(
+            HttpContent(
+                name=name,
+                media=media,
+                kind=_media_kind(media),
+                schema=entry.get("schema", {}),
+            )
+        )
+    return tuple(contents)
+
+
+def _media_kind(media: str) -> str:
+    if media == _JSON or media.endswith("+json"):
+        return "json"
+    if media == "application/x-www-form-urlencoded":
+        return "form"
+    if media == "multipart/form-data":
+        return "multipart"
+    if (
+        media.startswith("text/")
+        or media in {"application/xml", "application/javascript"}
+        or media.endswith("+xml")
+    ):
+        return "text"
+    return "binary"
+
+
 def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:
-    path, method, op = endpoint.path, endpoint.method, endpoint.operation
+    path, method, source = endpoint.path, endpoint.method, endpoint.source
     request, parameters = endpoint.request, endpoint.parameters
-    source = op["operationId"]
     if method == "trace":
         raise ValueError("Fetch does not support TRACE")
     referenced = types.references
@@ -148,31 +235,31 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:
     inputs = []
     required = False
     for p in parameters:
-        wire, schema = p["name"], p["schema"]
-        required |= bool(p.get("required"))
+        required |= p.required
         inputs.append(
-            f"{property_name(wire)}{'' if p.get('required') else '?'}: {types.expression(schema, use='input')}"
+            f"{property_name(p.name)}{'' if p.required else '?'}: {types.expression(p.schema, use='input')}"
         )
     if request and method in {"get", "head"}:
         raise ValueError("Fetch cannot send a body with GET or HEAD")
-    body, media = _body(types, request)
-    if body:
-        inputs.append(body)
-        required |= bool(request.get("required"))
+    media: list[str] = []
+    if request:
+        inputs.append(_body(types, request))
+        required |= request.required
+        media = [content.name for content in request.contents]
     parts: dict[Any, Any] = {}
     for location in ("query", "header"):
         if values := {
-            p["name"]: Code(text=_input(p["name"]))
+            p.name: Code(text=_input(p.name))
             for p in parameters
-            if p["in"] == location
+            if p.location == location
         }:
             parts[location] = values
     if media:
         parts["body"] = Code(text=_input("body"))
         if len(media) > 1:
-            parts["contentType"] = list(media)
+            parts["contentType"] = media
         elif _JSON not in media:
-            parts["contentType"] = next(iter(media))
+            parts["contentType"] = media[0]
     accept = ", ".join(dict.fromkeys(name for c in responses.values() for name in c))
     if accept and accept != _JSON:
         parts["accept"] = accept
@@ -184,7 +271,7 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:
     result = " | ".join(dict.fromkeys(result_types)) or "never"
     names = source.split(".")
     if len(names) == 1:
-        names.insert(0, (op.get("tags") or ["http"])[0])
+        names.insert(0, endpoint.tags[0])
     imports = {"http", "path"} if target.startswith("path`") else {"http"}
     if types.references != referenced:
         imports.add("models")
@@ -196,10 +283,10 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:
         body=(call(f"return this.http.{method}", [target, options], BODY_INDENT),),
         imports=frozenset(imports),
         doc=operation_doc(
-            op.get("summary"),
-            op.get("description"),
+            endpoint.summary,
+            endpoint.description,
             f"HTTP {method.upper()} {path}",
-            deprecated=op.get("deprecated") is True,
+            deprecated=endpoint.deprecated,
         ),
     )
 
@@ -232,52 +319,25 @@ def _input(wire: str) -> str:
     return f"input[{json.dumps(wire)}]"
 
 
-def _responses(
-    document: dict[str, Any], operation: dict[str, Any], method: str
-) -> dict[str, dict[str, Any]]:
-    statuses: dict[str, dict[str, Any]] = {}
-    for status, value in operation.get("responses", {}).items():
-        if status in _REDIRECTS:
-            statuses[status] = {}
-            continue
-        if status in _FAILURE_RANGES:
-            continue
-        if not re.fullmatch(r"[2-5][0-9]{2}", status) or (
-            status.startswith("3") and status != "304"
-        ):
-            raise ValueError(
-                f"Unsupported response status {status!r} in the Canon HTTP profile"
-            )
-        if not status.startswith("2") and status != "304":
-            continue
-        content = resolve_ref(document, value).get("content", {})
-        statuses[status] = (
-            {} if method == "head" or status in {"204", "205", "304"} else content
-        )
-    return statuses
-
-
 def _response_types(
-    types: SchemaTypes, contents: Mapping[str, dict[str, Any]]
-) -> tuple[list[str], dict[str, dict[str, str]]]:
+    types: SchemaTypes, responses: Mapping[str, tuple[HttpContent, ...]]
+) -> tuple[list[str], dict[str, list[str]]]:
     variants = []
-    statuses: dict[str, dict[str, str]] = {}
-    for status, content in contents.items():
-        media = {}
+    statuses: dict[str, list[str]] = {}
+    for status, contents in responses.items():
+        media: list[str] = []
         if status in _REDIRECTS:
             variants.append("Response")
-        elif not content:
+        elif not contents:
             variants.append("void")
         else:
-            for name, entry in content.items():
-                kind = media_kind(name)
-                normalized = name.partition(";")[0].strip().lower()
-                if normalized in media:
-                    raise ValueError(f"Ambiguous response media type: {name}")
-                media[normalized] = kind
-                if kind == "json":
-                    variants.append(types.expression(entry.get("schema", {})))
-                elif kind == "text":
+            for content in contents:
+                if content.media in media:
+                    raise ValueError(f"Ambiguous response media type: {content.name}")
+                media.append(content.media)
+                if content.kind == "json":
+                    variants.append(types.expression(content.schema))
+                elif content.kind == "text":
                     variants.append("string")
                 else:
                     variants.append("Blob")
@@ -292,7 +352,7 @@ def _parameters(
     *,
     path: str,
     body: bool,
-) -> tuple[dict[str, Any], ...]:
+) -> tuple[HttpParameter, ...]:
     merged = {}
     for layer in (item, op):
         local = {}
@@ -307,7 +367,7 @@ def _parameters(
     markers = set(re.findall(r"\{([^{}]+)\}", path))
     if markers != {wire for loc, wire in merged if loc == "path"}:
         raise ValueError("Path placeholders and declared path parameters differ")
-    parameters: list[dict[str, Any]] = []
+    parameters: list[HttpParameter] = []
     owners: dict[str, str] = {"body": "the request body"} if body else {}
     for (loc, _), p in merged.items():
         wire = p["name"]
@@ -332,14 +392,16 @@ def _parameters(
             document, schema, arrays=loc == "query", nullable=not required
         ):
             raise ValueError(f"Unsupported wire shape for {loc} parameter {wire!r}")
-        if loc == "path" and not p.get("required"):
+        if loc == "path" and not required:
             raise ValueError(f"Path parameter {wire} must be required")
         if wire in owners:
             raise ValueError(
                 f"Input {wire!r} names both {owners[wire]} and a {loc} parameter"
             )
         owners[wire] = f"a {loc} parameter"
-        parameters.append(p)
+        parameters.append(
+            HttpParameter(name=wire, location=loc, required=required, schema=schema)
+        )
     return tuple(parameters)
 
 
@@ -398,29 +460,26 @@ def _wire_parameter(
     )
 
 
-def _body(types: SchemaTypes, request: Mapping[str, Any]) -> tuple[str, dict[str, str]]:
-    if not request:
-        return "", {}
-    content = request.get("content", {})
-    if not content:
+def _body(types: SchemaTypes, request: HttpRequest) -> str:
+    if not request.contents:
         raise ValueError("Empty requestBody.content")
-    media = {}
-    choices = []
-    for name, entry in content.items():
-        kind = media_kind(name)
-        if "*" in name or entry.get("encoding"):
-            raise ValueError(f"Unsupported request media or custom encoding: {name}")
-        media[name] = kind
-        schema = entry.get("schema", {})
-        if kind == "multipart":
-            shape = types.expression(schema, use="form")
-        elif kind in {"json", "form"}:
-            shape = types.expression(schema, use="input")
-        elif kind == "text":
-            shape = "string"
-        else:
-            shape = "Blob | ArrayBuffer | Uint8Array<ArrayBuffer>"
-        choices.append(f"{{ contentType: {json.dumps(name)}; value: {shape} }}")
-    if len(choices) > 1:
-        shape = " | ".join(choices)
-    return f"body{'' if request.get('required') else '?'}: {shape}", media
+    shapes = [(content, _body_shape(types, content)) for content in request.contents]
+    if len(shapes) == 1:
+        shape = shapes[0][1]
+    else:
+        shape = " | ".join(
+            f"{{ contentType: {json.dumps(content.name)}; value: {value} }}"
+            for content, value in shapes
+        )
+    return f"body{'' if request.required else '?'}: {shape}"
+
+
+def _body_shape(types: SchemaTypes, content: HttpContent) -> str:
+    match content.kind:
+        case "multipart":
+            return types.expression(content.schema, use="form")
+        case "json" | "form":
+            return types.expression(content.schema, use="input")
+        case "text":
+            return "string"
+    return "Blob | ArrayBuffer | Uint8Array<ArrayBuffer>"
