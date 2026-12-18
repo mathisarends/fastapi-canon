@@ -48,7 +48,7 @@ class ItemProvider(Provider):
 router = APIRouter(prefix="/items")
 
 
-@router.post("", status_code=201)
+@router.post("", operation_id="create_item", status_code=201, response_model=Item)
 async def create_item(item: Item, create: Inject[CreateItem]) -> Item:
     return await create(item)
 

@@ -53,9 +53,10 @@ def merge_errors(
     registry_bases = {registry.type_base for _, registry in registries}
     if inferred_base is None and len(registry_bases) == 1:
         inferred_base = next(iter(registry_bases))
+    members = [registry for _, registry in registries]
     try:
         return ErrorRegistry.merge(
-            *(registry for _, registry in registries),
+            *members,
             name=name,
             type_base=inferred_base,
         )

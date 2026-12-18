@@ -327,6 +327,7 @@ def _parse_dependency(parameter: Parameter, hint: Any) -> DependencyKey | None:
     return default_parse_dependency(parameter, hint)
 
 
+# smelt: ignore-next[typing/untyped-dict-return] -- FastAPI openapi_extra fragment
 def _binary_body_openapi(
     path: str, extra: dict[str, Any] | None, media_type: str
 ) -> dict[str, Any]:
@@ -368,6 +369,7 @@ def _request_container(request: Request) -> AsyncContainer:
 
 class _EndpointSignature(NamedTuple):
     signature: inspect.Signature
+    # smelt: ignore-next[typing/untyped-dict-field] -- get_type_hints result
     hints: dict[str, Any]
     source: Callable[..., Any]
 

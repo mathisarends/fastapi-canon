@@ -9,6 +9,7 @@ import sys
 import tempfile
 from pathlib import Path
 from time import perf_counter
+from typing import TypedDict
 
 # smelt: ignore-next[api/forbidden-module-import] -- Timing phases.
 from fastapi_canon.checks.contracts import (
@@ -21,6 +22,15 @@ from fastapi_canon.checks.source import (
 )
 
 _ROOT = Path(__file__).resolve().parents[1]
+
+
+class _Measurement(TypedDict):
+    files: int
+    operations: int
+    contract_gaps: int
+    incomplete_operations: int
+    fingerprint: str
+    median_ms: dict[str, float]
 
 
 def _main() -> None:
@@ -129,7 +139,7 @@ def _project(root: Path, *, features: int, routes: int, depth: int) -> None:
         )
 
 
-def _measure(root: Path, rounds: int, profile: Path | None) -> dict:
+def _measure(root: Path, rounds: int, profile: Path | None) -> _Measurement:
     samples: dict[str, list[float]] = {
         "index_ms": [],
         "analysis_ms": [],

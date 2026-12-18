@@ -34,6 +34,7 @@ class FormLimits(TypedDict, total=False):
 class OpenAPIOptions(TypedDict, total=False):
     tags: list[str | Enum] | None
     dependencies: Sequence[Depends] | None
+    # smelt: ignore-next[typing/untyped-dict-field] -- FastAPI's responses
     responses: dict[int | str, dict[str, Any]] | None
     callbacks: list[BaseRoute] | None
     deprecated: bool | None
@@ -82,6 +83,7 @@ class RouteOptions(OpenAPIOptions, total=False):
     response_model_exclude_none: bool
     response_class: type[Response]
     name: str | None
+    # smelt: ignore-next[typing/untyped-dict-field] -- FastAPI's openapi_extra
     openapi_extra: dict[str, Any] | None
 
 

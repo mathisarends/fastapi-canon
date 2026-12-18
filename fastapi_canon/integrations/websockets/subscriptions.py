@@ -73,9 +73,8 @@ class SubscriptionSession:
         )
 
     async def wait_finished(self) -> None:
-        await asyncio.gather(
-            *(task for _, task in tuple(self._tasks.values())), return_exceptions=True
-        )
+        tasks = [task for _, task in self._tasks.values()]
+        await asyncio.gather(*tasks, return_exceptions=True)
 
     async def handle(
         self, request: RpcRequestEnvelope, *, admitted_at: float | None = None

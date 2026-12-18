@@ -152,15 +152,14 @@ async def test_expiry_can_be_renewed_or_removed_and_disconnect_cancels_timer(
 
 
 async def test_expiry_waits_for_the_wall_clock_deadline():
-    loop = asyncio.get_running_loop()
-    started = loop.time()
     deadline = (
         time() + 0.2
     )  # smelt: ignore[tests/nondeterministic-data] -- tests the wall-clock deadline
     service = expiring_service(deadline)
     async with served(service, "/rpc") as (client, serving):
         await asyncio.wait_for(serving, 5)
-        assert loop.time() - started >= 0.15
+        # smelt: ignore-next[tests/nondeterministic-data] -- wall-clock deadline
+        assert time() >= deadline - 0.05
         assert client.close_code == 1008
 
 

@@ -42,6 +42,13 @@ class Event(BaseModel):
     value: int = 1
 
 
+class UploadSummary(BaseModel):
+    names: list[str | None]
+    hex: str
+    title: str
+    note: str | None
+
+
 class SocketInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     value: int
@@ -239,13 +246,14 @@ def _uploads_check() -> None:
         *,
         title: Annotated[str, Form()],
         note: Annotated[str | None, Form()] = None,
-    ) -> dict:
-        return {
-            "names": [item.filename for item in [document, *attachments]],
-            "hex": (await document.read()).hex(),
-            "title": title,
-            "note": note,
-        }
+    ) -> UploadSummary:
+        names = [item.filename for item in [document, *attachments]]
+        return UploadSummary(
+            names=names,
+            hex=(await document.read()).hex(),
+            title=title,
+            note=note,
+        )
 
     @router.get("/download", response=CanonResponse.binary("application/octet-stream"))
     async def download() -> Response:
@@ -351,13 +359,14 @@ def _database_check(selected: set[str]) -> None:
     if "--database" not in selected:
         return
     from fastapi_canon.integrations.database import Database
+    from sqlalchemy.ext.asyncio import AsyncSession
 
-    options = {}
+    session_class: type[AsyncSession] = AsyncSession
     if "--sqlmodel" in selected:
-        from sqlmodel.ext.asyncio.session import AsyncSession
+        from sqlmodel.ext.asyncio.session import AsyncSession as SQLModelSession
 
-        options["session_class"] = AsyncSession
-    declaration = Database(url="sqlite://", **options)
+        session_class = SQLModelSession
+    declaration = Database(url="sqlite://", session_class=session_class)
     assert declaration.migrations is None
     if "--sqlite" not in selected:
         return
@@ -367,7 +376,6 @@ def _database_check(selected: set[str]) -> None:
         from fastapi_canon import Composition
         from fastapi_canon.integrations.database import AlembicMigrations
         from sqlalchemy import Column, MetaData, String, Table, insert, select
-        from sqlalchemy.ext.asyncio import AsyncSession
 
         with tempfile.TemporaryDirectory(prefix="canon-db-smoke-") as directory:
             path = Path(directory)
@@ -379,7 +387,9 @@ def _database_check(selected: set[str]) -> None:
                 directory=path / "migrations", metadata=metadata
             )
             database = Database(
-                url=f"sqlite:///{path / 'test.db'}", migrations=migrations, **options
+                url=f"sqlite:///{path / 'test.db'}",
+                migrations=migrations,
+                session_class=session_class,
             )
             migrations.initialize()
             async with database.open_engine() as engine:
