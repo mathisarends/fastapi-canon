@@ -59,12 +59,6 @@ _RESERVED = {
 
 
 def client_path(operation_id: str, tags: Sequence[str]) -> tuple[tuple[str, ...], str]:
-    """Return an operation's client group path and member name.
-
-    Dotted operation IDs such as ``projects.members.updates`` use their namespace
-    as nested groups, matching generated RPC clients. IDs without a namespace use
-    the first tag as their group, then ``streams``.
-    """
     *namespace, member = operation_id.split(".")
     if namespace:
         return tuple(namespace), member

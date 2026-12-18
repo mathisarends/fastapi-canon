@@ -23,7 +23,6 @@ from fastapi_canon.routing.injection import injected_dependency
 type DeclaredLifespan = Callable[
     ..., AbstractAsyncContextManager[Mapping[str, Any] | None]
 ]
-"""A feature lifespan taking the application, ``Inject[T]`` services, or both."""
 
 type ApplicationLifespan = Callable[
     [FastAPI], AbstractAsyncContextManager[Mapping[str, Any] | None]
@@ -32,8 +31,6 @@ type ApplicationLifespan = Callable[
 
 @dataclass(frozen=True, slots=True)
 class ParameterInjection:
-    """The services one callable injects from the APP container."""
-
     dependencies: tuple[tuple[str, Any], ...]
     app_parameter: Parameter | None
 
@@ -41,7 +38,6 @@ class ParameterInjection:
 def bind_lifespan(
     lifespan: DeclaredLifespan, *, feature_name: str
 ) -> ApplicationLifespan:
-    """Return *lifespan* as an application lifespan that resolves its services."""
     injection = lifespan_injection(lifespan, feature_name=feature_name)
     if not injection.dependencies:
         return lifespan
@@ -74,10 +70,6 @@ def bind_lifespan(
 def lifespan_injection(
     lifespan: DeclaredLifespan, *, feature_name: str
 ) -> ParameterInjection:
-    """Describe the ``Inject[T]`` parameters of *lifespan*.
-
-    A lifespan without them keeps the plain ``lifespan(app)`` contract.
-    """
     return callable_injection(lifespan, owner=f"feature {feature_name!r} lifespan")
 
 
@@ -87,18 +79,9 @@ def callable_injection(
     owner: str,
     supplied: frozenset[str] = frozenset(),
 ) -> ParameterInjection:
-    """Describe the ``Inject[T]`` parameters of *target*.
-
-    Parameters named in *supplied* receive explicit arguments, so they do not count
-    as required. *owner* names the callable in configuration errors.
-    """
     parameters = tuple(read_signature(target).parameters.values())
     required = tuple(
-        parameter
-        for parameter in parameters
-        if parameter.default is Parameter.empty
-        and parameter.name not in supplied
-        and parameter.kind not in (Parameter.VAR_POSITIONAL, Parameter.VAR_KEYWORD)
+        parameter for parameter in parameters if _required(parameter, supplied)
     )
     try:
         hints = _parameter_hints(_annotated(target), parameters)
@@ -138,9 +121,8 @@ def callable_injection(
 
 
 def read_signature(target: Callable[..., Any]) -> Signature:
-    """Read the signature without evaluating deferred annotations on Python 3.14."""
     if sys.version_info >= (3, 14):
-        from inspect import Format  # annotationlib only exists on Python 3.14.
+        from inspect import Format
 
         return signature(target, annotation_format=Format.FORWARDREF)
     return signature(target)
@@ -149,8 +131,6 @@ def read_signature(target: Callable[..., Any]) -> Signature:
 def _parameter_hints(
     annotated: Any, parameters: tuple[Parameter, ...]
 ) -> dict[str, Any]:
-    """Resolve parameter annotations; a type-only return must not affect them."""
-
     def holder() -> None: ...
 
     holder.__annotations__ = {
@@ -168,3 +148,11 @@ def _annotated(target: Callable[..., Any]) -> Any:
     if isclass(target):
         return target.__init__
     return type(target).__call__
+
+
+def _required(parameter: Parameter, supplied: frozenset[str]) -> bool:
+    return (
+        parameter.default is Parameter.empty
+        and parameter.name not in supplied
+        and parameter.kind not in (Parameter.VAR_POSITIONAL, Parameter.VAR_KEYWORD)
+    )

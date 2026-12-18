@@ -16,8 +16,6 @@ if TYPE_CHECKING:
 else:
 
     class Inject:
-        """Annotate a parameter as ``Inject[Service]``."""
-
         __slots__ = ()
 
         def __class_getitem__(cls, dependency: Any) -> Any:
@@ -25,7 +23,6 @@ else:
 
 
 def injected_dependency(annotation: Any) -> Any | None:
-    """Return the dependency named by an injection annotation or alias."""
     while isinstance(annotation, TypeAliasType):
         annotation = annotation.__value__
     if get_origin(annotation) is Annotated:
@@ -37,14 +34,13 @@ def injected_dependency(annotation: Any) -> Any | None:
 
 
 def injected_resolver_dependency(dependency: object) -> Any | None:
-    """Return the service resolved by an ``Inject[T]`` FastAPI resolver, if any."""
     return getattr(dependency, "__canon_injected_dependency__", None)
 
 
 def _annotation(dependency: Any) -> Any:
     try:
         return _resolved_annotation(dependency)
-    except TypeError:  # unhashable type expressions cannot be cached
+    except TypeError:
         return _build_annotation(dependency)
 
 
@@ -55,8 +51,6 @@ def _resolved_annotation(dependency: Any) -> Any:
 
 def _build_annotation(dependency: Any) -> Any:
     if isinstance(dependency, str):
-        # Defer the whole annotation so FastAPI also sees Depends after resolving
-        # the service in the declaring function's namespace, including import aliases.
         return (
             "__import__('fastapi_canon.routing.injection', fromlist=['Inject']).Inject"
             f"[{dependency}]"

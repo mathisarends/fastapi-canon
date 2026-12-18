@@ -58,8 +58,6 @@ CLIENT_CANCEL = object()
 
 
 class RpcServer:
-    """Serve decoded or encoded JSON-RPC messages over any transport."""
-
     _protocol: RpcProtocol
     _dispatcher: RpcDispatcher
     _error_mapper: RpcErrorMapper | None
@@ -126,7 +124,6 @@ class RpcServer:
         return self._protocol
 
     async def handle_json(self, message: str | bytes | bytearray) -> str | None:
-        """Decode, serve, and encode one JSON-RPC message."""
         try:
             request = self._codec.decode(message)
         except RpcParseError as error:
@@ -137,7 +134,6 @@ class RpcServer:
         return None if response is None else self._codec.encode(response)
 
     async def handle(self, raw_request: object) -> RpcResponseMessage:
-        """Serve one decoded request or batch."""
         if isinstance(raw_request, list):
             if not raw_request or len(raw_request) > self._limits.max_batch_size:
                 return await self.handle_failure(raw_request, RpcInvalidRequestError())
@@ -257,8 +253,6 @@ class RpcServer:
         ) is not None:
             try:
                 mapped = contract.to_error(error)
-            # User error bindings may fail arbitrarily; return the declared safe
-            # internal-error response.
             except Exception:
                 logger.exception(
                     "RPC error binding %s failed for method %s", contract.code, method
@@ -273,8 +267,6 @@ class RpcServer:
                 )
                 if mapped is not None and not isinstance(mapped, RpcError):
                     raise TypeError("RPC error mapper must return RpcError or None")
-            # User error mappers may fail arbitrarily; return the declared safe
-            # internal-error response.
             except Exception:
                 logger.exception("RPC error mapper failed for method %s", method)
                 return _internal_error(declared)
@@ -377,9 +369,7 @@ class RpcServer:
                 raise failure
             invocation = self._dispatcher.parse_request(raw_request, envelope=envelope)
             result = await self._dispatcher.execute(invocation)
-        # Parsing and user handlers may fail arbitrarily; encode their failure in the
-        # RPC response.
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 -- parsing and user handler failures become RPC error responses
             return self._failure_response(
                 raw_request,
                 error,

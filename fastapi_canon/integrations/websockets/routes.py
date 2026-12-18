@@ -19,8 +19,6 @@ type DependencyRoots = Iterable[tuple[str, Sequence[Any] | None]]
 
 
 class OpenRpcExporter:
-    """Export every registered RPC endpoint into one OpenRPC document."""
-
     kind = "openrpc"
 
     def export(
@@ -37,8 +35,6 @@ OPENRPC = OpenRpcExporter()
 
 
 class RegisteredRpcRoute(IntegrationRoute):
-    """A registered RPC endpoint whose methods inject Dishka services."""
-
     __slots__ = ("_roots",)
 
     def __init__(self, roots: Callable[[], DependencyRoots]) -> None:
@@ -49,13 +45,10 @@ class RegisteredRpcRoute(IntegrationRoute):
         return OPENRPC
 
     def check(self, context: RouteContext) -> None:
-        """Require a REQUEST-reachable binding for every injected method service."""
         prefix = f"rpc.method_dependencies:{context.feature}:{context.path}"
         try:
             requirements = tuple(self._roots())
-        # User handler signatures may fail inspection; return an actionable composition
-        # diagnostic.
-        except Exception:
+        except Exception:  # noqa: BLE001 -- user handler signatures may fail inspection
             context.report(
                 CheckIssue(
                     "canon.providers.E002",
@@ -107,7 +100,8 @@ def inspect_rpc_mounts(app: FastAPI) -> tuple[RpcMountInfo, ...]:
         endpoint = getattr(handler, ENDPOINT_ATTRIBUTE, None)
         if not isinstance(endpoint, RpcEndpoint):
             continue
-        methods = tuple(sorted(method.name for method in endpoint.protocol.methods))
+        method_names = sorted(method.name for method in endpoint.protocol.methods)
+        methods = tuple(method_names)
         source = getattr(handler, SOURCE_CHANNEL_ATTRIBUTE, None)
         added: tuple[str, ...] = ()
         if isinstance(source, WebSocketChannel):

@@ -62,12 +62,11 @@ def generate(
             open_application(config.app, root=root) as app,
         ):
             documents = dict(export_contracts(app).documents)
-        contracts = {
-            config.contracts / f"{kind}.json": _json(documents[kind])
-            if kind in documents
-            else ""
-            for kind in sorted(contract_kinds() | documents.keys())
-        }
+        contracts = {}
+        for kind in sorted(contract_kinds() | documents.keys()):
+            document = documents.get(kind)
+            text = "" if document is None else _json(document)
+            contracts[config.contracts / f"{kind}.json"] = text
     documents = {
         kind: json.loads(_json(document)) for kind, document in documents.items()
     }
@@ -96,7 +95,6 @@ def generate(
                 for target in selected
             ),
         )
-    # Render every native target and validate all owned paths before writing contracts.
     prepared = []
     for target in selected:
         if target.generator != "external":

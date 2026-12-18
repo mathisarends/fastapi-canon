@@ -47,14 +47,6 @@ from fastapi_canon.integrations.database.migrations import AlembicMigrations
 
 
 class Database(Integration):
-    """A reusable database declaration; each app owns its own engine and pool.
-
-    Enable it with ``Composition(integrations=[database])``. Features contribute
-    their tables with ``Tables``. Bare sqlite/postgresql URLs select
-    aiosqlite/asyncpg. Explicit drivers must match those supported async drivers.
-    Settings and credentials stay app-owned.
-    """
-
     def __init__(
         self,
         *,
@@ -109,24 +101,16 @@ class Database(Integration):
         return self._migrations
 
     def providers(self, context: ProviderContext) -> Sequence[Provider]:
-        """Provide the engine, sessions and locks."""
         return (
             _DatabaseProvider(self, self._session_class, self._sqlite_advisory_locks),
         )
 
     def prepare(self, context: IntegrationContext) -> Installer | None:
-        """Compose the feature tables and return the startup revision check."""
         migrations = _composed_migrations(self._migrations, context.parts)
         return Installer(partial(self._install, migrations), before_features=True)
 
     @asynccontextmanager
     async def open_engine(self) -> AsyncGenerator[AsyncEngine]:
-        """Own an engine and its optional context, shared by the app and CLI.
-
-        The context starts before the first use and exits before pool disposal,
-        including when context entry or application startup fails. Its yielded
-        value is ignored; the database retains ownership of the original engine.
-        """
         engine = create_async_engine(self._url, **self._engine_options)
         try:
             if engine.dialect.name == "sqlite":
@@ -158,7 +142,6 @@ class Database(Integration):
 
         @asynccontextmanager
         async def check_revisions(app: FastAPI) -> AsyncGenerator[None]:
-            # Resolve through the container so an overridden engine is validated.
             engine = await container.get(AsyncEngine)
             await migrations.require_current(engine)
             yield
@@ -168,32 +151,24 @@ class Database(Integration):
 
 @dataclass(frozen=True, slots=True, init=False)
 class Tables:
-    """The mapped classes or tables one feature contributes to the ``Database``.
-
-    Pass it to ``Feature(integrations=[Tables(Model, ...)])``. Migrations then
-    use the tables of every installed feature as their metadata.
-    """
-
     integration: ClassVar[type[Integration]] = Database
     tables: tuple[Table, ...]
 
     def __init__(self, model: object, /, *more_models: object) -> None:
         tables = tuple(_table(item) for item in (model, *more_models))
-        if len({table.key for table in tables}) != len(tables):
+        keys = {table.key for table in tables}
+        if len(keys) != len(tables):
             raise FeatureConfigurationError("Tables must name each table once")
         object.__setattr__(self, "tables", tables)
 
 
 @dataclass(frozen=True, slots=True)
 class InstalledDatabase:
-    """A database and the migrations composed for one application."""
-
     database: Database
     migrations: AlembicMigrations | None
 
 
 def installed_database(app: FastAPI) -> InstalledDatabase | None:
-    """Return the database a Composition installed into *app*, if any."""
     installed = getattr(app.state, _INSTALLED_KEY, None)
     return installed if isinstance(installed, InstalledDatabase) else None
 
@@ -214,7 +189,6 @@ class _DatabaseProvider(Provider):
         self.provide(self._session, provides=session_class, scope=Scope.REQUEST)
         if session_class is not AsyncSession:
             self.alias(session_class, provides=AsyncSession)
-            # The configured class is a runtime Dishka key, not a static type alias.
             self.alias(
                 async_sessionmaker[AsyncSession],
                 provides=async_sessionmaker[session_class],  # type: ignore[valid-type]  # The runtime session class forms a Dishka key.
@@ -264,7 +238,6 @@ _INSTALLED_KEY = "_fastapi_canon_database"
 def _composed_migrations(
     migrations: AlembicMigrations | None, parts: Parts[Tables]
 ) -> AlembicMigrations | None:
-    """Return *migrations* with the metadata that the feature tables form."""
     if migrations is None or not parts:
         return migrations
     if migrations.metadata is not None:
@@ -309,10 +282,6 @@ def _composed_migrations(
 def _referred_schema(
     constraint: ForeignKeyConstraint, declared: str | None
 ) -> str | None:
-    """Keep the target a reference resolved to in its source ``MetaData``.
-
-    An unqualified reference otherwise loses that metadata's default schema.
-    """
     try:
         return constraint.referred_table.schema
     except NoReferencedTableError:
@@ -332,8 +301,6 @@ def _table(model: object) -> Table:
 
 def _configure_sqlite(connection: Any, record: object) -> None:
     del record
-    # Use explicit BEGIN on every supported Python/aiosqlite version instead
-    # of sqlite3's legacy transaction mode, including DDL and SAVEPOINTs.
     connection.isolation_level = None
     cursor = connection.cursor()
     try:

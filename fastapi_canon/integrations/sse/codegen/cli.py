@@ -37,6 +37,7 @@ _CLIENT_KEYS = {
 
 
 def main(argv: list[str] | None = None) -> int:
+    # smelt: ignore-next[layout/forbidden-docstring] -- the command list shows it
     """Export SSE contracts and generate Python or TypeScript clients."""
     parser = argparse.ArgumentParser(prog="fastapi-canon sse")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -167,7 +168,6 @@ def main(argv: list[str] | None = None) -> int:
                 if args.include_operations is not None
                 else None,
             )
-            # Reports precede strict-policy failures, so CI can review new IDs.
             if args.diagnostics:
                 write_diagnostics(
                     args.diagnostics,
@@ -245,7 +245,6 @@ def _add_diff(command: argparse.ArgumentParser) -> None:
 
 
 def _sync(config_path: Path, *, check: bool, diff: bool) -> int:
-    """Run schema export and every configured client generation in order."""
     config = _load_config(config_path)
     root = config_path.resolve().parent
     schema = root / config["schema"]
@@ -255,7 +254,6 @@ def _sync(config_path: Path, *, check: bool, diff: bool) -> int:
             config["app"], schema, root=root, check=check, diff=diff
         )
         if status == 1 and not schema.is_file():
-            # A missing schema was already reported; clients cannot be compared.
             return status
     flags = [*(["--check"] if check else []), *(["--diff"] if diff else [])]
     for client in config["clients"]:
@@ -397,7 +395,6 @@ def _print_diff(path: Path, before: str | None, after: str | None) -> None:
 def _generation_metadata(
     document: Document, target: str, http_client: str
 ) -> dict[str, str | None]:
-    # Share canonical provenance between manifests and optional reports.
     encoded = json.dumps(
         document, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode("utf-8")

@@ -18,18 +18,18 @@ class SchemaTypes:
             **document,
             "components": {**document.get("components", {}), "schemas": models.schemas},
         }
-        # Counts named model references, so callers can tell whether they used any.
         self.references = 0
         self._extra: dict[str, tuple[str, SchemaUse]] = {}
         self._directional = _directional_schemas(models.schemas)
 
     def definitions(self) -> str:
         lines = []
-        for raw, name in sorted(self.models.names.items()):
-            schema = self.models.schemas[raw]
-            if base := self.models.embedded.get(raw):
+        models = self.models
+        for raw, name in sorted(models.names.items()):
+            schema = models.schemas[raw]
+            if base := models.embedded.get(raw):
                 keys = " | ".join(json.dumps(key) for key in schema["properties"])
-                shape = f"globalThis.Pick<{self.models.names[base]}, {keys}> & {{status?: never; [key: string]: unknown}}"
+                shape = f"globalThis.Pick<{models.names[base]}, {keys}> & {{status?: never; [key: string]: unknown}}"
             else:
                 shape = self.expression(schema, prefix="")
             lines.append(f"export type {name} = {shape};")
@@ -129,8 +129,6 @@ class SchemaTypes:
         return name
 
     def _annotations(self, schema: Any) -> set[str]:
-        # JSON Schema references may end in true or false. OpenAPI Reference
-        # Objects used for parameters and responses must instead end in objects.
         annotations: set[str] = set()
         visited: set[str] = set()
         while isinstance(schema, dict):

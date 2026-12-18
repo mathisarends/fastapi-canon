@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import argparse
 import json
 import shutil
@@ -51,7 +49,6 @@ def _main() -> None:
             )
         elif gate == "lint":
             runner(_ROOT, "scripts/check_documentation.py")
-            # Moving configs can leave stale import classifications in Ruff's cache.
             runner(_ROOT, "-m", "ruff", "check", "--no-cache", ".")
             runner(_ROOT, "-m", "ruff", "format", "--no-cache", "--check", ".")
             for transport in _TRANSPORTS:
@@ -72,9 +69,6 @@ def _main() -> None:
                     source,
                 )
         elif gate == "types":
-            # The runnable consumer imports generated, ignored example clients.
-            # Materialize them from saved contracts without rewriting those inputs,
-            # then verify live drift before checking the consumer's types.
             example = "examples/canonical_errors/fastapi-canon.toml"
             runner(
                 _ROOT,
@@ -161,7 +155,6 @@ def _main() -> None:
                     "--check",
                 )
             runner(_ROOT, "scripts/sse/codegen.py", "--check")
-            # Paths and options live in [tool.ty]; the dev group pins ty.
             runner(_ROOT, "-m", "ty", "check", "--python", sys.executable)
             for task in ("typecheck", "test:coverage"):
                 runner(_ROOT, _pnpm(), "run", task, python=False)

@@ -71,7 +71,6 @@ async def test_drop_after_frames_preserves_close_information(side, code):
         assert raised.value.reason == "injected drop"
     assert socket.client.close_code == code
     assert socket.client.close_reason == "injected drop"
-    # Abnormal closure is an observation, never a simulated wire close code.
     assert socket.closed is None
 
 

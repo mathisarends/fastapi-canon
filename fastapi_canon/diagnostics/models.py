@@ -63,7 +63,6 @@ class CompositionInfo(_EndpointIndex):
         object.__setattr__(self, "_endpoints", tuple(endpoints))
 
     def operation(self, endpoint: Callable[..., object]) -> OperationInfo:
-        """Look up a registered callable by identity without invoking it."""
         if not callable(endpoint):
             raise TypeError(
                 "operation() requires an endpoint callable; use operation_by_id() for IDs"
@@ -84,7 +83,6 @@ class CompositionInfo(_EndpointIndex):
         return matches[0]
 
     def operation_by_id(self, operation_id: str) -> OperationInfo:
-        """Find exactly one operation; never silently choose an ambiguous ID."""
         matches = tuple(op for op in self.operations if op.operation_id == operation_id)
         if len(matches) != 1:
             raise LookupError(
@@ -147,7 +145,6 @@ type FeatureCheck = Callable[[CheckContext], tuple[CheckIssue, ...] | list[Check
 
 
 def qualified_name(value: object) -> str:
-    """Return the ``module.qualname`` used to locate a finding's subject."""
     subject = value if hasattr(value, "__qualname__") else type(value)
     return (
         f"{getattr(subject, '__module__', '')}.{getattr(subject, '__qualname__', '')}"

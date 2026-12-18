@@ -16,8 +16,7 @@ FEATURES: tuple[Feature, ...] = (
 )
 
 
-# Public ASGI application factory used by deployment and tests.
-def create_app(  # smelt: ignore[VIS009] -- external API
+def create_app(  # smelt: ignore[visibility/prefer-private-symbol] -- external API
     *, telemetry: Telemetry | None = None
 ) -> FastAPI:
     app = FastAPI(title="FastAPI Canon reference service")
@@ -26,7 +25,6 @@ def create_app(  # smelt: ignore[VIS009] -- external API
         features=FEATURES,
         router_factory=lambda: APIRouter(prefix="/api/v1"),
         errors=ErrorOptions(type_base="https://api.example.test/problems"),
-        # The tasks feature instruments its ports, so Telemetry is always enabled.
         integrations=[telemetry if telemetry is not None else Telemetry.disabled()],
     )
     return composition.build(app)

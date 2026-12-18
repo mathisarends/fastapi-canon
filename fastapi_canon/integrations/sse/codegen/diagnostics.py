@@ -10,8 +10,8 @@ from urllib.parse import unquote
 
 from fastapi_canon.codegen.generators import ClientLanguage
 
-# The IR builder lazily invokes diagnostics and enum passes over its own model graph.
-from fastapi_canon.integrations.sse.codegen.ir import (  # smelt: ignore[ARC004] -- factory cycle  # noqa: E501
+# smelt: ignore-next[architecture/import-cycle] -- factory cycle
+from fastapi_canon.integrations.sse.codegen.ir import (
     Contract,
     Operation,
 )
@@ -54,22 +54,19 @@ _SCALAR = {
     "exclusiveMaximum",
     "multipleOf",
 }
-# Canon's error adapter owns these fields; generated SDKs dispatch on `code`.
 _PROBLEM_URI_FIELDS = {"type", "instance"}
 
 
 class OptionalDiscriminatorWarning(UserWarning):
-    """An event union may be missing the field used to select its variant."""
+    pass
 
 
 class UnsupportedConstraintWarning(UserWarning):
-    """A source validation keyword cannot be enforced by the selected target."""
+    pass
 
 
 @dataclass(frozen=True, slots=True)
 class GenerationDiagnostic:
-    """A source-located limitation with an identity independent of message wording."""
-
     code: str
     pointer: str
     keyword: str
@@ -102,7 +99,6 @@ class GenerationDiagnostic:
 def collect_diagnostics(
     document: Document, contract: Contract, target: ClientLanguage
 ) -> list[GenerationDiagnostic]:
-    """Inspect schemas reachable from generated operations, following local refs."""
     result: dict[str, GenerationDiagnostic] = {}
     locations: dict[int, str] = {}
     _index_locations(document, "", locations)
@@ -205,7 +201,6 @@ def emit_diagnostics(diagnostics: list[GenerationDiagnostic]) -> None:
 def accepted_diagnostics(
     diagnostics: list[GenerationDiagnostic], allowances: Any
 ) -> set[str]:
-    """Accept exact reviewed IDs; reject malformed, duplicate and stale allowances."""
     if not isinstance(allowances, dict) or set(cast(Document, allowances)) != {"allow"}:
         raise ContractError('Allowances must be an object containing only "allow"')
     entries = cast(Document, allowances)["allow"]
@@ -340,8 +335,6 @@ class _SourceDiagnostics:
                 raise ContractError(f"Cyclic reference: {ref}")
             seen.add(ref)
             target = resolve_pointer(self.document, ref)
-            # Boolean Schema references have no diagnosable keywords. OpenAPI
-            # reference siblings retain their original child source locations.
             if not isinstance(target, dict):
                 return {}, unquote(ref[1:])
             node = {

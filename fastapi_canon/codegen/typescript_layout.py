@@ -1,7 +1,3 @@
-# Prettier-like line breaking for generated TypeScript. Multi-line results indent
-# their later lines relative to the line they start on; the caller adds that
-# line's own indentation.
-
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -9,46 +5,32 @@ from typing import Any
 
 from fastapi_canon.codegen.schema_emitter import property_name
 
-# Prettier's default line width.
 WIDTH = 80
-# Statements in a generated class method start at this column.
 BODY_INDENT = 4
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Code:
-    """TypeScript emitted as written; as an object key it is a whole entry."""
-
     text: str
 
 
 def call(callee: str, arguments: Sequence[Any], level: int) -> str:
-    """Render a call statement; string arguments are code, others are literals."""
-    flat = ", ".join(a if isinstance(a, str) else _flat(a) for a in arguments)
+    flat = ", ".join(map(_flat_argument, arguments))
     line = f"{callee}({flat});"
     if level + len(line) <= WIDTH:
         return line
     *leading, last = arguments
-    # Like Prettier, keep a trailing object on the call line and expand it.
     if isinstance(last, Mapping) and last and all(isinstance(a, str) for a in leading):
         head = f"{callee}({''.join(a + ', ' for a in leading)}"
         if level + len(head) + 1 <= WIDTH:
             return head + literal(last, level, 0) + ");"
     inner = level + 2
-    rendered = [
-        a if isinstance(a, str) else literal(a, inner, WIDTH - inner - 1)
-        for a in arguments
-    ]
+    rendered = [_literal_argument(a, inner) for a in arguments]
     body = ",\n".join("  " + a.replace("\n", "\n  ") for a in rendered)
     return f"{callee}(\n{body},\n);"
 
 
 def literal(value: Any, level: int, room: int) -> str:
-    """Render an object or array, expanding what does not fit in ``room`` columns.
-
-    ``level`` is the indentation of the line where the literal starts. Strings
-    are data unless wrapped in ``Code``.
-    """
     flat = _flat(value)
     if len(flat) <= room or not value or not isinstance(value, Mapping | list):
         return flat
@@ -70,17 +52,33 @@ def _entry(key: Any, item: Any, level: int) -> str:
     return f"{name}: " + literal(item, level, WIDTH - level - len(name) - 3)
 
 
+def _flat_argument(argument: Any) -> str:
+    if isinstance(argument, str):
+        return argument
+    return _flat(argument)
+
+
+def _flat_entry(key: Any, item: Any) -> str:
+    if isinstance(key, Code):
+        return key.text
+    return f"{property_name(key)}: {_flat(item)}"
+
+
 def _flat(value: Any) -> str:
-    if isinstance(value, Code):
-        return value.text
-    if isinstance(value, Mapping):
-        if not value:
+    match value:
+        case Code():
+            return value.text
+        case Mapping() if not value:
             return "{}"
-        items = (
-            k.text if isinstance(k, Code) else f"{property_name(k)}: {_flat(v)}"
-            for k, v in value.items()
-        )
-        return "{ " + ", ".join(items) + " }"
-    if isinstance(value, list):
-        return "[" + ", ".join(map(_flat, value)) + "]"
+        case Mapping():
+            items = (_flat_entry(k, v) for k, v in value.items())
+            return "{ " + ", ".join(items) + " }"
+        case list():
+            return "[" + ", ".join(map(_flat, value)) + "]"
     return json.dumps(value)
+
+
+def _literal_argument(argument: Any, level: int) -> str:
+    if isinstance(argument, str):
+        return argument
+    return literal(argument, level, WIDTH - level - 1)

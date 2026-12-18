@@ -25,7 +25,6 @@ async def test_subscription_ack_is_not_followed_by_a_second_response(
     from fastapi_canon.integrations.websockets.dependencies import as_resolver
     from fastapi_canon.integrations.websockets.envelopes import RpcRequestEnvelope
     from fastapi_canon.integrations.websockets.server import (
-        # Verify the internal client-cancellation sentinel.
         CLIENT_CANCEL,
     )
     from fastapi_canon.integrations.websockets.subscriptions import SubscriptionSession
@@ -150,7 +149,6 @@ async def test_deadline_bounds_subscription_handshake_but_does_not_limit_stream(
                 "streamId"
             ]
             await stream_started.wait()
-            # A finished timeout has no timer left to affect the subscription task.
             with pytest.raises(RuntimeError, match="finished"):
                 successful_handshake.reschedule(asyncio.get_running_loop().time())
             await socket.client_send(

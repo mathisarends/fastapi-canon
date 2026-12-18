@@ -36,7 +36,6 @@ type ProblemObserver = Callable[[Scope, str, int], None]
 
 
 def install_problem_observer(app: FastAPI, observer: ProblemObserver) -> None:
-    """Attach an optional observer to problem responses rendered by this adapter."""
     setattr(app.state, _PROBLEM_OBSERVER_STATE_KEY, observer)
 
 
@@ -48,7 +47,6 @@ def install_handlers(
     include_http_exceptions: bool,
     include_unhandled_error: bool,
 ) -> None:
-    """Install handlers once while preserving user-owned handler conflicts."""
     if not isinstance(app, FastAPI):
         raise ErrorConfigurationError("app must be a FastAPI instance")
     options = (
@@ -190,7 +188,6 @@ class _BodyLimitProblems:
             nonlocal problem
             if message["type"] == "http.response.start" and message["status"] == 413:
                 if _body_exceeds_limit(scope, received_bytes):
-                    # The active limiter sends this response outside exception handling.
                     problem = _http_problem_response(
                         Request(scope), HTTPException(413, "Content Too Large")
                     )
@@ -235,8 +232,6 @@ def _domain_handler(registry: ErrorCatalog) -> ExceptionHandler:
             raise ErrorConfigurationError(msg)
         try:
             problem, headers = render_problem(error, exception, type_uri=type_uri)
-        # User renderers may fail arbitrarily; serve the safe internal-error response
-        # instead.
         except Exception:
             logger.exception(
                 "Error rendering callback failed",
@@ -327,8 +322,6 @@ def _response_validation_handler(registry: ErrorCatalog) -> ExceptionHandler:
 
 def _unhandled_handler(registry: ErrorCatalog) -> ExceptionHandler:
     async def handler(request: Request | WebSocket, exception: Exception) -> Response:
-        # ServerErrorMiddleware re-raises after sending this response; Uvicorn
-        # owns that traceback. Only exceptions consumed here need a local log.
         return _internal_error_response(registry, request)
 
     return cast(ExceptionHandler, handler)
@@ -437,8 +430,6 @@ async def _connection_response(
     ):
         await connection.send_denial_response(response)
     else:
-        # A WebSocket close is a different transport from an HTTP response.
-        # Preserve the stable problem code without inventing an application frame.
         await connection.close(
             code=1011 if response.status_code >= 500 else 1008, reason=code[:123]
         )

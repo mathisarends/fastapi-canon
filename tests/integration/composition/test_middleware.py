@@ -108,7 +108,6 @@ def reset_created() -> None:
 
 
 def _declared(middleware: Any, **options: Any) -> Middleware:
-    # Starlette's ParamSpec cannot express parameters that Canon injects.
     return Middleware(middleware, **options)
 
 

@@ -119,7 +119,6 @@ def test_metadata_wire_schema_and_exact_capability_negotiation():
 
 
 def test_metadata_bound_counts_compact_utf8_and_envelope_keeps_params_separate():
-    # 14 bytes of JSON syntax around the baggage value.
     assert validate_request_metadata({"baggage": "x" * 4082})
     with pytest.raises(ValueError):
         validate_request_metadata({"baggage": "x" * 4083})

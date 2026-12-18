@@ -12,7 +12,6 @@ from app.settings import DatabaseSettings
 
 
 class DatabaseProvider(Provider):
-    # Pydantic's environment controls are configuration, not DI dependencies.
     settings = provide(
         staticmethod(lambda: DatabaseSettings()),
         provides=DatabaseSettings,

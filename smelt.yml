@@ -1,7 +1,6 @@
 # yaml-language-server: $schema=.smelt.schema.json
-# Canon package guardrails; rationale: docs/92-architecture-guardrails.md.
-# Run: uv run --locked smelt check --fail-on warning
-version: 2
+# Rationale: docs/92-architecture-guardrails.md. Run: uv run --frozen smelt check --fail-on warning
+version: 4
 project:
   root_packages: [fastapi_canon, app, scripts, examples]
   source_roots: [., examples/reference-service/src]
@@ -35,6 +34,7 @@ project:
     - path: '**/dist/**'
       reason: Build outputs and disposable validation environments.
 architecture:
+  default_third_party: deny
   composition_root:
     - fastapi_canon.__main__
     - fastapi_canon.checks.__main__
@@ -42,33 +42,26 @@ architecture:
     - app.telemetry_demo
   layers:
     tooling:
-      path: scripts
       may_depend_on: [values, responses, adapters, routing, extension, composition, contracts, 
             transport, sse, rpc, telemetry, generation, cli, analysis, persistence, mcp]
       third_party:
-        default: deny
         # Installed-wheel resource smoke checks also exercise SQLAlchemy.
         allow: [packaging, fastapi, pydantic, pydantic_core, typing_extensions, starlette, dishka, 
-              httpx, httpx2, jsonschema, jinja2, pytest, uvicorn, anyio, opentelemetry, 
-              sqlalchemy, sqlmodel, alembic, fastmcp, mcp, fastmcp_tasks]
+              httpx, httpx2, jsonschema, jinja2, pytest, uvicorn, anyio, opentelemetry, sqlalchemy, 
+              sqlmodel, alembic, fastmcp, mcp, fastmcp_tasks]
       modules:
         - scripts
     showcase:
-      path: examples
       may_depend_on: [values, responses, adapters, routing, extension, composition, contracts, 
-            transport, sse, rpc, telemetry, generation, cli, analysis, application, persistence,
-        mcp]
+            transport, sse, rpc, telemetry, generation, cli, analysis, application, persistence, mcp]
       third_party:
-        default: deny
         allow: [fastapi, pydantic, pydantic_core, typing_extensions, starlette, dishka, 
               opentelemetry, httpx, httpx2, sqlmodel, sqlalchemy, pydantic_settings, uvicorn, anyio, 
               alembic, fastmcp]
       modules:
         - examples
     values:
-      path: diagnostics
       third_party:
-        default: deny
         allow: [pydantic]
       modules:
         - fastapi_canon.errors
@@ -82,45 +75,35 @@ architecture:
         - fastapi_canon.media_types
         - fastapi_canon._version
     responses:
-      path: response
       may_depend_on: [values]
       third_party:
-        default: deny
         allow: [pydantic]
       modules:
         - fastapi_canon.response
     adapters:
-      path: error
       may_depend_on: [values, responses]
       third_party:
-        default: deny
         allow: [fastapi, starlette, pydantic]
       modules:
         - fastapi_canon.error
         - fastapi_canon.openapi
         - fastapi_canon.routing.traversal
     routing:
-      path: routing
       may_depend_on: [values, responses, adapters]
       third_party:
-        default: deny
         allow: [fastapi, starlette, pydantic]
       modules:
         - fastapi_canon.routing
     extension:
-      path: integration
       may_depend_on: [values]
       third_party:
-        default: deny
         # Type-only references for the extension contract.
         allow: [dishka, fastapi, starlette]
       modules:
         - fastapi_canon.integration
     composition:
-      path: composition
       may_depend_on: [values, responses, adapters, routing, extension, sse, rpc]
       third_party:
-        default: deny
         allow: [dishka, fastapi, starlette, pydantic, opentelemetry, typing_extensions, 
               pydantic_core, fastmcp, anyio]
       modules:
@@ -128,63 +111,49 @@ architecture:
         - fastapi_canon.routing.api_router
         - fastapi_canon.routing.injected_route
     analysis:
-      path: checks
       may_depend_on: []
       third_party:
-        default: deny
         allow: []
       modules:
         - fastapi_canon.checks
     persistence:
-      path: database
       may_depend_on: [values, responses, adapters, routing, extension, composition, telemetry, rpc, 
             mcp]
       third_party:
-        default: deny
         allow: [sqlalchemy, alembic, anyio, dishka, fastapi, starlette, pydantic, typing_extensions, 
               pydantic_core, opentelemetry, fastmcp]
       modules:
         - fastapi_canon.integrations.database
 
     transport:
-      path: integrations
       may_depend_on: [values, responses, adapters, routing, extension]
       third_party:
-        default: deny
         allow: [dishka, fastapi, starlette, pydantic, typing_extensions, pydantic_core]
       modules:
         - fastapi_canon.integrations
     mcp:
-      path: mcp
       may_depend_on: [values, responses, adapters, routing, extension]
       third_party:
-        default: deny
         allow: [dishka, fastapi, starlette, pydantic, fastmcp, mcp]
       modules:
         - fastapi_canon.integrations.mcp
     sse:
-      path: sse
       may_depend_on: [values, responses, adapters, routing, extension]
       third_party:
-        default: deny
         allow: [dishka, fastapi, starlette, pydantic, typing_extensions, pydantic_core, jsonschema, 
               jinja2]
       modules:
         - fastapi_canon.integrations.sse
     rpc:
-      path: websockets
       may_depend_on: [values, responses, adapters, routing, extension]
       third_party:
-        default: deny
         allow: [dishka, fastapi, starlette, pydantic, typing_extensions, pydantic_core, jinja2, 
               opentelemetry]
       modules:
         - fastapi_canon.integrations.websockets
     telemetry:
-      path: opentelemetry
       may_depend_on: [values, responses, adapters, routing, extension, rpc]
       third_party:
-        default: deny
         # The opt-in engine adapter uses SQLAlchemy's instance event API.
         allow: [dishka, fastapi, starlette, pydantic, typing_extensions, pydantic_core, 
               opentelemetry, sqlalchemy]
@@ -192,7 +161,6 @@ architecture:
         - fastapi_canon.integrations.opentelemetry
         - fastapi_canon.integrations.websockets.adapters.opentelemetry
     generation:
-      path: codegen
       may_depend_on:
         - values
         - responses
@@ -208,7 +176,6 @@ architecture:
         - persistence
         - mcp
       third_party:
-        default: deny
         allow:
           - dishka
           - fastapi
@@ -229,7 +196,6 @@ architecture:
         - fastapi_canon.integrations.sse.codegen
         - fastapi_canon.integrations.websockets.codegen
     cli:
-      path: cli
       may_depend_on:
         - values
         - responses
@@ -246,7 +212,6 @@ architecture:
         - persistence
         - mcp
       third_party:
-        default: deny
         allow:
           - dishka
           - fastapi
@@ -264,20 +229,16 @@ architecture:
       modules:
         - fastapi_canon.cli
     contracts:
-      path: contracts
       may_depend_on: [values, responses, adapters, routing, extension, composition, sse, rpc]
       third_party:
-        default: deny
         allow: [dishka, fastapi, starlette, pydantic, opentelemetry, typing_extensions, 
               pydantic_core, fastmcp, anyio]
       modules:
         - fastapi_canon.contracts
     application:
-      path: application
       may_depend_on: [values, responses, adapters, routing, extension, composition, contracts, 
             telemetry, sse, rpc, persistence, mcp]
       third_party:
-        default: deny
         allow:
           - dishka
           - fastapi
@@ -291,8 +252,6 @@ architecture:
           - sqlmodel
           - sqlalchemy
           - pydantic_settings
-        # Applications may consume the optional Database integration; its
-        # transitive implementation owns Alembic and shielded async cleanup.
           - alembic
           - fastmcp
           - anyio
@@ -302,15 +261,31 @@ architecture:
     transitive: true
     type_checking: include
     cycles: [layers, siblings]
+  optional_imports:
+    default_entries:
+      - fastapi_canon
+      - fastapi_canon.__main__
+      - fastapi_canon.cli
+      - fastapi_canon.error
+      - fastapi_canon.contracts
+      - fastapi_canon.openapi
+      - fastapi_canon.integration
+      - fastapi_canon.integrations.sse
+      - fastapi_canon.integrations.websockets
+    extras:
+      codegen: {imports: [jinja2, jsonschema]}
+      database: {imports: [sqlalchemy]}
+      mcp: {imports: [fastmcp, mcp]}
+      migrations: {add_entries: [fastapi_canon.integrations.database], imports: [alembic]}
+      otel: {imports: [opentelemetry]}
   packages:
     canon:
       match: fastapi_canon
       min_importers_to_export: 3
       test_access: mirrored
       required: [error, composition, routing, cli, contracts, diagnostics, openapi, response]
-      # Also cover the documented extension modules and installed CLI entry point.
-      public: [., error, diagnostics, errors, openapi, contracts, integration, integrations.**, 
-            codegen.generators, cli]
+      public: [., error, diagnostics, errors, openapi, contracts, integration, integrations.**,
+        codegen.generators, cli]
     error-models:
       match: fastapi_canon.error
       min_importers_to_export: 3
@@ -319,181 +294,198 @@ architecture:
     integration-facades:
       match: fastapi_canon.integrations.*
       min_importers_to_export: 3
+    examples:
+      match: examples
+      public_symbols:
+        - names: [stack_service.create_app, uploads.app.create_app]
+          reason: Application factories that uvicorn and fastapi-canon commands load by import string.
+        - names: [database.migrations.versions.initial_items.upgrade,
+            database.migrations.versions.initial_items.downgrade]
+          reason: Alembic loads revision modules by path and calls their upgrade and downgrade steps.
+    tooling-scripts:
+      match: scripts
+      public_symbols:
+        - names: [release.packages, release.validate_release, release.artifact_hashes,
+            release.publication_state, release.verify_published]
+          reason: tests/unit/test_release.py loads the release script by file path.
 style:
-  third_party_reexports: [fastapi, starlette, pydantic, dishka, httpx, opentelemetry]
-  file_naming:
-    yaml_extension: yml
-    compose_basename: compose
-  forbidden_names: [utils, helpers, common, misc]
-  reexports: all
-  forbidden_class_affixes: [Base, Abstract, Impl, Helper, Manager, Util, Utils, Mixin, Interface]
+  comments: forbid
+  docstrings: interfaces
+  docstring_readers: [pydantic.BaseModel]
+  module_docstrings: forbid
+  private_modules: forbid
+  future_annotations: when-needed
+  dataclass_options: [frozen, slots]
   str_enum_values: explicit
-  call_argument_kinds: [await]
-  overrides:
-    canon:
-      match: fastapi_canon
-      imports:
-        style: absolute
-      module_docstrings: forbid
-      rules:
-        visibility/misplaced-dunder-all: error
-        complexity/excess-positional-parameters: {severity: error, max: 3}
-      private_modules: forbid
-      future_annotations: when-needed
-      dataclass_options: [frozen, slots]
-      type_dispatch:
-        style: match
-        min_branches: 3
-      ordering:
-        constants_exempt: true
-    reference-application:
-      match: app
-      rules:
-        frameworks/fastapi-canon-wire-model-in-router: error
-        frameworks/fastapi-canon-error-in-router: error
-      dataclass_options: [frozen, slots]
+  reexports: all
+  type_dispatch: {style: match, min_branches: 3}
+  ordering: {constants_exempt: true}
+  third_party_reexports: [fastapi, starlette, pydantic, dishka, httpx, opentelemetry]
+  file_naming: {yaml_extension: yml, compose_basename: compose}
+  forbidden_names: [utils, helpers, common, misc]
+  forbidden_class_affixes: [Base, Abstract, Impl, Helper, Manager, Util, Utils, Mixin, Interface]
+overrides:
+  canon:
+    match: fastapi_canon
+    style:
+      imports: {style: absolute}
+  reference-application:
+    match: app
+    rules:
+      frameworks/fastapi-canon-contract-in-router: error
+    style:
       bases:
         pydantic.BaseModel: app.presentation.schema.Schema
         sqlmodel.SQLModel: app.infrastructure.database.models.DatabaseModel
-    generation-values:
-      match: fastapi_canon.codegen
+  generation-values:
+    match: fastapi_canon.codegen
+    style:
       dataclass_options: [frozen, slots, kw_only]
-    tooling-values:
-      match: scripts
-      dataclass_options: [frozen, slots]
-    example-values:
-      match: examples
-      dataclass_options: [frozen, slots]
 tests:
   layout: mirror
   mirror: '{path}/test_{module}.py'
   mirror_suffixes: true
   forbidden_mock_paths: [tests/integration/**, tests/contract/**, tests/unit/error/**]
-  mirror_exclude: [tests/unit/integrations/**, tests/integration/integrations/**, 
-        tests/contract/integrations/**, tests/integration/test_opentelemetry.py, 
-        tests/integration/test_optional_streams.py, tests/integration/codegen/**, 
-        tests/integration/test_stack.py, tests/unit/test_release.py, 
-        tests/integration/scripts/test_benchmark_tests.py, examples/reference-service/tests/**]
+  mirror_exclude: [tests/unit/integrations/**, tests/integration/integrations/**,
+    tests/contract/integrations/**, tests/integration/test_opentelemetry.py,
+    tests/integration/test_optional_streams.py, tests/integration/codegen/**,
+    tests/integration/test_stack.py, tests/unit/test_release.py,
+    tests/integration/scripts/test_benchmark_tests.py, examples/reference-service/tests/**]
 rules:
+  architecture/composition-root-leak: error
+  architecture/eager-optional-import: error
+  architecture/forbidden-layer-dependency: error
   architecture/import-cycle: error
-  layout/reexport-only-module: error
-  layout/misplaced-module-logger: error
-  visibility/reexport-convention: error
-  visibility/deep-package-reexport: error
-  complexity/inline-constructor-receiver: hint
+  architecture/shared-imports-feature: error
   architecture/unclassified-module: error
-  layout/definition-order: error
-  idioms/bundled-instance-assignment: error
-  visibility/internal-public-module-symbol: error
-  visibility/internal-public-attribute: error
-  visibility/test-only-public-attribute: error
-  visibility/internal-public-member: error
-  layout/misplaced-static-helper: error
-  layout/misplaced-private-constant: error
-  modeling/redundant-str-enum-value: error
-  modeling/prefer-error-name: error
-  imports/prefer-package-import: error
-  imports/excess-module-imports: {severity: warning, max: 20}
-  architecture/missing-facade-export: hint
-  modeling/prefer-str-enum-discriminator: hint
-  typing/implicit-optional-default: error
-  complexity/excess-attribute-depth: hint
-  modeling/forbidden-class-affix: error
-  frameworks/prefer-secret-type: error
-  frameworks/redundant-dishka-provider: error
+  architecture/uncovered-source: error
+  architecture/unknown-layer: error
+
+  api/deep-reexport: error
+  api/forbidden-module-import: error
+  api/foreign-reexport: error
+  api/misplaced-dunder-all: error
+  api/missing-facade-export: hint
+  api/missing-required-module: error
+  api/prefer-facade-import: error
+  api/reexport-convention: error
+  api/reexport-only-module: error
+
   layout/callee-before-caller: error
-  idioms/prefer-callable-instance: hint
+  layout/definition-order: error
+  layout/file-name-convention: error
+  layout/forbidden-comment: error
+  layout/forbidden-docstring: error
+  layout/import-style-convention: error
+  layout/misplaced-module-logger: error
+  layout/misplaced-private-constant: error
+  layout/misplaced-static-helper: error
+  layout/missing-interface-docstring: error
+  layout/module-docstring-convention: error
+  layout/module-name-convention: error
+  layout/redundant-comment: error
   layout/redundant-module-name: error
-  typing/redundant-future-annotations: error
-  idioms/prefer-match-type-dispatch: hint
-  tests/private-access: error
-  tests/string-patch-target: error
-  tests/missing-outcome-check: error
-  tests/vacuous-assertion: error
-  tests/unbounded-wait: error
-  tests/independent-case-loop: hint
-  tests/missing-await-assertion: error
-  tests/duplicate-test-double: warning
-  tests/missing-mock-spec: error
-  tests/duplicate-fixture-name: error
-  visibility/test-only-public-function: error
-  tests/nondeterministic-data: error
-  typing/deprecated-async-contextmanager-return: error
-  typing/duplicate-literal-type: hint
+
   visibility/foreign-private-access: error
-  complexity/inline-call-argument: error
-  # These counts flag code for review. Cohesion and safe extraction need judgment.
-  complexity/excess-comprehension-loops: {severity: hint, max: 2}
-  complexity/excess-constructor-decisions: {severity: hint, max: 4}
-  complexity/excess-constructor-parameters: {severity: error, max: 10}
-  visibility/excess-private-definitions: {severity: hint, max: 12}
-  modeling/str-enum-value-convention: error
+  visibility/prefer-private-symbol: error
   visibility/redundant-private-delegate: error
-  idioms/redundant-name-alias: error
-  idioms/redundant-getattr: error
-  typing/prefer-deferred-annotations: hint
-  typing/anonymous-tuple-type: hint
-  # Contract prose belongs where names and types do not explain the behavior.
-  idioms/missing-interface-docstring: hint
+
+  modeling/anonymous-dict-return: hint
+  modeling/anonymous-tuple-record: error
   modeling/dataclass-field-mutation: error
-  idioms/missing-broad-except-reason: error
+  modeling/duplicate-class-name: error
+  modeling/forbidden-class-affix: error
+  modeling/implicit-duration-unit: error
   modeling/missing-dataclass-option: error
+  modeling/mutable-field-in-frozen-dataclass: error
+  modeling/parallel-record-fields: error
+  modeling/prefer-domain-exception: off
+  modeling/prefer-error-name: error
+  modeling/prefer-project-base-class: error
+  modeling/prefer-str-enum-discriminator: error
+  modeling/redundant-str-enum-value: error
+  modeling/str-enum-value-convention: error
+
+  typing/deprecated-async-contextmanager-return: error
+  typing/duplicate-literal-type: error
+  typing/forbidden-future-annotations: error
+  typing/implicit-keyword-contract: error
+  typing/literal-duplicates-enum: error
+  typing/prefer-inline-type-parameters: error
+  typing/prefer-unquoted-annotations: error
+  typing/redundant-future-annotations: error
+
   complexity/duplicate-function: error
   complexity/duplicate-parameter-group: hint
-  modeling/prefer-project-base-class: error
-  # Configuration errors, protocol failures and programming errors have different bases.
-  modeling/prefer-domain-exception: off
-  modeling/duplicate-class-name: error
-  idioms/duplicate-narrowing-assert: error
-  modeling/implicit-duration-unit: error
+  complexity/excess-attribute-depth: error
+  complexity/excess-comprehension-steps: {severity: error, max: 2}
+  complexity/excess-constructor-decisions: {severity: hint, max: 4}
+  complexity/excess-constructor-parameters: {severity: error, max: 10}
+  complexity/excess-module-imports: {severity: error, max: 20}
+  complexity/excess-positional-parameters: {severity: error, max: 3}
+  complexity/excess-private-definitions: {severity: hint, max: 12}
   complexity/forbidden-nested-conditional: error
-  modeling/mutable-field-in-frozen-dataclass: error
-  modeling/parallel-record-fields: hint
+  complexity/inline-call-argument: error
+  complexity/inline-constructor-receiver: error
+  complexity/unused-definition: error
+
+  idioms/bundled-instance-assignment: error
+  idioms/conditional-dict-unpacking: error
+  idioms/duplicate-narrowing-assert: error
+  idioms/fallback-on-falsy-value: error
   idioms/loop-invariant-collection: error
-  meta/unused-suppression: error
-  meta/missing-tool-suppression-reason: error
-  layout/redundant-comment: error
-  tests/missing-skip-reason: error
-  meta/resolved-debt: error
-  architecture/uncovered-source: error
+  idioms/prefer-callable-instance: hint
+  idioms/prefer-match-type-dispatch: error
+  idioms/redundant-getattr: error
+  idioms/redundant-name-alias: error
+
+  frameworks/forbidden-settings-default: hint
+  frameworks/prefer-pydantic-model: off
+  frameworks/prefer-secret-type: error
+  frameworks/redundant-dishka-provider: error
+
+  tests/duplicate-test-double: error
+  tests/echoed-expectation: error
   tests/excess-patches: {severity: error, max: 1}
-  architecture/layer-boundary: error
-  architecture/forbidden-third-party-import: error
-  architecture/shared-imports-feature: error
-  architecture/composition-root-leak: error
-  architecture/non-public-module-import: error
-  architecture/missing-required-module: error
-  imports/forbidden-import-style: error
-  layout/forbidden-module-name: error
-  layout/module-docstring-convention: error
-  layout/forbidden-private-module: error
-  layout/file-name-convention: error
-  tests/misplaced-test: error
+  tests/fixture-shadowing: error
   tests/forbidden-mock: error
-  typing/forbidden-future-annotations: error
-suppressions:
-  require_reason: true
+  tests/independent-case-loop: error
+  tests/inline-cleanup: hint
+  tests/misplaced-test: error
+  tests/missing-await-assertion: error
+  tests/missing-mock-spec: error
+  tests/missing-outcome-check: error
+  tests/missing-skip-reason: error
+  tests/nondeterministic-data: error
+  tests/parameter-dependent-branch: hint
+  tests/private-access: error
+  tests/string-patch-target: error
+  tests/stubbed-subject: error
+  tests/unbounded-wait: error
+  tests/vacuous-assertion: error
+
+  docs/excess-instruction-words: {severity: error, max: 1500}
+
+  meta/missing-rule-policy: error
+  meta/missing-suppression-reason: error
+  meta/missing-tool-suppression-reason: error
+  meta/resolved-debt: error
+  meta/uncovered-package-facade: hint
+  meta/unused-allowance: error
+  meta/unused-suppression: error
 ignore:
   - rule: layout/file-name-convention
     paths: [pnpm-lock.yaml, fastapi_canon/skills/fastapi-canon/agents/openai.yaml]
     reason: pnpm and the agent skill format require these exact filenames.
-  - rule: imports/forbidden-import-style
+  - rule: layout/import-style-convention
     paths: ['**/__init__.py']
-    reason: Package facades deliberately use relative imports; ordinary Canon modules use absolute 
-      imports.
-  - rule: architecture/unknown-layer
-    modules: [app.**]
-    reason: The reference application uses its own feature topology, not the library layer directory
-      names; architecture.modules still classifies its complete source inventory.
-  - rule: architecture/unknown-layer
-    modules: [examples.**]
-    reason: Runnable examples use application and transport names, not library layer directories; 
-      architecture.modules classifies their checked source.
-  - rule: layout/forbidden-private-module
+    reason: Package facades use relative imports; ordinary Canon modules use absolute imports.
+  - rule: layout/module-name-convention
     paths: [fastapi_canon/_version.py]
-    reason: The version literal is the documented input to release.toml and the build/release 
-      tooling, not a hidden implementation module.
-  - rule: imports/prefer-package-import
+    reason: The version literal is the documented input to release.toml and the release tooling.
+  - rule: api/prefer-facade-import
     paths: [examples/reference-service/src/app/features/tasks/infrastructure/repository.py]
-    reason: Concrete repository implementations deliberately import their owned ABC from its 
-      definition for nominal conformance and IDE navigation.
+    reason: Concrete repository implementations import their owned ABC from its definition.
+  - rule: layout/module-docstring-convention
+    paths: [examples/database/migrations/versions/**]
+    reason: Alembic shows each revision's module docstring as its message.

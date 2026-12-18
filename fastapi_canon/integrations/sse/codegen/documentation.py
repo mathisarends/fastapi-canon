@@ -4,7 +4,6 @@ from fastapi_canon.integrations.sse.codegen.names import identifier
 
 
 def operation_doc(operation: Operation, language: ClientLanguage) -> str:
-    """Combine endpoint descriptions with guarantees of the selected SDK."""
     paragraphs = [part for part in (operation.summary, operation.description) if part]
     paragraphs.extend(
         [
@@ -66,7 +65,6 @@ def operation_doc(operation: Operation, language: ClientLanguage) -> str:
             "@deprecated" if language == "typescript" else "Deprecated endpoint."
         )
     text = "\n\n".join(paragraphs)
-    # Prevent endpoint prose from terminating or changing generated source strings.
     if language == "typescript":
         return text.replace("*/", "*\\/")
     return text.replace("\\", "\\\\").replace('"', '\\"').replace("\x00", "\\x00")

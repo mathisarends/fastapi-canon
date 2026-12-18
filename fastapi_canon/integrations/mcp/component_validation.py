@@ -9,8 +9,6 @@ from fastapi_canon.errors import FeatureConfigurationError
 
 
 class ComponentValidation(Middleware):
-    """Reject ambiguous public identities in the current caller's live catalog."""
-
     def __init__(self, server: FastMCP) -> None:
         self._server = server
 

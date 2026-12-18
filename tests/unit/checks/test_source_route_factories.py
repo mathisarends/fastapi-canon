@@ -61,7 +61,6 @@ def test_factory_error_mappings_and_helpers(
     )
     global_declaration = declaration if location == "global" else ""
     local_declaration = declaration if location == "local" else "pass"
-    # A feature lists application-wide errors that no operation declares.
     listed = (
         "feature = Feature(name='api', errors=[missing])"
         if mapping == "registered"

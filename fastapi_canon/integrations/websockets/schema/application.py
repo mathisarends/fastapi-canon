@@ -39,7 +39,6 @@ def export_rpc_contract(
     base_url: str = "{baseUrl}",
     registered_routes: Sequence[tuple[str, Any]] | None = None,
 ) -> dict[str, Any] | None:
-    """Export the OpenRPC document of the application's mounted RPC endpoints."""
     contract = application_rpc_contract(
         app, base_url=base_url, registered_routes=registered_routes
     )
@@ -57,12 +56,6 @@ def application_rpc_contract(
     variables: Mapping[str, ServerVariable] | None = None,
     registered_routes: Sequence[tuple[str, Any]] | None = None,
 ) -> RpcContract | None:
-    """Collect only mounted RPC endpoints, using their effective registered paths.
-
-    Endpoint and operation names must be unique within the exported selection.
-    Mounting one endpoint twice is ambiguous for the current one-server-per-method
-    client contract and is rejected with both paths rather than selecting one.
-    """
     endpoints: list[RpcAnyEndpoint] = []
     paths: dict[str, str] = {}
     versions: set[int] = set()
@@ -160,5 +153,4 @@ def application_rpc_contract(
         base_url=base_url,
         variables=variables,
     )
-    # Canonical error schemas use the application's installed catalog.
     return contract.with_error_catalog(installed_catalog(app))

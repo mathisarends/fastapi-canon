@@ -13,8 +13,6 @@ def install_request_logging(app: FastAPI) -> None:
     def build_with_logging() -> ASGIApp:
         return _RequestLogging(build())
 
-    # Wrap the lazily built stack so later add_middleware calls still work and
-    # ServerErrorMiddleware's actual 500 response passes through our send hook.
     app.build_middleware_stack = build_with_logging  # type: ignore[method-assign]  # Install the per-app lazy stack wrapper.
 
 
@@ -86,8 +84,6 @@ def _route_template(scope: Scope) -> str | None:
     route = scope.get("route")
     if route is None:
         return None
-    # FastAPI >=0.140 shares included route objects. The effective scope context
-    # carries their complete prefix; older versions copy the prefixed route.
     context = scope.get("fastapi", {}).get("effective_route_context")
     path = getattr(context, "path_format", None) or getattr(route, "path_format", None)
     return path if isinstance(path, str) else None

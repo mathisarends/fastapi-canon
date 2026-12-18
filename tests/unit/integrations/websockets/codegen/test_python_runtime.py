@@ -175,8 +175,6 @@ async def test_binary_websocket_stream_sends_and_receives_raw_frames(
 
 
 class ClosingTransport:
-    """A transport whose notification stream ends right away."""
-
     def __init__(self, error: Exception | None = None) -> None:
         self.error = error
         self.closed = 0
@@ -504,7 +502,7 @@ async def test_cancel_send_failure_is_consumed_and_does_not_close_transport(
                 await task
             sends = tuple(transport._cancellations)
             await asyncio.gather(*sends)
-            await asyncio.sleep(0)  # Run the task's removal callback.
+            await asyncio.sleep(0)
             assert not transport._cancellations
             assert not transport.closed.done()
         finally:

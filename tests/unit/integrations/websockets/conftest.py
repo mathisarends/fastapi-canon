@@ -70,28 +70,27 @@ async def say(
     return SayResult(text=f"Hello, {params.name}!")
 
 
-@greeting_channel.method("forget", raises=(UnknownGreetingError,))
+@greeting_channel.method(
+    "forget", raises=(UnknownGreetingError,), summary="Forget a greeted name."
+)
 async def forget(
     params: ForgetParams,
     state: Inject[GreetingState],
 ) -> None:
-    """Forget a greeted name."""
     if params.name not in state.greeted:
         raise UnknownGreetingError(message=f"Unknown greeting: {params.name}")
     state.greeted.remove(params.name)
 
 
-@greeting_channel.method("greeted")
+@greeting_channel.method("greeted", summary="List everyone greeted so far.")
 async def greeted_names(
     state: Inject[GreetingState],
 ) -> GreetedResult:
-    """List everyone greeted so far."""
     return GreetedResult(names=list(state.greeted))
 
 
-@greeting_channel.method("clear")
+@greeting_channel.method("clear", summary="Forget everyone.")
 async def clear(state: Inject[GreetingState]) -> None:
-    """Forget everyone."""
     state.greeted.clear()
 
 

@@ -143,24 +143,14 @@ def test_router_serves_binary_stream() -> None:
 
 
 async def test_send_translates_websocket_disconnect() -> None:
-    class DisconnectedWebSocket:
-        async def send_text(self, message: str) -> None:
-            raise WebSocketDisconnect()
-
-    socket = FastApiSocket.__new__(FastApiSocket)
-    socket._websocket = DisconnectedWebSocket()
+    socket = await _socket_failing_with(WebSocketDisconnect())
 
     with pytest.raises(RpcDisconnect):
         await socket.send("message")
 
 
 async def test_send_preserves_unexpected_runtime_errors() -> None:
-    class BrokenWebSocket:
-        async def send_text(self, message: str) -> None:
-            raise RuntimeError("invalid WebSocket state")
-
-    socket = FastApiSocket.__new__(FastApiSocket)
-    socket._websocket = BrokenWebSocket()
+    socket = await _socket_failing_with(RuntimeError("invalid WebSocket state"))
 
     try:
         await socket.send("message")
@@ -1192,3 +1182,17 @@ def test_socket_disconnects_release_the_handler() -> None:
     ):
         assert websocket.receive_text() == "hello ada"
     assert released == [True]
+
+
+async def _socket_failing_with(error: Exception) -> FastApiSocket:
+    async def receive() -> dict[str, Any]:
+        return {"type": "websocket.connect"}
+
+    async def send(message: dict[str, Any]) -> None:
+        if message["type"] == "websocket.send":
+            raise error
+
+    scope = {"type": "websocket", "path": "/", "query_string": b"", "headers": []}
+    websocket = WebSocket(scope, receive, send)
+    await websocket.accept()
+    return FastApiSocket(websocket)

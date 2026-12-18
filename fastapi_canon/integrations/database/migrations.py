@@ -16,14 +16,6 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class AlembicMigrations:
-    """Application-owned revisions and the model metadata they describe.
-
-    Omit ``metadata`` when features contribute ``Tables``; the composed
-    ``Database`` then supplies it. Relative directories resolve when the
-    declaration is created. Prefer a path based on the configuration module for
-    applications started from another cwd.
-    """
-
     directory: Path
     metadata: MetaData | None
 
@@ -34,11 +26,9 @@ class AlembicMigrations:
         object.__setattr__(self, "metadata", metadata)
 
     def with_metadata(self, metadata: MetaData) -> AlembicMigrations:
-        """Return these revisions bound to *metadata*."""
         return AlembicMigrations(directory=self.directory, metadata=metadata)
 
     def initialize(self) -> None:
-        """Create an Alembic script directory, preserving existing files."""
         _require_alembic()
         if self.directory.exists() and any(self.directory.iterdir()):
             raise ValueError("Migration directory must be empty for db init")
@@ -69,11 +59,6 @@ class AlembicMigrations:
         await self._run(engine, apply)
 
     async def downgrade(self, engine: AsyncEngine, revision: str) -> None:
-        """Apply application-owned downgrades to an explicit Alembic target.
-
-        Older targets need not match current model metadata. Startup and check
-        retain their separate requirement that the application is at its heads.
-        """
         from alembic import command
 
         await self._run(engine, lambda config: command.downgrade(config, revision))
@@ -91,13 +76,11 @@ class AlembicMigrations:
         )
 
     async def check(self, engine: AsyncEngine) -> None:
-        """Fail when autogenerate would produce new migration operations."""
         from alembic import command
 
         await self._run(engine, command.check)
 
     async def require_current(self, engine: AsyncEngine) -> None:
-        """Require the database revision set to match the application's heads."""
         _require_alembic()
         from alembic.runtime.migration import MigrationContext
         from alembic.script import ScriptDirectory
@@ -160,11 +143,6 @@ class AlembicMigrations:
 
 
 def run_alembic_environment() -> None:
-    """Run a generated env.py using the connection supplied by Canon's CLI.
-
-    Existing env.py files may instead implement Alembic's connection-sharing
-    recipe and consume config.attributes['connection'] and ['target_metadata'].
-    """
     from alembic import context
 
     connection = context.config.attributes.get("connection")
@@ -179,7 +157,6 @@ def run_alembic_environment() -> None:
         target_metadata=metadata,
         include_schemas=include_name is not None,
         include_name=include_name,
-        # Generate portable batch directives even when developing on Postgres.
         render_as_batch=True,
         compare_type=True,
     )
@@ -199,10 +176,6 @@ def _require_alembic() -> None:
 def _named_schema_filter(
     metadata: MetaData, default_schema: str | None
 ) -> IncludeNameFn | None:
-    """Limit reflection to the schemas *metadata* owns, if it names any.
-
-    Other schemas of a shared database must not appear as proposed drops.
-    """
     schemas = {
         None if table.schema == default_schema else table.schema
         for table in metadata.tables.values()
@@ -224,9 +197,6 @@ def _run_operation(
 
 
 def _sqlite_foreign_keys(connection: Connection, enabled: bool) -> None:
-    # SQLite ignores PRAGMA foreign_keys inside a transaction. The adapted
-    # DBAPI API avoids SQLAlchemy's autobegin before toggling enforcement.
-    # The runner checks references before committing each batch rebuild.
     dbapi_connection = connection.connection.dbapi_connection
     if dbapi_connection is None:
         raise RuntimeError("SQLite migration connection is closed")

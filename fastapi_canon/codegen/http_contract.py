@@ -15,14 +15,11 @@ _METHODS = frozenset(
 )
 _REDIRECTS = frozenset({"301", "302", "303", "307", "308"})
 _JSON = "application/json"
-# These describe failures, which reach callers as HttpError or ProblemError.
 _FAILURE_RANGES = frozenset({"4XX", "5XX"})
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Argument:
-    """One method parameter, with a wrapped form for a line that grows too long."""
-
     text: str
     wrapped: tuple[str, ...] = ()
 
@@ -33,17 +30,13 @@ class SdkOperation:
     source: str
     arguments: tuple[Argument, ...]
     returns: str
-    # Statements of the class method, laid out for BODY_INDENT.
     body: tuple[str, ...]
-    # Runtime modules the method names: models, http, sse, rpc, observe.
     imports: frozenset[str]
     doc: str = ""
-    # The client path of the namespace whose dedicated connection runs it.
     session: tuple[str, ...] | None = None
 
 
 def operation_doc(*parts: str | None, deprecated: bool = False) -> str:
-    """Join the distinct non-empty parts of an operation's documentation."""
     lines = list(dict.fromkeys(part.strip() for part in parts if part and part.strip()))
     if deprecated:
         lines.append("@deprecated")
@@ -166,7 +159,6 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:
     if body:
         inputs.append(body)
         required |= bool(request.get("required"))
-    # Only what differs from the runtime's JSON defaults joins the caller's options.
     parts: dict[Any, Any] = {}
     for location in ("query", "header"):
         if values := {
@@ -213,7 +205,6 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:
 
 
 def _input_argument(fields: list[str], *, required: bool) -> Argument:
-    """Return the input object that carries an HTTP method's fields."""
     default = "" if required else " = {}"
     return Argument(
         text=f"input: {{ {'; '.join(fields)} }}{default}",
@@ -221,25 +212,24 @@ def _input_argument(fields: list[str], *, required: bool) -> Argument:
     )
 
 
-def _input(wire: str) -> str:
-    """Read a field of the method's input object by its wire name."""
-    if re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", wire):
-        return "input." + wire
-    return f"input[{json.dumps(wire)}]"
-
-
 def _path_expression(path: str) -> str:
-    """Return the path, as a template that encodes its parameters if it has any."""
     parts = re.split(r"\{([^{}]+)\}", path)
     if len(parts) == 1:
         return json.dumps(path)
-    text = "".join(
-        "${" + _input(part) + "}"
-        if index % 2
-        else part.replace("`", "\\`").replace("${", "\\${")
-        for index, part in enumerate(parts)
-    )
+    text = "".join(_template_part(index, part) for index, part in enumerate(parts))
     return f"path`{text}`"
+
+
+def _template_part(index: int, part: str) -> str:
+    if index % 2:
+        return "${" + _input(part) + "}"
+    return part.replace("`", "\\`").replace("${", "\\${")
+
+
+def _input(wire: str) -> str:
+    if re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", wire):
+        return "input." + wire
+    return f"input[{json.dumps(wire)}]"
 
 
 def _responses(
@@ -322,7 +312,7 @@ def _parameters(
     for (loc, _), p in merged.items():
         wire = p["name"]
         if loc == "cookie":
-            continue  # Browsers manage cookies via Fetch credentials.
+            continue
         if loc not in {"path", "query", "header"}:
             raise ValueError(f"Unsupported parameter location: {loc}")
         schema = p.get("schema")
@@ -344,7 +334,6 @@ def _parameters(
             raise ValueError(f"Unsupported wire shape for {loc} parameter {wire!r}")
         if loc == "path" and not p.get("required"):
             raise ValueError(f"Path parameter {wire} must be required")
-        # One flat input object carries every parameter, as in the stream client.
         if wire in owners:
             raise ValueError(
                 f"Input {wire!r} names both {owners[wire]} and a {loc} parameter"

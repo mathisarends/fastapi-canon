@@ -94,7 +94,6 @@ class SubscriptionSession:
                 handshake,
                 admitted_at=admitted_at,
             )
-            # Middleware teardown can time out after the handshake is committed.
             return None if self._responded.get() else response
         finally:
             self._responded.reset(token)
@@ -218,9 +217,7 @@ class SubscriptionSession:
             await self._terminal(definition.name, subscription_id, complete=True)
         except asyncio.CancelledError:
             raise
-        # User subscription sources may fail arbitrarily; send a terminal error before
-        # releasing the subscription.
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 -- user subscription sources may fail; send a terminal error
             failure = self._server.failure(
                 None, error, method=definition.name, declared=definition.raises
             )
@@ -239,26 +236,12 @@ class SubscriptionSession:
         complete: bool,
         error: RpcErrorData | None = None,
     ) -> None:
+        params: dict[str, Any] = {"streamId": subscription_id, "complete": complete}
+        if error is not None:
+            params["error"] = error.model_dump(mode="json", exclude_none=True)
         await self._send_notification(
             name,
-            self._codec.encode(
-                RpcNotification(
-                    method=name,
-                    params={
-                        "streamId": subscription_id,
-                        "complete": complete,
-                        **(
-                            {}
-                            if error is None
-                            else {
-                                "error": error.model_dump(
-                                    mode="json", exclude_none=True
-                                )
-                            }
-                        ),
-                    },
-                )
-            ),
+            self._codec.encode(RpcNotification(method=name, params=params)),
         )
 
     async def _send_notification(self, name: str, message: str) -> None:

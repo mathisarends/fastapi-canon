@@ -26,16 +26,11 @@ ENTRY_POINT_GROUP = "fastapi_canon.integrations.websockets.socket_bindings"
 
 @dataclass(frozen=True, slots=True)
 class BindingContext:
-    """What a binding learns about the client it extends."""
-
     language: ClientLanguage
     protocols: tuple[SocketProtocolDecl, ...]
-    """The distinct declarations of the binding's protocol in this contract."""
     contract: str | Path | None = None
-    """The contract's URL or file path, for resolving relative schemas."""
 
     def schemas(self) -> tuple[str, ...]:
-        """Every declared schema reference, resolved against the contract."""
         resolved = (
             schema
             for protocol in self.protocols
@@ -46,18 +41,6 @@ class BindingContext:
 
 @dataclass(frozen=True, slots=True)
 class SocketBinding:
-    """A typed client for one protocol, emitted into one generated client.
-
-    ``source`` becomes the module ``bindings/<module>`` of the generated client.
-    It must define ``open`` and ``session``: ``open`` receives the generic socket
-    and returns the typed session that socket methods return.
-
-    Python: ``open(socket: AbstractAsyncContextManager[Socket])`` returns an
-    ``AbstractAsyncContextManager[session]``; import ``Socket`` from
-    ``..sockets``. TypeScript: ``open(socket: Socket)`` returns ``session`` or
-    a promise of it; import ``Socket`` from ``"../sockets"``.
-    """
-
     module: str
     source: str
     open: str
@@ -69,13 +52,14 @@ class ProtocolBinding(Protocol):
     """Generates typed client access for sockets that declare one protocol."""
 
     @property
-    def protocol(self) -> str: ...
+    def protocol(self) -> str:
+        """Socket protocol URI this binding generates access for."""
 
-    def bind(self, context: BindingContext) -> SocketBinding: ...
+    def bind(self, context: BindingContext) -> SocketBinding:
+        """Generate the typed client module for the sockets in *context*."""
 
 
 def load_binding(reference: str) -> ProtocolBinding:
-    """Load a binding registered as an entry point or named as ``module:attr``."""
     if ":" in reference:
         module_name, _, attribute = reference.partition(":")
         try:
@@ -104,7 +88,6 @@ def bind_sockets(
     *,
     contract: str | Path | None = None,
 ) -> dict[str, SocketBinding]:
-    """Bind each configured protocol once; the result is keyed by protocol name."""
     sockets = tuple(sockets)
     declared: dict[str, list[SocketProtocolDecl]] = {}
     for socket in sockets:

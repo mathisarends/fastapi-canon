@@ -23,15 +23,6 @@ from typing import Any
 from packaging.requirements import Requirement
 from packaging.version import Version
 
-__all__ = [
-    "Package",
-    "packages",
-    "validate_release",
-    "artifact_hashes",
-    "publication_state",
-    "verify_published",
-]
-
 ROOT = Path(__file__).resolve().parents[1]
 _ALLOWED = frozenset({"fastapi-canon"})
 _NUMBER = r"(?:0|[1-9][0-9]*)"
@@ -124,13 +115,7 @@ def validate_release(
             f"repos/{repository}/actions/workflows/ci.yml/runs"
             f"?head_sha={commit}&branch=main&event=push&per_page=100"
         )["workflow_runs"]
-        runs = [
-            run
-            for run in runs
-            if run.get("head_sha") == commit
-            and run.get("head_branch") == "main"
-            and run.get("event") == "push"
-        ]
+        runs = [run for run in runs if _main_push(run, commit)]
         if not runs or max(runs, key=lambda run: run["id"])["conclusion"] != "success":
             raise ValueError("The exact release commit must have passed ci.yml on main")
         ci = max(runs, key=lambda run: run["id"])
@@ -162,7 +147,7 @@ def packages(root: Path = ROOT) -> dict[str, Package]:
 
 
 def artifact_hashes(
-    name: str, version: str, directory: Path, root: Path = ROOT
+    name: str, version: str, directory: Path, *, root: Path = ROOT
 ) -> dict[str, str]:
     package = _selection(name, version, root)
     stem = f"{name.replace('-', '_')}-{version}"
@@ -318,7 +303,7 @@ def _main() -> None:
             args.report.parent.mkdir(parents=True, exist_ok=True)
             _write_json(args.report, report)
             notes = _release_notes(
-                ROOT, packages()[args.package], args.version, report["commit"]
+                ROOT, packages()[args.package], args.version, commit=report["commit"]
             )
             (args.report.parent / "release-notes.md").write_text(
                 notes + "\n", encoding="utf-8"
@@ -412,7 +397,7 @@ def _check_pin(dependencies: list[str], name: str, version: str) -> None:
         raise ValueError(f"Dependency pin must be {name}=={version}")
 
 
-def _release_notes(root: Path, package: Package, version: str, commit: str) -> str:
+def _release_notes(root: Path, package: Package, version: str, *, commit: str) -> str:
     path = root / package.directory / "CHANGELOG.md"
     section = _changelog(path, version)
     headings = re.findall(
@@ -435,8 +420,6 @@ def _release_notes(root: Path, package: Package, version: str, commit: str) -> s
         f"https://github.com/{repository}/blob/{commit}/"
         f"{(Path(package.directory) / 'CHANGELOG.md').as_posix()}"
     )
-    # Changelog links use inline Markdown destinations. Retain titles, fragments
-    # and absolute URLs; resolve relative paths from the original document.
     return re.sub(
         r"(?P<prefix>\[[^\]\n]*\]\(<?)(?P<url>[^\s<>)]*)(?P<suffix>>?(?:\s+\"[^\"]*\")?\))",
         lambda match: (
@@ -486,7 +469,8 @@ def _check_breaking_version(path: Path, version: str, section: str) -> None:
 
 
 def _check_artifact_metadata(content: bytes, name: str, version: str) -> None:
-    metadata = BytesParser().parsebytes(content)
+    parser = BytesParser()
+    metadata = parser.parsebytes(content)
     if metadata["Name"] != name or metadata["Version"] != version:
         raise ValueError("Artifact metadata does not match the release target")
     if name != "fastapi-canon":
@@ -585,6 +569,14 @@ def _write_json(path: Path, value: Any) -> None:
 
 def _run(command: list[str], *, cwd: Path = ROOT) -> None:
     subprocess.run(command, cwd=cwd, check=True)
+
+
+def _main_push(run: dict[str, Any], commit: str) -> bool:
+    return (
+        run.get("head_sha") == commit
+        and run.get("head_branch") == "main"
+        and run.get("event") == "push"
+    )
 
 
 if __name__ == "__main__":

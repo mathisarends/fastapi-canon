@@ -23,4 +23,4 @@ class Entity:
 
 
 class Aggregate(Entity):
-    """An entity that forms a consistency boundary."""
+    pass

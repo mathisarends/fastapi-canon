@@ -1,7 +1,7 @@
 # 92. Architecture and test guardrails
 
 [smelt.yml](../smelt.yml) defines dependency boundaries, source conventions and
-test policies. The development lockfile pins `smelt-cli==0.21.0`.
+test policies. The development lockfile pins `smelt-cli==0.26.0`.
 [.smelt.schema.json](../.smelt.schema.json) provides editor completion.
 
 ## Run the policy
@@ -10,7 +10,7 @@ test policies. The development lockfile pins `smelt-cli==0.21.0`.
 uv run --frozen smelt context fastapi_canon.error.registry
 uv run --frozen smelt check --config smelt.yml --changed --fail-on warning
 uv run --frozen smelt check --config smelt.yml --fail-on warning
-uv run --frozen smelt explain TST005
+uv run --frozen smelt explain tests/excess-patches
 ```
 
 The full check runs in CI, `scripts/check.py all` and pre-commit.
@@ -21,14 +21,20 @@ Changed-file checks still enforce complete coverage.
 
 Keep application factories at the deployment entry point. Put reusable logic
 in modules that can be imported without bootstrapping the app.
-Review modules with more than 20 direct project imports, complex comprehensions,
-constructor branches or many private definitions. Name awaited values before
-passing them as arguments.
+Review modules with more than 20 direct project imports, constructor branches
+or many private definitions. Keep comprehensions to two `for` clauses and one
+plain filter. Name call results and constructed objects before passing them on
+or calling their methods. Dispatch on three or more types with `match`, and
+build optional dictionary fields with explicit branches.
 
 Keep library `__all__` lists in package facades (`__init__.py`). Re-export
 through the immediate subpackage's facade; do not add modules that only forward
-names. Omit module docstrings and document classes and functions where their
-names and types leave the contract unclear.
+names.
+
+Source has no comments: names and types state the contract. Only interfaces
+(Protocols and abstract methods) and docstring readers such as Pydantic models,
+CLI entry points and RPC handler summaries keep docstrings. Tool directives
+carry a reason.
 
 The visibility rules check implementation functions, constants and attributes,
 including APIs used only by tests. Private literal class constants belong at
@@ -48,12 +54,12 @@ suppression.
 Inspect falsy inputs and dependency lifetimes before changing behavior. Record
 breaking API changes with migration steps in the changelog.
 
-Explain broad exception recovery at the handler. Name numeric durations with
-their unit and repeated waits with their purpose. Review mutable fields in
-frozen records, parallel sequence fields and repeated immutable lookup sets.
-Use explicit branches for nested conditional expressions. Reference-service
-schemas and database models inherit its configured project bases; its routers
-import wire models from `schemas.py` and error values from `errors.py`.
+Give every broad `except` a `# noqa: BLE001 -- reason`. Name numeric durations
+with their unit and repeated waits with their purpose. Review mutable fields in
+frozen records, parallel sequence fields and repeated immutable lookup sets. Use
+explicit branches for nested conditional expressions. Reference-service schemas
+and database models inherit its configured project bases; its routers import
+wire models from `schemas.py` and error values from `errors.py`.
 
 Use `Error` as the suffix for exception types that signal errors and `errors`
 as the module name. Read attributes directly when the declared type guarantees
@@ -73,7 +79,8 @@ or test structure.
 Fix a finding or document a narrow, concrete exception beside the affected code.
 Do not add debt baselines, broad exclusions or weaker rules to pass checks.
 Unused suppressions fail. Every `noqa`, `type: ignore` and `pylint: disable`
-and every test skip or xfail needs a reason. Shared exports must have a consumer
+and every test skip or xfail needs a reason: ` -- reason` after `noqa` and
+Smelt directives, `  # reason` after mypy and pylint directives. Shared exports must have a consumer
 contract.
 
 Tests must assert observable outcomes, use bounded waits and subprocesses, and
@@ -88,8 +95,8 @@ tests use documented imports.
 ## Upgrade Smelt
 
 Regenerate the editor schema as UTF-8 and review the
-[upstream rule catalog](https://github.com/mathisarends/smelt/blob/v0.21.0/docs/rules/README.md)
-and [upgrade guide](https://github.com/mathisarends/smelt/blob/v0.21.0/docs/upgrading.md).
+[upstream rule catalog](https://github.com/mathisarends/smelt/blob/v0.26.0/docs/rules/README.md)
+and [upgrade guide](https://github.com/mathisarends/smelt/blob/v0.26.0/docs/upgrading.md).
 Run the full policy and inspect new findings before adopting rules.
 Keep suppressions and exclusions tied to actual contracts.
 

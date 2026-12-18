@@ -47,8 +47,6 @@ if TYPE_CHECKING:
 
 
 class ChannelOptions(TypedDict, total=False):
-    """Connection options for ``include_channel`` and the socket decorators."""
-
     version: int
     context: Callable[..., Awaitable[Any]] | None
     resolver: RpcResolverLike | FastApiResolver | None
@@ -64,18 +62,6 @@ class ChannelOptions(TypedDict, total=False):
 
 
 class APIRouter(CanonRouter):
-    """Compose HTTP, SSE, WebSocket channels, streams and sockets by feature.
-
-    HTTP and SSE endpoints resolve ``Inject[T]`` and ``FromDishka[T]`` parameters
-    without ``route_class=DishkaRoute`` or ``@inject``. An explicit
-    ``route_class`` replaces this behavior.
-
-    ``websocket_policy`` configures the connections of this router's channels,
-    sockets and binary streams. Such a router rejects WebSocket
-    routes, also included ones, that were not declared under its policy or an
-    extension of it.
-    """
-
     def __init__(
         self,
         *,
@@ -100,8 +86,6 @@ class APIRouter(CanonRouter):
     def routes(self) -> list[BaseRoute]:
         requirements = self._websocket_requirements()
         if requirements:
-            # Native included routers stay live and cannot intercept registration.
-            # Revalidate before inspection or dispatch, including cached inclusions.
             for path, route in iter_contract_routes(self._routes):
                 if isinstance(getattr(route, "original_route", route), WebSocketRoute):
                     self._check_websocket_route(path, route.endpoint, requirements)
@@ -147,7 +131,6 @@ class APIRouter(CanonRouter):
     def include_router(
         self, router: FastAPIRouter, **options: Unpack[IncludeRouterOptions]
     ) -> None:
-        """Include routes, rejecting ambiguous WebSocket paths before mutation."""
         existing = {
             _websocket_path(path)
             for path, route in iter_contract_routes(self.routes)
@@ -156,7 +139,6 @@ class APIRouter(CanonRouter):
         incoming: set[str] = set()
         prefix = self.prefix + options.get("prefix", "")
         requirements = self._websocket_requirements()
-        # Reading routes first mounts the child's pending channels.
         routes = router.routes
         for path, route in iter_contract_routes(routes):
             if not isinstance(getattr(route, "original_route", route), WebSocketRoute):
@@ -184,13 +166,6 @@ class APIRouter(CanonRouter):
         summary: str | None = None,
         **options: Unpack[ChannelOptions],
     ) -> None:
-        """Mount a channel snapshot at one JSON-RPC WebSocket endpoint.
-
-        Operations keep the channel's namespace. Parameters annotated with
-        ``Path()`` read this endpoint's path variables, validated at handshake.
-        Endpoint names default to the complete local path, including the prefix.
-        The source channel stays reusable and mutable after registration.
-        """
         from fastapi_canon.integrations.websockets import WebSocketChannel
         from fastapi_canon.integrations.websockets.adapters.fastapi import (
             CanonWebSocketRouter,
@@ -237,13 +212,6 @@ class APIRouter(CanonRouter):
         subprotocol: str | None = None,
         **options: Unpack[ChannelOptions],
     ) -> Callable[[Stream], Stream]:
-        """Declare a binary stream on its own WebSocket endpoint.
-
-        The signature sets the direction: an ``AsyncIterator[bytes]`` generator
-        sends frames, injected ``RpcBinaryInput``/``RpcBinaryOutput`` receive and
-        send them. The operation name is the router's ``namespace`` and the
-        function name. Connection options match ``include_channel``.
-        """
         from fastapi_canon.integrations.websockets import WebSocketChannel
         from fastapi_canon.integrations.websockets.adapters.fastapi import (
             CanonWebSocketRouter,
@@ -286,14 +254,6 @@ class APIRouter(CanonRouter):
         subprotocol: str | None = None,
         **options: Unpack[ChannelOptions],
     ) -> Callable[[Handler], Handler]:
-        """Declare a message socket on its own WebSocket endpoint.
-
-        A handler taking a message and returning a response validates JSON from
-        its annotations. Inject ``RpcSocket[Incoming, Outgoing]`` for a typed
-        connection loop, or bare ``RpcSocket`` to forward text and binary frames
-        unchanged. The operation name is the router's ``namespace`` and the
-        function name. Connection options match ``include_channel``.
-        """
         from fastapi_canon.integrations.websockets import WebSocketChannel
         from fastapi_canon.integrations.websockets.adapters.fastapi import (
             CanonWebSocketRouter,
@@ -335,11 +295,6 @@ class APIRouter(CanonRouter):
         response: CanonResponse | None = None,
         **kwargs: Unpack[APIRouteOptions],
     ) -> Callable[[CallableT], CallableT]:
-        """Declare a route; ``response_class=EventSourceResponse`` declares typed SSE.
-
-        A stream yields a concrete JSON event type, ends with ``canon.complete``
-        and reports failures as a terminal ``canon.problem`` event.
-        """
         response_class = kwargs.get("response_class")
         if not (
             isinstance(response_class, type)
@@ -381,8 +336,6 @@ class APIRouter(CanonRouter):
         )
 
         def decorate(endpoint: Endpoint) -> Endpoint:
-            # Inject the generator itself, so resolution failures become
-            # terminal problems like other processing failures.
             if issubclass(self.route_class, InjectedRoute):
                 register(inject_endpoint(endpoint))
             else:
@@ -404,7 +357,6 @@ class APIRouter(CanonRouter):
         return [*own, *self._required_websocket_policies]
 
     def _require_websocket_policy(self, policy: WebSocketPolicy) -> None:
-        # Included routers stay live, so later declarations must also comply.
         self._required_websocket_policies.append(policy)
         for child in self._websocket_children:
             child._require_websocket_policy(policy)
@@ -456,8 +408,6 @@ class APIRouter(CanonRouter):
         )
 
         adapter.freeze()
-        # Keep the full prefix in RPC metadata while registering the native route
-        # once on this router. Including the prefixed adapter would double it.
         route = adapter.routes[0]
         if not isinstance(route, APIWebSocketRoute):
             raise ConfigurationError("The channel adapter did not produce a WebSocket")
@@ -481,7 +431,6 @@ class APIRouter(CanonRouter):
 def prepare_router_inclusions(
     wrapper: FastAPIRouter, routers: Sequence[FastAPIRouter]
 ) -> None:
-    """Compose a fresh wrapper while keeping its policies local until installation."""
     if isinstance(wrapper, APIRouter):
         wrapper._defer_child_policies = True
     for router in routers:
@@ -489,7 +438,6 @@ def prepare_router_inclusions(
 
 
 def activate_child_policies(router: FastAPIRouter) -> None:
-    """Apply a prepared wrapper's policies to future declarations on live children."""
     if isinstance(router, APIRouter) and router._defer_child_policies:
         for child in router._websocket_children:
             for policy in router._websocket_requirements():
@@ -498,7 +446,6 @@ def activate_child_policies(router: FastAPIRouter) -> None:
 
 
 def _channel_path_model(protocol: RpcProtocol) -> type[BaseModel] | None:
-    """Combine the operations' ``Path()`` parameters into one handshake model."""
     from fastapi_canon.integrations.websockets.protocol import (
         ChannelPathParams,
         path_input_names,

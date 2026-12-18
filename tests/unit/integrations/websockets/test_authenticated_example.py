@@ -31,8 +31,11 @@ def test_authenticated_calls_and_expiry(monkeypatch):
         timers.append((timestamp, callback))
         return SimpleNamespace(cancel=lambda: None)
 
+    # smelt: ignore-next[tests/private-access] -- fires expiry on demand
     monkeypatch.setattr(connection_module, "_schedule_expiry", schedule)
-    expiry = time.time() + 3600  # smelt: ignore[TST011] -- logins expire by wall clock
+    expiry = (
+        time.time() + 3600
+    )  # smelt: ignore[tests/nondeterministic-data] -- logins expire by wall clock
     app = create_app()
     with TestClient(app) as client:
         sessions = client.portal.call(app.state.dishka_container.get, Sessions)

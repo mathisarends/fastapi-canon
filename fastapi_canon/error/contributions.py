@@ -9,11 +9,11 @@ type RegistryContributions = tuple[ErrorRegistry, ...]
 @runtime_checkable
 class ErrorRegistrySource(Protocol):
     @property
-    def error_registries(self) -> RegistryContributions: ...
+    def error_registries(self) -> RegistryContributions:
+        """Return the error registries this source contributes."""
 
 
 def error_registries(source: object) -> RegistryContributions:
-    """Read the same typed contribution contract from routers and endpoints."""
     if isinstance(source, ErrorRegistrySource):
         return source.error_registries
     return ()
@@ -22,5 +22,4 @@ def error_registries(source: object) -> RegistryContributions:
 def attach_error_registries(
     endpoint: object, registries: Sequence[ErrorRegistry]
 ) -> None:
-    """Function metadata survives FastAPI router inclusion via the endpoint."""
     endpoint.__dict__["error_registries"] = tuple(dict.fromkeys(registries))

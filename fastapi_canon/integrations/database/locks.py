@@ -7,13 +7,6 @@ type SqliteLockPolicy = Literal["error", "ignore"]
 
 
 class AcquireTransactionLock:
-    """Coordinate transactions across processes until commit or rollback.
-
-    SQLite does not implement PostgreSQL advisory locks. Its default is to fail
-    explicitly; sqlite='ignore' is an opt-in for callers whose SQLite execution
-    does not require these concurrency guarantees, such as isolated SQL tests.
-    """
-
     def __init__(
         self, session: AsyncSession, *, sqlite: SqliteLockPolicy = "error"
     ) -> None:
@@ -33,8 +26,6 @@ class AcquireTransactionLock:
                 "Advisory transaction locks require PostgreSQL; "
                 "SQLite offers no equivalent guarantee"
             )
-        # Use the session's current connection so the lock shares its exact
-        # transaction, including callers that use savepoints or explicit commits.
         connection = await self._session.connection()
         await connection.execute(
             text("SELECT pg_advisory_xact_lock(:key)"), {"key": key}

@@ -59,7 +59,6 @@ class _Imports:
             self._modules.setdefault(self._resolve(module), set()).update(names)
 
     def add_module(self, module: str) -> None:
-        """Import a whole module, as in ``import asyncio``."""
         self._plain.add(module)
 
     def render(self) -> str:
@@ -79,7 +78,6 @@ class _Imports:
         return "\n\n".join("\n".join(groups[rank]) for rank in sorted(groups))
 
     def _resolve(self, module: str) -> str:
-        """Render imports of the own package as relative imports."""
         package = self._relative_to
         if package is None:
             return module
@@ -102,7 +100,6 @@ def render_files(
     *,
     shared_models: frozenset[str] | None = None,
 ) -> dict[str, str]:
-    """Render one generated Python leaf package."""
     view = client_view(ir, api_root=options.api_root, api_names=options.api_names)
     client_name = _client_name(ir, options)
     _validate(
@@ -311,11 +308,13 @@ def _render_models(
             imports.add("enum", "IntEnum" if declaration.integral else "StrEnum")
         elif isinstance(declaration, ModelDecl) and declaration.closed:
             imports.add("pydantic", "ConfigDict")
+    declarations = [d for d in ir.declarations if d.name not in shared]
+    models = [m for m in ir.models if m.name not in shared]
     body = render_template(
         "python/models.py.j2",
         filters=_template_filters(imports, options),
-        declarations=[d for d in ir.declarations if d.name not in shared],
-        models=[m for m in ir.models if m.name not in shared],
+        declarations=declarations,
+        models=models,
         base_model_name=options.base_model_name,
     )
     body = _collapse_blank_lines(body)
@@ -960,20 +959,21 @@ def _parameter_annotation(
 
 
 def _annotation(expression: TypeExpr, imports: _Imports) -> str:
-    if isinstance(expression, PrimitiveType):
-        return _primitive_annotation(expression.primitive, imports)
-    if isinstance(expression, NamedType):
-        return _schema_name(expression.name)
-    if isinstance(expression, LiteralType):
-        imports.add("typing", "Literal")
-        return f"Literal[{_literal(expression.value)}]"
-    if isinstance(expression, EnumLiteralType):
-        imports.add("typing", "Literal")
-        return f"Literal[{_schema_name(expression.enum)}.{expression.member}]"
-    if isinstance(expression, ListType):
-        return f"list[{_annotation(expression.item, imports)}]"
-    if isinstance(expression, MapType):
-        return f"dict[str, {_annotation(expression.value, imports)}]"
+    match expression:
+        case PrimitiveType():
+            return _primitive_annotation(expression.primitive, imports)
+        case NamedType():
+            return _schema_name(expression.name)
+        case LiteralType():
+            imports.add("typing", "Literal")
+            return f"Literal[{_literal(expression.value)}]"
+        case EnumLiteralType():
+            imports.add("typing", "Literal")
+            return f"Literal[{_schema_name(expression.enum)}.{expression.member}]"
+        case ListType():
+            return f"list[{_annotation(expression.item, imports)}]"
+        case MapType():
+            return f"dict[str, {_annotation(expression.value, imports)}]"
     union = _union(tuple(_annotation(member, imports) for member in expression.members))
     if expression.discriminator is None:
         return union

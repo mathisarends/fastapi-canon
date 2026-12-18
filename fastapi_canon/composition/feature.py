@@ -24,8 +24,6 @@ from fastapi_canon.routing.policy import normalize_raises
 
 @dataclass(frozen=True, slots=True, init=False)
 class Feature:
-    """An immutable declaration of one feature's FastAPI contributions."""
-
     name: str
     routers: tuple[APIRouter, ...]
     providers: tuple[Provider | Callable[[], Provider], ...]
@@ -110,7 +108,6 @@ class Feature:
 
     @property
     def error_registry(self) -> ErrorRegistry | None:
-        """Explicit ``errors`` plus errors declared on the current routers."""
         router_errors = collect_router_errors(self.routers, feature_name=self.name)
         return merge_errors(
             tuple(
@@ -128,8 +125,6 @@ class Feature:
 
 @dataclass(frozen=True, slots=True, init=False)
 class ErrorOptions:
-    """Application-wide options for composing feature error registries."""
-
     type_base: str | None
     registry_name: str | None
     include_validation_error: bool
@@ -297,7 +292,6 @@ def _normalize_handlers(
 
 
 class _HandlerMap(Mapping[type[Exception], ExceptionHandler]):
-    # Read-only and hashable, so Feature keeps its frozen dataclass hash.
     __slots__ = ("_handlers",)
 
     def __init__(self, handlers: dict[type[Exception], ExceptionHandler]) -> None:

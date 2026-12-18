@@ -13,8 +13,6 @@ from fastapi_canon.integrations.websockets.dependencies import (
 
 
 class ContextDependencies:
-    """Compile typed context hooks into ordinary FastAPI dependencies."""
-
     def __init__(
         self,
         context: Callable[..., Any],
@@ -97,6 +95,7 @@ class ContextDependencies:
             )
         )
 
+        # smelt: ignore-next[typing/implicit-keyword-contract] -- resolved handler args
         async def invoke(**arguments: Any) -> Any:
             preparation: Preparation = arguments.pop(scope_name)
             result = (
@@ -106,8 +105,6 @@ class ContextDependencies:
             )
             preparation.values[result_type] = result
             if root:
-                # FastAPI's generator dependency also exits on errors before the
-                # root runs. Successful admission closes early, before accept().
                 await preparation.stack.aclose()
                 return dict(preparation.values)
             return result

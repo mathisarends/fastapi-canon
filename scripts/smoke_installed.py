@@ -143,7 +143,6 @@ def _main() -> None:
                 await socket.send(SocketOutput(value=message.value + 1))
 
         routers.append(rpc)
-        # InMemorySocketFactory serves a CanonWebSocketRouter, not an APIRouter.
         rpc_service = CanonWebSocketRouter()
         rpc_service.socket("/rpc", channels=[channel])
         rpc_service.socket("/messages", messages, name="messages")
@@ -209,8 +208,6 @@ def _main() -> None:
     if "websockets" in selected and importlib.util.find_spec("jinja2"):
         _rpc_codegen(rpc_service)
     if selected >= _STACK:
-        # Run the same composition/lifecycle regression against installed wheels.
-
         example = runpy.run_path(
             str(Path(__file__).resolve().parents[1] / "examples/stack_service.py")
         )
@@ -239,6 +236,7 @@ def _uploads_check() -> None:
     async def upload(
         document: UploadFile,
         attachments: list[UploadFile],
+        *,
         title: Annotated[str, Form()],
         note: Annotated[str | None, Form()] = None,
     ) -> dict:
@@ -405,7 +403,6 @@ def _database_check(selected: set[str]) -> None:
 
 
 def _request_logging_check() -> None:
-    """Exercise core-only request records against the actual installed wheel."""
     from fastapi_canon import Composition
 
     logger = logging.getLogger("fastapi_canon.access")
@@ -468,7 +465,6 @@ def _resource_telemetry_check(selected: set[str]) -> None:
 
 
 def _observation_check(*, enabled: bool) -> None:
-    """Exercise installed decorators with no optional SDK or source overrides."""
     from dishka import FromDishka, Provider, Scope, provide
     from dishka.integrations.fastapi import inject
     from fastapi_canon import APIRouter, Composition, Feature
@@ -602,7 +598,8 @@ def _skill_check() -> None:
 
 
 def _cli(name: str) -> None:
-    executable = Path(sys.executable).with_name(
+    interpreter = Path(sys.executable)
+    executable = interpreter.with_name(
         "fastapi-canon.exe" if sys.platform == "win32" else "fastapi-canon"
     )
     subprocess.run(
@@ -648,7 +645,6 @@ def _core_generation_diagnostics() -> None:
 
 
 def _offline_sse_codegen() -> None:
-    """Generate from a saved contract, including with codegen-only dependencies."""
     contract = (
         Path(__file__).resolve().parents[1] / "tests/fixtures/sse/models.openapi.json"
     )
@@ -778,7 +774,6 @@ def _rpc_codegen(rpc_service) -> None:
 
 
 def _router_policies() -> None:
-    """Check the public policy API against installed wheels, including minima."""
     from fastapi_canon import (
         APIRouter,
         Composition,

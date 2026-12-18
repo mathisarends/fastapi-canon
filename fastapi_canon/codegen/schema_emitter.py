@@ -32,8 +32,6 @@ def property_name(name: str) -> str:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SharedModels:
-    """Models a transport client imports from one module instead of declaring."""
-
     module: str
     names: Mapping[str, str]
 
@@ -42,8 +40,6 @@ class SharedModels:
 
 
 class SchemaEmitter:
-    """Translate the JSON Schema subset produced by Pydantic into TypeScript."""
-
     def __init__(
         self,
         names: Mapping[str, str],
@@ -143,7 +139,6 @@ class SchemaEmitter:
                 return f"{record}<string, never>"
             if additional is True:
                 return f"{record}<string, unknown>"
-            # An index signature also permits recursive dictionary aliases.
             return f"{{ [key: string]: {self.type(additional, indent)} }}"
         inner = indent + "  "
         lines = ["{"]
@@ -164,10 +159,8 @@ class SchemaEmitter:
         if isinstance(prefix_items, list):
             elements = [self.type(item, indent) for item in prefix_items]
             minimum = schema.get("minItems", len(elements))
-            rendered = [
-                element if index < minimum else f"{_wrap(element)}?"
-                for index, element in enumerate(elements)
-            ]
+            optional = [f"{_wrap(element)}?" for element in elements[minimum:]]
+            rendered = [*elements[:minimum], *optional]
             if items is not False and schema.get("maxItems") != len(elements):
                 rendered.append(f"...{_wrap(self.type(items, indent))}[]")
             return f"[{', '.join(rendered)}]"

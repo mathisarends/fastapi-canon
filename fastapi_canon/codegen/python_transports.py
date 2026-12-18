@@ -27,24 +27,11 @@ _PROBLEM_EXPORTS = (
 
 
 def stream_contract(document: dict[str, Any]) -> Contract:
-    if any(
-        is_event_stream(media)
-        for item in document.get("paths", {}).values()
-        for op in resolve_ref(document, item).values()
-        if isinstance(op, dict)
-        for status, response in op.get("responses", {}).items()
-        if status.startswith("2")
-        for media in resolve_ref(document, response).get("content", {})
-    ):
+    if _streams_events(document):
         diagnostics: list[GenerationDiagnostic] = []
         contract = build_ir(document, diagnostics=diagnostics)
-        emit_diagnostics(
-            [
-                item
-                for item in diagnostics
-                if item.keyword != "format" or item.value not in STRING_FORMATS
-            ]
-        )
+        reported = [item for item in diagnostics if _reported(item)]
+        emit_diagnostics(reported)
         return contract
     return Contract((), (), ())
 
@@ -67,7 +54,8 @@ class PythonTransports:
         self.files["models.py"] = files.pop("models.py")
         files["models.py"] = _exports("..models", tuple(sorted(models.declarations)))
         files["problem.py"] = _exports("..problem", _PROBLEM_EXPORTS)
-        self.files.update({f"sse/{name}": text for name, text in files.items()})
+        for name, text in files.items():
+            self.files[f"sse/{name}"] = text
         for operation in contract.operations:
             path = tuple(map(python_identifier, (*operation.group, operation.name)))
             self.methods.append(
@@ -124,7 +112,8 @@ class PythonTransports:
             shared_models=shared,
         )
         files["internal/problem.py"] = _exports("...problem", _PROBLEM_EXPORTS)
-        self.files.update({f"rpc/{name}": text for name, text in files.items()})
+        for name, text in files.items():
+            self.files[f"rpc/{name}"] = text
         self.rpc_exports = {
             d.name: pascal_case(d.name) for d in ir.declarations if d.name not in shared
         }
@@ -148,3 +137,26 @@ class PythonTransports:
 
 def _exports(module: str, names: tuple[str, ...]) -> str:
     return "".join(f"from {module} import {name} as {name}\n" for name in names)
+
+
+def _reported(item: GenerationDiagnostic) -> bool:
+    return item.keyword != "format" or item.value not in STRING_FORMATS
+
+
+def _streams_events(document: dict[str, Any]) -> bool:
+    for item in document.get("paths", {}).values():
+        for operation in resolve_ref(document, item).values():
+            if isinstance(operation, dict) and _responds_with_events(
+                document, operation
+            ):
+                return True
+    return False
+
+
+def _responds_with_events(document: dict[str, Any], operation: dict[str, Any]) -> bool:
+    return any(
+        is_event_stream(media)
+        for status, response in operation.get("responses", {}).items()
+        if status.startswith("2")
+        for media in resolve_ref(document, response).get("content", {})
+    )

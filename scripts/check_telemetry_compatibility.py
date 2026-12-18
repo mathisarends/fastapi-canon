@@ -1,5 +1,3 @@
-"""Exercise Canon's private FastAPI bridge from wheels in fresh environments."""
-
 import argparse
 import subprocess
 import sys
@@ -11,7 +9,9 @@ _ROOT = Path(__file__).resolve().parents[1]
 
 
 def _main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description="Exercise Canon's FastAPI bridge from wheels in fresh environments."
+    )
     parser.add_argument("--verify", action="store_true")
     parser.add_argument("--python", default="3.12")
     parser.add_argument("--fastapi", action="append")
@@ -124,10 +124,14 @@ def _verify() -> None:
         assert len(port_spans) == 1
         data = reader.get_metrics_data()
         assert data is not None
-        counts = {
-            metric.name: sum(point.count for point in metric.data.data_points)
+        scopes = [
+            scope
             for resource in data.resource_metrics
             for scope in resource.scope_metrics
+        ]
+        counts = {
+            metric.name: sum(point.count for point in metric.data.data_points)
+            for scope in scopes
             for metric in scope.metrics
             if isinstance(metric.data, Histogram)
         }
@@ -139,8 +143,6 @@ def _verify() -> None:
         with tracer.get_tracer("owner").start_as_current_span("owner"):
             pass
         assert exporter.get_finished_spans()[-1].name == "owner"
-        # Minimum FastAPI can expose telemetry route contexts without a cached
-        # regex. Repeated builds and collision checks must retain converter rules.
         app.get("/{alias:str}", operation_id="late.alias")(lambda alias: "late")
         report = composition.check(app)
         assert report.has_errors

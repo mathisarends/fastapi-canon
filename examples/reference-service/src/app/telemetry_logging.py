@@ -1,5 +1,3 @@
-"""Application startup owns the demo's single Python logging export path."""
-
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -15,8 +13,6 @@ def export_python_logs(provider: LoggerProvider) -> Iterator[None]:
     handler = LoggingHandler(level=logging.INFO, logger_provider=provider)
     root.setLevel(logging.INFO)
     root.addHandler(handler)
-    # Uvicorn's own configuration installs a console handler on this parent.
-    # Route its diagnostics through the same OTLP handler exactly once.
     uvicorn = logging.getLogger("uvicorn")
     previous_handlers = uvicorn.handlers[:]
     previous_propagate = uvicorn.propagate

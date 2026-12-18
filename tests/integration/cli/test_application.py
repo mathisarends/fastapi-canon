@@ -189,8 +189,6 @@ def test_transport_export_rejects_a_factory_with_required_arguments(
     assert not (application_module / "sse.json").exists()
 
 
-# Every command must render both loader error types. The loader itself resolves
-# the remaining target shapes before returning control to any command.
 @pytest.mark.parametrize(
     ("kind", "reference", "hint"),
     [

@@ -490,21 +490,20 @@ def test_generated_python_error_boundaries_are_smelt_clean(
     assert generate_python_client(document, output, options, check=True) == ()
     (tmp_path / "smelt.yml").write_text(
         textwrap.dedent(f"""\
-            version: 2
+            version: 4
             project:
               root_packages: [{PACKAGE}]
               source_roots: [src]
             architecture:
               layers:
                 infrastructure:
-                  path: infrastructure
                   may_depend_on: []
                   third_party: allow
                   modules: [{PACKAGE}]
             rules:
-              imports/prefer-package-import: warning
-              visibility/internal-public-module-symbol: warning
-              architecture/layer-boundary: error
+              api/prefer-facade-import: warning
+              visibility/prefer-private-symbol: warning
+              architecture/forbidden-layer-dependency: error
               architecture/shared-imports-feature: error
             """),
         encoding="utf-8",
@@ -522,7 +521,7 @@ def test_generated_python_error_boundaries_are_smelt_clean(
             "--config",
             "smelt.yml",
             "--select",
-            "IMP004,VIS002",
+            "api/prefer-facade-import,visibility/prefer-private-symbol",
             "--fail-on",
             "warning",
             *targets,
@@ -697,7 +696,6 @@ def _error_document(*, with_errors: bool) -> dict[str, Any]:
             LookupError, status=404, code="project_missing", title="Missing project"
         )
         channel = WebSocketChannel(namespace="demo", raises=(UnavailableError, missing))
-        # Manual assembly: an installed catalog resolves problem type URIs.
         app = FastAPI()
         ErrorRegistry(errors=[missing], type_base="urn:example:problems").install(app)
 

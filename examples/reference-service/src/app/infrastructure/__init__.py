@@ -1,1 +1,1 @@
-"""Shared infrastructure mechanisms."""
+pass

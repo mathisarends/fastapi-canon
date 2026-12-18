@@ -39,13 +39,6 @@ _MISSING = object()
 
 
 class InheritedContract(BaseRoute):
-    """Carry a router's declared errors to every operation it includes.
-
-    FastAPI applies router-level ``callbacks`` to included operations, with both
-    eager and lazy inclusion, and documents only ``APIRoute`` callbacks. Canon
-    reads this marker when it compiles the OpenAPI document.
-    """
-
     def __init__(
         self, errors: tuple[AnyError, ...], http_statuses: tuple[int, ...]
     ) -> None:
@@ -64,7 +57,6 @@ class InheritedContract(BaseRoute):
 
 
 def inherited_contract(route: object) -> tuple[tuple[AnyError, ...], tuple[int, ...]]:
-    """Return errors and HTTP statuses that enclosing routers declare."""
     markers = [
         callback
         for callback in getattr(route, "callbacks", None) or ()
@@ -114,8 +106,6 @@ def install_openapi(
         if app.openapi_schema is not None:
             return app.openapi_schema
         document = previous_openapi()
-        # FastAPI caches its document before our validation. Do not retain an
-        # uncompiled schema if compilation fails.
         app.openapi_schema = None
         current = installation.configuration
         compiled = _compile_document(
@@ -205,7 +195,6 @@ def compile_problem_schema(
     *,
     include_status: bool,
 ) -> dict[str, Any]:
-    """Compile one standalone problem schema for any documented binding."""
     type_uri = registry.type_uri_for(error)
     if type_uri is None:
         msg = f"error {error.code!r} has no resolved problem type URI"
@@ -260,7 +249,6 @@ class _OpenAPIInstallation:
 def _inherited_operations(
     app: FastAPI,
 ) -> dict[str, tuple[tuple[AnyError, ...], tuple[int, ...]]]:
-    # The routing facade loads route classes that use this module's contract marker.
     from fastapi_canon.routing.traversal import iter_contract_routes
 
     result: dict[str, tuple[tuple[AnyError, ...], tuple[int, ...]]] = {}
@@ -372,7 +360,6 @@ def _compile_document(
                     "inherited router errors require an error registry"
                 )
             if operation.get("callbacks") == {}:
-                # Only Canon's contract markers were callbacks of this operation.
                 del operation["callbacks"]
             shared, shared_statuses = inherited[path]
             _compose_inherited_responses(
@@ -432,7 +419,6 @@ def _compile_error_schema(
     registry: ErrorCatalog,
     error: AnyError,
 ) -> dict[str, Any]:
-    """Adapt the shared problem schema to OpenAPI component references."""
     return cast(
         dict[str, Any],
         _rewrite_local_definitions(
@@ -541,7 +527,6 @@ def _response_for_contracts(
 def _identify_problem_types(
     path: str, response: dict[str, Any], components: dict[str, Any]
 ) -> None:
-    """Resolve identities after composition has supplied all problem type URIs."""
     schema = response["content"][_PROBLEM_MEDIA_TYPE]["schema"]
     variants = schema.get("oneOf")
     if not isinstance(variants, list):
@@ -682,14 +667,15 @@ def _request_validation_schema(registry: ErrorCatalog) -> dict[str, Any]:
 
 def _rewrite_local_definitions(value: Any, component: str) -> Any:
     if isinstance(value, dict):
-        return {
-            key: (
-                item.replace("#/$defs/", f"#/components/schemas/{component}/$defs/")
-                if key == "$ref" and isinstance(item, str)
-                else _rewrite_local_definitions(item, component)
-            )
-            for key, item in value.items()
-        }
+        rewritten: dict[str, Any] = {}
+        for key, item in value.items():
+            if key == "$ref" and isinstance(item, str):
+                rewritten[key] = item.replace(
+                    "#/$defs/", f"#/components/schemas/{component}/$defs/"
+                )
+            else:
+                rewritten[key] = _rewrite_local_definitions(item, component)
+        return rewritten
     if isinstance(value, list):
         return [_rewrite_local_definitions(item, component) for item in value]
     return value
@@ -819,7 +805,6 @@ def _compile_stream_contract(
 def _add_problem_component(
     components: dict[str, Any], name: str, schema: dict[str, Any]
 ) -> None:
-    """Register a Canon-owned problem schema with its ownership marker."""
     schema = {**schema, "x-canon-problem": True}
     existing = components.get(name)
     if existing is not None and existing != schema:
@@ -837,10 +822,8 @@ def _add_builtin_response(
     component: str,
     title: str,
 ) -> None:
-    """Include framework failures in the same union as declared domain failures."""
     reference = f"#/components/schemas/{component}"
     response = responses.setdefault(str(status), {"description": title})
-    # Explicit manual response references remain application-owned.
     if "$ref" in response:
         return
     content = response.setdefault("content", {})

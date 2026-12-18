@@ -46,8 +46,6 @@ _CLOSED = object()
 
 
 class SocketFaults:
-    """Directional faults for one in-memory socket; gates create no worker tasks."""
-
     def __init__(
         self,
         *,
@@ -70,9 +68,11 @@ class SocketFaults:
         self.delay = delay
         self.sleep = sleep
         self.half_open = half_open
-        self.frames_sent = 0  # smelt: ignore[VIS004] -- Consumer frame counter.
-        # Public testing-library state is deliberately inspected by consumer tests.
-        self.blocked = asyncio.Event()  # smelt: ignore[VIS010] -- Public send gate.
+        # smelt: ignore-next[visibility/prefer-private-symbol] -- consumer frame counter
+        self.frames_sent = 0
+        self.blocked = (
+            asyncio.Event()
+        )  # smelt: ignore[visibility/prefer-private-symbol] -- Public send gate.
         self.held = asyncio.Event()
         self._send_gate = asyncio.Event()
         self._send_gate.set()
@@ -86,7 +86,6 @@ class SocketFaults:
         return len(self._held)
 
     def hold(self) -> None:
-        """Buffer delivered frames while allowing send to finish."""
         self._holding = True
         self.held.clear()
 
@@ -99,7 +98,6 @@ class SocketFaults:
                 queue.put_nowait(frame)
 
     def block(self) -> None:
-        """Block send itself until unblock or disconnect."""
         self.blocked.clear()
         self._send_gate.clear()
 
@@ -270,8 +268,6 @@ class InMemorySocket:
 
 
 class InMemoryClientSocket:
-    """The generated client's send/recv/close view of the same socket queues."""
-
     def __init__(self, socket: InMemorySocket) -> None:
         self.server_socket = socket
 
@@ -312,8 +308,6 @@ class RpcTestHandshakeRejected(Exception):
 
 
 class InMemorySocketFactory:
-    """Repeated generated-client connections to a service without network I/O."""
-
     def __init__(
         self,
         service: CanonWebSocketRouter,
@@ -328,8 +322,8 @@ class InMemorySocketFactory:
         self.resolver = resolver
         self.context = context
         self.limits = limits
-        # Public testing-library state is deliberately inspected by consumer tests.
-        self.attempts = 0  # smelt: ignore[VIS010] -- Consumer retry counter.
+        # smelt: ignore-next[visibility/prefer-private-symbol] -- consumer retry counter
+        self.attempts = 0
         self.sockets: list[InMemorySocket] = []
         self._tasks: list[asyncio.Task[None]] = []
         self._rejections: deque[RpcTestHandshakeRejected] = deque()
@@ -577,7 +571,6 @@ class RpcTestClient:
         return cast(tuple[str, Any], item)
 
     async def next_message(self) -> str | bytes:
-        """Receive the next text or binary message of a socket endpoint."""
         if not self._socket:
             raise TypeError("next_message() is only available for socket endpoints")
         try:
@@ -588,7 +581,6 @@ class RpcTestClient:
             ) from error
 
     async def send_message(self, message: str | bytes) -> None:
-        """Send a text (``str``) or binary message to a socket endpoint."""
         if not self._socket:
             raise TypeError("send_message() is only available for socket endpoints")
         await self.socket.client_send(message)
@@ -617,7 +609,6 @@ class RpcTestClient:
         )
 
     async def closed(self) -> tuple[RpcConnectionClose, str] | None:
-        """Wait until the server finished the connection and return its close."""
         if self._task is not None:
             with suppress(asyncio.CancelledError):
                 await self._task
@@ -680,6 +671,7 @@ class _ASGIService:
                 return endpoint, matched.groupdict()
         return None
 
+    # smelt: ignore-next[typing/implicit-keyword-contract] -- RpcServer.serve shape
     async def serve(self, socket: InMemorySocket, **options: Any) -> None:
         connection = _ASGIConnection(socket)
         try:

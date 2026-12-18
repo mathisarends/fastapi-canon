@@ -15,11 +15,8 @@ type HttpClient = Literal["httpx", "httpx2"]
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class TargetConfig:
-    """One validated ``[[targets]]`` entry of the code generation configuration."""
-
     name: str
     generator: str
-    """The registered generator name, or ``external``."""
     language: str = "typescript"
     output: Path | None = None
     package: str = "api_client"
@@ -33,17 +30,10 @@ class TargetConfig:
     allow_diagnostics: Path | None = None
     include_operations: tuple[str, ...] | None = None
     options: Mapping[str, Any] = field(default_factory=dict)
-    """Generator-specific settings that Canon does not interpret."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Rendering:
-    """Rendered client files and the writer that owns their output directory.
-
-    ``write(check=...)`` returns the paths that differ; with ``check=True`` it
-    must not write.
-    """
-
     files: Mapping[str, str]
     write: Callable[..., tuple[Path, ...]]
 
@@ -80,11 +70,11 @@ class ApplicationGenerator(Protocol):
 
     def render_application(
         self, target: TargetConfig, documents: dict[str, Any], contracts: Path
-    ) -> Rendering: ...
+    ) -> Rendering:
+        """Render *target* from the live app's contract *documents*."""
 
 
 def contract_kinds() -> frozenset[str]:
-    """Return ``openapi`` and every contract kind read by an installed generator."""
     kinds = {"openapi"}
     for name in _registered():
         try:
@@ -98,7 +88,6 @@ def contract_kinds() -> frozenset[str]:
 
 
 def load_generator(name: str) -> Generator:
-    """Load the generator registered as *name*."""
     registered = _registered()
     if name not in registered:
         available = ", ".join(sorted(registered)) or "none"

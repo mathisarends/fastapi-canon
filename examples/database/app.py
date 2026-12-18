@@ -17,7 +17,8 @@ class Item(BaseModel):
 
 class ItemRepository(ABC):
     @abstractmethod
-    async def add(self, name: str) -> None: ...
+    async def add(self, name: str) -> None:
+        """Store a new item with this name."""
 
 
 class SqlItemRepository(ItemRepository):
@@ -52,7 +53,7 @@ async def create_item(item: Item, create: Inject[CreateItem]) -> Item:
     return await create(item)
 
 
-app = Composition(
+composition = Composition(
     features=[
         Feature(
             name="items",
@@ -62,4 +63,5 @@ app = Composition(
         )
     ],
     integrations=[database],
-).build(FastAPI())
+)
+app = composition.build(FastAPI())

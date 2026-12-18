@@ -49,8 +49,6 @@ from fastapi_canon.openapi import (
 
 @dataclass(frozen=True, slots=True, init=False)
 class Composition(CompositionConfig):
-    """An ordered, reusable declaration of an application's features."""
-
     def __init__(
         self,
         *,
@@ -108,15 +106,10 @@ class Composition(CompositionConfig):
         )
 
     def build(self, app: FastAPI) -> FastAPI:
-        """Install this composition into *app*, validate it and return the app.
-
-        Building the same composition again only repeats validation.
-        """
         finalizers = pending_finalizers(app, self)
         try:
             if not apply_composition(app, self, finalizers):
                 raise_check_errors(self.check(app))
-            # Regenerate OpenAPI so routes added since an earlier build are included.
             app.openapi_schema = None
             validate_openapi_contracts(app)
         except BaseException:
@@ -125,11 +118,6 @@ class Composition(CompositionConfig):
         return app
 
     def override(self, *providers: Provider | Callable[[], Provider]) -> Composition:
-        """Return a copy whose *providers* replace existing Dishka bindings.
-
-        Overrides are added after feature and integration bindings, so they win.
-        Each override may only provide types that one of those already provides.
-        """
         if not providers:
             raise FeatureConfigurationError("override expects at least one provider")
         overrides = unique_provider_sources(
@@ -147,13 +135,6 @@ class Composition(CompositionConfig):
         features: Sequence[str],
         integrations: Sequence[Integration] | None = None,
     ) -> Composition:
-        """Return a copy that serves only the named *features*.
-
-        Selected features keep their routers, lifespans, checks and parts for
-        enabled integrations in the original order. Every feature contributes
-        its providers, errors and exception handlers. Pass *integrations* to
-        replace the enabled integrations.
-        """
         raw_features: object = features
         if not isinstance(raw_features, Sequence) or isinstance(raw_features, str):
             raise FeatureConfigurationError("for_test features must be a list of names")
@@ -175,13 +156,12 @@ class Composition(CompositionConfig):
             selected.add(name)
         active = self.integrations if integrations is None else tuple(integrations)
         enabled = {type(integration) for integration in active}
+        test_features = [
+            _test_feature(feature, selected=feature.name in selected, enabled=enabled)
+            for feature in self.features
+        ]
         return Composition(
-            features=[
-                _test_feature(
-                    feature, selected=feature.name in selected, enabled=enabled
-                )
-                for feature in self.features
-            ],
+            features=test_features,
             errors=self.errors,
             router_factory=self.router_factory,
             integrations=active,
@@ -193,11 +173,6 @@ class Composition(CompositionConfig):
 
     @asynccontextmanager
     async def container(self) -> AsyncGenerator[AsyncContainer, None]:
-        """Open the composed APP-scope container without a FastAPI application.
-
-        It validates feature and integration providers against feature error
-        declarations, skips HTTP setup and lifespans, and closes on exit.
-        """
         container = prepare_standalone_container(self)
         try:
             yield container
@@ -205,7 +180,6 @@ class Composition(CompositionConfig):
             await container.close()
 
     def check(self, app: FastAPI) -> CheckReport:
-        """Check configuration without starting lifespans or resolving services."""
         if not isinstance(app, FastAPI):
             raise FeatureConfigurationError("app must be a FastAPI instance")
         installed = getattr(app.state, INSTALLATION_STATE_KEY, None)
@@ -228,7 +202,6 @@ class Composition(CompositionConfig):
 
 
 def check_app(app: FastAPI) -> CheckReport:
-    """Check the installed composition without entering lifespan or taking ownership."""
     raw_app: object = app
     if not isinstance(raw_app, FastAPI):
         raise FeatureConfigurationError("app must be a FastAPI instance")
@@ -241,10 +214,6 @@ def check_app(app: FastAPI) -> CheckReport:
 
 
 def inspect_app(app: FastAPI) -> CompositionInfo:
-    """Return the HTTP snapshot recorded when a Composition was built into *app*.
-
-    The snapshot is detached: routes added after the build are not included.
-    """
     raw_app: object = app
     if not isinstance(raw_app, FastAPI):
         raise FeatureConfigurationError("app must be a FastAPI instance")

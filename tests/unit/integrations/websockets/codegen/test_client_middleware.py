@@ -316,14 +316,8 @@ def test_removed_hook_options_are_rejected(client_module, factory):
             client.with_transports(object(), hooks=[])
         else:
             client.connect(hooks=[])
-    # Check the complete set of removed exports alongside each rejected constructor
-    # form.
-    for name in (
-        "RpcClientHook",
-        "RpcMetadataTransport",
-        "RpcConnectionClosed",
-    ):
-        assert not hasattr(client_module, name)
+    removed = ("RpcClientHook", "RpcMetadataTransport", "RpcConnectionClosed")
+    assert [name for name in removed if hasattr(client_module, name)] == []
     assert hasattr(client_module, "RpcTransport")
 
 

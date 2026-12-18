@@ -39,7 +39,6 @@ def generate_python_client(
     *,
     check: bool = False,
 ) -> tuple[Path, ...]:
-    """Write a Python client package and report which files differed."""
     return write_files(output_dir, render_python_client(document, options), check=check)
 
 
@@ -47,7 +46,6 @@ def render_python_client(
     document: dict[str, Any],
     options: PythonClientOptions,
 ) -> Mapping[str, str]:
-    """Render a Python client package as relative path to file content."""
     from fastapi_canon.integrations.websockets.codegen.python import render_files
 
     files = render_files(build_ir(document), options)
@@ -61,7 +59,6 @@ def generate_typescript_client(
     *,
     check: bool = False,
 ) -> tuple[Path, ...]:
-    """Write a TypeScript client package and report which files differed."""
     return write_files(
         output_dir,
         render_typescript_client(document, options),
@@ -73,7 +70,6 @@ def render_typescript_client(
     document: dict[str, Any],
     options: TypeScriptClientOptions,
 ) -> Mapping[str, str]:
-    """Render a TypeScript client package as relative path to file content."""
     from fastapi_canon.integrations.websockets.codegen.typescript import (
         render_files as render_typescript_files,
     )

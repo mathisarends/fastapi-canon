@@ -24,9 +24,7 @@ from fastapi_canon.integrations.sse.codegen.names import identifier
 from fastapi_canon.integrations.sse.codegen.openapi import resolve_ref
 
 _MANIFEST = ".canon-app-sdk.json"
-# Members of the generated classes' Resource base.
 _RESOURCE_MEMBERS = frozenset({"http", "signal", "sse", "rpc"})
-# Members of the Session base of a dedicated connection's class.
 _SESSION_MEMBERS = frozenset({"state", "closed", "close"})
 _IMPORTS = {
     "models": 'import type * as M from "../models.js";',
@@ -41,14 +39,10 @@ type Namespace = dict[str, SdkOperation | SessionNamespace | Namespace]
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SessionNamespace:
-    """Operations that share a dedicated connection, opened by ``connect()``."""
-
     members: Namespace
 
 
 class AppSdkGenerator:
-    """Generate a client for one Canon application."""
-
     contract = "openapi"
     optional_contracts = ("openrpc",)
     settings: Mapping[str, frozenset[str]] = {
@@ -235,7 +229,8 @@ def _namespace(operations: list[SdkOperation], aliases: Any) -> Namespace:
         node[local[-1]] = operation
     if missing := aliases.keys() - sources:
         raise ValueError("Unknown operation-names: " + ", ".join(sorted(missing)))
-    if len({k.casefold() for k in tree}) != len(tree):
+    folded_names = {name.casefold() for name in tree}
+    if len(folded_names) != len(tree):
         raise ValueError(
             "Client feature directory names collide on a case-insensitive filesystem"
         )
@@ -290,12 +285,11 @@ def _features(tree: Namespace) -> dict[str, str]:
 
 
 def _feature(feature: str, methods: Namespace) -> str:
-    """Render one class per namespace of a feature, like the Python client."""
     used: set[str] = set()
     classes: dict[str, list[str]] = {}
     _class((feature,), methods, classes=classes, used=used)
     if "path" in used:
-        used.discard("http")  # The path import also names HttpOptions.
+        used.discard("http")
     context = ["Resource"]
     if "session" in used:
         context += ["Session", "type RpcConnectOptions"]
@@ -321,7 +315,6 @@ def _class(
     name = name or _class_name(path)
     if name in classes:
         raise ValueError(f"Client class name collision at {name}; set operation-names")
-    # Reserve the position so a class precedes its nested namespaces.
     lines = classes[name] = [f"export class {name} extends {base} {{"]
     children = {
         key: _class((*path, key), value, classes=classes, used=used)
@@ -353,7 +346,6 @@ def _connect(
     classes: dict[str, list[str]],
     used: set[str],
 ) -> SdkOperation:
-    """Render the session class and the method that opens its connection."""
     name = _class_name(path).removesuffix("Api") + "Session"
     _class(
         (*path, "session"),
@@ -385,15 +377,12 @@ def _class_name(path: tuple[str, ...]) -> str:
 
 
 def _method(key: str, operation: SdkOperation) -> list[str]:
-    """Lay out a class method, wrapping its parameters like Prettier."""
     arguments = operation.arguments
-    # Without a declared return type, TypeScript infers it from the body.
     returns = f": {operation.returns} {{" if operation.returns else " {"
     lines = [f"  {key}({', '.join(a.text for a in arguments)}){returns}"]
     if arguments and not _fits(lines[0]):
         lines = [f"  {key}("]
         for argument in arguments:
-            # A rest parameter cannot take a trailing comma.
             comma = "" if argument.text.startswith("...") else ","
             if argument.wrapped and not _fits(f"    {argument.text}{comma}"):
                 lines += [f"    {line}" for line in argument.wrapped]
@@ -411,7 +400,6 @@ def _fits(line: str) -> bool:
 
 
 def _continued(line: str) -> str:
-    """Indent a multi-line part's later lines from the line where it starts."""
     indent = line[: len(line) - len(line.lstrip())]
     return line.replace("\n", "\n" + indent)
 

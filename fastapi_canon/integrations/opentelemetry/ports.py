@@ -31,8 +31,6 @@ excluded: ContextVar[bool] = ContextVar("canon.telemetry.excluded", default=Fals
 
 
 class PortTelemetry:
-    """The port tracer and duration histogram of one container's ``Telemetry``."""
-
     def __init__(self, telemetry: Telemetry) -> None:
         self.tracer = trace.get_tracer(
             "fastapi_canon", tracer_provider=telemetry.tracer_provider
@@ -53,8 +51,6 @@ class _InstrumentedProxy:
 
     @property  # type: ignore[misc]  # Proxy type reporting is intentionally read-only.
     def __class__(self) -> type[Any]:
-        # isinstance (including Pydantic's arbitrary-type validation) consults
-        # __class__. Preserve the actual adapter's type without unwrapping it.
         return type(self._instance)
 
     def __getattr__(self, name: str) -> Any:
@@ -120,7 +116,6 @@ class _InstrumentPort:
 
         @wraps(method)
         async def call(proxy: _InstrumentedProxy, *args: Any, **kwargs: Any) -> Any:
-            # Port methods can have the same names as proxy operations.
             target = _InstrumentedProxy.target_method(proxy, name)
             runtime = _InstrumentedProxy.runtime(proxy)
             if excluded.get() or not is_instrumentation_enabled():
@@ -150,7 +145,6 @@ class _InstrumentPort:
                     if not expected:
                         outcome["error.type"] = error_type
                     if span is not None:
-                        # Exception messages/stack traces can contain arguments.
                         span.add_event(
                             "canon.port.expected_exception"
                             if expected
@@ -168,7 +162,6 @@ class _InstrumentPort:
         return call
 
     def _declared(self, error: Exception) -> bool:
-        # A declared client error is an expected outcome, not a failed operation.
         declared = self._errors.resolve(error) if self._errors is not None else None
         return declared is not None and declared.status < 500
 
@@ -178,11 +171,6 @@ def create_instrumentation_providers(
     options: Telemetry,
     errors: ErrorLookup | None = None,
 ) -> tuple[Provider, ...]:
-    """Decorate each ``(feature, port, declaration)`` binding with a proxy.
-
-    Exceptions declared as client errors (status below 500) in *errors* count as
-    expected, in addition to each declaration's ``expected`` types.
-    """
     observer = _InstrumentPort(registrations, options, errors)
     runtimes = tuple(
         _runtime_provider(component)

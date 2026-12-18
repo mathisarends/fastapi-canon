@@ -50,28 +50,26 @@ _REGULAR_CLOSES = (
     RpcConnectionClose.SHUTDOWN,
     RpcConnectionClose.SERVICE_RESTART,
 )
+_TRACE_CONTEXT = TraceContextTextMapPropagator()
+_BAGGAGE = W3CBaggagePropagator()
 
 
-# Public trace-propagation helper for application clients.
-def trace_metadata(  # smelt: ignore[VIS009] -- external API
+def trace_metadata(  # smelt: ignore[visibility/prefer-private-symbol] -- external API
     *, include_baggage: bool = False
 ) -> dict[str, str]:
-    """Return the current W3C context as an RPC request metadata carrier."""
     carrier: dict[str, str] = {}
-    TraceContextTextMapPropagator().inject(carrier)
+    _TRACE_CONTEXT.inject(carrier)
     if include_baggage:
-        W3CBaggagePropagator().inject(carrier)
+        _BAGGAGE.inject(carrier)
     return validate_request_metadata(carrier)
 
 
 def _remote_context(
     carrier: Mapping[str, str], include_baggage: bool
 ) -> context.Context:
-    parent = TraceContextTextMapPropagator().extract(
-        dict(carrier), context=context.Context()
-    )
+    parent = _TRACE_CONTEXT.extract(dict(carrier), context=context.Context())
     if include_baggage:
-        parent = W3CBaggagePropagator().extract(dict(carrier), context=parent)
+        parent = _BAGGAGE.extract(dict(carrier), context=parent)
     return parent
 
 
@@ -86,8 +84,6 @@ def _attached_context(parent: context.Context | None) -> Generator[None, None, N
 
 
 class OpenTelemetry(RpcMiddleware):
-    """Trace WebSocket controller calls and measure connections and streams."""
-
     def __init__(
         self,
         *,

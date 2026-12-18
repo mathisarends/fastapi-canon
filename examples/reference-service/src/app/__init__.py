@@ -1,1 +1,1 @@
-"""FastAPI Canon reference service."""
+pass

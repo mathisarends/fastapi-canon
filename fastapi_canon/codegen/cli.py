@@ -72,9 +72,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 check=args.check,
                 diff=args.diff,
             )
-    # Application exports and generator plugins may fail arbitrarily; preserve the CLI
-    # error envelope.
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 -- exports and generator plugins may fail; keep the CLI error envelope
         if isinstance(error, ImportError):
             message = "Install fastapi-canon[codegen] to generate specialized clients"
         elif isinstance(error, (ValueError, TypeError, OSError)):

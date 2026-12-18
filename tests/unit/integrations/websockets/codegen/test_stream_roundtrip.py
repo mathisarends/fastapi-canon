@@ -101,8 +101,6 @@ def client_package(tmp_path_factory: pytest.TempPathFactory) -> Iterator[ModuleT
 
 
 class LoopbackStream:
-    """A stream transport served by the real runtime over an in-memory socket."""
-
     def __init__(self, package: ModuleType, path: str, recording: Recording) -> None:
         self._package = package
         self.socket = InMemorySocket(path)

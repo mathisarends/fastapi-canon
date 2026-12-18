@@ -108,7 +108,7 @@ dev = [
     "pytest-cov>=6",
     "pytest>=9.1",
     "ruff>=0.15",
-    "smelt-cli==0.21.0",
+    "smelt-cli==0.26.0",
     "ty==0.0.81",
     "twine>=7,<8",
     "types-jsonschema>=4.26",
@@ -137,7 +137,7 @@ extend-exclude = [
 [tool.ruff.lint]
 preview = true
 explicit-preview-rules = true
-select = ["B", "E4", "E7", "E9", "F", "I", "PGH003", "RUF", "SIM", "UP", "PLC2701"]
+select = ["B", "BLE", "E4", "E7", "E9", "F", "I", "PGH003", "RUF", "SIM", "UP", "PLC2701"]
 
 [tool.mypy]
 python_version = "3.12"

@@ -98,7 +98,6 @@ async def test_hung_calls_expire_including_queued_batch_item_and_release_capacit
         timers = [await clock.next() for _ in range(3)]
         await entered.get()
         await entered.get()
-        # Expire the queued item first so it never enters the handler.
         for _, waiting in reversed(timers):
             clock.expire(waiting)
         response = json.loads(await socket.client_receive())
@@ -162,7 +161,7 @@ async def test_cancel_bypasses_saturated_slots_preserves_id_types_and_cleans_sco
             await entered.wait()
             await socket.client_send(json.dumps(deadline_request("1")))
             await recorder.started.get()
-            await recorder.started.get()  # String id is queued behind integer id.
+            await recorder.started.get()
             await socket.client_send(json.dumps(cancel_notification("unknown")))
             await socket.client_send(json.dumps(deadline_request(9, "deadlines.ping")))
             rejection = json.loads(await socket.client_receive())
@@ -178,9 +177,7 @@ async def test_cancel_bypasses_saturated_slots_preserves_id_types_and_cleans_sco
             assert running["id"] == 1 and type(running["id"]) is int
             assert running["error"]["data"]["code"] == "request_cancelled"
             assert stopped.is_set()
-            assert exits == [
-                True
-            ]  # Queued invocation never entered a dependency scope.
+            assert exits == [True]
             scopes = [await recorder.finished.get() for _ in range(3)]
             cancelled = [
                 s
@@ -189,7 +186,7 @@ async def test_cancel_bypasses_saturated_slots_preserves_id_types_and_cleans_sco
             ]
             assert len(cancelled) == 2
             assert all(s.outcome.cancelled for s in cancelled)
-            await socket.client_send(json.dumps(cancel_notification(1)))  # Finished id.
+            await socket.client_send(json.dumps(cancel_notification(1)))
             await socket.client_send(json.dumps(deadline_request(10, "deadlines.ping")))
             assert json.loads(await socket.client_receive())["result"] == "pong"
     finally:
@@ -340,7 +337,6 @@ async def test_cancel_is_processed_while_writer_and_outgoing_queue_are_full(inva
                 await socket.client_send(invalid)
                 if "$/ping" not in invalid:
                     await recorder.finished.get()
-                # The second invalid response fills the queue behind the blocked writer.
                 await asyncio.sleep(0)
                 if "$/ping" in invalid:
                     await socket.client_send(invalid)
@@ -453,7 +449,6 @@ async def test_shutdown_cancellation_releases_admission_without_cancelled_respon
         import fastapi_canon.integrations.websockets.runtime as runtime_module
 
         capacities = []
-        # Unit-test admission accounting independently of network scheduling.
         original = runtime_module.PendingRequests
 
         def capture(limit):
@@ -857,9 +852,7 @@ async def test_batches_reserve_capacity_per_item_and_preserve_response_shape():
             assert json.loads(await socket.client_receive())["result"] == {
                 "value": "after"
             }
-            assert (
-                started.qsize() == 1
-            )  # Only the new call ran; rejected work never ran.
+            assert started.qsize() == 1
         finally:
             release.set()
             await socket.client_disconnect()
@@ -903,7 +896,6 @@ async def test_item_capacity_is_released_after_every_outcome(ending, monkeypatch
         from fastapi_canon.integrations.websockets import RpcInvalidParamsError
 
         capacities = []
-        # Unit-test admission accounting independently of network scheduling.
         original = runtime_module.PendingRequests
 
         def capacity(limit):

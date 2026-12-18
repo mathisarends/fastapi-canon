@@ -68,8 +68,6 @@ class RpcHandshake:
 
 @dataclass(frozen=True, slots=True)
 class RpcConnectionExpiry:
-    """Unix timestamp in seconds returned from a before_accept hook."""
-
     expires_at: float
 
     def __post_init__(self) -> None:
@@ -108,7 +106,6 @@ REJECTION_CLOSES = MappingProxyType(
 def rejection_for(
     error: Exception, rejections: RpcRejections | None
 ) -> RpcReject | None:
-    """Map a failure to a rejection; mapped entries use the error text as reason."""
     if isinstance(error, RpcReject):
         return error
     if rejections is None:
@@ -126,7 +123,6 @@ def rejection_for(
 
 
 def chain_rejections(*levels: RpcRejections | None) -> RpcRejections | None:
-    """Consult ``levels`` in order; the first one that maps a failure wins."""
     present = [level for level in levels if level is not None]
     if len(present) <= 1:
         return present[0] if present else None
@@ -143,19 +139,32 @@ def chain_rejections(*levels: RpcRejections | None) -> RpcRejections | None:
 
 class RpcWebSocket(Protocol):
     @property
-    def handshake(self) -> RpcHandshake: ...
-    async def accept(self, subprotocol: str | None = None) -> None: ...
+    def handshake(self) -> RpcHandshake:
+        """Request details of the opening handshake."""
+
+    async def accept(self, subprotocol: str | None = None) -> None:
+        """Accept the connection, optionally selecting a subprotocol."""
+
     async def reject(
         self,
         rejection: RpcRejection,
         reason: str,
         *,
         headers: Mapping[str, str] | None = None,
-    ) -> None: ...
-    async def receive(self) -> str | bytes: ...
-    async def send(self, message: str) -> None: ...
-    async def send_bytes(self, data: bytes) -> None: ...
-    async def close(self, close: RpcConnectionClose, reason: str) -> None: ...
+    ) -> None:
+        """Reject the handshake with an HTTP denial or a close."""
+
+    async def receive(self) -> str | bytes:
+        """Return the next text or binary message."""
+
+    async def send(self, message: str) -> None:
+        """Send a text message."""
+
+    async def send_bytes(self, data: bytes) -> None:
+        """Send a binary message."""
+
+    async def close(self, close: RpcConnectionClose, reason: str) -> None:
+        """Close the connection with this code and reason."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,7 +175,6 @@ class RpcLimits:
     send_timeout_seconds: float | None = 10.0
     max_batch_size: int = 32
     max_streams: int = 100
-    # Admitted request/notification items, including executing batch members.
     max_pending_requests: int = 1024
     request_timeout_seconds: float | None = None
 
@@ -270,7 +278,6 @@ class RpcConnection:
 
     @property
     def headers(self) -> Mapping[str, str]:
-        """Handshake headers with case-insensitive lookup."""
         return _Headers(self._handshake.headers)
 
     @property

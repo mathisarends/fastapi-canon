@@ -9,7 +9,6 @@ _SCRIPT = Path(__file__).resolve().parents[3] / "scripts/benchmark_tests.py"
 def test_benchmark_records_real_test_phases_fixtures_and_subprocesses(
     tmp_path: Path,
 ) -> None:
-    # Confine nested pytest collection to this test, away from other temp files.
     source = tmp_path / "test_sample.py"
     source.write_text(
         "import subprocess\n"

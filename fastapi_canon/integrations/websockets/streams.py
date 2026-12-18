@@ -37,7 +37,7 @@ class RpcInputEndMessage(BaseModel):
 
 
 class RpcInputEnded(Exception):
-    """Raised by ``RpcBinaryInput.receive()`` after the client ended its input."""
+    pass
 
 
 class RpcStreamClose(Exception):
@@ -48,8 +48,6 @@ class RpcStreamClose(Exception):
 
 
 class RpcBinaryInput:
-    """Frames the client sends; iteration ends when the client ends its input."""
-
     __slots__ = ("_ended", "_queue")
 
     _ended: bool
@@ -95,8 +93,6 @@ class RpcBinaryInput:
 
 
 class RpcBinaryOutput:
-    """Frames the server sends; waits while the socket applies backpressure."""
-
     __slots__ = ("_activity", "_connection", "_lock", "_socket")
 
     _connection: RpcConnection

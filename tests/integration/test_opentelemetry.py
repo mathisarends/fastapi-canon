@@ -643,7 +643,6 @@ def test_duplicate_instrumentation_is_rejected(
         )
     )
     app = FastAPI()
-    # Without Telemetry, instrumentation itself is rejected before duplicates.
     message = "instrumented more than once" if enabled else "does not enable it"
     with pytest.raises(FeatureConfigurationError, match=message):
         Composition(

@@ -1,3 +1,4 @@
+# smelt: ignore-next[api/foreign-reexport] -- documented public import path
 from ..errors import ErrorConfigurationError
 from .catalog import installed_catalog, registry_scope, resolved_registry
 from .contracts import AnyError, ErrorCatalog

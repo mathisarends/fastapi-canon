@@ -387,11 +387,6 @@ class RpcDefinition:
         path_model: type[BaseModel] | None = None,
         **options: Any,
     ) -> RpcEndpoint[Any] | RpcSocketEndpoint[Any]:
-        """Mount a WebSocket endpoint at ``path``.
-
-        Pass ``channels=`` for an rpckit JSON-RPC endpoint, or a function decorated
-        with ``@channel.socket()`` for a socket that carries its own messages.
-        """
         if handler is None:
             if channels is None:
                 raise ProtocolDefinitionError(
@@ -794,15 +789,7 @@ class RpcDefinition:
             for name, count in Counter(m.request_name for m in methods).items()
             if count > 1
         }
-        methods = [
-            replace(
-                m,
-                request_name=request_name(m.name),
-            )
-            if m.request_name in duplicate_requests
-            else m
-            for m in methods
-        ]
+        methods = [_distinct_request(m, duplicate_requests) for m in methods]
         self._protocol = RpcProtocol(
             methods=methods,
             subscriptions=subscriptions,
@@ -900,7 +887,6 @@ class RpcDefinition:
 
 
 def endpoint_rejections(endpoint: RpcAnyEndpoint) -> RpcRejections | None:
-    """The endpoint's ``rejects=``, falling back to the service's."""
     return chain_rejections(
         contract_rejections(endpoint.rejects),
         contract_rejections(endpoint.service.rejects),
@@ -993,3 +979,11 @@ def _unique_name(owners: dict[str, str], name: str, channel: str) -> None:
             f"Duplicate RPC name: {name} (channels {owners[name]!r} and {channel!r})"
         )
     owners[name] = channel
+
+
+def _distinct_request(
+    method: RpcMethodDefinition, duplicates: set[str]
+) -> RpcMethodDefinition:
+    if method.request_name not in duplicates:
+        return method
+    return replace(method, request_name=request_name(method.name))

@@ -18,7 +18,6 @@ class Chunks(httpx.AsyncByteStream):
 
 
 def reference_frames(raw: bytes) -> list[str]:
-    """The original character-by-character parser, kept as a test oracle."""
     text = codecs.decode(raw, "utf-8-sig")
     line, data, frames, skip_lf = "", [], [], False
 

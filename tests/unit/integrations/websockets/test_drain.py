@@ -98,9 +98,7 @@ async def test_drain_delivers_response_rejects_new_work_and_reports_restart():
                 await client.recv()
             assert client.close_code == 1012
             assert service.drain.connection_count == 0
-            await service.drain.drain(
-                timeout_seconds=0
-            )  # Idempotent, first caller's budget wins.
+            await service.drain.drain(timeout_seconds=0)
         assert observed[0].close_code == RpcConnectionClose.SERVICE_RESTART
         accepted = next(scope for scope in scopes if scope.connection is not None)
         assert accepted.connection.close_code == RpcConnectionClose.SERVICE_RESTART

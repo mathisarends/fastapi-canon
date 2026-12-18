@@ -319,15 +319,12 @@ def test_report_describes_actual_target_phases_and_stable_schema_content(
     assert result["version"] == 1 and result["diagnostics"] == []
     validation = result["validation"]
     assert validation["full_json_schema"] is False
-    # Both request boundaries must agree with the same generated diagnostic report.
-    for boundary in (
-        "parameters",
-        "request_body",
-    ):
-        assert validation[boundary] == {
-            "phase": "method_call" if backend else "not_performed",
-            "schema_validation": bool(backend),
-        }
+    boundary = {
+        "phase": "method_call" if backend else "not_performed",
+        "schema_validation": bool(backend),
+    }
+    assert validation["parameters"] == boundary
+    assert validation["request_body"] == boundary
     assert validation["events"] == {
         "phase": "iteration",
         "json_decoding": True,
@@ -337,14 +334,12 @@ def test_report_describes_actual_target_phases_and_stable_schema_content(
         "phase": "consumer_controlled",
         "schema_validation": False,
     }
-    # Formatting and key order do not change provenance or report bytes.
     schema.write_text(
         json.dumps(dict(reversed(list(document.items()))), indent=4), encoding="utf-8"
     )
     assert main(["check", *flags]) == 0
     assert report.read_bytes() == original
     assert manifest_path.read_bytes() == manifest_bytes
-    # The complete document participates, including components not emitted by SDKs.
     document["info"]["description"] = "Changed contract provenance"
     schema.write_text(json.dumps(document), encoding="utf-8")
     assert main(["check", *flags]) == 1

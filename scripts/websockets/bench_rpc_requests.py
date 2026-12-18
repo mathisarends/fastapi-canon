@@ -82,7 +82,7 @@ def _main() -> None:
     if args.profile:
         profiler = cProfile.Profile()
         profiler.enable()
-        asyncio._run(_pipelined("bench.echo", args.requests, 16, args.window))
+        asyncio._run(_pipelined("bench.echo", args.requests, 16, window=args.window))
         profiler.disable()
         stream = io.StringIO()
         pstats.Stats(profiler, stream=stream).sort_stats("tottime").print_stats(25)
@@ -96,8 +96,7 @@ def _main() -> None:
     print(encoded, end="")
 
 
-async def _pipelined(method: str, count: int, length: int, window: int) -> float:
-    """Requests per second with up to `window` requests in flight."""
+async def _pipelined(method: str, count: int, length: int, *, window: int) -> float:
     socket, task = await _connection()
     frames = [_frame(index, method, length) for index in range(count)]
     try:
@@ -120,13 +119,13 @@ async def _run(args: argparse.Namespace) -> dict[str, object]:
     for method in ("bench.echo", "bench.plain", "bench.items"):
         for length in (16, 16_384):
             count = args.requests if length < 1024 else max(200, args.requests // 10)
-            await _sequential(method, min(count, 200), length)  # warm up adapters
+            await _sequential(method, min(count, 200), length)
             round_trip_samples = [
                 await _sequential(method, count, length) for _ in range(args.repeat)
             ]
             round_trip = round(statistics.median(round_trip_samples), 2)
             throughput_samples = [
-                await _pipelined(method, count, length, args.window)
+                await _pipelined(method, count, length, window=args.window)
                 for _ in range(args.repeat)
             ]
             results.append(
@@ -155,7 +154,6 @@ async def _run(args: argparse.Namespace) -> dict[str, object]:
 
 
 async def _sequential(method: str, count: int, length: int) -> float:
-    """Median round-trip microseconds for one request at a time."""
     socket, task = await _connection()
     frames = [_frame(index, method, length) for index in range(count)]
     samples = []

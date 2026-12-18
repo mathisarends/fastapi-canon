@@ -11,12 +11,10 @@ type Document = dict[str, Any]
 
 
 class ContractError(ValueError):
-    """An invalid or unsupported OpenAPI contract."""
+    pass
 
 
 class ParameterKey(NamedTuple):
-    """The OpenAPI identity of an operation parameter."""
-
     location: str
     name: str
 
@@ -26,7 +24,6 @@ def is_event_stream(media_type: str) -> bool:
 
 
 def resolve_ref(document: Document, value: Document) -> Document:
-    """Resolve local JSON Pointer references, detecting reference-only cycles."""
     seen: set[str] = set()
     while "$ref" in value:
         ref: str = value["$ref"]
@@ -58,13 +55,6 @@ def resolve_pointer(document: Document, ref: str) -> Any:
 
 
 def export_schema(app: FastAPI) -> Document:
-    """Copy native OpenAPI output, promote compatible 3.1 output, then validate.
-
-    FastAPI emits the 3.2 itemSchema/contentSchema structure under a 3.1 version.
-    Its JSON Schema dialect is already Draft 2020-12. No stream schemas are
-    synthesized and the application's cached document is never modified.
-    Incompatible custom OpenAPI extensions fail validation instead of being lost.
-    """
     try:
         document = export_openapi(app)
     except ValueError as exc:
@@ -74,11 +64,6 @@ def export_schema(app: FastAPI) -> Document:
 
 
 def validate_contract(document: Document) -> None:
-    """Validate structure, JSON Schemas, and local reference closure offline.
-
-    The official OpenAPI meta-schema deliberately omits Schema Object validation;
-    those objects are checked separately with JSON Schema Draft 2020-12.
-    """
     try:
         from jsonschema import Draft202012Validator
         from jsonschema.exceptions import SchemaError

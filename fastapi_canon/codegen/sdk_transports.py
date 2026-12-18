@@ -9,9 +9,7 @@ from fastapi_canon.codegen.typescript_schema import SchemaTypes
 from fastapi_canon.integrations.sse.codegen.names import identifier
 from fastapi_canon.integrations.sse.codegen.openapi import is_event_stream
 
-# Transport clients live two directories below the package's model module.
 _MODELS = "../../models.js"
-# Binds a call to the client's lifetime, which close() aborts.
 _SIGNAL = "this.signal(options?.signal)"
 
 
@@ -23,26 +21,37 @@ class Transports:
 
     def include(self, kind: str, files: dict[str, str]) -> None:
         self.flags.add(kind)
-        self.files.update(
-            {f"src/runtime/{kind}/{path}": content for path, content in files.items()}
-        )
+        for path, content in files.items():
+            self.files[f"src/runtime/{kind}/{path}"] = content
 
 
 def render_transports(documents: dict[str, Any], types: SchemaTypes) -> Transports:
     result = Transports()
-    if any(
-        is_event_stream(name)
-        for item in types.document.get("paths", {}).values()
-        for op in types.resolve(item).values()
-        if isinstance(op, dict)
-        for status, response in op.get("responses", {}).items()
-        if status.startswith("2")
-        for name in types.resolve(response).get("content", {})
-    ):
+    if _declares_event_stream(types):
         _sse(result, types)
     if "openrpc" in documents:
         _rpc(result, documents["openrpc"], types)
     return result
+
+
+def _declares_event_stream(types: SchemaTypes) -> bool:
+    paths = types.document.get("paths", {}).values()
+    operations = (
+        operation for item in paths for operation in types.resolve(item).values()
+    )
+    return any(
+        isinstance(operation, dict) and _event_response(types, operation)
+        for operation in operations
+    )
+
+
+def _event_response(types: SchemaTypes, operation: dict[str, Any]) -> bool:
+    return any(
+        is_event_stream(name)
+        for status, response in operation.get("responses", {}).items()
+        if status.startswith("2")
+        for name in types.resolve(response).get("content", {})
+    )
 
 
 def _sse(result: Transports, types: SchemaTypes) -> None:

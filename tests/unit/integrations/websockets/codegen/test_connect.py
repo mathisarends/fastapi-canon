@@ -16,8 +16,6 @@ PACKAGE = "connect_client"
 
 
 class FakeSocket:
-    """Answers every request with the same result, over JSON text frames."""
-
     def __init__(self, url: str, result: Any) -> None:
         self.url = url
         self.closed = False

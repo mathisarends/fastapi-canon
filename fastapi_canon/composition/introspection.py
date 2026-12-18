@@ -41,10 +41,14 @@ def describe_composition(
     *,
     application_router: APIRouter,
 ) -> CompositionInfo:
-    sources = [
-        (name, router, route)
+    feature_routers = [
+        (name, router)
         for name, contributions, _ in features
         for router in contributions
+    ]
+    sources = [
+        (name, router, route)
+        for name, router in feature_routers
         for route in http_routes(router)
     ]
     wrapper = APIRouter(
@@ -212,13 +216,10 @@ def _dependencies(
         for dep in route.dependencies
         if isinstance(dep, Depends) and dep.dependency is not None
     ]
-    # Include dependencies expressed in endpoint parameters, including nested
-    # Depends/Security declarations, without resolving or invoking any of them.
     pending = list(route.dependant.dependencies) if route.dependant is not None else []
     while pending:
         parameter_dependency = pending.pop(0)
         if injected_resolver_dependency(parameter_dependency.call) is not None:
-            # Inject[T] resolves a service; it is not a request prerequisite.
             continue
         name = qualified_name(parameter_dependency.call)
         if not any(item.name == name for item in result):

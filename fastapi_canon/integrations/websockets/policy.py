@@ -20,13 +20,6 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True, init=False)
 class WebSocketPolicy:
-    """Reusable connection configuration for one router's WebSocket declarations.
-
-    Sequences are added before an endpoint's own values. An endpoint may set a
-    scalar only when the policy leaves it unset; a conflict raises
-    ``ConfigurationError``. ``extend`` applies the same rules to a new policy.
-    """
-
     context: Callable[..., Awaitable[Any]] | None
     hooks: tuple[Callable[..., Any], ...]
     resolver: RpcResolverLike | FastApiResolver | None
@@ -82,7 +75,6 @@ class WebSocketPolicy:
         strict_errors: bool | None = None,
         before_accept: RpcBeforeAccept | None = None,
     ) -> WebSocketPolicy:
-        """Return a new policy that adds to this one and covers its declarations."""
         additions = {
             name: value
             for name, value in {
@@ -106,7 +98,6 @@ class WebSocketPolicy:
 def apply_websocket_policy(
     policy: WebSocketPolicy | None, options: Mapping[str, Any]
 ) -> dict[str, Any]:
-    """Merge a policy into the connection options of one declaration."""
     merged = dict(options)
     if policy is None:
         return merged
@@ -128,7 +119,6 @@ def apply_websocket_policy(
 def covers_websocket_policy(
     declared: WebSocketPolicy | None, required: WebSocketPolicy
 ) -> bool:
-    """Whether a declaration's policy is ``required`` or extends it."""
     return declared is not None and any(
         candidate == required for candidate in (declared, *declared._bases)
     )

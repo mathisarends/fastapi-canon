@@ -49,13 +49,6 @@ def validate_app(app: FastAPI) -> None:
 def install(
     app: FastAPI, options: Telemetry, container: AsyncContainer | None
 ) -> Lifespan[FastAPI] | None:
-    """Configure native telemetry; with ``sdk``, return the lifespan that starts it.
-
-    Until that lifespan resolves the container's SDK providers, native telemetry
-    is off rather than falling back to global providers.
-    """
-    # FastAPI currently exposes telemetry only in its constructor. Updating the
-    # existing dictionary keeps its NativeTelemetry/lifespan configuration shared.
     config = app._telemetry
     config.update(
         {
@@ -147,8 +140,6 @@ class _RequestContext:
 
 
 class _ProblemProvider(trace.TracerProvider):
-    """Delegate to an application/global provider without owning its lifecycle."""
-
     def __init__(self, provider: trace.TracerProvider | None) -> None:
         self.provider = provider
 
@@ -175,6 +166,7 @@ class _ProblemTracer(trace.Tracer):
     def __init__(self, tracer: trace.Tracer) -> None:
         self.tracer = tracer
 
+    # smelt: ignore-next[typing/implicit-keyword-contract] -- OpenTelemetry Tracer.start_span signature
     def start_span(self, *args: Any, **kwargs: Any) -> Span:
         span = self.tracer.start_span(*args, **kwargs)
         kind = kwargs.get("kind", args[2] if len(args) > 2 else SpanKind.INTERNAL)
@@ -185,8 +177,6 @@ class _ProblemTracer(trace.Tracer):
 
 
 class _ProblemSpan(Span):
-    """Preserve the problem slug when FastAPI finalizes a 5xx server span."""
-
     def __init__(self, span: Span) -> None:
         self.span = span
         self.problem: str | None = None

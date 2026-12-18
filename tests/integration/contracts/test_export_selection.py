@@ -90,7 +90,6 @@ def test_feature_selection_preserves_http_methods_schema_closure_and_app_cache()
     ).build(FastAPI())
     before = deepcopy(app.openapi())
 
-    # Later changes to the declaration are not proof of installed ownership.
     @public.get("/late")
     async def late() -> str:
         return "late"

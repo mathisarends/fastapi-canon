@@ -40,7 +40,6 @@ def render_openrpc(
     binary_streams: Iterable[Mapping[str, Any]] = (),
     sockets: Iterable[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
-    """Render the protocol as an OpenRPC 1.4.1 document."""
     server_documents = tuple(dict(server) for server in servers)
     server_lookup = _server_lookup(server_documents)
     _validate_server_references(protocol, server_lookup)
@@ -112,38 +111,7 @@ def render_openrpc(
         "x-rpc-streams": [
             described(
                 _with_server(
-                    {
-                        "name": subscription.name,
-                        **(
-                            {"x-rpc-params-optional": True}
-                            if subscription.params_default is not None
-                            else {}
-                        ),
-                        **_session(subscription.session),
-                        "open": f"{subscription.name}.open",
-                        "cancel": f"{subscription.name}.cancel",
-                        "id": "streamId",
-                        "direction": "server-to-client",
-                        "encoding": "json",
-                        "overflow": "error",
-                        "reconnect": {"default": "fail", "optIn": "restart"},
-                        "params": (
-                            _ref(params_names[subscription.name])
-                            if subscription.name in params_names
-                            else None
-                        ),
-                        "payload": outputs[("stream", subscription.name)],
-                        **(
-                            {
-                                "errors": [
-                                    _error(error, outputs)
-                                    for error in subscription.raises
-                                ]
-                            }
-                            if subscription.raises
-                            else {}
-                        ),
-                    },
+                    _stream(subscription, params_names, outputs),
                     subscription.server,
                     server_lookup,
                 ),
@@ -204,8 +172,38 @@ def _method(
     return document
 
 
+def _stream(
+    subscription: RpcSubscriptionDefinition,
+    params_names: Mapping[str, str],
+    outputs: Mapping[SchemaKey, dict[str, Any]],
+) -> dict[str, Any]:
+    document: dict[str, Any] = {"name": subscription.name}
+    if subscription.params_default is not None:
+        document["x-rpc-params-optional"] = True
+    document.update(_session(subscription.session))
+    document.update(
+        {
+            "open": f"{subscription.name}.open",
+            "cancel": f"{subscription.name}.cancel",
+            "id": "streamId",
+            "direction": "server-to-client",
+            "encoding": "json",
+            "overflow": "error",
+            "reconnect": {"default": "fail", "optIn": "restart"},
+            "params": (
+                _ref(params_names[subscription.name])
+                if subscription.name in params_names
+                else None
+            ),
+            "payload": outputs[("stream", subscription.name)],
+        }
+    )
+    if subscription.raises:
+        document["errors"] = [_error(error, outputs) for error in subscription.raises]
+    return document
+
+
 def _session(session: str | None) -> dict[str, str]:
-    """Name the namespace whose dedicated connection carries an operation."""
     return {} if session is None else {"x-rpc-session": session}
 
 
@@ -297,23 +295,25 @@ def _ref(name: str) -> dict[str, str]:
 
 
 def _rewrite_refs(value: Any) -> Any:
-    if isinstance(value, dict):
-        return {key: _rewrite_refs(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_rewrite_refs(item) for item in value]
-    if isinstance(value, str) and value.startswith("#/$defs/"):
-        return value.replace("#/$defs/", "#/components/schemas/", 1)
+    match value:
+        case dict():
+            return {key: _rewrite_refs(item) for key, item in value.items()}
+        case list():
+            return [_rewrite_refs(item) for item in value]
+        case str() if value.startswith("#/$defs/"):
+            return value.replace("#/$defs/", "#/components/schemas/", 1)
     return value
 
 
 def _prefix_problem_refs(value: Any, prefix: str) -> Any:
     if isinstance(value, dict):
-        return {
-            key: f"#/$defs/{prefix}{item.removeprefix('#/$defs/')}"
-            if key == "$ref" and isinstance(item, str) and item.startswith("#/$defs/")
-            else _prefix_problem_refs(item, prefix)
-            for key, item in value.items()
-        }
+        prefixed: dict[str, Any] = {}
+        for key, item in value.items():
+            if key == "$ref" and isinstance(item, str) and item.startswith("#/$defs/"):
+                prefixed[key] = f"#/$defs/{prefix}{item.removeprefix('#/$defs/')}"
+            else:
+                prefixed[key] = _prefix_problem_refs(item, prefix)
+        return prefixed
     if isinstance(value, list):
         return [_prefix_problem_refs(item, prefix) for item in value]
     return value

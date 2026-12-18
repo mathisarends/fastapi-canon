@@ -152,7 +152,7 @@ def _minimum_dependencies(requirements: tuple[str, ...], projects: dict) -> list
     parsed = [Requirement(dependency) for dependency in dependencies]
     for dependency in parsed:
         if dependency.name in _PACKAGES:
-            continue  # Local wheels are already explicit install requirements.
+            continue
         if dependency.marker is not None:
             raise ValueError(
                 f"Minimum matrix needs explicit marker handling: {dependency}"

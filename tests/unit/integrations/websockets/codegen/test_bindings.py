@@ -229,7 +229,7 @@ def test_bindings_see_the_declared_protocols_and_resolved_schemas(
     )
     assert context.schemas() == ((tmp_path / "contracts" / "echo.json").as_uri(),)
     assert "class EchoSession" in files["bindings/echo.py"]
-    assert files["bindings/__init__.py"].strip()  # the generated header only
+    assert files["bindings/__init__.py"].strip()
 
 
 def _sockets(*protocols: str | None) -> list[SocketDecl]:

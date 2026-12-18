@@ -15,7 +15,6 @@ def write_generated_files(
     sort_files: bool = True,
     remove_empty_directories: bool = False,
 ) -> tuple[Path, ...]:
-    """Preflight ownership, then atomically replace each changed generated file."""
     previous: set[str] = set()
     manifests = (manifest, *legacy_manifests) if manifest else legacy_manifests
     for name in manifests:

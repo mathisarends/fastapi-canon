@@ -12,14 +12,12 @@ from fastapi_canon.integrations.websockets.schema.openrpc import Server
 
 
 class ProtocolReferenceError(Exception):
-    """Raised when a ``module:attribute`` reference names no RPC source."""
+    pass
 
 
-# Public protocol loader for external contract-export tooling.
-def load_protocol(  # smelt: ignore[VIS009] -- external API
+def load_protocol(  # smelt: ignore[visibility/prefer-private-symbol] -- external API
     reference: str,
 ) -> RpcProtocol:
-    """Load the protocol from a FastAPI application or RPC contract."""
     source = load_contract_source(reference)
     return source.protocol
 
@@ -30,11 +28,6 @@ def load_contract_source(
     base_url: str | None = None,
     variables: Mapping[str, ServerVariable] | None = None,
 ) -> RpcContract:
-    """Import a FastAPI application or contract named by ``module:attribute``.
-
-    An application exports its mounted RPC endpoints; ``base_url`` and server
-    ``variables`` set their public origin.
-    """
     module_name, separator, attribute_name = reference.partition(":")
     if not separator or not module_name or not attribute_name:
         raise ProtocolReferenceError(
@@ -91,7 +84,6 @@ def render_contract(
     description: str | None = None,
     servers: tuple[Server, ...] | None = None,
 ) -> str:
-    """Render a contract as the JSON text committed to the repository."""
     resolved_title = source.title if title is None else title
     resolved_description = source.description if description is None else description
     resolved_servers = tuple(source.servers) if servers is None else servers

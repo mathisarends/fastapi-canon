@@ -350,8 +350,6 @@ async def test_reader_applies_backpressure_with_a_bounded_queue() -> None:
         await client.end_input()
         for _ in range(10):
             await asyncio.sleep(0)
-        # Two frames are queued for the handler and one is held by the reader;
-        # the rest stays with the transport until the handler reads.
         assert client.socket._incoming.qsize() == 3
         gate.set()
         assert await client.closed() == (RpcConnectionClose.NORMAL, "")
@@ -563,7 +561,7 @@ async def test_output_after_close_raises_instead_of_hanging() -> None:
         await connection.close()
         try:
             await output.send(b"late")
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 -- records whatever the closed output raises
             errors.append(error)
 
     async with RpcTestClient(_service(push), "/stream") as client:

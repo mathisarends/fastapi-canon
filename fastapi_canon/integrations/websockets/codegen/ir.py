@@ -26,7 +26,7 @@ type Declaration = EnumDecl | ModelDecl | AliasDecl
 
 
 class UnsupportedSchemaError(Exception):
-    """The OpenRPC document contains something the generator cannot express."""
+    pass
 
 
 class Primitive(StrEnum):
@@ -141,7 +141,6 @@ class RouteDecl:
     idempotent: bool = False
     params_optional: bool = False
     accepts_extra_params: bool = False
-    # The namespace whose dedicated connection carries the operation.
     session: str | None = None
 
     @property
@@ -207,7 +206,6 @@ class BinaryStreamDecl:
     direction: str = "server-to-client"
     input_content_type: str | None = None
     call_variables: tuple[ServerVariableDecl, ...] = ()
-    """The variables each call fills; the rest come from ``connect``."""
 
     @property
     def name(self) -> str:
@@ -224,20 +222,12 @@ class BinaryStreamDecl:
 
 @dataclass(frozen=True, slots=True)
 class SocketProtocolDecl:
-    """The application protocol a socket declared in ``x-rpckit-protocol``."""
-
     name: str
     encoding: str = "json"
     version: str | None = None
     schemas: tuple[str, ...] = ()
-    """URI references as written in the contract; see ``resolve_schemas``."""
 
     def resolve_schemas(self, base: str | Path | None) -> tuple[str, ...]:
-        """Resolve relative schema references against the contract location.
-
-        Absolute URIs stay unchanged. ``base`` is the contract's URL or file path;
-        without it, relative references are returned as written.
-        """
         if base is None:
             return self.schemas
         root = _base_uri(base)
@@ -256,7 +246,6 @@ class SocketDecl:
     variables: tuple[ServerVariableDecl, ...] = ()
     subprotocols: tuple[str, ...] = ()
     call_variables: tuple[ServerVariableDecl, ...] = ()
-    """The variables each call fills; the rest come from ``connect``."""
     protocol: SocketProtocolDecl | None = None
     client_message: TypeExpr | None = None
     server_message: TypeExpr | None = None
@@ -325,7 +314,6 @@ class ClientIr:
 
 
 def build_ir(document: dict[str, Any]) -> ClientIr:
-    """Lower an OpenRPC document into the language-neutral client model."""
     if "x-rpc-subscriptions" in document:
         raise UnsupportedSchemaError(
             "Legacy x-rpc-subscriptions contracts must be regenerated as x-rpc-streams"
@@ -365,6 +353,12 @@ def build_ir(document: dict[str, Any]) -> ClientIr:
         *discriminator_enums,
         *_schema_declarations(schemas, discriminator_fields),
     )
+    socket_messages = [
+        message
+        for socket in sockets
+        for message in (socket.client_message, socket.server_message)
+        if message is not None
+    ]
     return ClientIr(
         title=info.get("title", "RPC"),
         version=str(info.get("version", "0.0.0")),
@@ -379,13 +373,7 @@ def build_ir(document: dict[str, Any]) -> ClientIr:
         declarations=_reachable(
             declarations,
             _roots(routes, notifications)
-            | {
-                name
-                for socket in sockets
-                for message in (socket.client_message, socket.server_message)
-                if message is not None
-                for name in named_types(message)
-            },
+            | {name for message in socket_messages for name in named_types(message)},
         ),
         root_operations=root_operations,
         api=api,
@@ -396,25 +384,25 @@ def build_ir(document: dict[str, Any]) -> ClientIr:
 
 
 def named_types(expression: TypeExpr) -> set[str]:
-    """The named declarations one type expression depends on."""
-    if isinstance(expression, NamedType):
-        return {expression.name}
-    if isinstance(expression, EnumLiteralType):
-        return {expression.enum}
-    if isinstance(expression, ListType):
-        return named_types(expression.item)
-    if isinstance(expression, MapType):
-        return named_types(expression.value)
-    if isinstance(expression, UnionType):
-        return {name for member in expression.members for name in named_types(member)}
+    match expression:
+        case NamedType():
+            return {expression.name}
+        case EnumLiteralType():
+            return {expression.enum}
+        case ListType():
+            return named_types(expression.item)
+        case MapType():
+            return named_types(expression.value)
+        case UnionType():
+            return {
+                name for member in expression.members for name in named_types(member)
+            }
     return set()
 
 
-# Public IR rendering utility for custom client generators.
-def type_expression(  # smelt: ignore[VIS009] -- external API
+def type_expression(  # smelt: ignore[visibility/prefer-private-symbol] -- external API
     schema: dict[str, Any] | bool,
 ) -> TypeExpr:
-    """Lower one JSON Schema node into a type expression."""
     if isinstance(schema, bool):
         return PrimitiveType(Primitive.ANY)
     if "$ref" in schema:
@@ -441,7 +429,6 @@ _STREAM_DIRECTIONS = ("server-to-client", "client-to-server", "bidirectional")
 
 
 def connect_variables(ir: ClientIr) -> tuple[ServerVariableDecl, ...]:
-    """The server URL variables ``connect`` accepts; streams inherit them too."""
     declared = {variable.name for server in ir.servers for variable in server.variables}
     merged: dict[str, ServerVariableDecl] = {}
     for declaration in chain[ServerDecl | BinaryStreamDecl | SocketDecl](
@@ -491,7 +478,6 @@ def _reachable(
     declarations: tuple[Declaration, ...],
     roots: set[str],
 ) -> tuple[Declaration, ...]:
-    """Keep only the declarations a client reaches from its own API surface."""
     by_name = {declaration.name: declaration for declaration in declarations}
     keep: set[str] = set()
     pending = [name for name in roots if name in by_name]
@@ -988,7 +974,6 @@ def _socket_message_type(schema: dict[str, Any], document: dict[str, Any]) -> Ty
 
 
 def _base_uri(base: str | Path) -> str:
-    # A one-letter scheme is a Windows drive, not a URL.
     if isinstance(base, str) and len(urlsplit(base).scheme) > 1:
         return base
     return Path(base).resolve().as_uri()

@@ -6,7 +6,6 @@ from fastapi_canon.errors import ErrorConfigurationError
 def unique_instances[ItemT](
     values: Sequence[object], expected_type: type[ItemT], *, parameter: str
 ) -> Iterator[ItemT]:
-    """Validate every item and yield distinct instances in declaration order."""
     seen: set[int] = set()
     for index, value in enumerate(values):
         if not isinstance(value, expected_type):

@@ -93,8 +93,6 @@ def generate_python(
                     raise ContractError(
                         f"Python public error name collision: {name + suffix}"
                     )
-            # Keep the original declaration as the owner of anonymous models so
-            # existing imports such as OperationError0 remain stable.
             models.declarations[name + "Error"] = Union(
                 tuple(error.type for error in operation.errors)
             )
@@ -470,9 +468,6 @@ class PythonModels:
                         try:
                             TypeAdapter(Annotated[str, PydanticField(pattern=pattern)])
                         except SchemaError:
-                            # Pydantic's own Decimal JSON schemas use lookarounds.
-                            # A compiled pattern selects its Python regex engine,
-                            # including in standalone TypeAdapters and type aliases.
                             try:
                                 re.compile(pattern)
                             except re.error as exc:
@@ -481,10 +476,7 @@ class PythonModels:
                                 ) from exc
                             self._python_patterns.add(pattern)
                     arguments = ", ".join(
-                        f"pattern=_re.compile({value!r})"
-                        if key == "pattern" and value in self._python_patterns
-                        else f"{key}={value!r}"
-                        for key, value in constraints
+                        self._constraint(key, value) for key, value in constraints
                     )
                     if native:
                         return (
@@ -528,6 +520,11 @@ class PythonModels:
             case Object() | Intersection():
                 reference = self.add(hint, type_)
                 return prefix + reference.name
+
+    def _constraint(self, key: str, value: object) -> str:
+        if key == "pattern" and value in self._python_patterns:
+            return f"pattern=_re.compile({value!r})"
+        return f"{key}={value!r}"
 
     def _nullable(self, type_: Type, seen: frozenset[str] = frozenset()) -> bool:
         match type_:

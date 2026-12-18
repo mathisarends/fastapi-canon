@@ -22,27 +22,15 @@ _SYNC = (Iterator, Iterable, Generator)
 
 
 class StreamRouter(APIRouter):
-    """An APIRouter with typed SSE routes; normal FastAPI routes work unchanged."""
-
     def stream[Endpoint: Callable[..., Any]](
         self,
         path: str,
         *,
         methods: list[str] | None = None,
         response_class: type[EventSourceResponse] = EventSourceResponse,
+        # smelt: ignore-next[typing/implicit-keyword-contract] -- FastAPI route options
         **options: Any,
     ) -> Callable[[Endpoint], Endpoint]:
-        """Register a GET (default) or POST JSON-data SSE generator.
-
-        Selecting both registers one operation per method, suffixing its ID with
-        ``_get`` and ``_post``. Other options are forwarded to
-        ``APIRouter.api_route``, including tags, dependencies, responses and
-        operation_id. Serialization must preserve the exported event schema:
-        include must be None, exclude must be empty, by_alias must be True, and
-        exclude_none/unset/defaults must be False. Put HTTP precondition checks in
-        dependencies: a generator's body executes after the response has started,
-        following native FastAPI behavior.
-        """
         selected = list(
             dict.fromkeys(
                 method.upper()
@@ -115,7 +103,7 @@ class StreamRouter(APIRouter):
             "generate_unique_id_function", self.generate_unique_id_function
         )
         if isinstance(generate, DefaultPlaceholder):
-            return options  # FastAPI's default IDs already include the method.
+            return options
 
         def suffixed(route: APIRoute) -> str:
             return f"{generate(route)}_{suffix}"
@@ -146,8 +134,9 @@ def validate_endpoint(endpoint: Callable[..., Any]) -> Any:
         raise TypeError(
             "Declare a concrete JSON event type, not Any or ServerSentEvent"
         )
+    adapter = TypeAdapter(item)
     try:
-        TypeAdapter(item).json_schema(mode="serialization")
+        adapter.json_schema(mode="serialization")
     except Exception as exc:
         raise TypeError(f"Unsupported stream item type: {item!r}") from exc
     return item

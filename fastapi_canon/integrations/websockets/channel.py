@@ -26,8 +26,9 @@ from fastapi_canon.integrations.websockets.errors import (
     merge_error_declarations,
     rejecting_contracts,
 )
-from fastapi_canon.integrations.websockets.middleware import (  # smelt: ignore[ARC004] -- types  # noqa: E501
-    # Channel factories and serving ports share forward-only service annotations.
+
+# smelt: ignore-next[architecture/import-cycle] -- types
+from fastapi_canon.integrations.websockets.middleware import (
     RpcMiddlewareLike,
 )
 from fastapi_canon.integrations.websockets.protocol import (
@@ -73,25 +74,14 @@ class RpcChannelMethod:
     timeout_seconds: float | None = None
     _has_timeout: bool = False
     idempotent: bool = False
-    # The declared name keeps generated params model names stable when included.
     params_name: str = ""
 
     @property
     def has_timeout(self) -> bool:
-        """Whether the declaration overrides the inherited request timeout."""
         return self._has_timeout
 
 
 class WebSocketChannel:
-    """Group JSON-RPC methods and client-opened streams.
-
-    Operation names are ``<namespace>.<function_name>``. Including a channel in
-    another prefixes its operations with the parent's namespace.
-
-    With ``connection="dedicated"``, clients run the channel's operations,
-    including its children's, on a connection of their own per session.
-    """
-
     def __init__(
         self,
         *,
@@ -111,7 +101,6 @@ class WebSocketChannel:
             raise ProtocolDefinitionError("A dedicated RPC channel needs a namespace")
         self._connection = connection
         self._name = self._namespace or "channel"
-        # Collected from raises; Composition merges it into the application catalog.
         self.error_registry: ErrorRegistry | None = None
         self._raises: tuple[type[RpcError], ...] = ()
         self._raises = self.merge_raises(raises, owner=f"RPC channel {self.name}")
@@ -195,7 +184,6 @@ class WebSocketChannel:
         timeout_seconds: float | _TimeoutDefault | None = _INHERIT_TIMEOUT,
         idempotent: bool = False,
     ) -> Any:
-        """Register a JSON-RPC method that returns one result per call."""
         channel = self
         channel.ensure_mutable()
         if type(idempotent) is not bool:
@@ -277,7 +265,6 @@ class WebSocketChannel:
         summary: str | None = None,
         raises: Iterable[RpcErrorDeclaration] = (),
     ) -> Any:
-        """Register a stream that the client can open and cancel independently."""
         channel = self
         channel.ensure_mutable()
         if isinstance(name, FunctionType):
@@ -377,12 +364,6 @@ class WebSocketChannel:
         return child
 
     def include_channel(self, channel: WebSocketChannel) -> None:
-        """Include an independent snapshot under this channel's namespace.
-
-        The included channel keeps its own namespace, prefixed with this one.
-        Handler functions, error mappings and scopes are kept. Later
-        registrations on the original channel do not change this snapshot.
-        """
         self.ensure_mutable()
         if not isinstance(channel, WebSocketChannel):
             raise ProtocolDefinitionError("include_channel expects a WebSocketChannel")
@@ -452,7 +433,6 @@ class WebSocketChannel:
                 for d in definitions
             ]
             if self.connection == "dedicated":
-                # A dedicated channel's session also carries its children.
                 session = self.namespace
                 definitions = [replace(d, session=session) for d in definitions]
                 subscriptions = [replace(s, session=session) for s in subscriptions]
@@ -569,14 +549,6 @@ def declare_socket(
     closes: Iterable[RpcRejectionDeclaration] = (),
     summary: str | None = None,
 ) -> None:
-    """Declare ``function`` as a socket of ``channel`` for one WebSocket endpoint.
-
-    A message handler receives its first non-injected parameter as validated
-    JSON and returns one response per message. Inject ``RpcSocket`` instead
-    to manage the connection. ``RpcSocket[Incoming, Outgoing]`` infers JSON
-    validation from its type arguments; bare ``RpcSocket`` forwards text and
-    binary frames unchanged.
-    """
     channel.ensure_mutable()
     if protocol is not None and not isinstance(protocol, RpcSocketProtocol):
         raise ProtocolDefinitionError(
@@ -624,7 +596,6 @@ def request_name(wire_name: str) -> str:
 
 
 def _name(value: object, kind: str) -> str:
-    """Validate a name relative to a namespace; dots separate its segments."""
     if not isinstance(value, str) or any(
         re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", segment) is None
         for segment in value.split(".")

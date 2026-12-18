@@ -36,7 +36,6 @@ def test_installed_command_creates_and_applies_real_revisions(tmp_path: Path) ->
         "migrations=AlembicMigrations(directory='migrations', metadata=metadata))\n",
         encoding="utf-8",
     )
-    # Invoke from another cwd to verify config-relative module and path resolution.
     command = [
         sys.executable,
         "-m",

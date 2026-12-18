@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    # smelt: ignore-next[layout/forbidden-docstring] -- the command list shows it
     """Manage database revisions with Alembic."""
     parser = argparse.ArgumentParser(prog="fastapi-canon db")
     parser.add_argument("--config", type=Path, default=Path("pyproject.toml"))
@@ -48,7 +49,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             target = config["tool"]["fastapi-canon"]["database"]["target"]
         if not isinstance(target, str) or target.count(":") != 1:
             raise ValueError("Database target must be module:attribute")
-        # App-relative configuration works independently of the invoking cwd.
         os.chdir(config_path.parent)
         sys.path.insert(0, str(config_path.parent))
         database, migrations = _resolve(target)
@@ -75,9 +75,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
             asyncio.run(operate())
         return 0
-    # Application loading and database drivers have independent errors; normalize them
-    # at the CLI boundary.
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 -- application loading and database drivers fail independently
         print(f"Database command failed: {error}", file=sys.stderr)
         return 2
     finally:
@@ -86,7 +84,6 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def _resolve(target: str) -> tuple[Database, AlembicMigrations]:
-    # lazy database runtime
     from fastapi import FastAPI
 
     from fastapi_canon.integrations.database.database import (
@@ -99,7 +96,6 @@ def _resolve(target: str) -> tuple[Database, AlembicMigrations]:
     if isinstance(value, Database):
         database, migrations = value, value.migrations
     else:
-        # An application supplies the tables its features contribute.
         app = value() if callable(value) and not isinstance(value, FastAPI) else value
         installed = installed_database(app) if isinstance(app, FastAPI) else None
         if installed is None:

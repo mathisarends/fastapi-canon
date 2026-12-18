@@ -1029,7 +1029,7 @@ dev = [
     { name = "pytest-cov", specifier = ">=6" },
     { name = "pytest-xdist", specifier = ">=3.8,<4" },
     { name = "ruff", specifier = ">=0.15" },
-    { name = "smelt-cli", specifier = "==0.21.0" },
+    { name = "smelt-cli", specifier = "==0.26.0" },
     { name = "twine", specifier = ">=7,<8" },
     { name = "ty", specifier = "==0.0.81" },
     { name = "types-jsonschema", specifier = ">=4.26" },
@@ -3068,7 +3068,7 @@ wheels = [
 
 [[package]]
 name = "smelt-cli"
-version = "0.21.0"
+version = "0.26.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "packaging" },
@@ -3077,15 +3077,15 @@ dependencies = [
     { name = "pyyaml" },
     { name = "ruamel-yaml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/4f/e7/77fa49d617c37407c59a93084a6889635e29d94e85876261ec3b7cc4a510/smelt_cli-0.21.0.tar.gz", hash = "sha256:f782474d52dc979150f75e8fd1a242ba21df328f2b5b8e8d79c44f68fa74abed", size = 1880273, upload-time = "2026-11-28T16:43:58.939Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f1/fe/7719dfb255bb804b5833dcc086d19caca393ee4e518129ed40bbb08930d3/smelt_cli-0.26.0.tar.gz", hash = "sha256:29b324840f3eda67c49926e5d3f321272a134d429936b112a6abfa9042b579ae", size = 2020586, upload-time = "2026-12-17T20:29:03.898Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/72/b4/15286bc4aecada59f783ecdda328b310b43f3b9f310cdc0d0ce6c7c2cb77/smelt_cli-0.21.0-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:02539dfa5911cfb0077522b4ebe4a9e32a6405431054b0361d65a8ac8a8abd14", size = 5551496, upload-time = "2026-11-28T16:43:45.731Z" },
-    { url = "https://files.pythonhosted.org/packages/73/e1/52a02a18df8050a9ab6838e3deebf57e96e1f90a550c8224db4b1aa4fdcb/smelt_cli-0.21.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:ab859d0fc4073b42d83694ba1d8ed81ce29add43ee2d62387bf8a5da25203b71", size = 5239706, upload-time = "2026-11-28T16:43:47.344Z" },
-    { url = "https://files.pythonhosted.org/packages/fa/17/2b3f361d4447ed4db893e536b82b39d3a5ea2c6736eafebde013071dce0e/smelt_cli-0.21.0-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:eaede2e27ad88ef57fde98b6f861d847462d24d18b7c08b40565d93854537625", size = 5328318, upload-time = "2026-11-28T16:43:49.676Z" },
-    { url = "https://files.pythonhosted.org/packages/e2/5e/e5b3475b721336c82cc20bc246b223e781883be932fbf428feaa7b0894c0/smelt_cli-0.21.0-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:011e4331ac36b5323b87894665946c008ee1f1f92a22a7c2be67df6ed4a3e87a", size = 5675577, upload-time = "2026-11-28T16:43:51.642Z" },
-    { url = "https://files.pythonhosted.org/packages/5f/03/4d59ed1725cbebe2ad201c964b4eb6ffd3e79cffbe5713df4132ad242a9a/smelt_cli-0.21.0-py3-none-musllinux_1_2_aarch64.whl", hash = "sha256:3058739da1e202f8f9d07fcc44aadb3cf4e3d9ca7fb9a945c93ac911e1536052", size = 5334707, upload-time = "2026-11-28T16:43:53.476Z" },
-    { url = "https://files.pythonhosted.org/packages/07/fb/bbac8724c8fe5cdb92794d6c3ce3b5e391c30d5f3a28e186701c86a346bb/smelt_cli-0.21.0-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:699277f39b5d9066a525e9b88f8412d130f7939b931ce67115e7019acaa1595e", size = 5760185, upload-time = "2026-11-28T16:43:55.172Z" },
-    { url = "https://files.pythonhosted.org/packages/d3/04/14b84cb26d0980649e7960e1fefa504cd53404803f4583f54bdab6466c6b/smelt_cli-0.21.0-py3-none-win_amd64.whl", hash = "sha256:76fcef7adc96e13e0ec40a23eda53909b9b7ff285a8019df9c4a7b946f863dce", size = 5915644, upload-time = "2026-11-28T16:43:57.194Z" },
+    { url = "https://files.pythonhosted.org/packages/15/91/a3aadd9796fdde59c7d1a69ceb73ef4f986b9dda7bf02c1c4c33ed348676/smelt_cli-0.26.0-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:fd374136d6a5bc783497494523c8d50fd18daa1f75bb9a59126451f2d965193a", size = 5935459, upload-time = "2026-12-17T20:28:50.904Z" },
+    { url = "https://files.pythonhosted.org/packages/7f/3d/358693937d0f4505318acb2377f0bf21e0687eefda8545d49094d7f50d03/smelt_cli-0.26.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:78b7d41d44a5e54889a3831b0a0d857c97a2f1740880484da1a9031c55b865bb", size = 5610827, upload-time = "2026-12-17T20:28:52.864Z" },
+    { url = "https://files.pythonhosted.org/packages/69/71/1af728a58c91d9f14438b0c95cfb22a585ee2c1b2b69d364e54b2c7f7204/smelt_cli-0.26.0-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:8d45122874a6822d416af2b67a34dac1a9661372272f73cf0835844dc156c5fe", size = 5700298, upload-time = "2026-12-17T20:28:54.411Z" },
+    { url = "https://files.pythonhosted.org/packages/93/b4/24d12d03f9deeaf52bf8b8a940fc0fcd9f5cbefe77355ec7a8bb8438a5b8/smelt_cli-0.26.0-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:9fb1ae5040d9ebfebe154b3dde6c4ca8708d4344b945382f09d661c53b4f9f3a", size = 6072552, upload-time = "2026-12-17T20:28:56.272Z" },
+    { url = "https://files.pythonhosted.org/packages/10/3b/1d4962e9aebedff5dfd448dee8157676f2c960a4a49724eda6ebdb01ec86/smelt_cli-0.26.0-py3-none-musllinux_1_2_aarch64.whl", hash = "sha256:013664b83af7f17ed18b5d813b8d51a6deed624f2cabed7ebb72fe47c2f71437", size = 5709490, upload-time = "2026-12-17T20:28:57.93Z" },
+    { url = "https://files.pythonhosted.org/packages/06/d5/79ed52456c912216acd5577906862a4f9f786f6a5ee6f3d8f6b11ad2756a/smelt_cli-0.26.0-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:29c7f6c6d139879830b7adb6a3c02e89e83342ce1de39c84a7f3243e73c13f35", size = 6157397, upload-time = "2026-12-17T20:29:00.31Z" },
+    { url = "https://files.pythonhosted.org/packages/61/94/5af7c0a1adcd2cf33fc8c27ddb62eeff10bdf1f8116c0466b5f3cd76de0f/smelt_cli-0.26.0-py3-none-win_amd64.whl", hash = "sha256:c79d5c33502c1732b3b7245060fc97e5a13c6798de4b0d0138de861f60791a8f", size = 6334879, upload-time = "2026-12-17T20:29:02.285Z" },
 ]
 
 [[package]]

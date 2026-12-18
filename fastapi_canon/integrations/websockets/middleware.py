@@ -33,15 +33,18 @@ logger: logging.Logger = logging.getLogger(LOGGER_NAME)
 
 class RpcEndpointInfo(Protocol):
     @property
-    def name(self) -> str: ...
+    def name(self) -> str:
+        """Endpoint name."""
 
     @property
-    def path(self) -> str: ...
+    def path(self) -> str:
+        """WebSocket path the endpoint serves."""
 
 
 class RpcStreamEndpointInfo(RpcEndpointInfo, Protocol):
     @property
-    def stream(self) -> RpcStreamDefinition: ...
+    def stream(self) -> RpcStreamDefinition:
+        """Definition of the binary stream this endpoint serves."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,16 +136,17 @@ class RpcStreamScope:
 class RpcMiddlewareLike(Protocol):
     def connection(
         self, scope: RpcConnectionScope
-    ) -> AbstractAsyncContextManager[None]: ...
+    ) -> AbstractAsyncContextManager[None]:
+        """Wrap one WebSocket connection."""
 
-    def request(self, scope: RpcRequestScope) -> AbstractAsyncContextManager[None]: ...
+    def request(self, scope: RpcRequestScope) -> AbstractAsyncContextManager[None]:
+        """Wrap one RPC request."""
 
-    def stream(self, scope: RpcStreamScope) -> AbstractAsyncContextManager[None]: ...
+    def stream(self, scope: RpcStreamScope) -> AbstractAsyncContextManager[None]:
+        """Wrap one binary stream."""
 
 
 class RpcMiddleware:
-    """Override lifecycle scopes and activity callbacks to instrument operations."""
-
     def connection(
         self, scope: RpcConnectionScope
     ) -> AbstractAsyncContextManager[None]:
@@ -186,8 +190,6 @@ async def middleware_scope(
             try:
                 manager = getattr(item, kind)(scope)
                 await manager.__aenter__()
-            # A broken middleware entry must not prevent the remaining middleware or RPC
-            # operation.
             except Exception:
                 logger.exception("RPC middleware %s enter failed", kind)
             else:
@@ -227,18 +229,14 @@ async def middleware_scope(
         interrupted: BaseException | None = None
         for manager in reversed(entered):
             try:
-                # A middleware cannot suppress a serving failure.
                 await manager.__aexit__(
                     None if error is None else type(error),
                     error,
                     None if error is None else error.__traceback__,
                 )
-            # A broken middleware exit must not prevent cleanup of the remaining scopes.
             except Exception:
                 logger.exception("RPC middleware %s exit failed", kind)
-            # Defer cancellation and other base exceptions until every entered scope has
-            # been cleaned up.
-            except BaseException as caught:
+            except BaseException as caught:  # noqa: BLE001 -- defer cancellation until every entered scope is cleaned up
                 interrupted = caught
                 if error is None and on_error is not None:
                     on_error(caught)
@@ -353,7 +351,6 @@ async def serving_scope(
         return
     chain = (*middleware, *endpoint.middleware)
     if not chain:
-        # A nested uninstrumented connection must not update its caller's scope.
         token = _serving.set(None) if active is not None else None
         try:
             yield None

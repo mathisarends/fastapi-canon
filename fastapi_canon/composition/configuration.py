@@ -11,8 +11,6 @@ from fastapi_canon.integration import Integration
 
 @dataclass(frozen=True, slots=True, init=False)
 class CompositionConfig:
-    """Normalized configuration shared by preflight and installation."""
-
     features: tuple[Feature, ...]
     errors: ErrorOptions
     router_factory: Callable[[], APIRouter] | None

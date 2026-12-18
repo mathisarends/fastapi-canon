@@ -3,7 +3,6 @@ import sys
 
 import pytest
 
-# Each consumer: (kinds expression, features expression, type-checks cleanly).
 _CONSUMERS = {
     "object_references": ('"openrpc"', "feature", True),
     "feature_name": ('"openrpc"', '"browser"', False),
@@ -12,7 +11,6 @@ _CONSUMERS = {
 
 @pytest.fixture(scope="module")
 def mypy_report(tmp_path_factory: pytest.TempPathFactory) -> str:
-    """Type-check every consumer in one cold mypy run instead of one per case."""
     root = tmp_path_factory.mktemp("contract_consumers")
     for name, (kinds, features, _) in _CONSUMERS.items():
         (root / f"{name}.py").write_text(
@@ -39,7 +37,6 @@ def mypy_report(tmp_path_factory: pytest.TempPathFactory) -> str:
         cwd=root,
         capture_output=True,
         text=True,
-        # A cold cache analyzes FastAPI and Pydantic; shared CI runners need headroom.
         timeout=180,
         check=False,
     )

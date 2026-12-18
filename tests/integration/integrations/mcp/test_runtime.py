@@ -119,15 +119,13 @@ async def connected(
 
 
 class _ToolCallsRotate:
-    """Send each served tools/call to the next replica, everything else to the first."""
-
     def __init__(self, app: FastAPI, peer: FastAPI) -> None:
         self._first = app
         self._replicas = cycle([app, peer])
 
     async def __call__(self, scope: AsgiScope, receive: Receive, send: Send) -> None:
         replica = self._first
-        served = scope["path"].endswith("/")  # The bare mount path only redirects.
+        served = scope["path"].endswith("/")
         if served and (b"mcp-method", b"tools/call") in scope["headers"]:
             replica = next(self._replicas)
         await replica(scope, receive, send)

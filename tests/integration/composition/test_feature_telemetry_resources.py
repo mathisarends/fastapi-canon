@@ -242,5 +242,4 @@ async def test_resource_selection_and_manual_instrumentation(
             client = await app.state.dishka_container.get(httpx2.AsyncClient)
             assert (await client.get("/")).json() == {"value": 1}
         assert [span.name for span in capture.spans] == spans
-        # The manual context's capture_url=True wins over the automatic default.
         assert all("downstream.test" in str(span.attributes) for span in capture.spans)

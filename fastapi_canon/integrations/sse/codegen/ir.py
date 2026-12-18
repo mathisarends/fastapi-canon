@@ -468,23 +468,14 @@ class OpenApiTypes:
                 raise ContractError(
                     f"Type references must point to components/schemas: {ref}"
                 )
-            constraints = sorted(
-                key
-                for key in node
-                if key != "$ref"
-                and key not in _REF_METADATA
-                and not key.startswith("x-")
-            )
+            constraints = sorted(key for key in node if _ref_constraint(key))
             if constraints:
                 raise ContractError(
                     f"Unsupported constraints alongside $ref {ref}: {constraints}. "
                     "Define a standalone schema containing the full restrictions."
                 )
-            # Keep references in the IR so recursive models stay recursive.
             target = resolve_pointer(self.document, ref)
             if isinstance(target, dict):
-                # Validate reference-only cycles without flattening the chain:
-                # flattening would hide constraints on intermediate references.
                 resolve_ref(self.document, cast(Document, target))
             name = identifier(
                 ref.rsplit("/", 1)[-1].replace("~1", "/").replace("~0", "~"), upper=True
@@ -580,9 +571,6 @@ class OpenApiTypes:
                     f"Required keys {sorted(undeclared)} are forbidden by "
                     "additionalProperties: false; declare them in properties."
                 )
-            # Required keys outside properties are governed by additionalProperties.
-            # Omission of that keyword leaves their values unrestricted, even when
-            # ordinary declared models retain the generator's default extra policy.
             properties.update(
                 (name, node.get("additionalProperties", True))
                 for name in sorted(undeclared)
@@ -650,3 +638,7 @@ def _literal(value: Any) -> LiteralType:
     if value is not None and not isinstance(value, str | int | float | bool):
         raise ContractError("Object and array enum/const values are not supported")
     return LiteralType(value)
+
+
+def _ref_constraint(key: str) -> bool:
+    return key != "$ref" and key not in _REF_METADATA and not key.startswith("x-")

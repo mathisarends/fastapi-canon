@@ -26,15 +26,12 @@ architecture:
     domain: {path: domain, may_depend_on: []}
     application: {path: application, may_depend_on: [domain]}
     infrastructure: {path: infrastructure, may_depend_on: [domain, application]}
-
-rules:
-  architecture/layer-boundary: error
 ```
 
 **And what an agent sees when it breaks it:**
 
 ```text
-src/shop/application/checkout.py:2:42  ARC001 architecture/layer-boundary  [error]
+src/shop/application/checkout.py:2:42  architecture/forbidden-layer-dependency  [error]
   application must not depend on infrastructure
     from shop.infrastructure.database import SqlOrderRepository
   Allowed: application → domain
@@ -44,8 +41,9 @@ src/shop/application/checkout.py:2:42  ARC001 architecture/layer-boundary  [erro
 
 ## Why Smelt?
 
-- **The config is the style guide.** A rule runs only when `smelt.yml` names it,
-  so the file is the complete, reviewable list of your conventions.
+- **The config is the style guide.** A rule runs only when `smelt.yml` names it
+  or declares the policy it checks, so the file is the complete, reviewable
+  list of your conventions.
 - **Architecture, tests and code style.** Layers, features, package APIs,
   mirrored tests, test quality, typing, visibility and modeling conventions.
 - **Built for agents.** `smelt context` tells an agent the rules for a file
@@ -61,7 +59,8 @@ smelt init                  # draft smelt.yml from your layout
 smelt check                 # enforce it
 ```
 
-Upgrading to 0.21.0? See the [upgrade guide](docs/upgrading.md#0200-to-0210).
+`smelt init` writes [YAML version 4](docs/upgrading.md#upgrade-to-yaml-version-4).
+Version 3 files still work. For older files, see the [version 3 migration](docs/upgrading.md#upgrade-to-yaml-version-3).
 
 | You want to… | Command |
 | --- | --- |
@@ -69,8 +68,8 @@ Upgrading to 0.21.0? See the [upgrade guide](docs/upgrading.md#0200-to-0210).
 | Check only your changes | `smelt check --changed` |
 | Check the commit | `smelt check --staged --fail-on warning` |
 | Get the rules for a file before writing it | `smelt context src/shop/application/refunds.py --guide` |
-| Understand a finding | `smelt explain ARC001` |
-| Find rules you haven't decided on | `smelt rules --unconfigured` |
+| Understand a finding | `smelt explain architecture/forbidden-layer-dependency` |
+| Find rules you haven't decided on, cheapest first | `smelt rules --unconfigured --counts` |
 | Accept existing findings | `smelt debt` |
 | Give agents the offline reference | `smelt skill install` |
 
@@ -87,7 +86,7 @@ repos:
         name: smelt
         entry: smelt check --staged --fail-on warning
         language: python
-        additional_dependencies: [smelt-cli==0.21.0]
+        additional_dependencies: [smelt-cli==0.26.0]
         pass_filenames: false
         always_run: true
         require_serial: true
@@ -111,4 +110,4 @@ Reference: [configuration](docs/configuration.md), [rule catalog](docs/rules/REA
 [contributing](https://github.com/mathisarends/smelt/blob/main/CONTRIBUTING.md).
 
 Smelt analyzes source statically and never runs your code. Use it alongside
-tests, a type checker and Ruff. See [scope and limits](https://github.com/mathisarends/smelt/blob/main/docs/vision.md).
+tests, a type checker and Ruff. See [scope and limits](https://github.com/mathisarends/smelt/blob/main/VISION.md).

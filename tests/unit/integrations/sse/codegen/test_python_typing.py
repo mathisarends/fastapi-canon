@@ -45,5 +45,4 @@ def test_python_client_rejects_invalid_calls_and_preserves_narrowing(tmp_path):
     errors = report["generalDiagnostics"]
     actual = {(error["range"]["start"]["line"], error.get("rule")) for error in errors}
     assert expected <= actual, report
-    # Pyright may report unknown types downstream of an intentional bad access.
     assert all(line in {item[0] for item in expected} for line, _ in actual), report
