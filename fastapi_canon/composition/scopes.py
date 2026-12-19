@@ -4,7 +4,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from inspect import getattr_static, iscoroutinefunction
 
-from dishka import AsyncContainer, Scope
+from dishka import AsyncContainer, DependencyKey, Scope
 from dishka.integrations.starlette import ContainerMiddleware
 from fastapi import APIRouter, Depends, FastAPI, Request
 from starlette.requests import HTTPConnection
@@ -59,6 +59,28 @@ class _SocketScopeMiddleware(ContainerMiddleware):
             await self.app(scope, receive, send)
         else:
             await super().__call__(scope, receive, send)
+
+
+def dependency_available(
+    container: AsyncContainer | None, key: DependencyKey, through_scope: Scope
+) -> bool:
+    if container is None:
+        return False
+    parent: AsyncContainer | None = container
+    while parent is not None:
+        if parent.registry.get_factory(key) is not None:
+            return True
+        parent = parent.parent_container
+    if container.scope is through_scope:
+        return False
+    registry = container.registry.child_registry
+    while registry is not None:
+        if registry.get_factory(key) is not None:
+            return True
+        if registry.scope is through_scope:
+            break
+        registry = registry.child_registry
+    return False
 
 
 def install_scopes(app: FastAPI, container: AsyncContainer) -> None:

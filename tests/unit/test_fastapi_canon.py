@@ -23,6 +23,7 @@ APPLICATION_NAMES = {
     "RouterPolicy",
     "Scoped",
     "ServiceScope",
+    "Workers",
     "__version__",
     "authenticated",
     "check_app",

@@ -38,6 +38,10 @@ every declared error and validates the result before the app starts.
 `Inject[T]` works in routes, SSE streams, RPC methods and ordinary FastAPI
 dependencies, without `@inject`.
 
+Declare [background handlers](13-workers.md) with `Feature(workers=[workers])`
+(unreleased). Enable them in the FastAPI lifespan with `workers=True` on
+`build()`, or run them in a dedicated process with `await composition.run_workers()`.
+
 ## Feature lifespans
 
 Start and stop background work with the feature that owns it:

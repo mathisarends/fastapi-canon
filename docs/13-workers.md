@@ -1,0 +1,103 @@
+# 13. Workers
+
+**Unreleased.** Declare background work alongside a feature's routes. Choose
+which processes run it when you start the application.
+
+```python
+from fastapi import FastAPI
+
+from fastapi_canon import Composition, Feature, Workers
+
+workers = Workers()
+
+
+@workers.every(seconds=15)
+async def reconcile() -> None:
+    print("Checking inventory")
+
+
+feature = Feature(name="inventory", workers=[workers])
+composition = Composition(features=[feature])
+app = composition.build(FastAPI(), workers=True)
+```
+
+Omit `workers=True` for HTTP only. Run `await composition.run_workers()` in a
+separate process to use the same providers without starting FastAPI or feature
+lifespans. Building and checking validate dependencies without starting jobs.
+
+| Decorator | Execution | Dishka scope |
+| --- | --- | --- |
+| `@workers.worker()` | One call per start, for example a listener | APP |
+| `@workers.every(seconds=15)` | Immediately, then 15 seconds after each pass ends | Fresh REQUEST per pass |
+| `@workers.consume(source)` | One call per claimed item | Fresh REQUEST per item |
+
+Use `Inject[T]` for services. Worker scopes have no HTTP request. Keep
+[database transactions short](09-database.md#short-scopes-for-workers-and-streams).
+A listener failure cancels siblings and propagates through the task group.
+Periodic and consumer errors are logged and the loop continues. Shutdown
+cancels and awaits tasks before closing services. Let cancellation propagate.
+
+## Consume an existing queue
+
+A reservation table can already be the queue. This example adapts a browser
+scheduler that owns the reservation, retry and recovery policy.
+
+```python
+scheduler = Workers()
+
+
+def dispatch_signal(wakeups: Inject[Wakeups]) -> asyncio.Event:
+    return wakeups.dispatch
+
+
+async def claim(
+    in_flight: frozenset[UUID],
+    repository: Inject[SqlSessionRequestRepository],
+    provisioner: Inject[BrowserProvisioner],
+) -> Reservation | None:
+    return await repository.claim(provisioner, in_flight=in_flight)
+
+
+@scheduler.consume(
+    claim,
+    key=lambda item: item.request.id,
+    concurrency=4,
+    poll_seconds=5,
+    wakeup=dispatch_signal,
+)
+async def start(item: Reservation, provision: Inject[ProvisionBrowser]) -> None:
+    await provision(item)
+```
+
+Canon serializes claims while capacity remains. With `key=`, the first
+argument is the set of locally busy keys. Otherwise the source takes only
+injected services. An async function returns an item or `None`. An async
+generator can yield once and handle completion or failure after the handler's
+scope closes, as the [SQL outbox](09-database.md#transactional-outbox) does.
+
+Sources and wakeup factories use APP services. Give each loop its own
+`asyncio.Event`. A signal during a claim or periodic pass requests another
+pass. An empty queue otherwise waits up to `poll_seconds` (default 1).
+Concurrency defaults to one per consumer.
+
+## Scale across processes
+
+Every replica runs its enabled workers. For a single scheduler, keep the
+election in your infrastructure. After acquiring leadership, reconcile
+committed reservations before starting the group. In the browser example,
+run this **inside the existing election loop** with an APP container.
+
+```python
+await repository.reconcile(provisioner.slots())
+async with asyncio.TaskGroup() as group:
+    group.create_task(watch_leadership(connection))
+    group.create_task(scheduler.run(container))
+```
+
+Have the watcher raise on leadership loss to cancel the group. Keep ownership
+checks in the repository. Leave this group out of automatic startup.
+For independent consumers across replicas, use atomic database claims.
+
+---
+
+Previous: [12. MCP](12-mcp.md) · [Learning path](README.md) · Next: [20. Routers](20-routers.md)

@@ -26,6 +26,7 @@ from fastapi.utils import is_body_allowed_for_status_code
 from starlette.routing import Route, WebSocketRoute, compile_path
 from starlette.types import ExceptionHandler
 
+from fastapi_canon.composition.configuration import CompositionConfig, worker_plan
 from fastapi_canon.composition.errors import merge_errors
 from fastapi_canon.composition.introspection import (
     FeatureSource,
@@ -35,6 +36,7 @@ from fastapi_canon.composition.introspection import (
 )
 from fastapi_canon.composition.lifespans import lifespan_injection
 from fastapi_canon.composition.middleware import middleware_dependencies
+from fastapi_canon.composition.scopes import dependency_available
 from fastapi_canon.diagnostics import (
     CheckContext,
     CheckIssue,
@@ -64,7 +66,6 @@ from fastapi_canon.routing.injection import injected_resolver_dependency
 from fastapi_canon.routing.traversal import iter_contract_routes
 
 if TYPE_CHECKING:
-    from fastapi_canon.composition.configuration import CompositionConfig
     from fastapi_canon.composition.feature import Feature
 
 
@@ -263,28 +264,6 @@ def integration_parts(
         for part in feature.integrations
         if part.integration is type(integration)
     )
-
-
-def dependency_available(
-    container: AsyncContainer | None, key: DependencyKey, through_scope: Scope
-) -> bool:
-    if container is None:
-        return False
-    parent: AsyncContainer | None = container
-    while parent is not None:
-        if parent.registry.get_factory(key) is not None:
-            return True
-        parent = parent.parent_container
-    if container.scope is through_scope:
-        return False
-    registry = container.registry.child_registry
-    while registry is not None:
-        if registry.get_factory(key) is not None:
-            return True
-        if registry.scope is through_scope:
-            break
-        registry = registry.child_registry
-    return False
 
 
 def nested_injections(dependant: Dependant | None) -> tuple[DependencyKey, ...]:
@@ -1025,7 +1004,12 @@ class _CheckComposition:
         self.registry = prepare_registry(self._app, self.composition, self.routers)
 
     def _providers(self) -> None:
+        reject_duplicate_contributions(
+            self.composition.features, "workers", "worker group"
+        )
         container = prepare_container(self.composition, self.registry)
+        plan = worker_plan(self.composition)
+        plan.validate(container)
         if (
             container is not None
             and self._app is not None

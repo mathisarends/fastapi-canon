@@ -17,6 +17,12 @@ All notable changes to `fastapi-canon` are documented in this file.
 - Standalone RPC servers use the default Canon problem URI for declared errors
   without an explicit type. Handle the declared code instead of an internal error.
 
+### Added
+
+- Declare [workers](docs/13-workers.md) on features and opt into FastAPI
+  lifespan execution or run them in a separate process. Use existing queues or
+  enqueue commands with the optional [SQL outbox](docs/09-database.md#transactional-outbox).
+
 ## 0.38.0 - 2026-12-19
 
 ### Breaking changes

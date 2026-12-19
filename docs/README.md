@@ -23,6 +23,7 @@ Start with the [quickstart](01-quickstart.md) or
 | 9 | [Database](09-database.md) | Transactions, short scopes and migrations |
 | 10 | [Observability](10-observability.md) | Tracing and request logs |
 | 12 | [MCP](12-mcp.md) | Tools for AI agents |
+| 13 | [Workers](13-workers.md) | Periodic work, queues and process roles (unreleased) |
 
 ## Look up
 

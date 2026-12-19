@@ -30,6 +30,8 @@ scope.
 | --- | --- | --- |
 | Shared application router and composable channels | `fastapi_canon.APIRouter`, `fastapi_canon.integrations.websockets.WebSocketChannel` | [One feature router](20-routers.md) |
 | Application composition and Dishka lifecycle | `fastapi_canon.Composition`, `Feature` | [Composition](05-composition.md#features) |
+| Background handlers (unreleased) | `fastapi_canon.Workers` | [Workers](13-workers.md) |
+| Transactional SQL work queue (unreleased) | `fastapi_canon.integrations.database.Outbox` | [Transactional outbox](09-database.md#transactional-outbox) |
 | Typed transport dependencies and context hooks | `fastapi_canon.Inject` | [Dependency injection](integrations/websockets/06-dependencies.md) |
 | Composition checks and installed HTTP descriptions | `Composition.check(app)`, `fastapi_canon.check_app(app)`, `fastapi_canon.inspect_app(app)`; values `fastapi_canon.diagnostics.CheckReport`, `CheckIssue`, `CheckContext`, `CompositionInfo`, `FeatureInfo`, `OperationInfo` | [System checks](23-checks-and-diagnostics.md) |
 | Database ownership, feature tables, migrations and locks | `fastapi_canon.integrations.database.Database`, `Tables`, `AlembicMigrations`, `AcquireTransactionLock` | [Databases](09-database.md) |
