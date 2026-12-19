@@ -5,6 +5,20 @@
 
 ## Authentication
 
+For browser cookies, use a same-origin path and a renewal callback.
+
+```ts
+const api = createClient({
+  baseUrl: "/",
+  credentials: "include",
+  auth: { onCredentialsExpired: renewSession },
+});
+```
+
+HTTP, SSE and WebSockets resolve paths against the page URL. Outside a browser,
+pass an absolute URL. Supply `fetch` to reuse an existing HTTP client for HTTP
+and SSE. Use a separate request for renewal.
+
 Pass `headers` for static HTTP and SSE credentials. For rotating credentials,
 use `auth`. Browser RPC accepts query parameters or subprotocols.
 
@@ -28,7 +42,9 @@ GET and HEAD retry once. Other methods return the original failure unless
 `auth.allowWriteRetry({ transport, method, url })` explicitly allows a retry for
 that endpoint. Enable it only when the operation can safely run twice. A write
 that cannot be retried keeps its original 401 if the refresh fails.
-RPC reconnects through its own expiry signal.
+When an RPC socket closes with code `1008` and reason `credentials_expired`,
+the next call renews and reconnects. With automatic reconnect enabled, renewal
+starts immediately. Sent calls are never replayed by the auth provider.
 
 ## HTTP
 

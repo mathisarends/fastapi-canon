@@ -16,6 +16,12 @@ export async function useApplication(
   api: ReturnType<typeof createClient>,
   signal: AbortSignal,
 ) {
+  const cookies = createClient({
+    baseUrl: "/",
+    credentials: "include",
+    auth: { onCredentialsExpired: async () => {} },
+  });
+  await cookies.close();
   // @ts-expect-error The selected tags exclude private streams.
   api.projects.internal({ project_id: 1, "X-Stream-Tag": "test" });
   const project: Project = await api.projects.get(

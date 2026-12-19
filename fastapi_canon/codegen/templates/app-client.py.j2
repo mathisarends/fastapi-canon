@@ -6,7 +6,7 @@ from typing import Self
 {% if "sse" in flags %}
 from collections.abc import AsyncGenerator, Callable
 from contextlib import aclosing
-from functools import wraps
+from functools import partial, wraps
 {% endif %}
 {% if "sessions" in flags %}
 from collections.abc import AsyncIterator
@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 
 import {{ target.http_client }} as httpx
 
+from .auth import ClientAuth
 from .http import Http
 {% if "sse" in flags %}
 from .sse import Client as StreamClient
@@ -31,10 +32,12 @@ from .features.{{ feature }} import {{ name }}
 class Context:
     def __init__(
         self, base_url: str, headers: Mapping[str, str] | None, http_client: httpx.AsyncClient | None,
+        auth: ClientAuth | None,
 {% if "rpc" in flags %}
         rpc_headers: Mapping[str, str] | None,
 {% endif %}
     ) -> None:
+        self.http = Http(base_url, headers, http_client, auth)
 {% if "rpc" in flags %}
         self._rpc_headers = rpc_headers
 {% if "rpc_base" in flags %}
@@ -45,9 +48,11 @@ class Context:
         self._sessions: set[RpcClient] = set()
 {% endif %}
 {% endif %}
-        self.http = Http(base_url, headers, http_client)
 {% if "sse" in flags %}
-        self.sse = StreamClient(base_url, headers=headers, http_client=self.http.client)
+        self.sse = StreamClient(
+            base_url, headers=headers, http_client=self.http.client,
+            open_stream=partial(self.http.auth.stream, transport="sse"),
+        )
 {% endif %}
 {% if "sse" in flags %}
 
@@ -71,7 +76,7 @@ class Context:
 {% if "rpc_base" in flags %}
             base_url=self._socket_url,
 {% endif %}
-            headers=self._rpc_headers, lazy=lazy,
+            headers=self._rpc_headers, lazy=lazy, auth=self.http.auth,
         )
 {% endif %}
 {% if "sessions" in flags %}
@@ -112,11 +117,12 @@ class {{ target.client_name }}:
         *,
         headers: Mapping[str, str] | None = None,
         http_client: httpx.AsyncClient | None = None,
+        auth: ClientAuth | None = None,
 {% if "rpc" in flags %}
         rpc_headers: Mapping[str, str] | None = None,
 {% endif %}
     ) -> None:
-        self._ctx = Context(base_url, headers, http_client{% if "rpc" in flags %}, rpc_headers{% endif %})
+        self._ctx = Context(base_url, headers, http_client, auth{% if "rpc" in flags %}, rpc_headers{% endif %})
 {% for feature, name in features.items() %}
         self.{{ feature }} = {{ name }}(self._ctx)
 {% endfor %}

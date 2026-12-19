@@ -1,4 +1,5 @@
 import type { HttpConfig } from "./http.js";
+import { ProblemError, TransportError } from "./problem.js";
 
 export interface AuthContext {
   readonly transport: "http" | "sse" | "rpc";
@@ -13,7 +14,7 @@ export interface AuthCredentials {
 }
 
 export interface ClientAuth {
-  getCredentials(
+  getCredentials?(
     context: AuthContext,
   ): AuthCredentials | Promise<AuthCredentials>;
   onCredentialsExpired?(context: AuthContext): void | Promise<void>;
@@ -38,7 +39,7 @@ export function sessionAuth(
     context.signal.throwIfAborted();
     if (refreshing) await untilAbort(refreshing, context.signal);
     const version = generation;
-    const value: AuthCredentials = provider
+    const value: AuthCredentials = provider?.getCredentials
       ? await untilAbort(
           Promise.resolve(provider.getCredentials(context)),
           context.signal,
@@ -72,7 +73,20 @@ export function sessionAuth(
     return true;
   }
   function fetchFor(transport: "http" | "sse"): typeof globalThis.fetch {
-    const fetch = config.fetch ?? globalThis.fetch;
+    const request = config.fetch ?? globalThis.fetch;
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      try {
+        return await request(input, init);
+      } catch (cause) {
+        if (
+          transport === "sse" ||
+          init?.signal?.aborted ||
+          cause instanceof TransportError ||
+          cause instanceof ProblemError
+        ) throw cause;
+        throw new TransportError("HTTP request failed", { cause });
+      }
+    };
     if (!provider) return fetch;
     return async (input, init) => {
       const url = new URL(input instanceof Request ? input.url : input);
@@ -109,11 +123,10 @@ export function sessionAuth(
     };
   }
   return {
-    credentials: async (context: AuthContext) =>
-      (await snapshot(context)).value,
+    credentials: snapshot,
     fetchFor,
-    renew: async (context: AuthContext) => {
-      await expired(context, generation);
+    renew: async (context: AuthContext, version = generation) => {
+      await expired(context, version);
     },
   };
 }

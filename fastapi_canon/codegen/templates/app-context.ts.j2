@@ -111,12 +111,26 @@ export abstract class Session extends Resource implements AsyncDisposable {
 }
 
 {% endif %}
-export function makeContext(config: ClientOptions): Context {
+function resolveBaseUrl(value: string): string {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(value)) return value;
+  if (!value.trim() || !globalThis.location || /^[\/\\]{2}/.test(value.trim())) {
+    throw new TypeError("Relative baseUrl requires a browser and a same-origin path");
+  }
+  const url = new URL(value, globalThis.location.href);
+  if (url.origin !== globalThis.location.origin) {
+    throw new TypeError("Relative baseUrl must stay on the page origin");
+  }
+  return url.href;
+}
+
+export function makeContext(options: ClientOptions): Context {
+  const config = { ...options, baseUrl: resolveBaseUrl(options.baseUrl) };
   const life = new AbortController();
   const auth = sessionAuth(config, config.auth, life.signal);
   const http = createHttp({...config, fetch: auth.fetchFor("http")}, life.signal);
 {% if "rpc" in flags %}
   function openRpc(lifetime: AbortSignal, options: Pick<RpcOptions, "lazy" | "reconnect" | "onStateChange">): Promise<RpcClient> {
+    const versions = new Map<string, number>();
     return RpcClient.connect({
 {% if "rpcBase" in flags %}
       baseUrl: config.baseUrl.replace(/^http/i, "ws").replace(/\/$/, ""),
@@ -126,12 +140,16 @@ export function makeContext(config: ClientOptions): Context {
         credentials: async (endpoint, openingSignal) => {
           const signal = openingSignal ? AbortSignal.any([openingSignal, lifetime]) : lifetime;
           const url = new URL(endpoint.url);
-          const value = await auth.credentials({transport:"rpc", url: new URL(url), signal});
+          const { value, version } = await auth.credentials({transport:"rpc", url: new URL(url), signal});
+          versions.set(url.href, version);
           for (const [key, entry] of Object.entries(value.query ?? {})) url.searchParams.set(key, entry);
           return {url, subprotocols: [...new Set([...(endpoint.subprotocols ?? []), ...(value.subprotocols ?? [])])]};
         },
         ...(config.auth.onCredentialsExpired && {onCredentialsExpired: ({endpoint, signal}) =>
-          auth.renew({transport:"rpc", url:new URL(endpoint.url), signal: AbortSignal.any([signal,lifetime])})}),
+          auth.renew(
+            {transport:"rpc", url:new URL(endpoint.url), signal: AbortSignal.any([signal,lifetime])},
+            versions.get(new URL(endpoint.url).href),
+          )}),
       }),
 {% for flag, prop in [("sockets", "socketConnectionFactory"), ("binary", "streamSocketFactory")] %}
 {% if flag in flags %}

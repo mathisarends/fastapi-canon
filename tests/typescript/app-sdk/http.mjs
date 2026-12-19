@@ -6,6 +6,7 @@ import {
   HttpError,
   ProblemError,
   ProtocolError,
+  TransportError,
   problemFrom,
 } from "@example/api";
 
@@ -20,6 +21,8 @@ const server = createServer(async (req, res) => {
     res.writeHead(status, { "content-type": type });
     res.end(body);
   };
+  if (req.headers.cookie === "session=expired")
+    return send(401, "text/plain", "expired");
   if (req.method === "POST" && req.headers.authorization === "expired") {
     deniedWrites++;
     return send(401, "text/plain", "expired");
@@ -36,6 +39,8 @@ const server = createServer(async (req, res) => {
   if (path === "/prefix/head") return send(200, "application/json");
   if (path.startsWith("/prefix/result/")) {
     switch (path.split("/").pop()) {
+      case "disconnect":
+        return req.socket.destroy();
       case "wild":
         return send(201, "image/png", Buffer.from([1, 2]));
       case "text":
@@ -102,6 +107,27 @@ const server = createServer(async (req, res) => {
 server.listen(0, "127.0.0.1");
 await once(server, "listening");
 const baseUrl = "http://127.0.0.1:" + server.address().port + "/prefix/";
+globalThis.location = new URL("/app/", baseUrl);
+let sessionCookie = "session=expired";
+const cookies = createClient({
+  baseUrl: "../prefix",
+  credentials: "include",
+  auth: {
+    onCredentialsExpired() {
+      sessionCookie = "session=current";
+    },
+  },
+  fetch: (url, init) => {
+    assert.equal(init.credentials, "include");
+    const headers = new Headers(init.headers);
+    headers.set("Cookie", sessionCookie);
+    return fetch(url, { ...init, headers });
+  },
+  headers: { "x-app": "cookie" },
+});
+assert.equal((await cookies.wire.shared()).base, "cookie");
+assert.equal(sessionCookie, "session=current");
+await cookies.close();
 const api = createClient({
   baseUrl,
   headers: { "x-app": "shared", "x-id": "shared" },
@@ -252,6 +278,10 @@ try {
   assert.equal(redirect.status, 303);
   for (const mode of ["broken", "wrong-media"])
     await assert.rejects(result(mode), ProtocolError);
+  await assert.rejects(
+    result("disconnect"),
+    (error) => error instanceof TransportError && error.cause instanceof Error,
+  );
   await assert.rejects(
     result("plain-error"),
     (error) => error instanceof HttpError && error.details === "bad data",

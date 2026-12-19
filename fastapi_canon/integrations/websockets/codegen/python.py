@@ -123,6 +123,7 @@ def render_files(
             root_events=view.root_notifications,
             root_streams=view.root_streams,
             root_sockets=view.root_sockets,
+            app_sdk=shared_models is not None,
             options=options,
             client_name=client_name,
             bound=bound,
@@ -310,9 +311,13 @@ def _render_models(
             imports.add("pydantic", "ConfigDict")
     declarations = [d for d in ir.declarations if d.name not in shared]
     models = [m for m in ir.models if m.name not in shared]
+    enums = {d.name for d in declarations if isinstance(d, EnumDecl)}
     body = render_template(
         "python/models.py.j2",
-        filters=_template_filters(imports, options),
+        filters={
+            **_template_filters(imports, options),
+            "field_line": lambda field: _field_line(field, imports, enums),
+        },
         declarations=declarations,
         models=models,
         base_model_name=options.base_model_name,
@@ -564,6 +569,7 @@ def _render_client(
     root_events: tuple[NotificationDecl, ...],
     root_streams: tuple[BinaryStreamDecl, ...],
     root_sockets: tuple[SocketDecl, ...],
+    app_sdk: bool,
     options: PythonClientOptions,
     client_name: str,
     bound: Mapping[str, SocketBinding],
@@ -615,6 +621,12 @@ def _render_client(
     if ir.servers:
         imports.add(f"{options.package}.endpoints", "ServerName")
     if options.with_transport == "websocket":
+        if app_sdk:
+            imports.add(
+                options.package.rpartition(".")[0] + ".auth",
+                "AuthContext",
+                "AuthSession",
+            )
         imports.add("collections.abc", "Awaitable", "Callable")
         imports.add(_runtime_module(options), "ClientConnection", "RpcTransportPool")
         imports.add(
@@ -635,6 +647,7 @@ def _render_client(
         _add_notification_imports(event, imports, options)
     body = render_template(
         "python/client.py.j2",
+        app_sdk=app_sdk,
         filters=_template_filters(imports, options, bound),
         client_name=client_name,
         servers=ir.servers,
@@ -882,7 +895,7 @@ def _add_operation_imports(
         )
 
 
-def _field_line(field: FieldDecl, imports: _Imports) -> str:
+def _field_line(field: FieldDecl, imports: _Imports, enums: set[str]) -> str:
     annotation = _annotation(field.type, imports)
     name = _model_field_name(field.name)
     if isinstance(field.type, EnumLiteralType):
@@ -898,7 +911,16 @@ def _field_line(field: FieldDecl, imports: _Imports) -> str:
         if not _allows_none(field.type):
             annotation = _union((annotation, "None"))
         default = "None"
-    if name != field.name:
+    if (
+        isinstance(field.type, NamedType)
+        and field.type.name in enums
+        and field.has_default
+        and field.default is not None
+    ):
+        imports.add("pydantic", "Field")
+        alias = f", alias={_literal(field.name)}" if name != field.name else ""
+        default = f"Field(default_factory=lambda: {annotation}({default}){alias})"
+    elif name != field.name:
         imports.add("pydantic", "Field")
         default = f"Field({default}, alias={_literal(field.name)})"
     assignment = f"    {name}: {annotation} = {default}"
@@ -1044,7 +1066,6 @@ def _template_filters(
         ),
         "docstring": _docstring,
         "enum_decl": lambda declaration: isinstance(declaration, EnumDecl),
-        "field_line": lambda field: _field_line(field, imports),
         "type_alias": lambda declaration: _type_alias(declaration, imports),
         "wrap_constructor": _wrap_constructor,
         "route_declaration": lambda route: _typed_constructor(

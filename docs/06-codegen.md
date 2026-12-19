@@ -28,9 +28,10 @@ output = "clients/web"
 package-name = "@example/projects"
 ```
 
-Run `uv run fastapi-canon generate`. To filter HTTP and SSE, set
-`include-tags = ["projects"]` on a target. Any matching tag includes the method.
-Unknown tags fail generation. RPC ignores this filter.
+Run `uv run fastapi-canon generate`. Both targets accept `include-tags = ["projects"]`
+and `include-operations = ["projects.get", "projects.events"]` for HTTP and SSE.
+Operations must match a selected tag and ID when both filters are set. Unknown
+tags and missing or excluded IDs fail generation. RPC keeps its own contract.
 
 ## One Python package
 
@@ -58,6 +59,22 @@ or bytes as `body`. A 204 returns `None`. For downloads, iterate
 
 HTTP and SSE share `headers` and a pool. Close any injected `http_client`
 yourself. For HTTPX, set `python-http-client = "httpx"`. Use `rpc_headers` for RPC.
+
+For rotating credentials, pass async callbacks to the same client.
+
+```python
+from projects_client import ClientAuth
+
+auth = ClientAuth(get_headers=read_headers, on_credentials_expired=renew_session)
+async with ProjectsClient(base_url, http_client=http, auth=auth) as api:
+    project = await api.projects.get(project_id=1)
+```
+
+Both callbacks receive an `AuthContext` with `transport` and `url`. Use the
+underlying HTTP client for renewal. Concurrent requests share one refresh.
+GET and HEAD retry once on 401. Writes and sent RPC calls are never replayed.
+A rejected RPC handshake can retry once on 401. After a `1008` close with
+`credentials_expired`, the next call renews and reconnects.
 
 ## One TypeScript package
 
@@ -111,6 +128,8 @@ for a session.
 
 `projects.get` becomes `api.projects.get`. An undotted HTTP or SSE operation
 uses its first tag, falling back to `http` or `streams`. Override names per target.
+Inspect `operations` in the target's `.canon-app-sdk.json` to trace a route
+and operation ID to its generated method. Use the same keys for overrides.
 
 ```toml
 [codegen.targets.web.operation-names]
@@ -129,6 +148,8 @@ Catch `ProblemError` and inspect `error.problem.code`. For HTTP validation
 errors, Python exposes `RequestValidationError` and `error.problem.errors`.
 TypeScript's `problemFrom(error)` reads Canon problems across generated
 clients and returns `null` for unrelated failures.
+Both packages export `TransportError` for connection failures. The original
+HTTP error is available as `__cause__` in Python and `cause` in TypeScript.
 
 ## Run
 

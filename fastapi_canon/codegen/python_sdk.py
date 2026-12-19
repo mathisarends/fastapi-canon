@@ -5,7 +5,8 @@ from fastapi_canon.codegen.generators import TargetConfig
 from fastapi_canon.codegen.problems import problem_runtime
 from fastapi_canon.codegen.python_http import PythonHttp, PythonMethod
 from fastapi_canon.codegen.python_transports import PythonTransports, stream_contract
-from fastapi_canon.codegen.sdk_models import SdkModels, require_discriminator_tags
+from fastapi_canon.codegen.sdk_models import AUTH_TYPES, SdkModels
+from fastapi_canon.codegen.sdk_operations import SdkOperations
 from fastapi_canon.codegen.templating import template_environment
 from fastapi_canon.integrations.sse.codegen.names import identifier
 from fastapi_canon.integrations.sse.codegen.python import PythonModels
@@ -31,24 +32,23 @@ if TYPE_CHECKING:
 """
 
 
-def python_files(target: TargetConfig, documents: dict[str, Any]) -> dict[str, str]:
-    selected = {"openapi": documents["openapi"]}
-    if "openrpc" in documents:
-        selected["openrpc"] = documents["openrpc"]
-    selected = require_discriminator_tags(selected)
-    catalog = SdkModels(selected, target.options.get("model-names", {}))
-    document = catalog.transport_document(selected["openapi"])
+def python_files(
+    target: TargetConfig,
+    documents: dict[str, Any],
+    *,
+    catalog: SdkModels,
+    names: SdkOperations,
+) -> dict[str, str]:
+    document = catalog.transport_document(documents["openapi"])
     streams = stream_contract(document)
     models = PythonModels(streams.declarations, native_formats=True)
     http = PythonHttp(document, models)
     transports = PythonTransports()
     transports.streams(target, streams, models)
-    if "openrpc" in selected:
-        transports.rpc(target, selected["openrpc"], models=models, catalog=catalog)
+    if "openrpc" in documents:
+        transports.rpc(target, documents["openrpc"], models=models, catalog=catalog)
 
-    tree = _groups(
-        [*http.methods, *transports.methods], target.options.get("operation-names", {})
-    )
+    tree = _groups([*http.methods, *transports.methods], names)
     files = transports.files
     features = {}
     for feature, members in sorted(tree.items()):
@@ -63,6 +63,7 @@ def python_files(target: TargetConfig, documents: dict[str, Any]) -> dict[str, s
         )
     if target.client_name in {
         "Context",
+        *AUTH_TYPES,
         "Http",
         "ServerName",
         "ClientConnection",
@@ -85,6 +86,9 @@ def python_files(target: TargetConfig, documents: dict[str, Any]) -> dict[str, s
         features=features,
         flags=transports.flags,
     )
+    files["auth.py"] = env.get_template("app-auth.py.j2").render(
+        http_client=target.http_client,
+    )
     files["http.py"] = env.get_template("app-http.py.j2").render(
         http_client=target.http_client,
         sse="sse" in transports.flags,
@@ -106,18 +110,12 @@ class _SessionGroup(dict[str, PythonMethod | _Group]):
     pass
 
 
-def _groups(methods: list[PythonMethod], aliases: Any) -> _Group:
-    if not isinstance(aliases, dict):
-        raise ValueError("operation-names must map contract IDs to dotted client names")
+def _groups(methods: list[PythonMethod], names: SdkOperations) -> _Group:
     tree: _Group = {}
-    sources: set[str] = set()
     for method in methods:
         source = method.source
-        if source in sources:
-            raise ValueError(f"Duplicate operation ID: {source}")
-        sources.add(source)
-        name = aliases.get(source, ".".join(method.path))
-        path = tuple(name.split(".")) if isinstance(name, str) else ()
+        path = names.resolve(source, method.path, method.session)
+        name = ".".join(path)
         if (
             len(path) < 2
             or path[0] == "aclose"
@@ -152,8 +150,6 @@ def _groups(methods: list[PythonMethod], aliases: Any) -> _Group:
                 f"Client member collision at {name} ({source}); set operation-names"
             )
         node[path[-1]] = method
-    if missing := aliases.keys() - sources:
-        raise ValueError("Unknown operation-names: " + ", ".join(sorted(missing)))
     folded_names = {name.casefold() for name in tree}
     if len(folded_names) != len(tree):
         raise ValueError(
@@ -248,6 +244,7 @@ def _init(
     errors: list[str],
 ) -> str:
     groups = {
+        "auth": tuple(sorted(AUTH_TYPES)),
         "client": (client,),
         "problem": _ROOT,
         "http": ("HttpError", *errors),

@@ -13,7 +13,8 @@ from .errors import (
 )
 from .metadata import RpcConnectionState
 from .transport import RpcTransport
-
+{% if app_sdk %}from ...auth import AuthContext, AuthSession
+{% endif %}
 
 class _Closable(Protocol):
     async def close(self) -> None: ...
@@ -51,7 +52,8 @@ class RpcTransportPool[ServerT: str]:
         *,
         endpoints: Iterable[_ConnectionEndpoint[ServerT]],
         transport_factory: _TransportFactory,
-        request_timeout: float | None = 30.0,
+{% if app_sdk %}        auth: AuthSession | None = None,
+{% endif %}        request_timeout: float | None = 30.0,
         notification_queue_size: int = 100,
         notification_overflow: str = "drop_oldest",
         reconnect: bool = False,
@@ -78,7 +80,10 @@ class RpcTransportPool[ServerT: str]:
             raise ValueError("reconnect_max_attempts must be non-negative or None")
         self._endpoints = {endpoint.server: endpoint for endpoint in endpoints}
         self._transport_factory = transport_factory
-        self._request_timeout = request_timeout
+{% if app_sdk %}        self._auth = auth if auth and auth.provider.on_credentials_expired else None
+        self._versions: dict[ServerT, int] = {}
+        self._expired: set[ServerT] = set()
+{% endif %}        self._request_timeout = request_timeout
         self._notification_queue_size = notification_queue_size
         self._notification_overflow = notification_overflow
         self.reconnect = reconnect
@@ -169,7 +174,14 @@ class RpcTransportPool[ServerT: str]:
             return
         self._transports.pop(name, None)
         error = result.result()
-        if (
+{% if app_sdk %}        if (
+            self._auth and isinstance(error, RpcConnectionLostError)
+            and error.code == 1008 and error.reason == "credentials_expired"
+        ):
+            self._expired.add(name)
+            self._transition(name, RpcConnectionState.RECONNECTING, error)
+            return
+{% endif %}        if (
             error is None
             or not self.reconnect
             or not self._retryable(error)
@@ -240,7 +252,12 @@ class RpcTransportPool[ServerT: str]:
             waiting = asyncio.timeout(self._request_timeout)
             try:
                 async with waiting:
-                    transport = await self._transport_factory(
+{% if app_sdk %}                    if self._auth:
+                        if name in self._expired:
+                            self._expired.remove(name)
+                            await self._auth.renew(AuthContext("rpc", endpoint.url), self._versions[name])
+                        self._versions[name] = self._auth.version
+{% endif %}                    transport = await self._transport_factory(
                         endpoint.url,
                         subprotocols=endpoint.subprotocols,
                         request_timeout=self._request_timeout,
@@ -248,7 +265,10 @@ class RpcTransportPool[ServerT: str]:
                         notification_overflow=self._notification_overflow,
                     )
             except Exception as error:
-                if isinstance(error, TimeoutError) and waiting.expired():
+{% if app_sdk %}                if self._auth and attempts == 1 and isinstance(error, RpcConnectError) and error.status == 401:
+                    self._expired.add(name)
+                    continue
+{% endif %}                if isinstance(error, TimeoutError) and waiting.expired():
                     mapped = RpcConnectError("RPC connection attempt timed out")
                     mapped.__cause__ = error
                     error = mapped

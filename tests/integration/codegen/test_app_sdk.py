@@ -39,6 +39,30 @@ def test_sdk_preflight_preserves_existing_project(
     assert not list((tmp_path / "contracts").iterdir())
 
 
+@pytest.mark.parametrize("language", ["python", "typescript"])
+def test_sdk_maps_selected_operations_to_public_methods(
+    tmp_path: Path, language: str
+) -> None:
+    config = _project(
+        tmp_path, 'include-tags = ["projects"]\ninclude-operations = ["projects.get"]'
+    )
+    text = config.read_text(encoding="utf-8")
+    if language == "python":
+        text = text.replace(
+            'package-name="@example/api"', 'language="python"\npackage="example_api"'
+        )
+    config.write_text(text + '"http:projects.get" = "records.find"\n', encoding="utf-8")
+    generate(load_config(config))
+    manifest = json.loads((tmp_path / "sdk/.canon-app-sdk.json").read_bytes())
+    assert manifest["operations"] == {
+        "http:projects.get": {
+            "client": "records.find",
+            "route": "GET /projects/{project_id}",
+        },
+        "rpc:projects.cancel": {"client": "projects.cancel"},
+    }
+
+
 def test_http_sdk_executes_documented_wire_formats(tmp_path: Path) -> None:
     config = _project(tmp_path)
     (config.parent / "contracts/openapi.json").write_text(
@@ -244,6 +268,7 @@ def test_rpc_model_alias_cannot_overwrite_internal_envelope(tmp_path: Path) -> N
     [
         ("placeholder", "placeholders"),
         ("collision", "collision"),
+        ("duplicate", r"wire.shared(?=.*GET /shared)(?=.*GET /other)"),
         ("class-name", "Client class name collision at WireABCApi"),
         ("resource-member", "Reserved or ungrouped client path.*wire.signal"),
         ("encoding", "custom encoding"),
@@ -271,9 +296,14 @@ def test_invalid_http_contract_leaves_prior_output_intact(
     paths = document["paths"]
     if change == "placeholder":
         paths["/unexpected/{extra}"] = paths.pop("/shared")
-    elif change == "collision":
+    elif change in {"collision", "duplicate"}:
         paths["/other"] = {
-            "get": {**paths["/shared"]["get"], "operationId": "wire.Shared"}
+            "get": {
+                **paths["/shared"]["get"],
+                "operationId": "wire.Shared"
+                if change == "collision"
+                else "wire.shared",
+            }
         }
     elif change == "class-name":
         for name in ("a.bC.x", "aB.c.y"):
@@ -349,11 +379,17 @@ def _authenticated(app: ASGIApp) -> ASGIApp:
             and Request(scope).headers.get("X-Stream-Tag") != "test"
         ):
             await Response(status_code=400)(scope, receive, send)
-        elif (
-            scope["type"] == "websocket"
-            and WebSocket(scope, receive, send).query_params.get("ticket") != "current"
-        ):
-            await WebSocket(scope, receive, send).close(code=1008)
+        elif scope["type"] == "websocket":
+            socket = WebSocket(scope, receive, send)
+            ticket = socket.query_params.get("ticket")
+            if ticket == "expired":
+                await socket.accept()
+                await socket.receive()
+                await socket.close(code=1008, reason="credentials_expired")
+            elif ticket != "current":
+                await socket.close(code=1008)
+            else:
+                await app(scope, receive, send)
         else:
             await app(scope, receive, send)
 

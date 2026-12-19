@@ -423,7 +423,12 @@ export class RpcTransportPool implements RpcTransportSource {
     this.#failed.add(transport);
     this.#live.delete(name);
     this.#transports.delete(name);
-    if (
+{% if app_sdk %}    if (!this.reconnect && this.#onCredentialsExpired && credentialsExpired(error)) {
+      this.#pendingRenewals.add(name);
+      this.#transition(name, "reconnecting", error);
+      return;
+    }
+{% endif %}    if (
       error === undefined ||
       !this.reconnect ||
       !this.#retryable(error) ||

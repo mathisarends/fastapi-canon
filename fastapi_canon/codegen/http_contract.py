@@ -9,7 +9,7 @@ from pydantic import JsonValue
 from fastapi_canon.codegen.schema_emitter import property_name
 from fastapi_canon.codegen.typescript_layout import BODY_INDENT, Code, call
 from fastapi_canon.codegen.typescript_schema import SchemaTypes
-from fastapi_canon.integrations.sse.codegen.names import identifier
+from fastapi_canon.integrations.sse.codegen.names import client_path, identifier
 from fastapi_canon.integrations.sse.codegen.openapi import is_event_stream, resolve_ref
 
 _METHODS = frozenset(
@@ -269,14 +269,12 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:
     options = {Code(text="...options"): None, **parts} if parts else "options"
     arguments = (_input_argument(inputs, required=required),) if inputs else ()
     result = " | ".join(dict.fromkeys(result_types)) or "never"
-    names = source.split(".")
-    if len(names) == 1:
-        names.insert(0, endpoint.tags[0])
+    group, member = client_path(source, endpoint.tags)
     imports = {"http", "path"} if target.startswith("path`") else {"http"}
     if types.references != referenced:
         imports.add("models")
     return SdkOperation(
-        path=tuple(identifier(n) for n in names),
+        path=tuple(map(identifier, (*group, member))),
         source="http:" + source,
         arguments=(*arguments, Argument(text="options?: HttpOptions")),
         returns=f"Promise<{result}>",

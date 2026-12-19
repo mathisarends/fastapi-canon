@@ -8,12 +8,15 @@ import {
 } from "@example/api";
 
 const baseUrl = process.argv[2];
+assert.throws(() => createClient({ baseUrl: "/" }), /browser/);
+globalThis.location = new URL("/ui/dashboard", baseUrl);
+assert.throws(() => createClient({ baseUrl: "//example.org" }), /same-origin/);
 let token = "expired";
 let refreshes = 0;
 const seen = [];
 const ready = Promise.withResolvers();
 const api = createClient({
-  baseUrl,
+  baseUrl: "/",
   auth: {
     async getCredentials({ transport, url, signal }) {
       assert.equal(signal.aborted, false);
@@ -35,6 +38,19 @@ const api = createClient({
 const other = createClient({
   baseUrl,
   headers: { authorization: "Bearer current" },
+});
+let ticket = "expired";
+let renewals = 0;
+const session = createClient({
+  baseUrl: "/",
+  auth: {
+    getCredentials: () => ({ query: { ticket } }),
+    onCredentialsExpired: ({ transport }) => {
+      assert.equal(transport, "rpc");
+      renewals++;
+      ticket = "current";
+    },
+  },
 });
 let streamToken = "expired";
 const writer = createClient({
@@ -75,6 +91,9 @@ try {
     api.projects.cancel({ project_id: 1 }),
   ]);
   assert.ok(seen.includes("rpc"));
+  await assert.rejects(session.projects.cancel({ project_id: 1 }));
+  await session.projects.cancel({ project_id: 1 });
+  assert.equal(renewals, 1);
   for (const [run, status] of [
     [() => api.projects.get({ project_id: 0 }), 404],
     [() => events(0), 404],
@@ -102,5 +121,5 @@ try {
   await assert.rejects(events(1));
   assert.deepEqual(await other.projects.get({ project_id: 1 }), { id: 1 });
 } finally {
-  await Promise.all([api.close(), other.close(), writer.close()]);
+  await Promise.all([api.close(), other.close(), writer.close(), session.close()]);
 }

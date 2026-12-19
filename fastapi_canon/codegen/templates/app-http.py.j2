@@ -12,7 +12,8 @@ import {{ http_client }} as httpx
 from pydantic import TypeAdapter
 
 from . import models as M
-from .problem import ProblemError, ProtocolError, parse_problem
+from .auth import AuthSession, ClientAuth
+from .problem import ProblemError, ProtocolError, TransportError, parse_problem
 {% if sse %}
 from .sse.runtime import HttpError as HttpError
 {% else %}
@@ -92,16 +93,19 @@ class Operation:
 
 class Http:
     def __init__(
-        self, base_url: str, headers: Mapping[str, str] | None, client: httpx.AsyncClient | None
+        self, base_url: str, headers: Mapping[str, str] | None, client: httpx.AsyncClient | None,
+        auth: ClientAuth | None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.headers = httpx.Headers(headers)
         self.client = client if client is not None else httpx.AsyncClient()
+        self.auth = AuthSession(self.client, auth)
         self._owned = client is None
         self.closed = False
 
     async def close(self) -> None:
         self.closed = True
+        await self.auth.close()
         if self._owned:
             await self.client.aclose()
 
@@ -171,15 +175,18 @@ class Http:
                 }
             else:
                 options["content"] = body
-        async with self.client.stream(
-            operation.method, self.base_url + path, params=tuple(query), headers=request_headers,
-            follow_redirects=False, **options,
-        ) as response:
-            if response.is_error:
-                await _failure(response)
-            if response.status_code not in operation.responses:
-                raise ProtocolError(f"Undeclared HTTP status {response.status_code}")
-            yield response
+        try:
+            async with self.auth.stream(
+                operation.method, self.base_url + path, params=tuple(query), headers=request_headers,
+                follow_redirects=False, **options,
+            ) as response:
+                if response.is_error:
+                    await _failure(response)
+                if response.status_code not in operation.responses:
+                    raise ProtocolError(f"Undeclared HTTP status {response.status_code}")
+                yield response
+        except httpx.TransportError as exc:
+            raise TransportError("HTTP request failed") from exc
 
 
 def _media(response: httpx.Response) -> str:

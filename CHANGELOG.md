@@ -6,6 +6,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+- Forward the new optional `prefix=` on composition wrappers and `include=` on
+  router wrappers. Use either a nonempty prefix or a custom `router_factory`.
+  Regenerate application SDKs to update their runtime and operation manifest.
+  Catch `TransportError` for HTTP connection failures. Rename models conflicting
+  with `ClientAuth`, `AuthContext` or `TransportError` via `model-names`.
 - Composition now checks injected HTTP dependencies inherited from
   `router_factory` at build time. Register missing services in a feature provider
   with request scope or a longer lifetime. Custom HTTP decorator wrappers
@@ -13,9 +18,20 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Added
 
+- Share authentication and session renewal across HTTP, SSE and RPC in
+  [application SDKs](docs/06-codegen.md). Browser clients accept relative base URLs.
+- Filter both SDK targets by operation ID and trace generated methods in the
+  manifest. Python reuses identical nested schema declarations and accepts
+  unconstrained `JsonValue` references.
+- Mount several [routers or channels](docs/20-routers.md) in one call.
 - Protect HTTP routes and SSE admission with [access gates](docs/05-composition.md#access-gates).
   Share a Dishka identity with `authenticated()` and compose `@gate` checks through
   `requires=` on routers and operations.
+
+### Fixed
+
+- Python RPC models now construct enum members for referenced enum defaults,
+  even when the enum follows the model in the contract.
 
 ## 0.37.0 - 2026-12-16
 
