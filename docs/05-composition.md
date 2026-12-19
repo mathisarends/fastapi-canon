@@ -58,6 +58,48 @@ projects = Feature(name="projects", providers=[provider], lifespan=worker_lifesp
 Lifespans start in feature order and stop in reverse. Injected services must be
 APP-scoped.
 
+## Access gates
+
+In the unreleased version, use `requires=` to protect HTTP routes and SSE admission.
+Register a request-scoped Dishka provider for your `Account` in one feature.
+It verifies the credentials and returns the account or raises `LoginRequired`.
+Share the same gate across features.
+
+```python
+from fastapi_canon import APIRouter, Error, Inject, authenticated, gate
+
+login_required = Error(LoginRequired, status=401, code="login_required")
+signed_in = authenticated(Account, error=login_required)
+
+
+@gate(requires=signed_in)
+async def project_admin(
+    project_id: int, user: Inject[Account], roles: Inject[Roles]
+) -> bool:
+    return await roles.is_admin(user.id, project_id)
+
+
+projects = APIRouter(prefix="/projects", requires=signed_in)
+
+
+@projects.get("/{project_id}/settings", requires=project_admin)
+async def settings(project_id: int, store: Inject[ProjectStore]) -> Settings:
+    return await store.settings(project_id)
+```
+
+- Router gates also protect included routes and handlers without a user argument.
+  Operation gates add checks. All gates in `requires=[first, second]` must pass.
+  Use FastAPI operations on protected routers. Raw Starlette routes cannot run gates.
+- A sync or async predicate grants access only on `True`. Use path parameters
+  available at the declaration site and explicit dependencies. Canon documents
+  the inherited 401 and the gate's 403 (`forbidden`). To customize the 403,
+  pass `denied=` with an `Error` whose exception takes no arguments.
+- For token renewal, use a separate `authenticated(RefreshingUser, error=login_required)`
+  on a route outside the access-protected router. Your provider owns credential
+  extraction and verification. Declare the OpenAPI security scheme separately.
+- Put WebSockets on a separate router with a
+  [connection policy](20-routers.md#share-websocket-connection-policy).
+
 ## Router policies
 
 Share authentication and its errors across routers:

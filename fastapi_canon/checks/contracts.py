@@ -309,6 +309,17 @@ class CheckContracts:
             declared.update(
                 self._errors(_keyword(decorator, "raises"), function.module, operation)
             )
+        gate_flow = ExceptionFlow()
+        if operation.transport != "rpc":
+            declarations = list(layers)
+            if decorator is not None:
+                declarations.append((function.module, decorator))
+            for scope, layer in declarations:
+                requirement = _keyword(layer, "requires")
+                if requirement is not None:
+                    gate_flow.extend(
+                        self._gates(requirement, scope, operation, declared=declared)
+                    )
         catalog.update(declared)
         contracts_known = not operation.diagnostics
         flow = self._analyzer.function(
@@ -316,6 +327,7 @@ class CheckContracts:
             iterated=operation.transport == "sse",
             dependency_transport=operation.transport,
         )
+        flow.extend(gate_flow)
         flow.extend(self._dependencies(function, transport=operation.transport))
         for scope, layer in layers:
             flow.extend(self._router_dependencies(layer, scope, operation))
@@ -369,6 +381,97 @@ class CheckContracts:
         if exception is None or not self.source.exception(exception):
             return None
         return _ErrorMapping(exception, identity)
+
+    def _gates(
+        self,
+        node: ast.expr,
+        module: str,
+        operation: _CheckOperation,
+        *,
+        declared: dict[str, str],
+        seen: frozenset[int] = frozenset(),
+    ) -> ExceptionFlow:
+        flow = ExceptionFlow()
+        scope, value = self.source.value(node, module)
+        if id(value) in seen:
+            self._unknown(operation, "recursive gate declaration")
+            return flow
+        seen = seen | {id(value)}
+        if isinstance(value, ast.List | ast.Tuple | ast.BinOp):
+            for owner, element in self._sequence(value, scope, operation):
+                flow.extend(
+                    self._gates(element, owner, operation, declared=declared, seen=seen)
+                )
+            return flow
+        if (
+            isinstance(value, ast.Call)
+            and self.source.resolve(value.func, scope) == "fastapi_canon.authenticated"
+        ):
+            self._gate_error(
+                value, "error", scope, operation=operation, declared=declared
+            )
+            return flow
+        name = self.source.resolve(value, scope)
+        predicate = self.source.definition(name or "")
+        if predicate and isinstance(
+            predicate.node, ast.FunctionDef | ast.AsyncFunctionDef
+        ):
+            for decorator in predicate.node.decorator_list:
+                target = (
+                    decorator.func if isinstance(decorator, ast.Call) else decorator
+                )
+                if (
+                    self.source.resolve(target, predicate.module)
+                    != "fastapi_canon.gate"
+                ):
+                    continue
+                if isinstance(decorator, ast.Call):
+                    self._gate_error(
+                        decorator,
+                        "denied",
+                        predicate.module,
+                        operation=operation,
+                        declared=declared,
+                    )
+                    parent = _keyword(decorator, "requires")
+                    if parent is not None:
+                        flow.extend(
+                            self._gates(
+                                parent,
+                                predicate.module,
+                                operation,
+                                declared=declared,
+                                seen=seen,
+                            )
+                        )
+                flow.extend(
+                    self._analyzer.function(
+                        predicate, dependency_transport=operation.transport
+                    )
+                )
+                flow.extend(
+                    self._dependencies(predicate, transport=operation.transport)
+                )
+                return flow
+        self._unknown(operation, f"unresolved gate: {ast.unparse(node)}")
+        return flow
+
+    def _gate_error(
+        self,
+        call: ast.Call,
+        keyword: str,
+        module: str,
+        *,
+        operation: _CheckOperation,
+        declared: dict[str, str],
+    ) -> None:
+        if any(item.arg is None for item in call.keywords):
+            self._unknown(operation, "expanded keyword arguments may change the gate")
+        error = _keyword(call, keyword)
+        if error is not None:
+            declared.update(
+                self._errors(ast.List(elts=[error], ctx=ast.Load()), module, operation)
+            )
 
     def _errors(
         self, node: ast.expr | None, module: str, operation: _CheckOperation

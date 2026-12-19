@@ -2,6 +2,21 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Breaking changes
+
+- Composition now checks injected HTTP dependencies inherited from
+  `router_factory` at build time. Register missing services in a feature provider
+  with request scope or a longer lifetime. Custom HTTP decorator wrappers
+  should forward the new optional `requires=` argument.
+
+### Added
+
+- Protect HTTP routes and SSE admission with [access gates](docs/05-composition.md#access-gates).
+  Share a Dishka identity with `authenticated()` and compose `@gate` checks through
+  `requires=` on routers and operations.
+
 ## 0.37.0 - 2026-12-16
 
 ### Breaking changes

@@ -37,6 +37,22 @@ def injected_resolver_dependency(dependency: object) -> Any | None:
     return getattr(dependency, "__canon_injected_dependency__", None)
 
 
+def injected_resolver(dependency: Any) -> Any:
+    async def resolve(connection: HTTPConnection) -> Any:
+        container = getattr(connection.state, "dishka_container", None)
+        if container is None:
+            raise RuntimeError(
+                "Inject[...] and FromDishka[...] need a Dishka request container. "
+                "Install the router with Composition(...).build(app), or call "
+                "dishka.integrations.fastapi.setup_dishka(container, app)."
+            )
+        return await container.get(dependency)
+
+    resolve.__name__ = resolve.__qualname__ = f"inject_{_name(dependency)}"
+    resolve.__dict__["__canon_injected_dependency__"] = dependency
+    return resolve
+
+
 def _annotation(dependency: Any) -> Any:
     try:
         return _resolved_annotation(dependency)
@@ -55,23 +71,7 @@ def _build_annotation(dependency: Any) -> Any:
             "__import__('fastapi_canon.routing.injection', fromlist=['Inject']).Inject"
             f"[{dependency}]"
         )
-    return Annotated[dependency, _MARKER, Depends(_resolver(dependency))]
-
-
-def _resolver(dependency: Any) -> Any:
-    async def resolve(connection: HTTPConnection) -> Any:
-        container = getattr(connection.state, "dishka_container", None)
-        if container is None:
-            raise RuntimeError(
-                "Inject[...] and FromDishka[...] need a Dishka request container. "
-                "Install the router with Composition(...).build(app), or call "
-                "dishka.integrations.fastapi.setup_dishka(container, app)."
-            )
-        return await container.get(dependency)
-
-    resolve.__name__ = resolve.__qualname__ = f"inject_{_name(dependency)}"
-    resolve.__dict__["__canon_injected_dependency__"] = dependency
-    return resolve
+    return Annotated[dependency, _MARKER, Depends(injected_resolver(dependency))]
 
 
 def _name(dependency: Any) -> str:

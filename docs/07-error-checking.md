@@ -63,7 +63,9 @@ service.py:24: CAN001 [app.router.complete_task] app.service.TaskNotFound: app.e
 | `CAN003` | A call or declaration could not be resolved; see [analysis boundaries](#analysis-boundaries). |
 
 The catalog is every `Error` referenced by a `raises=` or `errors=` keyword in the
-scanned source. Policy, router and operation `raises` combine.
+scanned source. Policy, router and operation `raises` combine. The checker
+follows named [gates](05-composition.md#access-gates) and their prerequisites,
+including `error=` and `denied=` references. Dynamic gate factories report CAN003.
 
 Default mode reports and exits zero. `--strict` exits one for CAN001/CAN002;
 `--require-complete` independently exits one for CAN003 or a scan without

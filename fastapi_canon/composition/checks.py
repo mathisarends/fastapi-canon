@@ -1140,21 +1140,12 @@ class _CheckComposition:
             ("<application>", route.path, route)
             for route in http_routes(self.app.router)
         ]
-        feature_routers = [
-            (feature.name, router)
-            for feature in self.composition.features
-            for router in feature.routers
-        ]
-        sources = [
-            (name, route)
-            for name, router in feature_routers
-            for route in http_routes(router)
-        ]
+        prepared = (
+            route for router in self._require_routers() for route in http_routes(router)
+        )
         entries.extend(
-            (owner, operation.path, route)
-            for (owner, route), operation in zip(
-                sources, description.operations, strict=True
-            )
+            (operation.feature_name, operation.path, route)
+            for route, operation in zip(prepared, description.operations, strict=True)
         )
         external = self._uses_external_container()
         for owner, path, route in entries:

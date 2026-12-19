@@ -16,11 +16,14 @@ from .response import CanonResponse, ResponseHeaders
 from .routing import (
     APIRouteOptions,
     BinaryBody,
+    Gate,
     IncludeRouterOptions,
     Inject,
     RouteOptions,
     RouterOptions,
     RouterPolicy,
+    authenticated,
+    gate,
 )
 
 __all__ = [
@@ -33,6 +36,7 @@ __all__ = [
     "Error",
     "ErrorOptions",
     "Feature",
+    "Gate",
     "IncludeRouterOptions",
     "Inject",
     "ResponseHeaders",
@@ -42,7 +46,9 @@ __all__ = [
     "Scoped",
     "ServiceScope",
     "__version__",
+    "authenticated",
     "check_app",
     "export_contracts",
+    "gate",
     "inspect_app",
 ]
