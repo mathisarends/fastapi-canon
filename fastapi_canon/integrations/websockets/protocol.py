@@ -31,6 +31,7 @@ from pydantic import (
 )
 from pydantic.fields import FieldInfo
 
+from fastapi_canon.integrations.websockets.access import RpcGate, rpc_gates
 from fastapi_canon.integrations.websockets.dependencies import (
     RpcInjectedParameter,
     RpcResolverScope,
@@ -55,6 +56,7 @@ from fastapi_canon.integrations.websockets.streams import (
     RpcBinaryOutput,
     RpcStreamDirection,
 )
+from fastapi_canon.routing.gates import GateStep
 
 
 class ChannelPathParams(BaseModel):
@@ -98,6 +100,7 @@ class RpcMethodDefinition:
     path_model: type[BaseModel] | None = None
     params_default: Callable[[], Any] | None = None
     session: str | None = None
+    gates: tuple[RpcGate, ...] = ()
 
     def __post_init__(self) -> None:
         if type(self.idempotent) is not bool:
@@ -126,6 +129,7 @@ class RpcSubscriptionDefinition:
     path_model: type[BaseModel] | None = None
     params_default: Callable[[], Any] | None = None
     session: str | None = None
+    gates: tuple[RpcGate, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -269,6 +273,7 @@ def method_definition(
     idempotent: bool = False,
     request_name: str | None = None,
     params_name: str | None = None,
+    gates: tuple[GateStep, ...] = (),
 ) -> RpcMethodDefinition:
     request_name = request_name or f"{_pascal_case(handler_name)}Request"
     params_name = params_name if params_name is not None else name
@@ -299,6 +304,7 @@ def method_definition(
         params_default=signature.default,
         path_parameters=signature.path_parameters,
         path_model=signature.path_model,
+        gates=rpc_gates(gates, function, operation=name),
     )
 
 
@@ -309,6 +315,7 @@ def subscription_definition(
     summary: str | None,
     resolver_scope: RpcResolverScope,
     raises: tuple[type[RpcError], ...] = (),
+    gates: tuple[GateStep, ...] = (),
 ) -> RpcSubscriptionDefinition:
     if not inspect.isasyncgenfunction(function):
         raise ProtocolDefinitionError(
@@ -337,6 +344,7 @@ def subscription_definition(
         params_default=signature.default,
         path_parameters=signature.path_parameters,
         path_model=signature.path_model,
+        gates=rpc_gates(gates, function, operation=name),
     )
 
 

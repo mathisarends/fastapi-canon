@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import FastAPI
 
-from fastapi_canon.error import installed_catalog
+from fastapi_canon.error import AnyError, installed_catalog
 from fastapi_canon.integrations.websockets.channel import request_name
 from fastapi_canon.integrations.websockets.contract import (
     RpcContract,
@@ -32,6 +32,7 @@ from fastapi_canon.integrations.websockets.protocol import (
     RpcStreamDefinition,
     RpcSubscriptionDefinition,
 )
+from fastapi_canon.routing.gates import AdmissionDependency
 from fastapi_canon.routing.traversal import iter_contract_routes
 
 
@@ -67,12 +68,19 @@ def application_rpc_contract(
         else registered_routes
     )
     mounted: list[tuple[RpcAnyEndpoint, bool]] = []
+    handshakes: dict[str, tuple[AnyError, ...]] = {}
     for path, route in routes:
         handler = getattr(route, "endpoint", None)
         endpoint = getattr(handler, ENDPOINT_ATTRIBUTE, None)
         if endpoint is not None:
             default_name = getattr(handler, DEFAULT_ENDPOINT_NAME_ATTRIBUTE, False)
             mounted.append((replace(endpoint, path=path), default_name))
+            errors: list[AnyError] = []
+            for dependency in getattr(route, "dependencies", ()):
+                if isinstance(dependency, AdmissionDependency):
+                    errors.extend(dependency.errors)
+            if errors:
+                handshakes[path] = tuple(dict.fromkeys(errors))
 
     name_counts = Counter(endpoint.name for endpoint, _ in mounted)
     for endpoint, default_name in mounted:
@@ -151,6 +159,7 @@ def application_rpc_contract(
         sorted(endpoints, key=lambda item: item.name),
         protocol,
         title=app.title,
+        handshakes=handshakes,
         description=app.description,
         base_url=base_url,
         variables=variables,

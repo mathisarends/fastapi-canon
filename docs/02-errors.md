@@ -75,6 +75,9 @@ an `APIRouter` or a [`RouterPolicy`](05-composition.md#router-policies) to share
 Errors that no operation declares, such as global dependency failures, go in
 `Feature(errors=[...])`.
 
+Unreleased. Declare lookup failures once on an [access gate](05-composition.md#access-gates)
+with `@gate(requires=signed_in, raises=[project_missing])`.
+
 Set the problem type prefix once:
 
 ```python
@@ -89,6 +92,9 @@ Composition(
 | --- | --- |
 | HTTP route, or SSE before the first event | `application/problem+json` response |
 | SSE after the stream started | a terminal `canon.problem` event |
+| WebSocket handshake | HTTP rejection where supported, otherwise a WebSocket close |
+| Dedicated binary stream or socket after acceptance | WebSocket close code and reason |
+| RPC subscription rejected during open | JSON-RPC error before a stream ID is issued |
 | RPC method | JSON-RPC error with the problem in `error.data.problem` |
 | [MCP tool](12-mcp.md#errors) | tool error with `code`, `detail` and extensions as JSON |
 

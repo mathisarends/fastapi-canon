@@ -61,11 +61,12 @@ class Dishka:
     ) -> AsyncGenerator[RpcResolver]:
         from dishka import Scope
         from fastapi import WebSocket
+        from starlette.requests import HTTPConnection
 
         previous = getattr(websocket.state, "dishka_container", None)
         parent = previous or websocket.app.state.dishka_container
         async with parent(
-            {WebSocket: websocket}, scope=Scope.REQUEST
+            {WebSocket: websocket, HTTPConnection: websocket}, scope=Scope.REQUEST
         ) as request_container:
             websocket.state.dishka_container = request_container
             try:

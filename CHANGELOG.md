@@ -2,6 +2,21 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Breaking changes
+
+- Forward `requires=` and `raises=` in wrappers around Canon WebSocket routes
+  and channel mounts. Forward `requires=` on RPC methods and message streams,
+  and `raises=` on gate decorators. Keep native WebSockets on a separate router.
+  [Shared gates](docs/20-routers.md#protect-websocket-operations) check connections,
+  calls and subscription opens. Move HTTP-only errors with unsupported handshake
+  statuses off mixed routers.
+- Register missing Dishka bindings for message streams and RPC gates before
+  building the app. Preflight now checks these alongside RPC method dependencies.
+- Standalone RPC servers use the default Canon problem URI for declared errors
+  without an explicit type. Handle the declared code instead of an internal error.
+
 ## 0.38.0 - 2026-12-19
 
 ### Breaking changes

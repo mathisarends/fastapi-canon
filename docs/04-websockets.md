@@ -65,6 +65,9 @@ router = APIRouter()
 router.include_channel(tasks, path="/ws")
 ```
 
+Unreleased. Use [`requires=`](20-routers.md#protect-websocket-operations) on the
+router for the handshake and on a method or stream for each call or subscription.
+
 ## Which one?
 
 | Need | Use | Guide |

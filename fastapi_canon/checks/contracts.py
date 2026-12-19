@@ -310,16 +310,15 @@ class CheckContracts:
                 self._errors(_keyword(decorator, "raises"), function.module, operation)
             )
         gate_flow = ExceptionFlow()
-        if operation.transport != "rpc":
-            declarations = list(layers)
-            if decorator is not None:
-                declarations.append((function.module, decorator))
-            for scope, layer in declarations:
-                requirement = _keyword(layer, "requires")
-                if requirement is not None:
-                    gate_flow.extend(
-                        self._gates(requirement, scope, operation, declared=declared)
-                    )
+        declarations = list(layers)
+        if decorator is not None:
+            declarations.append((function.module, decorator))
+        for scope, layer in declarations:
+            requirement = _keyword(layer, "requires")
+            if requirement is not None:
+                gate_flow.extend(
+                    self._gates(requirement, scope, operation, declared=declared)
+                )
         catalog.update(declared)
         contracts_known = not operation.diagnostics
         flow = self._analyzer.function(
@@ -432,6 +431,11 @@ class CheckContracts:
                         predicate.module,
                         operation=operation,
                         declared=declared,
+                    )
+                    declared.update(
+                        self._errors(
+                            _keyword(decorator, "raises"), predicate.module, operation
+                        )
                     )
                     parent = _keyword(decorator, "requires")
                     if parent is not None:

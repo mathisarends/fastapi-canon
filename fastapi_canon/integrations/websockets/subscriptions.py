@@ -137,10 +137,17 @@ class SubscriptionSession:
                     scope.outcome = RpcRequestOutcome(None, 0.0, error)
                 await self._respond(request, RpcFailure.from_error(request.id, error))
                 return
-            subscription_id = str(self._next_id)
-            self._next_id += 1
             self._pending_subscriptions += 1
             try:
+                if definition.gates:
+                    denied = await self._gate_error(definition, params)
+                    if denied is not None:
+                        await self._respond(
+                            request, RpcFailure.from_error(request.id, denied)
+                        )
+                        return
+                subscription_id = str(self._next_id)
+                self._next_id += 1
                 await self._respond(
                     request,
                     RpcSuccess(id=request.id, result={"streamId": subscription_id}),
@@ -172,6 +179,24 @@ class SubscriptionSession:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
         await self._respond(request, RpcSuccess(id=request.id, result=None))
+
+    async def _gate_error(
+        self, definition: RpcSubscriptionDefinition, params: BaseModel | None
+    ) -> RpcError | None:
+        try:
+            async with definition.resolver_scope(self._resolver) as resolver:
+                await handler_arguments(
+                    definition, params, resolver, admission_only=True
+                )
+        except Exception as error:  # noqa: BLE001 -- gate and provider failures answer the open request
+            mapped = self._server.map_error(
+                error, definition.name, declared=definition.raises
+            )
+            scope = self._request.get()
+            if scope is not None:
+                scope.outcome = RpcRequestOutcome(None, 0.0, mapped)
+            return mapped
+        return None
 
     async def _respond(self, request: RpcRequestEnvelope, response: Any) -> None:
         scope = self._request.get()
