@@ -65,15 +65,15 @@ class Recorder(RpcMiddleware):
             self.events.append(f"{self.label}:close")
 
 
-AUTHENTICATED = WebSocketPolicy(context=authenticate, rejects=[UNAUTHORIZED])
+CONNECTION = WebSocketPolicy(context=authenticate, strict_errors=True)
 
 
 @pytest.mark.parametrize("kind", ["channel", "socket", "stream"])
 def test_policy_admits_each_connection_before_accepting_it(kind: str) -> None:
     events: list[str] = []
-    policy = AUTHENTICATED.extend(middleware=[Recorder("policy", events)])
+    policy = CONNECTION.extend(middleware=[Recorder("policy", events)])
     router = APIRouter(prefix="/me", namespace="me", websocket_policy=policy)
-    endpoint = {"middleware": [Recorder("endpoint", events)]}
+    endpoint = {"middleware": [Recorder("endpoint", events)], "rejects": [UNAUTHORIZED]}
     if kind == "channel":
         session = WebSocketChannel(namespace="me")
 
@@ -123,14 +123,11 @@ def test_one_error_declaration_answers_http_and_rejects_the_handshake() -> None:
     )
     router = APIRouter(
         prefix="/me",
-        websocket_policy=WebSocketPolicy(
-            context=authenticate, rejects=[sign_in_required]
-        ),
+        websocket_policy=WebSocketPolicy(context=authenticate),
+        raises=[sign_in_required],
     )
 
-    @router.get(
-        "/name", dependencies=[Depends(authenticate)], raises=[sign_in_required]
-    )
+    @router.get("/name", dependencies=[Depends(authenticate)])
     async def name() -> str:
         return "ada"
 
@@ -156,9 +153,7 @@ def test_error_status_without_a_rejection_is_refused_at_declaration() -> None:
     conflict = Error(Unknown, status=409, code="user_conflict")
 
     with pytest.raises(ProtocolDefinitionError, match="status 409"):
-        APIRouter(websocket_policy=WebSocketPolicy(rejects=[conflict])).stream(
-            "/session"
-        )(_frames)
+        APIRouter(raises=[conflict]).stream("/session")(_frames)
 
 
 async def _frames() -> AsyncIterator[bytes]:
@@ -167,12 +162,13 @@ async def _frames() -> AsyncIterator[bytes]:
 
 @pytest.mark.parametrize("native_wrapper", [False, True])
 def test_routers_with_an_extended_policy_can_be_included(native_wrapper: bool) -> None:
-    parent = APIRouter(websocket_policy=AUTHENTICATED)
+    parent = APIRouter(websocket_policy=CONNECTION)
     child = APIRouter(
-        prefix="/users", websocket_policy=AUTHENTICATED.extend(rejects=[UNKNOWN])
+        prefix="/users",
+        websocket_policy=CONNECTION.extend(middleware=[RpcMiddleware()]),
     )
 
-    @child.stream("/me")
+    @child.stream("/me", rejects=[UNAUTHORIZED, UNKNOWN])
     async def me(user: Inject[User]) -> AsyncIterator[bytes]:
         yield user.name.encode()
 
@@ -206,7 +202,7 @@ async def native(websocket: WebSocket) -> None:
 
 @pytest.mark.parametrize("child", ["canon", "fastapi"])
 def test_policy_routers_reject_included_routes_without_the_policy(child: str) -> None:
-    parent = APIRouter(websocket_policy=AUTHENTICATED)
+    parent = APIRouter(websocket_policy=CONNECTION)
     included: FastAPIRouter
     if child == "canon":
         canon = APIRouter(websocket_policy=WebSocketPolicy(context=authenticate))
@@ -222,14 +218,14 @@ def test_policy_routers_reject_included_routes_without_the_policy(child: str) ->
 
 
 def test_policy_routers_reject_their_own_native_websockets() -> None:
-    router = APIRouter(websocket_policy=AUTHENTICATED)
+    router = APIRouter(websocket_policy=CONNECTION)
 
     with pytest.raises(ConfigurationError, match="websocket_policy"):
         router.websocket("/native")(native)
 
 
 def test_policy_routers_reject_starlette_websocket_registration() -> None:
-    router = APIRouter(websocket_policy=AUTHENTICATED)
+    router = APIRouter(websocket_policy=CONNECTION)
 
     with pytest.raises(ConfigurationError, match="websocket_policy"):
         router.add_websocket_route("/native", native)
@@ -238,7 +234,7 @@ def test_policy_routers_reject_starlette_websocket_registration() -> None:
 
 def test_unprotected_constructor_routes_cannot_be_installed() -> None:
     router = APIRouter(
-        websocket_policy=AUTHENTICATED,
+        websocket_policy=CONNECTION,
         routes=[WebSocketRoute("/native", native)],
     )
     app = FastAPI()
@@ -249,7 +245,7 @@ def test_unprotected_constructor_routes_cannot_be_installed() -> None:
 
 
 def test_native_child_routes_added_after_startup_cannot_bypass_the_policy() -> None:
-    parent = APIRouter(websocket_policy=AUTHENTICATED)
+    parent = APIRouter(websocket_policy=CONNECTION)
     parent.socket("/protected")(anonymous)
     child = FastAPIRouter()
     parent.include_router(child)
@@ -280,7 +276,7 @@ def test_check_leaves_feature_router_reusable_under_a_different_policy() -> None
     feature = Feature(name="chat", routers=[child])
     protected = Composition(
         features=[feature],
-        router_factory=lambda: APIRouter(websocket_policy=AUTHENTICATED),
+        router_factory=lambda: APIRouter(websocket_policy=CONNECTION),
     )
     assert not protected.check(FastAPI()).has_errors
 
@@ -293,7 +289,7 @@ def test_build_enforces_factory_policy_on_later_child_routes() -> None:
     child = APIRouter()
     Composition(
         features=[Feature(name="chat", routers=[child])],
-        router_factory=lambda: APIRouter(websocket_policy=AUTHENTICATED),
+        router_factory=lambda: APIRouter(websocket_policy=CONNECTION),
     ).build(FastAPI())
 
     with pytest.raises(ConfigurationError, match="websocket_policy"):
@@ -301,7 +297,7 @@ def test_build_enforces_factory_policy_on_later_child_routes() -> None:
 
 
 def test_included_routers_cannot_add_routes_without_the_policy_later() -> None:
-    parent = APIRouter(websocket_policy=AUTHENTICATED)
+    parent = APIRouter(websocket_policy=CONNECTION)
     child = APIRouter()
     grandchild = APIRouter()
     child.include_router(grandchild)

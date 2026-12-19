@@ -231,7 +231,7 @@ _EXPLANATIONS = {
     "canon.description.E001": _Explanation(
         "HTTP metadata cannot be described against the composed read-only error catalog.",
         "A declared HTTP error cannot be resolved from the catalog supplied to the metadata adapter.",
-        "Check declared error instances and the catalog used by the effective router/policy. Prefer supported raises declarations so composition can collect the same definitions.",
+        "Check declared error instances and the catalog used by the effective router and gates. Prefer supported raises declarations so composition can collect the same definitions.",
         _CHECKS,
     ),
     "canon.contracts.E001": _Explanation(

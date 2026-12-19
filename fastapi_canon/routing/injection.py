@@ -1,23 +1,82 @@
+import asyncio
 from collections.abc import Awaitable, Callable
 from contextlib import AsyncExitStack
+from dataclasses import dataclass
 from functools import cache
 from typing import TYPE_CHECKING, Annotated, Any, TypeAliasType, get_args, get_origin
 
 from fastapi import Depends
 from starlette.requests import HTTPConnection
 
+from fastapi_canon.errors import ConfigurationError
+
+
+@dataclass(frozen=True, slots=True)
+class _VerifiedIdentity:
+    source: object
+    value: object
+
+
+class IdentityScope:
+    def __init__(self, connection: HTTPConnection) -> None:
+        self.connection = connection
+        self.lock = asyncio.Lock()
+        self._verified: dict[type, _VerifiedIdentity] = {}
+
+    def __contains__(self, identity: type) -> bool:
+        return identity in self._verified
+
+    def bind(self, identity: type, source: object, value: object) -> None:
+        if not isinstance(value, identity):
+            raise ConfigurationError(
+                f"Authentication must return an instance of {identity.__name__}"
+            )
+        if self.verified(identity, source) and self.get(identity) is not value:
+            raise ConfigurationError(f"Conflicting identities for {identity.__name__}")
+        self._verified[identity] = _VerifiedIdentity(source, value)
+
+    def verified(self, identity: type, source: object) -> bool:
+        if identity not in self._verified:
+            return False
+        if self._verified[identity].source is not source:
+            raise ConfigurationError(
+                f"Conflicting authenticators for {identity.__name__}"
+            )
+        return True
+
+    def get(self, identity: type) -> object:
+        if identity not in self._verified:
+            raise ConfigurationError(
+                f"Missing authentication for {identity.__name__}. Add requires= to this operation."
+            )
+        return self._verified[identity].value
+
+    def values(self) -> dict[type, object]:
+        return {key: pair.value for key, pair in self._verified.items()}
+
+
+def identity_scope(connection: HTTPConnection) -> IdentityScope:
+    key = "fastapi_canon.identities"
+    if key not in connection.scope:
+        connection.scope[key] = IdentityScope(connection)
+    scope: IdentityScope = connection.scope[key]
+    return scope
+
 
 class Admission:
     def __init__(
-        self, resolve: Callable[[type], Awaitable[Any]], stack: AsyncExitStack
+        self,
+        resolve: Callable[[type], Awaitable[Any]],
+        stack: AsyncExitStack,
+        identities: IdentityScope,
     ) -> None:
         self._stack = stack
         self._resolve = resolve
-        self.identities: dict[type, object] = {}
+        self.identities = identities
 
     async def resolve(self, dependency: type) -> Any:
         if dependency in self.identities:
-            return self.identities[dependency]
+            return self.identities.get(dependency)
         return await self._resolve(dependency)
 
     async def finish(self) -> None:

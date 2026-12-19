@@ -24,7 +24,6 @@ from dishka import FromDishka
 from dishka.integrations.fastapi import inject
 from fastapi import Depends, Header, WebSocket, WebSocketException
 from starlette.requests import HTTPConnection
-from fastapi_canon import RouterPolicy
 
 class Guard:
     async def __call__(self, token: str) -> None:
@@ -91,7 +90,7 @@ def scan(
         ("unmapped", ["CAN002"]),
     ],
 )
-@pytest.mark.parametrize("dependency", ["policy", "parameter"])
+@pytest.mark.parametrize("dependency", ["router", "parameter"])
 def test_shared_auth_preserves_reraise_and_http_context(
     scan: Callable[[str], tuple[int, dict[str, Any]]],
     contract: str,
@@ -108,14 +107,13 @@ def test_shared_auth_preserves_reraise_and_http_context(
     )
     raises = "raises=[missing]," if contract == "declared" else ""
     declaration = (
-        f"policy = RouterPolicy(dependencies=[Depends(verify)], {raises})\n"
-        "router = APIRouter(policy=policy)\n"
+        f"router = APIRouter(dependencies=[Depends(verify)], {raises})\n"
         '@router.get("/protected")\nasync def protected() -> None: pass\n'
-        if dependency == "policy"
+        if dependency == "router"
         else f'@router.get("/protected", {raises})\n'
         "async def protected(verified: None = Depends(verify)) -> None: pass\n"
     )
-    if dependency == "policy":
+    if dependency == "router":
         prelude = prelude.replace("router = APIRouter()", "")
 
     status, report = scan(prelude + AUTH + declaration)
