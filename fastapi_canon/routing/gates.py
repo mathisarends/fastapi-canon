@@ -1,7 +1,7 @@
 import inspect
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
-from typing import Annotated, overload
+from typing import Annotated, Any, get_type_hints, overload
 
 from fastapi import Depends
 from fastapi.dependencies.utils import get_dependant
@@ -11,10 +11,22 @@ from starlette.routing import compile_path
 
 from fastapi_canon.error import AnyError, Error, ErrorConfigurationError
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.routing.injection import ADMISSION, Admission, injected_resolver
-from fastapi_canon.routing.policy import RouterPolicy, normalize_raises
+from fastapi_canon.routing.declarations import normalize_raises
+from fastapi_canon.routing.injection import identity_scope
 
 type _Predicate = Callable[..., bool | Awaitable[bool]]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AuthenticationDependency(Dependency):
+    identity: type
+    authenticate: Callable[..., object]
+
+
+@dataclass(frozen=True, slots=True)
+class GateRequirements:
+    dependencies: tuple[Dependency, ...]
+    raises: tuple[AnyError, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -27,8 +39,13 @@ class GateStep:
     dependency: Dependency
     error: AnyError
     predicate: _Predicate | None = None
-    identity: type | None = None
     raises: tuple[AnyError, ...] = ()
+
+    @property
+    def identity(self) -> type | None:
+        if isinstance(self.dependency, AuthenticationDependency):
+            return self.dependency.identity
+        return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,27 +61,41 @@ class Gate:
 type Requirements = Gate | Sequence[Gate]
 
 
-def authenticated(identity: type, *, error: AnyError) -> Gate:
-    if not isinstance(identity, type):
-        raise ConfigurationError("authenticated requires an identity class")
+def authenticated(*, error: AnyError) -> Callable[[Callable[..., object]], Gate]:
     _validate_error(error, status=401)
 
-    async def require_identity(
-        connection: HTTPConnection,
-        value: Annotated[object, Depends(injected_resolver(identity))],
-    ) -> None:
-        if not isinstance(value, identity):
+    def decorate(authenticate: Callable[..., object]) -> Gate:
+        if (
+            not inspect.isfunction(authenticate)
+            or inspect.isgeneratorfunction(authenticate)
+            or inspect.isasyncgenfunction(authenticate)
+        ):
+            raise ConfigurationError("@authenticated requires a sync or async function")
+        identity = get_type_hints(authenticate).get("return")
+        if not isinstance(identity, type) or identity in (
+            Any,
+            object,
+            type(None),
+            bool,
+        ):
             raise ConfigurationError(
-                "Authentication provider returned an invalid identity"
+                f"@authenticated function {authenticate.__name__!r} must return a concrete identity class"
             )
 
-        admission: Admission | None = connection.scope.get(ADMISSION)
-        if admission is not None:
-            admission.identities[identity] = value
+        async def require_identity(
+            connection: HTTPConnection,
+            value: Annotated[object, Depends(authenticate)],
+        ) -> None:
+            identity_scope(connection).bind(identity, authenticate, value)
 
-    name = f"authenticated_{identity.__name__}"
-    require_identity.__name__ = require_identity.__qualname__ = name
-    return Gate(name, (GateStep(Depends(require_identity), error, identity=identity),))
+        name = authenticate.__name__
+        require_identity.__name__ = require_identity.__qualname__ = name
+        dependency = AuthenticationDependency(
+            dependency=require_identity, identity=identity, authenticate=authenticate
+        )
+        return Gate(name, (GateStep(dependency, error),))
+
+    return decorate
 
 
 @overload
@@ -120,15 +151,17 @@ def gate(
     return decorate if predicate is None else decorate(predicate)
 
 
-def gate_policy(requires: Requirements, *, path: str) -> RouterPolicy:
+def gate_requirements(requires: Requirements, *, path: str) -> GateRequirements:
     steps = gate_steps(requires)
     if not steps:
-        return _EMPTY_POLICY
+        return _EMPTY_REQUIREMENTS
     for step in steps:
-        if step.predicate is not None:
+        if isinstance(step.dependency, AuthenticationDependency):
+            _validate_inputs(step.dependency.authenticate, path)
+        elif step.predicate is not None:
             _validate_inputs(step.predicate, path)
-    dependencies = [step.dependency for step in steps]
-    return RouterPolicy(dependencies=dependencies, raises=gate_errors(steps))
+    dependencies = tuple(step.dependency for step in steps)
+    return GateRequirements(dependencies=dependencies, raises=gate_errors(steps))
 
 
 def gate_steps(requires: Requirements) -> tuple[GateStep, ...]:
@@ -153,7 +186,7 @@ class _ForbiddenError(Exception):
     pass
 
 
-_EMPTY_POLICY = RouterPolicy()
+_EMPTY_REQUIREMENTS = GateRequirements((), ())
 _FORBIDDEN = Error(_ForbiddenError, status=403, code="forbidden")
 
 
@@ -162,7 +195,7 @@ def _validate_error(error: AnyError, *, status: int) -> None:
         raise ErrorConfigurationError(f"Expected an Error with status {status}")
 
 
-def _validate_inputs(check: _Predicate, path: str) -> None:
+def _validate_inputs(check: Callable[..., object], path: str) -> None:
     _, path_format, _ = compile_path(path)
     predicate = get_dependant(path=path_format, call=check)
     fields = [

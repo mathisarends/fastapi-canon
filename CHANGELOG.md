@@ -6,6 +6,16 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+- Replace `authenticated(User, error=login_required)` with a typed
+  [`@authenticated(error=login_required)`](docs/05-composition.md#access-gates)
+  function returning `User`. Move credential extraction into this function and
+  remove the Dishka provider for `User`. Reuse the result with `Inject[User]`.
+- Replace `APIRouter(policy=RouterPolicy(...))` with `requires=` for access
+  checks and pass `dependencies=` and `raises=` directly to the router.
+  Update consumers of `inspect_app()` to recognize `router.requires` and
+  `operation.requires` in place of `router.policy` for gate declarations.
+  Move `WebSocketPolicy` rejection declarations to gates or the individual
+  [WebSocket mount](docs/20-routers.md#share-websocket-connection-policy).
 - Forward `requires=` and `raises=` in wrappers around Canon WebSocket routes
   and channel mounts. Forward `requires=` on RPC methods and message streams,
   and `raises=` on gate decorators. Keep native WebSockets on a separate router.

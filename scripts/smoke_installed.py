@@ -211,7 +211,7 @@ def _main() -> None:
                 assert websocket.receive_text() == "ready"
     assert app.openapi()["openapi"]
     if "fastapi-canon" in selected:
-        _router_policies()
+        _authentication_gates()
     if "websockets" in selected and importlib.util.find_spec("jinja2"):
         _rpc_codegen(rpc_service)
     if selected >= _STACK:
@@ -783,14 +783,14 @@ def _rpc_codegen(rpc_service) -> None:
         )
 
 
-def _router_policies() -> None:
+def _authentication_gates() -> None:
     from fastapi_canon import (
         APIRouter,
         Composition,
         Error,
         ErrorOptions,
         Feature,
-        RouterPolicy,
+        authenticated,
     )
 
     class AuthenticationRequired(Exception):
@@ -812,18 +812,21 @@ def _router_policies() -> None:
         if authorization != "Bearer test":
             raise AuthenticationRequired
 
-    policy = RouterPolicy(
-        dependencies=[Depends(require_user)],
-        raises=[authentication_required],
-    )
+    class User:
+        pass
+
+    @authenticated(error=authentication_required)
+    async def signed_in(verified: None = Depends(require_user)) -> User:
+        return User()
+
     for direct in (False, True):
-        router = APIRouter(policy=policy if direct else None)
+        router = APIRouter(requires=signed_in if direct else ())
         router.get("/policy", raises=[item_denied])(lambda: "ok")
         feature = Feature(name="policy", routers=[router])
         composition = Composition(
             features=(feature,),
             errors=problems,
-            router_factory=None if direct else lambda: APIRouter(policy=policy),
+            router_factory=None if direct else lambda: APIRouter(requires=signed_in),
         )
         app = composition.build(FastAPI())
         with TestClient(app) as client:

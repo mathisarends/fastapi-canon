@@ -22,8 +22,8 @@ from fastapi_canon.error.types import OpenAPIResponses
 from fastapi_canon.error.validation import unique_instances
 from fastapi_canon.errors import ConfigurationError, ResponseConfigurationError
 from fastapi_canon.response import CanonResponse
-from fastapi_canon.routing.gates import Requirements, gate_policy
-from fastapi_canon.routing.policy import RouterPolicy, normalize_raises, validate_policy
+from fastapi_canon.routing.declarations import normalize_raises
+from fastapi_canon.routing.gates import Requirements, gate_requirements
 
 
 class FormLimits(TypedDict, total=False):
@@ -66,7 +66,6 @@ class RouterOptions(FastAPIRouterOptions, total=False):
     namespace: str | None
     raises: Sequence[AnyError]
     http_statuses: Sequence[int]
-    policy: RouterPolicy | None
     requires: Requirements
 
 
@@ -113,35 +112,22 @@ class CanonRouter(APIRouter):
         namespace: str | None = None,
         raises: Sequence[AnyError] = (),
         http_statuses: Sequence[int] = (),
-        policy: RouterPolicy | None = None,
         requires: Requirements = (),
         **kwargs: Unpack[FastAPIRouterOptions],
     ) -> None:
-        if namespace is not None and (
-            not isinstance(namespace, str)
-            or any(
-                not part.isidentifier() or part.startswith("_")
-                for part in namespace.split(".")
-            )
-        ):
-            raise ConfigurationError(
-                "namespace must be a dotted public identifier or None"
-            )
+        _validate_namespace(namespace)
         self.namespace = namespace
-        validate_policy(policy)
-        gates = gate_policy(requires, path=kwargs.get("prefix", ""))
+        gates = gate_requirements(requires, path=kwargs.get("prefix", ""))
         self.gate_dependencies = gates.dependencies
-        if self.gate_dependencies:
-            policy = _with_gates(policy, gates)
-        self.policy = policy
+        self.gate_errors = gates.raises
         self.error_registry: ErrorRegistry | None = None
         self._included_error_registries: list[ErrorRegistry] = []
         self.raises = normalize_raises(raises, parameter="raises")
         self.http_statuses = _normalize_http_statuses(http_statuses)
-        if policy is not None:
-            self.raises = distinct_errors((*policy.raises, *self.raises))
+        if gates.dependencies:
+            self.raises = distinct_errors((*gates.raises, *self.raises))
             kwargs["dependencies"] = [
-                *policy.dependencies,
+                *gates.dependencies,
                 *(kwargs.get("dependencies") or ()),
             ]
         self._register_errors(self.raises)
@@ -202,7 +188,7 @@ class CanonRouter(APIRouter):
         **kwargs: Unpack[APIRouteOptions],
     ) -> Callable[[CallableT], CallableT]:
         local_raises = normalize_raises(raises, parameter="raises")
-        gates = gate_policy(requires, path=self.prefix + path)
+        gates = gate_requirements(requires, path=self.prefix + path)
         if gates.dependencies:
             local_raises = distinct_errors((*gates.raises, *local_raises))
             kwargs["dependencies"] = [
@@ -244,11 +230,14 @@ class CanonRouter(APIRouter):
         error_origins = {str(id(error)): "operation" for error in local_raises}
         for error in self.raises:
             error_origins[str(id(error))] = "router"
-        if self.policy is not None:
-            for dependency in self.policy.dependencies:
-                dependency_origins[str(id(dependency))] = "router.policy"
-            for error in self.policy.raises:
-                error_origins[str(id(error))] = "router.policy"
+        for dependency in gates.dependencies:
+            dependency_origins[str(id(dependency))] = "operation.requires"
+        for error in gates.raises:
+            error_origins[str(id(error))] = "operation.requires"
+        for dependency in self.gate_dependencies:
+            dependency_origins[str(id(dependency))] = "router.requires"
+        for error in self.gate_errors:
+            error_origins[str(id(error))] = "router.requires"
 
         def register(endpoint: CallableT) -> CallableT:
             configured: APIRouteOptions = {
@@ -571,10 +560,12 @@ def _normalize_http_statuses(values: Sequence[int]) -> tuple[int, ...]:
     return tuple(dict.fromkeys(values))
 
 
-def _with_gates(policy: RouterPolicy | None, gates: RouterPolicy) -> RouterPolicy:
-    if policy is None:
-        return gates
-    return RouterPolicy(
-        dependencies=[*gates.dependencies, *policy.dependencies],
-        raises=[*gates.raises, *policy.raises],
-    )
+def _validate_namespace(namespace: str | None) -> None:
+    if namespace is not None and (
+        not isinstance(namespace, str)
+        or any(
+            not part.isidentifier() or part.startswith("_")
+            for part in namespace.split(".")
+        )
+    ):
+        raise ConfigurationError("namespace must be a dotted public identifier or None")

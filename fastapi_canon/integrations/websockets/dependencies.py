@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol, TypeAliasType, cast, get_origin
 
 from fastapi_canon.routing import Inject as Inject
-from fastapi_canon.routing.injection import injected_dependency
+from fastapi_canon.routing.injection import IdentityScope, injected_dependency
 
 
 class RpcResolver(Protocol):
@@ -67,6 +67,9 @@ class ContextResolver(RpcResolver):
         return self._values
 
     async def resolve[DependencyT](self, dependency: type[DependencyT]) -> DependencyT:
+        identities = self._values.get(IdentityScope)
+        if isinstance(identities, IdentityScope) and dependency in identities:
+            return cast(DependencyT, identities.get(dependency))
         if dependency in self._values:
             return cast(DependencyT, self._values[dependency])
         return await self._resolver.resolve(dependency)

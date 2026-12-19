@@ -3,24 +3,10 @@ from typing import Any
 import pytest
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.integrations.websockets import (
-    RpcErrorBinding,
     RpcMiddleware,
-    RpcRejection,
     WebSocketPolicy,
 )
 from fastapi_canon.integrations.websockets.policy import apply_websocket_policy
-
-
-class Unauthorized(Exception):
-    pass
-
-
-class Missing(Exception):
-    pass
-
-
-UNAUTHORIZED = RpcErrorBinding(Unauthorized, rejection=RpcRejection.UNAUTHORIZED)
-MISSING = RpcErrorBinding(Missing, rejection=RpcRejection.NOT_FOUND)
 
 
 async def context() -> object:
@@ -29,26 +15,26 @@ async def context() -> object:
 
 def test_extend_adds_sequences_after_the_base_and_keeps_the_base() -> None:
     first, second = RpcMiddleware(), RpcMiddleware()
-    base = WebSocketPolicy(context=context, rejects=[UNAUTHORIZED], middleware=[first])
+    base = WebSocketPolicy(context=context, middleware=[first])
 
-    extended = base.extend(rejects=[MISSING], middleware=[second], strict_errors=False)
+    extended = base.extend(middleware=[second], strict_errors=False)
 
-    assert extended.rejects == (UNAUTHORIZED, MISSING)
     assert extended.middleware == (first, second)
     assert extended.context is context
     assert extended.strict_errors is False
-    assert base.rejects == (UNAUTHORIZED,)
+    assert base.middleware == (first,)
     assert base.strict_errors is None
 
 
 def test_declarations_add_to_policy_sequences_and_fill_unset_scalars() -> None:
-    policy = WebSocketPolicy(context=context, rejects=[UNAUTHORIZED])
+    first, second = RpcMiddleware(), RpcMiddleware()
+    policy = WebSocketPolicy(context=context, middleware=[first])
 
-    options = apply_websocket_policy(policy, {"rejects": [MISSING], "version": 2})
+    options = apply_websocket_policy(policy, {"middleware": [second], "version": 2})
 
     assert options == {
         "context": context,
-        "rejects": (UNAUTHORIZED, MISSING),
+        "middleware": (first, second),
         "version": 2,
     }
 
@@ -73,5 +59,5 @@ def test_extend_cannot_replace_a_policy_scalar() -> None:
 
 
 def test_policy_sequences_reject_strings() -> None:
-    with pytest.raises(ConfigurationError, match="rejects"):
-        WebSocketPolicy(rejects="unauthorized")  # type: ignore[arg-type]  # Invalid rejection under test.
+    with pytest.raises(ConfigurationError, match="hooks"):
+        WebSocketPolicy(hooks="invalid")  # type: ignore[arg-type]  # Invalid hook under test.

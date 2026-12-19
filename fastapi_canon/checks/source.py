@@ -187,8 +187,6 @@ _FACTORY_DECLARATIONS = _ROUTER_DECLARATIONS | {
     "fastapi_canon.Error",
     "fastapi_canon.error.Error",
     "fastapi_canon.error.error.Error",
-    "fastapi_canon.RouterPolicy",
-    "fastapi_canon.routing.policy.RouterPolicy",
 }
 
 _REQUESTS = frozenset(
@@ -605,7 +603,7 @@ class SourceIndex:
             return any(
                 item.arg is None
                 or (
-                    item.arg in {"raises", "http_statuses", "policy", "dependencies"}
+                    item.arg in {"raises", "http_statuses", "dependencies"}
                     and not (
                         isinstance(item.value, ast.Constant)
                         and item.value.value is None

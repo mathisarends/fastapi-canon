@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import Annotated
 
 import pytest
-from dishka import Provider, Scope, from_context, provide
+from dishka import Provider, Scope, provide
 from fastapi import FastAPI, Path
 from fastapi.testclient import TestClient
 from starlette.requests import HTTPConnection
@@ -40,20 +40,14 @@ class Account:
     name: str
 
 
-class Identity(Provider):
-    connection = from_context(HTTPConnection, scope=Scope.REQUEST)
-
-    @provide(scope=Scope.REQUEST)
-    def account(self, connection: HTTPConnection) -> Account:
-        name = connection.cookies.get("access")
-        if not name:
-            raise LoginRequired
-        return Account(name)
+@authenticated(error=Error(LoginRequired, status=401, code="login_required"))
+async def signed_in(connection: HTTPConnection) -> Account:
+    name = connection.cookies.get("access")
+    if not name:
+        raise LoginRequired
+    return Account(name)
 
 
-signed_in = authenticated(
-    Account, error=Error(LoginRequired, status=401, code="login_required")
-)
 missing = Error(ProjectMissing, status=404, code="project_missing")
 
 
@@ -169,9 +163,7 @@ def test_mixed_router_shares_identity_and_releases_gate_resources_before_serving
         await socket.send(user.name)
 
     app = Composition(
-        features=[
-            Feature(name="projects", routers=[router], providers=[Identity, Access])
-        ]
+        features=[Feature(name="projects", routers=[router], providers=[Access])]
     ).build(FastAPI())
     with TestClient(app) as client:
         client.cookies.set("access", "alice")
@@ -279,7 +271,11 @@ def test_rpc_gate_uses_validated_path_and_rejects_spoofed_parameters() -> None:
 def test_rpc_preflight_sees_injections_used_only_for_stream_admission() -> None:
     channel = WebSocketChannel()
 
-    @channel.stream(requires=owner)
+    @gate
+    def needs_service(service: Inject[Account]) -> bool:
+        return service.name == "alice"
+
+    @channel.stream(requires=needs_service)
     async def changes(project_id: int) -> AsyncIterator[int]:
         yield project_id
 
@@ -340,7 +336,86 @@ def test_socket_raises_maps_failure_after_accept_to_close() -> None:
         assert closed.value.code == 1008
 
 
-def _app(router: APIRouter) -> FastAPI:
-    return Composition(
-        features=[Feature(name="projects", routers=[router], providers=[Identity])]
+@pytest.mark.parametrize("at_handshake", [True, False])
+def test_rpc_service_and_stream_reuse_one_authenticated_account(
+    at_handshake: bool,
+) -> None:
+    logins: list[Account] = []
+
+    @dataclass(frozen=True, slots=True)
+    class Service:
+        actor: Account
+
+    class Accounts:
+        def lookup(self, name: str) -> Account:
+            account = Account(name)
+            logins.append(account)
+            return account
+
+    services = Provider(scope=Scope.REQUEST)
+    services.provide(Service)
+    services.provide(Accounts)
+
+    @authenticated(error=Error(LoginRequired, status=401, code="login_required"))
+    async def login(connection: HTTPConnection, accounts: Inject[Accounts]) -> Account:
+        name = connection.cookies.get("access")
+        if not name:
+            raise LoginRequired
+        return accounts.lookup(name)
+
+    @gate(requires=login)
+    def allowed(user: Inject[Account]) -> bool:
+        return user is logins[-1]
+
+    channel = WebSocketChannel()
+
+    @channel.method(requires=allowed)
+    async def me(user: Inject[Account], service: Inject[Service]) -> str:
+        assert service.actor is user is logins[-1]
+        return user.name
+
+    @channel.stream(requires=allowed)
+    async def events(
+        user: Inject[Account], service: Inject[Service]
+    ) -> AsyncIterator[str]:
+        assert service.actor is user is logins[-1]
+        yield user.name
+
+    router = APIRouter(requires=login if at_handshake else ())
+    router.include_channel(channel, path="/rpc")
+    app = Composition(
+        features=[Feature(name="test", routers=[router], providers=[services])]
     ).build(FastAPI())
+    with TestClient(app) as client:
+        with client.websocket_connect(
+            "/rpc", headers={"cookie": "access=alice"}
+        ) as socket:
+            socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "me"})
+            assert socket.receive_json()["result"] == "alice"
+            socket.send_json({"jsonrpc": "2.0", "id": 2, "method": "events.open"})
+            assert "streamId" in socket.receive_json()["result"]
+            assert socket.receive_json()["params"]["payload"] == "alice"
+        assert len(logins) == 1
+
+
+def test_public_socket_denies_unauthenticated_rpc_calls_before_dispatch() -> None:
+    channel = WebSocketChannel()
+
+    @channel.method(requires=signed_in)
+    async def me(user: Inject[Account]) -> str:
+        return user.name
+
+    router = APIRouter()
+    router.include_channel(channel, path="/rpc")
+    with TestClient(_app(router)) as client, client.websocket_connect("/rpc") as socket:
+        socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "me"})
+        assert (
+            socket.receive_json()["error"]["data"]["problem"]["code"]
+            == "login_required"
+        )
+
+
+def _app(router: APIRouter) -> FastAPI:
+    return Composition(features=[Feature(name="projects", routers=[router])]).build(
+        FastAPI()
+    )

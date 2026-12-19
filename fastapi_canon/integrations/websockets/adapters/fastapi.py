@@ -101,7 +101,12 @@ from fastapi_canon.integrations.websockets.websocket import (
     REJECTION_CLOSE_CODES,
     close_reason,
 )
-from fastapi_canon.routing.injection import ADMISSION, Admission
+from fastapi_canon.routing.injection import (
+    ADMISSION,
+    Admission,
+    IdentityScope,
+    identity_scope,
+)
 
 type FastApiResolverFactory = Callable[[WebSocket], RpcResolverLike]
 
@@ -626,7 +631,10 @@ class CanonWebSocketRouter(APIRouter):
         attach_route(
             handler_function,
             RegisteredRpcRoute(
-                lambda: self._dependency_roots(endpoint, custom=handler is not None)
+                lambda: self._dependency_roots(endpoint, custom=handler is not None),
+                _rpc_identities(endpoint)
+                if isinstance(endpoint, RpcEndpoint)
+                else frozenset(),
             ),
         )
         self.websocket(
@@ -678,10 +686,13 @@ class CanonWebSocketRouter(APIRouter):
             required = [
                 parameter.dependency for parameter in method.injected_parameters
             ]
+            supplied = set(available)
             for gate in method.gates:
                 required.extend(gate.dependencies)
+                if gate.step.identity is not None:
+                    supplied.add(gate.step.identity)
             dependencies = tuple(
-                dict.fromkeys(dep for dep in required if dep not in available)
+                dict.fromkeys(dep for dep in required if dep not in supplied)
             )
             roots.append(
                 (
@@ -709,7 +720,9 @@ class CanonWebSocketRouter(APIRouter):
                 resolver = await stack.enter_async_context(
                     self._preparation_scope(websocket)
                 )
-                websocket.scope[ADMISSION] = Admission(resolver.resolve, stack)
+                websocket.scope[ADMISSION] = Admission(
+                    resolver.resolve, stack, identity_scope(websocket)
+                )
                 try:
                     yield
                 finally:
@@ -926,13 +939,33 @@ class CanonWebSocketRouter(APIRouter):
         ):
             context[endpoint.context] = context[self._context_type]
         admission: Admission | None = websocket.scope.pop(ADMISSION, None)
-        if admission is None:
+        if admission is not None:
+            await admission.finish()
+        if admission is None and not (
+            isinstance(endpoint, RpcEndpoint) and _rpc_identities(endpoint)
+        ):
             return context
-        await admission.finish()
-        if context is None:
-            return admission.identities
-        context.update(admission.identities)
-        return context
+        identities = identity_scope(websocket)
+        return {**(context or {}), **identities.values(), IdentityScope: identities}
+
+
+def _rpc_identities(endpoint: RpcEndpoint[Any]) -> frozenset[type]:
+    pending = list(endpoint.channels)
+    found: set[type] = set()
+    while pending:
+        channel = pending.pop()
+        pending.extend(channel.children)
+        for method in channel.routes:
+            found.update(
+                step.identity for step in method.gates if step.identity is not None
+            )
+        for stream in channel.subscriptions:
+            found.update(
+                gate.step.identity
+                for gate in stream.gates
+                if gate.step.identity is not None
+            )
+    return frozenset(found)
 
 
 def _parameter_name(signature: inspect.Signature, name: str) -> str:

@@ -16,14 +16,19 @@ from starlette.routing import BaseRoute, WebSocketRoute
 
 from fastapi_canon.error.contributions import error_registries
 from fastapi_canon.errors import ConfigurationError, ResponseConfigurationError
-from fastapi_canon.routing.gates import AdmissionDependency, Requirements, gate_policy
+from fastapi_canon.routing.declarations import normalize_raises
+from fastapi_canon.routing.gates import (
+    AdmissionDependency,
+    GateRequirements,
+    Requirements,
+    gate_requirements,
+)
 from fastapi_canon.routing.http import APIRouteOptions as APIRouteOptions
 from fastapi_canon.routing.http import CanonRouter
 from fastapi_canon.routing.http import IncludeRouterOptions as IncludeRouterOptions
 from fastapi_canon.routing.http import RouteOptions as RouteOptions
 from fastapi_canon.routing.http import RouterOptions as RouterOptions
 from fastapi_canon.routing.injected_route import InjectedRoute, inject_endpoint
-from fastapi_canon.routing.policy import RouterPolicy, normalize_raises
 from fastapi_canon.routing.traversal import iter_contract_routes
 
 if TYPE_CHECKING:
@@ -231,7 +236,7 @@ class APIRouter(CanonRouter):
                 "include_channel accepts JSON-RPC methods and message streams; "
                 "declare binary streams with @router.stream and sockets with @router.socket"
             )
-        gates = self._admission_policy(path, requires, raises)
+        gates = self._admission_requirements(path, requires, raises)
         connection = self._connection_options(options, gates.raises)
         adapter = CanonWebSocketRouter(prefix=self.prefix, **connection)
         adapter.socket(
@@ -270,7 +275,7 @@ class APIRouter(CanonRouter):
             CanonWebSocketRouter,
         )
 
-        gates = self._admission_policy(path, requires, raises)
+        gates = self._admission_requirements(path, requires, raises)
         connection = self._connection_options(options, gates.raises)
 
         def decorate(stream: Stream) -> Stream:
@@ -320,7 +325,7 @@ class APIRouter(CanonRouter):
         )
         from fastapi_canon.integrations.websockets.channel import declare_socket
 
-        gates = self._admission_policy(path, requires, raises)
+        gates = self._admission_requirements(path, requires, raises)
         connection = self._connection_options(options, gates.raises)
 
         def decorate(handler: Handler) -> Handler:
@@ -397,12 +402,12 @@ class APIRouter(CanonRouter):
     ) -> Callable[[Endpoint], Endpoint]:
         from fastapi_canon.integrations.sse.canon import CanonStreamRouter
 
-        gates = gate_policy(requires, path=self.prefix + path)
+        gates = gate_requirements(requires, path=self.prefix + path)
         adapter = CanonStreamRouter(
-            policy=gates,
+            dependencies=gates.dependencies,
             namespace=self.namespace,
             generate_unique_id_function=self.generate_unique_id_function,
-            raises=self.raises,
+            raises=tuple(dict.fromkeys((*self.raises, *gates.raises))),
             http_statuses=self.http_statuses,
         )
         register = adapter.stream(
@@ -422,10 +427,10 @@ class APIRouter(CanonRouter):
 
         return decorate
 
-    def _admission_policy(
+    def _admission_requirements(
         self, path: str, requires: Requirements, raises: Sequence[AnyError]
-    ) -> RouterPolicy:
-        gates = gate_policy(requires, path=self.prefix + path)
+    ) -> GateRequirements:
+        gates = gate_requirements(requires, path=self.prefix + path)
         local = normalize_raises(raises, parameter="raises")
         errors = (*self.raises, *gates.raises, *local)
         if not errors:
@@ -433,8 +438,9 @@ class APIRouter(CanonRouter):
         admission = _admission_dependency(
             errors, prepare_gates=bool(gates.dependencies)
         )
-        return RouterPolicy(
-            dependencies=[admission, *gates.dependencies], raises=errors
+        return GateRequirements(
+            dependencies=(admission, *gates.dependencies),
+            raises=tuple(dict.fromkeys(errors)),
         )
 
     def _connection_options(

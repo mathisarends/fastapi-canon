@@ -21,7 +21,6 @@ from fastapi_canon import (
     ErrorOptions,
     Feature,
     Inject,
-    RouterPolicy,
     inspect_app,
 )
 from fastapi_canon.errors import FeatureConfigurationError
@@ -70,10 +69,8 @@ def test_snapshot_records_effective_paths_dependencies_and_error_origins() -> No
         errors=ErrorOptions(type_base="https://example.test/problems"),
         router_factory=lambda: ApplicationRouter(
             prefix="/api/v1",
-            policy=RouterPolicy(
-                raises=[auth_error],
-                dependencies=[Depends(require_authenticated_user)],
-            ),
+            raises=[auth_error],
+            dependencies=[Depends(require_authenticated_user)],
         ),
     )
     app = composition.build(FastAPI())
@@ -127,7 +124,7 @@ def test_snapshot_records_effective_paths_dependencies_and_error_origins() -> No
 
 def test_nested_router_prefixes_and_hidden_routes_are_described() -> None:
     child = ApplicationRouter(
-        prefix="/projects", policy=RouterPolicy(dependencies=[Depends(require_project)])
+        prefix="/projects", dependencies=[Depends(require_project)]
     )
     child.get("", operation_id="projects.list")(lambda: [])
     child.get("/internal", operation_id="projects.internal", include_in_schema=False)(
@@ -146,7 +143,7 @@ def test_nested_router_prefixes_and_hidden_routes_are_described() -> None:
     hidden = info.operation_by_id("projects.internal")
 
     assert operation.path == "/api/workspace/v2/projects"
-    assert operation.dependencies[0].origin == "router.policy"
+    assert operation.dependencies[0].origin == "router"
     assert hidden.path == "/api/workspace/v2/projects/internal"
     assert not hidden.include_in_schema
     assert hidden.path not in app.openapi()["paths"]

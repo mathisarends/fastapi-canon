@@ -42,7 +42,6 @@ from fastapi_canon import (
     Error,
     ErrorOptions,
     Feature,
-    RouterPolicy,
 )
 from fastapi_canon.error import ErrorConfigurationError
 from fastapi_canon.integrations.sse.canon import CanonStreamRouter
@@ -409,7 +408,7 @@ def test_compilation_preserves_entire_native_sse_contract() -> None:
     assert "x-fastapi-canon" not in json.dumps(schema)
 
 
-def test_composition_policy_preserves_typed_sse_and_runs_before_streaming() -> None:
+def test_composition_dependency_preserves_typed_sse_and_runs_before_streaming() -> None:
     selected = CanonStreamRouter()
 
     @selected.stream("/policy-events", raises=[run_not_found])
@@ -424,13 +423,11 @@ def test_composition_policy_preserves_typed_sse_and_runs_before_streaming() -> N
     def require_run() -> None:
         raise RunNotFound(1)
 
-    policy = RouterPolicy(
-        dependencies=[Depends(require_run)],
-        raises=[run_not_found],
-    )
     application = Composition(
         features=(Feature(name="events", routers=[selected]),),
-        router_factory=lambda: APIRouter(policy=policy),
+        router_factory=lambda: APIRouter(
+            dependencies=[Depends(require_run)], raises=[run_not_found]
+        ),
     ).build(FastAPI())
     responses = application.openapi()["paths"]["/policy-events"]["get"]["responses"]
     assert responses["200"] == expected

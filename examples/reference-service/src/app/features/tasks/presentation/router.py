@@ -4,8 +4,8 @@ from uuid import UUID
 from fastapi import Query, status
 from fastapi_canon import APIRouter, Inject
 
-from app.authentication.presentation import AuthenticatedUserId
-from app.authentication.presentation.errors import authentication_required
+from app.authentication.application import AuthenticatedPrincipal
+from app.authentication.presentation import signed_in
 from app.features.tasks.application import TaskService
 from app.features.tasks.presentation.errors import task_not_found
 from app.features.tasks.presentation.mapper import to_list_response, to_response
@@ -19,7 +19,7 @@ router = APIRouter(
     prefix="/tasks",
     namespace="tasks",
     tags=["tasks"],
-    raises=[authentication_required],
+    requires=signed_in,
 )
 
 
@@ -31,11 +31,11 @@ router = APIRouter(
 )
 async def create(
     body: CreateTaskRequest,
-    authenticated_user_id: AuthenticatedUserId,
+    user: Inject[AuthenticatedPrincipal],
     task_service: Inject[TaskService],
 ) -> TaskResponse:
     task = await task_service.create(
-        user_id=authenticated_user_id,
+        user_id=user.user_id,
         title=body.title,
     )
     return to_response(task)
@@ -48,12 +48,12 @@ async def create(
     status_code=status.HTTP_200_OK,
 )
 async def list_recent(
-    authenticated_user_id: AuthenticatedUserId,
+    user: Inject[AuthenticatedPrincipal],
     task_service: Inject[TaskService],
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> TaskListResponse:
     tasks = await task_service.list_recent(
-        user_id=authenticated_user_id,
+        user_id=user.user_id,
         limit=limit,
     )
     return to_list_response(tasks)
@@ -68,11 +68,11 @@ async def list_recent(
 )
 async def complete(
     task_id: UUID,
-    authenticated_user_id: AuthenticatedUserId,
+    user: Inject[AuthenticatedPrincipal],
     task_service: Inject[TaskService],
 ) -> TaskResponse:
     task = await task_service.complete(
-        user_id=authenticated_user_id,
+        user_id=user.user_id,
         task_id=task_id,
     )
     return to_response(task)

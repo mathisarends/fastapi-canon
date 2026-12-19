@@ -315,27 +315,27 @@ HTTP, binary streams, sockets and RPC.
 router = APIRouter(prefix="/projects", requires=signed_in)
 
 
-@router.stream("/{project_id}/video", requires=can_view)
+@router.stream("/{project_id}/video", requires=can_manage)
 async def video(project_id: int) -> AsyncIterator[bytes]:
     async for frame in frames(project_id):
         yield frame
 
 
-@router.socket("/{project_id}/live", requires=can_view)
-async def live(socket: Inject[RpcSocket], user: Inject[Account]) -> None:
+@router.socket("/{project_id}/live", requires=can_manage)
+async def live(socket: Inject[RpcSocket], user: Inject[CurrentUser]) -> None:
     await socket.send(user.name)
 
 
 channel = WebSocketChannel(namespace="projects")
 
 
-@channel.method(requires=can_view)
+@channel.method(requires=can_manage)
 async def name(project_id: int, store: Inject[ProjectStore]) -> str:
     project = await store.get(project_id)
     return project.name
 
 
-@channel.stream(requires=can_view)
+@channel.stream(requires=can_manage)
 async def changes(project_id: int) -> AsyncIterator[ProjectEvent]:
     async for event in project_events(project_id):
         yield event
@@ -355,11 +355,13 @@ Use matching typed operation arguments and `Inject[T]` in RPC gates. FastAPI
 subscription leaves the connection open. Check changing permissions explicitly
 inside long-running handlers.
 
-For one Dishka identity provider across HTTP and handshakes, declare
-`connection = from_context(HTTPConnection, scope=Scope.REQUEST)` using
-`starlette.requests.HTTPConnection`. Read credentials from that connection.
-The verified identity remains injectable after acceptance. Return a standalone
-value because the gate's request scope closes before serving.
+Use `HTTPConnection` from `starlette.requests` and `Inject[T]` in a shared
+`@authenticated` function. A protected handshake verifies the user once.
+On a public connection, the first protected RPC call or subscription open
+authenticates the user. Later operations reuse the verified value and run
+their own gates. Return a standalone value that remains usable after the
+request scope closes. A standalone RPC server has no HTTP connection.
+Supply a verified identity through `channel.create_server(context=user)`.
 
 Use `raises=` on the gate or endpoint. Handshake errors support 401, 403, 404
 and 503. OpenRPC lists them in `x-canon-handshake-errors` on the server, binary
@@ -374,16 +376,12 @@ Pass a `WebSocketPolicy` to the router to share connection options across its
 ```python
 from fastapi_canon.integrations.websockets import WebSocketPolicy
 
-authenticated = WebSocketPolicy(
-    context=open_session,
-    rejects=session_rejects,
-    middleware=[telemetry],
-    strict_errors=True,
-)
+transport = WebSocketPolicy(middleware=[telemetry], strict_errors=True)
 router = APIRouter(
     prefix="/browsers/{browser_id}",
     namespace="browser",
-    websocket_policy=authenticated.extend(rejects=stream_rejects),
+    requires=signed_in,
+    websocket_policy=transport,
 )
 
 
@@ -391,11 +389,12 @@ router = APIRouter(
 async def video(socket: Inject[RpcSocket]) -> None: ...
 ```
 
-A policy holds `context`, `hooks`, `resolver`, `rejects`, `rejections`,
+A policy holds `context`, `hooks`, `resolver`,
 `middleware`, `error_mapper`, `strict_errors` and `before_accept`. `protocol`,
 `messages`, `closes`, `limits`, `drain` and `version` stay on each declaration.
 
-- `hooks`, `rejects` and `middleware` add up, policy first.
+- `hooks` and `middleware` add up, policy first. Declare gate errors with
+  `raises=`. Low-level `rejects` and `rejections` belong on each mount.
 - A declaration may set another option only when the policy leaves it unset;
   otherwise, also for an explicit `None` or `False`, it raises `ConfigurationError`.
   Declare public endpoints on a router without the policy.

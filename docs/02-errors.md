@@ -71,7 +71,7 @@ async def cancel(project_id: int) -> None: ...
 ```
 
 `raises=` both registers the error and documents it on that operation. Put it on
-an `APIRouter` or a [`RouterPolicy`](05-composition.md#router-policies) to share it.
+an `APIRouter` or a [gate](05-composition.md#access-gates) to share it.
 Errors that no operation declares, such as global dependency failures, go in
 `Feature(errors=[...])`.
 

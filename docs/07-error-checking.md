@@ -63,7 +63,7 @@ service.py:24: CAN001 [app.router.complete_task] app.service.TaskNotFound: app.e
 | `CAN003` | A call or declaration could not be resolved; see [analysis boundaries](#analysis-boundaries). |
 
 The catalog is every `Error` referenced by a `raises=` or `errors=` keyword in the
-scanned source. Policy, router and operation `raises` combine. The checker
+scanned source. Gate, router and operation `raises` combine. The checker
 follows named [gates](05-composition.md#access-gates) and their prerequisites,
 including `error=` and `denied=` references. Dynamic gate factories report CAN003.
 
@@ -87,12 +87,12 @@ modules are private.
 
 | Declaration | Compared with |
 | --- | --- |
-| `@router.get(...)` and other HTTP methods | Endpoint and dependency failures against policy, router and operation `raises=`. |
+| `@router.get(...)` and other HTTP methods | Endpoint and dependency failures against gate, router and operation `raises=`. |
 | `@router.get(..., response_class=EventSourceResponse)` | Dependency and stream body failures, including iterated service generators, against router and stream `raises=`. |
 | `@channel.method` on a `WebSocketChannel` | Method failures against the channel and method `raises=`; an `RpcError` subclass or `RpcErrorBinding` there covers itself and its subclasses. |
 
 Unconditional module-level `parent.include_router(child)` calls pass a parent's
-`raises`, dependencies and `RouterPolicy` to its children. Plain FastAPI routers
+`raises`, dependencies and `requires` to its children. Plain FastAPI routers
 are skipped.
 
 ## How the check works

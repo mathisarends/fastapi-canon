@@ -148,7 +148,7 @@ separate worker process cannot resolve `Inject[T]`.
 
 ## Authentication
 
-FastAPI dependencies and router policies do not protect MCP routes. Pass a
+FastAPI dependencies and router gates do not protect MCP routes. Pass a
 FastMCP auth provider with `Mcp(auth=...)`, or build one from your services:
 
 ```python

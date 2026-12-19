@@ -8,12 +8,8 @@ from fastapi_canon.errors import ConfigurationError
 
 if TYPE_CHECKING:
     from fastapi_canon.integrations.websockets.adapters.fastapi import FastApiResolver
-    from fastapi_canon.integrations.websockets.connection import (
-        RpcBeforeAccept,
-        RpcRejections,
-    )
+    from fastapi_canon.integrations.websockets.connection import RpcBeforeAccept
     from fastapi_canon.integrations.websockets.dependencies import RpcResolverLike
-    from fastapi_canon.integrations.websockets.errors import RpcRejectionDeclaration
     from fastapi_canon.integrations.websockets.middleware import RpcMiddlewareLike
     from fastapi_canon.integrations.websockets.server import RpcErrorMapper
 
@@ -23,8 +19,6 @@ class WebSocketPolicy:
     context: Callable[..., Awaitable[Any]] | None
     hooks: tuple[Callable[..., Any], ...]
     resolver: RpcResolverLike | FastApiResolver | None
-    rejects: tuple[RpcRejectionDeclaration, ...]
-    rejections: RpcRejections | None
     middleware: tuple[RpcMiddlewareLike, ...]
     error_mapper: RpcErrorMapper | None
     strict_errors: bool | None
@@ -37,8 +31,6 @@ class WebSocketPolicy:
         context: Callable[..., Awaitable[Any]] | None = None,
         hooks: Sequence[Callable[..., Any]] = (),
         resolver: RpcResolverLike | FastApiResolver | None = None,
-        rejects: Sequence[RpcRejectionDeclaration] = (),
-        rejections: RpcRejections | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
         error_mapper: RpcErrorMapper | None = None,
         strict_errors: bool | None = None,
@@ -47,14 +39,12 @@ class WebSocketPolicy:
         values: dict[str, Any] = {
             "context": context,
             "resolver": resolver,
-            "rejections": rejections,
             "error_mapper": error_mapper,
             "strict_errors": strict_errors,
             "before_accept": before_accept,
         }
         for name, items in (
             ("hooks", hooks),
-            ("rejects", rejects),
             ("middleware", middleware),
         ):
             values[name] = _sequence(name, items)
@@ -68,8 +58,6 @@ class WebSocketPolicy:
         context: Callable[..., Awaitable[Any]] | None = None,
         hooks: Sequence[Callable[..., Any]] = (),
         resolver: RpcResolverLike | FastApiResolver | None = None,
-        rejects: Sequence[RpcRejectionDeclaration] = (),
-        rejections: RpcRejections | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
         error_mapper: RpcErrorMapper | None = None,
         strict_errors: bool | None = None,
@@ -81,8 +69,6 @@ class WebSocketPolicy:
                 "context": context,
                 "hooks": hooks,
                 "resolver": resolver,
-                "rejects": rejects,
-                "rejections": rejections,
                 "middleware": middleware,
                 "error_mapper": error_mapper,
                 "strict_errors": strict_errors,
@@ -117,11 +103,10 @@ def apply_websocket_policy[Options: Mapping[str, object]](
     return cast(Options, merged)
 
 
-_SEQUENCES = ("hooks", "rejects", "middleware")
+_SEQUENCES = ("hooks", "middleware")
 _SCALARS = (
     "context",
     "resolver",
-    "rejections",
     "error_mapper",
     "strict_errors",
     "before_accept",
@@ -140,8 +125,6 @@ class _PolicyOptions(TypedDict, total=False):
     context: Callable[..., Awaitable[Any]] | None
     hooks: Sequence[Callable[..., Any]]
     resolver: RpcResolverLike | FastApiResolver | None
-    rejects: Sequence[RpcRejectionDeclaration]
-    rejections: RpcRejections | None
     middleware: Sequence[RpcMiddlewareLike]
     error_mapper: RpcErrorMapper | None
     strict_errors: bool | None

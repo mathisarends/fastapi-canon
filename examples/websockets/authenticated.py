@@ -1,17 +1,23 @@
 import time
 from dataclasses import dataclass
 
-from dishka import Provider, Scope, from_context, provide
-from fastapi import FastAPI, WebSocket
-from fastapi_canon import APIRouter, Composition, Feature, Inject
+from dishka import Provider, Scope, provide
+from fastapi import FastAPI
+from fastapi_canon import (
+    APIRouter,
+    Composition,
+    Error,
+    Feature,
+    Inject,
+    authenticated,
+    gate,
+)
 from fastapi_canon.integrations.websockets import (
     RpcConnectionExpiry,
-    RpcErrorBinding,
-    RpcRejection,
     WebSocketChannel,
     WebSocketPolicy,
 )
-from fastapi_canon.integrations.websockets.adapters.dishka import Dishka
+from starlette.requests import HTTPConnection
 
 
 @dataclass(frozen=True)
@@ -40,7 +46,6 @@ class RequestIdentity:
 
 
 class Dependencies(Provider):
-    login = from_context(Login, scope=Scope.SESSION)
     sessions = provide(Sessions, scope=Scope.APP)
 
     @provide(scope=Scope.REQUEST)
@@ -48,10 +53,14 @@ class Dependencies(Provider):
         return RequestIdentity(login)
 
 
-async def open_session(websocket: WebSocket, sessions: Inject[Sessions]) -> Login:
-    if websocket.headers.get("origin") != "https://app.example.test":
-        raise ForbiddenOrigin("Origin is not allowed")
-    login = sessions.values.get(websocket.cookies.get("session", ""))
+@gate(denied=Error(ForbiddenOrigin, status=403, code="forbidden_origin"))
+def trusted_origin(connection: HTTPConnection) -> bool:
+    return connection.headers.get("origin") == "https://app.example.test"
+
+
+@authenticated(error=Error(Unauthenticated, status=401, code="login_required"))
+async def signed_in(connection: HTTPConnection, sessions: Inject[Sessions]) -> Login:
+    login = sessions.values.get(connection.cookies.get("session", ""))
     if login is None or login.expires_at <= time.time():
         raise Unauthenticated("Session is missing or expired")
     return login
@@ -62,20 +71,10 @@ async def session_expiry(login: Inject[Login]) -> RpcConnectionExpiry:
 
 
 def create_app() -> FastAPI:
-    authenticated = WebSocketPolicy(
-        context=session_expiry,
-        hooks=(open_session,),
-        resolver=Dishka(),
-        rejects=(
-            RpcErrorBinding(
-                Unauthenticated, message=str, rejection=RpcRejection.UNAUTHORIZED
-            ),
-            RpcErrorBinding(
-                ForbiddenOrigin, message=str, rejection=RpcRejection.FORBIDDEN
-            ),
-        ),
+    router = APIRouter(
+        requires=[trusted_origin, signed_in],
+        websocket_policy=WebSocketPolicy(context=session_expiry),
     )
-    router = APIRouter(websocket_policy=authenticated)
     channel = WebSocketChannel(namespace="account")
 
     @channel.method()

@@ -265,24 +265,7 @@ class CheckContracts:
     ) -> None:
         self.source.reset_usage({function.module, module, *declaration_modules})
         ancestors, unresolved = self.source.router_ancestors(router)
-        layers = []
-        for owner, declaration in [*ancestors, *channel_ancestors, (module, router)]:
-            policy_node = _keyword(declaration, "policy")
-            if policy_node is None or operation.transport == "rpc":
-                layers.append((owner, declaration))
-                continue
-            scope, policy = self.source.value(policy_node, owner)
-            if not (isinstance(policy, ast.Constant) and policy.value is None):
-                if isinstance(policy, ast.Call) and self.source.resolve(
-                    policy.func, scope
-                ) in {
-                    "fastapi_canon.RouterPolicy",
-                    "fastapi_canon.routing.policy.RouterPolicy",
-                }:
-                    layers.append((scope, policy))
-                else:
-                    self._unknown(operation, "unresolved RouterPolicy declaration")
-            layers.append((owner, declaration))
+        layers = [*ancestors, *channel_ancestors, (module, router)]
         for scope, line in unresolved:
             operation.report(
                 _Diagnostic(
@@ -402,14 +385,6 @@ class CheckContracts:
                     self._gates(element, owner, operation, declared=declared, seen=seen)
                 )
             return flow
-        if (
-            isinstance(value, ast.Call)
-            and self.source.resolve(value.func, scope) == "fastapi_canon.authenticated"
-        ):
-            self._gate_error(
-                value, "error", scope, operation=operation, declared=declared
-            )
-            return flow
         name = self.source.resolve(value, scope)
         predicate = self.source.definition(name or "")
         if predicate and isinstance(
@@ -419,15 +394,13 @@ class CheckContracts:
                 target = (
                     decorator.func if isinstance(decorator, ast.Call) else decorator
                 )
-                if (
-                    self.source.resolve(target, predicate.module)
-                    != "fastapi_canon.gate"
-                ):
+                kind = self.source.resolve(target, predicate.module)
+                if kind not in {"fastapi_canon.gate", "fastapi_canon.authenticated"}:
                     continue
                 if isinstance(decorator, ast.Call):
                     self._gate_error(
                         decorator,
-                        "denied",
+                        "error" if kind == "fastapi_canon.authenticated" else "denied",
                         predicate.module,
                         operation=operation,
                         declared=declared,
