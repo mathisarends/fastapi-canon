@@ -1,7 +1,7 @@
 import inspect
-from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
-from typing import Annotated, Self, overload
+from typing import Annotated, overload
 
 from fastapi import Depends
 from fastapi.dependencies.utils import get_dependant
@@ -9,7 +9,6 @@ from fastapi.params import Depends as Dependency
 from starlette.routing import compile_path
 
 from fastapi_canon.error import AnyError, Error, ErrorConfigurationError
-from fastapi_canon.error.openapi import PermissionDependency
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.routing.injection import injected_resolver
 from fastapi_canon.routing.policy import RouterPolicy
@@ -28,77 +27,31 @@ class _Step:
 class Gate:
     name: str
     _steps: tuple[_Step, ...]
-    _permissions: Dependency | None = None
 
     def __post_init__(self) -> None:
         if not self._steps:
             raise ConfigurationError("Create a gate with authenticated() or @gate")
 
-    def permission(self, required: str) -> Self:
-        if self._permissions is None:
-            raise ConfigurationError(
-                "Use authenticated(..., permissions=...) before .permission()"
-            )
-        if not isinstance(required, str) or not required.strip():
-            raise ConfigurationError("Expected a nonempty permission string")
-
-        async def enforce(
-            granted: Annotated[Collection[str], self._permissions],
-        ) -> None:
-            if required not in granted:
-                raise _ForbiddenError
-
-        name = f"{self.name}_permission_{required}"
-        enforce.__name__ = enforce.__qualname__ = name
-        dependency = PermissionDependency(dependency=enforce, permission=required)
-        step = _Step(dependency, _FORBIDDEN)
-        return type(self)(name, (*self._steps, step))
-
 
 type Requirements = Gate | Sequence[Gate]
 
 
-def authenticated[IdentityT](
-    identity: type[IdentityT],
-    *,
-    error: AnyError,
-    permissions: Callable[[IdentityT], Collection[str]] | None = None,
-) -> Gate:
+def authenticated(identity: type, *, error: AnyError) -> Gate:
     if not isinstance(identity, type):
         raise ConfigurationError("authenticated requires an identity class")
     _validate_error(error, status=401)
 
     async def require_identity(
         value: Annotated[object, Depends(injected_resolver(identity))],
-    ) -> IdentityT:
+    ) -> None:
         if not isinstance(value, identity):
             raise ConfigurationError(
                 "Authentication provider returned an invalid identity"
             )
-        return value
 
     name = f"authenticated_{identity.__name__}"
     require_identity.__name__ = require_identity.__qualname__ = name
-    identity_dependency = Depends(require_identity)
-    steps = (_Step(identity_dependency, error),)
-    if permissions is None:
-        return Gate(name, steps)
-    if not callable(permissions) or inspect.iscoroutinefunction(permissions):
-        raise ConfigurationError("permissions requires a synchronous callable")
-
-    async def read_permissions(
-        account: Annotated[IdentityT, identity_dependency],
-    ) -> Collection[str]:
-        granted = permissions(account)
-        if (
-            isinstance(granted, str | bytes | Mapping)
-            or not isinstance(granted, Collection)
-            or not all(isinstance(item, str) for item in granted)
-        ):
-            raise ConfigurationError("permissions must return a collection of strings")
-        return granted
-
-    return Gate(name, steps, Depends(read_permissions))
+    return Gate(name, (_Step(Depends(require_identity), error),))
 
 
 @overload

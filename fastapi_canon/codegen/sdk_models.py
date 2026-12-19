@@ -1,4 +1,3 @@
-import keyword
 from collections.abc import Iterator, Mapping
 from copy import deepcopy
 from typing import Any
@@ -29,17 +28,8 @@ _RESERVED = frozenset(
     }
 )
 _DEFAULT_NAMES = {"Problem": "HttpProblem"}
-_PERMISSION_NAMES = "x-canon-permission-names"
 _ANNOTATIONS = frozenset(
-    {
-        "default",
-        "deprecated",
-        "description",
-        "example",
-        "examples",
-        "title",
-        _PERMISSION_NAMES,
-    }
+    {"default", "deprecated", "description", "example", "examples", "title"}
 )
 _NAMED_SCHEMAS = frozenset({"$defs", "definitions", "patternProperties", "properties"})
 _LITERALS = frozenset({"const", "enum"})
@@ -97,11 +87,6 @@ class SdkModels:
         self._merge_rpc(http, rpc)
         self.names = _model_names(self.schemas, aliases)
         self.reserved = set(_RESERVED).union(self.names.values())
-        self.permission_enums = {
-            self.names[raw]: _permission_members(raw, schema)
-            for raw, schema in http.items()
-            if isinstance(schema, dict) and _PERMISSION_NAMES in schema
-        }
 
     def transport_document(
         self, document: dict[str, Any], *, rpc: bool = False
@@ -167,35 +152,6 @@ class SdkModels:
                 f"Incompatible {source} definition for shared SDK model {name!r}: "
                 f"OpenAPI #/components/schemas/{name} and {source} #/components/schemas/{name}"
             )
-
-
-def _permission_members(name: str, schema: Mapping[str, Any]) -> dict[str, str]:
-    members = schema[_PERMISSION_NAMES]
-    values = schema.get("enum")
-    if (
-        schema.get("type") != "string"
-        or not isinstance(members, list)
-        or not members
-        or not isinstance(values, list)
-        or len(members) != len(values)
-        or not all(isinstance(value, str) for value in values)
-        or len(set(values)) != len(values)
-    ):
-        raise ValueError(f"Invalid permission enum {name!r}")
-    result: dict[str, str] = {}
-    for member, value in zip(members, values, strict=True):
-        if (
-            not isinstance(member, str)
-            or not member.isascii()
-            or not member.isidentifier()
-            or keyword.iskeyword(member)
-            or member.startswith("_")
-            or member == "mro"
-            or member in result
-        ):
-            raise ValueError(f"Invalid permission member {member!r} in {name!r}")
-        result[member] = value
-    return result
 
 
 def _model_names(

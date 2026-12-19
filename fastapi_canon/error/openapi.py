@@ -3,11 +3,9 @@ from __future__ import annotations
 import copy
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from enum import StrEnum
 from typing import TYPE_CHECKING, Any, cast
 
 from fastapi import FastAPI
-from fastapi.params import Depends
 from pydantic import ValidationError
 from starlette.routing import BaseRoute, Match, NoMatchFound
 from starlette.types import Receive, Scope, Send
@@ -40,11 +38,6 @@ if TYPE_CHECKING:
 
 _PROBLEM_MEDIA_TYPE = "application/problem+json"
 _MISSING = object()
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class PermissionDependency(Depends):
-    permission: str
 
 
 class InheritedContract(BaseRoute):
@@ -123,7 +116,7 @@ def install_openapi(
             include_validation_error=current.include_validation_error,
             include_http_exceptions=current.include_http_exceptions,
             include_internal_error=current.include_internal_error,
-            routes=_route_contracts(app),
+            inherited=_inherited_operations(app),
         )
         app.openapi_schema = compiled
         return compiled
@@ -246,29 +239,17 @@ class _OpenAPIInstallation:
         self.configuration = configuration
 
 
-@dataclass(frozen=True, slots=True)
-class _RouteContract:
-    errors: tuple[AnyError, ...]
-    statuses: tuple[int, ...]
-    permissions: tuple[str, ...]
-
-
-def _route_contracts(app: FastAPI) -> dict[str, _RouteContract]:
+def _inherited_operations(
+    app: FastAPI,
+) -> dict[str, tuple[tuple[AnyError, ...], tuple[int, ...]]]:
     from fastapi_canon.routing.traversal import iter_contract_routes
 
-    result: dict[str, _RouteContract] = {}
+    result: dict[str, tuple[tuple[AnyError, ...], tuple[int, ...]]] = {}
     for path, route in iter_contract_routes(app.routes, include_mounts=False):
         errors, statuses = inherited_contract(route)
-        permissions = tuple(
-            dependency.permission
-            for dependency in getattr(route, "dependencies", ())
-            if isinstance(dependency, PermissionDependency)
-        )
-        if errors or statuses or permissions:
+        if errors or statuses:
             for method in getattr(route, "methods", None) or ():
-                result[f"{method} {path}"] = _RouteContract(
-                    errors, statuses, permissions
-                )
+                result[f"{method} {path}"] = (errors, statuses)
     return result
 
 
@@ -279,7 +260,7 @@ def _compile_document(
     include_validation_error: bool,
     include_http_exceptions: bool,
     include_internal_error: bool = False,
-    routes: Mapping[str, _RouteContract],
+    inherited: Mapping[str, tuple[tuple[AnyError, ...], tuple[int, ...]]] | None = None,
 ) -> dict[str, JsonValue]:
     result = copy.deepcopy(document)
     components = result.setdefault("components", {}).setdefault("schemas", {})
@@ -328,9 +309,6 @@ def _compile_document(
                 )
             operation_ids[operation_id] = path
 
-        route = routes.get(path)
-        if route and route.permissions:
-            _compile_permissions(operation, route.permissions, components)
         stream = operation.get("x-canon-stream")
         if stream is not None:
             if stream.get("version") != 1:
@@ -338,11 +316,10 @@ def _compile_document(
                     "Canon streams require an installed error registry"
                 )
             identities = stream.pop("errorIds", [])
-            if route and route.errors:
+            if inherited is not None and path in inherited:
+                shared, _ = inherited[path]
                 identities = list(
-                    dict.fromkeys(
-                        (*identities, *(str(id(error)) for error in route.errors))
-                    )
+                    dict.fromkeys((*identities, *(str(id(error)) for error in shared)))
                 )
             lookup = (
                 {str(id(error)): error for error in registry.errors}
@@ -370,18 +347,19 @@ def _compile_document(
         _errors, http_statuses, _success = contracts_from_responses(
             path, responses, registry
         )
-        if route and (route.errors or route.statuses):
+        if inherited is not None and path in inherited:
             if registry is None:
                 raise ErrorConfigurationError(
                     "inherited router errors require an error registry"
                 )
             if operation.get("callbacks") == {}:
                 del operation["callbacks"]
+            shared, shared_statuses = inherited[path]
             _compose_inherited_responses(
                 path,
                 responses,
                 registry,
-                shared=(route.errors, route.statuses),
+                shared=(shared, shared_statuses),
                 local=(_errors, http_statuses),
             )
             _errors, http_statuses, _success = contracts_from_responses(
@@ -428,37 +406,6 @@ def _compile_document(
             )
 
     return result
-
-
-def _compile_permissions(
-    operation: dict[str, Any], permissions: tuple[str, ...], components: dict[str, Any]
-) -> None:
-    required = list(
-        dict.fromkeys(
-            value.value if isinstance(value, StrEnum) else value
-            for value in permissions
-        )
-    )
-    if operation.setdefault("x-permissions", required) != required:
-        raise ErrorConfigurationError("x-permissions conflicts with the declared gates")
-    for permission in permissions:
-        if not isinstance(permission, StrEnum):
-            continue
-        enum = type(permission)
-        name = enum.__name__
-        values = [member.value for member in enum]
-        names = [member.name for member in enum]
-        schema = components.setdefault(
-            name, {"title": name, "type": "string", "enum": values}
-        )
-        if (
-            schema.get("type") != "string"
-            or schema.get("enum") != values
-            or schema.setdefault("x-canon-permission-names", names) != names
-        ):
-            raise ErrorConfigurationError(
-                f"Permission enum {name!r} conflicts with an OpenAPI component"
-            )
 
 
 def _compile_error_schema(

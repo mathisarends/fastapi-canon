@@ -15,8 +15,6 @@ from examples.canonical_errors.app import create_app
 from examples.websockets.generated_clients.automation import app as automation
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
-from fastapi_canon.openapi import export_openapi
-from tests.fixtures.app_sdk_permissions import app as permissions_app
 from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.fixtures.server import serve
 
@@ -63,44 +61,6 @@ def test_sdk_maps_selected_operations_to_public_methods(
         },
         "rpc:projects.cancel": {"client": "projects.cancel"},
     }
-
-
-def test_typescript_permission_exports_survive_offline_generation(
-    tmp_path: Path,
-) -> None:
-    config = _project(tmp_path)
-    (tmp_path / "contracts/openapi.json").write_text(
-        json.dumps(export_openapi(permissions_app)), encoding="utf-8"
-    )
-    generate(load_config(config), offline=True)
-    shutil.copyfile(
-        _ROOT / "tests/typescript/app-sdk/permissions.ts",
-        tmp_path / "sdk/src/permissions.ts",
-    )
-    _build(tmp_path)
-    result = subprocess.run(
-        ["node", "sdk/dist/permissions.js"],
-        cwd=tmp_path,
-        timeout=20,
-        check=True,
-        capture_output=True,
-    )
-    assert result.stdout.strip() == b"notes:remove notes:watch"
-
-
-def test_invalid_permission_member_rejected_before_writing(tmp_path: Path) -> None:
-    config = _project(tmp_path)
-    contract = export_openapi(permissions_app)
-    contract["components"]["schemas"]["Notes"]["x-canon-permission-names"] = [
-        "READ",
-        "bad-name",
-    ]
-    (tmp_path / "contracts/openapi.json").write_text(
-        json.dumps(contract), encoding="utf-8"
-    )
-    with pytest.raises(ValueError, match="Invalid permission member"):
-        generate(load_config(config), offline=True)
-    assert not (tmp_path / "sdk").exists()
 
 
 def test_http_sdk_executes_documented_wire_formats(tmp_path: Path) -> None:

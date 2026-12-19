@@ -21,7 +21,6 @@ from examples.canonical_errors.app import create_app
 from fastapi_canon.codegen.cli import main
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
-from tests.fixtures.app_sdk_permissions import app as permissions_app
 from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.fixtures.python_sdk import app
 from tests.fixtures.server import serve
@@ -35,32 +34,6 @@ def records_sdk(tmp_path_factory: pytest.TempPathFactory) -> ModuleType:
     )
     generate(load_config(config))
     return _import(root, "records_client")
-
-
-async def test_permission_enums_are_importable_and_shared_with_http_models(
-    tmp_path: Path,
-) -> None:
-    config = _project(
-        tmp_path,
-        source="tests.fixtures.app_sdk_permissions:app",
-        package="permission_client",
-        settings="",
-    )
-    generate(load_config(config))
-    sdk = _import(tmp_path, "permission_client")
-    async with (
-        asyncio.timeout(15),
-        serve(permissions_app) as base,
-        sdk.Service(base.replace("ws://", "http://")) as api,
-    ):
-        account = await api.accounts.me()
-        assert account.permissions[0] is sdk.Notes.READ
-        assert sdk.Notes.DELETE not in account.permissions
-        with pytest.raises(sdk.ProblemError) as denied:
-            await api.notes.delete()
-        assert denied.value.problem.code == "forbidden"
-    assert sdk.Notes.DELETE.value == "notes:remove"
-    assert sdk.Streams.WATCH.value == "notes:watch"
 
 
 async def test_python_sdk_round_trips_formatted_strings(

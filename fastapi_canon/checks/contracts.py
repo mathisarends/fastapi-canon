@@ -405,18 +405,6 @@ class CheckContracts:
             return flow
         if (
             isinstance(value, ast.Call)
-            and isinstance(value.func, ast.Attribute)
-            and value.func.attr == "permission"
-        ):
-            owner, receiver = self.source.value(value.func.value, scope)
-            if (
-                isinstance(receiver, ast.Call)
-                and self.source.resolve(receiver.func, owner)
-                == "fastapi_canon.authenticated"
-            ):
-                scope, value = owner, receiver
-        if (
-            isinstance(value, ast.Call)
             and self.source.resolve(value.func, scope) == "fastapi_canon.authenticated"
         ):
             self._gate_error(

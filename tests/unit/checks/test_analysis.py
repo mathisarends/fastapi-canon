@@ -812,24 +812,6 @@ def endpoint():
     assert "api.missing" in report.operations[0].diagnostics[0].message
 
 
-def test_permission_gate_carries_the_authentication_error(tmp_path: Path) -> None:
-    report = analyze(
-        tmp_path,
-        PRELUDE
-        + """
-from fastapi_canon import authenticated
-class Account: pass
-class LoginRequired(Exception): pass
-login = Error(LoginRequired, status=401, code="login_required")
-signed_in = authenticated(Account, error=login, permissions=lambda user: user.permissions)
-read = signed_in.permission("notes:read")
-@router.get('/', requires=read)
-def endpoint(): raise LoginRequired()
-""",
-    )
-    assert codes(report) == []
-
-
 def test_dynamic_gate_factory_marks_router_incomplete(tmp_path: Path) -> None:
     report = analyze(
         tmp_path,

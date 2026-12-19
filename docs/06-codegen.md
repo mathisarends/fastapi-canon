@@ -144,28 +144,6 @@ Task = "TaskModel"
 Import models from the package root. Supply the tag on each discriminated
 union member, even if the server gives it a default.
 
-## Permissions (unreleased)
-
-Import [permission enums](05-composition.md#permissions-unreleased) from the
-package root. The Python SDK exports a `StrEnum`. TypeScript exports a constant
-object and its string union type under the same name.
-
-```python
-from notes_client import Notes
-
-show_delete = Notes.DELETE in account.permissions
-```
-
-```ts
-import { Notes } from "@example/notes";
-
-const showDelete = account.permissions.includes(Notes.DELETE);
-```
-
-The application supplies the account. The server checks every request,
-including any additional gates. Regenerate from the exported OpenAPI document
-to pick up changes to enum names or values.
-
 ## Errors in clients
 
 Catch `ProblemError` and inspect `error.problem.code`. For HTTP validation

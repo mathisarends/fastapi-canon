@@ -100,40 +100,6 @@ async def settings(project_id: int, store: Inject[ProjectStore]) -> Settings:
 - Put WebSockets on a separate router with a
   [connection policy](20-routers.md#share-websocket-connection-policy).
 
-### Permissions (unreleased)
-
-Use the permissions on the verified account to protect an operation.
-
-```python
-from enum import StrEnum
-from uuid import UUID
-
-
-class Notes(StrEnum):
-    READ = "notes:read"
-    DELETE = "notes:delete"
-
-
-signed_in = authenticated(
-    Account, error=login_required, permissions=lambda account: account.permissions
-)
-notes = APIRouter(prefix="/notes")
-
-
-@notes.delete("/{note_id}", requires=signed_in.permission(Notes.DELETE))
-async def delete(note_id: UUID, service: Inject[NoteService]) -> None:
-    await service.delete(note_id)
-```
-
-Return a collection of strings or `StrEnum` members from the synchronous
-callback. Canon reads it once per request when a permission is needed.
-Missing credentials still use your 401. A missing exact match returns 403.
-Use `@gate(requires=signed_in.permission(Notes.DELETE))` to check ownership too.
-
-OpenAPI lists required values in `x-permissions`. Passing a `StrEnum` member
-publishes the whole enum for both [app SDKs](06-codegen.md#permissions-unreleased).
-Use a plain string for a check without an enum export.
-
 ## Router policies
 
 Share authentication and its errors across routers:

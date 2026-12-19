@@ -8,7 +8,6 @@ from fastapi_canon.codegen.python_transports import PythonTransports, stream_con
 from fastapi_canon.codegen.sdk_models import AUTH_TYPES, SdkModels
 from fastapi_canon.codegen.sdk_operations import SdkOperations
 from fastapi_canon.codegen.templating import template_environment
-from fastapi_canon.integrations.sse.codegen.ir import EnumMember, StringEnum
 from fastapi_canon.integrations.sse.codegen.names import identifier
 from fastapi_canon.integrations.sse.codegen.python import PythonModels
 
@@ -43,10 +42,6 @@ def python_files(
     document = catalog.transport_document(documents["openapi"])
     streams = stream_contract(document)
     models = PythonModels(streams.declarations, native_formats=True)
-    for name, permissions in catalog.permission_enums.items():
-        models.declarations[name] = StringEnum(
-            tuple(EnumMember(member, value) for member, value in permissions.items())
-        )
     http = PythonHttp(document, models)
     transports = PythonTransports()
     transports.streams(target, streams, models)
