@@ -50,7 +50,11 @@ from fastapi_canon.integrations.websockets.connection import (
     RpcWebSocket,
     chain_rejections,
 )
-from fastapi_canon.integrations.websockets.contract import RpcContract, ServerVariable
+from fastapi_canon.integrations.websockets.contract import (
+    RpcContract,
+    ServerVariable,
+    ServerVariableName,
+)
 from fastapi_canon.integrations.websockets.definition import (
     ENDPOINT_ATTRIBUTE,
     RpcAnyEndpoint,
@@ -381,7 +385,7 @@ class CanonWebSocketRouter(APIRouter):
         title: str,
         base_url: str,
         description: str = "Typed JSON-RPC API.",
-        variables: Mapping[str, ServerVariable] | None = None,
+        variables: Mapping[ServerVariableName, ServerVariable] | None = None,
         app: FastAPI | None = None,
     ) -> RpcContract:
         return self._definition.contract(

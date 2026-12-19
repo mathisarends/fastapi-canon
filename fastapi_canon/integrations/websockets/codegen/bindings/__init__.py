@@ -17,11 +17,13 @@ __all__ = [
     "BindingContext",
     "ProtocolBinding",
     "SocketBinding",
+    "SocketProtocolName",
     "bind_sockets",
     "load_binding",
 ]
 
 ENTRY_POINT_GROUP = "fastapi_canon.integrations.websockets.socket_bindings"
+type SocketProtocolName = str
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,7 +89,7 @@ def bind_sockets(
     language: ClientLanguage,
     *,
     contract: str | Path | None = None,
-) -> dict[str, SocketBinding]:
+) -> dict[SocketProtocolName, SocketBinding]:
     sockets = tuple(sockets)
     declared: dict[str, list[SocketProtocolDecl]] = {}
     for socket in sockets:
@@ -95,7 +97,7 @@ def bind_sockets(
             protocols = declared.setdefault(socket.protocol.name, [])
             if socket.protocol not in protocols:
                 protocols.append(socket.protocol)
-    bound: dict[str, SocketBinding] = {}
+    bound: dict[SocketProtocolName, SocketBinding] = {}
     modules: set[str] = set()
     for binding in bindings:
         name = binding.protocol

@@ -312,6 +312,8 @@ style:
   comments: forbid
   docstrings: interfaces
   docstring_readers: [pydantic.BaseModel]
+  attribute_docstring_readers: []
+  module_logger_name: logger
   module_docstrings: forbid
   private_modules: forbid
   future_annotations: when-needed
@@ -319,7 +321,7 @@ style:
   str_enum_values: explicit
   reexports: all
   type_dispatch: {style: match, min_branches: 3}
-  ordering: {constants_exempt: true}
+  ordering: {constants_first: true}
   third_party_reexports: [fastapi, starlette, pydantic, dishka, httpx, opentelemetry]
   file_naming: {yaml_extension: yml, compose_basename: compose}
   forbidden_names: [utils, helpers, common, misc]
@@ -341,6 +343,11 @@ overrides:
     match: fastapi_canon.codegen
     style:
       dataclass_options: [frozen, slots, kw_only]
+docs:
+  budgets:
+    README.md: 300
+    "docs/0*.md": 1500
+    "docs/1*.md": 1500
 tests:
   layout: mirror
   mirror: '{path}/test_{module}.py'
@@ -382,6 +389,7 @@ rules:
   layout/misplaced-static-helper: error
   layout/missing-interface-docstring: error
   layout/module-docstring-convention: error
+  layout/module-logger-name-convention: error
   layout/module-name-convention: error
   layout/redundant-comment: error
   layout/redundant-module-name: error
@@ -394,15 +402,19 @@ rules:
   modeling/anonymous-tuple-record: error
   modeling/dataclass-field-mutation: error
   modeling/duplicate-class-name: error
+  modeling/excess-literal-key-lookups: error
   modeling/forbidden-class-affix: error
   modeling/implicit-duration-unit: error
   modeling/missing-dataclass-option: error
   modeling/mutable-field-in-frozen-dataclass: error
+  modeling/parallel-mapping-fields: error
   modeling/parallel-record-fields: error
   modeling/prefer-domain-exception: off
   modeling/prefer-error-name: error
   modeling/prefer-project-base-class: error
+  modeling/prefer-str-enum-alias: error
   modeling/prefer-str-enum-discriminator: error
+  modeling/prefer-str-enum-dispatch: error
   modeling/redundant-str-enum-value: error
   modeling/str-enum-value-convention: error
 
@@ -412,6 +424,8 @@ rules:
   typing/implicit-keyword-contract: error
   typing/literal-duplicates-enum: error
   typing/prefer-inline-type-parameters: error
+  typing/prefer-named-mapping-key: error
+  typing/prefer-narrow-string-parameter: error
   typing/prefer-unquoted-annotations: error
   typing/redundant-future-annotations: error
   typing/untyped-dict-field: error
@@ -420,6 +434,8 @@ rules:
   complexity/duplicate-function: error
   complexity/duplicate-parameter-group: hint
   complexity/excess-attribute-depth: error
+  complexity/excess-boolean-nesting: error
+  complexity/excess-boolean-terms: error
   complexity/excess-comprehension-steps: {severity: error, max: 2}
   complexity/excess-constructor-decisions: {severity: hint, max: 4}
   complexity/excess-constructor-parameters: {severity: error, max: 10}
@@ -472,6 +488,7 @@ rules:
   tests/unbounded-wait: error
   tests/vacuous-assertion: error
 
+  docs/excess-document-words: error
   docs/excess-instruction-words: {severity: error, max: 1500}
 
   meta/missing-rule-policy: error

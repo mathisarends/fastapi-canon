@@ -82,13 +82,13 @@ class SchemaTypes:
             for key in ("$ref", "const", "enum", "anyOf", "oneOf", "allOf")
             if key in node
         ]
-        if len(constraints) > 1 or (
-            constraints
-            and (
-                "properties" in node
-                or "items" in node
-                or ("type" in node and constraints[0] not in {"const", "enum"})
-            )
+        if not constraints:
+            return node
+        if (
+            len(constraints) > 1
+            or "properties" in node
+            or "items" in node
+            or ("type" in node and constraints[0] not in {"const", "enum"})
         ):
             parts: list[JsonValue] = [{key: node.pop(key)} for key in constraints]
             return {"allOf": [*parts, node]}
@@ -103,25 +103,19 @@ class SchemaTypes:
             key.replace("~1", "/").replace("~0", "~")
             for key in unquote(ref[2:]).split("/")
         ]
-        if (
-            len(parts) == 3
-            and parts[:2] == ["components", "schemas"]
-            and (
-                use == "output"
-                or (use == "input" and parts[2] not in self._directional)
-            )
-        ):
-            return self.models.names[parts[2]]
-        base = (
-            self.models.names[parts[2]]
-            if len(parts) == 3 and parts[:2] == ["components", "schemas"]
-            else identifier(
+        if len(parts) == 3 and parts[:2] == ["components", "schemas"]:
+            base = self.models.names[parts[2]]
+            if use == "output" or (
+                use == "input" and parts[2] not in self._directional
+            ):
+                return base
+        else:
+            base = identifier(
                 " ".join(
                     parts[2:] if parts[:2] == ["components", "schemas"] else parts
                 ),
                 upper=True,
             )
-        )
         name = base + {"form": "Form", "input": "Input", "output": ""}[use]
         if name in self.models.reserved or self._extra.setdefault(name, (ref, use)) != (
             ref,

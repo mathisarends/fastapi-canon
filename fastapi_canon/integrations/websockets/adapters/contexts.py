@@ -1,7 +1,7 @@
 import inspect
 from collections.abc import AsyncGenerator, Callable, Sequence
 from contextlib import AbstractAsyncContextManager, AsyncExitStack
-from typing import Annotated, Any, get_type_hints
+from typing import Annotated, Any, NamedTuple, get_type_hints
 
 from fastapi import Depends, WebSocket
 from starlette.concurrency import run_in_threadpool
@@ -10,6 +10,11 @@ from fastapi_canon.integrations.websockets.dependencies import (
     RpcResolver,
     injected_parameter,
 )
+
+
+class _CompiledHook(NamedTuple):
+    dependency: Callable[..., Any]
+    provided_types: tuple[type[Any], ...]
 
 
 class ContextDependencies:
@@ -21,10 +26,9 @@ class ContextDependencies:
         adapt: Callable[[Callable[..., Any]], Callable[..., Any]],
     ) -> None:
         self._hooks: dict[type[Any], Callable[..., Any]] = {}
-        self._compiled: dict[Callable[..., Any], Callable[..., Any]] = {}
+        self._compiled: dict[Callable[..., Any], _CompiledHook] = {}
         self._visiting: set[Callable[..., Any]] = set()
         self._getters: dict[type[Any], Callable[..., Any]] = {}
-        self._provided: dict[Callable[..., Any], tuple[type[Any], ...]] = {}
         self._adapt = adapt
 
         async def preparation(websocket: WebSocket) -> AsyncGenerator[Preparation]:
@@ -40,8 +44,9 @@ class ContextDependencies:
             self._hooks[dependency] = hook
         for hook in hooks:
             self._compile(hook)
-        self.dependency = self._compile(context, root=True)
-        self._provided_types = self._provided[context]
+        compiled = self._compile(context, root=True)
+        self.dependency = compiled.dependency
+        self._provided_types = compiled.provided_types
 
     @property
     def provided_types(self) -> tuple[type[Any], ...]:
@@ -49,7 +54,7 @@ class ContextDependencies:
 
     def _compile(
         self, function: Callable[..., Any], *, root: bool = False
-    ) -> Callable[..., Any]:
+    ) -> _CompiledHook:
         if function in self._visiting:
             raise TypeError(f"Cyclic context hooks involving {function.__qualname__}")
         if not root and function in self._compiled:
@@ -74,13 +79,12 @@ class ContextDependencies:
             injected = injected_parameter(parameter.name, annotation)
             if injected is not None:
                 hook = self._hooks.get(injected.dependency)
-                dependency = (
-                    self._compile(hook)
-                    if hook is not None
-                    else self._getter(injected.dependency)
-                )
-                if hook is not None:
-                    provided.extend(self._provided[hook])
+                if hook is None:
+                    dependency = self._getter(injected.dependency)
+                else:
+                    compiled = self._compile(hook)
+                    dependency = compiled.dependency
+                    provided.extend(compiled.provided_types)
                 annotation = Annotated[Any, Depends(dependency)]
                 parameter = parameter.replace(default=inspect.Parameter.empty)
             parameters.append(parameter.replace(annotation=annotation))
@@ -115,10 +119,10 @@ class ContextDependencies:
         }
         invoke.__annotations__["return"] = dict if root else result_type
         self._visiting.remove(function)
-        self._provided[function] = tuple(dict.fromkeys(provided))
+        compiled = _CompiledHook(invoke, tuple(dict.fromkeys(provided)))
         if not root:
-            self._compiled[function] = invoke
-        return invoke
+            self._compiled[function] = compiled
+        return compiled
 
     def _getter(self, dependency: type[Any]) -> Callable[..., Any]:
         if dependency not in self._getters:

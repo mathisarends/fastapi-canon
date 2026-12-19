@@ -169,8 +169,7 @@ def _model_names(
             )
         if (
             not isinstance(name, str)
-            or not name.isascii()
-            or not name.isidentifier()
+            or not _ascii_identifier(name)
             or (raw in aliases and not name[0].isupper())
             or name in _RESERVED
         ):
@@ -179,6 +178,10 @@ def _model_names(
             )
         owners[name] = raw
     return names
+
+
+def _ascii_identifier(name: str) -> bool:
+    return name.isascii() and name.isidentifier()
 
 
 def _client_models(document: Mapping[str, Any]) -> dict[str, JsonValue]:

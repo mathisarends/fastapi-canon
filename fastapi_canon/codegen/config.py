@@ -139,11 +139,9 @@ def _target(root: Path, name: str, value: object) -> TargetConfig:
     client = value.get("client-name", "ApiClient")
     if (
         not isinstance(package, str)
-        or not all(part.isidentifier() for part in package.split("."))
+        or not all(_valid_identifier(part) for part in package.split("."))
         or not isinstance(client, str)
-        or not client.isidentifier()
-        or keyword.iskeyword(client)
-        or any(keyword.iskeyword(part) for part in package.split("."))
+        or not _valid_identifier(client)
     ):
         raise ValueError(f"Invalid package or client-name for target {name}")
     output = _path(root, value.get("output"))
@@ -185,6 +183,10 @@ _COMMON_KEYS = frozenset(
         "include-operations",
     }
 )
+
+
+def _valid_identifier(value: str) -> bool:
+    return value.isidentifier() and not keyword.iskeyword(value)
 
 
 def _path(root: Path, value: object) -> Path:

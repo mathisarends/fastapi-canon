@@ -117,14 +117,6 @@ def apply_websocket_policy[Options: Mapping[str, object]](
     return cast(Options, merged)
 
 
-def covers_websocket_policy(
-    declared: WebSocketPolicy | None, required: WebSocketPolicy
-) -> bool:
-    return declared is not None and any(
-        candidate == required for candidate in (declared, *declared._bases)
-    )
-
-
 _SEQUENCES = ("hooks", "rejects", "middleware")
 _SCALARS = (
     "context",
@@ -134,6 +126,14 @@ _SCALARS = (
     "strict_errors",
     "before_accept",
 )
+
+
+def covers_websocket_policy(
+    declared: WebSocketPolicy | None, required: WebSocketPolicy
+) -> bool:
+    return declared is not None and any(
+        candidate == required for candidate in (declared, *declared._bases)
+    )
 
 
 class _PolicyOptions(TypedDict, total=False):

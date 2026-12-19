@@ -127,26 +127,7 @@ def apply_composition(
     if not isinstance(raw_app, FastAPI):
         msg = "app must be a FastAPI instance"
         raise FeatureConfigurationError(msg)
-    requested = Installation(
-        integration_ids=tuple(
-            id(integration) for integration in composition.integrations
-        ),
-        request_logging=composition.request_logging,
-        features=composition.features,
-        feature_ids=tuple(id(feature) for feature in composition.features),
-        errors=composition.errors,
-        router_factory=composition.router_factory,
-        router_factory_id=(
-            id(composition.router_factory)
-            if composition.router_factory is not None
-            else None
-        ),
-        override_ids=tuple(id(source) for source in composition.overrides),
-        middleware_ids=tuple(id(entry) for entry in composition.middleware),
-        outer_middleware_ids=tuple(id(entry) for entry in composition.outer_middleware),
-        container=None,
-        finalizers=finalizers,
-    )
+    requested = _requested_installation(composition, finalizers)
     installed = getattr(app.state, INSTALLATION_STATE_KEY, None)
     if installed is not None:
         if not isinstance(installed, Installation) or installed != requested:
@@ -255,25 +236,8 @@ def validate_applied_composition(app: object, composition: CompositionConfig) ->
         msg = "app must be a FastAPI instance"
         raise FeatureConfigurationError(msg)
     installed = getattr(app.state, INSTALLATION_STATE_KEY, None)
-    expected_router_factory_id = (
-        id(composition.router_factory)
-        if composition.router_factory is not None
-        else None
-    )
-    if not isinstance(installed, Installation) or (
-        installed.integration_ids
-        != tuple(id(integration) for integration in composition.integrations)
-        or installed.feature_ids
-        != tuple(id(feature) for feature in composition.features)
-        or installed.errors != composition.errors
-        or installed.request_logging != composition.request_logging
-        or installed.override_ids
-        != tuple(id(source) for source in composition.overrides)
-        or installed.middleware_ids
-        != tuple(id(entry) for entry in composition.middleware)
-        or installed.outer_middleware_ids
-        != tuple(id(entry) for entry in composition.outer_middleware)
-        or installed.router_factory_id != expected_router_factory_id
+    if not isinstance(installed, Installation) or installed != _requested_installation(
+        composition, installed.finalizers
     ):
         msg = "composition must be applied to the application before validation"
         raise FeatureConfigurationError(msg)
@@ -318,6 +282,31 @@ def compose_lifespan(
             yield merged_state
 
     return composed
+
+
+def _requested_installation(
+    composition: CompositionConfig, finalizers: IntegrationFinalizers
+) -> Installation:
+    return Installation(
+        integration_ids=tuple(
+            id(integration) for integration in composition.integrations
+        ),
+        request_logging=composition.request_logging,
+        features=composition.features,
+        feature_ids=tuple(id(feature) for feature in composition.features),
+        errors=composition.errors,
+        router_factory=composition.router_factory,
+        router_factory_id=(
+            id(composition.router_factory)
+            if composition.router_factory is not None
+            else None
+        ),
+        override_ids=tuple(id(source) for source in composition.overrides),
+        middleware_ids=tuple(id(entry) for entry in composition.middleware),
+        outer_middleware_ids=tuple(id(entry) for entry in composition.outer_middleware),
+        container=None,
+        finalizers=finalizers,
+    )
 
 
 class _IntegrationLifespans:
