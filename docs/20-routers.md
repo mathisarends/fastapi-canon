@@ -13,9 +13,12 @@ can contribute HTTP calls, typed SSE and JSON-RPC channels:
 | `@router.socket(path)` | A typed or raw message socket on its own WebSocket |
 | `@router.websocket(...)` | Native FastAPI WebSocket handler and application protocol |
 
-These additions are available in this checkout. Select the `sse` or `websockets`
-extra for the transports you use. Core router imports do not load these optional
-runtimes or SDK generators. Existing specialized routers remain supported.
+Select the `sse` or `websockets` extra for the transports you use. Core router
+imports do not load these optional runtimes or SDK generators. Existing
+specialized routers remain supported.
+
+The `include=`, `include_routers()` and `include_channels()` shortcuts require
+[0.38.0 (unreleased)](24-upgrading.md#upgrade-to-0380).
 
 ## Include several routers
 

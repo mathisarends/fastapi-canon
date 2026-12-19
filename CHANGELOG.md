@@ -2,31 +2,34 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## Unreleased
+## 0.38.0 - unreleased
 
 ### Breaking changes
 
-- Forward the new optional `prefix=` on composition wrappers and `include=` on
-  router wrappers. Use either a nonempty prefix or a custom `router_factory`.
-  Regenerate application SDKs to update their runtime and operation manifest.
-  Catch `TransportError` for HTTP connection failures. Rename models conflicting
-  with `ClientAuth`, `AuthContext` or `TransportError` via `model-names`.
-- Composition now checks injected HTTP dependencies inherited from
-  `router_factory` at build time. Register missing services in a feature provider
-  with request scope or a longer lifetime. Custom HTTP decorator wrappers
-  should forward the new optional `requires=` argument.
+- `Composition.build()` now checks injected HTTP dependencies inherited from
+  `router_factory`. Register missing services in a feature provider at request
+  scope or longer. If you wrap Canon, forward `prefix=` to `Composition`,
+  `include=` to `APIRouter` and `requires=` to routers and HTTP decorators.
+  Choose either a nonempty prefix or a custom router factory.
+- [Regenerate Python and TypeScript app SDKs](docs/24-upgrading.md#upgrade-to-0380).
+  Catch the SDK's `TransportError` for HTTP connection failures. Resolve model
+  name conflicts with `model-names` and rename Python clients called
+  `ClientAuth` or `AuthContext` with `client-name`. TypeScript code that calls
+  `ClientAuth.getCredentials` directly must now handle an absent callback.
 
 ### Added
 
-- Share authentication and session renewal across HTTP, SSE and RPC in
-  [application SDKs](docs/06-codegen.md). Browser clients accept relative base URLs.
-- Filter both SDK targets by operation ID and trace generated methods in the
-  manifest. Python reuses identical nested schema declarations and accepts
-  unconstrained `JsonValue` references.
-- Mount several [routers or channels](docs/20-routers.md) in one call.
 - Protect HTTP routes and SSE admission with [access gates](docs/05-composition.md#access-gates).
-  Share a Dishka identity with `authenticated()` and compose `@gate` checks through
-  `requires=` on routers and operations.
+  Share a Dishka identity with `authenticated()` and combine `@gate` checks
+  with `requires=` on routers and operations.
+- Set a shared path prefix on `Composition` and mount several
+  [routers or WebSocket channels](docs/20-routers.md) in one call.
+- Share credential renewal across HTTP, SSE and RPC in
+  [application SDKs](docs/06-codegen.md). Browser clients accept same-origin
+  relative base URLs.
+- Filter HTTP and SSE methods by operation ID in both SDKs and look up generated
+  methods in the manifest. Python reuses identical nested schema declarations
+  and accepts unconstrained `JsonValue` references.
 
 ### Fixed
 

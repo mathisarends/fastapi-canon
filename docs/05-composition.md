@@ -60,7 +60,7 @@ APP-scoped.
 
 ## Access gates
 
-In the unreleased version, use `requires=` to protect HTTP routes and SSE admission.
+In 0.38.0 (unreleased), use `requires=` to protect HTTP routes and SSE admission.
 Register a request-scoped Dishka provider for your `Account` in one feature.
 It verifies the credentials and returns the account or raises `LoginRequired`.
 Share the same gate across features.
@@ -120,8 +120,8 @@ A policy applies to its router and everything that router includes.
 
 ## A shared prefix
 
-Export each feature under its own name so the composition reads like a list of
-application modules. Import router modules when several export `router`.
+In 0.38.0 (unreleased), set `prefix=` once for all features. Import each
+feature by name to keep the application modules easy to identify.
 
 ```python
 from app.projects.feature import projects
