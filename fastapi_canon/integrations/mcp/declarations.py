@@ -84,17 +84,7 @@ class Mcp(Integration):
             _validate_text(parameter, getattr(self, parameter))
         object.__setattr__(self, "icons", tuple(self.icons))
         _validate_icons(self.icons)
-        if (
-            not isinstance(self.path, str)
-            or not self.path.startswith("/")
-            or self.path == "/"
-            or any(c.isspace() or c in "?#\\" for c in self.path)
-            or "//" in self.path
-            or any(part in {".", ".."} for part in self.path.split("/"))
-        ):
-            raise FeatureConfigurationError(
-                "MCP path must be an absolute non-root URL path"
-            )
+        _validate_path(self.path)
         object.__setattr__(self, "path", self.path.rstrip("/"))
 
     def prepare(self, context: IntegrationContext) -> Installer:
@@ -174,6 +164,26 @@ class McpMount:
             ) from error
         if not isinstance(self.server, FastMCP):
             raise FeatureConfigurationError("MCP server must be a FastMCP instance")
+
+
+def _validate_path(path: str) -> None:
+    if (
+        not isinstance(path, str)
+        or not path.startswith("/")
+        or path == "/"
+        or _has_invalid_segments(path)
+    ):
+        raise FeatureConfigurationError(
+            "MCP path must be an absolute non-root URL path"
+        )
+
+
+def _has_invalid_segments(path: str) -> bool:
+    return (
+        any(c.isspace() or c in "?#\\" for c in path)
+        or "//" in path
+        or any(part in {".", ".."} for part in path.split("/"))
+    )
 
 
 def _validate_cache(ttl: Any, scope: Any) -> None:

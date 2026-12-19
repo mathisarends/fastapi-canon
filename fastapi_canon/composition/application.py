@@ -64,18 +64,7 @@ class Composition(CompositionConfig):
         middleware: Sequence[Middleware] = (),
         outer_middleware: Sequence[Middleware] = (),
     ) -> None:
-        normalized_integrations = unique_instances(
-            integrations, Integration, "integrations"
-        )
-        enabled: dict[type[Integration], int] = {}
-        for index, integration in enumerate(normalized_integrations):
-            previous = enabled.setdefault(type(integration), index)
-            if previous != index:
-                msg = (
-                    f"integrations[{index}] enables {type(integration).__name__} "
-                    f"again; integrations[{previous}] already configures it"
-                )
-                raise FeatureConfigurationError(msg)
+        normalized_integrations = _normalize_integrations(integrations)
         object.__setattr__(self, "integrations", normalized_integrations)
         validate_bool(request_logging, "request_logging")
         object.__setattr__(self, "request_logging", request_logging)
@@ -221,6 +210,24 @@ def inspect_app(app: FastAPI) -> CompositionInfo:
     return installed_description(app)
 
 
+def _normalize_integrations(
+    integrations: Sequence[Integration],
+) -> tuple[Integration, ...]:
+    normalized_integrations = unique_instances(
+        integrations, Integration, "integrations"
+    )
+    enabled: dict[type[Integration], int] = {}
+    for index, integration in enumerate(normalized_integrations):
+        previous = enabled.setdefault(type(integration), index)
+        if previous != index:
+            msg = (
+                f"integrations[{index}] enables {type(integration).__name__} "
+                f"again; integrations[{previous}] already configures it"
+            )
+            raise FeatureConfigurationError(msg)
+    return normalized_integrations
+
+
 def _root_factory(
     prefix: str, router_factory: Callable[[], APIRouter] | None
 ) -> Callable[[], APIRouter] | None:
@@ -228,8 +235,10 @@ def _root_factory(
     if raw_router_factory is not None and not callable(raw_router_factory):
         msg = "router_factory must be callable or None"
         raise FeatureConfigurationError(msg)
-    if not isinstance(prefix, str) or (
-        prefix and (not prefix.startswith("/") or prefix.endswith("/"))
+    if (
+        not isinstance(prefix, str)
+        or (prefix and not prefix.startswith("/"))
+        or prefix.endswith("/")
     ):
         raise FeatureConfigurationError(
             "prefix must be empty or start with '/' without a trailing '/'"

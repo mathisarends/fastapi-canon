@@ -45,8 +45,8 @@ committed clients through their generators before checking drift.
 
 | Changed input | Checks |
 | --- | --- |
-| Root, guide or example Markdown, license | Documentation |
-| Smelt policy | Architecture and lint |
+| Smelt policy, root README and AGENTS, learning-path guides | Architecture and lint, including document budgets |
+| Other root, guide or example Markdown, license | Documentation |
 | Python test modules | Architecture, lint, types and the Python suite on 3.12 and 3.15. Database integration tests also select PostgreSQL. |
 | Client generators | Architecture, lint, types, clients and Python |
 | Generated SSE test fixtures | Architecture, lint, types, clients and Python |

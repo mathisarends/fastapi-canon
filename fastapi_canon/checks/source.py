@@ -515,18 +515,9 @@ class SourceIndex:
                                 for item in node.keywords
                                 if item.arg in {"raises", "errors"}
                             )
-                        if isinstance(node, ast.Call) and (
-                            (
-                                isinstance(node.func, ast.Attribute)
-                                and node.func.attr == "include_router"
-                            )
-                            or any(
-                                item.arg in {"router_factory", "routers"}
-                                for item in node.keywords
-                            )
-                        ):
-                            direct = node in unconditional if module_scope else None
-                            calls.append(_MountCall(module, node, direct))
+                            if _mounts_router(node):
+                                direct = node in unconditional if module_scope else None
+                                calls.append(_MountCall(module, node, direct))
                         elif (
                             isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
                             and id(node) not in indexed
@@ -642,12 +633,11 @@ class SourceIndex:
                 or factory.module in self._references
                 or not isinstance(node, ast.FunctionDef)
                 or node.decorator_list
-                or node.args.posonlyargs
-                or node.args.args
-                or node.args.kwonlyargs
-                or node.args.vararg
-                or node.args.kwarg
-                or not node.body
+                or _has_parameters(node.args)
+            ):
+                continue
+            if (
+                not node.body
                 or not isinstance(node.body[-1], ast.Return)
                 or not any(
                     isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef)
@@ -963,15 +953,17 @@ class SourceIndex:
                 or node.decorator_list
                 or node.keywords
                 or node.type_params
-                or not all(
-                    isinstance(statement, ast.Pass)
-                    or (
-                        isinstance(statement, ast.Expr)
-                        and isinstance(statement.value, ast.Constant)
-                        and isinstance(statement.value.value, str)
-                    )
-                    for statement in node.body
+            ):
+                supported = False
+                continue
+            if not all(
+                isinstance(statement, ast.Pass)
+                or (
+                    isinstance(statement, ast.Expr)
+                    and isinstance(statement.value, ast.Constant)
+                    and isinstance(statement.value.value, str)
                 )
+                for statement in node.body
             ):
                 supported = False
         if not recognized:
@@ -2730,6 +2722,18 @@ class SourceIndex:
         return True
 
 
+def _mounts_router(node: ast.Call) -> bool:
+    return (
+        isinstance(node.func, ast.Attribute) and node.func.attr == "include_router"
+    ) or any(item.arg in {"router_factory", "routers"} for item in node.keywords)
+
+
+def _has_parameters(args: ast.arguments) -> bool:
+    return bool(
+        args.posonlyargs or args.args or args.kwonlyargs or args.vararg or args.kwarg
+    )
+
+
 def _defaults(arguments: ast.arguments) -> dict[str, ast.expr]:
     positional = [item.arg for item in [*arguments.posonlyargs, *arguments.args]]
     defaults = dict(
@@ -2758,24 +2762,15 @@ def _constructs_receiver(node: ast.Call, site: SourceDefinition | None) -> bool:
     if not first:
         return False
     receiver = first[0].arg
-    func = node.func
-    return (
-        (isinstance(func, ast.Name) and func.id == receiver)
-        or (
-            isinstance(func, ast.Call)
-            and isinstance(func.func, ast.Name)
-            and func.func.id == "type"
-            and len(func.args) == 1
-            and isinstance(func.args[0], ast.Name)
-            and func.args[0].id == receiver
-        )
-        or (
-            isinstance(func, ast.Attribute)
-            and func.attr == "__class__"
-            and isinstance(func.value, ast.Name)
-            and func.value.id == receiver
-        )
-    )
+    match node.func:
+        case ast.Name(id=name):
+            return name == receiver
+        case ast.Call(func=ast.Name(id="type"), args=[ast.Name(id=name)]):
+            return name == receiver
+        case ast.Attribute(attr="__class__", value=ast.Name(id=name)):
+            return name == receiver
+        case _:
+            return False
 
 
 def _executed(body: list[ast.stmt]) -> Iterator[ast.AST]:

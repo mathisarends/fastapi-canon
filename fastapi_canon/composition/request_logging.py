@@ -49,13 +49,12 @@ class _RequestLogging:
             await send(message)
             if message["type"] == "http.response.start":
                 status = message["status"]
-            elif not completed and (
-                (
-                    message["type"] == "http.response.body"
-                    and not message.get("more_body", False)
-                )
-                or message["type"] == "http.response.pathsend"
-            ):
+            elif completed:
+                return
+            elif (
+                message["type"] == "http.response.body"
+                and not message.get("more_body", False)
+            ) or message["type"] == "http.response.pathsend":
                 completed = True
                 record("http.request.completed")
 

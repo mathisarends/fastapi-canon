@@ -46,6 +46,9 @@ if TYPE_CHECKING:
     )
 
 
+ServerVariableName = str
+
+
 @dataclass(frozen=True, slots=True)
 class ServerVariable:
     default: str
@@ -135,7 +138,7 @@ def contract_from_service(
     title: str,
     base_url: str,
     description: str,
-    variables: Mapping[str, ServerVariable] | None,
+    variables: Mapping[ServerVariableName, ServerVariable] | None,
 ) -> RpcContract:
     return contract_from_endpoints(
         service.endpoints,
@@ -154,7 +157,7 @@ def contract_from_endpoints(
     title: str,
     base_url: str,
     description: str,
-    variables: Mapping[str, ServerVariable] | None = None,
+    variables: Mapping[ServerVariableName, ServerVariable] | None = None,
 ) -> RpcContract:
     from fastapi_canon.integrations.websockets.definition import (
         RpcEndpoint,

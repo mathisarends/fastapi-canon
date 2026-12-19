@@ -428,11 +428,12 @@ class ContractAnalyzer:
             ):
                 continue
             name = self.source.resolve(item.args[1], function.module, env)
-            definition = self.source.definition(name or "")
-            if name and (
-                (definition is not None and isinstance(definition.node, ast.ClassDef))
-                or self.source.library(name)
-            ):
+            if not name:
+                continue
+            definition = self.source.definition(name)
+            if (
+                definition is not None and isinstance(definition.node, ast.ClassDef)
+            ) or self.source.library(name):
                 narrowed = {
                     **narrowed,
                     self.source.key(item.args[0]): SymbolValue(name, instance=True),

@@ -102,6 +102,9 @@ class ContractExporter(Protocol):
         ...
 
 
+_ROUTE_ATTRIBUTE = "__canon_integration_route__"
+
+
 class IntegrationRoute:
     __slots__ = ()
 
@@ -149,6 +152,3 @@ def attach_route(endpoint: Callable[..., Any], route: IntegrationRoute) -> None:
 def attached_route(endpoint: object) -> IntegrationRoute | None:
     route = getattr(endpoint, _ROUTE_ATTRIBUTE, None)
     return route if isinstance(route, IntegrationRoute) else None
-
-
-_ROUTE_ATTRIBUTE = "__canon_integration_route__"

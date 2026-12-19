@@ -110,8 +110,10 @@ def _skip(scope: Scope, options: Telemetry) -> bool:
     key = f"_canon_telemetry_excluded_{id(options)}"
     if key not in scope:
         scope[key] = options.exclude is not None and options.exclude(scope)
-    return bool(scope[key]) or (
-        scope["type"] == "http" and (excluded.get() or not is_instrumentation_enabled())
+    if scope[key]:
+        return True
+    return scope["type"] == "http" and (
+        excluded.get() or not is_instrumentation_enabled()
     )
 
 

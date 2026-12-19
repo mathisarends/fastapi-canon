@@ -436,10 +436,11 @@ def _compose_inherited_responses(
     for status in dict.fromkeys((*(error.status for error in shared[0]), *shared[1])):
         key = str(status)
         existing = responses.get(key)
-        if existing is not None and not (
-            ERRORS_EXTENSION in existing
-            or HTTP_STATUSES_EXTENSION in existing
-            or (status == 422 and _is_default_validation_response(existing))
+        if (
+            existing is not None
+            and ERRORS_EXTENSION not in existing
+            and HTTP_STATUSES_EXTENSION not in existing
+            and not (status == 422 and _is_default_validation_response(existing))
         ):
             msg = (
                 f"route {path!r} inherits response status {status} from an "

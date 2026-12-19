@@ -28,10 +28,15 @@ def _main() -> None:
 
 def _checks_for(path: PurePosixPath) -> set[str]:
     parts = path.parts
-    if (
-        path.suffix == ".md"
-        and (len(parts) == 1 or parts[0] in {"docs", "examples", "tickets"})
-    ) or parts == ("LICENSE",):
+    if parts in {("README.md",), ("AGENTS.md",), ("smelt.yml",)}:
+        return {"static"}
+    if len(parts) == 2 and path.match("docs/[01]*.md"):
+        return {"static"}
+    if parts == ("LICENSE",):
+        return set()
+    if path.suffix == ".md" and (
+        len(parts) == 1 or parts[0] in {"docs", "examples", "tickets"}
+    ):
         return set()
     if parts in {("pyproject.toml",), ("uv.lock",), ("release.toml",)} or parts == (
         "examples",
@@ -46,8 +51,6 @@ def _checks_for(path: PurePosixPath) -> set[str]:
         return {"static", "types", "python", "clients"}
     if parts in {("package.json",), ("pnpm-lock.yaml",)}:
         return {"static", "types", "python", "clients"}
-    if parts == ("smelt.yml",):
-        return {"static"}
     if parts[:2] == ("tests", "typescript"):
         return {"static", "clients", "python"}
     if (

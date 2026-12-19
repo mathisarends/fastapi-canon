@@ -21,7 +21,11 @@ _FULL = {
 @pytest.mark.parametrize(
     ("paths", "expected"),
     [
-        (["docs/01-start.md", "examples/sse/README.md", "README.md"], set()),
+        (["README.md"], {"static"}),
+        (["AGENTS.md"], {"static"}),
+        (["docs/01-start.md"], {"static"}),
+        (["docs/12-mcp.md"], {"static"}),
+        (["docs/21-public-api.md", "examples/sse/README.md", "LICENSE"], set()),
         (["tests/unit/error/test_error.py"], {"static", "types", "python"}),
         (
             ["tests/integration/integrations/database/test_cli.py"],
