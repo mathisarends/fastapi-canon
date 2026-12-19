@@ -3,6 +3,37 @@
 Apply the steps between your installed and target versions, oldest first.
 For older releases, follow the linked guides for complete instructions.
 
+## Upgrade to 0.38.0
+
+**Prepared, unreleased.** If you use a custom root router, build your app
+with 0.38.0 before deploying. Canon now checks `Inject[T]` dependencies inherited
+from `router_factory`. Register any missing `T` in a feature's Dishka provider
+at `Scope.REQUEST` or a longer lifetime.
+
+If your factory only sets a prefix, you can simplify it to
+`Composition(features=features, prefix="/api/v1")`. For a custom policy, keep
+`router_factory` and set the prefix there. Wrappers should forward `prefix=` to
+`Composition`, `include=` to `APIRouter` and `requires=` to routers and HTTP
+decorators. [Access gates](05-composition.md#access-gates) are optional.
+
+### Regenerate application SDKs
+
+Run `uv run fastapi-canon generate` for Python and TypeScript. Commit the
+updated runtime and `.canon-app-sdk.json` together. Its new `operations` map
+links each operation to its generated method.
+
+- If an exported model conflicts with `ClientAuth`, `AuthContext` or
+  `TransportError`, set an alias on the affected target, for example
+  `model-names = { TransportError = "ApiTransportError" }`, and update imports.
+  If your Python client class is named `ClientAuth` or `AuthContext`, change
+  `client-name` on that target too.
+- Catch `TransportError` from the generated package for HTTP connection failures.
+  Inspect `__cause__` in Python or `cause` in TypeScript for the original error.
+  Keep catching `ProblemError` for Canon problem responses.
+- If you call the TypeScript credential callback yourself, use
+  `await auth.getCredentials?.(context)`. An auth provider can now supply
+  only `onCredentialsExpired`.
+
 ## Upgrade to 0.37.0
 
 Canon 0.37.0 no longer includes WebRTC. Stay on 0.36.0 or move media
