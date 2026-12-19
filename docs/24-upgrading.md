@@ -5,8 +5,8 @@ For older releases, follow the linked guides for complete instructions.
 
 ## Upgrade to 0.38.0
 
-**Prepared, unreleased.** If you use a custom root router, build your app
-with 0.38.0 before deploying. Canon now checks `Inject[T]` dependencies inherited
+If you use a custom root router, build your app with 0.38.0 before deploying.
+Canon now checks `Inject[T]` dependencies inherited
 from `router_factory`. Register any missing `T` in a feature's Dishka provider
 at `Scope.REQUEST` or a longer lifetime.
 

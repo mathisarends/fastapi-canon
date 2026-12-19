@@ -18,7 +18,7 @@ imports do not load these optional runtimes or SDK generators. Existing
 specialized routers remain supported.
 
 The `include=`, `include_routers()` and `include_channels()` shortcuts require
-[0.38.0 (unreleased)](24-upgrading.md#upgrade-to-0380).
+[0.38.0](24-upgrading.md#upgrade-to-0380).
 
 ## Include several routers
 

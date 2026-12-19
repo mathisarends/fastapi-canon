@@ -5,7 +5,7 @@
 
 ## Authentication
 
-With [0.38.0 (unreleased)](24-upgrading.md#upgrade-to-0380), browser clients
+With [0.38.0](24-upgrading.md#upgrade-to-0380), browser clients
 can use a same-origin path and renew cookies without a `getCredentials` callback.
 
 ```ts

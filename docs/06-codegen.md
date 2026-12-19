@@ -2,7 +2,7 @@
 
 Install `fastapi-canon[codegen]` for development. The experimental `app-sdk`
 groups HTTP, SSE and WebSocket RPC by feature in Python and TypeScript.
-[0.38.0 (unreleased)](24-upgrading.md#upgrade-to-0380) adds Python session
+[0.38.0](24-upgrading.md#upgrade-to-0380) adds Python session
 renewal, relative browser URLs, operation filters and `TransportError`.
 
 ## Configure
