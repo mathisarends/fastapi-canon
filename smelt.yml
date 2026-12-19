@@ -345,7 +345,7 @@ overrides:
       dataclass_options: [frozen, slots, kw_only]
 docs:
   budgets:
-    README.md: 300
+    README.md: 600
     "docs/0*.md": 1500
     "docs/1*.md": 1500
 tests:
