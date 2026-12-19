@@ -788,6 +788,43 @@ def endpoint(): raise Conflict()
     assert "api.missing" in report.operations[0].diagnostics[0].message
 
 
+def test_gate_prerequisites_contribute_errors_and_predicate_calls(
+    tmp_path: Path,
+) -> None:
+    report = analyze(
+        tmp_path,
+        PRELUDE
+        + """
+from fastapi_canon import authenticated, gate
+class Account: pass
+class LoginRequired(Exception): pass
+login = Error(LoginRequired, status=401, code="login_required")
+signed_in = authenticated(Account, error=login)
+@gate(requires=signed_in)
+def admin():
+    raise Missing()
+@router.get('/', requires=[admin])
+def endpoint():
+    raise LoginRequired()
+""",
+    )
+    assert codes(report) == ["CAN001"]
+    assert "api.missing" in report.operations[0].diagnostics[0].message
+
+
+def test_dynamic_gate_factory_marks_router_incomplete(tmp_path: Path) -> None:
+    report = analyze(
+        tmp_path,
+        PRELUDE
+        + """
+secured = CanonRouter(requires=permission("read"))
+@secured.get('/')
+def endpoint(): return True
+""",
+    )
+    assert codes(report) == ["CAN003"]
+
+
 def test_dynamic_policy_is_incomplete(tmp_path: Path) -> None:
     report = analyze(
         tmp_path,

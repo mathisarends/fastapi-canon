@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, TypedDict, Unpack
 from fastapi import APIRouter as FastAPIRouter
 from fastapi import WebSocket
 from fastapi.params import Depends
-from fastapi.routing import APIWebSocketRoute
+from fastapi.routing import APIWebSocketRoute, iter_route_contexts
 from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel, create_model
 from pydantic.fields import FieldInfo
@@ -15,6 +15,7 @@ from starlette.routing import BaseRoute, WebSocketRoute
 
 from fastapi_canon.error.contributions import error_registries
 from fastapi_canon.errors import ConfigurationError, ResponseConfigurationError
+from fastapi_canon.routing.gates import Requirements, gate_policy
 from fastapi_canon.routing.http import APIRouteOptions as APIRouteOptions
 from fastapi_canon.routing.http import CanonRouter
 from fastapi_canon.routing.http import IncludeRouterOptions as IncludeRouterOptions
@@ -89,6 +90,16 @@ class APIRouter(CanonRouter):
             for path, route in iter_contract_routes(self._routes):
                 if isinstance(getattr(route, "original_route", route), WebSocketRoute):
                     self._check_websocket_route(path, route.endpoint, requirements)
+        if self.gate_dependencies:
+            for route in iter_route_contexts(self._routes):
+                dependencies = getattr(route, "dependencies", ())
+                if isinstance(route.original_route, WebSocketRoute) or not all(
+                    dep in dependencies for dep in self.gate_dependencies
+                ):
+                    raise ConfigurationError(
+                        f"Route {route.path!r} cannot inherit HTTP gates. "
+                        "Register a FastAPI operation on the protected router."
+                    )
         return self._routes
 
     @routes.setter
@@ -292,6 +303,7 @@ class APIRouter(CanonRouter):
         *,
         raises: Sequence[AnyError] = (),
         http_statuses: Sequence[int] = (),
+        requires: Requirements = (),
         response: CanonResponse | None = None,
         **kwargs: Unpack[APIRouteOptions],
     ) -> Callable[[CallableT], CallableT]:
@@ -305,6 +317,7 @@ class APIRouter(CanonRouter):
                 raises=raises,
                 http_statuses=http_statuses,
                 response=response,
+                requires=requires,
                 **kwargs,
             )
         if response is not None:
@@ -312,7 +325,11 @@ class APIRouter(CanonRouter):
                 f"stream {path!r} infers its event contract; remove response="
             )
         return self._stream(
-            path, raises=raises, http_statuses=http_statuses, options=kwargs
+            path,
+            raises=raises,
+            requires=requires,
+            http_statuses=http_statuses,
+            options=kwargs,
         )
 
     def _stream[Endpoint: Callable[..., Any]](
@@ -321,18 +338,24 @@ class APIRouter(CanonRouter):
         *,
         raises: Sequence[AnyError],
         http_statuses: Sequence[int],
+        requires: Requirements,
         options: APIRouteOptions,
     ) -> Callable[[Endpoint], Endpoint]:
         from fastapi_canon.integrations.sse.canon import CanonStreamRouter
 
+        gates = gate_policy(requires, path=self.prefix + path)
         adapter = CanonStreamRouter(
+            policy=gates,
             namespace=self.namespace,
             generate_unique_id_function=self.generate_unique_id_function,
             raises=self.raises,
             http_statuses=self.http_statuses,
         )
         register = adapter.stream(
-            path, raises=raises, http_statuses=http_statuses, **options
+            path,
+            raises=raises,
+            http_statuses=http_statuses,
+            **options,
         )
 
         def decorate(endpoint: Endpoint) -> Endpoint:
@@ -367,6 +390,11 @@ class APIRouter(CanonRouter):
         endpoint: Callable[..., Any],
         requirements: Sequence[WebSocketPolicy],
     ) -> None:
+        if self.gate_dependencies:
+            raise ConfigurationError(
+                f"WebSocket route {path!r} cannot inherit HTTP gates. "
+                "Use a separate router with websocket_policy."
+            )
         if not requirements:
             return
         from fastapi_canon.integrations.websockets.policy import (

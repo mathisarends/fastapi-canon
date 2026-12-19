@@ -14,6 +14,7 @@ APPLICATION_NAMES = {
     "Error",
     "ErrorOptions",
     "Feature",
+    "Gate",
     "IncludeRouterOptions",
     "Inject",
     "ResponseHeaders",
@@ -23,8 +24,10 @@ APPLICATION_NAMES = {
     "Scoped",
     "ServiceScope",
     "__version__",
+    "authenticated",
     "check_app",
     "export_contracts",
+    "gate",
     "inspect_app",
 }
 
