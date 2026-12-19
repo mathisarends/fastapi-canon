@@ -2,6 +2,20 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Breaking changes
+
+- Wrappers around `authenticated()` should forward the new optional
+  `permissions=` argument. Existing calls without it keep their login checks.
+
+### Added
+
+- Pass `permissions=` to `authenticated()` and use
+  [`requires=signed_in.permission(Notes.DELETE)`](docs/05-composition.md#permissions-unreleased)
+  on HTTP routes and SSE streams. OpenAPI includes the required values.
+  Regenerate the Python and TypeScript app SDKs to import permission enums.
+
 ## 0.38.0 - 2026-12-19
 
 ### Breaking changes

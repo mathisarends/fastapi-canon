@@ -148,7 +148,7 @@ def _typescript_files(
         "src/runtime/http.ts": env.get_template("app-http.ts").render(),
         "src/runtime/problem.ts": problem_runtime("typescript"),
         "src/models.ts": types.definitions(),
-        "src/index.ts": _index(documents, transports),
+        "src/index.ts": _index(documents, transports, models),
     }
     if "notifications" in transports.flags:
         files["src/runtime/observe.ts"] = env.get_template("app-observe.ts").render()
@@ -375,7 +375,7 @@ def _continued(line: str) -> str:
     return line.replace("\n", "\n" + indent)
 
 
-def _index(documents: dict[str, Any], transports: Transports) -> str:
+def _index(documents: dict[str, Any], transports: Transports, models: SdkModels) -> str:
     rpc = "rpc" in transports.flags
     lines = [
         'export { createClient, type Client } from "./client.js";',
@@ -403,6 +403,8 @@ def _index(documents: dict[str, Any], transports: Transports) -> str:
             "export",
         ),
     ]
+    if models.permission_enums:
+        lines.extend(_import(sorted(models.permission_enums), "./models.js", "export"))
     if rpc:
         lines.append('export { RpcClientError } from "./runtime/rpc/index.js";')
     codes: dict[str, str] = {}

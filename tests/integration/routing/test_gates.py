@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Any
 
 import pytest
@@ -19,6 +20,7 @@ from fastapi_canon import (
     gate,
     inspect_app,
 )
+from fastapi_canon.errors import ConfigurationError
 
 
 class LoginRequired(Exception):
@@ -62,6 +64,92 @@ signed_in = authenticated(Account, error=login_required)
 CurrentUser = Inject[Account]
 
 
+class Notes(StrEnum):
+    READ = "notes:read"
+    DELETE = "notes:delete"
+
+
+def test_permissions_follow_the_verified_identity_and_nested_gates() -> None:
+    checks: list[str] = []
+
+    def permissions(user: Account) -> set[str]:
+        checks.append(user.name)
+        if user.name == "alice":
+            return {Notes.READ, Notes.DELETE}
+        return {"notes:read", "notes:delete:any"}
+
+    login = authenticated(Account, error=login_required, permissions=permissions)
+    parent = APIRouter(requires=login.permission(Notes.READ))
+    child = APIRouter(prefix="/notes")
+
+    @gate(requires=login.permission(Notes.DELETE))
+    async def owner(note_id: int) -> bool:
+        checks.append("owner")
+        return note_id == 1
+
+    @child.delete("/{note_id}", requires=[login.permission("notes:read"), owner])
+    async def remove(note_id: int) -> int:
+        return note_id
+
+    parent.include_router(child)
+    app = Composition(
+        features=[Feature(name="notes", providers=[IdentityProvider], routers=[parent])]
+    ).build(FastAPI())
+    with TestClient(app) as client:
+        assert client.delete("/notes/1").status_code == 401
+        assert checks == []
+        denied = client.delete("/notes/1", headers={"cookie": "access=bob"})
+        assert denied.status_code == 403
+        assert denied.json()["code"] == "forbidden"
+        assert checks == ["bob"]
+        alice = {"cookie": "access=alice"}
+        assert client.delete("/notes/2", headers=alice).status_code == 403
+        assert client.delete("/notes/1", headers=alice).json() == 1
+        assert checks == ["bob", "alice", "owner", "alice", "owner"]
+    operation = app.openapi()["paths"]["/notes/{note_id}"]["delete"]
+    assert operation["x-permissions"] == ["notes:read", "notes:delete"]
+    assert {"401", "403"} <= operation["responses"].keys()
+    assert [item["name"] for item in operation["parameters"]] == ["note_id"]
+
+
+def test_single_string_cannot_grant_a_permission_by_substring() -> None:
+    login = authenticated(
+        Account, error=login_required, permissions=lambda _: "notes:read"
+    )
+    router = APIRouter(requires=login.permission("read"))
+
+    @router.get("/private")
+    async def private() -> str:
+        return "secret"
+
+    app = Composition(
+        features=[Feature(name="notes", providers=[IdentityProvider], routers=[router])]
+    ).build(FastAPI())
+    with (
+        TestClient(app) as client,
+        pytest.raises(ConfigurationError, match="collection"),
+    ):
+        client.get("/private", headers={"cookie": "access=alice"})
+
+
+def test_permission_contract_must_match_the_enforced_rule() -> None:
+    login = authenticated(Account, error=login_required, permissions=lambda _: [])
+    router = APIRouter(requires=login.permission(Notes.READ))
+
+    @router.get("/notes", openapi_extra={"x-permissions": ["notes:delete"]})
+    async def notes() -> list[str]:
+        return []
+
+    composition = Composition(
+        features=[Feature(name="notes", providers=[IdentityProvider], routers=[router])]
+    )
+    report = composition.check(FastAPI())
+    assert any(
+        issue.code == "canon.contracts.E001" and "x-permissions" in issue.message
+        for issue in report.issues
+    )
+
+
 def test_shared_login_and_separate_refresh_requirements() -> None:
     users = APIRouter(prefix="/users", requires=signed_in)
     sessions = APIRouter(prefix="/sessions", requires=signed_in)
@@ -98,6 +186,7 @@ def test_shared_login_and_separate_refresh_requirements() -> None:
     assert "parameters" not in operation
     assert "401" in operation["responses"]
     assert "403" not in operation["responses"]
+    assert "x-permissions" not in operation
 
 
 def test_nested_gates_run_in_order_once_with_path_and_injected_values() -> None:

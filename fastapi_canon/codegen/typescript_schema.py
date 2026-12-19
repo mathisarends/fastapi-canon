@@ -6,6 +6,7 @@ from pydantic import JsonValue
 
 from fastapi_canon.codegen.schema_emitter import SchemaEmitter
 from fastapi_canon.codegen.sdk_models import SdkModels
+from fastapi_canon.codegen.typescript_layout import WIDTH, literal
 from fastapi_canon.integrations.sse.codegen.names import identifier
 from fastapi_canon.integrations.sse.codegen.openapi import resolve_pointer, resolve_ref
 
@@ -35,6 +36,10 @@ class SchemaTypes:
             else:
                 shape = self.expression(schema, prefix="")
             lines.append(f"export type {name} = {shape};")
+            if members := models.permission_enums.get(name):
+                declaration = f"export const {name} = "
+                room = WIDTH - len(declaration + " as const;")
+                lines.append(declaration + literal(members, 0, room) + " as const;")
         emitted: set[str] = set()
         while pending := sorted(self._extra.keys() - emitted):
             for name in pending:

@@ -21,6 +21,16 @@ def test_authentication_and_denial_require_matching_statuses() -> None:
         gate(denied=error)
 
 
+def test_permission_needs_an_extractor_and_a_nonempty_value() -> None:
+    login = Error(ValueError, status=401, code="login_required")
+    signed_in = authenticated(str, error=login)
+    with pytest.raises(ConfigurationError, match="permissions="):
+        signed_in.permission("read")
+    reader = authenticated(str, error=login, permissions=lambda account: [account])
+    with pytest.raises(ConfigurationError, match="nonempty"):
+        reader.permission(" ")
+
+
 def test_missing_path_input_cannot_be_supplied_by_query() -> None:
     @gate
     def owner(project_id: int) -> bool:
