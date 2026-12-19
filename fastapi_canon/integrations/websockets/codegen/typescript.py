@@ -9,6 +9,7 @@ from fastapi_canon.codegen.problems import problem_runtime
 from fastapi_canon.codegen.schema_emitter import SharedModels
 from fastapi_canon.integrations.websockets.codegen.bindings import (
     SocketBinding,
+    SocketProtocolName,
     bind_sockets,
 )
 from fastapi_canon.integrations.websockets.codegen.ir import (
@@ -190,7 +191,7 @@ class _Renderer:
         options: TypeScriptClientOptions,
         client_name: str,
         root_sockets: tuple[SocketDecl, ...] = (),
-        bound: Mapping[str, SocketBinding] | None = None,
+        bound: Mapping[SocketProtocolName, SocketBinding] | None = None,
     ) -> None:
         self._ir = ir
         self.root_operations = root_operations

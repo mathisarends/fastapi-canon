@@ -21,7 +21,10 @@ from fastapi_canon.integrations.websockets.codegen.options import (
     TypeScriptClientOptions,
 )
 from fastapi_canon.integrations.websockets.codegen.writer import write_files
-from fastapi_canon.integrations.websockets.contract import ServerVariable
+from fastapi_canon.integrations.websockets.contract import (
+    ServerVariable,
+    ServerVariableName,
+)
 from fastapi_canon.integrations.websockets.schema.export import (
     ProtocolReferenceError,
     load_contract_source,
@@ -315,7 +318,7 @@ def _config_contract(base: Path, contract: object) -> tuple[Path, str]:
     return output, content
 
 
-def _config_variables(value: object) -> dict[str, ServerVariable] | None:
+def _config_variables(value: object) -> dict[ServerVariableName, ServerVariable] | None:
     if value is None:
         return None
     if not isinstance(value, dict) or not all(

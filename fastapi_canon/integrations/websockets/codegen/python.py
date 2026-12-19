@@ -7,6 +7,7 @@ from typing import Any
 from fastapi_canon.codegen.problems import problem_runtime
 from fastapi_canon.integrations.websockets.codegen.bindings import (
     SocketBinding,
+    SocketProtocolName,
     bind_sockets,
 )
 from fastapi_canon.integrations.websockets.codegen.ir import (
@@ -512,7 +513,7 @@ def _render_api(
     ir: ClientIr,
     options: PythonClientOptions,
     *,
-    bound: Mapping[str, SocketBinding],
+    bound: Mapping[SocketProtocolName, SocketBinding],
 ) -> str:
     imports = _Imports()
     imports.add(_runtime_module(options), "RpcClientCore")
@@ -572,7 +573,7 @@ def _render_client(
     app_sdk: bool,
     options: PythonClientOptions,
     client_name: str,
-    bound: Mapping[str, SocketBinding],
+    bound: Mapping[SocketProtocolName, SocketBinding],
 ) -> str:
     imports = _Imports()
     imports.add_module("asyncio")
@@ -670,7 +671,7 @@ def _add_socket_imports(
     options: PythonClientOptions,
     sockets: Iterable[SocketDecl],
     *,
-    bound: Mapping[str, SocketBinding],
+    bound: Mapping[SocketProtocolName, SocketBinding],
 ) -> None:
     imports.add("contextlib", "AbstractAsyncContextManager")
     imports.add(
@@ -695,7 +696,7 @@ def _add_socket_imports(
 
 
 def _socket_binding(
-    socket: SocketDecl, bound: Mapping[str, SocketBinding]
+    socket: SocketDecl, bound: Mapping[SocketProtocolName, SocketBinding]
 ) -> SocketBinding | None:
     return None if socket.protocol is None else bound.get(socket.protocol.name)
 
@@ -1041,7 +1042,7 @@ def _stream_connection(
 def _template_filters(
     imports: _Imports,
     options: PythonClientOptions,
-    bound: Mapping[str, SocketBinding] | None = None,
+    bound: Mapping[SocketProtocolName, SocketBinding] | None = None,
 ) -> dict[str, Callable[..., object]]:
     return {
         "socket_binding": lambda socket: _socket_binding(socket, bound or {}),

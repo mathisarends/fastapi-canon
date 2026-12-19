@@ -31,7 +31,11 @@ from fastapi_canon.integrations.websockets.connection import (
     RpcWebSocket,
     chain_rejections,
 )
-from fastapi_canon.integrations.websockets.contract import RpcContract, ServerVariable
+from fastapi_canon.integrations.websockets.contract import (
+    RpcContract,
+    ServerVariable,
+    ServerVariableName,
+)
 from fastapi_canon.integrations.websockets.dependencies import (
     RpcResolverLike,
     resolver_with_context,
@@ -861,7 +865,7 @@ class RpcDefinition:
         title: str,
         base_url: str,
         description: str = "Typed JSON-RPC API.",
-        variables: Mapping[str, ServerVariable] | None = None,
+        variables: Mapping[ServerVariableName, ServerVariable] | None = None,
         app: FastAPI | None = None,
     ) -> RpcContract:
         from fastapi_canon.integrations.websockets.contract import contract_from_service
@@ -928,9 +932,7 @@ def _validate_endpoint(
         not isinstance(path, str)
         or not path.startswith("/")
         or (path != "/" and path.endswith("/"))
-        or "?" in path
-        or "#" in path
-        or "//" in path
+        or any(token in path for token in ("?", "#", "//"))
     ):
         raise ProtocolDefinitionError(f"Invalid RPC endpoint path: {path!r}")
     variables = tuple(re.findall(r"{([^{}]+)}", path))

@@ -189,19 +189,8 @@ class WebSocketChannel:
         if type(idempotent) is not bool:
             raise ProtocolDefinitionError("Method idempotent must be a bool")
         has_timeout = timeout_seconds is not _INHERIT_TIMEOUT
-        if (
-            has_timeout
-            and timeout_seconds is not None
-            and (
-                not isinstance(timeout_seconds, (int, float))
-                or isinstance(timeout_seconds, bool)
-                or not isfinite(timeout_seconds)
-                or timeout_seconds <= 0
-            )
-        ):
-            raise ProtocolDefinitionError(
-                "Method timeout must be finite and positive or None"
-            )
+        if has_timeout and timeout_seconds is not None:
+            _validate_timeout(timeout_seconds)
         if isinstance(name, FunctionType):
             return self.method()(name)
         if name is not None and not isinstance(name, str):
@@ -595,6 +584,18 @@ def normalize_namespace(value: object) -> str:
 
 def request_name(wire_name: str) -> str:
     return "".join(part.capitalize() for part in wire_name.split(".")) + "Request"
+
+
+def _validate_timeout(timeout_seconds: object) -> None:
+    if (
+        not isinstance(timeout_seconds, (int, float))
+        or isinstance(timeout_seconds, bool)
+        or not isfinite(timeout_seconds)
+        or timeout_seconds <= 0
+    ):
+        raise ProtocolDefinitionError(
+            "Method timeout must be finite and positive or None"
+        )
 
 
 def _name(value: object, kind: str) -> str:

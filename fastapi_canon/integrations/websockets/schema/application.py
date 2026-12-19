@@ -11,6 +11,7 @@ from fastapi_canon.integrations.websockets.channel import request_name
 from fastapi_canon.integrations.websockets.contract import (
     RpcContract,
     ServerVariable,
+    ServerVariableName,
     contract_from_endpoints,
 )
 from fastapi_canon.integrations.websockets.definition import (
@@ -54,7 +55,7 @@ def application_rpc_contract(
     app: FastAPI,
     *,
     base_url: str = "{baseUrl}",
-    variables: Mapping[str, ServerVariable] | None = None,
+    variables: Mapping[ServerVariableName, ServerVariable] | None = None,
     registered_routes: Sequence[tuple[str, Any]] | None = None,
 ) -> RpcContract | None:
     endpoints: list[RpcAnyEndpoint] = []

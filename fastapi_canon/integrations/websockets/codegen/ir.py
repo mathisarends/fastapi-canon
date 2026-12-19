@@ -1,14 +1,15 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from itertools import chain
 from pathlib import Path
-from typing import Any
+from typing import Any, NotRequired
 from urllib.parse import urljoin, urlsplit
 
+from fastapi_canon.integrations.websockets.documents import MethodDocument
 from fastapi_canon.integrations.websockets.request_metadata import (
     REQUEST_METADATA_CAPABILITY,
 )
@@ -313,13 +314,16 @@ class ClientIr:
         )
 
 
+_STREAM_DIRECTIONS = ("server-to-client", "client-to-server", "bidirectional")
+
+
 def build_ir(document: dict[str, Any]) -> ClientIr:
     if "x-rpc-subscriptions" in document:
         raise UnsupportedSchemaError(
             "Legacy x-rpc-subscriptions contracts must be regenerated as x-rpc-streams"
         )
     schemas: dict[str, Any] = document.get("components", {}).get("schemas", {})
-    methods: list[dict[str, Any]] = document.get("methods", [])
+    methods: list[_MethodInput] = document.get("methods", [])
     discriminator_enums, discriminator_fields = _discriminators(schemas)
     info = document.get("info", {})
     routes = tuple(_route(method, schemas) for method in methods)
@@ -421,11 +425,8 @@ def type_expression(  # smelt: ignore[visibility/prefer-private-symbol] -- exter
     return _primitive(schema)
 
 
-def ref_name(schema: dict[str, Any]) -> str:
+def ref_name(schema: Mapping[str, Any]) -> str:
     return str(schema["$ref"].rsplit("/", 1)[-1])
-
-
-_STREAM_DIRECTIONS = ("server-to-client", "client-to-server", "bidirectional")
 
 
 def connect_variables(ir: ClientIr) -> tuple[ServerVariableDecl, ...]:
@@ -617,7 +618,13 @@ def _discriminators(
     return tuple(enums), fields
 
 
-def _route(method: dict[str, Any], schemas: dict[str, Any]) -> RouteDecl:
+class _MethodInput(MethodDocument):
+    description: NotRequired[str]
+    tags: NotRequired[list[dict[str, str]]]
+    deprecated: NotRequired[bool]
+
+
+def _route(method: _MethodInput, schemas: dict[str, Any]) -> RouteDecl:
     if "x-rpc-request-schema" not in method:
         raise UnsupportedSchemaError(
             f"Method {method['name']} carries no x-rpc-request-schema; "
@@ -650,7 +657,7 @@ def _route(method: dict[str, Any], schemas: dict[str, Any]) -> RouteDecl:
     )
 
 
-def _parameter(parameter: dict[str, Any]) -> ParamDecl:
+def _parameter(parameter: Mapping[str, Any]) -> ParamDecl:
     schema = parameter["schema"]
     return ParamDecl(
         parameter["name"],
@@ -661,7 +668,7 @@ def _parameter(parameter: dict[str, Any]) -> ParamDecl:
     )
 
 
-def _error(error: dict[str, Any]) -> ErrorDecl:
+def _error(error: Mapping[str, Any]) -> ErrorDecl:
     code = error.get("x-rpckit-code")
     if not isinstance(code, str) or not code:
         raise UnsupportedSchemaError("OpenRPC errors need a non-empty x-rpckit-code")
@@ -753,7 +760,7 @@ def _notifications(
     return tuple(declarations)
 
 
-def _session(operation: dict[str, Any], *, owner: str) -> str | None:
+def _session(operation: Mapping[str, Any], *, owner: str) -> str | None:
     session = operation.get("x-rpc-session")
     if session is not None and (
         not isinstance(session, str) or not operation["name"].startswith(session + ".")
@@ -1055,7 +1062,7 @@ def _validate_server_references(
         )
 
 
-def _server_reference(document: dict[str, Any], *, owner: str) -> str | None:
+def _server_reference(document: Mapping[str, Any], *, owner: str) -> str | None:
     servers = document.get("servers", ())
     if len(servers) > 1:
         raise UnsupportedSchemaError(
@@ -1109,35 +1116,43 @@ def _api_tree(
     streams: Iterable[BinaryStreamDecl] = (),
     sockets: Iterable[SocketDecl] = (),
 ) -> tuple[ApiNode, ...]:
-    tree: dict[str, Any] = {}
+    root = _ApiBranch()
     for route in routes:
-        cursor = tree
-        for segment in route.path:
-            cursor = cursor.setdefault(segment, {"$operations": []})
-        cursor["$operations"].append(route)
-    for key, items in (("$streams", streams), ("$sockets", sockets)):
-        for item in items:
-            cursor = tree
-            for segment in item.path:
-                cursor = cursor.setdefault(segment, {"$operations": []})
-            cursor.setdefault(key, []).append(item)
-    return tuple(_api_node(segment, node, ()) for segment, node in tree.items())
+        root.branch(route.path).operations.append(route)
+    for stream in streams:
+        root.branch(stream.path).streams.append(stream)
+    for socket in sockets:
+        root.branch(socket.path).sockets.append(socket)
+    return root.children(())
 
 
-def _api_node(segment: str, value: dict[str, Any], parent: tuple[str, ...]) -> ApiNode:
-    path = (*parent, segment)
-    return ApiNode(
-        segment=segment,
-        path=path,
-        operations=tuple(value.get("$operations", ())),
-        streams=tuple(value.get("$streams", ())),
-        sockets=tuple(value.get("$sockets", ())),
-        children=tuple(
-            _api_node(child_segment, child, path)
-            for child_segment, child in value.items()
-            if child_segment not in {"$operations", "$streams", "$sockets"}
-        ),
-    )
+class _ApiBranch:
+    def __init__(self) -> None:
+        self.operations: list[RouteDecl] = []
+        self.streams: list[BinaryStreamDecl] = []
+        self.sockets: list[SocketDecl] = []
+        self._branches: dict[str, _ApiBranch] = {}
+
+    def branch(self, path: tuple[str, ...]) -> _ApiBranch:
+        current = self
+        for segment in path:
+            if segment not in current._branches:
+                current._branches[segment] = _ApiBranch()
+            current = current._branches[segment]
+        return current
+
+    def children(self, parent: tuple[str, ...]) -> tuple[ApiNode, ...]:
+        return tuple(
+            ApiNode(
+                segment=segment,
+                path=(*parent, segment),
+                operations=tuple(child.operations),
+                streams=tuple(child.streams),
+                sockets=tuple(child.sockets),
+                children=child.children((*parent, segment)),
+            )
+            for segment, child in self._branches.items()
+        )
 
 
 def _walk_api(nodes: tuple[ApiNode, ...]) -> Iterable[ApiNode]:

@@ -5,7 +5,11 @@ from dataclasses import replace
 from fastapi import FastAPI
 
 from fastapi_canon.integrations.websockets.channel import WebSocketChannel
-from fastapi_canon.integrations.websockets.contract import RpcContract, ServerVariable
+from fastapi_canon.integrations.websockets.contract import (
+    RpcContract,
+    ServerVariable,
+    ServerVariableName,
+)
 from fastapi_canon.integrations.websockets.definition import RpcDefinition
 from fastapi_canon.integrations.websockets.protocol import RpcProtocol
 from fastapi_canon.integrations.websockets.schema.openrpc import Server
@@ -26,7 +30,7 @@ def load_contract_source(
     reference: str,
     *,
     base_url: str | None = None,
-    variables: Mapping[str, ServerVariable] | None = None,
+    variables: Mapping[ServerVariableName, ServerVariable] | None = None,
 ) -> RpcContract:
     module_name, separator, attribute_name = reference.partition(":")
     if not separator or not module_name or not attribute_name:

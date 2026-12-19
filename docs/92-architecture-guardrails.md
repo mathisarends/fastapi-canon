@@ -1,7 +1,7 @@
 # 92. Architecture and test guardrails
 
 [smelt.yml](../smelt.yml) defines dependency boundaries, source conventions and
-test policies. The development lockfile pins `smelt-cli==0.27.0`.
+test policies. The development lockfile pins `smelt-cli==0.28.0`.
 [.smelt.schema.json](../.smelt.schema.json) provides editor completion.
 
 ## Run the policy
@@ -17,7 +17,8 @@ The full check runs in CI, `scripts/check.py all` and pre-commit.
 The gate fails on warnings and errors. Use `--show-coverage` for the source
 inventory and `--show-hints` for design reviews such as facade ownership,
 discriminators, provider registrations and callable operations.
-Changed-file checks still enforce complete coverage.
+Changed-file checks still enforce complete coverage. Limit the README to
+300 words and each learning-path guide to 1,500 words, including examples.
 
 Keep application factories at the deployment entry point. Put reusable logic
 in modules that can be imported without bootstrapping the app.
@@ -25,12 +26,14 @@ Review modules with more than 20 direct project imports, constructor branches
 or many private definitions. Keep comprehensions to two `for` clauses and one
 plain filter. Name call results and constructed objects before passing them on
 or calling their methods. Dispatch on three or more types with `match`, and
-build optional dictionary fields with explicit branches.
+build optional dictionary fields with explicit branches. Split conditions with
+more than five terms or more than one switch between `and` and `or` per path.
 
 Return and store named records (dataclasses, Pydantic models or `TypedDict`)
 instead of `dict[str, Any]`, and `dict[str, JsonValue]` for JSON whose keys Canon
 does not own. Give a public document or foreign mapping an inline exception.
-Name inputs before unpacking them with `*`.
+Name shared mapping keys with a type alias. Store values that change together
+in one record per key. Name inputs before unpacking them with `*`.
 FastAPI routes declare `operation_id`, `status_code` and `response_model`.
 Tests wait for events instead of sleeping and assert deadlines, not durations.
 
@@ -45,7 +48,9 @@ carry a reason.
 
 The visibility rules check implementation functions, constants and attributes,
 including APIs used only by tests. Private literal class constants belong at
-module scope. Repository-owned YAML uses `.yml`, and Compose files use
+module scope. Place literal constants before definitions and bind
+`logging.getLogger(__name__)` to `logger`.
+Repository-owned YAML uses `.yml`, and Compose files use
 `compose` as their basename. pnpm and the agent skill retain their required
 filenames.
 
@@ -101,9 +106,10 @@ tests use documented imports.
 
 ## Upgrade Smelt
 
+Pin the latest stable `smelt-cli` in the development group and refresh the lockfile.
 Regenerate the editor schema as UTF-8 and review the
-[upstream rule catalog](https://github.com/mathisarends/smelt/blob/v0.27.0/docs/rules/README.md)
-and [upgrade guide](https://github.com/mathisarends/smelt/blob/v0.27.0/docs/upgrading.md).
+[upstream rule catalog](https://github.com/mathisarends/smelt/blob/v0.28.0/docs/rules/README.md)
+and [upgrade guide](https://github.com/mathisarends/smelt/blob/v0.28.0/docs/upgrading.md).
 Run the full policy and inspect new findings before adopting rules.
 Keep suppressions and exclusions tied to actual contracts.
 
@@ -112,6 +118,7 @@ checked in under `.agents/skills/smelt`. Refresh them with every Smelt upgrade:
 
 ```console
 uv run --frozen smelt skill install --force
+uv run --frozen smelt rules --unconfigured --counts
 ```
 
 Do not edit the installed skill; keep Canon-specific policy in `smelt.yml` and

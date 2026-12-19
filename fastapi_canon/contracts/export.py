@@ -150,12 +150,13 @@ def _select_routes(
         if isinstance(getattr(route, "original_route", route), APIRoute)
         and route.include_in_schema
     }
+    include_http = kinds is None or OPENAPI in kinds
     eligible = []
     for path, route in iter_contract_routes(app.routes):
         kind = _exporter_kind(route)
-        if (
-            (kinds is None or OPENAPI in kinds) and _route_key(path, route) in root_http
-        ) or (kind is not None and (kinds is None or kind in kinds)):
+        selected_http = include_http and _route_key(path, route) in root_http
+        selected_integration = kind is not None and (kinds is None or kind in kinds)
+        if selected_http or selected_integration:
             eligible.append((path, route))
     missing = set(selection.paths or ()) - {path for path, _ in eligible}
     if missing:

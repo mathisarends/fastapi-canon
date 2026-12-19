@@ -2,7 +2,7 @@ import json
 import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypedDict
 
 from pydantic import JsonValue
 
@@ -112,10 +112,21 @@ def http_endpoints(document: dict[str, Any]) -> Iterator[HttpEndpoint]:
                 yield result
 
 
+class _HttpOperation(TypedDict, total=False):
+    operationId: str
+    tags: list[str]
+    summary: str
+    description: str
+    deprecated: bool
+    parameters: list[dict[str, JsonValue]]
+    requestBody: dict[str, JsonValue]
+    responses: dict[str, dict[str, JsonValue]]
+
+
 def _endpoint(
     document: dict[str, Any],
     item: dict[str, Any],
-    op: dict[str, Any],
+    op: _HttpOperation,
     *,
     path: str,
     method: str,
@@ -171,7 +182,7 @@ def _request(request: dict[str, Any]) -> HttpRequest | None:
 
 
 def _responses(
-    document: dict[str, Any], operation: dict[str, Any], method: str
+    document: dict[str, Any], operation: _HttpOperation, method: str
 ) -> dict[str, tuple[HttpContent, ...]]:
     statuses: dict[str, tuple[HttpContent, ...]] = {}
     for status, value in operation.get("responses", {}).items():
@@ -346,7 +357,7 @@ def _response_types(
 def _parameters(
     document: dict[str, Any],
     item: dict[str, Any],
-    op: dict[str, Any],
+    op: _HttpOperation,
     *,
     path: str,
     body: bool,
