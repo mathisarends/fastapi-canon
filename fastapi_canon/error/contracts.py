@@ -8,6 +8,7 @@ from fastapi_canon.errors import ErrorConfigurationError
 
 type AnyError = Error[Any]
 
+DEFAULT_TYPE_BASE = "urn:fastapi-canon:problem"
 ERRORS_EXTENSION = "x-fastapi-canon-errors"
 HTTP_STATUSES_EXTENSION = "x-fastapi-canon-http-statuses"
 SUCCESS_EXTENSION = "x-fastapi-canon-success"

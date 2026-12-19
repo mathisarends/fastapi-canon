@@ -2,7 +2,7 @@ import asyncio
 import inspect
 import time
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
-from contextlib import asynccontextmanager, nullcontext, suppress
+from contextlib import AsyncExitStack, asynccontextmanager, nullcontext, suppress
 from types import NoneType
 from typing import (
     Annotated,
@@ -28,7 +28,7 @@ from fastapi.websockets import WebSocketState
 from pydantic import BaseModel
 from starlette.types import Message
 
-from fastapi_canon.error import installed_catalog, registry_scope
+from fastapi_canon.error import AnyError, installed_catalog, registry_scope
 from fastapi_canon.error.contributions import (
     RegistryContributions,
     attach_error_registries,
@@ -89,7 +89,9 @@ from fastapi_canon.integrations.websockets.middleware import (
     serving_scope,
 )
 from fastapi_canon.integrations.websockets.protocol import (
+    RpcMethodDefinition,
     RpcProtocol,
+    RpcSubscriptionDefinition,
 )
 from fastapi_canon.integrations.websockets.routes import RegisteredRpcRoute
 from fastapi_canon.integrations.websockets.runtime import map_rejection
@@ -99,6 +101,7 @@ from fastapi_canon.integrations.websockets.websocket import (
     REJECTION_CLOSE_CODES,
     close_reason,
 )
+from fastapi_canon.routing.injection import ADMISSION, Admission
 
 type FastApiResolverFactory = Callable[[WebSocket], RpcResolverLike]
 
@@ -619,6 +622,7 @@ class CanonWebSocketRouter(APIRouter):
             else self._custom_handler(endpoint, handler)
         )
         setattr(handler_function, ENDPOINT_ATTRIBUTE, endpoint)
+        handler_function.__dict__["__canon_admission__"] = self._gate_admission
         attach_route(
             handler_function,
             RegisteredRpcRoute(
@@ -666,13 +670,18 @@ class CanonWebSocketRouter(APIRouter):
             or endpoint.before_accept is not None
         )
         roots: list[tuple[str, tuple[type[Any], ...] | None]] = []
-        for method in protocol.methods:
+        operations: tuple[RpcMethodDefinition | RpcSubscriptionDefinition, ...] = (
+            *protocol.methods,
+            *protocol.subscriptions,
+        )
+        for method in operations:
+            required = [
+                parameter.dependency for parameter in method.injected_parameters
+            ]
+            for gate in method.gates:
+                required.extend(gate.dependencies)
             dependencies = tuple(
-                dict.fromkeys(
-                    parameter.dependency
-                    for parameter in method.injected_parameters
-                    if parameter.dependency not in available
-                )
+                dict.fromkeys(dep for dep in required if dep not in available)
             )
             roots.append(
                 (
@@ -683,17 +692,37 @@ class CanonWebSocketRouter(APIRouter):
                     else dependencies,
                 )
             )
-        roots.extend(
-            (operation.name, None)
-            for operation in protocol.subscriptions
-            if operation.injected_parameters
-        )
         return tuple(roots)
+
+    @asynccontextmanager
+    async def _gate_admission(
+        self, websocket: WebSocket, errors: Sequence[AnyError]
+    ) -> AsyncGenerator[None]:
+        contracts = rejecting_contracts(errors, "Router gates")
+        rejections = chain_rejections(self._rejections, contract_rejections(contracts))
+        catch = asynccontextmanager(_reject_failures(rejections))
+        async with catch(websocket):
+            if ADMISSION in websocket.scope:
+                yield
+                return
+            async with AsyncExitStack() as stack:
+                resolver = await stack.enter_async_context(
+                    self._preparation_scope(websocket)
+                )
+                websocket.scope[ADMISSION] = Admission(resolver.resolve, stack)
+                try:
+                    yield
+                finally:
+                    websocket.scope.pop(ADMISSION, None)
 
     @asynccontextmanager
     async def _preparation_scope(
         self, websocket: WebSocket
     ) -> AsyncGenerator[RpcResolver]:
+        admission: Admission | None = websocket.scope.get(ADMISSION)
+        if admission is not None:
+            yield as_resolver(admission.resolve)
+            return
         adapter = self._adapter_for(websocket)
         prepare = getattr(adapter, "preparation_scope", None)
         if prepare is not None:
@@ -747,11 +776,7 @@ class CanonWebSocketRouter(APIRouter):
 
     def _handler(self, endpoint: RpcAnyEndpoint) -> Callable[..., Awaitable[None]]:
         async def handler(websocket: WebSocket, context: Any = None) -> None:
-            if context is not None and endpoint.context is not None:
-                context = {
-                    **context,
-                    endpoint.context: context[self._context_type],
-                }
+            context = await self._serving_context(websocket, endpoint, context)
             await serve_websocket(
                 endpoint,
                 websocket,
@@ -868,11 +893,7 @@ class CanonWebSocketRouter(APIRouter):
             if websocket_name not in signature.parameters:
                 arguments.pop(websocket_name)
             context = arguments.pop(context_name, None)
-            if context is not None and endpoint.context is not None:
-                context = {
-                    **context,
-                    endpoint.context: context[self._context_type],
-                }
+            context = await self._serving_context(websocket, endpoint, context)
             resolver = as_resolver(self._resolver_for(websocket))
             async with connection_scope(resolver, context) as scoped:
                 for parameter in injected:
@@ -891,6 +912,27 @@ class CanonWebSocketRouter(APIRouter):
             if self._websocket_resolver is not None
             else handler
         )
+
+    async def _serving_context(
+        self,
+        websocket: WebSocket,
+        endpoint: RpcAnyEndpoint,
+        context: dict[type, object] | None,
+    ) -> Mapping[type, object] | None:
+        if (
+            context is not None
+            and endpoint.context is not None
+            and self._context_type is not None
+        ):
+            context[endpoint.context] = context[self._context_type]
+        admission: Admission | None = websocket.scope.pop(ADMISSION, None)
+        if admission is None:
+            return context
+        await admission.finish()
+        if context is None:
+            return admission.identities
+        context.update(admission.identities)
+        return context
 
 
 def _parameter_name(signature: inspect.Signature, name: str) -> str:

@@ -306,6 +306,66 @@ async def terminal(message: Command) -> Output: ...
 `include_channel()` rejects a channel that contains binary streams and points to
 `@router.stream`.
 
+## Protect WebSocket operations
+
+Unreleased. Reuse [the project gates](05-composition.md#access-gates) across
+HTTP, binary streams, sockets and RPC.
+
+```python
+router = APIRouter(prefix="/projects", requires=signed_in)
+
+
+@router.stream("/{project_id}/video", requires=can_view)
+async def video(project_id: int) -> AsyncIterator[bytes]:
+    async for frame in frames(project_id):
+        yield frame
+
+
+@router.socket("/{project_id}/live", requires=can_view)
+async def live(socket: Inject[RpcSocket], user: Inject[Account]) -> None:
+    await socket.send(user.name)
+
+
+channel = WebSocketChannel(namespace="projects")
+
+
+@channel.method(requires=can_view)
+async def name(project_id: int, store: Inject[ProjectStore]) -> str:
+    project = await store.get(project_id)
+    return project.name
+
+
+@channel.stream(requires=can_view)
+async def changes(project_id: int) -> AsyncIterator[ProjectEvent]:
+    async for event in project_events(project_id):
+        yield event
+
+
+router.include_channel(channel, path="/rpc")
+```
+
+| Declaration | When Canon checks access |
+| --- | --- |
+| Router, `socket`, `stream`, `include_channel`, `include_channels` | Before accepting the WebSocket |
+| `channel.method` | On every call, after parameter validation |
+| `channel.stream` | On each open, before issuing a stream ID |
+
+Use matching typed operation arguments and `Inject[T]` in RPC gates. FastAPI
+`Depends` runs only during HTTP requests and handshakes. Denying a call or
+subscription leaves the connection open. Check changing permissions explicitly
+inside long-running handlers.
+
+For one Dishka identity provider across HTTP and handshakes, declare
+`connection = from_context(HTTPConnection, scope=Scope.REQUEST)` using
+`starlette.requests.HTTPConnection`. Read credentials from that connection.
+The verified identity remains injectable after acceptance. Return a standalone
+value because the gate's request scope closes before serving.
+
+Use `raises=` on the gate or endpoint. Handshake errors support 401, 403, 404
+and 503. OpenRPC lists them in `x-canon-handshake-errors` on the server, binary
+stream or socket. RPC operations list their own errors under `errors`.
+Keep native `@router.websocket` handlers on a separate router.
+
 ## Share WebSocket connection policy
 
 Pass a `WebSocketPolicy` to the router to share connection options across its

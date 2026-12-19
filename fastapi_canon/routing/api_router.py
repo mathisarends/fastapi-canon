@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from typing import TYPE_CHECKING, Any, TypedDict, Unpack
 
 from fastapi import APIRouter as FastAPIRouter
@@ -11,17 +11,19 @@ from fastapi.routing import APIWebSocketRoute, iter_route_contexts
 from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel, create_model
 from pydantic.fields import FieldInfo
+from starlette.requests import HTTPConnection
 from starlette.routing import BaseRoute, WebSocketRoute
 
 from fastapi_canon.error.contributions import error_registries
 from fastapi_canon.errors import ConfigurationError, ResponseConfigurationError
-from fastapi_canon.routing.gates import Requirements, gate_policy
+from fastapi_canon.routing.gates import AdmissionDependency, Requirements, gate_policy
 from fastapi_canon.routing.http import APIRouteOptions as APIRouteOptions
 from fastapi_canon.routing.http import CanonRouter
 from fastapi_canon.routing.http import IncludeRouterOptions as IncludeRouterOptions
 from fastapi_canon.routing.http import RouteOptions as RouteOptions
 from fastapi_canon.routing.http import RouterOptions as RouterOptions
 from fastapi_canon.routing.injected_route import InjectedRoute, inject_endpoint
+from fastapi_canon.routing.policy import RouterPolicy, normalize_raises
 from fastapi_canon.routing.traversal import iter_contract_routes
 
 if TYPE_CHECKING:
@@ -70,19 +72,15 @@ class APIRouter(CanonRouter):
         websocket_policy: WebSocketPolicy | None = None,
         **kwargs: Unpack[RouterOptions],
     ) -> None:
-        raw_policy: object = websocket_policy
-        if raw_policy is not None:
-            from fastapi_canon.integrations.websockets import WebSocketPolicy
-
-            if not isinstance(raw_policy, WebSocketPolicy):
-                msg = "websocket_policy must be a WebSocketPolicy instance or None"
-                raise ConfigurationError(msg)
+        _validate_websocket_policy(websocket_policy)
         kwargs.setdefault("route_class", InjectedRoute)
         self.websocket_policy = websocket_policy
         self._required_websocket_policies: list[WebSocketPolicy] = []
         self._websocket_children: list[APIRouter] = []
         self._defer_child_policies = False
         super().__init__(**kwargs)
+        if self.gate_dependencies:
+            self.dependencies.insert(0, _admission_dependency(self.raises))
         if include:
             self.include_routers(*include)
 
@@ -96,9 +94,11 @@ class APIRouter(CanonRouter):
         if self.gate_dependencies:
             for route in iter_route_contexts(self._routes):
                 dependencies = getattr(route, "dependencies", ())
-                if isinstance(route.original_route, WebSocketRoute) or not all(
-                    dep in dependencies for dep in self.gate_dependencies
-                ):
+                if isinstance(route.original_route, WebSocketRoute):
+                    self._check_websocket_route(
+                        route.original_route.path, route.original_route.endpoint, ()
+                    )
+                if not all(dep in dependencies for dep in self.gate_dependencies):
                     raise ConfigurationError(
                         f"Route {route.path!r} cannot inherit HTTP gates. "
                         "Register a FastAPI operation on the protected router."
@@ -182,6 +182,8 @@ class APIRouter(CanonRouter):
         path: str,
         name: str | None = None,
         dependencies: Sequence[Depends] = (),
+        requires: Requirements = (),
+        raises: Sequence[AnyError] = (),
         subprotocol: str | None = None,
         summary: str | None = None,
         **options: Unpack[ChannelOptions],
@@ -191,6 +193,8 @@ class APIRouter(CanonRouter):
             path=path,
             name=name,
             dependencies=dependencies,
+            requires=requires,
+            raises=raises,
             subprotocol=subprotocol,
             summary=summary,
             **options,
@@ -204,6 +208,8 @@ class APIRouter(CanonRouter):
         path: str,
         name: str | None = None,
         dependencies: Sequence[Depends] = (),
+        requires: Requirements = (),
+        raises: Sequence[AnyError] = (),
         subprotocol: str | None = None,
         summary: str | None = None,
         **options: Unpack[ChannelOptions],
@@ -225,9 +231,9 @@ class APIRouter(CanonRouter):
                 "include_channel accepts JSON-RPC methods and message streams; "
                 "declare binary streams with @router.stream and sockets with @router.socket"
             )
-        adapter = CanonWebSocketRouter(
-            prefix=self.prefix, **self._connection_options(options)
-        )
+        gates = self._admission_policy(path, requires, raises)
+        connection = self._connection_options(options, gates.raises)
+        adapter = CanonWebSocketRouter(prefix=self.prefix, **connection)
         adapter.socket(
             path,
             channels=[snapshot],
@@ -240,6 +246,7 @@ class APIRouter(CanonRouter):
             adapter,
             path,
             dependencies,
+            gates=gates.dependencies,
             default_name=name is None,
             source_channels=channels,
         )
@@ -253,6 +260,8 @@ class APIRouter(CanonRouter):
         summary: str | None = None,
         name: str | None = None,
         dependencies: Sequence[Depends] = (),
+        requires: Requirements = (),
+        raises: Sequence[AnyError] = (),
         subprotocol: str | None = None,
         **options: Unpack[ChannelOptions],
     ) -> Callable[[Stream], Stream]:
@@ -261,7 +270,8 @@ class APIRouter(CanonRouter):
             CanonWebSocketRouter,
         )
 
-        connection = self._connection_options(options)
+        gates = self._admission_policy(path, requires, raises)
+        connection = self._connection_options(options, gates.raises)
 
         def decorate(stream: Stream) -> Stream:
             channel = WebSocketChannel(namespace=self.namespace or "")
@@ -279,7 +289,11 @@ class APIRouter(CanonRouter):
                 subprotocol=subprotocol,
             )
             self._include_websocket_adapter(
-                adapter, path, dependencies, default_name=name is None
+                adapter,
+                path,
+                dependencies,
+                gates=gates.dependencies,
+                default_name=name is None,
             )
             return stream
 
@@ -295,6 +309,8 @@ class APIRouter(CanonRouter):
         summary: str | None = None,
         name: str | None = None,
         dependencies: Sequence[Depends] = (),
+        requires: Requirements = (),
+        raises: Sequence[AnyError] = (),
         subprotocol: str | None = None,
         **options: Unpack[ChannelOptions],
     ) -> Callable[[Handler], Handler]:
@@ -304,7 +320,8 @@ class APIRouter(CanonRouter):
         )
         from fastapi_canon.integrations.websockets.channel import declare_socket
 
-        connection = self._connection_options(options)
+        gates = self._admission_policy(path, requires, raises)
+        connection = self._connection_options(options, gates.raises)
 
         def decorate(handler: Handler) -> Handler:
             channel = WebSocketChannel(namespace=self.namespace or "")
@@ -324,7 +341,11 @@ class APIRouter(CanonRouter):
                 subprotocol=subprotocol,
             )
             self._include_websocket_adapter(
-                adapter, path, dependencies, default_name=name is None
+                adapter,
+                path,
+                dependencies,
+                gates=gates.dependencies,
+                default_name=name is None,
             )
             return handler
 
@@ -401,12 +422,33 @@ class APIRouter(CanonRouter):
 
         return decorate
 
-    def _connection_options(self, options: ChannelOptions) -> ChannelOptions:
+    def _admission_policy(
+        self, path: str, requires: Requirements, raises: Sequence[AnyError]
+    ) -> RouterPolicy:
+        gates = gate_policy(requires, path=self.prefix + path)
+        local = normalize_raises(raises, parameter="raises")
+        errors = (*self.raises, *gates.raises, *local)
+        if not errors:
+            return gates
+        admission = _admission_dependency(
+            errors, prepare_gates=bool(gates.dependencies)
+        )
+        return RouterPolicy(
+            dependencies=[admission, *gates.dependencies], raises=errors
+        )
+
+    def _connection_options(
+        self,
+        options: ChannelOptions,
+        raises: Sequence[AnyError],
+    ) -> ChannelOptions:
         from fastapi_canon.integrations.websockets.policy import (
             apply_websocket_policy,
         )
 
-        return apply_websocket_policy(self.websocket_policy, options)
+        merged = apply_websocket_policy(self.websocket_policy, options)
+        merged["rejects"] = (*merged.get("rejects", ()), *raises)
+        return merged
 
     def _websocket_requirements(self) -> list[WebSocketPolicy]:
         own = [] if self.websocket_policy is None else [self.websocket_policy]
@@ -423,10 +465,11 @@ class APIRouter(CanonRouter):
         endpoint: Callable[..., Any],
         requirements: Sequence[WebSocketPolicy],
     ) -> None:
-        if self.gate_dependencies:
+        if self.gate_dependencies and not hasattr(endpoint, "__canon_admission__"):
             raise ConfigurationError(
-                f"WebSocket route {path!r} cannot inherit HTTP gates. "
-                "Use a separate router with websocket_policy."
+                f"Native WebSocket route {path!r} cannot inherit Canon gates. "
+                "Use @router.socket for gates and websocket_policy or put native "
+                "handlers on a separate router."
             )
         if not requirements:
             return
@@ -460,6 +503,7 @@ class APIRouter(CanonRouter):
         path: str,
         dependencies: Sequence[Depends],
         *,
+        gates: Sequence[Depends],
         default_name: bool,
         source_channels: tuple[WebSocketChannel, ...] = (),
     ) -> None:
@@ -484,7 +528,9 @@ class APIRouter(CanonRouter):
             path,
             route.endpoint,
             name=route.name,
-            dependencies=[*dependencies, *route.dependencies],
+            dependencies=[*route.dependencies, *gates, *dependencies]
+            if gates
+            else [*dependencies, *route.dependencies],
         )
         self._included_error_registries.extend(error_registries(adapter))
 
@@ -504,6 +550,29 @@ def activate_child_policies(router: FastAPIRouter) -> None:
             for policy in router._websocket_requirements():
                 child._require_websocket_policy(policy)
         router._defer_child_policies = False
+
+
+def _validate_websocket_policy(policy: object) -> None:
+    if policy is not None:
+        from fastapi_canon.integrations.websockets import WebSocketPolicy
+
+        if not isinstance(policy, WebSocketPolicy):
+            msg = "websocket_policy must be a WebSocketPolicy instance or None"
+            raise ConfigurationError(msg)
+
+
+def _admission_dependency(
+    errors: Sequence[AnyError], *, prepare_gates: bool = True
+) -> AdmissionDependency:
+    async def prepare(connection: HTTPConnection) -> AsyncGenerator[None]:
+        if not prepare_gates or not isinstance(connection, WebSocket):
+            yield
+            return
+        admit = connection.scope["endpoint"].__canon_admission__
+        async with admit(connection, errors):
+            yield
+
+    return AdmissionDependency(prepare, errors=tuple(errors))
 
 
 def _channel_path_model(protocol: RpcProtocol) -> type[BaseModel] | None:

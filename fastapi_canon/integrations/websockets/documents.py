@@ -14,12 +14,24 @@ class TransportDocument(TypedDict):
     subprotocols: NotRequired[list[str]]
 
 
+class HandshakeError(TypedDict):
+    status: int
+    code: str
+    title: str
+
+
+HandshakeDetails = TypedDict(
+    "HandshakeDetails", {"x-canon-handshake-errors": list[HandshakeError]}, total=False
+)
+
+
 ServerDocument = TypedDict(
     "ServerDocument",
     {
         "name": str,
         "url": str,
         "x-rpckit-transport": TransportDocument,
+        "x-canon-handshake-errors": NotRequired[list[HandshakeError]],
         "summary": NotRequired[str],
         "variables": NotRequired[dict[str, JsonObject]],
     },
@@ -31,7 +43,7 @@ class StreamContentTypes(TypedDict, total=False):
     inputContentType: str
 
 
-class ConnectionDetails(TypedDict, total=False):
+class ConnectionDetails(HandshakeDetails, total=False):
     summary: str
     variables: dict[str, JsonObject]
     subprotocols: list[str]

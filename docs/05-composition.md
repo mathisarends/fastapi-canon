@@ -60,7 +60,8 @@ APP-scoped.
 
 ## Access gates
 
-In 0.38.0, use `requires=` to protect HTTP routes and SSE admission.
+Use `requires=` to protect HTTP routes and SSE admission (0.38.0).
+WebSocket gates and `@gate(raises=...)` are unreleased.
 Register a request-scoped Dishka provider for your `Account` in one feature.
 It verifies the credentials and returns the account or raises `LoginRequired`.
 Share the same gate across features.
@@ -72,20 +73,27 @@ login_required = Error(LoginRequired, status=401, code="login_required")
 signed_in = authenticated(Account, error=login_required)
 
 
-@gate(requires=signed_in)
-async def project_admin(
-    project_id: int, user: Inject[Account], roles: Inject[Roles]
+@gate(requires=signed_in, raises=[project_missing])
+async def can_view(
+    project_id: int, user: Inject[Account], projects: Inject[ProjectStore]
 ) -> bool:
-    return await roles.is_admin(user.id, project_id)
+    project = await projects.get(project_id)
+    return project.can_view(user)
 
 
 projects = APIRouter(prefix="/projects", requires=signed_in)
 
 
-@projects.get("/{project_id}/settings", requires=project_admin)
+@projects.get("/{project_id}/settings", requires=can_view)
 async def settings(project_id: int, store: Inject[ProjectStore]) -> Settings:
     return await store.settings(project_id)
 ```
+
+Keep shared gates in `authentication/presentation/gates.py` and project gates
+beside the project's `router.py`. If `projects.get()` raises `ProjectMissing`,
+declare its [404 error](02-errors.md#define-an-error) on `can_view`. Every use
+inherits 401, 403 and 404, including through another gate. Endpoint errors add
+to that contract.
 
 - Router gates also protect included routes and handlers without a user argument.
   Operation gates add checks. All gates in `requires=[first, second]` must pass.
@@ -97,8 +105,7 @@ async def settings(project_id: int, store: Inject[ProjectStore]) -> Settings:
 - For token renewal, use a separate `authenticated(RefreshingUser, error=login_required)`
   on a route outside the access-protected router. Your provider owns credential
   extraction and verification. Declare the OpenAPI security scheme separately.
-- Put WebSockets on a separate router with a
-  [connection policy](20-routers.md#share-websocket-connection-policy).
+- Reuse [the same gates on WebSockets](20-routers.md#protect-websocket-operations).
 
 ## Router policies
 

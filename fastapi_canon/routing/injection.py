@@ -1,8 +1,30 @@
+from collections.abc import Awaitable, Callable
+from contextlib import AsyncExitStack
 from functools import cache
 from typing import TYPE_CHECKING, Annotated, Any, TypeAliasType, get_args, get_origin
 
 from fastapi import Depends
 from starlette.requests import HTTPConnection
+
+
+class Admission:
+    def __init__(
+        self, resolve: Callable[[type], Awaitable[Any]], stack: AsyncExitStack
+    ) -> None:
+        self._stack = stack
+        self._resolve = resolve
+        self.identities: dict[type, object] = {}
+
+    async def resolve(self, dependency: type) -> Any:
+        if dependency in self.identities:
+            return self.identities[dependency]
+        return await self._resolve(dependency)
+
+    async def finish(self) -> None:
+        await self._stack.aclose()
+
+
+ADMISSION = "fastapi_canon.admission"
 
 
 class _Injection:
@@ -39,6 +61,9 @@ def injected_resolver_dependency(dependency: object) -> Any | None:
 
 def injected_resolver(dependency: Any) -> Any:
     async def resolve(connection: HTTPConnection) -> Any:
+        admission: Admission | None = connection.scope.get(ADMISSION)
+        if admission is not None:
+            return await admission.resolve(dependency)
         container = getattr(connection.state, "dishka_container", None)
         if container is None:
             raise RuntimeError(

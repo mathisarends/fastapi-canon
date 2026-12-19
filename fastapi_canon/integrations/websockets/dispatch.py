@@ -4,6 +4,7 @@ from typing import Any, cast
 from pydantic import BaseModel, ValidationError
 from pydantic_core import InitErrorDetails
 
+from fastapi_canon.integrations.websockets.access import authorize
 from fastapi_canon.integrations.websockets.adapter import adapter
 from fastapi_canon.integrations.websockets.connection import RpcConnection
 from fastapi_canon.integrations.websockets.dependencies import (
@@ -84,11 +85,10 @@ async def handler_arguments(
     definition: RpcMethodDefinition | RpcSubscriptionDefinition,
     params: BaseModel | None,
     resolver: RpcResolver,
+    *,
+    admission_only: bool = False,
 ) -> dict[str, Any]:
-    arguments = {
-        parameter.name: await resolver.resolve(parameter.dependency)
-        for parameter in definition.injected_parameters
-    }
+    arguments: dict[str, Any] = {}
     if params is not None:
         if definition.params_parameter is not None:
             arguments[definition.params_parameter] = params
@@ -109,6 +109,13 @@ async def handler_arguments(
             ) from error
         for name in definition.path_parameters:
             arguments[name] = getattr(values, name)
+    if definition.gates and (
+        admission_only or isinstance(definition, RpcMethodDefinition)
+    ):
+        resolver = await authorize(definition.gates, arguments, resolver)
+    if not admission_only:
+        for parameter in definition.injected_parameters:
+            arguments[parameter.name] = await resolver.resolve(parameter.dependency)
     return arguments
 
 

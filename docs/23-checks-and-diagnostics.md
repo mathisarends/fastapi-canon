@@ -94,7 +94,7 @@ application behavior. Independent failures can appear together.
 | `canon.handlers.E001` | Exception-handler conflicts. |
 | `canon.errors.E001` | Incompatible feature/policy error catalogs. |
 | `canon.providers.E001` | Provider sources, instrumentation declarations or the Dishka graph are invalid. |
-| `canon.providers.E002` | A mounted JSON-RPC method has a missing service root or unreadable dependency declarations. |
+| `canon.providers.E002` | A mounted RPC operation has a missing service root or unreadable dependency declarations. |
 | `canon.providers.E003` | An HTTP/SSE endpoint root is unavailable at its execution scope, or its declarations are unreadable. |
 | `canon.providers.E005` | A feature lifespan injects a service without an APP-scope binding. |
 | `canon.providers.E006` | An integration binds a dependency already supplied by a feature, another provider phase or an override. |
@@ -203,8 +203,8 @@ Each `rpc.method_dependencies:<feature>:<path>:<method>` result describes this
 bounded check. Explicit resolvers (including explicit Dishka adapters), custom
 resolver scopes/handlers, dynamic `before_accept` values and externally installed
 containers retain their ownership; application roots that cannot be verified
-without executing them are `skipped`. Injected message stream roots
-and binary/raw endpoint profiles are also skipped. They add no missing-binding
+without executing them are `skipped`. The unreleased checks also cover message
+streams and RPC gates. Binary/raw endpoint profiles are skipped. They add no missing-binding
 error, so `build()` remains supported, but make a preflight report incomplete.
 An unreadable declaration is an incomplete error without exposing exception
 details. `--require-complete` rejects an incomplete report; it does not execute

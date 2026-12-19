@@ -45,7 +45,7 @@ from fastapi_canon.diagnostics import (
     qualified_name,
 )
 from fastapi_canon.error import ErrorCatalog, ErrorRegistry, installed_catalog
-from fastapi_canon.error.contracts import SUCCESS_EXTENSION
+from fastapi_canon.error.contracts import DEFAULT_TYPE_BASE, SUCCESS_EXTENSION
 from fastapi_canon.errors import ErrorConfigurationError, FeatureConfigurationError
 from fastapi_canon.integration import (
     Installer,
@@ -66,8 +66,6 @@ from fastapi_canon.routing.traversal import iter_contract_routes
 if TYPE_CHECKING:
     from fastapi_canon.composition.configuration import CompositionConfig
     from fastapi_canon.composition.feature import Feature
-
-_DEFAULT_TYPE_BASE = "urn:fastapi-canon:problem"
 
 
 @dataclass(frozen=True, slots=True)
@@ -201,7 +199,7 @@ def prepare_registry(
         type_base=(
             composition.errors.type_base
             or (registry.type_base if registry is not None else None)
-            or _DEFAULT_TYPE_BASE
+            or DEFAULT_TYPE_BASE
         ),
     )
 

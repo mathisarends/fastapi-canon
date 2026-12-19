@@ -812,6 +812,32 @@ def endpoint():
     assert "api.missing" in report.operations[0].diagnostics[0].message
 
 
+def test_nested_gates_declare_predicate_failures_for_http_and_rpc(
+    tmp_path: Path,
+) -> None:
+    report = analyze(
+        tmp_path,
+        PRELUDE
+        + """
+from fastapi_canon import gate
+from fastapi_canon.integrations.websockets import WebSocketChannel
+channel = WebSocketChannel()
+@gate(raises=[missing])
+def visible():
+    raise Missing()
+@gate(requires=visible)
+def owner():
+    return True
+@router.get('/', requires=owner)
+def endpoint(): return True
+@channel.method(requires=owner)
+async def view(): return True
+""",
+    )
+    assert len(report.operations) == 2
+    assert codes(report) == []
+
+
 def test_dynamic_gate_factory_marks_router_incomplete(tmp_path: Path) -> None:
     report = analyze(
         tmp_path,

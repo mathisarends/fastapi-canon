@@ -9,11 +9,12 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Self
 
-from fastapi_canon.error import ErrorCatalog, registry_scope
+from fastapi_canon.error import AnyError, ErrorCatalog, registry_scope
 from fastapi_canon.integrations.websockets.documents import (
     BinaryStreamDocument,
     CloseDocument,
     ConnectionDetails,
+    HandshakeError,
     ServerDocument,
     SocketDetails,
     SocketDocument,
@@ -157,6 +158,7 @@ def contract_from_endpoints(
     title: str,
     base_url: str,
     description: str,
+    handshakes: Mapping[str, tuple[AnyError, ...]] | None = None,
     variables: Mapping[ServerVariableName, ServerVariable] | None = None,
 ) -> RpcContract:
     from fastapi_canon.integrations.websockets.definition import (
@@ -208,13 +210,22 @@ def contract_from_endpoints(
             name: supplied.get(name, ServerVariable(default=f"{{{name}}}")).document()
             for name in names
         }
+        document: ServerDocument | BinaryStreamDocument | SocketDocument
         match endpoint:
             case RpcEndpoint():
-                servers.append(_server(endpoint, url, documented))
+                document = _server(endpoint, url, documented)
+                servers.append(document)
             case RpcStreamEndpoint():
-                streams.append(_binary_stream(endpoint, url, documented))
+                document = _binary_stream(endpoint, url, documented)
+                streams.append(document)
             case RpcSocketEndpoint():
-                sockets.append(_socket(endpoint, url, documented))
+                document = _socket(endpoint, url, documented)
+                sockets.append(document)
+        if handshakes is not None and endpoint.path in handshakes:
+            document["x-canon-handshake-errors"] = [
+                HandshakeError(status=error.status, code=error.code, title=error.title)
+                for error in handshakes[endpoint.path]
+            ]
     unused = set(supplied) - used
     if unused:
         raise ProtocolDefinitionError(

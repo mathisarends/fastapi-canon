@@ -156,6 +156,56 @@ def test_nested_gates_run_in_order_once_with_path_and_injected_values() -> None:
     }
 
 
+def test_nested_gate_errors_are_shared_by_http_and_sse() -> None:
+    class Missing(Exception):
+        pass
+
+    missing = Error(Missing, status=404, code="project_missing")
+    conflict = Error(ReadOnly, status=409, code="read_only")
+
+    @gate(requires=signed_in, raises=[missing])
+    async def visible(project_id: int) -> bool:
+        if project_id == 0:
+            raise Missing
+        return True
+
+    @gate(requires=visible)
+    def editor(user: CurrentUser) -> bool:
+        return user.name == "alice"
+
+    router = APIRouter()
+
+    @router.get("/{project_id}/settings", requires=editor, raises=[conflict])
+    async def settings() -> str:
+        raise ReadOnly
+
+    @router.get(
+        "/{project_id}/events", requires=editor, response_class=EventSourceResponse
+    )
+    async def events() -> AsyncIterator[int]:
+        yield 1
+
+    app = Composition(
+        features=[
+            Feature(name="projects", providers=[IdentityProvider], routers=[router])
+        ]
+    ).build(FastAPI())
+    paths = app.openapi()["paths"]
+    with TestClient(app) as client:
+        for resource in ("settings", "events"):
+            operation = paths[f"/{{project_id}}/{resource}"]["get"]
+            assert {"401", "403", "404"} <= operation["responses"].keys()
+            result = client.get(f"/0/{resource}", headers={"cookie": "access=alice"})
+            assert result.status_code == 404
+            assert result.json()["code"] == "project_missing"
+        assert "409" in paths["/{project_id}/settings"]["get"]["responses"]
+        assert "409" not in paths["/{project_id}/events"]["get"]["responses"]
+        assert (
+            client.get("/7/settings", headers={"cookie": "access=alice"}).status_code
+            == 409
+        )
+
+
 def test_stream_admission_rejects_before_the_generator_runs() -> None:
     opened: list[bool] = []
 

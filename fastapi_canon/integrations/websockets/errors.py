@@ -18,6 +18,7 @@ from fastapi_canon.error import (
     resolved_registry,
 )
 from fastapi_canon.error.catalog import problem_for
+from fastapi_canon.error.contracts import DEFAULT_TYPE_BASE
 from fastapi_canon.integrations.websockets.connection import (
     RpcReject,
     RpcRejection,
@@ -584,4 +585,6 @@ def _details_type(
 
 @cache
 def _canon_binding(error: Error[Any], registry: ErrorRegistry) -> CanonBinding:
+    if registry.type_uri_for(error) is None:
+        registry = ErrorRegistry.merge(registry, type_base=DEFAULT_TYPE_BASE)
     return CanonBinding(error, registry)

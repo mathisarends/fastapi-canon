@@ -54,6 +54,7 @@ from fastapi_canon.integrations.websockets.streams import (
     RpcBinaryInput,
     RpcBinaryOutput,
 )
+from fastapi_canon.routing.gates import GateStep, Requirements, gate_errors, gate_steps
 
 
 class _TimeoutDefault(Enum):
@@ -75,6 +76,7 @@ class RpcChannelMethod:
     _has_timeout: bool = False
     idempotent: bool = False
     params_name: str = ""
+    gates: tuple[GateStep, ...] = ()
 
     @property
     def has_timeout(self) -> bool:
@@ -170,6 +172,7 @@ class WebSocketChannel:
         *,
         summary: str | None = None,
         raises: Iterable[RpcErrorDeclaration] = (),
+        requires: Requirements = (),
         timeout_seconds: float | _TimeoutDefault | None = _INHERIT_TIMEOUT,
         idempotent: bool = False,
     ) -> Callable[[Handler], Handler]: ...
@@ -181,6 +184,7 @@ class WebSocketChannel:
         *,
         summary: str | None = None,
         raises: Iterable[RpcErrorDeclaration] = (),
+        requires: Requirements = (),
         timeout_seconds: float | _TimeoutDefault | None = _INHERIT_TIMEOUT,
         idempotent: bool = False,
     ) -> Any:
@@ -192,13 +196,14 @@ class WebSocketChannel:
         if has_timeout and timeout_seconds is not None:
             _validate_timeout(timeout_seconds)
         if isinstance(name, FunctionType):
-            return self.method()(name)
+            return self.method(requires=requires, raises=raises)(name)
         if name is not None and not isinstance(name, str):
             raise ProtocolDefinitionError(
                 "RPC method decorator expects a function or name"
             )
         local_name = None if name is None else _name(name, "method name")
-        raises = tuple(raises)
+        gates = gate_steps(requires)
+        raises = (*gate_errors(gates), *raises)
 
         def decorate(function: FunctionType) -> FunctionType:
             channel.validate_function(function, "method", coroutine=True)
@@ -223,6 +228,7 @@ class WebSocketChannel:
                     has_timeout,
                     idempotent,
                     wire_name,
+                    gates,
                 )
             )
             return function
@@ -242,6 +248,7 @@ class WebSocketChannel:
         input_content_type: str | None = None,
         summary: str | None = None,
         raises: Iterable[RpcErrorDeclaration] = (),
+        requires: Requirements = (),
     ) -> Callable[[FunctionType], FunctionType]: ...
 
     def stream(
@@ -253,11 +260,12 @@ class WebSocketChannel:
         input_content_type: str | None = None,
         summary: str | None = None,
         raises: Iterable[RpcErrorDeclaration] = (),
+        requires: Requirements = (),
     ) -> Any:
         channel = self
         channel.ensure_mutable()
         if isinstance(name, FunctionType):
-            return self.stream()(name)
+            return self.stream(requires=requires, raises=raises)(name)
         if name is not None and not isinstance(name, str):
             raise ProtocolDefinitionError(
                 "RPC stream decorator expects a function or name"
@@ -273,7 +281,8 @@ class WebSocketChannel:
                 "RPC stream input_content_type cannot be empty"
             )
 
-        raises = tuple(raises)
+        gates = gate_steps(requires)
+        raises = (*gate_errors(gates), *raises)
 
         def decorate(function: FunctionType) -> FunctionType:
             channel.validate_function(function, "stream", coroutine=False)
@@ -297,6 +306,7 @@ class WebSocketChannel:
                     summary=summary or _docstring_summary(function),
                     resolver_scope=channel.resolver_scope,
                     raises=merged_raises,
+                    gates=gates,
                 )
                 if any(
                     item.dependency in (RpcBinaryInput, RpcBinaryOutput)
@@ -308,6 +318,10 @@ class WebSocketChannel:
                 channel.reserve_name(wire_name)
                 channel._subscriptions.append(message_stream)
                 return function
+            if gates:
+                raise ProtocolDefinitionError(
+                    "Declare binary stream gates on @router.stream"
+                )
             if raises:
                 raise ProtocolDefinitionError(
                     "Binary stream errors use endpoint rejections, not raises"
@@ -389,6 +403,7 @@ class WebSocketChannel:
                     handler_name=r.function.__name__,
                     summary=r.summary,
                     raises=r.raises,
+                    gates=r.gates,
                     server=None,
                     resolver_scope=r.resolver_scope,
                     timeout_seconds=r.timeout_seconds,

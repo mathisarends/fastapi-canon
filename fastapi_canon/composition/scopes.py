@@ -81,7 +81,7 @@ async def _http_request_scope(
         yield
         return
     async with connection.app.state.dishka_container(
-        {Request: connection}, scope=Scope.REQUEST
+        {Request: connection, HTTPConnection: connection}, scope=Scope.REQUEST
     ) as container:
         connection.state.dishka_container = container
         try:
