@@ -21,6 +21,10 @@ you use. All integrations share the Canon version.
 [Package metadata](../pyproject.toml) lists all bounds. The [lockfile](../uv.lock)
 pins development versions.
 
+**Unreleased:** Use `dependencies=[Annotated[User, Depends(current_user)]]`
+on FastAPI 0.167 or later. Use `dependencies=[Depends(current_user)]` to
+support the full FastAPI range.
+
 ## Verification scope
 
 The 0.38.0 release passed Linux checks on Python 3.12–3.15, Windows checks on
@@ -43,7 +47,9 @@ Canon relies on some upstream behavior that is not documented as public API.
 | Upstream | Internal behavior | Used by | Guard |
 | --- | --- | --- | --- |
 | FastAPI | `app._telemetry` configuration dictionary | `otel` native bridge | Field check before installation; telemetry bridge check |
-| FastAPI | `APIRoute.dependant` / `Dependant` fields and `ModelField` attributes | Composition inspection | Introspection and contract tests |
+| FastAPI | `APIRoute.dependant` lists route dependencies before parameter dependencies | Dependency origins in `inspect_app()` | Introspection tests |
+| FastAPI | `include_router` appends event handlers to the parent router | Router lifespan composition | Startup and shutdown tests |
+| FastAPI | `Dependant` fields and `ModelField` attributes | Composition inspection | Introspection and contract tests |
 | FastAPI | `iter_route_contexts` and `RouteContext` | Effective route paths, contract export and selection | Core minimum 0.165.0; 0.143.1 is the first version with WebSocket paths for included routers; route and contract tests |
 | FastAPI | Mutating `router.routes` before `include_router` | Request-scope installation | Scope tests for direct and included routes |
 | FastAPI | `openapi_extra` passed by identity to included routes | Declaration origins and endpoint lookup | Introspection tests through nested includes |

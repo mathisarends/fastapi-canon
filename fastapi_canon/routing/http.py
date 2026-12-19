@@ -4,10 +4,9 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from types import MappingProxyType
-from typing import Any, TypedDict, Unpack
+from typing import TYPE_CHECKING, Any, TypedDict, Unpack
 
-from fastapi import APIRouter
-from fastapi.params import Depends
+from fastapi import APIRouter, params
 from fastapi.responses import JSONResponse, Response
 from fastapi.routing import APIRoute
 from fastapi.types import IncEx
@@ -25,6 +24,11 @@ from fastapi_canon.response import CanonResponse
 from fastapi_canon.routing.gates import Requirements, gate_policy
 from fastapi_canon.routing.policy import RouterPolicy, normalize_raises, validate_policy
 
+if TYPE_CHECKING:
+    type RouteDependency = params.Dependency
+else:
+    RouteDependency = getattr(params, "Dependency", params.Depends)
+
 
 class FormLimits(TypedDict, total=False):
     max_fields: int
@@ -34,7 +38,7 @@ class FormLimits(TypedDict, total=False):
 
 class OpenAPIOptions(TypedDict, total=False):
     tags: list[str | Enum] | None
-    dependencies: Sequence[Depends] | None
+    dependencies: Sequence[RouteDependency] | None
     # smelt: ignore-next[typing/untyped-dict-field] -- FastAPI's responses
     responses: dict[int | str, dict[str, Any]] | None
     callbacks: list[BaseRoute] | None
@@ -180,7 +184,7 @@ class CanonRouter(APIRouter):
         endpoint: Callable[..., Any],
         name: str | None = None,
         *,
-        dependencies: Sequence[Depends] | None = None,
+        dependencies: Sequence[RouteDependency] | None = None,
     ) -> None:
         registries = (
             *error_registries(endpoint),

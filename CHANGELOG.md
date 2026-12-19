@@ -17,6 +17,12 @@ All notable changes to `fastapi-canon` are documented in this file.
 - Standalone RPC servers use the default Canon problem URI for declared errors
   without an explicit type. Handle the declared code instead of an internal error.
 
+### Fixed
+
+- Router startup and shutdown handlers run once on FastAPI 0.166 and later.
+- On FastAPI 0.167 and later, router options accept `Annotated` dependencies
+  and `inspect_app()` reports where each dependency was declared.
+
 ## 0.38.0 - 2026-12-19
 
 ### Breaking changes

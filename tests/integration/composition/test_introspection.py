@@ -3,6 +3,7 @@ import json
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import FrozenInstanceError, asdict
 from functools import wraps
+from typing import Annotated
 
 import pytest
 from dishka import FromDishka, Provider, Scope, provide
@@ -171,6 +172,26 @@ def test_inspect_requires_an_installation_and_keeps_a_snapshot() -> None:
         snapshot.operation_by_id("later")
     with pytest.raises(FeatureConfigurationError, match="FastAPI instance"):
         inspect_app(router)  # type: ignore[arg-type]  # Rejects a non-application argument.
+
+
+def test_annotated_dependencies_keep_their_declaration_origins() -> None:
+    pytest.importorskip("fastapi", minversion="0.167.0")
+    router = ApplicationRouter()
+    router.get(
+        "/projects",
+        operation_id="projects.list",
+        dependencies=[Annotated[None, Depends(require_project)]],
+    )(lambda: [])
+    app = FastAPI(dependencies=[Annotated[None, Depends(require_authenticated_user)]])
+    Composition(features=[Feature(name="projects", routers=[router])]).build(app)
+
+    operation = inspect_app(app).operation_by_id("projects.list")
+    assert [
+        (dep.name.rsplit(".", 1)[-1], dep.origin) for dep in operation.dependencies
+    ] == [
+        ("require_authenticated_user", "application"),
+        ("require_project", "operation"),
+    ]
 
 
 def test_application_and_factory_dependencies_keep_their_origins() -> None:

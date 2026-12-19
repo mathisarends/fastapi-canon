@@ -18,7 +18,7 @@ from fastapi_canon.error.contributions import error_registries
 from fastapi_canon.errors import ConfigurationError, ResponseConfigurationError
 from fastapi_canon.routing.gates import AdmissionDependency, Requirements, gate_policy
 from fastapi_canon.routing.http import APIRouteOptions as APIRouteOptions
-from fastapi_canon.routing.http import CanonRouter
+from fastapi_canon.routing.http import CanonRouter, RouteDependency
 from fastapi_canon.routing.http import IncludeRouterOptions as IncludeRouterOptions
 from fastapi_canon.routing.http import RouteOptions as RouteOptions
 from fastapi_canon.routing.http import RouterOptions as RouterOptions
@@ -115,7 +115,7 @@ class APIRouter(CanonRouter):
         endpoint: Callable[..., Any],
         name: str | None = None,
         *,
-        dependencies: Sequence[Depends] | None = None,
+        dependencies: Sequence[RouteDependency] | None = None,
     ) -> None:
         self._check_websocket_route(
             self.prefix + path,
