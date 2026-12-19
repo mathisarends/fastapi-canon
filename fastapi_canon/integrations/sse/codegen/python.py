@@ -63,6 +63,7 @@ def generate_python(
     http_import = (
         "import httpx2 as httpx" if http_client == "httpx2" else "import httpx"
     )
+    app_sdk = models is not None
     if models is None:
         models = PythonModels(contract.declarations)
     grouped: dict[tuple[str, ...], list[Operation]] = {}
@@ -177,7 +178,7 @@ def generate_python(
         )
     output["models.py"] = models.render()
     output["client.py"] = env.get_template("python/client.py.j2").render(
-        groups=groups, http_import=http_import
+        groups=groups, http_import=http_import, app_sdk=app_sdk
     )
     output["problem.py"] = problem_runtime("python")
     output["runtime.py"] = runtime_source(http_client=http_client)

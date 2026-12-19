@@ -89,7 +89,8 @@
         on_overflow: RpcNotificationOverflowHandler | None = None,
         retry_attempts: int = 0,
         retry_attempt_timeout: float | None = None,
-        headers: (
+{% if app_sdk %}        auth: AuthSession | None = None,
+{% endif %}        headers: (
             Mapping[str, str] | Callable[[], Awaitable[Mapping[str, str]]] | None
         ) = None,
         socket_factory: WebSocketFactory | None = None,
@@ -118,11 +119,14 @@
         if url is not None:
             overrides.setdefault(ServerName.{{ servers[0].name | constant }}, url)
 {% endif %}
-        async def resolve_headers() -> Mapping[str, str] | None:
+{% if app_sdk %}        async def resolve_headers(url: str) -> Mapping[str, str] | None:
+            overrides = headers if headers is None or isinstance(headers, Mapping) else await headers()
+            return await auth.headers(AuthContext("rpc", url), overrides) if auth else overrides
+{% else %}        async def resolve_headers() -> Mapping[str, str] | None:
             if headers is None or isinstance(headers, Mapping):
                 return headers
             return await headers()
-
+{% endif %}
         async def open_transport(
             endpoint_url: str,
             *,
@@ -137,7 +141,7 @@
                 request_timeout=request_timeout,
                 notification_queue_size=notification_queue_size,
                 notification_overflow=notification_overflow,
-                headers=await resolve_headers(),
+                headers=await resolve_headers({% if app_sdk %}endpoint_url{% endif %}),
                 socket_factory=socket_factory,
                 on_overflow=on_overflow,
             )
@@ -145,20 +149,21 @@
         async def open_stream(endpoint: BinaryStreamEndpoint) -> BinaryStreamTransport:
             return await BinaryWebSocketStream.open(
                 endpoint,
-                headers=await resolve_headers(),
+                headers=await resolve_headers({% if app_sdk %}endpoint.url{% endif %}),
                 socket_factory=stream_socket_factory,
             )
 {% endif %}{% if sockets %}
         async def open_socket_transport(endpoint: SocketEndpoint) -> SocketTransport:
             return await SocketConnectionStream.open(
                 endpoint,
-                headers=await resolve_headers(),
+                headers=await resolve_headers({% if app_sdk %}endpoint.url{% endif %}),
                 socket_factory=socket_connection_factory,
             )
 {% endif %}
         pool = RpcTransportPool(
 {% if servers | length == 1 %}            endpoints=resolve_endpoints(variables, overrides),
 {% else %}            endpoints=resolve_endpoints(variables, servers),
+{% endif %}{% if app_sdk %}            auth=auth,
 {% endif %}            transport_factory=open_transport,
             request_timeout=request_timeout,
             notification_queue_size=notification_queue_size,

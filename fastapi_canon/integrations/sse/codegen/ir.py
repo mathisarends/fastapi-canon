@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, cast
@@ -480,8 +481,19 @@ class OpenApiTypes:
             name = identifier(
                 ref.rsplit("/", 1)[-1].replace("~1", "/").replace("~0", "~"), upper=True
             )
-            if name == "JsonValue" or (name in self.names and self.names[name] != ref):
-                raise ContractError(f"TypeScript type name collision: {name}")
+            if name == "JsonValue":
+                if target == {} or target is True:
+                    return Scalar("JsonValue")
+                raise ContractError(f"{ref} collides with the SDK's built-in JsonValue")
+            previous = self.names.get(name)
+            if previous is not None and previous != ref:
+                if previous.rsplit("/", 1)[-1] == ref.rsplit("/", 1)[-1] and json.dumps(
+                    self.pending[name], sort_keys=True
+                ) == json.dumps(target, sort_keys=True):
+                    return Reference(name)
+                raise ContractError(
+                    f"Schema name collision for {name}: {previous} and {ref}"
+                )
             self.names[name] = ref
             self.pending[name] = target
             return Reference(name)

@@ -85,7 +85,7 @@ def render_files(
         "problem.ts": renderer.module(
             problem_runtime("typescript").split("\n", 1)[1].strip()
         ),
-        "core.ts": renderer.core(),
+        "core.ts": renderer.core(app_sdk=shared_models is not None),
         "client.ts": renderer.client(),
         "index.ts": renderer.index(),
     }
@@ -238,9 +238,10 @@ class _Renderer:
             )
         )
 
-    def core(self) -> str:
+    def core(self, *, app_sdk: bool) -> str:
         body = render_template(
             "typescript/core.ts.j2",
+            app_sdk=app_sdk,
             transport_module=json.dumps(self._transport_module()),
             binary_streams=bool(self._ir.binary_streams),
             sockets=bool(self._ir.sockets),

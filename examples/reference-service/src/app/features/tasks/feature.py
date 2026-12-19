@@ -6,7 +6,7 @@ from app.features.tasks.domain import TaskRepository
 from app.features.tasks.infrastructure.provider import TaskProvider
 from app.features.tasks.presentation.router import router
 
-feature = Feature(
+tasks = Feature(
     name="tasks",
     routers=(router,),
     providers=(TaskProvider,),

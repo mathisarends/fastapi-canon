@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import codecs
 import re
-from collections.abc import AsyncGenerator, Mapping, Sequence
+from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
@@ -186,6 +187,9 @@ async def _iter_frames(
         yield event, "\n".join(data)
 
 
+type OpenStream = Callable[..., AbstractAsyncContextManager[httpx.Response]]
+
+
 class Transport:
     def __init__(
         self,
@@ -193,12 +197,14 @@ class Transport:
         *,
         headers: Mapping[str, str] | None = None,
         http_client: httpx.AsyncClient | None = None,
+        open_stream: OpenStream | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.headers = httpx.Headers(headers)
         # Streams may idle indefinitely, but an unreachable host should fail fast.
         self.http_client = http_client or httpx.AsyncClient(timeout=DEFAULT_TIMEOUT)
         self.owns_client = http_client is None
+        self.open_stream = open_stream or self.http_client.stream
 
     async def aclose(self) -> None:
         if self.owns_client:
@@ -232,7 +238,7 @@ class Transport:
         if body is not None:
             request_headers["Content-Type"] = "application/json"
         try:
-            async with self.http_client.stream(
+            async with self.open_stream(
                 method,
                 self.base_url + path,
                 params=tuple(query),

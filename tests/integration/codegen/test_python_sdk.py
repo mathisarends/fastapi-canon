@@ -6,12 +6,16 @@ import sys
 from datetime import datetime
 from pathlib import Path
 from types import ModuleType
-from typing import get_type_hints
+from typing import Any, get_type_hints
 from uuid import UUID
 
 import httpx2
 import pytest
 from pydantic import ValidationError
+from starlette.requests import Request
+from starlette.responses import Response
+from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.websockets import WebSocket
 
 from examples.canonical_errors.app import create_app
 from fastapi_canon.codegen.cli import main
@@ -189,8 +193,113 @@ async def test_http_package_executes_typed_requests_and_releases_downloads(
                     assert chunk == b"ab"
                     break
             assert response.is_closed
+            async with api.files.download() as pending:
+                await api.aclose()
+                assert pending.is_closed
         assert not http.is_closed
         assert (await http.get(url + "/internal")).json() is True
+    async with asyncio.timeout(5), sdk.Service(url) as disconnected:
+        with pytest.raises(sdk.TransportError) as failure:
+            await disconnected.files.send_data(body=b"offline")
+        assert isinstance(failure.value.__cause__, httpx2.TransportError)
+
+
+async def test_python_sdk_renews_a_shared_session(tmp_path: Path) -> None:
+    config = _project(
+        tmp_path, "examples.canonical_errors.app:create_app", "session_client", ""
+    )
+    generate(load_config(config))
+    sdk = _import(tmp_path, "session_client")
+    server = create_app()
+    expired: list[str] = []
+    seen: list[tuple[str, str]] = []
+    challenged = asyncio.Event()
+
+    async def credentials(context: object) -> dict[str, str]:
+        return {"Authorization": f"Bearer {len(expired)}"}
+
+    async def refresh(context: Any) -> None:
+        expired.append(context.transport)
+
+    def authenticate(app: ASGIApp) -> ASGIApp:
+        async def guard(scope: Scope, receive: Receive, send: Send) -> None:
+            if scope["type"] == "http":
+                auth = Request(scope).headers["authorization"]
+                seen.append((scope["path"], auth))
+                if auth == "Bearer 0":
+                    if len(seen) == 2:
+                        challenged.set()
+                    await challenged.wait()
+                    await Response(status_code=401)(scope, receive, send)
+                    return
+            elif scope["type"] == "websocket":
+                ws = WebSocket(scope, receive, send)
+                auth = ws.headers["authorization"]
+                seen.append((scope["path"], auth))
+                if auth == "Bearer 1":
+                    await ws.send_denial_response(Response(status_code=401))
+                    return
+                if auth == "Bearer 2":
+                    await ws.accept()
+                    await ws.close(code=1008, reason="credentials_expired")
+                    return
+            await app(scope, receive, send)
+
+        return guard
+
+    server.add_middleware(authenticate)
+    auth = sdk.ClientAuth(get_headers=credentials, on_credentials_expired=refresh)
+    async with (
+        asyncio.timeout(15),
+        serve(server) as base,
+        httpx2.AsyncClient() as http,
+        sdk.Service(
+            base.replace("ws://", "http://"), http_client=http, auth=auth
+        ) as api,
+    ):
+        stream = api.projects.events(project_id=1)
+        project, event = await asyncio.gather(
+            api.projects.get(project_id=1), anext(stream)
+        )
+        await stream.aclose()
+        assert project.id == event.sequence == 1
+        assert expired in (["http"], ["sse"])
+        with pytest.raises(sdk.RpcClientError):
+            await api.projects.cancel(project_id=1)
+        assert expired[1:] == ["rpc"]
+        assert seen[-2:] == [("/ws", "Bearer 1"), ("/ws", "Bearer 2")]
+        await api.projects.cancel(project_id=1)
+        assert expired[1:] == ["rpc", "rpc"]
+        assert seen[-1] == ("/ws", "Bearer 3")
+
+
+async def test_python_sdk_never_replays_a_write(tmp_path: Path) -> None:
+    config = _project(tmp_path, package="write_client")
+    generate(load_config(config))
+    sdk = _import(tmp_path, "write_client")
+    server = create_app()
+    received: list[bytes] = []
+    expired = asyncio.Event()
+
+    @server.put("/data")
+    async def reject(request: Request) -> Response:
+        received.append(await request.body())
+        return Response(status_code=401)
+
+    async def refresh(context: object) -> None:
+        expired.set()
+
+    auth = sdk.ClientAuth(on_credentials_expired=refresh)
+    async with (
+        asyncio.timeout(15),
+        serve(server) as base,
+        sdk.Service(base.replace("ws://", "http://"), auth=auth) as api,
+    ):
+        with pytest.raises(sdk.HttpError) as failure:
+            await api.files.send_data(body=b"once")
+        assert failure.value.status == 401
+        assert expired.is_set()
+        assert received == [b"once"]
 
 
 async def test_one_python_feature_shares_http_sse_and_rpc(tmp_path: Path) -> None:
@@ -315,10 +424,81 @@ def test_python_sdk_cli_diff_is_read_only_and_offline_regeneration_preserves_fil
     assert main([*args, "--check", "--diff"]) == 0
 
 
+def test_rpc_enum_default_is_a_member_even_when_declared_later(tmp_path: Path) -> None:
+    config = _project(
+        tmp_path, "examples.canonical_errors.app:create_app", "buttons_client", ""
+    )
+    generate(load_config(config))
+    path = tmp_path / "contracts/openrpc.json"
+    document = json.loads(path.read_bytes())
+    schemas = document["components"]["schemas"]
+    schemas["Side"] = {"type": "string", "enum": ["left", "right"]}
+    schemas["ProjectsCancelParams"]["properties"]["button"] = {
+        "$ref": "#/components/schemas/Side",
+        "default": "left",
+    }
+    path.write_text(json.dumps(document), encoding="utf-8")
+    generate(load_config(config), offline=True)
+    sdk = _import(tmp_path, "buttons_client")
+    params = sdk.ProjectsCancelParams(project_id=1)
+    assert params.button is sdk.Side("left")
+
+
+def test_nested_schema_reuses_only_an_identical_declaration(tmp_path: Path) -> None:
+    config = _project(tmp_path, package="mandates_client", settings="")
+    contracts = tmp_path / "contracts"
+    contracts.mkdir()
+    schema = {"type": "string", "enum": ["manual", "automatic"]}
+    first = "#/components/schemas/ActivationReason"
+    nested = "#/components/schemas/Conflict/$defs/ActivationReason"
+    conflict = {
+        "type": "object",
+        "$defs": {"ActivationReason": schema},
+        "properties": {
+            "expected": {"$ref": first},
+            "actual": {"$ref": nested},
+            "details": {"$ref": "#/components/schemas/JsonValue"},
+        },
+        "required": ["expected", "actual", "details"],
+    }
+    response = {"schema": {"$ref": "#/components/schemas/Conflict"}}
+    operation = {
+        "operationId": "mandates.conflict",
+        "responses": {
+            "200": {"description": "OK", "content": {"application/json": response}}
+        },
+    }
+    document = {
+        "openapi": "3.1.0",
+        "paths": {"/conflict": {"get": operation}},
+        "components": {
+            "schemas": {
+                "Conflict": conflict,
+                "ActivationReason": schema,
+                "JsonValue": {},
+            }
+        },
+    }
+    contract = contracts / "openapi.json"
+    contract.write_text(json.dumps(document), encoding="utf-8")
+    generate(load_config(config), offline=True)
+    sdk = _import(tmp_path, "mandates_client")
+    data = {"expected": "manual", "actual": "manual", "details": [None, {"ok": True}]}
+    result = sdk.Conflict.model_validate(data)
+    assert result.expected is result.actual
+    assert result.details == data["details"]
+    conflict["$defs"] = {"ActivationReason": {"type": "integer"}}
+    contract.write_text(json.dumps(document), encoding="utf-8")
+    with pytest.raises(ValueError, match="collision") as failure:
+        generate(load_config(config), offline=True)
+    assert first in str(failure.value) and nested in str(failure.value)
+
+
 @pytest.mark.parametrize(
     ("setting", "message"),
     [
         ('include-tags = ["missing"]', "Unknown include-tags"),
+        ('include-operations = ["missing"]', "Unknown or excluded include-operations"),
         ('operation-names = {"http:files.download" = "files.send_data"}', "collision"),
     ],
 )

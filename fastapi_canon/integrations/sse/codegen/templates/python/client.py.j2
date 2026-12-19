@@ -6,7 +6,9 @@ from types import TracebackType
 
 {{ http_import }}
 
-from .runtime import Transport
+{% if app_sdk %}from .runtime import OpenStream, Transport
+{% else %}from .runtime import Transport
+{% endif -%}
 {% for group in groups %}
 from .{{ group.directory }}.api import {{ group.class_name }}
 {% endfor %}
@@ -19,8 +21,14 @@ class Client:
         *,
         headers: Mapping[str, str] | None = None,
         http_client: httpx.AsyncClient | None = None,
-    ) -> None:
+{% if app_sdk %}        open_stream: OpenStream | None = None,
+{% endif %}    ) -> None:
+{% if app_sdk %}        self._transport = Transport(
+            base_url, headers=headers, http_client=http_client, open_stream=open_stream,
+        )
+{% else %}
         self._transport = Transport(base_url, headers=headers, http_client=http_client)
+{% endif -%}
 {% for group in groups %}
         self.{{ group.name }} = {{ group.class_name }}(self._transport)
 {% endfor %}

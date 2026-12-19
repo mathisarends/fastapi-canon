@@ -7,18 +7,19 @@ from pydantic import JsonValue
 
 from fastapi_canon.integrations.sse.codegen.names import identifier
 
+AUTH_TYPES = frozenset({"AuthContext", "ClientAuth"})
 _RESERVED = frozenset(
     {
+        *AUTH_TYPES,
         "Client",
         "ClientOptions",
-        "AuthContext",
         "AuthCredentials",
-        "ClientAuth",
         "HttpError",
         "HttpOptions",
         "Problem",
         "ProblemError",
         "ProtocolError",
+        "TransportError",
         "RpcClientError",
         "RpcConnectOptions",
         "createClient",
@@ -83,50 +84,9 @@ class SdkModels:
         rpc = _client_models(documents.get("openrpc", {}))
         self.schemas: dict[str, Any] = dict(http)
         self.embedded: dict[str, str] = {}
-        for name, schema in http.items():
-            base = name.removesuffix("Embedded")
-            if base != name and base in http and _embedded_problem(http[base], schema):
-                self.embedded[name] = base
-        self.rpc = {name: name for name in rpc}
-        for name in http.keys() & rpc.keys():
-            if not _same_shape(http[name], rpc[name]) and _embedded_problem(
-                http[name], rpc[name]
-            ):
-                variant = name + "Embedded"
-                if variant in rpc or (
-                    variant in http and self.embedded.get(variant) != name
-                ):
-                    raise ValueError(
-                        f"Embedded RPC problem model collides at {variant}"
-                    )
-                self.rpc[name] = variant
-                self.embedded[variant] = name
-        for name, schema in rpc.items():
-            self._add(
-                self.rpc[name],
-                _references(schema, "#/components/schemas/", self.rpc),
-                "OpenRPC",
-            )
-        if not isinstance(aliases, Mapping) or aliases.keys() - self.schemas.keys():
-            raise ValueError(
-                "model-names must map existing schema names to TypeScript names"
-            )
-        aliases = {**_DEFAULT_NAMES, **aliases}
-        self.names = {raw: _type_name(raw, aliases) for raw in self.schemas}
-        used = set(_RESERVED)
-        for raw, name in sorted(self.names.items()):
-            if (
-                not isinstance(name, str)
-                or not name.isascii()
-                or not name.isidentifier()
-                or (raw in aliases and not name[0].isupper())
-                or name in used
-            ):
-                raise ValueError(
-                    f"SDK model {raw!r} collides with an export or has an invalid name {name!r}; set model-names to a unique PascalCase name"
-                )
-            used.add(name)
-        self.reserved = used
+        self._merge_rpc(http, rpc)
+        self.names = _model_names(self.schemas, aliases)
+        self.reserved = set(_RESERVED).union(self.names.values())
 
     def transport_document(
         self, document: dict[str, Any], *, rpc: bool = False
@@ -158,13 +118,67 @@ class SdkModels:
     def rpc_names(self) -> dict[str, str]:
         return {(name := self.names[shared]): name for shared in self.rpc.values()}
 
+    def _merge_rpc(self, http: Mapping[str, Any], rpc: Mapping[str, Any]) -> None:
+        for name, schema in http.items():
+            base = name.removesuffix("Embedded")
+            if base != name and base in http and _embedded_problem(http[base], schema):
+                self.embedded[name] = base
+        self.rpc = {name: name for name in rpc}
+        for name in http.keys() & rpc.keys():
+            if not _same_shape(http[name], rpc[name]) and _embedded_problem(
+                http[name], rpc[name]
+            ):
+                variant = name + "Embedded"
+                if variant in rpc or (
+                    variant in http and self.embedded.get(variant) != name
+                ):
+                    raise ValueError(
+                        f"Embedded RPC problem model collides at {variant}"
+                    )
+                self.rpc[name] = variant
+                self.embedded[variant] = name
+        for name, schema in rpc.items():
+            self._add(
+                self.rpc[name],
+                _references(schema, "#/components/schemas/", self.rpc),
+                "OpenRPC",
+            )
+
     def _add(self, name: str, schema: Any, source: str) -> None:
         if name not in self.schemas:
             self.schemas[name] = schema
         elif not _same_shape(self.schemas[name], schema):
             raise ValueError(
-                f"Incompatible {source} definition for shared SDK model {name!r}"
+                f"Incompatible {source} definition for shared SDK model {name!r}: "
+                f"OpenAPI #/components/schemas/{name} and {source} #/components/schemas/{name}"
             )
+
+
+def _model_names(
+    schemas: Mapping[str, Any], aliases: Mapping[str, str]
+) -> dict[str, str]:
+    if not isinstance(aliases, Mapping) or aliases.keys() - schemas.keys():
+        raise ValueError("model-names must map existing schema names to SDK names")
+    aliases = {**_DEFAULT_NAMES, **aliases}
+    names = {raw: _type_name(raw, aliases) for raw in schemas}
+    owners: dict[str, str] = {}
+    for raw, name in sorted(names.items()):
+        if isinstance(name, str) and name in owners:
+            raise ValueError(
+                f"SDK model collision at {name!r}: {owners[name]!r} and {raw!r}; set model-names"
+            )
+        if (
+            not isinstance(name, str)
+            or not name.isascii()
+            or not name.isidentifier()
+            or (raw in aliases and not name[0].isupper())
+            or name in _RESERVED
+        ):
+            raise ValueError(
+                f"SDK model {raw!r} collides with an export or has an invalid name {name!r}; set model-names to a unique PascalCase name"
+            )
+        owners[name] = raw
+    return names
 
 
 def _client_models(document: Mapping[str, Any]) -> dict[str, JsonValue]:

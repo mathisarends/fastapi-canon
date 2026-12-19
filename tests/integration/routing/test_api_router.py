@@ -24,7 +24,11 @@ from fastapi_canon import (
     Inject,
     export_contracts,
 )
-from fastapi_canon.errors import ConfigurationError, ResponseConfigurationError
+from fastapi_canon.errors import (
+    ConfigurationError,
+    FeatureConfigurationError,
+    ResponseConfigurationError,
+)
 from fastapi_canon.integrations.websockets import (
     RpcConnection,
     WebSocketChannel,
@@ -242,6 +246,38 @@ def test_rpc_preflight_accepts_context_and_hook_values_without_providers() -> No
     assert events == ["hook", "context"]
 
 
+def test_nested_routers_preserve_order_contracts_and_composition_prefix() -> None:
+    fixed = APIRouter()
+    variable = APIRouter()
+    fixed.get("/me", operation_id="current_user")(lambda: "current")
+    variable.get("/{name}", operation_id="by_name")(lambda name: name)
+    users = APIRouter(prefix="/users")
+    users.include_routers(fixed, variable, tags=["lookup"])
+    app_routes = APIRouter(include=[users], tags=["public"])
+    composition = Composition(
+        prefix="/api/v1", features=[Feature(name="people", routers=[app_routes])]
+    )
+    app = composition.for_test(features=["people"]).build(FastAPI())
+    with TestClient(app) as client:
+        assert client.get("/api/v1/users/me").json() == "current"
+        assert client.get("/api/v1/users/sam").json() == "sam"
+        assert client.get("/users/me").status_code == 404
+    operation = app.openapi()["paths"]["/api/v1/users/{name}"]["get"]
+    assert operation["operationId"] == "by_name"
+    assert operation["tags"] == ["public", "lookup"]
+
+
+@pytest.mark.parametrize("prefix", ["api", "/api/", "/"])
+def test_invalid_composition_prefix(prefix: str) -> None:
+    with pytest.raises(FeatureConfigurationError, match="prefix"):
+        Composition(prefix=prefix)
+
+
+def test_composition_rejects_competing_router_configuration() -> None:
+    with pytest.raises(FeatureConfigurationError, match="prefix or router_factory"):
+        Composition(prefix="/api", router_factory=APIRouter)
+
+
 def test_composed_channels_share_one_connection_and_keep_path_context() -> None:
     projects = WebSocketChannel(namespace="projects")
     tasks = WebSocketChannel(namespace="tasks")
@@ -254,11 +290,8 @@ def test_composed_channels_share_one_connection_and_keep_path_context() -> None:
     async def create() -> str:
         return "created"
 
-    session = WebSocketChannel()
-    session.include_channel(projects)
-    session.include_channel(tasks)
     router = APIRouter(prefix="/projects")
-    router.include_channel(session, path="/{project_id}/session")
+    router.include_channels(projects, tasks, path="/{project_id}/session")
     app = Composition(features=[Feature(name="projects", routers=[router])]).build(
         FastAPI()
     )

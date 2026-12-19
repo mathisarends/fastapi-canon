@@ -20,7 +20,7 @@ from opentelemetry.sdk.trace.sampling import ParentBased, TraceIdRatioBased
 from starlette.types import Lifespan
 
 from app.main import FEATURES
-from app.presentation.health import router as health_router
+from app.presentation import health
 from app.telemetry_logging import export_python_logs
 
 logger = logging.getLogger(__name__)
@@ -105,13 +105,13 @@ def create_tasks_app(  # smelt: ignore[visibility/prefer-private-symbol] -- exte
 ) -> FastAPI:
     options, lifecycle = telemetry("tasks")
     app = FastAPI(title="Canon telemetry: tasks", lifespan=lifecycle)
-    app.include_router(health_router)
+    app.include_router(health.router)
     composition = Composition(
         features=(*FEATURES, _notification_feature(notifier_client)),
         integrations=[options],
         request_logging=True,
         errors=ErrorOptions(type_base="https://api.example.test/problems"),
-        router_factory=lambda: APIRouter(prefix="/api/v1"),
+        prefix="/api/v1",
     )
     composition.build(app)
     return app

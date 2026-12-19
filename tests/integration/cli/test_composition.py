@@ -70,17 +70,26 @@ def test_cli_inspect_rpc_reports_methods_for_each_mounted_snapshot(
         from fastapi_canon.integrations.websockets import WebSocketChannel
 
         channel = WebSocketChannel(namespace="projects")
+        tasks = WebSocketChannel(namespace="tasks")
         router = APIRouter(prefix="/projects")
 
         @channel.method()
         async def read() -> str:
             return "first"
 
-        router.include_channel(channel, path="/first")
+        @tasks.method()
+        async def list_tasks() -> str:
+            return "list"
+
+        router.include_channels(tasks, channel, path="/first")
 
         @channel.method()
         async def update() -> str:
             return "second"
+
+        @tasks.method()
+        async def archive() -> str:
+            return "archived"
 
         router.include_channel(channel, path="/second")
         composition = Composition(
@@ -116,8 +125,8 @@ def test_cli_inspect_rpc_reports_methods_for_each_mounted_snapshot(
         "rpc_mounts": [
             {
                 "path": "/api/projects/first",
-                "methods": ["projects.read"],
-                "methods_added_after_mount": ["projects.update"],
+                "methods": ["projects.read", "tasks.list_tasks"],
+                "methods_added_after_mount": ["projects.update", "tasks.archive"],
             },
             {
                 "path": "/api/projects/second",

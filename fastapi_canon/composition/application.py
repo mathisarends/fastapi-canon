@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import AsyncGenerator, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from functools import partial
 
 from dishka import (
     AsyncContainer,
@@ -45,6 +46,7 @@ from fastapi_canon.integration import Integration
 from fastapi_canon.openapi import (
     validate_openapi_contracts,
 )
+from fastapi_canon.routing.api_router import APIRouter as CanonAPIRouter
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -54,6 +56,7 @@ class Composition(CompositionConfig):
         *,
         features: Sequence[Feature] = (),
         errors: ErrorOptions | None = None,
+        prefix: str = "",
         router_factory: Callable[[], APIRouter] | None = None,
         integrations: Sequence[Integration] = (),
         request_logging: bool = False,
@@ -79,18 +82,16 @@ class Composition(CompositionConfig):
         normalized_features = unique_instances(features, Feature, "features")
         validate_unique_feature_names(normalized_features)
         raw_errors: object = errors
-        raw_router_factory: object = router_factory
         if raw_errors is not None and not isinstance(raw_errors, ErrorOptions):
             msg = "errors must be an ErrorOptions instance or None"
-            raise FeatureConfigurationError(msg)
-        if raw_router_factory is not None and not callable(raw_router_factory):
-            msg = "router_factory must be callable or None"
             raise FeatureConfigurationError(msg)
         object.__setattr__(self, "features", normalized_features)
         object.__setattr__(
             self, "errors", errors if errors is not None else ErrorOptions()
         )
-        object.__setattr__(self, "router_factory", router_factory)
+        object.__setattr__(
+            self, "router_factory", _root_factory(prefix, router_factory)
+        )
         object.__setattr__(
             self,
             "overrides",
@@ -218,6 +219,26 @@ def inspect_app(app: FastAPI) -> CompositionInfo:
     if not isinstance(raw_app, FastAPI):
         raise FeatureConfigurationError("app must be a FastAPI instance")
     return installed_description(app)
+
+
+def _root_factory(
+    prefix: str, router_factory: Callable[[], APIRouter] | None
+) -> Callable[[], APIRouter] | None:
+    raw_router_factory: object = router_factory
+    if raw_router_factory is not None and not callable(raw_router_factory):
+        msg = "router_factory must be callable or None"
+        raise FeatureConfigurationError(msg)
+    if not isinstance(prefix, str) or (
+        prefix and (not prefix.startswith("/") or prefix.endswith("/"))
+    ):
+        raise FeatureConfigurationError(
+            "prefix must be empty or start with '/' without a trailing '/'"
+        )
+    if prefix:
+        if router_factory is not None:
+            raise FeatureConfigurationError("Use either prefix or router_factory")
+        return partial(CanonAPIRouter, prefix=prefix)
+    return router_factory
 
 
 def _test_feature(

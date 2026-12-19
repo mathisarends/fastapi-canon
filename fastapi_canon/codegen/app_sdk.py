@@ -7,8 +7,6 @@ from importlib.resources import files as resource_files
 from pathlib import Path
 from typing import Any
 
-from pydantic import JsonValue
-
 from fastapi_canon.codegen.generators import Rendering, TargetConfig
 from fastapi_canon.codegen.http_contract import (
     Argument,
@@ -18,12 +16,12 @@ from fastapi_canon.codegen.http_contract import (
 from fastapi_canon.codegen.problems import problem_runtime
 from fastapi_canon.codegen.schema_emitter import typescript_doc
 from fastapi_canon.codegen.sdk_models import SdkModels, require_discriminator_tags
+from fastapi_canon.codegen.sdk_operations import SdkOperations
 from fastapi_canon.codegen.sdk_transports import Transports, render_transports
 from fastapi_canon.codegen.typescript_layout import BODY_INDENT, WIDTH, call, literal
 from fastapi_canon.codegen.typescript_schema import SchemaTypes
 from fastapi_canon.codegen.writer import write_generated_files
 from fastapi_canon.integrations.sse.codegen.names import identifier
-from fastapi_canon.integrations.sse.codegen.openapi import resolve_ref
 
 _MANIFEST = ".canon-app-sdk.json"
 _RESOURCE_MEMBERS = frozenset({"http", "signal", "sse", "rpc"})
@@ -49,7 +47,13 @@ class AppSdkGenerator:
     optional_contracts = ("openrpc",)
     settings: Mapping[str, frozenset[str]] = {
         "typescript": frozenset(
-            {"package-name", "include-tags", "operation-names", "model-names"}
+            {
+                "package-name",
+                "include-tags",
+                "include-operations",
+                "operation-names",
+                "model-names",
+            }
         ),
         "python": frozenset(
             {
@@ -57,6 +61,7 @@ class AppSdkGenerator:
                 "client-name",
                 "python-http-client",
                 "include-tags",
+                "include-operations",
                 "operation-names",
                 "model-names",
             }
@@ -71,19 +76,24 @@ class AppSdkGenerator:
     def render_application(
         self, target: TargetConfig, documents: dict[str, Any], contracts: Path
     ) -> Rendering:
-        documents = {
-            **documents,
-            "openapi": _selected(
-                documents["openapi"], target.options.get("include-tags")
-            ),
-        }
+        names = SdkOperations(target.options.get("operation-names", {}))
+        selected = names.select(
+            documents["openapi"],
+            tags=target.options.get("include-tags"),
+            operations=target.include_operations,
+        )
+        documents = require_discriminator_tags({**documents, "openapi": selected})
+        models = SdkModels(documents, target.options.get("model-names", {}))
         if target.language == "python":
             from fastapi_canon.codegen.python_sdk import python_files
 
-            files = python_files(target, documents)
+            files = python_files(target, documents, catalog=models, names=names)
         else:
-            files = _typescript_files(target, documents)
-        files[_MANIFEST] = _json({"files": sorted([*files, _MANIFEST])})
+            files = _typescript_files(target, documents, models=models, names=names)
+        names.validate()
+        files[_MANIFEST] = _json(
+            {"files": sorted([*files, _MANIFEST]), "operations": names.entries}
+        )
         assert target.output is not None
         return Rendering(
             files=files,
@@ -101,38 +111,12 @@ class AppSdkGenerator:
 GENERATOR = AppSdkGenerator()
 
 
-def _selected(document: dict[str, Any], tags: Any) -> dict[str, JsonValue]:
-    if not re.fullmatch(r"3\.[012]\.\d+(?:[-+].+)?", str(document.get("openapi", ""))):
-        raise ValueError("The app SDK requires OpenAPI 3.0, 3.1 or 3.2")
-    if tags is None:
-        return document
-    if (
-        not isinstance(tags, list)
-        or not tags
-        or any(not isinstance(tag, str) or not tag for tag in tags)
-        or len(set(tags)) != len(tags)
-    ):
-        raise ValueError("include-tags must contain unique nonempty OpenAPI tags")
-    wanted = set(tags)
-    found: set[str] = set()
-    paths = {}
-    for path, raw in document.get("paths", {}).items():
-        item = {}
-        for key, op in resolve_ref(document, raw).items():
-            if isinstance(op, dict) and "responses" in op:
-                matching = wanted.intersection(op.get("tags", []))
-                if not matching:
-                    continue
-                found.update(matching)
-            item[key] = op
-        paths[path] = item
-    if missing := wanted - found:
-        raise ValueError("Unknown include-tags: " + ", ".join(sorted(missing)))
-    return {**document, "paths": paths}
-
-
 def _typescript_files(
-    target: TargetConfig, documents: dict[str, Any]
+    target: TargetConfig,
+    documents: dict[str, Any],
+    *,
+    models: SdkModels,
+    names: SdkOperations,
 ) -> dict[str, str]:
     from fastapi_canon.codegen.templating import template_environment
 
@@ -143,12 +127,10 @@ def _typescript_files(
         or len(package) > 214
     ):
         raise ValueError(f"Invalid SDK package-name: {package!r}")
-    documents = require_discriminator_tags(documents)
-    models = SdkModels(documents, target.options.get("model-names", {}))
     types = SchemaTypes(documents["openapi"], models)
     transports = render_transports(documents, types)
     operations = [*http_operations(types), *transports.operations]
-    tree = _namespace(operations, target.options.get("operation-names", {}))
+    tree = _namespace(operations, names)
     env = template_environment("fastapi_canon.codegen", trim_blocks=True)
     files = {
         **transports.files,
@@ -173,24 +155,13 @@ def _typescript_files(
     return files
 
 
-def _namespace(operations: list[SdkOperation], aliases: Any) -> Namespace:
-    if not isinstance(aliases, dict):
-        raise ValueError("operation-names must map contract IDs to dotted client names")
-    sources = set()
+def _namespace(operations: list[SdkOperation], names: SdkOperations) -> Namespace:
     tree: Namespace = {}
     for operation in operations:
         source = operation.source
-        if source in sources:
-            raise ValueError(f"Duplicate operation ID: {source}")
-        sources.add(source)
-        path = operation.path
-        if source in aliases:
-            value = aliases[source]
-            if not isinstance(value, str) or not all(
-                re.fullmatch(r"[a-zA-Z_$][a-zA-Z0-9_$]*", p) for p in value.split(".")
-            ):
-                raise ValueError(f"Invalid client name for {source}: {value!r}")
-            path = tuple(value.split("."))
+        path = names.resolve(source, operation.path, operation.session)
+        if not all(re.fullmatch(r"[a-zA-Z_$][a-zA-Z0-9_$]*", p) for p in path):
+            raise ValueError(f"Invalid client name for {source}: {'.'.join(path)!r}")
         if (
             len(path) < 2
             or path[0] == "close"
@@ -229,8 +200,6 @@ def _namespace(operations: list[SdkOperation], aliases: Any) -> Namespace:
                 f"Client member collision at {'.'.join(path)} ({source}); set operation-names"
             )
         node[local[-1]] = operation
-    if missing := aliases.keys() - sources:
-        raise ValueError("Unknown operation-names: " + ", ".join(sorted(missing)))
     folded_names = {name.casefold() for name in tree}
     if len(folded_names) != len(tree):
         raise ValueError(
@@ -423,7 +392,13 @@ def _index(documents: dict[str, Any], transports: Transports) -> str:
         'export type * from "./models.js";',
         'export { HttpError, type HttpOptions } from "./runtime/http.js";',
         *_import(
-            ["ProblemError", "ProtocolError", "problemFrom", "type Problem"],
+            [
+                "ProblemError",
+                "ProtocolError",
+                "TransportError",
+                "problemFrom",
+                "type Problem",
+            ],
             "./runtime/problem.js",
             "export",
         ),

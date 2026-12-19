@@ -66,6 +66,7 @@ class APIRouter(CanonRouter):
     def __init__(
         self,
         *,
+        include: Sequence[FastAPIRouter] = (),
         websocket_policy: WebSocketPolicy | None = None,
         **kwargs: Unpack[RouterOptions],
     ) -> None:
@@ -82,6 +83,8 @@ class APIRouter(CanonRouter):
         self._websocket_children: list[APIRouter] = []
         self._defer_child_policies = False
         super().__init__(**kwargs)
+        if include:
+            self.include_routers(*include)
 
     @property
     def routes(self) -> list[BaseRoute]:
@@ -166,10 +169,38 @@ class APIRouter(CanonRouter):
                 for policy in requirements:
                     router._require_websocket_policy(policy)
 
+    def include_routers(
+        self, *routers: FastAPIRouter, **options: Unpack[IncludeRouterOptions]
+    ) -> None:
+        for router in routers:
+            self.include_router(router, **options)
+
     def include_channel(
         self,
         channel: WebSocketChannel,
         *,
+        path: str,
+        name: str | None = None,
+        dependencies: Sequence[Depends] = (),
+        subprotocol: str | None = None,
+        summary: str | None = None,
+        **options: Unpack[ChannelOptions],
+    ) -> None:
+        self.include_channels(
+            channel,
+            path=path,
+            name=name,
+            dependencies=dependencies,
+            subprotocol=subprotocol,
+            summary=summary,
+            **options,
+        )
+
+    def include_channels(
+        self,
+        first: WebSocketChannel,
+        /,
+        *others: WebSocketChannel,
         path: str,
         name: str | None = None,
         dependencies: Sequence[Depends] = (),
@@ -182,10 +213,12 @@ class APIRouter(CanonRouter):
             CanonWebSocketRouter,
         )
 
-        if not isinstance(channel, WebSocketChannel):
-            raise ConfigurationError("include_channel expects a WebSocketChannel")
+        channels = (first, *others)
         snapshot = WebSocketChannel()
-        snapshot.include_channel(channel)
+        for channel in channels:
+            if not isinstance(channel, WebSocketChannel):
+                raise ConfigurationError("include_channel expects a WebSocketChannel")
+            snapshot.include_channel(channel)
         protocol = snapshot.freeze()
         if protocol.streams or protocol.sockets:
             raise ConfigurationError(
@@ -208,7 +241,7 @@ class APIRouter(CanonRouter):
             path,
             dependencies,
             default_name=name is None,
-            source_channel=channel,
+            source_channels=channels,
         )
 
     def stream[Stream: Callable[..., Any]](
@@ -428,7 +461,7 @@ class APIRouter(CanonRouter):
         dependencies: Sequence[Depends],
         *,
         default_name: bool,
-        source_channel: WebSocketChannel | None = None,
+        source_channels: tuple[WebSocketChannel, ...] = (),
     ) -> None:
         from fastapi_canon.integrations.websockets.definition import (
             DEFAULT_ENDPOINT_NAME_ATTRIBUTE,
@@ -441,8 +474,8 @@ class APIRouter(CanonRouter):
             raise ConfigurationError("The channel adapter did not produce a WebSocket")
         if default_name:
             route.endpoint.__dict__[DEFAULT_ENDPOINT_NAME_ATTRIBUTE] = True
-        if source_channel is not None:
-            route.endpoint.__dict__[SOURCE_CHANNEL_ATTRIBUTE] = source_channel
+        if source_channels:
+            route.endpoint.__dict__[SOURCE_CHANNEL_ATTRIBUTE] = source_channels
         if self.websocket_policy is not None:
             route.endpoint.__dict__["__canon_websocket_policy__"] = (
                 self.websocket_policy

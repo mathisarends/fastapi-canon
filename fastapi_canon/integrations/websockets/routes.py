@@ -103,10 +103,9 @@ def inspect_rpc_mounts(app: FastAPI) -> tuple[RpcMountInfo, ...]:
             continue
         method_names = sorted(method.name for method in endpoint.protocol.methods)
         methods = tuple(method_names)
-        source = getattr(handler, SOURCE_CHANNEL_ATTRIBUTE, None)
-        added: tuple[str, ...] = ()
-        if isinstance(source, WebSocketChannel):
-            added = tuple(sorted(set(_method_names(source)).difference(methods)))
+        sources = getattr(handler, SOURCE_CHANNEL_ATTRIBUTE, ())
+        current = {name for source in sources for name in _method_names(source)}
+        added = tuple(sorted(current.difference(methods)))
         mounts.append(RpcMountInfo(path, methods, added))
     return tuple(mounts)
 

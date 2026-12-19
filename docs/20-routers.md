@@ -17,6 +17,19 @@ These additions are available in this checkout. Select the `sse` or `websockets`
 extra for the transports you use. Core router imports do not load these optional
 runtimes or SDK generators. Existing specialized routers remain supported.
 
+## Include several routers
+
+```python
+from app.workspace import changes, files, layout
+
+router = APIRouter(prefix="/workspace", include=[files.router, changes.router])
+router.include_routers(layout.router, tags=["workspace"])
+```
+
+`include=` and `include_routers(*routers, **options)` call `include_router()`
+in declaration order. The same options apply to each child. Use separate calls
+for different options.
+
 ## Typed HTTP options
 
 **TL;DR:** HTTP decorators, the router constructor and `include_router()` expose
@@ -214,12 +227,8 @@ async def create() -> str:
     return "created"
 
 
-session = WebSocketChannel()
-session.include_channel(projects)
-session.include_channel(tasks)
-
 router = APIRouter(prefix="/projects")
-router.include_channel(session, path="/{project_id}/session")
+router.include_channels(projects, tasks, path="/{project_id}/session")
 
 app = Composition(features=[Feature(name="projects", routers=[router])]).build(
     FastAPI()

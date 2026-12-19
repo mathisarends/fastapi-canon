@@ -120,14 +120,21 @@ A policy applies to its router and everything that router includes.
 
 ## A shared prefix
 
+Export each feature under its own name so the composition reads like a list of
+application modules. Import router modules when several export `router`.
+
 ```python
+from app.projects.feature import projects
+from app.users.feature import users
+
 composition = Composition(
+    prefix="/api/v1",
     features=[projects, users],
-    router_factory=lambda: APIRouter(prefix="/api/v1"),
 )
 ```
 
-Pass `policy=protected` to that router to protect every feature at once.
+For a custom root router, replace `prefix=` with
+`router_factory=lambda: APIRouter(prefix="/api/v1", policy=protected)`.
 
 ## Middleware
 
