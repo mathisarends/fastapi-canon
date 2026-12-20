@@ -21,7 +21,3 @@ then apply it with `db upgrade head`.
 
 The [database guide](../../docs/09-database.md) covers SQLModel sessions,
 short-lived worker scopes and deployment ownership.
-
-Run `uv run --frozen python -m examples.database.workers` to save a study and
-enqueue its command in one transaction. The [worker example](workers.py)
-uses a temporary SQLite database and exits after acknowledgement.

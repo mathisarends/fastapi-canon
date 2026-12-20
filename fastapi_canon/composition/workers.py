@@ -29,6 +29,8 @@ from fastapi_canon.errors import FeatureConfigurationError
 
 logger = logging.getLogger(__name__)
 
+_RESTART_DELAY_SECONDS = 1
+
 type _Handler[**P] = Callable[P, Awaitable[None]]
 type _Consumer[T, **P] = Callable[Concatenate[T, P], Awaitable[None]]
 type _Source[T] = Callable[..., Awaitable[T | None] | AsyncIterator[T | None]]
@@ -107,7 +109,10 @@ class WorkerPlan:
         @asynccontextmanager
         async def running(app: FastAPI) -> AsyncGenerator[None]:
             async with asyncio.TaskGroup() as group:
-                tasks = self._start(group, container)
+                tasks = [
+                    group.create_task(job.run_restarting(container), name=job.name)
+                    for job in self._jobs
+                ]
                 try:
                     yield
                 finally:
@@ -118,15 +123,8 @@ class WorkerPlan:
 
     async def run(self, container: AsyncContainer) -> None:
         async with asyncio.TaskGroup() as group:
-            self._start(group, container)
-
-    def _start(
-        self, group: asyncio.TaskGroup, container: AsyncContainer | None
-    ) -> list[asyncio.Task[None]]:
-        return [
-            group.create_task(job.run(container), name=job.handler.name)
-            for job in self._jobs
-        ]
+            for job in self._jobs:
+                group.create_task(job.run(container), name=job.name)
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,6 +135,20 @@ class _Job:
     source: _Call | None = None
     key: Callable[[Any], Hashable] | None = None
     concurrency: int = 1
+
+    @property
+    def name(self) -> str:
+        return self.handler.name
+
+    async def run_restarting(self, container: AsyncContainer | None) -> None:
+        while True:
+            try:
+                await self.run(container)
+            except Exception:
+                logger.exception("Worker %s failed and restarts", self.name)
+                await asyncio.sleep(_RESTART_DELAY_SECONDS)
+            else:
+                return
 
     async def run(self, container: AsyncContainer | None) -> None:
         if self.delay_seconds is None:
@@ -158,7 +170,7 @@ class _Job:
             try:
                 await self.invoke_scoped(container)
             except Exception:
-                logger.exception("Periodic worker %s failed", self.handler.name)
+                logger.exception("Periodic worker %s failed", self.name)
             await _wait(signal, self.delay_seconds)
 
     async def invoke_scoped(
@@ -187,10 +199,8 @@ class _Pump:
             try:
                 await self._deliver(source, delay_seconds)
             except Exception:
-                logger.exception("Consumer %s failed", self._job.handler.name)
-                await asyncio.sleep(delay_seconds)
-            else:
-                await asyncio.sleep(0)
+                logger.exception("Consumer %s failed", self._job.name)
+            await asyncio.sleep(0)
 
     async def _deliver(self, source: _Call, delay_seconds: float) -> None:
         async with AsyncExitStack() as release, AsyncExitStack() as stack:
@@ -198,9 +208,9 @@ class _Pump:
                 if self._idle:
                     await _wait(self._signal, delay_seconds)
                 self._signal.clear()
+                self._idle = True
                 claim = self._claim(source)
                 item = await stack.enter_async_context(claim)
-                self._idle = item is None
                 if item is None:
                     return
                 if self._job.key is not None:
@@ -212,6 +222,7 @@ class _Pump:
                     self._busy.add(key)
                     release.callback(self._busy.remove, key)
                 release.callback(self._signal.set)
+                self._idle = False
             await self._job.invoke_scoped(self._container, item)
 
     @asynccontextmanager

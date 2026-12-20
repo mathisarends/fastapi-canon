@@ -30,8 +30,7 @@ All notable changes to `fastapi-canon` are documented in this file.
 ### Added
 
 - Declare [workers](docs/13-workers.md) on features and opt into FastAPI
-  lifespan execution or run them in a separate process. Use existing queues or
-  enqueue commands with the optional [SQL outbox](docs/09-database.md#transactional-outbox).
+  lifespan execution or run them in a separate process.
 
 ### Fixed
 

@@ -226,6 +226,125 @@ async def test_standalone_worker_failure_cancels_siblings() -> None:
     assert stopped.is_set()
 
 
+async def test_embedded_worker_failure_restarts_it_and_keeps_the_app_running() -> None:
+    workers = Workers()
+    restarted = asyncio.Event()
+    starts: list[str] = []
+    closed: list[str] = []
+
+    class Services(Provider):
+        @provide(scope=Scope.APP)
+        async def service(self) -> AsyncGenerator[str]:
+            yield "service"
+            closed.append("service")
+
+    @workers.worker()
+    async def listen(service: Inject[str]) -> None:
+        starts.append(service)
+        if len(starts) == 1:
+            raise RuntimeError("disconnected")
+        restarted.set()
+
+    feature = Feature(name="listeners", providers=[Services], workers=[workers])
+    app = Composition(features=[feature]).build(FastAPI(), workers=True)
+    async with asyncio.timeout(5), app.router.lifespan_context(app):
+        await restarted.wait()
+        assert closed == []
+    assert starts == ["service", "service"]
+    assert closed == ["service"]
+
+
+async def test_failed_item_does_not_delay_the_next_claim() -> None:
+    workers = Workers()
+    pending = ["invalid", "valid"]
+    handled = asyncio.Event()
+
+    async def source() -> str | None:
+        return pending.pop(0) if pending else None
+
+    @workers.consume(source, poll_seconds=60)
+    async def handle(item: str) -> None:
+        if item == "invalid":
+            raise RuntimeError("cannot handle item")
+        handled.set()
+
+    feature = Feature(name="jobs", workers=[workers])
+    app = Composition(features=[feature]).build(FastAPI(), workers=True)
+    async with asyncio.timeout(3), app.router.lifespan_context(app):
+        await handled.wait()
+
+
+async def test_failed_claim_backs_off_until_a_wakeup() -> None:
+    workers = Workers()
+    wakeup = asyncio.Event()
+    failed = asyncio.Event()
+    handled = asyncio.Event()
+    claims: list[int] = []
+
+    async def source() -> int | None:
+        claims.append(len(claims))
+        if len(claims) == 1:
+            failed.set()
+            raise ConnectionError("queue unavailable")
+        return 42 if len(claims) == 2 else None
+
+    @workers.consume(source, concurrency=2, poll_seconds=60, wakeup=lambda: wakeup)
+    async def handle(item: int) -> None:
+        handled.set()
+
+    feature = Feature(name="jobs", workers=[workers])
+    app = Composition(features=[feature]).build(FastAPI(), workers=True)
+    async with asyncio.timeout(3), app.router.lifespan_context(app):
+        await failed.wait()
+        for _ in range(20):
+            await asyncio.sleep(0)
+        assert claims == [0]
+        wakeup.set()
+        await handled.wait()
+
+
+async def test_generator_source_settles_items_after_the_handler_scope() -> None:
+    workers = Workers()
+    pending = ["invalid", "valid"]
+    history: list[str] = []
+    drained = asyncio.Event()
+
+    class Services(Provider):
+        @provide(scope=Scope.REQUEST)
+        async def binding(self) -> AsyncGenerator[int]:
+            yield 1
+            history.append("scope closed")
+
+    async def source() -> AsyncGenerator[str | None]:
+        if not pending:
+            drained.set()
+            yield None
+            return
+        item = pending.pop(0)
+        try:
+            yield item
+        except RuntimeError:
+            history.append(f"rejected {item}")
+            raise
+        history.append(f"acknowledged {item}")
+
+    @workers.consume(source, poll_seconds=60)
+    async def handle(item: str, binding: Inject[int]) -> None:
+        if item == "invalid":
+            raise RuntimeError("cannot handle item")
+
+    feature = Feature(name="jobs", providers=[Services], workers=[workers])
+    app = Composition(features=[feature]).build(FastAPI(), workers=True)
+    async with asyncio.timeout(3), app.router.lifespan_context(app):
+        await drained.wait()
+    assert history == [
+        "scope closed",
+        "rejected invalid",
+        "scope closed",
+        "acknowledged valid",
+    ]
+
+
 async def test_worker_rejects_request_scoped_dependency_before_startup() -> None:
     class Services(Provider):
         @provide(scope=Scope.REQUEST)

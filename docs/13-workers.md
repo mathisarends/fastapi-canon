@@ -23,7 +23,8 @@ app = composition.build(FastAPI(), workers=True)
 
 Omit `workers=True` for HTTP only. Run `await composition.run_workers()` in a
 separate process to use the same providers without starting FastAPI or feature
-lifespans. Building and checking validate dependencies without starting jobs.
+lifespans. Startup checks such as the database migration check don't run there.
+Building and checking validate dependencies without starting jobs.
 
 | Decorator | Execution | Dishka scope |
 | --- | --- | --- |
@@ -35,9 +36,12 @@ Use `Inject[T]` for services. Workers have no HTTP request or authenticated
 identity. Pass any required business IDs in the job and load the state in
 the handler. Keep
 [database transactions short](09-database.md#short-scopes-for-workers-and-streams).
-A listener failure cancels siblings and propagates through the task group.
-Periodic and consumer errors are logged and the loop continues. Shutdown
-cancels and awaits tasks before closing services. Let cancellation propagate.
+
+Periodic and consumer errors are logged and the loop continues. With
+`workers=True`, a failed listener is logged and restarts after one second while
+the app keeps serving. In a separate process it cancels the other jobs and
+raises, so your process supervisor can restart them. Shutdown cancels and
+awaits tasks before closing services. Let cancellation propagate.
 
 ## Consume an existing queue
 
@@ -75,7 +79,11 @@ Canon serializes claims while capacity remains. With `key=`, the first
 argument is the set of locally busy keys. Otherwise the source takes only
 injected services. An async function returns an item or `None`. An async
 generator can yield once and handle completion or failure after the handler's
-scope closes, as the [SQL outbox](09-database.md#transactional-outbox) does.
+scope closes.
+
+A failed item doesn't delay the next claim. The source decides when that item
+becomes available again, for example with a `retry_at` column. A failed claim
+is retried after `poll_seconds` or a wakeup.
 
 Sources and wakeup factories use APP services. Give each loop its own
 `asyncio.Event`. A signal during a claim or periodic pass requests another

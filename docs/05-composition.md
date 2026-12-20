@@ -44,7 +44,8 @@ Declare [background handlers](13-workers.md) with `Feature(workers=[workers])`
 
 ## Feature lifespans
 
-Start and stop background work with the feature that owns it:
+Start and stop a service with the feature that owns it. For loops, listeners and
+queues, prefer [workers](13-workers.md).
 
 ```python
 @asynccontextmanager
