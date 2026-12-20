@@ -99,11 +99,16 @@ router = APIRouter(prefix="/projects")
 async def invite(
     project_id: int,
     body: Invitation,
-    user: Inject[CurrentUser],
     service: Inject[InvitationService],
 ) -> InvitationResponse:
-    return await service.invite(project_id, body.email, invited_by=user.id)
+    return await service.invite(project_id, body.email)
 ```
+
+When the same user acts throughout a request, take `actor: CurrentUser` in
+the service constructor and register the service at `Scope.REQUEST`. Keep
+the target project and recipient explicit. See the reference service's
+[task routes](../examples/reference-service/src/app/features/tasks/presentation/router.py)
+and [ownership checks](../examples/reference-service/src/app/features/tasks/application/service.py).
 
 - Raise the declared 401 exception for invalid credentials. Return a standalone
   value with a concrete class annotation. Remove any Dishka provider for that

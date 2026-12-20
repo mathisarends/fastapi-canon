@@ -18,7 +18,27 @@ uv run --frozen --project ../.. python -m app.schema
 uv run --frozen --project ../.. uvicorn app.main:app --reload
 ```
 
-The task API is available under `/api/v1/tasks`; interactive documentation is at `/docs`. Task routes require `Authorization: Bearer local-development-token`. This token is a local example default only; deployed services inject real authentication configuration and a production `TokenVerifier` adapter.
+The task API is available under `/api/v1/tasks` with interactive documentation at
+`/docs`. Task routes require `Authorization: Bearer local-development-token`.
+Use a production `TokenVerifier` and your own credentials outside the local demo.
+
+## Act as the signed-in user
+
+The [task router](src/app/features/tasks/presentation/router.py) requires
+[`signed_in`](src/app/authentication/presentation/gates.py). Dishka passes the
+verified `AuthenticatedPrincipal` to a new
+[`TaskService`](src/app/features/tasks/application/service.py) per request.
+
+```python
+async def complete(task_id: UUID, tasks: Inject[TaskService]) -> TaskResponse:
+    task = await tasks.complete(task_id=task_id)
+    return to_response(task)
+```
+
+Each user sees only their own tasks. Completing someone else's task returns
+the same `404 task_not_found` as a missing task.
+
+## HTTP contract
 
 From the repository root, use
 `uv run --frozen --directory examples/reference-service --project ../.. python -m pytest -q`
@@ -41,7 +61,8 @@ The normal application remains exporter-free. Its tasks feature declares
 `instrument(TaskRepository)` and `instrument(TaskService, expected=(TaskNotFound,))`
 in `Feature.integrations`. The application always enables `Telemetry`, using
 `Telemetry.disabled()` by default, so Composition adds their Dishka decorators
-only when telemetry records; TaskProvider remains usable in direct Dishka containers.
+only when telemetry records. In a standalone container, supply an explicit
+`AuthenticatedPrincipal` for the job.
 `create_app(telemetry=Telemetry(...))` accepts application-owned
 providers. See the [developer API](../../docs/10-observability.md).
 

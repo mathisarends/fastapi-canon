@@ -4,7 +4,6 @@ from uuid import UUID
 from fastapi import Query, status
 from fastapi_canon import APIRouter, Inject
 
-from app.authentication.application import AuthenticatedPrincipal
 from app.authentication.presentation import signed_in
 from app.features.tasks.application import TaskService
 from app.features.tasks.presentation.errors import task_not_found
@@ -31,13 +30,9 @@ router = APIRouter(
 )
 async def create(
     body: CreateTaskRequest,
-    user: Inject[AuthenticatedPrincipal],
-    task_service: Inject[TaskService],
+    tasks: Inject[TaskService],
 ) -> TaskResponse:
-    task = await task_service.create(
-        user_id=user.user_id,
-        title=body.title,
-    )
+    task = await tasks.create(title=body.title)
     return to_response(task)
 
 
@@ -48,15 +43,11 @@ async def create(
     status_code=status.HTTP_200_OK,
 )
 async def list_recent(
-    user: Inject[AuthenticatedPrincipal],
-    task_service: Inject[TaskService],
+    tasks: Inject[TaskService],
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> TaskListResponse:
-    tasks = await task_service.list_recent(
-        user_id=user.user_id,
-        limit=limit,
-    )
-    return to_list_response(tasks)
+    recent = await tasks.list_recent(limit=limit)
+    return to_list_response(recent)
 
 
 @router.post(
@@ -68,11 +59,7 @@ async def list_recent(
 )
 async def complete(
     task_id: UUID,
-    user: Inject[AuthenticatedPrincipal],
-    task_service: Inject[TaskService],
+    tasks: Inject[TaskService],
 ) -> TaskResponse:
-    task = await task_service.complete(
-        user_id=user.user_id,
-        task_id=task_id,
-    )
+    task = await tasks.complete(task_id=task_id)
     return to_response(task)

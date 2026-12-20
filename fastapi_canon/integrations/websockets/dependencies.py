@@ -5,7 +5,11 @@ from dataclasses import dataclass
 from typing import Any, Protocol, TypeAliasType, cast, get_origin
 
 from fastapi_canon.routing import Inject as Inject
-from fastapi_canon.routing.injection import IdentityScope, injected_dependency
+from fastapi_canon.routing.injection import (
+    IdentityScope,
+    injected_dependency,
+    is_scope_factory,
+)
 
 
 class RpcResolver(Protocol):
@@ -148,7 +152,7 @@ def _concrete_dependency(dependency: Any) -> bool:
 
     while isinstance(dependency, TypeAliasType):
         dependency = dependency.__value__
-    return get_origin(dependency) is RpcSocket
+    return get_origin(dependency) is RpcSocket or is_scope_factory(dependency)
 
 
 def context_values(

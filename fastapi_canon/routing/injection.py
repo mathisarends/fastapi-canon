@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 from contextlib import AsyncExitStack
+from copy import copy
 from dataclasses import dataclass
 from functools import cache
 from typing import TYPE_CHECKING, Annotated, Any, TypeAliasType, get_args, get_origin
@@ -17,11 +18,29 @@ class _VerifiedIdentity:
     value: object
 
 
-class IdentityScope:
+class VerifiedIdentities:
+    def __init__(self) -> None:
+        self._verified: dict[type, _VerifiedIdentity] = {}
+
+    def __bool__(self) -> bool:
+        return bool(self._verified)
+
+    def get(self, identity: type) -> object:
+        if identity not in self._verified:
+            raise ConfigurationError(
+                f"Missing authentication for {identity.__name__}. Add requires= to this operation."
+            )
+        return self._verified[identity].value
+
+    def values(self) -> dict[type, object]:
+        return {key: pair.value for key, pair in self._verified.items()}
+
+
+class IdentityScope(VerifiedIdentities):
     def __init__(self, connection: HTTPConnection) -> None:
+        super().__init__()
         self.connection = connection
         self.lock = asyncio.Lock()
-        self._verified: dict[type, _VerifiedIdentity] = {}
 
     def __contains__(self, identity: type) -> bool:
         return identity in self._verified
@@ -44,15 +63,33 @@ class IdentityScope:
             )
         return True
 
-    def get(self, identity: type) -> object:
-        if identity not in self._verified:
-            raise ConfigurationError(
-                f"Missing authentication for {identity.__name__}. Add requires= to this operation."
-            )
-        return self._verified[identity].value
+    def snapshot(self) -> VerifiedIdentities:
+        result = VerifiedIdentities()
+        result._verified = self._verified.copy()
+        return result
 
-    def values(self) -> dict[type, object]:
-        return {key: pair.value for key, pair in self._verified.items()}
+
+class ScopeFactory:
+    _identities: VerifiedIdentities | None = None
+
+
+def bind_identities[T](value: T, identities: VerifiedIdentities | None) -> T:
+    if not isinstance(value, ScopeFactory) or not identities:
+        return value
+    bound = copy(value)
+    bound._identities = (
+        identities.snapshot() if isinstance(identities, IdentityScope) else identities
+    )
+    return bound
+
+
+def is_scope_factory(dependency: Any) -> bool:
+    while isinstance(dependency, TypeAliasType):
+        dependency = dependency.__value__
+    origin = get_origin(dependency)
+    if origin is None:
+        origin = dependency
+    return isinstance(origin, type) and issubclass(origin, ScopeFactory)
 
 
 def identity_scope(connection: HTTPConnection) -> IdentityScope:
@@ -130,7 +167,8 @@ def injected_resolver(dependency: Any) -> Any:
                 "Install the router with Composition(...).build(app), or call "
                 "dishka.integrations.fastapi.setup_dishka(container, app)."
             )
-        return await container.get(dependency)
+        value = await container.get(dependency)
+        return bind_identities(value, identity_scope(connection))
 
     resolve.__name__ = resolve.__qualname__ = f"inject_{_name(dependency)}"
     resolve.__dict__["__canon_injected_dependency__"] = dependency
