@@ -11,8 +11,9 @@ from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 from starlette.routing import Route
 
-from fastapi_canon import Composition, Feature, export_contracts
+from fastapi_canon import Bundle, Composition, Feature, export_contracts
 from fastapi_canon.contracts import ContractSelection
+from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.websockets import (
     ProtocolDefinitionError,
     WebSocketChannel,
@@ -148,6 +149,56 @@ def test_openapi_selection_keeps_only_tags_and_components_it_uses() -> None:
     assert rpc_only["paths"] == {}
     assert "tags" not in rpc_only
     assert "components" not in rpc_only
+
+
+def test_bundle_selection_tracks_the_installation_when_mounts_share_a_feature() -> None:
+    feature = _rpc_feature("browser", "/rpc", endpoint="control")
+    first = Bundle(name="tools", features=[feature])
+    second = Bundle(name="tools", features=[feature])
+    app = FastAPI()
+    app.mount("/v1", Composition(bundles=[first]).build(FastAPI()))
+    app.mount("/v2", Composition(bundles=[second]).build(FastAPI()))
+    document = export_contracts(
+        app, selection=ContractSelection(bundles=(first,))
+    ).openrpc
+    assert document is not None
+    assert document["servers"][0]["url"] == "{baseUrl}/v1/rpc"
+    with pytest.raises(ValueError, match="Ambiguous bundle name"):
+        export_contracts(app, selection=ContractSelection(bundles=("tools",)))
+
+
+def test_installation_identity_includes_bundle_ownership() -> None:
+    feature = Feature(name="reports")
+    bundle = Bundle(name="analytics", features=[feature])
+    app = Composition(bundles=[bundle]).build(FastAPI())
+    with pytest.raises(FeatureConfigurationError, match="different composition"):
+        Composition(features=[feature]).build(app)
+
+
+def test_bundle_and_feature_contracts_combine_before_path_filtering() -> None:
+    router = APIRouter()
+
+    @router.get("/orders")
+    async def orders() -> str:
+        return "orders"
+
+    @router.get("/prices")
+    async def prices() -> str:
+        return "prices"
+
+    sales = Bundle(name="sales", features=[Feature(name="store", routers=[router])])
+    rpc = _rpc_feature("browser", "/rpc", endpoint="control")
+    app = Composition(bundles=[sales], features=[rpc]).build(FastAPI())
+    selection = ContractSelection(
+        bundles=(sales,), features=(rpc,), paths=("/orders", "/rpc")
+    )
+    contracts = export_contracts(app, selection=selection)
+    assert contracts.openapi is not None
+    assert set(contracts.openapi["paths"]) == {"/orders"}
+    assert contracts.openrpc is not None
+    assert [method["name"] for method in contracts.openrpc["methods"]] == [
+        "control.ping"
+    ]
 
 
 def test_feature_references_select_all_mounts_and_paths_narrow_the_occurrence() -> None:

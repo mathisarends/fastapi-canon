@@ -31,7 +31,16 @@ package-name = "@example/projects"
 Run `uv run fastapi-canon generate`. Both targets accept `include-tags = ["projects"]`
 and `include-operations = ["projects.get", "projects.events"]` for HTTP and SSE.
 Operations must match a selected tag and ID when both filters are set. Unknown
-tags and missing or excluded IDs fail generation. RPC keeps its own contract.
+tags and missing or excluded IDs fail generation. These filters leave RPC unchanged.
+
+Set `include-bundles = ["sales"]` on an `app-sdk` target to select the
+[bundles](05-composition.md#bundles) that own its HTTP, SSE and RPC endpoints.
+Names must match installed bundles unambiguously. Canon applies tag and
+operation filters afterwards. Bundle names add no client namespace.
+
+Commit `contracts/bundles/<target>.json` alongside the full contracts. Run
+`generate` online after changing the bundle selection so `--offline` can
+use the new snapshot.
 
 ## One Python package
 

@@ -43,6 +43,31 @@ Register [background handlers](13-background.md) on a feature with
 For a dedicated process, use `build(app, background=False)` in the API
 and `await composition.run_background()` in the other process.
 
+## Bundles
+
+Use a `Bundle` to install and select related features together.
+
+```python
+from fastapi_canon import Bundle, Composition
+
+kernel = Bundle(name="kernel", features=[auth, users])
+sales = Bundle(name="sales", features=[orders, prices])
+composition = Composition(bundles=[kernel, sales], features=[health])
+test_app = composition.for_test(bundles=[sales], features=[health]).build(FastAPI())
+```
+
+Canon installs bundles in order, then standalone features. Each bundle needs
+at least one feature. Bundle names must be unique. Feature names must be
+unique across the application. Bundles share the application's container
+and URL prefix.
+
+Read `composition.all_features` for the full installation order.
+`composition.features` contains only standalone features.
+
+Select bundles and features by object or name in tests. You can also
+[export their contracts](22-contracts.md#export-an-installed-feature) or
+[generate an SDK](06-codegen.md#configure) for them.
+
 ## Feature lifespans
 
 Start and stop a service with the feature that owns it. For loops, listeners and

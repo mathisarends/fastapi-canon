@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 from starlette.types import Lifespan
 
-from fastapi_canon import APIRouter, Composition, Feature, Inject
+from fastapi_canon import APIRouter, Bundle, Composition, Feature, Inject
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import (
     Installer,
@@ -97,6 +97,22 @@ def test_for_test_serves_selected_features_with_application_providers() -> None:
     ]
     with TestClient(production.build(FastAPI())) as client:
         assert client.get("/auth/me", headers={"x-user": "ada"}).json() == "ada"
+
+
+def test_bundle_selection_keeps_providers_and_runs_lifespans_in_installation_order() -> (
+    None
+):
+    events: list[str] = []
+    auth, audit, watchlist, worker = _production(events).features
+    kernel = Bundle(name="kernel", features=[auth, worker])
+    trading = Bundle(name="trading", features=[watchlist])
+    production = Composition(bundles=[kernel, trading], features=[audit])
+    selected = production.for_test(bundles=[trading], features=[audit])
+
+    with TestClient(selected.build(FastAPI())) as client:
+        assert client.get("/watchlist", headers={"x-user": "ada"}).json() == "ada"
+        assert client.get("/auth/me", headers={"x-user": "ada"}).status_code == 404
+    assert events == ["watchlist.start", "audit.start", "audit.stop", "watchlist.stop"]
 
 
 def test_for_test_rejects_an_unknown_feature() -> None:

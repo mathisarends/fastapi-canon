@@ -49,6 +49,7 @@ class AppSdkGenerator:
         "typescript": frozenset(
             {
                 "package-name",
+                "include-bundles",
                 "include-tags",
                 "include-operations",
                 "operation-names",
@@ -60,6 +61,7 @@ class AppSdkGenerator:
                 "package",
                 "client-name",
                 "python-http-client",
+                "include-bundles",
                 "include-tags",
                 "include-operations",
                 "operation-names",

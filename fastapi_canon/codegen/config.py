@@ -120,6 +120,17 @@ def _target(root: Path, name: str, value: object) -> TargetConfig:
     strict = value.get("strict", False)
     if type(strict) is not bool:
         raise ValueError(f"Target {name} strict must be a boolean")
+    if generator == "app-sdk" and "include-bundles" in value:
+        bundles = value["include-bundles"]
+        if (
+            not isinstance(bundles, list)
+            or not bundles
+            or any(not isinstance(item, str) or not item.strip() for item in bundles)
+            or len(set(bundles)) != len(bundles)
+        ):
+            raise ValueError(
+                f"Target {name} include-bundles must contain unique nonempty names"
+            )
     include = value.get("include-operations")
     if "include-operations" in value and (
         not isinstance(include, list)

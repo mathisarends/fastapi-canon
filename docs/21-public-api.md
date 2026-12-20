@@ -28,7 +28,7 @@ scope.
 | Responsibility | Public imports | Guide |
 | --- | --- | --- |
 | Shared application router and composable channels | `fastapi_canon.APIRouter`, `fastapi_canon.WebSocketChannel` | [One feature router](20-routers.md) |
-| Application composition and Dishka lifecycle | `fastapi_canon.Composition`, `Feature` | [Composition](05-composition.md#features) |
+| Application composition and Dishka lifecycle | `fastapi_canon.Composition`, `Feature`, `Bundle` | [Composition](05-composition.md#features) |
 | Background handlers and shutdown | `fastapi_canon.Background`, `BackgroundOptions` | [Background](13-background.md) |
 | Structured logging | `fastapi_canon.logging.Logging`, `RequestLogging` | [Observability](10-observability.md#structured-logging) |
 | Typed transport dependencies and context hooks | `fastapi_canon.Inject` | [Dependency injection](integrations/websockets/06-dependencies.md) |

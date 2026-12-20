@@ -9,7 +9,11 @@ from fastapi_canon.contracts import ContractSelection
 @pytest.mark.parametrize(
     ("values", "error", "message"),
     [
-        ({}, ValueError, "needs features or paths"),
+        ({}, ValueError, "needs features, bundles or paths"),
+        ({"bundles": ()}, ValueError, "unique Bundle"),
+        ({"bundles": ("sales", "sales")}, ValueError, "unique Bundle"),
+        ({"bundles": "sales"}, TypeError, "tuple of Bundle"),
+        ({"bundles": (42,)}, TypeError, "Bundle objects or names"),
         ({"features": ()}, ValueError, "unique Feature"),
         ({"features": ("browser",)}, TypeError, "Feature objects, not names"),
         ({"paths": ()}, ValueError, "unique registered"),

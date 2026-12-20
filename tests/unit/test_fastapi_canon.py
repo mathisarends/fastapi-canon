@@ -11,6 +11,7 @@ APPLICATION_NAMES = {
     "Background",
     "BackgroundOptions",
     "BinaryBody",
+    "Bundle",
     "CanonResponse",
     "ChannelOptions",
     "Composition",
