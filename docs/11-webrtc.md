@@ -1,6 +1,6 @@
 # 11. WebRTC signaling
 
-Unreleased. Connect a browser to a WebRTC peer that your application owns.
+Connect a browser to a WebRTC peer that your application owns.
 Canon carries signaling over one WebSocket per viewer. Media travels between
 the peers, directly or through TURN.
 

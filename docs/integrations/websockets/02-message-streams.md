@@ -79,7 +79,4 @@ snapshot after a reconnect, or accept a cursor as a parameter.
 
 A client that reads too slowly gets an error instead of silently losing messages.
 
-To upgrade from `subscription()`, follow the
-[0.15.0 migration](../../24-upgrading.md#upgrade-to-0150).
-
 [Back to documentation](../../04-websockets.md)

@@ -1,7 +1,7 @@
 # 3. Streaming
 
 Send a sequence of typed events over HTTP: tokens, progress, notifications.
-[Canon 0.39.0](24-upgrading.md#transports) includes SSE in the base install.
+SSE is part of the base install.
 
 ## A typed stream
 

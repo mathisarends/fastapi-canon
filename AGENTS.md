@@ -6,9 +6,7 @@ test structure. They describe this checkout's implemented library. Verify an API
 Use `README.md` for the library overview, `docs/21-public-api.md` for public namespaces,
 `docs/90-contributing.md` for commands and `docs/25-compatibility.md` for tested scope.
 Shared errors and common generation are documented in `docs/02-errors.md` and
-`docs/06-codegen.md`. The canonical repository is
-`mathisarends/fastapi-canon`; preserve historical release evidence in
-`mathisarends/canon` as described in `docs/94-repository-migration.md`.
+`docs/06-codegen.md`. The canonical repository is `mathisarends/fastapi-canon`.
 
 ## Layout and boundaries
 
@@ -82,14 +80,17 @@ Shared errors and common generation are documented in `docs/02-errors.md` and
   `20`–`89` reference pages and `90`+ contributor pages; `integrations/` pages are
   numbered in reading order. Each learning-path guide links to the previous and
   next guide.
-- Document public contracts, ownership, limitations and migration steps. Read
-  implementation details from code and executable policy; do not narrate modules,
-  internal call graphs, test inventories or completed development work in guides.
+- Document what a reader can do today and the limits they will hit. Implementation
+  details stay in code; do not narrate modules, internal call graphs, test
+  inventories or completed development work in guides.
+- Guides describe the current checkout only: no version labels, "since", "now" or
+  "unchanged", and no former names. Migration steps belong in `CHANGELOG.md` and
+  `docs/24-upgrading.md`, release status in `docs/93-releases.md`.
 - Give each topic one primary page. Reuse links, remove stale claims and verify
-  examples against this checkout. Clearly label unpublished APIs and versions.
+  examples against this checkout.
 - Keep release records compact: version, status and links to source, CI, runs and
-  artifacts. Preserve historical evidence; logs and manifests belong in Actions
-  and GitHub Releases, not prose transcripts in the documentation.
+  artifacts. Logs, manifests and history belong in Actions, GitHub Releases and
+  Git, not in the documentation.
 - Update the affected guide when behavior changes. Avoid adding a design record,
   checklist or summary page unless it answers a distinct reader need.
 
@@ -143,16 +144,15 @@ changelog sections against this policy.
 
 Read `docs/93-releases.md` for prepared versions, publication order, publisher setup
 and the release workflow. `docs/25-compatibility.md` records tested dependency
-combinations; `docs/95-rpc-parity.md` records the predecessor comparison and consumer
-migration limits. Do not treat prepared source versions as published releases.
+combinations. Do not treat prepared source versions as published releases.
 
 Run the standalone minimum-dependency smoke matrix with
 `uv run --locked python scripts/check_distributions.py --python 3.12 --dependencies minimum`.
 The default mode checks current compatible dependencies. Both modes create fresh
 wheel environments and write dependency inventories under `dist/`. Check Streams'
 installed CLI/backends with `uv run --locked python scripts/check_streams_artifacts.py`.
-For an external RPC contract, follow the installed-wheel command in the parity
-report; SDK compilation alone does not establish a full application migration.
+For an external RPC contract, follow the installed-wheel command in
+`docs/95-rpc-parity.md`.
 
 Use `release.toml` and `scripts/release.py` for package/tag/version metadata.
 Prepare source versions and pins, regenerate clients, pass checks and commit/merge

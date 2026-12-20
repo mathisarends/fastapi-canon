@@ -5,8 +5,8 @@
 
 ## Authentication
 
-With [0.38.0](24-upgrading.md#upgrade-to-0380), browser clients
-can use a same-origin path and renew cookies without a `getCredentials` callback.
+Browser clients can use a same-origin path and renew cookies without a
+`getCredentials` callback.
 
 ```ts
 const api = createClient({
@@ -59,7 +59,7 @@ are never replayed.
 | Declared redirect | Fetch `Response`. Browsers hide the location and report status `0`. |
 | Canon problem | `ProblemError` with `error.problem` |
 | Other HTTP error response | `HttpError` |
-| Connection failure in 0.38.0 | `TransportError` with the original error in `cause` |
+| Connection failure | `TransportError` with the original error in `cause` |
 
 For several request media types, pass `body: { contentType, value }`.
 Multipart uploads accept `File` or `Blob`. Optional scalar parameters set

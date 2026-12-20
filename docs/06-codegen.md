@@ -2,8 +2,6 @@
 
 Install `fastapi-canon[codegen]` for development. The experimental `app-sdk`
 groups HTTP, SSE and WebSocket RPC by feature in Python and TypeScript.
-[0.38.0](24-upgrading.md#upgrade-to-0380) adds Python session
-renewal, relative browser URLs, operation filters and `TransportError`.
 
 ## Configure
 
@@ -56,8 +54,7 @@ Use snake_case keywords and one request media type per endpoint. Pass a model
 or bytes as `body`. A 204 returns `None`. For downloads, iterate
 `response.aiter_bytes()` inside `async with api.files.download() as response`.
 
-[Canon 0.36.0](24-upgrading.md#upgrade-to-0360) maps OpenAPI `uuid` to
-`uuid.UUID` and `date-time` to timezone-aware `datetime.datetime`.
+OpenAPI `uuid` becomes `uuid.UUID`, and `date-time` becomes a timezone-aware `datetime.datetime`.
 
 HTTP and SSE share `headers` and a pool. Close any injected `http_client`
 yourself. For HTTPX, set `python-http-client = "httpx"`. Use `rpc_headers` for RPC.

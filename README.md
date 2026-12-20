@@ -25,8 +25,6 @@ your routes, your `Depends`.
 | Clients that match the server | [Generate Python and TypeScript](#clients) |
 | Structure beyond one `main.py` | [Compose features](#composition) |
 
-This tasks app uses [Canon 0.39.0](https://github.com/mathisarends/fastapi-canon/blob/main/docs/24-upgrading.md#upgrade-to-0390).
-
 ## Errors
 
 Raise plain exceptions. Declare once what the client may see.
