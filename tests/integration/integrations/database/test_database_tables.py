@@ -8,9 +8,11 @@ from dishka import Scope
 from fastapi import FastAPI
 from sqlalchemy import (
     Column,
+    Enum,
     ForeignKey,
     Integer,
     MetaData,
+    Sequence,
     String,
     Table,
     inspect,
@@ -230,6 +232,31 @@ def test_test_database_rejects_tables_outside_its_schema() -> None:
     report = composition.check(FastAPI())
     assert [issue.code for issue in report.issues] == ["canon.database.E001"]
     assert "explicit schema" in report.issues[0].message
+
+
+@pytest.mark.parametrize("shared", ["enum", "sequence"])
+async def test_fresh_schema_reuses_existing_postgres_objects(
+    postgres_database: Database, shared: str
+) -> None:
+    async with asyncio.timeout(15), postgres_database.open_engine() as owner:
+        async with owner.begin() as connection:
+            schema = await connection.scalar(text("SELECT current_schema()"))
+            column: Column[str] | Column[int]
+            if shared == "enum":
+                await connection.execute(text("CREATE TYPE state AS ENUM ('ready')"))
+                column = Column("state", Enum("ready", name="state", schema=schema))
+            else:
+                await connection.execute(text("CREATE SEQUENCE numbers"))
+                column = Column("number", Integer, Sequence("numbers", schema=schema))
+        items = Table("items", MetaData(), column)
+        composition = Composition(
+            features=[Feature(name="items", integrations=[Tables(items)])],
+            integrations=[Database.for_test(url=owner.url)],
+        )
+        async with composition.container() as container:
+            engine = await container.get(AsyncEngine)
+            async with engine.connect() as connection:
+                assert await connection.scalar(text("SELECT count(*) FROM items")) == 0
 
 
 @pytest.mark.parametrize("fail_startup", [False, True])

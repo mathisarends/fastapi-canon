@@ -31,11 +31,8 @@ _cleanup = ExitStack()
 
 
 @contextmanager
-def configured_logging(config: Logging | None) -> Iterator[None]:
+def configured_logging(config: Logging) -> Iterator[None]:
     global _active, _owners
-    if config is None:
-        yield
-        return
     with _lock:
         if _active is None:
             with ExitStack() as stack:

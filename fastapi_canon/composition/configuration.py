@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 
 from dishka import Provider
@@ -31,3 +32,11 @@ def background_plan(composition: CompositionConfig) -> BackgroundPlan:
     return BackgroundPlan(
         group for feature in composition.all_features for group in feature.background
     )
+
+
+def logging_context(config: Logging | None) -> AbstractContextManager[None]:
+    if config is None:
+        return nullcontext()
+    from fastapi_canon.composition.logging_runtime import configured_logging
+
+    return configured_logging(config)

@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from copy import copy
 from dataclasses import dataclass, replace
-from functools import partial
+from functools import cached_property, partial
 from inspect import iscoroutine, signature
 from typing import TYPE_CHECKING, Any, NamedTuple
 
@@ -23,6 +24,7 @@ from fastapi.datastructures import DefaultPlaceholder
 from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute
 from fastapi.utils import is_body_allowed_for_status_code
+from starlette.datastructures import State
 from starlette.routing import Route, WebSocketRoute, compile_path
 from starlette.types import ExceptionHandler
 
@@ -68,6 +70,16 @@ from fastapi_canon.routing.traversal import iter_contract_routes
 
 if TYPE_CHECKING:
     from fastapi_canon.composition.feature import Feature
+    from fastapi_canon.error.types import JsonValue
+
+
+@dataclass(frozen=True, slots=True)
+class ValidatedSchema:
+    document: Mapping[str, JsonValue]
+    operations: tuple[OperationInfo, ...]
+
+    def matches(self, app: FastAPI) -> bool:
+        return self.operations == operation_headers(app.router)
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,6 +91,7 @@ class Preparation:
     description: CompositionInfo | None
     missing_dependency: ModuleNotFoundError | None
     installers: tuple[Installer, ...]
+    schema: ValidatedSchema | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -305,7 +318,7 @@ def check_installed(
         operation_headers(app.router, description.operations), issues, checks
     )
     check_http_paths(
-        app.router, (), (), known=description.operations, issues=issues, checks=checks
+        app.router, None, (), known=description.operations, issues=issues, checks=checks
     )
     if any(
         check.name in {"http.operation_ids", "http.paths"} and check.status == "failed"
@@ -371,7 +384,7 @@ def check_operations(
 
 def check_http_paths(
     application: APIRouter,
-    routers: tuple[APIRouter, ...],
+    prepared_router: APIRouter | None,
     features: tuple[Feature, ...],
     *,
     known: tuple[OperationInfo, ...],
@@ -385,10 +398,7 @@ def check_http_paths(
         )
         if isinstance(getattr(route, "original_route", route), Route)
     ]
-    if routers:
-        wrapper = APIRouter(prefix=application.prefix)
-        for router in routers:
-            wrapper.include_router(router)
+    if prepared_router is not None:
         feature_routers = [
             (feature.name, router) for feature in features for router in feature.routers
         ]
@@ -401,7 +411,7 @@ def check_http_paths(
         effective = [
             (path, route)
             for path, route in iter_contract_routes(
-                wrapper.routes, include_mounts=False
+                prepared_router.routes, include_mounts=False
             )
             if isinstance(getattr(route, "original_route", route), Route)
         ]
@@ -681,7 +691,7 @@ def make_container(providers: tuple[Provider, ...]) -> AsyncContainer | None:
 
 def validate_error_installation(
     app: FastAPI,
-    routers: tuple[APIRouter, ...],
+    validation_app: FastAPI,
     handlers: tuple[tuple[type[Exception], ExceptionHandler], ...],
     *,
     registry: ErrorRegistry | None,
@@ -692,14 +702,7 @@ def validate_error_installation(
     if app.openapi_schema is not None:
         msg = "install features before generating or caching OpenAPI"
         raise FeatureConfigurationError(msg)
-    validation_app = FastAPI(
-        dependencies=list(app.router.dependencies),
-        generate_unique_id_function=app.router.generate_unique_id_function,
-        default_response_class=app.router.default_response_class,
-        responses=app.router.responses,
-        include_in_schema=app.router.include_in_schema,
-    )
-    validation_app.router.routes = list(app.router.routes)
+    validation_app.router.routes[:0] = app.router.routes
     installed_registry = installed_catalog(app)
     if isinstance(installed_registry, ErrorRegistry) and installed_registry is registry:
         try:
@@ -718,8 +721,6 @@ def validate_error_installation(
         except ErrorConfigurationError as error:
             raise FeatureConfigurationError(str(error)) from error
     validation_app.exception_handlers.update(app.exception_handlers)
-    for router in routers:
-        validation_app.include_router(router)
     for exception, handler in handlers:
         validation_app.add_exception_handler(exception, handler)
     try:
@@ -818,6 +819,7 @@ class _CheckComposition:
         self.container: AsyncContainer | None = None
         self.description: CompositionInfo | None = None
         self.installers: list[Installer] = []
+        self.schema: ValidatedSchema | None = None
 
     def __call__(self) -> Preparation:
         steps = (
@@ -961,6 +963,7 @@ class _CheckComposition:
             self.description,
             self._missing_dependencies[0] if self._missing_dependencies else None,
             tuple(self.installers),
+            self.schema,
         )
 
     def _record_failure(
@@ -1069,9 +1072,6 @@ class _CheckComposition:
             )
             if attached_route(getattr(route, "endpoint", None)) is not None
         ]
-        wrapper = APIRouter(prefix=app.router.prefix)
-        for router in self._require_routers():
-            wrapper.include_router(router)
         feature_routers = [
             (feature.name, router)
             for feature in self.composition.all_features
@@ -1083,17 +1083,21 @@ class _CheckComposition:
             for _, route in iter_contract_routes(router.routes, include_mounts=False)
             if attached_route(getattr(route, "endpoint", None)) is not None
         ]
-        effective = [
-            (path, route)
-            for path, route in iter_contract_routes(
-                wrapper.routes, include_mounts=False
+        if owners:
+            wrapper = APIRouter(prefix=app.router.prefix)
+            for router in self._require_routers():
+                wrapper.include_router(router)
+            effective = [
+                (path, route)
+                for path, route in iter_contract_routes(
+                    wrapper.routes, include_mounts=False
+                )
+                if attached_route(getattr(route, "endpoint", None)) is not None
+            ]
+            entries.extend(
+                (owner, path, mounted)
+                for owner, (path, mounted) in zip(owners, effective, strict=True)
             )
-            if attached_route(getattr(route, "endpoint", None)) is not None
-        ]
-        entries.extend(
-            (owner, path, mounted)
-            for owner, (path, mounted) in zip(owners, effective, strict=True)
-        )
         entries.extend(
             (feature.name, getattr(part, "path", ""), part)
             for feature in self.composition.all_features
@@ -1143,6 +1147,45 @@ class _CheckComposition:
         if installer is not None:
             self.installers.append(installer)
 
+    @cached_property
+    def _validation_app(self) -> FastAPI:
+        application = self.app.router
+        if self._can_reuse_schema:
+            validation = copy(self.app)
+            validation.state = State()
+            validation.exception_handlers = self.app.exception_handlers.copy()
+            validation.router = copy(application)
+            validation.router.routes = []
+            validation.router.on_startup = []
+            validation.router.on_shutdown = []
+        else:
+            validation = FastAPI(
+                openapi_url=None,
+                dependencies=list(application.dependencies),
+                generate_unique_id_function=application.generate_unique_id_function,
+                default_response_class=application.default_response_class,
+                responses=application.responses,
+                include_in_schema=application.include_in_schema,
+            )
+            validation.router.prefix = application.prefix
+        for router in self._require_routers():
+            validation.include_router(router)
+        return validation
+
+    @cached_property
+    def _can_reuse_schema(self) -> bool:
+        if self.container is not None or self.installers:
+            return False
+        if any(feature.checks for feature in self.composition.all_features):
+            return False
+        return (
+            type(self.app) is FastAPI
+            and type(self.app.router) is APIRouter
+            and "openapi" not in vars(self.app)
+            and "include_router" not in vars(self.app)
+            and "include_router" not in vars(self.app.router)
+        )
+
     def _describe(self) -> None:
         self.description = describe_composition(
             tuple(
@@ -1151,7 +1194,7 @@ class _CheckComposition:
                 )
                 for f in self.composition.all_features
             ),
-            self._require_routers(),
+            self._validation_app.router,
             self.registry,
             application_router=self.app.router,
         )
@@ -1167,7 +1210,7 @@ class _CheckComposition:
     def _http_paths(self) -> None:
         check_http_paths(
             self.app.router,
-            self._require_routers(),
+            self._validation_app.router,
             self.composition.all_features,
             known=(),
             issues=self.issues,
@@ -1332,7 +1375,7 @@ class _CheckComposition:
         options = self.composition.errors
         findings = validate_error_installation(
             self.app,
-            self._require_routers(),
+            self._validation_app,
             flatten_handlers(self.composition.all_features),
             registry=self.registry,
             include_validation_error=options.include_validation_error,
@@ -1340,6 +1383,11 @@ class _CheckComposition:
             include_unhandled_error=options.include_unhandled_error,
         )
         self.issues.extend(findings)
+        document = self._validation_app.openapi_schema
+        if self._can_reuse_schema and document is not None:
+            self.schema = ValidatedSchema(
+                document, operation_headers(self._validation_app.router)
+            )
 
     @property
     def _root_router(self) -> APIRouter | None:

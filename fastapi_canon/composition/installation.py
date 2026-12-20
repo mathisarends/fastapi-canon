@@ -16,11 +16,13 @@ from fastapi_canon.composition.checks import (
     prepare_composition,
     raise_check_errors,
 )
-from fastapi_canon.composition.configuration import CompositionConfig, background_plan
+from fastapi_canon.composition.configuration import (
+    CompositionConfig,
+    background_plan,
+    logging_context,
+)
 from fastapi_canon.composition.lifespans import ApplicationLifespan, bind_lifespan
-from fastapi_canon.composition.logging_runtime import configured_logging
 from fastapi_canon.composition.middleware import install_middleware
-from fastapi_canon.composition.request_logging import install_request_logging
 from fastapi_canon.composition.scopes import install_scopes
 from fastapi_canon.diagnostics import (
     CompositionInfo,
@@ -226,10 +228,11 @@ def apply_composition(
         finalizers=finalizers,
     )
 
-    if composition.logging is not None:
-        install_request_logging(app, composition.logging.requests)
-    elif composition.request_logging:
-        install_request_logging(app)
+    if composition.logging is not None or composition.request_logging:
+        from fastapi_canon.composition.request_logging import install_request_logging
+
+        requests = composition.logging.requests if composition.logging else None
+        install_request_logging(app, requests)
 
     completed = replace(
         requested,
@@ -238,6 +241,10 @@ def apply_composition(
         contract_routes=contract_routes,
     )
     setattr(app.state, INSTALLATION_STATE_KEY, completed)
+    schema = prepared.schema
+    app.openapi_schema = (
+        dict(schema.document) if schema and schema.matches(app) else None
+    )
     return True
 
 
@@ -281,7 +288,7 @@ def compose_lifespan(
     async def composed(app: FastAPI) -> AsyncGenerator[Mapping[str, Any], None]:
         async with AsyncExitStack() as stack:
             try:
-                stack.enter_context(configured_logging(logging))
+                stack.enter_context(logging_context(logging))
             finally:
                 stack.push_async_callback(finalizers.close, container)
             validate_openapi_contracts(app)

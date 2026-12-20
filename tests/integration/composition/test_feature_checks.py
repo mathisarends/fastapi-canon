@@ -1,16 +1,20 @@
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 import pytest
 from dishka import Provider, Scope, provide
 from fastapi import APIRouter, FastAPI, WebSocket
+from fastapi.routing import APIRoute
 from httpx import ASGITransport, AsyncClient
+from pydantic import BaseModel, ConfigDict
 
 from fastapi_canon import APIRouter as ApplicationRouter
 from fastapi_canon import Composition, Feature, Inject
 from fastapi_canon.diagnostics import CheckContext, CheckIssue
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.integration import Installer, Integration, IntegrationContext
 from fastapi_canon.websockets import WebSocketChannel
 from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 
@@ -35,6 +39,59 @@ class LazyProvider(Provider):
         self.events.append("resource.start")
         yield "ready"
         self.events.append("resource.stop")
+
+
+def test_build_compiles_the_final_document_once() -> None:
+    compiled: list[str] = []
+
+    def record_schema(schema: dict[str, Any]) -> None:
+        compiled.append(schema["title"])
+
+    class Item(BaseModel):
+        model_config = ConfigDict(json_schema_extra=record_schema)
+
+        name: str
+
+    app = FastAPI(title="Inventory", version="2", servers=[{"url": "/edge"}])
+    app.get("/health")(lambda: "ready")
+    app.webhooks.post("created")(lambda: None)
+    router = ApplicationRouter()
+    router.get("/items", response_model=list[Item])(lambda: [])
+    composition = Composition(features=[Feature(name="items", routers=[router])])
+    document = composition.build(app).openapi()
+    assert compiled == ["Item"]
+    assert document["info"] == {"title": "Inventory", "version": "2"}
+    assert document["servers"] == [{"url": "/edge"}]
+    assert set(document["paths"]) == {"/health", "/items"}
+    assert "created" in document["webhooks"]
+    app.openapi_schema = None
+    assert app.openapi() == document
+
+
+def test_installer_routes_are_in_the_final_document() -> None:
+    class Status(Integration):
+        def prepare(self, context: IntegrationContext) -> Installer:
+            def install(app: FastAPI, container: object) -> None:
+                app.get("/status")(lambda: "ready")
+
+            return Installer(install)
+
+    app = Composition(integrations=[Status()]).build(FastAPI())
+    assert "/status" in app.openapi()["paths"]
+
+
+def test_changed_operation_id_uses_the_installed_routes() -> None:
+    ids: list[str] = []
+
+    def generate(route: APIRoute) -> str:
+        ids.append(f"{route.name}_{len(ids)}")
+        return ids[-1]
+
+    app = FastAPI(generate_unique_id_function=generate)
+    router = APIRouter()
+    router.get("/items")(lambda: [])
+    Composition(features=[Feature(name="items", routers=[router])]).build(app)
+    assert app.openapi()["paths"]["/items"]["get"]["operationId"] == ids[-1]
 
 
 def test_check_collects_independent_failures_without_installing() -> None:

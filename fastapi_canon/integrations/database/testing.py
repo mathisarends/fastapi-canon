@@ -11,6 +11,7 @@ from sqlalchemy import URL, MetaData
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.schema import CreateSchema, DropSchema
+from sqlalchemy.schema import Sequence as SqlSequence
 
 from fastapi_canon.integration import IntegrationError
 from fastapi_canon.integrations.database.schema import DatabaseSchema
@@ -33,7 +34,10 @@ class TestSchema:
                 )
             )
         async with engine.begin() as connection:
-            await connection.run_sync(self.metadata.create_all)
+            await connection.run_sync(
+                self.metadata.create_all,
+                checkfirst=_may_create_shared_objects(self.metadata),
+            )
 
 
 def prepare_test_schema(schema: DatabaseSchema, *, flatten_schemas: bool) -> TestSchema:
@@ -57,6 +61,14 @@ def prepare_test_schema(schema: DatabaseSchema, *, flatten_schemas: bool) -> Tes
             referred_schema_fn=lambda *_: _SQLITE_DEFAULT_SCHEMA,
         )
     return TestSchema(metadata, names)
+
+
+def _may_create_shared_objects(metadata: MetaData) -> bool:
+    return bool(metadata.dispatch.before_create) or any(
+        isinstance(column.default, SqlSequence) and column.default.schema is not None
+        for table in metadata.tables.values()
+        for column in table.columns
+    )
 
 
 def _check_sqlite_table_names(schema: DatabaseSchema) -> None:

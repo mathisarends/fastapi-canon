@@ -67,14 +67,15 @@ class ResponseContracts(NamedTuple):
     success: tuple[int, str | None] | None
 
 
+def errors_by_identity(registry: ErrorCatalog | None) -> Mapping[str, AnyError]:
+    if registry is None:
+        return {}
+    return {str(id(error)): error for error in registry.errors}
+
+
 def contracts_from_responses(
-    path: str, responses: Mapping[str, Any], registry: ErrorCatalog | None
+    path: str, responses: Mapping[str, Any], by_identity: Mapping[str, AnyError]
 ) -> ResponseContracts:
-    by_identity = (
-        {str(id(error)): error for error in registry.errors}
-        if registry is not None
-        else {}
-    )
     result: list[AnyError] = []
     seen: set[int] = set()
     http_statuses: list[int] = []

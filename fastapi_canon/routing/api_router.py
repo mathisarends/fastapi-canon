@@ -126,22 +126,25 @@ class APIRouter(CanonRouter):
     def include_router(
         self, router: FastAPIRouter, **options: Unpack[IncludeRouterOptions]
     ) -> None:
-        existing = {
-            _websocket_path(path)
-            for path, route in iter_contract_routes(self.routes)
-            if isinstance(getattr(route, "original_route", route), WebSocketRoute)
-        }
-        incoming: set[str] = set()
+        existing: set[str] | None = None
         prefix = self.prefix + options.get("prefix", "")
         routes = router.routes
         for path, route in iter_contract_routes(routes):
             if not isinstance(getattr(route, "original_route", route), WebSocketRoute):
                 continue
+            if existing is None:
+                existing = {
+                    _websocket_path(current)
+                    for current, mounted in iter_contract_routes(self.routes)
+                    if isinstance(
+                        getattr(mounted, "original_route", mounted), WebSocketRoute
+                    )
+                }
             key = _websocket_path(prefix + path)
-            if key in existing or key in incoming:
+            if key in existing:
                 raise ConfigurationError(f"Duplicate WebSocket path: {prefix + path}")
             self._check_websocket_route(prefix + path, route.endpoint)
-            incoming.add(key)
+            existing.add(key)
         super().include_router(router, **options)
 
     def include_routers(
