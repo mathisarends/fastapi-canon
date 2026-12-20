@@ -5,7 +5,9 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping
 from math import isfinite
 from types import MappingProxyType
 from typing import Protocol
-
+{% if app_sdk %}
+from {{ app_package }}.auth import AuthContext, AuthSession
+{% endif %}
 from .errors import (
     RpcConnectError,
     RpcConnectionLostError,
@@ -13,8 +15,7 @@ from .errors import (
 )
 from .metadata import RpcConnectionState
 from .transport import RpcTransport
-{% if app_sdk %}from ...auth import AuthContext, AuthSession
-{% endif %}
+
 
 class _Closable(Protocol):
     async def close(self) -> None: ...

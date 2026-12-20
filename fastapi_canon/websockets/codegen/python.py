@@ -5,6 +5,7 @@ from itertools import chain
 from typing import Any
 
 from fastapi_canon.codegen.problems import problem_runtime
+from fastapi_canon.codegen.templating import python_import
 from fastapi_canon.websockets.codegen.bindings import (
     SocketBinding,
     SocketProtocolName,
@@ -68,7 +69,7 @@ class _Imports:
             groups.setdefault(_import_group(module), []).append(f"import {module}")
         for module in sorted(self._modules):
             groups.setdefault(_import_group(module), []).append(
-                _import_line(
+                python_import(
                     module,
                     sorted(
                         self._modules[module],
@@ -292,7 +293,11 @@ def _render_runtime_init(ir: ClientIr, options: PythonClientOptions) -> str:
 def _render_runtime_module(
     options: PythonClientOptions, name: str, *, app_sdk: bool = False
 ) -> str:
-    body = render_template(f"python/runtime/{name}.py.j2", app_sdk=app_sdk).rstrip()
+    body = render_template(
+        f"python/runtime/{name}.py.j2",
+        app_sdk=app_sdk,
+        app_package=options.package.rpartition(".")[0],
+    ).rstrip()
     return _module(options, _Imports(), body)
 
 
@@ -302,7 +307,9 @@ def _render_models(
     imports = _Imports()
     for name in sorted(shared):
         local = _schema_name(name)
-        imports.add("..models", f"{name} as {local}")
+        imports.add(
+            options.package.rpartition(".")[0] + ".models", f"{name} as {local}"
+        )
     if ir.models:
         imports.add("pydantic", "BaseModel", "ConfigDict")
     for declaration in ir.declarations:
@@ -1498,14 +1505,6 @@ def _tuple_literal(values: tuple[Any, ...]) -> str:
     items = ", ".join(_literal(value) for value in values)
     suffix = "," if len(values) == 1 else ""
     return f"({items}{suffix})"
-
-
-def _import_line(module: str, names: list[str]) -> str:
-    inline = f"from {module} import {', '.join(names)}"
-    if len(inline) <= 88:
-        return inline
-    values = "".join(f"    {name},\n" for name in names)
-    return f"from {module} import (\n{values})"
 
 
 def _import_name_key(name: str) -> tuple[int, str]:

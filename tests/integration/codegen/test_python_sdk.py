@@ -411,13 +411,13 @@ async def test_one_python_feature_shares_http_sse_and_rpc(tmp_path: Path) -> Non
 
 def test_python_consumer_sees_concrete_types_across_transports(tmp_path: Path) -> None:
     config = _project(
-        tmp_path, "examples.canonical_errors.app:create_app", "projects_client", ""
+        tmp_path, "examples.canonical_errors.app:create_app", "acme.projects_client", ""
     )
     generate(load_config(config))
     root = tmp_path / "clients"
     (root / "consumer.py").write_text(
         """from typing import assert_type
-from projects_client import Service, Project, ProjectEvent, RequestValidationError
+from acme.projects_client import Service, Project, ProjectEvent, RequestValidationError
 
 async def use(api: Service) -> None:
     try:

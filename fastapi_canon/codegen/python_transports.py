@@ -50,10 +50,17 @@ class PythonTransports:
             self.files["models.py"] = models.render()
             return
         self.flags.add("sse")
-        files = generate_python(contract, http_client=target.http_client, models=models)
+        files = generate_python(
+            contract,
+            http_client=target.http_client,
+            models=models,
+            app_package=target.package,
+        )
         self.files["models.py"] = files.pop("models.py")
-        files["models.py"] = _exports("..models", tuple(sorted(models.declarations)))
-        files["problem.py"] = _exports("..problem", _PROBLEM_EXPORTS)
+        files["models.py"] = _exports(
+            f"{target.package}.models", tuple(sorted(models.declarations))
+        )
+        files["problem.py"] = _exports(f"{target.package}.problem", _PROBLEM_EXPORTS)
         for name, text in files.items():
             self.files[f"sse/{name}"] = text
         for operation in contract.operations:
@@ -111,7 +118,9 @@ class PythonTransports:
             ),
             shared_models=shared,
         )
-        files["internal/problem.py"] = _exports("...problem", _PROBLEM_EXPORTS)
+        files["internal/problem.py"] = _exports(
+            f"{target.package}.problem", _PROBLEM_EXPORTS
+        )
         for name, text in files.items():
             self.files[f"rpc/{name}"] = text
         self.rpc_exports = {

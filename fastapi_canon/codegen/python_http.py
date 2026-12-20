@@ -24,8 +24,8 @@ FEATURE_IMPORTS = {
     "typing": ("TYPE_CHECKING", "Never"),
     "uuid": ("UUID",),
     "pydantic": ("JsonValue",),
-    "..formats": ("DateTime",),
-    "..http": (
+    ".formats": ("DateTime",),
+    ".http": (
         "DEFAULT",
         "UNSET",
         "FormValue",
