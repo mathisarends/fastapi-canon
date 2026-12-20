@@ -54,6 +54,7 @@ are specific to Canon:
 
 | Limit | Scope | Checked by |
 | --- | --- | --- |
+| 400 words | `AGENTS.md` | Smelt |
 | 600 words | `README.md` | Smelt |
 | 1,200 words | Learning-path guides (`01`–`19`) and `docs/integrations/` | Smelt |
 | 1,500 words | Other pages, except the upgrade and release records | Smelt |
