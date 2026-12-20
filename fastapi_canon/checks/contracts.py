@@ -299,7 +299,7 @@ class CheckContracts:
                 self._errors(_keyword(decorator, "raises"), function.module, operation)
             )
         gate_flow = ExceptionFlow()
-        declarations = list(layers)
+        declarations = [] if operation.transport == "rpc" else list(layers)
         if decorator is not None:
             declarations.append((function.module, decorator))
         for scope, layer in declarations:
@@ -317,12 +317,8 @@ class CheckContracts:
         )
         flow.extend(gate_flow)
         flow.extend(self._dependencies(function, transport=operation.transport))
-        for scope, layer in layers:
+        for scope, layer in declarations:
             flow.extend(self._router_dependencies(layer, scope, operation))
-        if decorator is not None:
-            flow.extend(
-                self._router_dependencies(decorator, function.module, operation)
-            )
         contracts_known = contracts_known and not any(
             self.source.uncertainties(scope) for scope in self.source.touched
         )

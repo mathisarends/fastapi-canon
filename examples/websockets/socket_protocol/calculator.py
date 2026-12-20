@@ -20,7 +20,7 @@ from fastapi_canon.websockets import (
     MessageType,
     Socket,
     SocketProtocol,
-    WebSocketChannel,
+    WebSocket,
 )
 
 CALC = SocketProtocol(name="calc", version="1")
@@ -30,7 +30,7 @@ OPERATIONS: dict[str, Callable[[float, float], float]] = {
     "multiply": lambda a, b: a * b,
 }
 
-calculator = WebSocketChannel(namespace="calculator")
+calculator = WebSocket("/rpc", default_namespace="calculator", name="rpc")
 
 
 @calculator.method(summary="List the operations the calc protocol supports.")
@@ -39,7 +39,7 @@ async def operations() -> list[str]:
 
 
 router = APIRouter(prefix="/calculator", namespace="calculator")
-router.include_channel(calculator, path="/rpc", name="rpc")
+router.include_websocket(calculator)
 
 
 @router.socket(

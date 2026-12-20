@@ -67,7 +67,7 @@ def test_cli_inspect_rpc_reports_methods_for_each_mounted_snapshot(
         dedent("""
         from fastapi import FastAPI
         from fastapi_canon import APIRouter, Composition, Feature
-        from fastapi_canon.websockets import WebSocketChannel
+        from fastapi_canon.websockets import WebSocketChannel, WebSocket
 
         channel = WebSocketChannel(namespace="projects")
         tasks = WebSocketChannel(namespace="tasks")
@@ -81,7 +81,7 @@ def test_cli_inspect_rpc_reports_methods_for_each_mounted_snapshot(
         async def list_tasks() -> str:
             return "list"
 
-        router.include_channels(tasks, channel, path="/first")
+        router.include_websocket(WebSocket("/first", channels=[tasks, channel]))
 
         @channel.method()
         async def update() -> str:
@@ -91,7 +91,7 @@ def test_cli_inspect_rpc_reports_methods_for_each_mounted_snapshot(
         async def archive() -> str:
             return "archived"
 
-        router.include_channel(channel, path="/second")
+        router.include_websocket(WebSocket("/second", channels=[channel]))
         composition = Composition(
             features=[Feature(name="projects", routers=[router])],
             router_factory=lambda: APIRouter(prefix="/api"),

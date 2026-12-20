@@ -402,7 +402,7 @@ client-name = "ProjectsClient"
 def _remove_rpc(root: Path) -> None:
     application = root / "application.py"
     source = application.read_text(encoding="utf-8")
-    mount = 'router.include_channel(projects, path="/ws")\n'
+    mount = ", sockets=[projects]"
     assert mount in source
     application.write_text(source.replace(mount, ""), encoding="utf-8")
 

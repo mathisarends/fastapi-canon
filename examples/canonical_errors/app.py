@@ -10,7 +10,7 @@ from fastapi_canon import (
     Error,
     ErrorOptions,
     Feature,
-    WebSocketChannel,
+    WebSocket,
 )
 
 
@@ -40,7 +40,7 @@ project_missing = Error(
     extensions={"replacement": None},
 )
 router = APIRouter(namespace="projects")
-projects = WebSocketChannel(namespace="projects")
+projects = WebSocket("/ws", default_namespace="projects")
 
 
 def require_project(project_id: int) -> None:
@@ -76,8 +76,7 @@ async def cancel(project_id: int) -> None:
     require_project(project_id)
 
 
-router.include_channel(projects, path="/ws")
-feature = Feature(name="projects", routers=[router])
+feature = Feature(name="projects", routers=[router], sockets=[projects])
 
 
 def create_app() -> FastAPI:

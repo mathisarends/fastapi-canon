@@ -10,7 +10,7 @@ else's protocol:
 | `socket: Inject[Socket]` | [Untouched text and binary](#declare-and-mount-an-untyped-socket), for example to proxy CDP |
 
 To move only bytes, use a [binary stream](04-streams.md). `@router.socket` accepts
-the options of `include_channel`.
+the connection options of `WebSocket`.
 
 ## Typed JSON messages
 

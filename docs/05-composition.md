@@ -38,6 +38,10 @@ every declared error and validates the result before the app starts.
 `Inject[T]` works in routes, SSE streams, RPC methods and ordinary FastAPI
 dependencies, without `@inject`.
 
+Register [WebSockets](04-websockets.md) with `Feature(sockets=[socket])`.
+A feature can serve sockets on their own or alongside HTTP routers. A router's
+prefix and gates apply only to sockets registered on that router.
+
 Register [background handlers](13-background.md) on a feature with
 `Feature(background=[background])`. They start with FastAPI.
 For a dedicated process, use `build(app, background=False)` in the API

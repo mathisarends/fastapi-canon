@@ -2,10 +2,9 @@ import json
 
 from fastapi import FastAPI
 from fastapi_canon import (
-    APIRouter,
     Composition,
     Feature,
-    WebSocketChannel,
+    WebSocket,
     export_contracts,
 )
 from pydantic import BaseModel
@@ -16,7 +15,7 @@ class SearchResult(BaseModel):
     next_page_token: str | None = None
 
 
-search = WebSocketChannel(namespace="search")
+search = WebSocket("/rpc", default_namespace="search", version=3)
 
 
 @search.method()
@@ -24,9 +23,7 @@ async def run(project_id: str, query: str, max_results: int = 10) -> SearchResul
     return SearchResult(items=[])
 
 
-router = APIRouter()
-router.include_channel(search, path="/rpc", version=3)
-app = Composition(features=[Feature(name="search", routers=[router])]).build(
+app = Composition(features=[Feature(name="search", sockets=[search])]).build(
     FastAPI(title="Search API")
 )
 

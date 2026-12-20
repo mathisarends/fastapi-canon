@@ -24,6 +24,7 @@ from fastapi_canon.websockets import (
     Connection,
     ProtocolDefinitionError,
     Socket,
+    WebSocket,
     WebSocketChannel,
 )
 
@@ -88,13 +89,13 @@ def test_router_and_endpoint_gates_run_before_accept(kind: str, section: str) ->
             yield user.name.encode()
 
     else:
-        channel = WebSocketChannel()
+        channel = WebSocket(path, requires=owner)
 
         @channel.method()
         async def name(user: Inject[Account]) -> str:
             return user.name
 
-        child.include_channel(channel, path=path, requires=owner)
+        child.include_websocket(channel)
 
     parent = APIRouter(requires=signed_in, include=[child])
     app = _app(parent)
@@ -201,18 +202,14 @@ def test_prepared_context_supplies_one_dishka_session_per_connection() -> None:
     async def prepare(project_id: int, account: Inject[Account]) -> Project:
         return Project(f"{account.name}/{project_id}")
 
-    router = APIRouter()
-    channel = WebSocketChannel()
+    socket = WebSocket("/projects/{project_id}", requires=signed_in, context=prepare)
 
-    @channel.method()
+    @socket.method()
     async def current(resource: Inject[str]) -> str:
         return resource
 
-    router.include_channel(
-        channel, path="/projects/{project_id}", requires=signed_in, context=prepare
-    )
     app = Composition(
-        features=[Feature(name="project", routers=[router], providers=[Resources])]
+        features=[Feature(name="project", sockets=[socket], providers=[Resources])]
     ).build(FastAPI())
     with TestClient(app) as client:
         client.cookies.set("access", "alice")
@@ -227,7 +224,7 @@ def test_prepared_context_supplies_one_dishka_session_per_connection() -> None:
 def test_rpc_gates_check_each_call_and_open_before_acknowledgement() -> None:
     invoked: list[int] = []
     router = APIRouter(requires=signed_in)
-    channel = WebSocketChannel(namespace="projects")
+    channel = WebSocket("/rpc", default_namespace="projects")
 
     @channel.method(requires=owner)
     async def read(project_id: int, user: Inject[Account]) -> str:
@@ -239,7 +236,7 @@ def test_rpc_gates_check_each_call_and_open_before_acknowledgement() -> None:
         invoked.append(project_id)
         yield project_id
 
-    router.include_channel(channel, path="/rpc")
+    router.include_websocket(channel)
     app = _app(router)
     with TestClient(app) as client:
         with (
@@ -293,13 +290,13 @@ def test_rpc_gates_check_each_call_and_open_before_acknowledgement() -> None:
 
 def test_rpc_gate_uses_validated_path_and_rejects_spoofed_parameters() -> None:
     router = APIRouter(requires=signed_in)
-    channel = WebSocketChannel()
+    channel = WebSocket("/projects/{project_id}")
 
     @channel.method(requires=owner)
     async def view(project_id: Annotated[int, Path()]) -> int:
         return project_id
 
-    router.include_channel(channel, path="/projects/{project_id}")
+    router.include_websocket(channel)
     with (
         TestClient(_app(router)) as client,
         client.websocket_connect(
@@ -314,7 +311,7 @@ def test_rpc_gate_uses_validated_path_and_rejects_spoofed_parameters() -> None:
 
 
 def test_rpc_preflight_sees_injections_used_only_for_stream_admission() -> None:
-    channel = WebSocketChannel()
+    channel = WebSocket("/rpc")
 
     @gate
     def needs_service(service: Inject[Account]) -> bool:
@@ -325,7 +322,7 @@ def test_rpc_preflight_sees_injections_used_only_for_stream_admission() -> None:
         yield project_id
 
     router = APIRouter()
-    router.include_channel(channel, path="/rpc")
+    router.include_websocket(channel)
     composition = Composition(features=[Feature(name="projects", routers=[router])])
     [issue] = composition.check(FastAPI()).issues
     assert issue.code == "canon.providers.E002"
@@ -412,7 +409,7 @@ def test_rpc_service_and_stream_reuse_one_authenticated_account(
     def allowed(user: Inject[Account]) -> bool:
         return user is logins[-1]
 
-    channel = WebSocketChannel()
+    channel = WebSocket("/rpc")
 
     @channel.method(requires=allowed)
     async def me(user: Inject[Account], service: Inject[Service]) -> str:
@@ -427,7 +424,7 @@ def test_rpc_service_and_stream_reuse_one_authenticated_account(
         yield user.name
 
     router = APIRouter(requires=login if at_handshake else ())
-    router.include_channel(channel, path="/rpc")
+    router.include_websocket(channel)
     app = Composition(
         features=[Feature(name="test", routers=[router], providers=[services])]
     ).build(FastAPI())
@@ -444,14 +441,14 @@ def test_rpc_service_and_stream_reuse_one_authenticated_account(
 
 
 def test_public_socket_denies_unauthenticated_rpc_calls_before_dispatch() -> None:
-    channel = WebSocketChannel()
+    channel = WebSocket("/rpc")
 
     @channel.method(requires=signed_in)
     async def me(user: Inject[Account]) -> str:
         return user.name
 
     router = APIRouter()
-    router.include_channel(channel, path="/rpc")
+    router.include_websocket(channel)
     with TestClient(_app(router)) as client, client.websocket_connect("/rpc") as socket:
         socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "me"})
         assert (
@@ -476,7 +473,7 @@ def test_lazy_rpc_login_keeps_the_earliest_connection_deadline(
     def authorize_device() -> str:
         return "device"
 
-    channel = WebSocketChannel()
+    channel = WebSocket("/rpc")
 
     @channel.method(requires=login)
     async def deadline(connection: Inject[Connection]) -> float | None:
@@ -488,7 +485,7 @@ def test_lazy_rpc_login_keeps_the_earliest_connection_deadline(
         yield connection.expires_at
 
     router = APIRouter()
-    router.include_channel(channel, path="/rpc")
+    router.include_websocket(channel)
     with TestClient(_app(router)) as client, client.websocket_connect("/rpc") as socket:
         socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "deadline"})
         assert socket.receive_json()["result"] == first

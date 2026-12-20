@@ -6,12 +6,30 @@ from fastapi_canon.websockets import (
     ProtocolDefinitionError,
     RpcError,
     RpcServer,
+    WebSocket,
     WebSocketChannel,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
 from pydantic import Field
 
 from tests.fixtures.websockets import CamelModel
+
+
+@pytest.mark.parametrize("path", ["relative", "/ws?token", "/{id}/{id}"])
+def test_endpoint_rejects_invalid_paths_at_declaration(path: str) -> None:
+    with pytest.raises(ProtocolDefinitionError, match="path"):
+        WebSocket(path)
+
+
+def test_websocket_rejects_an_ambiguous_namespace_option() -> None:
+    with pytest.raises(TypeError, match="Unexpected WebSocket option 'namespace'"):
+        WebSocket("/ws", namespace="tasks")
+
+
+def test_an_endpoint_cannot_be_mounted_as_a_channel() -> None:
+    first = WebSocket("/first")
+    with pytest.raises(ProtocolDefinitionError, match="WebSocketChannel"):
+        WebSocket("/second", channels=[first])
 
 
 class SharedError(RpcError):

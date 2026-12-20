@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from inspect import iscoroutinefunction
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 from dishka import (
     Provider,
@@ -21,12 +21,18 @@ from fastapi_canon.error import AnyError, ErrorRegistry
 from fastapi_canon.errors import ErrorConfigurationError, FeatureConfigurationError
 from fastapi_canon.integration import Integration, IntegrationPart
 from fastapi_canon.routing.declarations import normalize_raises
+from fastapi_canon.routing.http import CanonRouter
+
+if TYPE_CHECKING:
+    from fastapi_canon.websockets import WebSocket
 
 
 @dataclass(frozen=True, slots=True, init=False)
 class Feature:
     name: str
     routers: tuple[APIRouter, ...]
+    sockets: tuple[WebSocket, ...]
+    all_routers: tuple[APIRouter, ...] = field(init=False, repr=False, compare=False)
     background: tuple[Background, ...]
     providers: tuple[Provider | Callable[[], Provider], ...]
     integrations: tuple[IntegrationPart, ...]
@@ -40,6 +46,7 @@ class Feature:
         *,
         name: str,
         routers: Sequence[APIRouter] = (),
+        sockets: Sequence[WebSocket] = (),
         background: Sequence[Background] = (),
         providers: Sequence[Provider | Callable[[], Provider]] = (),
         integrations: Sequence[IntegrationPart] = (),
@@ -63,6 +70,8 @@ class Feature:
         normalized_routers = unique_instances(
             routers, APIRouter, f"feature {normalized_name!r} routers"
         )
+        normalized_sockets = _sockets(sockets, feature_name=normalized_name)
+        all_routers = (*normalized_routers, *map(_socket_router, normalized_sockets))
         normalized_background = unique_instances(
             background, Background, f"feature {normalized_name!r} background"
         )
@@ -88,9 +97,7 @@ class Feature:
         if lifespan is not None:
             lifespan_injection(lifespan, feature_name=normalized_name)
 
-        router_errors = collect_router_errors(
-            normalized_routers, feature_name=normalized_name
-        )
+        router_errors = collect_router_errors(all_routers, feature_name=normalized_name)
         merge_errors(
             tuple(
                 (normalized_name, registry)
@@ -106,6 +113,8 @@ class Feature:
 
         object.__setattr__(self, "name", normalized_name)
         object.__setattr__(self, "routers", normalized_routers)
+        object.__setattr__(self, "sockets", normalized_sockets)
+        object.__setattr__(self, "all_routers", all_routers)
         object.__setattr__(self, "background", normalized_background)
         object.__setattr__(self, "providers", normalized_providers)
         object.__setattr__(self, "integrations", normalized_parts)
@@ -115,7 +124,7 @@ class Feature:
 
     @property
     def error_registry(self) -> ErrorRegistry | None:
-        router_errors = collect_router_errors(self.routers, feature_name=self.name)
+        router_errors = collect_router_errors(self.all_routers, feature_name=self.name)
         return merge_errors(
             tuple(
                 (self.name, registry)
@@ -165,6 +174,24 @@ class ErrorOptions:
         )
         object.__setattr__(self, "include_http_exceptions", include_http_exceptions)
         object.__setattr__(self, "include_unhandled_error", include_unhandled_error)
+
+
+def _sockets(
+    sockets: Sequence[WebSocket], *, feature_name: str
+) -> tuple[WebSocket, ...]:
+    if not sockets:
+        return ()
+    from fastapi_canon.websockets import WebSocket
+
+    return unique_instances(sockets, WebSocket, f"feature {feature_name!r} sockets")
+
+
+def _socket_router(socket: WebSocket) -> APIRouter:
+    from fastapi_canon.websockets.adapters.mount import mount_websocket
+
+    router = CanonRouter()
+    mount_websocket(router, socket)
+    return router
 
 
 def unique_instances[ItemT](

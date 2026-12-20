@@ -11,7 +11,7 @@ from fastapi_canon.websockets import (
     RpcRejection,
     Socket,
     SocketProtocol,
-    WebSocketChannel,
+    WebSocket,
 )
 from pydantic import BaseModel
 
@@ -47,13 +47,17 @@ BROWSER_NOT_FOUND = RpcErrorBinding(
 )
 
 
-tasks = WebSocketChannel(namespace="tasks")
+tasks = WebSocket("/automation/rpc", default_namespace="tasks", name="production")
 # Declared for the contract; clients without a binding get a generic socket.
 CDP = SocketProtocol(name="cdp", version="1.3")
 
-browser = WebSocketChannel(namespace="browser")
-tabs = browser.child("tabs")
-screencast = browser.child("screencast")
+tabs = WebSocket("/browser/rpc", default_namespace="browser.tabs", name="browser")
+screencast = WebSocket(
+    "/browser/stream",
+    default_namespace="browser.screencast",
+    name="streaming",
+    subprotocol="fastapi_canon.integrations.websockets.jsonrpc",
+)
 
 _tasks: dict[str, Task] = {}
 _subscribers: set[asyncio.Queue[Task]] = set()
@@ -101,16 +105,6 @@ async def open(url: str) -> Tab:
 async def start(quality: int = 80) -> None:
     return None
 
-
-router = APIRouter()
-router.include_channel(tasks, path="/automation/rpc", name="production")
-router.include_channel(tabs, path="/browser/rpc", name="browser")
-router.include_channel(
-    screencast,
-    path="/browser/stream",
-    name="streaming",
-    subprotocol="fastapi_canon.integrations.websockets.jsonrpc",
-)
 
 frames_router = APIRouter(prefix="/browser/screencast", namespace="browser.screencast")
 
@@ -169,6 +163,10 @@ async def cdp(socket: Inject[Socket]) -> None:
 
 app = Composition(
     features=[
-        Feature(name="automation", routers=[router, frames_router, cdp_router]),
+        Feature(
+            name="automation",
+            routers=[frames_router, cdp_router],
+            sockets=[tasks, tabs, screencast],
+        ),
     ]
 ).build(FastAPI(title="Automation", description="Typed JSON-RPC API."))

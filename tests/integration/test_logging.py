@@ -11,7 +11,7 @@ import structlog
 from fastapi import FastAPI, Response
 from fastapi.testclient import TestClient
 
-from fastapi_canon import APIRouter, Composition, Feature, WebSocketChannel
+from fastapi_canon import Composition, Feature, WebSocket
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration
 from fastapi_canon.integrations.opentelemetry import Telemetry
@@ -93,25 +93,23 @@ async def test_concurrent_events_and_access_records_share_request_and_trace(
 def test_websocket_logging_and_telemetry_follow_the_application(
     capsys: pytest.CaptureFixture[str], explicit: bool
 ) -> None:
-    tasks = WebSocketChannel(namespace="tasks")
-
-    @tasks.method()
-    async def create(title: str) -> str:
-        logger.info("task.created")
-        return title
-
     with SpanCapture() as capture:
         telemetry = Telemetry(
             tracer_provider=capture.provider, metrics=False, logs=False
         )
-        router = APIRouter()
-        router.include_channel(
-            tasks,
-            path="/rpc",
+        tasks = WebSocket(
+            "/rpc",
+            default_namespace="tasks",
             middleware=[telemetry.websocket_middleware()] if explicit else [],
         )
+
+        @tasks.method()
+        async def create(title: str) -> str:
+            logger.info("task.created")
+            return title
+
         app = Composition(
-            features=[Feature(name="tasks", routers=[router])],
+            features=[Feature(name="tasks", sockets=[tasks])],
             logging=Logging(service="tasks"),
             integrations=[telemetry],
         ).build(FastAPI())
@@ -151,21 +149,19 @@ def test_websocket_logging_and_telemetry_follow_the_application(
 
 
 def test_excluded_websocket_does_not_create_rpc_spans() -> None:
-    tasks = WebSocketChannel(namespace="tasks")
+    tasks = WebSocket("/rpc", default_namespace="tasks")
 
     @tasks.method()
     async def ping() -> str:
         return "pong"
 
-    router = APIRouter()
-    router.include_channel(tasks, path="/rpc")
     with SpanCapture() as capture:
         telemetry = Telemetry(
             tracer_provider=capture.provider,
             exclude=lambda scope: scope["type"] == "websocket",
         )
         app = Composition(
-            features=[Feature(name="tasks", routers=[router])], integrations=[telemetry]
+            features=[Feature(name="tasks", sockets=[tasks])], integrations=[telemetry]
         ).build(FastAPI())
         with TestClient(app) as client, client.websocket_connect("/rpc") as socket:
             socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "tasks.ping"})

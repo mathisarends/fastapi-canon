@@ -32,11 +32,10 @@ Pass the same `Feature` object that the application installed:
 ```python
 from fastapi import FastAPI
 
-from fastapi_canon import APIRouter, Composition, Feature, export_contracts
+from fastapi_canon import Composition, Feature, WebSocket, export_contracts
 from fastapi_canon.contracts import ContractSelection
-from fastapi_canon import WebSocketChannel
 
-control = WebSocketChannel(namespace="browser")
+control = WebSocket("/rpc", default_namespace="browser")
 
 
 @control.method()
@@ -44,11 +43,7 @@ async def ping() -> str:
     return "pong"
 
 
-router = APIRouter()
-router.include_channel(control, path="/rpc")
-
-
-browser_tunnel = Feature(name="browser_tunnel", routers=(router,))
+browser_tunnel = Feature(name="browser_tunnel", sockets=[control])
 app = Composition(features=(browser_tunnel,)).build(FastAPI())
 contracts = export_contracts(
     app,

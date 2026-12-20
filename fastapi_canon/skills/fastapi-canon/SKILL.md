@@ -21,7 +21,7 @@ and its docstrings. Public names are in `fastapi_canon/__init__.py`,
 
 ## Rules
 
-- One `APIRouter(namespace=...)` per feature for HTTP, SSE and RPC channels.
+- Use `APIRouter` for HTTP and SSE. Register RPC endpoints with `Feature(sockets=[socket])`.
 - Inject services with `Inject[T]`; `Composition` owns the Dishka container.
 - Declare each public `Error` once and list it in `raises=[...]`.
 - Streams, sockets and background tasks never use request resources.

@@ -42,7 +42,7 @@ The dependency map and source policies are enforced by [Smelt](../smelt.yml).
 | CLI | Adapts commands to composition, analysis, export and generation |
 | Analysis | Checks source without importing application code; standard library only |
 
-The root facade exports application-building names including `WebSocketChannel`.
+The root facade exports application-building names including `WebSocket`.
 Import `Socket` and `Limits` from `fastapi_canon.websockets` and
 `Database` from `fastapi_canon.integrations.database`. Core imports and CLI
 help must work without generator dependencies or telemetry runtimes.

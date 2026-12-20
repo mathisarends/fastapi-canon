@@ -70,7 +70,11 @@ def test_text_explanations_keep_existing_code_names(
             "response_class=EventSourceResponse",
             "upgrade-to-0290",
         ),
-        ("CANON-029-RPC-CHANNEL-ROUTING", "router.include_channel(", "upgrade-to-0290"),
+        (
+            "CANON-029-RPC-CHANNEL-ROUTING",
+            "router.include_websocket(",
+            "upgrade-to-0290",
+        ),
         (
             "CANON-029-WEBSOCKETS-FACADE",
             "Import Inject from fastapi_canon.",

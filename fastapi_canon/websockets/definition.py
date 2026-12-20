@@ -22,7 +22,11 @@ from fastapi_canon.websockets.protocol import (
 if TYPE_CHECKING:
     from fastapi import FastAPI
 
-from fastapi_canon.websockets.channel import WebSocketChannel, request_name
+from fastapi_canon.websockets.channel import (
+    WebSocketChannel,
+    endpoint_path_variables,
+    request_name,
+)
 from fastapi_canon.websockets.connection import (
     Limits,
     RpcBeforeAccept,
@@ -921,20 +925,7 @@ def _validate_endpoint(
     *,
     subprotocol: str | None,
 ) -> tuple[str, ...]:
-    if (
-        not isinstance(path, str)
-        or not path.startswith("/")
-        or (path != "/" and path.endswith("/"))
-        or any(token in path for token in ("?", "#", "//"))
-    ):
-        raise ProtocolDefinitionError(f"Invalid RPC endpoint path: {path!r}")
-    variables = tuple(re.findall(r"{([^{}]+)}", path))
-    if (
-        len(variables) != len(set(variables))
-        or any(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", v) is None for v in variables)
-        or re.sub(r"{[^{}]+}", "", path).find("{") >= 0
-    ):
-        raise ProtocolDefinitionError(f"Invalid RPC path variables: {path!r}")
+    variables = endpoint_path_variables(path)
     endpoint_name = name or _endpoint_name(path)
     if re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", endpoint_name) is None:
         raise ProtocolDefinitionError(f"Invalid RPC endpoint name: {endpoint_name!r}")

@@ -15,7 +15,7 @@ from collections.abc import AsyncIterator
 from fastapi import Depends
 from fastapi.sse import EventSourceResponse
 from fastapi_canon import APIRouter, Error, Feature, Inject
-from fastapi_canon import WebSocketChannel
+from fastapi_canon.websockets import WebSocketChannel
 
 class Missing(Exception):
     pass
@@ -235,18 +235,38 @@ async def find() -> int:
     ]
 
 
+def test_socket_handshake_errors_do_not_cover_method_failures(
+    analyze: Callable[..., dict[str, Any]],
+) -> None:
+    report = analyze("""
+from fastapi_canon import WebSocket, gate
+
+@gate(raises=[missing])
+def admit() -> bool:
+    return True
+
+socket = WebSocket("/ws", requires=admit)
+
+@socket.method()
+async def read() -> None:
+    raise Missing()
+""")
+    assert findings(report) == [("rpc", "CAN001", "raises")]
+
+
 def test_rpc_child_methods_use_inherited_and_local_raises(
     analyze: Callable[..., dict[str, Any]],
 ) -> None:
     report = analyze(
         """
+from fastapi_canon import WebSocket
 from fastapi_canon.websockets import RpcError
 
 class ChildError(RpcError):
     code = "child_error"
 
-projects = WebSocketChannel(namespace="projects", raises=[missing])
-tasks = projects.child("tasks", raises=[ChildError])
+projects = WebSocket("/ws", default_namespace="projects", raises=[missing])
+tasks = projects.namespace("tasks", raises=[ChildError])
 reviews = tasks.child("reviews")
 
 @projects.method()
@@ -265,7 +285,7 @@ async def local() -> int:
 async def unmapped() -> int:
     raise Unmapped()
 
-router.include_channel(projects, path="/ws")
+router.include_websocket(projects)
 """,
     )
 

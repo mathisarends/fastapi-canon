@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi_canon import APIRouter, export_contracts
-from fastapi_canon.websockets import WebSocketChannel
+from fastapi_canon.websockets import WebSocket, WebSocketChannel
 from fastapi_canon.websockets.codegen import (
     generate_typescript_client,
     render_typescript_client,
@@ -584,7 +584,7 @@ def test_default_model_and_directional_aliases_compile_for_both_rpc_calls(
         model_config = ConfigDict(validate_by_name=True, validate_by_alias=False)
         limit: int = Field(alias="maxItems")
 
-    channel = WebSocketChannel(namespace="tasks")
+    channel = WebSocket("/ws", default_namespace="tasks")
     default_page = Page(limit=10)
 
     class Counts(RootModel[dict[str, int]]):
@@ -603,7 +603,7 @@ def test_default_model_and_directional_aliases_compile_for_both_rpc_calls(
         yield page
 
     router = APIRouter()
-    router.include_channel(channel, path="/ws")
+    router.include_websocket(channel)
     app = FastAPI()
     app.include_router(router)
     document = export_contracts(app, kinds=["openrpc"]).openrpc

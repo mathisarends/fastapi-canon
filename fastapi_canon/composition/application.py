@@ -340,6 +340,7 @@ def _test_feature(
         return Feature(
             name=feature.name,
             routers=feature.routers,
+            sockets=feature.sockets,
             background=feature.background,
             providers=feature.providers,
             integrations=parts,

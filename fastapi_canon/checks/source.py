@@ -171,7 +171,9 @@ _ITERATORS = frozenset(
 )
 _RPC_CHANNELS = frozenset(
     {
-        "fastapi_canon.WebSocketChannel",
+        "fastapi_canon.WebSocket",
+        "fastapi_canon.websockets.WebSocket",
+        "fastapi_canon.websockets.channel.WebSocket",
         "fastapi_canon.websockets.WebSocketChannel",
         "fastapi_canon.websockets.channel.WebSocketChannel",
     }
@@ -930,10 +932,10 @@ class SourceIndex:
             if status is not None:
                 layers.reverse()
                 return status, layers
-            if (
-                not isinstance(constructor, ast.Attribute)
-                or constructor.attr != "child"
-            ):
+            if not isinstance(constructor, ast.Attribute) or constructor.attr not in {
+                "namespace",
+                "child",
+            }:
                 break
             scope, declaration = self.value(constructor.value, scope)
         return None

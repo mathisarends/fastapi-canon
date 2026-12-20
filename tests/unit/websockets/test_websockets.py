@@ -84,6 +84,7 @@ def test_integrations_have_no_legacy_module_aliases(name: str) -> None:
 
 def test_public_signature_types_are_exported() -> None:
     for name in (
+        "WebSocket",
         "WebSocketChannel",
         "BinaryInput",
         "BinaryOutput",

@@ -3,22 +3,25 @@ from __future__ import annotations
 import inspect
 import re
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from enum import Enum
 from math import isfinite
 from types import FunctionType
-from typing import Any, Literal, overload
+from typing import Any, Literal, TypedDict, Unpack, overload
+
+from fastapi.params import Depends
 
 from fastapi_canon.error import Error, ErrorRegistry
 from fastapi_canon.routing.gates import GateStep, Requirements, gate_errors, gate_steps
-from fastapi_canon.websockets.connection import Limits
+from fastapi_canon.websockets.connection import Limits, RpcRejections
 from fastapi_canon.websockets.dependencies import (
     RpcResolverLike,
     RpcResolverScope,
     call_scope,
     resolver_with_context,
 )
+from fastapi_canon.websockets.drain import RpcDrain
 from fastapi_canon.websockets.errors import (
     ProtocolDefinitionError,
     RpcError,
@@ -236,10 +239,10 @@ class WebSocketChannel:
         return decorate
 
     @overload
-    def stream(self, function: FunctionType, /) -> FunctionType: ...
+    def stream[Handler: Callable[..., Any]](self, function: Handler, /) -> Handler: ...
 
     @overload
-    def stream(
+    def stream[Handler: Callable[..., Any]](
         self,
         name: str | None = None,
         /,
@@ -249,11 +252,11 @@ class WebSocketChannel:
         summary: str | None = None,
         raises: Iterable[RpcErrorDeclaration] = (),
         requires: Requirements = (),
-    ) -> Callable[[FunctionType], FunctionType]: ...
+    ) -> Callable[[Handler], Handler]: ...
 
     def stream(
         self,
-        name: str | FunctionType | None = None,
+        name: str | Callable[..., Any] | None = None,
         /,
         *,
         content_type: str | None = None,
@@ -541,6 +544,102 @@ class WebSocketChannel:
             )
 
 
+class _SocketOptions(TypedDict, total=False):
+    raises: Iterable[RpcErrorDeclaration]
+    resolver_scope: RpcResolverScope
+    connection: _Connection
+    version: int
+    context: Callable[..., Awaitable[Any]] | None
+    rejects: Sequence[RpcRejectionDeclaration]
+    rejections: RpcRejections | None
+    middleware: Sequence[RpcMiddlewareLike]
+    limits: Limits | None
+    drain: RpcDrain | None
+    dependencies: Sequence[Depends]
+    requires: Requirements
+
+
+class WebSocket:
+    def __init__(
+        self,
+        path: str,
+        *,
+        default_namespace: str = "",
+        name: str | None = None,
+        summary: str | None = None,
+        subprotocol: str | None = None,
+        channels: Sequence[WebSocketChannel] = (),
+        **options: Unpack[_SocketOptions],
+    ) -> None:
+        _validate_socket(path, options)
+        connection = options.get("connection", "shared")
+        root = WebSocketChannel(
+            raises=options.get("raises", ()),
+            resolver_scope=options.get("resolver_scope", call_scope),
+            connection=connection if default_namespace == "" else "shared",
+        )
+        direct = (
+            root
+            if default_namespace == ""
+            else root.child(default_namespace, connection=connection)
+        )
+        self._channels = _socket_channels(root, channels)
+        self._path = path
+        self.name = name
+        self.summary = summary
+        self.subprotocol = subprotocol
+        self.requires = options.get("requires", ())
+        self.dependencies = tuple(options.get("dependencies", ()))
+        self.version = options.get("version", 1)
+        self.context = options.get("context")
+        self.rejects = tuple(options.get("rejects", ()))
+        self.rejections = options.get("rejections")
+        self.middleware = tuple(options.get("middleware", ()))
+        self.limits = options.get("limits")
+        self.drain = options.get("drain")
+        self.method = direct.method
+        self.stream = direct.stream
+
+    def namespace(
+        self,
+        name: str,
+        /,
+        *,
+        raises: Iterable[RpcErrorDeclaration] = (),
+        resolver_scope: RpcResolverScope | None = None,
+        connection: _Connection = "shared",
+    ) -> WebSocketChannel:
+        return self._channels[0].child(
+            name, raises=raises, resolver_scope=resolver_scope, connection=connection
+        )
+
+    @property
+    def path(self) -> str:
+        return self._path
+
+    @property
+    def channels(self) -> tuple[WebSocketChannel, ...]:
+        return self._channels
+
+
+def endpoint_path_variables(path: str) -> tuple[str, ...]:
+    if (
+        not isinstance(path, str)
+        or not path.startswith("/")
+        or (path != "/" and path.endswith("/"))
+        or any(token in path for token in ("?", "#", "//"))
+    ):
+        raise ProtocolDefinitionError(f"Invalid RPC endpoint path: {path!r}")
+    variables = tuple(re.findall(r"{([^{}]+)}", path))
+    if (
+        len(variables) != len(set(variables))
+        or any(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", v) is None for v in variables)
+        or re.sub(r"{[^{}]+}", "", path).find("{") >= 0
+    ):
+        raise ProtocolDefinitionError(f"Invalid RPC path variables: {path!r}")
+    return variables
+
+
 def declare_socket(
     channel: WebSocketChannel,
     function: Any,
@@ -595,6 +694,25 @@ def normalize_namespace(value: object) -> str:
 
 def request_name(wire_name: str) -> str:
     return "".join(part.capitalize() for part in wire_name.split(".")) + "Request"
+
+
+def _validate_socket(path: str, options: _SocketOptions) -> None:
+    if path != "":
+        endpoint_path_variables(path)
+    unknown = options.keys() - _SocketOptions.__optional_keys__
+    if unknown:
+        raise TypeError(f"Unexpected WebSocket option {min(unknown)!r}")
+
+
+def _socket_channels(
+    root: WebSocketChannel, channels: Sequence[WebSocketChannel]
+) -> tuple[WebSocketChannel, ...]:
+    groups = tuple(channels)
+    if any(not isinstance(channel, WebSocketChannel) for channel in groups):
+        raise ProtocolDefinitionError(
+            "WebSocket channels must be WebSocketChannel objects"
+        )
+    return (root, *groups)
 
 
 def _validate_timeout(timeout_seconds: object) -> None:

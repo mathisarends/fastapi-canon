@@ -46,13 +46,13 @@ details are in `error.data`.
 
 Identify errors by `error.data.code`. Several errors can share a numeric code.
 
-Errors may be declared for every method in a channel:
+Set `raises=` on the socket for errors shared by all methods.
 
 ```python
-tasks = WebSocketChannel(namespace="tasks", raises=(PermissionDeniedError,))
+tasks = WebSocket("/rpc", default_namespace="tasks", raises=(PermissionDeniedError,))
 ```
 
-Methods add their own errors to the channel's. Undeclared errors are logged and
+Methods add their own errors to the socket's. Undeclared errors are logged and
 answered with `internal_error`. Built-in protocol errors need no declaration.
 
 ## Bind domain exceptions
@@ -110,7 +110,7 @@ channel, and a child channel's overrides its parent's:
 permission_denied = RpcErrorBinding(PermissionError, code="permission_denied")
 admin_required = RpcErrorBinding(PermissionError, code="admin_required")
 
-tasks = WebSocketChannel(namespace="tasks", raises=[permission_denied])
+tasks = WebSocket("/rpc", default_namespace="tasks", raises=[permission_denied])
 
 
 @tasks.method(raises=[admin_required])

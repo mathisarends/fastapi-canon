@@ -5,7 +5,8 @@ from typing import Any
 
 import pytest
 from dishka import Provider, Scope, provide
-from fastapi import APIRouter, FastAPI, WebSocket
+from fastapi import APIRouter, FastAPI
+from fastapi import WebSocket as FastAPIWebSocket
 from fastapi.routing import APIRoute
 from httpx import ASGITransport, AsyncClient
 from pydantic import BaseModel, ConfigDict
@@ -15,7 +16,7 @@ from fastapi_canon import Composition, Feature, Inject
 from fastapi_canon.diagnostics import CheckContext, CheckIssue
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Installer, Integration, IntegrationContext
-from fastapi_canon.websockets import WebSocketChannel
+from fastapi_canon.websockets import WebSocket, WebSocketChannel
 from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 
 
@@ -436,20 +437,23 @@ def test_websocket_paths_are_checked_across_composition_boundaries(
     if native:
 
         @first.websocket(first_path, name="first")
-        async def raw(websocket: WebSocket) -> None:
+        async def raw(websocket: FastAPIWebSocket) -> None:
             await websocket.accept()
-    else:
-        first.include_channel(WebSocketChannel(), path=first_path, name="first")
+    elif existing:
+        first.include_websocket(WebSocket(first_path, name="first"))
     second = ApplicationRouter()
-    second.include_channel(WebSocketChannel(), path=second_path, name="second")
+    second.include_websocket(WebSocket(second_path, name="second"))
     parent = ApplicationRouter(prefix="/v1")
     parent.include_router(second)
     app = FastAPI()
     features = [Feature(name="two", routers=[parent])]
     if existing:
         app.include_router(first)
-    else:
+    elif native:
         features.insert(0, Feature(name="one", routers=[first]))
+    else:
+        socket = WebSocket("/v1" + first_path, name="first")
+        features.insert(0, Feature(name="one", sockets=[socket]))
     factory_calls: list[str] = []
 
     def router_factory() -> ApplicationRouter:
@@ -488,19 +492,17 @@ def test_missing_rpc_method_bindings_fail_without_starting_resources(
     unrelated_provider: bool,
 ) -> None:
     events: list[str] = []
-    channel = WebSocketChannel(namespace="stores")
+    socket = WebSocket("/v1/rpc", default_namespace="stores")
 
-    @channel.method("read")
+    @socket.method("read")
     async def read(store: Inject[MissingService]) -> str:
         return "unreachable"
 
-    router = ApplicationRouter(prefix="/v1")
-    router.include_channel(channel, path="/rpc")
     composition = Composition(
         features=[
             Feature(
                 name="stores",
-                routers=[router],
+                sockets=[socket],
                 providers=[LazyProvider(events)] if unrelated_provider else [],
             )
         ],
@@ -582,14 +584,14 @@ def test_rpc_preflight_rejects_bindings_below_the_call_scope(scope: Scope) -> No
             created.append(value)
             return value
 
-    channel = WebSocketChannel()
+    channel = WebSocket("/rpc")
 
     @channel.method("read")
     async def read(store: Inject[MissingService]) -> str:
         return "unreachable"
 
     router = ApplicationRouter()
-    router.include_channel(channel, path="/rpc")
+    router.include_websocket(channel)
     composition = Composition(
         features=[Feature(name="stores", routers=[router], providers=[TooDeep()])]
     )

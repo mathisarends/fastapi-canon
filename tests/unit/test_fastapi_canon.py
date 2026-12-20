@@ -29,7 +29,7 @@ APPLICATION_NAMES = {
     "RouterOptions",
     "Scoped",
     "ServiceScope",
-    "WebSocketChannel",
+    "WebSocket",
     "__version__",
     "authenticated",
     "check_app",
@@ -50,7 +50,7 @@ def test_root_exports_only_application_building_names() -> None:
     assert set(fastapi_canon.__all__) == APPLICATION_NAMES
     assert set(dir(fastapi_canon)) >= APPLICATION_NAMES
     assert all(hasattr(fastapi_canon, name) for name in APPLICATION_NAMES)
-    assert fastapi_canon.WebSocketChannel is websockets.WebSocketChannel
+    assert fastapi_canon.WebSocket is websockets.WebSocket
 
 
 def test_source_check_runs_without_importing_the_application_stack(
@@ -105,6 +105,7 @@ def test_default_lifespan_does_not_load_logging_processors() -> None:
     "name",
     [
         "Workers",
+        "WebSocketChannel",
         "RpcChannel",
         "WebSocketPolicy",
         "Socket",

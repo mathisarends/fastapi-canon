@@ -4,11 +4,10 @@ from typing import Literal
 from dishka import Provider, Scope
 from fastapi import FastAPI
 from fastapi_canon import (
-    APIRouter,
     Composition,
     Feature,
     Inject,
-    WebSocketChannel,
+    WebSocket,
     export_contracts,
 )
 from pydantic import BaseModel
@@ -27,7 +26,7 @@ class JobFinished(BaseModel):
 
 type JobUpdate = JobStarted | JobFinished
 
-jobs = WebSocketChannel(namespace="jobs")
+jobs = WebSocket("/rpc", default_namespace="jobs")
 
 
 class JobEvents:
@@ -44,12 +43,10 @@ async def job_changes(events: Inject[JobEvents]) -> AsyncIterator[JobUpdate]:
         yield event
 
 
-router = APIRouter()
-router.include_channel(jobs, path="/rpc")
 providers = Provider()
 providers.provide(JobEvents, scope=Scope.APP)
 app = Composition(
-    features=[Feature(name="jobs", routers=[router], providers=[providers])]
+    features=[Feature(name="jobs", sockets=[jobs], providers=[providers])]
 ).build(FastAPI(title="Jobs"))
 
 

@@ -1,6 +1,6 @@
 from fastapi_canon._version import __version__
 
-from .channel import WebSocketChannel
+from .channel import WebSocket, WebSocketChannel
 from .codec import RpcCodec
 from .connection import (
     Connection,
@@ -145,6 +145,7 @@ __all__ = [
     "Socket",
     "SocketMessage",
     "SocketProtocol",
+    "WebSocket",
     "WebSocketChannel",
     "__version__",
     "call_scope",

@@ -36,8 +36,8 @@ async def preview(source: Inject[FrameSource]) -> AsyncIterator[bytes]:
         yield frame
 ```
 
-The stream is named `media.preview`. `@router.stream` accepts the options of
-`include_channel`, such as `requires=`, `context=` and `limits=`.
+The stream is named `media.preview`. `@router.stream` accepts the connection options of
+`WebSocket`, such as `requires=`, `context=` and `limits=`.
 
 ## Receive and send frames
 

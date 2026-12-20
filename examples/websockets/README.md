@@ -1,10 +1,17 @@
 # Examples
 
-Each example declares a `WebSocketChannel` and mounts it on a feature router:
+Declare RPC handlers on a `WebSocket` and register it with a feature.
 
 ```python
-router = APIRouter()
-router.include_channel(channel, path="/rpc")
+socket = WebSocket("/rpc", default_namespace="tasks")
+
+
+@socket.method()
+async def count() -> int:
+    return 3
+
+
+tasks = Feature(name="tasks", sockets=[socket])
 ```
 
 Binary streams and sockets use `@router.stream()` and `@router.socket()`.
@@ -15,8 +22,8 @@ Each file is standalone and executable.
   the credentials expire.
 - [`basic.py`](basic.py) declares a typed method with an injected service, sends
   one JSON-RPC request and prints the response.
-- [`features.py`](features.py) mounts multiple channels on one versioned
-  endpoint.
+- [`features.py`](features.py) combines a default namespace with an explicit
+  namespace on one versioned endpoint.
 - [`message_streams.py`](message_streams.py) exposes a typed stream of job changes
   that the client opens explicitly.
 - [`schemas.py`](schemas.py) exports the OpenRPC document of an application.

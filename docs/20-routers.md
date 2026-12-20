@@ -1,13 +1,13 @@
 # 20. Routers
 
-Import `APIRouter` and `WebSocketChannel` from `fastapi_canon`. One application router
-can contribute HTTP calls, typed SSE and JSON-RPC channels:
+Import `APIRouter` and `WebSocket` from `fastapi_canon` to group HTTP, SSE and
+WebSocket routes under a shared prefix or access gate.
 
 | Declaration | Endpoint behavior |
 | --- | --- |
 | `@router.get(...)`, `post(...)`, etc. | HTTP with Canon error/success contracts |
 | `@router.get(..., response_class=EventSourceResponse)` | Typed HTTP event stream, terminal problems and completion |
-| `router.include_channel(channel, path=...)` | JSON-RPC methods and message streams over one WebSocket |
+| `router.include_websocket(socket)` | JSON-RPC methods and message streams over one WebSocket |
 | `@router.stream(path)` | A binary stream on its own WebSocket; the signature sets the direction |
 | `@router.socket(path)` | A typed or raw message socket on its own WebSocket |
 | `@router.websocket(...)` | Native FastAPI WebSocket handler and application protocol |
@@ -131,20 +131,23 @@ fastapi-canon check composition app:composition
 A route with `response_class=EventSourceResponse` infers its event model, so it
 rejects `response_model=` and `response=`.
 
-## Compose channels before choosing their URL
+## Mount a WebSocket on a router
 
-Channels describe operations. The router decides where clients connect. Declare
-operations before including the channel, because later ones are not mounted.
+Use `router.include_websocket(socket)` when the socket should inherit the
+router's prefix, dependencies and access gates. Register the router once
+with the feature. For an independent path, use
+[`Feature(sockets=[socket])`](04-websockets.md).
 
 ```python
 from typing import Annotated
 
 from fastapi import FastAPI, Path
 
-from fastapi_canon import APIRouter, Composition, Feature, WebSocketChannel
+from fastapi_canon import APIRouter, Composition, Feature, WebSocket
 
-projects = WebSocketChannel(namespace="projects")
-tasks = WebSocketChannel(namespace="tasks")
+socket = WebSocket("/{project_id}/session")
+projects = socket.namespace("projects")
+tasks = socket.namespace("tasks")
 
 
 @projects.method()
@@ -158,7 +161,7 @@ async def create() -> str:
 
 
 router = APIRouter(prefix="/projects")
-router.include_channels(projects, tasks, path="/{project_id}/session")
+router.include_websocket(socket)
 
 app = Composition(features=[Feature(name="projects", routers=[router])]).build(
     FastAPI()
@@ -172,21 +175,16 @@ One connection to `/projects/42/session` provides `projects.rename` and
 {"jsonrpc":"2.0","id":1,"method":"projects.rename","params":{"title":"Updated"}}
 ```
 
-As in FastAPI, the signature is the contract:
+`Path()` reads a variable from the mounted URL. Canon validates it before
+accepting the connection. Other arguments follow the
+[RPC parameter rules](integrations/websockets/01-services.md#define-a-method).
 
-- Named parameters form the `params` object; their names are the wire names.
-  Defaults make a parameter optional, and unknown names are rejected.
-- A single Pydantic model parameter is the whole `params` object.
-- `Annotated[T, Path()]` reads a path variable of the mounted URL. Canon validates
-  it before accepting the connection and rejects names missing from the path.
-- `Inject[T]` resolves dependencies and stays out of the contract.
-
-Separate URLs create separate connections:
+To put the operations on separate paths, declare `projects` and `tasks`
+as independent sockets before adding their handlers.
 
 ```python
-router = APIRouter(prefix="/projects")
-router.include_channel(projects, path="/{project_id}/session")
-router.include_channel(tasks, path="/{project_id}/tasks/session")
+projects = WebSocket("/{project_id}/session", default_namespace="projects")
+tasks = WebSocket("/{project_id}/tasks/session", default_namespace="tasks")
 ```
 
 Each connection has its own limits, pending requests and message streams. Pass
@@ -195,7 +193,7 @@ Each connection has its own limits, pending requests and message streams. Pass
 
 ## Message streams on the same connection
 
-Use `channel.stream()` for JSON messages that keep arriving:
+Declare JSON streams before including the socket.
 
 ```python
 @projects.stream("events")
@@ -235,29 +233,29 @@ async def live(socket: Inject[Socket], user: Inject[CurrentUser]) -> None:
     await socket.send(user.name)
 
 
-channel = WebSocketChannel(namespace="projects")
+socket = WebSocket("/rpc", default_namespace="projects")
 
 
-@channel.method(requires=can_manage)
+@socket.method(requires=can_manage)
 async def name(project_id: int, store: Inject[ProjectStore]) -> str:
     project = await store.get(project_id)
     return project.name
 
 
-@channel.stream(requires=can_manage)
+@socket.stream(requires=can_manage)
 async def changes(project_id: int) -> AsyncIterator[ProjectEvent]:
     async for event in project_events(project_id):
         yield event
 
 
-router.include_channel(channel, path="/rpc")
+router.include_websocket(socket)
 ```
 
 | Declaration | When Canon checks access |
 | --- | --- |
-| Router, `socket`, `stream`, `include_channel`, `include_channels` | Before accepting the WebSocket |
-| `channel.method` | On every call, after parameter validation |
-| `channel.stream` | On each open, before issuing a stream ID |
+| `WebSocket`, its parent router, `@router.socket` or `@router.stream` | Before accepting the WebSocket |
+| `socket.method` | On every call, after parameter validation |
+| `socket.stream` | On each open, before issuing a stream ID |
 
 Denying a call or subscription leaves the connection open. Long-running handlers
 must recheck permissions that can change.
@@ -284,13 +282,12 @@ Included routers inherit access checks, but each mount has its own transport
 settings. Share them with a `ChannelOptions` dictionary:
 
 ```python
-from fastapi_canon import APIRouter, ChannelOptions
+from fastapi_canon import ChannelOptions, WebSocket
 from fastapi_canon.websockets import Limits
 
-router = APIRouter(prefix="/projects", requires=signed_in)
 shared: ChannelOptions = {"limits": Limits(), "middleware": [audit]}
-router.include_channel(projects, path="/session", **shared)
-router.include_channel(tasks, path="/tasks/session", **shared)
+projects = WebSocket("/session", default_namespace="projects", **shared)
+tasks = WebSocket("/tasks/session", default_namespace="tasks", **shared)
 ```
 
 Use `context=` to prepare a typed value once per connection. Custom handshakes and
@@ -300,7 +297,7 @@ resolvers need `CanonWebSocketRouter` from
 
 ## Typed SSE in the same feature
 
-Add an event stream to the router above.
+Add an event stream to the project router.
 
 ```python
 from fastapi.sse import EventSourceResponse

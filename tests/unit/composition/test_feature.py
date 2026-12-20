@@ -19,6 +19,7 @@ from fastapi_canon import (
     Composition,
     ErrorOptions,
     Feature,
+    WebSocket,
 )
 from fastapi_canon.error import Error, ErrorRegistry
 from fastapi_canon.errors import FeatureConfigurationError
@@ -34,6 +35,27 @@ def test_feature_copies_inputs_and_is_frozen() -> None:
     assert feature.routers == (router,)
     with pytest.raises(FrozenInstanceError):
         feature.routers = ()  # type: ignore[misc]  # Frozen value under test.
+
+
+def test_feature_copies_sockets_and_keeps_them_separate_from_http_routers() -> None:
+    socket = WebSocket("/ws")
+    sockets = [socket]
+    feature = Feature(name="tasks", sockets=sockets)
+    sockets.clear()
+    assert feature.sockets == (socket,)
+    assert feature.routers == ()
+    assert replace(feature, sockets=()).all_routers == ()
+
+
+def test_feature_rejects_repeated_sockets() -> None:
+    socket = WebSocket("/ws")
+    with pytest.raises(FeatureConfigurationError, match=r"sockets\[1\] duplicates"):
+        Feature(name="tasks", sockets=[socket, socket])
+
+
+def test_feature_rejects_an_http_router_as_a_socket() -> None:
+    with pytest.raises(FeatureConfigurationError, match=r"sockets\[0\].*WebSocket"):
+        Feature(name="tasks", sockets=[APIRouter()])  # type: ignore[list-item]  # Invalid socket under test.
 
 
 @pytest.mark.parametrize("name", ["", "   ", "two\nlines"])

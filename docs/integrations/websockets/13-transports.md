@@ -32,12 +32,13 @@ a pre-stop request from your deployment:
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from fastapi_canon import APIRouter
+from fastapi_canon import APIRouter, WebSocket
 from fastapi_canon.websockets import RpcDrain
 
 drain = RpcDrain()
 router = APIRouter()
-router.include_channel(tasks, path="/rpc", drain=drain)
+tasks = WebSocket("/rpc", default_namespace="tasks", drain=drain)
+router.include_websocket(tasks)
 
 
 @asynccontextmanager
@@ -111,19 +112,19 @@ Pass your router or composed app to `RpcTestClient`. Calls run through the real
 routes, including authentication, middleware and Dishka scopes:
 
 ```python
-from fastapi_canon import APIRouter, WebSocketChannel
+from fastapi_canon import APIRouter, WebSocket
 from fastapi_canon.websockets.testing import RpcTestClient
 
 router = APIRouter(prefix="/api")
-channel = WebSocketChannel(namespace="system")
+socket = WebSocket("/rpc", default_namespace="system")
 
 
-@channel.method()
+@socket.method()
 async def ping() -> str:
     return "pong"
 
 
-router.include_channel(channel, path="/rpc")
+router.include_websocket(socket)
 
 
 async def check_ping() -> None:

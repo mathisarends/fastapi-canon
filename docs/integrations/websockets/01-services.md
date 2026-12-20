@@ -1,7 +1,7 @@
-# Services and channels
+# WebSocket methods and namespaces
 
-A channel groups related RPC methods under one namespace. A router mounts it on a
-WebSocket path.
+Use `WebSocket` to declare the path clients connect to. Group the methods and
+streams on that path by namespace.
 
 ## Define a method
 
@@ -20,11 +20,10 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 
 from fastapi_canon import (
-    APIRouter,
     Composition,
     Feature,
     export_contracts,
-    WebSocketChannel,
+    WebSocket,
 )
 
 
@@ -33,7 +32,7 @@ class Task(BaseModel):
     title: str
 
 
-tasks = WebSocketChannel(namespace="tasks")
+tasks = WebSocket("/rpc", default_namespace="tasks")
 
 
 @tasks.method()
@@ -46,9 +45,7 @@ async def health() -> None:
     return None
 
 
-router = APIRouter()
-router.include_channel(tasks, path="/rpc")
-feature = Feature(name="tasks", routers=[router])
+feature = Feature(name="tasks", sockets=[tasks])
 app = Composition(features=(feature,)).build(FastAPI(title="Tasks"))
 contract = export_contracts(
     app, kinds=("openrpc",), base_url="wss://api.example.com"
@@ -69,43 +66,50 @@ contract summary.
 
 ## Namespaces
 
-Operation names are `<namespace>.<function_name>`. Omit the namespace for
-root-level names:
+`default_namespace` prefixes the operations you register directly on the
+socket. Omit it for root-level names. `socket.namespace(...)` takes the full
+namespace and shares the same endpoint.
 
 ```python
-admin = WebSocketChannel(namespace="internal.admin")
-system = WebSocketChannel()
+socket = WebSocket("/rpc")
+tasks = socket.namespace("tasks")
+admin = socket.namespace("internal.admin")
+
+
+@tasks.method()
+async def count() -> int:
+    return 3
+
+
+@admin.method()
+async def health() -> None:
+    return None
 ```
 
-Names must be unique within an endpoint, and an operation cannot also be the prefix
-of another one.
+The client can call `tasks.count` and `internal.admin.health` on `/rpc`.
+Names must be unique within an endpoint. An operation cannot also be the
+prefix of another one.
 
 ## Mount endpoints
 
-`router.include_channel(channel, path=...)` mounts the operations declared so far.
-Later ones are missing on that path.
-[Inspect the mounts](../../23-checks-and-diagnostics.md#inspect-rpc-mounts) if a
-method is not found.
+Pass the socket to `Feature(sockets=[socket])` after declaring the handlers.
+To inherit a router's prefix and gates, use
+[`router.include_websocket(socket)`](../../20-routers.md#mount-a-websocket-on-a-router).
+[Inspect the mounts](../../23-checks-and-diagnostics.md#inspect-rpc-mounts)
+if a method is missing.
 
-Pass an async function as `context=` to prepare a value once per connection. Its
-return type is then available through `Inject[T]`.
-
-To serve several channels on one socket, include them in a root channel and
-mount that. Included channels keep their namespace, prefixed with the parent's:
+Set the endpoint name, subprotocol, summary and version on the socket.
+An async `context=` function can return a value to inject once per connection.
 
 ```python
-project = WebSocketChannel()
-project.include_channel(tasks)  # tasks.create
-project.include_channel(admin)  # internal.admin.*
-
-router.include_channel(
-    project,
-    path="/projects/{project_id}/rpc",
+project = WebSocket(
+    "/projects/{project_id}/rpc",
     name="project-rpc",
     subprotocol="rpc.v2",
     summary="Project control API.",
     version=2,
 )
+tasks = project.namespace("tasks")
 ```
 
 Read path variables with `Path()`. Canon validates them before accepting the
@@ -123,19 +127,19 @@ async def archive(task_id: int, project_id: Annotated[int, Path()]) -> None: ...
 
 ### Nested namespaces
 
-Use a child channel when several operations share a nested namespace. It inherits
-the parent's errors and resolver scope. Mount only the root:
+Use a dotted name for a nested namespace. It inherits the socket's errors
+and resolver scope. Register the socket once.
 
 ```python
-voice = WebSocketChannel(namespace="voice", raises=(ResourceNotFoundError,))
-turn = voice.child("turn")
+voice = WebSocket("/rpc", default_namespace="voice", raises=(ResourceNotFoundError,))
+turn = voice.namespace("voice.turn")
 
 
 @turn.method()
 async def start() -> None: ...  # voice.turn.start
 
 
-router.include_channel(voice, path="/rpc")
+feature = Feature(name="voice", sockets=[voice])
 ```
 
 For a single nested operation, put the dot in its name:
@@ -145,17 +149,18 @@ For a single nested operation, put the dot in its name:
 async def update_settings() -> None: ...  # voice.settings.update
 ```
 
-A child can set its own `raises=`, which overrides the parent's binding for the
-same exception.
+A namespace can set its own `raises=`, which overrides the socket's binding
+for the same exception.
 
 ## Dedicated connections
 
-Mark a channel `connection="dedicated"` when its server state lives as long as
+Use `connection="dedicated"` on a namespace when its server state lives as long as
 the connection, such as a terminal. Its operations, including its children's,
 then share one connection that the client opens per session:
 
 ```python
-terminal = WebSocketChannel(namespace="terminal", connection="dedicated")
+socket = WebSocket("/rpc")
+terminal = socket.namespace("terminal", connection="dedicated")
 ```
 
 The [`app-sdk`](../../06-codegen.md#rpc-connections) offers these operations only
@@ -164,7 +169,7 @@ separate client for each session.
 
 ## Protocol version
 
-Pass `version=2` to `include_channel` when you change the wire contract. It appears
+Pass `version=2` to `WebSocket` when you change the wire contract. It appears
 as `2.0.0` in OpenRPC.
 
 ## Request deadlines
@@ -173,6 +178,13 @@ Requests run without a limit by default. Set one for the mount and override it p
 method. `None` disables it:
 
 ```python
+from fastapi_canon.websockets import Limits
+
+tasks = WebSocket(
+    "/rpc", default_namespace="tasks", limits=Limits(request_timeout_seconds=30.0)
+)
+
+
 @tasks.method(timeout_seconds=5.0)
 async def quick_lookup() -> str:
     return "ready"
@@ -183,7 +195,7 @@ async def long_running() -> None:
     await finish_long_running_work()
 
 
-router.include_channel(tasks, path="/rpc", limits=Limits(request_timeout_seconds=30.0))
+feature = Feature(name="tasks", sockets=[tasks])
 ```
 
 The deadline includes waiting for a free slot, middleware and dependencies. On
@@ -269,8 +281,8 @@ from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 
 capacity = SharedCapacity(connections=200, requests=64)
 router = CanonWebSocketRouter(
-    "/rpc",
-    channels=[tasks],
+    tasks.path,
+    channels=tasks.channels,
     middleware=[capacity],
     limits=Limits(max_pending_requests=128),
     before_accept=capacity.before_accept,
@@ -283,7 +295,7 @@ own limits.
 
 ## Idempotent methods
 
-Declare `@channel.method(idempotent=True)` when running a method twice has the same
+Declare `@tasks.method(idempotent=True)` when running a method twice has the same
 effect as running it once. Clients may then [retry](08-clients.md#retry-calls) it
 after an uncertain delivery. Canon does not deduplicate requests.
 

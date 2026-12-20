@@ -4,7 +4,8 @@ from typing import Any
 
 import pytest
 from dishka import Provider, Scope, provide
-from fastapi import APIRouter, FastAPI, WebSocket
+from fastapi import APIRouter, FastAPI
+from fastapi import WebSocket as FastAPIWebSocket
 from fastapi.testclient import TestClient
 
 from fastapi_canon import APIRouter as CanonRouter
@@ -21,6 +22,7 @@ from fastapi_canon.sse.canon import CanonStreamRouter
 from fastapi_canon.websockets import (
     ProtocolDefinitionError,
     Socket,
+    WebSocket,
     WebSocketChannel,
 )
 from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
@@ -48,7 +50,7 @@ def test_export_resolves_generated_params_names_across_mounted_namespaces() -> N
     async def rename_number(number: int) -> int:
         return number
 
-    published = WebSocketChannel(namespace="published")
+    published = WebSocket("/published", default_namespace="published")
 
     @published.method()
     async def archive(force: bool) -> bool:
@@ -56,9 +58,9 @@ def test_export_resolves_generated_params_names_across_mounted_namespaces() -> N
 
     def export(first: WebSocketChannel, second: WebSocketChannel) -> dict[str, Any]:
         router = CanonRouter()
-        router.include_channel(first, path="/first")
-        router.include_channel(second, path="/second")
-        router.include_channel(published, path="/published")
+        router.include_websocket(WebSocket("/first", channels=[first]))
+        router.include_websocket(WebSocket("/second", channels=[second]))
+        router.include_websocket(published)
         app = FastAPI()
         app.include_router(router)
         document = export_contracts(app).openrpc
@@ -213,7 +215,7 @@ def test_export_reads_custom_handlers_and_mounted_subapplications() -> None:
     async def ping() -> None:
         return None
 
-    async def handler(websocket: WebSocket) -> None:
+    async def handler(websocket: FastAPIWebSocket) -> None:
         await websocket.accept()
         await websocket.close()
 
@@ -238,14 +240,14 @@ def test_export_disambiguates_default_rpc_names_using_mount_prefixes() -> None:
         ("users", None),
         ("health", "probe"),
     ):
-        channel = WebSocketChannel(namespace=namespace)
+        channel = WebSocket("/ws", default_namespace=namespace, name=explicit_name)
 
         @channel.method()
         async def ping() -> str:
             return "pong"
 
         router = CanonRouter()
-        router.include_channel(channel, path="/ws", name=explicit_name)
+        router.include_websocket(channel)
         app.include_router(router, prefix=f"/{namespace}")
 
     document = export_contracts(app, kinds=["openrpc"]).openrpc

@@ -4,11 +4,12 @@ from dataclasses import dataclass
 
 import pytest
 from dishka import Provider, Scope, provide
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketException
+from fastapi import FastAPI, HTTPException, WebSocketException
+from fastapi import WebSocket as FastAPIWebSocket
 from pydantic import BaseModel
 
 from fastapi_canon import APIRouter, Composition, Error, Feature, Inject
-from fastapi_canon.websockets import RpcRejection, WebSocketChannel
+from fastapi_canon.websockets import RpcRejection, WebSocket, WebSocketChannel
 from fastapi_canon.websockets.adapters.dishka import Dishka
 from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 from fastapi_canon.websockets.testing import (
@@ -64,7 +65,7 @@ async def test_composed_asgi_client_runs_auth_di_errors_and_cleanup(
             raise Missing()
         return resource.value
 
-    async def authenticate(socket: WebSocket, admission: Inject[int]) -> str:
+    async def authenticate(socket: FastAPIWebSocket, admission: Inject[int]) -> str:
         if socket.headers.get("authorization") != "Bearer test":
             raise WebSocketException(1008, "denied")
         events.append(socket.query_params["client"])
@@ -141,14 +142,14 @@ async def test_http_handshake_denial_keeps_the_production_status_and_body() -> N
     async def deny() -> str:
         raise HTTPException(401, "sign in")
 
-    channel = WebSocketChannel()
+    channel = WebSocket("/rpc", context=deny)
 
     @channel.method()
     async def ping() -> str:
         return "pong"
 
     router = APIRouter()
-    router.include_channel(channel, path="/rpc", context=deny)
+    router.include_websocket(channel)
 
     async with asyncio.timeout(5), RpcTestClient(router, "/rpc") as client:
         with pytest.raises(RpcTestConnectionClosed):
@@ -160,7 +161,7 @@ async def test_http_handshake_denial_keeps_the_production_status_and_body() -> N
 
 
 async def test_rpc_error_propagates_through_the_application_lifespan() -> None:
-    channel = WebSocketChannel(namespace="items")
+    channel = WebSocket("/rpc", default_namespace="items")
     missing = Error(error=Missing, status=404, code="missing", title="Missing")
 
     @channel.method(raises=[missing])
@@ -168,7 +169,7 @@ async def test_rpc_error_propagates_through_the_application_lifespan() -> None:
         raise Missing()
 
     router = APIRouter()
-    router.include_channel(channel, path="/rpc")
+    router.include_websocket(channel)
     app = Composition(features=[Feature(name="items", routers=[router])]).build(
         FastAPI()
     )
@@ -185,17 +186,17 @@ async def test_rpc_error_propagates_through_the_application_lifespan() -> None:
 
 
 async def test_asgi_application_failure_unblocks_pending_requests() -> None:
-    channel = WebSocketChannel(namespace="items")
+    async def broken_context() -> str:
+        raise RuntimeError("broken admission")
+
+    channel = WebSocket("/rpc", default_namespace="items", context=broken_context)
 
     @channel.method
     async def ping() -> str:
         return "pong"
 
-    async def broken_context() -> str:
-        raise RuntimeError("broken admission")
-
     router = APIRouter()
-    router.include_channel(channel, path="/rpc", context=broken_context)
+    router.include_websocket(channel)
     async with asyncio.timeout(5):
         with pytest.raises(RuntimeError, match="broken admission"):
             async with RpcTestClient(router, "/rpc") as client:

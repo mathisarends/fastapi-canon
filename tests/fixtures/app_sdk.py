@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
 from fastapi_canon import APIRouter, Composition, Feature
-from fastapi_canon.websockets import WebSocketChannel
+from fastapi_canon.websockets import WebSocket
 
 
 class Opened(BaseModel):
@@ -21,7 +21,7 @@ class Closed(BaseModel):
 
 type SessionEvent = Annotated[Opened | Closed, Field(discriminator="type")]
 
-sessions = WebSocketChannel(namespace="sessions")
+sessions = WebSocket("/rpc", default_namespace="sessions")
 
 
 @sessions.stream("changed", summary="Publish session changes.")
@@ -30,7 +30,6 @@ async def session_changes() -> AsyncIterator[SessionEvent]:
 
 
 router = APIRouter()
-router.include_channel(sessions, path="/rpc")
 
 
 @router.get("/sessions/latest", operation_id="sessions.latest")
@@ -39,6 +38,6 @@ async def latest_session() -> Opened:
     return Opened(id="session-1")
 
 
-app = Composition(features=[Feature(name="sessions", routers=[router])]).build(
-    FastAPI(title="Sessions")
-)
+app = Composition(
+    features=[Feature(name="sessions", routers=[router], sockets=[sessions])]
+).build(FastAPI(title="Sessions"))

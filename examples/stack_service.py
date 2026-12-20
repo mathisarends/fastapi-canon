@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel
 
-from fastapi_canon import APIRouter, Composition, Feature, Inject, WebSocketChannel
+from fastapi_canon import APIRouter, Composition, Feature, Inject, WebSocket
 
 
 class Counter:
@@ -56,7 +56,7 @@ class IncrementResult(BaseModel):
 
 def create_app() -> FastAPI:
     router = APIRouter()
-    channel = WebSocketChannel(namespace="counter")
+    ws = WebSocket("/rpc", default_namespace="counter")
 
     @router.post("/counter", operation_id="increment_counter")
     async def increment_http(
@@ -72,14 +72,15 @@ def create_app() -> FastAPI:
     async def events(counter: Inject[Counter]) -> AsyncIterator[CounterEvent]:
         yield CounterEvent(value=counter.value)
 
-    @channel.method("increment")
+    @ws.method("increment")
     async def increment_rpc(
         increment_counter: Inject[IncrementCounter],
     ) -> IncrementResult:
         return IncrementResult(value=increment_counter())
 
-    router.include_channel(channel, path="/rpc")
-    feature = Feature(name="counter", routers=[router], providers=[StackProvider])
+    feature = Feature(
+        name="counter", routers=[router], sockets=[ws], providers=[StackProvider]
+    )
     composition = Composition(features=(feature,))
     return composition.build(FastAPI(title="Canon stack example"))
 

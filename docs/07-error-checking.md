@@ -1,7 +1,7 @@
 # 7. Error checking
 
 Run the source checker to find application exceptions missing from the
-`raises=` declarations of `APIRouter` operations, SSE streams and `WebSocketChannel`
+`raises=` declarations of `APIRouter` operations, SSE streams and `WebSocket`
 methods:
 
 ```console
@@ -84,7 +84,7 @@ first, because they affect the most operations. Use `--format json` for tools.
 | --- | --- |
 | `@router.get(...)` and other HTTP methods | Endpoint and dependency failures against gate, router and operation `raises=`. |
 | `@router.get(..., response_class=EventSourceResponse)` | Dependency and stream body failures, including iterated service generators, against router and stream `raises=`. |
-| `@channel.method` on a `WebSocketChannel` | Method failures against the channel and method `raises=`; an `RpcError` subclass or `RpcErrorBinding` there covers itself and its subclasses. |
+| `@socket.method` on a `WebSocket` or its namespaces | Method failures against the socket, namespace and method `raises=`. An `RpcError` subclass or `RpcErrorBinding` there covers itself and its subclasses. |
 
 A single unconditional module-level mount passes the parent's `raises`,
 dependencies and `requires` to its children. Use `APIRouter(include=[child])`
@@ -135,9 +135,10 @@ class TaskProvider(Provider):
 Several bindings of one port, including `override=True` and test providers,
 contribute the union of their errors.
 
-### RPC channels
+### RPC namespaces
 
-Methods on `channel.child(...)` inherit the parent channel's `raises=` declarations.
+Methods on `socket.namespace(...)` inherit the socket's `raises=` declarations.
+Nested groups created with `channel.child(...)` also inherit their parent's errors.
 
 <a name="rpc-channel-subclasses"></a>
 

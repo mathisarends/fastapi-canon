@@ -16,7 +16,7 @@ from fastapi_canon import (
 )
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.routing.http import FastAPIRouterOptions
-from fastapi_canon.websockets import WebSocketChannel
+from fastapi_canon.websockets import WebSocket
 from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 
 
@@ -39,10 +39,10 @@ def test_core_router_import_keeps_transports_lazy() -> None:
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_invalid_channel_does_not_change_routes() -> None:
+def test_invalid_endpoint_does_not_change_routes() -> None:
     router = APIRouter()
-    with pytest.raises(ConfigurationError, match="WebSocketChannel"):
-        router.include_channel(object(), path="/session")  # type: ignore[arg-type]  # Invalid argument under test.
+    with pytest.raises(ConfigurationError, match="WebSocket"):
+        router.include_websocket(object())  # type: ignore[arg-type]  # Invalid argument under test.
     assert router.routes == []
 
 
@@ -59,13 +59,14 @@ def test_native_decorator_remains_available_without_router_options() -> None:
 
 
 @pytest.mark.parametrize(
-    "name", ["strict_errors", "resolver", "hooks", "before_accept", "error_mapper"]
+    "name",
+    ["path", "strict_errors", "resolver", "hooks", "before_accept", "error_mapper"],
 )
 def test_adapter_options_are_rejected_before_registration(name: str) -> None:
     router = APIRouter()
     options: dict[str, Any] = {name: None}
     with pytest.raises(TypeError, match=name):
-        router.include_channel(WebSocketChannel(), path="/session", **options)
+        router.include_websocket(WebSocket("/session", **options))
     assert router.routes == []
 
 
