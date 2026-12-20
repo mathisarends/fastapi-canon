@@ -6,6 +6,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+- Regenerate the [Python app SDK](docs/06-codegen.md#one-python-package)
+  with `uv run fastapi-canon generate`. Update the whole package together.
+  Set `package` to the full Python import path, such as `acme.projects_client`,
+  before generating. Existing calls through the client stay the same.
+
 - Update wrappers that mirror `Composition`, `Composition.for_test` or
   `ContractSelection` to accept `bundles=`. Keep passing `prefix=` and
   `router_factory=` by keyword. Signature introspection now exposes these

@@ -8,11 +8,11 @@ from typing import Any
 from pydantic import TypeAdapter
 
 {% if native_formats %}
-from {{ root }}. import formats as _formats
+from {{ formats_package }} import formats as _formats
 {% endif %}
-from {{ root }} import models as Models
+from {{ models_package }} import models as Models
 {% endif %}
-from {{ root }}runtime import {{ runtime_imports | join(', ') }}
+{{ runtime_import }}
 {% for child in children %}
 from .{{ child.name }}.api import {{ child.class_name }}
 {% endfor %}
@@ -63,9 +63,9 @@ class {{ class_name }}:
 {% for parameter in operation.parameters %}
 {% if not parameter.required %}
         if {{ parameter.name | snake }} is not None:
-            {{ parameter.name | snake }} = _validate_parameter(self._{{ operation.operation_id | snake }}_{{ parameter.name | snake }}_adapter, {{ parameter.name | snake }})
+            {{ parameter.name | snake }} = {{ validator }}(self._{{ operation.operation_id | snake }}_{{ parameter.name | snake }}_adapter, {{ parameter.name | snake }})
 {% else %}
-        {{ parameter.name | snake }} = _validate_parameter(self._{{ operation.operation_id | snake }}_{{ parameter.name | snake }}_adapter, {{ parameter.name | snake }})
+        {{ parameter.name | snake }} = {{ validator }}(self._{{ operation.operation_id | snake }}_{{ parameter.name | snake }}_adapter, {{ parameter.name | snake }})
 {% endif %}
 {% endfor %}
         _query: list[tuple[str, str]] = []

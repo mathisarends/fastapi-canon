@@ -7,6 +7,7 @@ from importlib.resources import files
 
 from fastapi_canon.codegen.generators import HttpClient
 from fastapi_canon.codegen.problems import problem_runtime
+from fastapi_canon.codegen.templating import python_import
 from fastapi_canon.sse.codegen.documentation import operation_doc
 from fastapi_canon.sse.codegen.ir import (
     Array,
@@ -64,6 +65,7 @@ def generate_python(
     *,
     http_client: HttpClient = "httpx",
     models: PythonModels | None = None,
+    app_package: str | None = None,
 ) -> dict[str, str]:
     if http_client not in {"httpx", "httpx2"}:
         raise ContractError(f"Unsupported Python HTTP client: {http_client!r}")
@@ -166,26 +168,50 @@ def generate_python(
         functions = ["Transport"]
         if operations:
             functions.append("RequestOptions")
-        if any(op.parameters for op in operations):
-            functions.append("validate_parameter as _validate_parameter")
+        params = [param for op in operations for param in op.parameters]
+        validator = "validate_parameter"
+        if app_package is None or any(
+            python_identifier(param.name) == validator for param in params
+        ):
+            validator = "_validate_parameter"
+        if params:
+            functions.append(
+                "validate_parameter as _validate_parameter"
+                if validator == "_validate_parameter"
+                else validator
+            )
         for location, function in (
             ("path", "encode_path"),
             ("query", "append_query"),
             ("header", "set_header"),
         ):
-            if any(
-                parameter.location == location
-                for op in operations
-                for parameter in op.parameters
-            ):
+            if any(param.location == location for param in params):
                 functions.append(function)
+        if app_package is None:
+            models_package = "." * (len(keys) + 1)
+            formats_package = models_package + "."
+            runtime_import = (
+                f"from {models_package}runtime import {', '.join(sorted(functions))}"
+            )
+        else:
+            formats_package = app_package
+            models_package = f"{app_package}.sse"
+            runtime_import = python_import(
+                f"{models_package}.runtime", sorted(functions)
+            )
         output[f"{directory}/api.py"] = env.get_template("python/api.py.j2").render(
             class_name=class_name,
             operations=sorted(operations, key=lambda op: op.name),
-            native_formats=models.native_formats,
-            runtime_imports=sorted(functions),
+            native_formats=models.native_formats
+            and any(
+                isinstance(param.type, Scalar) and param.type.format in STRING_FORMATS
+                for param in params
+            ),
+            runtime_import=runtime_import,
+            validator=validator,
             children=children,
-            root="." * (len(keys) + 1),
+            formats_package=formats_package,
+            models_package=models_package,
         )
         output[f"{directory}/__init__.py"] = (
             _HEADER + f"from .api import {class_name} as {class_name}\n"

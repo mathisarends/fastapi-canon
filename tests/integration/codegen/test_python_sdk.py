@@ -11,9 +11,10 @@ from uuid import UUID
 
 import httpx2
 import pytest
-from pydantic import ValidationError
+from fastapi import FastAPI
+from pydantic import BaseModel, ValidationError
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.websockets import WebSocket
 
@@ -228,6 +229,55 @@ async def test_http_package_executes_typed_requests_and_releases_downloads(
         assert isinstance(failure.value.__cause__, httpx2.TransportError)
 
 
+async def test_python_sdk_distinguishes_json_strings_from_plain_text(
+    tmp_path: Path,
+) -> None:
+    server = FastAPI()
+
+    @server.get(
+        "/documents/{str}/{mode}",
+        operation_id="documents.read",
+        response_model=str,
+        responses={200: {"content": {"text/plain": {}}}},
+    )
+    async def read(mode: str, str: str) -> Response:
+        if mode == "json":
+            return JSONResponse(str)
+        return PlainTextResponse(str)
+
+    sdk = _http_sdk(tmp_path, server, "documents_client")
+    async with (
+        serve(server) as base,
+        sdk.Service(base.replace("ws://", "http://")) as api,
+    ):
+        for mode in ("json", "text"):
+            assert await api.documents.read(str="{mode}", mode=mode) == "{mode}"
+
+
+async def test_python_sdk_keeps_http_imports_distinct_from_contract_names(
+    tmp_path: Path,
+) -> None:
+    server = FastAPI()
+
+    class Timeout(BaseModel):
+        id: UUID
+
+    @server.get("/timeouts/{parameter}", operation_id="timeouts.get")
+    async def get_timeout(parameter: UUID) -> Timeout:
+        return Timeout(id=parameter)
+
+    sdk = _http_sdk(tmp_path, server, "timeouts_client")
+    async with (
+        serve(server) as base,
+        sdk.Service(base.replace("ws://", "http://")) as api,
+    ):
+        hints = get_type_hints(api.timeouts.get)
+        assert hints["timeout"] is sdk.http.Timeout
+        assert hints["return"] is sdk.Timeout
+        key = UUID(int=1)
+        assert await api.timeouts.get(parameter=key) == sdk.Timeout(id=key)
+
+
 async def test_python_sdk_renews_a_shared_session(tmp_path: Path) -> None:
     config = _project(
         tmp_path, "examples.canonical_errors.app:create_app", "session_client", ""
@@ -361,13 +411,13 @@ async def test_one_python_feature_shares_http_sse_and_rpc(tmp_path: Path) -> Non
 
 def test_python_consumer_sees_concrete_types_across_transports(tmp_path: Path) -> None:
     config = _project(
-        tmp_path, "examples.canonical_errors.app:create_app", "projects_client", ""
+        tmp_path, "examples.canonical_errors.app:create_app", "acme.projects_client", ""
     )
     generate(load_config(config))
     root = tmp_path / "clients"
     (root / "consumer.py").write_text(
         """from typing import assert_type
-from projects_client import Service, Project, ProjectEvent, RequestValidationError
+from acme.projects_client import Service, Project, ProjectEvent, RequestValidationError
 
 async def use(api: Service) -> None:
     try:
@@ -533,6 +583,15 @@ def test_invalid_python_selection_fails_before_writing(
     with pytest.raises(ValueError, match=message):
         generate(load_config(config))
     assert not (tmp_path / "clients").exists()
+
+
+def _http_sdk(root: Path, server: FastAPI, package: str) -> ModuleType:
+    config = _project(root, package=package, settings="")
+    contracts = root / "contracts"
+    contracts.mkdir()
+    (contracts / "openapi.json").write_text(json.dumps(server.openapi()), "utf-8")
+    generate(load_config(config), offline=True)
+    return _import(root, package)
 
 
 def _project(

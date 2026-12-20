@@ -16,6 +16,14 @@ def template_environment(package: str, *, trim_blocks: bool = False) -> Environm
     return environment
 
 
+def python_import(module: str, names: list[str]) -> str:
+    prefix = f"from {module} import "
+    inline = prefix + ", ".join(names)
+    if len(inline) <= 88:
+        return inline
+    return prefix + "(\n" + "".join(f"    {name},\n" for name in names) + ")"
+
+
 @lru_cache
 def _environment(package: str, trim_blocks: bool) -> Environment:
     return Environment(
