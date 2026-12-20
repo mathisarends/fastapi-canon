@@ -4,7 +4,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, TypedDict, Unpack
+from typing import TYPE_CHECKING, Any, TypedDict, Unpack, cast
 
 from fastapi import APIRouter, params
 from fastapi.responses import JSONResponse, Response
@@ -25,7 +25,10 @@ from fastapi_canon.routing.declarations import normalize_raises
 from fastapi_canon.routing.gates import Requirements, gate_requirements
 
 if TYPE_CHECKING:
-    type RouteDependency = params.Dependency
+    # smelt: ignore-next[architecture/forbidden-layer-dependency] -- TypeForm is only in typing from Python 3.15.
+    from typing_extensions import TypeForm
+
+    type RouteDependency = params.Depends | TypeForm[Any]
 else:
     RouteDependency = getattr(params, "Dependency", params.Depends)
 
@@ -36,9 +39,9 @@ class FormLimits(TypedDict, total=False):
     max_part_size: int
 
 
-class OpenAPIOptions(TypedDict, total=False):
+class OpenAPIOptions[DependencyT](TypedDict, total=False):
     tags: list[str | Enum] | None
-    dependencies: Sequence[RouteDependency] | None
+    dependencies: Sequence[DependencyT] | None
     # smelt: ignore-next[typing/untyped-dict-field] -- FastAPI's responses
     responses: dict[int | str, dict[str, Any]] | None
     callbacks: list[BaseRoute] | None
@@ -49,12 +52,18 @@ class OpenAPIOptions(TypedDict, total=False):
     form_limits: FormLimits | None
 
 
-class IncludeRouterOptions(OpenAPIOptions, total=False):
+class _IncludeRouterOptions[DependencyT](OpenAPIOptions[DependencyT], total=False):
     prefix: str
     default_response_class: type[Response]
 
 
-class FastAPIRouterOptions(IncludeRouterOptions, total=False):
+class IncludeRouterOptions(_IncludeRouterOptions[RouteDependency]):
+    pass
+
+
+class FastAPIRouterOptions[DependencyT](
+    _IncludeRouterOptions[DependencyT], total=False
+):
     routes: list[BaseRoute] | None
     redirect_slashes: bool
     default: ASGIApp | None
@@ -66,14 +75,14 @@ class FastAPIRouterOptions(IncludeRouterOptions, total=False):
     strict_content_type: bool
 
 
-class RouterOptions(FastAPIRouterOptions, total=False):
+class RouterOptions(FastAPIRouterOptions[RouteDependency], total=False):
     namespace: str | None
     raises: Sequence[AnyError]
     http_statuses: Sequence[int]
     requires: Requirements
 
 
-class RouteOptions(OpenAPIOptions, total=False):
+class _RouteOptions[DependencyT](OpenAPIOptions[DependencyT], total=False):
     response_model: Any
     status_code: int | None
     summary: str | None
@@ -92,8 +101,16 @@ class RouteOptions(OpenAPIOptions, total=False):
     openapi_extra: dict[str, Any] | None
 
 
-class APIRouteOptions(RouteOptions, total=False):
+class RouteOptions(_RouteOptions[RouteDependency]):
+    pass
+
+
+class _APIRouteOptions[DependencyT](_RouteOptions[DependencyT], total=False):
     methods: list[str] | None
+
+
+class APIRouteOptions(_APIRouteOptions[RouteDependency]):
+    pass
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,7 +134,7 @@ class CanonRouter(APIRouter):
         raises: Sequence[AnyError] = (),
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
-        **kwargs: Unpack[FastAPIRouterOptions],
+        **kwargs: Unpack[FastAPIRouterOptions[RouteDependency]],
     ) -> None:
         _validate_namespace(namespace)
         self.namespace = namespace
@@ -138,7 +155,7 @@ class CanonRouter(APIRouter):
         generate_id = kwargs.pop(
             "generate_unique_id_function", self._generate_operation_id
         )
-        super().__init__(**kwargs)
+        super().__init__(**cast(FastAPIRouterOptions[params.Depends], kwargs))
         self.generate_unique_id_function = generate_id
         if self.raises or self.http_statuses:
             self.callbacks = [
@@ -158,7 +175,9 @@ class CanonRouter(APIRouter):
     def include_router(
         self, router: APIRouter, **kwargs: Unpack[IncludeRouterOptions]
     ) -> None:
-        super().include_router(router, **kwargs)
+        super().include_router(
+            router, **cast(_IncludeRouterOptions[params.Depends], kwargs)
+        )
         if isinstance(router, CanonRouter):
             self._included_error_registries.extend(router.error_registries)
         else:
@@ -178,7 +197,10 @@ class CanonRouter(APIRouter):
         )
         attach_error_registries(endpoint, registries)
         super().add_api_websocket_route(
-            path, endpoint, name=name, dependencies=dependencies
+            path,
+            endpoint,
+            name=name,
+            dependencies=cast(Sequence[params.Depends] | None, dependencies),
         )
 
     def api_route[CallableT: Callable[..., Any]](
@@ -259,7 +281,9 @@ class CanonRouter(APIRouter):
                     ),
                 ),
             }
-            return super(CanonRouter, self).api_route(path, **configured)(endpoint)
+            return super(CanonRouter, self).api_route(
+                path, **cast(_APIRouteOptions[params.Depends], configured)
+            )(endpoint)
 
         return register
 

@@ -21,7 +21,6 @@ from dishka.integrations.fastapi import DishkaRoute
 from fastapi import APIRouter, FastAPI
 from fastapi.datastructures import DefaultPlaceholder
 from fastapi.dependencies.models import Dependant
-from fastapi.params import Depends
 from fastapi.routing import APIRoute
 from fastapi.utils import is_body_allowed_for_status_code
 from starlette.routing import Route, WebSocketRoute, compile_path
@@ -61,7 +60,7 @@ from fastapi_canon.integration import (
 from fastapi_canon.openapi import install_openapi_contracts
 from fastapi_canon.routing.api_router import prepare_router_inclusions
 from fastapi_canon.routing.gates import AuthenticationDependency
-from fastapi_canon.routing.http import CanonRouter, route_provenance
+from fastapi_canon.routing.http import CanonRouter, RouteDependency, route_provenance
 from fastapi_canon.routing.injected_route import InjectedRoute, endpoint_dependencies
 from fastapi_canon.routing.injection import injected_resolver_dependency
 from fastapi_canon.routing.traversal import iter_contract_routes
@@ -1355,7 +1354,7 @@ class _HttpClaim(NamedTuple):
     path: str
 
 
-def _verified_types(dependencies: Sequence[Depends]) -> frozenset[type]:
+def _verified_types(dependencies: Sequence[RouteDependency]) -> frozenset[type]:
     return frozenset(
         dependency.identity
         for dependency in dependencies

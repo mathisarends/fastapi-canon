@@ -207,8 +207,8 @@ def _dependencies(
         for dependency in router.gate_dependencies:
             origins[id(dependency)] = "router.requires"
     origins.update(declared)
-    for dependency in application_dependencies:
-        origins[id(dependency)] = "application"
+    for application_dependency in application_dependencies:
+        origins[id(application_dependency)] = "application"
     pending = list(route.dependant.dependencies) if route.dependant is not None else []
     result = [
         DependencyInfo(
