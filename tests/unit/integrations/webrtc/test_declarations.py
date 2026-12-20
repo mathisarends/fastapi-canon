@@ -5,24 +5,41 @@ from fastapi import FastAPI, WebSocket
 
 from fastapi_canon import Composition, Feature, Inject
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.webrtc import IceServer, Peer, WebRTC, session
+from fastapi_canon.integrations.webrtc import IceServer, Peer, WebRTC, webrtc
 
 
-@session("/trackers/{tracker_id}", video="sendonly")
+@webrtc("/trackers/{tracker_id}", video="sendonly")
 async def video(tracker_id: int, peer: Inject[Peer]) -> AsyncIterator[Peer]:
     yield peer
 
 
-def test_feature_cannot_enable_signaling_on_its_own() -> None:
+def test_features_share_one_default_integration() -> None:
+    @webrtc("/voice", audio="sendrecv")
+    async def voice(peer: Inject[Peer]) -> AsyncIterator[Peer]:
+        yield peer
+
+    composition = Composition(
+        features=[
+            Feature(name="trackers", integrations=[video]),
+            Feature(name="calls", integrations=[voice]),
+        ]
+    )
+    assert composition.integrations == (WebRTC(),)
+
+
+def test_for_test_can_disable_automatic_signaling() -> None:
     feature = Feature(name="trackers", integrations=[video])
-    with pytest.raises(FeatureConfigurationError, match="WebRTC"):
-        Composition(features=[feature]).build(FastAPI())
+    isolated = Composition(features=[feature]).for_test(
+        features=["trackers"], integrations=[]
+    )
+    assert isolated.integrations == ()
+    assert isolated.features[0].integrations == ()
 
 
 def test_missing_peer_dependency_fails_at_build_time() -> None:
     feature = Feature(name="trackers", integrations=[video])
     with pytest.raises(FeatureConfigurationError, match=r"cannot inject.*Peer"):
-        Composition(features=[feature], integrations=[WebRTC()]).build(FastAPI())
+        Composition(features=[feature]).build(FastAPI())
 
 
 def test_signaling_cannot_shadow_existing_websocket() -> None:
@@ -33,7 +50,7 @@ def test_signaling_cannot_shadow_existing_websocket() -> None:
         await socket.close()
 
     feature = Feature(name="viewers", integrations=[video])
-    composition = Composition(features=[feature], integrations=[WebRTC()])
+    composition = Composition(features=[feature])
     with pytest.raises(FeatureConfigurationError, match="Duplicate WebSocket path"):
         composition.build(app)
 

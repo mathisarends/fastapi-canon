@@ -22,8 +22,10 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Added
 
-- Signal an application-owned WebRTC peer with [`WebRTC` and `@session`](docs/11-webrtc.md).
-  Configure browser ICE servers per connection and keep media off the API server.
+- Register [`@webrtc` endpoints](docs/11-webrtc.md) on features to signal an
+  application-owned peer. Use `WebRTC` to customize ICE servers and timeouts.
+- Custom [integrations](docs/05-composition.md#integrations) can set
+  `auto_enable = True` to supply defaults when a feature contributes a part.
 - Route events from an application source to typed
   [background handlers](docs/13-background.md) with `@background.on(EventType)`.
 

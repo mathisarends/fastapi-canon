@@ -47,6 +47,7 @@ _OFFERER = TypeAdapter(Offerer)
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class WebRTC(Integration):
+    auto_enable: ClassVar[bool] = True
     ice_servers: _Servers | _Source = ()
     connection_timeout_seconds: float = 10
 
@@ -71,9 +72,7 @@ class WebRTC(Integration):
         router = APIRouter()
         for _, part in context.parts:
             if not isinstance(part, Session):
-                raise FeatureConfigurationError(
-                    "WebRTC requires a @session declaration"
-                )
+                raise FeatureConfigurationError("WebRTC requires a @webrtc declaration")
             key = _path_key(part.path)
             if key in paths:
                 raise FeatureConfigurationError(
@@ -103,7 +102,7 @@ class Session(IntegrationRoute):
         check_factory(context, self.factory)
 
 
-def session(
+def webrtc(
     path: str,
     *,
     audio: Direction = "inactive",

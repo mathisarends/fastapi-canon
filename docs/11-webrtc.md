@@ -20,20 +20,24 @@ from collections.abc import AsyncIterator
 from fastapi import FastAPI
 
 from fastapi_canon import Composition, Feature, Inject
-from fastapi_canon.integrations.webrtc import Peer, WebRTC, session
+from fastapi_canon.integrations.webrtc import Peer, webrtc
 
 
-@session("/trackers/{tracker_id}", video="sendonly", requires=can_view)
+@webrtc("/trackers/{tracker_id}", video="sendonly", requires=can_view)
 async def video(tracker_id: int, trackers: Inject[Trackers]) -> AsyncIterator[Peer]:
     async with trackers.subscribe(tracker_id) as peer:
         yield peer
 
 
 feature = Feature(name="trackers", providers=[TrackerProvider], integrations=[video])
-app = Composition(features=[feature], integrations=[WebRTC()]).build(FastAPI())
+app = Composition(features=[feature]).build(FastAPI())
 ```
 
-Declare [gates](05-composition.md#access-gates) on the session itself.
+Register the decorated function in `Feature(integrations=[...])` to enable
+signaling. All endpoints share one default configuration with no ICE servers
+and a 10-second connection timeout.
+
+Declare [gates](05-composition.md#access-gates) on `@webrtc`.
 Check the browser Origin when using cookies. Gates run before ICE credentials
 are issued or the subscription opens. Declare application errors with `raises=`
 to reject the handshake with their HTTP status where the ASGI server supports it.
@@ -58,18 +62,19 @@ The peer offers by default. Set `offerer="browser"` for an answering backend.
 `audio` and `video` describe the peer's intended directions (`sendonly`,
 `recvonly`, `sendrecv` or the default `inactive`). The peer must enforce them.
 Report `ConnectionState.CONNECTED` from the engine once connected.
-The default 10-second `connection_timeout_seconds` also bounds recovery from
+The connection timeout also bounds recovery from
 `disconnected`. Open a new session after failure. This version supports one
 offer/answer exchange per connection.
 
 ## Connect a browser
 
-Pass a sequence of `IceServer` values or a sync or async provider to
-`WebRTC(ice_servers=...)`. The provider can use path variables and `Inject`
-to issue short-lived credentials. Keep the TURN shared secret on the server.
+Add `WebRTC` to the composition to configure ICE servers or change
+`connection_timeout_seconds`. Pass a sequence of `IceServer` values or a sync
+or async provider. The provider can use path variables and `Inject` to issue
+short-lived credentials. Keep the TURN shared secret on the server.
 
 ```python
-from fastapi_canon.integrations.webrtc import IceServer
+from fastapi_canon.integrations.webrtc import IceServer, WebRTC
 
 
 def ice_servers(user: Inject[User]) -> list[IceServer]:
@@ -86,6 +91,12 @@ def ice_servers(user: Inject[User]) -> list[IceServer]:
             credential=password,
         ),
     ]
+
+
+app = Composition(
+    features=[feature],
+    integrations=[WebRTC(ice_servers=ice_servers, connection_timeout_seconds=15)],
+).build(FastAPI())
 ```
 
 Configure the external peer separately. ICE selects the path. TURN over TLS

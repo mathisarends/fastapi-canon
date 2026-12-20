@@ -15,8 +15,7 @@ from fastapi_canon.integrations.webrtc import (
     Offer,
     Peer,
     PeerEvent,
-    WebRTC,
-    session,
+    webrtc,
 )
 
 _EVENTS = TypeAdapter(PeerEvent)
@@ -50,7 +49,7 @@ def local_page(socket: WebSocket) -> bool:
     return _local_origin(socket)
 
 
-@session("/watch/{ticket}", video="sendonly", requires=local_page)
+@webrtc("/watch/{ticket}", video="sendonly", requires=local_page)
 async def watch(ticket: UUID) -> AsyncIterator[Peer]:
     peer = _waiting.pop(ticket, None)
     if peer is None:
@@ -87,7 +86,7 @@ async def page() -> FileResponse:
 
 
 trackers = Feature(name="trackers", integrations=[watch])
-composition = Composition(features=[trackers], integrations=[WebRTC()])
+composition = Composition(features=[trackers])
 composition.build(app)
 
 

@@ -42,7 +42,7 @@ scope.
 | WebSocket JSON-RPC | `APIRouter.include_channel()` with `fastapi_canon.WebSocketChannel`; `Annotated[T, Path()]` for path variables | [WebSockets](04-websockets.md) |
 | Typed or raw WebSocket messages and binary streams | `@router.socket(path)`, `@router.stream(path)`; `Socket` | [Sockets](integrations/websockets/05-sockets.md), [binary streams](integrations/websockets/04-streams.md) |
 | WebSocket mount settings | `fastapi_canon.ChannelOptions` | [Connection options](20-routers.md#share-websocket-connection-options) |
-| WebRTC signaling (unreleased) | `fastapi_canon.integrations.webrtc.WebRTC`, `session`, `Peer`, `IceServer` | [WebRTC](11-webrtc.md) |
+| WebRTC signaling (unreleased) | `@webrtc`, `Peer`, `WebRTC` and `IceServer` from `fastapi_canon.integrations.webrtc` | [WebRTC](11-webrtc.md) |
 | Contract export | `fastapi_canon.export_contracts`; `fastapi_canon.contracts.Contracts`, `ContractSelection`; `fastapi-canon contracts export` | [Application export](22-contracts.md) |
 | OpenAPI contracts without `Composition` | `fastapi_canon.openapi.install_openapi_contracts`, `validate_openapi_contracts` | [Composition](05-composition.md) |
 | Startup configuration errors | `fastapi_canon.errors.ConfigurationError` and its subclasses | [Problems](02-errors.md) |

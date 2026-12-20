@@ -21,7 +21,7 @@ from fastapi_canon.integrations.webrtc import (
     Peer,
     PeerEvent,
     WebRTC,
-    session,
+    webrtc,
 )
 from tests.fixtures.server import serve
 
@@ -93,7 +93,7 @@ async def test_viewer_admission_trickle_and_disconnect() -> None:
             )
         ]
 
-    @session("/watch/{tracker_id}", video="sendonly", requires=owns_tracker)
+    @webrtc("/watch/{tracker_id}", video="sendonly", requires=owns_tracker)
     async def watch(tracker_id: int, subscriber: Inject[Viewer]) -> AsyncIterator[Peer]:
         lifecycle.append(f"opened:{tracker_id}")
         try:
@@ -166,20 +166,21 @@ async def test_browser_offer_and_peer_shutdown(
 ) -> None:
     viewer = Viewer()
 
-    @session("/audio", audio="sendrecv", offerer="browser")
+    @webrtc("/audio", audio="sendrecv", offerer="browser")
     async def talk() -> AsyncIterator[Peer]:
         yield viewer
 
-    app = Composition(
-        features=[Feature(name="talk", integrations=[talk])],
-        integrations=[WebRTC()],
-    ).build(FastAPI())
+    feature = Feature(name="talk", integrations=[talk])
+    app = Composition(features=[feature]).build(FastAPI())
     async with (
         asyncio.timeout(10),
         serve(app) as base,
         connect(f"{base}/audio") as client,
     ):
-        assert json.loads(await client.recv())["offerer"] == "browser"
+        hello = json.loads(await client.recv())
+        assert hello["type"] == "session"
+        assert hello["offerer"] == "browser"
+        assert hello["iceServers"] == []
         await client.send('{"type":"offer","sdp":"from browser"}')
         assert await viewer.incoming.get() == Offer(sdp="from browser")
         viewer.outgoing.put_nowait(Answer(sdp="from peer"))
@@ -208,7 +209,7 @@ async def test_invalid_signal_or_timeout_releases_viewer(
     released = asyncio.Event()
     viewer = Viewer()
 
-    @session("/view", video="sendonly")
+    @webrtc("/view", video="sendonly")
     async def watch() -> AsyncIterator[Peer]:
         try:
             yield viewer
@@ -236,14 +237,12 @@ async def test_invalid_signal_or_timeout_releases_viewer(
 async def test_trickle_stops_at_end_of_candidates() -> None:
     viewer = Viewer()
 
-    @session("/view", video="sendonly")
+    @webrtc("/view", video="sendonly")
     async def watch() -> AsyncIterator[Peer]:
         yield viewer
 
-    app = Composition(
-        features=[Feature(name="tracker", integrations=[watch])],
-        integrations=[WebRTC()],
-    ).build(FastAPI())
+    feature = Feature(name="tracker", integrations=[watch])
+    app = Composition(features=[feature]).build(FastAPI())
     async with (
         asyncio.timeout(10),
         serve(app) as base,
@@ -258,16 +257,14 @@ async def test_trickle_stops_at_end_of_candidates() -> None:
 
 
 async def test_declared_error_rejects_before_acceptance() -> None:
-    @session("/view/{tracker}", raises=[Error(error=Denied, status=409, code="busy")])
+    @webrtc("/view/{tracker}", raises=[Error(error=Denied, status=409, code="busy")])
     async def watch(tracker: str) -> AsyncIterator[Peer]:
         if tracker == "busy":
             raise Denied("private tracker URL")
         yield Viewer()
 
-    app = Composition(
-        features=[Feature(name="tracker", integrations=[watch])],
-        integrations=[WebRTC()],
-    ).build(FastAPI())
+    feature = Feature(name="tracker", integrations=[watch])
+    app = Composition(features=[feature]).build(FastAPI())
     async with asyncio.timeout(10), serve(app) as base:
         with pytest.raises(InvalidStatus) as busy:
             await connect(f"{base}/view/busy")
@@ -286,15 +283,13 @@ async def test_connected_viewer_cannot_outlive_its_credentials() -> None:
     async def temporary_access() -> User:
         return User(42)
 
-    @session("/view", video="sendonly", requires=temporary_access)
+    @webrtc("/view", video="sendonly", requires=temporary_access)
     async def watch(user: Inject[User]) -> AsyncIterator[Peer]:
         viewer.outgoing.put_nowait(Offer(sdp=f"tracker-{user.tracker_id}"))
         yield viewer
 
-    app = Composition(
-        features=[Feature(name="tracker", integrations=[watch])],
-        integrations=[WebRTC()],
-    ).build(FastAPI())
+    feature = Feature(name="tracker", integrations=[watch])
+    app = Composition(features=[feature]).build(FastAPI())
     async with (
         asyncio.timeout(10),
         serve(app) as base,
