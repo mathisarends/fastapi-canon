@@ -177,12 +177,11 @@ _RPC_CHANNELS = frozenset(
     }
 )
 _ROUTER_INCLUDES = frozenset({"include_router", "include_routers"})
-_ROUTER_DECLARATIONS = _RPC_CHANNELS | frozenset(
-    {
-        "fastapi_canon.APIRouter",
-        "fastapi_canon.routing.api_router.APIRouter",
-        "fastapi_canon.routing.http.CanonRouter",
-    }
+_API_ROUTERS = frozenset(
+    {"fastapi_canon.APIRouter", "fastapi_canon.routing.api_router.APIRouter"}
+)
+_ROUTER_DECLARATIONS = (
+    _RPC_CHANNELS | _API_ROUTERS | {"fastapi_canon.routing.http.CanonRouter"}
 )
 _FACTORY_DECLARATIONS = _ROUTER_DECLARATIONS | {
     "fastapi_canon.Error",
@@ -503,7 +502,9 @@ class SourceIndex:
                     source._index(module, tree.body, package=package, names=names)
                     indexed = {id(source._definitions[name].node) for name in names}
                     unconditional = {
-                        stmt.value for stmt in tree.body if isinstance(stmt, ast.Expr)
+                        stmt.value
+                        for stmt in tree.body
+                        if isinstance(stmt, ast.Expr | ast.Assign | ast.AnnAssign)
                     }
                     for node, module_scope in _walk_scopes(tree):
                         if reference and isinstance(node, ast.Call):
@@ -536,37 +537,23 @@ class SourceIndex:
     def _index_mount(
         self, call: ast.Call, module: str, *, unconditional: bool | None
     ) -> None:
+        target = self.resolve(call.func, module)
         if isinstance(call.func, ast.Attribute) and call.func.attr in _ROUTER_INCLUDES:
             scope, parent = self.value(call.func.value, module)
-            extends = self._extends_included_routes(parent, scope, set())
             children: Sequence[ast.expr | None] = call.args
             if call.func.attr == "include_router":
                 children = [call.args[0] if call.args else _keyword(call, "router")]
-            unresolved = False
-            for child in children:
-                if child is None or unconditional is None:
-                    unresolved = True
-                    continue
-                child_scope, declaration = self.value(child, module)
-                if (
-                    not isinstance(declaration, ast.Call)
-                    or self.resolve(declaration.func, child_scope)
-                    not in _ROUTER_DECLARATIONS
-                ):
-                    unresolved = True
-                    continue
-                known = (
-                    unconditional
-                    and isinstance(parent, ast.Call)
-                    and self.resolve(parent.func, scope) in _ROUTER_DECLARATIONS
-                )
-                self._router_parents.setdefault(declaration, []).append(
-                    _RouterInclude(module, call.lineno, scope, parent, extends, known)
-                )
-            if extends and unresolved:
-                self._unresolved_mounts.append((module, call.lineno))
+            children_module = module
+        elif target in _API_ROUTERS:
+            include = _keyword(call, "include")
+            if include is None:
+                return
+            scope, parent = module, call
+            children_module, sequence = self.value(include, module)
+            children = (
+                sequence.elts if isinstance(sequence, ast.List | ast.Tuple) else [None]
+            )
         else:
-            target = self.resolve(call.func, module)
             if target in {
                 "fastapi_canon.Composition",
                 "fastapi_canon.composition.application.Composition",
@@ -587,6 +574,32 @@ class SourceIndex:
                         self._feature_routers.update(
                             self.value(item, scope)[1] for item in sequence.elts
                         )
+            return
+
+        extends = self._extends_included_routes(parent, scope, set())
+        unresolved = False
+        for child in children:
+            if child is None or unconditional is None:
+                unresolved = True
+                continue
+            child_scope, declaration = self.value(child, children_module)
+            if (
+                not isinstance(declaration, ast.Call)
+                or self.resolve(declaration.func, child_scope)
+                not in _ROUTER_DECLARATIONS
+            ):
+                unresolved = True
+                continue
+            known = (
+                unconditional
+                and isinstance(parent, ast.Call)
+                and self.resolve(parent.func, scope) in _ROUTER_DECLARATIONS
+            )
+            self._router_parents.setdefault(declaration, []).append(
+                _RouterInclude(module, call.lineno, scope, parent, extends, known)
+            )
+        if extends and unresolved:
+            self._unresolved_mounts.append((module, call.lineno))
 
     def _extends_included_routes(
         self, node: ast.expr, module: str, seen: set[int]
@@ -2729,7 +2742,9 @@ class SourceIndex:
 def _mounts_router(node: ast.Call) -> bool:
     return (
         isinstance(node.func, ast.Attribute) and node.func.attr in _ROUTER_INCLUDES
-    ) or any(item.arg in {"router_factory", "routers"} for item in node.keywords)
+    ) or any(
+        item.arg in {"router_factory", "routers", "include"} for item in node.keywords
+    )
 
 
 def _has_parameters(args: ast.arguments) -> bool:
