@@ -35,7 +35,7 @@ class PlaylistEmpty(Exception):
 def error(exception: type[Exception], status: int, code: str) -> Error[Exception]:
     factory = cast("Callable[..., Error[Exception]]", Error)
     return factory(
-        exception,
+        error=exception,
         status=status,
         code=code,
         title=code.replace("_", " ").title(),

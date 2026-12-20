@@ -31,7 +31,7 @@ class Project(BaseModel):
 
 
 project_missing = Error(
-    ProjectMissing,
+    error=ProjectMissing,
     status=404,
     code="project_missing",
     title="Project not found",

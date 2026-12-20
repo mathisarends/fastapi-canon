@@ -50,13 +50,16 @@ def require_project() -> None:
 
 def test_snapshot_records_effective_paths_dependencies_and_error_origins() -> None:
     auth_error = Error(
-        NotAuthenticated,
+        error=NotAuthenticated,
         code="authentication_required",
         status=401,
         title="Authentication required",
     )
     project_error = Error(
-        ProjectMissing, code="project_missing", status=404, title="Project missing"
+        error=ProjectMissing,
+        code="project_missing",
+        status=404,
+        title="Project missing",
     )
     router = ApplicationRouter(prefix="/projects")
     router.get(
@@ -218,7 +221,7 @@ def test_application_and_factory_dependencies_keep_their_origins() -> None:
 
 def test_path_converters_share_openapi_paths_and_inherited_contracts() -> None:
     failure = Error(
-        NotAuthenticated,
+        error=NotAuthenticated,
         code="authentication_required",
         status=401,
         title="Authentication required",

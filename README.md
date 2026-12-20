@@ -32,7 +32,7 @@ The examples below are parts of one small tasks app.
 Raise plain exceptions. Declare once what the client may see.
 
 ```python
-task_missing = Error(TaskMissing, status=404, code="task_missing")
+task_missing = Error(error=TaskMissing, status=404, code="task_missing")
 
 
 @router.get("/{task_id}", raises=[task_missing])

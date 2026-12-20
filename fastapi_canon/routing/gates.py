@@ -187,7 +187,7 @@ class _ForbiddenError(Exception):
 
 
 _EMPTY_REQUIREMENTS = GateRequirements((), ())
-_FORBIDDEN = Error(_ForbiddenError, status=403, code="forbidden")
+_FORBIDDEN = Error(error=_ForbiddenError, status=403, code="forbidden")
 
 
 def _validate_error(error: AnyError, *, status: int) -> None:

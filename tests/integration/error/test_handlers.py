@@ -36,7 +36,7 @@ def make_error(
 ) -> Error[Exception]:
     factory = cast("Callable[..., Error[Exception]]", Error)
     return factory(
-        exception,
+        error=exception,
         status=404,
         code="session_not_found",
         title="Session not found",
@@ -84,7 +84,7 @@ def test_typed_extensions_are_rendered_with_serialization_aliases() -> None:
         item_id: int = Field(serialization_alias="itemId")
 
     missing = Error(
-        KeyError,
+        error=KeyError,
         status=404,
         code="missing_item",
         extensions_model=ItemFields,

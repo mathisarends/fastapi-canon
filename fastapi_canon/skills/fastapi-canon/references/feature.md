@@ -1,10 +1,17 @@
 # A feature
 
 ```python
+# domain/errors.py
+class ProjectMissing(Exception):
+    pass
+
+
 # presentation/errors.py
-PROJECT_MISSING = Error(
-    ProjectMissing, status=404, code="project_missing", title="Project not found"
-)
+from fastapi_canon import Error
+
+from app.domain.errors import ProjectMissing
+
+PROJECT_MISSING = Error(error=ProjectMissing, status=404, code="project_missing")
 
 # presentation/router.py
 router = APIRouter(namespace="projects", prefix="/projects")

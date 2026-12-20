@@ -40,7 +40,7 @@ def make_error(
 ) -> Error[Exception]:
     factory = cast("Callable[..., Error[Exception]]", Error)
     return factory(
-        exception,
+        error=exception,
         status=404,
         code=code,
         title=code.replace("_", " ").title(),

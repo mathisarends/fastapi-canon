@@ -57,7 +57,9 @@ class Store:
 def test_feature_collects_errors_from_routes_declared_after_it(
     feature_first: bool, transport: str
 ) -> None:
-    missing = Error(MissingProject, status=404, code="project_missing", title="Missing")
+    missing = Error(
+        error=MissingProject, status=404, code="project_missing", title="Missing"
+    )
     router = APIRouter()
     feature = Feature(name="projects", routers=[router]) if feature_first else None
 
@@ -376,7 +378,10 @@ def test_typed_channel_paths_include_the_router_prefix(include_prefix: bool) -> 
 
 def test_nested_channel_errors_are_collected_and_do_not_close_the_connection() -> None:
     missing = Error(
-        MissingProject, status=404, code="project_missing", title="Project missing"
+        error=MissingProject,
+        status=404,
+        code="project_missing",
+        title="Project missing",
     )
     projects = WebSocketChannel(namespace="projects")
 
@@ -576,7 +581,10 @@ def test_sse_serializes_events_and_sends_terminal_completion() -> None:
 
 def test_sse_raises_registers_terminal_errors() -> None:
     missing = Error(
-        MissingProject, status=404, code="project_missing", title="Project missing"
+        error=MissingProject,
+        status=404,
+        code="project_missing",
+        title="Project missing",
     )
     router = APIRouter()
 

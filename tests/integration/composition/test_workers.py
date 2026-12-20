@@ -372,7 +372,7 @@ def test_worker_rejects_a_service_that_requires_an_authenticated_request() -> No
     class Account:
         pass
 
-    @authenticated(error=Error(LoginRequired, status=401, code="login_required"))
+    @authenticated(error=Error(error=LoginRequired, status=401, code="login_required"))
     def login() -> Account:
         return Account()
 

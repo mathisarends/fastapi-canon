@@ -45,7 +45,7 @@ class Renewal:
     name: str
 
 
-login_required = Error(LoginRequired, status=401, code="login_required")
+login_required = Error(error=LoginRequired, status=401, code="login_required")
 
 
 @authenticated(error=login_required)
@@ -161,8 +161,8 @@ def test_nested_gate_errors_are_shared_by_http_and_sse() -> None:
     class Missing(Exception):
         pass
 
-    missing = Error(Missing, status=404, code="project_missing")
-    conflict = Error(ReadOnly, status=409, code="read_only")
+    missing = Error(error=Missing, status=404, code="project_missing")
+    conflict = Error(error=ReadOnly, status=409, code="read_only")
 
     @gate(requires=signed_in, raises=[missing])
     async def visible(project_id: int) -> bool:
@@ -208,7 +208,10 @@ def test_nested_gate_errors_are_shared_by_http_and_sse() -> None:
 def test_stream_admission_rejects_before_the_generator_runs() -> None:
     opened: list[bool] = []
 
-    @gate(requires=signed_in, denied=Error(ReadOnly, status=403, code="read_only"))
+    @gate(
+        requires=signed_in,
+        denied=Error(error=ReadOnly, status=403, code="read_only"),
+    )
     def editor(user: CurrentUser) -> bool:
         return user.name == "editor"
 

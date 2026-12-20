@@ -79,7 +79,7 @@ connection admission share one declaration. Its status names the rejection
 ```python
 from fastapi_canon import Error
 
-session_not_found = Error(SessionNotFound, status=404, code="session_not_found")
+session_not_found = Error(error=SessionNotFound, status=404, code="session_not_found")
 
 router.include_channel(
     session_events,

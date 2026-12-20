@@ -20,8 +20,8 @@ class Missing(Exception):
 class Conflict(Exception):
     pass
 
-missing = Error(Missing, status=404, code="missing", title="Missing")
-conflict = Error(Conflict, status=409, code="conflict", title="Conflict")
+missing = Error(error=Missing, status=404, code="missing", title="Missing")
+conflict = Error(error=Conflict, status=409, code="conflict", title="Conflict")
 router = APIRouter()
 feature = Feature(name='api', routers=[router], errors=[missing, conflict])
 

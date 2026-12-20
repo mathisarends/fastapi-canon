@@ -57,7 +57,7 @@ def test_factory_error_mappings_and_helpers(
     analyze: Callable[[str], tuple[int, dict[str, Any]]], mapping: str, location: str
 ) -> None:
     declaration = (
-        "missing = Error(Missing, status=404, code='missing', title='Missing')"
+        "missing = Error(error=Missing, status=404, code='missing', title='Missing')"
     )
     global_declaration = declaration if location == "global" else ""
     local_declaration = declaration if location == "local" else "pass"
@@ -99,7 +99,7 @@ def test_distinct_factories_and_repeated_calls_keep_contracts_isolated(
 ) -> None:
     body = """
 def first():
-    missing = Error(Missing, status=404, code='missing', title='Missing')
+    missing = Error(error=Missing, status=404, code='missing', title='Missing')
     router = APIRouter()
     @router.get('/', raises=[missing])
     def endpoint(): fail()
@@ -189,7 +189,7 @@ def test_multiple_returned_routers_share_the_application_catalog(
     analyze: Callable[[str], tuple[int, dict[str, Any]]],
 ) -> None:
     status, report = analyze("""
-missing = Error(Missing, status=404, code='missing', title='Missing')
+missing = Error(error=Missing, status=404, code='missing', title='Missing')
 def factory():
     first = APIRouter()
     second = APIRouter()
@@ -323,7 +323,7 @@ def test_literal_aliases_and_contract_sequences_are_resolved(
 ) -> None:
     status, report = analyze("""
 PREFIX = '/projects'
-missing = Error(Missing, status=404, code='missing', title='Missing')
+missing = Error(error=Missing, status=404, code='missing', title='Missing')
 ERRORS = (missing,)
 def factory():
     Router = APIRouter

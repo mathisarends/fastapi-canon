@@ -14,7 +14,7 @@ from fastapi_canon import APIRouter, Error, Feature
 class Missing(Exception):
     pass
 
-missing = Error(Missing, status=404, code="missing", title="Missing")
+missing = Error(error=Missing, status=404, code="missing", title="Missing")
 router = APIRouter()
 feature = Feature(name='api', routers=[router], errors=[missing])
 

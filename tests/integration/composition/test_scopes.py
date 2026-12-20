@@ -47,7 +47,7 @@ def test_overlapping_streams_open_fresh_scopes_with_their_own_actor() -> None:
     class LoginRequired(Exception):
         pass
 
-    @authenticated(error=Error(LoginRequired, status=401, code="login_required"))
+    @authenticated(error=Error(error=LoginRequired, status=401, code="login_required"))
     async def signed_in(
         connection: HTTPConnection, resource: Inject[Resource]
     ) -> Actor:

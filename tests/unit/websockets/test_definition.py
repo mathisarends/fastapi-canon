@@ -122,8 +122,8 @@ def test_method_names_collide_across_channels() -> None:
 
 def test_overlapping_raises_preserve_per_method_errors() -> None:
     rooms = WebSocketChannel(namespace="rooms")
-    missing = Error(KeyError, status=404, code="missing")
-    locked = Error(PermissionError, status=403, code="locked")
+    missing = Error(error=KeyError, status=404, code="missing")
+    locked = Error(error=PermissionError, status=403, code="locked")
 
     @rooms.method(raises=[missing])
     async def read() -> None: ...
@@ -144,10 +144,10 @@ def test_distinct_error_declarations_cannot_share_a_code_across_channels() -> No
     rooms = WebSocketChannel(namespace="rooms")
     users = WebSocketChannel(namespace="users")
 
-    @rooms.method(raises=[Error(KeyError, status=404, code="missing")])
+    @rooms.method(raises=[Error(error=KeyError, status=404, code="missing")])
     async def read_room() -> None: ...
 
-    @users.method(raises=[Error(KeyError, status=404, code="missing")])
+    @users.method(raises=[Error(error=KeyError, status=404, code="missing")])
     async def read_user() -> None: ...
 
     service = RpcDefinition()

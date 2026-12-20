@@ -692,7 +692,10 @@ def _error_document(*, with_errors: bool) -> dict[str, Any]:
             details: _Params
 
         missing = Error(
-            LookupError, status=404, code="project_missing", title="Missing project"
+            error=LookupError,
+            status=404,
+            code="project_missing",
+            title="Missing project",
         )
         channel = WebSocketChannel(namespace="demo", raises=(UnavailableError, missing))
         app = FastAPI()

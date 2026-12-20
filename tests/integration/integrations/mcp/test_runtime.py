@@ -571,7 +571,7 @@ async def test_composition_is_idempotent_with_mcp() -> None:
 @pytest.mark.parametrize("background", [False, True])
 async def test_response_serialization_failure_rolls_back(background: bool) -> None:
     events: list[str] = []
-    missing_service = Error(LookupError, status=404, code="service_missing")
+    missing_service = Error(error=LookupError, status=404, code="service_missing")
     server = McpServer("Portfolio", raises=(missing_service,))
 
     @server.tool(task=background)

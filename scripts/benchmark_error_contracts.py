@@ -90,8 +90,8 @@ def _project(root: Path, *, features: int, routes: int, depth: int) -> None:
         "class Failure(Exception): pass\n"
         "class Missing(Failure): pass\n"
         "class Unauthorized(Exception): pass\n"
-        "missing = Error(Missing, status=404, code='missing', title='Missing')\n"
-        "unauthorized = Error(Unauthorized, status=401, code='unauthorized', "
+        "missing = Error(error=Missing, status=404, code='missing')\n"
+        "unauthorized = Error(error=Unauthorized, status=401, code='unauthorized', "
         "title='Unauthorized')\n"
         "feature = Feature(name='errors', errors=[missing, unauthorized])\n",
         encoding="utf-8",

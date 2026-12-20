@@ -339,7 +339,7 @@ def test_nested_public_extensions_keep_aliases_and_valid_contract_references() -
         return PublicFields(recovery=Retry(retryAfter=5))
 
     error = Error(
-        Missing,
+        error=Missing,
         status=404,
         code="rich_missing",
         title="Missing",
@@ -450,7 +450,7 @@ def test_stream_shared_declarations_and_safe_renderer_failures() -> None:
         raise ValueError("private renderer failure")
 
     error = Error(
-        ProjectMissing,
+        error=ProjectMissing,
         status=404,
         code="project_missing",
         title="Missing",

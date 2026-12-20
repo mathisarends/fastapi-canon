@@ -119,7 +119,10 @@ def test_context_admits_each_connection_before_accepting_it(kind: str) -> None:
 
 def test_one_error_declaration_answers_http_and_rejects_the_handshake() -> None:
     sign_in_required = Error(
-        Unauthorized, status=401, code="sign_in_required", title="Sign in first"
+        error=Unauthorized,
+        status=401,
+        code="sign_in_required",
+        title="Sign in first",
     )
     router = APIRouter(
         prefix="/me",
@@ -150,7 +153,7 @@ def test_one_error_declaration_answers_http_and_rejects_the_handshake() -> None:
 
 
 def test_error_status_without_a_rejection_is_refused_at_declaration() -> None:
-    conflict = Error(Unknown, status=409, code="user_conflict")
+    conflict = Error(error=Unknown, status=409, code="user_conflict")
 
     with pytest.raises(ProtocolDefinitionError, match="status 409"):
         APIRouter(raises=[conflict]).stream("/session")(_frames)

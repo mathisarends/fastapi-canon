@@ -35,7 +35,7 @@ def analyze(
         if mapping != "none":
             prelude = prelude.replace(
                 "router = APIRouter()",
-                "missing = Error(Missing, status=404, code='missing', title='Missing')\n"
+                "missing = Error(error=Missing, status=404, code='missing', title='Missing')\n"
                 "router = APIRouter()\n"
                 "feature = Feature(name='api', routers=[router], errors=[missing])",
             )

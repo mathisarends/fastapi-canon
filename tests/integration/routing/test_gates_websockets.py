@@ -40,7 +40,7 @@ class Account:
     name: str
 
 
-@authenticated(error=Error(LoginRequired, status=401, code="login_required"))
+@authenticated(error=Error(error=LoginRequired, status=401, code="login_required"))
 async def signed_in(connection: HTTPConnection) -> Account:
     name = connection.cookies.get("access")
     if not name:
@@ -48,7 +48,7 @@ async def signed_in(connection: HTTPConnection) -> Account:
     return Account(name)
 
 
-missing = Error(ProjectMissing, status=404, code="project_missing")
+missing = Error(error=ProjectMissing, status=404, code="project_missing")
 
 
 @gate(requires=signed_in, raises=[missing])
@@ -356,7 +356,7 @@ def test_rpc_service_and_stream_reuse_one_authenticated_account(
     services.provide(Service)
     services.provide(Accounts)
 
-    @authenticated(error=Error(LoginRequired, status=401, code="login_required"))
+    @authenticated(error=Error(error=LoginRequired, status=401, code="login_required"))
     async def login(connection: HTTPConnection, accounts: Inject[Accounts]) -> Account:
         name = connection.cookies.get("access")
         if not name:

@@ -24,7 +24,7 @@ from fastapi_canon.routing.http import CanonRouter
 class Missing(Exception):
     pass
 
-missing = Error(Missing, status=404, code="missing", title="Missing")
+missing = Error(error=Missing, status=404, code="missing", title="Missing")
 router = CanonRouter()
 feature = Feature(name="api", routers=[router], errors=[missing])
 """
@@ -260,7 +260,7 @@ def test_mro_uses_most_specific_registered_mapping(tmp_path: Path) -> None:
         ).replace("router = CanonRouter()", "")
         + """
 class Specific(Missing): pass
-specific = Error(Specific, status=409, code='specific', title='Specific')
+specific = Error(error=Specific, status=409, code='specific', title='Specific')
 router = CanonRouter(raises=[missing])
 feature = Feature(name="api", routers=[router], errors=[specific])
 
@@ -773,7 +773,7 @@ def test_router_dependencies_and_local_raises_combine(tmp_path: Path) -> None:
         + """
 from fastapi import Depends
 class Conflict(Exception): pass
-conflict = Error(Conflict, status=409, code='conflict', title='Conflict')
+conflict = Error(error=Conflict, status=409, code='conflict', title='Conflict')
 def authentication(): raise Missing()
 secured = CanonRouter(dependencies=[Depends(authentication)], raises=[conflict])
 @secured.get('/')
@@ -794,7 +794,7 @@ def test_gate_prerequisites_contribute_errors_and_predicate_calls(
 from fastapi_canon import authenticated, gate
 class Account: pass
 class LoginRequired(Exception): pass
-login = Error(LoginRequired, status=401, code="login_required")
+login = Error(error=LoginRequired, status=401, code="login_required")
 @authenticated(error=login)
 async def signed_in() -> Account:
     raise LoginRequired()
@@ -914,7 +914,7 @@ def orders():
             "child.py": """
 from fastapi_canon import APIRouter, Error
 class Missing(Exception): pass
-missing = Error(Missing, status=404, code="missing")
+missing = Error(error=Missing, status=404, code="missing")
 dreaming = APIRouter()
 @dreaming.get('/dreams')
 def dreams():
@@ -1076,7 +1076,7 @@ def second(): pass
 from fastapi_canon import Error
 from base import Base
 class Missing(Base): pass
-missing = Error(Missing, status=404, code='missing', title='Missing')
+missing = Error(error=Missing, status=404, code='missing', title='Missing')
 """,
         },
     )

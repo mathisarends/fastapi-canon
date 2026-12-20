@@ -53,12 +53,12 @@ class Dependencies(Provider):
         return RequestIdentity(login)
 
 
-@gate(denied=Error(ForbiddenOrigin, status=403, code="forbidden_origin"))
+@gate(denied=Error(error=ForbiddenOrigin, status=403, code="forbidden_origin"))
 def trusted_origin(connection: HTTPConnection) -> bool:
     return connection.headers.get("origin") == "https://app.example.test"
 
 
-@authenticated(error=Error(Unauthenticated, status=401, code="login_required"))
+@authenticated(error=Error(error=Unauthenticated, status=401, code="login_required"))
 async def signed_in(connection: HTTPConnection, sessions: Inject[Sessions]) -> Login:
     login = sessions.values.get(connection.cookies.get("session", ""))
     if login is None or login.expires_at <= time.time():

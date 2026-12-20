@@ -37,7 +37,12 @@ def application(*, enabled: bool = True) -> FastAPI:
     ErrorRegistry(
         type_base="https://example.test/problems",
         errors=[
-            Error(TaskNotFound, status=404, code="task_not_found", title="Missing")
+            Error(
+                error=TaskNotFound,
+                status=404,
+                code="task_not_found",
+                title="Missing",
+            )
         ],
     ).install(app)
     return Composition(request_logging=enabled).build(app)
@@ -240,7 +245,7 @@ def test_consumed_exceptions_retain_one_diagnostic(
         type_base="https://example.test/problems",
         errors=[
             Error(
-                TaskNotFound,
+                error=TaskNotFound,
                 status=404,
                 code="missing",
                 title="Missing",
