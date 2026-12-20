@@ -57,13 +57,18 @@ contracts = export_contracts(
 )
 ```
 
+Pass `ContractSelection(bundles=(sales,))` to select an installed
+[bundle](05-composition.md#bundles). An unambiguous name such as
+`bundles=("sales",)` also works. Combine `bundles` and `features` to include
+routes from either selection.
+
 Or select exact path templates:
 
 ```python
 selection = ContractSelection(paths=("/api/projects/{project_id}/rpc",))
 ```
 
-`features` and `paths` together narrow the selection. Empty, duplicate or
+`paths` narrows the selection. Empty, duplicate or
 unmatched entries fail. You cannot select a single RPC method, because an endpoint
 keeps all its methods.
 

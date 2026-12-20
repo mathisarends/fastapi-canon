@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from fastapi import FastAPI
+
 from fastapi_canon.cli.application import open_application
 from fastapi_canon.codegen.config import Configuration
 from fastapi_canon.codegen.generators import (
@@ -17,7 +19,7 @@ from fastapi_canon.codegen.generators import (
     contract_kinds,
     load_generator,
 )
-from fastapi_canon.contracts import export_contracts
+from fastapi_canon.contracts import Contracts, ContractSelection, export_contracts
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -41,10 +43,12 @@ def generate(
     check = check or diff
     selected = _select_targets(config, targets, native=native)
     root = config.path.parent
+    contracts: dict[Path, str] = {}
     if offline:
+        filtered = _bundle_contracts(config, selected, contracts, app=None)
         filenames: set[str] = set()
         for target in selected:
-            if target.generator != "external":
+            if target.generator != "external" and target.name not in filtered:
                 generator = load_generator(target.generator)
                 filenames.add(generator.contract)
                 if isinstance(generator, ApplicationGenerator):
@@ -54,7 +58,6 @@ def generate(
             for kind in filenames
             if (path := config.contracts / f"{kind}.json").is_file()
         }
-        contracts: dict[Path, str] = {}
     else:
         with (
             redirect_stdout(io.StringIO()),
@@ -62,7 +65,7 @@ def generate(
             open_application(config.app, root=root) as app,
         ):
             documents = dict(export_contracts(app).documents)
-        contracts = {}
+            filtered = _bundle_contracts(config, selected, contracts, app=app)
         for kind in sorted(contract_kinds() | documents.keys()):
             document = documents.get(kind)
             text = "" if document is None else _json(document)
@@ -98,7 +101,9 @@ def generate(
     prepared = []
     for target in selected:
         if target.generator != "external":
-            expected, writer = _render(target, documents, config.contracts)
+            source = filtered.get(target.name)
+            inputs = dict(source.documents) if source is not None else documents
+            expected, writer = _render(target, inputs, config.contracts)
             assert target.output is not None
             for name in expected:
                 _regular(target.output / name)
@@ -146,6 +151,40 @@ def generate(
             )
         )
     return tuple(results)
+
+
+def _bundle_contracts(
+    config: Configuration,
+    targets: tuple[TargetConfig, ...],
+    contracts: dict[Path, str],
+    *,
+    app: FastAPI | None,
+) -> dict[str, Contracts]:
+    result: dict[str, Contracts] = {}
+    for target in targets:
+        if target.generator != "app-sdk" or "include-bundles" not in target.options:
+            continue
+        names = target.options["include-bundles"]
+        path = config.contracts / "bundles" / f"{target.name}.json"
+        if app is None:
+            _regular(path)
+            snapshot = json.loads(path.read_bytes()) if path.is_file() else {}
+            if (
+                not isinstance(snapshot, dict)
+                or snapshot.get("bundles") != names
+                or not isinstance(snapshot.get("documents"), dict)
+            ):
+                raise ValueError(
+                    f"Run generate without --offline to export include-bundles for target {target.name}"
+                )
+        else:
+            selection = ContractSelection(bundles=tuple(names))
+            exported = export_contracts(app, selection=selection)
+            text = _json({"bundles": names, "documents": dict(exported.documents)})
+            contracts[path] = text
+            snapshot = json.loads(text)
+        result[target.name] = Contracts(documents=snapshot["documents"])
+    return result
 
 
 def _select_targets(
