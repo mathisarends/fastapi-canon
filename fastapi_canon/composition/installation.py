@@ -16,6 +16,7 @@ from fastapi_canon.composition.checks import (
     prepare_composition,
     raise_check_errors,
 )
+from fastapi_canon.composition.configuration import CompositionConfig, worker_plan
 from fastapi_canon.composition.lifespans import ApplicationLifespan, bind_lifespan
 from fastapi_canon.composition.middleware import install_middleware
 from fastapi_canon.composition.request_logging import install_request_logging
@@ -32,7 +33,6 @@ from fastapi_canon.routing.api_router import activate_child_policies
 from fastapi_canon.routing.traversal import iter_contract_mounts, iter_contract_routes
 
 if TYPE_CHECKING:
-    from fastapi_canon.composition.configuration import CompositionConfig
     from fastapi_canon.composition.feature import ErrorOptions, Feature
 
 INSTALLATION_STATE_KEY = "_fastapi_canon_installation"
@@ -74,6 +74,7 @@ class Installation:
     router_factory_id: int | None
     integration_ids: tuple[int, ...]
     request_logging: bool
+    workers: bool
     override_ids: tuple[int, ...]
     middleware_ids: tuple[int, ...]
     outer_middleware_ids: tuple[int, ...]
@@ -122,12 +123,14 @@ def apply_composition(
     app: FastAPI,
     composition: CompositionConfig,
     finalizers: IntegrationFinalizers,
+    *,
+    workers: bool,
 ) -> bool:
     raw_app: object = app
     if not isinstance(raw_app, FastAPI):
         msg = "app must be a FastAPI instance"
         raise FeatureConfigurationError(msg)
-    requested = _requested_installation(composition, finalizers)
+    requested = _requested_installation(composition, finalizers, workers)
     installed = getattr(app.state, INSTALLATION_STATE_KEY, None)
     if installed is not None:
         if not isinstance(installed, Installation) or installed != requested:
@@ -187,6 +190,10 @@ def apply_composition(
     middleware_startup = install_middleware(
         app, composition.middleware, outer=composition.outer_middleware
     )
+    worker_lifespans: tuple[ApplicationLifespan, ...] = ()
+    if workers:
+        plan = worker_plan(composition)
+        worker_lifespans = (plan.lifespan(container),)
     app.router.lifespan_context = compose_lifespan(
         original_lifespan,
         (
@@ -195,6 +202,7 @@ def apply_composition(
             *lifespans,
             *integrations.after_features,
             *(router.lifespan_context for router in installed_routers),
+            *worker_lifespans,
         ),
         container,
         finalizers=finalizers,
@@ -236,7 +244,7 @@ def validate_applied_composition(app: object, composition: CompositionConfig) ->
         raise FeatureConfigurationError(msg)
     installed = getattr(app.state, INSTALLATION_STATE_KEY, None)
     if not isinstance(installed, Installation) or installed != _requested_installation(
-        composition, installed.finalizers
+        composition, installed.finalizers, installed.workers
     ):
         msg = "composition must be applied to the application before validation"
         raise FeatureConfigurationError(msg)
@@ -283,9 +291,10 @@ def _include_routes_without_event_handlers(
 
 
 def _requested_installation(
-    composition: CompositionConfig, finalizers: IntegrationFinalizers
+    composition: CompositionConfig, finalizers: IntegrationFinalizers, workers: bool
 ) -> Installation:
     return Installation(
+        workers=workers,
         integration_ids=tuple(
             id(integration) for integration in composition.integrations
         ),

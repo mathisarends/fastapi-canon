@@ -4,7 +4,9 @@ from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from inspect import getattr_static, iscoroutinefunction
 
-from dishka import AsyncContainer, Provider, Scope
+from dishka import AsyncContainer, DependencyKey, Provider, Scope
+from dishka.dependency_source import Factory
+from dishka.entities.factory_type import FactoryType
 from dishka.integrations.starlette import ContainerMiddleware
 from fastapi import APIRouter, Depends, FastAPI, Request
 from starlette.requests import HTTPConnection
@@ -71,6 +73,34 @@ class _SocketScopeMiddleware(ContainerMiddleware):
             await super().__call__(scope, receive, send)
 
 
+def dependency_available(
+    container: AsyncContainer | None, key: DependencyKey, through_scope: Scope
+) -> bool:
+    return _dependency_factory(container, key, through_scope) is not None
+
+
+def worker_dependency_available(
+    container: AsyncContainer | None, key: DependencyKey, through_scope: Scope
+) -> bool:
+    pending = [key]
+    seen: set[DependencyKey] = set()
+    while pending:
+        current = pending.pop()
+        if current in seen:
+            continue
+        seen.add(current)
+        factory = _dependency_factory(container, current, through_scope)
+        if factory is None:
+            return False
+        if factory.scope is Scope.APP or current.type_hint is AsyncContainer:
+            continue
+        if factory.type is FactoryType.CONTEXT:
+            return False
+        pending.extend(factory.dependencies)
+        pending.extend(factory.kw_dependencies.values())
+    return True
+
+
 def install_scopes(app: FastAPI, container: AsyncContainer) -> None:
     app.state.dishka_container = container
     app.add_middleware(_SocketScopeMiddleware)
@@ -82,6 +112,28 @@ def install_scopes(app: FastAPI, container: AsyncContainer) -> None:
     app.router.routes.clear()
     app.include_router(existing)
     app.router.dependencies = [dependency, *dependencies]
+
+
+def _dependency_factory(
+    container: AsyncContainer | None, key: DependencyKey, through_scope: Scope
+) -> Factory | None:
+    if container is None:
+        return None
+    parent: AsyncContainer | None = container
+    while parent is not None:
+        if (factory := parent.registry.get_factory(key)) is not None:
+            return factory
+        parent = parent.parent_container
+    if container.scope is through_scope:
+        return None
+    registry = container.registry.child_registry
+    while registry is not None:
+        if (factory := registry.get_factory(key)) is not None:
+            return factory
+        if registry.scope is through_scope:
+            break
+        registry = registry.child_registry
+    return None
 
 
 async def _http_request_scope(

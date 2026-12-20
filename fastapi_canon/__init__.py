@@ -7,6 +7,7 @@ from .composition import (
     Feature,
     Scoped,
     ServiceScope,
+    Workers,
     check_app,
     inspect_app,
 )
@@ -43,6 +44,7 @@ __all__ = [
     "RouterOptions",
     "Scoped",
     "ServiceScope",
+    "Workers",
     "__version__",
     "authenticated",
     "check_app",

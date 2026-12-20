@@ -6,6 +6,7 @@ from fastapi import APIRouter
 from starlette.middleware import Middleware
 
 from fastapi_canon.composition.feature import ErrorOptions, Feature
+from fastapi_canon.composition.workers import WorkerPlan
 from fastapi_canon.integration import Integration
 
 
@@ -19,3 +20,9 @@ class CompositionConfig:
     overrides: tuple[Provider | Callable[[], Provider], ...]
     middleware: tuple[Middleware, ...]
     outer_middleware: tuple[Middleware, ...]
+
+
+def worker_plan(composition: CompositionConfig) -> WorkerPlan:
+    return WorkerPlan(
+        group for feature in composition.features for group in feature.workers
+    )

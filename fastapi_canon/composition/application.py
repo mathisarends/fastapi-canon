@@ -18,7 +18,7 @@ from fastapi_canon.composition.checks import (
     prepare_standalone_container,
     raise_check_errors,
 )
-from fastapi_canon.composition.configuration import CompositionConfig
+from fastapi_canon.composition.configuration import CompositionConfig, worker_plan
 from fastapi_canon.composition.feature import (
     ErrorOptions,
     Feature,
@@ -95,10 +95,11 @@ class Composition(CompositionConfig):
             unique_instances(outer_middleware, Middleware, "outer_middleware"),
         )
 
-    def build(self, app: FastAPI) -> FastAPI:
+    def build(self, app: FastAPI, *, workers: bool = False) -> FastAPI:
+        validate_bool(workers, "workers")
         finalizers = pending_finalizers(app, self)
         try:
-            if not apply_composition(app, self, finalizers):
+            if not apply_composition(app, self, finalizers, workers=workers):
                 raise_check_errors(self.check(app))
             app.openapi_schema = None
             validate_openapi_contracts(app)
@@ -106,6 +107,11 @@ class Composition(CompositionConfig):
             finalizers()
             raise
         return app
+
+    async def run_workers(self) -> None:
+        async with self.container() as container:
+            plan = worker_plan(self)
+            await plan.run(container)
 
     def override(self, *providers: Provider | Callable[[], Provider]) -> Composition:
         if not providers:
@@ -262,6 +268,7 @@ def _test_feature(
         return Feature(
             name=feature.name,
             routers=feature.routers,
+            workers=feature.workers,
             providers=feature.providers,
             integrations=parts,
             errors=feature.errors,

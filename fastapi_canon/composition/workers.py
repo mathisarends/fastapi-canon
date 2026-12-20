@@ -1,0 +1,324 @@
+from __future__ import annotations
+
+import asyncio
+import logging
+import math
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Hashable,
+    Iterable,
+)
+from contextlib import AsyncExitStack, asynccontextmanager, suppress
+from dataclasses import dataclass
+from inspect import isasyncgenfunction, iscoroutinefunction
+from typing import Any, Concatenate, Literal
+
+from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey, Scope
+from fastapi import FastAPI
+
+from fastapi_canon.composition.lifespans import (
+    ApplicationLifespan,
+    callable_injection,
+    read_signature,
+)
+from fastapi_canon.composition.scopes import worker_dependency_available
+from fastapi_canon.errors import FeatureConfigurationError
+
+logger = logging.getLogger(__name__)
+
+_RESTART_DELAY_SECONDS = 1
+
+type _Handler[**P] = Callable[P, Awaitable[None]]
+type _Consumer[T, **P] = Callable[Concatenate[T, P], Awaitable[None]]
+type _Source[T] = Callable[..., Awaitable[T | None] | AsyncIterator[T | None]]
+type _Wakeup = Callable[..., asyncio.Event]
+
+
+class Workers:
+    def __init__(self) -> None:
+        self._jobs: list[_Job] = []
+
+    def worker[**P](self) -> Callable[[_Handler[P]], _Handler[P]]:
+        def register(handler: _Handler[P]) -> _Handler[P]:
+            self._jobs.append(_Job(_Call(handler)))
+            return handler
+
+        return register
+
+    def every[**P](
+        self, *, seconds: float, wakeup: _Wakeup | None = None
+    ) -> Callable[[_Handler[P]], _Handler[P]]:
+        delay = _delay(seconds)
+        signal = _signal(wakeup)
+
+        def register(handler: _Handler[P]) -> _Handler[P]:
+            self._jobs.append(_Job(_Call(handler), delay, signal))
+            return handler
+
+        return register
+
+    def consume[T, **P](
+        self,
+        source: _Source[T],
+        *,
+        key: Callable[[T], Hashable] | None = None,
+        concurrency: int = 1,
+        poll_seconds: float = 1.0,
+        wakeup: _Wakeup | None = None,
+    ) -> Callable[[_Consumer[T, P]], _Consumer[T, P]]:
+        if type(concurrency) is not int or concurrency < 1:
+            raise ValueError("concurrency must be a positive integer")
+        if key is not None and _call_kind(key) != "sync":
+            raise TypeError("key must be a synchronous callable")
+        claim = _Call(source, positional=key is not None, role="source")
+        delay = _delay(poll_seconds)
+        signal = _signal(wakeup)
+
+        def register(handler: _Consumer[T, P]) -> _Consumer[T, P]:
+            call = _Call(handler, positional=True)
+            self._jobs.append(_Job(call, delay, signal, claim, key, concurrency))
+            return handler
+
+        return register
+
+    async def run(self, container: AsyncContainer) -> None:
+        plan = WorkerPlan([self])
+        plan.validate(container)
+        await plan.run(container)
+
+
+class WorkerPlan:
+    def __init__(self, groups: Iterable[Workers]) -> None:
+        self._jobs = tuple(job for group in groups for job in group._jobs)
+
+    def validate(self, container: AsyncContainer | None) -> None:
+        if container is not None and container.scope is not Scope.APP:
+            raise FeatureConfigurationError("Workers require an APP container")
+        for job in self._jobs:
+            scope = Scope.APP if job.delay_seconds is None else Scope.REQUEST
+            job.handler.validate(container, scope)
+            if job.source is not None:
+                job.source.validate(container, Scope.APP)
+            if job.wakeup is not None:
+                job.wakeup.validate(container, Scope.APP)
+
+    def lifespan(self, container: AsyncContainer | None) -> ApplicationLifespan:
+        @asynccontextmanager
+        async def running(app: FastAPI) -> AsyncGenerator[None]:
+            async with asyncio.TaskGroup() as group:
+                tasks = [
+                    group.create_task(job.run_restarting(container), name=job.name)
+                    for job in self._jobs
+                ]
+                try:
+                    yield
+                finally:
+                    for task in tasks:
+                        task.cancel()
+
+        return running
+
+    async def run(self, container: AsyncContainer) -> None:
+        async with asyncio.TaskGroup() as group:
+            for job in self._jobs:
+                group.create_task(job.run(container), name=job.name)
+
+
+@dataclass(frozen=True, slots=True)
+class _Job:
+    handler: _Call
+    delay_seconds: float | None = None
+    wakeup: _Call | None = None
+    source: _Call | None = None
+    key: Callable[[Any], Hashable] | None = None
+    concurrency: int = 1
+
+    @property
+    def name(self) -> str:
+        return self.handler.name
+
+    async def run_restarting(self, container: AsyncContainer | None) -> None:
+        while True:
+            try:
+                await self.run(container)
+            except Exception:
+                logger.exception("Worker %s failed and restarts", self.name)
+                await asyncio.sleep(_RESTART_DELAY_SECONDS)
+            else:
+                return
+
+    async def run(self, container: AsyncContainer | None) -> None:
+        if self.delay_seconds is None:
+            await self.handler.invoke(container)
+            return
+        signal = asyncio.Event()
+        if self.wakeup is not None:
+            signal = await self.wakeup.invoke(container)
+            if not isinstance(signal, asyncio.Event):
+                raise TypeError("Worker wakeup must return an asyncio.Event")
+        if self.source is not None:
+            consumer = _Pump(self, container, signal)
+            async with asyncio.TaskGroup() as group:
+                for _ in range(self.concurrency):
+                    group.create_task(consumer.run(self.source, self.delay_seconds))
+            return
+        while True:
+            signal.clear()
+            try:
+                await self.invoke_scoped(container)
+            except Exception:
+                logger.exception("Periodic worker %s failed", self.name)
+            await _wait(signal, self.delay_seconds)
+
+    async def invoke_scoped(
+        self, container: AsyncContainer | None, *args: object
+    ) -> None:
+        if container is None:
+            await self.handler.invoke(None, *args)
+        else:
+            async with container(scope=Scope.REQUEST) as scoped:
+                await self.handler.invoke(scoped, *args)
+
+
+class _Pump:
+    def __init__(
+        self, job: _Job, container: AsyncContainer | None, signal: asyncio.Event
+    ) -> None:
+        self._job = job
+        self._container = container
+        self._signal = signal
+        self._lock = asyncio.Lock()
+        self._busy: set[Hashable] = set()
+        self._idle = False
+
+    async def run(self, source: _Call, delay_seconds: float) -> None:
+        while True:
+            try:
+                await self._deliver(source, delay_seconds)
+            except Exception:
+                logger.exception("Consumer %s failed", self._job.name)
+            await asyncio.sleep(0)
+
+    async def _deliver(self, source: _Call, delay_seconds: float) -> None:
+        async with AsyncExitStack() as release, AsyncExitStack() as stack:
+            async with self._lock:
+                if self._idle:
+                    await _wait(self._signal, delay_seconds)
+                self._signal.clear()
+                self._idle = True
+                claim = self._claim(source)
+                item = await stack.enter_async_context(claim)
+                if item is None:
+                    return
+                if self._job.key is not None:
+                    key = self._job.key(item)
+                    if key in self._busy:
+                        raise ValueError(
+                            f"{source.name} returned a key already in flight"
+                        )
+                    self._busy.add(key)
+                    release.callback(self._busy.remove, key)
+                release.callback(self._signal.set)
+                self._idle = False
+            await self._job.invoke_scoped(self._container, item)
+
+    @asynccontextmanager
+    async def _claim(self, source: _Call) -> AsyncGenerator[Any]:
+        args = () if self._job.key is None else (frozenset(self._busy),)
+        result = await source.invoke(self._container, *args)
+        if source.managed:
+            async with result as item:
+                yield item
+        else:
+            yield result
+
+
+class _Call:
+    def __init__(
+        self,
+        target: Callable[..., Any],
+        *,
+        positional: bool = False,
+        role: Literal["source", "handler", "wakeup"] = "handler",
+    ) -> None:
+        self.name = getattr(target, "__qualname__", type(target).__qualname__)
+        kind = _call_kind(target)
+        self.managed = kind == "generator"
+        self._sync = kind == "sync"
+        self._validate_role(role)
+        self._target: Callable[..., Any] = (
+            asynccontextmanager(target) if self.managed else target
+        )
+        injection = callable_injection(target, owner=f"Worker {self.name}")
+        self._dependencies = injection.dependencies
+        try:
+            read_signature(target).bind(
+                *([None] if positional else []), **dict(self._dependencies)
+            )
+        except TypeError as error:
+            msg = f"Worker {self.name} expects Inject[...] dependencies: {error}"
+            raise FeatureConfigurationError(msg) from error
+
+    def validate(self, container: AsyncContainer | None, scope: Scope) -> None:
+        for _, dependency in self._dependencies:
+            key = DependencyKey(dependency, DEFAULT_COMPONENT)
+            if not worker_dependency_available(container, key, scope):
+                msg = (
+                    f"Worker {self.name} cannot resolve {dependency!r} in {scope.name} "
+                    "scope. Check the provider and its dependencies. Workers have no request context."
+                )
+                raise FeatureConfigurationError(msg)
+
+    async def invoke(self, container: AsyncContainer | None, *args: object) -> Any:
+        services = {}
+        if container is not None:
+            services = {
+                name: await container.get(dependency)
+                for name, dependency in self._dependencies
+            }
+        result = self._target(*args, **services)
+        if self.managed or self._sync:
+            return result
+        return await result
+
+    def _validate_role(self, role: str) -> None:
+        if self.managed and role != "source":
+            raise FeatureConfigurationError("Only a worker source may yield items")
+        if self._sync != (role == "wakeup"):
+            expected = "synchronous" if role == "wakeup" else "asynchronous"
+            raise FeatureConfigurationError(
+                f"Worker {role} {self.name} must be {expected}"
+            )
+
+
+def _call_kind(target: Callable[..., Any]) -> Literal["sync", "async", "generator"]:
+    if not callable(target):
+        raise FeatureConfigurationError("Expected a callable")
+    call = type(target).__call__
+    if isasyncgenfunction(target) or isasyncgenfunction(call):
+        return "generator"
+    if iscoroutinefunction(target) or iscoroutinefunction(call):
+        return "async"
+    return "sync"
+
+
+def _delay(seconds: float) -> float:
+    if isinstance(seconds, bool) or not math.isfinite(seconds) or seconds <= 0:
+        raise ValueError("Worker delay must be finite and positive")
+    return seconds
+
+
+def _signal(wakeup: _Wakeup | None) -> _Call | None:
+    return _Call(wakeup, role="wakeup") if wakeup is not None else None
+
+
+async def _wait(signal: asyncio.Event, seconds: float) -> None:
+    if signal.is_set():
+        await asyncio.sleep(0)
+        return
+    with suppress(TimeoutError):
+        async with asyncio.timeout(seconds):
+            await signal.wait()

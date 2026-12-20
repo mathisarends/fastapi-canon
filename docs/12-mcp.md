@@ -259,4 +259,4 @@ the error's extensions. `detail` falls back to the title.
 
 ---
 
-Previous: [10. Observability](10-observability.md) · [Learning path](README.md)
+Previous: [10. Observability](10-observability.md) · [Learning path](README.md) · Next: [13. Workers](13-workers.md)
