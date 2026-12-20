@@ -12,7 +12,7 @@ from uuid import UUID
 import httpx2
 import pytest
 from fastapi import FastAPI
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -245,18 +245,37 @@ async def test_python_sdk_distinguishes_json_strings_from_plain_text(
             return JSONResponse(str)
         return PlainTextResponse(str)
 
-    config = _project(tmp_path, package="documents_client", settings="")
-    contracts = tmp_path / "contracts"
-    contracts.mkdir()
-    (contracts / "openapi.json").write_text(json.dumps(server.openapi()), "utf-8")
-    generate(load_config(config), offline=True)
-    sdk = _import(tmp_path, "documents_client")
+    sdk = _http_sdk(tmp_path, server, "documents_client")
     async with (
         serve(server) as base,
         sdk.Service(base.replace("ws://", "http://")) as api,
     ):
         for mode in ("json", "text"):
             assert await api.documents.read(str="{mode}", mode=mode) == "{mode}"
+
+
+async def test_python_sdk_keeps_http_imports_distinct_from_contract_names(
+    tmp_path: Path,
+) -> None:
+    server = FastAPI()
+
+    class Timeout(BaseModel):
+        id: UUID
+
+    @server.get("/timeouts/{parameter}", operation_id="timeouts.get")
+    async def get_timeout(parameter: UUID) -> Timeout:
+        return Timeout(id=parameter)
+
+    sdk = _http_sdk(tmp_path, server, "timeouts_client")
+    async with (
+        serve(server) as base,
+        sdk.Service(base.replace("ws://", "http://")) as api,
+    ):
+        hints = get_type_hints(api.timeouts.get)
+        assert hints["timeout"] is sdk.http.Timeout
+        assert hints["return"] is sdk.Timeout
+        key = UUID(int=1)
+        assert await api.timeouts.get(parameter=key) == sdk.Timeout(id=key)
 
 
 async def test_python_sdk_renews_a_shared_session(tmp_path: Path) -> None:
@@ -564,6 +583,15 @@ def test_invalid_python_selection_fails_before_writing(
     with pytest.raises(ValueError, match=message):
         generate(load_config(config))
     assert not (tmp_path / "clients").exists()
+
+
+def _http_sdk(root: Path, server: FastAPI, package: str) -> ModuleType:
+    config = _project(root, package=package, settings="")
+    contracts = root / "contracts"
+    contracts.mkdir()
+    (contracts / "openapi.json").write_text(json.dumps(server.openapi()), "utf-8")
+    generate(load_config(config), offline=True)
+    return _import(root, package)
 
 
 def _project(

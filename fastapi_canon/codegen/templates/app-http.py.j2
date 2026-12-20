@@ -13,7 +13,7 @@ import {{ http_client }}{{ " as httpx" if http_client != "httpx" else "" }}
 from pydantic import TypeAdapter
 
 {% if problems %}
-from . import models as M
+from . import models
 {% endif %}
 from .auth import AuthSession, ClientAuth
 {% if not sse %}
@@ -38,7 +38,7 @@ type Timeout = float | httpx.Timeout | Unset | None
 {% for uri, model, name in problems %}
 
 
-class {{ name }}(ProblemError[M.{{ model }}]):
+class {{ name }}(ProblemError[models.{{ model }}]):
     pass
 {% endfor %}
 
@@ -48,7 +48,7 @@ _PROBLEMS: dict[str, tuple[type[ProblemError[Any]], TypeAdapter[Any]]] = {
 {% for uri, model, name in problems %}
     {{ uri | python_string }}: (
         {{ name }},
-        TypeAdapter(M.{{ model }}),
+        TypeAdapter(models.{{ model }}),
     ),
 {% endfor %}
 }

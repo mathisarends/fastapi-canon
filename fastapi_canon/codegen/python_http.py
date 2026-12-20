@@ -17,6 +17,32 @@ from fastapi_canon.sse.codegen.names import (
 from fastapi_canon.sse.codegen.openapi import resolve_ref
 from fastapi_canon.sse.codegen.python import STRING_FORMATS, PythonModels
 
+FEATURE_IMPORTS = {
+    "collections.abc": ("AsyncIterable", "AsyncIterator", "Mapping"),
+    "contextlib": ("AbstractAsyncContextManager", "asynccontextmanager"),
+    "types": ("NoneType",),
+    "typing": ("TYPE_CHECKING", "Never"),
+    "uuid": ("UUID",),
+    "pydantic": ("JsonValue",),
+    "..formats": ("DateTime",),
+    "..http": (
+        "DEFAULT",
+        "UNSET",
+        "FormValue",
+        "Response",
+        "Timeout",
+        "Unset",
+        "parameter",
+    ),
+}
+_FEATURE_NAMES = {
+    "Context",
+    "Future",
+    "RpcClient",
+    "RpcConnectionState",
+    *(name for names in FEATURE_IMPORTS.values() for name in names),
+}
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PythonMethod:
@@ -25,6 +51,7 @@ class PythonMethod:
     binding: str = ""
     session: tuple[str, ...] = ()
     imports: frozenset[str] = frozenset()
+    models: frozenset[str] = frozenset()
     signature: tuple[str, ...] = ()
     returns: str = ""
     verb: str = ""
@@ -84,6 +111,7 @@ class _HttpMethod:
         self._types = types
         self._models = models
         self._imports = {"Mapping", "Timeout", "DEFAULT"}
+        self._model_names: set[str] = set()
         self._names = {"self", "headers", "timeout"}
 
     def collect_problems(self, problems: dict[str, str]) -> None:
@@ -106,9 +134,10 @@ class _HttpMethod:
         parameters: dict[str, list[str]] = {"path": [], "query": [], "header": []}
         if endpoint.request:
             self._names.add("body")
-        for p in endpoint.parameters:
+        names = [python_identifier(p.name) for p in endpoint.parameters]
+        helper = "_parameter" if "parameter" in names else "parameter"
+        for p, name in zip(endpoint.parameters, names, strict=True):
             wire = p.name
-            name = python_identifier(wire)
             if name in self._names:
                 raise ValueError(f"Reserved or duplicate Python argument: {name}")
             self._names.add(name)
@@ -117,8 +146,8 @@ class _HttpMethod:
             signature.append(f"{name}: {annotation}{default}")
             value = name
             if self._formatted(p.schema):
-                self._imports.add("parameter")
-                value = f"_param({annotation}, {name})"
+                self._imports.add(helper)
+                value = f"{helper}({annotation}, {name})"
             parameters[p.location].append(f"{python_string(wire)}: {value}")
         arguments = [python_string(endpoint.path)]
         for location, entries in parameters.items():
@@ -146,6 +175,7 @@ class _HttpMethod:
             source="http:" + source,
             path=tuple(map(python_identifier, (*group, member))),
             imports=frozenset(self._imports),
+            models=frozenset(self._model_names),
             signature=tuple(signature),
             returns=response.annotation,
             verb="stream" if response.stream else endpoint.method,
@@ -264,5 +294,13 @@ class _HttpMethod:
             return annotation
         if not isinstance(value, Reference):
             value = self._models.add(hint, value)
-        self._imports.add("models")
-        return "M." + value.name
+        name = value.name
+        if (
+            name in _FEATURE_NAMES
+            or name.endswith(("Api", "Session"))
+            or not name[0].isupper()
+        ):
+            self._imports.add("_models")
+            return "_models." + name
+        self._model_names.add(name)
+        return name
