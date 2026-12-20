@@ -71,6 +71,7 @@ class IntegrationContext:
     parts: Parts[Any]
     routers: tuple[APIRouter, ...]
     container: AsyncContainer | None
+    root_router: APIRouter | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -42,15 +42,16 @@ def test_missing_peer_dependency_fails_at_build_time() -> None:
         Composition(features=[feature]).build(FastAPI())
 
 
-def test_signaling_cannot_shadow_existing_websocket() -> None:
+@pytest.mark.parametrize("prefix", ["", "/api/v1"])
+def test_signaling_cannot_shadow_existing_websocket(prefix: str) -> None:
     app = FastAPI()
 
-    @app.websocket("/trackers/{device}")
+    @app.websocket(f"{prefix}/trackers/{{device}}")
     async def device(socket: WebSocket) -> None:
         await socket.close()
 
     feature = Feature(name="viewers", integrations=[video])
-    composition = Composition(features=[feature])
+    composition = Composition(prefix=prefix, features=[feature])
     with pytest.raises(FeatureConfigurationError, match="Duplicate WebSocket path"):
         composition.build(app)
 

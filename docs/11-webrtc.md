@@ -37,7 +37,8 @@ Register the decorated function in `Feature(integrations=[...])` to enable
 signaling. All endpoints share one default configuration with no ICE servers
 and a 10-second connection timeout.
 
-Declare [gates](05-composition.md#access-gates) on `@webrtc`.
+Declare [gates](05-composition.md#access-gates) on `@webrtc`. Endpoints also
+inherit the composition's [shared prefix and root gates](05-composition.md#a-shared-prefix).
 Check the browser Origin when using cookies. Gates run before ICE credentials
 are issued or the subscription opens. Declare application errors with `raises=`
 to reject the handshake with their HTTP status where the ASGI server supports it.
