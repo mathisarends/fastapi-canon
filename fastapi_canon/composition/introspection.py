@@ -19,6 +19,7 @@ from fastapi_canon.diagnostics import (
 from fastapi_canon.error.contracts import (
     ErrorCatalog,
     contracts_from_responses,
+    errors_by_identity,
 )
 from fastapi_canon.error.openapi import inherited_contract
 from fastapi_canon.errors import FeatureConfigurationError
@@ -35,7 +36,7 @@ class FeatureSource(NamedTuple):
 
 def describe_composition(
     features: Sequence[FeatureSource],
-    routers: tuple[APIRouter, ...],
+    prepared_router: APIRouter,
     catalog: ErrorCatalog | None,
     *,
     application_router: APIRouter,
@@ -50,20 +51,13 @@ def describe_composition(
         for name, router in feature_routers
         for route in http_routes(router)
     ]
-    wrapper = APIRouter(
-        prefix=application_router.prefix,
-        dependencies=list(application_router.dependencies),
-        generate_unique_id_function=application_router.generate_unique_id_function,
-        include_in_schema=application_router.include_in_schema,
-    )
-    for router in routers:
-        wrapper.include_router(router)
-    effective = list(http_routes(wrapper))
+    effective = list(http_routes(prepared_router))
     if len(sources) != len(effective):
         raise FeatureConfigurationError(
             "Prepared routers changed the number of HTTP operations"
         )
     operations: list[OperationInfo] = []
+    lookup = errors_by_identity(catalog)
     for (name, router, source), route in zip(sources, effective, strict=True):
         dependencies = _dependencies(
             route,
@@ -72,7 +66,7 @@ def describe_composition(
             application_dependencies=application_router.dependencies,
         )
         errors: list[ErrorInfo] = []
-        declared, _, _ = contracts_from_responses(route.path, route.responses, catalog)
+        declared, _, _ = contracts_from_responses(route.path, route.responses, lookup)
         inherited, _ = inherited_contract(route)
         owned, _ = inherited_contract(source)
         provenance = route_provenance(source.openapi_extra)

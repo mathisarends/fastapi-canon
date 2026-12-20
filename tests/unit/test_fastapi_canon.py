@@ -1,4 +1,7 @@
+import subprocess
+import sys
 from importlib.metadata import metadata
+from pathlib import Path
 
 import pytest
 
@@ -44,8 +47,34 @@ def test_package_declares_mit_license() -> None:
 
 def test_root_exports_only_application_building_names() -> None:
     assert set(fastapi_canon.__all__) == APPLICATION_NAMES
+    assert set(dir(fastapi_canon)) >= APPLICATION_NAMES
     assert all(hasattr(fastapi_canon, name) for name in APPLICATION_NAMES)
     assert fastapi_canon.WebSocketChannel is websockets.WebSocketChannel
+
+
+def test_source_check_runs_without_importing_the_application_stack(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "app.py").write_text(
+        "from fastapi_canon import Feature\n", encoding="utf-8"
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            "import sys\n"
+            "from fastapi_canon.cli import main\n"
+            "assert main(['check', 'errors', sys.argv[1]]) == 0\n"
+            "assert not {'fastapi', 'pydantic', 'dishka'} & sys.modules.keys()",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 @pytest.mark.parametrize(

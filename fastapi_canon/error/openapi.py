@@ -18,6 +18,7 @@ from fastapi_canon.error.contracts import (
     AnyError,
     ErrorCatalog,
     contracts_from_responses,
+    errors_by_identity,
     iter_operations,
 )
 from fastapi_canon.error.problem import Problem
@@ -294,6 +295,7 @@ def _compile_document(
         )
 
     operation_ids: dict[str, str] = {}
+    lookup = errors_by_identity(registry)
     for path, operation in iter_operations(result):
         operation_id = operation.get("operationId")
         if operation_id is not None:
@@ -321,11 +323,6 @@ def _compile_document(
                 identities = list(
                     dict.fromkeys((*identities, *(str(id(error)) for error in shared)))
                 )
-            lookup = (
-                {str(id(error)): error for error in registry.errors}
-                if registry is not None
-                else {}
-            )
             if any(identity not in lookup for identity in identities):
                 raise ErrorConfigurationError("Canon stream declares an unknown error")
             stream["problemEvent"] = "canon.problem"
@@ -345,7 +342,7 @@ def _compile_document(
             _compile_stream_contract(stream, responses, components, registry=registry)
 
         _errors, http_statuses, _success = contracts_from_responses(
-            path, responses, registry
+            path, responses, lookup
         )
         if inherited is not None and path in inherited:
             if registry is None:
@@ -363,7 +360,7 @@ def _compile_document(
                 local=(_errors, http_statuses),
             )
             _errors, http_statuses, _success = contracts_from_responses(
-                path, responses, registry
+                path, responses, lookup
             )
         if http_statuses and not include_http_exceptions:
             msg = (

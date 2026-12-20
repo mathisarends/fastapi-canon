@@ -1,44 +1,69 @@
+from importlib import import_module
 from typing import TYPE_CHECKING
 
 from ._version import __version__
-from .composition import (
-    APIRouter,
-    Background,
-    BackgroundOptions,
-    ChannelOptions,
-    Composition,
-    ErrorOptions,
-    Feature,
-    Scoped,
-    ServiceScope,
-    check_app,
-    inspect_app,
-)
-from .contracts import export_contracts
-from .error import Error
-from .response import CanonResponse, ResponseHeaders
-from .routing import (
-    APIRouteOptions,
-    BinaryBody,
-    Gate,
-    IncludeRouterOptions,
-    Inject,
-    RouteOptions,
-    RouterOptions,
-    authenticated,
-    gate,
-)
 
 if TYPE_CHECKING:
+    from .composition import (
+        APIRouter,
+        Background,
+        BackgroundOptions,
+        ChannelOptions,
+        Composition,
+        ErrorOptions,
+        Feature,
+        Scoped,
+        ServiceScope,
+        check_app,
+        inspect_app,
+    )
+    from .contracts import export_contracts
+    from .error import Error
+    from .response import CanonResponse, ResponseHeaders
+    from .routing import (
+        APIRouteOptions,
+        BinaryBody,
+        Gate,
+        IncludeRouterOptions,
+        Inject,
+        RouteOptions,
+        RouterOptions,
+        authenticated,
+        gate,
+    )
     from .websockets import WebSocketChannel
 else:
 
     def __getattr__(name: str) -> object:
+        if name not in __all__:
+            raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
         if name == "WebSocketChannel":
             from . import websockets
 
             return getattr(websockets, name)
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+        if name == "export_contracts":
+            module = "contracts"
+        elif name == "Error":
+            module = "error"
+        elif name in {"CanonResponse", "ResponseHeaders"}:
+            module = "response"
+        elif name in {
+            "APIRouteOptions",
+            "BinaryBody",
+            "Gate",
+            "IncludeRouterOptions",
+            "Inject",
+            "RouteOptions",
+            "RouterOptions",
+            "authenticated",
+            "gate",
+        }:
+            module = "routing"
+        else:
+            module = "composition"
+        value = getattr(import_module(f"{__name__}.{module}"), name)
+        globals()[name] = value
+        return value
 
 
 __all__ = [
@@ -69,3 +94,7 @@ __all__ = [
     "gate",
     "inspect_app",
 ]
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(__all__))

@@ -8,7 +8,8 @@ from importlib import resources
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from sqlalchemy import Connection, MetaData, inspect
+from sqlalchemy import Connection, MetaData, Table, inspect
+from sqlalchemy.engine.reflection import ObjectKind, ObjectScope
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 if TYPE_CHECKING:
@@ -282,20 +283,29 @@ def _sqlite_foreign_keys(connection: Connection, enabled: bool) -> None:
 
 def _require_schema(connection: Connection, metadata: MetaData) -> None:
     inspector = inspect(connection)
+    by_schema: dict[str | None, list[Table]] = {}
+    for table in metadata.tables.values():
+        by_schema.setdefault(table.schema, []).append(table)
     missing = []
-    for table in metadata.sorted_tables:
-        if not inspector.has_table(table.name, schema=table.schema):
-            missing.append(f"table {table.fullname}")
-            continue
-        actual = {
-            column["name"]
-            for column in inspector.get_columns(table.name, schema=table.schema)
-        }
-        missing.extend(
-            f"column {table.fullname}.{column.name}"
-            for column in table.columns
-            if column.name not in actual
+    for schema, tables in by_schema.items():
+        names = [table.name for table in tables]
+        columns = inspector.get_multi_columns(
+            schema=schema,
+            filter_names=names,
+            kind=ObjectKind.ANY,
+            scope=ObjectScope.ANY,
         )
+        for table in tables:
+            reflected = columns.get((schema, table.name))
+            if reflected is None:
+                missing.append(f"table {table.fullname}")
+                continue
+            actual = {column["name"] for column in reflected}
+            missing.extend(
+                f"column {table.fullname}.{column.name}"
+                for column in table.columns
+                if column.name not in actual
+            )
     if missing:
         raise RuntimeError(
             "Database schema is incomplete: "

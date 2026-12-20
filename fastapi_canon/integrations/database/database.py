@@ -17,6 +17,7 @@ from fastapi import FastAPI
 from sqlalchemy import (
     URL,
     Connection,
+    MetaData,
     Table,
     event,
     inspect,
@@ -28,6 +29,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy.schema import Sequence as SqlSequence
 
 from fastapi_canon.composition.feature import Feature, validate_unique_feature_names
 from fastapi_canon.errors import FeatureConfigurationError
@@ -276,7 +278,11 @@ class _DatabaseProvider(Provider):
         async with self._database.open_engine() as engine:
             if self._test_schema is not None:
                 async with engine.begin() as connection:
-                    await connection.run_sync(self._test_schema.metadata.create_all)
+                    metadata = self._test_schema.metadata
+                    await connection.run_sync(
+                        metadata.create_all,
+                        checkfirst=_may_create_shared_objects(metadata),
+                    )
             yield engine
 
     @provide
@@ -313,6 +319,14 @@ class _DatabaseProvider(Provider):
 
 
 _INSTALLED_KEY = "_fastapi_canon_database"
+
+
+def _may_create_shared_objects(metadata: MetaData) -> bool:
+    return bool(metadata.dispatch.before_create) or any(
+        isinstance(column.default, SqlSequence) and column.default.schema is not None
+        for table in metadata.tables.values()
+        for column in table.columns
+    )
 
 
 def _declared_tables(features: Sequence[Feature] | None) -> Parts[Table] | None:
