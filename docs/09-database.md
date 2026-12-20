@@ -74,12 +74,22 @@ Each test engine gets a temporary SQLite file. Overlapping requests use
 separate connections. Canon removes the file after disposing the engine.
 Include foreign key targets in the selection.
 
+If your models use named schemas, pass `Database.for_test(flatten_schemas=True)`
+for SQLite. For example, `sales.orders` becomes `orders` and can still reference
+`users`. Use the original SQLAlchemy models for queries. Write raw SQL with
+unqualified table names.
+
+Choose unique table names across all selected schemas, including the default
+schema. `Composition.check()` reports both tables and their owners if names
+collide, including names that differ only by ASCII case.
+
 For PostgreSQL use `Database.for_test(url=test_url)` with a dedicated test
 database and permission to create schemas. Each engine gets a private schema.
 Close all transactions before teardown. If a lock blocks cleanup, Canon
 reports the schema name so you can remove it after releasing the lock.
 
-Both modes require unqualified table names. Test migrations separately.
+PostgreSQL tests and SQLite tests without flattening require unqualified
+table names. Test migrations separately.
 
 ## One transaction per request
 

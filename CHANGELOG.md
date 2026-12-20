@@ -21,6 +21,10 @@ All notable changes to `fastapi-canon` are documented in this file.
 - `Database.for_test()` now uses a temporary SQLite file per engine. Allow
   writes to the system temporary directory. Close PostgreSQL transactions
   before teardown to avoid a timeout when dropping the test schema.
+- Update wrappers around `Database.for_test()` to accept the keyword-only
+  `flatten_schemas=False` parameter. Pass `True` to [test models with named
+  schemas on SQLite](docs/09-database.md#isolated-tests). Give each table a
+  unique name across the selected schemas.
 
 - [Background shutdown](docs/13-background.md#failures-and-shutdown) now gives
   all groups a shared five seconds to finish deliveries and periodic passes.

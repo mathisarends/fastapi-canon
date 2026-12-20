@@ -35,7 +35,6 @@ from fastapi_canon.integration import (
     Installer,
     Integration,
     IntegrationContext,
-    IntegrationError,
     Parts,
     ProviderContext,
 )
@@ -46,7 +45,9 @@ from fastapi_canon.integrations.database.locks import (
 from fastapi_canon.integrations.database.migrations import AlembicMigrations
 from fastapi_canon.integrations.database.schema import DatabaseSchema, compose_schema
 from fastapi_canon.integrations.database.testing import (
+    TestSchema,
     postgres_test_engine,
+    prepare_test_schema,
     sqlite_test_url,
 )
 
@@ -97,6 +98,7 @@ class Database(Integration):
         self._migrations = migrations
         self._declared = _declared_tables(schema_features)
         self._testing = False
+        self._flatten_schemas = False
         self._check_migrations_on_startup = check_migrations_on_startup
         self._engine_context = engine_context
         if sqlite_advisory_locks not in {"error", "ignore"}:
@@ -111,6 +113,7 @@ class Database(Integration):
         url: str | URL = "sqlite://",
         session_class: type[AsyncSession] = AsyncSession,
         sqlite_advisory_locks: SqliteLockPolicy = "error",
+        flatten_schemas: bool = False,
     ) -> Database:
         database = cls(
             url=url,
@@ -118,14 +121,16 @@ class Database(Integration):
             sqlite_advisory_locks=sqlite_advisory_locks,
         )
         target = database._url
-        if target.get_backend_name() == "sqlite" and (
-            target.database not in {None, "", ":memory:"} or target.query
-        ):
+        sqlite = target.get_backend_name() == "sqlite"
+        if flatten_schemas and not sqlite:
+            raise ValueError("flatten_schemas is only available for SQLite tests")
+        if sqlite and (target.database not in {None, "", ":memory:"} or target.query):
             raise ValueError(
                 "Database.for_test manages its own SQLite file. "
                 "Use sqlite:// or a PostgreSQL test URL."
             )
         database._testing = True
+        database._flatten_schemas = flatten_schemas
         return database
 
     @property
@@ -134,20 +139,17 @@ class Database(Integration):
 
     def providers(self, context: ProviderContext) -> Sequence[Provider]:
         schema = self.resolve(context.parts).schema if self._testing else None
-        if schema is not None and any(
-            table.schema is not None for table in schema.metadata.tables.values()
-        ):
-            raise IntegrationError(
-                "canon.database.E001",
-                "Database.for_test requires tables without explicit schema names",
-                "Use unqualified tables or supply a dedicated test Database.",
-            )
+        test_schema = (
+            prepare_test_schema(schema, flatten_schemas=self._flatten_schemas)
+            if schema is not None
+            else None
+        )
         return (
             _DatabaseProvider(
                 self,
                 self._session_class,
                 self._sqlite_advisory_locks,
-                test_schema=schema,
+                test_schema=test_schema,
             ),
         )
 
@@ -256,7 +258,7 @@ class _DatabaseProvider(Provider):
         session_class: type[AsyncSession],
         sqlite_locks: SqliteLockPolicy,
         *,
-        test_schema: DatabaseSchema | None,
+        test_schema: TestSchema | None,
     ) -> None:
         super().__init__()
         self._database = database
@@ -275,8 +277,7 @@ class _DatabaseProvider(Provider):
     async def engine(self) -> AsyncGenerator[AsyncEngine]:
         async with self._database.open_engine() as engine:
             if self._test_schema is not None:
-                async with engine.begin() as connection:
-                    await connection.run_sync(self._test_schema.metadata.create_all)
+                await self._test_schema.create(engine)
             yield engine
 
     @provide
