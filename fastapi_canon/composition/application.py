@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from collections.abc import AsyncGenerator, Callable, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
+from typing import TypedDict, Unpack
 
 from dishka import (
     AsyncContainer,
@@ -16,6 +17,7 @@ from fastapi_canon.composition.background import (
     DEFAULT_GRACE_SECONDS,
     BackgroundOptions,
 )
+from fastapi_canon.composition.bundle import Bundle, normalize_bundles, select_bundles
 from fastapi_canon.composition.checks import (
     check_installed,
     prepare_composition,
@@ -58,29 +60,36 @@ from fastapi_canon.openapi import (
 from fastapi_canon.routing.api_router import APIRouter as CanonAPIRouter
 
 
+class _RootRouterOptions(TypedDict, total=False):
+    prefix: str
+    router_factory: Callable[[], APIRouter] | None
+
+
 @dataclass(frozen=True, slots=True, init=False)
 class Composition(CompositionConfig):
     def __init__(
         self,
         *,
+        bundles: Sequence[Bundle] = (),
         features: Sequence[Feature] = (),
         errors: ErrorOptions | None = None,
-        prefix: str = "",
-        router_factory: Callable[[], APIRouter] | None = None,
         integrations: Sequence[Integration] = (),
         logging: Logging | None = None,
         request_logging: bool = False,
         overrides: Sequence[Provider | Callable[[], Provider]] = (),
         middleware: Sequence[Middleware] = (),
         outer_middleware: Sequence[Middleware] = (),
+        **routing: Unpack[_RootRouterOptions],
     ) -> None:
         if logging is not None and not isinstance(logging, Logging):
             raise FeatureConfigurationError("logging must be Logging or None")
         object.__setattr__(self, "logging", logging)
         validate_bool(request_logging, "request_logging")
         object.__setattr__(self, "request_logging", request_logging)
-        normalized_features = unique_instances(features, Feature, "features")
-        validate_unique_feature_names(normalized_features)
+        groups = normalize_bundles(bundles)
+        object.__setattr__(self, "bundles", groups)
+        standalone = tuple(features)
+        normalized_features = _flatten_features(groups, standalone)
         object.__setattr__(
             self,
             "integrations",
@@ -90,13 +99,12 @@ class Composition(CompositionConfig):
         if raw_errors is not None and not isinstance(raw_errors, ErrorOptions):
             msg = "errors must be an ErrorOptions instance or None"
             raise FeatureConfigurationError(msg)
-        object.__setattr__(self, "features", normalized_features)
+        object.__setattr__(self, "features", standalone)
+        object.__setattr__(self, "all_features", normalized_features)
         object.__setattr__(
             self, "errors", errors if errors is not None else ErrorOptions()
         )
-        object.__setattr__(
-            self, "router_factory", _root_factory(prefix, router_factory)
-        )
+        object.__setattr__(self, "router_factory", _root_factory(**routing))
         object.__setattr__(
             self,
             "overrides",
@@ -149,19 +157,30 @@ class Composition(CompositionConfig):
     def for_test(
         self,
         *,
-        features: Sequence[str],
+        bundles: Sequence[Bundle | str] = (),
+        features: Sequence[Feature | str] = (),
         integrations: Sequence[Integration] | None = None,
     ) -> Composition:
         raw_features: object = features
         if not isinstance(raw_features, Sequence) or isinstance(raw_features, str):
-            raise FeatureConfigurationError("for_test features must be a list of names")
-        if not features:
-            raise FeatureConfigurationError("for_test expects at least one feature")
-        known = {feature.name for feature in self.features}
-        selected: set[str] = set()
-        for index, name in enumerate(features):
+            raise FeatureConfigurationError(
+                "for_test features must be a sequence of features or names"
+            )
+        groups = select_bundles(self.bundles, bundles)
+        if not features and not groups:
+            raise FeatureConfigurationError(
+                "for_test expects at least one feature or bundle"
+            )
+        known = {feature.name: feature for feature in self.all_features}
+        selected = {feature.name for bundle in groups for feature in bundle.features}
+        for index, item in enumerate(features):
+            name = item.name if isinstance(item, Feature) else item
+            if isinstance(item, Feature) and known.get(name) is not item:
+                raise FeatureConfigurationError(
+                    "Select the exact Feature instances passed to Composition"
+                )
             if name not in known:
-                available = ", ".join(repr(feature.name) for feature in self.features)
+                available = ", ".join(repr(key) for key in known)
                 msg = (
                     f"for_test features[{index}] names unknown feature {name!r}; "
                     f"available: {available or 'none'}"
@@ -173,20 +192,26 @@ class Composition(CompositionConfig):
             selected.add(name)
         active = self.integrations if integrations is None else tuple(integrations)
         enabled = {type(integration) for integration in active}
-        test_features = [
-            _test_feature(feature, selected=feature.name in selected, enabled=enabled)
-            for feature in self.features
-        ]
-        return Composition(
-            features=test_features,
-            errors=self.errors,
-            router_factory=self.router_factory,
+
+        def project(feature: Feature) -> Feature:
+            return _test_feature(
+                feature, selected=feature.name in selected, enabled=enabled
+            )
+
+        def project_bundle(bundle: Bundle) -> Bundle:
+            members = tuple(map(project, bundle.features))
+            if all(
+                left is right
+                for left, right in zip(members, bundle.features, strict=True)
+            ):
+                return bundle
+            return Bundle(name=bundle.name, features=members)
+
+        return replace(
+            self,
+            bundles=tuple(map(project_bundle, self.bundles)),
+            features=tuple(map(project, self.features)),
             integrations=active,
-            logging=self.logging,
-            request_logging=self.request_logging,
-            overrides=self.overrides,
-            middleware=self.middleware,
-            outer_middleware=self.outer_middleware,
         )
 
     @asynccontextmanager
@@ -247,6 +272,15 @@ def _background_options(value: object) -> BackgroundOptions | None:
     raise FeatureConfigurationError("background must be a bool or BackgroundOptions")
 
 
+def _flatten_features(
+    bundles: Sequence[Bundle], features: Sequence[Feature]
+) -> tuple[Feature, ...]:
+    members = (feature for bundle in bundles for feature in bundle.features)
+    result = unique_instances((*members, *features), Feature, "features")
+    validate_unique_feature_names(result)
+    return result
+
+
 def _normalize_integrations(
     integrations: Sequence[Integration],
     features: Sequence[Feature],
@@ -273,7 +307,7 @@ def _normalize_integrations(
 
 
 def _root_factory(
-    prefix: str, router_factory: Callable[[], APIRouter] | None
+    *, prefix: str = "", router_factory: Callable[[], APIRouter] | None = None
 ) -> Callable[[], APIRouter] | None:
     raw_router_factory: object = router_factory
     if raw_router_factory is not None and not callable(raw_router_factory):

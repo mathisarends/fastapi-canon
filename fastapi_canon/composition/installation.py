@@ -36,6 +36,7 @@ from fastapi_canon.routing.traversal import iter_contract_mounts, iter_contract_
 
 if TYPE_CHECKING:
     from fastapi_canon.composition.background import BackgroundOptions
+    from fastapi_canon.composition.bundle import Bundle
     from fastapi_canon.composition.feature import ErrorOptions, Feature
     from fastapi_canon.logging import Logging
 
@@ -43,34 +44,39 @@ INSTALLATION_STATE_KEY = "_fastapi_canon_installation"
 type FeatureLifespan = Lifespan[FastAPI]
 
 
-def installed_contract_routes(
-    app: FastAPI,
-) -> tuple[tuple[Feature, ...], tuple[ContractRoute, ...]]:
+class InstalledContracts(NamedTuple):
+    features: tuple[Feature, ...]
+    bundles: tuple[Bundle, ...]
+    routes: tuple[ContractRoute, ...]
+
+
+def installed_contract_routes(app: FastAPI) -> InstalledContracts:
     installed = getattr(app.state, INSTALLATION_STATE_KEY, None)
     features = installed.features if isinstance(installed, Installation) else ()
+    bundles = installed.bundles if isinstance(installed, Installation) else ()
     routes = installed.contract_routes if isinstance(installed, Installation) else ()
     for prefix, child in iter_contract_mounts(app.routes):
         if isinstance(child, FastAPI):
-            child_features, child_routes = installed_contract_routes(child)
-            features = (*features, *child_features)
+            mounted = installed_contract_routes(child)
+            features = (*features, *mounted.features)
+            bundles = (*bundles, *mounted.bundles)
             routes = (
                 *routes,
-                *(
-                    ContractRoute(feature, prefix + path, route)
-                    for feature, path, route in child_routes
-                ),
+                *(entry._replace(path=prefix + entry.path) for entry in mounted.routes),
             )
-    return features, routes
+    return InstalledContracts(features, bundles, routes)
 
 
 class ContractRoute(NamedTuple):
     feature: Feature
     path: str
     route: object
+    bundle: Bundle | None
 
 
 @dataclass(frozen=True, slots=True)
 class Installation:
+    bundles: tuple[Bundle, ...]
     features: tuple[Feature, ...] = field(compare=False)
     feature_ids: tuple[int, ...]
     errors: ErrorOptions
@@ -145,10 +151,10 @@ def apply_composition(
     raise_check_errors(prepared.report)
     if prepared.description is None:
         raise FeatureConfigurationError("Composition description is unavailable")
-    handlers = flatten_handlers(composition.features)
+    handlers = flatten_handlers(composition.all_features)
     lifespans: tuple[ApplicationLifespan, ...] = tuple(
         bind_lifespan(feature.lifespan, feature_name=feature.name)
-        for feature in composition.features
+        for feature in composition.all_features
         if feature.lifespan is not None
     )
     installed_routers = prepared.routers
@@ -166,7 +172,7 @@ def apply_composition(
     _include_routes_without_event_handlers(app, installed_routers)
     feature_routers = [
         (feature, router)
-        for feature in composition.features
+        for feature in composition.all_features
         for router in feature.routers
     ]
     owners = tuple(
@@ -175,8 +181,18 @@ def apply_composition(
         for _ in iter_contract_routes(router.routes)
     )
     registered = tuple(iter_contract_routes(app.routes))[previous_routes:]
+    bundles = {
+        feature.name: bundle
+        for bundle in composition.bundles
+        for feature in bundle.features
+    }
     contract_routes = tuple(
-        ContractRoute(feature, path, getattr(route, "original_route", route))
+        ContractRoute(
+            feature,
+            path,
+            getattr(route, "original_route", route),
+            bundles.get(feature.name),
+        )
         for feature, (path, route) in zip(owners, registered, strict=True)
     )
     for exception, handler in handlers:
@@ -193,7 +209,7 @@ def apply_composition(
     )
     background_lifespans: tuple[ApplicationLifespan, ...] = ()
     if background is not None and any(
-        feature.background for feature in composition.features
+        feature.background for feature in composition.all_features
     ):
         plan = background_plan(composition)
         background_lifespans = (plan.lifespan(container, background),)
@@ -315,8 +331,9 @@ def _requested_installation(
         ),
         logging=composition.logging,
         request_logging=composition.request_logging,
-        features=composition.features,
-        feature_ids=tuple(id(feature) for feature in composition.features),
+        bundles=composition.bundles,
+        features=composition.all_features,
+        feature_ids=tuple(id(feature) for feature in composition.all_features),
         errors=composition.errors,
         router_factory=composition.router_factory,
         router_factory_id=(

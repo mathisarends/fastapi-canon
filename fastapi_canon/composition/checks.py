@@ -129,7 +129,7 @@ def validate_runtime_options(
             "install features before generating or caching OpenAPI"
         )
     enabled = {type(integration) for integration in composition.integrations}
-    for feature in composition.features:
+    for feature in composition.all_features:
         for part in feature.integrations:
             if part.integration not in enabled:
                 name = part.integration.__name__
@@ -144,11 +144,11 @@ def validate_runtime_options(
 def prepare_feature_routers(
     app: FastAPI, composition: CompositionConfig
 ) -> tuple[APIRouter, ...]:
-    reject_duplicate_contributions(composition.features, "routers", "router")
+    reject_duplicate_contributions(composition.all_features, "routers", "router")
     return prepare_routers(
-        flatten_routers(composition.features),
+        flatten_routers(composition.all_features),
         composition.router_factory,
-        lambda prefix: validate_websocket_paths(app, composition.features, prefix),
+        lambda prefix: validate_websocket_paths(app, composition.all_features, prefix),
     )
 
 
@@ -193,7 +193,7 @@ def prepare_registry(
 ) -> ErrorRegistry:
     registries = tuple(
         (feature.name, feature_registry)
-        for feature in composition.features
+        for feature in composition.all_features
         if (feature_registry := feature.error_registry) is not None
     )
     if composition.router_factory is not None and routers:
@@ -224,8 +224,12 @@ def prepare_container(
     errors: ErrorCatalog | None,
     identities: frozenset[type] = frozenset(),
 ) -> AsyncContainer | None:
-    reject_duplicate_contributions(composition.features, "providers", "provider source")
-    materialized = materialize_providers(flatten_provider_sources(composition.features))
+    reject_duplicate_contributions(
+        composition.all_features, "providers", "provider source"
+    )
+    materialized = materialize_providers(
+        flatten_provider_sources(composition.all_features)
+    )
     reject_duplicate_materialized_providers(materialized)
     providers = tuple(item.provider for item in materialized)
     owners = {
@@ -285,7 +289,7 @@ def integration_parts(
 ) -> tuple[tuple[str, object], ...]:
     return tuple(
         (feature.name, part)
-        for feature in composition.features
+        for feature in composition.all_features
         for part in feature.integrations
         if part.integration is type(integration)
     )
@@ -888,12 +892,12 @@ class _CheckComposition:
         self._run_steps(steps)
         if self.description is not None:
             run_feature_checks(
-                self.composition.features,
+                self.composition.all_features,
                 self.description,
                 self.issues,
                 checks=self.checks,
             )
-        elif any(feature.checks for feature in self.composition.features):
+        elif any(feature.checks for feature in self.composition.all_features):
             self.checks.append(CheckResult("feature.checks", "skipped"))
         return self._preparation()
 
@@ -970,18 +974,18 @@ class _CheckComposition:
         participants = {
             "providers": tuple(
                 f.name
-                for f in self.composition.features
+                for f in self.composition.all_features
                 if f.providers or f.integrations
             ),
             "handlers": tuple(
-                f.name for f in self.composition.features if f.exception_handlers
+                f.name for f in self.composition.all_features if f.exception_handlers
             ),
             "http.routers": tuple(
-                f.name for f in self.composition.features if f.routers
+                f.name for f in self.composition.all_features if f.routers
             ),
             "errors": tuple(
                 f.name
-                for f in self.composition.features
+                for f in self.composition.all_features
                 if (registry := f.error_registry) is not None and registry.errors
             ),
         }
@@ -993,11 +997,11 @@ class _CheckComposition:
                 str(error),
                 error.hint if isinstance(error, IntegrationError) else step.hint,
                 feature_names=participants.get(
-                    step.name, tuple(f.name for f in self.composition.features)
+                    step.name, tuple(f.name for f in self.composition.all_features)
                 ),
                 locations=tuple(
                     qualified_name(p)
-                    for f in self.composition.features
+                    for f in self.composition.all_features
                     for p in f.providers
                 )
                 if step.name == "providers"
@@ -1014,24 +1018,24 @@ class _CheckComposition:
         self.routers = prepare_feature_routers(self.app, self.composition)
 
     def _handlers(self) -> None:
-        validate_handlers(self.app, self.composition.features)
+        validate_handlers(self.app, self.composition.all_features)
 
     def _prepare_errors(self) -> None:
         self.registry = prepare_registry(self._app, self.composition, self.routers)
 
     def _providers(self) -> None:
         reject_duplicate_contributions(
-            self.composition.features, "background", "background group"
+            self.composition.all_features, "background", "background group"
         )
         routers = (
             self.routers
             if self.routers is not None
-            else flatten_routers(self.composition.features)
+            else flatten_routers(self.composition.all_features)
         )
         if self._app is not None:
             routers = (self.app.router, *routers)
         identities: set[type] = set()
-        for feature in self.composition.features:
+        for feature in self.composition.all_features:
             for part in feature.integrations:
                 if isinstance(part, IntegrationRoute):
                     identities.update(
@@ -1070,7 +1074,7 @@ class _CheckComposition:
         ]
         feature_routers = [
             (feature.name, router)
-            for feature in self.composition.features
+            for feature in self.composition.all_features
             for router in feature.routers
         ]
         owners = [
@@ -1096,7 +1100,7 @@ class _CheckComposition:
             )
         entries.extend(
             (feature.name, getattr(part, "path", ""), part)
-            for feature in self.composition.features
+            for feature in self.composition.all_features
             for part in feature.integrations
             if isinstance(part, IntegrationRoute)
         )
@@ -1172,7 +1176,7 @@ class _CheckComposition:
     def _can_reuse_schema(self) -> bool:
         if self.container is not None or self.installers:
             return False
-        if any(feature.checks for feature in self.composition.features):
+        if any(feature.checks for feature in self.composition.all_features):
             return False
         return (
             type(self.app) is FastAPI
@@ -1188,7 +1192,7 @@ class _CheckComposition:
                 FeatureSource(
                     f.name, f.routers, tuple(qualified_name(p) for p in f.providers)
                 )
-                for f in self.composition.features
+                for f in self.composition.all_features
             ),
             self._validation_app.router,
             self.registry,
@@ -1207,7 +1211,7 @@ class _CheckComposition:
         check_http_paths(
             self.app.router,
             self._validation_app.router,
-            self.composition.features,
+            self.composition.all_features,
             known=(),
             issues=self.issues,
             checks=self.checks,
@@ -1296,7 +1300,7 @@ class _CheckComposition:
 
     def _lifespan_dependencies(self) -> None:
         external = self._uses_external_container()
-        for feature in self.composition.features:
+        for feature in self.composition.all_features:
             if feature.lifespan is None:
                 continue
             injection = lifespan_injection(feature.lifespan, feature_name=feature.name)
@@ -1372,7 +1376,7 @@ class _CheckComposition:
         findings = validate_error_installation(
             self.app,
             self._validation_app,
-            flatten_handlers(self.composition.features),
+            flatten_handlers(self.composition.all_features),
             registry=self.registry,
             include_validation_error=options.include_validation_error,
             include_http_exceptions=options.include_http_exceptions,

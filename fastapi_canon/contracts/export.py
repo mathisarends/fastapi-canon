@@ -6,7 +6,8 @@ from typing import Any
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
 
-from fastapi_canon.composition import Feature
+from fastapi_canon.composition import Bundle, Feature
+from fastapi_canon.composition.bundle import select_bundles
 from fastapi_canon.composition.installation import installed_contract_routes
 from fastapi_canon.integration import ContractExporter, attached_route
 from fastapi_canon.openapi import export_openapi
@@ -19,34 +20,14 @@ OPENAPI = "openapi"
 class ContractSelection:
     features: tuple[Feature, ...] | None = None
     paths: tuple[str, ...] | None = None
+    bundles: tuple[Bundle | str, ...] | None = None
 
     def __post_init__(self) -> None:
-        if self.features is None and self.paths is None:
-            raise ValueError("ContractSelection needs features or paths")
-        if isinstance(self.features, Feature):
-            raise TypeError("features must be a tuple of Feature objects, not one")
-        if isinstance(self.paths, str):
-            raise TypeError("paths must be a tuple of path templates, not a string")
-        if self.features is not None:
-            features = tuple(self.features)
-            if any(not isinstance(feature, Feature) for feature in features):
-                raise TypeError("features must contain Feature objects, not names")
-            if not features or len({id(feature) for feature in features}) != len(
-                features
-            ):
-                raise ValueError("features must contain unique Feature objects")
-            object.__setattr__(self, "features", features)
-        if self.paths is not None:
-            paths = tuple(self.paths)
-            if any(
-                not isinstance(path, str) or not path.startswith("/") for path in paths
-            ):
-                raise ValueError(
-                    "paths must contain absolute registered path templates"
-                )
-            if not paths or len(set(paths)) != len(paths):
-                raise ValueError("paths must contain unique registered path templates")
-            object.__setattr__(self, "paths", paths)
+        if self.features is None and self.paths is None and self.bundles is None:
+            raise ValueError("ContractSelection needs features, bundles or paths")
+        object.__setattr__(self, "bundles", _bundle_selection(self.bundles))
+        object.__setattr__(self, "features", _feature_selection(self.features))
+        object.__setattr__(self, "paths", _path_selection(self.paths))
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,15 +106,58 @@ def route_exporters(
     return exporters
 
 
+def _bundle_selection(
+    values: Sequence[Bundle | str] | None,
+) -> tuple[Bundle | str, ...] | None:
+    if values is None:
+        return None
+    raw: object = values
+    if isinstance(raw, (Bundle, str)):
+        raise TypeError("bundles must be a tuple of Bundle objects or names")
+    bundles = tuple(values)
+    if not all(isinstance(item, (Bundle, str)) for item in bundles):
+        raise TypeError("bundles must contain Bundle objects or names")
+    if not bundles or len(set(bundles)) != len(bundles):
+        raise ValueError("bundles must contain unique Bundle objects or names")
+    return bundles
+
+
+def _feature_selection(values: Sequence[Feature] | None) -> tuple[Feature, ...] | None:
+    if values is None:
+        return None
+    if isinstance(values, Feature):
+        raise TypeError("features must be a tuple of Feature objects, not one")
+    features = tuple(values)
+    if any(not isinstance(feature, Feature) for feature in features):
+        raise TypeError("features must contain Feature objects, not names")
+    if not features or len({id(feature) for feature in features}) != len(features):
+        raise ValueError("features must contain unique Feature objects")
+    return features
+
+
+def _path_selection(values: Sequence[str] | None) -> tuple[str, ...] | None:
+    if values is None:
+        return None
+    if isinstance(values, str):
+        raise TypeError("paths must be a tuple of path templates, not a string")
+    paths = tuple(values)
+    if any(not isinstance(path, str) or not path.startswith("/") for path in paths):
+        raise ValueError("paths must contain absolute registered path templates")
+    if not paths or len(set(paths)) != len(paths):
+        raise ValueError("paths must contain unique registered path templates")
+    return paths
+
+
 def _select_routes(
     app: FastAPI, kinds: tuple[str, ...] | None, selection: ContractSelection
 ) -> tuple[tuple[str, Any], ...]:
-    features, owned = installed_contract_routes(app)
+    installed = installed_contract_routes(app)
+    bundles = select_bundles(installed.bundles, selection.bundles or ())
     requested = {id(feature) for feature in selection.features or ()}
     foreign = [
         feature.name
         for feature in selection.features or ()
-        if not any(feature is installed for installed in features)
+        if not any(feature is candidate for candidate in installed.features)
     ]
     if foreign:
         raise ValueError(
@@ -142,7 +166,9 @@ def _select_routes(
             + "; use the exact Feature instances passed to Composition"
         )
     owned_keys = {
-        (path, id(route)) for feature, path, route in owned if id(feature) in requested
+        (entry.path, id(entry.route))
+        for entry in installed.routes
+        if id(entry.feature) in requested or entry.bundle in bundles
     }
     root_http = {
         _route_key(path, route)
@@ -168,7 +194,7 @@ def _select_routes(
     chosen = tuple(
         (path, route)
         for path, route in eligible
-        if (selection.features is None or _route_key(path, route) in owned_keys)
+        if (not (requested or bundles) or _route_key(path, route) in owned_keys)
         and (selection.paths is None or path in selection.paths)
     )
     if not chosen:

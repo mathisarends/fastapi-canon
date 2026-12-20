@@ -6,6 +6,12 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+- Update wrappers that mirror `Composition`, `Composition.for_test` or
+  `ContractSelection` to accept `bundles=`. Keep passing `prefix=` and
+  `router_factory=` by keyword. Signature introspection now exposes these
+  options through typed `**routing`. Call `for_test` with at least one feature
+  or bundle.
+
 - [Database](docs/09-database.md) validates feature tables without Alembic.
   Remove duplicate owners, align naming conventions and include all foreign
   key targets. Set `Database(schema_features=...)` for partial runtimes.
@@ -15,6 +21,10 @@ All notable changes to `fastapi-canon` are documented in this file.
 - `Database.for_test()` now uses a temporary SQLite file per engine. Allow
   writes to the system temporary directory. Close PostgreSQL transactions
   before teardown to avoid a timeout when dropping the test schema.
+- Update wrappers around `Database.for_test()` to accept the keyword-only
+  `flatten_schemas=False` parameter. Pass `True` to [test models with named
+  schemas on SQLite](docs/09-database.md#isolated-tests). Give each table a
+  unique name across the selected schemas.
 
 - [Background shutdown](docs/13-background.md#failures-and-shutdown) now gives
   all groups a shared five seconds to finish deliveries and periodic passes.
@@ -22,6 +32,10 @@ All notable changes to `fastapi-canon` are documented in this file.
   to `build()` or `grace_seconds=0` to `run_background()` or `group.run()`.
 
 ### Added
+
+- Group related features with [`Bundle`](docs/05-composition.md#bundles).
+  Select bundles for tests, contract export and Python or TypeScript
+  `app-sdk` targets using `include-bundles`.
 
 - Inspect owners and foreign keys offline with `fastapi-canon db tables`.
   Use `Database.for_test()` for isolated SQLite or PostgreSQL tests. Pass
