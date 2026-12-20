@@ -104,7 +104,7 @@ async def invite(
     return await service.invite(project_id, body.email)
 ```
 
-When the same user acts throughout a request, take `actor: CurrentUser` in
+When the same user acts throughout a request, take `current_user: CurrentUser` in
 the service constructor and register the service at `Scope.REQUEST`. Keep
 the target project and recipient explicit. See the reference service's
 [task routes](../examples/reference-service/src/app/features/tasks/presentation/router.py)

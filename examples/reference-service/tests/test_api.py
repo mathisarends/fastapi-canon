@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engin
 from sqlmodel import SQLModel
 
 import app.features.tasks.infrastructure.models  # noqa: F401  # Registers the task tables.
-from app.authentication.application import AuthenticatedPrincipal
+from app.application import CurrentUser
 from app.features.tasks.application import TaskService
 from app.features.tasks.infrastructure.repository import SqlTaskRepository
 from app.main import create_app
@@ -71,12 +71,12 @@ async def test_task_http_flow(client: AsyncClient) -> None:
     }
 
 
-async def test_cannot_list_or_complete_another_actors_task(
+async def test_cannot_list_or_complete_another_users_task(
     client: AsyncClient, database: AsyncEngine
 ) -> None:
-    owner = AuthenticatedPrincipal(user_id=UUID(int=2))
+    owner = CurrentUser(user_id=UUID(int=2))
     async with AsyncSession(database) as session, session.begin():
-        tasks = TaskService(SqlTaskRepository(session), actor=owner)
+        tasks = TaskService(SqlTaskRepository(session), current_user=owner)
         task = await tasks.create(title="Private task")
         assert task.user_id == owner.user_id
 

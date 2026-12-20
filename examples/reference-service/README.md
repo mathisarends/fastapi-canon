@@ -26,7 +26,7 @@ Use a production `TokenVerifier` and your own credentials outside the local demo
 
 The [task router](src/app/features/tasks/presentation/router.py) requires
 [`signed_in`](src/app/authentication/presentation/gates.py). Dishka passes the
-verified `AuthenticatedPrincipal` to a new
+verified [`CurrentUser`](src/app/application/current_user.py) to a new
 [`TaskService`](src/app/features/tasks/application/service.py) per request.
 
 ```python
@@ -35,6 +35,7 @@ async def complete(task_id: UUID, tasks: Inject[TaskService]) -> TaskResponse:
     return to_response(task)
 ```
 
+The application owns `CurrentUser`. The domain stores only the owner's ID.
 Each user sees only their own tasks. Completing someone else's task returns
 the same `404 task_not_found` as a missing task.
 
@@ -61,8 +62,8 @@ The normal application remains exporter-free. Its tasks feature declares
 `instrument(TaskRepository)` and `instrument(TaskService, expected=(TaskNotFound,))`
 in `Feature.integrations`. The application always enables `Telemetry`, using
 `Telemetry.disabled()` by default, so Composition adds their Dishka decorators
-only when telemetry records. In a standalone container, supply an explicit
-`AuthenticatedPrincipal` for the job.
+only when telemetry records. When constructing `TaskService` outside a request,
+pass a `CurrentUser` explicitly.
 `create_app(telemetry=Telemetry(...))` accepts application-owned
 providers. See the [developer API](../../docs/10-observability.md).
 
