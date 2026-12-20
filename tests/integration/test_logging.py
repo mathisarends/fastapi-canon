@@ -1,6 +1,9 @@
 import asyncio
 import json
 import logging
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+from threading import Event
 
 import httpx
 import pytest
@@ -10,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from fastapi_canon import APIRouter, Composition, Feature, WebSocketChannel
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.integration import Integration
 from fastapi_canon.integrations.opentelemetry import Telemetry
 from fastapi_canon.logging import Logging, RequestLogging
 from tests.fixtures.telemetry import SpanCapture
@@ -262,10 +266,22 @@ def test_logging_lifetime_is_shared_and_reversible(
         with TestClient(composition.for_test(features=["demo"]).build(FastAPI())):
             dependency.debug("connected")
         logger.info("still.active")
-        other = Composition(logging=Logging(service="other"))
+        finalized = Event()
+
+        class Cleanup(Integration):
+            def finalizer(self) -> Callable[[], None]:
+                return finalized.set
+
+        other = Composition(logging=Logging(service="other"), integrations=[Cleanup()])
         assert other.check(app).has_errors
-        with pytest.raises(FeatureConfigurationError, match="different"):
-            other.build(FastAPI())
+        conflicting = other.build(FastAPI())
+        assert not finalized.is_set()
+        with (
+            pytest.raises(FeatureConfigurationError, match="different"),
+            TestClient(conflicting),
+        ):
+            pytest.fail("Conflicting logging settings must prevent startup")
+        assert finalized.is_set()
     assert (
         root.level,
         tuple(root.handlers),
@@ -278,6 +294,51 @@ def test_logging_lifetime_is_shared_and_reversible(
         "connected",
         "still.active",
     ]
+
+
+def test_prebuilt_apps_use_their_own_logging_during_sequential_lifespans(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = logging.getLogger()
+    original = tuple(root.handlers), structlog.get_config()
+    console = Composition(logging=Logging(service="demo", format="console")).build(
+        FastAPI()
+    )
+    production = Composition(logging=Logging(service="demo", format="json")).build(
+        FastAPI()
+    )
+    assert (tuple(root.handlers), structlog.get_config()) == original
+
+    with TestClient(console):
+        logger.info("development.ready")
+    output = capsys.readouterr().out
+    assert "development.ready" in output and not output.startswith("{")
+    assert (tuple(root.handlers), structlog.get_config()) == original
+
+    with TestClient(production):
+        logger.info("production.ready")
+    record = json.loads(capsys.readouterr().out)
+    assert record["event"] == "production.ready" and record["service"] == "demo"
+    assert (tuple(root.handlers), structlog.get_config()) == original
+
+
+def test_failed_startup_restores_logging(capsys: pytest.CaptureFixture[str]) -> None:
+    @asynccontextmanager
+    async def startup(app: FastAPI) -> AsyncIterator[None]:
+        logger.info("starting")
+        if app.state.unavailable:
+            raise RuntimeError("unavailable")
+        yield
+
+    root = logging.getLogger()
+    original = tuple(root.handlers), structlog.get_config()
+    app = FastAPI(lifespan=startup)
+    app.state.unavailable = True
+    Composition(logging=Logging(service="demo")).build(app)
+    with pytest.raises(RuntimeError, match="unavailable"), TestClient(app):
+        pytest.fail("Startup must fail")
+    assert json.loads(capsys.readouterr().out)["event"] == "starting"
+    assert (tuple(root.handlers), structlog.get_config()) == original
 
 
 def test_failed_build_restores_logging() -> None:

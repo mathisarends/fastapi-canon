@@ -11,6 +11,10 @@ All notable changes to `fastapi-canon` are documented in this file.
   `run_background()`. Handlers start with FastAPI by default. Remove
   `workers=True` and [set `background=False` in API-only processes](docs/24-upgrading.md#unreleased-background-handlers).
 
+- `Composition.build()` now leaves process-wide logging untouched. Run tests
+  inside `with TestClient(app):` to activate logging. Handle configuration
+  conflicts at lifespan startup and use the same settings for concurrent apps.
+
 ### Added
 
 - Route events from an application source to typed
