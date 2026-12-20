@@ -77,6 +77,29 @@ def test_source_check_runs_without_importing_the_application_stack(
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def test_default_lifespan_does_not_load_logging_processors() -> None:
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            "import asyncio, sys\n"
+            "from fastapi import FastAPI\n"
+            "from fastapi_canon import Composition\n"
+            "async def start():\n"
+            "    app = Composition().build(FastAPI())\n"
+            "    async with app.router.lifespan_context(app):\n"
+            "        assert 'structlog' not in sys.modules\n"
+            "asyncio.run(start())",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 @pytest.mark.parametrize(
     "name",
     [

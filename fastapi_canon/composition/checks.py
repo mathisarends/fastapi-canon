@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from copy import copy
 from dataclasses import dataclass, replace
 from functools import cached_property, partial
 from inspect import iscoroutine, signature
@@ -23,6 +24,7 @@ from fastapi.datastructures import DefaultPlaceholder
 from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute
 from fastapi.utils import is_body_allowed_for_status_code
+from starlette.datastructures import State
 from starlette.routing import Route, WebSocketRoute, compile_path
 from starlette.types import ExceptionHandler
 
@@ -68,6 +70,16 @@ from fastapi_canon.routing.traversal import iter_contract_routes
 
 if TYPE_CHECKING:
     from fastapi_canon.composition.feature import Feature
+    from fastapi_canon.error.types import JsonValue
+
+
+@dataclass(frozen=True, slots=True)
+class ValidatedSchema:
+    document: Mapping[str, JsonValue]
+    operations: tuple[OperationInfo, ...]
+
+    def matches(self, app: FastAPI) -> bool:
+        return self.operations == operation_headers(app.router)
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,6 +91,7 @@ class Preparation:
     description: CompositionInfo | None
     missing_dependency: ModuleNotFoundError | None
     installers: tuple[Installer, ...]
+    schema: ValidatedSchema | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -802,6 +815,7 @@ class _CheckComposition:
         self.container: AsyncContainer | None = None
         self.description: CompositionInfo | None = None
         self.installers: list[Installer] = []
+        self.schema: ValidatedSchema | None = None
 
     def __call__(self) -> Preparation:
         steps = (
@@ -945,6 +959,7 @@ class _CheckComposition:
             self.description,
             self._missing_dependencies[0] if self._missing_dependencies else None,
             tuple(self.installers),
+            self.schema,
         )
 
     def _record_failure(
@@ -1131,18 +1146,41 @@ class _CheckComposition:
     @cached_property
     def _validation_app(self) -> FastAPI:
         application = self.app.router
-        validation = FastAPI(
-            openapi_url=None,
-            dependencies=list(application.dependencies),
-            generate_unique_id_function=application.generate_unique_id_function,
-            default_response_class=application.default_response_class,
-            responses=application.responses,
-            include_in_schema=application.include_in_schema,
-        )
-        validation.router.prefix = application.prefix
+        if self._can_reuse_schema:
+            validation = copy(self.app)
+            validation.state = State()
+            validation.exception_handlers = self.app.exception_handlers.copy()
+            validation.router = copy(application)
+            validation.router.routes = []
+            validation.router.on_startup = []
+            validation.router.on_shutdown = []
+        else:
+            validation = FastAPI(
+                openapi_url=None,
+                dependencies=list(application.dependencies),
+                generate_unique_id_function=application.generate_unique_id_function,
+                default_response_class=application.default_response_class,
+                responses=application.responses,
+                include_in_schema=application.include_in_schema,
+            )
+            validation.router.prefix = application.prefix
         for router in self._require_routers():
             validation.include_router(router)
         return validation
+
+    @cached_property
+    def _can_reuse_schema(self) -> bool:
+        if self.container is not None or self.installers:
+            return False
+        if any(feature.checks for feature in self.composition.features):
+            return False
+        return (
+            type(self.app) is FastAPI
+            and type(self.app.router) is APIRouter
+            and "openapi" not in vars(self.app)
+            and "include_router" not in vars(self.app)
+            and "include_router" not in vars(self.app.router)
+        )
 
     def _describe(self) -> None:
         self.description = describe_composition(
@@ -1341,6 +1379,11 @@ class _CheckComposition:
             include_unhandled_error=options.include_unhandled_error,
         )
         self.issues.extend(findings)
+        document = self._validation_app.openapi_schema
+        if self._can_reuse_schema and document is not None:
+            self.schema = ValidatedSchema(
+                document, operation_headers(self._validation_app.router)
+            )
 
     @property
     def _root_router(self) -> APIRouter | None:

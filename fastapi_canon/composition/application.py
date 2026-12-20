@@ -22,7 +22,11 @@ from fastapi_canon.composition.checks import (
     prepare_standalone_container,
     raise_check_errors,
 )
-from fastapi_canon.composition.configuration import CompositionConfig, background_plan
+from fastapi_canon.composition.configuration import (
+    CompositionConfig,
+    background_plan,
+    logging_context,
+)
 from fastapi_canon.composition.feature import (
     ErrorOptions,
     Feature,
@@ -39,7 +43,6 @@ from fastapi_canon.composition.installation import (
     pending_finalizers,
     validate_applied_composition,
 )
-from fastapi_canon.composition.logging_runtime import configured_logging
 from fastapi_canon.diagnostics import (
     CheckIssue,
     CheckReport,
@@ -116,7 +119,7 @@ class Composition(CompositionConfig):
         try:
             if not apply_composition(app, self, finalizers, background=options):
                 raise_check_errors(self.check(app))
-            app.openapi_schema = None
+                app.openapi_schema = None
             validate_openapi_contracts(app)
         except BaseException:
             finalizers()
@@ -188,7 +191,7 @@ class Composition(CompositionConfig):
 
     @asynccontextmanager
     async def container(self) -> AsyncGenerator[AsyncContainer, None]:
-        with configured_logging(self.logging):
+        with logging_context(self.logging):
             container = prepare_standalone_container(self)
             try:
                 yield container
