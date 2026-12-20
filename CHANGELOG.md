@@ -2,7 +2,7 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## Unreleased
+## 0.40.0 - unreleased
 
 ### Breaking changes
 
@@ -11,7 +11,7 @@ All notable changes to `fastapi-canon` are documented in this file.
 - Replace `Workers` with `Background`, `.worker()` with `.task()`,
   `Feature(workers=...)` with `Feature(background=...)` and `run_workers()` with
   `run_background()`. Handlers start with FastAPI by default. Remove
-  `workers=True` and [set `background=False` in API-only processes](docs/24-upgrading.md#unreleased-background-handlers).
+  `workers=True` and [set `background=False` in API-only processes](docs/24-upgrading.md#upgrade-to-0400).
 - Unexpected RPC failures always return `-32603` with `internal_error`.
   Catch `RpcRemoteError` for these failures, including on methods with Canon
   error declarations. Remove checks for `ProblemError` with `internal_server_error`

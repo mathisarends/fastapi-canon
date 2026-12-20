@@ -39,7 +39,7 @@ every declared error and validates the result before the app starts.
 dependencies, without `@inject`.
 
 Register [background handlers](13-background.md) on a feature with
-`Feature(background=[background])` (unreleased). They start with FastAPI.
+`Feature(background=[background])` (0.40.0, unreleased). They start with FastAPI.
 For a dedicated process, use `build(app, background=False)` in the API
 and `await composition.run_background()` in the other process.
 
