@@ -56,8 +56,6 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 - Declare [workers](docs/13-workers.md) on features and opt into FastAPI
   lifespan execution or run them in a separate process.
-- Enqueue worker commands in the business transaction with the optional
-  [SQL outbox](docs/09-database.md#transactional-outbox).
 - [Short scopes](docs/09-database.md#authenticated-streams) opened with
   `Inject[ServiceScope[T]]` or `Inject[Scoped[T]]` in HTTP, SSE and WebSocket
   handlers carry the verified actor into each fresh REQUEST scope.

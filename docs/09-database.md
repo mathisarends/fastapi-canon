@@ -119,43 +119,49 @@ receive no request identity. Pass business IDs in the job.
 
 ## Transactional outbox
 
-**Unreleased.** Schedule a command explicitly in the same transaction as the
-business change. Define the command and a `StudyJobs.enqueue` port in your
-application. Bind this adapter at REQUEST scope alongside the repository.
+Delete a project and record its cleanup in one transaction. Keep the files
+under a unique storage key that survives the deletion and is never reused.
 
 ```python
-from fastapi_canon.integrations.database import Outbox
+@dataclass(frozen=True, slots=True)
+class DeleteProject:
+    projects: Projects
+    events: ProjectEvents
 
-study_jobs = Outbox("study_jobs", RunStudy)
-
-
-class SqlStudyJobs:
-    def __init__(self, session: AsyncSession) -> None:
-        self.session = session
-
-    async def enqueue(self, command: RunStudy) -> None:
-        await study_jobs.enqueue(self.session, command)
-
-
-@workers.consume(study_jobs, concurrency=4)
-async def run(command: RunStudy, runner: Inject[StudyRunner]) -> None:
-    await runner.run(command.study_id)
+    async def __call__(self, project_id: int) -> bool:
+        storage_id = await self.projects.delete(project_id)
+        if storage_id is None:
+            return False
+        await self.events.enqueue(ProjectDeleted(storage_id))
+        return True
 ```
 
-Call `await studies.save(study)` and `await jobs.enqueue(RunStudy(study.id))`
-on the injected application ports. Both writes commit or roll back together.
-Contribute `Tables(study_jobs.table)` and migrate it before starting
-[workers](13-workers.md). Use one table per command type with PostgreSQL
-or file-backed SQLite.
+`Projects` and `ProjectEvents` are [application interfaces](../examples/database/projects.py).
+Your store must commit both changes atomically. Bind both adapters to the
+same transaction in your [request provider](../examples/database/outbox.py).
+If you use Canon's optional `Database` integration, inject the same
+REQUEST-scoped `AsyncSession` into both.
 
-The claim transaction ends before execution. Canon renews the lease
-(`lease_seconds=60`), deletes the row after successful scope cleanup and
-reschedules failures (`retry_seconds=5`). Interrupted claims become available
-when their lease expires. Delivery is **at least once**. Use a stable business
-ID for idempotent effects. Retries have no attempt limit.
+```python
+@router.delete("/projects/{project_id}")
+@channel.method()
+async def remove(project_id: int, delete_project: Inject[DeleteProject]) -> bool:
+    return await delete_project(project_id)
+```
 
-Run the [complete example](../examples/database/workers.py) with
-`uv run python -m examples.database.workers`.
+Canon resolves the service for each HTTP request or WebSocket RPC. Your
+application owns the connection, schema, event format and delivery policy.
+Canon requires no particular database, outbox table or worker.
+
+After commit, a separate process reads pending events and acknowledges each
+one only after cleanup or broker confirmation. A crash in between can repeat
+the effect. For **at-least-once** delivery, retry unacknowledged events and
+make deletion of missing files a success. For email, reuse a stable message
+ID with a provider that supports idempotency.
+
+Run `uv run python -m examples.database.outbox` for a single-reader example.
+For multiple readers, implement atomic claims and recovery in your store.
+[Canon workers](13-workers.md#consume-an-outbox) can run the consumer.
 
 ## Migrations
 

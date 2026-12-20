@@ -43,6 +43,27 @@ the app keeps serving. In a separate process it cancels the other jobs and
 raises, so your process supervisor can restart them. Shutdown cancels and
 awaits tasks before closing services. Let cancellation propagate.
 
+## Consume an outbox
+
+An HTTP request or WebSocket RPC can save an agent run and enqueue its ID
+[in one transaction](09-database.md#transactional-outbox). Adapt your
+application's `RunOutbox` to a worker with an async generator.
+
+```python
+async def next_run(outbox: Inject[RunOutbox]) -> AsyncIterator[StartRun | None]:
+    async with outbox.claim() as command:
+        yield command
+
+
+@workers.consume(next_run)
+async def start_run(command: StartRun, runner: Inject[Runner]) -> None:
+    await runner.start_once(command.run_id)
+```
+
+The handler's REQUEST scope closes before `claim()` exits. Acknowledge on
+success and leave failed or interrupted runs available for retry. Your
+application controls claims, retries and deduplication by run ID.
+
 ## Consume an existing queue
 
 A reservation table can already be the queue. This example adapts a browser
@@ -79,7 +100,7 @@ Canon serializes claims while capacity remains. With `key=`, the first
 argument is the set of locally busy keys. Otherwise the source takes only
 injected services. An async function returns an item or `None`. An async
 generator can yield once and handle completion or failure after the handler's
-scope closes, as the [SQL outbox](09-database.md#transactional-outbox) does.
+scope closes.
 
 A failed item doesn't delay the next claim. The source decides when that item
 becomes available again, for example with a `retry_at` column. A failed claim

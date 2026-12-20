@@ -22,6 +22,13 @@ then apply it with `db upgrade head`.
 The [database guide](../../docs/09-database.md) covers SQLModel sessions,
 short-lived worker scopes and deployment ownership.
 
-Run `uv run --frozen python -m examples.database.workers` to save a study and
-enqueue its command in one transaction. The [worker example](workers.py)
-uses a temporary SQLite database and exits after acknowledgement.
+## Transactional outbox with your own connection
+
+Run `uv run --frozen python -m examples.database.outbox`. The [example](outbox.py)
+uses its own SQLAlchemy session factory and a temporary SQLite database.
+HTTP and WebSocket RPC share a [deletion service](projects.py). The request deletes the
+project and saves its storage ID in the application's `pending_cleanup` table.
+
+One reader removes the video and screenshot after the request ends. A failed
+delivery leaves the row for the next pass. Schedule those passes in your
+application and [choose a retry policy](../../docs/09-database.md#transactional-outbox).
