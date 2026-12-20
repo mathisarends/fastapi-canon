@@ -26,7 +26,7 @@ _EXPLANATIONS = {
     "CAN002": _Explanation(
         "A supported explicit application exception path has no statically known Error mapping.",
         "@router.get('/items')\ndef read():\n    raise Missing()  # Missing has no public mapping.",
-        "Declare missing = Error(error=Missing, status=404, code='missing') and add raises=[missing] to the operation.",
+        "Declare missing = Error(error=Missing, status=404, code='missing') and add raises=[missing] to the gate, router or operation that owns the failure.",
         _DOCS + "07-error-checking.md",
     ),
     "CAN003": _Explanation(

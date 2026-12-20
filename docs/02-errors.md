@@ -61,15 +61,17 @@ Static `headers=` are documented in OpenAPI automatically.
 ## Declare where it can happen
 
 ```python
-@router.get("/projects/{project_id}", raises=[project_missing])
+from fastapi_canon import APIRouter, WebSocketChannel
+
+project = APIRouter(prefix="/projects/{project_id}", raises=[project_missing])
+projects = WebSocketChannel(namespace="projects")
+
+
+@project.get("")
 async def get_project(project_id: int) -> Project: ...
 
 
-@router.get(
-    "/projects/{project_id}/events",
-    response_class=EventSourceResponse,
-    raises=[project_missing],
-)
+@project.get("/events", response_class=EventSourceResponse)
 async def events(project_id: int) -> AsyncIterator[ProjectEvent]: ...
 
 
@@ -77,16 +79,15 @@ async def events(project_id: int) -> AsyncIterator[ProjectEvent]: ...
 async def cancel(project_id: int) -> None: ...
 ```
 
-`raises=` both registers the error and documents it on that operation. Put it on
-an `APIRouter` or a [gate](05-composition.md#access-gates) to share it.
+`raises=` registers the mapping and documents it in OpenAPI. Put a shared
+lookup or permission check and its errors on an [access gate](05-composition.md#access-gates).
+Use router-level `raises=` when only the errors are shared. Add errors specific
+to one operation on its decorator.
 
 Use `Feature(errors=[...])` for runtime mappings such as global dependency
 failures. The problem schemas appear in OpenAPI under `components.schemas`.
 Use `raises=` to link them to an operation's responses so generated clients
 can identify its specific problem types.
-
-Unreleased. Declare lookup failures once on an [access gate](05-composition.md#access-gates)
-with `@gate(requires=signed_in, raises=[project_missing])`.
 
 Set the problem type prefix once:
 

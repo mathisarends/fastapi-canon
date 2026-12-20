@@ -5,7 +5,7 @@ Run the source checker to find application exceptions missing from the
 methods:
 
 ```console
-fastapi-canon check errors src --strict
+fastapi-canon check errors src --strict --require-complete
 ```
 
 Pass Python import roots: for `src/app/features/...`, use `src`, not `src/app`.
@@ -18,9 +18,9 @@ Pass code shared with another application, such as its `Error` definitions, with
 routes, `raises=`/`errors=` references and Dishka providers do not belong to the
 checked application.
 
-A `raises` declaration documents an operation's allowed errors; it does not catch
-anything. Runtime mapping still requires the `Error` to be registered, so keep
-HTTP tests for important Problem Details responses.
+With `Composition`, declaring an [error](02-errors.md) in `raises=` registers
+its mapping and documents it on the affected operations. The checker runs
+separately. Keep HTTP tests for important Problem Details responses.
 
 ## Several applications
 
@@ -65,7 +65,9 @@ service.py:24: CAN001 [app.router.complete_task] app.service.TaskNotFound: app.e
 The catalog is every `Error` referenced by a `raises=` or `errors=` keyword in the
 scanned source. Gate, router and operation `raises` combine. The checker
 follows named [gates](05-composition.md#access-gates) and their prerequisites,
-including `error=` and `denied=` references. Dynamic gate factories report CAN003.
+including `error=` and `denied=` references. A single unconditional
+`include_router(...)` or `include_routers(...)` also carries the parent gate
+to its children. Dynamic gate factories report CAN003.
 
 Default mode reports and exits zero. `--strict` exits one for CAN001/CAN002;
 `--require-complete` independently exits one for CAN003 or a scan without

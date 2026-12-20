@@ -480,13 +480,14 @@ def test_reference_service_detects_removed_contract(tmp_path: Path) -> None:
     before = analyze_error_contracts([tmp_path / "src"])
     assert len(before.operations) == 6
     assert before.gaps == 0
-    assert before.incomplete > 0
+    assert before.incomplete == 0
     router = tmp_path / "src/app/features/tasks/presentation/router.py"
     router.write_text(
         router.read_text("utf-8").replace("    raises=[task_not_found],\n", ""),
         encoding="utf-8",
     )
     after = analyze_error_contracts([tmp_path / "src"])
+    assert after.incomplete == 0
     assert after.gaps == 1
     finding = next(
         item
@@ -925,6 +926,75 @@ def dreams():
     assert {
         op.function: [item.code for item in op.diagnostics] for op in report.operations
     } == {"api.orders": ["CAN001"], "child.dreams": []}
+
+
+@pytest.mark.parametrize(
+    "mount",
+    [
+        "session.include_router(actions)\nsession.include_router(settings)",
+        "session.include_routers(actions, settings)",
+    ],
+)
+def test_included_operations_inherit_gate_contracts_and_missing_mappings(
+    tmp_path: Path, mount: str
+) -> None:
+    report = analyze(
+        tmp_path,
+        f"""
+import errors
+from fastapi_canon import APIRouter, authenticated, gate
+
+class Account: pass
+class LookupFailed(Exception): pass
+
+@authenticated(error=errors.login_required)
+async def signed_in() -> Account:
+    raise errors.LoginRequired()
+
+@gate(requires=signed_in, raises=[errors.not_found, errors.access_denied])
+async def accessible_session(session_id: int) -> bool:
+    if session_id == 0:
+        raise errors.AccessDenied()
+    raise LookupFailed()
+
+session = APIRouter(prefix="/{{session_id}}", requires=accessible_session)
+actions = APIRouter()
+settings = APIRouter()
+public = APIRouter()
+
+@actions.post("/star")
+async def star(): raise errors.NotFound()
+
+@settings.patch("/title")
+async def update(): pass
+
+@public.get("/list")
+async def list_sessions(): pass
+
+{mount}
+""",
+        **{
+            "errors.py": """
+from fastapi_canon import Error
+class LoginRequired(Exception): pass
+class NotFound(Exception): pass
+class AccessDenied(Exception): pass
+login_required = Error(error=LoginRequired, status=401, code="login_required")
+not_found = Error(error=NotFound, status=404, code="not_found")
+access_denied = Error(error=AccessDenied, status=403, code="access_denied")
+"""
+        },
+    )
+    assert {
+        op.function: [
+            (item.code, item.message.split(":")[0]) for item in op.diagnostics
+        ]
+        for op in report.operations
+    } == {
+        "api.star": [("CAN002", "api.LookupFailed")],
+        "api.update": [("CAN002", "api.LookupFailed")],
+        "api.list_sessions": [],
+    }
 
 
 def test_included_router_checks_dependencies_declared_on_parent(tmp_path: Path) -> None:

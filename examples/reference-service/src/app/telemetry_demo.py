@@ -123,6 +123,17 @@ def create_notifier_app(
     telemetry: TelemetryFactory = _telemetry,
 ) -> FastAPI:
     options, lifecycle = telemetry("notifier")
+    composition = Composition(
+        features=(Feature(name="notifications", routers=(_notifier_router(),)),),
+        integrations=[options],
+        request_logging=True,
+    )
+    return composition.build(
+        FastAPI(title="Canon telemetry: notifier", lifespan=lifecycle)
+    )
+
+
+def _notifier_router() -> APIRouter:
     router = APIRouter()
 
     @router.post("/notifications")
@@ -130,14 +141,7 @@ def create_notifier_app(
         logger.info("Notification received")
         return {"status": "received"}
 
-    composition = Composition(
-        features=(Feature(name="notifications", routers=(router,)),),
-        integrations=[options],
-        request_logging=True,
-    )
-    return composition.build(
-        FastAPI(title="Canon telemetry: notifier", lifespan=lifecycle)
-    )
+    return router
 
 
 def _notification_feature(notifier_client: NotifierClientFactory) -> Feature:
@@ -151,6 +155,15 @@ def _notification_feature(notifier_client: NotifierClientFactory) -> Feature:
             HttpNotificationGateway, provides=NotificationGateway, scope=Scope.REQUEST
         )
 
+    return Feature(
+        name="notifications",
+        routers=(_notification_router(),),
+        providers=(NotifierProvider,),
+        integrations=[instrument(NotificationGateway)],
+    )
+
+
+def _notification_router() -> APIRouter:
     router = APIRouter()
 
     @router.post("/demo/notify")
@@ -159,9 +172,4 @@ def _notification_feature(notifier_client: NotifierClientFactory) -> Feature:
         await gateway.send()
         return {"status": "sent"}
 
-    return Feature(
-        name="notifications",
-        routers=(router,),
-        providers=(NotifierProvider,),
-        integrations=[instrument(NotificationGateway)],
-    )
+    return router

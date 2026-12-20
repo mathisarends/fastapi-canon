@@ -3,7 +3,8 @@
 Build a small Projects API with one HTTP route, one SSE stream and one WebSocket
 method that share an error. Then generate typed clients for it.
 
-This guide uses the [unreleased transport imports](24-upgrading.md#unreleased-transports).
+This guide uses the unreleased [transport imports](24-upgrading.md#unreleased-transports)
+and [keyword-only error mappings](24-upgrading.md#unreleased-error-mappings).
 
 ```console
 uv add fastapi-canon
