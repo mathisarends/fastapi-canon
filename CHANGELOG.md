@@ -2,7 +2,7 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## Unreleased
+## 0.40.0 - 2026-12-20
 
 ### Breaking changes
 
@@ -19,7 +19,8 @@ All notable changes to `fastapi-canon` are documented in this file.
   Replace `router.include_channel(...)` and `router.include_channels(...)` with
   `Feature(sockets=[socket], ...)` or `router.include_websocket(socket)` to inherit
   a router's prefix and gates. Move handshake `raises=` to `rejects=`.
-  See [WebSocket migration](docs/24-upgrading.md#websocket-endpoints).
+  Remove unmatched braces from RPC paths, for example change `/{id}}` to
+  `/{id}`. See [WebSocket migration](docs/24-upgrading.md#websocket-endpoints).
 
 - Update wrappers that mirror `Composition`, `Composition.for_test` or
   `ContractSelection` to accept `bundles=`. Keep passing `prefix=` and
@@ -37,36 +38,14 @@ All notable changes to `fastapi-canon` are documented in this file.
   writes to the system temporary directory. Close PostgreSQL transactions
   before teardown to avoid a timeout when dropping the test schema.
 - Update wrappers around `Database.for_test()` to accept the keyword-only
-  `flatten_schemas=False` parameter. Pass `True` to [test models with named
-  schemas on SQLite](docs/09-database.md#isolated-tests). Give each table a
-  unique name across the selected schemas.
+  `flatten_schemas=False` parameter. Pass `True` for named schemas in
+  [SQLite tests](docs/09-database.md#isolated-tests). Give each table a unique
+  name across the selected schemas.
 
 - [Background shutdown](docs/13-background.md#failures-and-shutdown) now gives
   all groups a shared five seconds to finish deliveries and periodic passes.
   For immediate cancellation, pass `background=BackgroundOptions(grace_seconds=0)`
   to `build()` or `grace_seconds=0` to `run_background()` or `group.run()`.
-
-### Added
-
-- Group related features with [`Bundle`](docs/05-composition.md#bundles).
-  Select bundles for tests, contract export and Python or TypeScript
-  `app-sdk` targets using `include-bundles`.
-
-- Inspect owners and foreign keys offline with `fastapi-canon db tables`.
-  Use `Database.for_test()` for isolated SQLite or PostgreSQL tests. Pass
-  `sqlite_advisory_locks="ignore"` to run SQLite tests without advisory locks.
-
-- Register [`@webrtc` endpoints](docs/11-webrtc.md) on features to signal an
-  application-owned peer. Use `WebRTC` to customize ICE servers and timeouts.
-  Endpoints inherit the composition's shared prefix and root router gates.
-- Custom [integrations](docs/05-composition.md#integrations) can set
-  `auto_enable = True` to supply defaults when a feature contributes a part
-  and read the shared root router from `IntegrationContext.root_router`.
-  Route checks can read `RouteContext.dependencies` and `RouteContext.integration`.
-
-## 0.40.0 - unreleased
-
-### Breaking changes
 
 - `check errors` now follows `APIRouter(include=[child])`. Check inherited
   gates and dependencies for newly reported errors before enabling strict CI.
@@ -86,6 +65,22 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 - Route events from an application source to typed
   [background handlers](docs/13-background.md) with `@background.on(EventType)`.
+
+- Group related features with [`Bundle`](docs/05-composition.md#bundles).
+  Select bundles for tests, contract export and Python or TypeScript
+  `app-sdk` targets using `include-bundles`.
+
+- Inspect owners and foreign keys offline with `fastapi-canon db tables`.
+  Use `Database.for_test()` for isolated SQLite or PostgreSQL tests. Pass
+  `sqlite_advisory_locks="ignore"` to run SQLite tests without advisory locks.
+
+- Register [`@webrtc` endpoints](docs/11-webrtc.md) on features to signal an
+  application-owned peer. Use `WebRTC` to customize ICE servers and timeouts.
+  Endpoints inherit the composition's shared prefix and root router gates.
+- Custom [integrations](docs/05-composition.md#integrations) can set
+  `auto_enable = True` to supply defaults when a feature contributes a part
+  and read the shared root router from `IntegrationContext.root_router`.
+  Route checks can read `RouteContext.dependencies` and `RouteContext.integration`.
 
 ## 0.39.0 - 2026-12-20
 

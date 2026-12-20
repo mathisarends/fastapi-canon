@@ -123,14 +123,14 @@ def _main() -> None:
         CanonWebSocketRouter,
     )
 
-    channel = WebSocket("/rpc", default_namespace="health", name="rpc")
+    endpoint = WebSocket("/rpc", default_namespace="health", name="rpc")
 
-    @channel.method("ping")
+    @endpoint.method("ping")
     async def ping() -> str:
         return "pong"
 
     rpc = APIRouter(namespace="health")
-    rpc.include_websocket(channel)
+    rpc.include_websocket(endpoint)
 
     @rpc.socket("/messages", name="messages")
     async def messages(message: SocketInput) -> SocketOutput:
@@ -144,7 +144,7 @@ def _main() -> None:
 
     routers.append(rpc)
     rpc_service = CanonWebSocketRouter()
-    rpc_service.socket("/rpc", channels=[channel])
+    rpc_service.socket(endpoint.path, channels=endpoint.channels)
     rpc_service.socket("/messages", messages, name="messages")
     rpc_service.socket("/session", session, name="session")
 
