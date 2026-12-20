@@ -234,11 +234,14 @@ async def test_raises_keeps_the_input_schema() -> None:
 @pytest.mark.parametrize(
     "raises",
     [
-        ["symbol_rejected"],
-        [
-            symbol_rejected,
-            Error(error=SymbolRejected, status=409, code="symbol_conflict"),
-        ],
+        pytest.param(["symbol_rejected"], id="not-an-error"),
+        pytest.param(
+            [
+                symbol_rejected,
+                Error(error=SymbolRejected, status=409, code="symbol_conflict"),
+            ],
+            id="duplicate-exception",
+        ),
     ],
 )
 def test_invalid_declarations_fail_at_registration(raises: list[Any]) -> None:

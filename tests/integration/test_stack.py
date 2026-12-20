@@ -38,7 +38,5 @@ def test_http_sse_and_rpc_share_application_state_and_close_scopes() -> None:
         )
         contract = export_contracts(app, base_url="ws://testserver").openrpc
         assert contract is not None
-        assert any(
-            method["name"] == "counter.increment" for method in contract["methods"]
-        )
+        assert "counter.increment" in [method["name"] for method in contract["methods"]]
     assert counter.closed

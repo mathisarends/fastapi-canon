@@ -28,7 +28,7 @@ def test_http_routes_cannot_shadow_mcp(path: str, on_app: bool) -> None:
     report = composition.check(app)
 
     assert report.has_errors
-    assert any(issue.code == "canon.mcp.E001" for issue in report.issues)
+    assert "canon.mcp.E001" in [issue.code for issue in report.issues]
     with pytest.raises(FeatureConfigurationError, match=r"MCP path.*conflicts"):
         composition.build(app)
     assert tuple(app.routes) == routes

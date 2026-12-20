@@ -341,7 +341,12 @@ def test_export_preserves_raw_sockets_and_composed_error_catalog(
 
 @pytest.mark.parametrize(
     "kinds",
-    [[], ["openapi", "openapi"], [""], [1]],
+    [
+        pytest.param([], id="empty"),
+        pytest.param(["openapi", "openapi"], id="duplicate"),
+        pytest.param([""], id="blank-name"),
+        pytest.param([1], id="non-string"),
+    ],
 )
 def test_export_rejects_invalid_selection(kinds: list) -> None:
     with pytest.raises(ValueError, match="unique"):

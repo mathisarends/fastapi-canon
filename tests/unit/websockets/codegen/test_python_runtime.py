@@ -587,12 +587,18 @@ async def test_late_response_from_a_served_endpoint_keeps_the_client_usable(
 @pytest.mark.parametrize(
     "payload",
     [
-        {"id": "unknown", "result": 1},
-        {"id": True, "result": 1},
-        {"id": 999},
-        {"id": 999, "result": 1, "error": {"code": -1, "message": "bad"}},
-        {"id": 999, "error": "bad"},
-        {"id": 999, "error": {"code": "bad", "message": "bad"}},
+        pytest.param({"id": "unknown", "result": 1}, id="string-id"),
+        pytest.param({"id": True, "result": 1}, id="boolean-id"),
+        pytest.param({"id": 999}, id="missing-outcome"),
+        pytest.param(
+            {"id": 999, "result": 1, "error": {"code": -1, "message": "bad"}},
+            id="result-and-error",
+        ),
+        pytest.param({"id": 999, "error": "bad"}, id="non-object-error"),
+        pytest.param(
+            {"id": 999, "error": {"code": "bad", "message": "bad"}},
+            id="non-integer-error-code",
+        ),
     ],
 )
 async def test_malformed_unknown_responses_still_fail_pending_calls(

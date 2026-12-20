@@ -223,9 +223,9 @@ def test_error_rejects_static_extensions_that_do_not_match_model() -> None:
 @pytest.mark.parametrize(
     "extensions",
     [
-        {1: "invalid key"},
-        {"value": object()},
-        {"value": float("inf")},
+        pytest.param({1: "invalid key"}, id="non-string-key"),
+        pytest.param({"value": object()}, id="arbitrary-object"),
+        pytest.param({"value": float("inf")}, id="infinite-number"),
     ],
 )
 def test_error_rejects_non_json_static_extensions(extensions: object) -> None:
@@ -254,9 +254,9 @@ def test_error_deeply_freezes_static_json() -> None:
 @pytest.mark.parametrize(
     "headers",
     [
-        {"bad header": "value"},
-        {"Content-Type": "text/plain"},
-        {"Retry-After": 10},
+        pytest.param({"bad header": "value"}, id="invalid-name"),
+        pytest.param({"Content-Type": "text/plain"}, id="content-type"),
+        pytest.param({"Retry-After": 10}, id="non-string-value"),
     ],
 )
 def test_error_rejects_invalid_static_headers(headers: object) -> None:

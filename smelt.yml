@@ -530,31 +530,37 @@ rules:
   fastapi/missing-route-contract: error
   fastapi/redundant-router-name: error
 
+  fastapi-canon/prefer-empty-response: error
+
   pydantic/forbidden-settings-default: hint
   pydantic/prefer-model: off
   pydantic/prefer-secret-type: error
   dishka/redundant-provider: error
 
+  tests/bundled-exception-cases: error
   tests/duplicate-test-double: error
   tests/echoed-expectation: error
   tests/elapsed-time-assertion: error
   tests/excess-patches: {severity: error, max: 1}
   tests/fixture-shadowing: error
   tests/forbidden-mock: error
-  tests/independent-case-loop: error
+  tests/independent-case-loop: {severity: error, exception_loops: true}
   tests/inline-cleanup: hint
   tests/misplaced-test: error
   tests/missing-await-assertion: error
+  tests/missing-case-id: {severity: error, max_string_length: 100}
   tests/missing-mock-spec: error
   tests/missing-outcome-check: error
   tests/missing-skip-reason: error
   tests/nondeterministic-data: error
-  tests/parameter-dependent-branch: hint
+  tests/opaque-assertion: error
+  tests/parameter-dependent-branch: {severity: hint, expected_values: true}
   tests/private-access: error
   tests/real-time-wait: error
+  tests/redundant-parametrization: error
   tests/string-patch-target: error
   tests/stubbed-subject: error
-  tests/unbounded-wait: error
+  tests/unbounded-wait: {severity: error, polling_loops: true}
   tests/vacuous-assertion: error
 
   docs/excess-document-words: error

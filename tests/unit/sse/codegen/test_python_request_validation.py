@@ -78,16 +78,16 @@ def request_document(*, body=False):
 @pytest.mark.parametrize(
     "arguments",
     [
-        {"run_id": "invalid"},
-        {"limit": 1},
-        {"limit": 12},
-        {"limit": 3},
-        {"search": "x"},
-        {"search": "x" * 13},
-        {"scores": [0]},
-        {"scores": [5]},
-        {"x_trace": "bad"},
-        {"run_id": None},
+        pytest.param({"run_id": "invalid"}, id="invalid-run-id"),
+        pytest.param({"limit": 1}, id="limit-below-minimum"),
+        pytest.param({"limit": 12}, id="limit-above-maximum"),
+        pytest.param({"limit": 3}, id="limit-not-a-multiple"),
+        pytest.param({"search": "x"}, id="search-too-short"),
+        pytest.param({"search": "x" * 13}, id="search-too-long"),
+        pytest.param({"scores": [0]}, id="score-at-lower-bound"),
+        pytest.param({"scores": [5]}, id="score-at-upper-bound"),
+        pytest.param({"x_trace": "bad"}, id="invalid-trace"),
+        pytest.param({"run_id": None}, id="null-run-id"),
     ],
 )
 async def test_invalid_parameters_fail_at_call_without_transport(

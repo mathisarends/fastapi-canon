@@ -1,7 +1,7 @@
 # 92. Architecture and test guardrails
 
 [smelt.yml](../smelt.yml) defines dependency boundaries, source conventions and
-test policies. The development lockfile pins `smelt-cli==0.28.0`.
+test policies. The development lockfile pins `smelt-cli==0.29.0`.
 [.smelt.schema.json](../.smelt.schema.json) provides editor completion.
 
 ## Run the policy
@@ -18,7 +18,7 @@ The gate fails on warnings and errors. Use `--show-coverage` for the source
 inventory and `--show-hints` for design reviews such as facade ownership,
 discriminators, provider registrations and callable operations.
 Changed-file checks still enforce complete coverage. Limit the README to
-300 words and each learning-path guide to 1,500 words, including examples.
+600 words and each learning-path guide to 1,500 words, including examples.
 
 Keep application factories at the deployment entry point. Put reusable logic
 in modules that can be imported without bootstrapping the app.
@@ -34,8 +34,11 @@ instead of `dict[str, Any]`, and `dict[str, JsonValue]` for JSON whose keys Cano
 does not own. Give a public document or foreign mapping an inline exception.
 Name shared mapping keys with a type alias. Store values that change together
 in one record per key. Name inputs before unpacking them with `*`.
-FastAPI routes declare `operation_id`, `status_code` and `response_model`.
-Tests wait for events instead of sleeping and assert deadlines, not durations.
+Plain FastAPI routes declare `operation_id`, `status_code` and `response_model`;
+Canon routes may infer them. Declare an empty 204 with
+`response=CanonResponse.empty()` instead of returning a `Response`.
+Tests wait for events instead of sleeping or polling and assert deadlines, not
+durations.
 
 Keep library `__all__` lists in package facades (`__init__.py`). Re-export
 through the immediate subpackage's facade; do not add modules that only forward
@@ -101,6 +104,10 @@ unit tests normally allow one object-targeted patch and give collaborator mocks
 a `spec`. A local fixture needs a name distinct from its `conftest.py` fixtures.
 The configuration records the few existing exceptions and their reasons.
 
+Name container cases with `pytest.param(..., id="blank-reason")` and pass
+expected values as parameters. Give each independent expected exception its own
+case, and assert membership on the observed values instead of inside `any()`.
+
 Tests that mirror a Canon module may import that package's internals. All other
 tests use documented imports.
 
@@ -108,13 +115,14 @@ tests use documented imports.
 
 Pin the latest stable `smelt-cli` in the development group and refresh the lockfile.
 Regenerate the editor schema as UTF-8 and review the
-[upstream rule catalog](https://github.com/mathisarends/smelt/blob/v0.28.0/docs/rules/README.md)
-and [upgrade guide](https://github.com/mathisarends/smelt/blob/v0.28.0/docs/upgrading.md).
+[upstream rule catalog](https://github.com/mathisarends/smelt/blob/v0.29.0/docs/rules/README.md)
+and [upgrade guide](https://github.com/mathisarends/smelt/blob/v0.29.0/docs/upgrading.md).
 Run the full policy and inspect new findings before adopting rules.
 Keep suppressions and exclusions tied to actual contracts.
 
-The official Smelt skill and offline rule references for the pinned release are
-checked in under `.agents/skills/smelt`. Refresh them with every Smelt upgrade:
+The official Smelt skill for the pinned release is checked in under
+`.agents/skills/smelt`; `smelt explain` shows the rule references offline.
+Refresh the skill with every Smelt upgrade:
 
 ```console
 uv run --frozen smelt skill install --force

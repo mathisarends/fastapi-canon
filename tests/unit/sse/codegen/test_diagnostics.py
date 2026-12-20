@@ -33,14 +33,26 @@ def test_operation_selection_omits_unreachable_models_and_diagnostics():
     assert not contract.declarations and not diagnostics
 
 
-@pytest.mark.parametrize("selection", [("missing",), (), ("events", "events")])
+@pytest.mark.parametrize(
+    "selection",
+    [
+        pytest.param(("missing",), id="unknown"),
+        pytest.param((), id="empty"),
+        pytest.param(("events", "events"), id="duplicate"),
+    ],
+)
 def test_invalid_operation_selection_is_rejected(selection):
     with pytest.raises(ContractError, match="operation"):
         build_ir(event_document(str), include_operations=selection)
 
 
-@pytest.mark.parametrize("required_defaults", [False, True])
-def test_default_discriminator_warns_only_when_optional_in_output(required_defaults):
+@pytest.mark.parametrize(
+    ("required_defaults", "categories"),
+    [(False, [OptionalDiscriminatorWarning]), (True, [])],
+)
+def test_default_discriminator_warns_only_when_optional_in_output(
+    required_defaults, categories
+):
     config = ConfigDict(
         json_schema_mode_override="serialization",
         json_schema_serialization_defaults_required=required_defaults,
@@ -51,10 +63,9 @@ def test_default_discriminator_warns_only_when_optional_in_output(required_defau
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         contract = event_contract(event)
-    assert len(caught) == (0 if required_defaults else 1)
-    if caught:
-        assert caught[0].category is OptionalDiscriminatorWarning
-        message = str(caught[0].message)
+    assert [warning.category for warning in caught] == categories
+    for warning in caught:
+        message = str(warning.message)
         for part in ("events", "GET /events", "First", "kind", "remains optional"):
             assert part in message
     model = next(item.type for item in contract.declarations if item.name == "First")

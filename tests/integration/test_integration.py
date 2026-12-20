@@ -176,10 +176,9 @@ def test_attached_route_contributes_its_contract_and_dependency_check() -> None:
     app = satisfied.build(FastAPI())
 
     assert [issue.code for issue in missing.issues] == ["example.E002"]
-    assert any(
-        result.name == "example.dependencies:routes:/example/route"
-        for result in report.checks
-    )
+    assert "example.dependencies:routes:/example/route" in [
+        result.name for result in report.checks
+    ]
     document = export_contracts(app, kinds=["example"], base_url="https://api.test")
     assert document.documents["example"] == {
         "paths": ["/example/route"],

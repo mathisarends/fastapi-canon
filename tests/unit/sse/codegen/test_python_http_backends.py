@@ -27,8 +27,12 @@ def test_httpx_remains_default_and_httpx2_is_explicit():
         generate_python(contract, http_client="requests")
 
 
-@pytest.mark.parametrize("backend", ["httpx", "httpx2"])
-def test_cli_selects_backend_and_detects_backend_drift(tmp_path, backend):
+@pytest.mark.parametrize(
+    ("backend", "default_check_status"), [("httpx", 0), ("httpx2", 1)]
+)
+def test_cli_selects_backend_and_detects_backend_drift(
+    tmp_path, backend, default_check_status
+):
     schema = tmp_path / "openapi.json"
     schema.write_text(json.dumps(export_schema(app)), encoding="utf-8")
     args = [
@@ -42,7 +46,7 @@ def test_cli_selects_backend_and_detects_backend_drift(tmp_path, backend):
     selected = [*args, "--python-http-client", backend]
     assert main(["generate", *selected]) == 0
     assert main(["check", "--app", "examples.sse.agent_runs:app", *selected]) == 0
-    assert main(["check", *args]) == (0 if backend == "httpx" else 1)
+    assert main(["check", *args]) == default_check_status
     assert main(["generate", "--check", *selected]) == 0
 
 
