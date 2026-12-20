@@ -72,10 +72,12 @@ Shared errors and common generation are documented in `docs/02-errors.md` and
   edge cases a reader does not need to act. Agents tend to over-explain here.
 - Write for people who need to choose, install or use Canon. Lead with the task,
   show one small working example, then explain only the behavior needed to use it.
-- The README explains the idea: one comparison, installation and links into the
-  docs. The docs teach: `01`–`19` form the learning path, `20`–`89` reference
-  pages and `90`+ contributor pages; `integrations/` pages are numbered in reading
-  order. Each learning-path guide links to the previous and next guide.
+- The README explains the idea: what Canon is, one short example per core concept,
+  installation and links into the docs. Use absolute links because PyPI renders it,
+  and show published APIs only. The docs teach: `01`–`19` form the learning path,
+  `20`–`89` reference pages and `90`+ contributor pages; `integrations/` pages are
+  numbered in reading order. Each learning-path guide links to the previous and
+  next guide.
 - Document public contracts, ownership, limitations and migration steps. Read
   implementation details from code and executable policy; do not narrate modules,
   internal call graphs, test inventories or completed development work in guides.

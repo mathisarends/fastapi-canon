@@ -103,10 +103,10 @@ def _inject_endpoint[EndpointT: Callable[..., Any]](
         raise TypeError(
             "Endpoint constructors with injection need a typed function or callable instance"
         )
-    if inspect.iscoroutinefunction(endpoint) or inspect.isasyncgenfunction(endpoint):
+    if inspect.iscoroutinefunction(endpoint):
         wrapped = _inject_async(endpoint, parameters)
     else:
-        wrapped = _inject_sync(endpoint, hints, parameters)
+        wrapped = _inject_parameters(endpoint, hints, parameters)
     wrapped.__dict__["__canon_declared_endpoint__"] = getattr(
         endpoint, "__canon_declared_endpoint__", endpoint
     )
@@ -250,7 +250,7 @@ def _inject_async[EndpointT: Callable[..., Any]](
     return cast("EndpointT", injected)
 
 
-def _inject_sync[EndpointT: Callable[..., Any]](
+def _inject_parameters[EndpointT: Callable[..., Any]](
     endpoint: EndpointT, hints: dict[str, Any], parameters: Any
 ) -> EndpointT:
     replaced: list[Parameter] = []
@@ -263,12 +263,20 @@ def _inject_sync[EndpointT: Callable[..., Any]](
             annotations[name] = hint
         replaced.append(parameter.replace(annotation=hint))
 
-    if inspect.isgeneratorfunction(endpoint):
+    if inspect.isasyncgenfunction(endpoint):
+
+        async def async_generator(*args: Any, **kwargs: Any) -> Any:
+            async with aclosing(endpoint(*args, **kwargs)) as iterator:
+                async for item in iterator:
+                    yield item
+
+        wrapper: Callable[..., Any] = async_generator
+    elif inspect.isgeneratorfunction(endpoint):
 
         def generator(*args: Any, **kwargs: Any) -> Any:
             yield from endpoint(*args, **kwargs)
 
-        wrapper: Callable[..., Any] = generator
+        wrapper = generator
     else:
 
         def function(*args: Any, **kwargs: Any) -> Any:

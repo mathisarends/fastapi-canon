@@ -11,11 +11,15 @@ if TYPE_CHECKING:
 
 
 from fastapi_canon.integrations.websockets.dependencies import RpcResolver
+from fastapi_canon.routing.injection import IdentityScope, identity_scope
 
 
 class DishkaResolver:
-    def __init__(self, container: AsyncContainer) -> None:
+    def __init__(
+        self, container: AsyncContainer, identities: IdentityScope | None = None
+    ) -> None:
         self._container = container
+        self._identities = identities
 
     async def resolve[DependencyT](self, dependency: type[DependencyT]) -> DependencyT:
         return await self._container.get(dependency)
@@ -43,11 +47,20 @@ class DishkaResolver:
             context=dict(context),
             scope=Scope.SESSION,
         ) as session_container:
-            yield DishkaResolver(session_container)
+            identities = context.get(IdentityScope)
+            yield DishkaResolver(
+                session_container,
+                identities if isinstance(identities, IdentityScope) else None,
+            )
 
     @asynccontextmanager
     async def enter_scope(self) -> AsyncGenerator[RpcResolver, None]:
-        async with self._container() as request_container:
+        child = (
+            self._container(context={IdentityScope: self._identities})
+            if self._identities is not None
+            else self._container()
+        )
+        async with child as request_container:
             yield DishkaResolver(request_container)
 
 
@@ -66,7 +79,12 @@ class Dishka:
         previous = getattr(websocket.state, "dishka_container", None)
         parent = previous or websocket.app.state.dishka_container
         async with parent(
-            {WebSocket: websocket, HTTPConnection: websocket}, scope=Scope.REQUEST
+            {
+                WebSocket: websocket,
+                HTTPConnection: websocket,
+                IdentityScope: identity_scope(websocket),
+            },
+            scope=Scope.REQUEST,
         ) as request_container:
             websocket.state.dishka_container = request_container
             try:

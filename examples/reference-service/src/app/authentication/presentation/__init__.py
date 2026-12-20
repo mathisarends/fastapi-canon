@@ -1,3 +1,3 @@
-from app.authentication.presentation.dependencies import AuthenticatedUserId
+from app.authentication.presentation.gates import signed_in
 
-__all__ = ["AuthenticatedUserId"]
+__all__ = ["signed_in"]

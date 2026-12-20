@@ -4,12 +4,22 @@ from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from inspect import getattr_static, iscoroutinefunction
 
-from dishka import AsyncContainer, Scope
+from dishka import AsyncContainer, Provider, Scope
 from dishka.integrations.starlette import ContainerMiddleware
 from fastapi import APIRouter, Depends, FastAPI, Request
 from starlette.requests import HTTPConnection
 from starlette.types import Receive, Send
 from starlette.types import Scope as ASGIScope
+
+from fastapi_canon.routing.injection import IdentityScope, identity_scope
+
+
+def identity_provider(identities: frozenset[type]) -> Provider:
+    provider = Provider(scope=Scope.REQUEST)
+    provider.from_context(IdentityScope)
+    for identity in identities:
+        provider.provide(_identity_factory(identity), provides=identity)
+    return provider
 
 
 class ServiceScope[ServiceT]:
@@ -81,10 +91,22 @@ async def _http_request_scope(
         yield
         return
     async with connection.app.state.dishka_container(
-        {Request: connection, HTTPConnection: connection}, scope=Scope.REQUEST
+        {
+            Request: connection,
+            HTTPConnection: connection,
+            IdentityScope: identity_scope(connection),
+        },
+        scope=Scope.REQUEST,
     ) as container:
         connection.state.dishka_container = container
         try:
             yield
         finally:
             connection.state.dishka_container = connection.app.state.dishka_container
+
+
+def _identity_factory(identity: type) -> Callable[[IdentityScope], object]:
+    def resolve(scope: IdentityScope) -> object:
+        return scope.get(identity)
+
+    return resolve

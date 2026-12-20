@@ -1,73 +1,153 @@
 # fastapi-canon
 
-[![PyPI](https://img.shields.io/pypi/v/fastapi-canon?color=blue)](https://pypi.org/project/fastapi-canon/)
-[![Python](https://img.shields.io/pypi/pyversions/fastapi-canon)](https://pypi.org/project/fastapi-canon/)
-[![CI](https://github.com/mathisarends/fastapi-canon/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mathisarends/fastapi-canon/actions/workflows/ci.yml)
-[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
-[![Checked with mypy](https://img.shields.io/badge/mypy-checked-2a6db2)](https://mypy-lang.org/)
-[![License](https://img.shields.io/pypi/l/fastapi-canon)](LICENSE)
+[![PyPI version](https://img.shields.io/pypi/v/fastapi-canon?style=for-the-badge&logo=pypi&logoColor=white&color=3776AB)](https://pypi.org/project/fastapi-canon/)
+[![Python versions](https://img.shields.io/pypi/pyversions/fastapi-canon?style=for-the-badge&logo=python&logoColor=white&color=3776AB)](https://pypi.org/project/fastapi-canon/)
+[![CI status](https://img.shields.io/github/actions/workflow/status/mathisarends/fastapi-canon/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/mathisarends/fastapi-canon/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge)](https://github.com/mathisarends/fastapi-canon/blob/main/LICENSE)
 
-Generate typed Python and TypeScript clients for HTTP, server-sent events
-and WebSocket RPC from one FastAPI app.
+**The parts every large FastAPI app ends up writing, written once.**
 
-**Plain FastAPI** needs a WebSocket message format, dispatch and error handling.
+FastAPI gives you great endpoints. As an app grows, you also need consistent
+errors, access rules, streams that fail cleanly, a WebSocket protocol and
+clients that stay in sync. Most teams invent these again in every project.
+
+Canon is one *canonical* answer to each of them. You declare errors, access
+rules and streams in Python types, and the same declarations drive runtime
+behavior, API contracts and generated clients. It is still FastAPI: your app,
+your routes, your `Depends`.
+
+| You need | With Canon |
+| --- | --- |
+| The same error format everywhere | [Declare an `Error` once](#errors) |
+| Access rules you can't forget | [Put a gate on the router](#authentication) |
+| Streams that don't just go silent | [Typed SSE with a defined ending](#streams) |
+| Calls over WebSockets | [Typed methods instead of a message loop](#websockets) |
+| Clients that match the server | [Generate Python and TypeScript](#clients) |
+| Structure beyond one `main.py` | [Compose features](#composition) |
+
+The examples below are parts of one small tasks app.
+
+## Errors
+
+Raise plain exceptions. Declare once what the client may see.
 
 ```python
-@app.websocket("/ws")
-async def ws(websocket: WebSocket) -> None:
-    await websocket.accept()
-    while True:
-        message = await websocket.receive_json()
-        if message.get("method") != "tasks.complete":
-            await websocket.send_json({"id": message.get("id"), "error": "unknown"})
-            continue
-        try:
-            task = await service.complete(int(message["params"]["task_id"]))
-            await websocket.send_json(
-                {"id": message["id"], "result": task.model_dump()}
-            )
-        except TaskMissing:
-            await websocket.send_json({"id": message["id"], "error": "not found"})
+task_missing = Error(TaskMissing, status=404, code="task_missing")
+
+
+@router.get("/{task_id}", raises=[task_missing])
+async def get(task_id: int, service: Inject[TaskService]) -> Task:
+    return await service.get(task_id)
 ```
 
-**Canon** derives the RPC contract from the method and its declared error.
+Clients receive [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html) Problem
+Details, and OpenAPI documents them. The same `task_missing` works for HTTP, SSE
+and WebSockets. [Errors guide →](https://github.com/mathisarends/fastapi-canon/blob/main/docs/02-errors.md)
 
-The example uses [`WebSocketChannel`](docs/24-upgrading.md#websocket-channels)
-from Canon 0.37.0.
+## Authentication
+
+You decide how users log in. Canon makes sure the rule applies everywhere.
 
 ```python
-from fastapi_canon.integrations.websockets import WebSocketChannel
-
-tasks = WebSocketChannel(namespace="tasks")
+signed_in = authenticated(Account, error=login_required)
 
 
-@tasks.method(raises=[task_missing])
+@gate(requires=signed_in)
+async def is_admin(user: Inject[Account]) -> bool:
+    return user.admin
+
+
+router = APIRouter(prefix="/tasks", namespace="tasks", requires=signed_in)
+
+
+@router.delete("/{task_id}", requires=is_admin, raises=[task_missing])
+async def delete(task_id: int, service: Inject[TaskService]) -> None:
+    await service.delete(task_id)
+```
+
+Every route on this router requires a login, and the 401 and 403 responses
+document themselves. [Access gates guide →](https://github.com/mathisarends/fastapi-canon/blob/main/docs/05-composition.md#access-gates)
+
+## Streams
+
+Yield Pydantic models for tokens, progress or live updates.
+
+```python
+@router.get(
+    "/{task_id}/events", response_class=EventSourceResponse, raises=[task_missing]
+)
+async def events(task_id: int, feed: Inject[TaskEvents]) -> AsyncIterator[TaskUpdated]:
+    async for update in feed.watch(task_id):
+        yield update
+```
+
+A stream ends with a completion event or a typed problem, so clients can tell
+"done" from "connection lost". [Streaming guide →](https://github.com/mathisarends/fastapi-canon/blob/main/docs/03-streaming.md)
+
+## WebSockets
+
+Write functions, not a `while True` loop with hand-made message types.
+
+```python
+channel = WebSocketChannel(namespace="tasks")
+
+
+@channel.method(raises=[task_missing])
 async def complete(task_id: int, service: Inject[TaskService]) -> Task:
     return await service.complete(task_id)
 
 
-router.include_channel(tasks, path="/ws")
+@channel.stream()
+async def history(task_id: int, feed: Inject[TaskEvents]) -> AsyncIterator[TaskUpdated]:
+    async for update in feed.watch(task_id):
+        yield update
 ```
 
-Both [generated clients](docs/06-codegen.md) expose `tasks.complete`.
+Canon handles request IDs, concurrent calls, cancellation and errors over one
+connection. [WebSockets guide →](https://github.com/mathisarends/fastapi-canon/blob/main/docs/04-websockets.md)
+
+## Clients
+
+`fastapi-canon generate` turns all of this into one client.
 
 ```python
-task = await client.tasks.complete(task_id=1)
+async with ApiClient("http://localhost:8000") as api:
+    task = await api.tasks.get(task_id=1)  # HTTP
+    async for event in api.tasks.events(task_id=1):  # SSE
+        print(event.title)
+    await api.tasks.complete(task_id=1)  # WebSocket
 ```
 
-```ts
-const task = await client.tasks.complete({ task_id: 1 });
+TypeScript works the same way. Run `fastapi-canon generate --check` in CI to
+catch drift. [Client generation guide →](https://github.com/mathisarends/fastapi-canon/blob/main/docs/06-codegen.md)
+
+## Composition
+
+A feature bundles its routes and services. Canon assembles the app.
+
+```python
+tasks = Feature(name="tasks", routers=[router], providers=[TaskProvider])
+app = Composition(features=[tasks]).build(FastAPI())
 ```
 
-## Installation
+Missing services, wrong scopes and conflicting routes fail at build time, not on
+the first request. [Composition guide →](https://github.com/mathisarends/fastapi-canon/blob/main/docs/05-composition.md)
+
+**Also included:** [database and migrations](https://github.com/mathisarends/fastapi-canon/blob/main/docs/09-database.md) ·
+[OpenTelemetry](https://github.com/mathisarends/fastapi-canon/blob/main/docs/10-observability.md) · [MCP tools](https://github.com/mathisarends/fastapi-canon/blob/main/docs/12-mcp.md) ·
+[file uploads](https://github.com/mathisarends/fastapi-canon/blob/main/docs/08-file-transfers.md)
+
+## Get started
 
 ```console
-uv add fastapi-canon
+uv add "fastapi-canon[sse,websockets]"
+uv add --dev "fastapi-canon[codegen]"
 ```
 
-Python 3.12–3.15. For the [quickstart](docs/01-quickstart.md), install
-`fastapi-canon[sse,websockets]` and add `fastapi-canon[codegen]` for development.
+Python 3.12–3.15. Start with the [quickstart](https://github.com/mathisarends/fastapi-canon/blob/main/docs/01-quickstart.md). You can also
+build a composition into an existing app: its routes keep working, and their
+errors become Problem Details too.
 
-[Guides](docs/README.md) · [Examples](examples/README.md) ·
-[Compatibility](docs/25-compatibility.md) · [Upgrading](docs/24-upgrading.md) ·
-[Changelog](CHANGELOG.md)
+[Guides](https://github.com/mathisarends/fastapi-canon/blob/main/docs/README.md) · [Examples](https://github.com/mathisarends/fastapi-canon/blob/main/examples/README.md) ·
+[Compatibility](https://github.com/mathisarends/fastapi-canon/blob/main/docs/25-compatibility.md) · [Upgrading](https://github.com/mathisarends/fastapi-canon/blob/main/docs/24-upgrading.md) ·
+[Changelog](https://github.com/mathisarends/fastapi-canon/blob/main/CHANGELOG.md)

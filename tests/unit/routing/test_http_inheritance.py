@@ -1,6 +1,4 @@
 from copy import deepcopy
-from dataclasses import FrozenInstanceError
-from typing import Any
 
 import pytest
 from dishka import Provider, Scope, provide
@@ -16,7 +14,6 @@ from fastapi_canon import (
     Error,
     ErrorOptions,
     Feature,
-    RouterPolicy,
 )
 from fastapi_canon.error import ErrorConfigurationError, ErrorRegistry
 from fastapi_canon.errors import FeatureConfigurationError
@@ -52,42 +49,7 @@ async def require_user(authorization: str | None = Header(default=None)) -> None
         raise AuthenticationRequired
 
 
-PROTECTED = RouterPolicy(
-    dependencies=[Depends(require_user)],
-    raises=[AUTHENTICATION_REQUIRED, FORBIDDEN],
-)
-
-
-def test_policy_copies_sequences_and_is_frozen() -> None:
-    dependencies = [Depends(require_user)]
-    errors = [AUTHENTICATION_REQUIRED]
-    policy = RouterPolicy(dependencies=dependencies, raises=errors)
-    dependencies.clear()
-    errors.clear()
-    assert len(policy.dependencies) == 1
-    assert policy.raises == (AUTHENTICATION_REQUIRED,)
-    with pytest.raises(FrozenInstanceError):
-        policy.raises = ()  # type: ignore[misc]  # Frozen policy under test.
-
-
-@pytest.mark.parametrize(
-    ("options", "message"),
-    [
-        ({"raises": "invalid"}, "must be a sequence"),
-        ({"dependencies": None}, "must be a sequence"),
-        ({"dependencies": "invalid"}, "must be a sequence"),
-        ({"dependencies": [object()]}, "Depends instance"),
-        ({"raises": [object()]}, "Error instance"),
-    ],
-)
-def test_policy_rejects_invalid_configuration(
-    options: dict[str, Any], message: str
-) -> None:
-    with pytest.raises(ErrorConfigurationError, match=message):
-        RouterPolicy(**options)
-
-
-def test_router_policy_combines_contracts_dependencies_and_dishka_injection() -> None:
+def test_router_combines_contracts_dependencies_and_dishka_injection() -> None:
     calls: list[str] = []
 
     async def local_dependency() -> None:
@@ -99,9 +61,8 @@ def test_router_policy_combines_contracts_dependencies_and_dishka_injection() ->
             return "injected"
 
     router = CanonAPIRouter(
-        policy=PROTECTED,
-        raises=[FORBIDDEN],
-        dependencies=[Depends(local_dependency)],
+        raises=[AUTHENTICATION_REQUIRED, FORBIDDEN],
+        dependencies=[Depends(require_user), Depends(local_dependency)],
         route_class=DishkaRoute,
     )
 
@@ -133,12 +94,11 @@ def test_router_policy_combines_contracts_dependencies_and_dishka_injection() ->
         "https://example.test/problems/forbidden",
         "https://example.test/problems/missing_item",
     }
-    assert router.policy is PROTECTED
     assert router.raises == (AUTHENTICATION_REQUIRED, FORBIDDEN)
     assert MISSING in tuple(feature.error_registry or ())
 
 
-def test_router_factory_policy_extends_nested_feature_routers() -> None:
+def test_router_factory_extends_nested_feature_routers() -> None:
     child = CanonAPIRouter()
 
     @child.get("/items/{item_id}", raises=[MISSING])
@@ -157,10 +117,13 @@ def test_router_factory_policy_extends_nested_feature_routers() -> None:
     parent = APIRouter()
     parent.include_router(child)
     feature = Feature(name="items", routers=[parent])
-    policy = RouterPolicy(dependencies=PROTECTED.dependencies, raises=PROTECTED.raises)
     composition = Composition(
         features=(feature,),
-        router_factory=lambda: CanonAPIRouter(prefix="/api", policy=policy),
+        router_factory=lambda: CanonAPIRouter(
+            prefix="/api",
+            dependencies=[Depends(require_user)],
+            raises=[AUTHENTICATION_REQUIRED, FORBIDDEN],
+        ),
     )
     protected = FastAPI()
     protected.get("/health")(lambda: "ok")
@@ -200,23 +163,20 @@ def test_router_factory_policy_extends_nested_feature_routers() -> None:
     assert child.raises == ()
 
 
-def test_invalid_policy_type_is_rejected() -> None:
-    with pytest.raises(ErrorConfigurationError, match="RouterPolicy instance"):
-        CanonAPIRouter(policy=object())  # type: ignore[arg-type]  # Invalid policy under test.
-
-
 @pytest.mark.parametrize("scope", ["router", "composition"])
-def test_policy_registry_collisions_are_rejected(scope: str) -> None:
+def test_router_registry_collisions_are_rejected(scope: str) -> None:
     other = Error(Forbidden, status=403, code="other_forbidden", title="Other")
     app = FastAPI()
     original_routes = tuple(app.routes)
     with pytest.raises(ErrorConfigurationError, match="exception"):
         if scope == "router":
-            CanonAPIRouter(policy=PROTECTED, raises=[other])
+            CanonAPIRouter(raises=[FORBIDDEN, other])
         else:
             Composition(
                 features=(Feature(name="other", errors=[other]),),
-                router_factory=lambda: CanonAPIRouter(policy=PROTECTED),
+                router_factory=lambda: CanonAPIRouter(
+                    raises=[AUTHENTICATION_REQUIRED, FORBIDDEN]
+                ),
             ).build(app)
     assert tuple(app.routes) == original_routes
 
@@ -229,26 +189,25 @@ def test_inherited_status_rejects_manual_collision_before_installation() -> None
     with pytest.raises(FeatureConfigurationError, match="inherits response status 401"):
         Composition(
             features=(Feature(name="items", routers=[router]),),
-            router_factory=lambda: CanonAPIRouter(policy=PROTECTED),
+            router_factory=lambda: CanonAPIRouter(
+                raises=[AUTHENTICATION_REQUIRED, FORBIDDEN]
+            ),
         ).build(app)
     assert tuple(app.routes) == original_routes
     assert app.openapi_schema is None
 
 
-def test_dependency_only_policy_preserves_normalizers_and_deduplicates_execution() -> (
-    None
-):
+def test_router_dependency_preserves_normalizers_and_deduplicates_execution() -> None:
     calls: list[str] = []
 
     async def prerequisite() -> None:
         calls.append("called")
 
-    policy = RouterPolicy(dependencies=[Depends(prerequisite)])
-    router = CanonAPIRouter(policy=policy)
+    router = CanonAPIRouter(dependencies=[Depends(prerequisite)])
     router.get("/items")(lambda: None)
     app = Composition(
         features=(Feature(name="items", routers=[router]),),
-        router_factory=lambda: CanonAPIRouter(policy=policy),
+        router_factory=lambda: CanonAPIRouter(dependencies=[Depends(prerequisite)]),
     ).build(FastAPI())
     assert TestClient(app).get("/items").status_code == 200
     assert calls == ["called"]
@@ -295,7 +254,6 @@ def test_parent_raises_extend_operations_included_without_composition() -> None:
 
 def test_inherited_422_includes_automatic_validation() -> None:
     invalid = Error(ValueError, status=422, code="invalid_input", title="Invalid input")
-    policy = RouterPolicy(raises=[invalid])
     router = CanonAPIRouter()
 
     @router.get("/items/{item_id}")
@@ -304,7 +262,7 @@ def test_inherited_422_includes_automatic_validation() -> None:
 
     app = Composition(
         features=(Feature(name="items", routers=[router]),),
-        router_factory=lambda: CanonAPIRouter(policy=policy),
+        router_factory=lambda: CanonAPIRouter(raises=[invalid]),
     ).build(FastAPI())
     response = app.openapi()["paths"]["/items/{item_id}"]["get"]["responses"]["422"]
     assert response["content"]["application/problem+json"]["schema"] == {

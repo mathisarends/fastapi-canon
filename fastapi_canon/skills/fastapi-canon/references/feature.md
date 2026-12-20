@@ -44,7 +44,7 @@ def create_app() -> FastAPI:
 - Keep `provide(Impl, provides=Port)` static so `check errors` can follow it.
 - Also on `Feature`: `errors`, `lifespan`, `checks`, `integrations`.
   On `Composition`: `integrations`, `overrides`, `request_logging`, `middleware`.
-- Shared auth: `APIRouter(policy=RouterPolicy(...))`. Empty/binary responses:
+- Shared auth: `APIRouter(requires=signed_in)` with a typed `@authenticated(error=...)` function. Empty/binary responses:
   `CanonResponse`. Tracing: `fastapi_canon.integrations.opentelemetry`.
 
 Guides: [composition](https://github.com/mathisarends/fastapi-canon/blob/main/docs/05-composition.md),
