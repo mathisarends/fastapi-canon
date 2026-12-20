@@ -253,7 +253,7 @@ class RpcServer:
                 logger.exception(
                     "RPC error binding %s failed for method %s", contract.code, method
                 )
-                return _internal_error(declared)
+                return RpcInternalError()
         else:
             try:
                 mapped = (
@@ -265,7 +265,7 @@ class RpcServer:
                     raise TypeError("RPC error mapper must return RpcError or None")
             except Exception:
                 logger.exception("RPC error mapper failed for method %s", method)
-                return _internal_error(declared)
+                return RpcInternalError()
         if mapped is not None:
             if not mapped.is_builtin and not isinstance(mapped, declared):
                 logger.error(
@@ -273,10 +273,10 @@ class RpcServer:
                     method,
                     type(mapped).__name__,
                 )
-                return _internal_error(declared)
+                return RpcInternalError()
             return mapped
         logger.error("RPC method %s failed", method, exc_info=error)
-        return _internal_error(declared)
+        return RpcInternalError()
 
     def _request_timeout(self, raw_request: object) -> float | None:
         method = self._methods.get(_request_method(raw_request) or "")
@@ -439,22 +439,3 @@ def _looks_like_notification(raw_request: object) -> bool:
         and raw_request.get("jsonrpc") == "2.0"
         and isinstance(raw_request.get("method"), str)
     )
-
-
-def _internal_error(declared: tuple[type[RpcError], ...]) -> RpcError:
-    from fastapi_canon.error import resolved_registry
-    from fastapi_canon.error.catalog import internal_problem
-    from fastapi_canon.websockets.errors import CanonBinding
-
-    error = RpcInternalError()
-    binding = next(
-        (
-            contract_of(item)
-            for item in declared
-            if isinstance(contract_of(item), CanonBinding)
-        ),
-        None,
-    )
-    if isinstance(binding, CanonBinding):
-        error.problem = internal_problem(resolved_registry(binding.registry))
-    return error

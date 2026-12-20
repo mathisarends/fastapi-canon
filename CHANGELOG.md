@@ -6,11 +6,16 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+- `check errors` now follows `APIRouter(include=[child])`. Check inherited
+  gates and dependencies for newly reported errors before enabling strict CI.
 - Replace `Workers` with `Background`, `.worker()` with `.task()`,
   `Feature(workers=...)` with `Feature(background=...)` and `run_workers()` with
   `run_background()`. Handlers start with FastAPI by default. Remove
   `workers=True` and [set `background=False` in API-only processes](docs/24-upgrading.md#unreleased-background-handlers).
-
+- Unexpected RPC failures always return `-32603` with `internal_error`.
+  Catch `RpcRemoteError` for these failures, including on methods with Canon
+  error declarations. Remove checks for `ProblemError` with `internal_server_error`
+  from this RPC fallback. Keep handling declared problems as before.
 - `Composition.build()` now leaves process-wide logging untouched. Run tests
   inside `with TestClient(app):` to activate logging. Handle configuration
   conflicts at lifespan startup and use the same settings for concurrent apps.

@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 import pytest
+from fastapi_canon import Error
 from fastapi_canon.websockets import (
     Limits,
     Middleware,
@@ -519,6 +520,30 @@ async def test_batch_size_limit_rejects_batch() -> None:
     )
     assert isinstance(response, RpcFailure)
     assert response.error.code == RpcErrorCode.INVALID_REQUEST
+
+
+@pytest.mark.parametrize(
+    "raises",
+    [(), (Error(error=LookupError, status=404, code="missing"),)],
+    ids=["plain", "unrelated-canon-error"],
+)
+async def test_internal_failure_has_a_stable_rpc_payload(raises) -> None:
+    channel = WebSocketChannel()
+
+    @channel.method(raises=raises)
+    async def fail() -> None:
+        raise RuntimeError("private")
+
+    async with asyncio.timeout(5):
+        response = await channel.create_server().handle(
+            {"jsonrpc": "2.0", "id": 1, "method": "fail"}
+        )
+    assert isinstance(response, RpcFailure)
+    assert response.error.model_dump(mode="json") == {
+        "code": -32603,
+        "message": "Internal error",
+        "data": {"code": "internal_error", "details": None},
+    }
 
 
 async def test_undeclared_rpc_error_details_do_not_reach_the_client() -> None:
