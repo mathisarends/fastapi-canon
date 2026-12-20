@@ -3,6 +3,13 @@
 Apply the steps between your installed and target versions, oldest first.
 For older releases, follow the linked guides for complete instructions.
 
+## Unreleased
+
+[Background groups](13-background.md#failures-and-shutdown) now give running
+deliveries and periodic passes five seconds to finish during shutdown.
+Set `Background(grace_seconds=0)` to retain immediate cancellation, especially
+when stopping a group after losing a lease.
+
 ## Upgrade to 0.40.0
 
 **Prepared, unpublished.** Review these changes before upgrading from 0.39.0.

@@ -214,6 +214,7 @@ async def test_standalone_task_failure_cancels_siblings() -> None:
         try:
             await asyncio.Event().wait()
         finally:
+            await asyncio.sleep(0)
             stopped.set()
 
     @background.task()
@@ -447,6 +448,129 @@ async def test_unknown_and_failed_events_reach_source_without_acknowledgement() 
     assert history == ["unhandled True", "failed 1", "sent 2", "ack 2"]
 
 
+async def test_shutdown_drains_concurrent_deliveries_while_other_groups_stop() -> None:
+    reports = Background()
+    scheduler = Background(grace_seconds=0)
+    started = asyncio.Event()
+    scheduling = asyncio.Event()
+    stopped = asyncio.Event()
+    pending = [1, 2, 3]
+    acknowledged: list[int] = []
+
+    async def claim() -> AsyncGenerator[int]:
+        item = pending.pop(0)
+        yield item
+        await stopped.wait()
+        acknowledged.append(item)
+
+    @reports.consume(claim, concurrency=2)
+    async def report(item: int) -> None:
+        if item == 2:
+            started.set()
+            await stopped.wait()
+
+    @scheduler.every(seconds=60)
+    async def reconcile() -> None:
+        scheduling.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
+
+    feature = Feature(name="reports", background=[reports, scheduler])
+    app = Composition(features=[feature]).build(FastAPI())
+    async with asyncio.timeout(3), app.router.lifespan_context(app):
+        await started.wait()
+        await scheduling.wait()
+    assert sorted(acknowledged) == [1, 2]
+    assert pending == [3]
+
+
+async def test_standalone_shutdown_finishes_current_event_and_pass() -> None:
+    sending = asyncio.Event()
+    checking = asyncio.Event()
+    listening = asyncio.Event()
+    stopped = asyncio.Event()
+    wakeup = asyncio.Event()
+    history: list[str] = []
+    passes: list[str] = []
+
+    async def claim() -> AsyncGenerator[str]:
+        history.append("claim")
+        yield "alice"
+        history.append("acknowledged")
+
+    background = Background(source=claim, grace_seconds=10)
+
+    @background.on(str)
+    async def send(recipient: str) -> None:
+        sending.set()
+        await stopped.wait()
+        history.append(f"sent {recipient}")
+
+    @background.on(str)
+    async def audit(recipient: str) -> None:
+        history.append(f"recorded {recipient}")
+
+    @background.every(seconds=60, wakeup=lambda: wakeup)
+    async def check() -> None:
+        checking.set()
+        await stopped.wait()
+        wakeup.set()
+        passes.append("finished")
+
+    @background.task()
+    async def listen() -> None:
+        listening.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
+
+    feature = Feature(name="mail", background=[background])
+    composition = Composition(features=[feature])
+    async with asyncio.timeout(3), asyncio.TaskGroup() as group:
+        process = group.create_task(composition.run_background())
+        await listening.wait()
+        await sending.wait()
+        await checking.wait()
+        process.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await process
+    assert history == ["claim", "sent alice", "recorded alice", "acknowledged"]
+    assert passes == ["finished"]
+
+
+async def test_shutdown_releases_a_late_claim_without_starting_a_delivery() -> None:
+    claiming = asyncio.Event()
+    history: list[str] = []
+
+    async def claim() -> AsyncGenerator[str]:
+        claiming.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            history.append("claim interrupted")
+        try:
+            yield "late"
+        except asyncio.CancelledError:
+            history.append("released")
+            raise
+        history.append("acknowledged")
+
+    background = Background()
+
+    @background.consume(claim)
+    async def report(item: str) -> None:
+        history.append(item)
+
+    feature = Feature(name="reports", background=[background])
+    app = Composition(features=[feature]).build(FastAPI())
+    async with asyncio.timeout(3), app.router.lifespan_context(app):
+        await claiming.wait()
+    assert history == ["claim interrupted", "released"]
+
+
 async def test_shutdown_returns_an_unfinished_event_to_the_source() -> None:
     started = asyncio.Event()
     history: list[str] = []
@@ -459,7 +583,7 @@ async def test_shutdown_returns_an_unfinished_event_to_the_source() -> None:
             raise
         history.append("acknowledged")
 
-    background = Background(source=claim)
+    background = Background(source=claim, grace_seconds=0.01)
 
     @background.on(str)
     async def send(recipient: str) -> None:
@@ -474,6 +598,12 @@ async def test_shutdown_returns_an_unfinished_event_to_the_source() -> None:
     async with asyncio.timeout(5), app.router.lifespan_context(app):
         await started.wait()
     assert history == ["stopped alice", "released"]
+
+
+@pytest.mark.parametrize("seconds", [True, -1.0, float("nan"), float("inf")])
+def test_invalid_background_grace_period(seconds: float) -> None:
+    with pytest.raises(ValueError, match="grace_seconds"):
+        Background(grace_seconds=seconds)
 
 
 def test_event_registration_requires_a_source_and_at_least_one_handler() -> None:

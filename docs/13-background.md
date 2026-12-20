@@ -132,7 +132,23 @@ or on `.consume()` for an individual queue.
 Periodic and consumer errors are logged and their loops continue. An
 embedded listener restarts after one second on failure. In a separate
 process a failed listener cancels its siblings and raises so a supervisor
-can restart the process. Let cancellation propagate during shutdown.
+can restart the process.
+
+**Unreleased.** When the FastAPI lifespan exits or you cancel
+`run_background()` or `group.run(container)`, Canon stops polling and
+cancels listeners and pending claims immediately. Each group gives current
+`.every()` passes and claimed deliveries five seconds to finish, including
+scope cleanup and acknowledgement. All groups start their timers together.
+
+```python
+reports = Background(grace_seconds=30)
+notifications = Background(source=claim_user_event, grace_seconds=0)
+```
+
+Set `grace_seconds=0` to cancel immediately. At the deadline Canon cancels
+unfinished work and waits for cleanup before closing services. Let
+`CancelledError` propagate. Cleanup can extend shutdown beyond the grace
+period. For process crashes, use recoverable claims in your source.
 
 ## Scale across processes
 
@@ -148,8 +164,9 @@ async with asyncio.TaskGroup() as group:
     group.create_task(scheduler.run(container))
 ```
 
-Have the watcher raise on leadership loss to cancel the group. Keep ownership
-checks in the repository. Leave this group out of automatic startup.
+Have the watcher raise on leadership loss to cancel the group. Use
+`Background(grace_seconds=0)` for immediate cancellation on leadership loss.
+Keep ownership checks in the repository. Leave this group out of automatic startup.
 For independent consumers across replicas, use atomic database claims.
 
 ---

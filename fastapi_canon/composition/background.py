@@ -11,7 +11,7 @@ from collections.abc import (
     Hashable,
     Iterable,
 )
-from contextlib import AsyncExitStack, asynccontextmanager, suppress
+from contextlib import AsyncExitStack, ExitStack, asynccontextmanager, suppress
 from dataclasses import dataclass
 from inspect import isasyncgenfunction, iscoroutinefunction
 from typing import Any, Concatenate, Literal
@@ -19,6 +19,10 @@ from typing import Any, Concatenate, Literal
 from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey, Scope
 from fastapi import FastAPI
 
+from fastapi_canon.composition.background_shutdown import (
+    BackgroundShutdown,
+    validate_grace_seconds,
+)
 from fastapi_canon.composition.lifespans import (
     ApplicationLifespan,
     callable_injection,
@@ -45,7 +49,9 @@ class Background:
         poll_seconds: float = 1.0,
         concurrency: int = 1,
         wakeup: _Wakeup | None = None,
+        grace_seconds: float = 5.0,
     ) -> None:
+        self._grace_seconds = validate_grace_seconds(grace_seconds)
         self._jobs: list[_Job] = []
         self._handlers: dict[type[object], list[_Call]] = {}
         self._source = _Call(source, role="source") if source is not None else None
@@ -147,41 +153,55 @@ class Background:
 
 class BackgroundPlan:
     def __init__(self, groups: Iterable[Background]) -> None:
-        self._jobs = tuple(job for group in groups for job in group._plan())
+        self._groups = tuple(
+            (group._grace_seconds, tuple(group._plan())) for group in groups
+        )
 
     def validate(self, container: AsyncContainer | None) -> None:
         if container is not None and container.scope is not Scope.APP:
             raise FeatureConfigurationError(
                 "Background handlers require an APP container"
             )
-        for job in self._jobs:
-            scope = Scope.APP if job.delay_seconds is None else Scope.REQUEST
-            job.handler.validate(container, scope)
-            if job.source is not None:
-                job.source.validate(container, Scope.APP)
-            if job.wakeup is not None:
-                job.wakeup.validate(container, Scope.APP)
+        for _, jobs in self._groups:
+            for job in jobs:
+                job.validate(container)
 
     def lifespan(self, container: AsyncContainer | None) -> ApplicationLifespan:
         @asynccontextmanager
         async def running(app: FastAPI) -> AsyncGenerator[None]:
-            async with asyncio.TaskGroup() as group:
-                tasks = [
-                    group.create_task(job.run_restarting(container), name=job.name)
-                    for job in self._jobs
-                ]
-                try:
-                    yield
-                finally:
-                    for task in tasks:
-                        task.cancel()
+            async with self._running(container, embedded=True):
+                yield
 
         return running
 
     async def run(self, container: AsyncContainer) -> None:
+        async with self._running(container, embedded=False) as tasks:
+            if tasks:
+                await asyncio.wait(tasks)
+
+    @asynccontextmanager
+    async def _running(
+        self, container: AsyncContainer | None, *, embedded: bool
+    ) -> AsyncGenerator[list[asyncio.Task[None]]]:
+        shutdowns = []
+        tasks = []
         async with asyncio.TaskGroup() as group:
-            for job in self._jobs:
-                group.create_task(job.run(container), name=job.name)
+            for grace_seconds, jobs in self._groups:
+                shutdown = BackgroundShutdown(grace_seconds)
+                shutdowns.append(shutdown)
+                for job in jobs:
+                    run = job.run_restarting if embedded else job.run
+                    tasks.append(
+                        group.create_task(run(container, shutdown), name=job.name)
+                    )
+            try:
+                yield tasks
+            finally:
+                with ExitStack() as timers:
+                    for shutdown in shutdowns:
+                        shutdown.stop(timers)
+                    if tasks:
+                        await asyncio.wait(tasks)
 
 
 class _EventHandlers:
@@ -218,38 +238,48 @@ class _Job:
     def name(self) -> str:
         return self.handler.name
 
-    async def run_restarting(self, container: AsyncContainer | None) -> None:
-        while True:
+    def validate(self, container: AsyncContainer | None) -> None:
+        scope = Scope.APP if self.delay_seconds is None else Scope.REQUEST
+        self.handler.validate(container, scope)
+        if self.source is not None:
+            self.source.validate(container, Scope.APP)
+        if self.wakeup is not None:
+            self.wakeup.validate(container, Scope.APP)
+
+    async def run_restarting(
+        self, container: AsyncContainer | None, shutdown: BackgroundShutdown
+    ) -> None:
+        while not shutdown.stopping:
             try:
-                await self.run(container)
+                await self.run(container, shutdown)
             except Exception:
-                logger.exception("Background task %s failed and restarts", self.name)
-                await asyncio.sleep(_RESTART_DELAY_SECONDS)
+                with shutdown.task():
+                    logger.exception(
+                        "Background task %s failed and restarts", self.name
+                    )
+                    await asyncio.sleep(_RESTART_DELAY_SECONDS)
             else:
                 return
 
-    async def run(self, container: AsyncContainer | None) -> None:
-        if self.delay_seconds is None:
-            await self.handler.invoke(container)
-            return
-        signal = asyncio.Event()
-        if self.wakeup is not None:
-            signal = await self.wakeup.invoke(container)
-            if not isinstance(signal, asyncio.Event):
-                raise TypeError("Background wakeup must return an asyncio.Event")
-        if self.source is not None:
-            consumer = _Pump(self, container, signal)
-            async with asyncio.TaskGroup() as group:
-                for _ in range(self.concurrency):
-                    group.create_task(consumer.run(self.source, self.delay_seconds))
-            return
-        while True:
-            signal.clear()
-            try:
-                await self.invoke_scoped(container)
-            except Exception:
-                logger.exception("Periodic task %s failed", self.name)
-            await _wait(signal, self.delay_seconds)
+    async def run(
+        self, container: AsyncContainer | None, shutdown: BackgroundShutdown
+    ) -> None:
+        with shutdown.task():
+            if self.delay_seconds is None:
+                await self.handler.invoke(container)
+                return
+            signal = asyncio.Event()
+            if self.wakeup is not None:
+                signal = await self.wakeup.invoke(container)
+                if not isinstance(signal, asyncio.Event):
+                    raise TypeError("Background wakeup must return an asyncio.Event")
+            if self.source is None:
+                await self._repeat(container, signal, shutdown=shutdown)
+                return
+        consumer = _Pump(self, container, signal, shutdown=shutdown)
+        async with asyncio.TaskGroup() as group:
+            for _ in range(self.concurrency):
+                group.create_task(consumer.run(self.source, self.delay_seconds))
 
     async def invoke_scoped(
         self, container: AsyncContainer | None, *args: object
@@ -260,12 +290,36 @@ class _Job:
             async with container(scope=Scope.REQUEST) as scoped:
                 await self.handler.invoke(scoped, *args)
 
+    async def _repeat(
+        self,
+        container: AsyncContainer | None,
+        signal: asyncio.Event,
+        *,
+        shutdown: BackgroundShutdown,
+    ) -> None:
+        assert self.delay_seconds is not None
+        while not shutdown.stopping:
+            signal.clear()
+            try:
+                with shutdown.operation():
+                    await self.invoke_scoped(container)
+            except Exception:
+                logger.exception("Periodic task %s failed", self.name)
+            if not shutdown.stopping:
+                await _wait(signal, self.delay_seconds)
+
 
 class _Pump:
     def __init__(
-        self, job: _Job, container: AsyncContainer | None, signal: asyncio.Event
+        self,
+        job: _Job,
+        container: AsyncContainer | None,
+        signal: asyncio.Event,
+        *,
+        shutdown: BackgroundShutdown,
     ) -> None:
         self._job = job
+        self._shutdown = shutdown
         self._container = container
         self._signal = signal
         self._lock = asyncio.Lock()
@@ -273,12 +327,13 @@ class _Pump:
         self._idle = False
 
     async def run(self, source: _Call, delay_seconds: float) -> None:
-        while True:
-            try:
-                await self._deliver(source, delay_seconds)
-            except Exception:
-                logger.exception("Consumer %s failed", self._job.name)
-            await asyncio.sleep(0)
+        with self._shutdown.task():
+            while not self._shutdown.stopping:
+                try:
+                    await self._deliver(source, delay_seconds)
+                except Exception:
+                    logger.exception("Consumer %s failed", self._job.name)
+                await asyncio.sleep(0)
 
     async def _deliver(self, source: _Call, delay_seconds: float) -> None:
         async with AsyncExitStack() as release, AsyncExitStack() as stack:
@@ -291,6 +346,7 @@ class _Pump:
                 item = await stack.enter_async_context(claim)
                 if item is None:
                     return
+                release.enter_context(self._shutdown.operation())
                 if self._job.key is not None:
                     key = self._job.key(item)
                     if key in self._busy:
