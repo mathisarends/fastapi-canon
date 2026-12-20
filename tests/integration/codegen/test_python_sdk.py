@@ -11,9 +11,10 @@ from uuid import UUID
 
 import httpx2
 import pytest
+from fastapi import FastAPI
 from pydantic import ValidationError
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.websockets import WebSocket
 
@@ -226,6 +227,36 @@ async def test_http_package_executes_typed_requests_and_releases_downloads(
         with pytest.raises(sdk.TransportError) as failure:
             await disconnected.files.send_data(body=b"offline")
         assert isinstance(failure.value.__cause__, httpx2.TransportError)
+
+
+async def test_python_sdk_distinguishes_json_strings_from_plain_text(
+    tmp_path: Path,
+) -> None:
+    server = FastAPI()
+
+    @server.get(
+        "/documents/{str}/{mode}",
+        operation_id="documents.read",
+        response_model=str,
+        responses={200: {"content": {"text/plain": {}}}},
+    )
+    async def read(mode: str, str: str) -> Response:
+        if mode == "json":
+            return JSONResponse(str)
+        return PlainTextResponse(str)
+
+    config = _project(tmp_path, package="documents_client", settings="")
+    contracts = tmp_path / "contracts"
+    contracts.mkdir()
+    (contracts / "openapi.json").write_text(json.dumps(server.openapi()), "utf-8")
+    generate(load_config(config), offline=True)
+    sdk = _import(tmp_path, "documents_client")
+    async with (
+        serve(server) as base,
+        sdk.Service(base.replace("ws://", "http://")) as api,
+    ):
+        for mode in ("json", "text"):
+            assert await api.documents.read(str="{mode}", mode=mode) == "{mode}"
 
 
 async def test_python_sdk_renews_a_shared_session(tmp_path: Path) -> None:
