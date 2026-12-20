@@ -7,8 +7,7 @@ from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel
 
-from fastapi_canon import APIRouter, Composition, Feature, Inject
-from fastapi_canon.integrations.websockets import WebSocketChannel
+from fastapi_canon import APIRouter, Composition, Feature, Inject, WebSocketChannel
 
 
 class Counter:

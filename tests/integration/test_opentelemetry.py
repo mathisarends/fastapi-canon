@@ -26,7 +26,7 @@ from fastapi_canon.integrations.opentelemetry import (
     Telemetry,
     instrument,
 )
-from fastapi_canon.integrations.websockets.adapters.fastapi import CanonWebSocketRouter
+from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 from tests.fixtures.telemetry import SpanCapture
 
 
@@ -652,7 +652,7 @@ def test_duplicate_instrumentation_is_rejected(
 
 
 def test_websocket_controllers_export_independent_traces_before_disconnect() -> None:
-    from fastapi_canon.integrations.websockets import (
+    from fastapi_canon.websockets import (
         WebSocketChannel,
     )
 

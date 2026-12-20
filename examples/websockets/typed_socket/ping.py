@@ -2,7 +2,7 @@ from typing import Literal
 
 from fastapi import FastAPI
 from fastapi_canon import APIRouter, Composition, Feature, Inject
-from fastapi_canon.integrations.websockets import RpcSocket, WebSocketChannel
+from fastapi_canon.websockets import RpcSocket, WebSocketChannel
 from pydantic import BaseModel, ConfigDict
 
 

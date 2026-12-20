@@ -8,8 +8,8 @@ from fastapi_canon.codegen.python_transports import PythonTransports, stream_con
 from fastapi_canon.codegen.sdk_models import AUTH_TYPES, SdkModels
 from fastapi_canon.codegen.sdk_operations import SdkOperations
 from fastapi_canon.codegen.templating import template_environment
-from fastapi_canon.integrations.sse.codegen.names import identifier
-from fastapi_canon.integrations.sse.codegen.python import PythonModels
+from fastapi_canon.sse.codegen.names import identifier
+from fastapi_canon.sse.codegen.python import PythonModels
 
 type _Group = dict[str, PythonMethod | _Group]
 _ROOT = ("Problem", "ProblemError", "ProtocolError", "TransportError")

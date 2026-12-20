@@ -3,8 +3,10 @@
 Build a small Projects API with one HTTP route, one SSE stream and one WebSocket
 method that share an error. Then generate typed clients for it.
 
+This guide uses the [unreleased transport imports](24-upgrading.md#unreleased-transports).
+
 ```console
-uv add "fastapi-canon[sse,websockets]"
+uv add fastapi-canon
 uv add --dev "fastapi-canon[codegen]" uvicorn
 ```
 
@@ -86,11 +88,8 @@ silently closed connection.
 
 ## Step 3: a WebSocket method
 
-This example uses [`WebSocketChannel`](24-upgrading.md#websocket-channels)
-from Canon 0.37.0.
-
 ```python
-from fastapi_canon.integrations.websockets import WebSocketChannel
+from fastapi_canon import WebSocketChannel
 
 projects = WebSocketChannel(namespace="projects")
 

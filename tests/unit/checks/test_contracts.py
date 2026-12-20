@@ -15,7 +15,7 @@ from collections.abc import AsyncIterator
 from fastapi import Depends
 from fastapi.sse import EventSourceResponse
 from fastapi_canon import APIRouter, Error, Feature, Inject
-from fastapi_canon.integrations.websockets import WebSocketChannel
+from fastapi_canon import WebSocketChannel
 
 class Missing(Exception):
     pass
@@ -180,7 +180,7 @@ def test_rpc_errors_are_their_own_contract(
 ) -> None:
     report = analyze(
         f"""
-from fastapi_canon.integrations.websockets import RpcError, RpcErrorBinding
+from fastapi_canon.websockets import RpcError, RpcErrorBinding
 
 class Gone(RpcError):
     code = "gone"
@@ -217,7 +217,7 @@ def test_rpc_child_methods_use_inherited_and_local_raises(
 ) -> None:
     report = analyze(
         """
-from fastapi_canon.integrations.websockets import RpcError
+from fastapi_canon.websockets import RpcError
 
 class ChildError(RpcError):
     code = "child_error"

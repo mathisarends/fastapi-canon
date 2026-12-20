@@ -17,13 +17,13 @@ from fastapi_canon import (
     export_contracts,
 )
 from fastapi_canon.contracts import ContractSelection
-from fastapi_canon.integrations.sse.canon import CanonStreamRouter
-from fastapi_canon.integrations.websockets import (
+from fastapi_canon.sse.canon import CanonStreamRouter
+from fastapi_canon.websockets import (
     ProtocolDefinitionError,
     RpcSocket,
     WebSocketChannel,
 )
-from fastapi_canon.integrations.websockets.adapters.fastapi import CanonWebSocketRouter
+from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 from tests.fixtures.websockets import socket_of
 
 

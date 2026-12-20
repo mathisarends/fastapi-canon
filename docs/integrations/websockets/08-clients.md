@@ -9,7 +9,7 @@ This guide covers standalone clients.
 Install the generator extra:
 
 ```bash
-uv add "fastapi-canon[websockets,codegen]"
+uv add "fastapi-canon[codegen]"
 ```
 
 ## Build a contract
@@ -96,7 +96,7 @@ Use `rpcgen.toml` to set an app's public origin and server variables.
 Omit `with_transport` when integrating with an existing transport. Python
 clients accept an `RpcTransport`; TypeScript clients accept the corresponding
 transport interface. The OpenRPC generators are tolerant of ordinary tagged
-OpenRPC methods and additionally understand fastapi_canon.integrations.websockets's typed-error and binary
+OpenRPC methods and additionally understand fastapi_canon.websockets's typed-error and binary
 stream extensions.
 
 ## Use a generated client

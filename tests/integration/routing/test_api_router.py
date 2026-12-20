@@ -29,7 +29,7 @@ from fastapi_canon.errors import (
     FeatureConfigurationError,
     ResponseConfigurationError,
 )
-from fastapi_canon.integrations.websockets import (
+from fastapi_canon.websockets import (
     RpcConnection,
     WebSocketChannel,
 )

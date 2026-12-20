@@ -33,7 +33,7 @@ Each file is standalone and executable.
   [`rpcgen.toml`](generated_clients/rpcgen.toml):
 
   ```bash
-  uv run python -m fastapi_canon.integrations.websockets.codegen.cli generate \
+  uv run python -m fastapi_canon.websockets.codegen.cli generate \
     --config examples/websockets/generated_clients/rpcgen.toml
   ```
 - [`socket_protocol`](socket_protocol/README.md) declares a small CDP-shaped

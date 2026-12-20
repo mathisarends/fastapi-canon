@@ -28,7 +28,7 @@ from fastapi_canon import (
     ServiceScope,
     authenticated,
 )
-from fastapi_canon.integrations.websockets import WebSocketChannel
+from fastapi_canon.websockets import WebSocketChannel
 
 
 @dataclass

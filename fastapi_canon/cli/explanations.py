@@ -96,9 +96,9 @@ _EXPLANATIONS = {
         _UPGRADE_029,
     ),
     "CANON-029-WEBSOCKETS-FACADE": _Explanation(
-        "Several imports moved out of the WebSocket integration facade.",
-        "from fastapi_canon.integrations.websockets import Inject, CanonWebSocketRouter",
-        "Import Inject from fastapi_canon. Import CanonWebSocketRouter, FastApiSocket and serve_websocket from fastapi_canon.integrations.websockets.adapters.fastapi.",
+        "Several imports moved out of the WebSocket facade.",
+        "from fastapi_canon.websockets import Inject, CanonWebSocketRouter",
+        "Import Inject from fastapi_canon. Import CanonWebSocketRouter, FastApiSocket and serve_websocket from fastapi_canon.websockets.adapters.fastapi.",
         _UPGRADE_029,
     ),
     "CANON-029-COMPLETE-ERROR-CHECK": _Explanation(

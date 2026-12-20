@@ -6,6 +6,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+- Remove the `sse` and `websockets` extras and use Pydantic >=2.11.2,<3.
+  Import `WebSocketChannel` and `WebSocketPolicy` from `fastapi_canon`.
+  Move `fastapi_canon.integrations.websockets` and `fastapi_canon.integrations.sse`
+  imports to `fastapi_canon.websockets` and `fastapi_canon.sse`. Update
+  [logger filters and socket binding entry points](docs/24-upgrading.md#unreleased-transports).
 - Replace `authenticated(User, error=login_required)` with a typed
   [`@authenticated(error=login_required)`](docs/05-composition.md#access-gates)
   function returning `User`. Move credential extraction into this function and

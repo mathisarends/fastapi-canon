@@ -15,8 +15,7 @@ Scalar values, models, collections and supported model unions are valid messages
 ```python
 from collections.abc import AsyncIterator
 
-from fastapi_canon import APIRouter
-from fastapi_canon.integrations.websockets import WebSocketChannel
+from fastapi_canon import APIRouter, WebSocketChannel
 from pydantic import BaseModel
 
 

@@ -12,7 +12,7 @@ from starlette.testclient import WebSocketDenialResponse, WebSocketTestSession
 
 from fastapi_canon import APIRouter, Composition, Error, Feature, Inject
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.integrations.websockets import (
+from fastapi_canon.websockets import (
     ProtocolDefinitionError,
     RpcConnectionScope,
     RpcErrorBinding,

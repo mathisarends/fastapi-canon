@@ -7,8 +7,8 @@ See the [upgrade guide](24-upgrading.md) and
 
 ## Package versions
 
-Install `fastapi-canon` with the [extras](21-public-api.md#package-and-dependencies)
-you use. All integrations share the Canon version.
+The table lists the published 0.38.0 requirements. The [unreleased base install](24-upgrading.md#unreleased-transports)
+includes SSE and WebSockets and requires Pydantic >=2.11.2,<3. All integrations share the Canon version.
 
 | Dependency | Supported range |
 | --- | --- |

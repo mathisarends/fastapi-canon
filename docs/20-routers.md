@@ -1,7 +1,6 @@
 # 20. Routers
 
-Import `APIRouter` from `fastapi_canon` and `WebSocketChannel` from
-`fastapi_canon.integrations.websockets`. One application router
+Import `APIRouter` and `WebSocketChannel` from `fastapi_canon`. One application router
 can contribute HTTP calls, typed SSE and JSON-RPC channels:
 
 | Declaration | Endpoint behavior |
@@ -13,9 +12,8 @@ can contribute HTTP calls, typed SSE and JSON-RPC channels:
 | `@router.socket(path)` | A typed or raw message socket on its own WebSocket |
 | `@router.websocket(...)` | Native FastAPI WebSocket handler and application protocol |
 
-Select the `sse` or `websockets` extra for the transports you use. Core router
-imports do not load these optional runtimes or SDK generators. Existing
-specialized routers remain supported.
+The [unreleased base install](24-upgrading.md#unreleased-transports) includes both
+transports. Importing `APIRouter` alone keeps their runtimes and SDK generators unloaded.
 
 The `include=`, `include_routers()` and `include_channels()` shortcuts require
 [0.38.0](24-upgrading.md#upgrade-to-0380).
@@ -213,8 +211,7 @@ from typing import Annotated
 
 from fastapi import FastAPI, Path
 
-from fastapi_canon import APIRouter, Composition, Feature
-from fastapi_canon.integrations.websockets import WebSocketChannel
+from fastapi_canon import APIRouter, Composition, Feature, WebSocketChannel
 
 projects = WebSocketChannel(namespace="projects")
 tasks = WebSocketChannel(namespace="tasks")
@@ -374,7 +371,7 @@ Pass a `WebSocketPolicy` to the router to share connection options across its
 `include_channel()`, `socket()` and `stream()` declarations.
 
 ```python
-from fastapi_canon.integrations.websockets import WebSocketPolicy
+from fastapi_canon import WebSocketPolicy
 
 transport = WebSocketPolicy(middleware=[telemetry], strict_errors=True)
 router = APIRouter(
@@ -411,7 +408,7 @@ and endpoint names must be unique within their exported transport contract.
 
 ## Typed SSE in the same feature
 
-With the `sse` extra installed, extend the router above:
+Add an event stream to the router above.
 
 ```python
 from fastapi.sse import EventSourceResponse

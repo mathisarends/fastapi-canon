@@ -11,9 +11,9 @@ import time
 from pathlib import Path
 from typing import TypedDict
 
-from fastapi_canon.integrations.websockets import WebSocketChannel
-from fastapi_canon.integrations.websockets.adapters.fastapi import CanonWebSocketRouter
-from fastapi_canon.integrations.websockets.testing import InMemorySocket
+from fastapi_canon.websockets import WebSocketChannel
+from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
+from fastapi_canon.websockets.testing import InMemorySocket
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 

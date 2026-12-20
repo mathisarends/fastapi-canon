@@ -3,8 +3,7 @@ from dataclasses import dataclass
 from dishka import Provider, Scope
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from fastapi_canon import APIRouter, Composition, Feature, Inject
-from fastapi_canon.integrations.websockets import WebSocketChannel
+from fastapi_canon import APIRouter, Composition, Feature, Inject, WebSocketChannel
 from pydantic import BaseModel
 
 

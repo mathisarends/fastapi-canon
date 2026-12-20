@@ -8,8 +8,8 @@ description: Build, extend or review FastAPI applications that use fastapi-canon
 Features are plain Python, exposed through typed Canon routers and assembled
 with `Feature` and `Composition`. This skill gives the overview; for details read
 the installed source (`python -c "import fastapi_canon; print(fastapi_canon.__file__)"`)
-and its docstrings. Public names are in `fastapi_canon/__init__.py` and
-`fastapi_canon/integrations/*/__init__.py`.
+and its docstrings. Public names are in `fastapi_canon/__init__.py`,
+`fastapi_canon/websockets/__init__.py` and `fastapi_canon/integrations/*/__init__.py`.
 
 | Task | Reference |
 | --- | --- |

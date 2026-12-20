@@ -10,8 +10,8 @@ from fastapi_canon import (
     Error,
     ErrorOptions,
     Feature,
+    WebSocketChannel,
 )
-from fastapi_canon.integrations.websockets import WebSocketChannel
 
 
 class ProjectMissing(Exception):

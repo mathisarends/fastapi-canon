@@ -45,7 +45,7 @@ def test_reexported_router_keeps_its_error_contract(
 from collections.abc import AsyncIterator
 from fastapi.sse import EventSourceResponse
 from fastapi_canon import APIRouter, Error, Feature
-from fastapi_canon.integrations.websockets import WebSocketChannel
+from fastapi_canon import WebSocketChannel
 
 raise RuntimeError('Application source must not be imported')
 

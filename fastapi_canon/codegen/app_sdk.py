@@ -21,7 +21,7 @@ from fastapi_canon.codegen.sdk_transports import Transports, render_transports
 from fastapi_canon.codegen.typescript_layout import BODY_INDENT, WIDTH, call, literal
 from fastapi_canon.codegen.typescript_schema import SchemaTypes
 from fastapi_canon.codegen.writer import write_generated_files
-from fastapi_canon.integrations.sse.codegen.names import identifier
+from fastapi_canon.sse.codegen.names import identifier
 
 _MANIFEST = ".canon-app-sdk.json"
 _RESOURCE_MEMBERS = frozenset({"http", "signal", "sse", "rpc"})
@@ -140,9 +140,7 @@ def _typescript_files(
             flags=transports.flags
         ),
         "src/runtime/auth.ts": env.get_template("app-auth.ts").render(),
-        "src/runtime/http-errors.ts": resource_files(
-            "fastapi_canon.integrations.sse.codegen"
-        )
+        "src/runtime/http-errors.ts": resource_files("fastapi_canon.sse.codegen")
         .joinpath("templates/errors.ts")
         .read_text(encoding="utf-8"),
         "src/runtime/http.ts": env.get_template("app-http.ts").render(),

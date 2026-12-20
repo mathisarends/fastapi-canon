@@ -3,7 +3,7 @@ import json
 from copy import deepcopy
 from pathlib import Path
 
-from fastapi_canon.integrations.sse.codegen.openapi import (
+from fastapi_canon.sse.codegen.openapi import (
     ContractError,
     Document,
     validate_contract,
