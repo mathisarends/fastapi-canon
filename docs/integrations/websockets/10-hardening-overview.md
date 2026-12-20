@@ -1,158 +1,44 @@
-# SDK resilience and migration
+# Production checklist
 
-This guide covers connection lifecycle, capacity limits and SDK resilience.
-Use the linked guides for configuration and the [Canon changelog](../../../CHANGELOG.md)
-for current breaking changes. The [standalone changelog](https://github.com/mathisarends/fastapi_canon/blob/21c74910ea7304cb136af7bfb3953dcafcc2325d/docs/history/fastapi-rpckit.md)
-records earlier releases.
+Most protections are optional. Decide on each one before you deploy.
 
-## What existing applications need to know
+## Server
 
-Regenerate **both SDKs from the new OpenRPC document**. Runtime behavior is
-embedded in generated code; upgrading only the server does not update deployed
-client runtimes. Edit generators/templates, then regenerate instead of editing
-generated files:
+| Protection | Default | Change it with |
+| --- | --- | --- |
+| [Request deadline](01-services.md#request-deadlines) | Unlimited | `Limits(request_timeout_seconds=...)` or `timeout_seconds=` on a method |
+| [Parallel calls per connection](03-connections-and-events.md#runtime-limits) | 32 | `Limits(max_concurrency=...)` |
+| [Pending calls per connection](01-services.md#pending-work-per-connection) | 1024 | `Limits(max_pending_requests=...)` |
+| [Message size](13-transports.md#message-size-and-transport-buffering) | 1 MiB | `Limits(max_message_bytes=...)` and your ASGI server |
+| [Credential expiry](03-connections-and-events.md#authentication-and-credential-expiry) | None | `expires_at=` on `@authenticated` |
+| [Graceful shutdown](13-transports.md#drain-before-stopping-an-asgi-server) | None | `drain=RpcDrain()` on each mount |
+| [Remote baggage](09-observability.md#baggage) | Off | `OpenTelemetry(propagate_baggage=True)` |
+
+Limits apply to one connection. See
+[capacity across connections](01-services.md#capacity-across-connections) for a
+limit per worker.
+
+## Generated clients
+
+| Protection | Default | Change it with |
+| --- | --- | --- |
+| Call timeout | 30 seconds | `request_timeout` / `requestTimeoutMs` |
+| [Reconnect](08-clients.md#reconnect) | Off | `reconnect` |
+| [Retry](08-clients.md#retry-calls) | Off | `retry_attempts` / `retryAttempts` |
+| [Heartbeat](08-clients.md#keepalive) | 30 seconds, TypeScript only | `heartbeatIntervalMs` |
+| Close after repeated timeouts | Off, TypeScript only | `consecutiveTimeoutLimit` |
+
+Client behavior is part of the generated code. After upgrading Canon, regenerate
+and deploy the clients too:
 
 ```bash
 uv run fastapi-canon websockets generate --config rpcgen.toml
-uv run fastapi-canon websockets generate --config rpcgen.toml --check
 ```
 
-Existing ordinary Python method signatures stay unchanged. TypeScript methods
-gain an optional trailing `RpcRequestOptions` argument with `signal` and
-`metadata`. Required business params stay required. Static TypeScript model
-types still do not perform full runtime schema validation; custom routes can
-provide a synchronous `validateResult` callback. Python retains Pydantic checks.
+## Test failures
 
-Malformed response envelopes now fail the connection instead of being silently
-ignored. Valid late/duplicate replies remain harmless. Deep invalid server input
-is normalized into protocol errors with bounded logging. Pending work is counted
-per request or notification, including executing and queued batch members; a
-batch no longer consumes one slot for many calls. Review `Limits` for your
-traffic: defaults include 32 concurrent handlers, 1024 pending items, 32 batch
-members, 128 queued messages, a 1 MiB message bound, and a 10-second send timeout.
-See [Services and limits](01-services.md).
+`SocketFaults` and `InMemorySocketFactory` simulate lost connections, slow peers
+and rejected handshakes. See
+[in-memory testing](13-transports.md#in-memory-testing-and-directional-faults).
 
-Import FastAPI APIs from the `fastapi_canon.websockets` package root. Dishka and OTel
-integrations live under `fastapi_canon.websockets.adapters.*`; follow the migration
-guide for removed predecessor modules.
-
-## Defaults and opt-ins
-
-| Feature | Default | How to opt in or change it |
-|---|---|---|
-| Server request deadline | Unlimited | `Limits(request_timeout_seconds=...)`; method `timeout_seconds=` overrides, `None` disables inheritance |
-| SDK request budget | 30 seconds, now includes acquisition | Connection `request_timeout` / `requestTimeoutMs` |
-| Reconnect | Disabled | `reconnect=True` / `reconnect: true` |
-| Recovery attempt limit | Unlimited | `reconnect_max_attempts` / `reconnectMaxAttempts`; zero disables recovery |
-| Method retry | Zero additional attempts | `retry_attempts` / `retryAttempts`; optional per-attempt budget |
-| TypeScript heartbeat | 30-second idle interval, 10-second timeout for an exact advertised capability | `heartbeatIntervalMs`, `heartbeatTimeoutMs`; null interval disables |
-| TypeScript timeout breaker | Disabled | `consecutiveTimeoutLimit` |
-| Connection expiry | No expiry | Set `expires_at=` on `@authenticated` or return `ConnectionExpiry` from the mount context. Renew with `connection.expire_at()`. [Examples](03-connections-and-events.md#authentication-and-credential-expiry) |
-| TypeScript credential refresh | No provider | Async `credentials` provider; when configured, recovery defaults to three attempts unless explicitly overridden |
-| Client middleware | Empty | `middleware` on construction, transport setup, or connect |
-| Trace metadata | Omitted | Middleware `call.metadata` with the advertised contract capability |
-| Remote baggage | Disabled | Server `propagate_baggage=True`, plus explicit sender allowlisting |
-
-Python timeout/backoff settings use **seconds**; TypeScript names ending in `Ms`
-use **milliseconds**. Credential expiry uses Unix seconds. Middleware outcome
-durations use seconds in **both** SDKs. Reconnect attempt limits count physical
-connection openings in a recovery episode; request retry settings count extra
-method attempts after the first. Initial connect failures are still returned
-without the proactive recovery loop.
-
-## Error handling, cancellation, and retry
-
-Catch `RpcRemoteError` for server/domain failures. Local failures have matching
-Python and TS names: `RpcConnectError` exposes permanent/status/code information,
-`RpcConnectionLostError` exposes `sent`, code, and reason, and
-`RpcRequestTimeoutError` exposes the method and budget. Python also retains
-response/notification validation errors; TypeScript custom result validators
-report `RpcResponseValidationError`. Original causes remain available, so avoid
-logging them indiscriminately when URLs or credentials may be present.
-
-`sent=False` means the transport knows the request was not sent. `sent=True`
-means delivery is uncertain; it does not prove that the server executed or failed
-to execute the call. Opt-in retries may repeat unsent calls. Ambiguous loss or an
-attempt timeout may repeat only methods declared `idempotent=True`. Mark a method
-idempotent only when repeating it is safe for your application. Every attempt
-uses a fresh wire ID and consumes the same overall request budget. This does not
-add deduplication or exactly-once execution.
-
-Caller cancellation keeps Python `CancelledError` or the exact TS abort reason.
-After a sent call is abandoned, the SDK sends best-effort `$/cancelRequest` on its
-original socket. Server deadlines/cancellation include admission and queued work,
-but handlers must cooperate with cancellation. Remote errors, validation errors,
-middleware failures, explicit close, and caller cancellation never cause ordinary
-automatic retry. Subscription controls and binary/raw streams do not enter ordinary method retry. See [Client cancellation and retry](08-clients.md)
-and [Protocol controls](12-protocol.md).
-
-## Connection recovery and notification gaps
-
-With reconnect enabled, transports recover proactively with shared connection
-attempts and full-jitter backoff. `state`, per-server `states`, and state callbacks
-describe connecting/connected/reconnecting/closed. `client.closed` now describes
-terminal closure and stays pending through recoverable drops. Explicit close
-interrupts opening, backoff, waiting iterators, and SDK-owned cleanup.
-
-Message streams reopen with fresh stream IDs. Reconnection may miss updates.
-Use state transitions to refresh a snapshot or resume from a cursor.
-See [Resilience and slow consumers](02-message-streams.md#resilience-and-slow-consumers).
-
-## Shutdown and credentials
-
-Call `await service.drain.drain(timeout_seconds=...)` through an authenticated pre-stop
-path **before** process termination. It rejects new connections, denies new
-ordinary calls with `server_shutting_down` and allows
-admitted work/replies to finish within the budget. Remaining sockets close with
-1012 so reconnecting clients can recover. Uvicorn lifespan teardown alone happens
-too late to initiate this grace period. See [Graceful drain](13-transports.md).
-
-Use short-lived credentials and refresh them per physical opening. Python async
-header providers already run per attempt; TypeScript async `credentials` providers
-can supply fresh URL tickets/subprotocols. Server expiry closes with exactly
-`1008 / credentials_expired`, which is recoverable with reconnect enabled. Generic
-1008 policy rejection, visible permanent auth failures, and revocation remain
-terminal. Browser cookies/tickets, Origin checks, token redaction, and credential
-renewal are described in [Connection authentication](03-connections-and-events.md).
-
-## Middleware and tracing
-
-Middleware is the only instrumentation API. Client middleware runs once
-per physical attempt, with a shared logical ID, attempt number, copied JSON params,
-selected transport, and success/error/duration outcome. Python uses async context
-managers; TS uses onion middleware with exactly one `await next()`. Inspect outcomes
-in teardown/finally. Cleanup failures preserve the original operation error;
-cleanup-only failures remain application errors. All attempts share one validation
-path, and success outcomes contain the validated result. See [Client middleware](08-clients.md#client-middleware-and-per-attempt-outcomes).
-
-`call.metadata` is separate from business params. The top-level `meta` carrier
-accepts only W3C `traceparent`, `tracestate`, and optional `baggage` strings within
-4096 compact UTF-8 bytes. Explicit remote context parents a request span and links
-to an optional connection span; absent metadata retains handshake behavior. Older
-contracts reject nonempty client carriers locally.
-OTel is an application opt-in, with no new generated runtime dependency. Follow
-the [Python/TypeScript tracing recipes](09-observability.md#per-request-trace-context)
-and keep remote baggage out of authorization and automatic logging.
-
-For resilience tests, `fastapi_canon.websockets.testing.SocketFaults` and `InMemorySocketFactory`
-provide deterministic disconnects, blocked sends, delayed/held responses,
-half-open sockets, and handshake rejection. Use controlled clocks and events to
-test your own retry, refresh, resync, and shutdown policy.
-
-## Breaking instrumentation cleanup
-
-Remove `hooks` / `RpcClientHook` and use client `middleware`. Before work belongs
-in middleware entry; after work belongs after `yield` / `await next()` or in
-finally. Middleware runs per physical attempt, including retries. Server
-`observer=` and `RpcObserver` / `RpcObserverLike` are removed; use `Middleware`
-request/connection scopes and their outcomes. Live activity callbacks remain on
-`Middleware`. The observer module and its response/connection context types
-have no replacement aliases.
-
-Custom Python adapters accept `metadata=` through the single `RpcTransport`
-interface; `RpcMetadataTransport` is removed. Catch `RpcConnectionLostError`
-instead of the unused `RpcConnectionClosed`. TypeScript clients use
-`onStateChange` instead of `onDisconnect`; direct transports expose `closed`.
-Pool openers take `(endpoint, signal)`. See the migration section in
-[standalone changelog](https://github.com/mathisarends/fastapi_canon/blob/21c74910ea7304cb136af7bfb3953dcafcc2325d/docs/history/fastapi-rpckit.md) for those earlier changes,
-then apply the [Canon migration guide](11-migration.md) for the current router API.
+[Back to documentation](../../04-websockets.md)

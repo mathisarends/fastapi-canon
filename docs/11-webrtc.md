@@ -59,12 +59,12 @@ its tracks and any SDP restrictions.
 | `await add_ice_candidate(candidate)` | Apply the browser's candidate. `None` ends remote gathering. |
 
 The peer offers by default. Set `offerer="browser"` for an answering backend.
-`audio` and `video` describe the peer's intended directions (`sendonly`,
-`recvonly`, `sendrecv` or the default `inactive`). The peer must enforce them.
-Report `ConnectionState.CONNECTED` from the engine once connected.
-The connection timeout also bounds recovery from
-`disconnected`. Open a new session after failure. This version supports one
-offer/answer exchange per connection.
+`audio` and `video` describe the intended directions: `sendonly`, `recvonly`,
+`sendrecv` or the default `inactive`. The peer must enforce them.
+
+Report `ConnectionState.CONNECTED` from the engine once connected. The connection
+timeout also bounds recovery from `disconnected`. Open a new session after a
+failure, because each connection supports one offer/answer exchange.
 
 ## Connect a browser
 
@@ -104,18 +104,26 @@ on port 443 can still be blocked by HTTPS-only proxies. There is no media
 fallback through Canon.
 
 Use WSS in production. The [browser example](../examples/webrtc/index.html)
-shows the JSON text messages. The server sends `type: "session"` first with
-`iceServers`, `offerer`, `audio` and `video`. Pass `iceServers` to
-`RTCPeerConnection`. Exchange `offer` and `answer` messages with an `sdp` field.
-Send `candidate` messages with the fields of `RTCIceCandidate.toJSON()`, then
-`ice_complete` when gathering finishes. Canon queues early candidates until
-the corresponding description. Only the server sends `state` messages.
+implements these JSON text messages:
 
-Browser frames are limited to 128 KiB. Each side can send 256 ICE messages
-including completion. Binary frames close with 1003, malformed or out-of-order
-messages with 1002, oversized frames with 1009 and excess ICE messages with 1008.
-Credential expiry closes with 1008, connection timeout with 1013 and peer failure
-with 1011. Keep signaling open for the lifetime of the subscription.
+| Message | Sender | Content |
+| --- | --- | --- |
+| `session` | Server, first | `iceServers` for `RTCPeerConnection`, `offerer`, `audio`, `video` |
+| `offer`, `answer` | Both | `sdp` |
+| `candidate` | Both | The fields of `RTCIceCandidate.toJSON()` |
+| `ice_complete` | Both | Sent when gathering finishes |
+| `state` | Server | The peer's connection state |
+
+Keep signaling open for as long as you watch. It closes with these codes:
+
+| Code | Reason |
+| --- | --- |
+| 1002 | Malformed or out-of-order message |
+| 1003 | Binary frame |
+| 1008 | Expired credentials, or more than 256 ICE messages |
+| 1009 | Browser frame over 128 KiB |
+| 1011 | Peer failure |
+| 1013 | Connection timeout |
 
 ---
 

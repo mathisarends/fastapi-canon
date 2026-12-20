@@ -99,13 +99,15 @@ Keep `WebSocketChannel`, `RpcError`, `RpcServer` and other RPC names unchanged.
 
 ### Error mappings
 
-Pass the exception class by keyword in every [error mapping](02-errors.md).
-Change `Error(ProjectMissing, status=404, code="project_missing")` to
-`Error(error=ProjectMissing, status=404, code="project_missing")`.
-Rename `exception=` to `error=` in calls, wrappers and `dataclasses.replace()`.
-Use `case Error(error=exc)` in class patterns. The dataclass field is now
-`error`. Reading `mapping.exception` still returns the same exception class.
-Domain exceptions and response payloads stay the same.
+Pass the exception class by keyword in every [error mapping](02-errors.md):
+
+| Before | After |
+| --- | --- |
+| `Error(ProjectMissing, status=404, code="project_missing")` | `Error(error=ProjectMissing, status=404, code="project_missing")` |
+| `exception=` in calls, wrappers and `dataclasses.replace()` | `error=` |
+| `case Error(exception=exc)` | `case Error(error=exc)` |
+
+Reading `mapping.exception` still works.
 
 Regenerate Python SSE clients. When opening a stream, branch on
 `isinstance(error.problem, YourProblem)` for known HTTP problems.
@@ -176,14 +178,17 @@ issue its session tokens with typed errors.
 Keep `@channel.method()`, `router.include_channel(...)` and `@router.socket(path)`.
 Binary endpoints keep their URLs, framing, content types and transfer directions.
 
-For former events, annotate the generator with `AsyncIterator[T]` and remove
-`payload=`, `buffer=`, `overflow=` and `on_error=`. Remove
-`close_when_events_complete=` from the mount. Completion or failure ends the
-stream and leaves the channel open. Handle errors on the iterator. If only
-the newest value matters, coalesce updates in your source. Remove imports of
-`RpcEventOverflow` and `RpcEventErrorPolicy`. Middleware no longer receives
-`notification_dropped`. For introspection, use `channel.subscriptions` and
-`protocol.subscriptions` in place of `channel.events` and `protocol.notifications`.
+For former events:
+
+- Annotate the generator with `AsyncIterator[T]`.
+- Remove `payload=`, `buffer=`, `overflow=` and `on_error=` from the declaration
+  and `close_when_events_complete=` from the mount.
+- Remove imports of `RpcEventOverflow` and `RpcEventErrorPolicy`, and the
+  `notification_dropped` middleware callback.
+- Handle errors on the iterator. The channel stays open when a stream ends.
+- If only the newest value matters, drop older ones in your source.
+- Replace `channel.events` with `channel.subscriptions` and
+  `protocol.notifications` with `protocol.subscriptions`.
 
 Regenerate clients and upgrade them with the server. A parameterless stream
 can stay open for the entire session. For example, open `tasks.updated` once

@@ -154,10 +154,11 @@ application owns the connection, schema, event format and delivery policy.
 Canon requires no particular database, outbox table or worker.
 
 After commit, a separate process reads pending events and acknowledges each
-one only after cleanup or broker confirmation. A crash in between can repeat
-the effect. For **at-least-once** delivery, retry unacknowledged events and
-make deletion of missing files a success. For email, reuse a stable message
-ID with a provider that supports idempotency.
+one only after its work succeeded. A crash in between can repeat the effect.
+
+For **at-least-once** delivery, retry unacknowledged events and treat a missing
+file as deleted. For email, reuse a stable message ID with a provider that
+supports idempotency.
 
 Run `uv run python -m examples.database.outbox` for a single-reader example.
 For multiple readers, implement atomic claims and recovery in your store.

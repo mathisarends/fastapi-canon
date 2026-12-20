@@ -1,15 +1,16 @@
 # 23. Checks and diagnostics
 
-Use `Composition.check(app)` before installation to inspect configuration problems,
-and `fastapi_canon.inspect_app(app)` after installation to explain the effective
-HTTP composition. `check` needs the declaration because nothing is installed yet;
-`inspect_app` reads the snapshot that `build` recorded on the application. Both
-return immutable values from `fastapi_canon.diagnostics`.
-For HTTP/SSE and RPC schema documents, use the complementary
-[application contract export](22-contracts.md); introspection describes ownership
-and declaration provenance.
+| Question | Use |
+| --- | --- |
+| Is my composition configured correctly? | `composition.check(app)` or `fastapi-canon check composition` |
+| What did Canon install? | `inspect_app(app)` or `fastapi-canon inspect` |
+| What does this code mean? | `fastapi-canon explain CODE` |
+| Are all raised errors declared? | [`fastapi-canon check errors`](07-error-checking.md) |
 
 ## Check before installation
+
+`composition.build(app)` runs these checks and raises `FeatureConfigurationError`
+on an error. Call `check` to read the findings without installing anything:
 
 ```python
 from fastapi import FastAPI
@@ -30,187 +31,92 @@ report = composition.check(app)
 for issue in report.issues:
     print(issue.code, issue.message, issue.feature_names, issue.locations)
     print(issue.hint)
-
-if not report.has_errors:
-    composition.build(app)
 ```
 
-`check` does not install routes, handlers, middleware or a container on the target
-application. It does not enter lifespans, resolve services, start subscribers,
-connect to a database or apply migrations. It can execute provider and router
-factories to inspect their configuration. Keep these factories free of resource
-acquisition and other startup work.
-
-Included WebSocket routes must honor parent access gates. Transport settings
-belong to individual mounts.
-
-`build` uses the same preparation and checks, and raises
-`FeatureConfigurationError` for errors before installation. A new build runs
-feature checks once during preparation, validates installed OpenAPI and returns
-the application. A separate `check` invocation is optional. Calling `check` followed by
-`build` performs two separate preparations, so factories execute once in each
-call. A check of an already installed composition reuses its installation snapshot
-and does not rematerialize providers. Building the same composition again only
-repeats these checks; building a different one into the same application fails.
-Missing optional runtimes appear as findings in `check`; `build` retains the
-`ModuleNotFoundError` contract for those missing dependencies.
-
-Invalid constructor arguments still fail at construction time. A report is
-available for a successfully constructed `Composition`, including configurations
-whose contributions conflict during installation.
+A check never starts lifespans, resolves services or opens connections. It does
+call your provider and router factories, so keep I/O out of them.
 
 ## Findings and coverage
 
-Each `CheckIssue` has a stable `code`, `severity` (`error` or `warning`), `message`,
-`hint`, `feature_names` and `locations`. Provider diagnostics name participating
-features and retain Dishka's missing-binding path in the message. `CheckResult`
-records each check's `name` and `status`:
+Each `CheckIssue` has a `code`, a `severity` (`error` or `warning`), a `message`
+and a `hint`. Each named check ends with one status:
 
 | Status | Meaning |
 | --- | --- |
-| `passed` | Finished without errors; warnings may still be present. |
-| `failed` | Finished and found an error. |
-| `skipped` | A prerequisite failed or dependency resolution belongs to an external/unsupported profile. |
-| `incomplete` | A feature check could not produce a valid result. |
+| `passed` | No errors. Warnings are possible. |
+| `failed` | Found an error. |
+| `skipped` | A prerequisite failed, or Canon cannot inspect this setup. |
+| `incomplete` | The check could not produce a valid result. |
 
-`report.has_errors` and `report.complete` answer separate questions. A fully
-executed failing check is complete. Skipped or incomplete checks make `complete`
-false. Completeness covers the named checks in that report, not all possible
-application behavior. Independent failures can appear together.
+`report.has_errors` tells you about errors. `report.complete` is false when a
+check was skipped or incomplete.
 
-| Code | Configuration problem |
+| Code | Problem |
 | --- | --- |
-| `canon.composition.E001` | Installation timing, conflicting installation or integration options. |
-| `canon.integrations.E001` | A feature part requires an integration that the composition has not enabled. |
-| `canon.integrations.E002` | An integration's preparation fails without a more specific diagnostic code. |
-| `canon.database.E001` | Feature `Tables` conflict with each other or with explicit migration metadata. |
-| `canon.routing.E001` | Repeated router contributions or an invalid router factory. |
-| `canon.routing.E002` | Duplicate HTTP operation IDs, including collisions with existing app routes. |
-| `canon.routing.E003` | Ambiguous HTTP method/path contributions, including hidden and existing app routes. |
-| `canon.routing.E004` | Duplicate effective WebSocket paths across features or existing app routes. |
-| `canon.mcp.E001` | An application or feature HTTP route shadows the MCP endpoint. |
-| `canon.mcp.E002` | An MCP auth or middleware factory cannot be constructed. |
+| `canon.composition.E001` | Installation timing, a conflicting installation or integration options. |
+| `canon.integrations.E001` | A feature part needs an integration that is not enabled. |
+| `canon.integrations.E002` | An integration failed to prepare. |
+| `canon.database.E001` | Feature `Tables` conflict with each other or with migration metadata. |
+| `canon.routing.E001` | A router is contributed twice or a router factory is invalid. |
+| `canon.routing.E002` | Duplicate HTTP operation IDs. |
+| `canon.routing.E003` | Two HTTP routes share a method and path. |
+| `canon.routing.E004` | Two WebSocket routes share a path. |
+| `canon.mcp.E001` | An HTTP route shadows the MCP endpoint. |
+| `canon.mcp.E002` | An MCP auth or middleware factory failed. |
 | `canon.mcp.E003` | An MCP extension cannot be configured. |
-| `canon.handlers.E001` | Exception-handler conflicts. |
-| `canon.errors.E001` | Incompatible feature/policy error catalogs. |
-| `canon.providers.E001` | Provider sources, instrumentation declarations or the Dishka graph are invalid. |
-| `canon.providers.E002` | A mounted RPC operation has a missing service root or unreadable dependency declarations. |
-| `canon.providers.E003` | An HTTP/SSE endpoint root is unavailable at its execution scope, or its declarations are unreadable. |
-| `canon.providers.E005` | A feature lifespan injects a service without an APP-scope binding. |
-| `canon.providers.E006` | An integration binds a dependency already supplied by a feature, another provider phase or an override. |
-| `canon.providers.E007` | A composition middleware injects a service without an APP-scope binding, or also receives it explicitly. |
-| `canon.description.E001` | HTTP metadata cannot be described against the composed catalog. |
-| `canon.contracts.E001` | HTTP/OpenAPI response contracts cannot be compiled. |
+| `canon.handlers.E001` | Exception handlers conflict. |
+| `canon.errors.E001` | Error catalogs are incompatible. |
+| `canon.providers.E001` | Provider sources or the Dishka graph are invalid. |
+| `canon.providers.E002` | An RPC operation injects a service without a binding. |
+| `canon.providers.E003` | An HTTP or SSE endpoint injects a service that is unavailable in its scope. |
+| `canon.providers.E005` | A feature lifespan injects a service without an APP binding. |
+| `canon.providers.E006` | An integration binds a dependency that is already supplied. |
+| `canon.providers.E007` | A composition middleware injects a service without an APP binding, or also receives it explicitly. |
+| `canon.description.E001` | HTTP metadata does not match the error catalog. |
+| `canon.contracts.E001` | OpenAPI response contracts cannot be compiled. |
 | `canon.contracts.W001` | A raw GET success response has no documented content. |
 | `canon.checks.E001` | A feature check failed to return valid findings. |
 
 Run `fastapi-canon explain canon.routing.E002` for an example and a fix.
 
-MCP and telemetry report `integration.Mcp` and `integration.Telemetry` when
-enabled. Transport checks run under `integration.routes`.
+The checks cover configuration, not behavior. They do not prove that a route
+requires authentication or that a handler works.
 
-Built-in checks validate composition configuration, the provider graph, selected
-HTTP/SSE and RPC roots, HTTP contracts and registered WebSocket path
-uniqueness during preflight. They do not
-infer whether a dependency enforces authentication, require
-authentication on every route, prove exception coverage, or validate the runtime
-behavior of RPC, SSE event bodies, MCP or application services. An SSE
-route's HTTP admission surface is included when represented by an HTTP route.
-Database/deployment probes remain explicit operations outside this profile.
+### Path conflicts
 
-WebSocket path preflight includes native routes and JSON-RPC channels across
-features, nested routers and existing application routes. A shared
-`router_factory` prefix is included, and its factory is called only once per
-preparation. `canon.routing.E004` identifies both owners and endpoint names
-before routes or a container are installed. Parameter names do not distinguish
-routes; converter equivalence means identical compiled regex structure after
-named capture labels are removed. Default and explicit `str` converters are
-equivalent on native routes. This does not extend JSON-RPC's supported path syntax
-or attempt arbitrary overlap analysis. HTTP and WebSocket URLs are separate ASGI
-scope types. Mounted subapplications remain separate ownership boundaries.
-Checks of an already installed app retain the HTTP-oriented snapshot profile;
-declare WebSocket contributions before building a new app to run this preflight.
+Parameter names and an explicit `str` converter do not make two paths different:
 
-The `http.paths` check compares effective HTTP paths after nested and composition
-prefixes. Parameter names do not distinguish routes: `GET /items/{item_id}` and
-`GET /items/{other_id:str}` conflict. Converter equivalence means identical
-compiled regex structure after named capture labels are removed, including
-default versus explicit `str` converters. Different converter regexes remain
-distinct even when they overlap (such as `int` and `float`); the check does not
-attempt to prove arbitrary regex equivalence or overlap. Static and parameter
-routes can intentionally overlap, and distinct methods or prefixes are valid.
-WebSocket routes use another ASGI scope and do not collide with HTTP routes.
-Mounted subapplications retain their separate ownership boundary. Resolve an
-`E003` finding by changing a path/method or removing the duplicate registration;
-distinct operation IDs and schema visibility do not change request dispatch.
+| Routes | Result |
+| --- | --- |
+| `GET /items/{item_id}` and `GET /items/{other_id:str}` | Conflict |
+| `GET /items/{id:int}` and `GET /items/{id:float}` | Allowed |
+| `GET /items/latest` and `GET /items/{id}` | Allowed |
+| An HTTP and a WebSocket route on one path | Allowed |
 
 ## HTTP and SSE endpoint dependency preflight
 
-Preflight reads endpoint `Inject[T]` and `FromDishka[T]` roots for Canon's default
-`InjectedRoute`, native `DishkaRoute` and recognized Dishka-decorated HTTP routes,
-plus `Inject[T]` parameters of nested FastAPI dependencies. This includes
-[gate](05-composition.md#access-gates) identities and services, even when
-inherited from `router_factory`. Those dependencies run
-before a stream starts, so they are checked through REQUEST scope.
-`canon.providers.E003` identifies the feature, effective method/path, service and
-component when the prepared graph cannot supply a root at its execution scope.
-Both a missing container and an unrelated valid provider graph are diagnosed.
-Missing service bindings reject `build()` before installing routes or scopes;
-unreadable annotations produce an incomplete error without exposing exception
-details. Checking does not resolve providers, enter lifespans or open resources.
+Canon checks that every `Inject[T]` in an endpoint, dependency or
+[gate](05-composition.md#access-gates) has a binding in the right scope:
 
-HTTP async/sync handlers can use bindings through REQUEST scope, including APP
-and SESSION parents. Typed Canon SSE bodies run after HTTP REQUEST cleanup:
-their injected services must be available at APP scope. A verified identity
-from [`@authenticated`](05-composition.md#access-gates) may pass into the generator. This applies to both
-async and sync generators; resolving an argument earlier does not extend its
-resource lifetime. Use an APP service, or inject an APP-scoped `ServiceScope`
-factory and open short independent REQUEST scopes inside stream work. Canon
-does not retain the closed HTTP scope until disconnect. Missing or REQUEST-only
-stream bindings now fail preflight instead of becoming terminal problems or
-closed-resource access during iteration.
+| Where you inject | Allowed scopes |
+| --- | --- |
+| HTTP endpoint, dependency or gate | APP, SESSION, REQUEST |
+| Body of an SSE stream | APP |
 
-`http.endpoint_dependencies:<feature>:<methods>:<path>` records each supported
-check. Arbitrary custom route classes and externally installed containers retain
-their ownership and are `skipped`, without resolving their services or replacing
-their container. Such reports are incomplete for `--require-complete`.
-FastAPI `Depends`/`Security` functions are outside this profile, including sync
-functions already transformed by Dishka into `Depends` declarations. Existing
-async `@inject` wrappers retain inspectable original annotations. Successful
-checks do not prove runtime context availability or activation conditions.
-Ordinary request parameters and schemas are unchanged; injected roots stay out
-of OpenAPI. This is preflight coverage; installed snapshots keep their existing
-HTTP contract/path checks.
+An SSE body runs after the HTTP request scope has closed. Inject a
+[`ServiceScope`](09-database.md#short-scopes-for-workers-and-streams) to open
+short REQUEST scopes inside the stream. The identity from `@authenticated`
+stays available.
+
+Custom route classes and containers you installed yourself are `skipped`.
 
 ## RPC method dependency preflight
 
-For mounted JSON-RPC methods using Canon's automatic Dishka resolver, preflight
-checks each application-service `Inject[T]` root against the prepared container's
-default component, through APP, SESSION and REQUEST scope. A provider in ACTION
-or STEP is not available to an ordinary RPC call. Missing bindings produce
-`canon.providers.E002` with the feature, effective WebSocket path, method and
-qualified service type, including when no container or only unrelated providers
-exist. Register the service in `Feature(providers=[...])`; the provider graph
-checks its own dependency edges. No service is resolved and no scope or lifespan
-is entered. Checking snapshots channels without freezing caller-owned declarations.
+Every service an RPC method, message stream or RPC gate injects needs an APP,
+SESSION or REQUEST binding. Register missing services in `Feature(providers=[...])`.
 
-`Connection`, typed path models, the declared connection context and adapter hook
-results actually reachable from that context are supplied by the adapter.
-An unused registered hook does not supply its result to method injection.
-Context/hook **service inputs**, FastAPI admission dependencies and runtime
-activation conditions are outside this method-root check.
-
-Each `rpc.method_dependencies:<feature>:<path>:<method>` result describes this
-bounded check. Explicit resolvers (including explicit Dishka adapters), custom
-resolver scopes/handlers, dynamic `before_accept` values and externally installed
-containers retain their ownership; application roots that cannot be verified
-without executing them are `skipped`. The 0.39.0 checks also cover message
-streams and RPC gates. Binary/raw endpoint profiles are skipped. They add no missing-binding
-error, so `build()` remains supported, but make a preflight report incomplete.
-An unreadable declaration is an incomplete error without exposing exception
-details. `--require-complete` rejects an incomplete report; it does not execute
-external resolvers to establish coverage. Installed-app checks retain their
-HTTP snapshot profile. This is not a claim of complete transport/runtime validation.
+Canon supplies `Connection`, path models and the mount's `context=` value itself.
+Custom resolvers, binary streams and sockets are `skipped`.
 
 ## Explain the installed HTTP composition
 
@@ -228,42 +134,15 @@ for dependency in operation.dependencies:
     print(dependency.name, dependency.origin)
 
 for problem in operation.errors:
-    print(problem.code, problem.type_uri, problem.status, problem.title, problem.origin)
+    print(problem.code, problem.status, problem.title, problem.origin)
 ```
 
-The snapshot contains ordered `features` and `operations`. Each `FeatureInfo`
-contains its operations and qualified provider-source names. Each `OperationInfo`
-contains its feature, effective path, HTTP methods, operation ID, schema visibility,
-dependencies and declared HTTP errors. Prefixes from nested routers and
-`router_factory` are included. Hidden HTTP routes remain visible with
-`include_in_schema=False`. Use `operation(endpoint)` for Python symbol references
-and `operation_by_id("projects.get")` for external IDs. Both reject missing or
-ambiguous matches. Callable lookup uses identity and never invokes the endpoint;
-decorated routes use the callable registered with the router. Runtime lookup
-references are excluded from dataclass/JSON exports.
-Canon routers retain the declared HTTP/SSE symbol across framework wrappers such as
-`DishkaRoute` or Canon's own injection, so injection does not change the
-lookup reference.
-For SSE, use the generator callable passed to the stream declaration, including
-when automatic injection and terminal processing wrap it. Explicit user decorators
-keep the registered callable's identity; lookup does not unwrap those decorators.
+Look up an operation by its endpoint function, or by ID with
+`operation_by_id("projects.get")`. `origin` names the place that declared a
+dependency or error, such as `router` or `operation.requires`.
 
-Origins distinguish `application`, `composition.router_factory`, `router.include_router`,
-`router`, `router.requires`, `operation`, `operation.requires` and nested or
-parameter `dependency` declarations where applicable.
-Plain FastAPI response metadata without a Canon declaration uses `route` for
-its error origin. These describe provenance, not an authentication property.
-
-Canon records provenance automatically without adding implementation fields to
-exported OpenAPI. Exported values contain names and public contract metadata, not routers,
-provider objects, service instances, credentials or configuration values.
-The description is a detached snapshot recorded during installation. Later router
-mutations do not rewrite it; build a new application for a new composition.
-Routes outside the composition participate in collision checks but are not listed
-as feature contributions in the snapshot. Checks label their owner `<application>`.
-Mounted subapplications are separate ownership boundaries and are not traversed
-by this HTTP composition profile. Custom OpenAPI rewrites are not reflected in
-the installation snapshot.
+The snapshot covers the routes of your features. It contains names and public
+metadata, never credentials or service instances.
 
 ## Add a feature check
 
@@ -288,69 +167,29 @@ def check_export(context: CheckContext) -> list[CheckIssue]:
 reports = Feature(name="reports", checks=[check_export])
 ```
 
-Checks are synchronous, finite functions receiving a read-only `CheckContext`
-with `composition` and the current `feature`. Return a list or tuple of
-`CheckIssue` values. Canon fills omitted `feature_names` with the declaring
-feature's name. Use an application-specific code namespace. Checks run during
-preparation, explicit checks and validation; keep them deterministic and free of
-I/O and side effects. Uncaught exceptions or invalid results produce an incomplete
-error finding without exposing exception text. They prevent installation.
+Keep checks synchronous and free of I/O, and use your own code prefix. A check
+that raises prevents installation.
 
 ## CLI and JSON
 
-Export a composition from a bootstrap module without installing or starting the
-application on import:
-
 ```console
 fastapi-canon check composition app.bootstrap:composition
-fastapi-canon check composition app.bootstrap:composition --format json --require-complete
-fastapi-canon check composition app.bootstrap:composition --app app.main:app
 fastapi-canon check composition --app app.main:create_app --require-complete --format json
 fastapi-canon inspect app.main:app --format json
-fastapi-canon inspect app.main:create_app
 ```
 
-Composition checking imports the target and checks against a fresh FastAPI app by
-default. `--app module:app` selects a configured application, including an already
-installed one. Both application targets also accept synchronous zero-argument
-factories automatically; `inspect --factory` remains a compatibility flag.
-With `--app` alone, the check uses the composition installed by
-`Composition.build(app)`. A factory gives the CLI ownership of its disposable
-app. The CLI closes its Canon container and runs integration finalizers after
-checking. Cleanup failures exit with code 2. For an app you own, pass a module-level
-target or call `check_app(app)` from `fastapi_canon`. Neither command enters lifespan.
-See the shared [target loading rules](22-contracts.md#application-target-rules).
-Imports and
-user factories execute application code; this is not an import-free mode.
+Pass a composition, an app or an app factory. The
+[target rules](22-contracts.md#application-target-rules) are the same as for
+contract export.
 
-`check composition --config fastapi-canon.toml` checks the app named by
-`[checks.composition] app` (default: `[codegen] app`), imported from the file's
-directory. The table also accepts `require-complete` and `fail-on`, which add to
-the command-line policy. Repeated `--config` files run in separate processes and
-report like [several source checks](07-error-checking.md#several-applications).
+| Option | Effect |
+| --- | --- |
+| `--fail-on warning` | Warnings also exit with 1. The default is `error`. |
+| `--require-complete` | Skipped or incomplete checks exit with 2. |
+| `--config fastapi-canon.toml` | Checks the app in `[checks.composition] app`. Repeat it for [several applications](07-error-checking.md#several-applications). |
 
-Use `fastapi-canon inspect --help` or
-`fastapi-canon check composition --help` for target syntax and policy defaults.
-Composition defaults to `--fail-on error`; choose `warning` to include warning
-findings in exit 1. `--require-complete` independently rejects skipped or
-incomplete checks with exit 2. It does not run unmodeled runtime behavior or
-establish complete exception coverage. The source check's `--require-complete`
-policy uses exit 1; see [source checking](07-error-checking.md).
-
-JSON output has `schema_version: 1` and the corresponding dataclass fields.
-Check reports also include `has_errors` and `complete`. Exit codes are 0 for
-success, 1 for findings at the selected threshold, and 2 for invalid targets or
-incomplete reports when `--require-complete` is selected. Errors fail by default;
-use `--fail-on warning` to fail for warnings too. Text and JSON use the same API.
-
-The existing source-only checker remains separate and never imports application
-code:
-
-```console
-fastapi-canon check errors src --strict --require-complete
-```
-
-See [source error checking](07-error-checking.md) for its coverage and exit policy.
+Exit codes are 0 for success, 1 for findings and 2 for an invalid target or an
+incomplete report.
 
 ### Inspect RPC mounts
 
@@ -358,66 +197,23 @@ See [source error checking](07-error-checking.md) for its coverage and exit poli
 fastapi-canon inspect app.main:app --rpc
 ```
 
-Each mount lists its effective WebSocket path, mounted JSON-RPC methods and any
-methods registered on its source channel after `router.include_channel()`.
-Register those methods before mounting if they should be available on that path.
-With `--format json`, the report has `schema_version: 1` and a `rpc_mounts` array
-with `path`, `methods` and `methods_added_after_mount` for each endpoint.
+This lists each WebSocket path with its methods. It also shows methods registered
+after `router.include_channel()`. Those are missing on that path, so register
+them before mounting.
 
 ## Explain diagnostic codes
 
-`fastapi-canon explain CODE` gives the meaning, a minimal example, a repair and
-an authoritative guide for a built-in code. This page describes the current
-source interface. See the [changelog](../CHANGELOG.md) and
-[publication record](93-releases.md#current-versions).
-
 ```console
 fastapi-canon explain CAN001
-fastapi-canon explain CAN003
-fastapi-canon explain canon.routing.E002
 fastapi-canon explain canon.routing.E002 --format json
 ```
 
-Copy the code exactly as printed: names are case-sensitive. Lookup is offline
-and never imports an application, starts its lifespan, runs a checker or loads
-an optional generator/MCP/telemetry runtime. It explains the code's scope;
-it does not establish that a particular application's finding is repaired.
+`explain` works offline and prints the meaning, an example, a fix and the guide
+to read. Unknown codes exit with 2. Your own codes are explained by their `hint`.
 
-Known codes exit 0. Unknown codes exit 2 with a hint to the command help.
-Application-defined codes such as `projects.W001` use their own `CheckIssue.hint`
-and application documentation, rather than a built-in catalogue entry.
-
-### Code families and scope
-
-| Family | Meaning and authoritative guide |
+| Family | Guide |
 | --- | --- |
-| `CAN001` | A known Error mapping is missing from an operation's `raises`; see [source checking](07-error-checking.md). |
-| `CAN002` | A supported explicit application exception lacks a known mapping; see [source checking](07-error-checking.md). |
-| `CAN003` | Source analysis is incomplete; see [analysis boundaries](07-error-checking.md#analysis-boundaries). |
-| `canon.*` composition codes | Configuration, routing, provider-root and contract checks; see [findings and coverage](23-checks-and-diagnostics.md#findings-and-coverage). |
-| `CANON-029-*` | Migration instructions for [upgrading to 0.29](24-upgrading.md#upgrade-to-0290). |
-| `CANON-030-SKILL-NAME` | Skill rename instructions for [upgrading to 0.30](24-upgrading.md#upgrade-to-0300). |
-
-The catalogue also links specific [RPC roots](23-checks-and-diagnostics.md#rpc-method-dependency-preflight),
-[HTTP/SSE roots](23-checks-and-diagnostics.md#http-and-sse-endpoint-dependency-preflight) and
-[feature checks](23-checks-and-diagnostics.md#add-a-feature-check) when those scopes matter.
-Existing emitted code names remain unchanged. Explanations are static CLI data;
-source analysis stays independent of composition and framework runtimes.
-
-### JSON explanation contract
-
-`--format json` writes one JSON object on stdout. A successful lookup has:
-
-| Field | Meaning |
-| --- | --- |
-| `schema_version` | `1`. |
-| `code` | The exact built-in code requested. |
-| `meaning` | The diagnostic's purpose and scope. |
-| `example` | A minimal code/configuration example or concrete failing scenario. |
-| `repair` | A corrective action and any relevant coverage limit. |
-| `guide` | A direct URL to the authoritative repository guide. |
-
-An unknown lookup keeps `schema_version` and `code`, and supplies an `error`
-string instead of the explanation fields. The process still exits 2. Invalid
-arguments use the normal command-line usage error. Text is the default;
-`fastapi-canon explain --help` lists syntax, examples and exit policy.
+| `CAN001`, `CAN002`, `CAN003` | [Error checking](07-error-checking.md) |
+| `canon.*` | [Findings and coverage](#findings-and-coverage) |
+| `CANON-029-*` | [Upgrading to 0.29](24-upgrading.md#upgrade-to-0290) |
+| `CANON-030-SKILL-NAME` | [Upgrading to 0.30](24-upgrading.md#upgrade-to-0300) |

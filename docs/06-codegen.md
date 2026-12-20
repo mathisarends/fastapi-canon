@@ -72,11 +72,12 @@ async with ProjectsClient(base_url, http_client=http, auth=auth) as api:
     project = await api.projects.get(project_id=1)
 ```
 
-Both callbacks receive an `AuthContext` with `transport` and `url`. Use the
-underlying HTTP client for renewal. Concurrent requests share one refresh.
-GET and HEAD retry once on 401. Writes and sent RPC calls are never replayed.
-A rejected RPC handshake can retry once on 401. After a `1008` close with
-`credentials_expired`, the next call renews and reconnects.
+Both callbacks receive an `AuthContext` with `transport` and `url`. Renew with the
+underlying HTTP client. Concurrent requests share one refresh, and an expired RPC
+socket reconnects on the next call.
+
+GET, HEAD and a rejected RPC handshake retry once on 401. Writes and sent RPC
+calls are never replayed.
 
 ## One TypeScript package
 

@@ -1,16 +1,8 @@
 # Message streams
 
-`@channel.stream()` starts a generator each time a client opens a stream.
-One call can keep delivering updates until cancelled, even with no parameters.
-To share updates across views, open the stream once and distribute the
-results in the application. Close it when the last reader leaves.
-
-Use `@channel.stream()` for JSON messages on the channel and
-`@router.stream(path)` for binary frames on a dedicated WebSocket.
-Canon inspects the signature at registration without running
-the generator. Use explicit annotations.
-Unconstrained `Any` and a union mixing raw bytes with messages are rejected.
-Scalar values, models, collections and supported model unions are valid messages.
+A message stream keeps sending typed JSON messages until it ends or the client
+cancels it. Each open starts its own generator. For binary data, use a
+[binary stream](04-streams.md).
 
 ```python
 from collections.abc import AsyncIterator
@@ -34,39 +26,24 @@ async def progress(job_id: str) -> AsyncIterator[Progress]:
 
 router = APIRouter()
 router.include_channel(jobs, path="/rpc")
-
-
-@router.stream("/download", content_type="application/octet-stream")
-async def download() -> AsyncIterator[bytes]:
-    yield b"first chunk"
-    yield b"second chunk"
 ```
 
-Message streams keep `Inject[T]`, parameter validation, channel error
-declarations, `raises=`, request middleware and tracing. Binary streams get
-their own endpoint; the [binary guide](04-streams.md) also covers input-only and
-duplex handlers using `BinaryInput` / `BinaryOutput`, half-close and
-backpressure.
+Annotate the message type. `Any` is rejected. Streams support `Inject[T]`,
+`raises=`, `requires=` and middleware like methods do.
 
 ## Generated Python
 
-Both receive APIs use the same resource pattern:
+Open a stream as a context manager:
 
 ```python
 async with client.jobs.progress(job_id="report") as updates:
     async for update in updates:
         print(update.percent)
-
-async with client.download() as chunks:
-    async for chunk in chunks:
-        print(chunk)
 ```
 
-Entering a message stream opens it without waiting for its first data item.
-Leaving the block cancels unfinished work and awaits cleanup. The iterator also
-supports direct iteration and `aclose()`; use a context when leaving early.
-`aclose()` interrupts a pending read. Each stream resource has one consumer and
-cannot be entered twice. These lifetimes belong to the specialized RPC client.
+Leaving the block cancels the stream and waits for its cleanup. Each stream has one
+consumer. To share updates across views, open it once and distribute the results
+in your application.
 
 ## Generated TypeScript
 
@@ -75,55 +52,34 @@ await using updates = await client.jobs.progress({ job_id: "report" });
 for await (const update of updates) {
   console.log(update.percent);
 }
-
-await using chunks = await client.download();
-for await (const chunk of chunks) {
-  console.log(chunk);
-}
 ```
 
-Opening returns a promise. The resolved message stream supports async iteration,
-`close()` and `Symbol.asyncDispose`; loop exit also cancels it. Binary receive
-streams retain their existing disposal API. Upload completion remains distinct
-from aborting a transfer: use `end()` / `endInput()` as described in the binary
-guide.
+Leaving the loop or the scope cancels the stream. You can also call `close()`.
 
 ## Lifecycle and wire contract
 
-The JSON-RPC binding uses `<operation>.open`, returning `{streamId: string}`.
-Messages on `<operation>` contain `{streamId, payload}`. The server finishes
-with `{streamId, complete: true}` or `{streamId, complete: false, error}`.
-`<operation>.cancel({streamId})` stops that generator. Repeated cancellation is
-idempotent; it does not cancel another stream or close the shared connection.
-The generator's `finally` block runs on cancellation and disconnect.
+For the stream `jobs.progress`:
 
-Closing a stream ends that result delivery. Cancelling an independently owned
-domain job remains a separate application operation. The server's request
-deadline bounds the opening/cancellation handshake, not the generator lifetime.
-`Limits.max_streams` limits active message streams per connection (100 by
-default). OpenRPC records JSON framing, direction and delivery policy in
-`x-rpc-streams`; binary bindings retain `x-rpckit-binary-streams` and their
-explicit endpoint metadata. Generated clients choose the binding from that
-contract.
+| Step | Message |
+| --- | --- |
+| Open | Call `jobs.progress.open`, which returns `{streamId}` |
+| Data | Notification `jobs.progress` with `{streamId, payload}` |
+| End | `{streamId, complete: true}` or `{streamId, complete: false, error}` |
+| Stop early | Call `jobs.progress.cancel` with `{streamId}` |
+
+The generator's `finally` block runs on cancellation and disconnect. Cancelling a
+stream does not cancel a job that your application runs elsewhere.
+`Limits.max_streams` allows 100 active streams per connection by default.
 
 ## Resilience and slow consumers
 
-Connections retain lazy opening, retry limits, credential refresh, heartbeat,
-state callbacks, graceful drain and existing error mapping. With opt-in
-`reconnect=True` / `reconnect: true`, a disconnected message stream reopens with
-fresh parameters and a fresh stream ID. Cancellation for an old ID stays on its
-issuing transport. Closing while recovery is pending prevents reopening.
+With `reconnect` enabled, a dropped stream reopens with the same parameters. It
+starts from the beginning of your generator and can miss updates. Refresh a
+snapshot after a reconnect, or accept a cursor as a parameter.
 
-Reopening restarts the source. It does not guarantee replay or exact continuation;
-sources requiring continuity must expose an application cursor or resume token.
-Without reconnect, connection failure terminates the stream. Exhausted recovery
-and permanent rejection surface the terminal cause.
+A client that reads too slowly gets an error instead of silently losing messages.
 
-A full message-stream consumer queue fails that stream explicitly. A shared
-transport queue overflow that would discard stream data fails the transport.
-After a reconnect, refresh shared state from a snapshot or resume from a
-cursor. Binary streams retain socket backpressure.
+To upgrade from `subscription()`, follow the
+[0.15.0 migration](../../24-upgrading.md#upgrade-to-0150).
 
-For upgrades, follow the [0.15.0 migration](../../24-upgrading.md#upgrade-to-0150).
-The old `subscription()` decorator, `.subscribe` / `.unsubscribe` controls and
-`subscriptionId` are removed. Regenerate clients and upgrade with the server.
+[Back to documentation](../../04-websockets.md)

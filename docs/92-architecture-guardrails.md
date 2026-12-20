@@ -13,79 +13,54 @@ uv run --frozen smelt check --config smelt.yml --fail-on warning
 uv run --frozen smelt explain tests/excess-patches
 ```
 
-The full check runs in CI, `scripts/check.py all` and pre-commit.
-The gate fails on warnings and errors. Use `--show-coverage` for the source
-inventory and `--show-hints` for design reviews such as facade ownership,
-discriminators, provider registrations and callable operations.
-Changed-file checks still enforce complete coverage. Limit the README to
-600 words and each learning-path guide to 1,500 words, including examples.
+The full check runs in CI, `scripts/check.py all` and pre-commit, and fails on
+warnings. `--show-hints` adds design hints, `--show-coverage` the source
+inventory.
 
-Keep application factories at the deployment entry point. Put reusable logic
-in modules that can be imported without bootstrapping the app.
-Review modules with more than 20 direct project imports, constructor branches
-or many private definitions. Keep comprehensions to two `for` clauses and one
-plain filter. Name call results and constructed objects before passing them on
-or calling their methods. Dispatch on three or more types with `match`, and
-build optional dictionary fields with explicit branches. Split conditions with
-more than five terms or more than one switch between `and` and `or` per path.
-Use `if` and `else` when a function ends with a choice between two actions.
-Review embedded lookup tables and repeated numeric factors for a shared name.
+## What the policy expects
 
-Return and store named records (dataclasses, Pydantic models or `TypedDict`)
-instead of `dict[str, Any]`, and `dict[str, JsonValue]` for JSON whose keys Canon
-does not own. Give a public document or foreign mapping an inline exception.
-Name shared mapping keys with a type alias. Store values that change together
-in one record per key. Name inputs before unpacking them with `*`.
-Plain FastAPI routes declare `operation_id`, `status_code` and `response_model`;
-Canon routes may infer them. Declare an empty 204 with
-`response=CanonResponse.empty()` instead of returning a `Response`.
-Tests wait for events instead of sleeping or polling and assert deadlines, not
-durations.
+`smelt explain <rule>` shows the reason and a fix for each rule. These decisions
+are specific to Canon:
 
-Keep library `__all__` lists in package facades (`__init__.py`). Re-export
-through the immediate subpackage's facade; do not add modules that only forward
-names.
+**Code**
 
-Source has no comments: names and types state the contract. Only interfaces
-(Protocols and abstract methods) and docstring readers such as Pydantic models,
-CLI entry points and RPC handler summaries keep docstrings. Tool directives
-carry a reason.
+- Return and store named records instead of `dict[str, Any]`. Use
+  `dict[str, JsonValue]` for JSON whose keys Canon does not own.
+- Dataclasses are `frozen` with `slots`. Live state belongs in ordinary classes.
+- Constructors take at most ten parameters. Parameters after the third are
+  keyword-only.
+- Write `StrEnum` values as string literals, because they are wire values.
+- Exception types end in `Error` and live in a module named `errors`.
+- Give every broad `except` a `# noqa: BLE001 -- reason`.
 
-The visibility rules check implementation functions, constants and attributes,
-including APIs used only by tests. Private literal class constants belong at
-module scope. Place literal constants before definitions and bind
-`logging.getLogger(__name__)` to `logger`.
-Repository-owned YAML uses `.yml`, and Compose files use
-`compose` as their basename. pnpm and the agent skill retain their required
-filenames.
+**Layout**
 
-Declare `StrEnum` members with explicit string literals. Their wire and public
-values must remain visible and independent of Python member names; do not use
-`auto()` for these enums.
+- Only package facades (`__init__.py`) define `__all__` and re-export names.
+- Source has no comments. Only interfaces and text that a tool reads, such as
+  Pydantic models and CLI entry points, have docstrings.
+- Keep application factories in the deployment entry point.
+- YAML files use `.yml`, and Compose files are named `compose`.
 
-Name tuple fields with a `NamedTuple` or frozen dataclass, and make parameters
-after the third keyword-only. Constructors take at most ten parameters.
-Framework callbacks and public signatures keep their shape with a reasoned
-suppression.
+**Routes and tests**
 
-Inspect falsy inputs and dependency lifetimes before changing behavior. Record
-breaking API changes with migration steps in the changelog.
+- Plain FastAPI routes declare `operation_id`, `status_code` and
+  `response_model`. An empty 204 uses `response=CanonResponse.empty()`.
+- Tests wait for events instead of sleeping, and use bounded waits.
+- Tests that mirror a module may import its internals. All others use documented
+  imports.
+- Name container cases with `pytest.param(..., id="blank-reason")`.
 
-Give every broad `except` a `# noqa: BLE001 -- reason`. Name numeric durations
-with their unit and repeated waits with their purpose. Review mutable fields in
-frozen records, parallel sequence fields and repeated immutable lookup sets. Use
-explicit branches for nested conditional expressions. Reference-service schemas
-and database models inherit its configured project bases; its routers import
-wire models from `schemas.py` and error values from `errors.py`.
+**Documentation**
 
-Use `Error` as the suffix for exception types that signal errors and `errors`
-as the module name. Read attributes directly when the declared type guarantees
-them. Review recurring parameter groups for a shared value object.
+| Limit | Scope | Checked by |
+| --- | --- | --- |
+| 600 words | `README.md` | Smelt |
+| 1,200 words | Learning-path guides (`01`–`19`) and `docs/integrations/` | Smelt |
+| 1,500 words | Other pages, except the upgrade and release records | Smelt |
+| 50 words | Each paragraph and list item in `docs/` | `scripts/check_documentation.py` |
 
-Dataclasses hold values: require `frozen` and `slots`, with `kw_only` for codegen
-configuration and result objects. Records with cached properties retain their
-instance dictionary. Keep accumulation, caches and live lifecycle state in
-ordinary classes; return immutable snapshots when reporting completed work.
+The limits count examples, but the paragraph limit skips code and tables. Cut
+text to meet them. Do not split a paragraph that nobody needs.
 
 ## Change the policy
 
@@ -93,34 +68,19 @@ Use Smelt for architecture and source conventions. Use Ruff for lint and
 formatting. Read [architecture](91-architecture.md) before changing package roles
 or test structure.
 
-Fix a finding or document a narrow, concrete exception beside the affected code.
-Do not add debt baselines, broad exclusions or weaker rules to pass checks.
-Unused suppressions fail. Every `noqa`, `type: ignore` and `pylint: disable`
-and every test skip or xfail needs a reason: ` -- reason` after `noqa` and
-Smelt directives, `  # reason` after mypy and pylint directives. Shared exports must have a consumer
-contract.
+Fix a finding, or document a narrow exception beside the code. Do not add debt
+baselines, broad exclusions or weaker rules. Unused suppressions fail.
 
-Tests must assert observable outcomes, use bounded waits and subprocesses, and
-avoid private production access. Integration and contract tests prohibit mocks;
-unit tests normally allow one object-targeted patch and give collaborator mocks
-a `spec`. A local fixture needs a name distinct from its `conftest.py` fixtures.
-The configuration records the few existing exceptions and their reasons.
-
-Name container cases with `pytest.param(..., id="blank-reason")` and pass
-expected values as parameters. Give each independent expected exception its own
-case, and assert membership on the observed values instead of inside `any()`.
-
-Tests that mirror a Canon module may import that package's internals. All other
-tests use documented imports.
+Every suppression and every test skip needs a reason: ` -- reason` after `noqa`
+and Smelt directives, `  # reason` after mypy and pylint directives.
 
 ## Upgrade Smelt
 
 Pin the latest stable `smelt-cli` in the development group and refresh the lockfile.
-Regenerate the editor schema as UTF-8 and review the
-[upstream rule catalog](https://github.com/mathisarends/smelt/blob/v0.30.0/docs/rules/README.md)
-and [upgrade guide](https://github.com/mathisarends/smelt/blob/v0.30.0/docs/upgrading.md).
-Run the full policy and inspect new findings before adopting rules.
-Keep suppressions and exclusions tied to actual contracts.
+Regenerate the editor schema as UTF-8. Review the
+[rule catalog](https://github.com/mathisarends/smelt/blob/v0.30.0/docs/rules/README.md)
+and the [upgrade guide](https://github.com/mathisarends/smelt/blob/v0.30.0/docs/upgrading.md),
+then run the full policy before adopting new rules.
 
 The official Smelt skill for the pinned release is checked in under
 `.agents/skills/smelt`; `smelt explain` shows the rule references offline.

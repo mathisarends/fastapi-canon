@@ -30,12 +30,12 @@ def _checks_for(path: PurePosixPath) -> set[str]:
     parts = path.parts
     if parts in {("README.md",), ("AGENTS.md",), ("smelt.yml",)}:
         return {"static"}
-    if len(parts) == 2 and path.match("docs/[01]*.md"):
+    if parts[0] == "docs" and path.suffix == ".md":
         return {"static"}
     if parts == ("LICENSE",):
         return set()
     if path.suffix == ".md" and (
-        len(parts) == 1 or parts[0] in {"docs", "examples", "tickets"}
+        len(parts) == 1 or parts[0] in {"examples", "tickets"}
     ):
         return set()
     if parts in {("pyproject.toml",), ("uv.lock",), ("release.toml",)} or parts == (

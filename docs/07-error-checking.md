@@ -14,9 +14,8 @@ annotations or running services. Run it in the application's environment so that
 installed dependencies can be located as libraries.
 
 Pass code shared with another application, such as its `Error` definitions, with
-`--reference-root`. Its definitions resolve and its calls are followed, but its
-routes, `raises=`/`errors=` references and Dishka providers do not belong to the
-checked application.
+`--reference-root`. The checker follows its calls but ignores its routes,
+`raises=` lists and Dishka providers.
 
 With `Composition`, declaring an [error](02-errors.md) in `raises=` registers
 its mapping and documents it on the affected operations. The checker runs
@@ -43,11 +42,11 @@ fastapi-canon check errors --config backend/fastapi-canon.toml --config e2e/fast
 ```
 
 Command-line `--strict` and `--require-complete` add to the configured policy.
-In `pyproject.toml`, use `[tool.fastapi-canon.checks.errors]`. With several files,
-text output has one section per application and JSON output is
-`{"schema_version": 1, "applications": [{"name": ..., "report": {...}}]}`; the
-exit status is the highest of any application. A single file keeps the usual
-report, plus `name`. `--config` cannot be combined with positional roots.
+In `pyproject.toml`, use `[tool.fastapi-canon.checks.errors]`. The exit status is
+the highest of all applications.
+
+JSON output for several files nests each report:
+`{"schema_version": 1, "applications": [{"name": ..., "report": {...}}]}`.
 
 ## Findings and CI
 
@@ -76,12 +75,8 @@ For `CAN001`, follow the trace before changing the public contract. Add the exis
 error to `raises=` when clients are expected to handle it. Handle or translate
 internal failures where the application can distinguish them from public errors.
 
-Text output ends with the root causes of incomplete analysis, ranked by the number
-of affected operations; fix the top entries first. `--format json` reports each
-operation's `transport`, `diagnostics` and `complete` flag, plus `contract_gaps`,
-`incomplete_operations` and `root_causes` (`path`, `line`, `message`,
-`operations`). The JSON fields are the machine-readable interface; the `checks`
-modules are private.
+Text output ends with the causes of incomplete analysis. Fix the top entries
+first, because they affect the most operations. Use `--format json` for tools.
 
 ## Transports
 
@@ -99,41 +94,27 @@ FastAPI routers are skipped.
 
 ## How the check works
 
-For each operation, the checker collects the application exceptions that can
-escape its endpoint, dependencies and everything they call, then compares them
-with the declared errors. It over-approximates: every branch and loop may run, and
-when a call has several possible targets, all of them contribute. A finding is a
+For each operation, the checker follows every call and collects the application
+exceptions that can escape. It assumes that every branch may run. A finding is a
 possible path, not proof that a request reaches it.
 
-It relies on these closed-world assumptions:
+The checker assumes:
 
-- **Libraries raise no application exceptions.** Code outside the roots reaches
-  application code only through what it receives: callables passed as arguments,
-  overridden methods of library bases, and construction hooks and decorated
-  methods (such as Pydantic validators) of classes with library bases.
-  Decorators from libraries are transparent.
-- **Scanned code supplies every callable.** Calling a parameter, a stored
-  attribute or a Dishka-provided callable follows what the roots pass to it:
-  arguments, constructor parameters, dataclass fields and the values provider
-  methods return. A class handed to other code, other than through
-  `provide(Class)`, may be built elsewhere, so its stored callables stay unknown.
-- **The roots contain every application class.** An untyped receiver whose method
-  name no application class defines is a library value. An abstract method,
-  property or `Protocol` member without a Dishka binding follows every scanned
-  implementation.
-- **Annotations are true.** Parameters, fields, properties and return values have
-  their annotated types; iterating a `list[T]`, `tuple[T, ...]` or `dict[T, V]`
-  yields `T`. `Callable[..., R]` returns `R`, `ServiceScope[T]` enters `T`, an
-  annotated local keeps its type, and `isinstance` narrows its branch. An
-  `HTTPConnection` injected into an HTTP operation is a `Request`, also in the
-  helpers it is passed to.
+- **Libraries raise no application exceptions.** They reach your code only through
+  callbacks, overridden methods, and hooks such as Pydantic validators.
+- **Scanned code supplies every callable.** Calling a parameter or attribute
+  follows the values that your code passes to it.
+- **The roots contain every application class.** A `Protocol` or abstract method
+  without a Dishka binding follows every scanned implementation.
+- **Annotations are true.** Parameters, fields and return values have their
+  annotated types, and `isinstance` narrows them.
 - **Handlers catch by inheritance.** `except LibraryError` catches application
   exceptions that subclass it and nothing else.
-- **Deferred bodies run later.** Errors of generator expressions and unawaited
-  coroutines are reported, but no handler in the creating function catches them.
+- **Deferred bodies run later.** A handler does not catch errors of a generator
+  expression or coroutine that it only creates.
 
-Implicit interpreter errors, framework internals, startup and background tasks are
-outside the comparison, as are built-in and third-party exceptions.
+Built-in and third-party exceptions, startup code and background tasks are not
+checked.
 
 ### Dishka ports
 

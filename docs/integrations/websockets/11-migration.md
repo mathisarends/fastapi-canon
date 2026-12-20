@@ -8,11 +8,9 @@ The sections below describe earlier migrations.
 
 ## Canon 0.13.0 server composition
 
-`CanonWebSocketRouter` is the public WebSocket composition API. Replace the separate
-service, adapter factory and mounting objects with a router.
-If using an earlier development snapshot, replace `RpcRouter` with
-`CanonWebSocketRouter`. Replace `Telemetry.rpc_middleware()` with
-`Telemetry.websocket_middleware()`. Neither old name has a compatibility alias.
+Replace the separate service, adapter factory and mounting objects with one router.
+Rename `RpcRouter` to `CanonWebSocketRouter` and `Telemetry.rpc_middleware()` to
+`Telemetry.websocket_middleware()`.
 
 ```python
 from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
@@ -24,20 +22,13 @@ app = Composition(features=[feature]).build(FastAPI())
 contract = rpc.contract(title="Tasks", base_url="wss://api.example.com", app=app)
 ```
 
-For several endpoints, use `CanonWebSocketRouter()` and its `socket()` and `stream()`
-methods. They register and mount each endpoint together. Configure limits,
-middleware, rejection policies and the async connection-context dependency on
-the router. Its dependency's concrete return type replaces the separate
-endpoint context-type declaration. Custom FastAPI handlers use `serve=`.
+For several endpoints, use the router's `socket()` and `stream()` methods. Set
+limits, middleware, rejections and the connection context on the router.
 
-`RpcService`, `RpcRoutes`, `create_router` and `dishka_router` are removed.
-The transport-neutral definition is an implementation detail. Use the router
-with `RpcTestClient` or call `router.endpoint(name).create_server()` for tests.
-The existing wire contracts and SDKs continue to use the declared channels.
+`RpcService`, `RpcRoutes`, `create_router` and `dishka_router` are removed. In
+tests, pass the router to `RpcTestClient`. The wire contract stays the same.
 
-The implementation ships in the unified Canon distribution. The original
-pyrpckit repository and the earlier standalone `fastapi-rpckit` release records
-remain available.
+## Migrate from pyrpckit or fastapi-rpckit
 
 | Before | After |
 | --- | --- |
@@ -47,12 +38,11 @@ remain available.
 | optional `[fastapi]` extra | FastAPI is required; remove the extra |
 | logger `rpckit` | logger `fastapi_canon.websockets` |
 
-Install with `uv add fastapi-canon`; add the `codegen` and `otel`
-extras where needed. Dishka is a base dependency, with no `dishka` extra.
-Update imports throughout application code, codegen source modules, monkeypatch
-targets, and configuration.
+Update imports in application code, codegen sources, monkeypatch targets and
+configuration. There is no `rpckit` compatibility shim, but both distributions can
+be installed during the migration.
 
-The FastAPI transport APIs are directly available:
+The FastAPI classes live in the adapter module:
 
 ```python
 from fastapi_canon.websockets.adapters.fastapi import (
@@ -62,45 +52,25 @@ from fastapi_canon.websockets.adapters.fastapi import (
 )
 ```
 
-The existing `fastapi_canon.websockets.adapters.fastapi` paths also remain valid.
-Channels, endpoint registration and `Inject` retain their behavior. With Canon,
-put `CanonWebSocketRouter(..., resolver=Dishka())` in a feature's routers; it uses
-Canon's application container, SESSION per connection, and REQUEST per call.
-See the [workspace example](../../../examples/stack_service.py).
+With `Composition`, Dishka resolves services from the application's container. See
+the [workspace example](../../../examples/stack_service.py).
 
-For telemetry, WebSocket calls without message metadata now start separate traces
-and link to the available connection context. Explicit message metadata continues
-the caller's trace. Handler child spans and standalone channel-server parenting
-are unchanged. No client changes are needed for server-side controller tracing.
+These names stay the same, so dashboards and deployed clients keep working:
 
-The JSON-RPC envelopes, method names, control frames, OpenRPC `x-rpckit-*`
-extensions, binary/raw framing, and `.rpcgen` manifest format are deliberately
-preserved, as are the `rpckit.*` OpenTelemetry metric and attribute names so
-existing dashboards continue to work. Generated clients do not require server-package imports.
-Regenerating clients updates their generator attribution; use the same
-`rpcgen.toml` and the renamed CLI, then run `--check` and consumer tests.
+- JSON-RPC envelopes, method names and binary framing
+- OpenRPC `x-rpckit-*` extensions and the `.rpcgen` manifest
+- `rpckit.*` OpenTelemetry metrics and attributes
 
-No `rpckit` Python compatibility shim is installed. The old and new distributions
-can coexist during application migration because their import namespaces differ.
-Existing generic adapter seams are retained for tests and migration, while the
-supported product experience is FastAPI WebSockets.
+Regenerate the clients with your existing `rpcgen.toml` and the renamed CLI, then
+run `--check` and your consumer tests.
 
-For consumers still on pyrpckit 0.8 or earlier, also apply the predecessor's
-0.9–0.11 changelog migrations. In particular, `rpckit.fastapi` becomes the root
-FastAPI exports or `fastapi_canon.websockets.adapters.fastapi`, and `rpckit.dishka`
-becomes `fastapi_canon.websockets.adapters.dishka`. Simply replacing the namespace is
-insufficient for those removed modules. Observer/hooks and custom-transport
-changes also require call-site updates where used.
+### From pyrpckit 0.8 or earlier
 
-The [workspace parity report](../../95-rpc-parity.md) compares against the
-local pyrpckit 0.11.0 checkout and records a real Cara contract/SDK check. Cara's
-full application migration is still pending. Python SDK generation now wraps
-long enum defaults, event unions and route annotations for Ruff compatibility;
-regenerate SDKs to receive that formatting fix.
+Also apply the predecessor's 0.9 to 0.11 changelog. `rpckit.fastapi` is now
+`fastapi_canon.websockets.adapters.fastapi`, and `rpckit.dishka` is now
+`fastapi_canon.websockets.adapters.dishka`. Observers, hooks and custom transports
+need code changes.
 
-The initial local successor name was `fastapi-wsrpc` / `fastapi_wsrpc`. PyPI
-rejected its pending publisher registration as too similar to an existing project.
-On 2026-10-17 the successor used `fastapi-rpckit` / `fastapi_rpckit`, and PyPI
-accepted the new Pending Publisher for `mathisarends/canon`, `release.yml`,
-environment `pypi`. Update imports, CLI commands and codegen references
-if migrating from the earlier, unpublished workspace name.
+The [parity report](../../95-rpc-parity.md) records which applications were checked.
+
+[Back to documentation](../../04-websockets.md)

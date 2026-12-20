@@ -1,8 +1,7 @@
 # Binary streams
 
-Binary streams carry raw bytes on a dedicated socket. They are a good fit for
-audio, video frames, uploads, screenshots, or other data that should not be
-base64-encoded inside JSON-RPC messages.
+Binary streams carry raw bytes on their own WebSocket, for example audio, video
+frames or uploads.
 
 The handler's signature determines the stream's direction:
 
@@ -37,21 +36,12 @@ async def preview(source: Inject[FrameSource]) -> AsyncIterator[bytes]:
         yield frame
 ```
 
-`@router.stream` accepts the connection options of `include_channel`
-(`requires=`, `context=`, `rejects=`, `limits=`, `middleware=` and so on). The
-operation name is the router's namespace plus the function name.
-
-A generator stream must be annotated as `AsyncIterator[bytes]` or
-`AsyncGenerator[bytes, ...]`. Each decorated stream can be mounted once.
-
-The stream's operation name is `media.preview`; the declared path becomes its
-own WebSocket endpoint. Path variables are filled from the contract's server
-variables by generated clients.
+The stream is named `media.preview`. `@router.stream` accepts the options of
+`include_channel`, such as `requires=`, `context=` and `limits=`.
 
 ## Receive and send frames
 
-Inject `BinaryInput` to receive the client's frames. Inject `BinaryOutput`
-to send frames whenever the application produces them:
+Inject `BinaryInput` to receive frames and `BinaryOutput` to send them at any time:
 
 ```python
 import asyncio
@@ -84,27 +74,18 @@ async def talk(
             await output.send(chunk)
 ```
 
-A handler that injects `BinaryInput` or `BinaryOutput` is a regular async
-function that returns `None`. An async generator cannot inject them; call
-`await output.send(frame)` instead of yielding. `content_type=` describes the
-output and `input_content_type=` describes the input. If you omit
-`input_content_type=`, the input uses `content_type`.
-
-Iterating `BinaryInput` ends when the client ends its input. After that,
-`receive()` raises `RpcInputEnded` and `ended` is true. Output keeps flowing
-until the handler returns, so a bidirectional stream can reply after the
-input has ended. `BinaryOutput.send()` waits while the socket applies
-backpressure. The application decides whether to buffer or drop frames, for
-example for real-time audio.
-
-Every WebSocket binary message is one opaque frame. fastapi_canon.websockets adds no framing.
-Put sequence numbers, turn markers, and other metadata in a small header inside
-your payload, or send them with a regular RPC call.
+- These handlers are regular async functions. Use `await output.send(frame)`
+  instead of `yield`.
+- The loop over `BinaryInput` ends when the client finishes its input. You can keep
+  sending until the handler returns.
+- `output.send()` waits for slow clients. You decide whether to drop frames.
+- Each message is one frame. Canon adds no framing, so put metadata such as
+  sequence numbers in your own header.
 
 ## Path variables
 
-Handler parameters without `Inject[...]` are variables of the mounted path.
-Pydantic validates them before the WebSocket is accepted:
+Other handler parameters are path variables. Canon validates them before accepting
+the WebSocket:
 
 ```python
 @router.stream(
@@ -119,40 +100,32 @@ async def media(
 ) -> None: ...
 ```
 
-Use scalar types such as `str`, `int`, `UUID`, or an `Enum`. Mounting fails if a
-parameter is not a variable of the path. If a value fails validation, the
-handshake is rejected with `RpcRejection.NOT_FOUND` (HTTP 404, or close code
-1008), because the path does not name a resource. Path variables without a
-parameter remain available through `Connection.path_params`.
+Use scalar types such as `str`, `int`, `UUID` or an `Enum`. An invalid value rejects
+the handshake with 404.
 
 ## Lifecycle
 
-The dependency lifecycle works exactly as it does for a JSON-RPC endpoint. The
-socket closes normally when the generator or handler finishes. An exception
-closes the stream with an internal error (1011), unless it is an `RpcReject` or
-[mapped to a rejection](03-connections-and-events.md#map-failures-to-rejections).
-A frame larger than `Limits.max_message_bytes` closes it with 1009.
+The socket closes when the handler finishes. If the client disconnects, Canon
+cancels the handler and runs its `finally` blocks.
 
-The client ends its input with the text message `{"type":"end"}`. Any other
-text message, binary input after the end, or input on a server-to-client stream
-closes the stream with a protocol error (1002). If the client disconnects
-before it ends its input, the upload counts as aborted, even with the normal
-close code. fastapi_canon.websockets cancels the handler, and its `finally` blocks and context
-managers run. A completed upload therefore always ends with `{"type":"end"}`.
+| Situation | Close code |
+| --- | --- |
+| The handler finished | 1000 |
+| Unexpected message, such as input on an output-only stream | 1002 |
+| `RpcReject` or a [mapped failure](03-connections-and-events.md#map-failures-to-rejections) | The mapped code |
+| Frame over `Limits.max_message_bytes` | 1009 |
+| Any other exception | 1011 |
 
-In Canon 0.21.0, Python code constructing this control model uses
-`RpcInputEndMessage(type=RpcInputMessageType.END)` from the WebSockets facade.
-The JSON frame remains `{"type":"end"}`.
+A client finishes an upload with the text message `{"type":"end"}`. A disconnect
+before that means that the upload was aborted.
 
-Incoming frames wait in a queue that holds up to `Limits.max_queue_size`
-frames. When the handler falls behind, fastapi_canon.websockets stops reading from the socket.
-Memory stays bounded, and the transport slows the client down.
+When your handler is slow, Canon stops reading after `Limits.max_queue_size` frames.
+Memory stays bounded and the client slows down.
 
 ## Exclusive ownership
 
-fastapi_canon.websockets has no connect hook, so the handler claims its resources itself. An
-`async with` block holds the claim for exactly as long as the handler runs. The
-claim is released on return, disconnect, cancellation, or error:
+To allow only one connection per resource, claim it with `async with` inside the
+handler:
 
 ```python
 from collections.abc import AsyncGenerator
@@ -175,7 +148,7 @@ class MediaOwners:
                 self._owners.discard(key)
 
 
-@voice.stream("media", content_type="audio/pcm")
+@router.stream("/voice-sessions/{voice_session_id}/media", content_type="audio/pcm")
 async def media(
     voice_session_id: UUID,
     frames: Inject[BinaryInput],
@@ -193,21 +166,13 @@ async def media(
         ...
 ```
 
-Provide `MediaOwners` as an application-scoped dependency. The refusal happens
-after the handshake, as close code 1008, and generated clients raise
-`RpcStreamRefused`. If a check must reject the handshake itself, put it in your
-framework route before `serve()`, as you would for authentication.
+Provide `MediaOwners` in APP scope. This refusal happens after the handshake, and
+generated clients raise `RpcStreamRefused`. To reject the handshake itself, use a
+[gate](../../20-routers.md#protect-websocket-operations).
 
 ## Contract and generated clients
 
-OpenRPC has no standard binary-stream primitive, so fastapi_canon.websockets writes stream
-metadata to `x-rpckit-binary-streams`. Both generators consume that extension
-and expose stream operations beside the regular namespace APIs. With the
-generated WebSocket transport, the client also receives a ready-to-use binary
-stream opener.
-
-The stream is placed on the same namespace tree as its wire name. For the
-`media.preview` stream above:
+Generated clients offer each stream next to the RPC methods:
 
 ```python
 async with MediaClient.connect(host="api.example.com") as client:
@@ -216,13 +181,10 @@ async with MediaClient.connect(host="api.example.com") as client:
             render(frame)
 ```
 
-A stream call returns an async context manager, and `async with` is the only
-way to open it. Leaving the block closes the dedicated stream socket, so a
-stream cannot leak. To keep a stream open across calls, enter it on an
+Leaving the block closes the stream. To keep it open across calls, enter it on an
 `AsyncExitStack`.
 
-TypeScript opens the stream asynchronously and supports explicit resource
-management:
+In TypeScript:
 
 ```ts
 await using client = await MediaClient.connect({ host: "api.example.com" });
@@ -233,15 +195,13 @@ for await (const frame of frames) {
 }
 ```
 
-Stream URL templates inherit the variables supplied to `connect()`, such as
-`host`. A stream method only takes the stream's own path variables, such as
-`client.voice.media(session_id=...)`, which no server declares. To redirect a
-stream, for example to a test server, wrap the `stream_opener` or
-`stream_socket_factory`: both receive the resolved endpoint.
+Pass path variables to the method, such as
+`client.voice.media(voice_session_id=...)`.
 
-A client-to-server stream returns a `BinarySender`. Leaving the
-`async with` block normally ends the input and waits for the server to close
-the stream. Leaving it with an exception aborts the upload instead:
+### Upload
+
+Leaving the block normally finishes the upload. Leaving it with an exception aborts
+it:
 
 ```python
 async with client.uploads.audio() as upload:
@@ -249,14 +209,13 @@ async with client.uploads.audio() as upload:
         await upload.send(pcm)
 ```
 
-To finish explicitly, call `await upload.end()`. If the server does not close
-normally, it raises `RpcStreamFailed` with the close `code` and `reason`. If
-the server has not closed the stream within 30 seconds, `end()` raises
-`TimeoutError`. Pass `end(timeout=...)` to change the limit, or `timeout=None`
-to wait without one.
+`await upload.end()` finishes explicitly and waits up to 30 seconds for the server.
+Change that with `timeout=`. In TypeScript, always call `await upload.end()`.
+Disposing the upload without it aborts.
 
-A bidirectional stream returns a `BinaryChannel`. It receives like a
-server-to-client stream and can also send:
+### Send and receive
+
+A bidirectional stream can do both. End your input with `end_input()`:
 
 ```python
 async with client.voice.media(voice_session_id=session_id) as media:
@@ -272,24 +231,14 @@ async def pump_microphone(media: BinaryChannel) -> None:
     await media.end_input()
 ```
 
-A stream closed with code 1008 raises `RpcStreamRefused`. Other error codes
-raise `RpcStreamFailed`. TypeScript mirrors this API with `send()`,
-`endInput()`, and `end()`. Disposal in TypeScript cannot see exceptions, so a
-TypeScript sender completes only through `await upload.end()`. Disposing it
-without `end()` aborts the upload. There, `end({ timeoutMs })` rejects with
-`RpcStreamTimeout` after 30 000 ms by default; `timeoutMs: Infinity` waits
-without a limit.
+### Stream errors
 
-Iteration ends normally when the server closes a stream. Calling `receive()`
-directly after a regular close raises `RpcStreamClosed`, which lets code that
-does not iterate distinguish end-of-stream from an empty frame. A client built
-with custom transports needs a `stream_opener` / `streamOpener`; otherwise a
-stream call raises `RpcStreamsUnavailableError`. For client-to-server and
-bidirectional streams, the transport that the opener returns must also
-implement `send()` and `end_input()` / `endInput()`.
-
-Starting an operation and opening its byte stream remain two explicit actions.
-For example, call a regular `start()` RPC method first and then open its sibling
-stream. The contract does not currently link a stream to a start method.
+| Error | Meaning |
+| --- | --- |
+| `RpcStreamRefused` | The server closed with 1008 |
+| `RpcStreamFailed` | Another error code. Has `code` and `reason`. |
+| `RpcStreamClosed` | `receive()` after a normal close. Loops just end. |
+| `TimeoutError` / `RpcStreamTimeout` | `end()` took too long, in Python / TypeScript |
+| `RpcStreamsUnavailableError` | A custom transport has no `stream_opener` / `streamOpener` |
 
 [Back to documentation](../../04-websockets.md)

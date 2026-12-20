@@ -1,27 +1,20 @@
 # Sockets
 
-A socket is a WebSocket endpoint. Annotate a message handler's parameter and
-return value to receive validated JSON and send typed responses. Inject
-`Socket[Incoming, Outgoing]` for a typed connection loop, or bare `Socket`
-to carry text and binary unchanged. Message types come only from annotations.
-See [typed JSON messages](#typed-json-messages) and [typed connections](#typed-connections).
+Use `@router.socket(path)` when one WebSocket carries your own messages or someone
+else's protocol:
 
-For an untyped socket,
-fastapi_canon.websockets owns acceptance, dependencies, limits, cancellation, and closure, and
-passes every text and binary message through without JSON parsing, JSON-RPC
-envelopes, or framing. Use it to proxy a native protocol such as the Chrome
-DevTools Protocol (CDP), whose existing clients must keep speaking their own
-wire format.
+| Handler | Use it for |
+| --- | --- |
+| `async def ping(message: Ping) -> Pong` | [One typed reply per message](#typed-json-messages) |
+| `socket: Inject[Socket[Ping, Pong]]` | [A typed connection](#typed-connections) that sends at any time |
+| `socket: Inject[Socket]` | [Untouched text and binary](#declare-and-mount-an-untyped-socket), for example to proxy CDP |
 
-Use a [binary stream](04-streams.md) when you control the protocol and only move
-bytes. Use a socket when the messages belong to someone else's protocol,
-or when text and binary messages must keep their type.
+To move only bytes, use a [binary stream](04-streams.md). `@router.socket` accepts
+the options of `include_channel`.
 
 ## Typed JSON messages
 
-Declare the incoming message as a parameter and the outgoing response as the
-return type. The library owns the receive loop and sends one response for each
-message, in order:
+Canon receives each message, calls the handler and sends its return value:
 
 ```python
 from pydantic import BaseModel, ConfigDict
@@ -46,49 +39,20 @@ async def ping(message: Ping) -> Pong:
     return Pong(value=message.value + 1)
 ```
 
-`@router.socket` declares typed and untyped socket handlers with the connection
-options of `include_channel`, plus `protocol=`, `messages=` and `closes=`. The
-operation name is the router's namespace plus the function name (`messages.ping`).
+- The first parameter without `Inject[...]` is the message. Further ones are path
+  variables.
+- Messages are handled one after another. Injected services live for one message.
+- Validation is strict. Set `extra="forbid"` to reject unknown fields.
+- Returning `None` sends JSON `null`.
 
-The first parameter without `Inject[...]` is the incoming message; its name is
-not significant. Further non-injected parameters are path variables. Use `Annotated[int, Path(alias="projectId")]`
-for an aliased placeholder or a variable supplied by an inclusion prefix. Message
-and return annotations are required. Injected dependencies are resolved in a
-fresh invocation scope per message, within the existing connection scope. The
-scope stays open through response validation and sending, and is released on
-completion, failure, or disconnect. Calls are sequential on each connection.
-A `None` return annotation sends JSON `null`; it does not suppress the response.
+| Invalid message | Close code |
+| --- | --- |
+| From the client | 1002 |
+| From your handler | 1011 |
 
-Incoming text is parsed and validated once with a cached Pydantic adapter in
-strict mode, before entering the socket queue or calling the handler. Set
-`extra="forbid"` on models to reject unknown fields. Pydantic constraints, unions,
-discriminators, aliases, and validators apply, including annotated type aliases. Message handlers always
-use JSON text frames; binary-only framing or a
-declared encoding other than JSON is rejected when the handler is declared.
+The close reason never contains the payload or validation details.
 
-Invalid incoming messages close with 1002, `Invalid incoming socket message`.
-Invalid outgoing values close with 1011, `Invalid outgoing socket message`.
-Validation failures do not expose payloads, Pydantic error details, or validator
-exception messages to the peer. Closure cancels the handler and releases its
-dependencies as for untyped sockets. Normal disconnect, message-size limits,
-backpressure, and shutdown still apply.
-
-Outgoing values are revalidated, including existing or mutated model instances,
-then serialized once. Serialization aliases and custom serializers apply.
-Adapters are built at declaration time, not for each message. This validates
-message structure; it does not correlate request IDs or track protocol sessions.
-For unsolicited messages, multiple responses per input, or an independent
-receive/send loop, inject `Socket[Incoming, Outgoing]` as a
-[typed connection](#typed-connections). Both handler styles use the same internal
-JSON validation and serialization. An endpoint selects one handler style; an
-injected socket handler continues to return `None` and owns all of its messages.
-
-The contract exports `messages.client` and `messages.server` as component schema
-references on the socket entry. Input schemas use Pydantic's validation mode and
-output schemas use serialization mode. These direction names are independent of
-whether the contract is being read by the server or a client.
-
-Generated clients keep the same socket lifecycle and reverse the message roles:
+Generated clients send and receive the same types:
 
 ```python
 async with client.messages.ping() as socket:
@@ -102,37 +66,14 @@ await socket.send({ value: 41 });
 const response = await socket.receive(); // Pong
 ```
 
-The returned type is `Socket[Pong, Ping]` in Python and `Socket<Pong, Ping>` in
-TypeScript: received first, sent second in both languages. Python validates with
-the generated Pydantic models, subject to the existing generator's schema support;
-application-only custom validators are not copied into the SDK. TypeScript emits
-static payload types and handles JSON encoding/decoding; it does not provide full
-runtime schema validation. Server validation remains authoritative in both cases.
-
-`protocol=SocketProtocol(...)` remains optional metadata. Schema URLs alone
-do not enable validation or generate models from foreign specifications. To type
-CDP, generate or import suitable Pydantic command/response/event types first.
-External protocol bindings continue to wrap untyped sockets; selecting one for a
-typed JSON socket fails generation rather than wrapping already-decoded messages.
-
-The [typed socket example](../../../examples/websockets/typed_socket/README.md) includes both
-generated clients and tests against a real WebSocket server.
-
-Measure JSON validation and serialization CPU cost locally with:
-
-```console
-uv run --locked python scripts/websockets/bench_socket_messages.py
-```
-
-The benchmark reports cached input validation and output validation/serialization
-for small and 64 KiB messages, plus adapter construction and standard-library JSON
-comparisons. It excludes connection handling, queues, dependency scopes, network,
-and application code; it is not an end-to-end latency measurement.
+Python clients validate messages. TypeScript clients only type them. The
+[typed socket example](../../../examples/websockets/typed_socket/README.md) includes
+both.
 
 ## Typed connections
 
-Declare incoming and outgoing JSON types in the injected socket annotation. The
-handler runs once per connection and owns its receive/send loop:
+Here the handler runs once per connection and owns the loop. Name the incoming type
+first, then the outgoing type:
 
 ```python
 from fastapi_canon import Inject
@@ -150,26 +91,13 @@ async def session(socket: Inject[PingSocket]) -> None:
         await socket.send(Pong(value=message.value + 1))
 ```
 
-Type arguments are **incoming, outgoing**, from the server handler's perspective.
-`receive()` and iteration return validated `Ping` objects; `send()` accepts `Pong`.
-Unions such as `Socket[Command, Reply | Event]` and reusable type aliases work
-the same way. These annotations drive runtime validation, directional contract
-schemas, generated SDK types, and IDE checking without a second declaration.
-Both directions need concrete types; use bare `Socket` for transparent frames.
-
-Typed connections use JSON text frames and cached Pydantic adapters, with the
-same strict validation, serialization, and fixed failure reasons as message
-handlers. Injected dependencies have one connection scope, released when the
-handler exits or is cancelled. Unsolicited events, multiple replies, independent
-tasks, backpressure, send locking, limits, and cleanup remain under the existing
-socket lifecycle. The handler returns `None`; it sends every message explicitly.
-
-JSON validation checks message structure. It does not correlate IDs, route
-events or sessions, import specifications, or implement an application protocol.
-`protocol=` remains independent metadata. To proxy CDP unchanged and use its
-native client library through a protocol binding, inject bare `Socket`.
+Unions such as `Socket[Command, Reply | Event]` work too. Messages are validated as
+above. Injected services live as long as the connection.
 
 ## Declare and mount an untyped socket
+
+Canon passes each message on unchanged. This proxy forwards a browser's CDP
+connection:
 
 ```python
 import asyncio
@@ -215,22 +143,14 @@ async def cdp(socket: Inject[Socket], browsers: Inject[BrowserService]) -> None:
             forwarding.cancel()
 ```
 
-The handler is an async function that returns `None` and injects
-`Socket` exactly once. Its operation name is `browser.cdp`, and the
-mounted path becomes its own WebSocket endpoint. Handler parameters without
-`Inject[...]` are path variables, validated before the handshake is accepted,
-exactly as for [binary streams](04-streams.md#path-variables).
-
-`messages=` declares the accepted message types and defaults to
-`(MessageType.TEXT, MessageType.BINARY)`. fastapi_canon.websockets closes the socket with
-a protocol error (1002) when the client sends an undeclared type, and
-`send()` raises `TypeError` for one.
+Parameters without `Inject[...]` are
+[path variables](04-streams.md#path-variables). Restrict the accepted messages with
+`messages=(MessageType.TEXT,)`. Others close the socket with 1002.
 
 ## Declare the protocol
 
-A socket is the transport; the messages it carries follow an application
-protocol. Declare that protocol with `protocol=` so the contract and generated
-clients know what the endpoint speaks:
+Use `protocol=` to tell the contract and the clients what the socket speaks. It does
+not change or validate messages:
 
 ```python
 from fastapi_canon.websockets import MessageType, SocketProtocol
@@ -249,62 +169,23 @@ CDP = SocketProtocol(
 async def cdp(socket: Inject[Socket], browsers: Inject[BrowserService]) -> None: ...
 ```
 
-The declaration is metadata only. fastapi_canon.websockets does not decode, validate,
-correlate, or rewrite the messages: a CDP endpoint stays a CDP endpoint and
-forwards `{"id": 1, "method": "Page.enable", "params": {}}` byte for byte.
-Request correlation, events, and target sessions remain the job of the
-protocol's client. The handler can read the declaration as `socket.protocol`.
-
-`SocketProtocol` describes any protocol:
-
-```python
-from fastapi_canon.websockets import SocketProtocol
-
-GRAPHQL_WS = SocketProtocol(
-    name="graphql-transport-ws",
-    version="5",
-    encoding="json",
-    schemas=("schemas/graphql-ws.json",),
-)
-```
-
 | Field | Meaning |
 |---|---|
 | `name` | Lowercase protocol identifier; generators select client bindings by it |
 | `version` | The protocol's own version, independent of server or browser versions |
 | `encoding` | Payload encoding, such as `json`; defaults to `json` |
-| `schemas` | URI references to the specification, which may span several files |
-
-Absolute schema URIs are used as written. Relative references resolve against
-the location of the exported contract document, like OpenAPI `$ref` values, so
-`schemas/graphql-ws.json` next to `contract.openrpc.json` stays valid when both
-files move together.
-
-fastapi_canon.websockets ships no protocol-specific declarations; the protocol belongs
-to the application. [Typed protocol clients](#typed-protocol-clients) shows how
-generated clients can speak it.
+| `schemas` | URIs of the specification. Relative ones resolve against the exported contract. |
 
 ## Send and receive
 
-`receive()` and iteration return `str` for text messages and `bytes` for
-binary messages. `send()` sends a `str` as text and bytes-like values as
-binary, and waits while the socket applies backpressure. Messages are
-delivered as-is, including empty ones.
-
-Incoming messages wait in a queue that holds up to `Limits.max_queue_size`
-messages. When the handler falls behind, fastapi_canon.websockets stops reading from the socket.
-A message larger than `Limits.max_message_bytes` closes the socket with
-1009. A send that blocks longer than `Limits.send_timeout_seconds` closes it with
-1008 (`Client too slow`).
+You get `str` for text and `bytes` for binary messages, and send them the same way.
+`send()` waits for a slow client. A client that blocks longer than
+`Limits.send_timeout_seconds` is closed with 1008.
 
 ## Lifecycle and closure
 
-fastapi_canon.websockets accepts the connection before the handler runs; do not accept it again.
-Failures before acceptance, in `before_accept` or in a FastAPI context
-dependency, reject the handshake through the endpoint's `rejects=` and the
-service's or router's rejections, as for every other endpoint.
-
-After acceptance, the socket closes as follows:
+Canon accepts the connection before your handler runs. Failures before that reject
+the handshake. Afterwards, the socket closes like this:
 
 | Situation | Close |
 |---|---|
@@ -314,12 +195,8 @@ After acceptance, the socket closes as follows:
 | An exception mapped by `rejects=` or rejections | the mapped rejection |
 | Any other exception | 1011 `Internal error` |
 
-Exceptions raised inside an `asyncio.TaskGroup` are unwrapped, so an upstream
-failure in a forwarding task maps like one raised directly. Dependencies that
-fail while the handler's arguments are resolved, after acceptance, use the same
-mapping. Messages of unmapped exceptions never reach the client; they may
-contain upstream credentials. To replace the generic reason, bind `Exception`
-itself as the fallback:
+Canon also unwraps exceptions from an `asyncio.TaskGroup`. Clients never see the text
+of an unmapped exception. To replace the generic reason, bind `Exception` itself:
 
 ```python
 RpcErrorBinding(
@@ -330,75 +207,22 @@ RpcErrorBinding(
 )
 ```
 
-A rejection becomes its close code: `UNAUTHORIZED`, `FORBIDDEN`, and
-`NOT_FOUND` close with 1008, `PROTOCOL_ERROR` with 1002, `UNAVAILABLE` with
-1013, and `INTERNAL_ERROR` with 1011.
+| Rejection | Close code |
+| --- | --- |
+| `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND` | 1008 |
+| `PROTOCOL_ERROR` | 1002 |
+| `UNAVAILABLE` | 1013 |
+| `INTERNAL_ERROR` | 1011 |
 
-When the client disconnects, the connection closes, or the server shuts down,
-fastapi_canon.websockets cancels the handler. Its `finally` blocks and context managers run, so
-`async with` releases upstream connections and forwarding tasks. Requesting a
-close with `socket.close()` also cancels the handler at its next `await`.
+On disconnect or shutdown, Canon cancels the handler. Use `async with` to release
+upstream connections.
 
-## FastAPI and dependencies
+## Test a socket
 
-Socket endpoints take the same connection options as JSON-RPC channels. The
-context function, `rejects=`, rejections, middleware, and a Dishka resolver
-apply unchanged:
-
-```python
-router = APIRouter(prefix="/browser", namespace="browser")
-
-
-@router.socket("/cdp", context=open_session)
-async def cdp(socket: Inject[Socket]) -> None: ...
-```
-
-Connection middleware sees sockets as connections. Every
-message increments the `stream_frame_sent` and `stream_frame_received`
-callbacks, so the OpenTelemetry `rpckit.stream.frames` and
-`rpckit.stream.bytes` counters include them. Sockets do not open a
-`stream` middleware scope.
-
-To test a socket without a server, use `RpcTestClient` with
+Use [`RpcTestClient`](13-transports.md#test-the-application-router) with
 `send_message()` and `next_message()`.
 
 ## Contract and generated clients
-
-Sockets are not JSON-RPC methods. The contract lists them in
-`x-rpckit-sockets` with their URL, URL variables, message types,
-subprotocols, declared close outcomes, and declared protocol:
-
-```json
-{
-  "name": "browser.cdp",
-  "url": "wss://{host}/browser/cdp",
-  "messageTypes": ["text"],
-  "variables": {"host": {"default": "api.example.com"}},
-  "closes": [
-    {"code": 1008, "x-rpckit-code": "browser_not_found", "reason": "Unknown browser"}
-  ],
-  "x-rpckit-protocol": {
-    "name": "cdp",
-    "version": "1.3",
-    "encoding": "json",
-    "schemas": [
-      "https://raw.githubusercontent.com/ChromeDevTools/devtools-protocol/master/json/browser_protocol.json",
-      "https://raw.githubusercontent.com/ChromeDevTools/devtools-protocol/master/json/js_protocol.json"
-    ]
-  }
-}
-```
-
-Generated clients keep the declaration as `endpoint.protocol`
-(`SocketProtocol` in both languages), so code holding a generic socket can
-tell which protocol it speaks.
-
-A close code and reason do not identify a domain exception or carry
-structured details. Generated clients therefore raise transport errors for
-them. Errors inside the proxied protocol, such as CDP command errors, pass
-through as ordinary messages.
-
-Both generators place a socket on the namespace tree of its name:
 
 ```python
 async with AutomationClient.connect(host="api.example.com") as client:
@@ -417,25 +241,14 @@ for await (const message of socket) {
 }
 ```
 
-Leaving the block closes the socket. Iteration ends when the server closes
-normally; `receive()` then raises `RpcStreamClosed`. Other close codes raise
-`RpcStreamFailed` with `code` and `reason`, and 1008 raises
-`RpcStreamRefused`. A rejected handshake fails before a socket exists: Python
-raises the `websockets` handshake error, TypeScript rejects with an `Error`.
-
-`connect()` accepts `socket_connection_factory` (`socketConnectionFactory` and
-`socketQueueSize` in TypeScript) to customize the socket. Clients built
-with `with_transports()` take a `socket_opener` / `socketOpener`;
-without one, opening a socket raises `RpcStreamsUnavailableError`.
-Request correlation, sessions, reconnection, and replay stay with the
-protocol's own client library, such as an existing CDP client.
+Leaving the block closes the socket. The loop ends when the server closes normally.
+Other closes raise `RpcStreamRefused` (1008) or `RpcStreamFailed` with `code` and
+`reason`. Sockets do not reconnect.
 
 ## Typed protocol clients
 
-A protocol binding replaces the generic socket with a typed session for every
-socket that declares its protocol. fastapi_canon.websockets ships no bindings; the
-generators only provide the extension point in
-`fastapi_canon.websockets.codegen.bindings`:
+By default, clients get a plain `Socket`. A binding wraps it in a session for your
+protocol, such as a CDP client. Canon ships no bindings, so write one:
 
 ```python
 from fastapi_canon.websockets.codegen.bindings import (
@@ -464,11 +277,8 @@ The generator writes `source` to `bindings/<module>` of the client and imports
 | Python | `AbstractAsyncContextManager[Socket]` | `AbstractAsyncContextManager[session]` from `open` |
 | TypeScript | the opened `Socket` | `Promise<session>`; `open` may return the session or a promise of it |
 
-`BindingContext` carries the language, the declarations of the protocol in the
-contract, and `schemas()`, which resolves relative schema references against
-the contract file. A binding can read those schemas to generate typed commands.
-Install any packages imported by the binding's emitted source in the consuming
-application. The generator does not manage the application's dependencies.
+`context.schemas()` reads the protocol's schemas, so a binding can generate typed
+commands. Install the packages that your binding imports yourself.
 
 Select bindings per client in the generator config, or with `--binding`:
 
@@ -479,16 +289,11 @@ output = "python/calc_client"
 bindings = ["calc_binding:BINDING"]
 ```
 
-A `module:attr` reference resolves next to the config file. A bare name looks
-up the `fastapi_canon.websockets.socket_bindings` entry point group, so a binding package
-can register itself and be selected as `bindings = ["cdp"]`. A binding whose
-protocol no socket declares, or two bindings for one protocol, fail generation.
-Sockets whose protocol has no binding keep the generic `Socket`.
+A `module:attr` reference resolves next to the config file. To select a packaged
+binding by name, register it in the `fastapi_canon.websockets.socket_bindings` entry
+point group.
 
-The [socket protocol example](../../../examples/websockets/socket_protocol/README.md) binds a
-small CDP-shaped protocol in both languages and runs both clients against a
-live server. A CDP binding has the same shape: in Python it wraps an existing
-CDP client such as cdpify around the socket, and in TypeScript it types
-commands and events with the `devtools-protocol` package.
+The [socket protocol example](../../../examples/websockets/socket_protocol/README.md)
+binds a small CDP-like protocol in both languages.
 
 [Back to documentation](../../04-websockets.md)

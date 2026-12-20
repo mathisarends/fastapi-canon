@@ -1,20 +1,14 @@
 # Native SSE transports and mixed client generation
 
-An authoritative OpenAPI 3.2 contract can describe an existing SSE endpoint.
-`fastapi-canon sse generate --schema` does not require a Canon stream route, a running
-server or replacement of the application's stream implementation.
+You can generate an SSE client for an endpoint that Canon does not serve, such as
+a proxy. `fastapi-canon sse generate --schema` only needs an OpenAPI 3.2 contract.
 
-The executable [native proxy example](../../../examples/sse/native_proxy.py) declares an
-explicit event union through `itemSchema.properties.data.contentSchema` and
-registers its referenced models. Its `StreamingResponse` forwards upstream raw
-bytes, status and selected response headers. Keepalives and unknown event frames
-are not decoded or reserialized. The response closes the upstream connection;
-the FastAPI lifespan owns the HTTP client. Application authentication, allowed
-headers, run identity, recovery and replay remain application responsibilities.
-The declared 200 contract must match the reviewed upstream; other upstream status
-codes are preserved and generated SDKs apply their usual HTTP error handling.
+## Describe an existing stream
 
-From this package directory:
+The [native proxy example](../../../examples/sse/native_proxy.py) declares its
+event union through `itemSchema.properties.data.contentSchema` and forwards the
+upstream bytes unchanged. Authentication, allowed headers and replay stay in your
+application.
 
 ```console
 uv run fastapi-canon sse schema --app examples.sse.native_proxy:app --output openapi.json
@@ -22,28 +16,28 @@ uv run fastapi-canon sse generate --schema openapi.json --language python --pyth
 uv run fastapi-canon sse check --schema openapi.json --language python --python-http-client httpx2 --output generated/sse
 ```
 
-Keep `openapi.json` as the single authoritative artifact for REST and SSE. If an
-existing REST generator accepts only OpenAPI 3.1, derive a private codegen view:
+The declared 200 response must match what the upstream really sends.
+
+## Use a REST generator that needs OpenAPI 3.1
+
+Keep `openapi.json` as the only contract and derive a private copy for the REST
+generator:
 
 ```console
 uv run python -m examples.sse.rest_codegen openapi.json build/rest.openapi.json
 uv run python -m examples.sse.rest_codegen openapi.json build/rest.openapi.json --check
 ```
 
-The [adaptation example](../../../examples/sse/rest_codegen.py) deep-copies the contract,
-sets the private view to 3.1 and replaces each inline JSON SSE `itemSchema` with
-a media `schema` referencing decoded event data. This keeps event models reachable
-for REST generators that use reachability or schema-tag filtering. That schema
-is a private model-discovery aid, not the SSE wire body. Filter SSE operations out
-of ordinary HTTP method generation and configure your generator's model/tag
-selection explicitly. All components and REST operations remain available.
+The [script](../../../examples/sse/rest_codegen.py) lowers the version and turns
+each SSE `itemSchema` into a plain `schema`, so the generator still finds the
+event models.
 
-This recipe handles ordinary REST operations and inline JSON SSE envelopes. It is
-not a general OpenAPI 3.2 downgrade: review additional 3.2 features against the
-chosen REST generator. Unsupported SSE envelope shapes fail explicitly. Never
-publish the private view as the service contract or edit it by hand. Generate it
-from the authoritative artifact before REST generation/drift checks; generate
-and check the SSE SDK directly from the authoritative artifact. Keep HTTP and
-SSE outputs in separate directories. Run both clients' consumer tests.
+- Exclude the SSE operations from the REST client.
+- Generate the SSE client from the original `openapi.json`.
+- Write both clients to separate directories.
+- Never publish or edit the private copy.
+
+The script handles ordinary REST operations and JSON events. It is not a general
+OpenAPI 3.2 downgrade.
 
 [Back to code generation](02-codegen.md)

@@ -1,8 +1,8 @@
 # Typed errors
 
-Expected application failures should be part of the contract. An `RpcError`
-subclass defines a stable application code, a JSON-RPC integer code, a default
-message, and optional typed details.
+Declare the errors that clients should handle. Reuse your Canon
+[`Error`](../../02-errors.md) definitions in `raises=`, or define an `RpcError` with
+typed details:
 
 ```python
 from fastapi_canon.websockets import RpcError
@@ -32,27 +32,19 @@ async def get(task_id: int) -> Task:
     return task
 ```
 
-On the wire, JSON-RPC's numeric code remains in `error.code`. The stable
-application code and validated details are placed in `error.data`. Generated
-clients turn declared failures back into concrete exception classes.
+Generated clients raise the same error class. On the wire, the application code and
+details are in `error.data`.
 
 ## Defaults and rules
 
-When omitted, `code` is derived from the class name: `MissingTaskError` becomes
-`missing_task`. The message is derived from that code, and `rpc_code` defaults
-to `-32000`.
+| Setting | Default | Rule |
+| --- | --- | --- |
+| `code` | From the class name: `MissingTaskError` becomes `missing_task` | Lowercase letters, digits and underscores. Unique per contract. |
+| `message` | From the code | |
+| `rpc_code` | `-32000` | Not a reserved JSON-RPC code |
+| `details` | None | A Pydantic model |
 
-Both `Error` and `RpcError` suffixes are removed during code derivation, so
-`VoiceTurnAlreadyActiveRpcError` becomes `voice_turn_already_active`.
-
-Application codes must be lowercase identifiers using letters, digits, and
-underscores. JSON-RPC's standard and reserved numeric codes cannot be claimed
-by application errors. Details, when declared, must be a Pydantic model and
-are required when constructing the error.
-
-Reuse the same [`Error`](../../02-errors.md) instance in several methods'
-`raises=` lists, even when only some methods declare additional errors.
-Distinct declarations cannot share an application code.
+Identify errors by `error.data.code`. Several errors can share a numeric code.
 
 Errors may be declared for every method in a channel:
 
@@ -60,21 +52,13 @@ Errors may be declared for every method in a channel:
 tasks = WebSocketChannel(namespace="tasks", raises=(PermissionDeniedError,))
 ```
 
-Operation-level declarations extend the channel-level set. A local binding
-replaces an inherited binding for the same domain exception class.
-Canon logs undeclared application errors and returns `internal_error`.
-Subclasses of a declared `RpcError` are accepted. Built-in protocol errors
-need no declaration. The same rules apply to custom error mappers.
-
-Clients should identify application errors by `error.data.code`. The numeric
-`error.code` is optional for application-specific identity; distinct errors may
-share it. The service warns when explicitly assigned numeric codes collide.
+Methods add their own errors to the channel's. Undeclared errors are logged and
+answered with `internal_error`. Built-in protocol errors need no declaration.
 
 ## Bind domain exceptions
 
-Domain code should not have to import fastapi_canon.websockets. An `RpcErrorBinding` binds an
-exception it raises to the RPC error that answers it, so the exception stays
-free of transport concerns:
+An `RpcErrorBinding` turns a domain exception into an RPC error, so your domain code
+needs no Canon import:
 
 ```python
 # tasks/exceptions.py
@@ -110,31 +94,17 @@ async def get(task_id: int, repository: Inject[TaskRepository]) -> Task:
     return await repository.get(task_id)
 ```
 
-The binding accepts the same settings as an `RpcError` subclass, with the same
-defaults: `code` is derived from the exception name (`TaskNotFound` becomes
-`task_not_found`), `message` from that code, and `rpc_code` defaults to
-`-32000`. The dynamic parts are read from the exception:
+Bindings have the same settings as an `RpcError`:
 
-- `details=` takes a Pydantic model filled from the exception's attributes, or
-  a function annotated to return one, such as
-  `def lock_details(error: TaskLocked) -> LockDetails`.
-- `message=` takes a string or a function of the exception. `message=str`
-  passes the exception text; do that only when the text is written for
-  clients.
-- `rejection=` is the `RpcRejection` the failure becomes when it ends a
-  connection instead of a call. See
-  [Map failures to rejections](03-connections-and-events.md#map-failures-to-rejections).
+- `details=` takes a model that Canon fills from the exception's attributes, or a
+  function such as `def lock_details(error: TaskLocked) -> LockDetails`.
+- `message=` takes a string or a function of the exception.
+- `rejection=` applies when the failure
+  [ends a connection](03-connections-and-events.md#map-failures-to-rejections)
+  instead of a call.
 
-Bindings are resolved only from the operation's `raises=`, including inherited
-channel declarations. The most specific exception class wins. An undeclared
-domain exception becomes a logged `internal_error`.
-Different methods and channels can bind the same exception differently; two
-conflicting bindings for the same exception within one declaration are rejected
-immediately, with the channel or operation name in the error. A child channel's
-bindings override its parent's, and a method or message stream's bindings
-override its channel's. Other inherited errors remain in effect, including
-bindings for more specific exception subclasses. Overrides do not mutate the
-parent channel or affect sibling operations.
+The most specific exception class wins. A method's binding overrides the one of its
+channel, and a child channel's overrides its parent's:
 
 ```python
 permission_denied = RpcErrorBinding(PermissionError, code="permission_denied")
@@ -148,68 +118,33 @@ async def delete(task_id: int) -> None:
     raise PermissionError()
 ```
 
-`tasks.delete` declares and returns `admin_required`; other operations in
-`tasks` keep `permission_denied`. Repeating the same binding is idempotent;
-different bindings for the same exception on the same level are an error.
+`tasks.delete` answers with `admin_required`. Other operations keep
+`permission_denied`.
 
-OpenRPC documents and generated clients describe a binding exactly like an
-`RpcError` subclass with the same settings.
-
-Declare bindings on the operations that can return them; there is no router- or
-server-wide error list. `error_mapper` remains available for failures that need code
-to decide.
-
-For `details=Model`, required model fields must appear in the exception's
-annotations, attributes/properties, or `__init__` parameters. Missing names
-raise `ProtocolDefinitionError` when the binding is constructed. Fields are
-read by their Python names, so wire aliases such as `taskId` need no matching
-exception attribute. For custom mappings, supply an annotated function instead.
-Unresolvable or invalid callback annotations raise `ProtocolDefinitionError`
-at binding definition, identifying the exception and preserving the original
-cause.
-Static checks cannot prove that a constructor stores its arguments or that a
-callback returns valid values. Validate representative instances in tests:
+Test that a binding can build its details, because a static check cannot prove it:
 
 ```python
 task_not_found.check(TaskNotFound(1))
 ```
 
-`check()` validates the actual details and dynamic message, raising the original
-validation error on failure. At runtime, a failed binding or `error_mapper` is
-logged and answers with `internal_error`. The binding's server-side error class
-uses an `RpcError` suffix (`TaskNotFoundRpcError`) to distinguish it from the
-domain exception. Access this class through `task_not_found.error_type`;
-there is no `binding.error` alias. Generated client exception names keep their
-`Error` suffix.
-
-Message streams also accept `raises=` and inherit channel declarations.
-Subscription failures send a terminal notification with `complete: false` and
-an `error` object containing JSON-RPC `code`, `message`, and `data` (application
-code and typed details). Generated Python and TypeScript iterators raise the
-declared client error. Undeclared failures send `internal_error` and are logged.
+Message streams accept `raises=` too. A failure ends the stream, and the client's
+iterator raises the declared error.
 
 ## Unexpected exceptions
 
-An unexpected exception produces JSON-RPC `error.code = -32603` and
-`error.data.code = "internal_error"`, regardless of other `raises=` declarations.
-Only the server log contains the exception text.
+An unexpected exception answers with `-32603` and `internal_error`. Only the server
+log contains its text.
 
-In generated clients, catch `RpcRemoteError` and match `rpc_code` (Python) or
-`rpcCode` (TypeScript) against `-32603`. Both expose `code = "internal_error"`.
-`RpcTestError` exposes the same `rpc_code` and `code`, with `problem=None`.
-
-Declared Canon [errors](../../02-errors.md) carry their application code in
-`error.data.problem.code`. Catch `ProblemError` and inspect `problem.code`.
-A transport can map selected exceptions with `error_mapper`.
-
-Validation, parse, invalid-request, and unknown-method failures use fastapi_canon.websockets's
-built-in JSON-RPC errors and do not need to be declared.
+| Failure | What generated clients raise |
+| --- | --- |
+| Declared `RpcError` or binding | Its own class |
+| Declared Canon `Error` | `ProblemError`; inspect `problem.code` |
+| Anything else from the server | `RpcRemoteError` with `code` and `rpc_code` / `rpcCode` |
+| Connection problem | [`RpcTransportError`](08-clients.md#errors-on-the-client) |
 
 ## Generated client behavior
 
-Declared error classes are exported from generated Python and TypeScript
-packages. Catching the concrete class preserves the stable application code and
-gives typed access to declared details:
+Catch the concrete class to read its typed details:
 
 ```python
 from tasks_client import MissingTaskError
@@ -232,18 +167,7 @@ try {
 }
 ```
 
-An undeclared application code becomes `RpcRemoteError`, retaining its numeric
-`rpc_code` / `rpcCode`, string `code`, message, and raw details. Python also
-validates declared error details, responses, and notifications against their
-generated Pydantic models. Invalid payloads fall back to `RpcRemoteError` for
-error details or raise `RpcResponseValidationError` /
-`RpcNotificationValidationError` for successful data. TypeScript types these
-payloads at compile time but does not perform runtime schema validation.
-
-Connection and stream lifecycle failures are separate from remote application
-errors. Both SDKs expose `RpcConnectionLostError` and other typed local failures
-through `RpcClientError`. Direct binary
-stream reads use `RpcStreamClosed` for a regular remote close, while async
-iteration treats that condition as normal completion.
+Python validates responses and details against the generated models. TypeScript
+only types them.
 
 [Back to documentation](../../04-websockets.md)

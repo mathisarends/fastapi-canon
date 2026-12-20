@@ -38,14 +38,16 @@ const api = createClient({
 });
 ```
 
-After a 401, HTTP and SSE share one credential refresh across concurrent requests.
-GET and HEAD retry once. Other methods return the original failure unless
-`auth.allowWriteRetry({ transport, method, url })` explicitly allows a retry for
-that endpoint. Enable it only when the operation can safely run twice. A write
-that cannot be retried keeps its original 401 if the refresh fails.
-When an RPC socket closes with code `1008` and reason `credentials_expired`,
-the next call renews and reconnects. With automatic reconnect enabled, renewal
-starts immediately. Sent calls are never replayed by the auth provider.
+When credentials expire:
+
+| Transport | What happens |
+| --- | --- |
+| HTTP and SSE after a 401 | Concurrent requests share one refresh. GET and HEAD then retry once. |
+| Other HTTP methods | Return the original 401 unless `auth.allowWriteRetry({ transport, method, url })` allows the retry. |
+| RPC socket closed with 1008 `credentials_expired` | The next call renews and reconnects, or at once with automatic reconnect. |
+
+Allow write retries only for operations that can safely run twice. Sent RPC calls
+are never replayed.
 
 ## HTTP
 

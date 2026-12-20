@@ -396,8 +396,21 @@ overrides:
 docs:
   budgets:
     README.md: 600
-    "docs/0*.md": 1500
-    "docs/1*.md": 1500
+    "docs/0*.md": 1200
+    "docs/1*.md": 1200
+    # The upgrade guide (24) and release record (93) grow with every release.
+    "docs/20-*.md": 1500
+    "docs/21-*.md": 1500
+    "docs/22-*.md": 1500
+    "docs/23-*.md": 1500
+    "docs/25-*.md": 1500
+    "docs/26-*.md": 1500
+    "docs/90-*.md": 1500
+    "docs/91-*.md": 1500
+    "docs/92-*.md": 1500
+    "docs/94-*.md": 1500
+    "docs/95-*.md": 1500
+    "docs/integrations/**/*.md": 1200
 tests:
   layout: mirror
   mirror: '{path}/test_{module}.py'
