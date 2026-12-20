@@ -1,34 +1,34 @@
 # 25. Compatibility
 
-[Canon 0.38.0](https://pypi.org/project/fastapi-canon/0.38.0/) supports
+[Canon 0.39.0](https://pypi.org/project/fastapi-canon/0.39.0/) supports
 Python 3.12–3.15 and generates [Python and TypeScript app SDKs](06-codegen.md).
 See the [upgrade guide](24-upgrading.md) and
 [verified releases](93-releases.md#current-versions) for earlier versions.
 
 ## Package versions
 
-The table lists the published 0.38.0 requirements. The [0.39.0 base install](24-upgrading.md#transports)
-includes SSE and WebSockets and requires Pydantic >=2.11.2,<3. All integrations share the Canon version.
+The [base install](24-upgrading.md#transports) includes SSE and WebSockets.
+All integrations share the Canon version.
 
 | Dependency | Supported range |
 | --- | --- |
 | Python | 3.12 to 3.15 |
 | FastAPI | >=0.165,<1 |
 | Dishka | >=1.10,<1.11 |
-| Pydantic | >=2.9,<3 for core, >=2.11.2,<3 for codegen and SSE, >=2.11,<3 for WebSockets |
+| Pydantic | >=2.11.2,<3 |
 | MCP | FastMCP >=4.2,<5 and Pydantic >=2.12,<3 |
 
 [Package metadata](../pyproject.toml) lists all bounds. The [lockfile](../uv.lock)
 pins development versions.
 
-**In 0.39.0** use `dependencies=[Annotated[User, Depends(current_user)]]`
+Use `dependencies=[Annotated[User, Depends(current_user)]]`
 on FastAPI 0.167 or later. Use `dependencies=[Depends(current_user)]` to
 support the full FastAPI range.
 
 ## Verification scope
 
-The 0.38.0 release passed Linux checks on Python 3.12–3.15, Windows checks on
-3.14 and 3.15, PostgreSQL, minimum and current dependency checks, and all 15
+The 0.39.0 release passed Linux checks on Python 3.12–3.15, Windows checks on
+3.14 and 3.15, PostgreSQL, minimum and current dependency checks, and all 13
 public-index installations.
 
 The [wheel checks](90-contributing.md#verify-release-artifacts) install the
