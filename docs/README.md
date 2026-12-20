@@ -22,6 +22,7 @@ Start with the [quickstart](01-quickstart.md) or
 | 8 | [File transfers](08-file-transfers.md) | Uploads, streaming bodies and downloads |
 | 9 | [Database](09-database.md) | Transactions, short scopes and migrations |
 | 10 | [Observability](10-observability.md) | Tracing and request logs |
+| 11 | [WebRTC](11-webrtc.md) | Signal a connection to an external peer (unreleased) |
 | 12 | [MCP](12-mcp.md) | Tools for AI agents |
 | 13 | [Background](13-background.md) | Events, periodic work and queues (0.40.0, unreleased) |
 

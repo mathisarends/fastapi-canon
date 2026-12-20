@@ -67,8 +67,6 @@ class Composition(CompositionConfig):
         middleware: Sequence[Middleware] = (),
         outer_middleware: Sequence[Middleware] = (),
     ) -> None:
-        normalized_integrations = _normalize_integrations(integrations)
-        object.__setattr__(self, "integrations", normalized_integrations)
         if logging is not None and not isinstance(logging, Logging):
             raise FeatureConfigurationError("logging must be Logging or None")
         object.__setattr__(self, "logging", logging)
@@ -76,6 +74,11 @@ class Composition(CompositionConfig):
         object.__setattr__(self, "request_logging", request_logging)
         normalized_features = unique_instances(features, Feature, "features")
         validate_unique_feature_names(normalized_features)
+        object.__setattr__(
+            self,
+            "integrations",
+            _normalize_integrations(integrations, normalized_features),
+        )
         raw_errors: object = errors
         if raw_errors is not None and not isinstance(raw_errors, ErrorOptions):
             msg = "errors must be an ErrorOptions instance or None"
@@ -226,6 +229,7 @@ def inspect_app(app: FastAPI) -> CompositionInfo:
 
 def _normalize_integrations(
     integrations: Sequence[Integration],
+    features: Sequence[Feature],
 ) -> tuple[Integration, ...]:
     normalized_integrations = unique_instances(
         integrations, Integration, "integrations"
@@ -239,7 +243,13 @@ def _normalize_integrations(
                 f"again; integrations[{previous}] already configures it"
             )
             raise FeatureConfigurationError(msg)
-    return normalized_integrations
+    requested = dict.fromkeys(
+        part.integration for feature in features for part in feature.integrations
+    )
+    defaults = (
+        kind() for kind in requested if kind.auto_enable and kind not in enabled
+    )
+    return (*normalized_integrations, *defaults)
 
 
 def _root_factory(

@@ -171,8 +171,8 @@ application container.
 
 ## Integrations
 
-Optional integrations are enabled once on the composition; features contribute
-parts to them:
+Features contribute parts to integrations. Configure each integration once
+on the composition.
 
 ```python
 projects = Feature(
@@ -189,9 +189,14 @@ app = Composition(
 ).build(FastAPI())
 ```
 
-A part without its integration fails at build time, so a feature can never open
-an MCP endpoint on its own. See [database](09-database.md),
-[observability](10-observability.md) and [MCP](12-mcp.md).
+[Database](09-database.md), [telemetry](10-observability.md) and [MCP](12-mcp.md)
+require explicit configuration. A missing integration fails at build time.
+[WebRTC](11-webrtc.md) supplies defaults when a feature contributes an endpoint.
+
+If your custom `Integration` can be constructed without arguments, set
+`auto_enable: ClassVar[bool] = True` on the class to let Canon create a
+default instance when a feature contributes a part. All features share
+that instance. An explicit configuration takes precedence.
 
 ## Overriding providers in tests
 

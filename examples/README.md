@@ -15,6 +15,7 @@ Use these when you need the specific behavior; they are not additional quickstar
 
 - [SSE admission and authentication](streams/README.md)
 - [WebSocket methods, notifications and protocols](websockets/README.md)
+- [WebRTC video from a second browser peer](../docs/11-webrtc.md)
 - [Database resources and migrations](database/README.md)
 - [Background handlers and welcome email](background/README.md)
 - [File uploads, multipart forms and downloads](../docs/08-file-transfers.md)

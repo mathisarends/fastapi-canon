@@ -18,6 +18,7 @@ type Parts[PartT] = tuple[tuple[str, PartT], ...]
 
 class Integration:
     __slots__ = ()
+    auto_enable: ClassVar[bool] = False
 
     def providers(self, context: ProviderContext) -> Sequence[Provider]:
         return ()

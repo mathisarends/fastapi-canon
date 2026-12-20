@@ -259,4 +259,4 @@ the error's extensions. `detail` falls back to the title.
 
 ---
 
-Previous: [10. Observability](10-observability.md) · [Learning path](README.md) · Next: [13. Background](13-background.md)
+Previous: [11. WebRTC](11-webrtc.md) · [Learning path](README.md) · Next: [13. Background](13-background.md)
