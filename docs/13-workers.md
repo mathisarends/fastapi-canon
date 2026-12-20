@@ -79,7 +79,7 @@ Canon serializes claims while capacity remains. With `key=`, the first
 argument is the set of locally busy keys. Otherwise the source takes only
 injected services. An async function returns an item or `None`. An async
 generator can yield once and handle completion or failure after the handler's
-scope closes.
+scope closes, as the [SQL outbox](09-database.md#transactional-outbox) does.
 
 A failed item doesn't delay the next claim. The source decides when that item
 becomes available again, for example with a `retry_at` column. A failed claim

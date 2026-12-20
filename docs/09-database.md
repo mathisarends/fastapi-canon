@@ -79,6 +79,46 @@ async def process_turn(
 Use `ServiceScope` when several calls must share one transaction:
 `async with service_scope() as service: ...`.
 
+## Transactional outbox
+
+**Unreleased.** Schedule a command explicitly in the same transaction as the
+business change. Define the command and a `StudyJobs.enqueue` port in your
+application. Bind this adapter at REQUEST scope alongside the repository.
+
+```python
+from fastapi_canon.integrations.database import Outbox
+
+study_jobs = Outbox("study_jobs", RunStudy)
+
+
+class SqlStudyJobs:
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def enqueue(self, command: RunStudy) -> None:
+        await study_jobs.enqueue(self.session, command)
+
+
+@workers.consume(study_jobs, concurrency=4)
+async def run(command: RunStudy, runner: Inject[StudyRunner]) -> None:
+    await runner.run(command.study_id)
+```
+
+Call `await studies.save(study)` and `await jobs.enqueue(RunStudy(study.id))`
+on the injected application ports. Both writes commit or roll back together.
+Contribute `Tables(study_jobs.table)` and migrate it before starting
+[workers](13-workers.md). Use one table per command type with PostgreSQL
+or file-backed SQLite.
+
+The claim transaction ends before execution. Canon renews the lease
+(`lease_seconds=60`), deletes the row after successful scope cleanup and
+reschedules failures (`retry_seconds=5`). Interrupted claims become available
+when their lease expires. Delivery is **at least once**. Use a stable business
+ID for idempotent effects. Retries have no attempt limit.
+
+Run the [complete example](../examples/database/workers.py) with
+`uv run python -m examples.database.workers`.
+
 ## Migrations
 
 ```toml
