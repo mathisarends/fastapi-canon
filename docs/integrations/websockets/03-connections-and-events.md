@@ -1,6 +1,6 @@
 # Connections and lifecycle
 
-`RpcConnection` is available as an injected dependency in methods and streams.
+`Connection` is available as an injected dependency in methods and streams.
 Use it to inspect connection metadata or close an accepted connection. Perform
 authentication in the hosting framework before calling fastapi_canon.websockets.
 
@@ -8,14 +8,14 @@ authentication in the hosting framework before calling fastapi_canon.websockets.
 from collections.abc import AsyncIterator
 
 from fastapi_canon import APIRouter, Inject, WebSocketChannel
-from fastapi_canon.websockets import RpcConnection
+from fastapi_canon.websockets import Connection
 from pydantic import BaseModel
 
 tasks = WebSocketChannel(namespace="tasks")
 router = APIRouter()
 ```
 
-Headers are case-insensitive. `RpcConnection` also exposes `endpoint`, `path`,
+Headers are case-insensitive. `Connection` also exposes `endpoint`, `path`,
 `path_params`, `query_params`, `subprotocols`, `client`, `closed`, `close_code`,
 `raw_close_code`, and `close_reason`. `close_code` is always a
 `RpcConnectionClose` value; unknown peer codes become `OTHER` and remain
@@ -26,23 +26,23 @@ Inject it like any other server-side dependency:
 
 ```python
 @tasks.method()
-async def connection_path(connection: Inject[RpcConnection]) -> str:
+async def connection_path(connection: Inject[Connection]) -> str:
     return connection.path
 ```
 
 After acceptance, injected code can close the live connection:
 
 ```python
-from fastapi_canon.websockets import RpcConnection, RpcConnectionClose
+from fastapi_canon.websockets import Connection, RpcConnectionClose
 
 
 @tasks.method()
-async def sign_out(connection: Inject[RpcConnection]) -> None:
+async def sign_out(connection: Inject[Connection]) -> None:
     await connection.close(RpcConnectionClose.NORMAL, reason="Signed out")
 ```
 
 A `NORMAL` or `SHUTDOWN` close first sends the responses and notifications
-already queued for the connection, within `RpcLimits.send_timeout_seconds` in total.
+already queued for the connection, within `Limits.send_timeout_seconds` in total.
 Other close codes close at once. Requests still running are cancelled, so their
 responses are not sent.
 
@@ -123,17 +123,17 @@ the mapping does not cover keep their previous behavior.
 
 ## Instrument requests and connections
 
-Register `RpcMiddleware` on a service or endpoint. Request and connection scopes
+Register `Middleware` on a service or endpoint. Request and connection scopes
 carry their final outcomes before teardown, and application state belongs to the
 middleware instance:
 
 ```python
 from contextlib import asynccontextmanager
 
-from fastapi_canon.websockets import RpcMiddleware, RpcSuccess
+from fastapi_canon.websockets import Middleware, RpcSuccess
 
 
-class GatewayMetrics(RpcMiddleware):
+class GatewayMetrics(Middleware):
     @asynccontextmanager
     async def request(self, scope):
         logger.info("rpc started method=%s", scope.request.method)
@@ -162,7 +162,7 @@ class GatewayMetrics(RpcMiddleware):
 router.include_channel(tasks, path="/rpc", middleware=[GatewayMetrics()])
 ```
 
-Scope failures are logged without replacing the serving error. `RpcMiddleware`
+Scope failures are logged without replacing the serving error. `Middleware`
 provides no-op scopes and live activity callbacks; `RpcMiddlewareLike` supports
 structural lifecycle implementations. Requests expose `scope.request.connection`
 for socket calls and `None` for a standalone server. The callbacks
@@ -174,12 +174,12 @@ See [Observability](09-observability.md) for timing, failure policy, and OTel se
 
 ## Runtime limits
 
-Configure per-connection backpressure and message limits with `RpcLimits`:
+Configure per-connection backpressure and message limits with `Limits`:
 
 ```python
-from fastapi_canon.websockets import RpcLimits
+from fastapi_canon.websockets import Limits
 
-limits = RpcLimits(
+limits = Limits(
     max_concurrency=16,
     max_queue_size=64,
     max_message_bytes=512_000,
@@ -231,30 +231,30 @@ In the [authenticated example](../../../examples/websockets/authenticated.py),
 
 ```python
 from fastapi_canon import APIRouter, Inject
-from fastapi_canon.websockets import RpcConnectionExpiry, WebSocketPolicy
+from fastapi_canon.websockets import ConnectionExpiry, WebSocketOptions
 
 
-async def session_expiry(login: Inject[Login]) -> RpcConnectionExpiry:
-    return RpcConnectionExpiry(login.expires_at)
+async def session_expiry(login: Inject[Login]) -> ConnectionExpiry:
+    return ConnectionExpiry(login.expires_at)
 
 
 router = APIRouter(
     requires=[trusted_origin, signed_in],
-    websocket_policy=WebSocketPolicy(context=session_expiry),
+    websocket=WebSocketOptions(context=session_expiry),
 )
 ```
 
 With `before_accept`, return the identity and expiry together.
 
 ```python
-from fastapi_canon.websockets import RpcConnectionExpiry, RpcHandshake
+from fastapi_canon.websockets import ConnectionExpiry, Handshake
 
 
-async def authenticate(handshake: RpcHandshake):
+async def authenticate(handshake: Handshake):
     identity = await verify_bearer(handshake.headers.get("authorization"))
     return {
         Identity: identity,
-        RpcConnectionExpiry: RpcConnectionExpiry(identity.expires_at),
+        ConnectionExpiry: ConnectionExpiry(identity.expires_at),
     }
 ```
 
@@ -264,7 +264,7 @@ in its reason. `expires_at` is a finite Unix timestamp in **seconds**, not a
 monotonic deadline or JavaScript milliseconds. After acceptance, the runtime
 converts the remaining wall-clock duration once to the event loop's monotonic
 clock. Past timestamps expire immediately; later wall-clock adjustments do not
-move that timer. In an injected `RpcConnection`, use `connection.expire_at(ts)`
+move that timer. In an injected `Connection`, use `connection.expire_at(ts)`
 or assign `connection.expires_at`; `None` removes the timer. Changing it replaces
 the previous timer, and disconnect cancels it. Renewal requires your application
 to verify renewed authorization before extending the expiry.

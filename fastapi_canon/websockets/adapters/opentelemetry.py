@@ -27,12 +27,12 @@ except ImportError as error:
     ) from error
 
 from fastapi_canon.websockets.connection import (
-    RpcConnection,
+    Connection,
     RpcConnectionClose,
 )
 from fastapi_canon.websockets.middleware import (
+    Middleware,
     RpcConnectionScope,
-    RpcMiddleware,
     RpcRequestScope,
     RpcStreamScope,
     current_serving,
@@ -81,7 +81,7 @@ def _attached_context(parent: context.Context | None) -> Generator[None, None, N
             context.detach(token)
 
 
-class OpenTelemetry(RpcMiddleware):
+class OpenTelemetry(Middleware):
     def __init__(
         self,
         *,
@@ -343,24 +343,24 @@ class OpenTelemetry(RpcMiddleware):
                         self._streams.add(1, result)
                         self._stream_duration.record(outcome.duration_seconds, result)
 
-    async def connection_opened(self, connection: RpcConnection) -> None:
+    async def connection_opened(self, connection: Connection) -> None:
         state = current_serving()
         if self._metrics and not self._excluded.get() and state is not None:
             attributes = _endpoint_attributes(state.scope)
             self._active_connections.add(1, attributes)
             self._connections.add(1, {**attributes, "rpckit.outcome": "accepted"})
 
-    async def stream_frame_sent(self, connection: RpcConnection, size: int) -> None:
+    async def stream_frame_sent(self, connection: Connection, size: int) -> None:
         await self._frame(size, "outbound")
 
-    async def stream_frame_received(self, connection: RpcConnection, size: int) -> None:
+    async def stream_frame_received(self, connection: Connection, size: int) -> None:
         await self._frame(size, "inbound")
 
     async def notification_sent(self, name: str, size: int) -> None:
         if self._metrics and not self._excluded.get():
             self._notifications.add(1, {"rpc.method": name})
 
-    async def slow_consumer_closed(self, connection: RpcConnection) -> None:
+    async def slow_consumer_closed(self, connection: Connection) -> None:
         state = current_serving()
         if self._metrics and not self._excluded.get() and state is not None:
             self._slow_consumers.add(1, _endpoint_attributes(state.scope))

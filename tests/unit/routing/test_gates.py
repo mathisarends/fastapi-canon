@@ -55,7 +55,7 @@ def test_websocket_cannot_silently_inherit_http_gate() -> None:
         await websocket.accept()
 
     parent = APIRouter(requires=staff)
-    with pytest.raises(ConfigurationError, match="websocket_policy"):
+    with pytest.raises(ConfigurationError, match="cannot inherit Canon gates"):
         parent.include_router(child)
 
 

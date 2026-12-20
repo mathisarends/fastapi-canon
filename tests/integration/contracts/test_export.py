@@ -20,7 +20,7 @@ from fastapi_canon.contracts import ContractSelection
 from fastapi_canon.sse.canon import CanonStreamRouter
 from fastapi_canon.websockets import (
     ProtocolDefinitionError,
-    RpcSocket,
+    Socket,
     WebSocketChannel,
 )
 from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
@@ -312,7 +312,7 @@ def test_export_preserves_raw_sockets_and_composed_error_catalog(
         raise Missing()
 
     @socket_of(channel)
-    async def frames(socket: Inject[RpcSocket]) -> None:
+    async def frames(socket: Inject[Socket]) -> None:
         await socket.close()
 
     routes = CanonWebSocketRouter()

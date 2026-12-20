@@ -10,7 +10,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from fastapi_canon.websockets.codec import RpcCodec
-from fastapi_canon.websockets.connection import RpcConnection, RpcLimits
+from fastapi_canon.websockets.connection import Connection, Limits
 from fastapi_canon.websockets.constants import LOGGER_NAME
 from fastapi_canon.websockets.dependencies import RpcResolver
 from fastapi_canon.websockets.dispatch import RpcDispatcher
@@ -63,9 +63,9 @@ class RpcServer:
     _error_mapper: RpcErrorMapper | None
     _middleware: tuple[RpcMiddlewareLike, ...]
     _endpoint: RpcEndpoint[Any] | None
-    _connection: RpcConnection | None
+    _connection: Connection | None
     _codec: RpcCodec
-    _limits: RpcLimits
+    _limits: Limits
     _semaphore: asyncio.Semaphore
     _strict_errors: bool
     _methods: dict[str, RpcMethodDefinition]
@@ -83,8 +83,8 @@ class RpcServer:
         *,
         resolver: RpcResolver | None = None,
         error_mapper: RpcErrorMapper | None = None,
-        connection: RpcConnection | None = None,
-        limits: RpcLimits | None = None,
+        connection: Connection | None = None,
+        limits: Limits | None = None,
         strict_errors: bool = False,
         middleware: Sequence[RpcMiddlewareLike] = (),
         endpoint: RpcEndpoint[Any] | None = None,
@@ -97,7 +97,7 @@ class RpcServer:
         server._endpoint = endpoint
         server._connection = connection
         server._codec = RpcCodec()
-        server._limits = limits if limits is not None else RpcLimits()
+        server._limits = limits if limits is not None else Limits()
         server._semaphore = asyncio.Semaphore(server._limits.max_concurrency)
         server._strict_errors = strict_errors
         server._methods = {method.name: method for method in protocol.methods}

@@ -4,13 +4,13 @@ from collections.abc import AsyncIterator
 from fastapi import FastAPI
 from fastapi_canon import APIRouter, Composition, Feature, Inject
 from fastapi_canon.websockets import (
-    RpcBinaryInput,
-    RpcBinaryOutput,
+    BinaryInput,
+    BinaryOutput,
+    MessageType,
     RpcErrorBinding,
-    RpcMessageType,
     RpcRejection,
-    RpcSocket,
-    RpcSocketProtocol,
+    Socket,
+    SocketProtocol,
     WebSocketChannel,
 )
 from pydantic import BaseModel
@@ -49,7 +49,7 @@ BROWSER_NOT_FOUND = RpcErrorBinding(
 
 tasks = WebSocketChannel(namespace="tasks")
 # Declared for the contract; clients without a binding get a generic socket.
-CDP = RpcSocketProtocol(name="cdp", version="1.3")
+CDP = SocketProtocol(name="cdp", version="1.3")
 
 browser = WebSocketChannel(namespace="browser")
 tabs = browser.child("tabs")
@@ -131,7 +131,7 @@ async def frames() -> AsyncIterator[bytes]:
     summary="Upload a recorded screencast as binary WebSocket messages.",
     name="upload",
 )
-async def upload(recording: Inject[RpcBinaryInput]) -> None:
+async def upload(recording: Inject[BinaryInput]) -> None:
     async for _chunk in recording:
         pass
 
@@ -144,8 +144,8 @@ async def upload(recording: Inject[RpcBinaryInput]) -> None:
     name="control",
 )
 async def control(
-    events: Inject[RpcBinaryInput],
-    output: Inject[RpcBinaryOutput],
+    events: Inject[BinaryInput],
+    output: Inject[BinaryOutput],
 ) -> None:
     async for _event in events:
         await output.send(b"\xff\xd8\xff\xd9")
@@ -157,12 +157,12 @@ cdp_router = APIRouter(prefix="/browser", namespace="browser")
 @cdp_router.socket(
     "/cdp",
     protocol=CDP,
-    messages=(RpcMessageType.TEXT,),
+    messages=(MessageType.TEXT,),
     closes=(BROWSER_NOT_FOUND,),
     summary="Proxy the Chrome DevTools Protocol unchanged.",
     name="cdp",
 )
-async def cdp(socket: Inject[RpcSocket]) -> None:
+async def cdp(socket: Inject[Socket]) -> None:
     async for message in socket:
         await socket.send(message)
 

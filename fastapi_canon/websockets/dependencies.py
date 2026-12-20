@@ -148,11 +148,11 @@ def injected_parameter(
 def _concrete_dependency(dependency: Any) -> bool:
     if inspect.isclass(dependency):
         return True
-    from fastapi_canon.websockets.sockets import RpcSocket
+    from fastapi_canon.websockets.sockets import Socket
 
     while isinstance(dependency, TypeAliasType):
         dependency = dependency.__value__
-    return get_origin(dependency) is RpcSocket or is_scope_factory(dependency)
+    return get_origin(dependency) is Socket or is_scope_factory(dependency)
 
 
 def context_values(

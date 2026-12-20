@@ -16,7 +16,7 @@ from fastapi_canon import (
 )
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.routing.http import FastAPIRouterOptions
-from fastapi_canon.websockets import WebSocketChannel, WebSocketPolicy
+from fastapi_canon.websockets import WebSocketChannel, WebSocketOptions
 from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 
 
@@ -52,13 +52,21 @@ def test_channel_options_match_the_websocket_adapter() -> None:
     assert set(ChannelOptions.__annotations__) == accepted
 
 
-def test_websocket_policy_must_be_a_policy() -> None:
-    with pytest.raises(ConfigurationError, match="WebSocketPolicy"):
-        APIRouter(websocket_policy=object())  # type: ignore[arg-type]  # Invalid argument under test.
+def test_websocket_options_leave_the_native_decorator_available() -> None:
+    options = WebSocketOptions(strict_errors=True)
+    router = APIRouter(websocket=options)
+
+    assert router.websocket_options is options
+    assert callable(router.websocket)
 
 
-def test_declarations_conflicting_with_the_policy_fail_before_registration() -> None:
-    router = APIRouter(websocket_policy=WebSocketPolicy(strict_errors=True))
+def test_websocket_rejects_invalid_options() -> None:
+    with pytest.raises(ConfigurationError, match="WebSocketOptions"):
+        APIRouter(websocket=object())  # type: ignore[arg-type]  # Invalid argument under test.
+
+
+def test_conflicting_websocket_options_fail_before_registration() -> None:
+    router = APIRouter(websocket=WebSocketOptions(strict_errors=True))
 
     with pytest.raises(ConfigurationError, match="strict_errors"):
         router.socket("/socket", strict_errors=False)

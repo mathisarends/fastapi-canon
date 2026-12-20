@@ -35,19 +35,19 @@ if TYPE_CHECKING:
     from fastapi_canon.error import AnyError
     from fastapi_canon.response import CanonResponse
     from fastapi_canon.websockets import (
+        Limits,
+        MessageType,
         RpcBeforeAccept,
         RpcDrain,
         RpcErrorMapper,
-        RpcLimits,
-        RpcMessageType,
         RpcMiddlewareLike,
         RpcProtocol,
         RpcRejectionDeclaration,
         RpcRejections,
         RpcResolverLike,
-        RpcSocketProtocol,
+        SocketProtocol,
         WebSocketChannel,
-        WebSocketPolicy,
+        WebSocketOptions,
     )
     from fastapi_canon.websockets.adapters.fastapi import (
         FastApiResolver,
@@ -63,7 +63,7 @@ class ChannelOptions(TypedDict, total=False):
     rejections: RpcRejections | None
     middleware: Sequence[RpcMiddlewareLike]
     error_mapper: RpcErrorMapper | None
-    limits: RpcLimits | None
+    limits: Limits | None
     strict_errors: bool
     drain: RpcDrain | None
     before_accept: RpcBeforeAccept | None
@@ -74,15 +74,15 @@ class APIRouter(CanonRouter):
         self,
         *,
         include: Sequence[FastAPIRouter] = (),
-        websocket_policy: WebSocketPolicy | None = None,
+        websocket: WebSocketOptions | None = None,
         **kwargs: Unpack[RouterOptions],
     ) -> None:
-        _validate_websocket_policy(websocket_policy)
+        _validate_websocket_options(websocket)
         kwargs.setdefault("route_class", InjectedRoute)
-        self.websocket_policy = websocket_policy
-        self._required_websocket_policies: list[WebSocketPolicy] = []
+        self.websocket_options = websocket
+        self._required_websocket_options: list[WebSocketOptions] = []
         self._websocket_children: list[APIRouter] = []
-        self._defer_child_policies = False
+        self._defer_child_options = False
         super().__init__(**kwargs)
         if self.gate_dependencies:
             self.dependencies.insert(0, _admission_dependency(self.raises))
@@ -170,9 +170,9 @@ class APIRouter(CanonRouter):
         super().include_router(router, **options)
         if isinstance(router, APIRouter):
             self._websocket_children.append(router)
-            if not self._defer_child_policies:
-                for policy in requirements:
-                    router._require_websocket_policy(policy)
+            if not self._defer_child_options:
+                for required in requirements:
+                    router._require_websocket_options(required)
 
     def include_routers(
         self, *routers: FastAPIRouter, **options: Unpack[IncludeRouterOptions]
@@ -308,8 +308,8 @@ class APIRouter(CanonRouter):
         self,
         path: str,
         *,
-        protocol: RpcSocketProtocol | None = None,
-        messages: Sequence[RpcMessageType] | None = None,
+        protocol: SocketProtocol | None = None,
+        messages: Sequence[MessageType] | None = None,
         closes: Sequence[RpcRejectionDeclaration] = (),
         summary: str | None = None,
         name: str | None = None,
@@ -448,51 +448,51 @@ class APIRouter(CanonRouter):
         options: ChannelOptions,
         raises: Sequence[AnyError],
     ) -> ChannelOptions:
-        from fastapi_canon.websockets.policy import (
-            apply_websocket_policy,
+        from fastapi_canon.websockets.options import (
+            apply_websocket_options,
         )
 
-        merged = apply_websocket_policy(self.websocket_policy, options)
+        merged = apply_websocket_options(self.websocket_options, options)
         merged["rejects"] = (*merged.get("rejects", ()), *raises)
         return merged
 
-    def _websocket_requirements(self) -> list[WebSocketPolicy]:
-        own = [] if self.websocket_policy is None else [self.websocket_policy]
-        return [*own, *self._required_websocket_policies]
+    def _websocket_requirements(self) -> list[WebSocketOptions]:
+        own = [] if self.websocket_options is None else [self.websocket_options]
+        return [*own, *self._required_websocket_options]
 
-    def _require_websocket_policy(self, policy: WebSocketPolicy) -> None:
-        self._required_websocket_policies.append(policy)
+    def _require_websocket_options(self, required: WebSocketOptions) -> None:
+        self._required_websocket_options.append(required)
         for child in self._websocket_children:
-            child._require_websocket_policy(policy)
+            child._require_websocket_options(required)
 
     def _check_websocket_route(
         self,
         path: str,
         endpoint: Callable[..., Any],
-        requirements: Sequence[WebSocketPolicy],
+        requirements: Sequence[WebSocketOptions],
     ) -> None:
         if self.gate_dependencies and not hasattr(endpoint, "__canon_admission__"):
             raise ConfigurationError(
                 f"Native WebSocket route {path!r} cannot inherit Canon gates. "
-                "Use @router.socket for gates and websocket_policy or put native "
+                "Use @router.socket for gates or put native "
                 "handlers on a separate router."
             )
         if not requirements:
             return
-        from fastapi_canon.websockets.policy import (
-            WebSocketPolicy,
-            covers_websocket_policy,
+        from fastapi_canon.websockets.options import (
+            WebSocketOptions,
+            covers_websocket_options,
         )
 
-        declared = getattr(endpoint, "__canon_websocket_policy__", None)
-        if not isinstance(declared, WebSocketPolicy):
+        declared = getattr(endpoint, "__canon_websocket_options__", None)
+        if not isinstance(declared, WebSocketOptions):
             declared = None
         for required in requirements:
-            if not covers_websocket_policy(declared, required):
+            if not covers_websocket_options(declared, required):
                 msg = (
-                    f"WebSocket route {path} is not declared under the "
-                    "websocket_policy of the router that includes it; declare it "
-                    "on a router with that policy or policy.extend(...)"
+                    f"WebSocket route {path} does not use the "
+                    "websocket options of the including router. "
+                    "Use the same WebSocketOptions or options.extend(...)."
                 )
                 raise ConfigurationError(msg)
 
@@ -526,9 +526,9 @@ class APIRouter(CanonRouter):
             route.endpoint.__dict__[DEFAULT_ENDPOINT_NAME_ATTRIBUTE] = True
         if source_channels:
             route.endpoint.__dict__[SOURCE_CHANNEL_ATTRIBUTE] = source_channels
-        if self.websocket_policy is not None:
-            route.endpoint.__dict__["__canon_websocket_policy__"] = (
-                self.websocket_policy
+        if self.websocket_options is not None:
+            route.endpoint.__dict__["__canon_websocket_options__"] = (
+                self.websocket_options
             )
         self.add_api_websocket_route(
             path,
@@ -545,25 +545,25 @@ def prepare_router_inclusions(
     wrapper: FastAPIRouter, routers: Sequence[FastAPIRouter]
 ) -> None:
     if isinstance(wrapper, APIRouter):
-        wrapper._defer_child_policies = True
+        wrapper._defer_child_options = True
     for router in routers:
         wrapper.include_router(router)
 
 
-def activate_child_policies(router: FastAPIRouter) -> None:
-    if isinstance(router, APIRouter) and router._defer_child_policies:
+def activate_child_options(router: FastAPIRouter) -> None:
+    if isinstance(router, APIRouter) and router._defer_child_options:
         for child in router._websocket_children:
-            for policy in router._websocket_requirements():
-                child._require_websocket_policy(policy)
-        router._defer_child_policies = False
+            for required in router._websocket_requirements():
+                child._require_websocket_options(required)
+        router._defer_child_options = False
 
 
-def _validate_websocket_policy(policy: object) -> None:
-    if policy is not None:
-        from fastapi_canon.websockets import WebSocketPolicy
+def _validate_websocket_options(options: object) -> None:
+    if options is not None:
+        from fastapi_canon.websockets import WebSocketOptions
 
-        if not isinstance(policy, WebSocketPolicy):
-            msg = "websocket_policy must be a WebSocketPolicy instance or None"
+        if not isinstance(options, WebSocketOptions):
+            msg = "websocket= expects a WebSocketOptions instance or None"
             raise ConfigurationError(msg)
 
 

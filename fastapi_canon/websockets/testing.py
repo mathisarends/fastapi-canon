@@ -17,10 +17,10 @@ from fastapi_canon.error import Problem
 from fastapi_canon.routing.traversal import iter_contract_routes
 from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 from fastapi_canon.websockets.connection import (
+    Disconnect,
+    Handshake,
+    Limits,
     RpcConnectionClose,
-    RpcDisconnect,
-    RpcHandshake,
-    RpcLimits,
     RpcRejection,
     RpcRejections,
 )
@@ -124,7 +124,7 @@ class SocketFaults:
         if self.drop_after == 0 or (
             self.drop_when is not None and self.drop_when(frame)
         ):
-            socket.disconnect(RpcDisconnect(self.close_code, self.reason))
+            socket.disconnect(Disconnect(self.close_code, self.reason))
             socket.ensure_open()
         duration = self.delay(frame) if callable(self.delay) else self.delay
         if duration < 0:
@@ -139,7 +139,7 @@ class SocketFaults:
             else:
                 queue.put_nowait(frame)
         if self.drop_after is not None and self.frames_sent >= self.drop_after:
-            socket.disconnect(RpcDisconnect(self.close_code, self.reason))
+            socket.disconnect(Disconnect(self.close_code, self.reason))
 
     async def _wait(self, operation: Awaitable[object], socket: InMemorySocket) -> None:
         waiting = asyncio.ensure_future(operation)
@@ -166,7 +166,7 @@ class InMemorySocket:
         client_to_server: SocketFaults | None = None,
         server_to_client: SocketFaults | None = None,
     ) -> None:
-        self._handshake = RpcHandshake(
+        self._handshake = Handshake(
             path=path,
             headers=headers if headers is not None else {},
             query_params=query_params if query_params is not None else {},
@@ -178,7 +178,7 @@ class InMemorySocket:
         self.subprotocol: str | None = None
         self.rejection: tuple[RpcRejection, str] | None = None
         self.closed: tuple[RpcConnectionClose, str] | None = None
-        self.disconnect_error: RpcDisconnect | None = None
+        self.disconnect_error: Disconnect | None = None
         self.client_to_server = (
             client_to_server if client_to_server is not None else SocketFaults()
         )
@@ -191,7 +191,7 @@ class InMemorySocket:
         self.client = InMemoryClientSocket(self)
 
     @property
-    def handshake(self) -> RpcHandshake:
+    def handshake(self) -> Handshake:
         return self._handshake
 
     async def accept(self, subprotocol: str | None = None) -> None:
@@ -208,7 +208,7 @@ class InMemorySocket:
         headers: Mapping[str, str] | None = None,
     ) -> None:
         self.rejection = (rejection, reason)
-        self.disconnect(RpcDisconnect(REJECTION_CLOSE_CODES[rejection], reason))
+        self.disconnect(Disconnect(REJECTION_CLOSE_CODES[rejection], reason))
 
     async def receive(self) -> str | bytes:
         return await self._receive(self._incoming)
@@ -225,7 +225,7 @@ class InMemorySocket:
     async def close(self, close: RpcConnectionClose, reason: str) -> None:
         if self.closed is None:
             self.closed = (close, reason)
-        self.disconnect(RpcDisconnect(close, reason))
+        self.disconnect(Disconnect(close, reason))
 
     async def client_send(self, message: str | bytes) -> None:
         await self.client_to_server.deliver(self, self._incoming, message)
@@ -238,17 +238,17 @@ class InMemorySocket:
         code: RpcConnectionClose | int = RpcConnectionClose.NORMAL,
         reason: str = "",
     ) -> None:
-        self.disconnect(RpcDisconnect(code, reason))
+        self.disconnect(Disconnect(code, reason))
 
     def ensure_open(self) -> None:
         if self.disconnect_error is not None:
             error = self.disconnect_error
-            raise RpcDisconnect(
+            raise Disconnect(
                 error.code if error.raw_close_code is None else error.raw_close_code,
                 error.reason,
             )
 
-    def disconnect(self, error: RpcDisconnect) -> None:
+    def disconnect(self, error: Disconnect) -> None:
         if self.disconnect_error is not None:
             return
         self.disconnect_error = error
@@ -262,7 +262,7 @@ class InMemorySocket:
         if queue.empty():
             self.ensure_open()
         value = await queue.get()
-        if isinstance(value, RpcDisconnect):
+        if isinstance(value, Disconnect):
             self.ensure_open()
         return cast(str | bytes, value)
 
@@ -315,7 +315,7 @@ class InMemorySocketFactory:
         configure: Callable[[InMemorySocket, int], None] | None = None,
         resolver: RpcResolverLike | None = None,
         context: object | Mapping[type[Any], object] | None = None,
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
     ) -> None:
         self.service = service
         self.configure = configure
@@ -443,7 +443,7 @@ class RpcTestClient:
         resolver: RpcResolverLike | None = None,
         context: object | Mapping[type[Any], object] | None = None,
         error_mapper: RpcErrorMapper | None = None,
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         rejections: RpcRejections | None = None,
     ) -> None:
         self.service: CanonWebSocketRouter | RpcDefinition | _ASGIService
@@ -575,7 +575,7 @@ class RpcTestClient:
             raise TypeError("next_message() is only available for socket endpoints")
         try:
             return await self.socket.client_receive()
-        except RpcDisconnect as error:
+        except Disconnect as error:
             raise RpcTestConnectionClosed(
                 self.socket.rejection or self.socket.closed
             ) from error
@@ -590,7 +590,7 @@ class RpcTestClient:
             raise TypeError("next_frame() is only available for stream endpoints")
         try:
             value = await self.socket.client_receive()
-        except RpcDisconnect as error:
+        except Disconnect as error:
             raise RpcTestConnectionClosed(self.socket.closed) from error
         if not isinstance(value, bytes):
             raise TypeError("Expected a binary frame")
@@ -627,7 +627,7 @@ class RpcTestClient:
                     response = self._pending.get(cast(int, value.get("id")))
                     if response is not None and not response.done():
                         response.set_result(value)
-        except RpcDisconnect:
+        except Disconnect:
             error = self._connection_closed()
             for response in self._pending.values():
                 if not response.done():
@@ -716,7 +716,7 @@ class _ASGIConnection:
             return {"type": "websocket.connect"}
         try:
             frame = await self.socket.receive()
-        except RpcDisconnect as error:
+        except Disconnect as error:
             return {
                 "type": "websocket.disconnect",
                 "code": error.raw_close_code or CLOSE_CODES[error.code],
@@ -737,9 +737,7 @@ class _ASGIConnection:
                 else:
                     await self.socket.send(message["text"])
             case "websocket.close":
-                error = RpcDisconnect(
-                    message.get("code", 1000), message.get("reason", "")
-                )
+                error = Disconnect(message.get("code", 1000), message.get("reason", ""))
                 self.socket.closed = (error.code, error.reason)
                 self.socket.disconnect(error)
             case "websocket.http.response.start":

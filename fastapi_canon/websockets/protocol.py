@@ -48,13 +48,13 @@ from fastapi_canon.websockets.errors import (
 )
 from fastapi_canon.websockets.socket_messages import SocketMessages
 from fastapi_canon.websockets.sockets import (
-    RpcMessageType,
-    RpcSocket,
-    RpcSocketProtocol,
+    MessageType,
+    Socket,
+    SocketProtocol,
 )
 from fastapi_canon.websockets.streams import (
-    RpcBinaryInput,
-    RpcBinaryOutput,
+    BinaryInput,
+    BinaryOutput,
     RpcStreamDirection,
 )
 
@@ -159,7 +159,7 @@ class RpcStreamDefinition:
 class RpcSocketDefinition:
     name: str
     function: FunctionType
-    messages: tuple[RpcMessageType, ...]
+    messages: tuple[MessageType, ...]
     summary: str | None
     injected_parameters: tuple[RpcInjectedParameter, ...]
     resolver_scope: RpcResolverScope
@@ -167,7 +167,7 @@ class RpcSocketDefinition:
     server: str | None = None
     path_parameters: tuple[str, ...] = ()
     path_model: type[BaseModel] | None = None
-    protocol: RpcSocketProtocol | None = None
+    protocol: SocketProtocol | None = None
     message_contract: SocketMessages | None = None
     message_parameter: str | None = None
 
@@ -360,14 +360,14 @@ def stream_definition(
     qualname = function.__qualname__
     hints, injected, path_parameters = _split_parameters(function)
     counts = Counter(parameter.dependency for parameter in injected)
-    for dependency in (RpcBinaryInput, RpcBinaryOutput):
+    for dependency in (BinaryInput, BinaryOutput):
         if counts[dependency] > 1:
             raise ProtocolDefinitionError(
                 f"RPC binary stream {qualname} injects {dependency.__name__} "
                 "more than once"
             )
-    has_input = RpcBinaryInput in counts
-    has_output = RpcBinaryOutput in counts
+    has_input = BinaryInput in counts
+    has_output = BinaryOutput in counts
     result = hints.get("return")
     if inspect.isasyncgenfunction(function):
         if stream_payload(function) is not bytes:
@@ -378,7 +378,7 @@ def stream_definition(
         if has_input or has_output:
             raise ProtocolDefinitionError(
                 f"RPC binary stream {qualname} is an async generator and cannot "
-                "inject RpcBinaryInput or RpcBinaryOutput; write an async "
+                "inject BinaryInput or BinaryOutput; write an async "
                 "function that injects them and calls `await output.send(frame)` "
                 "instead of yielding"
             )
@@ -388,12 +388,12 @@ def stream_definition(
             raise ProtocolDefinitionError(
                 f"RPC binary stream {qualname} must be an async generator "
                 "yielding bytes or an async function that injects "
-                "RpcBinaryInput and/or RpcBinaryOutput"
+                "BinaryInput and/or BinaryOutput"
             )
         if result is not None and result is not type(None):
             raise ProtocolDefinitionError(
                 f"RPC binary stream {qualname} must return None; send output "
-                "frames through RpcBinaryOutput"
+                "frames through BinaryOutput"
             )
         if has_input and has_output:
             direction = RpcStreamDirection.BIDIRECTIONAL
@@ -409,7 +409,7 @@ def stream_definition(
     if input_content_type is not None and not has_input:
         raise ProtocolDefinitionError(
             f"RPC binary stream {qualname} declares input_content_type but does "
-            "not inject RpcBinaryInput"
+            "not inject BinaryInput"
         )
     if not has_input:
         resolved_input_content_type = None
@@ -456,8 +456,8 @@ def socket_definition(
     *,
     name: str,
     function: FunctionType,
-    messages: tuple[RpcMessageType, ...],
-    protocol: RpcSocketProtocol | None,
+    messages: tuple[MessageType, ...],
+    protocol: SocketProtocol | None,
     closes: tuple[RpcErrorBinding[Any], ...],
     summary: str | None,
     resolver_scope: RpcResolverScope,
@@ -471,12 +471,12 @@ def socket_definition(
     socket_parameters = [
         (p, _resolve_alias(p.dependency))
         for p in injected
-        if _resolve_alias(p.dependency) is RpcSocket
-        or get_origin(_resolve_alias(p.dependency)) is RpcSocket
+        if _resolve_alias(p.dependency) is Socket
+        or get_origin(_resolve_alias(p.dependency)) is Socket
     ]
     if len(socket_parameters) > 1 or (not socket_parameters and not path_parameters):
         raise ProtocolDefinitionError(
-            f"RPC socket {qualname} must inject RpcSocket exactly once "
+            f"RPC socket {qualname} must inject Socket exactly once "
             "or accept a typed message parameter"
         )
     message_contract = None
@@ -509,14 +509,13 @@ def socket_definition(
         if arguments:
             if len(arguments) != 2:
                 raise ProtocolDefinitionError(
-                    "Typed sockets must inject RpcSocket[Incoming, Outgoing]"
+                    "Typed sockets must inject Socket[Incoming, Outgoing]"
                 )
             payload_types = arguments
         injected = tuple(_socket_injection(p, socket_parameter) for p in injected)
         if result is not None and result is not type(None):
             raise ProtocolDefinitionError(
-                f"RPC socket {qualname} must return None; "
-                "send messages through RpcSocket"
+                f"RPC socket {qualname} must return None; send messages through Socket"
             )
     if payload_types is not None:
         incoming, outgoing = payload_types
@@ -524,7 +523,7 @@ def socket_definition(
             raise ProtocolDefinitionError(
                 "Typed sockets need concrete incoming and outgoing annotations"
             )
-        if RpcMessageType.TEXT not in messages:
+        if MessageType.TEXT not in messages:
             raise ProtocolDefinitionError("Typed sockets require text messages")
         if protocol is not None and protocol.encoding != "json":
             raise ProtocolDefinitionError("Typed sockets require JSON encoding")
@@ -536,7 +535,7 @@ def socket_definition(
             raise ProtocolDefinitionError(
                 "Invalid typed socket message types"
             ) from error
-        messages = (RpcMessageType.TEXT,)
+        messages = (MessageType.TEXT,)
     return RpcSocketDefinition(
         name=name,
         function=function,
@@ -764,5 +763,5 @@ def _socket_injection(
     parameter: RpcInjectedParameter, socket_parameter: RpcInjectedParameter
 ) -> RpcInjectedParameter:
     if parameter is socket_parameter:
-        return RpcInjectedParameter(parameter.name, RpcSocket)
+        return RpcInjectedParameter(parameter.name, Socket)
     return parameter

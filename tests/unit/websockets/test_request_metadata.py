@@ -2,7 +2,7 @@ import asyncio
 from contextlib import asynccontextmanager
 
 import pytest
-from fastapi_canon.websockets import RpcMiddleware, WebSocketChannel
+from fastapi_canon.websockets import Middleware, WebSocketChannel
 from fastapi_canon.websockets.codegen import build_ir
 from fastapi_canon.websockets.envelopes import RpcRequestEnvelope
 from fastapi_canon.websockets.request_metadata import (
@@ -33,7 +33,7 @@ async def test_invalid_metadata_is_rejected_before_handler_or_scope_adoption(met
         calls.append(True)
         return "pong"
 
-    class Observe(RpcMiddleware):
+    class Observe(Middleware):
         @asynccontextmanager
         async def request(self, scope):
             observed.append(scope.metadata)
@@ -59,7 +59,7 @@ async def test_metadata_is_immutable_independent_of_named_params_and_batch_membe
         await asyncio.sleep(0)
         return params.name
 
-    class Observe(RpcMiddleware):
+    class Observe(Middleware):
         @asynccontextmanager
         async def request(self, scope):
             observed.append(scope.metadata)

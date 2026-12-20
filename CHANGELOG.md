@@ -11,10 +11,15 @@ All notable changes to `fastapi-canon` are documented in this file.
   Existing `request_logging=True` calls continue to use your own handlers.
 
 - Remove the `sse` and `websockets` extras and use Pydantic >=2.11.2,<3.
-  Import `WebSocketChannel` and `WebSocketPolicy` from `fastapi_canon`.
+  Import `WebSocketChannel` from `fastapi_canon`.
   Move `fastapi_canon.integrations.websockets` and `fastapi_canon.integrations.sse`
   imports to `fastapi_canon.websockets` and `fastapi_canon.sse`. Update
   [logger filters and socket binding entry points](docs/24-upgrading.md#unreleased-transports).
+- Replace `APIRouter(websocket_policy=WebSocketPolicy(...))` with
+  `APIRouter(websocket=WebSocketOptions(...))`. Import `WebSocketOptions` from
+  `fastapi_canon.websockets` and drop the `Rpc` prefix from
+  [twelve transport types](docs/24-upgrading.md#websocket-imports-and-router-options),
+  including `Socket`, `Connection`, `Limits` and `Middleware`.
 - Replace `authenticated(User, error=login_required)` with a typed
   [`@authenticated(error=login_required)`](docs/05-composition.md#access-gates)
   function returning `User`. Move credential extraction into this function and
@@ -24,7 +29,7 @@ All notable changes to `fastapi-canon` are documented in this file.
   Update consumers of `inspect_app()` to recognize `router.requires` and
   `operation.requires` in place of `router.policy` for gate declarations.
   Move `WebSocketPolicy` rejection declarations to gates or the individual
-  [WebSocket mount](docs/20-routers.md#share-websocket-connection-policy).
+  [WebSocket mount](docs/20-routers.md#share-websocket-connection-options).
 - Forward `requires=` and `raises=` in wrappers around Canon WebSocket routes
   and channel mounts. Forward `requires=` on RPC methods and message streams,
   and `raises=` on gate decorators. Keep native WebSockets on a separate router.

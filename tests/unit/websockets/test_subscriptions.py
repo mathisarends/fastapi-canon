@@ -5,9 +5,9 @@ from contextlib import asynccontextmanager
 
 import pytest
 from fastapi_canon.websockets import (
+    Limits,
+    Middleware,
     RpcErrorBinding,
-    RpcLimits,
-    RpcMiddleware,
     WebSocketChannel,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
@@ -34,7 +34,7 @@ async def test_subscription_ack_is_not_followed_by_a_second_response(
     responses = []
     channel = WebSocketChannel(namespace="session")
 
-    class Middleware(RpcMiddleware):
+    class BlockingCleanup(Middleware):
         @asynccontextmanager
         async def request(self, scope):
             yield
@@ -56,7 +56,7 @@ async def test_subscription_ack_is_not_followed_by_a_second_response(
         send,
         limit=1,
         server=channel.create_server(
-            limits=RpcLimits(request_timeout_seconds=5), middleware=[Middleware()]
+            limits=Limits(request_timeout_seconds=5), middleware=[BlockingCleanup()]
         ),
     )
     task = asyncio.create_task(
@@ -111,9 +111,7 @@ async def test_deadline_bounds_subscription_handshake_but_does_not_limit_stream(
         finally:
             stream_stopped.set()
 
-    service = RpcDefinition(
-        limits=RpcLimits(max_concurrency=1, request_timeout_seconds=5)
-    )
+    service = RpcDefinition(limits=Limits(max_concurrency=1, request_timeout_seconds=5))
     service.socket("/rpc", channels=[channel])
     socket = InMemorySocket("/rpc")
     serving = asyncio.create_task(service.serve(socket))
@@ -315,9 +313,7 @@ async def test_stream_limit_and_contract() -> None:
         ).to_openrpc()
         assert document["x-rpc-streams"][0]["name"] == "session.events"
         socket = InMemorySocket("/rpc")
-        task = asyncio.create_task(
-            service.serve(socket, limits=RpcLimits(max_streams=1))
-        )
+        task = asyncio.create_task(service.serve(socket, limits=Limits(max_streams=1)))
         await asyncio.sleep(0)
         for request_id in (1, 2):
             await socket.client_send(

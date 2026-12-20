@@ -7,10 +7,10 @@ import fastapi_canon.websockets.connection as module
 import pytest
 from fastapi_canon import Inject
 from fastapi_canon.websockets import (
+    ConnectionExpiry,
+    Middleware,
     RpcConnectionClose,
-    RpcConnectionExpiry,
-    RpcMiddleware,
-    RpcSocket,
+    Socket,
     WebSocketChannel,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
@@ -58,11 +58,11 @@ def expiring_service(timestamp, *, middleware=()):
         yield b"frame"
 
     @socket_of(channel)
-    async def raw(socket: Inject[RpcSocket]) -> None:
+    async def raw(socket: Inject[Socket]) -> None:
         await asyncio.Future()
 
     async def authenticate(handshake):
-        return {RpcConnectionExpiry: RpcConnectionExpiry(timestamp)}
+        return {ConnectionExpiry: ConnectionExpiry(timestamp)}
 
     service = RpcDefinition(middleware=middleware)
     service.socket("/rpc", channels=[channel], before_accept=authenticate)
@@ -88,7 +88,7 @@ async def test_expiry_closes_every_endpoint_with_exact_reason(path, expiry_clock
     before = asyncio.all_tasks()
     opened, closed = asyncio.Queue(), []
 
-    class Instrumentation(RpcMiddleware):
+    class Instrumentation(Middleware):
         async def connection_opened(self, connection):
             opened.put_nowait(connection)
 
@@ -129,7 +129,7 @@ async def test_expiry_can_be_renewed_or_removed_and_disconnect_cancels_timer(
 ):
     opened = asyncio.Queue()
 
-    class Instrumentation(RpcMiddleware):
+    class Instrumentation(Middleware):
         async def connection_opened(self, connection):
             opened.put_nowait(connection)
 
@@ -166,7 +166,7 @@ async def test_expiry_waits_for_the_wall_clock_deadline():
 @pytest.mark.parametrize("timestamp", [True, float("nan"), float("inf"), "token"])
 def test_invalid_expiry_rejected(timestamp):
     with pytest.raises(ValueError, match="Unix timestamp"):
-        RpcConnectionExpiry(timestamp)
+        ConnectionExpiry(timestamp)
 
 
 @pytest.mark.parametrize(
@@ -205,7 +205,7 @@ async def test_expiry_interrupts_accepted_connection_initialization(
             assert dependency is Dependency
             await block()
 
-    class Instrumentation(RpcMiddleware):
+    class Instrumentation(Middleware):
         async def connection_opened(self, connection):
             if phase == "activity":
                 await block()
@@ -218,11 +218,11 @@ async def test_expiry_interrupts_accepted_connection_initialization(
         yield b""
 
     @socket_of(channel)
-    async def raw(socket: Inject[RpcSocket], dependency: Inject[Dependency]) -> None:
+    async def raw(socket: Inject[Socket], dependency: Inject[Dependency]) -> None:
         raise AssertionError("Expired connection must not start a handler")
 
     async def authenticate(handshake):
-        return {RpcConnectionExpiry: RpcConnectionExpiry(1000)}
+        return {ConnectionExpiry: ConnectionExpiry(1000)}
 
     service = RpcDefinition(middleware=[Instrumentation()])
     service.socket("/rpc", channels=[channel], before_accept=authenticate)

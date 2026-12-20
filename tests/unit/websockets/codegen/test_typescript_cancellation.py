@@ -3,7 +3,7 @@ import json
 import subprocess
 from textwrap import dedent
 
-from fastapi_canon.websockets import RpcDisconnect, WebSocketChannel
+from fastapi_canon.websockets import Disconnect, WebSocketChannel
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 
@@ -423,7 +423,7 @@ async def test_typescript_abort_and_timeout_cancel_a_real_server(
             try:
                 while True:
                     await send({"kind": "frame", "frame": await socket.recv()})
-            except RpcDisconnect:
+            except Disconnect:
                 return
 
         try:

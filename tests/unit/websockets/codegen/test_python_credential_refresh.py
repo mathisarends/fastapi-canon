@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 from fastapi_canon.websockets import (
-    RpcConnectionExpiry,
+    ConnectionExpiry,
     RpcReject,
     RpcRejection,
     WebSocketChannel,
@@ -35,7 +35,7 @@ async def test_expiry_refreshes_python_headers_or_stops_on_denial(
     async def authenticate(handshake):
         headers_seen.append(handshake.headers["Authorization"])
         if len(headers_seen) == 1:
-            return {RpcConnectionExpiry: RpcConnectionExpiry(1000)}
+            return {ConnectionExpiry: ConnectionExpiry(1000)}
         if reject_refresh:
             raise RpcReject(RpcRejection.UNAUTHORIZED, "Unauthorized")
         return None

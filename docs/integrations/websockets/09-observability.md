@@ -117,7 +117,7 @@ Frame counters update while a stream is running and work independently of trace
 sampling. They count binary application messages, including empty messages.
 The input-end control message is excluded. Output counts follow successful
 socket sends; input counts follow validation and enqueueing. Invalid or rejected
-input and failed sends are excluded. Generator output and `RpcBinaryOutput`
+input and failed sends are excluded. Generator output and `BinaryOutput`
 writes share the same counting rules.
 
 No span or retained trace event is created for each frame. Stream spans are
@@ -126,7 +126,7 @@ Normal disconnects and shutdown cancellations do not mark spans as errors.
 
 ## Write middleware
 
-Subclass `RpcMiddleware` and override the lifecycle scopes or live activity
+Subclass `Middleware` and override the lifecycle scopes or live activity
 callbacks you need. `RpcMiddlewareLike` supports structural implementations of all three
 lifecycle methods. The base class provides no-op implementations.
 
@@ -135,12 +135,12 @@ import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
-from fastapi_canon.websockets import RpcMiddleware, RpcStreamScope
+from fastapi_canon.websockets import Middleware, RpcStreamScope
 
 logger = logging.getLogger(__name__)
 
 
-class StreamTiming(RpcMiddleware):
+class StreamTiming(Middleware):
     @asynccontextmanager
     async def stream(self, scope: RpcStreamScope) -> AsyncGenerator[None, None]:
         try:

@@ -40,7 +40,7 @@ Without the binding, both generators emit the same method returning the generic
 
 ## Applying it to CDP
 
-A CDP service declares `RpcSocketProtocol(name="cdp", ...)` and forwards
+A CDP service declares `SocketProtocol(name="cdp", ...)` and forwards
 messages to the browser instead of answering them. Its binding keeps this
 example's shape:
 

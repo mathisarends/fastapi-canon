@@ -29,11 +29,11 @@ from .routing import (
 )
 
 if TYPE_CHECKING:
-    from .websockets import WebSocketChannel, WebSocketPolicy
+    from .websockets import WebSocketChannel
 else:
 
     def __getattr__(name: str) -> object:
-        if name in {"WebSocketChannel", "WebSocketPolicy"}:
+        if name == "WebSocketChannel":
             from . import websockets
 
             return getattr(websockets, name)
@@ -59,7 +59,6 @@ __all__ = [
     "Scoped",
     "ServiceScope",
     "WebSocketChannel",
-    "WebSocketPolicy",
     "Workers",
     "__version__",
     "authenticated",

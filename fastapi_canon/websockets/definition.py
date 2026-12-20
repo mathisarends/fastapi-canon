@@ -24,8 +24,8 @@ if TYPE_CHECKING:
 
 from fastapi_canon.websockets.channel import WebSocketChannel, request_name
 from fastapi_canon.websockets.connection import (
+    Limits,
     RpcBeforeAccept,
-    RpcLimits,
     RpcRejection,
     RpcRejections,
     RpcWebSocket,
@@ -73,7 +73,7 @@ class RpcEndpoint[ContextT]:
     path: str
     channels: tuple[WebSocketChannel, ...]
     error_mapper: RpcErrorMapper | None
-    limits: RpcLimits
+    limits: Limits
     subprotocol: str | None
     summary: str | None
     path_variables: tuple[str, ...]
@@ -116,7 +116,7 @@ class RpcEndpoint[ContextT]:
         resolver: RpcResolverLike | None = None,
         context: object | Mapping[type[Any], object] | None = None,
         error_mapper: RpcErrorMapper | None = None,
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         before_accept: RpcBeforeAccept | None = None,
         rejections: RpcRejections | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
@@ -145,7 +145,7 @@ class RpcEndpoint[ContextT]:
         context: object | Mapping[type[Any], object] | None = None,
         resolver: RpcResolverLike | None = None,
         error_mapper: RpcErrorMapper | None = None,
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
     ) -> RpcServer:
         return RpcServer.from_channel(
@@ -167,7 +167,7 @@ class RpcStreamEndpoint[ContextT]:
     name: str
     path: str
     stream: RpcStreamDefinition
-    limits: RpcLimits
+    limits: Limits
     subprotocol: str | None
     summary: str | None
     path_variables: tuple[str, ...]
@@ -186,7 +186,7 @@ class RpcStreamEndpoint[ContextT]:
         *,
         resolver: RpcResolverLike | None = None,
         context: object | Mapping[type[Any], object] | None = None,
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         before_accept: RpcBeforeAccept | None = None,
         error_mapper: RpcErrorMapper | None = None,
         rejections: RpcRejections | None = None,
@@ -217,7 +217,7 @@ class RpcSocketEndpoint[ContextT]:
     name: str
     path: str
     socket: RpcSocketDefinition
-    limits: RpcLimits
+    limits: Limits
     subprotocol: str | None
     summary: str | None
     path_variables: tuple[str, ...]
@@ -235,7 +235,7 @@ class RpcSocketEndpoint[ContextT]:
         *,
         resolver: RpcResolverLike | None = None,
         context: object | Mapping[type[Any], object] | None = None,
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         before_accept: RpcBeforeAccept | None = None,
         rejections: RpcRejections | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
@@ -266,7 +266,7 @@ class RpcDefinition:
         version: int = 1,
         error_mapper: RpcErrorMapper | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         strict_errors: bool = False,
         drain: RpcDrain | None = None,
         rejects: Sequence[RpcRejectionDeclaration] = (),
@@ -278,7 +278,7 @@ class RpcDefinition:
         self._version = version
         self._error_mapper = error_mapper
         self._middleware = tuple(middleware)
-        self._limits = limits if limits is not None else RpcLimits()
+        self._limits = limits if limits is not None else Limits()
         self._strict_errors = strict_errors
         self.drain = drain if drain is not None else RpcDrain()
         self._rejects = rejecting_contracts(rejects, "RpcDefinition")
@@ -318,7 +318,7 @@ class RpcDefinition:
         name: str | None = None,
         error_mapper: RpcErrorMapper | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         subprotocol: str | None = None,
         summary: str | None = None,
         before_accept: RpcBeforeAccept | None = None,
@@ -337,7 +337,7 @@ class RpcDefinition:
         name: str | None = None,
         error_mapper: RpcErrorMapper | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         subprotocol: str | None = None,
         summary: str | None = None,
         before_accept: RpcBeforeAccept | None = None,
@@ -355,7 +355,7 @@ class RpcDefinition:
         *,
         name: str | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         subprotocol: str | None = None,
         summary: str | None = None,
         before_accept: RpcBeforeAccept | None = None,
@@ -372,7 +372,7 @@ class RpcDefinition:
         *,
         name: str | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         subprotocol: str | None = None,
         summary: str | None = None,
         before_accept: RpcBeforeAccept | None = None,
@@ -424,7 +424,7 @@ class RpcDefinition:
         name: str | None = None,
         error_mapper: RpcErrorMapper | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         subprotocol: str | None = None,
         summary: str | None = None,
         before_accept: RpcBeforeAccept | None = None,
@@ -443,7 +443,7 @@ class RpcDefinition:
         name: str | None = None,
         error_mapper: RpcErrorMapper | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         subprotocol: str | None = None,
         summary: str | None = None,
         before_accept: RpcBeforeAccept | None = None,
@@ -461,7 +461,7 @@ class RpcDefinition:
         name: str | None = None,
         error_mapper: RpcErrorMapper | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         subprotocol: str | None = None,
         summary: str | None = None,
         before_accept: RpcBeforeAccept | None = None,
@@ -523,7 +523,7 @@ class RpcDefinition:
         *,
         name: str | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         subprotocol: str | None = None,
         summary: str | None = None,
         before_accept: RpcBeforeAccept | None = None,
@@ -541,7 +541,7 @@ class RpcDefinition:
         *,
         name: str | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         subprotocol: str | None = None,
         summary: str | None = None,
         before_accept: RpcBeforeAccept | None = None,
@@ -558,7 +558,7 @@ class RpcDefinition:
         *,
         name: str | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         subprotocol: str | None = None,
         summary: str | None = None,
         before_accept: RpcBeforeAccept | None = None,
@@ -621,7 +621,7 @@ class RpcDefinition:
         *,
         name: str | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         subprotocol: str | None = None,
         summary: str | None = None,
         before_accept: RpcBeforeAccept | None = None,
@@ -638,7 +638,7 @@ class RpcDefinition:
         *,
         name: str | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         subprotocol: str | None = None,
         summary: str | None = None,
         before_accept: RpcBeforeAccept | None = None,
@@ -654,7 +654,7 @@ class RpcDefinition:
         *,
         name: str | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         subprotocol: str | None = None,
         summary: str | None = None,
         before_accept: RpcBeforeAccept | None = None,
@@ -810,7 +810,7 @@ class RpcDefinition:
         resolver: RpcResolverLike | None = None,
         context: object | Mapping[type[Any], object] | None = None,
         error_mapper: RpcErrorMapper | None = None,
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         root_path: str = "",
         rejections: RpcRejections | None = None,
     ) -> None:
@@ -906,7 +906,7 @@ def channel_name_for_path(path: str) -> str:
 class _SocketOptions(TypedDict, total=False):
     name: str | None
     middleware: Sequence[RpcMiddlewareLike]
-    limits: RpcLimits | None
+    limits: Limits | None
     subprotocol: str | None
     summary: str | None
     before_accept: RpcBeforeAccept | None

@@ -6,7 +6,7 @@ from pydantic_core import InitErrorDetails
 
 from fastapi_canon.websockets.access import authorize
 from fastapi_canon.websockets.adapter import adapter
-from fastapi_canon.websockets.connection import RpcConnection
+from fastapi_canon.websockets.connection import Connection
 from fastapi_canon.websockets.dependencies import (
     EmptyResolver,
     RpcResolver,
@@ -100,7 +100,7 @@ async def handler_arguments(
                 f"RPC operation {definition.name} has no params parameter"
             )
     if definition.path_model is not None:
-        connection = await resolver.resolve(RpcConnection)
+        connection = await resolver.resolve(Connection)
         try:
             values = definition.path_model.model_validate(dict(connection.path_params))
         except ValidationError as error:

@@ -2,7 +2,7 @@
 
 A socket is a WebSocket endpoint. Annotate a message handler's parameter and
 return value to receive validated JSON and send typed responses. Inject
-`RpcSocket[Incoming, Outgoing]` for a typed connection loop, or bare `RpcSocket`
+`Socket[Incoming, Outgoing]` for a typed connection loop, or bare `Socket`
 to carry text and binary unchanged. Message types come only from annotations.
 See [typed JSON messages](#typed-json-messages) and [typed connections](#typed-connections).
 
@@ -78,7 +78,7 @@ then serialized once. Serialization aliases and custom serializers apply.
 Adapters are built at declaration time, not for each message. This validates
 message structure; it does not correlate request IDs or track protocol sessions.
 For unsolicited messages, multiple responses per input, or an independent
-receive/send loop, inject `RpcSocket[Incoming, Outgoing]` as a
+receive/send loop, inject `Socket[Incoming, Outgoing]` as a
 [typed connection](#typed-connections). Both handler styles use the same internal
 JSON validation and serialization. An endpoint selects one handler style; an
 injected socket handler continues to return `None` and owns all of its messages.
@@ -109,7 +109,7 @@ application-only custom validators are not copied into the SDK. TypeScript emits
 static payload types and handles JSON encoding/decoding; it does not provide full
 runtime schema validation. Server validation remains authoritative in both cases.
 
-`protocol=RpcSocketProtocol(...)` remains optional metadata. Schema URLs alone
+`protocol=SocketProtocol(...)` remains optional metadata. Schema URLs alone
 do not enable validation or generate models from foreign specifications. To type
 CDP, generate or import suitable Pydantic command/response/event types first.
 External protocol bindings continue to wrap untyped sockets; selecting one for a
@@ -136,10 +136,10 @@ handler runs once per connection and owns its receive/send loop:
 
 ```python
 from fastapi_canon import Inject
-from fastapi_canon.websockets import RpcSocket
+from fastapi_canon.websockets import Socket
 
 
-type PingSocket = RpcSocket[Ping, Pong]
+type PingSocket = Socket[Ping, Pong]
 
 
 @router.socket("/session")
@@ -152,10 +152,10 @@ async def session(socket: Inject[PingSocket]) -> None:
 
 Type arguments are **incoming, outgoing**, from the server handler's perspective.
 `receive()` and iteration return validated `Ping` objects; `send()` accepts `Pong`.
-Unions such as `RpcSocket[Command, Reply | Event]` and reusable type aliases work
+Unions such as `Socket[Command, Reply | Event]` and reusable type aliases work
 the same way. These annotations drive runtime validation, directional contract
 schemas, generated SDK types, and IDE checking without a second declaration.
-Both directions need concrete types; use bare `RpcSocket` for transparent frames.
+Both directions need concrete types; use bare `Socket` for transparent frames.
 
 Typed connections use JSON text frames and cached Pydantic adapters, with the
 same strict validation, serialization, and fixed failure reasons as message
@@ -167,7 +167,7 @@ socket lifecycle. The handler returns `None`; it sends every message explicitly.
 JSON validation checks message structure. It does not correlate IDs, route
 events or sessions, import specifications, or implement an application protocol.
 `protocol=` remains independent metadata. To proxy CDP unchanged and use its
-native client library through a protocol binding, inject bare `RpcSocket`.
+native client library through a protocol binding, inject bare `Socket`.
 
 ## Declare and mount an untyped socket
 
@@ -178,7 +178,7 @@ from fastapi_canon import APIRouter, Inject
 from fastapi_canon.websockets import (
     RpcErrorBinding,
     RpcRejection,
-    RpcSocket,
+    Socket,
 )
 
 
@@ -201,7 +201,7 @@ router = APIRouter(prefix="/browser", namespace="browser")
 
 
 @router.socket("/cdp", closes=(UNKNOWN_BROWSER, CDP_UNAVAILABLE))
-async def cdp(socket: Inject[RpcSocket], browsers: Inject[BrowserService]) -> None:
+async def cdp(socket: Inject[Socket], browsers: Inject[BrowserService]) -> None:
     async with browsers.connect_page_cdp() as upstream:
 
         async def to_upstream() -> None:
@@ -216,13 +216,13 @@ async def cdp(socket: Inject[RpcSocket], browsers: Inject[BrowserService]) -> No
 ```
 
 The handler is an async function that returns `None` and injects
-`RpcSocket` exactly once. Its operation name is `browser.cdp`, and the
+`Socket` exactly once. Its operation name is `browser.cdp`, and the
 mounted path becomes its own WebSocket endpoint. Handler parameters without
 `Inject[...]` are path variables, validated before the handshake is accepted,
 exactly as for [binary streams](04-streams.md#path-variables).
 
 `messages=` declares the accepted message types and defaults to
-`(RpcMessageType.TEXT, RpcMessageType.BINARY)`. fastapi_canon.websockets closes the socket with
+`(MessageType.TEXT, MessageType.BINARY)`. fastapi_canon.websockets closes the socket with
 a protocol error (1002) when the client sends an undeclared type, and
 `send()` raises `TypeError` for one.
 
@@ -233,9 +233,9 @@ protocol. Declare that protocol with `protocol=` so the contract and generated
 clients know what the endpoint speaks:
 
 ```python
-from fastapi_canon.websockets import RpcMessageType, RpcSocketProtocol
+from fastapi_canon.websockets import MessageType, SocketProtocol
 
-CDP = RpcSocketProtocol(
+CDP = SocketProtocol(
     name="cdp",
     version="1.3",
     schemas=(
@@ -245,8 +245,8 @@ CDP = RpcSocketProtocol(
 )
 
 
-@router.socket("/cdp", protocol=CDP, messages=(RpcMessageType.TEXT,))
-async def cdp(socket: Inject[RpcSocket], browsers: Inject[BrowserService]) -> None: ...
+@router.socket("/cdp", protocol=CDP, messages=(MessageType.TEXT,))
+async def cdp(socket: Inject[Socket], browsers: Inject[BrowserService]) -> None: ...
 ```
 
 The declaration is metadata only. fastapi_canon.websockets does not decode, validate,
@@ -255,12 +255,12 @@ forwards `{"id": 1, "method": "Page.enable", "params": {}}` byte for byte.
 Request correlation, events, and target sessions remain the job of the
 protocol's client. The handler can read the declaration as `socket.protocol`.
 
-`RpcSocketProtocol` describes any protocol:
+`SocketProtocol` describes any protocol:
 
 ```python
-from fastapi_canon.websockets import RpcSocketProtocol
+from fastapi_canon.websockets import SocketProtocol
 
-GRAPHQL_WS = RpcSocketProtocol(
+GRAPHQL_WS = SocketProtocol(
     name="graphql-transport-ws",
     version="5",
     encoding="json",
@@ -291,10 +291,10 @@ binary messages. `send()` sends a `str` as text and bytes-like values as
 binary, and waits while the socket applies backpressure. Messages are
 delivered as-is, including empty ones.
 
-Incoming messages wait in a queue that holds up to `RpcLimits.max_queue_size`
+Incoming messages wait in a queue that holds up to `Limits.max_queue_size`
 messages. When the handler falls behind, fastapi_canon.websockets stops reading from the socket.
-A message larger than `RpcLimits.max_message_bytes` closes the socket with
-1009. A send that blocks longer than `RpcLimits.send_timeout_seconds` closes it with
+A message larger than `Limits.max_message_bytes` closes the socket with
+1009. A send that blocks longer than `Limits.send_timeout_seconds` closes it with
 1008 (`Client too slow`).
 
 ## Lifecycle and closure
@@ -350,7 +350,7 @@ router = APIRouter(prefix="/browser", namespace="browser")
 
 
 @router.socket("/cdp", context=open_session)
-async def cdp(socket: Inject[RpcSocket]) -> None: ...
+async def cdp(socket: Inject[Socket]) -> None: ...
 ```
 
 Connection middleware sees sockets as connections. Every

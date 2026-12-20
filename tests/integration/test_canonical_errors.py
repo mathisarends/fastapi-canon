@@ -269,7 +269,7 @@ async def test_rpc_router_serves_all_endpoint_kinds_with_one_contract() -> None:
     from fastapi import FastAPI, WebSocket
     from websockets.asyncio.client import connect
 
-    from fastapi_canon.websockets import RpcSocket
+    from fastapi_canon.websockets import Socket
     from tests.fixtures.server import serve
 
     channel = WebSocketChannel(namespace="demo")
@@ -283,7 +283,7 @@ async def test_rpc_router_serves_all_endpoint_kinds_with_one_contract() -> None:
         yield b"frame"
 
     @socket_of(channel)
-    async def echo(socket: Inject[RpcSocket]) -> None:
+    async def echo(socket: Inject[Socket]) -> None:
         await socket.send(await socket.receive())
 
     async def custom(socket: WebSocket) -> None:

@@ -11,9 +11,9 @@ import pytest
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.testclient import TestClient
 from fastapi_canon.websockets import (
+    Middleware,
     RpcConnectionClose,
     RpcConnectionScope,
-    RpcMiddleware,
     RpcRejection,
     RpcRequestScope,
     RpcStreamScope,
@@ -160,7 +160,7 @@ async def test_uninstrumented_fastapi_rejection_does_not_update_outer_scope():
     ]
 
 
-class Recorder(RpcMiddleware):
+class Recorder(Middleware):
     def __init__(self, name="recorder", order=None):
         self.name = name
         self.order = [] if order is None else order
@@ -297,7 +297,7 @@ async def test_request_cancellation_finishes_all_middleware(with_middleware):
         recorder = Recorder()
         finished = []
 
-        class Instrumentation(RpcMiddleware):
+        class Instrumentation(Middleware):
             @asynccontextmanager
             async def request(self, scope):
                 try:
@@ -379,7 +379,7 @@ async def test_handshake_rejection_is_observed():
 
 
 async def test_middleware_failures_cannot_replace_a_response(caplog):
-    class Broken(RpcMiddleware):
+    class Broken(Middleware):
         @asynccontextmanager
         async def request(self, scope: RpcRequestScope) -> AsyncGenerator[None, None]:
             if scope.request.request_id == 1:
@@ -473,7 +473,7 @@ async def test_structural_middleware_needs_no_observer_methods():
 async def test_partial_middleware_entry_cancellation_unwinds_entered_scopes():
     recorder = Recorder()
 
-    class Cancel(RpcMiddleware):
+    class Cancel(Middleware):
         @asynccontextmanager
         async def request(self, scope: RpcRequestScope) -> AsyncGenerator[None, None]:
             raise asyncio.CancelledError()
@@ -574,7 +574,7 @@ def test_custom_handlers_report_accepted_connections_and_close_codes(peer_discon
 def test_custom_handlers_support_activity_callbacks_on_middleware(with_instrumentation):
     opened, closed = [], []
 
-    class Instrumentation(RpcMiddleware):
+    class Instrumentation(Middleware):
         async def connection_opened(self, connection):
             opened.append(connection)
 

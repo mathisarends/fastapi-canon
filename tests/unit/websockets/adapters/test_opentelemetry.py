@@ -8,10 +8,10 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.testclient import TestClient
 from fastapi_canon import Inject
 from fastapi_canon.websockets import (
-    RpcBinaryInput,
-    RpcBinaryOutput,
+    BinaryInput,
+    BinaryOutput,
+    Limits,
     RpcConnectionClose,
-    RpcLimits,
     RpcRequestScope,
     WebSocketChannel,
 )
@@ -328,9 +328,7 @@ async def test_duplex_counts_empty_messages_and_excludes_input_end(providers):
     channel = WebSocketChannel(namespace="voice")
 
     @channel.stream()
-    async def echo(
-        frames: Inject[RpcBinaryInput], output: Inject[RpcBinaryOutput]
-    ) -> None:
+    async def echo(frames: Inject[BinaryInput], output: Inject[BinaryOutput]) -> None:
         async for frame in frames:
             await output.send(frame)
 
@@ -567,7 +565,7 @@ class Block:
 sys.meta_path.insert(0, Block())
 import fastapi_canon.websockets
 import fastapi_canon.websockets.adapters
-assert fastapi_canon.websockets.RpcMiddleware
+assert fastapi_canon.websockets.Middleware
 try:
     import fastapi_canon.websockets.adapters.opentelemetry
 except ModuleNotFoundError as error:
@@ -664,7 +662,7 @@ async def test_failed_sends_and_invalid_input_are_not_counted(providers, failed_
     channel = WebSocketChannel(namespace="media")
 
     @channel.stream()
-    async def frames(output: Inject[RpcBinaryOutput]) -> None:
+    async def frames(output: Inject[BinaryOutput]) -> None:
         if failed_send:
             await output.send(b"unused")
         await asyncio.Event().wait()
@@ -676,7 +674,7 @@ async def test_failed_sends_and_invalid_input_are_not_counted(providers, failed_
     rpc = RpcDefinition(
         middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)]
     )
-    endpoint = rpc.stream("/media", frames, limits=RpcLimits(max_message_bytes=2))
+    endpoint = rpc.stream("/media", frames, limits=Limits(max_message_bytes=2))
     socket = Socket("/media")
     if not failed_send:
         await socket.client_send(b"too large")

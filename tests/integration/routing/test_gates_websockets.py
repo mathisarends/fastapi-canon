@@ -22,7 +22,7 @@ from fastapi_canon import (
 )
 from fastapi_canon.websockets import (
     ProtocolDefinitionError,
-    RpcSocket,
+    Socket,
     WebSocketChannel,
 )
 
@@ -77,7 +77,7 @@ def test_router_and_endpoint_gates_run_before_accept(kind: str, section: str) ->
     if kind == "socket":
 
         @child.socket(path, requires=owner)
-        async def live(socket: Inject[RpcSocket], user: Inject[Account]) -> None:
+        async def live(socket: Inject[Socket], user: Inject[Account]) -> None:
             await socket.send(user.name)
 
     elif kind == "stream":
@@ -158,7 +158,7 @@ def test_mixed_router_shares_identity_and_releases_gate_resources_before_serving
         return user.name
 
     @router.socket("/{project_id}/live", requires=member)
-    async def live(socket: Inject[RpcSocket], user: Inject[Account]) -> None:
+    async def live(socket: Inject[Socket], user: Inject[Account]) -> None:
         lifecycle.append("serving")
         await socket.send(user.name)
 
@@ -322,7 +322,7 @@ def test_socket_raises_maps_failure_after_accept_to_close() -> None:
     router = APIRouter()
 
     @router.socket("/live", raises=[missing])
-    async def live(socket: Inject[RpcSocket]) -> None:
+    async def live(socket: Inject[Socket]) -> None:
         await socket.send("open")
         raise ProjectMissing
 

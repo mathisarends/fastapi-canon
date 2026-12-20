@@ -11,11 +11,11 @@ import uvicorn
 from fastapi import FastAPI
 from fastapi_canon import Inject
 from fastapi_canon.websockets import (
+    Disconnect,
+    Middleware,
     RpcConnectionClose,
-    RpcDisconnect,
     RpcDrain,
-    RpcMiddleware,
-    RpcSocket,
+    Socket,
     WebSocketChannel,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
@@ -57,21 +57,21 @@ async def test_drain_delivers_response_rejects_new_work_and_reports_restart():
         before = asyncio.all_tasks()
         observed, scopes = [], []
 
-        class Instrumentation(RpcMiddleware):
+        class Instrumentation(Middleware):
             @asynccontextmanager
             async def connection(self, scope):
                 yield
                 if scope.connection is not None:
                     observed.append(scope.connection)
 
-        class Middleware(RpcMiddleware):
+        class ScopeRecorder(Middleware):
             @asynccontextmanager
             async def connection(self, scope):
                 yield
                 scopes.append(scope)
 
         service, entered, release, _ = slow_service(
-            middleware=[Instrumentation(), Middleware()]
+            middleware=[Instrumentation(), ScopeRecorder()]
         )
         async with InMemorySocketFactory(service) as factory:
             client = await factory("ws://test/rpc")
@@ -94,7 +94,7 @@ async def test_drain_delivers_response_rejects_new_work_and_reports_restart():
                 "result": 42,
             }
             await draining
-            with pytest.raises(RpcDisconnect):
+            with pytest.raises(Disconnect):
                 await client.recv()
             assert client.close_code == 1012
             assert service.drain.connection_count == 0
@@ -345,7 +345,7 @@ async def test_long_lived_streams_close_with_restart_at_grace_expiry(kind, monke
                 cancelled.set()
 
         @socket_of(channel)
-        async def raw(socket: Inject[RpcSocket]) -> None:
+        async def raw(socket: Inject[Socket]) -> None:
             entered.set()
             try:
                 await asyncio.Future()

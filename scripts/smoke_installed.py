@@ -76,7 +76,6 @@ def _main() -> None:
         Feature,
         Inject,
         WebSocketChannel,
-        WebSocketPolicy,
     )
 
     routers = []
@@ -115,8 +114,9 @@ def _main() -> None:
     routers.append(streams)
     _cli("sse")
     from fastapi_canon.websockets import (
-        RpcMiddleware,
-        RpcSocket,
+        Middleware,
+        Socket,
+        WebSocketOptions,
     )
     from fastapi_canon.websockets.adapters.fastapi import (
         CanonWebSocketRouter,
@@ -128,7 +128,7 @@ def _main() -> None:
     async def ping() -> str:
         return "pong"
 
-    rpc = APIRouter(namespace="health", websocket_policy=WebSocketPolicy())
+    rpc = APIRouter(namespace="health", websocket=WebSocketOptions())
     rpc.include_channel(channel, path="/rpc", name="rpc")
 
     @rpc.socket("/messages", name="messages")
@@ -136,7 +136,7 @@ def _main() -> None:
         return SocketOutput(value=message.value + 1)
 
     @rpc.socket("/session", name="session")
-    async def session(socket: Inject[RpcSocket[SocketInput, SocketOutput]]) -> None:
+    async def session(socket: Inject[Socket[SocketInput, SocketOutput]]) -> None:
         await socket.send(SocketOutput(value=0))
         async for message in socket:
             await socket.send(SocketOutput(value=message.value + 1))
@@ -156,7 +156,7 @@ def _main() -> None:
         await socket.close()
 
     custom_rpc = CanonWebSocketRouter(
-        context=connection_label, middleware=[RpcMiddleware()]
+        context=connection_label, middleware=[Middleware()]
     )
     custom_rpc.socket(
         "/custom", channels=[WebSocketChannel(namespace="custom")], serve=custom

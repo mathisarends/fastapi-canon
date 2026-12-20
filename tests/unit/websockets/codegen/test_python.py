@@ -11,8 +11,8 @@ from fastapi import FastAPI
 from fastapi_canon import Error, Inject
 from fastapi_canon.error import ErrorRegistry
 from fastapi_canon.websockets import (
-    RpcBinaryInput,
-    RpcBinaryOutput,
+    BinaryInput,
+    BinaryOutput,
     RpcError,
     WebSocketChannel,
 )
@@ -746,14 +746,14 @@ def _all_stream_directions() -> WebSocketChannel:
         yield b""
 
     @channel.stream(input_content_type="audio/pcm")
-    async def upload(session_id: str, frames: Inject[RpcBinaryInput]) -> None:
+    async def upload(session_id: str, frames: Inject[BinaryInput]) -> None:
         pass
 
     @channel.stream(content_type="audio/opus")
     async def talk(
         session_id: str,
-        frames: Inject[RpcBinaryInput],
-        output: Inject[RpcBinaryOutput],
+        frames: Inject[BinaryInput],
+        output: Inject[BinaryOutput],
     ) -> None:
         pass
 

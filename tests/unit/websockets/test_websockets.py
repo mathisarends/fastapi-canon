@@ -14,6 +14,19 @@ from fastapi_canon.websockets.definition import RpcDefinition
     "name",
     (
         "RpcChannel",
+        "WebSocketPolicy",
+        "RpcBinaryInput",
+        "RpcBinaryOutput",
+        "RpcConnection",
+        "RpcConnectionExpiry",
+        "RpcDisconnect",
+        "RpcHandshake",
+        "RpcLimits",
+        "RpcMessageType",
+        "RpcMiddleware",
+        "RpcSocket",
+        "RpcSocketMessage",
+        "RpcSocketProtocol",
         "RpcEventOverflow",
         "RpcEventErrorPolicy",
         "RpcService",
@@ -38,7 +51,7 @@ from fastapi_canon.websockets.definition import RpcDefinition
         "RpcConnectionContext",
     ),
 )
-def test_removed_pre_v1_composition_symbols_are_not_public(name: str) -> None:
+def test_removed_symbols_are_not_public(name: str) -> None:
     assert not hasattr(fastapi_canon.websockets, name)
 
 
@@ -71,6 +84,19 @@ def test_integrations_have_no_legacy_module_aliases(name: str) -> None:
 def test_public_signature_types_are_exported() -> None:
     for name in (
         "WebSocketChannel",
+        "WebSocketOptions",
+        "BinaryInput",
+        "BinaryOutput",
+        "Connection",
+        "ConnectionExpiry",
+        "Disconnect",
+        "Handshake",
+        "Limits",
+        "MessageType",
+        "Middleware",
+        "Socket",
+        "SocketMessage",
+        "SocketProtocol",
         "RpcResolverLike",
         "RpcResponseMessage",
         "RpcProtocol",

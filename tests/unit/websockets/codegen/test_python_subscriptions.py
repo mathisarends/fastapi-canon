@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 from fastapi_canon.websockets import (
-    RpcDisconnect,
+    Disconnect,
     RpcErrorBinding,
     WebSocketChannel,
 )
@@ -80,7 +80,7 @@ async def test_generated_python_subscription_errors_are_typed(
                     return await socket.client_receive()
 
                 async def close(self) -> None:
-                    with suppress(RpcDisconnect):
+                    with suppress(Disconnect):
                         await socket.client_disconnect()
 
             async def socket_factory(*_: object, **__: object) -> SocketAdapter:
@@ -156,7 +156,7 @@ async def test_generated_python_subscription_roundtrip(tmp_path: Path) -> None:
                     return await socket.client_receive()
 
                 async def close(self) -> None:
-                    with suppress(RpcDisconnect):
+                    with suppress(Disconnect):
                         await socket.client_disconnect()
 
             async def socket_factory(*_: object, **__: object) -> SocketAdapter:

@@ -24,7 +24,6 @@ APPLICATION_NAMES = {
     "Scoped",
     "ServiceScope",
     "WebSocketChannel",
-    "WebSocketPolicy",
     "Workers",
     "__version__",
     "authenticated",
@@ -46,14 +45,15 @@ def test_root_exports_only_application_building_names() -> None:
     assert set(fastapi_canon.__all__) == APPLICATION_NAMES
     assert all(hasattr(fastapi_canon, name) for name in APPLICATION_NAMES)
     assert fastapi_canon.WebSocketChannel is websockets.WebSocketChannel
-    assert fastapi_canon.WebSocketPolicy is websockets.WebSocketPolicy
 
 
 @pytest.mark.parametrize(
     "name",
     [
         "RpcChannel",
-        "RpcSocket",
+        "WebSocketPolicy",
+        "Socket",
+        "WebSocketOptions",
         "Database",
         "ErrorRegistry",
         "CanonRouter",

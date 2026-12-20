@@ -9,15 +9,15 @@ from uuid import UUID
 import pytest
 from fastapi_canon import Inject
 from fastapi_canon.websockets import (
+    Connection,
+    Disconnect,
+    Handshake,
+    Limits,
+    Middleware,
     ProtocolDefinitionError,
-    RpcConnection,
     RpcConnectionClose,
-    RpcDisconnect,
     RpcErrorBinding,
     RpcErrorCode,
-    RpcHandshake,
-    RpcLimits,
-    RpcMiddleware,
     RpcRejection,
     RpcRequestCancelledError,
     RpcRequestTimeoutError,
@@ -30,7 +30,7 @@ from tests.unit.websockets.deadlines import ControlledDeadlines
 from tests.unit.websockets.testing import InMemorySocket, RpcTestClient
 
 
-class DeadlineRecorder(RpcMiddleware):
+class DeadlineRecorder(Middleware):
     def __init__(self):
         self.started = asyncio.Queue()
         self.finished = asyncio.Queue()
@@ -86,7 +86,7 @@ async def test_hung_calls_expire_including_queued_batch_item_and_release_capacit
         return "pong"
 
     app = RpcDefinition(
-        limits=RpcLimits(
+        limits=Limits(
             max_concurrency=2, max_pending_requests=3, request_timeout_seconds=5
         ),
         strict_errors=True,
@@ -148,7 +148,7 @@ async def test_cancel_bypasses_saturated_slots_preserves_id_types_and_cleans_sco
         return "pong"
 
     app = RpcDefinition(
-        limits=RpcLimits(max_concurrency=1, max_pending_requests=2),
+        limits=Limits(max_concurrency=1, max_pending_requests=2),
         strict_errors=True,
         middleware=[recorder],
     )
@@ -205,7 +205,7 @@ async def test_same_batch_cancel_before_task_start_keeps_one_batch_response():
     async def ping() -> str:
         return "pong"
 
-    app = RpcDefinition(limits=RpcLimits(max_pending_requests=2))
+    app = RpcDefinition(limits=Limits(max_pending_requests=2))
     app.socket("/rpc", channels=[channel])
     async with deadline_socket(app) as (socket, _):
         await socket.client_send(
@@ -249,7 +249,7 @@ async def test_malformed_cancel_notifications_do_not_cancel_work(invalid):
             await release.wait()
             return "completed"
 
-        app = RpcDefinition(limits=RpcLimits(max_pending_requests=1))
+        app = RpcDefinition(limits=Limits(max_pending_requests=1))
         app.socket("/rpc", channels=[channel])
         async with deadline_socket(app) as (socket, _):
             await socket.client_send(json.dumps(deadline_request(1)))
@@ -322,7 +322,7 @@ async def test_cancel_is_processed_while_writer_and_outgoing_queue_are_full(inva
         faults.block()
         socket = InMemorySocket("/rpc", server_to_client=faults)
         app = RpcDefinition(
-            limits=RpcLimits(max_pending_requests=2, max_queue_size=1),
+            limits=Limits(max_pending_requests=2, max_queue_size=1),
             middleware=[recorder],
         )
         app.socket("/rpc", channels=[channel])
@@ -357,7 +357,7 @@ async def test_middleware_interruption_returns_and_observes_failure(
         entered = asyncio.Event()
         recorder = DeadlineRecorder()
 
-        class Blocking(RpcMiddleware):
+        class Blocking(Middleware):
             @asynccontextmanager
             async def request(self, scope):
                 if phase == "enter":
@@ -377,7 +377,7 @@ async def test_middleware_interruption_returns_and_observes_failure(
 
         app = RpcDefinition(
             middleware=[recorder, Blocking()],
-            limits=RpcLimits(request_timeout_seconds=5),
+            limits=Limits(request_timeout_seconds=5),
         )
         app.socket("/rpc", channels=[channel])
         async with deadline_socket(app) as (socket, _):
@@ -500,7 +500,7 @@ channel = WebSocketChannel(namespace="demo")
 connections = []
 
 
-class Instrumentation(RpcMiddleware):
+class Instrumentation(Middleware):
     def __init__(self) -> None:
         self.closed = []
         self.opened = []
@@ -530,7 +530,7 @@ instrumentation = Instrumentation()
 
 
 @channel.method()
-async def echo(params: Params, connection: Inject[RpcConnection]) -> Params:
+async def echo(params: Params, connection: Inject[Connection]) -> Params:
     connections.append(connection)
     return params
 
@@ -573,11 +573,11 @@ async def test_client_close_information_is_exposed_on_the_connection() -> None:
 async def test_binary_stream() -> None:
     streams = WebSocketChannel(namespace="streams")
 
-    class StreamMetrics(RpcMiddleware):
+    class StreamMetrics(Middleware):
         def __init__(self) -> None:
             self.sent: list[int] = []
 
-        async def stream_frame_sent(self, connection: RpcConnection, size: int) -> None:
+        async def stream_frame_sent(self, connection: Connection, size: int) -> None:
             assert connection.path == "/frames"
             self.sent.append(size)
 
@@ -645,7 +645,7 @@ def test_socket_path_model_fields_must_match_template() -> None:
 
 
 def test_unknown_peer_close_code_is_preserved_separately() -> None:
-    error = RpcDisconnect(4321, "custom")
+    error = Disconnect(4321, "custom")
     assert error.code == RpcConnectionClose.OTHER
     assert error.raw_close_code == 4321
 
@@ -689,7 +689,7 @@ async def test_parse_error_is_answered_and_connection_remains_usable(frame, capl
 @pytest.mark.parametrize("timeout", [0, -1, True, float("nan"), float("inf"), "5"])
 def test_request_timeout_limit_requires_positive_finite_seconds(timeout):
     with pytest.raises(ValueError, match="request_timeout"):
-        RpcLimits(request_timeout_seconds=timeout)
+        Limits(request_timeout_seconds=timeout)
 
 
 async def test_pending_rejection_logs_are_bounded_even_at_debug(caplog) -> None:
@@ -699,7 +699,7 @@ async def test_pending_rejection_logs_are_bounded_even_at_debug(caplog) -> None:
         channel = WebSocketChannel(namespace="flood")
         finished = []
 
-        class Instrumentation(RpcMiddleware):
+        class Instrumentation(Middleware):
             @asynccontextmanager
             async def request(self, scope):
                 try:
@@ -713,7 +713,7 @@ async def test_pending_rejection_logs_are_bounded_even_at_debug(caplog) -> None:
             await release.wait()
 
         app = RpcDefinition(
-            middleware=[Instrumentation()], limits=RpcLimits(max_pending_requests=1)
+            middleware=[Instrumentation()], limits=Limits(max_pending_requests=1)
         )
         app.socket("/rpc", channels=[channel])
         socket = InMemorySocket("/rpc")
@@ -763,7 +763,7 @@ async def test_requests_beyond_the_pending_limit_are_rejected() -> None:
         socket = InMemorySocket("/rpc")
         task = asyncio.create_task(
             pending_service.serve(
-                socket, limits=RpcLimits(max_concurrency=1, max_pending_requests=2)
+                socket, limits=Limits(max_concurrency=1, max_pending_requests=2)
             )
         )
         await asyncio.sleep(0)
@@ -805,7 +805,7 @@ async def test_batches_reserve_capacity_per_item_and_preserve_response_shape():
             await release.wait()
             return params
 
-        app = RpcDefinition(limits=RpcLimits(max_concurrency=2, max_pending_requests=2))
+        app = RpcDefinition(limits=Limits(max_concurrency=2, max_pending_requests=2))
         app.socket("/rpc", channels=[channel])
         socket = InMemorySocket("/rpc")
         serving = asyncio.create_task(app.serve(socket))
@@ -923,7 +923,7 @@ async def test_item_capacity_is_released_after_every_outcome(ending, monkeypatch
         async def ready() -> str:
             return "ok"
 
-        app = RpcDefinition(limits=RpcLimits(max_pending_requests=1))
+        app = RpcDefinition(limits=Limits(max_pending_requests=1))
         app.socket("/rpc", channels=[channel])
         socket = InMemorySocket("/rpc")
         serving = asyncio.create_task(app.serve(socket))
@@ -1100,7 +1100,7 @@ async def test_slow_socket_send_closes_with_policy_violation() -> None:
 
     socket = SlowSocket("/rpc")
     task = asyncio.create_task(
-        service.serve(socket, limits=RpcLimits(send_timeout_seconds=0.01))
+        service.serve(socket, limits=Limits(send_timeout_seconds=0.01))
     )
     await socket.client_send(
         json.dumps(
@@ -1132,7 +1132,7 @@ async def test_invalid_or_oversized_rpc_frames_close_the_connection(
     frame: str | bytes, expected: tuple[RpcConnectionClose, str]
 ) -> None:
     async with RpcTestClient(
-        service, "/rpc", limits=RpcLimits(max_message_bytes=4)
+        service, "/rpc", limits=Limits(max_message_bytes=4)
     ) as client:
         await client.socket.client_send(frame)
         await client.closed()
@@ -1144,7 +1144,7 @@ async def test_before_accept_failures_are_rejected_with_mapped_rejections() -> N
     class SessionNotFound(Exception):
         pass
 
-    async def authenticate(handshake: RpcHandshake) -> None:
+    async def authenticate(handshake: Handshake) -> None:
         raise SessionNotFound("no session")
 
     rpc = RpcDefinition()
@@ -1206,7 +1206,7 @@ def rejects(exception: type[Exception], rejection: RpcRejection) -> RpcErrorBind
 async def test_rejections_are_looked_up_from_call_to_endpoint_to_service(
     failure: Exception, call_rejections, expected: RpcRejection
 ) -> None:
-    async def authenticate(handshake: RpcHandshake) -> None:
+    async def authenticate(handshake: Handshake) -> None:
         raise failure
 
     rpc = RpcDefinition(
@@ -1248,7 +1248,7 @@ async def test_stream_endpoints_apply_their_contracts() -> None:
 
 
 async def test_contracts_reject_with_their_message_by_default() -> None:
-    async def authenticate(handshake: RpcHandshake) -> None:
+    async def authenticate(handshake: Handshake) -> None:
         raise SessionNotFound("internal lookup detail")
 
     rpc = RpcDefinition()
