@@ -580,7 +580,7 @@ rules:
   tests/vacuous-assertion: error
 
   docs/excess-document-words: error
-  docs/excess-instruction-words: {severity: error, max: 1500}
+  docs/excess-instruction-words: {severity: error, max: 400}
 
   meta/missing-rule-policy: error
   meta/missing-suppression-reason: error

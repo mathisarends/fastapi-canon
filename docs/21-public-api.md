@@ -2,7 +2,7 @@
 
 Canon is one `fastapi-canon` distribution and one `fastapi_canon` import package.
 Integrations share its version; extras select optional dependencies.
-The [0.39.0 base install](24-upgrading.md#transports) includes HTTP,
+The base install includes HTTP,
 SSE, WebSockets and structlog. Core imports and CLI help work
 without codegen dependencies or telemetry runtimes.
 
@@ -29,7 +29,7 @@ scope.
 | --- | --- | --- |
 | Shared application router and composable channels | `fastapi_canon.APIRouter`, `fastapi_canon.WebSocketChannel` | [One feature router](20-routers.md) |
 | Application composition and Dishka lifecycle | `fastapi_canon.Composition`, `Feature` | [Composition](05-composition.md#features) |
-| Background handlers and shutdown | `fastapi_canon.Background` (0.40.0, unreleased), `BackgroundOptions` (unreleased) | [Background](13-background.md) |
+| Background handlers and shutdown | `fastapi_canon.Background`, `BackgroundOptions` | [Background](13-background.md) |
 | Structured logging | `fastapi_canon.logging.Logging`, `RequestLogging` | [Observability](10-observability.md#structured-logging) |
 | Typed transport dependencies and context hooks | `fastapi_canon.Inject` | [Dependency injection](integrations/websockets/06-dependencies.md) |
 | Composition checks and installed HTTP descriptions | `Composition.check(app)`, `fastapi_canon.check_app(app)`, `fastapi_canon.inspect_app(app)`; values `fastapi_canon.diagnostics.CheckReport`, `CheckIssue`, `CheckContext`, `CompositionInfo`, `FeatureInfo`, `OperationInfo` | [System checks](23-checks-and-diagnostics.md) |
@@ -42,7 +42,7 @@ scope.
 | WebSocket JSON-RPC | `APIRouter.include_channel()` with `fastapi_canon.WebSocketChannel`; `Annotated[T, Path()]` for path variables | [WebSockets](04-websockets.md) |
 | Typed or raw WebSocket messages and binary streams | `@router.socket(path)`, `@router.stream(path)`; `Socket` | [Sockets](integrations/websockets/05-sockets.md), [binary streams](integrations/websockets/04-streams.md) |
 | WebSocket mount settings | `fastapi_canon.ChannelOptions` | [Connection options](20-routers.md#share-websocket-connection-options) |
-| WebRTC signaling (unreleased) | `@webrtc`, `Peer`, `WebRTC` and `IceServer` from `fastapi_canon.integrations.webrtc` | [WebRTC](11-webrtc.md) |
+| WebRTC signaling | `@webrtc`, `Peer`, `WebRTC` and `IceServer` from `fastapi_canon.integrations.webrtc` | [WebRTC](11-webrtc.md) |
 | Contract export | `fastapi_canon.export_contracts`; `fastapi_canon.contracts.Contracts`, `ContractSelection`; `fastapi-canon contracts export` | [Application export](22-contracts.md) |
 | OpenAPI contracts without `Composition` | `fastapi_canon.openapi.install_openapi_contracts`, `validate_openapi_contracts` | [Composition](05-composition.md) |
 | Startup configuration errors | `fastapi_canon.errors.ConfigurationError` and its subclasses | [Problems](02-errors.md) |

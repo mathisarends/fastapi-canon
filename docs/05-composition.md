@@ -39,7 +39,7 @@ every declared error and validates the result before the app starts.
 dependencies, without `@inject`.
 
 Register [background handlers](13-background.md) on a feature with
-`Feature(background=[background])` (0.40.0, unreleased). They start with FastAPI.
+`Feature(background=[background])`. They start with FastAPI.
 For a dedicated process, use `build(app, background=False)` in the API
 and `await composition.run_background()` in the other process.
 
@@ -139,7 +139,7 @@ and [ownership checks](../examples/reference-service/src/app/features/tasks/appl
 
 ## A shared prefix
 
-In 0.38.0, set `prefix=` once for all features. Import each
+Set `prefix=` once for all features. Import each
 feature by name to keep the application modules easy to identify.
 
 ```python

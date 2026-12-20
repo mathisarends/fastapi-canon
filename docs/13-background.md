@@ -1,6 +1,6 @@
 # 13. Background
 
-**0.40.0 (unreleased).** Register background handlers alongside a feature's routes.
+Register background handlers alongside a feature's routes.
 They start when FastAPI enters its lifespan and stop before services close.
 
 ```python
@@ -139,7 +139,7 @@ embedded listener restarts after one second on failure. In a separate
 process a failed listener cancels its siblings and raises so a supervisor
 can restart the process.
 
-**Unreleased.** All background groups started together share one shutdown
+All background groups started together share one shutdown
 deadline. The default is five seconds. To change it for the FastAPI app,
 pass `BackgroundOptions` when building the app.
 

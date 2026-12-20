@@ -1,7 +1,7 @@
 # 4. WebSockets
 
-Use one WebSocket for calls and JSON streams. The [0.39.0 API](24-upgrading.md#transports)
-includes WebSockets in the base install.
+Use one WebSocket for calls and JSON streams. WebSockets are
+part of the base install.
 
 ## RPC calls
 

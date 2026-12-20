@@ -41,6 +41,18 @@ runs on one worker.
 The test gate also runs the reference service's application suite. Regenerate
 committed clients through their generators before checking drift.
 
+## Regenerate clients
+
+```console
+uv run --frozen python scripts/sse/codegen.py
+uv run --frozen fastapi-canon websockets generate --config examples/websockets/generated_clients/rpcgen.toml
+uv run --frozen python scripts/check.py clients
+```
+
+Repeat the second command for `socket_protocol` and `typed_socket`. The last one
+checks every committed client for drift. If the generated code changed, tell users to
+regenerate in the changelog.
+
 ## Pull request checks
 
 | Changed input | Checks |
