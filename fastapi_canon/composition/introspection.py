@@ -6,7 +6,6 @@ from typing import Any, NamedTuple
 
 from fastapi import APIRouter
 from fastapi.dependencies.models import Dependant
-from fastapi.params import Depends
 from fastapi.routing import APIRoute
 
 from fastapi_canon.diagnostics import (
@@ -23,7 +22,7 @@ from fastapi_canon.error.contracts import (
 )
 from fastapi_canon.error.openapi import inherited_contract
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.routing.http import CanonRouter, route_provenance
+from fastapi_canon.routing.http import CanonRouter, RouteDependency, route_provenance
 from fastapi_canon.routing.injection import injected_resolver_dependency
 from fastapi_canon.routing.traversal import iter_contract_routes
 
@@ -178,7 +177,7 @@ class _HttpRoute:
     include_in_schema: bool
     # smelt: ignore-next[typing/untyped-dict-field] -- FastAPI route responses
     responses: Mapping[str, Any]
-    dependencies: tuple[Depends, ...]
+    dependencies: tuple[RouteDependency, ...]
     dependant: Dependant | None
     # smelt: ignore-next[typing/untyped-dict-field] -- FastAPI route openapi_extra
     openapi_extra: Mapping[str, Any] | None
@@ -191,7 +190,7 @@ def _dependencies(
     source: _HttpRoute,
     router: APIRouter,
     *,
-    application_dependencies: Sequence[Depends],
+    application_dependencies: Sequence[RouteDependency],
 ) -> tuple[DependencyInfo, ...]:
     local = {id(dependency) for dependency in source.original_route.dependencies}
     provenance = route_provenance(source.openapi_extra)
@@ -208,17 +207,16 @@ def _dependencies(
         for dependency in router.gate_dependencies:
             origins[id(dependency)] = "router.requires"
     origins.update(declared)
-    for dependency in application_dependencies:
-        origins[id(dependency)] = "application"
+    for application_dependency in application_dependencies:
+        origins[id(application_dependency)] = "application"
+    pending = list(route.dependant.dependencies) if route.dependant is not None else []
     result = [
         DependencyInfo(
-            qualified_name(dep.dependency),
+            qualified_name(resolved.call),
             origins.get(id(dep), "composition.router_factory"),
         )
-        for dep in route.dependencies
-        if isinstance(dep, Depends) and dep.dependency is not None
+        for dep, resolved in zip(route.dependencies, pending, strict=False)
     ]
-    pending = list(route.dependant.dependencies) if route.dependant is not None else []
     while pending:
         parameter_dependency = pending.pop(0)
         if injected_resolver_dependency(parameter_dependency.call) is not None:

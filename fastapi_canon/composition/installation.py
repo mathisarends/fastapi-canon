@@ -159,8 +159,7 @@ def apply_composition(
     if container is not None:
         install_scopes(app, container)
     previous_routes = len(tuple(iter_contract_routes(app.routes)))
-    for router in installed_routers:
-        app.include_router(router)
+    _include_routes_without_event_handlers(app, installed_routers)
     feature_routers = [
         (feature, router)
         for feature in composition.features
@@ -195,7 +194,7 @@ def apply_composition(
             *integrations.before_features,
             *lifespans,
             *integrations.after_features,
-            *router_lifespans(original_lifespan, installed_routers),
+            *(router.lifespan_context for router in installed_routers),
         ),
         container,
         finalizers=finalizers,
@@ -243,18 +242,6 @@ def validate_applied_composition(app: object, composition: CompositionConfig) ->
         raise FeatureConfigurationError(msg)
 
 
-def router_lifespans(
-    original: FeatureLifespan, routers: tuple[APIRouter, ...]
-) -> tuple[FeatureLifespan, ...]:
-    default = type(APIRouter().lifespan_context)
-    app_runs_handlers = isinstance(original, default)
-    return tuple(
-        router.lifespan_context
-        for router in routers
-        if not (app_runs_handlers and isinstance(router.lifespan_context, default))
-    )
-
-
 def compose_lifespan(
     original: FeatureLifespan,
     feature_lifespans: tuple[ApplicationLifespan, ...],
@@ -282,6 +269,17 @@ def compose_lifespan(
             yield merged_state
 
     return composed
+
+
+def _include_routes_without_event_handlers(
+    app: FastAPI, routers: tuple[APIRouter, ...]
+) -> None:
+    startup = len(app.router.on_startup)
+    shutdown = len(app.router.on_shutdown)
+    for router in routers:
+        app.include_router(router)
+    del app.router.on_startup[startup:]
+    del app.router.on_shutdown[shutdown:]
 
 
 def _requested_installation(

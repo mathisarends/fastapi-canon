@@ -261,6 +261,10 @@ architecture:
     transitive: true
     type_checking: include
     cycles: [layers, siblings]
+  importers:
+    typing_extensions:
+      only: [fastapi_canon.routing.http, fastapi_canon.integrations.websockets.sockets]
+      indirect: allow
   optional_imports:
     default_entries:
       - fastapi_canon
