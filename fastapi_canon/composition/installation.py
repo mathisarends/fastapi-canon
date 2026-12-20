@@ -18,6 +18,7 @@ from fastapi_canon.composition.checks import (
 )
 from fastapi_canon.composition.configuration import CompositionConfig, worker_plan
 from fastapi_canon.composition.lifespans import ApplicationLifespan, bind_lifespan
+from fastapi_canon.composition.logging_runtime import configured_logging
 from fastapi_canon.composition.middleware import install_middleware
 from fastapi_canon.composition.request_logging import install_request_logging
 from fastapi_canon.composition.scopes import install_scopes
@@ -34,6 +35,7 @@ from fastapi_canon.routing.traversal import iter_contract_mounts, iter_contract_
 
 if TYPE_CHECKING:
     from fastapi_canon.composition.feature import ErrorOptions, Feature
+    from fastapi_canon.logging import Logging
 
 INSTALLATION_STATE_KEY = "_fastapi_canon_installation"
 type FeatureLifespan = Lifespan[FastAPI]
@@ -73,6 +75,7 @@ class Installation:
     router_factory: Callable[[], APIRouter] | None = field(compare=False)
     router_factory_id: int | None
     integration_ids: tuple[int, ...]
+    logging: Logging | None
     request_logging: bool
     workers: bool
     override_ids: tuple[int, ...]
@@ -85,14 +88,11 @@ class Installation:
 
 
 class IntegrationFinalizers:
-    def __init__(self, callbacks: tuple[Callable[[], None], ...]) -> None:
-        self._callbacks = callbacks
+    def __init__(self, stack: ExitStack) -> None:
+        self._stack = stack
 
     def __call__(self) -> None:
-        callbacks, self._callbacks = self._callbacks, ()
-        with ExitStack() as stack:
-            for callback in callbacks:
-                stack.callback(callback)
+        self._stack.close()
 
     async def close(self, container: AsyncContainer | None) -> None:
         try:
@@ -109,14 +109,14 @@ def pending_finalizers(
         not isinstance(app, FastAPI)
         or getattr(app.state, INSTALLATION_STATE_KEY, None) is not None
     ):
-        return IntegrationFinalizers(())
-    return IntegrationFinalizers(
-        tuple(
-            finalizer
-            for integration in composition.integrations
-            if (finalizer := integration.finalizer()) is not None
-        )
-    )
+        return IntegrationFinalizers(ExitStack())
+    with ExitStack() as stack:
+        stack.enter_context(configured_logging(composition.logging))
+        for integration in composition.integrations:
+            finalizer = integration.finalizer()
+            if finalizer is not None:
+                stack.callback(finalizer)
+        return IntegrationFinalizers(stack.pop_all())
 
 
 def apply_composition(
@@ -208,7 +208,9 @@ def apply_composition(
         finalizers=finalizers,
     )
 
-    if composition.request_logging:
+    if composition.logging is not None:
+        install_request_logging(app, composition.logging.requests)
+    elif composition.request_logging:
         install_request_logging(app)
 
     completed = replace(
@@ -298,6 +300,7 @@ def _requested_installation(
         integration_ids=tuple(
             id(integration) for integration in composition.integrations
         ),
+        logging=composition.logging,
         request_logging=composition.request_logging,
         features=composition.features,
         feature_ids=tuple(id(feature) for feature in composition.features),

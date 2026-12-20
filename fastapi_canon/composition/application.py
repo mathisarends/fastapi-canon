@@ -35,6 +35,7 @@ from fastapi_canon.composition.installation import (
     pending_finalizers,
     validate_applied_composition,
 )
+from fastapi_canon.composition.logging_runtime import configured_logging
 from fastapi_canon.diagnostics import (
     CheckIssue,
     CheckReport,
@@ -43,6 +44,7 @@ from fastapi_canon.diagnostics import (
 )
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration
+from fastapi_canon.logging import Logging
 from fastapi_canon.openapi import (
     validate_openapi_contracts,
 )
@@ -59,6 +61,7 @@ class Composition(CompositionConfig):
         prefix: str = "",
         router_factory: Callable[[], APIRouter] | None = None,
         integrations: Sequence[Integration] = (),
+        logging: Logging | None = None,
         request_logging: bool = False,
         overrides: Sequence[Provider | Callable[[], Provider]] = (),
         middleware: Sequence[Middleware] = (),
@@ -66,6 +69,9 @@ class Composition(CompositionConfig):
     ) -> None:
         normalized_integrations = _normalize_integrations(integrations)
         object.__setattr__(self, "integrations", normalized_integrations)
+        if logging is not None and not isinstance(logging, Logging):
+            raise FeatureConfigurationError("logging must be Logging or None")
+        object.__setattr__(self, "logging", logging)
         validate_bool(request_logging, "request_logging")
         object.__setattr__(self, "request_logging", request_logging)
         normalized_features = unique_instances(features, Feature, "features")
@@ -161,6 +167,7 @@ class Composition(CompositionConfig):
             errors=self.errors,
             router_factory=self.router_factory,
             integrations=active,
+            logging=self.logging,
             request_logging=self.request_logging,
             overrides=self.overrides,
             middleware=self.middleware,
@@ -169,11 +176,12 @@ class Composition(CompositionConfig):
 
     @asynccontextmanager
     async def container(self) -> AsyncGenerator[AsyncContainer, None]:
-        container = prepare_standalone_container(self)
-        try:
-            yield container
-        finally:
-            await container.close()
+        with configured_logging(self.logging):
+            container = prepare_standalone_container(self)
+            try:
+                yield container
+            finally:
+                await container.close()
 
     def check(self, app: FastAPI) -> CheckReport:
         if not isinstance(app, FastAPI):

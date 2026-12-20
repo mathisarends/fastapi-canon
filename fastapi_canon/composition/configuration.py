@@ -8,6 +8,7 @@ from starlette.middleware import Middleware
 from fastapi_canon.composition.feature import ErrorOptions, Feature
 from fastapi_canon.composition.workers import WorkerPlan
 from fastapi_canon.integration import Integration
+from fastapi_canon.logging import Logging
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -16,6 +17,7 @@ class CompositionConfig:
     errors: ErrorOptions
     router_factory: Callable[[], APIRouter] | None
     integrations: tuple[Integration, ...]
+    logging: Logging | None
     request_logging: bool
     overrides: tuple[Provider | Callable[[], Provider], ...]
     middleware: tuple[Middleware, ...]
