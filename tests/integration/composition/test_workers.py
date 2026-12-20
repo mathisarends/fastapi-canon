@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 
 import pytest
 from dishka import Provider, Scope, provide
+from fastapi import APIRouter as FastAPIRouter
 from fastapi import FastAPI
 
 from fastapi_canon import (
@@ -46,8 +47,16 @@ async def test_workers_start_after_features_and_stop_before_app_services() -> No
             await asyncio.sleep(0)
             history.append("cancelled")
 
+    router = FastAPIRouter(
+        on_startup=[lambda: history.append("router ready")],
+        on_shutdown=[lambda: history.append("router stopped")],
+    )
     feature = Feature(
-        name="listeners", providers=[Services], workers=[workers], lifespan=lifespan
+        name="listeners",
+        routers=[router],
+        providers=[Services],
+        workers=[workers],
+        lifespan=lifespan,
     )
     composition = Composition(features=[feature])
     assert not composition.check(FastAPI()).issues
@@ -55,8 +64,17 @@ async def test_workers_start_after_features_and_stop_before_app_services() -> No
     assert history == []
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await started.wait()
-        assert history == ["ready", "open", "service"]
-    assert history == ["ready", "open", "service", "cancelled", "stop", "close"]
+        assert history == ["ready", "router ready", "open", "service"]
+    assert history == [
+        "ready",
+        "router ready",
+        "open",
+        "service",
+        "cancelled",
+        "router stopped",
+        "stop",
+        "close",
+    ]
 
 
 @pytest.mark.parametrize("signalled", [False, True])

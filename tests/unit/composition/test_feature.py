@@ -432,10 +432,13 @@ def test_router_lifespans_run_inside_feature_and_dependency_lifetimes() -> None:
 @pytest.mark.parametrize("app_lifespan", [False, True])
 def test_router_event_handlers_run_once(app_lifespan: bool) -> None:
     events: list[str] = []
+    app_events: list[str] = []
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        app_events.append("startup")
         yield
+        app_events.append("shutdown")
 
     class Resources(Provider):
         @provide(scope=Scope.APP)
@@ -446,12 +449,21 @@ def test_router_event_handlers_run_once(app_lifespan: bool) -> None:
         on_startup=[lambda: events.append("startup")],
         on_shutdown=[lambda: events.append("shutdown")],
     )
-    app = Composition(
+    app = (
+        FastAPI(lifespan=lifespan)
+        if app_lifespan
+        else FastAPI(
+            on_startup=[lambda: app_events.append("startup")],
+            on_shutdown=[lambda: app_events.append("shutdown")],
+        )
+    )
+    Composition(
         features=(Feature(name="legacy", routers=[router], providers=[Resources]),)
-    ).build(FastAPI(lifespan=lifespan) if app_lifespan else FastAPI())
+    ).build(app)
     with TestClient(app):
         pass
     assert events == ["startup", "shutdown"]
+    assert app_events == ["startup", "shutdown"]
 
 
 def test_lifespan_cleans_up_when_later_startup_fails() -> None:
