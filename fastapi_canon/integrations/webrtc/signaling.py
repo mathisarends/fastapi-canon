@@ -1,0 +1,223 @@
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Awaitable, Callable, Sequence
+from typing import Literal, Self
+
+from fastapi import WebSocket, WebSocketDisconnect, WebSocketException
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    ValidationError,
+    model_validator,
+)
+from starlette.websockets import WebSocketState
+
+from fastapi_canon.integrations.webrtc.peer import (
+    Answer,
+    ConnectionState,
+    IceCandidate,
+    IceComplete,
+    Offer,
+    Peer,
+    Signal,
+)
+
+_MAX_BYTES = 128 * 1024
+_MAX_CANDIDATES = 256
+_SIGNAL = TypeAdapter(Signal)
+
+
+type Offerer = Literal["peer", "browser"]
+type Direction = Literal["inactive", "sendonly", "recvonly", "sendrecv"]
+
+
+class IceServer(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
+    urls: str | tuple[str, ...] = Field(min_length=1)
+    username: str | None = None
+    credential: str | None = Field(default=None, repr=False)
+
+    @model_validator(mode="after")
+    def validate_servers(self) -> Self:
+        urls = (self.urls,) if isinstance(self.urls, str) else self.urls
+        for url in urls:
+            scheme, _, address = url.partition(":")
+            if scheme not in ("stun", "stuns", "turn", "turns") or not address:
+                raise ValueError("Expected a STUN or TURN URI")
+            if scheme in ("turn", "turns") and not (self.username and self.credential):
+                raise ValueError("TURN requires username and credential")
+        return self
+
+
+class Hello(BaseModel):
+    type: str = "session"
+    offerer: Offerer
+    audio: Direction
+    video: Direction
+    ice_servers: Sequence[IceServer] = Field(serialization_alias="iceServers")
+
+
+async def serve(
+    socket: WebSocket,
+    peer: Peer,
+    hello: Hello,
+    *,
+    timeout_seconds: float,
+    expires_at: float | None,
+) -> None:
+    await socket.accept()
+    try:
+        async with asyncio.timeout_at(expires_at) as expiry:
+            async with asyncio.timeout(timeout_seconds) as deadline:
+                await socket.send_text(
+                    hello.model_dump_json(by_alias=True, exclude_none=True)
+                )
+                exchange = _Exchange(
+                    socket, peer, hello.offerer, deadline, timeout_seconds
+                )
+                await exchange.run()
+    except WebSocketDisconnect:
+        if socket.client_state is socket.application_state is WebSocketState.CONNECTED:
+            await socket.close(1011, "peer_failure")
+    except TimeoutError:
+        if expiry.expired():
+            await socket.close(1008, "credentials_expired")
+        else:
+            await socket.close(1013, "connection_timeout")
+    except WebSocketException as error:
+        await socket.close(error.code, error.reason)
+    except Exception:
+        await socket.close(1011, "peer_failure")
+        raise
+    else:
+        await socket.close()
+
+
+class _Exchange:
+    def __init__(
+        self,
+        socket: WebSocket,
+        peer: Peer,
+        offerer: Offerer,
+        deadline: asyncio.Timeout,
+        timeout_seconds: float,
+    ) -> None:
+        self._socket = socket
+        self._peer = peer
+        self._deadline = deadline
+        self._timeout_seconds = timeout_seconds
+        self._browser = _Side(offerer == "browser", self._apply)
+        self._backend = _Side(offerer == "peer", self._send)
+
+    async def run(self) -> None:
+        tasks = (
+            asyncio.create_task(self._receive()),
+            asyncio.create_task(self._events()),
+        )
+        try:
+            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                task.result()
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def _receive(self) -> None:
+        while True:
+            message = await self._socket.receive()
+            if message["type"] == "websocket.disconnect":
+                raise WebSocketDisconnect(message["code"])
+            signal = _decode(message.get("text"))
+            async with asyncio.timeout(self._timeout_seconds):
+                await self._browser.forward(signal, self._backend)
+
+    async def _events(self) -> None:
+        events = self._peer.events()
+        try:
+            async for event in events:
+                async with asyncio.timeout(self._timeout_seconds):
+                    if isinstance(event, ConnectionState):
+                        await self._state(event)
+                        if event is ConnectionState.CLOSED:
+                            return
+                    else:
+                        await self._backend.forward(event, self._browser)
+        finally:
+            close = getattr(events, "aclose", None)
+            if close is not None:
+                await close()
+
+    async def _state(self, state: ConnectionState) -> None:
+        if state is ConnectionState.CONNECTED:
+            if not self._browser.described or not self._backend.described:
+                raise WebSocketException(1011, "premature_connection")
+            self._deadline.reschedule(None)
+        elif state is ConnectionState.DISCONNECTED and self._deadline.when() is None:
+            self._deadline.reschedule(
+                asyncio.get_running_loop().time() + self._timeout_seconds
+            )
+        await self._socket.send_json({"type": "state", "state": state})
+        if state is ConnectionState.FAILED:
+            raise WebSocketException(1011, "connection_failed")
+
+    async def _apply(self, signal: Signal) -> None:
+        match signal:
+            case Offer() | Answer():
+                await self._peer.set_remote_description(signal)
+            case IceCandidate():
+                await self._peer.add_ice_candidate(signal)
+            case IceComplete():
+                await self._peer.add_ice_candidate(None)
+
+    async def _send(self, signal: Signal) -> None:
+        await self._socket.send_text(
+            signal.model_dump_json(by_alias=True, exclude_none=True)
+        )
+
+
+class _Side:
+    def __init__(self, offers: bool, send: Callable[[Signal], Awaitable[None]]) -> None:
+        self._offers = offers
+        self._send = send
+        self.described = False
+        self._ended = False
+        self._count = 0
+        self._pending: list[IceCandidate | IceComplete] = []
+
+    async def forward(self, signal: Signal, other: _Side) -> None:
+        if isinstance(signal, (Offer, Answer)):
+            if self.described or self._offers != isinstance(signal, Offer):
+                raise WebSocketException(1002, "unexpected_description")
+            if isinstance(signal, Answer) and not other.described:
+                raise WebSocketException(1002, "answer_before_offer")
+            self.described = True
+            await self._send(signal)
+            for candidate in self._pending:
+                await self._send(candidate)
+            self._pending.clear()
+            return
+        if self._ended:
+            raise WebSocketException(1002, "ice_complete")
+        self._ended = isinstance(signal, IceComplete)
+        self._count += 1
+        if self._count > _MAX_CANDIDATES:
+            raise WebSocketException(1008, "candidate_limit")
+        if self.described:
+            await self._send(signal)
+        else:
+            self._pending.append(signal)
+
+
+def _decode(text: str | None) -> Signal:
+    if text is None:
+        raise WebSocketException(1003, "text_required")
+    if len(text.encode()) > _MAX_BYTES:
+        raise WebSocketException(1009, "message_too_large")
+    try:
+        return _SIGNAL.validate_json(text, by_alias=True, by_name=False)
+    except ValidationError:
+        raise WebSocketException(1002, "invalid_signal") from None

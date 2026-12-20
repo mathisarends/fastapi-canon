@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>WebRTC tracker · Canon</title>
+  <style>
+    body {
+      font: 16px system-ui;
+      margin: 8vh auto;
+      max-width: 640px;
+      padding: 1rem;
+      color: #172433;
+    }
+    video {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16/9;
+      background: #101f30;
+      border-radius: 12px;
+    }
+    button {
+      font: inherit;
+      background: #10584c;
+      border: 0;
+      border-radius: 8px;
+      padding: 10px 24px;
+      color: white;
+    }
+    output {
+      margin-left: 12px;
+    }
+  </style>
+  <h1>WebRTC tracker</h1>
+  <p>
+    The tracker sends a clock from a canvas. The viewer shows the received
+    video.
+  </p>
+  <video autoplay muted playsinline></video>
+  <p><button>Connect</button> <output>Offline</output></p>
+  <script type="module">
+    const video = document.querySelector("video");
+    const status = document.querySelector("output");
+    const button = document.querySelector("button");
+    button.onclick = connect;
+
+    function connect() {
+      const tracker = new RTCPeerConnection();
+      const source = new WebSocket("/source");
+      const canvas = document.createElement("canvas");
+      canvas.width = 640;
+      canvas.height = 360;
+      const ctx = canvas.getContext("2d");
+      const clock = setInterval(() => {
+        ctx.fillStyle = "#101f30";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#67ead2";
+        ctx.textAlign = "center";
+        ctx.font = "56px monospace";
+        ctx.fillText(new Date().toISOString().slice(11, 23), 320, 196);
+      }, 100);
+      const [track] = canvas.captureStream(10).getTracks();
+      tracker.addTrack(track);
+      let viewer,
+        signaling,
+        stopped = false;
+      status.value = "Connecting";
+      button.textContent = "Disconnect";
+      button.onclick = () => stop("Offline");
+
+      function stop(message) {
+        if (stopped) return;
+        stopped = true;
+        clearInterval(clock);
+        track.stop();
+        tracker.close();
+        viewer?.close();
+        signaling?.close();
+        source.close();
+        video.srcObject = null;
+        status.value = message;
+        button.textContent = "Connect";
+        button.onclick = connect;
+      }
+
+      function listen(socket, handle) {
+        let pending = Promise.resolve();
+        socket.onmessage = ({ data }) => {
+          pending = pending
+            .then(() => {
+              if (!stopped) return handle(data);
+            })
+            .catch(() => stop("Signaling error"));
+        };
+        socket.onclose = ({ code }) => stop("Closed (" + code + ")");
+      }
+
+      function wireIce(pc, socket) {
+        pc.onicecandidate = ({ candidate }) => {
+          if (stopped || candidate?.candidate === "") return;
+          const signal = candidate
+            ? { type: "candidate", ...candidate.toJSON() }
+            : { type: "ice_complete" };
+          socket.send(JSON.stringify(signal));
+        };
+      }
+
+      async function apply(pc, socket, message) {
+        switch (message.type) {
+          case "offer":
+          case "answer":
+            await pc.setRemoteDescription(message);
+            if (message.type === "offer") {
+              await pc.setLocalDescription();
+              socket.send(JSON.stringify(pc.localDescription));
+            }
+            break;
+          case "candidate":
+            await pc.addIceCandidate(message);
+            break;
+          case "ice_complete":
+            await pc.addIceCandidate(null);
+            break;
+        }
+      }
+
+      listen(source, async (data) => {
+        if (signaling) return apply(tracker, source, JSON.parse(data));
+        signaling = new WebSocket(data);
+        listen(signaling, async (json) => {
+          const message = JSON.parse(json);
+          if (message.type !== "session")
+            return apply(viewer, signaling, message);
+          viewer = new RTCPeerConnection({ iceServers: message.iceServers });
+          wireIce(viewer, signaling);
+          viewer.ontrack = ({ track }) => {
+            video.srcObject = new MediaStream([track]);
+            video.requestVideoFrameCallback(() => {
+              if (!stopped) status.value = "Receiving video";
+            });
+          };
+          wireIce(tracker, source);
+          tracker.onconnectionstatechange = () => {
+            if (!stopped) source.send(JSON.stringify(tracker.connectionState));
+          };
+          await tracker.setLocalDescription();
+          source.send(JSON.stringify(tracker.localDescription));
+        });
+      });
+    }
+  </script>
+</html>

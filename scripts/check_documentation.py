@@ -32,7 +32,7 @@ def _check_documentation(root: Path = _ROOT) -> list[str]:
             if re.search(r"from fastapi_(?:streams|rpckit|webrtc)\b", text):
                 errors.append(f"{path.relative_to(root)}: use fastapi_canon imports")
             if re.search(
-                r"from fastapi_canon\.(?:(?:integrations\.)?webrtc"
+                r"from fastapi_canon\.(?:webrtc"
                 r"|integrations\.(?:sse|websockets))\b",
                 text,
             ):

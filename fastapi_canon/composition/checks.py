@@ -54,6 +54,7 @@ from fastapi_canon.integration import (
     Integration,
     IntegrationContext,
     IntegrationError,
+    IntegrationRoute,
     ProviderContext,
     RouteContext,
     attached_route,
@@ -1027,6 +1028,12 @@ class _CheckComposition:
         if self._app is not None:
             routers = (self.app.router, *routers)
         identities: set[type] = set()
+        for feature in self.composition.features:
+            for part in feature.integrations:
+                if isinstance(part, IntegrationRoute):
+                    identities.update(
+                        _verified_types(getattr(part, "dependencies", ()))
+                    )
         for router in routers:
             for _, route in iter_contract_routes(router.routes, include_mounts=False):
                 identities.update(_verified_types(getattr(route, "dependencies", ())))
@@ -1081,9 +1088,19 @@ class _CheckComposition:
             (owner, path, mounted)
             for owner, (path, mounted) in zip(owners, effective, strict=True)
         )
+        entries.extend(
+            (feature.name, getattr(part, "path", ""), part)
+            for feature in self.composition.features
+            for part in feature.integrations
+            if isinstance(part, IntegrationRoute)
+        )
         external = self._uses_external_container()
         for owner, path, mounted in entries:
-            route = attached_route(mounted.endpoint)
+            route = (
+                mounted
+                if isinstance(mounted, IntegrationRoute)
+                else attached_route(mounted.endpoint)
+            )
             assert route is not None
             route.check(
                 RouteContext(
