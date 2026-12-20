@@ -3,7 +3,19 @@
 Apply the steps between your installed and target versions, oldest first.
 For older releases, follow the linked guides for complete instructions.
 
-## Unreleased
+## Upgrade to 0.40.0
+
+### Python clients and composition
+
+Set `package` to the full Python import path, such as `acme.projects_client`.
+Run `uv run fastapi-canon generate` and replace the entire
+[Python app SDK](06-codegen.md#one-python-package).
+
+If you wrap `Composition`, `Composition.for_test` or `ContractSelection`,
+forward `bundles=`. Keep passing `prefix=` and `router_factory=` by keyword.
+Select at least one feature or bundle in `for_test()`.
+
+### Database schemas and tests
 
 [Database](09-database.md) now checks feature tables even without migrations.
 Resolve duplicate owners and missing foreign keys, and share one naming
@@ -14,10 +26,9 @@ Review proposed table removals. Repeat `--allow-drop-table NAME` for each
 approved table or pass `allow_drop_tables=["notes", "sales.drafts"]` to
 `AlembicMigrations.revision()`. Use schema-qualified names when reported.
 
-[Background groups](13-background.md#failures-and-shutdown) now share five
-seconds to finish running deliveries and periodic passes during shutdown.
-To retain immediate cancellation, pass `background=BackgroundOptions(grace_seconds=0)`
-to `build()` or `grace_seconds=0` to `run_background()` or `group.run()`.
+Allow temporary file writes for SQLite tests. To use named schemas, pass
+`Database.for_test(flatten_schemas=True)` and choose unique table names.
+Close PostgreSQL transactions before [test teardown](09-database.md#isolated-tests).
 
 ### WebSocket endpoints
 
@@ -41,6 +52,10 @@ tasks = Feature(name="tasks", sockets=[socket])
 
 - To keep a router's prefix and gates, replace `router.include_channel` with
   `router.include_websocket(socket)` and keep `Feature(routers=[router])`.
+- Remove unmatched braces from RPC paths. For example, change `/{id}}` to
+  `/{id}`.
+- For `CanonWebSocketRouter.socket`, pass the endpoint's channels with
+  `router.socket(socket.path, channels=socket.channels)`.
 - Use `socket.namespace("projects")` alongside `default_namespace="tasks"`
   for `projects.rename`. Use `socket.namespace("tasks.projects")` if the
   existing name is `tasks.projects.rename`.
@@ -54,10 +69,6 @@ tasks = Feature(name="tasks", sockets=[socket])
 - If you also use FastAPI's connection type, import it as
   `from fastapi import WebSocket as FastAPIWebSocket`.
 
-## Upgrade to 0.40.0
-
-**Prepared, unpublished.** Review these changes before upgrading from 0.39.0.
-
 ### Background handlers
 
 Replace `Workers` with [`Background`](13-background.md). Rename
@@ -68,6 +79,11 @@ Keep `.every()` and `.consume()`.
 Registered handlers now start automatically with the FastAPI lifespan.
 Remove `workers=True`. Pass `background=False` in API-only processes,
 including tests that must keep real consumers stopped.
+
+[Background groups](13-background.md#failures-and-shutdown) now share five
+seconds to finish running deliveries and periodic passes during shutdown.
+To retain immediate cancellation, pass `background=BackgroundOptions(grace_seconds=0)`
+to `build()` or `grace_seconds=0` to `run_background()` or `group.run()`.
 
 ### Logging, RPC errors and route checks
 

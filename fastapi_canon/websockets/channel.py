@@ -631,10 +631,12 @@ def endpoint_path_variables(path: str) -> tuple[str, ...]:
     ):
         raise ProtocolDefinitionError(f"Invalid RPC endpoint path: {path!r}")
     variables = tuple(re.findall(r"{([^{}]+)}", path))
+    literal = re.sub(r"{[^{}]+}", "", path)
     if (
         len(variables) != len(set(variables))
         or any(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", v) is None for v in variables)
-        or re.sub(r"{[^{}]+}", "", path).find("{") >= 0
+        or "{" in literal
+        or "}" in literal
     ):
         raise ProtocolDefinitionError(f"Invalid RPC path variables: {path!r}")
     return variables

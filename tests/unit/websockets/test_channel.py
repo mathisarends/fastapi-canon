@@ -15,7 +15,7 @@ from pydantic import Field
 from tests.fixtures.websockets import CamelModel
 
 
-@pytest.mark.parametrize("path", ["relative", "/ws?token", "/{id}/{id}"])
+@pytest.mark.parametrize("path", ["relative", "/ws?token", "/{id}/{id}", "/{id}}"])
 def test_endpoint_rejects_invalid_paths_at_declaration(path: str) -> None:
     with pytest.raises(ProtocolDefinitionError, match="path"):
         WebSocket(path)
