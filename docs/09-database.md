@@ -81,7 +81,7 @@ Use `ServiceScope` when several calls must share one transaction:
 
 ### Authenticated streams
 
-Unreleased. On a router with [`requires=signed_in`](05-composition.md#access-gates),
+On a router with [`requires=signed_in`](05-composition.md#access-gates),
 inject the factory directly into the SSE or WebSocket handler. Each call opens
 a fresh REQUEST scope with the same verified actor.
 

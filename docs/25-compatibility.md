@@ -7,7 +7,7 @@ See the [upgrade guide](24-upgrading.md) and
 
 ## Package versions
 
-The table lists the published 0.38.0 requirements. The [unreleased base install](24-upgrading.md#unreleased-transports)
+The table lists the published 0.38.0 requirements. The [0.39.0 base install](24-upgrading.md#transports)
 includes SSE and WebSockets and requires Pydantic >=2.11.2,<3. All integrations share the Canon version.
 
 | Dependency | Supported range |
@@ -21,7 +21,7 @@ includes SSE and WebSockets and requires Pydantic >=2.11.2,<3. All integrations 
 [Package metadata](../pyproject.toml) lists all bounds. The [lockfile](../uv.lock)
 pins development versions.
 
-**Unreleased:** Use `dependencies=[Annotated[User, Depends(current_user)]]`
+**In 0.39.0** use `dependencies=[Annotated[User, Depends(current_user)]]`
 on FastAPI 0.167 or later. Use `dependencies=[Depends(current_user)]` to
 support the full FastAPI range.
 

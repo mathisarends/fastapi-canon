@@ -131,7 +131,7 @@ are not problem details, for example from a proxy.
 
 ## HTTP error contracts
 
-Unreleased. Generated Python clients decode declared HTTP problems by their
+Generated Python clients decode declared HTTP problems by their
 type URI before a stream opens. Catch `ProblemError` and check
 `isinstance(error.problem, RequestValidationProblem)` before using its
 `errors` field. Unknown URIs keep the generic `Problem`. A malformed response

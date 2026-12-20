@@ -1,7 +1,7 @@
 # 3. Streaming
 
 Send a sequence of typed events over HTTP: tokens, progress, notifications.
-[Unreleased](24-upgrading.md#unreleased-transports) builds include SSE in the base install.
+[Canon 0.39.0](24-upgrading.md#transports) includes SSE in the base install.
 
 ## A typed stream
 
@@ -85,7 +85,7 @@ RunEvent = Annotated[TokenDelta | ToolCall | RunCompleted, Field(discriminator="
 
 Request-scoped services close before the stream starts. For database work
 during a stream, inject a `ServiceScope` and close each scope before yielding.
-On protected streams the factory carries the verified actor (unreleased). See
+On protected streams the factory carries the verified actor. See
 [short scopes](09-database.md#short-scopes-for-workers-and-streams).
 
 ## Use it from a client

@@ -12,7 +12,7 @@ can contribute HTTP calls, typed SSE and JSON-RPC channels:
 | `@router.socket(path)` | A typed or raw message socket on its own WebSocket |
 | `@router.websocket(...)` | Native FastAPI WebSocket handler and application protocol |
 
-The [unreleased base install](24-upgrading.md#unreleased-transports) includes both
+The [0.39.0 base install](24-upgrading.md#transports) includes both
 transports. Importing `APIRouter` alone keeps their runtimes and SDK generators unloaded.
 
 The `include=`, `include_routers()` and `include_channels()` shortcuts require
@@ -303,7 +303,7 @@ async def terminal(message: Command) -> Output: ...
 
 ## Protect WebSocket operations
 
-Unreleased. Reuse [the project gates](05-composition.md#access-gates) across
+Reuse [the project gates](05-composition.md#access-gates) across
 HTTP, binary streams, sockets and RPC.
 
 ```python

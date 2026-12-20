@@ -1,6 +1,6 @@
 # 4. WebSockets
 
-Use one WebSocket for calls and JSON streams. The [unreleased API](24-upgrading.md#unreleased-transports)
+Use one WebSocket for calls and JSON streams. The [0.39.0 API](24-upgrading.md#transports)
 includes WebSockets in the base install.
 
 ## RPC calls
@@ -64,7 +64,7 @@ router = APIRouter()
 router.include_channel(tasks, path="/ws")
 ```
 
-Unreleased. Use [`requires=`](20-routers.md#protect-websocket-operations) on the
+Use [`requires=`](20-routers.md#protect-websocket-operations) on the
 router for the handshake and on a method or stream for each call or subscription.
 Inject a request-scoped service directly for a method. For long streams, use
 [short scopes](09-database.md#short-scopes-for-workers-and-streams) to keep the

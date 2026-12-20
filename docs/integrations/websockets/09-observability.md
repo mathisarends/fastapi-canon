@@ -12,7 +12,7 @@ uv add "fastapi-canon[otel]"
 ```
 
 [Configure `Telemetry`](../../10-observability.md) on `Composition` to instrument
-Canon WebSockets automatically (unreleased). The same providers and ASGI
+Canon WebSockets automatically. The same providers and ASGI
 exclusions apply to RPC calls and streams. A mount's explicit `OpenTelemetry`
 middleware takes precedence over the automatic adapter.
 

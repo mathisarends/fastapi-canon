@@ -3,7 +3,13 @@
 Apply the steps between your installed and target versions, oldest first.
 For older releases, follow the linked guides for complete instructions.
 
-## Unreleased transports
+## Upgrade to 0.39.0
+
+Refresh your lockfile to include structlog. If you wrap `Composition`, forward
+the new keyword-only `logging=` argument. Existing `request_logging=True` calls
+keep using your handlers.
+
+### Transports
 
 Remove the `sse` and `websockets` extras. The base install requires
 `pydantic>=2.11.2,<3`, `pydantic-core>=2.33` and `typing-extensions>=4.12.2`. Keep `[codegen]` for client generation.
@@ -59,7 +65,7 @@ Keep `WebSocketChannel`, `RpcError`, `RpcServer` and other RPC names unchanged.
 | `RpcBinaryOutput` | `BinaryOutput` |
 | `RpcMiddleware` | `Middleware` |
 
-## Unreleased error mappings
+### Error mappings
 
 Pass the exception class by keyword in every [error mapping](02-errors.md).
 Change `Error(ProjectMissing, status=404, code="project_missing")` to
@@ -73,7 +79,7 @@ Regenerate Python SSE clients. When opening a stream, branch on
 `isinstance(error.problem, YourProblem)` for known HTTP problems.
 Catch `ProtocolError` when a declared response fails schema validation.
 
-## Unreleased access gates
+### Access gates
 
 - Move the authentication provider into a typed
   [`@authenticated(error=...)`](05-composition.md#access-gates) function.

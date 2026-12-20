@@ -1,6 +1,6 @@
 # 13. Workers
 
-**Unreleased.** Declare background work alongside a feature's routes. Choose
+Declare background work alongside a feature's routes. Choose
 which processes run it when you start the application.
 
 ```python
