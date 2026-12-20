@@ -566,13 +566,24 @@ def test_details_support_annotated_attributes_properties_and_defaults() -> None:
 @pytest.mark.parametrize(
     "arguments",
     [
-        {"exception": ProjectNotFoundError},
-        {"exception": TaskNotFound, "details": lambda error: TaskRef(task_id=1)},
-        {"exception": TaskNotFound, "details": dict},
-        {"exception": TaskNotFound, "message": 404},
-        {"exception": TaskNotFound, "rejection": "not_found"},
-        {"exception": TaskNotFound, "code": "Task-Not-Found"},
-        {"exception": TaskNotFound, "rpc_code": -32601},
+        pytest.param({"exception": ProjectNotFoundError}, id="rpc-error-exception"),
+        pytest.param(
+            {"exception": TaskNotFound, "details": lambda error: TaskRef(task_id=1)},
+            id="unannotated-details",
+        ),
+        pytest.param({"exception": TaskNotFound, "details": dict}, id="dict-details"),
+        pytest.param(
+            {"exception": TaskNotFound, "message": 404}, id="non-string-message"
+        ),
+        pytest.param(
+            {"exception": TaskNotFound, "rejection": "not_found"}, id="string-rejection"
+        ),
+        pytest.param(
+            {"exception": TaskNotFound, "code": "Task-Not-Found"}, id="invalid-code"
+        ),
+        pytest.param(
+            {"exception": TaskNotFound, "rpc_code": -32601}, id="reserved-rpc-code"
+        ),
     ],
 )
 def test_invalid_contracts_are_rejected(arguments) -> None:

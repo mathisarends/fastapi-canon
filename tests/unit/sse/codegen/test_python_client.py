@@ -49,7 +49,13 @@ class FailingChunks(Chunks):
         raise httpx.ReadError("connection lost")
 
 
-@pytest.mark.parametrize("chunks", [[], [b'{"detail":']])
+@pytest.mark.parametrize(
+    "chunks",
+    [
+        pytest.param([], id="before-first-chunk"),
+        pytest.param([b'{"detail":'], id="after-partial-body"),
+    ],
+)
 async def test_failed_error_body_preserves_status_response_and_cause(chunks):
     source = FailingChunks(chunks)
     async with (

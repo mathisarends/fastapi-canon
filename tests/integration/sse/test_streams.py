@@ -147,8 +147,12 @@ def test_http_exception_and_request_validation_are_normalized(
         assert "private input" not in response.text
 
 
-@pytest.mark.parametrize("method", [HTTPMethod.GET, HTTPMethod.POST])
-def test_successful_typed_streams(method: HTTPMethod, stream_app: FastAPI) -> None:
+@pytest.mark.parametrize(
+    ("method", "event_count"), [(HTTPMethod.GET, 3), (HTTPMethod.POST, 4)]
+)
+def test_successful_typed_streams(
+    method: HTTPMethod, event_count: int, stream_app: FastAPI
+) -> None:
     with TestClient(stream_app) as client:
         response = client.request(
             method, "/runs/7/events", headers=AUTH, json={"steps": 2}
@@ -164,7 +168,7 @@ def test_successful_typed_streams(method: HTTPMethod, stream_app: FastAPI) -> No
     assert events[-1] == {}
     assert response.text.endswith("event: canon.complete\ndata: {}\n\n")
     assert events[0] == {"type": "run.progress", "step": 1}
-    assert len(events) == (3 if method == "GET" else 4)
+    assert len(events) == event_count
 
 
 @pytest.mark.parametrize("with_errors", [False, True])

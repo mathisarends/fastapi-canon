@@ -134,7 +134,14 @@ def test_foreign_bindings_do_not_wrap_already_decoded_messages() -> None:
         bind_sockets(iter(build_ir(document).sockets), [Binding()], "python")
 
 
-@pytest.mark.parametrize("messages", [{}, {"client": {}}, {"client": {}, "server": 1}])
+@pytest.mark.parametrize(
+    "messages",
+    [
+        pytest.param({}, id="missing-directions"),
+        pytest.param({"client": {}}, id="missing-server"),
+        pytest.param({"client": {}, "server": 1}, id="non-object-server"),
+    ],
+)
 def test_malformed_directional_contracts_are_rejected(messages) -> None:
     document = app.contract(title="Union", base_url="ws://h").to_openrpc()
     document["x-rpckit-sockets"][0]["messages"] = messages

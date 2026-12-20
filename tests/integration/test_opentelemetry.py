@@ -326,7 +326,13 @@ def test_disabled_metadata_keeps_original_instances() -> None:
     assert isinstance(app.state.closed[0], MemoryRepository)
 
 
-@pytest.mark.parametrize("ports", [(Repository,), (Repository, Service)])
+@pytest.mark.parametrize(
+    "ports",
+    [
+        pytest.param((Repository,), id="single-port"),
+        pytest.param((Repository, Service), id="multiple-ports"),
+    ],
+)
 def test_instrument_returns_one_part_for_all_ports(ports: tuple[type, ...]) -> None:
     declaration = instrument(ports[0], *ports[1:])
 

@@ -35,9 +35,14 @@ def test_required_undeclared_keys_validate_with_the_additional_value_type(
 @pytest.mark.parametrize(
     "schema",
     [
-        {"type": "object"},
-        {"type": "object", "additionalProperties": True},
-        {"type": "object", "additionalProperties": {"type": "string"}},
+        pytest.param({"type": "object"}, id="default-properties"),
+        pytest.param(
+            {"type": "object", "additionalProperties": True}, id="any-properties"
+        ),
+        pytest.param(
+            {"type": "object", "additionalProperties": {"type": "string"}},
+            id="string-properties",
+        ),
     ],
 )
 def test_maps_without_required_keys_still_allow_empty_objects(tmp_path, schema):

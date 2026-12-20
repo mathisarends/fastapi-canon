@@ -566,8 +566,9 @@ async def test_output_after_close_raises_instead_of_hanging() -> None:
     assert len(errors) == 1
 
 
-def test_binary_endpoints_cannot_be_constructed_directly() -> None:
+@pytest.mark.parametrize("endpoint", [BinaryInput, BinaryOutput])
+def test_binary_endpoints_cannot_be_constructed_directly(
+    endpoint: type[BinaryInput] | type[BinaryOutput],
+) -> None:
     with pytest.raises(TypeError):
-        BinaryInput()
-    with pytest.raises(TypeError):
-        BinaryOutput()
+        endpoint()

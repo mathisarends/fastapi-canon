@@ -216,7 +216,14 @@ async def test_deep_any_params_and_recursive_models_have_controlled_outcomes(cap
     assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
 
 
-@pytest.mark.parametrize("params", [[], ["M"], [1, 2]])
+@pytest.mark.parametrize(
+    "params",
+    [
+        pytest.param([], id="empty"),
+        pytest.param(["M"], id="one-value"),
+        pytest.param([1, 2], id="two-values"),
+    ],
+)
 async def test_positional_params_are_invalid_params(handler, params) -> None:
     response = await _server(handler).handle(
         {"jsonrpc": "2.0", "id": 7, "method": GreetingRpcMethod.SAY, "params": params}

@@ -91,16 +91,41 @@ def find(): raise {exception}()
 @pytest.mark.parametrize(
     "classes",
     [
-        "class ProjectChannel(WebSocketChannel):\n    def __init__(self, name): pass",
-        "class ProjectChannel(WebSocketChannel):\n    def method(self, function): return function",
-        "class ProjectChannel(WebSocketChannel):\n    method = custom_method",
-        "@decorate\nclass ProjectChannel(WebSocketChannel): pass",
-        "class ProjectChannel(WebSocketChannel, metaclass=Meta): pass",
-        "class ProjectChannel[T](WebSocketChannel): pass",
-        "class ProjectChannel(WebSocketChannel[int]): pass",
-        "class ProjectChannel(Mixin, WebSocketChannel): pass",
-        "class ParentChannel(WebSocketChannel):\n    def method(self, function): return function\nclass ProjectChannel(ParentChannel): pass",
-        "class ParentChannel(ProjectChannel): pass\nclass ProjectChannel(ParentChannel, WebSocketChannel): pass",
+        pytest.param(
+            "class ProjectChannel(WebSocketChannel):\n    def __init__(self, name): pass",
+            id="custom-init",
+        ),
+        pytest.param(
+            "class ProjectChannel(WebSocketChannel):\n    def method(self, function): return function",
+            id="overridden-method",
+        ),
+        pytest.param(
+            "class ProjectChannel(WebSocketChannel):\n    method = custom_method",
+            id="replaced-method",
+        ),
+        pytest.param(
+            "@decorate\nclass ProjectChannel(WebSocketChannel): pass",
+            id="class-decorator",
+        ),
+        pytest.param(
+            "class ProjectChannel(WebSocketChannel, metaclass=Meta): pass",
+            id="metaclass",
+        ),
+        pytest.param(
+            "class ProjectChannel[T](WebSocketChannel): pass", id="type-parameter"
+        ),
+        pytest.param(
+            "class ProjectChannel(WebSocketChannel[int]): pass", id="subscripted-base"
+        ),
+        pytest.param("class ProjectChannel(Mixin, WebSocketChannel): pass", id="mixin"),
+        pytest.param(
+            "class ParentChannel(WebSocketChannel):\n    def method(self, function): return function\nclass ProjectChannel(ParentChannel): pass",
+            id="customized-parent",
+        ),
+        pytest.param(
+            "class ParentChannel(ProjectChannel): pass\nclass ProjectChannel(ParentChannel, WebSocketChannel): pass",
+            id="inheritance-cycle",
+        ),
     ],
 )
 def test_customized_rpc_subclasses_remain_visible_and_incomplete(
@@ -176,7 +201,7 @@ def find(): raise Missing()
     rpc = report["operations"][1]
     assert status == 1 and not rpc["complete"]
     assert report["contract_gaps"] == 0
-    assert any(item["code"] == "CAN003" for item in rpc["diagnostics"])
+    assert "CAN003" in [item["code"] for item in rpc["diagnostics"]]
 
 
 @pytest.mark.parametrize("customized", [False, True])

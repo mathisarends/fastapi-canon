@@ -12,15 +12,19 @@ import fastapi_canon.cli as canon_cli
 
 
 @pytest.mark.parametrize(
-    ("contract", "code", "http_status"),
+    ("contract", "code", "http_status", "response_code"),
     [
-        ("declared", None, 404),
-        ("undeclared", "CAN001", 404),
-        ("unmapped", "CAN002", 500),
+        ("declared", None, 404, "missing"),
+        ("undeclared", "CAN001", 404, "missing"),
+        ("unmapped", "CAN002", 500, "internal_server_error"),
     ],
 )
 def test_source_contract_gaps_and_runtime_error_mapping_are_distinct(
-    tmp_path: Path, contract: str, code: str | None, http_status: int
+    tmp_path: Path,
+    contract: str,
+    code: str | None,
+    http_status: int,
+    response_code: str,
 ) -> None:
     application = tmp_path / "application.py"
     missing_path = json.dumps(str(tmp_path / "absent.txt"))
@@ -86,9 +90,7 @@ Composition(
     with TestClient(app, raise_server_exceptions=False) as client:
         response = client.get("/document")
     assert response.status_code == http_status
-    assert response.json()["code"] == (
-        "internal_server_error" if contract == "unmapped" else "missing"
-    )
+    assert response.json()["code"] == response_code
 
 
 SHARED = """

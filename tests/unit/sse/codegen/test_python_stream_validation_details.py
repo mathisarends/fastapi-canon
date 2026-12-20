@@ -68,7 +68,7 @@ async def test_structured_errors_retain_cause_without_public_payload_values(
             error = caught.value
             assert error.operation_id == "events"
             assert error.category == category
-            assert any(item["type"] == error_type for item in error.validation_errors)
+            assert error_type in [item["type"] for item in error.validation_errors]
             assert all(
                 "input" not in item and "ctx" not in item
                 for item in error.validation_errors

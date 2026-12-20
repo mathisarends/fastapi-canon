@@ -142,10 +142,16 @@ def unused_factory():
 
 
 @pytest.mark.parametrize(
-    "decorator,body,transport",
+    ("decorator", "body", "transport", "exit_status", "codes"),
     [
-        ("get('/')", "return 1", "http"),
-        ("get('/', response_class=EventSourceResponse)", "yield 1; fail()", "sse"),
+        ("get('/')", "return 1", "http", 0, []),
+        (
+            "get('/', response_class=EventSourceResponse)",
+            "yield 1; fail()",
+            "sse",
+            1,
+            ["CAN002"],
+        ),
     ],
 )
 def test_transport_and_deferred_execution_are_preserved(
@@ -153,6 +159,8 @@ def test_transport_and_deferred_execution_are_preserved(
     decorator: str,
     body: str,
     transport: str,
+    exit_status: int,
+    codes: list[str],
 ) -> None:
     status, report = analyze(f"""
 def factory():
@@ -163,10 +171,8 @@ def factory():
 """)
     (operation,) = report["operations"]
     assert operation["transport"] == transport and operation["complete"]
-    assert status == (1 if transport == "sse" else 0)
-    assert [d["code"] for d in operation["diagnostics"]] == (
-        ["CAN002"] if transport == "sse" else []
-    )
+    assert status == exit_status
+    assert [d["code"] for d in operation["diagnostics"]] == codes
 
 
 def test_local_rpc_channel_uses_factory_scope(
@@ -208,14 +214,38 @@ def factory():
 @pytest.mark.parametrize(
     "factory",
     [
-        "def factory(flag):\n    router = APIRouter()\n    @router.get('/')\n    def endpoint(): fail()\n    return router",
-        "def factory():\n    router = APIRouter()\n    if flag: router = APIRouter()\n    @router.get('/')\n    def endpoint(): fail()\n    return router",
-        "def factory():\n    router = APIRouter()\n    router = APIRouter()\n    @router.get('/')\n    def endpoint(): fail()\n    return router",
-        "def factory():\n    router = choose_router()\n    @router.get('/')\n    def endpoint(): fail()\n    return router",
-        "def factory():\n    router = APIRouter()\n    captured = choose_value()\n    @router.get('/')\n    def endpoint(): fail()\n    return router",
-        "def factory():\n    router = APIRouter()\n    captured = 1 if flag else 2\n    @router.get('/')\n    def endpoint(): fail()\n    return router",
-        "def factory():\n    router = APIRouter()\n    @router.get('/')\n    def endpoint(): fail()\n    return choose_router()",
-        "@decorate\ndef factory():\n    router = APIRouter()\n    @router.get('/')\n    def endpoint(): fail()\n    return router",
+        pytest.param(
+            "def factory(flag):\n    router = APIRouter()\n    @router.get('/')\n    def endpoint(): fail()\n    return router",
+            id="factory-parameter",
+        ),
+        pytest.param(
+            "def factory():\n    router = APIRouter()\n    if flag: router = APIRouter()\n    @router.get('/')\n    def endpoint(): fail()\n    return router",
+            id="conditional-router",
+        ),
+        pytest.param(
+            "def factory():\n    router = APIRouter()\n    router = APIRouter()\n    @router.get('/')\n    def endpoint(): fail()\n    return router",
+            id="reassigned-router",
+        ),
+        pytest.param(
+            "def factory():\n    router = choose_router()\n    @router.get('/')\n    def endpoint(): fail()\n    return router",
+            id="unknown-router-call",
+        ),
+        pytest.param(
+            "def factory():\n    router = APIRouter()\n    captured = choose_value()\n    @router.get('/')\n    def endpoint(): fail()\n    return router",
+            id="unknown-local-call",
+        ),
+        pytest.param(
+            "def factory():\n    router = APIRouter()\n    captured = 1 if flag else 2\n    @router.get('/')\n    def endpoint(): fail()\n    return router",
+            id="conditional-local",
+        ),
+        pytest.param(
+            "def factory():\n    router = APIRouter()\n    @router.get('/')\n    def endpoint(): fail()\n    return choose_router()",
+            id="unknown-return-call",
+        ),
+        pytest.param(
+            "@decorate\ndef factory():\n    router = APIRouter()\n    @router.get('/')\n    def endpoint(): fail()\n    return router",
+            id="decorated-factory",
+        ),
     ],
 )
 def test_dynamic_factories_remain_incomplete(

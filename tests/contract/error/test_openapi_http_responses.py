@@ -107,7 +107,15 @@ def test_domain_and_generic_http_problem_can_share_a_status() -> None:
     }
 
 
-@pytest.mark.parametrize("statuses", [[399], [600], [True], [401, 401]])
+@pytest.mark.parametrize(
+    "statuses",
+    [
+        pytest.param([399], id="below-range"),
+        pytest.param([600], id="above-range"),
+        pytest.param([True], id="boolean"),
+        pytest.param([401, 401], id="duplicate"),
+    ],
+)
 def test_generic_http_responses_reject_invalid_statuses(statuses: list[int]) -> None:
     with pytest.raises(ErrorConfigurationError, match="http_statuses"):
         make_registry().responses(http_statuses=statuses)

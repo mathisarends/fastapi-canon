@@ -51,11 +51,15 @@ def test_server_options_require_an_application_reference() -> None:
         load_contract_source(REFERENCE, base_url="wss://example.com")
 
 
-def test_channel_and_service_references_are_rejected() -> None:
-    with pytest.raises(ProtocolReferenceError, match="WebSocketChannel"):
-        load_contract_source("tests.unit.websockets.test_contract:channel")
-    with pytest.raises(ProtocolReferenceError, match="RpcDefinition"):
-        load_contract_source("tests.unit.websockets.test_contract:service")
+@pytest.mark.parametrize(
+    ("attribute", "actual_type"),
+    [("channel", "WebSocketChannel"), ("service", "RpcDefinition")],
+)
+def test_channel_and_service_references_are_rejected(
+    attribute: str, actual_type: str
+) -> None:
+    with pytest.raises(ProtocolReferenceError, match=actual_type):
+        load_contract_source(f"tests.unit.websockets.test_contract:{attribute}")
 
 
 def test_contract_is_rendered_as_json() -> None:

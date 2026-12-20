@@ -113,7 +113,15 @@ def test_http_contracts_compose_on_every_decorator(method: str) -> None:
     assert "x-fastapi-canon" not in str(responses)
 
 
-@pytest.mark.parametrize("statuses", [[399], [600], [True], "401"])
+@pytest.mark.parametrize(
+    "statuses",
+    [
+        pytest.param([399], id="below-range"),
+        pytest.param([600], id="above-range"),
+        pytest.param([True], id="boolean"),
+        pytest.param("401", id="string"),
+    ],
+)
 def test_invalid_http_contracts_fail_at_declaration(statuses: Any) -> None:
     with pytest.raises(ConfigurationError, match="http_statuses"):
         APIRouter(http_statuses=statuses)

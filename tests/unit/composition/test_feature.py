@@ -2,7 +2,7 @@ import asyncio
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import FrozenInstanceError, replace
-from typing import cast
+from typing import Any, cast
 
 import pytest
 from dishka import FromDishka, Provider, Scope, provide
@@ -210,12 +210,12 @@ def test_composition_and_error_options_are_immutable() -> None:
         options.type_base = None  # type: ignore[misc]  # Frozen value under test.
 
 
-def test_error_options_reject_invalid_values() -> None:
-    with pytest.raises(FeatureConfigurationError, match="type_base"):
-        ErrorOptions(type_base=42)  # type: ignore[arg-type]  # Invalid option value under test.
-
-    with pytest.raises(FeatureConfigurationError, match="include_http_exceptions"):
-        ErrorOptions(include_http_exceptions=1)  # type: ignore[arg-type]  # Invalid option value under test.
+@pytest.mark.parametrize(
+    ("option", "value"), [("type_base", 42), ("include_http_exceptions", 1)]
+)
+def test_error_options_reject_invalid_values(option: str, value: Any) -> None:
+    with pytest.raises(FeatureConfigurationError, match=option):
+        ErrorOptions(**{option: value})
 
 
 def test_composition_rejects_shared_router_without_partial_application() -> None:
