@@ -5,10 +5,10 @@ For older releases, follow the linked guides for complete instructions.
 
 ## Unreleased
 
-[Background groups](13-background.md#failures-and-shutdown) now give running
-deliveries and periodic passes five seconds to finish during shutdown.
-Set `Background(grace_seconds=0)` to retain immediate cancellation, especially
-when stopping a group after losing a lease.
+[Background groups](13-background.md#failures-and-shutdown) now share five
+seconds to finish running deliveries and periodic passes during shutdown.
+To retain immediate cancellation, pass `background=BackgroundOptions(grace_seconds=0)`
+to `build()` or `grace_seconds=0` to `run_background()` or `group.run()`.
 
 ## Upgrade to 0.40.0
 

@@ -7,8 +7,9 @@ All notable changes to `fastapi-canon` are documented in this file.
 ### Breaking changes
 
 - [Background shutdown](docs/13-background.md#failures-and-shutdown) now gives
-  each group five seconds to finish current deliveries and periodic passes.
-  Set `Background(grace_seconds=0)` to preserve immediate cancellation.
+  all groups a shared five seconds to finish deliveries and periodic passes.
+  For immediate cancellation, pass `background=BackgroundOptions(grace_seconds=0)`
+  to `build()` or `grace_seconds=0` to `run_background()` or `group.run()`.
 
 ### Added
 

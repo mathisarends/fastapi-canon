@@ -12,6 +12,10 @@ from dishka import (
 from fastapi import APIRouter, FastAPI
 from starlette.middleware import Middleware
 
+from fastapi_canon.composition.background import (
+    DEFAULT_GRACE_SECONDS,
+    BackgroundOptions,
+)
 from fastapi_canon.composition.checks import (
     check_installed,
     prepare_composition,
@@ -104,11 +108,13 @@ class Composition(CompositionConfig):
             unique_instances(outer_middleware, Middleware, "outer_middleware"),
         )
 
-    def build(self, app: FastAPI, *, background: bool = True) -> FastAPI:
-        validate_bool(background, "background")
+    def build(
+        self, app: FastAPI, *, background: bool | BackgroundOptions = True
+    ) -> FastAPI:
+        options = _background_options(background)
         finalizers = pending_finalizers(app, self)
         try:
-            if not apply_composition(app, self, finalizers, background=background):
+            if not apply_composition(app, self, finalizers, background=options):
                 raise_check_errors(self.check(app))
             app.openapi_schema = None
             validate_openapi_contracts(app)
@@ -117,10 +123,13 @@ class Composition(CompositionConfig):
             raise
         return app
 
-    async def run_background(self) -> None:
+    async def run_background(
+        self, *, grace_seconds: float = DEFAULT_GRACE_SECONDS
+    ) -> None:
+        options = BackgroundOptions(grace_seconds=grace_seconds)
         async with self.container() as container:
             plan = background_plan(self)
-            await plan.run(container)
+            await plan.run(container, options)
 
     def override(self, *providers: Provider | Callable[[], Provider]) -> Composition:
         if not providers:
@@ -225,6 +234,14 @@ def inspect_app(app: FastAPI) -> CompositionInfo:
     if not isinstance(raw_app, FastAPI):
         raise FeatureConfigurationError("app must be a FastAPI instance")
     return installed_description(app)
+
+
+def _background_options(value: object) -> BackgroundOptions | None:
+    if isinstance(value, BackgroundOptions):
+        return value
+    if isinstance(value, bool):
+        return BackgroundOptions() if value else None
+    raise FeatureConfigurationError("background must be a bool or BackgroundOptions")
 
 
 def _normalize_integrations(
