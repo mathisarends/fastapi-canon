@@ -9,11 +9,11 @@ from uuid import UUID
 import pytest
 from fastapi_canon import Inject
 from fastapi_canon.websockets import (
-    RpcBinaryInput,
-    RpcBinaryOutput,
-    RpcConnection,
+    BinaryInput,
+    BinaryOutput,
+    Connection,
+    Disconnect,
     RpcConnectionClose,
-    RpcDisconnect,
     WebSocketChannel,
 )
 from fastapi_canon.websockets.codegen import generate_python_client
@@ -42,7 +42,7 @@ voice = WebSocketChannel(namespace="voice")
 
 @uploads.stream("audio", input_content_type="audio/pcm")
 async def upload_audio(
-    frames: Inject[RpcBinaryInput], recording: Inject[Recording]
+    frames: Inject[BinaryInput], recording: Inject[Recording]
 ) -> None:
     try:
         async for frame in frames:
@@ -57,9 +57,9 @@ async def upload_audio(
 @voice.stream("media", content_type="audio/opus", input_content_type="audio/pcm")
 async def media(
     voice_session_id: UUID,
-    frames: Inject[RpcBinaryInput],
-    output: Inject[RpcBinaryOutput],
-    connection: Inject[RpcConnection],
+    frames: Inject[BinaryInput],
+    output: Inject[BinaryOutput],
+    connection: Inject[Connection],
 ) -> None:
     if voice_session_id.int == 0:
         await connection.close(
@@ -109,7 +109,7 @@ class LoopbackStream:
     async def receive(self) -> bytes:
         try:
             return await self.socket.client_receive()
-        except RpcDisconnect:
+        except Disconnect:
             if self.socket.rejection is not None:
                 code = REJECTION_CLOSE_CODES[self.socket.rejection[0]]
                 reason = self.socket.rejection[1]

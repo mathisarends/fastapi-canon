@@ -9,8 +9,10 @@ Remove the `sse` and `websockets` extras. The base install requires
 `pydantic>=2.11.2,<3`, `pydantic-core>=2.33` and `typing-extensions>=4.12.2`. Keep `[codegen]` for client generation.
 
 ```python
-from fastapi_canon import WebSocketChannel, WebSocketPolicy
-from fastapi_canon.websockets import RpcSocket
+from fastapi_canon import APIRouter, WebSocketChannel
+from fastapi_canon.websockets import Socket, WebSocketOptions
+
+router = APIRouter(websocket=WebSocketOptions(strict_errors=True))
 ```
 
 Replace the prefixes `fastapi_canon.integrations.websockets` and
@@ -18,6 +20,32 @@ Replace the prefixes `fastapi_canon.integrations.websockets` and
 `fastapi_canon.sse`. Use the same change for logger filters and the
 `fastapi_canon.websockets.socket_bindings` entry point group.
 Existing SSE routes still use `fastapi.sse.EventSourceResponse`.
+
+### WebSocket imports and router options
+
+Replace `APIRouter(websocket_policy=WebSocketPolicy(...))` with
+`APIRouter(websocket=WebSocketOptions(...))`. Read `router.websocket_options`
+instead of `router.websocket_policy`. The native `@router.websocket` decorator
+is unchanged. Included routers still need the same
+[options or an extension](20-routers.md#share-websocket-connection-options).
+
+Drop the `Rpc` prefix from these imports and annotations in the WebSocket server API.
+Keep `WebSocketChannel`, `RpcError`, `RpcServer` and other RPC names unchanged.
+
+| Previous name | New name |
+| --- | --- |
+| `RpcSocket` | `Socket` |
+| `RpcSocketMessage` | `SocketMessage` |
+| `RpcSocketProtocol` | `SocketProtocol` |
+| `RpcMessageType` | `MessageType` |
+| `RpcConnection` | `Connection` |
+| `RpcConnectionExpiry` | `ConnectionExpiry` |
+| `RpcHandshake` | `Handshake` |
+| `RpcDisconnect` | `Disconnect` |
+| `RpcLimits` | `Limits` |
+| `RpcBinaryInput` | `BinaryInput` |
+| `RpcBinaryOutput` | `BinaryOutput` |
+| `RpcMiddleware` | `Middleware` |
 
 ## Unreleased access gates
 
@@ -28,7 +56,7 @@ Existing SSE routes still use `fastapi.sse.EventSourceResponse`.
   `raises=` directly on `APIRouter`. Use `router_factory` for application defaults.
 - Move `WebSocketPolicy.rejects` and `.rejections` to individual mounts.
   Use `requires=` and `raises=` for shared [access checks](20-routers.md#protect-websocket-operations).
-  Keep connection options such as middleware on `WebSocketPolicy`.
+  Keep connection options such as middleware on `WebSocketOptions`.
 
 ## Upgrade to 0.38.0
 

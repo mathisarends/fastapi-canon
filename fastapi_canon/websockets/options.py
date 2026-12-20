@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True, slots=True, init=False)
-class WebSocketPolicy:
+class WebSocketOptions:
     context: Callable[..., Awaitable[Any]] | None
     hooks: tuple[Callable[..., Any], ...]
     resolver: RpcResolverLike | FastApiResolver | None
@@ -23,7 +23,7 @@ class WebSocketPolicy:
     error_mapper: RpcErrorMapper | None
     strict_errors: bool | None
     before_accept: RpcBeforeAccept | None
-    _bases: tuple[WebSocketPolicy, ...] = field(repr=False, compare=False)
+    _bases: tuple[WebSocketOptions, ...] = field(repr=False, compare=False)
 
     def __init__(
         self,
@@ -62,7 +62,7 @@ class WebSocketPolicy:
         error_mapper: RpcErrorMapper | None = None,
         strict_errors: bool | None = None,
         before_accept: RpcBeforeAccept | None = None,
-    ) -> WebSocketPolicy:
+    ) -> WebSocketOptions:
         provided = {
             name: value
             for name, value in {
@@ -76,28 +76,28 @@ class WebSocketPolicy:
             }.items()
             if value is not None and not (name in _SEQUENCES and not value)
         }
-        additions = cast(_PolicyOptions, provided)
-        extended = WebSocketPolicy(**apply_websocket_policy(self, additions))
+        additions = cast(_ConnectionOptions, provided)
+        extended = WebSocketOptions(**apply_websocket_options(self, additions))
         object.__setattr__(extended, "_bases", (self, *self._bases))
         return extended
 
 
-def apply_websocket_policy[Options: Mapping[str, object]](
-    policy: WebSocketPolicy | None, options: Options
+def apply_websocket_options[Options: Mapping[str, object]](
+    defaults: WebSocketOptions | None, options: Options
 ) -> Options:
     merged: dict[str, object] = dict(options)
-    if policy is None:
+    if defaults is None:
         return cast(Options, merged)
     for name in _SEQUENCES:
-        inherited = getattr(policy, name)
+        inherited = getattr(defaults, name)
         if inherited:
             merged[name] = (*inherited, *_sequence(name, options.get(name, ())))
     for name in _SCALARS:
-        inherited = getattr(policy, name)
+        inherited = getattr(defaults, name)
         if inherited is None:
             continue
         if name in options:
-            msg = f"{name}= is already set by the router's websocket_policy"
+            msg = f"{name}= is already set by the router's WebSocketOptions"
             raise ConfigurationError(msg)
         merged[name] = inherited
     return cast(Options, merged)
@@ -113,15 +113,15 @@ _SCALARS = (
 )
 
 
-def covers_websocket_policy(
-    declared: WebSocketPolicy | None, required: WebSocketPolicy
+def covers_websocket_options(
+    declared: WebSocketOptions | None, required: WebSocketOptions
 ) -> bool:
     return declared is not None and any(
         candidate == required for candidate in (declared, *declared._bases)
     )
 
 
-class _PolicyOptions(TypedDict, total=False):
+class _ConnectionOptions(TypedDict, total=False):
     context: Callable[..., Awaitable[Any]] | None
     hooks: Sequence[Callable[..., Any]]
     resolver: RpcResolverLike | FastApiResolver | None

@@ -1,8 +1,8 @@
 import pytest
 from fastapi_canon import Error
 from fastapi_canon.websockets import (
+    Limits,
     ProtocolDefinitionError,
-    RpcLimits,
     WebSocketChannel,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
@@ -70,8 +70,8 @@ def test_endpoints_inherit_and_override_serve_configuration() -> None:
     def endpoint_mapper(error: Exception):
         return None
 
-    default_limits = RpcLimits(max_concurrency=4)
-    endpoint_limits = RpcLimits(max_concurrency=2)
+    default_limits = Limits(max_concurrency=4)
+    endpoint_limits = Limits(max_concurrency=2)
     service = RpcDefinition(error_mapper=default_mapper, limits=default_limits)
     inherited = service.socket(
         "/one", channels=(WebSocketChannel(namespace="one"),), name="one"

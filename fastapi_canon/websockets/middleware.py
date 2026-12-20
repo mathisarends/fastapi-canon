@@ -11,10 +11,10 @@ from typing import TYPE_CHECKING, Protocol
 
 from fastapi_canon.websockets.activity import NotifyActivity, activity_for
 from fastapi_canon.websockets.connection import (
-    RpcConnection,
+    Connection,
+    Disconnect,
+    Handshake,
     RpcConnectionClose,
-    RpcDisconnect,
-    RpcHandshake,
     RpcRejection,
     RpcWebSocket,
 )
@@ -53,7 +53,7 @@ class RpcRequestContext:
     method: str | None
     request_id: RpcRequestId
     notification: bool
-    connection: RpcConnection | None = None
+    connection: Connection | None = None
     metadata: Mapping[str, str] | None = None
 
 
@@ -91,8 +91,8 @@ class RpcConnectionScope:
     def __init__(
         self,
         endpoint: RpcEndpointInfo,
-        handshake: RpcHandshake,
-        connection: RpcConnection | None = None,
+        handshake: Handshake,
+        connection: Connection | None = None,
         *,
         outcome: RpcConnectionOutcome | None = None,
     ) -> None:
@@ -125,7 +125,7 @@ class RpcStreamScope:
     def __init__(
         self,
         endpoint: RpcStreamEndpointInfo,
-        connection: RpcConnection,
+        connection: Connection,
         outcome: RpcStreamOutcome | None = None,
     ) -> None:
         self.endpoint = endpoint
@@ -146,7 +146,7 @@ class RpcMiddlewareLike(Protocol):
         """Wrap one binary stream."""
 
 
-class RpcMiddleware:
+class Middleware:
     def connection(
         self, scope: RpcConnectionScope
     ) -> AbstractAsyncContextManager[None]:
@@ -158,19 +158,19 @@ class RpcMiddleware:
     def stream(self, scope: RpcStreamScope) -> AbstractAsyncContextManager[None]:
         return nullcontext()
 
-    async def connection_opened(self, connection: RpcConnection) -> None:
+    async def connection_opened(self, connection: Connection) -> None:
         pass
 
     async def notification_sent(self, name: str, size: int) -> None:
         pass
 
-    async def slow_consumer_closed(self, connection: RpcConnection) -> None:
+    async def slow_consumer_closed(self, connection: Connection) -> None:
         pass
 
-    async def stream_frame_sent(self, connection: RpcConnection, size: int) -> None:
+    async def stream_frame_sent(self, connection: Connection, size: int) -> None:
         pass
 
-    async def stream_frame_received(self, connection: RpcConnection, size: int) -> None:
+    async def stream_frame_received(self, connection: Connection, size: int) -> None:
         pass
 
 
@@ -275,7 +275,7 @@ class ServingState:
         if (
             error is not self.disconnect_error
             and (self.error is None or isinstance(self.error, asyncio.CancelledError))
-            and not isinstance(error, RpcDisconnect)
+            and not isinstance(error, Disconnect)
         ):
             self.error = error
 

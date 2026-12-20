@@ -9,9 +9,9 @@ from fastapi_canon.websockets.activity import (
     notify_activity,
 )
 from fastapi_canon.websockets.connection import (
-    RpcConnection,
+    Connection,
+    Disconnect,
     RpcConnectionClose,
-    RpcDisconnect,
     RpcWebSocket,
 )
 
@@ -47,14 +47,14 @@ class RpcStreamClose(Exception):
         super().__init__(reason)
 
 
-class RpcBinaryInput:
+class BinaryInput:
     __slots__ = ("_ended", "_queue")
 
     _ended: bool
     _queue: asyncio.Queue[object]
 
     def __init__(self) -> None:
-        raise TypeError("RpcBinaryInput instances are created by Canon")
+        raise TypeError("BinaryInput instances are created by Canon")
 
     def __aiter__(self) -> Self:
         return self
@@ -92,22 +92,22 @@ class RpcBinaryInput:
         await self._queue.put(_END)
 
 
-class RpcBinaryOutput:
+class BinaryOutput:
     __slots__ = ("_activity", "_connection", "_lock", "_socket")
 
-    _connection: RpcConnection
+    _connection: Connection
     _socket: RpcWebSocket
     _lock: asyncio.Lock
     _activity: NotifyActivity | None
 
     def __init__(self) -> None:
-        raise TypeError("RpcBinaryOutput instances are created by Canon")
+        raise TypeError("BinaryOutput instances are created by Canon")
 
     @classmethod
     def create(
         cls,
         socket: RpcWebSocket,
-        connection: RpcConnection,
+        connection: Connection,
         activity: NotifyActivity | None = None,
     ) -> Self:
         self = cls.__new__(cls)
@@ -119,10 +119,10 @@ class RpcBinaryOutput:
 
     async def send(self, frame: bytes | bytearray | memoryview) -> None:
         if not isinstance(frame, bytes | bytearray | memoryview):
-            raise TypeError("RpcBinaryOutput.send() expects bytes")
+            raise TypeError("BinaryOutput.send() expects bytes")
         async with self._lock:
             if self._connection.closed or self._connection.close_code is not None:
-                raise RpcDisconnect(reason="The binary stream is closed")
+                raise Disconnect(reason="The binary stream is closed")
             data = bytes(frame)
             await self._socket.send_bytes(data)
             await notify_activity(

@@ -14,9 +14,9 @@ from urllib.parse import urlsplit
 import pytest
 from fastapi_canon import Inject
 from fastapi_canon.websockets import (
-    RpcMessageType,
-    RpcSocket,
-    RpcSocketProtocol,
+    MessageType,
+    Socket,
+    SocketProtocol,
     WebSocketChannel,
 )
 from fastapi_canon.websockets.codegen import (
@@ -56,16 +56,16 @@ echo = WebSocketChannel(namespace="echo")
 @socket_of(
     echo,
     "session",
-    protocol=RpcSocketProtocol("echo", version="1", schemas=("echo.json",)),
-    messages=(RpcMessageType.TEXT,),
+    protocol=SocketProtocol("echo", version="1", schemas=("echo.json",)),
+    messages=(MessageType.TEXT,),
 )
-async def session(socket: Inject[RpcSocket]) -> None:
+async def session(socket: Inject[Socket]) -> None:
     async for message in socket:
         await socket.send(f"echo:{message}")
 
 
 @socket_of(echo, "raw")
-async def raw(socket: Inject[RpcSocket]) -> None:
+async def raw(socket: Inject[Socket]) -> None:
     async for message in socket:
         await socket.send(message)
 

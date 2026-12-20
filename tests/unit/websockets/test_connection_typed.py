@@ -9,11 +9,11 @@ from typing import Any, Literal
 import pytest
 from fastapi_canon import Inject
 from fastapi_canon.websockets import (
+    MessageType,
     ProtocolDefinitionError,
     RpcConnectionClose,
-    RpcMessageType,
-    RpcSocket,
-    RpcSocketProtocol,
+    Socket,
+    SocketProtocol,
     WebSocketChannel,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
@@ -29,7 +29,7 @@ class Ready(BaseModel):
 
 
 type Output = Pong | Ready
-type SessionSocket = RpcSocket[Ping, Output]
+type SessionSocket = Socket[Ping, Output]
 
 channel = WebSocketChannel(namespace="sessions")
 
@@ -76,7 +76,7 @@ async def test_typed_connection_revalidates_mutated_output_and_releases_handler(
     local = WebSocketChannel(namespace="invalid")
 
     @socket_of(local)
-    async def invalid(socket: Inject[RpcSocket[Ping, Pong]]) -> None:
+    async def invalid(socket: Inject[Socket[Ping, Pong]]) -> None:
         try:
             output = Pong(value=1)
             output.value = "secret"  # type: ignore[assignment]  # Invalid field value under test.
@@ -114,7 +114,7 @@ async def test_typed_connection_keeps_one_scope_and_releases_it_on_disconnect() 
 
     @socket_of(local)
     async def scoped(
-        socket: Inject[RpcSocket[Ping, Pong]], multiplier: int, offset: Inject[Offset]
+        socket: Inject[Socket[Ping, Pong]], multiplier: int, offset: Inject[Offset]
     ) -> None:
         try:
             async for message in socket:
@@ -158,25 +158,23 @@ def test_typed_connections_require_concrete_types_and_json_text() -> None:
     with pytest.raises(ProtocolDefinitionError, match="concrete"):
 
         @socket_of(WebSocketChannel(namespace="unknown"))
-        async def unknown(socket: Inject[RpcSocket[Any, Pong]]) -> None: ...
+        async def unknown(socket: Inject[Socket[Any, Pong]]) -> None: ...
 
     with pytest.raises(ProtocolDefinitionError, match="concrete"):
 
         @socket_of(WebSocketChannel(namespace="unknown"))
-        async def unknown_output(socket: Inject[RpcSocket[Ping, Any]]) -> None: ...
+        async def unknown_output(socket: Inject[Socket[Ping, Any]]) -> None: ...
 
     with pytest.raises(ProtocolDefinitionError, match="text"):
 
-        @socket_of(
-            WebSocketChannel(namespace="binary"), messages=(RpcMessageType.BINARY,)
-        )
+        @socket_of(WebSocketChannel(namespace="binary"), messages=(MessageType.BINARY,))
         async def binary(socket: Inject[SessionSocket]) -> None: ...
 
     with pytest.raises(ProtocolDefinitionError, match="encoding"):
 
         @socket_of(
             WebSocketChannel(namespace="encoding"),
-            protocol=RpcSocketProtocol("x", encoding="cbor"),
+            protocol=SocketProtocol("x", encoding="cbor"),
         )
         async def cbor(socket: Inject[SessionSocket]) -> None: ...
 
@@ -190,14 +188,14 @@ def test_connection_annotations_preserve_ide_types_and_reject_wrong_sends(
 from typing import assert_type
 from pydantic import BaseModel
 from fastapi_canon import APIRouter, Inject
-from fastapi_canon.websockets import RpcSocket
+from fastapi_canon.websockets import Socket
 
 class Ping(BaseModel):
     value: int
 class Pong(BaseModel):
     text: str
 
-type Session = RpcSocket[Ping, Pong]
+type Session = Socket[Ping, Pong]
 
 @APIRouter(namespace="sessions").socket("/session")
 async def session(socket: Inject[Session]) -> None:
@@ -207,7 +205,7 @@ async def session(socket: Inject[Session]) -> None:
     await socket.send(Pong(text="ok"))
     await socket.send(Ping(value=1))
 
-async def raw(socket: RpcSocket) -> None:
+async def raw(socket: Socket) -> None:
     assert_type(await socket.receive(), str | bytes)
     await socket.send(b"opaque")
 """,

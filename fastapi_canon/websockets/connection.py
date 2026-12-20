@@ -29,7 +29,7 @@ class RpcConnectionClose(StrEnum):
     OTHER = "other"
 
 
-class RpcDisconnect(Exception):
+class Disconnect(Exception):
     def __init__(
         self,
         close: RpcConnectionClose | int = RpcConnectionClose.NORMAL,
@@ -55,7 +55,7 @@ class RpcDisconnect(Exception):
 
 
 @dataclass(frozen=True, slots=True)
-class RpcHandshake:
+class Handshake:
     path: str
     headers: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     query_params: Mapping[str, str] = field(
@@ -67,7 +67,7 @@ class RpcHandshake:
 
 
 @dataclass(frozen=True, slots=True)
-class RpcConnectionExpiry:
+class ConnectionExpiry:
     expires_at: float
 
     def __post_init__(self) -> None:
@@ -139,7 +139,7 @@ def chain_rejections(*levels: RpcRejections | None) -> RpcRejections | None:
 
 class RpcWebSocket(Protocol):
     @property
-    def handshake(self) -> RpcHandshake:
+    def handshake(self) -> Handshake:
         """Request details of the opening handshake."""
 
     async def accept(self, subprotocol: str | None = None) -> None:
@@ -168,7 +168,7 @@ class RpcWebSocket(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
-class RpcLimits:
+class Limits:
     max_concurrency: int = 32
     max_queue_size: int = 128
     max_message_bytes: int | None = 1_048_576
@@ -202,7 +202,7 @@ class RpcLimits:
             raise ValueError("max_pending_requests must be at least 1")
 
 
-class RpcConnection:
+class Connection:
     __slots__ = (
         "_accepted",
         "_close_code",
@@ -219,7 +219,7 @@ class RpcConnection:
     )
 
     _endpoint: str
-    _handshake: RpcHandshake
+    _handshake: Handshake
     _path_params: Mapping[str, str]
     _accepted: bool
     _closed: bool
@@ -232,7 +232,7 @@ class RpcConnection:
     _startup_task: asyncio.Task[object] | None
 
     def __init__(self) -> None:
-        raise TypeError("RpcConnection instances are created by Canon")
+        raise TypeError("Connection instances are created by Canon")
 
     @classmethod
     def create(
@@ -354,7 +354,7 @@ class RpcConnection:
     ) -> None:
         if not self._accepted:
             raise RuntimeError(
-                "RpcConnection.close() is only valid after the connection was accepted"
+                "Connection.close() is only valid after the connection was accepted"
             )
         if self._on_close is not None:
             self._on_close(close, reason, None)
@@ -399,7 +399,7 @@ def _schedule_expiry(
 
 
 type RpcBeforeAccept = Callable[
-    [RpcHandshake], Awaitable[Mapping[type[Any], object] | None]
+    [Handshake], Awaitable[Mapping[type[Any], object] | None]
 ]
 
 

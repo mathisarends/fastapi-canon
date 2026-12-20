@@ -30,7 +30,7 @@ from fastapi_canon.errors import (
     ResponseConfigurationError,
 )
 from fastapi_canon.websockets import (
-    RpcConnection,
+    Connection,
     WebSocketChannel,
 )
 
@@ -219,7 +219,7 @@ def test_rpc_preflight_accepts_context_and_hook_values_without_providers() -> No
 
     @channel.method("read")
     async def read(
-        store: Inject[Store], data: Inject[Rename], connection: Inject[RpcConnection]
+        store: Inject[Store], data: Inject[Rename], connection: Inject[Connection]
     ) -> str:
         return f"{store.identifier}:{data.title}:{connection.path}"
 

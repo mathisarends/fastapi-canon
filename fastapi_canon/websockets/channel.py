@@ -12,7 +12,7 @@ from typing import Any, Literal, overload
 
 from fastapi_canon.error import Error, ErrorRegistry
 from fastapi_canon.routing.gates import GateStep, Requirements, gate_errors, gate_steps
-from fastapi_canon.websockets.connection import RpcLimits
+from fastapi_canon.websockets.connection import Limits
 from fastapi_canon.websockets.dependencies import (
     RpcResolverLike,
     RpcResolverScope,
@@ -48,12 +48,12 @@ from fastapi_canon.websockets.server import (
     RpcServer,
 )
 from fastapi_canon.websockets.sockets import (
-    RpcMessageType,
-    RpcSocketProtocol,
+    MessageType,
+    SocketProtocol,
 )
 from fastapi_canon.websockets.streams import (
-    RpcBinaryInput,
-    RpcBinaryOutput,
+    BinaryInput,
+    BinaryOutput,
 )
 
 
@@ -309,7 +309,7 @@ class WebSocketChannel:
                     gates=gates,
                 )
                 if any(
-                    item.dependency in (RpcBinaryInput, RpcBinaryOutput)
+                    item.dependency in (BinaryInput, BinaryOutput)
                     for item in message_stream.injected_parameters
                 ):
                     raise ProtocolDefinitionError(
@@ -454,7 +454,7 @@ class WebSocketChannel:
         context: object | Mapping[type[Any], object] | None = None,
         resolver: RpcResolverLike | None = None,
         error_mapper: RpcErrorMapper | None = None,
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         strict_errors: bool = False,
         middleware: Sequence[RpcMiddlewareLike] = (),
     ) -> RpcServer:
@@ -548,27 +548,25 @@ def declare_socket(
     function: Any,
     *,
     name: str | None = None,
-    protocol: RpcSocketProtocol | None = None,
-    messages: Iterable[RpcMessageType] | None = None,
+    protocol: SocketProtocol | None = None,
+    messages: Iterable[MessageType] | None = None,
     closes: Iterable[RpcRejectionDeclaration] = (),
     summary: str | None = None,
 ) -> None:
     channel.ensure_mutable()
-    if protocol is not None and not isinstance(protocol, RpcSocketProtocol):
-        raise ProtocolDefinitionError(
-            "RPC socket protocol must be an RpcSocketProtocol"
-        )
+    if protocol is not None and not isinstance(protocol, SocketProtocol):
+        raise ProtocolDefinitionError("RPC socket protocol must be a SocketProtocol")
     if messages is None:
-        messages = tuple(RpcMessageType)
+        messages = tuple(MessageType)
     try:
-        declared = frozenset(RpcMessageType(item) for item in messages)
+        declared = frozenset(MessageType(item) for item in messages)
     except ValueError as error:
         raise ProtocolDefinitionError(
-            "RPC socket messages must be RpcMessageType values"
+            "RPC socket messages must be MessageType values"
         ) from error
     if not declared:
         raise ProtocolDefinitionError("RPC socket needs at least one message type")
-    message_types = tuple(item for item in RpcMessageType if item in declared)
+    message_types = tuple(item for item in MessageType if item in declared)
     channel.validate_function(function, "socket", coroutine=False)
     local = _name(name if name is not None else function.__name__, "socket name")
     wire_name = join_rpc_name(channel.namespace, local)

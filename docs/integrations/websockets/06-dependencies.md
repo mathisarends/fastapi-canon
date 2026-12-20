@@ -81,7 +81,7 @@ Pass it as `resolver=` to `include_channel`, a protocol-level endpoint, or
 `create_server()`. A synchronous or asynchronous callable taking the
 requested type is accepted as a lightweight alternative.
 
-Context values take precedence over the resolver. `RpcConnection` is also made
+Context values take precedence over the resolver. `Connection` is also made
 available by type for the lifetime of that connection.
 
 ## Resource scopes

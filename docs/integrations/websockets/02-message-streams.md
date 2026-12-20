@@ -45,7 +45,7 @@ async def download() -> AsyncIterator[bytes]:
 Message streams keep `Inject[T]`, parameter validation, channel error
 declarations, `raises=`, request middleware and tracing. Binary streams get
 their own endpoint; the [binary guide](04-streams.md) also covers input-only and
-duplex handlers using `RpcBinaryInput` / `RpcBinaryOutput`, half-close and
+duplex handlers using `BinaryInput` / `BinaryOutput`, half-close and
 backpressure.
 
 ## Generated Python
@@ -100,7 +100,7 @@ The generator's `finally` block runs on cancellation and disconnect.
 Closing a stream ends that result delivery. Cancelling an independently owned
 domain job remains a separate application operation. The server's request
 deadline bounds the opening/cancellation handshake, not the generator lifetime.
-`RpcLimits.max_streams` limits active message streams per connection (100 by
+`Limits.max_streams` limits active message streams per connection (100 by
 default). OpenRPC records JSON framing, direction and delivery policy in
 `x-rpc-streams`; binary bindings retain `x-rpckit-binary-streams` and their
 explicit endpoint metadata. Generated clients choose the binding from that

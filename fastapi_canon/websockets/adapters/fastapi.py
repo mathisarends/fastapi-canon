@@ -45,12 +45,12 @@ from fastapi_canon.websockets.adapters.contexts import ContextDependencies
 from fastapi_canon.websockets.channel import WebSocketChannel
 from fastapi_canon.websockets.connection import (
     REJECTION_CLOSES,
+    Connection,
+    Disconnect,
+    Handshake,
+    Limits,
     RpcBeforeAccept,
-    RpcConnection,
     RpcConnectionClose,
-    RpcDisconnect,
-    RpcHandshake,
-    RpcLimits,
     RpcRejection,
     RpcRejections,
     RpcWebSocket,
@@ -126,7 +126,7 @@ class FastApiSocket:
     def __init__(self, websocket: WebSocket) -> None:
         self._websocket = websocket
         client = websocket.client
-        self._handshake = RpcHandshake(
+        self._handshake = Handshake(
             path=websocket.url.path,
             headers=dict(websocket.headers),
             query_params=dict(websocket.query_params),
@@ -136,7 +136,7 @@ class FastApiSocket:
         )
 
     @property
-    def handshake(self) -> RpcHandshake:
+    def handshake(self) -> Handshake:
         return self._handshake
 
     async def accept(self, subprotocol: str | None = None) -> None:
@@ -154,7 +154,7 @@ class FastApiSocket:
     async def receive(self) -> str | bytes:
         message = await self._websocket.receive()
         if message["type"] == "websocket.disconnect":
-            raise RpcDisconnect(
+            raise Disconnect(
                 message.get("code") or 1000, str(message.get("reason", ""))
             )
         value = message.get("text")
@@ -166,13 +166,13 @@ class FastApiSocket:
         try:
             await self._websocket.send_text(message)
         except WebSocketDisconnect as error:
-            raise RpcDisconnect(error.code, error.reason or "") from error
+            raise Disconnect(error.code, error.reason or "") from error
 
     async def send_bytes(self, data: bytes) -> None:
         try:
             await self._websocket.send_bytes(data)
         except WebSocketDisconnect as error:
-            raise RpcDisconnect(error.code, error.reason or "") from error
+            raise Disconnect(error.code, error.reason or "") from error
 
     async def close(self, close: RpcConnectionClose, reason: str) -> None:
         await self._websocket.close(CLOSE_CODES[close], close_reason(reason))
@@ -205,7 +205,7 @@ async def serve_websocket(
     resolver: RpcResolverLike | None = None,
     context: object | Mapping[type[Any], object] | None = None,
     error_mapper: RpcErrorMapper | None = None,
-    limits: RpcLimits | None = None,
+    limits: Limits | None = None,
     before_accept: RpcBeforeAccept | None = None,
     rejections: RpcRejections | None = None,
     middleware: Sequence[RpcMiddlewareLike] = (),
@@ -301,7 +301,7 @@ class CanonWebSocketRouter(APIRouter):
         rejections: RpcRejections | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
         error_mapper: RpcErrorMapper | None = None,
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         strict_errors: bool = False,
         drain: RpcDrain | None = None,
         prefix: str = "",
@@ -413,7 +413,7 @@ class CanonWebSocketRouter(APIRouter):
         name: str | None = None,
         error_mapper: RpcErrorMapper | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         subprotocol: str | None = None,
         summary: str | None = None,
         before_accept: RpcBeforeAccept | None = None,
@@ -433,7 +433,7 @@ class CanonWebSocketRouter(APIRouter):
         name: str | None = None,
         error_mapper: RpcErrorMapper | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         subprotocol: str | None = None,
         summary: str | None = None,
         before_accept: RpcBeforeAccept | None = None,
@@ -452,7 +452,7 @@ class CanonWebSocketRouter(APIRouter):
         *,
         name: str | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         subprotocol: str | None = None,
         summary: str | None = None,
         before_accept: RpcBeforeAccept | None = None,
@@ -470,7 +470,7 @@ class CanonWebSocketRouter(APIRouter):
         *,
         name: str | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         subprotocol: str | None = None,
         summary: str | None = None,
         before_accept: RpcBeforeAccept | None = None,
@@ -524,7 +524,7 @@ class CanonWebSocketRouter(APIRouter):
         *,
         name: str | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         subprotocol: str | None = None,
         summary: str | None = None,
         before_accept: RpcBeforeAccept | None = None,
@@ -543,7 +543,7 @@ class CanonWebSocketRouter(APIRouter):
         *,
         name: str | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         subprotocol: str | None = None,
         summary: str | None = None,
         before_accept: RpcBeforeAccept | None = None,
@@ -561,7 +561,7 @@ class CanonWebSocketRouter(APIRouter):
         *,
         name: str | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
-        limits: RpcLimits | None = None,
+        limits: Limits | None = None,
         subprotocol: str | None = None,
         summary: str | None = None,
         before_accept: RpcBeforeAccept | None = None,
@@ -664,7 +664,7 @@ class CanonWebSocketRouter(APIRouter):
         for channel in endpoint.channels:
             snapshot.include_channel(channel)
         protocol = snapshot.freeze()
-        available = {RpcConnection, *self._context_values}
+        available = {Connection, *self._context_values}
         if self._context is not None and endpoint.context is not None:
             available.add(endpoint.context)
         if endpoint.path_model is not None:
@@ -1066,11 +1066,11 @@ async def _custom_connection(
     websocket: WebSocket, state: ServingState
 ) -> AsyncGenerator[None, None]:
     original_send, original_receive = websocket.send, websocket.receive
-    connection: RpcConnection | None = None
+    connection: Connection | None = None
 
     def disconnected(code: int, reason: str) -> None:
         if connection is not None and not connection.closed:
-            close = RpcDisconnect(code, reason)
+            close = Disconnect(code, reason)
             connection.record_close(close.code, close.reason, close.raw_close_code)
             connection.mark_closed()
 
@@ -1082,7 +1082,7 @@ async def _custom_connection(
             disconnected(error.code, error.reason)
             raise
         if message["type"] == "websocket.accept" and state.scope.connection is None:
-            connection = RpcConnection.create(state.scope.endpoint.name, state.socket)
+            connection = Connection.create(state.scope.endpoint.name, state.socket)
             connection.mark_accepted()
             state.scope.connection = connection
             state.accepted_at = time.perf_counter()
@@ -1106,7 +1106,7 @@ async def _custom_connection(
             websocket.application_state is WebSocketState.CONNECTED
             and state.scope.connection is None
         ):
-            connection = RpcConnection.create(state.scope.endpoint.name, state.socket)
+            connection = Connection.create(state.scope.endpoint.name, state.socket)
             connection.mark_accepted()
             state.scope.connection = connection
             state.accepted_at = time.perf_counter()

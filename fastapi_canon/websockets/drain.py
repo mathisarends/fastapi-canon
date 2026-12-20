@@ -8,7 +8,7 @@ from contextvars import ContextVar
 from math import isfinite
 
 from fastapi_canon.websockets.connection import (
-    RpcConnection,
+    Connection,
     RpcConnectionClose,
     RpcRejection,
     RpcWebSocket,
@@ -103,7 +103,7 @@ class _DrainSession:
     def __init__(
         self,
         task: asyncio.Task[None],
-        connection: RpcConnection | None = None,
+        connection: Connection | None = None,
         begin: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         self.task = task

@@ -3,8 +3,8 @@ import json
 from contextlib import asynccontextmanager
 
 from fastapi_canon.websockets import (
-    RpcLimits,
-    RpcMiddleware,
+    Limits,
+    Middleware,
     WebSocketChannel,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
@@ -17,7 +17,7 @@ async def test_ping_bypasses_saturated_handlers_and_observation():
         release = asyncio.Event()
         middleware_calls = []
 
-        class Middleware(RpcMiddleware):
+        class RequestRecorder(Middleware):
             @asynccontextmanager
             async def request(self, scope):
                 middleware_calls.append(scope)
@@ -31,8 +31,8 @@ async def test_ping_bypasses_saturated_handlers_and_observation():
             await release.wait()
 
         service = RpcDefinition(
-            limits=RpcLimits(max_concurrency=1, max_pending_requests=1),
-            middleware=[Middleware()],
+            limits=Limits(max_concurrency=1, max_pending_requests=1),
+            middleware=[RequestRecorder()],
         )
         service.socket("/rpc", channels=[channel])
         async with InMemorySocketFactory(service) as factory:

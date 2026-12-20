@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 import pytest
 from fastapi_canon.websockets import (
-    RpcSocketProtocol,
+    SocketProtocol,
     WebSocketChannel,
 )
 from fastapi_canon.websockets.codegen import (
@@ -40,7 +40,7 @@ from tests.unit.websockets.test_sockets_typed import Ping, Pong
 channel = WebSocketChannel(namespace="messages")
 
 
-@socket_of(channel, protocol=RpcSocketProtocol("example"))
+@socket_of(channel, protocol=SocketProtocol("example"))
 async def union(
     message: Annotated[Ping | Pong, Field(discriminator="type")],
 ) -> Annotated[Ping | Pong, Field(discriminator="type")]:

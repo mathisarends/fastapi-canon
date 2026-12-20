@@ -14,30 +14,30 @@ from fastapi_canon.websockets.activity import (
     notify_activity,
 )
 from fastapi_canon.websockets.connection import (
-    RpcConnection,
+    Connection,
+    Disconnect,
+    Limits,
     RpcConnectionClose,
-    RpcDisconnect,
-    RpcLimits,
     RpcWebSocket,
 )
 from fastapi_canon.websockets.socket_messages import SocketMessages
 
 
-class RpcMessageType(StrEnum):
+class MessageType(StrEnum):
     TEXT = "text"
     BINARY = "binary"
 
 
-type RpcSocketMessage = str | bytes
+type SocketMessage = str | bytes
 
-_IncomingT = TypeVar("_IncomingT", default=RpcSocketMessage)
+_IncomingT = TypeVar("_IncomingT", default=SocketMessage)
 _OutgoingT = TypeVar("_OutgoingT", default=str | bytes | bytearray | memoryview)
 
 _TOKEN = re.compile(r"[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*")
 
 
 @dataclass(frozen=True, slots=True)
-class RpcSocketProtocol:
+class SocketProtocol:
     name: str
     version: str | None = None
     encoding: str = "json"
@@ -76,7 +76,7 @@ class RpcSocketProtocol:
 
 
 # smelt: ignore-next[typing/prefer-inline-type-parameters] -- defaults need Python 3.13
-class RpcSocket(Generic[_IncomingT, _OutgoingT]):
+class Socket(Generic[_IncomingT, _OutgoingT]):
     __slots__ = (
         "_activity",
         "_connection",
@@ -92,33 +92,33 @@ class RpcSocket(Generic[_IncomingT, _OutgoingT]):
     )
 
     _socket: RpcWebSocket
-    _connection: RpcConnection
-    _messages: tuple[RpcMessageType, ...]
-    _protocol: RpcSocketProtocol | None
+    _connection: Connection
+    _messages: tuple[MessageType, ...]
+    _protocol: SocketProtocol | None
     _message_contract: SocketMessages | None
     _activity: NotifyActivity | None
     _send_timeout_seconds: float | None
     _queue: asyncio.Queue[_IncomingT]
     _request_close: Callable[[RpcConnectionClose, str], None]
-    _disconnected: Callable[[RpcDisconnect], None]
+    _disconnected: Callable[[Disconnect], None]
     _lock: asyncio.Lock
 
     def __init__(self) -> None:
-        raise TypeError("RpcSocket instances are created by fastapi_canon.websockets")
+        raise TypeError("Socket instances are created by fastapi_canon.websockets")
 
     @classmethod
     def create(
         cls,
         socket: RpcWebSocket,
-        connection: RpcConnection,
-        messages: tuple[RpcMessageType, ...],
+        connection: Connection,
+        messages: tuple[MessageType, ...],
         *,
-        protocol: RpcSocketProtocol | None,
+        protocol: SocketProtocol | None,
         message_contract: SocketMessages | None,
-        limits: RpcLimits,
+        limits: Limits,
         activity: NotifyActivity | None,
         request_close: Callable[[RpcConnectionClose, str], None],
-        disconnected: Callable[[RpcDisconnect], None],
+        disconnected: Callable[[Disconnect], None],
     ) -> Self:
         self = cls.__new__(cls)
         self._socket = socket
@@ -135,11 +135,11 @@ class RpcSocket(Generic[_IncomingT, _OutgoingT]):
         return self
 
     @property
-    def messages(self) -> tuple[RpcMessageType, ...]:
+    def messages(self) -> tuple[MessageType, ...]:
         return self._messages
 
     @property
-    def protocol(self) -> RpcSocketProtocol | None:
+    def protocol(self) -> SocketProtocol | None:
         return self._protocol
 
     def __aiter__(self) -> Self:
@@ -148,7 +148,7 @@ class RpcSocket(Generic[_IncomingT, _OutgoingT]):
     async def __anext__(self) -> _IncomingT:
         try:
             return await self.receive()
-        except RpcDisconnect:
+        except Disconnect:
             raise StopAsyncIteration from None
 
     @property
@@ -157,7 +157,7 @@ class RpcSocket(Generic[_IncomingT, _OutgoingT]):
 
     async def receive(self) -> _IncomingT:
         if self.closed and self._queue.empty():
-            raise RpcDisconnect(
+            raise Disconnect(
                 self._connection.close_code or RpcConnectionClose.NORMAL,
                 self._connection.close_reason,
             )
@@ -172,20 +172,20 @@ class RpcSocket(Generic[_IncomingT, _OutgoingT]):
                 self._request_close(
                     RpcConnectionClose.INTERNAL_ERROR, "Invalid outgoing socket message"
                 )
-                raise RpcDisconnect(
+                raise Disconnect(
                     RpcConnectionClose.INTERNAL_ERROR, "Invalid outgoing socket message"
                 ) from None
         if isinstance(frame, str):
-            message_type = RpcMessageType.TEXT
+            message_type = MessageType.TEXT
         elif isinstance(frame, bytes | bytearray | memoryview):
-            message_type = RpcMessageType.BINARY
+            message_type = MessageType.BINARY
         else:
-            raise TypeError("RpcSocket.send() expects str or bytes")
+            raise TypeError("Socket.send() expects str or bytes")
         if message_type not in self._messages:
             raise TypeError(f"This socket does not send {message_type} messages")
         async with self._lock:
             if self.closed:
-                raise RpcDisconnect(reason="The socket is closed")
+                raise Disconnect(reason="The socket is closed")
             try:
                 async with asyncio.timeout(self._send_timeout_seconds):
                     if isinstance(frame, str):
@@ -195,7 +195,7 @@ class RpcSocket(Generic[_IncomingT, _OutgoingT]):
                         data = bytes(frame)
                         await self._socket.send_bytes(data)
                         size = len(data)
-            except RpcDisconnect as error:
+            except Disconnect as error:
                 self._disconnected(error)
                 raise
             except TimeoutError:
@@ -205,7 +205,7 @@ class RpcSocket(Generic[_IncomingT, _OutgoingT]):
                 await notify_activity(
                     self._activity, "slow_consumer_closed", self._connection
                 )
-                raise RpcDisconnect(
+                raise Disconnect(
                     RpcConnectionClose.POLICY_VIOLATION, "Client too slow"
                 ) from None
         await notify_activity(
@@ -220,7 +220,7 @@ class RpcSocket(Generic[_IncomingT, _OutgoingT]):
     ) -> None:
         await self._connection.close(close, reason=reason)
 
-    async def enqueue(self, message: RpcSocketMessage) -> bool:
+    async def enqueue(self, message: SocketMessage) -> bool:
         value: Any = message
         if self._message_contract is not None:
             try:

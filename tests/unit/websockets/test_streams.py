@@ -6,14 +6,14 @@ from uuid import UUID
 import pytest
 from fastapi_canon import Inject
 from fastapi_canon.websockets import (
+    BinaryInput,
+    BinaryOutput,
+    Connection,
+    Limits,
     ProtocolDefinitionError,
-    RpcBinaryInput,
-    RpcBinaryOutput,
-    RpcConnection,
     RpcConnectionClose,
     RpcError,
     RpcInputEnded,
-    RpcLimits,
     RpcReject,
     RpcRejection,
     RpcStreamClose,
@@ -68,14 +68,14 @@ def test_direction_is_derived_from_the_handler_signature() -> None:
         yield b""
 
     @channel.stream()
-    async def pushed(output: Inject[RpcBinaryOutput]) -> None: ...
+    async def pushed(output: Inject[BinaryOutput]) -> None: ...
 
     @channel.stream(input_content_type="audio/pcm")
-    async def uploaded(frames: Inject[RpcBinaryInput]) -> None: ...
+    async def uploaded(frames: Inject[BinaryInput]) -> None: ...
 
     @channel.stream(content_type="audio/pcm")
     async def duplex(
-        frames: Inject[RpcBinaryInput], output: Inject[RpcBinaryOutput]
+        frames: Inject[BinaryInput], output: Inject[BinaryOutput]
     ) -> None: ...
 
     streams = {stream.name: stream for stream in channel.streams}
@@ -94,7 +94,7 @@ def test_generator_with_input_points_to_the_coroutine_form() -> None:
     with pytest.raises(ProtocolDefinitionError, match=r"await output.send"):
 
         @channel.stream()
-        async def invalid(frames: Inject[RpcBinaryInput]) -> AsyncIterator[bytes]:
+        async def invalid(frames: Inject[BinaryInput]) -> AsyncIterator[bytes]:
             yield b""
 
 
@@ -111,7 +111,7 @@ def test_input_content_type_requires_input() -> None:
 def test_coroutine_streams_need_binary_input_or_output() -> None:
     channel = WebSocketChannel(namespace="media")
 
-    with pytest.raises(ProtocolDefinitionError, match="RpcBinaryInput and/or"):
+    with pytest.raises(ProtocolDefinitionError, match="BinaryInput and/or"):
 
         @channel.stream()
         async def invalid() -> None: ...
@@ -121,7 +121,7 @@ def test_stream_path_parameters_must_be_path_variables() -> None:
     channel = WebSocketChannel(namespace="media")
 
     @channel.stream()
-    async def upload(session_id: UUID, frames: Inject[RpcBinaryInput]) -> None: ...
+    async def upload(session_id: UUID, frames: Inject[BinaryInput]) -> None: ...
 
     with pytest.raises(ProtocolDefinitionError, match="session_id"):
         RpcDefinition().stream("/uploads/{upload_id}", upload)
@@ -133,7 +133,7 @@ def test_stream_path_parameters_reject_models() -> None:
     with pytest.raises(ProtocolDefinitionError, match="path variable"):
 
         @channel.stream()
-        async def upload(session: Recording, frames: Inject[RpcBinaryInput]) -> None:
+        async def upload(session: Recording, frames: Inject[BinaryInput]) -> None:
             pass
 
 
@@ -141,11 +141,11 @@ def test_contract_describes_direction_and_input_content_type() -> None:
     channel = WebSocketChannel(namespace="media")
 
     @channel.stream(input_content_type="audio/pcm")
-    async def upload(frames: Inject[RpcBinaryInput]) -> None: ...
+    async def upload(frames: Inject[BinaryInput]) -> None: ...
 
     @channel.stream(content_type="audio/opus", input_content_type="audio/pcm")
     async def talk(
-        frames: Inject[RpcBinaryInput], output: Inject[RpcBinaryOutput]
+        frames: Inject[BinaryInput], output: Inject[BinaryOutput]
     ) -> None: ...
 
     service = RpcDefinition()
@@ -175,7 +175,7 @@ async def test_client_to_server_frames_arrive_in_order_until_end() -> None:
     recording = Recording()
 
     @channel.stream()
-    async def upload(frames: Inject[RpcBinaryInput], target: Inject[Recording]) -> None:
+    async def upload(frames: Inject[BinaryInput], target: Inject[Recording]) -> None:
         async for frame in frames:
             target.frames.append(frame)
         assert frames.ended
@@ -197,9 +197,7 @@ async def test_bidirectional_output_continues_after_input_end() -> None:
     channel = WebSocketChannel(namespace="voice")
 
     @channel.stream()
-    async def echo(
-        frames: Inject[RpcBinaryInput], output: Inject[RpcBinaryOutput]
-    ) -> None:
+    async def echo(frames: Inject[BinaryInput], output: Inject[BinaryOutput]) -> None:
         received = [frame async for frame in frames]
         await output.send(b"got " + b",".join(received))
         await output.send(memoryview(b"done"))
@@ -217,9 +215,7 @@ async def test_bidirectional_input_and_output_run_concurrently() -> None:
     channel = WebSocketChannel(namespace="voice")
 
     @channel.stream()
-    async def echo(
-        frames: Inject[RpcBinaryInput], output: Inject[RpcBinaryOutput]
-    ) -> None:
+    async def echo(frames: Inject[BinaryInput], output: Inject[BinaryOutput]) -> None:
         async for frame in frames:
             await output.send(frame.upper())
 
@@ -236,7 +232,7 @@ async def test_push_based_output_without_input() -> None:
     channel = WebSocketChannel(namespace="media")
 
     @channel.stream()
-    async def ticks(output: Inject[RpcBinaryOutput]) -> None:
+    async def ticks(output: Inject[BinaryOutput]) -> None:
         for value in (b"1", b"2"):
             await output.send(value)
 
@@ -263,7 +259,7 @@ async def test_invalid_input_is_a_protocol_error(frames, expected) -> None:
     channel = WebSocketChannel(namespace="uploads")
 
     @channel.stream()
-    async def upload(frames: Inject[RpcBinaryInput]) -> None:
+    async def upload(frames: Inject[BinaryInput]) -> None:
         async for _ in frames:
             pass
         await asyncio.Event().wait()
@@ -297,12 +293,12 @@ async def test_oversized_input_frames_close_the_stream() -> None:
     channel = WebSocketChannel(namespace="uploads")
 
     @channel.stream()
-    async def upload(frames: Inject[RpcBinaryInput]) -> None:
+    async def upload(frames: Inject[BinaryInput]) -> None:
         async for _ in frames:
             pass
 
     async with RpcTestClient(
-        _service(upload), "/stream", limits=RpcLimits(max_message_bytes=4)
+        _service(upload), "/stream", limits=Limits(max_message_bytes=4)
     ) as client:
         await client.send_frame(b"12345")
         assert await client.closed() == (RpcConnectionClose.MESSAGE_TOO_BIG, "")
@@ -314,7 +310,7 @@ async def test_disconnect_before_end_aborts_the_handler(code) -> None:
     recording = Recording()
 
     @channel.stream()
-    async def upload(frames: Inject[RpcBinaryInput], target: Inject[Recording]) -> None:
+    async def upload(frames: Inject[BinaryInput], target: Inject[Recording]) -> None:
         try:
             async for frame in frames:
                 target.frames.append(frame)
@@ -338,12 +334,12 @@ async def test_reader_applies_backpressure_with_a_bounded_queue() -> None:
     received: list[bytes] = []
 
     @channel.stream()
-    async def upload(frames: Inject[RpcBinaryInput]) -> None:
+    async def upload(frames: Inject[BinaryInput]) -> None:
         await gate.wait()
         received.extend([frame async for frame in frames])
 
     async with RpcTestClient(
-        _service(upload), "/stream", limits=RpcLimits(max_queue_size=2)
+        _service(upload), "/stream", limits=Limits(max_queue_size=2)
     ) as client:
         for index in range(5):
             await client.send_frame(bytes([index]))
@@ -362,7 +358,7 @@ async def test_path_variables_are_validated_and_typed() -> None:
     seen: list[UUID] = []
 
     @channel.stream()
-    async def media(voice_session_id: UUID, output: Inject[RpcBinaryOutput]) -> None:
+    async def media(voice_session_id: UUID, output: Inject[BinaryOutput]) -> None:
         seen.append(voice_session_id)
         await output.send(voice_session_id.bytes)
 
@@ -389,9 +385,9 @@ async def test_ownership_recipe_refuses_a_second_connection() -> None:
     @channel.stream()
     async def media(
         voice_session_id: UUID,
-        frames: Inject[RpcBinaryInput],
-        output: Inject[RpcBinaryOutput],
-        connection: Inject[RpcConnection],
+        frames: Inject[BinaryInput],
+        output: Inject[BinaryOutput],
+        connection: Inject[Connection],
         owners: Inject[MediaOwners],
     ) -> None:
         async with owners.claim(voice_session_id) as claimed:
@@ -429,7 +425,7 @@ async def test_handler_failures_close_with_internal_error() -> None:
     channel = WebSocketChannel(namespace="uploads")
 
     @channel.stream()
-    async def upload(frames: Inject[RpcBinaryInput]) -> None:
+    async def upload(frames: Inject[BinaryInput]) -> None:
         await frames.receive()
         raise RuntimeError("boom")
 
@@ -556,7 +552,7 @@ async def test_output_after_close_raises_instead_of_hanging() -> None:
 
     @channel.stream()
     async def push(
-        output: Inject[RpcBinaryOutput], connection: Inject[RpcConnection]
+        output: Inject[BinaryOutput], connection: Inject[Connection]
     ) -> None:
         await connection.close()
         try:
@@ -572,6 +568,6 @@ async def test_output_after_close_raises_instead_of_hanging() -> None:
 
 def test_binary_endpoints_cannot_be_constructed_directly() -> None:
     with pytest.raises(TypeError):
-        RpcBinaryInput()
+        BinaryInput()
     with pytest.raises(TypeError):
-        RpcBinaryOutput()
+        BinaryOutput()

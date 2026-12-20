@@ -6,7 +6,7 @@ not a promise to maintain other framework integrations.
 
 ## Message size and transport buffering
 
-`RpcLimits.max_message_bytes` defaults to 1 MiB and is checked after
+`Limits.max_message_bytes` defaults to 1 MiB and is checked after
 `RpcWebSocket.receive()` returns an assembled message. Configure the transport's
 message-size limit too, so oversized input is rejected before the application
 buffers it. For Uvicorn with its explicit `websockets` backend:
@@ -17,7 +17,7 @@ uvicorn my_api:web --ws websockets --ws-max-size 1048576 --ws-max-queue 4
 
 The Python equivalents are `uvicorn.run(..., ws="websockets",
 ws_max_size=1_048_576, ws_max_queue=4)`. Use the same value in
-`RpcLimits(max_message_bytes=1_048_576)`. The message limit applies to the combined
+`Limits(max_message_bytes=1_048_576)`. The message limit applies to the combined
 payload of a fragmented WebSocket message, not independently to each fragment.
 The transport may close oversized messages with WebSocket code 1009 before fastapi_canon.websockets
 can produce a JSON-RPC response.
@@ -121,12 +121,12 @@ Implement `RpcWebSocket` and pass it to `app.serve(socket)`. The protocol consis
 of a handshake property and six async operations:
 
 ```python
-from fastapi_canon.websockets import RpcHandshake
+from fastapi_canon.websockets import Handshake
 
 
 class MySocket:
     @property
-    def handshake(self) -> RpcHandshake: ...
+    def handshake(self) -> Handshake: ...
 
     async def accept(self, subprotocol: str | None = None) -> None: ...
     async def reject(self, rejection, reason: str) -> None: ...
@@ -136,9 +136,9 @@ class MySocket:
     async def close(self, close, reason: str) -> None: ...
 ```
 
-`RpcHandshake` carries the request path, headers, query parameters, path
+`Handshake` carries the request path, headers, query parameters, path
 parameters, offered subprotocols, and optional client address. Signal client
-disconnects by raising `RpcDisconnect` from `receive()` or a send operation.
+disconnects by raising `Disconnect` from `receive()` or a send operation.
 
 `app.serve()` matches the handshake path to the declared endpoint. Pass
 `root_path=` when an upstream server has already consumed a URL prefix.
@@ -229,7 +229,7 @@ socket.server_to_client.hold()
   Caller cancellation propagates and does not deliver the cancelled frame.
 
 Use one controller per connection direction. Disconnect releases blocked sends
-with `RpcDisconnect`, cancels delay waits, and clears held frames. Controllers
+with `Disconnect`, cancels delay waits, and clears held frames. Controllers
 own no background workers; temporary wait tasks are awaited during cleanup.
 
 `InMemorySocketFactory` runs a service for each generated-client connection and

@@ -804,7 +804,7 @@ async def test_served_close_preserves_code_in_requests_notifications_and_closed(
     async with asyncio.timeout(10):
         from fastapi_canon import Inject
         from fastapi_canon.websockets import (
-            RpcConnection,
+            Connection,
             RpcConnectionClose,
             WebSocketChannel,
         )
@@ -813,7 +813,7 @@ async def test_served_close_preserves_code_in_requests_notifications_and_closed(
         channel = WebSocketChannel(namespace="disconnect")
 
         @channel.method
-        async def fail(connection: Inject[RpcConnection]) -> None:
+        async def fail(connection: Inject[Connection]) -> None:
             await connection.close(
                 RpcConnectionClose.INTERNAL_ERROR, reason="server failure"
             )

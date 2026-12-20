@@ -30,7 +30,7 @@ from fastapi_canon.websockets.protocol import (
     ChannelPathParams,
     RpcProtocol,
 )
-from fastapi_canon.websockets.sockets import RpcSocketProtocol
+from fastapi_canon.websockets.sockets import SocketProtocol
 from fastapi_canon.websockets.streams import RpcStreamDirection
 from fastapi_canon.websockets.websocket import (
     REJECTION_CLOSE_CODES,
@@ -327,7 +327,7 @@ def _close(binding: RpcErrorBinding[Any]) -> CloseDocument:
     return document
 
 
-def _socket_protocol(protocol: RpcSocketProtocol) -> SocketProtocolDocument:
+def _socket_protocol(protocol: SocketProtocol) -> SocketProtocolDocument:
     document: SocketProtocolDocument
     if protocol.version is None:
         document = {"name": protocol.name, "encoding": protocol.encoding}

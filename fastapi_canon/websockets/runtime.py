@@ -19,12 +19,12 @@ from fastapi_canon.websockets.codec import RpcCodec
 from fastapi_canon.websockets.connection import (
     REJECTION_CLOSES,
     STARTUP_EXPIRED,
+    Connection,
+    ConnectionExpiry,
+    Disconnect,
+    Limits,
     RpcBeforeAccept,
-    RpcConnection,
     RpcConnectionClose,
-    RpcConnectionExpiry,
-    RpcDisconnect,
-    RpcLimits,
     RpcReject,
     RpcRejection,
     RpcRejections,
@@ -77,10 +77,10 @@ from fastapi_canon.websockets.server import (
     RpcErrorMapper,
     RpcServer,
 )
-from fastapi_canon.websockets.sockets import RpcMessageType, RpcSocket
+from fastapi_canon.websockets.sockets import MessageType, Socket
 from fastapi_canon.websockets.streams import (
-    RpcBinaryInput,
-    RpcBinaryOutput,
+    BinaryInput,
+    BinaryOutput,
     RpcInputEndMessage,
     RpcStreamClose,
 )
@@ -106,7 +106,7 @@ async def serve_endpoint(
     resolver: RpcResolverLike | None = None,
     context: object | Mapping[type[Any], object] | None = None,
     error_mapper: RpcErrorMapper | None = None,
-    limits: RpcLimits | None = None,
+    limits: Limits | None = None,
     before_accept: RpcBeforeAccept | None = None,
     rejections: RpcRejections | None = None,
     middleware: Sequence[RpcMiddlewareLike] = (),
@@ -144,7 +144,7 @@ async def serve_stream_endpoint(
     *,
     resolver: RpcResolverLike | None = None,
     context: object | Mapping[type[Any], object] | None = None,
-    limits: RpcLimits | None = None,
+    limits: Limits | None = None,
     before_accept: RpcBeforeAccept | None = None,
     error_mapper: RpcErrorMapper | None = None,
     rejections: RpcRejections | None = None,
@@ -177,7 +177,7 @@ async def serve_socket_endpoint(
     *,
     resolver: RpcResolverLike | None = None,
     context: object | Mapping[type[Any], object] | None = None,
-    limits: RpcLimits | None = None,
+    limits: Limits | None = None,
     before_accept: RpcBeforeAccept | None = None,
     rejections: RpcRejections | None = None,
     middleware: Sequence[RpcMiddlewareLike] = (),
@@ -211,7 +211,7 @@ async def serve_socket_endpoint(
                 resolved=resolved,
                 values=values,
                 path_values=path_values,
-                limits=limits if limits is not None else RpcLimits(),
+                limits=limits if limits is not None else Limits(),
                 rejections=rejections,
                 activity=activity,
             )
@@ -224,13 +224,13 @@ async def _serve_endpoint(
     resolver: RpcResolverLike | None = None,
     context: object | Mapping[type[Any], object] | None = None,
     error_mapper: RpcErrorMapper | None = None,
-    limits: RpcLimits | None = None,
+    limits: Limits | None = None,
     before_accept: RpcBeforeAccept | None = None,
     rejections: RpcRejections | None = None,
     activity: NotifyActivity | None = None,
     middleware: Sequence[RpcMiddlewareLike] = (),
 ) -> None:
-    limits = limits or RpcLimits()
+    limits = limits or Limits()
     prepared = await _prepare(
         endpoint,
         socket,
@@ -262,12 +262,12 @@ async def _serve_endpoint(
 async def _run_rpc_endpoint(
     endpoint: RpcEndpoint[Any],
     socket: RpcWebSocket,
-    connection: RpcConnection,
+    connection: Connection,
     *,
     resolved: RpcResolver,
     values: dict[type[Any], object],
     error_mapper: RpcErrorMapper | None,
-    limits: RpcLimits,
+    limits: Limits,
     rejections: RpcRejections | None,
     activity: NotifyActivity | None,
     middleware: Sequence[RpcMiddlewareLike],
@@ -308,11 +308,11 @@ class _RpcSession:
         self,
         endpoint: RpcEndpoint[Any],
         socket: RpcWebSocket,
-        connection: RpcConnection,
+        connection: Connection,
         resolved: RpcResolver,
         values: dict[type[Any], object],
         error_mapper: RpcErrorMapper | None,
-        limits: RpcLimits,
+        limits: Limits,
         rejections: RpcRejections | None,
         activity: NotifyActivity | None,
         middleware: Sequence[RpcMiddlewareLike],
@@ -414,7 +414,7 @@ class _RpcSession:
             self.close_value = (shutdown, self.connection.close_reason)
             self.connection.record_close(shutdown, self.connection.close_reason)
             if not self.client_closed:
-                with suppress(RpcDisconnect):
+                with suppress(Disconnect):
                     await self.socket.close(*self.close_value)
             self.connection.mark_closed()
             raise
@@ -426,7 +426,7 @@ class _RpcSession:
                     self._pending_rejections,
                 )
             if not self.client_closed and (not self.connection.closed):
-                with suppress(RpcDisconnect):
+                with suppress(Disconnect):
                     await self.socket.close(*self.close_value)
             self.connection.mark_closed()
 
@@ -449,7 +449,7 @@ class _RpcSession:
                     self._outgoing.task_done()
         except asyncio.CancelledError:
             raise
-        except RpcDisconnect as error:
+        except Disconnect as error:
             self.client_closed = True
             self.request_close(error.code, error.reason, error.raw_close_code)
         except TimeoutError as error:
@@ -604,7 +604,7 @@ class _RpcSession:
                 task = asyncio.create_task(self._invoke(items, batch, controls))
                 self._tasks.add(task)
                 task.add_done_callback(self._invocation_done)
-        except RpcDisconnect as error:
+        except Disconnect as error:
             self.client_closed = True
             self.request_close(error.code, error.reason, error.raw_close_code)
         except Exception as error:  # noqa: BLE001 -- adapter and request failures must close the connection
@@ -763,14 +763,14 @@ async def _serve_stream_endpoint(
     *,
     resolver: RpcResolverLike | None = None,
     context: object | Mapping[type[Any], object] | None = None,
-    limits: RpcLimits | None = None,
+    limits: Limits | None = None,
     before_accept: RpcBeforeAccept | None = None,
     error_mapper: RpcErrorMapper | None = None,
     rejections: RpcRejections | None = None,
     activity: NotifyActivity | None = None,
     middleware: Sequence[RpcMiddlewareLike] = (),
 ) -> None:
-    limits = limits or RpcLimits()
+    limits = limits or Limits()
     stream = endpoint.stream
     prepared = await _prepare(
         endpoint,
@@ -821,7 +821,7 @@ async def _prepare(
     path_params = (
         socket.handshake.path_params or endpoint.match(socket.handshake.path) or {}
     )
-    connection = RpcConnection.create(endpoint.name, socket, path_params)
+    connection = Connection.create(endpoint.name, socket, path_params)
     drain_session = current_drain_session()
     if drain_session is not None:
         drain_session.connection = connection
@@ -830,7 +830,7 @@ async def _prepare(
     state = current_serving()
     if state is not None:
         state.scope.connection = connection
-    base_values = {**values, RpcConnection: connection}
+    base_values = {**values, Connection: connection}
     if (
         endpoint.subprotocol is not None
         and endpoint.subprotocol not in socket.handshake.subprotocols
@@ -868,8 +868,8 @@ async def _prepare(
             return None
         if accepted_values is not None:
             base_values.update(accepted_values)
-    expiry = base_values.get(RpcConnectionExpiry)
-    if isinstance(expiry, RpcConnectionExpiry):
+    expiry = base_values.get(ConnectionExpiry)
+    if isinstance(expiry, ConnectionExpiry):
         connection.expire_at(expiry.expires_at)
     if endpoint.service.drain.draining:
         record_rejection(RpcRejection.UNAVAILABLE)
@@ -885,7 +885,7 @@ async def _prepare(
 @asynccontextmanager
 async def _accepted(
     socket: RpcWebSocket,
-    connection: RpcConnection,
+    connection: Connection,
 ) -> AsyncGenerator[None, None]:
     task = asyncio.current_task()
     assert task is not None
@@ -914,7 +914,7 @@ async def _accepted(
     finally:
         connection.track_startup(None)
         if not connection.closed:
-            with suppress(RpcDisconnect):
+            with suppress(Disconnect):
                 await socket.close(
                     connection.close_code or RpcConnectionClose.NORMAL,
                     connection.close_reason,
@@ -925,12 +925,12 @@ async def _accepted(
 async def _run_stream_endpoint(
     endpoint: RpcStreamEndpoint[Any],
     socket: RpcWebSocket,
-    connection: RpcConnection,
+    connection: Connection,
     *,
     resolved: RpcResolver,
     values: dict[type[Any], object],
     path_values: dict[str, Any],
-    limits: RpcLimits,
+    limits: Limits,
     error_mapper: RpcErrorMapper | None,
     rejections: RpcRejections | None,
     activity: NotifyActivity | None,
@@ -955,11 +955,11 @@ class _StreamSession:
         self,
         endpoint: RpcStreamEndpoint[Any],
         socket: RpcWebSocket,
-        connection: RpcConnection,
+        connection: Connection,
         resolved: RpcResolver,
         values: dict[type[Any], object],
         path_values: dict[str, Any],
-        limits: RpcLimits,
+        limits: Limits,
         error_mapper: RpcErrorMapper | None,
         rejections: RpcRejections | None,
         activity: NotifyActivity | None,
@@ -983,19 +983,19 @@ class _StreamSession:
         self.client_closed = False
         self.connection.set_close_handler(self.request_close)
         self._binary_input = (
-            RpcBinaryInput.create(self.limits.max_queue_size)
+            BinaryInput.create(self.limits.max_queue_size)
             if self.stream.has_input
             else None
         )
         if not self.stream.is_generator:
             self.values = {
                 **self.values,
-                RpcBinaryOutput: RpcBinaryOutput.create(
+                BinaryOutput: BinaryOutput.create(
                     self.socket, self.connection, self.activity
                 ),
             }
             if self._binary_input is not None:
-                self.values[RpcBinaryInput] = self._binary_input
+                self.values[BinaryInput] = self._binary_input
         self.generator: AsyncGenerator[Any, None] | None = None
 
     async def run(self) -> None:
@@ -1042,11 +1042,11 @@ class _StreamSession:
                 except Exception as error:  # noqa: BLE001 -- generator cleanup must still close the socket
                     self._close_stream_error(error)
             if not self.client_closed:
-                with suppress(RpcDisconnect):
+                with suppress(Disconnect):
                     await self.socket.close(*self.close_value)
             self.connection.mark_closed()
 
-    def client_disconnected(self, error: RpcDisconnect) -> None:
+    def client_disconnected(self, error: Disconnect) -> None:
         self.client_closed = True
         self.request_close(error.code, error.reason, error.raw_close_code)
 
@@ -1074,7 +1074,7 @@ class _StreamSession:
             self.request_close(RpcConnectionClose.NORMAL, "")
         except asyncio.CancelledError:
             raise
-        except RpcDisconnect as error:
+        except Disconnect as error:
             self.client_disconnected(error)
         except Exception as error:  # noqa: BLE001 -- output failures follow the binary stream close policy
             self._close_stream_error(error)
@@ -1085,7 +1085,7 @@ class _StreamSession:
             self.request_close(RpcConnectionClose.NORMAL, "")
         except asyncio.CancelledError:
             raise
-        except RpcDisconnect as error:
+        except Disconnect as error:
             self.client_disconnected(error)
         except Exception as error:  # noqa: BLE001 -- user stream handlers follow the configured close policy
             self._close_stream_error(error)
@@ -1130,7 +1130,7 @@ class _StreamSession:
                         self.connection,
                         len(frame),
                     )
-        except RpcDisconnect as error:
+        except Disconnect as error:
             self.client_disconnected(error)
         except Exception as error:  # noqa: BLE001 -- input failures follow the binary stream close policy
             self._close_stream_error(error)
@@ -1174,12 +1174,12 @@ def _is_input_end(frame: str) -> bool:
 async def _run_socket(
     endpoint: RpcSocketEndpoint[Any],
     socket: RpcWebSocket,
-    connection: RpcConnection,
+    connection: Connection,
     *,
     resolved: RpcResolver,
     values: dict[type[Any], object],
     path_values: dict[str, Any],
-    limits: RpcLimits,
+    limits: Limits,
     rejections: RpcRejections | None,
     activity: NotifyActivity | None,
 ) -> None:
@@ -1202,11 +1202,11 @@ class _SocketSession:
         self,
         endpoint: RpcSocketEndpoint[Any],
         socket: RpcWebSocket,
-        connection: RpcConnection,
+        connection: Connection,
         resolved: RpcResolver,
         values: dict[type[Any], object],
         path_values: dict[str, Any],
-        limits: RpcLimits,
+        limits: Limits,
         rejections: RpcRejections | None,
         activity: NotifyActivity | None,
     ) -> None:
@@ -1228,7 +1228,7 @@ class _SocketSession:
         )
         self.client_closed = False
         self.connection.set_close_handler(self.request_close)
-        self._socket_handle = RpcSocket.create(
+        self._socket_handle = Socket.create(
             self.socket,
             self.connection,
             self.definition.messages,
@@ -1239,7 +1239,7 @@ class _SocketSession:
             request_close=self.request_close,
             disconnected=self.client_disconnected,
         )
-        self.values = {**self.values, RpcSocket: self._socket_handle}
+        self.values = {**self.values, Socket: self._socket_handle}
 
     async def run(self) -> None:
         try:
@@ -1279,11 +1279,11 @@ class _SocketSession:
             self._close_failure(error)
         finally:
             if not self.client_closed:
-                with suppress(RpcDisconnect):
+                with suppress(Disconnect):
                     await self.socket.close(*self.close_value)
             self.connection.mark_closed()
 
-    def client_disconnected(self, error: RpcDisconnect) -> None:
+    def client_disconnected(self, error: Disconnect) -> None:
         if not self.client_closed:
             self.client_closed = True
             self.request_close(error.code, error.reason, error.raw_close_code)
@@ -1308,7 +1308,7 @@ class _SocketSession:
 
     def _close_failure(self, error: Exception) -> None:
         leaves = _leaf_exceptions(error)
-        failure = next((e for e in leaves if not isinstance(e, RpcDisconnect)), None)
+        failure = next((e for e in leaves if not isinstance(e, Disconnect)), None)
         if failure is None:
             self.request_close(RpcConnectionClose.NORMAL, "")
             return
@@ -1352,9 +1352,7 @@ class _SocketSession:
                     self.request_close(RpcConnectionClose.MESSAGE_TOO_BIG, "")
                     return
                 message_type = (
-                    RpcMessageType.TEXT
-                    if isinstance(message, str)
-                    else RpcMessageType.BINARY
+                    MessageType.TEXT if isinstance(message, str) else MessageType.BINARY
                 )
                 if message_type not in self.definition.messages:
                     self.request_close(
@@ -1367,7 +1365,7 @@ class _SocketSession:
                 await notify_activity(
                     self.activity, "stream_frame_received", self.connection, size
                 )
-        except RpcDisconnect as error:
+        except Disconnect as error:
             self.client_disconnected(error)
         except Exception as error:
             record_error(error)
@@ -1381,7 +1379,7 @@ class _ClosableSession(Protocol):
     close_event: asyncio.Event
     close_value: tuple[RpcConnectionClose, str]
     client_closed: bool
-    connection: RpcConnection
+    connection: Connection
 
 
 def _request_session_close(
@@ -1408,7 +1406,7 @@ def _leaf_exceptions(error: Exception) -> list[Exception]:
 
 
 class _Prepared(NamedTuple):
-    connection: RpcConnection
+    connection: Connection
     resolver: RpcResolver
     values: dict[type[Any], object]
     # smelt: ignore-next[typing/untyped-dict-field] -- handler path parameters

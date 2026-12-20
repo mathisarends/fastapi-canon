@@ -14,16 +14,16 @@ from fastapi.testclient import TestClient
 from fastapi.websockets import WebSocketState
 from fastapi_canon import Inject
 from fastapi_canon.websockets import (
+    BinaryInput,
+    BinaryOutput,
+    Connection,
+    Disconnect,
     ProtocolDefinitionError,
-    RpcBinaryInput,
-    RpcBinaryOutput,
-    RpcConnection,
-    RpcDisconnect,
     RpcErrorBinding,
     RpcReject,
     RpcRejection,
     RpcRejections,
-    RpcSocket,
+    Socket,
     WebSocketChannel,
 )
 from fastapi_canon.websockets.adapters.fastapi import (
@@ -42,12 +42,12 @@ class EchoParams(BaseModel):
 
 
 def create_service(
-    *, path: str = "/rpc", connections: list[RpcConnection] | None = None
+    *, path: str = "/rpc", connections: list[Connection] | None = None
 ) -> RpcDefinition:
     channel = WebSocketChannel(namespace="demo")
 
     @channel.method()
-    async def echo(params: EchoParams, connection: Inject[RpcConnection]) -> EchoParams:
+    async def echo(params: EchoParams, connection: Inject[Connection]) -> EchoParams:
         if connections is not None:
             connections.append(connection)
         return params
@@ -144,7 +144,7 @@ def test_router_serves_binary_stream() -> None:
 async def test_send_translates_websocket_disconnect() -> None:
     socket = await _socket_failing_with(WebSocketDisconnect())
 
-    with pytest.raises(RpcDisconnect):
+    with pytest.raises(Disconnect):
         await socket.send("message")
 
 
@@ -165,8 +165,8 @@ def test_router_serves_bidirectional_streams_without_cancellation_leaks() -> Non
     @channel.stream()
     async def media(
         session_id: int,
-        frames: Inject[RpcBinaryInput],
-        output: Inject[RpcBinaryOutput],
+        frames: Inject[BinaryInput],
+        output: Inject[BinaryOutput],
     ) -> None:
         async for frame in frames:
             await output.send(str(session_id).encode() + b":" + frame)
@@ -189,7 +189,7 @@ def test_router_rejects_invalid_stream_path_variables_as_not_found() -> None:
     channel = WebSocketChannel(namespace="voice")
 
     @channel.stream()
-    async def media(session_id: int, output: Inject[RpcBinaryOutput]) -> None: ...
+    async def media(session_id: int, output: Inject[BinaryOutput]) -> None: ...
 
     service = RpcDefinition()
     service.stream("/voice/{session_id}/media", media)
@@ -1113,7 +1113,7 @@ def create_socket_app(released: list[bool]) -> FastAPI:
             ),
         ),
     )
-    async def terminal(socket: Inject[RpcSocket], session: Inject[JobSession]) -> None:
+    async def terminal(socket: Inject[Socket], session: Inject[JobSession]) -> None:
         try:
             await socket.send(f"hello {session.actor.name}")
             async for message in socket:

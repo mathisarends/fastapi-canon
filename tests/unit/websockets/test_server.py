@@ -6,11 +6,11 @@ from typing import Any
 
 import pytest
 from fastapi_canon.websockets import (
+    Limits,
+    Middleware,
     RpcError,
     RpcErrorCode,
     RpcFailure,
-    RpcLimits,
-    RpcMiddleware,
     RpcServer,
     RpcSuccess,
     WebSocketChannel,
@@ -64,7 +64,7 @@ async def test_deadlines_include_semaphore_wait_and_method_none_disables_default
             return "ok"
 
         server = channel.create_server(
-            limits=RpcLimits(max_concurrency=1, request_timeout_seconds=10),
+            limits=Limits(max_concurrency=1, request_timeout_seconds=10),
             strict_errors=True,
         )
 
@@ -247,7 +247,7 @@ async def test_a_request_is_answered_with_its_result(
 async def test_middleware_receives_request_outcome_and_duration(
     handler: GreetingState,
 ) -> None:
-    class Instrumentation(RpcMiddleware):
+    class Instrumentation(Middleware):
         def __init__(self) -> None:
             self.requests = []
             self.responses = []
@@ -492,7 +492,7 @@ async def test_batch_runs_concurrently_with_shared_limit() -> None:
         await release.wait()
         running -= 1
 
-    server = channel.create_server(limits=RpcLimits(max_concurrency=2))
+    server = channel.create_server(limits=Limits(max_concurrency=2))
     batch = [
         {"jsonrpc": "2.0", "id": index, "method": "batch.wait"} for index in range(3)
     ]
@@ -505,7 +505,7 @@ async def test_batch_runs_concurrently_with_shared_limit() -> None:
 
 
 async def test_batch_size_limit_rejects_batch() -> None:
-    server = broken_app.create_server(limits=RpcLimits(max_batch_size=0))
+    server = broken_app.create_server(limits=Limits(max_batch_size=0))
     response = await server.handle(
         [{"jsonrpc": "2.0", "id": 1, "method": "greeting.break"}]
     )

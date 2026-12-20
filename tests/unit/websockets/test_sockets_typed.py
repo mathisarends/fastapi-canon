@@ -9,12 +9,12 @@ from typing import Annotated, Any, Literal
 import pytest
 from fastapi_canon import Inject
 from fastapi_canon.websockets import (
+    MessageType,
     ProtocolDefinitionError,
     RpcConnectionClose,
     RpcErrorBinding,
-    RpcMessageType,
     RpcRejection,
-    RpcSocketProtocol,
+    SocketProtocol,
     WebSocketChannel,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
@@ -305,16 +305,14 @@ async def test_serialization_aliases_and_serializers_define_the_output() -> None
 def test_typed_sockets_reject_incompatible_framing_and_encoding() -> None:
     with pytest.raises(ProtocolDefinitionError, match="text"):
 
-        @socket_of(
-            WebSocketChannel(namespace="binary"), messages=(RpcMessageType.BINARY,)
-        )
+        @socket_of(WebSocketChannel(namespace="binary"), messages=(MessageType.BINARY,))
         async def binary(message: Ping) -> Pong: ...
 
     with pytest.raises(ProtocolDefinitionError, match="JSON"):
 
         @socket_of(
             WebSocketChannel(namespace="encoding"),
-            protocol=RpcSocketProtocol("x", encoding="cbor"),
+            protocol=SocketProtocol("x", encoding="cbor"),
         )
         async def cbor(message: Ping) -> Pong: ...
 

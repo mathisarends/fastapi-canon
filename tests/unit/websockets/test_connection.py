@@ -1,7 +1,7 @@
 from dataclasses import replace
 
 import pytest
-from fastapi_canon.websockets import RpcConnection, RpcHandshake
+from fastapi_canon.websockets import Connection, Handshake
 from fastapi_canon.websockets.testing import InMemorySocket
 
 
@@ -11,9 +11,9 @@ def test_explicit_empty_path_parameters_override_the_handshake(
 ) -> None:
     class Socket(InMemorySocket):
         @property
-        def handshake(self) -> RpcHandshake:
+        def handshake(self) -> Handshake:
             return replace(super().handshake, path_params={"room": "one"})
 
-    connection = RpcConnection.create("room", Socket("/rooms/one"), path_params)
+    connection = Connection.create("room", Socket("/rooms/one"), path_params)
 
     assert connection.path_params == ({"room": "one"} if path_params is None else {})

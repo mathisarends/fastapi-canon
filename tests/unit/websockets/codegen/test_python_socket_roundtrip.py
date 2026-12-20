@@ -8,13 +8,13 @@ from urllib.parse import urlsplit
 import pytest
 from fastapi_canon import Inject
 from fastapi_canon.websockets import (
+    Disconnect,
+    MessageType,
     RpcConnectionClose,
-    RpcDisconnect,
     RpcErrorBinding,
-    RpcMessageType,
     RpcRejection,
-    RpcSocket,
-    RpcSocketProtocol,
+    Socket,
+    SocketProtocol,
     WebSocketChannel,
 )
 from fastapi_canon.websockets.codegen import generate_python_client
@@ -48,7 +48,7 @@ tabs = browser.child("tabs")
         ),
     ),
 )
-async def cdp(socket: Inject[RpcSocket]) -> None:
+async def cdp(socket: Inject[Socket]) -> None:
     async for message in socket:
         if message == "done":
             return
@@ -62,10 +62,10 @@ async def cdp(socket: Inject[RpcSocket]) -> None:
 @socket_of(
     tabs,
     "cdp",
-    protocol=RpcSocketProtocol("cdp", version="1.3", schemas=("cdp.json",)),
-    messages=(RpcMessageType.TEXT,),
+    protocol=SocketProtocol("cdp", version="1.3", schemas=("cdp.json",)),
+    messages=(MessageType.TEXT,),
 )
-async def tab_cdp(tab_id: str, socket: Inject[RpcSocket]) -> None:
+async def tab_cdp(tab_id: str, socket: Inject[Socket]) -> None:
     await socket.send(tab_id)
 
 
@@ -111,7 +111,7 @@ class LoopbackSocket:
             raise self._closed
         try:
             return await self.socket.client_receive()
-        except RpcDisconnect:
+        except Disconnect:
             self._closed = self._close_error()
             raise self._closed from None
 

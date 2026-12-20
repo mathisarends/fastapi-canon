@@ -319,7 +319,7 @@ async def video(project_id: int) -> AsyncIterator[bytes]:
 
 
 @router.socket("/{project_id}/live", requires=can_manage)
-async def live(socket: Inject[RpcSocket], user: Inject[CurrentUser]) -> None:
+async def live(socket: Inject[Socket], user: Inject[CurrentUser]) -> None:
     await socket.send(user.name)
 
 
@@ -365,42 +365,40 @@ and 503. OpenRPC lists them in `x-canon-handshake-errors` on the server, binary
 stream or socket. RPC operations list their own errors under `errors`.
 Keep native `@router.websocket` handlers on a separate router.
 
-## Share WebSocket connection policy
+<a id="share-websocket-connection-policy"></a>
 
-Pass a `WebSocketPolicy` to the router to share connection options across its
-`include_channel()`, `socket()` and `stream()` declarations.
+## Share WebSocket connection options
+
+Use `websocket=` to share options across `include_channel()`, `include_channels()`,
+`socket()` and `stream()` on one router.
 
 ```python
-from fastapi_canon import WebSocketPolicy
+from fastapi_canon import APIRouter, Inject
+from fastapi_canon.websockets import MessageType, Socket, WebSocketOptions
 
-transport = WebSocketPolicy(middleware=[telemetry], strict_errors=True)
+options = WebSocketOptions(middleware=[telemetry], strict_errors=True)
 router = APIRouter(
     prefix="/browsers/{browser_id}",
     namespace="browser",
     requires=signed_in,
-    websocket_policy=transport,
+    websocket=options,
 )
 
 
-@router.socket("/video", messages=(RpcMessageType.BINARY,), limits=video_limits)
-async def video(socket: Inject[RpcSocket]) -> None: ...
+@router.socket("/video", messages=(MessageType.BINARY,), limits=video_limits)
+async def video(socket: Inject[Socket]) -> None: ...
 ```
 
-A policy holds `context`, `hooks`, `resolver`,
-`middleware`, `error_mapper`, `strict_errors` and `before_accept`. `protocol`,
-`messages`, `closes`, `limits`, `drain` and `version` stay on each declaration.
-
-- `hooks` and `middleware` add up, policy first. Declare gate errors with
-  `raises=`. Low-level `rejects` and `rejections` belong on each mount.
-- A declaration may set another option only when the policy leaves it unset;
-  otherwise, also for an explicit `None` or `False`, it raises `ConfigurationError`.
-  Declare public endpoints on a router without the policy.
-- `extend(...)` returns a new policy with the same rules.
-- The policy applies to declarations on its own router. A router with a policy
-  rejects WebSocket routes, including later ones on routers it includes, unless
-  they were declared under that policy or an extension of it.
-  Changes to native included routers are checked again before route inspection
-  or dispatch; unprotected Starlette registrations are also rejected.
+- Router `hooks` and `middleware` run before those on the mount.
+- Set `context`, `resolver`, `error_mapper`, `strict_errors` and `before_accept`
+  once. Repeating a router value on a mount raises `ConfigurationError`, even
+  with `None` or `False`.
+- Keep `protocol`, `messages`, `closes`, `limits`, `drain`, `version`, `rejects`
+  and `rejections` on each mount. Declare gate errors with `raises=`.
+- Pass the same options or `options.extend(...)` to included routers.
+  Canon rejects WebSocket routes missing the required options, including
+  routes added later through FastAPI or Starlette. Use a separate router
+  for native WebSockets.
 
 See [WebSocket streams](04-websockets.md) for controls, limits,
 error mappings, dependency lifetimes and generated resource APIs. Operation names

@@ -2,8 +2,8 @@ import asyncio
 
 import pytest
 from fastapi_canon.websockets import (
+    Disconnect,
     RpcConnectionClose,
-    RpcDisconnect,
     RpcReject,
     RpcRejection,
     WebSocketChannel,
@@ -65,7 +65,7 @@ async def test_drop_after_frames_preserves_close_information(side, code):
     assert await receive() == "one"
     assert await receive() == "two"
     for _ in range(2):
-        with pytest.raises(RpcDisconnect) as raised:
+        with pytest.raises(Disconnect) as raised:
             await receive()
         assert raised.value.raw_close_code == code
         assert raised.value.reason == "injected drop"
@@ -81,10 +81,10 @@ async def test_drop_predicate_disconnects_both_views(side):
     faults.drop_when = lambda frame: frame == "drop"
     faults.close_code = 1011
     faults.reason = "predicate"
-    with pytest.raises(RpcDisconnect):
+    with pytest.raises(Disconnect):
         await send("drop")
     for receive in (socket.receive, socket.client.recv):
-        with pytest.raises(RpcDisconnect) as raised:
+        with pytest.raises(Disconnect) as raised:
             await receive()
         assert raised.value.raw_close_code == 1011
         assert raised.value.reason == "predicate"
@@ -158,11 +158,11 @@ async def test_disconnect_cleans_held_frames_and_wakes_blocked_sends(side):
         sending = asyncio.create_task(send("blocked"))
         await faults.blocked.wait()
         await socket.client_disconnect(1006, "abrupt")
-        with pytest.raises(RpcDisconnect):
+        with pytest.raises(Disconnect):
             await sending
         faults.release()
         assert faults.held_count == 0
-        with pytest.raises(RpcDisconnect):
+        with pytest.raises(Disconnect):
             await receive()
         assert asyncio.all_tasks() == baseline
 
@@ -196,7 +196,7 @@ async def test_fixed_and_per_frame_delay_use_the_injected_clock_and_cleanup(side
         sending = asyncio.create_task(send("discard"))
         _, ready = await clock.waiting.get()
         await socket.client_disconnect()
-        with pytest.raises(RpcDisconnect):
+        with pytest.raises(Disconnect):
             await sending
         assert ready.cancelled()
         assert asyncio.all_tasks() == baseline
@@ -205,7 +205,7 @@ async def test_fixed_and_per_frame_delay_use_the_injected_clock_and_cleanup(side
 async def test_server_close_code_and_reason_reach_the_client_adapter():
     socket = InMemorySocket("/rpc")
     await socket.close(RpcConnectionClose.INTERNAL_ERROR, "server failure")
-    with pytest.raises(RpcDisconnect) as raised:
+    with pytest.raises(Disconnect) as raised:
         await socket.client.recv()
     assert raised.value.code == RpcConnectionClose.INTERNAL_ERROR
     assert socket.client.close_code == 1011

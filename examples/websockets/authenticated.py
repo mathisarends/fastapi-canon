@@ -13,9 +13,9 @@ from fastapi_canon import (
     gate,
 )
 from fastapi_canon.websockets import (
-    RpcConnectionExpiry,
+    ConnectionExpiry,
     WebSocketChannel,
-    WebSocketPolicy,
+    WebSocketOptions,
 )
 from starlette.requests import HTTPConnection
 
@@ -66,14 +66,14 @@ async def signed_in(connection: HTTPConnection, sessions: Inject[Sessions]) -> L
     return login
 
 
-async def session_expiry(login: Inject[Login]) -> RpcConnectionExpiry:
-    return RpcConnectionExpiry(login.expires_at)
+async def session_expiry(login: Inject[Login]) -> ConnectionExpiry:
+    return ConnectionExpiry(login.expires_at)
 
 
 def create_app() -> FastAPI:
     router = APIRouter(
         requires=[trusted_origin, signed_in],
-        websocket_policy=WebSocketPolicy(context=session_expiry),
+        websocket=WebSocketOptions(context=session_expiry),
     )
     channel = WebSocketChannel(namespace="account")
 
