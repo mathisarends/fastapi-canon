@@ -10,6 +10,10 @@ All notable changes to `fastapi-canon` are documented in this file.
   `Feature(workers=...)` with `Feature(background=...)` and `run_workers()` with
   `run_background()`. Handlers start with FastAPI by default. Remove
   `workers=True` and [set `background=False` in API-only processes](docs/24-upgrading.md#unreleased-background-handlers).
+- Unexpected RPC failures always return `-32603` with `internal_error`.
+  Catch `RpcRemoteError` for these failures, including on methods with Canon
+  error declarations. Remove checks for `ProblemError` with `internal_server_error`
+  from this RPC fallback. Keep handling declared problems as before.
 
 ### Added
 
