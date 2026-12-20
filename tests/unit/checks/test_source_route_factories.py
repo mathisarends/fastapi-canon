@@ -11,7 +11,7 @@ import fastapi_canon.cli as canon_cli
 PRELUDE = """
 from fastapi.sse import EventSourceResponse
 from fastapi_canon import APIRouter, Error, Feature
-from fastapi_canon import WebSocketChannel
+from fastapi_canon import WebSocket
 from fastapi_canon.routing.http import CanonRouter
 raise RuntimeError('Source must never be imported')
 class Missing(Exception): pass
@@ -180,7 +180,7 @@ def test_local_rpc_channel_uses_factory_scope(
 ) -> None:
     status, report = analyze("""
 def factory():
-    channel = WebSocketChannel('projects')
+    channel = WebSocket("/ws", default_namespace="projects")
     @channel.method
     async def endpoint(): fail()
     return channel

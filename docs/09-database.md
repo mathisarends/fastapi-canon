@@ -151,11 +151,11 @@ class TaskProvider(Provider):
 
 
 router = APIRouter(prefix="/tasks", requires=signed_in)
-channel = WebSocketChannel(namespace="tasks")
+socket = WebSocket("/rpc", default_namespace="tasks")
 
 
 @router.get("/recent", response_class=EventSourceResponse)
-@channel.stream()
+@socket.stream()
 async def recent(
     tasks: Inject[ServiceScope[TaskService]],
 ) -> AsyncIterator[TaskResponse]:
@@ -165,7 +165,7 @@ async def recent(
         yield to_response(task)
 
 
-router.include_channel(channel, path="/rpc")
+router.include_websocket(socket)
 ```
 
 Close the scope before yielding or waiting for the next message. The factory
@@ -200,7 +200,7 @@ REQUEST-scoped `AsyncSession` into both.
 
 ```python
 @router.delete("/projects/{project_id}")
-@channel.method()
+@socket.method()
 async def remove(project_id: int, delete_project: Inject[DeleteProject]) -> bool:
     return await delete_project(project_id)
 ```

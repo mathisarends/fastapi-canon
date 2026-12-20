@@ -11,6 +11,16 @@ All notable changes to `fastapi-canon` are documented in this file.
   Set `package` to the full Python import path, such as `acme.projects_client`,
   before generating. Existing calls through the client stay the same.
 
+- Replace the root `WebSocketChannel` import with `WebSocket`. Move the path,
+  `name=`, `subprotocol=`, `summary=` and connection options to
+  `socket = WebSocket("/ws", default_namespace="tasks")`. The default prefixes
+  direct methods and streams. `socket.namespace("projects")` adds an independent
+  namespace on the same path. Use a dotted name for nested namespaces.
+  Replace `router.include_channel(...)` and `router.include_channels(...)` with
+  `Feature(sockets=[socket], ...)` or `router.include_websocket(socket)` to inherit
+  a router's prefix and gates. Move handshake `raises=` to `rejects=`.
+  See [WebSocket migration](docs/24-upgrading.md#websocket-endpoints).
+
 - Update wrappers that mirror `Composition`, `Composition.for_test` or
   `ContractSelection` to accept `bundles=`. Keep passing `prefix=` and
   `router_factory=` by keyword. Signature introspection now exposes these

@@ -159,7 +159,7 @@ def validate_websocket_paths(
     sources.extend(
         (feature.name, app.router.prefix + prefix, router)
         for feature in features
-        for router in feature.routers
+        for router in feature.all_routers
     )
     seen: dict[str, _WebSocketClaim] = {}
     for owner, shared_prefix, router in sources:
@@ -400,7 +400,9 @@ def check_http_paths(
     ]
     if prepared_router is not None:
         feature_routers = [
-            (feature.name, router) for feature in features for router in feature.routers
+            (feature.name, router)
+            for feature in features
+            for router in feature.all_routers
         ]
         owners = [
             name
@@ -508,7 +510,7 @@ def raise_check_errors(report: CheckReport) -> None:
 
 
 def flatten_routers(features: tuple[Feature, ...]) -> tuple[APIRouter, ...]:
-    return tuple(router for feature in features for router in feature.routers)
+    return tuple(router for feature in features for router in feature.all_routers)
 
 
 def flatten_provider_sources(
@@ -981,7 +983,7 @@ class _CheckComposition:
                 f.name for f in self.composition.all_features if f.exception_handlers
             ),
             "http.routers": tuple(
-                f.name for f in self.composition.all_features if f.routers
+                f.name for f in self.composition.all_features if f.all_routers
             ),
             "errors": tuple(
                 f.name
@@ -1075,7 +1077,7 @@ class _CheckComposition:
         feature_routers = [
             (feature.name, router)
             for feature in self.composition.all_features
-            for router in feature.routers
+            for router in feature.all_routers
         ]
         owners = [
             name
@@ -1190,7 +1192,7 @@ class _CheckComposition:
         self.description = describe_composition(
             tuple(
                 FeatureSource(
-                    f.name, f.routers, tuple(qualified_name(p) for p in f.providers)
+                    f.name, f.all_routers, tuple(qualified_name(p) for p in f.providers)
                 )
                 for f in self.composition.all_features
             ),

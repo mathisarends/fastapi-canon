@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from fastapi import FastAPI
 
-from fastapi_canon.websockets.channel import WebSocketChannel
+from fastapi_canon.websockets.channel import WebSocket, WebSocketChannel
 from fastapi_canon.websockets.contract import (
     RpcContract,
     ServerVariable,
@@ -69,10 +69,10 @@ def load_contract_source(
             f"{reference} is an RpcDefinition; reference the FastAPI application "
             "that mounts it instead"
         )
-    if isinstance(source, WebSocketChannel):
+    if isinstance(source, (WebSocketChannel, WebSocket)):
         raise ProtocolReferenceError(
-            f"{reference} is a WebSocketChannel. Mount it with "
-            "router.include_channel() and reference the FastAPI application"
+            f"{reference} is a {type(source).__name__}. Reference the FastAPI "
+            "application that mounts the endpoint"
         )
     if not isinstance(source, RpcContract):
         raise ProtocolReferenceError(

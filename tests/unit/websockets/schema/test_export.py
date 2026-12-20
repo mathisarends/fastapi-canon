@@ -3,7 +3,7 @@ import json
 import pytest
 from fastapi import FastAPI
 from fastapi_canon import APIRouter
-from fastapi_canon.websockets import ServerVariable, WebSocketChannel
+from fastapi_canon.websockets import ServerVariable, WebSocket
 from fastapi_canon.websockets.schema.export import (
     ProtocolReferenceError,
     load_contract_source,
@@ -15,7 +15,7 @@ from tests.unit.websockets.test_contract import contract
 REFERENCE = "tests.unit.websockets.test_contract:contract"
 APP_REFERENCE = "tests.unit.websockets.schema.test_export:app"
 
-health = WebSocketChannel(namespace="health")
+health = WebSocket("/rpc", default_namespace="health")
 
 
 @health.method()
@@ -24,7 +24,7 @@ async def ping() -> str:
 
 
 router = APIRouter(prefix="/api")
-router.include_channel(health, path="/rpc")
+router.include_websocket(health)
 app = FastAPI(title="Health")
 app.include_router(router)
 
@@ -52,14 +52,18 @@ def test_server_options_require_an_application_reference() -> None:
 
 
 @pytest.mark.parametrize(
-    ("attribute", "actual_type"),
-    [("channel", "WebSocketChannel"), ("service", "RpcDefinition")],
+    ("reference", "actual_type"),
+    [
+        ("tests.unit.websockets.test_contract:channel", "WebSocketChannel"),
+        ("tests.unit.websockets.test_contract:service", "RpcDefinition"),
+        (f"{__name__}:health", "WebSocket"),
+    ],
 )
-def test_channel_and_service_references_are_rejected(
-    attribute: str, actual_type: str
+def test_unmounted_contract_references_are_rejected(
+    reference: str, actual_type: str
 ) -> None:
     with pytest.raises(ProtocolReferenceError, match=actual_type):
-        load_contract_source(f"tests.unit.websockets.test_contract:{attribute}")
+        load_contract_source(reference)
 
 
 def test_contract_is_rendered_as_json() -> None:

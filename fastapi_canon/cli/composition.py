@@ -125,7 +125,7 @@ def _inspect_rpc(args: argparse.Namespace) -> int:
         for method in mount.methods:
             print(f"  method: {method}")
         for method in mount.methods_added_after_mount:
-            print(f"  registered after include_channel(): {method}")
+            print(f"  registered after mounting: {method}")
     return 0
 
 

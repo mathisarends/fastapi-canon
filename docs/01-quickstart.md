@@ -87,17 +87,14 @@ silently closed connection.
 ## Step 3: a WebSocket method
 
 ```python
-from fastapi_canon import WebSocketChannel
+from fastapi_canon import WebSocket
 
-projects = WebSocketChannel(namespace="projects")
+socket = WebSocket("/ws", default_namespace="projects")
 
 
-@projects.method(raises=[project_missing])
+@socket.method(raises=[project_missing])
 async def cancel(project_id: int) -> None:
     require_project(project_id)
-
-
-router.include_channel(projects, path="/ws")
 ```
 
 The same `project_missing` error now covers HTTP, SSE and RPC.
@@ -106,7 +103,7 @@ The same `project_missing` error now covers HTTP, SSE and RPC.
 
 ```python
 app = Composition(
-    features=(Feature(name="projects", routers=[router]),),
+    features=(Feature(name="projects", routers=[router], sockets=[socket]),),
     errors=ErrorOptions(type_base="https://api.example.com/problems"),
 ).build(FastAPI())
 ```

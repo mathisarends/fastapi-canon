@@ -1,5 +1,8 @@
 # Migrate WebSocket applications to Canon
 
+To replace `router.include_channel` and `router.include_channels`, follow
+[WebSocket endpoints](../../24-upgrading.md#websocket-endpoints).
+
 For `WebSocketChannel`, explicit message streams and `@router.stream(path)`,
 follow the [0.37.0 channel migration](../../24-upgrading.md#websocket-channels).
 For declaring endpoints on `APIRouter`, follow the

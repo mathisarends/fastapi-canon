@@ -5,7 +5,8 @@ from typing import Annotated
 
 import pytest
 from fastapi import APIRouter as FastAPIRouter
-from fastapi import Depends, FastAPI, Header, WebSocket
+from fastapi import Depends, FastAPI, Header
+from fastapi import WebSocket as FastAPIWebSocket
 from fastapi.testclient import TestClient
 from starlette.requests import HTTPConnection
 from starlette.routing import WebSocketRoute
@@ -20,7 +21,7 @@ from fastapi_canon.websockets import (
     RpcErrorBinding,
     RpcRejection,
     Socket,
-    WebSocketChannel,
+    WebSocket,
 )
 
 
@@ -80,13 +81,13 @@ def test_context_admits_each_connection_before_accepting_it(kind: str) -> None:
         "rejects": [UNAUTHORIZED],
     }
     if kind == "channel":
-        session = WebSocketChannel(namespace="me")
+        session = WebSocket("/session", default_namespace="me", **endpoint)
 
         @session.method()
         async def name(user: Inject[User]) -> str:
             return user.name
 
-        router.include_channel(session, path="/session", **endpoint)
+        router.include_websocket(session)
 
     elif kind == "socket":
 
@@ -207,7 +208,7 @@ async def anonymous(user: Inject[Socket]) -> None:
     await user.close()
 
 
-async def native(websocket: WebSocket) -> None:
+async def native(websocket: FastAPIWebSocket) -> None:
     await websocket.close()
 
 
@@ -257,7 +258,7 @@ def test_late_native_child_routes_cannot_bypass_gates() -> None:
     )
     calls: list[str] = []
 
-    async def late(websocket: WebSocket) -> None:
+    async def late(websocket: FastAPIWebSocket) -> None:
         calls.append("unauthenticated")
         await websocket.accept()
         await websocket.close()

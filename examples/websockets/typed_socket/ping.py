@@ -2,7 +2,7 @@ from typing import Literal
 
 from fastapi import FastAPI
 from fastapi_canon import APIRouter, Composition, Feature, Inject
-from fastapi_canon.websockets import Socket, WebSocketChannel
+from fastapi_canon.websockets import Socket, WebSocket
 from pydantic import BaseModel, ConfigDict
 
 
@@ -18,7 +18,7 @@ class Pong(BaseModel):
     value: int
 
 
-messages = WebSocketChannel(namespace="messages")
+messages = WebSocket("/rpc", default_namespace="messages", name="rpc")
 type PingSocket = Socket[Ping, Pong]
 
 
@@ -28,7 +28,7 @@ async def health() -> bool:
 
 
 router = APIRouter(namespace="messages")
-router.include_channel(messages, path="/rpc", name="rpc")
+router.include_websocket(messages)
 
 
 @router.socket("/messages/ping", name="ping")

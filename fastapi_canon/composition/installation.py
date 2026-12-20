@@ -173,7 +173,7 @@ def apply_composition(
     feature_routers = [
         (feature, router)
         for feature in composition.all_features
-        for router in feature.routers
+        for router in feature.all_routers
     ]
     owners = tuple(
         feature

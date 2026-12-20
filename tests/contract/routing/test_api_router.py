@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
 
 from fastapi_canon import APIRouter, Composition, Feature, export_contracts
-from fastapi_canon.websockets import WebSocketChannel
+from fastapi_canon.websockets import WebSocket
 
 
 def test_one_router_exports_http_sse_and_rpc_with_effective_paths() -> None:
@@ -25,8 +25,9 @@ def test_one_router_exports_http_sse_and_rpc_with_effective_paths() -> None:
         called.append("sse")
         yield project_id
 
-    projects = WebSocketChannel(namespace="projects")
-    tasks = WebSocketChannel(namespace="tasks")
+    session = WebSocket("/{project_id}/session")
+    projects = session.namespace("projects")
+    tasks = session.namespace("tasks")
 
     @projects.method("rename")
     async def rename() -> None:
@@ -36,10 +37,7 @@ def test_one_router_exports_http_sse_and_rpc_with_effective_paths() -> None:
     async def create() -> None:
         called.append("rpc")
 
-    session = WebSocketChannel()
-    session.include_channel(projects)
-    session.include_channel(tasks)
-    router.include_channel(session, path="/{project_id}/session")
+    router.include_websocket(session)
 
     parent = APIRouter(prefix="/v1")
     parent.include_router(router)
@@ -66,8 +64,8 @@ def test_one_router_exports_http_sse_and_rpc_with_effective_paths() -> None:
 
 
 def test_multiple_channel_endpoints_with_the_same_suffix_export_separately() -> None:
-    projects = WebSocketChannel(namespace="projects")
-    tasks = WebSocketChannel(namespace="tasks")
+    projects = WebSocket("/{project_id}/session", default_namespace="projects")
+    tasks = WebSocket("/{project_id}/tasks/session", default_namespace="tasks")
 
     @projects.method("rename")
     async def rename() -> None:
@@ -78,8 +76,8 @@ def test_multiple_channel_endpoints_with_the_same_suffix_export_separately() -> 
         return None
 
     router = APIRouter(prefix="/projects")
-    router.include_channel(projects, path="/{project_id}/session")
-    router.include_channel(tasks, path="/{project_id}/tasks/session")
+    router.include_websocket(projects)
+    router.include_websocket(tasks)
     app = FastAPI()
     app.include_router(router)
     contract = export_contracts(app, kinds=["openrpc"]).openrpc

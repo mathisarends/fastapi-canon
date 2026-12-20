@@ -4,12 +4,11 @@ from dataclasses import dataclass
 from dishka import Provider, Scope, provide
 from fastapi import FastAPI
 from fastapi_canon import (
-    APIRouter,
     Composition,
     Error,
     Feature,
     Inject,
-    WebSocketChannel,
+    WebSocket,
     authenticated,
     gate,
 )
@@ -66,15 +65,15 @@ async def signed_in(connection: HTTPConnection, sessions: Inject[Sessions]) -> L
 
 
 def create_app() -> FastAPI:
-    router = APIRouter(requires=[trusted_origin, signed_in])
-    channel = WebSocketChannel(namespace="account")
+    ws = WebSocket(
+        "/rpc", default_namespace="account", requires=[trusted_origin, signed_in]
+    )
 
-    @channel.method()
+    @ws.method()
     async def whoami(identity: Inject[RequestIdentity]) -> str:
         return identity.login.user
 
-    router.include_channel(channel, path="/rpc")
-    feature = Feature(name="account", routers=[router], providers=[Dependencies])
+    feature = Feature(name="account", sockets=[ws], providers=[Dependencies])
     return Composition(features=(feature,)).build(FastAPI())
 
 

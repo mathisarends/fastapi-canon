@@ -4,7 +4,7 @@ Mark application services with `Inject[T]`. Canon resolves them by type and keep
 them out of the public contract.
 
 ```python
-from fastapi_canon import Inject, WebSocketChannel
+from fastapi_canon import Inject, WebSocket
 
 
 class TaskStore:
@@ -12,7 +12,8 @@ class TaskStore:
         return 1
 
 
-tasks = WebSocketChannel(namespace="tasks")
+socket = WebSocket("/rpc")
+tasks = socket.namespace("tasks")
 
 
 @tasks.method()
@@ -29,7 +30,7 @@ Canon uses "context" for several mechanisms:
 | Term | Declared with | When it runs | Supplies |
 | --- | --- | --- | --- |
 | Injected service | Dishka provider | When a handler asks for it | Services such as repositories |
-| Connection context | `include_channel(..., context=async_function)` | Once per WebSocket, before acceptance | One typed value |
+| Connection context | `WebSocket(..., context=async_function)` | Once per WebSocket, before acceptance | One typed value |
 | Adapter hook | `CanonWebSocketRouter(context=..., hooks=(...))` | With the connection context | Inputs for the context function |
 | Server values | `channel.create_server(context=object)` | When you build the server | Known objects, for tests and small applications |
 
@@ -82,7 +83,7 @@ several calls need it:
 from dataclasses import dataclass
 
 from dishka import Provider, Scope, from_context, provide
-from fastapi_canon import APIRouter, Inject
+from fastapi_canon import Inject, WebSocket
 
 
 @dataclass(frozen=True)
@@ -102,10 +103,7 @@ class Resources(Provider):
         return Feed(project.key)
 
 
-router = APIRouter()
-router.include_channel(
-    events, path="/projects/{project_id}", requires=signed_in, context=prepare
-)
+events = WebSocket("/projects/{project_id}", requires=signed_in, context=prepare)
 ```
 
 Add `Resources` to the feature's `providers`. Here `signed_in` supplies the

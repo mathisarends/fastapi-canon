@@ -33,7 +33,7 @@ def test_core_runtime_and_cli_help_work_without_optional_tools() -> None:
             assert client.get("/health").json() == {"status": "ok"}
         assert "/health" in app.openapi()["paths"]
         assert not any(name.startswith("fastapi_canon.sse") for name in sys.modules)
-        from fastapi_canon import WebSocketChannel
+        from fastapi_canon import WebSocket
         from fastapi_canon.websockets import Socket
         from fastapi_canon.cli import main
         for args in (["--help"], ["sse", "--help"], ["websockets", "--help"]):

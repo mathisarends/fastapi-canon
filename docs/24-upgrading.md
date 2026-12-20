@@ -19,6 +19,41 @@ seconds to finish running deliveries and periodic passes during shutdown.
 To retain immediate cancellation, pass `background=BackgroundOptions(grace_seconds=0)`
 to `build()` or `grace_seconds=0` to `run_background()` or `group.run()`.
 
+### WebSocket endpoints
+
+Move the path from `router.include_channel` to `WebSocket`. Replace the
+channel's `namespace=` with `default_namespace=` and keep the existing handler
+decorators. Register the socket after declaring its handlers.
+
+```python
+from fastapi_canon import Feature, WebSocket
+
+socket = WebSocket("/ws", default_namespace="tasks", requires=signed_in)
+
+
+@socket.method()
+async def count() -> int:
+    return 3
+
+
+tasks = Feature(name="tasks", sockets=[socket])
+```
+
+- To keep a router's prefix and gates, replace `router.include_channel` with
+  `router.include_websocket(socket)` and keep `Feature(routers=[router])`.
+- Use `socket.namespace("projects")` alongside `default_namespace="tasks"`
+  for `projects.rename`. Use `socket.namespace("tasks.projects")` if the
+  existing name is `tasks.projects.rename`.
+- Replace `include_channels` with one `WebSocket("/ws")` and
+  [`socket.namespace("tasks")`](04-websockets.md#share-a-socket-across-namespaces)
+  for each group. For existing reusable groups import `WebSocketChannel` from
+  `fastapi_canon.websockets` and pass `channels=[tasks, projects]` to `WebSocket`.
+- Move connection options to `WebSocket`. Use `rejects=` for handshake errors
+  and `raises=` for shared RPC errors. Keep the same path, namespace and
+  endpoint name to preserve generated clients.
+- If you also use FastAPI's connection type, import it as
+  `from fastapi import WebSocket as FastAPIWebSocket`.
+
 ## Upgrade to 0.40.0
 
 **Prepared, unpublished.** Review these changes before upgrading from 0.39.0.

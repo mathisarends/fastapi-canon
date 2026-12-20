@@ -25,7 +25,7 @@ from fastapi_canon.error import ErrorRegistry
 from fastapi_canon.sse.codegen.ir import build_ir as stream_ir
 from fastapi_canon.sse.codegen.openapi import export_schema
 from fastapi_canon.sse.codegen.python import generate_python
-from fastapi_canon.websockets import WebSocketChannel
+from fastapi_canon.websockets import WebSocket, WebSocketChannel
 from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
@@ -166,10 +166,11 @@ def test_sse_logs_registered_error_missing_from_raises(
 def test_nested_plain_router_keeps_declarations_isolated_between_applications() -> None:
     from fastapi import APIRouter, FastAPI
 
-    from examples.canonical_errors.app import router
+    from examples.canonical_errors.app import feature as projects
 
     parent = APIRouter(prefix="/nested")
-    parent.include_router(router)
+    for router in projects.all_routers:
+        parent.include_router(router)
     feature = Feature(name="projects", routers=[parent])
     first = Composition(
         features=[feature], errors=ErrorOptions(type_base="urn:first:problem")
@@ -278,7 +279,7 @@ async def test_rpc_router_serves_all_endpoint_kinds_with_one_contract() -> None:
     async def ping() -> str:
         return "pong"
 
-    @channel.stream()  # type: ignore[arg-type]  # Runtime checks require a free function.
+    @channel.stream()
     async def frames() -> AsyncIterator[bytes]:
         yield b"frame"
 
@@ -346,14 +347,14 @@ def test_nested_public_extensions_keep_aliases_and_valid_contract_references() -
         extensions_model=PublicFields,
         extensions=public_fields,
     )
-    channel = WebSocketChannel(namespace="items")
+    channel = WebSocket("/ws", default_namespace="items")
 
     @channel.method(raises=[error])
     async def missing() -> None:
         raise Missing("private")
 
     router = APIRouter()
-    router.include_channel(channel, path="/ws")
+    router.include_websocket(channel)
     app = Composition(
         features=[Feature(name="items", routers=[router])],
         errors=ErrorOptions(type_base="urn:test:problems"),

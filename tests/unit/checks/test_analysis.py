@@ -819,8 +819,8 @@ def test_nested_gates_declare_predicate_failures_for_http_and_rpc(
         PRELUDE
         + """
 from fastapi_canon import gate
-from fastapi_canon import WebSocketChannel
-channel = WebSocketChannel()
+from fastapi_canon import WebSocket
+channel = WebSocket("/ws")
 @gate(raises=[missing])
 def visible():
     raise Missing()

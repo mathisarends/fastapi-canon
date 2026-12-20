@@ -27,7 +27,7 @@ scope.
 
 | Responsibility | Public imports | Guide |
 | --- | --- | --- |
-| Shared application router and composable channels | `fastapi_canon.APIRouter`, `fastapi_canon.WebSocketChannel` | [One feature router](20-routers.md) |
+| Application routers and WebSocket endpoints | `fastapi_canon.APIRouter`, `fastapi_canon.WebSocket` | [One feature router](20-routers.md) |
 | Application composition and Dishka lifecycle | `fastapi_canon.Composition`, `Feature`, `Bundle` | [Composition](05-composition.md#features) |
 | Background handlers and shutdown | `fastapi_canon.Background`, `BackgroundOptions` | [Background](13-background.md) |
 | Structured logging | `fastapi_canon.logging.Logging`, `RequestLogging` | [Observability](10-observability.md#structured-logging) |
@@ -39,7 +39,7 @@ scope.
 | HTTP routes and contracts | `fastapi_canon.APIRouter`, `Error`, `ErrorOptions`, `CanonResponse`; `Problem`; `fastapi_canon.error.ErrorRegistry` for manual assembly without `Composition` | [HTTP contracts](02-errors.md) |
 | Streaming HTTP request bodies | `fastapi_canon.BinaryBody` | [File uploads](08-file-transfers.md#streaming-uploads) |
 | Typed SSE | `APIRouter.get(..., response_class=EventSourceResponse)` | [SSE contracts](03-streaming.md) |
-| WebSocket JSON-RPC | `APIRouter.include_channel()` with `fastapi_canon.WebSocketChannel`; `Annotated[T, Path()]` for path variables | [WebSockets](04-websockets.md) |
+| WebSocket JSON-RPC | `Feature(sockets=[socket])` or `APIRouter.include_websocket(socket)` with `fastapi_canon.WebSocket` | [WebSockets](04-websockets.md) |
 | Typed or raw WebSocket messages and binary streams | `@router.socket(path)`, `@router.stream(path)`; `Socket` | [Sockets](integrations/websockets/05-sockets.md), [binary streams](integrations/websockets/04-streams.md) |
 | WebSocket mount settings | `fastapi_canon.ChannelOptions` | [Connection options](20-routers.md#share-websocket-connection-options) |
 | WebRTC signaling | `@webrtc`, `Peer`, `WebRTC` and `IceServer` from `fastapi_canon.integrations.webrtc` | [WebRTC](11-webrtc.md) |
@@ -59,7 +59,7 @@ a leading underscore, and may change in any release. Run the source checker with
 [error checking](07-error-checking.md).
 
 ```python
-from fastapi_canon import APIRouter, Composition, Feature, Inject, WebSocketChannel
+from fastapi_canon import APIRouter, Composition, Feature, Inject, WebSocket
 from fastapi_canon.integrations.opentelemetry import Telemetry, instrument
 from fastapi_canon.websockets import Socket
 ```

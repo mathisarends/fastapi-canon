@@ -10,7 +10,7 @@ import fastapi_canon.cli as canon_cli
 
 PRELUDE = """
 from fastapi_canon import APIRouter, Error
-from fastapi_canon import WebSocketChannel
+from fastapi_canon.websockets import WebSocketChannel
 
 raise RuntimeError('Source must never be imported')
 

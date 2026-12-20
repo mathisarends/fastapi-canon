@@ -28,7 +28,7 @@ from fastapi_canon import (
     ServiceScope,
     authenticated,
 )
-from fastapi_canon.websockets import WebSocketChannel
+from fastapi_canon.websockets import WebSocket
 
 
 @dataclass
@@ -84,7 +84,7 @@ def test_overlapping_streams_open_fresh_scopes_with_their_own_actor() -> None:
             return Scoped(container, Read)
 
     router = CanonRouter(requires=signed_in)
-    channel = WebSocketChannel()
+    channel = WebSocket("/rpc")
 
     @router.get("/events", response_class=EventSourceResponse)
     @channel.stream()
@@ -103,7 +103,7 @@ def test_overlapping_streams_open_fresh_scopes_with_their_own_actor() -> None:
             resume.set()
         yield await read()
 
-    router.include_channel(channel, path="/rpc")
+    router.include_websocket(channel)
     app = Composition(
         features=[Feature(name="events", routers=[router], providers=[Services])]
     ).build(FastAPI())

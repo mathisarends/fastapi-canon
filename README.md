@@ -87,25 +87,28 @@ A stream ends with a completion event or a typed problem, so clients can tell
 
 ## WebSockets
 
-Write functions, not a `while True` loop with hand-made message types.
+Expose `tasks.complete` and `tasks.history` on one WebSocket at `/ws`.
 
 ```python
-channel = WebSocketChannel(namespace="tasks")
+from fastapi_canon import WebSocket
+
+socket = WebSocket("/ws", default_namespace="tasks")
 
 
-@channel.method(raises=[task_missing])
+@socket.method(raises=[task_missing])
 async def complete(task_id: int, service: Inject[TaskService]) -> Task:
     return await service.complete(task_id)
 
 
-@channel.stream()
+@socket.stream()
 async def history(task_id: int, feed: Inject[TaskEvents]) -> AsyncIterator[TaskUpdated]:
     async for update in feed.watch(task_id):
         yield update
 ```
 
-Canon handles request IDs, concurrent calls, cancellation and errors over one
-connection. [WebSockets guide →](https://github.com/mathisarends/fastapi-canon/blob/main/docs/04-websockets.md)
+Use `socket.namespace("projects")` to expose `projects.rename` alongside
+`tasks.complete` on the same connection. To authenticate the handshake,
+pass `requires=signed_in` to `WebSocket`. [WebSockets guide →](https://github.com/mathisarends/fastapi-canon/blob/main/docs/04-websockets.md)
 
 ## Clients
 
@@ -127,10 +130,9 @@ catch drift. [Client generation guide →](https://github.com/mathisarends/fasta
 A feature bundles its routes and services. Canon assembles the app.
 
 ```python
-api = APIRouter()
-api.include_router(router)
-api.include_channel(channel, path="/ws", requires=signed_in)
-tasks = Feature(name="tasks", routers=[api], providers=[TaskProvider])
+tasks = Feature(
+    name="tasks", routers=[router], sockets=[socket], providers=[TaskProvider]
+)
 app = Composition(features=[tasks]).build(FastAPI())
 ```
 

@@ -17,7 +17,8 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter as FastAPIRouter
-from fastapi import Depends, FastAPI, Form, Header, Response, UploadFile, WebSocket
+from fastapi import Depends, FastAPI, Form, Header, Response, UploadFile
+from fastapi import WebSocket as FastAPIWebSocket
 from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, ConfigDict
@@ -75,7 +76,7 @@ def _main() -> None:
         ErrorOptions,
         Feature,
         Inject,
-        WebSocketChannel,
+        WebSocket,
     )
 
     routers = []
@@ -116,19 +117,20 @@ def _main() -> None:
     from fastapi_canon.websockets import (
         Middleware,
         Socket,
+        WebSocketChannel,
     )
     from fastapi_canon.websockets.adapters.fastapi import (
         CanonWebSocketRouter,
     )
 
-    channel = WebSocketChannel(namespace="health")
+    channel = WebSocket("/rpc", default_namespace="health", name="rpc")
 
     @channel.method("ping")
     async def ping() -> str:
         return "pong"
 
     rpc = APIRouter(namespace="health")
-    rpc.include_channel(channel, path="/rpc", name="rpc")
+    rpc.include_websocket(channel)
 
     @rpc.socket("/messages", name="messages")
     async def messages(message: SocketInput) -> SocketOutput:
@@ -149,7 +151,7 @@ def _main() -> None:
     async def connection_label() -> str:
         return "ready"
 
-    async def custom(socket: WebSocket, label: Inject[str]) -> None:
+    async def custom(socket: FastAPIWebSocket, label: Inject[str]) -> None:
         await socket.accept()
         await socket.send_text(label)
         await socket.close()

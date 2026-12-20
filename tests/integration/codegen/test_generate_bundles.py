@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 
-from fastapi_canon import APIRouter, Bundle, Composition, Feature, WebSocketChannel
+from fastapi_canon import APIRouter, Bundle, Composition, Feature, WebSocket
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
 
@@ -12,7 +12,7 @@ from fastapi_canon.codegen.generate import generate
 def create_app() -> FastAPI:
     public = APIRouter()
     internal = APIRouter()
-    channel = WebSocketChannel(namespace="audit")
+    channel = WebSocket("/rpc", default_namespace="audit", name="audit")
 
     @public.get("/orders", operation_id="orders.list")
     async def orders() -> list[str]:
@@ -26,9 +26,11 @@ def create_app() -> FastAPI:
     async def ping() -> str:
         return "pong"
 
-    internal.include_channel(channel, path="/rpc", name="audit")
     sales = Bundle(name="sales", features=[Feature(name="orders", routers=[public])])
-    admin = Bundle(name="admin", features=[Feature(name="reports", routers=[internal])])
+    admin = Bundle(
+        name="admin",
+        features=[Feature(name="reports", routers=[internal], sockets=[channel])],
+    )
     return Composition(bundles=[sales, admin]).build(FastAPI())
 
 

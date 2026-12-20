@@ -32,13 +32,13 @@ if TYPE_CHECKING:
         authenticated,
         gate,
     )
-    from .websockets import WebSocketChannel
+    from .websockets import WebSocket
 else:
 
     def __getattr__(name: str) -> object:
         if name not in __all__:
             raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-        if name == "WebSocketChannel":
+        if name == "WebSocket":
             from . import websockets
 
             return getattr(websockets, name)
@@ -88,7 +88,7 @@ __all__ = [
     "RouterOptions",
     "Scoped",
     "ServiceScope",
-    "WebSocketChannel",
+    "WebSocket",
     "__version__",
     "authenticated",
     "check_app",

@@ -1,11 +1,12 @@
 import inspect
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from math import isfinite
 from time import time
 from typing import Annotated, Any, get_type_hints, overload
 
 from fastapi import Depends
+from fastapi import WebSocket as FastAPIWebSocket
 from fastapi.dependencies.utils import get_dependant
 from fastapi.params import Depends as Dependency
 from starlette.requests import HTTPConnection
@@ -180,6 +181,25 @@ def gate(
     return decorate if predicate is None else decorate(predicate)
 
 
+def admission_requirements(
+    requires: Requirements,
+    *,
+    path: str,
+    inherited: Sequence[AnyError],
+    raises: Sequence[AnyError] = (),
+) -> GateRequirements:
+    gates = gate_requirements(requires, path=path)
+    local = normalize_raises(raises, parameter="raises")
+    errors = (*inherited, *gates.raises, *local)
+    if not errors:
+        return gates
+    admission = admission_dependency(errors, prepare_gates=bool(gates.dependencies))
+    return GateRequirements(
+        dependencies=(admission, *gates.dependencies),
+        raises=tuple(dict.fromkeys(errors)),
+    )
+
+
 def gate_requirements(requires: Requirements, *, path: str) -> GateRequirements:
     steps = gate_steps(requires)
     if not steps:
@@ -191,6 +211,20 @@ def gate_requirements(requires: Requirements, *, path: str) -> GateRequirements:
             _validate_inputs(step.predicate, path)
     dependencies = tuple(step.dependency for step in steps)
     return GateRequirements(dependencies=dependencies, raises=gate_errors(steps))
+
+
+def admission_dependency(
+    errors: Sequence[AnyError], *, prepare_gates: bool = True
+) -> AdmissionDependency:
+    async def prepare(connection: HTTPConnection) -> AsyncGenerator[None]:
+        if not prepare_gates or not isinstance(connection, FastAPIWebSocket):
+            yield
+            return
+        admit = connection.scope["endpoint"].__canon_admission__
+        async with admit(connection, errors):
+            yield
+
+    return AdmissionDependency(prepare, errors=tuple(errors))
 
 
 def gate_steps(requires: Requirements) -> tuple[GateStep, ...]:

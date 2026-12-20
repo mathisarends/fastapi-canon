@@ -1,49 +1,47 @@
 # 4. WebSockets
 
-Use one WebSocket for calls and JSON streams. WebSockets are
-part of the base install.
-
-## RPC calls
-
-Use `method()` when the client asks for one result.
+Declare the path once. Each client that connects to `/ws` can call
+`tasks.complete` and open `tasks.history` on the same connection.
 
 ```python
 from collections.abc import AsyncIterator
 
-from fastapi_canon import APIRouter, Inject, WebSocketChannel
+from fastapi_canon import Feature, Inject, WebSocket
 
-tasks = WebSocketChannel(namespace="tasks")
+socket = WebSocket("/ws", default_namespace="tasks")
 
 
-@tasks.method(raises=[task_missing])
+@socket.method(raises=[task_missing])
 async def complete(task_id: int, service: Inject[TaskService]) -> Task:
     return await service.complete(task_id)
+
+
+@socket.stream()
+async def history(task_id: int, feed: Inject[TaskEvents]) -> AsyncIterator[TaskUpdated]:
+    async for update in feed.watch(task_id):
+        yield update
+
+
+tasks = Feature(name="tasks", sockets=[socket], providers=[TaskProvider])
 ```
 
-Parameters work like FastAPI: named parameters form the request, a single
-Pydantic model is the whole request, `Inject[T]` resolves services. The client
-calls `tasks.complete`:
+`WebSocket` declares a server endpoint. Every client opens its own connection.
+`default_namespace="tasks"` prefixes methods and streams declared directly
+on `socket`. The URL stays the same.
+
+## RPC calls
+
+Use `method()` for one result. Named parameters form the request, a single
+Pydantic model is the whole request and `Inject[T]` resolves services.
 
 ```python
 task = await client.tasks.complete(task_id=1)
 ```
 
-Canon handles request IDs, correlation, timeouts and typed errors.
-
 ## Streams
 
-Use `stream()` when the client chooses when to start receiving updates.
-One call can return a task's history or keep sending live changes indefinitely.
-Each call starts a separate generator that the client can cancel independently.
-
-```python
-@tasks.stream()
-async def history(
-    task_id: int, events: Inject[TaskEvents]
-) -> AsyncIterator[TaskUpdated]:
-    async for update in events.history(task_id):
-        yield update
-```
+Use `stream()` for a finite sequence or live updates. Each call starts a separate
+generator. Leaving the block cancels that stream and leaves the socket open.
 
 ```python
 async with client.tasks.history(task_id=1) as updates:
@@ -51,22 +49,45 @@ async with client.tasks.history(task_id=1) as updates:
         print(update.title)
 ```
 
-For live updates, open a parameterless stream once when the app starts.
-If several views need the same data, share the results in the app.
+## Share a socket across namespaces
 
-## Mount the channel
-
-Register all handlers before mounting. The router captures the declarations
-at that point.
+Add a namespace to the socket above before registering the feature.
+`socket.namespace("projects")` uses the full name you give it, even when
+the socket has a default namespace.
 
 ```python
-router = APIRouter()
-router.include_channel(tasks, path="/ws")
+projects = socket.namespace("projects")
+
+
+@projects.method()
+async def rename(
+    project_id: int, title: str, service: Inject[ProjectService]
+) -> Project:
+    return await service.rename(project_id, title)
 ```
 
-Use [`requires=`](20-routers.md#protect-websocket-operations) on the
-router for the handshake and on a method or stream for each call or subscription.
-Inject a request-scoped service directly for a method. For long streams, use
+Clients can call `tasks.complete`, open `tasks.history` and call `projects.rename`
+on one connection to `/ws`. All three share authentication and connection limits.
+
+To give each group its own decorator, omit `default_namespace`.
+
+```python
+socket = WebSocket("/ws")
+tasks = socket.namespace("tasks")
+projects = socket.namespace("projects")
+```
+
+For separate paths, declare two `WebSocket` objects and pass both to `sockets=`.
+
+## Register the socket
+
+Declare all handlers before creating the feature. To share a router prefix
+or its access gates, use [`router.include_websocket(socket)`](20-routers.md#mount-a-websocket-on-a-router)
+and register just the router with the feature.
+
+Use [`requires=`](20-routers.md#protect-websocket-operations) on the socket
+for the handshake and on a method or stream for each call or subscription.
+For long streams, use
 [short scopes](09-database.md#short-scopes-for-workers-and-streams) to keep the
 verified actor across transactions.
 
@@ -74,8 +95,8 @@ verified actor across transactions.
 
 | Need | Use | Guide |
 | --- | --- | --- |
-| One result per call | `@channel.method()` | [Methods](integrations/websockets/01-services.md) |
-| Finite or live JSON updates | `@channel.stream()` | [Message streams](integrations/websockets/02-message-streams.md) |
+| One result per call | `@socket.method()` | [Methods](integrations/websockets/01-services.md) |
+| Finite or live JSON updates | `@socket.stream()` | [Message streams](integrations/websockets/02-message-streams.md) |
 | Binary download, upload or duplex | `@router.stream(path)` | [Binary streams](integrations/websockets/04-streams.md) |
 | Independent send and receive loops | `@router.socket(path)` | [Sockets](integrations/websockets/05-sockets.md) |
 

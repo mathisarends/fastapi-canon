@@ -4,11 +4,10 @@ Inject `Connection` in a method or stream to read connection metadata or to clos
 the connection.
 
 ```python
-from fastapi_canon import APIRouter, Inject, WebSocketChannel
+from fastapi_canon import Inject, WebSocket
 from fastapi_canon.websockets import Connection
 
-tasks = WebSocketChannel(namespace="tasks")
-router = APIRouter()
+tasks = WebSocket("/rpc", default_namespace="tasks")
 
 
 @tasks.method()
@@ -42,9 +41,8 @@ from fastapi_canon import Error
 
 session_not_found = Error(error=SessionNotFound, status=404, code="session_not_found")
 
-router.include_channel(
-    session_events,
-    path="/sessions/{session_id}/events",
+session_events = WebSocket(
+    "/sessions/{session_id}/events",
     rejects=[session_not_found],
 )
 ```
@@ -118,7 +116,7 @@ class GatewayMetrics(Middleware):
         logger.info("rpc connected endpoint=%s", connection.endpoint)
 
 
-router.include_channel(tasks, path="/rpc", middleware=[GatewayMetrics()])
+tasks = WebSocket("/rpc", default_namespace="tasks", middleware=[GatewayMetrics()])
 ```
 
 Errors in middleware are logged and do not affect the request. See
@@ -150,7 +148,7 @@ limits = Limits(
 
 ## Draining connections
 
-Pass one `RpcDrain()` as `include_channel(..., drain=drain)` to every endpoint that
+Pass one `RpcDrain()` as `WebSocket(..., drain=drain)` to every endpoint that
 shuts down together. Then call `await drain.drain(timeout_seconds=30)` before the
 server stops:
 
