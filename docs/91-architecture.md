@@ -14,7 +14,7 @@ fastapi_canon/          Library and public facades
   error/               Error values and HTTP/OpenAPI adapters
   sse/                 Typed HTTP event streams
   websockets/          RPC, message sockets and binary streams
-  integrations/        Optional database, MCP and telemetry support
+  integrations/        Optional database, MCP, WebRTC signaling and telemetry support
   codegen/             Client generation workflow and shared emitters
   checks/              Static error-contract analysis
 tests/                 Unit, integration, contract and TypeScript suites
@@ -37,7 +37,7 @@ The dependency map and source policies are enforced by [Smelt](../smelt.yml).
 | Composition | Owns feature installation, routing, Dishka and lifecycle integration |
 | Contracts | Exports the installed application's contracts without starting its runtime |
 | SSE and WebSockets | Own their transport contracts and runtimes independently |
-| Integrations | Extend composition with database, MCP and telemetry lifecycles |
+| Integrations | Extend composition with database, MCP, WebRTC signaling and telemetry lifecycles |
 | Generation | Builds app SDKs and coordinates standalone and external generators |
 | CLI | Adapts commands to composition, analysis, export and generation |
 | Analysis | Checks source without importing application code; standard library only |

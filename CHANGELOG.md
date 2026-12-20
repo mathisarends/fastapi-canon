@@ -2,6 +2,15 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Added
+
+- Register [`@webrtc` endpoints](docs/11-webrtc.md) on features to signal an
+  application-owned peer. Use `WebRTC` to customize ICE servers and timeouts.
+- Custom [integrations](docs/05-composition.md#integrations) can set
+  `auto_enable = True` to supply defaults when a feature contributes a part.
+
 ## 0.40.0 - unreleased
 
 ### Breaking changes
