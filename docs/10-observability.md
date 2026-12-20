@@ -1,9 +1,57 @@
 # 10. Observability
 
-Trace your services with OpenTelemetry and log one record per request, without
-touching handlers or domain code. Install `fastapi-canon[otel]`.
+Use structured logs to find the events for a request. Add tracing to see where
+the time went.
+
+## Structured logging (unreleased)
+
+Canon includes structlog. Enable JSON on stdout with one setting:
+
+```python
+import structlog
+from fastapi import FastAPI
+from fastapi_canon import Composition
+from fastapi_canon.logging import Logging
+
+logger = structlog.get_logger(__name__)
+app = Composition(logging=Logging(service="tasks")).build(FastAPI())
+
+
+@app.get("/tasks")
+async def tasks() -> list[str]:
+    logger.info("tasks.listed", count=0)
+    return []
+```
+
+The application event and the HTTP record share a fresh `request_id`. Clients
+receive it in `X-Request-ID`. With tracing, each record also carries the active
+`trace_id` and `span_id`.
+
+For development, pass the values from your application settings:
+
+```python
+from fastapi_canon.logging import Logging, RequestLogging
+
+logging = Logging(
+    service="tasks",
+    format="console",
+    level="DEBUG",
+    requests=RequestLogging(exclude_success=["/health"], slow_ms=1000),
+)
+```
+
+- `level` defaults to `INFO` for structlog and Canon. Other Python loggers
+  default to `dependencies="WARNING"`. Use `overrides={"httpx": "INFO"}` to
+  enable one logger and its children.
+- `exclude_success` matches 2xx route templates. Slow responses and aborted
+  requests log at warning level, 5xx responses at error level.
+- Logging is process-wide. Use the same configuration for concurrent apps.
+  Canon filters duplicate Uvicorn access logs for these requests and restores
+  the previous configuration at shutdown. Existing handlers still receive records.
 
 ## Tracing
+
+Install `fastapi-canon[otel]` and add `Telemetry` to your composition.
 
 ```python
 from fastapi_canon.integrations.opentelemetry import Telemetry, console, instrument
@@ -59,15 +107,17 @@ automatically with `fastapi-canon[otel-httpx]` or `[otel-sqlalchemy]`.
 app = Composition(features=features, request_logging=True).build(FastAPI())
 ```
 
-Each response produces one `http.request.completed` record on the
-`fastapi_canon.access` logger:
+Use `request_logging=True` alone to keep your own handlers and levels.
+`Logging` already enables these records. The `fastapi_canon.access` logger
+emits one `http.request.completed` or `http.request.aborted` event:
 
 ```json
 {"method": "POST", "route": "/tasks/{task_id}", "status": 404, "duration_ms": 8.4, "problem_code": "task_not_found"}
 ```
 
-With tracing enabled, records also carry `trace_id` and `span_id`. URLs, headers
-and bodies are never logged. Configure the logger's handler and level yourself.
+Access records use route templates and omit raw URLs, headers and bodies.
+Choose safe fields for your own events and check dependency logs before
+enabling debug output.
 
 WebSocket tracing is covered in [WebSocket observability](integrations/websockets/09-observability.md).
 

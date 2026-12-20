@@ -6,6 +6,10 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+- `Composition` adds the keyword-only `logging` parameter. Update wrappers that
+  mirror its signature and refresh dependency locks to include structlog.
+  Existing `request_logging=True` calls continue to use your own handlers.
+
 - Remove the `sse` and `websockets` extras and use Pydantic >=2.11.2,<3.
   Import `WebSocketChannel` and `WebSocketPolicy` from `fastapi_canon`.
   Move `fastapi_canon.integrations.websockets` and `fastapi_canon.integrations.sse`
@@ -33,6 +37,10 @@ All notable changes to `fastapi-canon` are documented in this file.
   without an explicit type. Handle the declared code instead of an internal error.
 
 ### Added
+
+- Enable [structured logging](docs/10-observability.md#structured-logging-unreleased)
+  with `logging=Logging(service="tasks")`. Application events and HTTP access
+  records share a request ID returned in `X-Request-ID`.
 
 - Declare [workers](docs/13-workers.md) on features and opt into FastAPI
   lifespan execution or run them in a separate process.
