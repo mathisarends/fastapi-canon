@@ -878,6 +878,27 @@ def endpoint(): raise Missing()
     assert "include_router" in report.operations[0].diagnostics[0].message
 
 
+@pytest.mark.parametrize(
+    "raises, expected", [(", raises=[missing]", []), ("", ["CAN001"])]
+)
+def test_constructor_inherits_only_parent_declarations(
+    tmp_path: Path, raises: str, expected: list[str]
+) -> None:
+    report = analyze(
+        tmp_path,
+        PRELUDE
+        + f"""
+from fastapi_canon import APIRouter
+child = APIRouter()
+@child.get('/item')
+def item(): raise Missing()
+children = (child,)
+parent = APIRouter(include=children{raises})
+""",
+    )
+    assert codes(report) == expected
+
+
 def test_plain_router_factory_keeps_contract_analysis(tmp_path: Path) -> None:
     report = analyze(
         tmp_path,
@@ -894,16 +915,24 @@ def endpoint(): raise Missing()
     assert codes(report) == ["CAN001"]
 
 
-def test_included_router_contract_is_scoped_to_its_descendants(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "mount",
+    [
+        "group = APIRouter()\ngroup.include_router(router=child_router)",
+        "group = APIRouter(include=routers)",
+    ],
+)
+def test_included_router_contract_is_scoped_to_its_descendants(
+    tmp_path: Path, mount: str
+) -> None:
     report = analyze(
         tmp_path,
-        """
+        f"""
 from fastapi_canon import APIRouter
-from child import Missing, dreaming, missing
+from child import Missing, dreaming as child_router, missing, routers
 
 memory = APIRouter(raises=[missing])
-group = APIRouter()
-group.include_router(router=dreaming)
+{mount}
 memory.include_router(group)
 
 trading = APIRouter()
@@ -920,6 +949,7 @@ dreaming = APIRouter()
 @dreaming.get('/dreams')
 def dreams():
     raise Missing()
+routers = [dreaming]
 """
         },
     )
@@ -931,8 +961,12 @@ def dreams():
 @pytest.mark.parametrize(
     "mount",
     [
+        "session = APIRouter(prefix='/{session_id}', requires=accessible_session)\n"
         "session.include_router(actions)\nsession.include_router(settings)",
+        "session = APIRouter(prefix='/{session_id}', requires=accessible_session)\n"
         "session.include_routers(actions, settings)",
+        "session = APIRouter(prefix='/{session_id}', requires=accessible_session, "
+        "include=[actions, settings])",
     ],
 )
 def test_included_operations_inherit_gate_contracts_and_missing_mappings(
@@ -957,7 +991,6 @@ async def accessible_session(session_id: int) -> bool:
         raise errors.AccessDenied()
     raise LookupFailed()
 
-session = APIRouter(prefix="/{{session_id}}", requires=accessible_session)
 actions = APIRouter()
 settings = APIRouter()
 public = APIRouter()
@@ -1026,6 +1059,7 @@ parent.include_router(child)
     "mount",
     [
         "if enabled: parent.include_router(child)",
+        "if enabled: mounted = APIRouter(raises=[missing], include=[child])",
         "parent.include_router(child)\nother.include_router(child)",
     ],
 )

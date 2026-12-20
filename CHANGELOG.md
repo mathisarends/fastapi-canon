@@ -6,6 +6,8 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+- `check errors` now follows `APIRouter(include=[child])`. Check inherited
+  gates and dependencies for newly reported errors before enabling strict CI.
 - Replace `Workers` with `Background`, `.worker()` with `.task()`,
   `Feature(workers=...)` with `Feature(background=...)` and `run_workers()` with
   `run_background()`. Handlers start with FastAPI by default. Remove

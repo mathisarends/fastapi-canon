@@ -65,9 +65,7 @@ service.py:24: CAN001 [app.router.complete_task] app.service.TaskNotFound: app.e
 The catalog is every `Error` referenced by a `raises=` or `errors=` keyword in the
 scanned source. Gate, router and operation `raises` combine. The checker
 follows named [gates](05-composition.md#access-gates) and their prerequisites,
-including `error=` and `denied=` references. A single unconditional
-`include_router(...)` or `include_routers(...)` also carries the parent gate
-to its children. Dynamic gate factories report CAN003.
+including `error=` and `denied=` references. Dynamic gate factories report CAN003.
 
 Default mode reports and exits zero. `--strict` exits one for CAN001/CAN002;
 `--require-complete` independently exits one for CAN003 or a scan without
@@ -93,9 +91,11 @@ modules are private.
 | `@router.get(..., response_class=EventSourceResponse)` | Dependency and stream body failures, including iterated service generators, against router and stream `raises=`. |
 | `@channel.method` on a `WebSocketChannel` | Method failures against the channel and method `raises=`; an `RpcError` subclass or `RpcErrorBinding` there covers itself and its subclasses. |
 
-Unconditional module-level `parent.include_router(child)` calls pass a parent's
-`raises`, dependencies and `requires` to its children. Plain FastAPI routers
-are skipped.
+A single unconditional module-level mount passes the parent's `raises`,
+dependencies and `requires` to its children. Use `APIRouter(include=[child])`
+with a resolvable list or tuple, `parent.include_router(child)` or
+`parent.include_routers(first, second)`. Plain
+FastAPI routers are skipped.
 
 ## How the check works
 
