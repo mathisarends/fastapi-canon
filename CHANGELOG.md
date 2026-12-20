@@ -6,6 +6,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+- Replace the unreleased `Workers` with `Background`, `.worker()` with `.task()`,
+  `Feature(workers=...)` with `Feature(background=...)` and `run_workers()` with
+  `run_background()`. Handlers start with FastAPI by default. Remove
+  `workers=True` and [set `background=False` in API-only processes](docs/24-upgrading.md#unreleased-background-handlers).
+
 - `Composition` adds the keyword-only `logging` parameter. Update wrappers that
   mirror its signature and refresh dependency locks to include structlog.
   Existing `request_logging=True` calls continue to use your own handlers.
@@ -60,8 +65,8 @@ All notable changes to `fastapi-canon` are documented in this file.
   with `logging=Logging(service="tasks")`. Application events and HTTP access
   records share a request ID returned in `X-Request-ID`.
 
-- Declare [workers](docs/13-workers.md) on features and opt into FastAPI
-  lifespan execution or run them in a separate process.
+- Route events from an application source to typed
+  [background handlers](docs/13-background.md) with `@background.on(EventType)`.
 - [Short scopes](docs/09-database.md#authenticated-streams) opened with
   `Inject[ServiceScope[T]]` or `Inject[Scoped[T]]` in HTTP, SSE and WebSocket
   handlers carry the verified actor into each fresh REQUEST scope.

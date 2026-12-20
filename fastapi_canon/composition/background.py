@@ -24,7 +24,7 @@ from fastapi_canon.composition.lifespans import (
     callable_injection,
     read_signature,
 )
-from fastapi_canon.composition.scopes import worker_dependency_available
+from fastapi_canon.composition.scopes import background_dependency_available
 from fastapi_canon.errors import FeatureConfigurationError
 
 logger = logging.getLogger(__name__)
@@ -37,11 +37,51 @@ type _Source[T] = Callable[..., Awaitable[T | None] | AsyncIterator[T | None]]
 type _Wakeup = Callable[..., asyncio.Event]
 
 
-class Workers:
-    def __init__(self) -> None:
+class Background:
+    def __init__(
+        self,
+        *,
+        source: _Source[object] | None = None,
+        poll_seconds: float = 1.0,
+        concurrency: int = 1,
+        wakeup: _Wakeup | None = None,
+    ) -> None:
         self._jobs: list[_Job] = []
+        self._handlers: dict[type[object], list[_Call]] = {}
+        self._source = _Call(source, role="source") if source is not None else None
+        self._poll_seconds = _delay(poll_seconds)
+        self._concurrency = _concurrency(concurrency)
+        self._wakeup = _signal(wakeup)
+        if source is None and (
+            poll_seconds != 1.0 or concurrency != 1 or wakeup is not None
+        ):
+            raise FeatureConfigurationError(
+                "Background polling options require a source"
+            )
 
-    def worker[**P](self) -> Callable[[_Handler[P]], _Handler[P]]:
+    def on[T, **P](
+        self,
+        event_type: type[T],
+    ) -> Callable[[_Consumer[T, P]], _Consumer[T, P]]:
+        if self._source is None:
+            raise FeatureConfigurationError(
+                "Background.on() requires Background(source=...)"
+            )
+        if (
+            not isinstance(event_type, type)
+            or event_type is type(None)
+            or event_type is Any
+        ):
+            raise TypeError("Background.on() requires an event class")
+
+        def register(handler: _Consumer[T, P]) -> _Consumer[T, P]:
+            call = _Call(handler, positional=True)
+            self._handlers.setdefault(event_type, []).append(call)
+            return handler
+
+        return register
+
+    def task[**P](self) -> Callable[[_Handler[P]], _Handler[P]]:
         def register(handler: _Handler[P]) -> _Handler[P]:
             self._jobs.append(_Job(_Call(handler)))
             return handler
@@ -69,8 +109,7 @@ class Workers:
         poll_seconds: float = 1.0,
         wakeup: _Wakeup | None = None,
     ) -> Callable[[_Consumer[T, P]], _Consumer[T, P]]:
-        if type(concurrency) is not int or concurrency < 1:
-            raise ValueError("concurrency must be a positive integer")
+        capacity = _concurrency(concurrency)
         if key is not None and _call_kind(key) != "sync":
             raise TypeError("key must be a synchronous callable")
         claim = _Call(source, positional=key is not None, role="source")
@@ -79,24 +118,42 @@ class Workers:
 
         def register(handler: _Consumer[T, P]) -> _Consumer[T, P]:
             call = _Call(handler, positional=True)
-            self._jobs.append(_Job(call, delay, signal, claim, key, concurrency))
+            self._jobs.append(_Job(call, delay, signal, claim, key, capacity))
             return handler
 
         return register
 
     async def run(self, container: AsyncContainer) -> None:
-        plan = WorkerPlan([self])
+        plan = BackgroundPlan([self])
         plan.validate(container)
         await plan.run(container)
 
+    def _plan(self) -> Iterable[_Job]:
+        yield from self._jobs
+        if self._source is None:
+            return
+        if not self._handlers:
+            raise FeatureConfigurationError(
+                "Background(source=...) requires at least one .on() handler"
+            )
+        yield _Job(
+            _EventHandlers(self._source.name, self._handlers),
+            self._poll_seconds,
+            self._wakeup,
+            self._source,
+            concurrency=self._concurrency,
+        )
 
-class WorkerPlan:
-    def __init__(self, groups: Iterable[Workers]) -> None:
-        self._jobs = tuple(job for group in groups for job in group._jobs)
+
+class BackgroundPlan:
+    def __init__(self, groups: Iterable[Background]) -> None:
+        self._jobs = tuple(job for group in groups for job in group._plan())
 
     def validate(self, container: AsyncContainer | None) -> None:
         if container is not None and container.scope is not Scope.APP:
-            raise FeatureConfigurationError("Workers require an APP container")
+            raise FeatureConfigurationError(
+                "Background handlers require an APP container"
+            )
         for job in self._jobs:
             scope = Scope.APP if job.delay_seconds is None else Scope.REQUEST
             job.handler.validate(container, scope)
@@ -127,9 +184,30 @@ class WorkerPlan:
                 group.create_task(job.run(container), name=job.name)
 
 
+class _EventHandlers:
+    def __init__(self, source: str, handlers: dict[type[object], list[_Call]]) -> None:
+        self.name = source
+        self._handlers = {event: tuple(calls) for event, calls in handlers.items()}
+
+    def validate(self, container: AsyncContainer | None, scope: Scope) -> None:
+        for calls in self._handlers.values():
+            for call in calls:
+                call.validate(container, scope)
+
+    async def invoke(self, container: AsyncContainer | None, *args: object) -> None:
+        (event,) = args
+        calls = self._handlers.get(type(event))
+        if calls is None:
+            raise FeatureConfigurationError(
+                f"No background handler for {type(event).__qualname__} from {self.name}"
+            )
+        for call in calls:
+            await call.invoke(container, event)
+
+
 @dataclass(frozen=True, slots=True)
 class _Job:
-    handler: _Call
+    handler: _Call | _EventHandlers
     delay_seconds: float | None = None
     wakeup: _Call | None = None
     source: _Call | None = None
@@ -145,7 +223,7 @@ class _Job:
             try:
                 await self.run(container)
             except Exception:
-                logger.exception("Worker %s failed and restarts", self.name)
+                logger.exception("Background task %s failed and restarts", self.name)
                 await asyncio.sleep(_RESTART_DELAY_SECONDS)
             else:
                 return
@@ -158,7 +236,7 @@ class _Job:
         if self.wakeup is not None:
             signal = await self.wakeup.invoke(container)
             if not isinstance(signal, asyncio.Event):
-                raise TypeError("Worker wakeup must return an asyncio.Event")
+                raise TypeError("Background wakeup must return an asyncio.Event")
         if self.source is not None:
             consumer = _Pump(self, container, signal)
             async with asyncio.TaskGroup() as group:
@@ -170,7 +248,7 @@ class _Job:
             try:
                 await self.invoke_scoped(container)
             except Exception:
-                logger.exception("Periodic worker %s failed", self.name)
+                logger.exception("Periodic task %s failed", self.name)
             await _wait(signal, self.delay_seconds)
 
     async def invoke_scoped(
@@ -245,6 +323,7 @@ class _Call:
         role: Literal["source", "handler", "wakeup"] = "handler",
     ) -> None:
         self.name = getattr(target, "__qualname__", type(target).__qualname__)
+        self._label = f"Background {role} {self.name}"
         kind = _call_kind(target)
         self.managed = kind == "generator"
         self._sync = kind == "sync"
@@ -252,23 +331,23 @@ class _Call:
         self._target: Callable[..., Any] = (
             asynccontextmanager(target) if self.managed else target
         )
-        injection = callable_injection(target, owner=f"Worker {self.name}")
+        injection = callable_injection(target, owner=self._label)
         self._dependencies = injection.dependencies
         try:
             read_signature(target).bind(
                 *([None] if positional else []), **dict(self._dependencies)
             )
         except TypeError as error:
-            msg = f"Worker {self.name} expects Inject[...] dependencies: {error}"
+            msg = f"{self._label} expects Inject[...] dependencies: {error}"
             raise FeatureConfigurationError(msg) from error
 
     def validate(self, container: AsyncContainer | None, scope: Scope) -> None:
         for _, dependency in self._dependencies:
             key = DependencyKey(dependency, DEFAULT_COMPONENT)
-            if not worker_dependency_available(container, key, scope):
+            if not background_dependency_available(container, key, scope):
                 msg = (
-                    f"Worker {self.name} cannot resolve {dependency!r} in {scope.name} "
-                    "scope. Check the provider and its dependencies. Workers have no request context."
+                    f"{self._label} cannot resolve {dependency!r} in {scope.name} scope. "
+                    "Check the provider and its dependencies. Background handlers have no request context."
                 )
                 raise FeatureConfigurationError(msg)
 
@@ -286,12 +365,10 @@ class _Call:
 
     def _validate_role(self, role: str) -> None:
         if self.managed and role != "source":
-            raise FeatureConfigurationError("Only a worker source may yield items")
+            raise FeatureConfigurationError("Only a background source may yield items")
         if self._sync != (role == "wakeup"):
             expected = "synchronous" if role == "wakeup" else "asynchronous"
-            raise FeatureConfigurationError(
-                f"Worker {role} {self.name} must be {expected}"
-            )
+            raise FeatureConfigurationError(f"{self._label} must be {expected}")
 
 
 def _call_kind(target: Callable[..., Any]) -> Literal["sync", "async", "generator"]:
@@ -305,9 +382,15 @@ def _call_kind(target: Callable[..., Any]) -> Literal["sync", "async", "generato
     return "sync"
 
 
+def _concurrency(value: int) -> int:
+    if type(value) is not int or value < 1:
+        raise ValueError("concurrency must be a positive integer")
+    return value
+
+
 def _delay(seconds: float) -> float:
     if isinstance(seconds, bool) or not math.isfinite(seconds) or seconds <= 0:
-        raise ValueError("Worker delay must be finite and positive")
+        raise ValueError("Background delay must be finite and positive")
     return seconds
 
 

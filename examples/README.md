@@ -16,6 +16,7 @@ Use these when you need the specific behavior; they are not additional quickstar
 - [SSE admission and authentication](streams/README.md)
 - [WebSocket methods, notifications and protocols](websockets/README.md)
 - [Database resources and migrations](database/README.md)
+- [Background handlers and welcome email](background/README.md)
 - [File uploads, multipart forms and downloads](../docs/08-file-transfers.md)
 
 The remaining transport examples and generated artifacts support specialized

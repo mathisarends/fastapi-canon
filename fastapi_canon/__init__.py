@@ -3,13 +3,13 @@ from typing import TYPE_CHECKING
 from ._version import __version__
 from .composition import (
     APIRouter,
+    Background,
     ChannelOptions,
     Composition,
     ErrorOptions,
     Feature,
     Scoped,
     ServiceScope,
-    Workers,
     check_app,
     inspect_app,
 )
@@ -43,6 +43,7 @@ else:
 __all__ = [
     "APIRouteOptions",
     "APIRouter",
+    "Background",
     "BinaryBody",
     "CanonResponse",
     "ChannelOptions",
@@ -59,7 +60,6 @@ __all__ = [
     "Scoped",
     "ServiceScope",
     "WebSocketChannel",
-    "Workers",
     "__version__",
     "authenticated",
     "check_app",

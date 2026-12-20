@@ -3,6 +3,17 @@
 Apply the steps between your installed and target versions, oldest first.
 For older releases, follow the linked guides for complete instructions.
 
+## Unreleased background handlers
+
+If you use the development version of `Workers`, import
+[`Background`](13-background.md) instead. Rename `@workers.worker()` to
+`@background.task()`, `Feature(workers=...)` to `Feature(background=...)`
+and `run_workers()` to `run_background()`. Keep `.every()` and `.consume()`.
+
+Registered handlers now start automatically with the FastAPI lifespan.
+Remove `workers=True`. Pass `background=False` in API-only processes,
+including tests that must keep real consumers stopped.
+
 ## Unreleased transports
 
 Remove the `sse` and `websockets` extras. The base install requires

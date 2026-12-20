@@ -8,6 +8,7 @@ from fastapi_canon import websockets
 APPLICATION_NAMES = {
     "APIRouteOptions",
     "APIRouter",
+    "Background",
     "BinaryBody",
     "CanonResponse",
     "ChannelOptions",
@@ -24,7 +25,6 @@ APPLICATION_NAMES = {
     "Scoped",
     "ServiceScope",
     "WebSocketChannel",
-    "Workers",
     "__version__",
     "authenticated",
     "check_app",
@@ -50,6 +50,7 @@ def test_root_exports_only_application_building_names() -> None:
 @pytest.mark.parametrize(
     "name",
     [
+        "Workers",
         "RpcChannel",
         "WebSocketPolicy",
         "Socket",

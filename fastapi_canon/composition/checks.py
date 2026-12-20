@@ -26,7 +26,7 @@ from fastapi.utils import is_body_allowed_for_status_code
 from starlette.routing import Route, WebSocketRoute, compile_path
 from starlette.types import ExceptionHandler
 
-from fastapi_canon.composition.configuration import CompositionConfig, worker_plan
+from fastapi_canon.composition.configuration import CompositionConfig, background_plan
 from fastapi_canon.composition.errors import merge_errors
 from fastapi_canon.composition.introspection import (
     FeatureSource,
@@ -1017,7 +1017,7 @@ class _CheckComposition:
 
     def _providers(self) -> None:
         reject_duplicate_contributions(
-            self.composition.features, "workers", "worker group"
+            self.composition.features, "background", "background group"
         )
         routers = (
             self.routers
@@ -1034,7 +1034,7 @@ class _CheckComposition:
                 identities.update(getattr(integration, "identities", ()))
         self.identities = frozenset(identities)
         container = prepare_container(self.composition, self.registry, self.identities)
-        plan = worker_plan(self.composition)
+        plan = background_plan(self.composition)
         plan.validate(container)
         if (
             container is not None

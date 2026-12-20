@@ -29,7 +29,7 @@ scope.
 | --- | --- | --- |
 | Shared application router and composable channels | `fastapi_canon.APIRouter`, `fastapi_canon.WebSocketChannel` | [One feature router](20-routers.md) |
 | Application composition and Dishka lifecycle | `fastapi_canon.Composition`, `Feature` | [Composition](05-composition.md#features) |
-| Background handlers (unreleased) | `fastapi_canon.Workers` | [Workers](13-workers.md) |
+| Background handlers (unreleased) | `fastapi_canon.Background` | [Background](13-background.md) |
 | Structured logging (unreleased) | `fastapi_canon.logging.Logging`, `RequestLogging` | [Observability](10-observability.md#structured-logging-unreleased) |
 | Typed transport dependencies and context hooks | `fastapi_canon.Inject` | [Dependency injection](integrations/websockets/06-dependencies.md) |
 | Composition checks and installed HTTP descriptions | `Composition.check(app)`, `fastapi_canon.check_app(app)`, `fastapi_canon.inspect_app(app)`; values `fastapi_canon.diagnostics.CheckReport`, `CheckIssue`, `CheckContext`, `CompositionInfo`, `FeatureInfo`, `OperationInfo` | [System checks](23-checks-and-diagnostics.md) |

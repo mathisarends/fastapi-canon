@@ -114,7 +114,7 @@ router.include_channel(channel, path="/rpc")
 
 Close the scope before yielding or waiting for the next message. The factory
 carries verified identities only. Recheck changing permissions in the service.
-Directly injected `Scoped[T]` works the same way. [Workers](13-workers.md)
+Directly injected `Scoped[T]` works the same way. [Background handlers](13-background.md)
 receive no request identity. Pass business IDs in the job.
 
 ## Transactional outbox
@@ -161,7 +161,7 @@ ID with a provider that supports idempotency.
 
 Run `uv run python -m examples.database.outbox` for a single-reader example.
 For multiple readers, implement atomic claims and recovery in your store.
-[Canon workers](13-workers.md#consume-an-outbox) can run the consumer.
+[Background handlers](13-background.md#consume-an-outbox) can run the consumer.
 
 ## Migrations
 

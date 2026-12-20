@@ -9,20 +9,22 @@ from fastapi import FastAPI
 
 from fastapi_canon import (
     APIRouter,
+    Background,
     Composition,
     Error,
     Feature,
     Inject,
-    Workers,
     authenticated,
 )
 from fastapi_canon.errors import FeatureConfigurationError
 
 
-async def test_workers_start_after_features_and_stop_before_app_services() -> None:
+async def test_background_tasks_start_after_features_and_stop_before_app_services() -> (
+    None
+):
     history: list[str] = []
     started = asyncio.Event()
-    workers = Workers()
+    background = Background()
 
     class Services(Provider):
         @provide(scope=Scope.APP)
@@ -37,7 +39,7 @@ async def test_workers_start_after_features_and_stop_before_app_services() -> No
         yield
         history.append("stop")
 
-    @workers.worker()
+    @background.task()
     async def listen(service: Inject[str]) -> None:
         history.append(service)
         started.set()
@@ -55,12 +57,12 @@ async def test_workers_start_after_features_and_stop_before_app_services() -> No
         name="listeners",
         routers=[router],
         providers=[Services],
-        workers=[workers],
+        background=[background],
         lifespan=lifespan,
     )
     composition = Composition(features=[feature])
     assert not composition.check(FastAPI()).issues
-    app = composition.build(FastAPI(), workers=True)
+    app = composition.build(FastAPI())
     assert history == []
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await started.wait()
@@ -81,7 +83,7 @@ async def test_workers_start_after_features_and_stop_before_app_services() -> No
 async def test_reconciliation_repeats_after_failure_in_a_fresh_scope(
     signalled: bool,
 ) -> None:
-    workers = Workers()
+    background = Background()
     wakeup = asyncio.Event()
     finished = asyncio.Event()
     opened: list[int] = []
@@ -97,7 +99,7 @@ async def test_reconciliation_repeats_after_failure_in_a_fresh_scope(
             if number == 2:
                 finished.set()
 
-    @workers.every(seconds=60 if signalled else 0.01, wakeup=lambda: wakeup)
+    @background.every(seconds=60 if signalled else 0.01, wakeup=lambda: wakeup)
     async def reconcile(number: Inject[int]) -> None:
         if signalled and number < 2:
             wakeup.set()
@@ -106,15 +108,15 @@ async def test_reconciliation_repeats_after_failure_in_a_fresh_scope(
         if number == 1:
             await asyncio.sleep(0)
 
-    feature = Feature(name="leases", providers=[Services], workers=[workers])
-    app = Composition(features=[feature]).build(FastAPI(), workers=True)
+    feature = Feature(name="leases", providers=[Services], background=[background])
+    app = Composition(features=[feature]).build(FastAPI(), background=True)
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await finished.wait()
     assert closed == opened == [0, 1, 2]
 
 
 async def test_standalone_consumer_drains_and_bounds_concurrency() -> None:
-    workers = Workers()
+    background = Background()
     pending = [1, 2, 3]
     busy = asyncio.Event()
     release = asyncio.Event()
@@ -127,21 +129,21 @@ async def test_standalone_consumer_drains_and_bounds_concurrency() -> None:
             return None
         return pending.pop(0)
 
-    @workers.consume(source, concurrency=2, poll_seconds=60)
+    @background.consume(source, concurrency=2, poll_seconds=60)
     async def dispatch(value: int) -> None:
         received.append(value)
         if len(received) == 2:
             busy.set()
         await release.wait()
 
-    feature = Feature(name="jobs", workers=[workers])
+    feature = Feature(name="jobs", background=[background])
     composition = Composition(features=[feature])
-    app = composition.build(FastAPI())
+    app = composition.build(FastAPI(), background=False)
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await asyncio.sleep(0)
         assert received == []
     async with asyncio.timeout(3), asyncio.TaskGroup() as group:
-        task = group.create_task(composition.run_workers())
+        task = group.create_task(composition.run_background())
         await busy.wait()
         assert pending == [3]
         release.set()
@@ -151,7 +153,7 @@ async def test_standalone_consumer_drains_and_bounds_concurrency() -> None:
 
 
 async def test_reservations_release_keys_on_failure_and_wake_during_claim() -> None:
-    workers = Workers()
+    background = Background()
     claims: list[frozenset[int]] = []
     completed = asyncio.Event()
     finish = asyncio.Event()
@@ -183,7 +185,7 @@ async def test_reservations_release_keys_on_failure_and_wake_during_claim() -> N
             case _:
                 return None
 
-    @workers.consume(
+    @background.consume(
         claim, key=lambda item: item, concurrency=2, poll_seconds=60, wakeup=wakeup
     )
     async def provision(item: int) -> None:
@@ -193,20 +195,20 @@ async def test_reservations_release_keys_on_failure_and_wake_during_claim() -> N
             raise RuntimeError("reservation failed")
         completed.set()
 
-    feature = Feature(name="slots", workers=[workers], providers=[Services])
-    app = Composition(features=[feature]).build(FastAPI(), workers=True)
+    feature = Feature(name="slots", background=[background], providers=[Services])
+    app = Composition(features=[feature]).build(FastAPI(), background=True)
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await completed.wait()
     assert claims[:4] == [frozenset(), frozenset(), frozenset({42}), frozenset()]
     assert attempts == [42, 42]
 
 
-async def test_standalone_worker_failure_cancels_siblings() -> None:
-    workers = Workers()
+async def test_standalone_task_failure_cancels_siblings() -> None:
+    background = Background()
     running = asyncio.Event()
     stopped = asyncio.Event()
 
-    @workers.worker()
+    @background.task()
     async def listener() -> None:
         running.set()
         try:
@@ -214,20 +216,20 @@ async def test_standalone_worker_failure_cancels_siblings() -> None:
         finally:
             stopped.set()
 
-    @workers.worker()
+    @background.task()
     async def fail() -> None:
         await running.wait()
         raise RuntimeError("disconnected")
 
-    feature = Feature(name="listeners", workers=[workers])
+    feature = Feature(name="listeners", background=[background])
     async with asyncio.timeout(3):
         with pytest.RaisesGroup(RuntimeError):
-            await Composition(features=[feature]).run_workers()
+            await Composition(features=[feature]).run_background()
     assert stopped.is_set()
 
 
-async def test_embedded_worker_failure_restarts_it_and_keeps_the_app_running() -> None:
-    workers = Workers()
+async def test_embedded_task_failure_restarts_it_and_keeps_the_app_running() -> None:
+    background = Background()
     restarted = asyncio.Event()
     starts: list[str] = []
     closed: list[str] = []
@@ -238,15 +240,15 @@ async def test_embedded_worker_failure_restarts_it_and_keeps_the_app_running() -
             yield "service"
             closed.append("service")
 
-    @workers.worker()
+    @background.task()
     async def listen(service: Inject[str]) -> None:
         starts.append(service)
         if len(starts) == 1:
             raise RuntimeError("disconnected")
         restarted.set()
 
-    feature = Feature(name="listeners", providers=[Services], workers=[workers])
-    app = Composition(features=[feature]).build(FastAPI(), workers=True)
+    feature = Feature(name="listeners", providers=[Services], background=[background])
+    app = Composition(features=[feature]).build(FastAPI(), background=True)
     async with asyncio.timeout(5), app.router.lifespan_context(app):
         await restarted.wait()
         assert closed == []
@@ -255,27 +257,27 @@ async def test_embedded_worker_failure_restarts_it_and_keeps_the_app_running() -
 
 
 async def test_failed_item_does_not_delay_the_next_claim() -> None:
-    workers = Workers()
+    background = Background()
     pending = ["invalid", "valid"]
     handled = asyncio.Event()
 
     async def source() -> str | None:
         return pending.pop(0) if pending else None
 
-    @workers.consume(source, poll_seconds=60)
+    @background.consume(source, poll_seconds=60)
     async def handle(item: str) -> None:
         if item == "invalid":
             raise RuntimeError("cannot handle item")
         handled.set()
 
-    feature = Feature(name="jobs", workers=[workers])
-    app = Composition(features=[feature]).build(FastAPI(), workers=True)
+    feature = Feature(name="jobs", background=[background])
+    app = Composition(features=[feature]).build(FastAPI(), background=True)
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await handled.wait()
 
 
 async def test_failed_claim_backs_off_until_a_wakeup() -> None:
-    workers = Workers()
+    background = Background()
     wakeup = asyncio.Event()
     failed = asyncio.Event()
     handled = asyncio.Event()
@@ -288,12 +290,12 @@ async def test_failed_claim_backs_off_until_a_wakeup() -> None:
             raise ConnectionError("queue unavailable")
         return 42 if len(claims) == 2 else None
 
-    @workers.consume(source, concurrency=2, poll_seconds=60, wakeup=lambda: wakeup)
+    @background.consume(source, concurrency=2, poll_seconds=60, wakeup=lambda: wakeup)
     async def handle(item: int) -> None:
         handled.set()
 
-    feature = Feature(name="jobs", workers=[workers])
-    app = Composition(features=[feature]).build(FastAPI(), workers=True)
+    feature = Feature(name="jobs", background=[background])
+    app = Composition(features=[feature]).build(FastAPI(), background=True)
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await failed.wait()
         for _ in range(20):
@@ -304,7 +306,7 @@ async def test_failed_claim_backs_off_until_a_wakeup() -> None:
 
 
 async def test_generator_source_settles_items_after_the_handler_scope() -> None:
-    workers = Workers()
+    background = Background()
     pending = ["invalid", "valid"]
     history: list[str] = []
     drained = asyncio.Event()
@@ -328,13 +330,13 @@ async def test_generator_source_settles_items_after_the_handler_scope() -> None:
             raise
         history.append(f"acknowledged {item}")
 
-    @workers.consume(source, poll_seconds=60)
+    @background.consume(source, poll_seconds=60)
     async def handle(item: str, binding: Inject[int]) -> None:
         if item == "invalid":
             raise RuntimeError("cannot handle item")
 
-    feature = Feature(name="jobs", providers=[Services], workers=[workers])
-    app = Composition(features=[feature]).build(FastAPI(), workers=True)
+    feature = Feature(name="jobs", providers=[Services], background=[background])
+    app = Composition(features=[feature]).build(FastAPI(), background=True)
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await drained.wait()
     assert history == [
@@ -345,27 +347,188 @@ async def test_generator_source_settles_items_after_the_handler_scope() -> None:
     ]
 
 
-async def test_worker_rejects_request_scoped_dependency_before_startup() -> None:
+async def test_one_event_is_acknowledged_after_all_matching_handlers_and_scope_exit() -> (
+    None
+):
+    history: list[str] = []
+    drained = asyncio.Event()
+    opened = 0
+
+    class Services(Provider):
+        @provide(scope=Scope.APP)
+        def events(self) -> list[str | int]:
+            return ["alice", 42]
+
+        @provide(scope=Scope.REQUEST)
+        async def delivery(self) -> AsyncGenerator[int]:
+            nonlocal opened
+            opened += 1
+            yield opened
+            history.append("closed")
+
+    async def claim(
+        events: Inject[list[str | int]],
+    ) -> AsyncGenerator[str | int | None]:
+        if not events:
+            drained.set()
+            yield None
+            return
+        item = events.pop(0)
+        yield item
+        history.append(f"ack {item}")
+
+    background = Background(source=claim)
+
+    @background.on(str)
+    async def welcome(name: str, delivery: Inject[int]) -> None:
+        history.append(f"{delivery} welcome {name}")
+
+    @background.on(int)
+    async def archive(number: int, delivery: Inject[int]) -> None:
+        history.append(f"{delivery} archive {number}")
+
+    @background.on(str)
+    async def audit(name: str, delivery: Inject[int]) -> None:
+        history.append(f"{delivery} audit {name}")
+
+    feature = Feature(name="accounts", providers=[Services], background=[background])
+    composition = Composition(features=[feature])
+    async with asyncio.timeout(5), asyncio.TaskGroup() as group:
+        process = group.create_task(composition.run_background())
+        await drained.wait()
+        process.cancel()
+    assert history == [
+        "1 welcome alice",
+        "1 audit alice",
+        "closed",
+        "ack alice",
+        "2 archive 42",
+        "closed",
+        "ack 42",
+    ]
+
+
+async def test_unknown_and_failed_events_reach_source_without_acknowledgement() -> None:
+    pending = [True, 1, 2]
+    drained = asyncio.Event()
+    history: list[str] = []
+
+    async def claim() -> AsyncGenerator[int | None]:
+        if not pending:
+            drained.set()
+            yield None
+            return
+        value = pending.pop(0)
+        try:
+            yield value
+        except FeatureConfigurationError:
+            history.append(f"unhandled {value}")
+            raise
+        except OSError:
+            history.append(f"failed {value}")
+            raise
+        history.append(f"ack {value}")
+
+    background = Background(source=claim)
+
+    @background.on(int)
+    async def send(value: int) -> None:
+        if value == 1:
+            raise OSError("mail provider offline")
+
+    @background.on(int)
+    async def record(value: int) -> None:
+        history.append(f"sent {value}")
+
+    feature = Feature(name="mail", background=[background])
+    app = Composition(features=[feature]).build(FastAPI())
+    async with asyncio.timeout(5), app.router.lifespan_context(app):
+        await drained.wait()
+    assert history == ["unhandled True", "failed 1", "sent 2", "ack 2"]
+
+
+async def test_shutdown_returns_an_unfinished_event_to_the_source() -> None:
+    started = asyncio.Event()
+    history: list[str] = []
+
+    async def claim() -> AsyncGenerator[str]:
+        try:
+            yield "alice"
+        except asyncio.CancelledError:
+            history.append("released")
+            raise
+        history.append("acknowledged")
+
+    background = Background(source=claim)
+
+    @background.on(str)
+    async def send(recipient: str) -> None:
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            history.append(f"stopped {recipient}")
+
+    feature = Feature(name="mail", background=[background])
+    app = Composition(features=[feature]).build(FastAPI())
+    async with asyncio.timeout(5), app.router.lifespan_context(app):
+        await started.wait()
+    assert history == ["stopped alice", "released"]
+
+
+def test_event_registration_requires_a_source_and_at_least_one_handler() -> None:
+    async def claim() -> str | None:
+        return None
+
+    empty = Background()
+    with pytest.raises(FeatureConfigurationError, match="source"):
+        empty.on(str)
+    background = Background(source=claim)
+    feature = Feature(name="events", background=[background])
+    with pytest.raises(FeatureConfigurationError, match="handler"):
+        Composition(features=[feature]).build(FastAPI())
+
+
+def test_preflight_validates_every_event_handler_without_reading_the_source() -> None:
+    async def claim() -> str | None:
+        pytest.fail("validation must not claim events")
+
+    background = Background(source=claim)
+
+    @background.on(str)
+    async def first(event: str) -> None:
+        pass
+
+    @background.on(str)
+    async def missing(event: str, service: Inject[float]) -> None:
+        pass
+
+    feature = Feature(name="events", background=[background])
+    with pytest.raises(FeatureConfigurationError, match=r"missing.*REQUEST"):
+        Composition(features=[feature]).build(FastAPI())
+
+
+async def test_background_rejects_request_scoped_dependency_before_startup() -> None:
     class Services(Provider):
         @provide(scope=Scope.REQUEST)
         def dependency(self) -> str:
             return "request"
 
-    workers = Workers()
+    background = Background()
 
-    @workers.worker()
+    @background.task()
     async def listen(value: Inject[str]) -> None:
         pass
 
-    feature = Feature(name="jobs", providers=[Services], workers=[workers])
+    feature = Feature(name="jobs", providers=[Services], background=[background])
     composition = Composition(features=[feature])
     with pytest.raises(FeatureConfigurationError, match=r"listen.*APP"):
         composition.build(FastAPI())
     with pytest.raises(FeatureConfigurationError, match=r"listen.*APP"):
-        await composition.run_workers()
+        await composition.run_background()
 
 
-def test_worker_rejects_a_service_that_requires_an_authenticated_request() -> None:
+def test_background_rejects_a_service_that_requires_an_authenticated_request() -> None:
     class LoginRequired(Exception):
         pass
 
@@ -387,51 +550,51 @@ def test_worker_rejects_a_service_that_requires_an_authenticated_request() -> No
     async def me(name: Inject[str]) -> str:
         return name
 
-    workers = Workers()
+    background = Background()
 
-    @workers.every(seconds=60)
+    @background.every(seconds=60)
     async def reconcile(name: Inject[str]) -> None:
         pass
 
     feature = Feature(
-        name="accounts", routers=[router], providers=[Services], workers=[workers]
+        name="accounts", routers=[router], providers=[Services], background=[background]
     )
     with pytest.raises(FeatureConfigurationError, match=r"reconcile.*REQUEST"):
-        Composition(features=[feature]).build(FastAPI(), workers=True)
+        Composition(features=[feature]).build(FastAPI(), background=True)
 
 
-def test_worker_rejects_missing_injection_annotation() -> None:
-    workers = Workers()
+def test_background_rejects_missing_injection_annotation() -> None:
+    background = Background()
 
     async def invalid(service: str) -> None:
         pass
 
     with pytest.raises(FeatureConfigurationError, match="Inject"):
-        workers.every(seconds=1)(invalid)
+        background.every(seconds=1)(invalid)
 
 
-def test_worker_group_cannot_be_started_twice_by_different_features() -> None:
-    workers = Workers()
+def test_background_group_cannot_be_started_twice_by_different_features() -> None:
+    background = Background()
     composition = Composition(
         features=[
-            Feature(name="inventory", workers=[workers]),
-            Feature(name="leases", workers=[workers]),
+            Feature(name="inventory", background=[background]),
+            Feature(name="leases", background=[background]),
         ]
     )
-    with pytest.raises(FeatureConfigurationError, match="same worker group"):
-        composition.build(FastAPI(), workers=True)
+    with pytest.raises(FeatureConfigurationError, match="same background group"):
+        composition.build(FastAPI(), background=True)
 
 
-def test_rebuilding_app_cannot_change_worker_role() -> None:
+def test_rebuilding_app_cannot_change_background_role() -> None:
     composition = Composition()
-    app = composition.build(FastAPI(), workers=True)
-    assert composition.build(app, workers=True) is app
+    app = composition.build(FastAPI())
+    assert composition.build(app, background=True) is app
     with pytest.raises(FeatureConfigurationError, match="different composition"):
-        composition.build(app)
+        composition.build(app, background=False)
 
 
 @pytest.mark.parametrize("seconds", [0.0, -1.0, float("nan"), float("inf")])
 def test_invalid_reconciliation_delay(seconds: float) -> None:
-    workers = Workers()
+    background = Background()
     with pytest.raises(ValueError, match="finite and positive"):
-        workers.every(seconds=seconds)
+        background.every(seconds=seconds)

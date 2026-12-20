@@ -5,8 +5,8 @@ from dishka import Provider
 from fastapi import APIRouter
 from starlette.middleware import Middleware
 
+from fastapi_canon.composition.background import BackgroundPlan
 from fastapi_canon.composition.feature import ErrorOptions, Feature
-from fastapi_canon.composition.workers import WorkerPlan
 from fastapi_canon.integration import Integration
 from fastapi_canon.logging import Logging
 
@@ -24,7 +24,7 @@ class CompositionConfig:
     outer_middleware: tuple[Middleware, ...]
 
 
-def worker_plan(composition: CompositionConfig) -> WorkerPlan:
-    return WorkerPlan(
-        group for feature in composition.features for group in feature.workers
+def background_plan(composition: CompositionConfig) -> BackgroundPlan:
+    return BackgroundPlan(
+        group for feature in composition.features for group in feature.background
     )
