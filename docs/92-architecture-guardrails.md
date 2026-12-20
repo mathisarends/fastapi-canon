@@ -2,7 +2,7 @@
 
 [smelt.yml](../smelt.yml) defines dependency boundaries, source conventions and
 test policies. The development lockfile pins `smelt-cli==0.30.0`.
-[.smelt.schema.json](../.smelt.schema.json) provides editor completion.
+When upgrading Smelt, update the schema URL in the first line of `smelt.yml` too.
 
 ## Run the policy
 
