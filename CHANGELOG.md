@@ -4,6 +4,15 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ## Unreleased
 
+### Added
+
+- Register [`@webrtc` endpoints](docs/11-webrtc.md) on features to signal an
+  application-owned peer. Use `WebRTC` to customize ICE servers and timeouts.
+- Custom [integrations](docs/05-composition.md#integrations) can set
+  `auto_enable = True` to supply defaults when a feature contributes a part.
+
+## 0.40.0 - unreleased
+
 ### Breaking changes
 
 - `check errors` now follows `APIRouter(include=[child])`. Check inherited
@@ -11,7 +20,7 @@ All notable changes to `fastapi-canon` are documented in this file.
 - Replace `Workers` with `Background`, `.worker()` with `.task()`,
   `Feature(workers=...)` with `Feature(background=...)` and `run_workers()` with
   `run_background()`. Handlers start with FastAPI by default. Remove
-  `workers=True` and [set `background=False` in API-only processes](docs/24-upgrading.md#unreleased-background-handlers).
+  `workers=True` and [set `background=False` in API-only processes](docs/24-upgrading.md#upgrade-to-0400).
 - Unexpected RPC failures always return `-32603` with `internal_error`.
   Catch `RpcRemoteError` for these failures, including on methods with Canon
   error declarations. Remove checks for `ProblemError` with `internal_server_error`
@@ -22,10 +31,6 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Added
 
-- Register [`@webrtc` endpoints](docs/11-webrtc.md) on features to signal an
-  application-owned peer. Use `WebRTC` to customize ICE servers and timeouts.
-- Custom [integrations](docs/05-composition.md#integrations) can set
-  `auto_enable = True` to supply defaults when a feature contributes a part.
 - Route events from an application source to typed
   [background handlers](docs/13-background.md) with `@background.on(EventType)`.
 

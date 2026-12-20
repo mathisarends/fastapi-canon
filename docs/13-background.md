@@ -1,6 +1,6 @@
 # 13. Background
 
-**Unreleased.** Register background handlers alongside a feature's routes.
+**0.40.0 (unreleased).** Register background handlers alongside a feature's routes.
 They start when FastAPI enters its lifespan and stop before services close.
 
 ```python

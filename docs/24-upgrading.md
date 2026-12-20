@@ -3,7 +3,11 @@
 Apply the steps between your installed and target versions, oldest first.
 For older releases, follow the linked guides for complete instructions.
 
-## Unreleased background handlers
+## Upgrade to 0.40.0
+
+**Prepared, unpublished.** Review these changes before upgrading from 0.39.0.
+
+### Background handlers
 
 Replace `Workers` with [`Background`](13-background.md). Rename
 `@workers.worker()` to `@background.task()`, `Feature(workers=...)` to
@@ -13,6 +17,16 @@ Keep `.every()` and `.consume()`.
 Registered handlers now start automatically with the FastAPI lifespan.
 Remove `workers=True`. Pass `background=False` in API-only processes,
 including tests that must keep real consumers stopped.
+
+### Logging, RPC errors and route checks
+
+- Activate [structured logging](10-observability.md#structured-logging) in tests
+  with `with TestClient(app):`. Logging conflicts now surface at lifespan startup.
+  Use the same settings for apps running concurrently in one process.
+- Catch `RpcRemoteError` for unexpected RPC failures (`-32603`, `internal_error`),
+  even on methods with `raises=`. Keep `ProblemError` for declared problems.
+- Rerun `check errors` before enabling strict CI. It now follows
+  `APIRouter(include=[child])`, including inherited gates and dependencies.
 
 ## Upgrade to 0.39.0
 
