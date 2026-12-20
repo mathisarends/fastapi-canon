@@ -5,6 +5,15 @@ For older releases, follow the linked guides for complete instructions.
 
 ## Unreleased
 
+[Database](09-database.md) now checks feature tables even without migrations.
+Resolve duplicate owners and missing foreign keys, and share one naming
+convention. For partial deployments, pass the full set of table-owning features
+as `Database(schema_features=...)`.
+
+Review proposed table removals. Repeat `--allow-drop-table NAME` for each
+approved table or pass `allow_drop_tables=["notes", "sales.drafts"]` to
+`AlembicMigrations.revision()`. Use schema-qualified names when reported.
+
 [Background groups](13-background.md#failures-and-shutdown) now share five
 seconds to finish running deliveries and periodic passes during shutdown.
 To retain immediate cancellation, pass `background=BackgroundOptions(grace_seconds=0)`

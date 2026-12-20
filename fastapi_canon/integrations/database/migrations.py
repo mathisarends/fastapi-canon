@@ -1,16 +1,20 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+import sys
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
+from functools import partial
 from importlib import resources
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from sqlalchemy import Connection, MetaData, inspect
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 if TYPE_CHECKING:
+    from alembic.autogenerate.api import AutogenContext
     from alembic.config import Config
+    from alembic.operations.ops import MigrationScript, OpContainer
     from alembic.runtime.environment import IncludeNameFn
 
 
@@ -64,14 +68,31 @@ class AlembicMigrations:
         await self._run(engine, lambda config: command.downgrade(config, revision))
 
     async def revision(
-        self, engine: AsyncEngine, *, message: str, autogenerate: bool = False
+        self,
+        engine: AsyncEngine,
+        *,
+        message: str,
+        autogenerate: bool = False,
+        allow_drop_tables: Collection[str] = (),
     ) -> None:
         from alembic import command
 
+        if isinstance(allow_drop_tables, str):
+            raise TypeError(
+                "Pass allow_drop_tables as a collection of table names, e.g. ['notes']"
+            )
+        allowed = frozenset(allow_drop_tables)
         await self._run(
             engine,
             lambda config: command.revision(
-                config, message=message, autogenerate=autogenerate
+                config,
+                message=message,
+                autogenerate=autogenerate,
+                process_revision_directives=(
+                    partial(_reject_table_drops, allowed=allowed)
+                    if autogenerate
+                    else None
+                ),
             ),
         )
 
@@ -126,7 +147,7 @@ class AlembicMigrations:
         _require_alembic()
         from alembic.config import Config
 
-        config = Config()
+        config = Config(stdout=sys.stdout)
         config.set_main_option(
             "script_location", str(self.directory).replace("%", "%%")
         )
@@ -159,9 +180,59 @@ def run_alembic_environment() -> None:
         include_name=include_name,
         render_as_batch=True,
         compare_type=True,
+        render_item=_render_item,
     )
     with context.begin_transaction():
         context.run_migrations()
+
+
+def _render_item(kind: str, item: object, context: AutogenContext) -> Literal[False]:
+    if kind == "type" and type(item).__module__ == "sqlmodel.sql.sqltypes":
+        context.imports.add("import sqlmodel.sql.sqltypes")
+    return False
+
+
+def _reject_table_drops(
+    context: object,
+    revision: object,
+    directives: list[MigrationScript],
+    *,
+    allowed: frozenset[str],
+) -> None:
+    del context, revision
+    drops: set[str] = set()
+    for script in directives:
+        for upgrade in script.upgrade_ops_list:
+            drops.update(_dropped_tables(upgrade))
+    unapproved = drops - allowed
+    if unapproved:
+        raise RuntimeError(
+            "Autogenerate would drop unapproved tables: "
+            + ", ".join(sorted(unapproved))
+            + ". Check schema_features or pass --allow-drop-table TABLE for each "
+            "intentional removal (Python: allow_drop_tables=[...])."
+        )
+
+
+def _dropped_tables(container: OpContainer) -> set[str]:
+    from alembic.operations.ops import DropTableOp, OpContainer
+
+    tables: set[str] = set()
+    for operation in container.ops:
+        if isinstance(operation, DropTableOp):
+            name = _identifier(operation.table_name)
+            tables.add(
+                f"{_identifier(operation.schema)}.{name}" if operation.schema else name
+            )
+        elif isinstance(operation, OpContainer):
+            tables.update(_dropped_tables(operation))
+    return tables
+
+
+def _identifier(name: str) -> str:
+    if "." in name or '"' in name:
+        return '"' + name.replace('"', '""') + '"'
+    return name
 
 
 def _require_alembic() -> None:

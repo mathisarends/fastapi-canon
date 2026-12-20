@@ -7,7 +7,7 @@ dependencies = [
     "aiosqlite>=0.21",
     "dishka>=1.6",
     "fastapi>=0.115",
-    "fastapi-canon>=0.40.0,<0.41",
+    "fastapi-canon[migrations,sqlite]>=0.40.0,<0.41",
     "pydantic-settings>=2.8",
     "sqlmodel>=0.0.24",
     "sqlalchemy[asyncio]>=2.0,<3",
@@ -47,6 +47,9 @@ build-backend = "uv_build"
 
 [tool.uv.build-backend]
 module-name = "app"
+
+[tool.fastapi-canon.database]
+target = "app.main:app"
 
 [tool.pytest.ini_options]
 pythonpath = ["../../tests/fixtures"]

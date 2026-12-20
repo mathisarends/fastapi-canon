@@ -56,7 +56,7 @@ check was skipped or incomplete.
 | `canon.composition.E001` | Installation timing, a conflicting installation or integration options. |
 | `canon.integrations.E001` | A feature part needs an integration that is not enabled. |
 | `canon.integrations.E002` | An integration failed to prepare. |
-| `canon.database.E001` | Feature `Tables` conflict with each other or with migration metadata. |
+| `canon.database.E001` | Check [table ownership](09-database.md#configuration-and-ownership), naming conventions, foreign keys and schema selection. |
 | `canon.routing.E001` | A router is contributed twice or a router factory is invalid. |
 | `canon.routing.E002` | Duplicate HTTP operation IDs. |
 | `canon.routing.E003` | Two HTTP routes share a method and path. |
