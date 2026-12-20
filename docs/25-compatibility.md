@@ -51,6 +51,7 @@ Canon relies on some upstream behavior that is not documented as public API.
 | FastAPI | `include_router` appends event handlers to the parent router | Router lifespan composition | Startup and shutdown tests |
 | FastAPI | `Dependant` fields and `ModelField` attributes | Composition inspection | Introspection and contract tests |
 | FastAPI | `iter_route_contexts` and `RouteContext` | Effective route paths, contract export and selection | Core minimum 0.165.0; 0.143.1 is the first version with WebSocket paths for included routers; route and contract tests |
+| FastAPI | `solve_dependencies` and `fastapi_inner_astack` in the connection scope | WebRTC ICE providers and generators after the gates | WebRTC signaling tests |
 | FastAPI | Mutating `router.routes` before `include_router` | Request-scope installation | Scope tests for direct and included routes |
 | FastAPI | `openapi_extra` passed by identity to included routes | Declaration origins and endpoint lookup | Introspection tests through nested includes |
 | Dishka | Container registry, provider factories and `__dishka_orig_func__` | Composition checks, injected routes | Range `<1.11` |

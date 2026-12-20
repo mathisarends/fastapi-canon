@@ -1099,6 +1099,9 @@ class _CheckComposition:
         external = self._uses_external_container()
         root = self._root_router
         inherited = root.dependencies if root is not None else ()
+        enabled: dict[object, Integration] = {
+            type(item): item for item in self.composition.integrations
+        }
         for owner, path, mounted in entries:
             dependencies = getattr(mounted, "dependencies", ())
             if isinstance(mounted, IntegrationRoute):
@@ -1116,6 +1119,8 @@ class _CheckComposition:
                     container=container,
                     external_container=external,
                     available=partial(self._available, _verified_types(dependencies)),
+                    dependencies=dependencies,
+                    integration=enabled.get(getattr(mounted, "integration", None)),
                     _issues=self.issues,
                     _checks=self.checks,
                 )
