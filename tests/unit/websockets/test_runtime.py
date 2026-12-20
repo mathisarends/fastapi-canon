@@ -89,7 +89,6 @@ async def test_hung_calls_expire_including_queued_batch_item_and_release_capacit
         limits=Limits(
             max_concurrency=2, max_pending_requests=3, request_timeout_seconds=5
         ),
-        strict_errors=True,
         middleware=[recorder],
     )
     app.socket("/rpc", channels=[channel])
@@ -149,7 +148,6 @@ async def test_cancel_bypasses_saturated_slots_preserves_id_types_and_cleans_sco
 
     app = RpcDefinition(
         limits=Limits(max_concurrency=1, max_pending_requests=2),
-        strict_errors=True,
         middleware=[recorder],
     )
     app.socket("/rpc", channels=[channel])

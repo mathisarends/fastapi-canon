@@ -41,17 +41,29 @@ class IdentityScope(VerifiedIdentities):
         super().__init__()
         self.connection = connection
         self.lock = asyncio.Lock()
+        self.expires_at: float | None = None
 
     def __contains__(self, identity: type) -> bool:
         return identity in self._verified
 
-    def bind(self, identity: type, source: object, value: object) -> None:
+    def bind(
+        self,
+        identity: type,
+        source: object,
+        value: object,
+        *,
+        expires_at: Callable[[Any], float] | None = None,
+    ) -> None:
         if not isinstance(value, identity):
             raise ConfigurationError(
                 f"Authentication must return an instance of {identity.__name__}"
             )
         if self.verified(identity, source) and self.get(identity) is not value:
             raise ConfigurationError(f"Conflicting identities for {identity.__name__}")
+        if expires_at is not None and self.connection.scope["type"] == "websocket":
+            deadline = expires_at(value)
+            if self.expires_at is None or deadline < self.expires_at:
+                self.expires_at = deadline
         self._verified[identity] = _VerifiedIdentity(source, value)
 
     def verified(self, identity: type, source: object) -> bool:

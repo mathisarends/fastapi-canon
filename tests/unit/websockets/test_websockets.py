@@ -15,6 +15,7 @@ from fastapi_canon.websockets.definition import RpcDefinition
     (
         "RpcChannel",
         "WebSocketPolicy",
+        "WebSocketOptions",
         "RpcBinaryInput",
         "RpcBinaryOutput",
         "RpcConnection",
@@ -84,7 +85,6 @@ def test_integrations_have_no_legacy_module_aliases(name: str) -> None:
 def test_public_signature_types_are_exported() -> None:
     for name in (
         "WebSocketChannel",
-        "WebSocketOptions",
         "BinaryInput",
         "BinaryOutput",
         "Connection",

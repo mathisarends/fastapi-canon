@@ -15,11 +15,16 @@ All notable changes to `fastapi-canon` are documented in this file.
   Move `fastapi_canon.integrations.websockets` and `fastapi_canon.integrations.sse`
   imports to `fastapi_canon.websockets` and `fastapi_canon.sse`. Update
   [logger filters and socket binding entry points](docs/24-upgrading.md#unreleased-transports).
-- Replace `APIRouter(websocket_policy=WebSocketPolicy(...))` with
-  `APIRouter(websocket=WebSocketOptions(...))`. Import `WebSocketOptions` from
-  `fastapi_canon.websockets` and drop the `Rpc` prefix from
-  [twelve transport types](docs/24-upgrading.md#websocket-imports-and-router-options),
-  including `Socket`, `Connection`, `Limits` and `Middleware`.
+- Remove `WebSocketPolicy`, the interim `WebSocketOptions` and their router
+  arguments. Share access checks through `requires=` and pass transport settings
+  [at each mount](docs/20-routers.md#share-websocket-connection-options).
+  Drop the `Rpc` prefix from
+  [twelve transport types](docs/24-upgrading.md#websocket-imports-and-router-options).
+- Remove `strict_errors=`. Declare public application errors with `raises=`.
+  Undeclared RPC errors now become `internal_error`. For custom `resolver=`,
+  `hooks=`, `before_accept=` or `error_mapper=`, use `CanonWebSocketRouter`.
+- Configured structured access logging and OpenTelemetry now cover Canon
+  WebSockets automatically. Remove redundant telemetry middleware from mounts.
 
 - `Error` requires keyword arguments. Replace the first positional argument or
   `exception=` with `error=`, as in `Error(error=Missing, status=404, code="missing")`.
@@ -35,8 +40,6 @@ All notable changes to `fastapi-canon` are documented in this file.
   checks and pass `dependencies=` and `raises=` directly to the router.
   Update consumers of `inspect_app()` to recognize `router.requires` and
   `operation.requires` in place of `router.policy` for gate declarations.
-  Move `WebSocketPolicy` rejection declarations to gates or the individual
-  [WebSocket mount](docs/20-routers.md#share-websocket-connection-options).
 - Forward `requires=` and `raises=` in wrappers around Canon WebSocket routes
   and channel mounts. Forward `requires=` on RPC methods and message streams,
   and `raises=` on gate decorators. Keep native WebSockets on a separate router.
@@ -49,6 +52,9 @@ All notable changes to `fastapi-canon` are documented in this file.
   without an explicit type. Handle the declared code instead of an internal error.
 
 ### Added
+
+- Set `expires_at=` on [`@authenticated`](docs/integrations/websockets/03-connections-and-events.md#authentication-and-credential-expiry)
+  to close WebSockets when credentials expire.
 
 - Enable [structured logging](docs/10-observability.md#structured-logging-unreleased)
   with `logging=Logging(service="tasks")`. Application events and HTTP access

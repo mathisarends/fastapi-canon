@@ -9,13 +9,9 @@ from fastapi_canon import (
     Error,
     Feature,
     Inject,
+    WebSocketChannel,
     authenticated,
     gate,
-)
-from fastapi_canon.websockets import (
-    ConnectionExpiry,
-    WebSocketChannel,
-    WebSocketOptions,
 )
 from starlette.requests import HTTPConnection
 
@@ -58,7 +54,10 @@ def trusted_origin(connection: HTTPConnection) -> bool:
     return connection.headers.get("origin") == "https://app.example.test"
 
 
-@authenticated(error=Error(error=Unauthenticated, status=401, code="login_required"))
+@authenticated(
+    error=Error(error=Unauthenticated, status=401, code="login_required"),
+    expires_at=lambda login: login.expires_at,
+)
 async def signed_in(connection: HTTPConnection, sessions: Inject[Sessions]) -> Login:
     login = sessions.values.get(connection.cookies.get("session", ""))
     if login is None or login.expires_at <= time.time():
@@ -66,15 +65,8 @@ async def signed_in(connection: HTTPConnection, sessions: Inject[Sessions]) -> L
     return login
 
 
-async def session_expiry(login: Inject[Login]) -> ConnectionExpiry:
-    return ConnectionExpiry(login.expires_at)
-
-
 def create_app() -> FastAPI:
-    router = APIRouter(
-        requires=[trusted_origin, signed_in],
-        websocket=WebSocketOptions(context=session_expiry),
-    )
+    router = APIRouter(requires=[trusted_origin, signed_in])
     channel = WebSocketChannel(namespace="account")
 
     @channel.method()

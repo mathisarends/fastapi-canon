@@ -21,6 +21,15 @@ def test_authentication_and_denial_require_matching_statuses() -> None:
         gate(denied=error)
 
 
+def test_authentication_rejects_an_async_expiry_selector() -> None:
+    async def expiry(value: object) -> float:
+        return 0.0
+
+    error = Error(error=ValueError, status=401, code="invalid")
+    with pytest.raises(ConfigurationError, match="expires_at"):
+        authenticated(error=error, expires_at=expiry)  # type: ignore[arg-type]  # Invalid callback under test.
+
+
 def test_authentication_requires_a_concrete_return_type() -> None:
     def optional() -> str | None:
         return None

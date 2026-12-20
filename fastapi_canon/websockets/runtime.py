@@ -10,6 +10,8 @@ from typing import Any, NamedTuple, Protocol
 
 from pydantic import BaseModel, ValidationError
 
+from fastapi_canon.routing.injection import IdentityScope
+from fastapi_canon.websockets.access import apply_identity_expiry
 from fastapi_canon.websockets.activity import (
     NotifyActivity,
     notify_activity,
@@ -354,7 +356,6 @@ class _RpcSession:
                     endpoint=self.endpoint,
                     connection=self.connection,
                     limits=self.limits,
-                    strict_errors=self.endpoint.service.strict_errors,
                 )
                 self.subscriptions = SubscriptionSession(
                     self.endpoint.protocol.subscriptions,
@@ -871,6 +872,9 @@ async def _prepare(
     expiry = base_values.get(ConnectionExpiry)
     if isinstance(expiry, ConnectionExpiry):
         connection.expire_at(expiry.expires_at)
+    identities = base_values.get(IdentityScope)
+    if isinstance(identities, IdentityScope):
+        apply_identity_expiry(identities, connection)
     if endpoint.service.drain.draining:
         record_rejection(RpcRejection.UNAVAILABLE)
         await socket.reject(RpcRejection.UNAVAILABLE, "Server restarting")

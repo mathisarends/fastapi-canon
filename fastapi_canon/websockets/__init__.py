@@ -58,7 +58,6 @@ from .middleware import (
     RpcStreamOutcome,
     RpcStreamScope,
 )
-from .options import WebSocketOptions
 from .protocol import RpcProtocol
 from .server import RpcErrorMapper, RpcResponseMessage, RpcServer
 from .sockets import (
@@ -147,7 +146,6 @@ __all__ = [
     "SocketMessage",
     "SocketProtocol",
     "WebSocketChannel",
-    "WebSocketOptions",
     "__version__",
     "call_scope",
     "error_message",

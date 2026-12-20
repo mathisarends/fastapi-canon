@@ -116,7 +116,6 @@ def _main() -> None:
     from fastapi_canon.websockets import (
         Middleware,
         Socket,
-        WebSocketOptions,
     )
     from fastapi_canon.websockets.adapters.fastapi import (
         CanonWebSocketRouter,
@@ -128,7 +127,7 @@ def _main() -> None:
     async def ping() -> str:
         return "pong"
 
-    rpc = APIRouter(namespace="health", websocket=WebSocketOptions())
+    rpc = APIRouter(namespace="health")
     rpc.include_channel(channel, path="/rpc", name="rpc")
 
     @rpc.socket("/messages", name="messages")

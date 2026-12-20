@@ -155,7 +155,6 @@ class RpcEndpoint[ContextT]:
             if error_mapper is not None
             else self.error_mapper,
             limits=limits if limits is not None else self.limits,
-            strict_errors=self.service.strict_errors,
             middleware=(*middleware, *self.middleware),
             endpoint=self,
         )
@@ -267,7 +266,6 @@ class RpcDefinition:
         error_mapper: RpcErrorMapper | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
         limits: Limits | None = None,
-        strict_errors: bool = False,
         drain: RpcDrain | None = None,
         rejects: Sequence[RpcRejectionDeclaration] = (),
     ) -> None:
@@ -279,7 +277,6 @@ class RpcDefinition:
         self._error_mapper = error_mapper
         self._middleware = tuple(middleware)
         self._limits = limits if limits is not None else Limits()
-        self._strict_errors = strict_errors
         self.drain = drain if drain is not None else RpcDrain()
         self._rejects = rejecting_contracts(rejects, "RpcDefinition")
         self._endpoints: list[RpcAnyEndpoint] = []
@@ -299,10 +296,6 @@ class RpcDefinition:
     @property
     def protocol(self) -> RpcProtocol:
         return self.freeze()
-
-    @property
-    def strict_errors(self) -> bool:
-        return self._strict_errors
 
     @property
     def rejects(self) -> tuple[RpcErrorBinding[Any], ...]:

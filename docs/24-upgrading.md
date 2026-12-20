@@ -10,9 +10,9 @@ Remove the `sse` and `websockets` extras. The base install requires
 
 ```python
 from fastapi_canon import APIRouter, WebSocketChannel
-from fastapi_canon.websockets import Socket, WebSocketOptions
+from fastapi_canon.websockets import Socket
 
-router = APIRouter(websocket=WebSocketOptions(strict_errors=True))
+router = APIRouter()
 ```
 
 Replace the prefixes `fastapi_canon.integrations.websockets` and
@@ -23,11 +23,23 @@ Existing SSE routes still use `fastapi.sse.EventSourceResponse`.
 
 ### WebSocket imports and router options
 
-Replace `APIRouter(websocket_policy=WebSocketPolicy(...))` with
-`APIRouter(websocket=WebSocketOptions(...))`. Read `router.websocket_options`
-instead of `router.websocket_policy`. The native `@router.websocket` decorator
-is unchanged. Included routers still need the same
-[options or an extension](20-routers.md#share-websocket-connection-options).
+Remove `websocket_policy=WebSocketPolicy(...)` and the interim
+`websocket=WebSocketOptions(...)` from `APIRouter`. Remove reads of
+`router.websocket_policy` or `router.websocket_options` and calls to `extend()`.
+Native `@router.websocket` remains available on routers without gates.
+
+| Previous setting | Replacement |
+| --- | --- |
+| Authentication, permissions, Origin checks | [`requires=`](20-routers.md#protect-websocket-operations) on the router or mount |
+| Credential expiry via a context | [`@authenticated(error=..., expires_at=lambda login: login.expires_at)`](integrations/websockets/03-connections-and-events.md#authentication-and-credential-expiry) |
+| Shared connection settings | Pass [`context=`, `middleware=`, `limits=` or rejection declarations](20-routers.md#share-websocket-connection-options) to each mount. Included routers inherit gates only for access control. |
+| `hooks=`, `resolver=` | Use [Dishka providers and `Inject[T]`](integrations/websockets/06-dependencies.md) or keep custom preparation on `CanonWebSocketRouter` |
+| `before_accept=` | Use a gate for access or `CanonWebSocketRouter` for a custom handshake |
+| `strict_errors=`, `error_mapper=` | Remove the flag. Declare errors with `raises=` on methods and streams. A custom mapper on `CanonWebSocketRouter` must also respect declarations. |
+
+With structured access logging or OpenTelemetry enabled, Canon instruments
+WebSockets automatically. Remove duplicate telemetry setup on mounts.
+An explicit WebSocket telemetry middleware takes precedence.
 
 Drop the `Rpc` prefix from these imports and annotations in the WebSocket server API.
 Keep `WebSocketChannel`, `RpcError`, `RpcServer` and other RPC names unchanged.
@@ -70,7 +82,6 @@ Catch `ProtocolError` when a declared response fails schema validation.
   `raises=` directly on `APIRouter`. Use `router_factory` for application defaults.
 - Move `WebSocketPolicy.rejects` and `.rejections` to individual mounts.
   Use `requires=` and `raises=` for shared [access checks](20-routers.md#protect-websocket-operations).
-  Keep connection options such as middleware on `WebSocketOptions`.
 
 ## Upgrade to 0.38.0
 

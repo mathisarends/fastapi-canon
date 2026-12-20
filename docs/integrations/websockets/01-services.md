@@ -203,7 +203,6 @@ Serving options configure the mounted connection:
 router.include_channel(
     tasks,
     path="/rpc",
-    error_mapper=map_error,
     limits=Limits(max_concurrency=16),
 )
 ```
@@ -250,8 +249,8 @@ sending use `send_timeout_seconds`.
 
 Expiry cancels the invocation, releases its concurrency and pending slots after
 cleanup, and answers calls with `request_timeout` (`-32000`). Notifications have
-no response. `RpcRequestTimeoutError` is a built-in server error, so it survives
-`strict_errors=True` without a `raises=` declaration. Middleware scopes
+no response. `RpcRequestTimeoutError` is built in and needs no
+`raises=` declaration. Middleware scopes
 receive that error distinctly from an internal failure. Cancellation is cooperative:
 handlers and dependency scopes must propagate `asyncio.CancelledError`; synchronous
 CPU work cannot be preempted, and cleanup can extend elapsed time beyond the budget.
@@ -359,10 +358,12 @@ class SharedCapacity(Middleware):
 Register that same instance as middleware and handshake hook:
 
 ```python
+from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
+
 capacity = SharedCapacity(connections=200, requests=64)
-router.include_channel(
-    tasks,
-    path="/rpc",
+router = CanonWebSocketRouter(
+    "/rpc",
+    channels=[tasks],
     middleware=[capacity],
     limits=Limits(max_pending_requests=128),
     before_accept=capacity.before_accept,

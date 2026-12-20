@@ -37,36 +37,24 @@ if TYPE_CHECKING:
     from fastapi_canon.websockets import (
         Limits,
         MessageType,
-        RpcBeforeAccept,
         RpcDrain,
-        RpcErrorMapper,
         RpcMiddlewareLike,
         RpcProtocol,
         RpcRejectionDeclaration,
         RpcRejections,
-        RpcResolverLike,
         SocketProtocol,
         WebSocketChannel,
-        WebSocketOptions,
-    )
-    from fastapi_canon.websockets.adapters.fastapi import (
-        FastApiResolver,
     )
 
 
 class ChannelOptions(TypedDict, total=False):
     version: int
     context: Callable[..., Awaitable[Any]] | None
-    resolver: RpcResolverLike | FastApiResolver | None
-    hooks: Sequence[Callable[..., Any]]
     rejects: Sequence[RpcRejectionDeclaration]
     rejections: RpcRejections | None
     middleware: Sequence[RpcMiddlewareLike]
-    error_mapper: RpcErrorMapper | None
     limits: Limits | None
-    strict_errors: bool
     drain: RpcDrain | None
-    before_accept: RpcBeforeAccept | None
 
 
 class APIRouter(CanonRouter):
@@ -74,15 +62,9 @@ class APIRouter(CanonRouter):
         self,
         *,
         include: Sequence[FastAPIRouter] = (),
-        websocket: WebSocketOptions | None = None,
         **kwargs: Unpack[RouterOptions],
     ) -> None:
-        _validate_websocket_options(websocket)
         kwargs.setdefault("route_class", InjectedRoute)
-        self.websocket_options = websocket
-        self._required_websocket_options: list[WebSocketOptions] = []
-        self._websocket_children: list[APIRouter] = []
-        self._defer_child_options = False
         super().__init__(**kwargs)
         if self.gate_dependencies:
             self.dependencies.insert(0, _admission_dependency(self.raises))
@@ -91,17 +73,12 @@ class APIRouter(CanonRouter):
 
     @property
     def routes(self) -> list[BaseRoute]:
-        requirements = self._websocket_requirements()
-        if requirements:
-            for path, route in iter_contract_routes(self._routes):
-                if isinstance(getattr(route, "original_route", route), WebSocketRoute):
-                    self._check_websocket_route(path, route.endpoint, requirements)
         if self.gate_dependencies:
             for route in iter_route_contexts(self._routes):
                 dependencies = getattr(route, "dependencies", ())
                 if isinstance(route.original_route, WebSocketRoute):
                     self._check_websocket_route(
-                        route.original_route.path, route.original_route.endpoint, ()
+                        route.original_route.path, route.original_route.endpoint
                     )
                 if not all(dep in dependencies for dep in self.gate_dependencies):
                     raise ConfigurationError(
@@ -125,7 +102,6 @@ class APIRouter(CanonRouter):
         self._check_websocket_route(
             self.prefix + path,
             endpoint,
-            self._websocket_requirements(),
         )
         key = _websocket_path(self.prefix + path)
         if any(
@@ -144,7 +120,7 @@ class APIRouter(CanonRouter):
         endpoint: Callable[[WebSocket], Awaitable[None]],
         name: str | None = None,
     ) -> None:
-        self._check_websocket_route(path, endpoint, self._websocket_requirements())
+        self._check_websocket_route(path, endpoint)
         super().add_websocket_route(path, endpoint, name=name)
 
     def include_router(
@@ -157,7 +133,6 @@ class APIRouter(CanonRouter):
         }
         incoming: set[str] = set()
         prefix = self.prefix + options.get("prefix", "")
-        requirements = self._websocket_requirements()
         routes = router.routes
         for path, route in iter_contract_routes(routes):
             if not isinstance(getattr(route, "original_route", route), WebSocketRoute):
@@ -165,14 +140,9 @@ class APIRouter(CanonRouter):
             key = _websocket_path(prefix + path)
             if key in existing or key in incoming:
                 raise ConfigurationError(f"Duplicate WebSocket path: {prefix + path}")
-            self._check_websocket_route(prefix + path, route.endpoint, requirements)
+            self._check_websocket_route(prefix + path, route.endpoint)
             incoming.add(key)
         super().include_router(router, **options)
-        if isinstance(router, APIRouter):
-            self._websocket_children.append(router)
-            if not self._defer_child_options:
-                for required in requirements:
-                    router._require_websocket_options(required)
 
     def include_routers(
         self, *routers: FastAPIRouter, **options: Unpack[IncludeRouterOptions]
@@ -237,7 +207,7 @@ class APIRouter(CanonRouter):
                 "declare binary streams with @router.stream and sockets with @router.socket"
             )
         gates = self._admission_requirements(path, requires, raises)
-        connection = self._connection_options(options, gates.raises)
+        connection = _connection_options(options, gates.raises)
         adapter = CanonWebSocketRouter(prefix=self.prefix, **connection)
         adapter.socket(
             path,
@@ -276,7 +246,7 @@ class APIRouter(CanonRouter):
         )
 
         gates = self._admission_requirements(path, requires, raises)
-        connection = self._connection_options(options, gates.raises)
+        connection = _connection_options(options, gates.raises)
 
         def decorate(stream: Stream) -> Stream:
             channel = WebSocketChannel(namespace=self.namespace or "")
@@ -326,7 +296,7 @@ class APIRouter(CanonRouter):
         from fastapi_canon.websockets.channel import declare_socket
 
         gates = self._admission_requirements(path, requires, raises)
-        connection = self._connection_options(options, gates.raises)
+        connection = _connection_options(options, gates.raises)
 
         def decorate(handler: Handler) -> Handler:
             channel = WebSocketChannel(namespace=self.namespace or "")
@@ -443,33 +413,10 @@ class APIRouter(CanonRouter):
             raises=tuple(dict.fromkeys(errors)),
         )
 
-    def _connection_options(
-        self,
-        options: ChannelOptions,
-        raises: Sequence[AnyError],
-    ) -> ChannelOptions:
-        from fastapi_canon.websockets.options import (
-            apply_websocket_options,
-        )
-
-        merged = apply_websocket_options(self.websocket_options, options)
-        merged["rejects"] = (*merged.get("rejects", ()), *raises)
-        return merged
-
-    def _websocket_requirements(self) -> list[WebSocketOptions]:
-        own = [] if self.websocket_options is None else [self.websocket_options]
-        return [*own, *self._required_websocket_options]
-
-    def _require_websocket_options(self, required: WebSocketOptions) -> None:
-        self._required_websocket_options.append(required)
-        for child in self._websocket_children:
-            child._require_websocket_options(required)
-
     def _check_websocket_route(
         self,
         path: str,
         endpoint: Callable[..., Any],
-        requirements: Sequence[WebSocketOptions],
     ) -> None:
         if self.gate_dependencies and not hasattr(endpoint, "__canon_admission__"):
             raise ConfigurationError(
@@ -477,24 +424,6 @@ class APIRouter(CanonRouter):
                 "Use @router.socket for gates or put native "
                 "handlers on a separate router."
             )
-        if not requirements:
-            return
-        from fastapi_canon.websockets.options import (
-            WebSocketOptions,
-            covers_websocket_options,
-        )
-
-        declared = getattr(endpoint, "__canon_websocket_options__", None)
-        if not isinstance(declared, WebSocketOptions):
-            declared = None
-        for required in requirements:
-            if not covers_websocket_options(declared, required):
-                msg = (
-                    f"WebSocket route {path} does not use the "
-                    "websocket options of the including router. "
-                    "Use the same WebSocketOptions or options.extend(...)."
-                )
-                raise ConfigurationError(msg)
 
     def _endpoint_name(self, path: str, name: str | None) -> str:
         from fastapi_canon.websockets.definition import (
@@ -526,10 +455,6 @@ class APIRouter(CanonRouter):
             route.endpoint.__dict__[DEFAULT_ENDPOINT_NAME_ATTRIBUTE] = True
         if source_channels:
             route.endpoint.__dict__[SOURCE_CHANNEL_ATTRIBUTE] = source_channels
-        if self.websocket_options is not None:
-            route.endpoint.__dict__["__canon_websocket_options__"] = (
-                self.websocket_options
-            )
         self.add_api_websocket_route(
             path,
             route.endpoint,
@@ -541,30 +466,13 @@ class APIRouter(CanonRouter):
         self._included_error_registries.extend(error_registries(adapter))
 
 
-def prepare_router_inclusions(
-    wrapper: FastAPIRouter, routers: Sequence[FastAPIRouter]
-) -> None:
-    if isinstance(wrapper, APIRouter):
-        wrapper._defer_child_options = True
-    for router in routers:
-        wrapper.include_router(router)
-
-
-def activate_child_options(router: FastAPIRouter) -> None:
-    if isinstance(router, APIRouter) and router._defer_child_options:
-        for child in router._websocket_children:
-            for required in router._websocket_requirements():
-                child._require_websocket_options(required)
-        router._defer_child_options = False
-
-
-def _validate_websocket_options(options: object) -> None:
-    if options is not None:
-        from fastapi_canon.websockets import WebSocketOptions
-
-        if not isinstance(options, WebSocketOptions):
-            msg = "websocket= expects a WebSocketOptions instance or None"
-            raise ConfigurationError(msg)
+def _connection_options(
+    options: ChannelOptions, raises: Sequence[AnyError]
+) -> ChannelOptions:
+    unknown = options.keys() - ChannelOptions.__optional_keys__
+    if unknown:
+        raise TypeError(f"Unexpected WebSocket option {min(unknown)!r}")
+    return {**options, "rejects": (*options.get("rejects", ()), *raises)}
 
 
 def _admission_dependency(

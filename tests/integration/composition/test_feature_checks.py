@@ -503,8 +503,9 @@ def test_unused_context_hooks_do_not_supply_method_dependencies() -> None:
     async def read(store: Inject[MissingService]) -> str:
         return "unreachable"
 
-    router = ApplicationRouter()
-    router.include_channel(channel, path="/rpc", context=context, hooks=(unused,))
+    router = CanonWebSocketRouter(
+        "/rpc", channels=[channel], context=context, hooks=(unused,)
+    )
     composition = Composition(features=[Feature(name="stores", routers=[router])])
 
     [issue] = composition.check(FastAPI()).issues

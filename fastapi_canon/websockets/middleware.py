@@ -325,6 +325,8 @@ async def serving_scope(
     endpoint: RpcAnyEndpoint,
     socket: RpcWebSocket,
     middleware: Sequence[RpcMiddlewareLike] = (),
+    *,
+    defaults: Sequence[RpcMiddlewareLike] = (),
 ) -> AsyncGenerator[ServingState | None, None]:
     active = _serving.get()
     if (
@@ -349,7 +351,13 @@ async def serving_scope(
         finally:
             active.middleware, active.activity = previous
         return
-    chain = (*middleware, *endpoint.middleware)
+    local = (*middleware, *endpoint.middleware)
+    automatic = (
+        item
+        for item in defaults
+        if not any(isinstance(explicit, type(item)) for explicit in local)
+    )
+    chain = (*local, *automatic)
     if not chain:
         token = _serving.set(None) if active is not None else None
         try:
