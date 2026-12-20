@@ -198,6 +198,9 @@ If your custom `Integration` can be constructed without arguments, set
 default instance when a feature contributes a part. All features share
 that instance. An explicit configuration takes precedence.
 
+If it adds routes, apply the `prefix` and `dependencies` of
+`context.root_router` to keep them behind the shared gates.
+
 ## Overriding providers in tests
 
 ```python

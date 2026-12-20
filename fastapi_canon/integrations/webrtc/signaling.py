@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
+from contextlib import suppress
 from typing import Literal, Self
 
 from fastapi import WebSocket, WebSocketDisconnect, WebSocketException
@@ -22,6 +23,7 @@ from fastapi_canon.integrations.webrtc.peer import (
     IceComplete,
     Offer,
     Peer,
+    PeerEvent,
     Signal,
 )
 
@@ -53,6 +55,7 @@ class IceServer(BaseModel):
 
 
 class Hello(BaseModel):
+    model_config = ConfigDict(hide_input_in_errors=True)
     type: str = "session"
     offerer: Offerer
     audio: Direction
@@ -80,20 +83,22 @@ async def serve(
                 )
                 await exchange.run()
     except WebSocketDisconnect:
-        if socket.client_state is socket.application_state is WebSocketState.CONNECTED:
-            await socket.close(1011, "peer_failure")
+        await _close(socket, 1011, "peer_failure")
     except TimeoutError:
         if expiry.expired():
-            await socket.close(1008, "credentials_expired")
+            await _close(socket, 1008, "credentials_expired")
+        elif deadline.expired():
+            await _close(socket, 1013, "connection_timeout")
         else:
-            await socket.close(1013, "connection_timeout")
+            await _close(socket, 1011, "peer_failure")
+            raise
     except WebSocketException as error:
-        await socket.close(error.code, error.reason)
+        await _close(socket, error.code, error.reason)
     except Exception:
-        await socket.close(1011, "peer_failure")
+        await _close(socket, 1011, "peer_failure")
         raise
     else:
-        await socket.close()
+        await _close(socket)
 
 
 class _Exchange:
@@ -124,7 +129,10 @@ class _Exchange:
         finally:
             for task in tasks:
                 task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
+            await asyncio.wait(tasks)
+            for task in tasks:
+                if not task.cancelled():
+                    task.exception()
 
     async def _receive(self) -> None:
         while True:
@@ -139,17 +147,23 @@ class _Exchange:
         events = self._peer.events()
         try:
             async for event in events:
-                async with asyncio.timeout(self._timeout_seconds):
-                    if isinstance(event, ConnectionState):
-                        await self._state(event)
-                        if event is ConnectionState.CLOSED:
-                            return
-                    else:
-                        await self._backend.forward(event, self._browser)
+                await self._deliver(event)
+                if event is ConnectionState.CLOSED:
+                    return
         finally:
             close = getattr(events, "aclose", None)
             if close is not None:
                 await close()
+
+    async def _deliver(self, event: PeerEvent) -> None:
+        try:
+            async with asyncio.timeout(self._timeout_seconds):
+                if isinstance(event, ConnectionState):
+                    await self._state(event)
+                else:
+                    await self._backend.forward(event, self._browser)
+        except TimeoutError:
+            raise WebSocketException(1013, "connection_timeout") from None
 
     async def _state(self, state: ConnectionState) -> None:
         if state is ConnectionState.CONNECTED:
@@ -210,6 +224,14 @@ class _Side:
             await self._send(signal)
         else:
             self._pending.append(signal)
+
+
+async def _close(
+    socket: WebSocket, code: int = 1000, reason: str | None = None
+) -> None:
+    if socket.client_state is socket.application_state is WebSocketState.CONNECTED:
+        with suppress(WebSocketDisconnect):
+            await socket.close(code, reason)
 
 
 def _decode(text: str | None) -> Signal:

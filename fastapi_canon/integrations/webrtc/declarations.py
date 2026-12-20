@@ -3,7 +3,7 @@ import math
 import re
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass
-from typing import Annotated, ClassVar
+from typing import ClassVar
 
 from dishka import AsyncContainer
 from fastapi import APIRouter, Depends, FastAPI, WebSocket
@@ -22,9 +22,11 @@ from fastapi_canon.integration import (
 )
 from fastapi_canon.integrations.webrtc.admission import (
     admission,
-    check_factory,
+    check_session,
     credential_deadline,
     finish_admission,
+    resolver_after_gates,
+    router_admission,
 )
 from fastapi_canon.integrations.webrtc.peer import Peer
 from fastapi_canon.integrations.webrtc.signaling import (
@@ -69,17 +71,17 @@ class WebRTC(Integration):
             for path, route in iter_contract_routes(router.routes)
             if isinstance(getattr(route, "original_route", route), WebSocketRoute)
         }
-        router = APIRouter()
+        root = context.root_router or APIRouter()
+        router = APIRouter(prefix=root.prefix)
         for _, part in context.parts:
             if not isinstance(part, Session):
                 raise FeatureConfigurationError("WebRTC requires a @webrtc declaration")
-            key = _path_key(part.path)
+            path = root.prefix + part.path
+            key = _path_key(path)
             if key in paths:
-                raise FeatureConfigurationError(
-                    f"Duplicate WebSocket path: {part.path}"
-                )
+                raise FeatureConfigurationError(f"Duplicate WebSocket path: {path}")
             paths.add(key)
-            _mount(router, part, self)
+            _mount(router, part, self, inherited=root.dependencies)
 
         def install(app: FastAPI, container: AsyncContainer | None) -> None:
             app.include_router(router)
@@ -99,7 +101,9 @@ class Session(IntegrationRoute):
     video: Direction
 
     def check(self, context: RouteContext) -> None:
-        check_factory(context, self.factory)
+        options = context.integration
+        source = options.ice_servers if isinstance(options, WebRTC) else None
+        check_session(context, self.factory, source if callable(source) else None)
 
 
 def webrtc(
@@ -135,21 +139,27 @@ def webrtc(
     return decorate
 
 
-def _mount(router: APIRouter, part: Session, options: WebRTC) -> None:
+def _mount(
+    router: APIRouter,
+    part: Session,
+    options: WebRTC,
+    *,
+    inherited: Sequence[Dependency],
+) -> None:
     async def static_servers() -> _Servers:
         servers = options.ice_servers
         assert not callable(servers)
         return servers
 
     source = options.ice_servers if callable(options.ice_servers) else static_servers
+    path = router.prefix + part.path
+    issue_servers = resolver_after_gates(path, source)
+    open_peer = resolver_after_gates(path, part.factory)
 
-    async def endpoint(
-        socket: WebSocket,
-        *,
-        servers: Annotated[_Servers, Depends(source)],
-        admitted: Annotated[None, Depends(finish_admission)],
-        peer: Annotated[Peer, Depends(part.factory)],
-    ) -> None:
+    async def endpoint(socket: WebSocket) -> None:
+        servers = await issue_servers(socket)
+        await finish_admission(socket)
+        peer = await open_peer(socket)
         hello = Hello(
             offerer=part.offerer,
             audio=part.audio,
@@ -164,11 +174,17 @@ def _mount(router: APIRouter, part: Session, options: WebRTC) -> None:
             expires_at=credential_deadline(socket),
         )
 
+    endpoint.__dict__["__canon_admission__"] = router_admission
     router.add_api_websocket_route(
         part.path,
         endpoint,
         name=part.factory.__name__,
-        dependencies=[Depends(admission(part.errors)), *part.dependencies],
+        dependencies=[
+            Depends(admission(ErrorRegistry(errors=()))),
+            *inherited,
+            Depends(admission(part.errors)),
+            *part.dependencies,
+        ],
     )
 
 

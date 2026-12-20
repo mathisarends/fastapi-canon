@@ -5,12 +5,25 @@ from dataclasses import dataclass
 from time import time
 
 import pytest
-from dishka import Provider, Scope, provide
-from fastapi import FastAPI
+from dishka import Provider, Scope, make_async_container, provide
+from dishka.exceptions import NoFactoryError
+from dishka.integrations.fastapi import setup_dishka
+from fastapi import Depends, FastAPI, WebSocketDisconnect
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+from starlette.requests import HTTPConnection
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
-from fastapi_canon import Composition, Error, Feature, Inject, authenticated, gate
+from fastapi_canon import (
+    APIRouter,
+    Composition,
+    Error,
+    Feature,
+    Inject,
+    authenticated,
+    gate,
+)
 from fastapi_canon.integrations.webrtc import (
     Answer,
     ConnectionState,
@@ -305,3 +318,227 @@ async def test_connected_viewer_cannot_outlive_its_credentials() -> None:
         assert client.close_code == 1008
         assert client.close_reason == "credentials_expired"
         await viewer.closed.wait()
+
+
+async def test_root_router_protects_and_prefixes_signaling() -> None:
+    lifecycle: list[str] = []
+
+    @authenticated(error=Error(error=Denied, status=401, code="not_signed_in"))
+    async def session_cookie(connection: HTTPConnection) -> User:
+        if "cookie" not in connection.headers:
+            raise Denied
+        return User(int(connection.cookies["tracker"]))
+
+    class Access(Provider):
+        @provide(scope=Scope.REQUEST)
+        async def owned(self, user: User) -> AsyncIterator[int]:
+            yield user.tracker_id
+            lifecycle.append("access_released")
+
+    @gate
+    def owns_tracker(tracker_id: int, owned: Inject[int]) -> bool:
+        return tracker_id == owned
+
+    @webrtc("/watch/{tracker_id}", requires=owns_tracker)
+    async def watch(tracker_id: int, user: Inject[User]) -> AsyncIterator[Peer]:
+        lifecycle.append(f"opened:{tracker_id}:{user.tracker_id}")
+        yield Viewer()
+
+    app = Composition(
+        router_factory=lambda: APIRouter(prefix="/api/v1", requires=session_cookie),
+        features=[Feature(name="tracker", providers=[Access], integrations=[watch])],
+    ).build(FastAPI())
+
+    signed_in = {"Cookie": "tracker=42"}
+    async with asyncio.timeout(10), serve(app) as base:
+        for path, headers, status in (
+            ("/api/v1/watch/42", {}, 401),
+            ("/watch/42", signed_in, 403),
+            ("/api/v1/watch/7", signed_in, 403),
+        ):
+            with pytest.raises(InvalidStatus) as rejected:
+                await connect(base + path, additional_headers=headers)
+            assert rejected.value.response.status_code == status
+        lifecycle.clear()
+        async with connect(
+            f"{base}/api/v1/watch/42", additional_headers=signed_in
+        ) as client:
+            assert json.loads(await client.recv())["type"] == "session"
+    assert lifecycle == ["access_released", "opened:42:42"]
+
+
+async def test_malformed_gate_input_rejects_before_credentials_and_subscription() -> (
+    None
+):
+    effects: list[str] = []
+
+    @gate
+    def can_view(tracker_id: int) -> bool:
+        return tracker_id == 42
+
+    def servers() -> list[IceServer]:
+        effects.append("issued")
+        return []
+
+    @webrtc("/watch/{tracker_id}", requires=can_view)
+    async def watch(tracker_id: str) -> AsyncIterator[Peer]:
+        effects.append(f"opened:{tracker_id}")
+        yield Viewer()
+
+    app = Composition(
+        features=[Feature(name="tracker", integrations=[watch])],
+        integrations=[WebRTC(ice_servers=servers)],
+    ).build(FastAPI())
+    async with asyncio.timeout(10), serve(app) as base:
+        with pytest.raises(InvalidStatus) as rejected:
+            await connect(f"{base}/watch/malformed")
+        assert rejected.value.response.status_code == 403
+        assert effects == []
+        async with connect(f"{base}/watch/42") as client:
+            await client.recv()
+        assert effects == ["issued", "opened:42"]
+
+
+def test_generator_cannot_reuse_a_released_request_service() -> None:
+    class Access(Provider):
+        @provide(scope=Scope.REQUEST)
+        def tracker(self) -> int:
+            return 42
+
+    @gate
+    def can_view(tracker: Inject[int]) -> bool:
+        return tracker == 42
+
+    @webrtc("/watch", requires=can_view)
+    async def watch(tracker: Inject[int]) -> AsyncIterator[Peer]:
+        yield Viewer()
+
+    app = FastAPI()
+    setup_dishka(make_async_container(Access()), app)
+    Composition(features=[Feature(name="tracker", integrations=[watch])]).build(app)
+    with (
+        TestClient(app) as client,
+        pytest.raises(NoFactoryError),
+        client.websocket_connect("/watch"),
+    ):
+        pass
+
+
+def test_invalid_ice_servers_do_not_expose_credentials() -> None:
+    def servers() -> list[dict[str, str]]:
+        return [{"urls": "relay.test", "username": "42", "credential": "temporary"}]
+
+    @webrtc("/watch")
+    async def watch() -> AsyncIterator[Peer]:
+        yield Viewer()
+
+    app = Composition(
+        features=[Feature(name="tracker", integrations=[watch])],
+        integrations=[WebRTC(ice_servers=servers)],  # type: ignore[arg-type]  # An application can return untyped dictionaries.
+    ).build(FastAPI())
+    with (
+        TestClient(app) as client,
+        pytest.raises(ValidationError, match="STUN or TURN") as invalid,
+        client.websocket_connect("/watch"),
+    ):
+        pass
+    assert "temporary" not in str(invalid.value)
+
+
+def test_engine_timeout_is_reported_as_a_peer_failure() -> None:
+    class UnreachableEngine(Viewer):
+        async def set_remote_description(self, description: Offer | Answer) -> None:
+            raise TimeoutError("engine unavailable")
+
+    @webrtc("/watch", offerer="browser")
+    async def watch() -> AsyncIterator[Peer]:
+        yield UnreachableEngine()
+
+    feature = Feature(name="tracker", integrations=[watch])
+    app = Composition(features=[feature]).build(FastAPI())
+    with (
+        TestClient(app) as client,
+        pytest.raises(TimeoutError, match="engine unavailable"),
+        client.websocket_connect("/watch") as browser,
+    ):
+        browser.receive_json()
+        browser.send_json({"type": "offer", "sdp": "browser"})
+        assert browser.receive()["code"] == 1011
+
+
+async def test_browser_leaving_during_a_peer_call_ends_the_session_normally() -> None:
+    applying = asyncio.Event()
+    left = asyncio.Event()
+    completed = asyncio.Queue[bool]()
+
+    class BusyPeer(Viewer):
+        async def set_remote_description(self, description: Offer | Answer) -> None:
+            applying.set()
+            await self.closed.wait()
+
+        async def events(self) -> AsyncIterator[PeerEvent]:
+            await left.wait()
+            yield IceComplete()
+
+    @webrtc("/watch", offerer="browser")
+    async def watch() -> AsyncIterator[Peer]:
+        try:
+            yield BusyPeer()
+        except WebSocketDisconnect:
+            completed.put_nowait(False)
+            raise
+        completed.put_nowait(True)
+
+    feature = Feature(name="tracker", integrations=[watch])
+    app = Composition(features=[feature]).build(FastAPI())
+    async with asyncio.timeout(10), serve(app) as base:
+        async with connect(f"{base}/watch") as client:
+            await client.recv()
+            await client.send('{"type":"offer","sdp":"browser"}')
+            await applying.wait()
+        left.set()
+        assert await completed.get()
+
+
+def test_root_dependencies_can_use_request_services() -> None:
+    audited: list[int] = []
+
+    class Access(Provider):
+        @provide(scope=Scope.REQUEST)
+        def tracker(self) -> int:
+            return 42
+
+    async def audit(tracker: Inject[int]) -> None:
+        audited.append(tracker)
+
+    @webrtc("/watch")
+    async def watch() -> AsyncIterator[Peer]:
+        yield Viewer()
+
+    app = Composition(
+        router_factory=lambda: APIRouter(dependencies=[Depends(audit)]),
+        features=[Feature(name="tracker", providers=[Access], integrations=[watch])],
+    ).build(FastAPI())
+    with TestClient(app) as client, client.websocket_connect("/watch") as browser:
+        assert browser.receive_json()["type"] == "session"
+    assert audited == [42]
+
+
+def test_client_can_leave_repeatedly_without_cancellation_errors() -> None:
+    released: list[int] = []
+
+    @webrtc("/watch/{attempt}")
+    async def watch(attempt: int) -> AsyncIterator[Peer]:
+        try:
+            yield Viewer()
+        finally:
+            released.append(attempt)
+
+    feature = Feature(name="tracker", integrations=[watch])
+    app = Composition(features=[feature]).build(FastAPI())
+    attempts = list(range(30))
+    with TestClient(app) as client:
+        for attempt in attempts:
+            with client.websocket_connect(f"/watch/{attempt}") as browser:
+                assert browser.receive_json()["type"] == "session"
+    assert released == attempts

@@ -37,15 +37,19 @@ Register the decorated function in `Feature(integrations=[...])` to enable
 signaling. All endpoints share one default configuration with no ICE servers
 and a 10-second connection timeout.
 
-Declare [gates](05-composition.md#access-gates) on `@webrtc`.
-Check the browser Origin when using cookies. Gates run before ICE credentials
-are issued or the subscription opens. Declare application errors with `raises=`
+Declare [gates](05-composition.md#access-gates) on `@webrtc`. Endpoints also
+inherit the composition's [shared prefix and root gates](05-composition.md#a-shared-prefix).
+They run before ICE credentials are issued or the subscription opens.
+
+Check the browser Origin when using cookies. Declare application errors with `raises=`
 to reject the handshake with their HTTP status where the ASGI server supports it.
 
 Use APP or SESSION services in the generator. Gates and ICE providers can
-use a short REQUEST scope. On disconnect, timeout, failure or cancellation,
-release just this viewer in `finally` or `async with`. Give remote leases
-an expiry so they also recover from process failure.
+use a short REQUEST scope. The build fails if one of them needs a missing service.
+
+On disconnect, timeout, failure or cancellation, release just this viewer in
+`finally` or `async with`. Give remote leases an expiry so they also recover
+from process failure.
 
 ## Implement a peer
 
@@ -65,6 +69,9 @@ The peer offers by default. Set `offerer="browser"` for an answering backend.
 Report `ConnectionState.CONNECTED` from the engine once connected. The connection
 timeout also bounds recovery from `disconnected`. Open a new session after a
 failure, because each connection supports one offer/answer exchange.
+
+Give engine calls a shorter timeout than the connection. Errors they raise,
+including `TimeoutError`, close signaling with 1011 and reach the server log.
 
 ## Connect a browser
 

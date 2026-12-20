@@ -1034,6 +1034,8 @@ class _CheckComposition:
                     identities.update(
                         _verified_types(getattr(part, "dependencies", ()))
                     )
+        if (root := self._root_router) is not None:
+            identities.update(_verified_types(root.dependencies))
         for router in routers:
             for _, route in iter_contract_routes(router.routes, include_mounts=False):
                 identities.update(_verified_types(getattr(route, "dependencies", ())))
@@ -1095,7 +1097,15 @@ class _CheckComposition:
             if isinstance(part, IntegrationRoute)
         )
         external = self._uses_external_container()
+        root = self._root_router
+        inherited = root.dependencies if root is not None else ()
+        enabled: dict[object, Integration] = {
+            type(item): item for item in self.composition.integrations
+        }
         for owner, path, mounted in entries:
+            dependencies = getattr(mounted, "dependencies", ())
+            if isinstance(mounted, IntegrationRoute):
+                dependencies = (*inherited, *dependencies)
             route = (
                 mounted
                 if isinstance(mounted, IntegrationRoute)
@@ -1108,10 +1118,9 @@ class _CheckComposition:
                     path=path,
                     container=container,
                     external_container=external,
-                    available=partial(
-                        self._available,
-                        _verified_types(getattr(mounted, "dependencies", ())),
-                    ),
+                    available=partial(self._available, _verified_types(dependencies)),
+                    dependencies=dependencies,
+                    integration=enabled.get(getattr(mounted, "integration", None)),
                     _issues=self.issues,
                     _checks=self.checks,
                 )
@@ -1124,6 +1133,7 @@ class _CheckComposition:
                 parts=integration_parts(self.composition, integration),
                 routers=self._require_routers(),
                 container=self.container,
+                root_router=self._root_router,
             )
         )
         if installer is not None:
@@ -1326,6 +1336,12 @@ class _CheckComposition:
             include_unhandled_error=options.include_unhandled_error,
         )
         self.issues.extend(findings)
+
+    @property
+    def _root_router(self) -> APIRouter | None:
+        if self.composition.router_factory is None or not self.routers:
+            return None
+        return self.routers[0]
 
     def _require_routers(self) -> tuple[APIRouter, ...]:
         if self.routers is None:
