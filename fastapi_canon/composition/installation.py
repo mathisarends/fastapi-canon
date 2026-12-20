@@ -110,7 +110,6 @@ def pending_finalizers(
     ):
         return IntegrationFinalizers(ExitStack())
     with ExitStack() as stack:
-        stack.enter_context(configured_logging(composition.logging))
         for integration in composition.integrations:
             finalizer = integration.finalizer()
             if finalizer is not None:
@@ -204,6 +203,7 @@ def apply_composition(
             *background_lifespans,
         ),
         container,
+        logging=composition.logging,
         finalizers=finalizers,
     )
 
@@ -254,13 +254,17 @@ def compose_lifespan(
     feature_lifespans: tuple[ApplicationLifespan, ...],
     container: AsyncContainer | None,
     *,
+    logging: Logging | None,
     finalizers: IntegrationFinalizers,
 ) -> FeatureLifespan:
     @asynccontextmanager
     # smelt: ignore-next[typing/untyped-dict-return] -- Starlette lifespan state
     async def composed(app: FastAPI) -> AsyncGenerator[Mapping[str, Any], None]:
         async with AsyncExitStack() as stack:
-            stack.push_async_callback(finalizers.close, container)
+            try:
+                stack.enter_context(configured_logging(logging))
+            finally:
+                stack.push_async_callback(finalizers.close, container)
             validate_openapi_contracts(app)
             states: list[Mapping[str, object]] = []
             original_state = await stack.enter_async_context(original(app))

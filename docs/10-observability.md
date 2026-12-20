@@ -50,9 +50,12 @@ logging = Logging(
   enable one logger and its children.
 - `exclude_success` matches 2xx route templates. Slow responses and aborted
   requests log at warning level, 5xx responses at error level.
-- Logging is process-wide. Use the same configuration for concurrent apps.
-  Canon filters duplicate Uvicorn access logs for these requests and restores
-  the previous configuration at shutdown. Existing handlers still receive records.
+- Logging is process-wide while the app lifespan is active. You can build
+  apps with different settings together and run them in separate
+  `with TestClient(app):` blocks. Overlapping lifespans must share settings.
+  Canon restores the previous configuration when the last lifespan exits.
+- Existing handlers still receive records. Canon filters duplicate Uvicorn
+  access logs for these requests.
 
 ## Tracing
 

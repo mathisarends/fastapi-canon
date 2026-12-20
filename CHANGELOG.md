@@ -16,6 +16,9 @@ All notable changes to `fastapi-canon` are documented in this file.
   Catch `RpcRemoteError` for these failures, including on methods with Canon
   error declarations. Remove checks for `ProblemError` with `internal_server_error`
   from this RPC fallback. Keep handling declared problems as before.
+- `Composition.build()` now leaves process-wide logging untouched. Run tests
+  inside `with TestClient(app):` to activate logging. Handle configuration
+  conflicts at lifespan startup and use the same settings for concurrent apps.
 
 ### Added
 
