@@ -1,5 +1,4 @@
-from app.authentication.application.errors import AuthenticationFailed
-from app.authentication.application.principal import AuthenticatedPrincipal
-from app.authentication.application.token_verifier import TokenVerifier
+from .errors import AuthenticationFailed
+from .token_verifier import TokenVerifier
 
-__all__ = ["AuthenticatedPrincipal", "AuthenticationFailed", "TokenVerifier"]
+__all__ = ["AuthenticationFailed", "TokenVerifier"]

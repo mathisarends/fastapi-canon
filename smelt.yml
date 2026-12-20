@@ -53,7 +53,8 @@ architecture:
         - scripts
     showcase:
       may_depend_on: [values, responses, adapters, routing, extension, composition, contracts, 
-            transport, sse, rpc, telemetry, generation, cli, analysis, application, persistence, mcp]
+            transport, sse, rpc, telemetry, generation, cli, analysis, reference-composition,
+            persistence, mcp]
       third_party:
         allow: [fastapi, pydantic, pydantic_core, typing_extensions, starlette, dishka, 
               opentelemetry, httpx, httpx2, sqlmodel, sqlalchemy, pydantic_settings, uvicorn, anyio, 
@@ -235,9 +236,38 @@ architecture:
               pydantic_core, fastmcp, anyio]
       modules:
         - fastapi_canon.contracts
-    application:
+    reference-domain:
+      may_depend_on: []
+      modules: [app.domain, app.features.tasks.domain]
+    reference-application:
+      may_depend_on: []
+      modules: [app.application]
+    authentication-application:
+      may_depend_on: [reference-application]
+      modules: [app.authentication.application]
+    tasks-application:
+      may_depend_on: [reference-application, reference-domain]
+      modules: [app.features.tasks.application]
+    reference-infrastructure:
+      may_depend_on: [reference-domain, reference-application, authentication-application,
+            tasks-application]
+      third_party:
+        allow: [dishka, pydantic, pydantic_settings, sqlalchemy, sqlmodel]
+      modules: [app.infrastructure, app.settings, app.authentication.infrastructure,
+            app.features.tasks.infrastructure]
+    reference-presentation:
+      may_depend_on: [reference-domain, reference-application, authentication-application,
+            tasks-application, values, responses, adapters, routing, extension, composition,
+            contracts, sse, rpc]
+      third_party:
+        allow: [fastapi, starlette, pydantic, pydantic_core, dishka, typing_extensions,
+              opentelemetry, anyio, fastmcp]
+      modules: [app.presentation, app.authentication.presentation, app.features.tasks.presentation]
+    reference-composition:
       may_depend_on: [values, responses, adapters, routing, extension, composition, contracts, 
-            telemetry, sse, rpc, persistence, mcp]
+            telemetry, sse, rpc, persistence, mcp, reference-domain, reference-application,
+            authentication-application, tasks-application, reference-infrastructure,
+            reference-presentation]
       third_party:
         allow:
           - dishka

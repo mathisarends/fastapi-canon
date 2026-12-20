@@ -79,6 +79,44 @@ async def process_turn(
 Use `ServiceScope` when several calls must share one transaction:
 `async with service_scope() as service: ...`.
 
+### Authenticated streams
+
+Unreleased. On a router with [`requires=signed_in`](05-composition.md#access-gates),
+inject the factory directly into the SSE or WebSocket handler. Each call opens
+a fresh REQUEST scope with the same verified actor.
+
+```python
+class TaskProvider(Provider):
+    service = provide(TaskService, scope=Scope.REQUEST)
+
+    @provide(scope=Scope.APP)
+    def tasks(self, container: AsyncContainer) -> ServiceScope[TaskService]:
+        return ServiceScope(container, TaskService)
+
+
+router = APIRouter(prefix="/tasks", requires=signed_in)
+channel = WebSocketChannel(namespace="tasks")
+
+
+@router.get("/recent", response_class=EventSourceResponse)
+@channel.stream()
+async def recent(
+    tasks: Inject[ServiceScope[TaskService]],
+) -> AsyncIterator[TaskResponse]:
+    async with tasks() as service:
+        items = await service.list_recent()
+    for task in items:
+        yield to_response(task)
+
+
+router.include_channel(channel, path="/rpc")
+```
+
+Close the scope before yielding or waiting for the next message. The factory
+carries verified identities only. Recheck changing permissions in the service.
+Directly injected `Scoped[T]` works the same way. [Workers](13-workers.md)
+receive no request identity. Pass business IDs in the job.
+
 ## Migrations
 
 ```toml

@@ -3,17 +3,125 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass
 
 import pytest
-from dishka import FromDishka, Provider, Scope, make_async_container, provide
+from dishka import (
+    AsyncContainer,
+    FromDishka,
+    Provider,
+    Scope,
+    make_async_container,
+    provide,
+)
 from dishka.integrations.fastapi import inject
 from fastapi import APIRouter, Depends, FastAPI
+from fastapi.sse import EventSourceResponse
+from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
+from starlette.requests import HTTPConnection
 
-from fastapi_canon import Composition, Feature, Scoped
+from fastapi_canon import APIRouter as CanonRouter
+from fastapi_canon import (
+    Composition,
+    Error,
+    Feature,
+    Inject,
+    Scoped,
+    ServiceScope,
+    authenticated,
+)
+from fastapi_canon.integrations.websockets import WebSocketChannel
 
 
 @dataclass
 class Resource:
     closed: bool = False
+
+
+def test_overlapping_streams_open_fresh_scopes_with_their_own_actor() -> None:
+    resources: list[Resource] = []
+    resume = asyncio.Event()
+
+    @dataclass(frozen=True, slots=True)
+    class Actor:
+        name: str
+
+    class LoginRequired(Exception):
+        pass
+
+    @authenticated(error=Error(LoginRequired, status=401, code="login_required"))
+    async def signed_in(
+        connection: HTTPConnection, resource: Inject[Resource]
+    ) -> Actor:
+        assert not resource.closed
+        return Actor(connection.cookies["user"])
+
+    @dataclass(frozen=True, slots=True)
+    class Read:
+        actor: Actor
+        resource: Resource
+
+        async def __call__(self) -> str:
+            assert not self.resource.closed
+            return self.actor.name
+
+    class Services(Provider):
+        read = provide(Read, scope=Scope.REQUEST)
+
+        @provide(scope=Scope.REQUEST)
+        async def resource(self) -> AsyncIterator[Resource]:
+            resource = Resource()
+            resources.append(resource)
+            try:
+                yield resource
+            finally:
+                resource.closed = True
+
+        @provide(scope=Scope.APP)
+        def reads(self, container: AsyncContainer) -> ServiceScope[Read]:
+            return ServiceScope(container, Read)
+
+        @provide(scope=Scope.APP)
+        def scoped(self, container: AsyncContainer) -> Scoped[Read]:
+            return Scoped(container, Read)
+
+    router = CanonRouter(requires=signed_in)
+    channel = WebSocketChannel()
+
+    @router.get("/events", response_class=EventSourceResponse)
+    @channel.stream()
+    async def events(
+        reads: Inject[ServiceScope[Read]], read: Inject[Scoped[Read]]
+    ) -> AsyncIterator[str]:
+        assert resources[-1].closed
+        async with reads() as service:
+            name = await service()
+        assert service.resource.closed
+        yield name
+        if name == "alice":
+            async with asyncio.timeout(5):
+                await resume.wait()
+        else:
+            resume.set()
+        yield await read()
+
+    router.include_channel(channel, path="/rpc")
+    app = Composition(
+        features=[Feature(name="events", routers=[router], providers=[Services])]
+    ).build(FastAPI())
+
+    with (
+        TestClient(app) as client,
+        client.websocket_connect("/rpc", headers={"cookie": "user=alice"}) as socket,
+    ):
+        socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "events.open"})
+        assert "streamId" in socket.receive_json()["result"]
+        assert socket.receive_json()["params"]["payload"] == "alice"
+        assert len(resources) == 2 and all(resource.closed for resource in resources)
+
+        response = client.get("/events", headers={"cookie": "user=bob"})
+        assert "canon.complete" in response.text
+        assert response.text.count('"bob"') == 2
+        assert socket.receive_json()["params"]["payload"] == "alice"
+        assert len(resources) == 6 and all(resource.closed for resource in resources)
 
 
 async def test_scoped_calls_have_independent_resources_and_close_before_return() -> (

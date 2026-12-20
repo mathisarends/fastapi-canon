@@ -11,7 +11,12 @@ if TYPE_CHECKING:
 
 
 from fastapi_canon.integrations.websockets.dependencies import RpcResolver
-from fastapi_canon.routing.injection import IdentityScope, identity_scope
+from fastapi_canon.routing.injection import (
+    IdentityScope,
+    VerifiedIdentities,
+    bind_identities,
+    identity_scope,
+)
 
 
 class DishkaResolver:
@@ -22,7 +27,8 @@ class DishkaResolver:
         self._identities = identities
 
     async def resolve[DependencyT](self, dependency: type[DependencyT]) -> DependencyT:
-        return await self._container.get(dependency)
+        value = await self._container.get(dependency)
+        return bind_identities(value, self._identities)
 
     @asynccontextmanager
     async def enter_connection(
@@ -56,12 +62,12 @@ class DishkaResolver:
     @asynccontextmanager
     async def enter_scope(self) -> AsyncGenerator[RpcResolver, None]:
         child = (
-            self._container(context={IdentityScope: self._identities})
+            self._container(context={VerifiedIdentities: self._identities})
             if self._identities is not None
             else self._container()
         )
         async with child as request_container:
-            yield DishkaResolver(request_container)
+            yield DishkaResolver(request_container, self._identities)
 
 
 class Dishka:
@@ -78,17 +84,18 @@ class Dishka:
 
         previous = getattr(websocket.state, "dishka_container", None)
         parent = previous or websocket.app.state.dishka_container
+        identities = identity_scope(websocket)
         async with parent(
             {
                 WebSocket: websocket,
                 HTTPConnection: websocket,
-                IdentityScope: identity_scope(websocket),
+                VerifiedIdentities: identities,
             },
             scope=Scope.REQUEST,
         ) as request_container:
             websocket.state.dishka_container = request_container
             try:
-                yield DishkaResolver(request_container)
+                yield DishkaResolver(request_container, identities)
             finally:
                 if previous is None:
                     del websocket.state.dishka_container

@@ -30,7 +30,12 @@ from starlette.routing import get_name
 
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.routing.binary_body import BinaryBody
-from fastapi_canon.routing.injection import injected_dependency
+from fastapi_canon.routing.injection import (
+    bind_identities,
+    identity_scope,
+    injected_dependency,
+    is_scope_factory,
+)
 
 
 class InjectedRoute(APIRoute):
@@ -70,19 +75,7 @@ def endpoint_dependencies(endpoint: Callable[..., Any]) -> tuple[DependencyKey, 
     if retained is not None:
         return cast("tuple[DependencyKey, ...]", retained)
     source = getattr(endpoint, "__dishka_orig_func__", endpoint)
-    signature, hints, _ = _endpoint_signature(source)
-    return tuple(
-        dict.fromkeys(
-            dependency
-            for name, parameter in signature.parameters.items()
-            if (
-                dependency := _parse_dependency(
-                    parameter, hints.get(name, parameter.annotation)
-                )
-            )
-            is not None
-        )
-    )
+    return _endpoint_signature(source).dependencies
 
 
 def _inject_endpoint[EndpointT: Callable[..., Any]](
@@ -94,16 +87,16 @@ def _inject_endpoint[EndpointT: Callable[..., Any]](
         endpoint = cast(
             "EndpointT", _adapt_endpoint(endpoint, signature, hints, source=source)
         )
-    if not any(
-        _parse_dependency(parameter, hints.get(name, parameter.annotation)) is not None
-        for name, parameter in parameters.items()
-    ):
+    dependencies = declared.dependencies
+    if not dependencies:
         return endpoint
     if inspect.isclass(endpoint):
         raise TypeError(
             "Endpoint constructors with injection need a typed function or callable instance"
         )
-    if inspect.iscoroutinefunction(endpoint):
+    if inspect.iscoroutinefunction(endpoint) and not any(
+        is_scope_factory(key.type_hint) for key in dependencies
+    ):
         wrapped = _inject_async(endpoint, parameters)
     else:
         wrapped = _inject_parameters(endpoint, hints, parameters)
@@ -271,6 +264,12 @@ def _inject_parameters[EndpointT: Callable[..., Any]](
                     yield item
 
         wrapper: Callable[..., Any] = async_generator
+    elif inspect.iscoroutinefunction(endpoint):
+
+        async def coroutine(*args: Any, **kwargs: Any) -> Any:
+            return await endpoint(*args, **kwargs)
+
+        wrapper = coroutine
     elif inspect.isgeneratorfunction(endpoint):
 
         def generator(*args: Any, **kwargs: Any) -> Any:
@@ -357,9 +356,10 @@ async def _request_chunks(request: Request) -> AsyncIterator[bytes]:
 
 def _resolver(dependency: DependencyKey) -> Callable[[Request], Any]:
     async def resolve(request: Request) -> Any:
-        return await _request_container(request).get(
+        value = await _request_container(request).get(
             dependency.type_hint, component=dependency.component
         )
+        return bind_identities(value, identity_scope(request))
 
     return resolve
 
@@ -380,6 +380,14 @@ class _EndpointSignature(NamedTuple):
     # smelt: ignore-next[typing/untyped-dict-field] -- get_type_hints result
     hints: dict[str, Any]
     source: Callable[..., Any]
+
+    @property
+    def dependencies(self) -> tuple[DependencyKey, ...]:
+        keys = (
+            _parse_dependency(parameter, self.hints.get(name, parameter.annotation))
+            for name, parameter in self.signature.parameters.items()
+        )
+        return tuple(dict.fromkeys(key for key in keys if key is not None))
 
 
 class _BinaryBodyParameter(NamedTuple):

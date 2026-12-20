@@ -96,8 +96,9 @@ async def document(document_id: UUID) -> FileResponse:
     return FileResponse(storage.path(document_id), media_type="application/pdf")
 ```
 
-Check access before returning: once a download has started, an error can only
-cut it short. More response contracts are in the
+Check access before returning. Once a download has started, an error can only
+cut it short. For a `StreamingResponse`, open [short scopes](09-database.md#authenticated-streams)
+inside the iterator when you need database access. More response contracts are in the
 [router reference](20-routers.md#success-response-contracts).
 
 Runnable: [`examples/uploads`](../examples/uploads/app.py)

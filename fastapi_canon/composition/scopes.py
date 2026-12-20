@@ -13,18 +13,23 @@ from starlette.requests import HTTPConnection
 from starlette.types import Receive, Send
 from starlette.types import Scope as ASGIScope
 
-from fastapi_canon.routing.injection import IdentityScope, identity_scope
+from fastapi_canon.routing.injection import (
+    ScopeFactory,
+    VerifiedIdentities,
+    bind_identities,
+    identity_scope,
+)
 
 
 def identity_provider(identities: frozenset[type]) -> Provider:
     provider = Provider(scope=Scope.REQUEST)
-    provider.from_context(IdentityScope)
+    provider.from_context(VerifiedIdentities)
     for identity in identities:
         provider.provide(_identity_factory(identity), provides=identity)
     return provider
 
 
-class ServiceScope[ServiceT]:
+class ServiceScope[ServiceT](ScopeFactory):
     def __init__(
         self,
         container: AsyncContainer,
@@ -38,11 +43,16 @@ class ServiceScope[ServiceT]:
 
     @asynccontextmanager
     async def __call__(self) -> AsyncGenerator[ServiceT]:
-        async with self._container(scope=Scope.REQUEST) as scoped:
+        context = (
+            {VerifiedIdentities: self._identities}
+            if self._identities is not None
+            else None
+        )
+        async with self._container(context=context, scope=Scope.REQUEST) as scoped:
             yield await scoped.get(self._service, component=self._component)
 
 
-class Scoped[UseCaseT]:
+class Scoped[UseCaseT](ScopeFactory):
     def __init__(
         self,
         container: AsyncContainer,
@@ -61,7 +71,8 @@ class Scoped[UseCaseT]:
         *args: Parameters.args,
         **kwargs: Parameters.kwargs,
     ) -> ResultT:
-        async with self._scope() as use_case:
+        scope = bind_identities(self._scope, self._identities)
+        async with scope() as use_case:
             return await use_case(*args, **kwargs)
 
 
@@ -146,7 +157,7 @@ async def _http_request_scope(
         {
             Request: connection,
             HTTPConnection: connection,
-            IdentityScope: identity_scope(connection),
+            VerifiedIdentities: identity_scope(connection),
         },
         scope=Scope.REQUEST,
     ) as container:
@@ -157,8 +168,8 @@ async def _http_request_scope(
             connection.state.dishka_container = connection.app.state.dishka_container
 
 
-def _identity_factory(identity: type) -> Callable[[IdentityScope], object]:
-    def resolve(scope: IdentityScope) -> object:
+def _identity_factory(identity: type) -> Callable[[VerifiedIdentities], object]:
+    def resolve(scope: VerifiedIdentities) -> object:
         return scope.get(identity)
 
     return resolve

@@ -851,6 +851,7 @@ class CanonWebSocketRouter(APIRouter):
                 if (
                     endpoint.context is not None
                     and dependency.dependency is not endpoint.context
+                    and inspect.isclass(dependency.dependency)
                     and issubclass(dependency.dependency, endpoint.context)
                 ):
                     raise TypeError(

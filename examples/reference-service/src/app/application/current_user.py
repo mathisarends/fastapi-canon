@@ -3,5 +3,5 @@ from uuid import UUID
 
 
 @dataclass(frozen=True, slots=True)
-class AuthenticatedPrincipal:
+class CurrentUser:
     user_id: UUID

@@ -67,6 +67,9 @@ router.include_channel(tasks, path="/ws")
 
 Unreleased. Use [`requires=`](20-routers.md#protect-websocket-operations) on the
 router for the handshake and on a method or stream for each call or subscription.
+Inject a request-scoped service directly for a method. For long streams, use
+[short scopes](09-database.md#short-scopes-for-workers-and-streams) to keep the
+verified actor across transactions.
 
 ## Which one?
 
