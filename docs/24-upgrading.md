@@ -5,16 +5,22 @@ For older releases, follow the linked guides for complete instructions.
 
 ## Unreleased background handlers
 
-If you use the development version of `Workers`, import
-[`Background`](13-background.md) instead. Rename `@workers.worker()` to
-`@background.task()`, `Feature(workers=...)` to `Feature(background=...)`
-and `run_workers()` to `run_background()`. Keep `.every()` and `.consume()`.
+Replace `Workers` with [`Background`](13-background.md). Rename
+`@workers.worker()` to `@background.task()`, `Feature(workers=...)` to
+`Feature(background=...)` and `run_workers()` to `run_background()`.
+Keep `.every()` and `.consume()`.
 
 Registered handlers now start automatically with the FastAPI lifespan.
 Remove `workers=True`. Pass `background=False` in API-only processes,
 including tests that must keep real consumers stopped.
 
-## Unreleased transports
+## Upgrade to 0.39.0
+
+Refresh your lockfile to include structlog. If you wrap `Composition`, forward
+the new keyword-only `logging=` argument. Existing `request_logging=True` calls
+keep using your handlers.
+
+### Transports
 
 Remove the `sse` and `websockets` extras. The base install requires
 `pydantic>=2.11.2,<3`, `pydantic-core>=2.33` and `typing-extensions>=4.12.2`. Keep `[codegen]` for client generation.
@@ -70,7 +76,7 @@ Keep `WebSocketChannel`, `RpcError`, `RpcServer` and other RPC names unchanged.
 | `RpcBinaryOutput` | `BinaryOutput` |
 | `RpcMiddleware` | `Middleware` |
 
-## Unreleased error mappings
+### Error mappings
 
 Pass the exception class by keyword in every [error mapping](02-errors.md).
 Change `Error(ProjectMissing, status=404, code="project_missing")` to
@@ -84,7 +90,7 @@ Regenerate Python SSE clients. When opening a stream, branch on
 `isinstance(error.problem, YourProblem)` for known HTTP problems.
 Catch `ProtocolError` when a declared response fails schema validation.
 
-## Unreleased access gates
+### Access gates
 
 - Move the authentication provider into a typed
   [`@authenticated(error=...)`](05-composition.md#access-gates) function.

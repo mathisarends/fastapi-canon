@@ -6,20 +6,28 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
-- Replace the unreleased `Workers` with `Background`, `.worker()` with `.task()`,
+- Replace `Workers` with `Background`, `.worker()` with `.task()`,
   `Feature(workers=...)` with `Feature(background=...)` and `run_workers()` with
   `run_background()`. Handlers start with FastAPI by default. Remove
   `workers=True` and [set `background=False` in API-only processes](docs/24-upgrading.md#unreleased-background-handlers).
 
+### Added
+
+- Route events from an application source to typed
+  [background handlers](docs/13-background.md) with `@background.on(EventType)`.
+
+## 0.39.0 - 2026-12-20
+
+### Breaking changes
+
 - `Composition` adds the keyword-only `logging` parameter. Update wrappers that
   mirror its signature and refresh dependency locks to include structlog.
   Existing `request_logging=True` calls continue to use your own handlers.
-
 - Remove the `sse` and `websockets` extras and use Pydantic >=2.11.2,<3.
   Import `WebSocketChannel` from `fastapi_canon`.
   Move `fastapi_canon.integrations.websockets` and `fastapi_canon.integrations.sse`
   imports to `fastapi_canon.websockets` and `fastapi_canon.sse`. Update
-  [logger filters and socket binding entry points](docs/24-upgrading.md#unreleased-transports).
+  [logger filters and socket binding entry points](docs/24-upgrading.md#transports).
 - Remove `WebSocketPolicy`, the interim `WebSocketOptions` and their router
   arguments. Share access checks through `requires=` and pass transport settings
   [at each mount](docs/20-routers.md#share-websocket-connection-options).
@@ -30,10 +38,9 @@ All notable changes to `fastapi-canon` are documented in this file.
   `hooks=`, `before_accept=` or `error_mapper=`, use `CanonWebSocketRouter`.
 - Configured structured access logging and OpenTelemetry now cover Canon
   WebSockets automatically. Remove redundant telemetry middleware from mounts.
-
 - `Error` requires keyword arguments. Replace the first positional argument or
   `exception=` with `error=`, as in `Error(error=Missing, status=404, code="missing")`.
-  Update [wrappers and class patterns](docs/24-upgrading.md#unreleased-error-mappings).
+  Update [wrappers and class patterns](docs/24-upgrading.md#error-mappings).
 - Regenerate Python SSE clients. Handle declared HTTP problems with
   `isinstance(error.problem, YourProblem)` and catch `ProtocolError` for
   [invalid declared responses](docs/integrations/sse/01-clients.md#http-error-contracts).
@@ -60,13 +67,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 - Set `expires_at=` on [`@authenticated`](docs/integrations/websockets/03-connections-and-events.md#authentication-and-credential-expiry)
   to close WebSockets when credentials expire.
-
-- Enable [structured logging](docs/10-observability.md#structured-logging-unreleased)
+- Enable [structured logging](docs/10-observability.md#structured-logging)
   with `logging=Logging(service="tasks")`. Application events and HTTP access
   records share a request ID returned in `X-Request-ID`.
-
-- Route events from an application source to typed
-  [background handlers](docs/13-background.md) with `@background.on(EventType)`.
+- Declare [workers](https://github.com/mathisarends/fastapi-canon/blob/8b389bcde2ebbb998c4fcdae971927c633c3e9f5/docs/13-workers.md) on features and opt into FastAPI
+  lifespan execution or run them in a separate process.
 - [Short scopes](docs/09-database.md#authenticated-streams) opened with
   `Inject[ServiceScope[T]]` or `Inject[Scoped[T]]` in HTTP, SSE and WebSocket
   handlers carry the verified actor into each fresh REQUEST scope.

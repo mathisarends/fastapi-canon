@@ -3,7 +3,7 @@
 Use structured logs to find the events for a request. Add tracing to see where
 the time went.
 
-## Structured logging (unreleased)
+## Structured logging
 
 Canon includes structlog. Enable JSON on stdout with one setting:
 

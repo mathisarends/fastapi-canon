@@ -31,7 +31,7 @@ project_missing = Error(
 `title` defaults to the code in words (`Project missing`). Use `detail` and
 extensions for public information. Exception messages stay private.
 
-Unreleased. `Error` requires keyword arguments, including `error=`.
+`Error` requires keyword arguments, including `error=`.
 
 ## Add fields
 

@@ -66,7 +66,7 @@ APP-scoped.
 
 ## Access gates
 
-Unreleased. Put credential extraction in `authentication/presentation/gates.py`.
+Put credential extraction in `authentication/presentation/gates.py`.
 Register the authentication service with Dishka. Canon supplies the verified
 return value to gates, handlers and request-scoped services.
 

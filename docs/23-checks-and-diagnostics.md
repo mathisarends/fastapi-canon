@@ -204,7 +204,7 @@ Each `rpc.method_dependencies:<feature>:<path>:<method>` result describes this
 bounded check. Explicit resolvers (including explicit Dishka adapters), custom
 resolver scopes/handlers, dynamic `before_accept` values and externally installed
 containers retain their ownership; application roots that cannot be verified
-without executing them are `skipped`. The unreleased checks also cover message
+without executing them are `skipped`. The 0.39.0 checks also cover message
 streams and RPC gates. Binary/raw endpoint profiles are skipped. They add no missing-binding
 error, so `build()` remains supported, but make a preflight report incomplete.
 An unreadable declaration is an incomplete error without exposing exception
