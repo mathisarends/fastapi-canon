@@ -59,7 +59,6 @@ from fastapi_canon.integration import (
     attached_route,
 )
 from fastapi_canon.openapi import install_openapi_contracts
-from fastapi_canon.routing.api_router import prepare_router_inclusions
 from fastapi_canon.routing.gates import AuthenticationDependency
 from fastapi_canon.routing.http import CanonRouter, RouteDependency, route_provenance
 from fastapi_canon.routing.injected_route import InjectedRoute, endpoint_dependencies
@@ -635,7 +634,8 @@ def prepare_routers(
         raise FeatureConfigurationError(msg)
     validate_paths(wrapper.prefix)
     try:
-        prepare_router_inclusions(wrapper, routers)
+        for router in routers:
+            wrapper.include_router(router)
     except Exception as error:
         msg = f"composition router failed to include feature routers: {error}"
         raise FeatureConfigurationError(msg) from error

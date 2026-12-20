@@ -65,7 +65,6 @@ async def test_deadlines_include_semaphore_wait_and_method_none_disables_default
 
         server = channel.create_server(
             limits=Limits(max_concurrency=1, request_timeout_seconds=10),
-            strict_errors=True,
         )
 
         async def call(method, request_id):
@@ -379,7 +378,9 @@ def test_rpc_errors_carry_their_own_code(handler: GreetingState) -> None:
     class BusyError(RpcError):
         rpc_code = -32001
 
-    failure = _server(handler).failure(3, BusyError(message="Busy"))
+    failure = _server(handler).failure(
+        3, BusyError(message="Busy"), declared=(BusyError,)
+    )
 
     assert failure.id == 3
     assert failure.error.code == -32001
@@ -513,7 +514,22 @@ async def test_batch_size_limit_rejects_batch() -> None:
     assert response.error.code == RpcErrorCode.INVALID_REQUEST
 
 
-async def test_custom_error_mapper_and_strict_errors() -> None:
+async def test_undeclared_rpc_error_details_do_not_reach_the_client() -> None:
+    channel = WebSocketChannel()
+
+    @channel.method()
+    async def fail() -> None:
+        raise MappedError(message="private")
+
+    response = await channel.create_server().handle(
+        {"jsonrpc": "2.0", "id": 1, "method": "fail"}
+    )
+    assert isinstance(response, RpcFailure)
+    assert response.error.code == RpcErrorCode.INTERNAL_ERROR
+    assert response.error.message == "Internal error"
+
+
+async def test_custom_error_mapper_only_exposes_declared_errors() -> None:
     class DomainMissing(Exception):
         pass
 
@@ -537,7 +553,7 @@ async def test_custom_error_mapper_and_strict_errors() -> None:
             else None
         )
 
-    service = RpcDefinition(error_mapper=mapper, strict_errors=True)
+    service = RpcDefinition(error_mapper=mapper)
     endpoint = service.socket("/mapped", channels=(channel,))
     server = endpoint.create_server()
     declared_response = await server.handle(
@@ -561,19 +577,19 @@ class BrokenParams(BaseModel):
     pass
 
 
+class MappedError(RpcError):
+    rpc_code = -32004
+
+
 broken_channel = WebSocketChannel(namespace="greeting")
 
 
-@broken_channel.method("break")
+@broken_channel.method("break", raises=[MappedError])
 async def fail(params: BrokenParams) -> None:
     raise BreakageError("boom")
 
 
 broken_app = broken_channel
-
-
-class MappedError(RpcError):
-    rpc_code = -32004
 
 
 def _broken_error(error: Exception) -> RpcError | None:

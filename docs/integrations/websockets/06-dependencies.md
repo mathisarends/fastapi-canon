@@ -32,19 +32,16 @@ supply to handlers, not after when they run:
 | Term | Declared with | When it runs | Supplies |
 | --- | --- | --- | --- |
 | Connection context | `include_channel(..., context=async_function)` or a socket decorator's `context=` | Once per WebSocket, before acceptance | One typed value from the function's return annotation, available as `Inject[T]` |
-| Hook | `hooks=(function, ...)` next to a connection context | During that preparation, only when reachable | Reusable typed values, looked up by return type; requires `context=` |
-| Injected service | Dishka provider or a `resolver=` | On demand when a handler asks for `Inject[T]` | Application services such as repositories |
+| Adapter hook | `CanonWebSocketRouter(context=..., hooks=(function, ...))` | During that preparation, only when reachable | Reusable typed values, looked up by return type; requires `context=` |
+| Injected service | Dishka provider or an adapter resolver | On demand when a handler asks for `Inject[T]` | Application services such as repositories |
 | Server values | `channel.create_server(context=object_or_mapping)` | Fixed when the server is built | Known objects, by concrete type or by an explicit type mapping; for small applications and tests |
 
 A connection context is a function that prepares a value per connection. Server
 values are plain objects supplied up front, and they take precedence over a
 resolver. The keyword is the same only because each supplies "context" values to
 handlers; the parameters accept different shapes and are not interchangeable.
-If you need per-connection admission, authentication or resource preparation, use
-`include_channel(..., context=function)`. If you only have a few known objects in
-a test or script, pass them to `create_server(context=...)`. Do not pass a
-connection-context function there: `create_server` registers it as a plain object
-rather than calling it.
+Use `requires=` for access checks. Pass the preparation function to the mount's
+`context=`. A standalone `create_server(context=...)` receives prepared objects.
 
 ## Pass known values as context
 
@@ -77,7 +74,7 @@ class Resolver:
     async def resolve[T](self, dependency: type[T]) -> T: ...
 ```
 
-Pass it as `resolver=` to `include_channel`, a protocol-level endpoint, or
+Pass it as `resolver=` to `CanonWebSocketRouter`, a protocol-level endpoint, or
 `create_server()`. A synchronous or asynchronous callable taking the
 requested type is accepted as a lightweight alternative.
 
@@ -100,131 +97,64 @@ its channel's resolver scope.
 
 ## Dishka
 
-Dishka ships with Canon. To use an async Dishka container, wrap it in `DishkaResolver`.
+`Composition` uses Dishka automatically. Put access checks in `requires=`.
+Prepare a typed value once per connection when several calls need the same data.
 
 ```python
-from fastapi_canon.websockets.adapters.dishka import DishkaResolver
+from dataclasses import dataclass
 
-resolver = DishkaResolver(container)
-```
-
-The adapter maps a connection to Dishka's `SESSION` scope and each RPC call to
-a child scope. Endpoints without an explicit resolver read the app's root
-container at connection time when one is installed, as `Composition` does.
-
-```python
-from dishka.integrations.fastapi import FromDishka
-from fastapi_canon import APIRouter
+from dishka import Provider, Scope, from_context, provide
+from fastapi_canon import APIRouter, Inject
 
 
-async def open_session(
-    session_id: UUID,
-    actor: AuthenticatedActor,
-    sessions: FromDishka[SessionRepository],
-) -> Session:
-    return await sessions.get_authorized(session_id, actor)
+@dataclass(frozen=True)
+class Project:
+    key: str
+
+
+async def prepare(project_id: int, account: Inject[Account]) -> Project:
+    return Project(f"{account.name}/{project_id}")
+
+
+class Resources(Provider):
+    project = from_context(Project, scope=Scope.SESSION)
+
+    @provide(scope=Scope.SESSION)
+    def feed(self, project: Project) -> Feed:
+        return Feed(project.key)
 
 
 router = APIRouter()
 router.include_channel(
-    session_events,
-    path="/sessions/{session_id}/events",
-    context=open_session,
-    rejects=[session_not_found],
+    events, path="/projects/{project_id}", requires=signed_in, context=prepare
 )
 ```
 
-The context function can declare `FromDishka[T]` parameters without `@inject`.
-`Composition` installs Dishka from feature providers. A manually constructed
-`DishkaResolver` needs the APP container.
+Add `Resources` to the feature's `providers`. Here `signed_in` supplies the
+application's `Account`. Handlers can request `Inject[Project]` or `Inject[Feed]`.
+Dishka builds the feed on first use and shares it until disconnect. Use a
+generator provider with `finally` for resources that need cleanup.
 
-Handlers receive the session as `Inject[Session]` and everything else from
-Dishka. The context also joins Dishka's SESSION context, so providers can
-receive it through `from_context`.
-
-Dishka's FastAPI middleware from `setup_dishka()` opens its own SESSION container
-for every WebSocket. Context preparation borrows it to open a short child
-REQUEST scope. Accepted RPC handlers resolve from the separate SESSION scope
-opened by the RPC runtime, so SESSION-scoped provider instances are not shared
-between admission and serving. Pass prepared data through the typed context and
-use `Inject[T]` in RPC handlers instead of accessing
-`websocket.state.dishka_container` directly.
+Preparation uses a short REQUEST scope that closes before acceptance, including
+on failure or cancellation. Return data that outlives that scope. Serving
+opens its own SESSION scope and a child REQUEST scope per call.
 
 ## Reusable admission hooks
 
-Use the root `Inject[T]` annotation in context functions as well as handlers.
-Register reusable context hooks once by function; their concrete return
-annotations supply the lookup keys:
-
-```python
-from fastapi_canon import APIRouter, Inject
-
-
-async def authorized_project(
-    project_id: UUID,
-    user: Inject[CurrentUser],
-    resolver: Inject[ProjectResolver],
-) -> AuthorizedProject:
-    project = await resolver.resolve(
-        project_id=project_id, user_id=user.id, user_role=user.role
-    )
-    return AuthorizedProject(project_id=project.id)
-
-
-async def screencast_connection(
-    session_id: UUID,
-    project: Inject[AuthorizedProject],
-    screencast: Inject[ProjectBrowserScreencast],
-) -> ScreencastConnection:
-    return ScreencastConnection(
-        await screencast.open_required(project.project_id, session_id)
-    )
-
-
-router = APIRouter(prefix="/projects")
-router.include_channel(
-    session_events,
-    path="/{project_id}/sessions/{session_id}",
-    context=screencast_connection,
-    hooks=(authorized_project,),
-)
-```
-
-The application supplies the domain types and service methods in this example.
-Binary streams and raw sockets retain their specialized WebSocket endpoints.
-Hooks can use normal FastAPI dependencies and path/header/query annotations.
-Their injected dependencies form a graph, independent of tuple order. Each
-reachable hook runs once per context preparation; shared dependencies reuse its
-result. Duplicate hook result types, dependency cycles and generator hooks fail
-at registration. A registered hook takes precedence over DI for its result type;
-its errors propagate without a fallback. Unused hooks are not executed.
-
-Dishka context preparation enters a REQUEST scope for the entire preparation and closes
-it before acceptance, including on failure or cancellation. An existing
-middleware SESSION is borrowed; its container is restored after preparation.
-Application generator providers acquire and clean up resources in that REQUEST
-scope. There is no additional hook scope setting, UnitOfWork abstraction or
-resource decorator. A resource required until disconnect belongs in SESSION.
-
-Context and hook results must remain usable after preparation ends. Handlers
-can inject them by their declared types, including using them as SESSION
-`from_context` inputs. REQUEST-owned objects themselves must not escape through
-these results. The same preparation applies to binary stream endpoints and
-custom handlers declared with the same `context=` and `hooks=`.
+For a custom preparation graph, import `CanonWebSocketRouter` from
+`fastapi_canon.websockets.adapters.fastapi`. Pass `context=prepare` and
+`hooks=(load_project,)`. A hook's concrete return annotation supplies an
+`Inject[T]` input to the context or another hook. Each reachable hook runs
+once. Duplicate result types, cycles and generator hooks fail at registration.
+A failing hook stops preparation. The adapter also accepts a custom `resolver=`.
 
 ## Authenticated connections
 
-Use `router.include_channel(channel, path=..., context=async_dependency, rejects=[...])`
-when authentication needs FastAPI dependencies, cookies, origins or path values.
-The context return annotation supplies its injection type.
-
-The executable [authenticated example](../../../examples/websockets/authenticated.py) checks an
-Origin allowlist and a session cookie before accepting. Typed rejection bindings
-produce HTTP 401/403. The context function uses the authenticated login to set
+The [authenticated example](../../../examples/websockets/authenticated.py)
+checks an Origin allowlist and a session cookie before acceptance. The gates
+declare the HTTP 403 and 401 responses. The authenticator also sets
 [connection expiry](03-connections-and-events.md#authentication-and-credential-expiry).
-The APP session store is shared. The login belongs to the RPC SESSION and
-request identities belong to each call's REQUEST scope.
-The example owns and closes its APP container in the FastAPI lifespan.
+The APP session store is shared and each call gets a REQUEST-scoped service.
 
 Run from the repository root with
 `uv run --frozen uvicorn examples.websockets.authenticated:app`.

@@ -47,7 +47,7 @@ def slow_service(*, middleware=()):
         finally:
             cancelled.set()
 
-    service = RpcDefinition(middleware=middleware, strict_errors=True)
+    service = RpcDefinition(middleware=middleware)
     service.socket("/rpc", channels=[channel])
     return service, entered, release, cancelled
 

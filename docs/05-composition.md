@@ -128,6 +128,10 @@ and [ownership checks](../examples/reference-service/src/app/features/tasks/appl
 - Use `APIRouter(requires=signed_in)` to protect all included operations.
   Operation gates add checks. All gates in `requires=[first, second]` must pass.
   Keep public routes on a separate router. Raw Starlette routes cannot run gates.
+- To end a WebSocket when a login expires, set
+  `expires_at=lambda login: login.expires_at` on `@authenticated`.
+  Return [Unix seconds](integrations/websockets/03-connections-and-events.md#authentication-and-credential-expiry).
+  Keep credential validation in the authenticator for HTTP and WebSockets.
 - For token renewal, use a separate authenticator on a public router.
   See [Bearer authentication](../examples/reference-service/src/app/authentication/presentation/gates.py)
   and [WebSocket gates](20-routers.md#protect-websocket-operations).

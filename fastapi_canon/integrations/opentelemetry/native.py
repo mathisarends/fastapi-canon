@@ -1,5 +1,6 @@
 from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager, nullcontext
+from functools import cache
 from typing import Any, override
 
 from dishka import AsyncContainer
@@ -80,6 +81,8 @@ def install(
 
 
 def _use_providers(app: FastAPI, options: Telemetry) -> None:
+    if options.tracing or options.metrics:
+        app.state.canon_websocket_telemetry = cache(options.websocket_middleware)
     app._telemetry.update(
         {
             "tracing": options.tracing,
@@ -127,8 +130,16 @@ class _RequestContext:
             await self.app(scope, receive, send)
             return
         skip = _skip(scope, self.options)
-        exclusion = excluded.set(skip)
         http = scope["type"] == "http"
+        if not http and not skip:
+            factory = getattr(scope["app"].state, "canon_websocket_telemetry", None)
+            if factory is not None:
+                from fastapi_canon.websockets.adapters.fastapi import (
+                    add_websocket_middleware,
+                )
+
+                add_websocket_middleware(scope, factory())
+        exclusion = excluded.set(skip)
         scope["_canon_server_span"] = (
             None
             if skip or (http and not is_http_instrumentation_enabled())

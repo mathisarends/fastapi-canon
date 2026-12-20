@@ -455,7 +455,6 @@ class WebSocketChannel:
         resolver: RpcResolverLike | None = None,
         error_mapper: RpcErrorMapper | None = None,
         limits: Limits | None = None,
-        strict_errors: bool = False,
         middleware: Sequence[RpcMiddlewareLike] = (),
     ) -> RpcServer:
         return RpcServer.from_channel(
@@ -463,7 +462,6 @@ class WebSocketChannel:
             resolver=resolver_with_context(resolver, context),
             error_mapper=error_mapper,
             limits=limits,
-            strict_errors=strict_errors,
             middleware=middleware,
         )
 

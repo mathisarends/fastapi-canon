@@ -265,11 +265,9 @@ router.include_channel(tasks, path="/{project_id}/tasks/session")
 ```
 
 Each connection has its own limits, pending requests and message streams.
-`context`, `resolver`, `middleware`, `limits` and the other `include_channel`
-options are typed as `ChannelOptions`. `dependencies=` runs ordinary FastAPI
-dependencies before acceptance. When Composition installs Dishka providers, an
-omitted `resolver=` uses the application's container for `Inject[T]`; APP,
-SESSION and REQUEST lifetimes keep their cleanup behavior.
+`dependencies=` runs ordinary FastAPI dependencies before acceptance.
+`Composition` uses the application's Dishka container for `Inject[T]`.
+See [dependency lifetimes](integrations/websockets/06-dependencies.md).
 Duplicate WebSocket paths on the application router are rejected. Endpoint
 names default to the complete local path, including the router prefix; pass
 `name=` when a contract needs a stable endpoint name.
@@ -369,36 +367,25 @@ Keep native `@router.websocket` handlers on a separate router.
 
 ## Share WebSocket connection options
 
-Use `websocket=` to share options across `include_channel()`, `include_channels()`,
-`socket()` and `stream()` on one router.
+Use `requires=` for checks that must apply to every included operation.
+Pass transport settings directly to `include_channel()`, `include_channels()`,
+`socket()` or `stream()`. Reuse a `ChannelOptions` dictionary across mounts
+when they need the same settings.
 
 ```python
-from fastapi_canon import APIRouter, Inject
-from fastapi_canon.websockets import MessageType, Socket, WebSocketOptions
+from fastapi_canon import APIRouter, ChannelOptions
+from fastapi_canon.websockets import Limits
 
-options = WebSocketOptions(middleware=[telemetry], strict_errors=True)
-router = APIRouter(
-    prefix="/browsers/{browser_id}",
-    namespace="browser",
-    requires=signed_in,
-    websocket=options,
-)
-
-
-@router.socket("/video", messages=(MessageType.BINARY,), limits=video_limits)
-async def video(socket: Inject[Socket]) -> None: ...
+router = APIRouter(prefix="/projects", requires=signed_in)
+shared: ChannelOptions = {"limits": Limits(), "middleware": [audit]}
+router.include_channel(projects, path="/session", **shared)
+router.include_channel(tasks, path="/tasks/session", **shared)
 ```
 
-- Router `hooks` and `middleware` run before those on the mount.
-- Set `context`, `resolver`, `error_mapper`, `strict_errors` and `before_accept`
-  once. Repeating a router value on a mount raises `ConfigurationError`, even
-  with `None` or `False`.
-- Keep `protocol`, `messages`, `closes`, `limits`, `drain`, `version`, `rejects`
-  and `rejections` on each mount. Declare gate errors with `raises=`.
-- Pass the same options or `options.extend(...)` to included routers.
-  Canon rejects WebSocket routes missing the required options, including
-  routes added later through FastAPI or Starlette. Use a separate router
-  for native WebSockets.
+Each mount owns its settings. Included routers inherit access checks.
+Use `context=` to prepare a typed value once per connection. For custom
+handshakes or resolvers, use `CanonWebSocketRouter` from
+`fastapi_canon.websockets.adapters.fastapi`.
 
 See [WebSocket streams](04-websockets.md) for controls, limits,
 error mappings, dependency lifetimes and generated resource APIs. Operation names

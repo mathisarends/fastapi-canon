@@ -38,7 +38,7 @@ async def preview(source: Inject[FrameSource]) -> AsyncIterator[bytes]:
 ```
 
 `@router.stream` accepts the connection options of `include_channel`
-(`context=`, `hooks=`, `rejects=`, `limits=`, `middleware=` and so on). The
+(`requires=`, `context=`, `rejects=`, `limits=`, `middleware=` and so on). The
 operation name is the router's namespace plus the function name.
 
 A generator stream must be annotated as `AsyncIterator[bytes]` or

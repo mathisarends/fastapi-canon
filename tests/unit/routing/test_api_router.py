@@ -16,7 +16,7 @@ from fastapi_canon import (
 )
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.routing.http import FastAPIRouterOptions
-from fastapi_canon.websockets import WebSocketChannel, WebSocketOptions
+from fastapi_canon.websockets import WebSocketChannel
 from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 
 
@@ -46,32 +46,26 @@ def test_invalid_channel_does_not_change_routes() -> None:
     assert router.routes == []
 
 
-def test_channel_options_match_the_websocket_adapter() -> None:
+def test_channel_options_expose_only_common_mount_settings() -> None:
+    low_level = {"resolver", "hooks", "before_accept", "error_mapper"}
     accepted = _keywords(CanonWebSocketRouter.__init__) - {"path", "channels", "prefix"}
-
-    assert set(ChannelOptions.__annotations__) == accepted
-
-
-def test_websocket_options_leave_the_native_decorator_available() -> None:
-    options = WebSocketOptions(strict_errors=True)
-    router = APIRouter(websocket=options)
-
-    assert router.websocket_options is options
-    assert callable(router.websocket)
+    assert set(ChannelOptions.__annotations__) == accepted - low_level
 
 
-def test_websocket_rejects_invalid_options() -> None:
-    with pytest.raises(ConfigurationError, match="WebSocketOptions"):
-        APIRouter(websocket=object())  # type: ignore[arg-type]  # Invalid argument under test.
+def test_native_decorator_remains_available_without_router_options() -> None:
+    assert callable(APIRouter().websocket)
+    with pytest.raises(TypeError, match="websocket"):
+        APIRouter(websocket=object())  # type: ignore[call-arg]  # Removed keyword.
 
 
-def test_conflicting_websocket_options_fail_before_registration() -> None:
-    router = APIRouter(websocket=WebSocketOptions(strict_errors=True))
-
-    with pytest.raises(ConfigurationError, match="strict_errors"):
-        router.socket("/socket", strict_errors=False)
-    with pytest.raises(ConfigurationError, match="strict_errors"):
-        router.include_channel(WebSocketChannel(), path="/session", strict_errors=False)
+@pytest.mark.parametrize(
+    "name", ["strict_errors", "resolver", "hooks", "before_accept", "error_mapper"]
+)
+def test_adapter_options_are_rejected_before_registration(name: str) -> None:
+    router = APIRouter()
+    options: dict[str, Any] = {name: None}
+    with pytest.raises(TypeError, match=name):
+        router.include_channel(WebSocketChannel(), path="/session", **options)
     assert router.routes == []
 
 

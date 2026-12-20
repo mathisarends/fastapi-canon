@@ -8,7 +8,7 @@ import structlog
 from fastapi import FastAPI, Response
 from fastapi.testclient import TestClient
 
-from fastapi_canon import Composition, Feature
+from fastapi_canon import APIRouter, Composition, Feature, WebSocketChannel
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations.opentelemetry import Telemetry
 from fastapi_canon.logging import Logging, RequestLogging
@@ -83,6 +83,90 @@ async def test_concurrent_events_and_access_records_share_request_and_trace(
         assert access["event"] == "http.request.completed"
         assert access["route"] == "/lists/{item}" and access["status"] == 200
         assert access["duration_ms"] >= 0
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+def test_websocket_logging_and_telemetry_follow_the_application(
+    capsys: pytest.CaptureFixture[str], explicit: bool
+) -> None:
+    tasks = WebSocketChannel(namespace="tasks")
+
+    @tasks.method()
+    async def create(title: str) -> str:
+        logger.info("task.created")
+        return title
+
+    with SpanCapture() as capture:
+        telemetry = Telemetry(
+            tracer_provider=capture.provider, metrics=False, logs=False
+        )
+        router = APIRouter()
+        router.include_channel(
+            tasks,
+            path="/rpc",
+            middleware=[telemetry.websocket_middleware()] if explicit else [],
+        )
+        app = Composition(
+            features=[Feature(name="tasks", routers=[router])],
+            logging=Logging(service="tasks"),
+            integrations=[telemetry],
+        ).build(FastAPI())
+        with (
+            TestClient(app) as client,
+            client.websocket_connect("/rpc?token=secret") as socket,
+        ):
+            socket.send_json(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "tasks.create",
+                    "params": {"title": "private"},
+                }
+            )
+            assert socket.receive_json()["result"] == "private"
+        span = capture.one("tasks.create")
+        assert span.context is not None
+        output = capsys.readouterr().out
+        assert "secret" not in output and "private" not in output
+        records = [json.loads(line) for line in output.splitlines()]
+        created, request, connection = [r for r in records if "connection_id" in r]
+        assert created["event"] == "task.created"
+        assert request["event"] == "rpc.request" and request["method"] == "tasks.create"
+        assert connection["event"] == "websocket.connection"
+        assert (
+            created["connection_id"]
+            == request["connection_id"]
+            == connection["connection_id"]
+        )
+        assert created["request_id"] == request["request_id"]
+        assert (
+            created["trace_id"]
+            == request["trace_id"]
+            == f"{span.context.trace_id:032x}"
+        )
+
+
+def test_excluded_websocket_does_not_create_rpc_spans() -> None:
+    tasks = WebSocketChannel(namespace="tasks")
+
+    @tasks.method()
+    async def ping() -> str:
+        return "pong"
+
+    router = APIRouter()
+    router.include_channel(tasks, path="/rpc")
+    with SpanCapture() as capture:
+        telemetry = Telemetry(
+            tracer_provider=capture.provider,
+            exclude=lambda scope: scope["type"] == "websocket",
+        )
+        app = Composition(
+            features=[Feature(name="tasks", routers=[router])], integrations=[telemetry]
+        ).build(FastAPI())
+        with TestClient(app) as client, client.websocket_connect("/rpc") as socket:
+            socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "tasks.ping"})
+            assert socket.receive_json()["result"] == "pong"
+        assert all(span.name != "tasks.ping" for span in capture.spans)
 
 
 def test_console_filters_dependencies_and_honors_named_overrides(

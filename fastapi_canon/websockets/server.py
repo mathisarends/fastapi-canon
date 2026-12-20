@@ -67,7 +67,6 @@ class RpcServer:
     _codec: RpcCodec
     _limits: Limits
     _semaphore: asyncio.Semaphore
-    _strict_errors: bool
     _methods: dict[str, RpcMethodDefinition]
     _scope_methods: dict[str, RpcMethodDefinition]
 
@@ -85,7 +84,6 @@ class RpcServer:
         error_mapper: RpcErrorMapper | None = None,
         connection: Connection | None = None,
         limits: Limits | None = None,
-        strict_errors: bool = False,
         middleware: Sequence[RpcMiddlewareLike] = (),
         endpoint: RpcEndpoint[Any] | None = None,
     ) -> RpcServer:
@@ -99,7 +97,6 @@ class RpcServer:
         server._codec = RpcCodec()
         server._limits = limits if limits is not None else Limits()
         server._semaphore = asyncio.Semaphore(server._limits.max_concurrency)
-        server._strict_errors = strict_errors
         server._methods = {method.name: method for method in protocol.methods}
         server._scope_methods = (
             {method.name: method for method in protocol.methods}
@@ -270,12 +267,7 @@ class RpcServer:
                 logger.exception("RPC error mapper failed for method %s", method)
                 return _internal_error(declared)
         if mapped is not None:
-            if (
-                self._strict_errors
-                and method is not None
-                and not mapped.is_builtin
-                and not isinstance(mapped, declared)
-            ):
+            if not mapped.is_builtin and not isinstance(mapped, declared):
                 logger.error(
                     "RPC method %s raised undeclared error %s",
                     method,

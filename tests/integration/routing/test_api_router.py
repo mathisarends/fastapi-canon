@@ -33,6 +33,7 @@ from fastapi_canon.websockets import (
     Connection,
     WebSocketChannel,
 )
+from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 
 
 class Rename(BaseModel):
@@ -175,8 +176,7 @@ def test_composed_channels_preserve_an_explicit_resolver(
     async def read(store: Inject[Store]) -> int:
         return store.identifier
 
-    router = APIRouter()
-    router.include_channel(channel, path="/session", resolver=resolve)
+    router = CanonWebSocketRouter("/session", channels=[channel], resolver=resolve)
     composition = Composition(
         features=[
             Feature(
@@ -225,9 +225,8 @@ def test_rpc_preflight_accepts_context_and_hook_values_without_providers() -> No
     ) -> str:
         return f"{store.identifier}:{data.title}:{connection.path}"
 
-    router = APIRouter()
-    router.include_channel(
-        channel, path="/session", context=context, hooks=(store_hook,)
+    router = CanonWebSocketRouter(
+        "/session", channels=[channel], context=context, hooks=(store_hook,)
     )
     composition = Composition(features=[Feature(name="stores", routers=[router])])
     app = FastAPI()

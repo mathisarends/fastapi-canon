@@ -11,11 +11,12 @@ and generated-client instrumentation API.
 uv add "fastapi-canon[otel]"
 ```
 
-The extra installs the OpenTelemetry API. Configure the SDK and exporters in
-your application, or pass providers from your existing telemetry setup. fastapi_canon.websockets
-does not create exporters, replace global providers, or shut down application
-providers. Without a configured SDK, the OTEL API uses its normal no-op behavior.
-[OpenTelemetry Python instrumentation](https://opentelemetry.io/docs/languages/python/instrumentation/)
+[Configure `Telemetry`](../../10-observability.md) on `Composition` to instrument
+Canon WebSockets automatically (unreleased). The same providers and ASGI
+exclusions apply to RPC calls and streams. A mount's explicit `OpenTelemetry`
+middleware takes precedence over the automatic adapter.
+
+To instrument a single mount with your own providers, pass `middleware=`.
 
 ```python
 from collections.abc import AsyncIterator

@@ -9,7 +9,7 @@ from fastapi import FastAPI, Header, WebSocket
 from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketDenialResponse
 
-from fastapi_canon import APIRouter, Composition, Feature, Inject
+from fastapi_canon import Composition, Feature, Inject
 from fastapi_canon.websockets import RpcRejection, WebSocketChannel
 from fastapi_canon.websockets.adapters.dishka import Dishka
 from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
@@ -34,9 +34,7 @@ class Denied(Exception):
     pass
 
 
-@pytest.mark.parametrize(
-    "transport", ["rpc", "stream", "custom", "shared", "shared-auto"]
-)
+@pytest.mark.parametrize("transport", ["rpc", "stream", "custom", "auto"])
 def test_hooks_share_values_and_close_resources_before_serving(transport: str) -> None:
     events: list[str] = []
     resources: list[Resolver] = []
@@ -92,32 +90,20 @@ def test_hooks_share_values_and_close_resources_before_serving(transport: str) -
         await websocket.send_json(connection.access.project_id)
         await websocket.close()
 
-    router: APIRouter | CanonWebSocketRouter
-    if transport in {"shared", "shared-auto"}:
-        router = APIRouter(prefix="/projects")
-        router.include_channel(
-            channel,
-            path="/{project_id}",
-            context=context,
-            hooks=(authorize,),
-            before_accept=before_accept,
-            **({"resolver": Dishka()} if transport == "shared" else {}),
-        )
+    router = CanonWebSocketRouter(
+        context=context,
+        hooks=(authorize,),
+        resolver=None if transport == "auto" else Dishka(),
+        before_accept=before_accept,
+    )
+    if transport == "stream":
+        router.stream("/projects/{project_id}", frames)
     else:
-        router = CanonWebSocketRouter(
-            context=context,
-            hooks=(authorize,),
-            resolver=Dishka(),
-            before_accept=before_accept,
+        router.socket(
+            "/projects/{project_id}",
+            channels=(channel,),
+            serve=serve if transport == "custom" else None,
         )
-        if transport == "stream":
-            router.stream("/projects/{project_id}", frames)
-        else:
-            router.socket(
-                "/projects/{project_id}",
-                channels=(channel,),
-                serve=serve if transport == "custom" else None,
-            )
     app = Composition(
         features=(
             Feature(name="projects", routers=(router,), providers=(Resources(),)),
@@ -125,30 +111,20 @@ def test_hooks_share_values_and_close_resources_before_serving(transport: str) -
     ).build(FastAPI())
 
     with TestClient(app) as client:
-        with client.websocket_connect(
-            "/projects/7", headers={"X-Token": "allowed"}
-        ) as socket:
-            if transport in ("rpc", "shared", "shared-auto"):
-                socket.send_json(
-                    {"jsonrpc": "2.0", "id": 1, "method": "projects.identifier"}
-                )
-                assert socket.receive_json()["result"] == 7
-            elif transport == "stream":
-                assert socket.receive_bytes() == b"7"
-            else:
-                assert socket.receive_json() == 7
-        with client.websocket_connect(
-            "/projects/8", headers={"X-Token": "allowed"}
-        ) as socket:
-            if transport in ("rpc", "shared", "shared-auto"):
-                socket.send_json(
-                    {"jsonrpc": "2.0", "id": 2, "method": "projects.identifier"}
-                )
-                assert socket.receive_json()["result"] == 8
-            elif transport == "stream":
-                assert socket.receive_bytes() == b"8"
-            else:
-                assert socket.receive_json() == 8
+        for project_id in (7, 8):
+            with client.websocket_connect(
+                f"/projects/{project_id}", headers={"X-Token": "allowed"}
+            ) as socket:
+                if transport in ("rpc", "auto"):
+                    socket.send_json(
+                        {"jsonrpc": "2.0", "id": 1, "method": "projects.identifier"}
+                    )
+                    received = socket.receive_json()["result"]
+                elif transport == "stream":
+                    received = int(socket.receive_bytes())
+                else:
+                    received = socket.receive_json()
+                assert received == project_id
     assert len(resources) == 2
     assert resources[0] is not resources[1]
     expected = ["open", "authorize", "context", "close"]
