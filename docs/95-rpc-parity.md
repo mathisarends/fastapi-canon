@@ -6,13 +6,12 @@ The initial import
 preserved the predecessor's runtime, schemas, templates and tests from commit
 `853579eb08903bd95f8ce03f7608a3703ba40add` (pyrpckit 0.11.0). FastAPI is required. There is no `rpckit` import shim.
 
-Existing `x-rpckit-*` extensions, `.rpcgen` manifests and `rpckit.*` telemetry
-names are intentional compatibility points. Subsequent releases have source and
-generated-client breaking changes, including the 0.3.0 socket API changes and
-removal of server-to-client RPC. Follow the package [migration guide](integrations/websockets/11-migration.md)
-and [Canon changelog](../CHANGELOG.md), together with the
-[standalone history](https://github.com/mathisarends/fastapi_canon/blob/21c74910ea7304cb136af7bfb3953dcafcc2325d/docs/history/fastapi-rpckit.md), rather than assuming the
-current API is identical to the imported predecessor.
+The `x-rpckit-*` extensions, `.rpcgen` manifests and `rpckit.*` telemetry names
+are kept on purpose. Later releases changed the API, so do not assume that it
+matches the imported predecessor. Follow the
+[migration guide](integrations/websockets/11-migration.md), the
+[Canon changelog](../CHANGELOG.md) and the
+[standalone history](https://github.com/mathisarends/fastapi_canon/blob/21c74910ea7304cb136af7bfb3953dcafcc2325d/docs/history/fastapi-rpckit.md).
 
 ## Regression scope
 

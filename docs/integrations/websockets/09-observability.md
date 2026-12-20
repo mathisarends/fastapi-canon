@@ -1,9 +1,7 @@
 # Middleware and OpenTelemetry
 
-Instrument RPC calls, notifications, connections, and binary streams with
-`middleware=`. Lifecycle hooks run around execution, so tracing context reaches
-application handlers and their child tasks. Middleware is the single server
-and generated-client instrumentation API.
+Canon can trace and measure every RPC call, connection and stream. Use the built-in
+OpenTelemetry support or write your own middleware.
 
 ## Enable OpenTelemetry
 
@@ -11,12 +9,10 @@ and generated-client instrumentation API.
 uv add "fastapi-canon[otel]"
 ```
 
-[Configure `Telemetry`](../../10-observability.md) on `Composition` to instrument
-Canon WebSockets automatically. The same providers and ASGI
-exclusions apply to RPC calls and streams. A mount's explicit `OpenTelemetry`
-middleware takes precedence over the automatic adapter.
+[Add `Telemetry`](../../10-observability.md) to `Composition`, and Canon instruments
+all WebSockets with it.
 
-To instrument a single mount with your own providers, pass `middleware=`.
+To configure a single mount yourself, pass `middleware=`:
 
 ```python
 from collections.abc import AsyncIterator
@@ -36,12 +32,8 @@ async def frames() -> AsyncIterator[bytes]:
     yield b"frame"
 ```
 
-Channels and sockets take the same option:
-`router.include_channel(channel, path="/rpc", middleware=[OpenTelemetry()])`.
-Middleware wraps connection-context dependencies, RPC calls and binary or raw
-endpoints. The low-level `serve_websocket()` in
-`fastapi_canon.websockets.adapters.fastapi` and channel/endpoint
-`create_server()` also accept middleware.
+Channels and sockets take the same option. It replaces the automatic
+instrumentation on that mount.
 
 ## Configure signals and providers
 
@@ -58,45 +50,22 @@ telemetry = OpenTelemetry(
 )
 ```
 
-Provider arguments accept the OpenTelemetry API provider interfaces. Omitted
-providers use the global providers. `tracing` and `metrics` operate independently.
-Each RPC call, stream control call, or incoming notification gets a
-`SERVER` span. Each accepted binary stream gets an `INTERNAL` span covering
-dependency resolution, execution, and cleanup. Application spans started in
-handlers inherit the active operation span.
+| What | Span |
+| --- | --- |
+| RPC call, notification or stream open | `SERVER`, linked to the connection |
+| Binary stream | `INTERNAL`, for the whole stream |
+| Connection | None, unless `connection_spans=True` |
 
-At connection time, an existing valid trace context, including FastAPI's
-connection context, takes precedence. Otherwise the configured OTEL propagator
-extracts context from
-case-insensitive handshake headers. `connection_spans=True` adds a connection
-span; the default avoids adding another connection span to FastAPI telemetry.
+Each call starts its own trace, so you see it before the socket closes. If the client
+sends [trace context](#per-request-trace-context), the call joins that trace.
 
-Each controller call without message metadata starts a new trace and links to
-the available connection context. Its span is exported after the call finishes,
-without waiting for the socket to close. Explicit per-request metadata instead
-continues the caller's trace. Application spans created inside a handler remain
-children of that call. A standalone channel server without a WebSocket connection
-continues to inherit its caller's active context.
-
-For application-owned providers, `Telemetry.websocket_middleware()` creates this
-middleware with the same tracing and metrics configuration as composition. See
-the [controller tracing example](../../10-observability.md).
-Server-side tracing needs no changes to generated clients or controller signatures.
-
-`exclude` receives `RpcConnectionScope` or `RpcRequestScope`. Return `True` to
-skip that operation. Excluding a connection also excludes its operations and
-frame metrics. Parallel connections have independent exclusion state.
-
-Payloads, header values, concrete path variables, query strings, request IDs,
-and close reasons are not captured automatically. Span names and metric labels
-use registered operations, endpoint names, and path templates. Unknown methods
-receive the span name `RPC` without a raw method attribute. Error categories
-and status remain available with exception events disabled; explicitly enable
-`record_exceptions` to include exception messages and stack traces.
+Canon never records payloads, header values, path values or query strings.
+`record_exceptions=True` adds exception messages and stack traces. To skip an
+operation, return `True` from `exclude`, which receives its scope.
 
 ## Metrics
 
-These are fastapi_canon.websockets-specific instrument names. Durations are measured in seconds.
+Durations are in seconds.
 
 | Instrument | Measurement |
 | --- | --- |
@@ -114,22 +83,12 @@ These are fastapi_canon.websockets-specific instrument names. Durations are meas
 | `rpckit.notifications` | Outgoing notification count by registered operation |
 | `rpckit.slow_consumers` | JSON-RPC slow-consumer closures |
 
-Frame counters update while a stream is running and work independently of trace
-sampling. They count binary application messages, including empty messages.
-The input-end control message is excluded. Output counts follow successful
-socket sends; input counts follow validation and enqueueing. Invalid or rejected
-input and failed sends are excluded. Generator output and `BinaryOutput`
-writes share the same counting rules.
-
-No span or retained trace event is created for each frame. Stream spans are
-exported when the operation ends; use live metrics to observe long streams.
-Normal disconnects and shutdown cancellations do not mark spans as errors.
+Frame counters update while a stream runs, so use them to watch long streams. Their
+spans appear only when the stream ends.
 
 ## Write middleware
 
-Subclass `Middleware` and override the lifecycle scopes or live activity
-callbacks you need. `RpcMiddlewareLike` supports structural implementations of all three
-lifecycle methods. The base class provides no-op implementations.
+Subclass `Middleware` and override the hooks you need:
 
 ```python
 import logging
@@ -157,76 +116,31 @@ class StreamTiming(Middleware):
                 )
 ```
 
-The three hooks are `connection(RpcConnectionScope)`,
-`request(RpcRequestScope)`, and `stream(RpcStreamScope)`. Each returns an async
-context manager. Scope endpoint metadata is exposed through the read-only
-`RpcEndpointInfo` and `RpcStreamEndpointInfo` protocols. Requests also expose
-their `RpcRequestContext` and registered method definition, where available.
-Connection scopes begin with handshake metadata and gain their `connection`
-during preparation. Stream scopes have an accepted connection on entry.
+| Hook | Wraps |
+| --- | --- |
+| `connection(scope)` | A connection, from the handshake to cleanup |
+| `request(scope)` | An RPC call, notification or stream open |
+| `stream(scope)` | A binary stream |
 
-Before cleanup, the runtime assigns an immutable `scope.outcome` with the
-duration, response or close information, original error, and cancellation
-status. Stream outcomes retain errors caught in reader and writer tasks, even
-after mapping them to close codes. Middleware enter and exit run in the same
-task; batch items and concurrent requests use separate scopes.
+Four callbacks report live activity: `notification_sent`, `stream_frame_sent`,
+`stream_frame_received` and `slow_consumer_closed`.
 
-Middleware composes from outermost to innermost: serving adapter, service,
-endpoint. Each sequence enters in list order and exits in reverse order.
-Configuration sequences are copied; operation state belongs in scopes or local
-context-manager variables. Instrumentation failures are logged and isolated,
-and middleware cannot suppress application failures or rewrite responses.
-Cancellation propagates after cleanup.
+- Read `scope.outcome` after `yield`. It has the duration, result and error.
+- Keep state in local variables or in the scope, because calls run in parallel.
+- The first middleware in the list is the outermost.
+- Errors in middleware are logged. Middleware cannot change a response.
 
-Each endpoint opens connection middleware before its `context=` dependency and
-closes it after dependency cleanup, including mapped context rejections.
-Earlier FastAPI or router-wide dependencies remain outside that boundary.
-Manual routes start their boundary when they call `serve_websocket()`.
-
-Custom `socket(serve=...)` and `stream(serve=...)` handlers also report acceptance, close
-codes, and connection lifetime when they use FastAPI's `WebSocket` directly.
-RPC and stream scopes begin when a custom handler delegates to
-`serve_websocket()`. Additional `middleware=` supplied there runs inside the
-connection scopes already opened by the route, and participates in request,
-stream, and activity callbacks. Instances already active on that connection
-are reused without entering their scopes twice. Middleware added during
-delegation finishes when delegated serving ends; route middleware also covers
-the surrounding dependency cleanup.
-
-When middleware is not configured, RPC requests and message streams bypass
-operation scopes, outcome objects, and timing. Connections
-and binary streams also skip middleware scopes, and FastAPI routes omit the
-middleware dependency and custom-handler socket wrappers. To disable telemetry
-with this fast path, omit `OpenTelemetry()` from `middleware=`; registering an
-instance with both signals disabled still enters middleware scopes.
-
-Generated-client instrumentation and OTEL log exporting are configured by the
-application. Per-request trace propagation is described below.
-
-[Back to documentation](../../04-websockets.md)
 ## Observe generated-client calls
 
-Generated clients use `middleware` for instrumentation. Wrap
-each attempt with a Python async context manager or a TypeScript `request(call,
-next)` function, retain local span/metric state in that block, and inspect
-`call.outcome` during teardown. Registration order nests middleware. The call
-includes its route/server, selected transport when acquired, one-based attempt,
-shared logical ID, JSON params, and duration in seconds. See the
-[client middleware guide](08-clients.md#client-middleware-and-per-attempt-outcomes)
-for timing, mutation, retry, and cancellation rules.
-
-Outcome errors include remote/domain failures, connection/acquisition failures,
-response validation, timeout, and caller cancellation. Failed attempts and
-open/cancel control calls are observable. Keep tracing/export callbacks
-cancellation-aware: the SDK preserves the original operation error if cleanup
-also fails, while cleanup-only failures remain application errors and do not
-retry. Success outcomes contain the validated result returned to the caller.
-Log safe method/server/attempt/error-class fields; params, peer reasons, and
-diagnostic causes can carry sensitive application or credential data.
+Generated clients have their own
+[middleware](08-clients.md#client-middleware-and-per-attempt-outcomes). Log only the
+method, server, attempt and error class. Params and error causes can contain
+sensitive data.
 
 ## Per-request trace context
 
-RPC requests and incoming notifications may include a top-level `meta` object:
+The client middleware below continues a trace on the server. It sends the trace in a
+`meta` object next to `params`:
 
 ```json
 {
@@ -240,54 +154,18 @@ RPC requests and incoming notifications may include a top-level `meta` object:
 }
 ```
 
-The only allowed keys are lowercase `traceparent`, `tracestate`, and `baggage`,
-and all values must be strings. The compact JSON object, encoded as UTF-8, must
-fit in **4096 bytes**, including keys and JSON syntax. Null, arrays, unknown keys,
-non-string values, invalid Unicode, or excess size produce `invalid_request`
-(-32600), without running the handler or adopting the supplied context. Invalid
-notifications get no response. Each batch member has its own carrier and context.
-The reserved heartbeat and cancellation controls do not carry this metadata.
-Metadata never enters business params: there is no reserved `_meta` parameter,
-no collision with existing models, and no need to add params to a no-argument
-call. Existing named-param validation and positional-param policy are unchanged.
+- Allowed keys are `traceparent`, `tracestate` and `baggage`, with string values.
+- The whole object can have up to 4096 bytes. Invalid metadata is rejected with
+  `invalid_request`.
+- Middleware reads it from `scope.metadata`. Handlers never see it as a parameter.
 
-The server exposes a validated immutable mapping as `scope.metadata` and
-`scope.request.metadata` on `RpcRequestContext`.
-Absent metadata means `None`. With OpenTelemetry, an explicit carrier is extracted
-as **remote W3C context** from a fresh context and parents that request's span.
-The request also links to the available connection-setup span.
-Without metadata, calls on a WebSocket start independent traces. An empty
-carrier, or a syntactically invalid `traceparent` inside an otherwise valid
-carrier, starts a new root instead of inheriting the connection trace. Invalid
-`tracestate` follows the OTel W3C propagator's handling. Request context is detached
-on success, failure, and cancellation, including concurrent and batched calls.
-
-OpenRPC advertises the convention in `x-rpc-request-metadata`:
-
-```json
-{
-  "version": 1,
-  "location": "envelope",
-  "member": "meta",
-  "maxBytes": 4096,
-  "allowedKeys": ["traceparent", "tracestate", "baggage"]
-}
-```
-
-Request-envelope schemas also describe `meta`. Regenerated clients enable sending
-middleware metadata only for this exact capability. A nonempty carrier on a
-client generated from an older or unsupported contract fails locally before send;
-empty middleware carriers omit the extension. Non-fastapi_canon.websockets clients may participate
-by following the advertised convention. Low-level transport users must check
-support themselves. Deploy the server and regenerate its contract before enabling
-client propagation; no handler signatures or existing parameter fields migrate.
+Regenerate the clients after upgrading the server. Clients from older contracts
+refuse to send metadata.
 
 ### Python client recipe
 
-Generated clients have no hard dependency on fastapi_canon.websockets or OpenTelemetry. Install
-and configure OpenTelemetry in your application, then register this middleware
-with your generated client's constructor or `connect(middleware=[Tracing()])`.
-Replace `my_client` with the generated package:
+Configure OpenTelemetry in your application and pass the middleware with
+`connect(middleware=[Tracing()])`. Replace `my_client` with your package:
 
 ```python
 from collections.abc import AsyncGenerator
@@ -323,20 +201,11 @@ class Tracing:
                     span.set_status(StatusCode.ERROR)
 ```
 
-Use a W3C trace-context propagator in the application. Each retry creates a new
-attempt span under the caller's active context, shares the logical call ID, and
-injects fresh metadata. Open/cancel controls run through the same
-middleware. Python custom
-transports implement the keyword-only
-`metadata: Mapping[str, str] | None = None` in `request()` and serialize it as
-`meta`. The single generated `RpcTransport` protocol includes this keyword.
-The core supplies `metadata=None` even without tracing; update two-argument adapters.
+Each retry gets its own span.
 
 ### TypeScript client recipe
 
-Install/configure the application OTel API, tracing SDK, W3C propagator, and a
-context manager appropriate for Node or the browser. The generated SDK adds no
-OTel import. This middleware forwards the active application context:
+Configure the OpenTelemetry API with a W3C propagator and a context manager:
 
 ```ts
 import { context, propagation } from "@opentelemetry/api";
@@ -356,16 +225,12 @@ const tracing: RpcClientMiddleware = {
 const client = await TasksClient.connect({ middleware: [tracing] });
 ```
 
-`RpcRequestOptions.metadata` also accepts an explicit carrier; middleware receives
-its per-attempt copy and may add or replace values. Custom TS transports receive
-that carrier in their existing third options argument. Keep it out of params.
+You can also pass `metadata` in the options of a single call.
 
 ### Baggage
 
-Remote baggage propagation is **off by default**, including handshake baggage.
-Enable `OpenTelemetry(propagate_baggage=True)` only when the application needs it.
-Client recipes must explicitly add `baggage` to their allowlist. The same size
-bound applies. Baggage is untrusted remote data: do not use it for authorization
-or automatically copy it into logs or span attributes. Locally established
-application baggage is not stripped. Configure application propagators deliberately
-and keep credentials out of tracing carriers.
+Canon ignores remote baggage by default. Enable it with
+`OpenTelemetry(propagate_baggage=True)` and add `baggage` to the keys your client
+sends. Baggage is untrusted: never use it for authorization or copy it into logs.
+
+[Back to documentation](../../04-websockets.md)

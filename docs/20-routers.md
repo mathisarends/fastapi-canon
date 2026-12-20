@@ -12,12 +12,6 @@ can contribute HTTP calls, typed SSE and JSON-RPC channels:
 | `@router.socket(path)` | A typed or raw message socket on its own WebSocket |
 | `@router.websocket(...)` | Native FastAPI WebSocket handler and application protocol |
 
-The [0.39.0 base install](24-upgrading.md#transports) includes both
-transports. Importing `APIRouter` alone keeps their runtimes and SDK generators unloaded.
-
-The `include=`, `include_routers()` and `include_channels()` shortcuts require
-[0.38.0](24-upgrading.md#upgrade-to-0380).
-
 ## Include several routers
 
 ```python
@@ -27,16 +21,14 @@ router = APIRouter(prefix="/workspace", include=[files.router, changes.router])
 router.include_routers(layout.router, tags=["workspace"])
 ```
 
-`include=` and `include_routers(*routers, **options)` call `include_router()`
-in declaration order. The same options apply to each child. Use separate calls
-for different options.
+Children are included in order with the same options. Use separate calls for
+different options.
 
 ## Typed HTTP options
 
-**TL;DR:** HTTP decorators, the router constructor and `include_router()` expose
-their forwarded keyword options to editors and type checkers. The option types
-are `RouteOptions`, `APIRouteOptions`, `RouterOptions` and `IncludeRouterOptions`
-in `fastapi_canon`.
+Your editor completes and checks FastAPI's keyword options, so `summery=` is a
+type error. Wrappers can reuse `RouteOptions`, `APIRouteOptions`, `RouterOptions`
+and `IncludeRouterOptions` from `fastapi_canon`.
 
 ```python
 router = APIRouter(namespace="projects", prefix="/v1", redirect_slashes=False)
@@ -47,29 +39,13 @@ async def list_projects() -> list[str]:
     return ["canon"]
 ```
 
-**Rationale:** Forwarding a keyword at runtime should preserve the development
-experience of calling FastAPI directly. Misspellings such as `summery=` and
-incorrect values such as `status_code="200"` are now type errors. Existing
-supported keyword names keep their runtime behavior; update incorrectly typed
-wrapper dictionaries to the matching option type when migrating.
-
-`Feature.error_registry` reads explicit contributions and the current router
-declarations. Composition collects that catalog at build time, so routes may be registered
-before or after constructing the feature. Finish route registration before
-building the application, just as with FastAPI's router inclusion.
+Register all routes before building the application.
 
 ## Typed callable endpoints
 
-The default router resolves `Inject[T]` and `FromDishka[T]` for ordinary functions,
-typed callable instances, bound methods and `functools.partial`. `Inject[T]` also
-works in FastAPI dependency functions, such as an authentication dependency that
-needs a token verifier; no `@inject` decorator is involved, and
-`app.dependency_overrides` keeps addressing the original function. Async and sync
-forms keep their execution behavior; DI values stay out of the public request
-schema. Module/class future annotations and inherited call methods are supported.
-Quoted service types such as `Inject["Store"]` also work in FastAPI dependency
-functions; the service must be defined in that function's namespace before route
-registration.
+`Inject[T]` works in functions, callable instances, bound methods,
+`functools.partial` and FastAPI dependency functions. Injected values stay out of
+the public request schema.
 
 ```python
 from functools import partial
@@ -103,21 +79,11 @@ app = Composition(
 ).build(FastAPI())
 ```
 
-Only parameters left in a partial's signature participate in injection and
-request parsing. Bound positional parameters disappear; keyword-bound business
-parameters retain Python's overridable defaults. Parameters still marked for
-injection resolve from DI. Automatic names retain the callable's existing name
-(the class name for an instance, or `partial` for a partial); explicit IDs give
-stable domain names. Callable lookup uses the original registered object.
-
-Non-function callables need positional-or-keyword or keyword-only parameters.
-Give opaque/variadic forms a typed named-parameter wrapper, and bind remaining
-positional-only arguments before registration. Constructors needing injection
-require a function or callable instance. Unsupported forms receive a setup error
-without executing the handler. Ordinary functions, existing `@inject` wrappers
-and explicit `route_class` declarations keep their existing ownership; a custom
-route class replaces Canon's automatic wiring. See [dependency preflight](23-checks-and-diagnostics.md#http-and-sse-endpoint-dependency-preflight)
-for supported scopes and configuration checks.
+- Give every remaining parameter a name. Wrap functions that take `*args` or
+  positional-only arguments.
+- A custom `route_class` replaces Canon's injection.
+- The [dependency preflight](23-checks-and-diagnostics.md#http-and-sse-endpoint-dependency-preflight)
+  reports missing bindings before startup.
 
 ## Automatic HTTP and SSE operation names
 
@@ -145,66 +111,30 @@ async def events(project_id: int) -> AsyncIterator[int]:
     yield project_id
 ```
 
-These operations export stable IDs `projects.get` and `projects.events`.
-Each generator determines its client naming from the exported contract.
-The same rule applies to WebSocket channels declared on the router.
+These operations are named `projects.get` and `projects.events`. In generated
+clients they become `client.projects.get()` and `client.projects.events()`.
 
-- An explicit `operation_id=` always wins and is never prefixed.
-- Otherwise the ID is `<namespace>.<function_name>`, or just `<function_name>`
-  when `namespace=None` (the default). Namespaces may be dotted public identifiers,
-  such as `organization.projects`; empty or private segments are rejected.
-- URL prefixes, HTTP methods, route `name=`, parameter names, model names and
-  `Feature.name` do not contribute to automatic IDs. Included Canon routers keep
-  their own naming policy; a parent namespace does not replace a child's.
-  Native FastAPI routes with the default naming policy inherit the Canon parent's
-  generator according to FastAPI's inclusion rules.
-- A custom FastAPI `generate_unique_id_function=` replaces Canon's default rule.
-  Streams use the same generator as the owning router.
+- An explicit `operation_id=` always wins. Set one when the public name must
+  survive a Python rename.
+- Without a namespace, the ID is the function name.
+- URL prefixes, methods, tags and `Feature.name` do not affect the ID.
+- Included Canon routers keep their own namespace.
+- A custom `generate_unique_id_function=` replaces this rule.
 
-A route with `response_class=EventSourceResponse` (or a subclass) is a typed
-stream. It infers its event model, so `response_model=` and `response=` are
-rejected.
-
-`Feature.name` identifies a feature in diagnostics and lifecycle only; it is not a
-public API name. Public names come from the declaration that owns them: the
-router `namespace`, an explicit `operation_id` and `tags`, and a `WebSocketChannel`
-namespace. To group a feature's operations, set the namespace where the router is
-declared (`APIRouter(namespace="projects")`) rather than expecting it from the
-feature. Generated SSE and RPC clients use the namespace as their group, so
-`projects.events` becomes `client.projects.events`. Tags only group operations
-without a namespace and remain available for OpenAPI tooling. This keeps a reusable router's public names
-independent of where it is installed.
-
-Renaming an endpoint function changes its automatic ID and generated SDK member.
-Pin `operation_id="projects.events"` when that public name must survive a Python
-refactor. Use explicit IDs for anonymous or wrapped callables without a stable
-function name; normal wrappers using `functools.wraps` retain that name. Callable
-objects without `__name__` use their class name.
-
-Operation IDs must be unique across all schema-visible HTTP and SSE operations.
-Canon never appends numbers or method/path suffixes to resolve a collision.
-Composition preflight rejects duplicates before installing routes, handlers or
-providers. This includes reused endpoints, routers mounted under multiple URL
-prefixes, and a single declaration selecting multiple HTTP methods. Give distinct
-operations separate declarations and explicit IDs or distinct router namespaces.
-
-Check the same policy from the CLI:
+IDs must be unique. Canon rejects duplicates when you build the app instead of
+adding suffixes. Find them early with:
 
 ```console
-fastapi-canon check composition app:composition --format json
+fastapi-canon check composition app:composition
 ```
 
-The command exits with status 1 for collisions and reports `canon.routing.E002`,
-the duplicate ID, owning features, both effective method/path locations and a
-hint to set distinct `operation_id` values. `--require-complete` exits with status
-2 when dependent checks were skipped. Specialized generators validate names in
-their own contracts before writing; the workflow adds no global SDK naming rules.
+A route with `response_class=EventSourceResponse` infers its event model, so it
+rejects `response_model=` and `response=`.
 
 ## Compose channels before choosing their URL
 
-Channels describe operations. The router decides where clients connect.
-Each inclusion copies the current declarations; later changes to the source
-channel do not change an already mounted snapshot.
+Channels describe operations. The router decides where clients connect. Declare
+operations before including the channel, because later ones are not mounted.
 
 ```python
 from typing import Annotated
@@ -251,11 +181,6 @@ As in FastAPI, the signature is the contract:
   it before accepting the connection and rejects names missing from the path.
 - `Inject[T]` resolves dependencies and stays out of the contract.
 
-An included channel keeps its namespace, prefixed with the parent's namespace.
-Duplicate operation names, namespace conflicts and stream-control collisions
-fail explicitly. Error registries and per-operation resolver scopes stay
-attached to their declarations.
-
 Separate URLs create separate connections:
 
 ```python
@@ -264,17 +189,13 @@ router.include_channel(projects, path="/{project_id}/session")
 router.include_channel(tasks, path="/{project_id}/tasks/session")
 ```
 
-Each connection has its own limits, pending requests and message streams.
-`dependencies=` runs ordinary FastAPI dependencies before acceptance.
-`Composition` uses the application's Dishka container for `Inject[T]`.
-See [dependency lifetimes](integrations/websockets/06-dependencies.md).
-Duplicate WebSocket paths on the application router are rejected. Endpoint
-names default to the complete local path, including the router prefix; pass
-`name=` when a contract needs a stable endpoint name.
+Each connection has its own limits, pending requests and message streams. Pass
+`name=` when a contract needs a stable endpoint name. See
+[dependency lifetimes](integrations/websockets/06-dependencies.md).
 
 ## Message streams on the same connection
 
-The current RPC message-stream decorator is `channel.stream()`:
+Use `channel.stream()` for JSON messages that keep arriving:
 
 ```python
 @projects.stream("events")
@@ -282,12 +203,8 @@ async def project_events() -> AsyncIterator[str]:
     yield "updated"
 ```
 
-Register the stream before including `projects` in `session`. The wire
-controls are `projects.events.open` and `projects.events.cancel`, using `streamId`.
-Stream parameters follow the same signature rules as methods.
-A stream ends with a completion or an error. Cancelling one stream leaves
-other streams and methods available. Declare binary transfers and sockets
-on the router with a dedicated path.
+Cancelling one stream leaves the other streams and methods available. Declare
+binary transfers and sockets on the router, each with its own path:
 
 ```python
 @router.stream("/{project_id}/preview", content_type="image/jpeg")
@@ -297,9 +214,6 @@ async def preview(project_id: int) -> AsyncIterator[bytes]: ...
 @router.socket("/{project_id}/terminal")
 async def terminal(message: Command) -> Output: ...
 ```
-
-`include_channel()` rejects a channel that contains binary streams and points to
-`@router.stream`.
 
 ## Protect WebSocket operations
 
@@ -345,32 +259,29 @@ router.include_channel(channel, path="/rpc")
 | `channel.method` | On every call, after parameter validation |
 | `channel.stream` | On each open, before issuing a stream ID |
 
-Use matching typed operation arguments and `Inject[T]` in RPC gates. FastAPI
-`Depends` runs only during HTTP requests and handshakes. Denying a call or
-subscription leaves the connection open. Check changing permissions explicitly
-inside long-running handlers.
+Denying a call or subscription leaves the connection open. Long-running handlers
+must recheck permissions that can change.
 
-Use `HTTPConnection` from `starlette.requests` and `Inject[T]` in a shared
-`@authenticated` function. A protected handshake verifies the user once.
-On a public connection, the first protected RPC call or subscription open
-authenticates the user. Later operations reuse the verified value and run
-their own gates. Return a standalone value that remains usable after the
-request scope closes. A standalone RPC server has no HTTP connection.
-Supply a verified identity through `channel.create_server(context=user)`.
+### Write gates that also work for RPC
 
-Use `raises=` on the gate or endpoint. Handshake errors support 401, 403, 404
-and 503. OpenRPC lists them in `x-canon-handshake-errors` on the server, binary
-stream or socket. RPC operations list their own errors under `errors`.
-Keep native `@router.websocket` handlers on a separate router.
+- Inject services with `Inject[T]`. FastAPI's `Depends` only runs for HTTP
+  requests and handshakes.
+- Take `HTTPConnection` from `starlette.requests` in a shared `@authenticated`
+  function.
+- Return a value that stays usable after the request scope closes. Canon
+  authenticates once per connection and reuses it.
+- Without an HTTP connection, pass the identity with
+  `channel.create_server(context=user)`.
+
+Declare a gate's errors with `raises=`. A handshake can answer with 401, 403, 404
+or 503. Keep native `@router.websocket` handlers on a separate router.
 
 <a id="share-websocket-connection-policy"></a>
 
 ## Share WebSocket connection options
 
-Use `requires=` for checks that must apply to every included operation.
-Pass transport settings directly to `include_channel()`, `include_channels()`,
-`socket()` or `stream()`. Reuse a `ChannelOptions` dictionary across mounts
-when they need the same settings.
+Included routers inherit access checks, but each mount has its own transport
+settings. Share them with a `ChannelOptions` dictionary:
 
 ```python
 from fastapi_canon import APIRouter, ChannelOptions
@@ -382,14 +293,10 @@ router.include_channel(projects, path="/session", **shared)
 router.include_channel(tasks, path="/tasks/session", **shared)
 ```
 
-Each mount owns its settings. Included routers inherit access checks.
-Use `context=` to prepare a typed value once per connection. For custom
-handshakes or resolvers, use `CanonWebSocketRouter` from
-`fastapi_canon.websockets.adapters.fastapi`.
-
-See [WebSocket streams](04-websockets.md) for controls, limits,
-error mappings, dependency lifetimes and generated resource APIs. Operation names
-and endpoint names must be unique within their exported transport contract.
+Use `context=` to prepare a typed value once per connection. Custom handshakes and
+resolvers need `CanonWebSocketRouter` from
+`fastapi_canon.websockets.adapters.fastapi`. See the
+[WebSocket guide](04-websockets.md) for limits and error mappings.
 
 ## Typed SSE in the same feature
 
@@ -408,16 +315,9 @@ async def project_events(project_id: str) -> AsyncIterator[str]:
     yield f"Updated {project_id}"
 ```
 
-Make these declarations before composing the application. SSE infers its item
-schema and serialization from the return annotation. It sends `canon.complete`
-on normal exhaustion and `canon.problem` for processing failures. Declare
-both pre-response failures and terminal stream failures with `raises=`. Errors
-are registered automatically; no separate registry entry is required.
-Perform admission checks in dependencies, before generator execution starts.
-
-The protocols keep their distinct lifecycles: an RPC failure answers one call and
-an SSE failure terminates that stream. Their paths and contracts can all be
-exported with [`export_contracts(app)`](22-contracts.md) without running handlers.
+Canon infers the event schema from the return annotation. A stream ends with
+`canon.complete`, or with `canon.problem` after a failure. Declare errors with
+`raises=` and check access in dependencies, before the stream starts.
 
 ## Success response contracts
 
@@ -436,9 +336,6 @@ from fastapi_canon import CanonResponse
 async def delete_project(project_id: str) -> None: ...
 ```
 
-These declarations are self-contained: a success-only router produces clean
-OpenAPI without installing an `ErrorRegistry` or another OpenAPI hook.
-
 The generic form accepts a status, media type, OpenAPI schema, description, and
 response headers:
 
@@ -452,8 +349,6 @@ success = CanonResponse(
 )
 ```
 
-The available constructors are:
-
 | Constructor | Default contract |
 | --- | --- |
 | `CanonResponse.json()` | `application/json` with status 200 |
@@ -461,27 +356,7 @@ The available constructors are:
 | `CanonResponse.stream(media_type)` | String stream with status 200 |
 | `CanonResponse.binary(media_type)` | Binary string stream with status 200 |
 
-Typed event streams use `response_class=EventSourceResponse` with a typed
-generator instead of `response=CanonResponse.sse()`.
-
-Success-only routers do not need an empty `ErrorRegistry`:
-
-```python
-@router.get(
-    "/health",
-    response=CanonResponse.json(
-        schema={"type": "object"},
-        description="Service health",
-    ),
-)
-async def health() -> dict[str, str]: ...
-```
-
-The route declaration is independent of the application's error definitions.
-
-Bodyless contracts also replace FastAPI's generated success content for 2xx and
-3xx responses, so a redirect needs no matching `response_class` solely for
-OpenAPI purposes:
+A redirect is an empty response with a 3xx status:
 
 ```python
 @router.get(
@@ -491,13 +366,10 @@ OpenAPI purposes:
 async def elsewhere() -> RedirectResponse: ...
 ```
 
-A bodyless contract combined with an explicit `response_model` raises
-`ResponseConfigurationError` at declaration time.
-
-Schemas and header definitions are copied into immutable mappings. Header names
-may be supplied as a list for standard string-valued header schemas or as a
-mapping containing complete OpenAPI header definitions. The router derives
-the route status from the success contract when `status_code` is omitted.
+Pass `headers=` as a list of names, or as a mapping with full OpenAPI header
+definitions. The route uses the contract's status unless you set `status_code`.
+Combining an empty response with `response_model` raises
+`ResponseConfigurationError`.
 
 ### Binary and PDF streams
 
@@ -540,9 +412,7 @@ async def document(document_id: UUID) -> StreamingResponse:
     )
 ```
 
-The generated operation documents only `application/pdf` for the successful
-response. Error responses continue to use
-`application/problem+json`.
+Errors still use `application/problem+json`.
 
 ## Low-level FastAPI compatibility
 
@@ -572,10 +442,5 @@ async def private_project() -> dict[str, str]: ...
 install_openapi_contracts(app)
 ```
 
-`ErrorRegistry.responses()` combines domain errors, normalized `HTTPException`
-statuses, and an optional success contract; `CanonResponse.responses()` covers
-success-only declarations. These primitives populate FastAPI's `responses={...}`
-mapping directly, so they skip the declaration-time consistency checks of
-`fastapi_canon.APIRouter`. A manually assembled application must call
-`install_openapi_contracts(app)` before generating OpenAPI. `Composition`
-installs that compiler automatically, including when no error registry exists.
+Call `install_openapi_contracts(app)` yourself only without a `Composition`.
+These routes skip the declaration checks of `fastapi_canon.APIRouter`.

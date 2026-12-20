@@ -1,9 +1,7 @@
 # 22. Contract export
 
-Compose the application once and export the routes registered on that application.
-HTTP and SSE share OpenAPI; JSON-RPC, binary streams and raw sockets use OpenRPC.
-Router declarations describe the messages and operations, while registered routes
-determine their effective paths.
+Export the API your application actually serves. HTTP and SSE become
+`openapi.json`. JSON-RPC, binary streams and sockets become `openrpc.json`.
 
 ## Python API
 
@@ -18,33 +16,18 @@ openapi = contracts.openapi
 openrpc = contracts.openrpc
 ```
 
-`Contracts` is a snapshot, independent of the application's cached OpenAPI document.
-`contracts.documents` maps each present contract kind to its JSON document;
-`openapi` and `openrpc` are shortcuts that return `None` when absent. Transports
-without registered routes and unselected kinds are absent; HTTP/SSE always has
-an OpenAPI document when selected.
+A document is `None` when the app has no such routes. `contracts.documents` maps
+every exported kind to its JSON document.
 
-For manually assembled snapshots, use `Contracts(documents={"openapi": document})`.
-The mapping cannot be changed; the contained JSON documents remain mutable.
-Omitting `kinds` exports all available kinds, including custom transport kinds.
-
-Select kinds with `export_contracts(app, kinds=("openapi",))`. Kinds are the
-document names: `openapi` for HTTP/SSE, and the kind each route transport
-exports, such as `openrpc` for WebSockets. They are also the `<kind>.json`
-filenames of `fastapi-canon contracts export`. The Python API uses
-FastAPI/Pydantic contract generation; the CLI and SDK pipeline additionally
-validate OpenAPI against its meta-schema and JSON Schema. Those commands require
-`fastapi-canon[codegen]`.
-
-RPC URLs default to `{baseUrl}` followed by the complete registered path. Use
-`base_url="https://api.example.com"` to publish a concrete origin; HTTP(S) origins
-are converted to WS(S). A public origin may include a proxy's stripped prefix.
-Do not repeat a prefix already registered through `include_router` or `mount`.
-Request-specific ASGI `root_path` values cannot be discovered by an offline export.
+| Option | Use |
+| --- | --- |
+| `kinds=("openapi",)` | Export only the named documents. |
+| `base_url="https://api.example.com"` | Publish a fixed origin for RPC URLs instead of `{baseUrl}`. HTTP origins become WS origins. Include a prefix that your proxy strips. |
+| `selection=ContractSelection(...)` | Export part of the app. |
 
 ### Export an installed feature
 
-Reuse the feature object installed in the application:
+Pass the same `Feature` object that the application installed:
 
 ```python
 from fastapi import FastAPI
@@ -74,41 +57,18 @@ contracts = export_contracts(
 )
 ```
 
-`ContractSelection` is immutable. `features` accepts actual `Feature` references,
-not their names. An uninstalled object is rejected even if its name and routers
-match an installed feature. Keep factory-created references with their app rather
-than constructing another feature just for export. No providers or lifespans run
-during export.
-
-Feature ownership is recorded when composition installs routes. Later changes to
-a feature's router do not acquire ownership of additional routes. Selection reads
-the effective registered routes, including composition and mount prefixes.
-
-Without composition, or to narrow repeated mounts, select exact path templates:
+Or select exact path templates:
 
 ```python
 selection = ContractSelection(paths=("/api/projects/{project_id}/rpc",))
 ```
 
-Entries in each field use OR; `features` and `paths` together use AND. Empty lists,
-duplicate references/paths, unmatched paths and selections without documented
-routes for the requested formats fail. Omit `selection` for a full export.
-A feature selects every installed occurrence, including mounted subapplications;
-combine it with `paths` to choose one occurrence. Selecting individual RPC methods
-is not supported: a registered endpoint retains its methods and streams.
+`features` and `paths` together narrow the selection. Empty, duplicate or
+unmatched entries fail. You cannot select a single RPC method, because an endpoint
+keeps all its methods.
 
-RPC selection happens before its aggregate contract validation.
-Separate selections can reuse names or have different RPC service versions;
-combining incompatible routes still fails. OpenAPI selection preserves each
-selected route's methods, metadata, used tags and reachable model schemas, and
-drops tags and components that no selected route references, without changing
-the application's cached document or runtime routes. Composition validation and
-canonical error identities remain application-wide.
-
-HTTP selection retains FastAPI's OpenAPI boundary. Export a mounted application
-directly for its HTTP document; selecting its prefixed HTTP path on the parent
-reports that separate boundary. RPC mount paths remain selectable. Apps
-with independent error catalogs must still be exported separately.
+A mounted subapplication has its own OpenAPI document, so export it directly. Its
+RPC paths are part of the parent's OpenRPC document.
 
 ## CLI
 
@@ -120,24 +80,20 @@ fastapi-canon contracts export --app backend.application:app --kind openapi --ou
 
 ### Application target rules
 
-`--app` accepts an existing FastAPI instance or a synchronous zero-argument factory
-returning one. Instances are used directly; factories are called automatically,
-without an additional flag. Async factories are rejected. `--kind` is repeatable.
-All available kinds are selected by default, and an absent RPC transport produces
-no file. Explicitly
-selecting a missing transport is an error. `--base-url` supplies the public RPC origin.
+`--app` takes a FastAPI instance or a synchronous factory without arguments.
+Dotted attributes such as `backend.application:bootstrap.app` work too. Loading
+imports your module but never starts the lifespan.
 
-References accept dotted attributes such as `backend.application:bootstrap.app`
-or `backend.application:bootstrap.create_app`. Imports and synchronous construction
-execute normally; loading never enters lifespan or resolves runtime dependencies.
+| Option | Effect |
+| --- | --- |
+| `--kind openapi` | Export only this document. Repeatable. Fails if the app has no such routes. |
+| `--base-url` | Set the public RPC origin. |
+| `--check` | Write nothing and exit with 1 on drift. |
+| `--diff` | Like `--check`, and print the differences. |
 
-The selected filenames `openapi.json` and `openrpc.json` belong to
-the export directory. Default export removes a stale selected file when its last
-transport is unregistered. Unselected formats and other filenames are preserved.
-Documents use sorted keys, UTF-8 and LF endings. Export and serialization complete
-before writes begin; symlink outputs are rejected. Exit codes are 0 for success,
-1 for drift in check mode and 2 for configuration/export errors. `--diff` implies
-`--check`; both leave files unchanged.
+Configuration and export errors exit with 2. An export removes a selected document
+whose last route is gone and leaves other files alone. The CLI needs
+`fastapi-canon[codegen]`.
 
 ## Router colocation
 
@@ -153,27 +109,17 @@ app = FastAPI(title="Backend Browser Tunnel")
 app.include_router(tunnel, prefix="/api/v1")
 ```
 
-No separate endpoint URL map is needed. Only registered RPC endpoints contribute
-operations and schemas. Custom `serve=` handlers preserve their endpoint metadata.
-Nested router prefixes and mounted subapplication paths are included.
-HTTP/SSE retains FastAPI's OpenAPI boundary: a mounted subapplication has its own
-OpenAPI document. Export applications with independent error catalogs separately;
-the combined RPC export uses the selected application's installed catalog.
+The export contains the complete paths, including nested prefixes. `projectId` and
+`sessionId` stay variables that clients pass when they connect.
 
-RPC endpoint and operation names must be unique within the export selection, and
-protocol versions must agree. The current SDK binds each RPC operation to one server.
-Registering the same endpoint under multiple paths is therefore rejected with
-both paths; select one registered occurrence or give distinct operations and
-endpoints explicit names. Undeclared ordinary WebSockets are outside the typed
-contract.
-
-`projectId` and `sessionId` remain unresolved URL variables, without fabricated
-example IDs. Pass them as connection options in the standalone RPC client.
+RPC endpoint and operation names must be unique within an export. To mount one
+endpoint under two paths, give each its own names or select one path. Native
+`@router.websocket` routes are not exported.
 
 ## Export without runtime secrets
 
-Export calls no route, dependency, provider function or lifespan. Module imports
-and app construction still run normally. A CLI cannot undo eager settings loading:
+Export never runs routes, providers or lifespans, but it does import your modules.
+Load settings in a provider so that importing needs no secrets:
 
 ```python
 from dishka import Provider, Scope, provide
@@ -185,16 +131,10 @@ class AuthenticationProvider(Provider):
         return JwtSettings()
 ```
 
-Constructing this provider does not construct `JwtSettings`. Resolve and validate
-required settings during normal application startup, then acquire databases and
-other resources in their owning runtime scopes. Keep the same router registrations,
-dependencies, auth declarations and errors in the exported app.
-
-Prefer a side-effect-free factory module such as `backend.application:create_app`.
-Importing `backend.main:create_app` still executes a module-level `app = create_app()`
-if one exists there. Contract-affecting configuration, such as feature selection
-or error type bases, must remain explicit and equal to the deployed configuration.
-Do not inject placeholder secrets or silently disable authentication for export.
+- Put the factory in a module without side effects, such as
+  `backend.application:create_app`.
+- Export with the same features and error types as the deployed app.
+- Do not use placeholder secrets or disable authentication for the export.
 
 ## Client generation
 

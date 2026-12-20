@@ -71,6 +71,9 @@ Shared errors and common generation are documented in `docs/02-errors.md` and
 - Keep guides short: a reader should get the overview in a minute. Prefer one
   sentence and one example over explanation; cut rationale, restated rules and
   edge cases a reader does not need to act. Agents tend to over-explain here.
+- Paragraphs and list items in `docs/` have at most 50 words, pages 1,200 or
+  1,500. Use a table for codes, options and cases. Cut text to pass; do not just
+  split it. Internals belong in code, not in guides.
 - Write for people who need to choose, install or use Canon. Lead with the task,
   show one small working example, then explain only the behavior needed to use it.
 - The README explains the idea: what Canon is, one short example per core concept,

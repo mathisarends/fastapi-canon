@@ -39,12 +39,14 @@ and a 10-second connection timeout.
 
 Declare [gates](05-composition.md#access-gates) on `@webrtc`. Endpoints also
 inherit the composition's [shared prefix and root gates](05-composition.md#a-shared-prefix).
-Check the browser Origin when using cookies. Gates run before ICE credentials
-are issued or the subscription opens. Declare application errors with `raises=`
+They run before ICE credentials are issued or the subscription opens.
+
+Check the browser Origin when using cookies. Declare application errors with `raises=`
 to reject the handshake with their HTTP status where the ASGI server supports it.
 
 Use APP or SESSION services in the generator. Gates and ICE providers can
 use a short REQUEST scope. The build fails if one of them needs a missing service.
+
 On disconnect, timeout, failure or cancellation, release just this viewer in
 `finally` or `async with`. Give remote leases an expiry so they also recover
 from process failure.
@@ -61,14 +63,15 @@ its tracks and any SDP restrictions.
 | `await add_ice_candidate(candidate)` | Apply the browser's candidate. `None` ends remote gathering. |
 
 The peer offers by default. Set `offerer="browser"` for an answering backend.
-`audio` and `video` describe the peer's intended directions (`sendonly`,
-`recvonly`, `sendrecv` or the default `inactive`). The peer must enforce them.
-Report `ConnectionState.CONNECTED` from the engine once connected.
+`audio` and `video` describe the intended directions: `sendonly`, `recvonly`,
+`sendrecv` or the default `inactive`. The peer must enforce them.
+
+Report `ConnectionState.CONNECTED` from the engine once connected. The connection
+timeout also bounds recovery from `disconnected`. Open a new session after a
+failure, because each connection supports one offer/answer exchange.
+
 Give engine calls a shorter timeout than the connection. Errors they raise,
 including `TimeoutError`, close signaling with 1011 and reach the server log.
-The connection timeout also bounds recovery from
-`disconnected`. Open a new session after failure. This version supports one
-offer/answer exchange per connection.
 
 ## Connect a browser
 
@@ -108,18 +111,26 @@ on port 443 can still be blocked by HTTPS-only proxies. There is no media
 fallback through Canon.
 
 Use WSS in production. The [browser example](../examples/webrtc/index.html)
-shows the JSON text messages. The server sends `type: "session"` first with
-`iceServers`, `offerer`, `audio` and `video`. Pass `iceServers` to
-`RTCPeerConnection`. Exchange `offer` and `answer` messages with an `sdp` field.
-Send `candidate` messages with the fields of `RTCIceCandidate.toJSON()`, then
-`ice_complete` when gathering finishes. Canon queues early candidates until
-the corresponding description. Only the server sends `state` messages.
+implements these JSON text messages:
 
-Browser frames are limited to 128 KiB. Each side can send 256 ICE messages
-including completion. Binary frames close with 1003, malformed or out-of-order
-messages with 1002, oversized frames with 1009 and excess ICE messages with 1008.
-Credential expiry closes with 1008, connection timeout with 1013 and peer failure
-with 1011. Keep signaling open for the lifetime of the subscription.
+| Message | Sender | Content |
+| --- | --- | --- |
+| `session` | Server, first | `iceServers` for `RTCPeerConnection`, `offerer`, `audio`, `video` |
+| `offer`, `answer` | Both | `sdp` |
+| `candidate` | Both | The fields of `RTCIceCandidate.toJSON()` |
+| `ice_complete` | Both | Sent when gathering finishes |
+| `state` | Server | The peer's connection state |
+
+Keep signaling open for as long as you watch. It closes with these codes:
+
+| Code | Reason |
+| --- | --- |
+| 1002 | Malformed or out-of-order message |
+| 1003 | Binary frame |
+| 1008 | Expired credentials, or more than 256 ICE messages |
+| 1009 | Browser frame over 128 KiB |
+| 1011 | Peer failure |
+| 1013 | Connection timeout |
 
 ---
 

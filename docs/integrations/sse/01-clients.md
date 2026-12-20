@@ -1,24 +1,12 @@
 # TypeScript and Python clients
 
-[Documentation](../../03-streaming.md) · [Project](../../03-streaming.md)
+For one client with HTTP, SSE and RPC, use the [app SDK](../../06-codegen.md).
+This page covers the standalone SSE clients. [Generate them](02-codegen.md) first.
 
-## Named values and typed iteration
+## Iterate over events
 
-Discriminated unions produce an enum named after the union and discriminator:
-`RunEvent` + `type` becomes `RunEventType`. Named string enums and multi-value
-literal model fields also get named values. Single constant fields, such as
-problem titles and URIs, remain inline literals. Python emits `StrEnum` for enums;
-TypeScript emits an `as const`
-object plus a union type. Both retain exhaustive discriminator narrowing.
-Parameters use camelCase in TypeScript and snake_case in Python; wire aliases
-are preserved.
-
-Optional scalar query and header parameters treat TypeScript `null`/`undefined`
-and Python `None` as omission, so FastAPI applies its default. Required query and
-header parameters reject these values with `TypeError` before sending a request:
-there is no JSON-null representation in the supported HTTP parameter encoding.
-The string `"null"`, `false`, zero, empty strings and query array elements retain
-their ordinary serialization. Nullable JSON body fields still use JSON null.
+A discriminated union gets an enum named after the union and its tag. `RunEvent`
+with the tag `type` becomes `RunEventType`.
 
 ```typescript
 import { createClient, RunEventType } from "./generated/index.js";
@@ -32,14 +20,8 @@ for await (const event of client.agentRuns.streamRunEvents(
   { runId: "demo" }, { signal: controller.signal },
 )) {
   switch (event.type) {
-    case RunEventType.RUN_STARTED: console.log(event.run_id); break;
     case RunEventType.TOKEN_DELTA: console.log(event.text); break;
     case RunEventType.RUN_COMPLETED: console.log(event.run_id); break;
-    case RunEventType.RUN_FAILED: console.error(event.message); break;
-    default: {
-      const exhaustive: never = event;
-      throw new Error(`Unexpected event: ${exhaustive}`);
-    }
   }
 }
 ```
@@ -58,18 +40,34 @@ async with Client(
                 print(event.run_id)
 ```
 
-For POST, TypeScript accepts `streamPrompt({ runId, body: { prompt: "Hello" } })`.
-Python accepts `stream_prompt(run_id="demo", body=RunRequest(prompt="Hello"))`;
-import `RunRequest` from the generated `models` module.
+| | TypeScript | Python |
+| --- | --- | --- |
+| Parameter names | camelCase | snake_case |
+| POST body | `streamPrompt({ runId, body: { prompt: "Hello" } })` | `stream_prompt(run_id="demo", body=RunRequest(prompt="Hello"))` |
+| Omit an optional parameter | `null` or `undefined` | `None` |
+| Validation of parameters and events | Static types only | Pydantic |
+
+## Cancel and clean up
+
+In TypeScript, leaving the `for await` loop or aborting the signal cancels the
+request. In Python, cancelling the task closes the response. Use `aclosing` when
+you leave a loop early:
+
+```python
+from contextlib import aclosing
+
+async with aclosing(client.agent_runs.stream_run_events(run_id="demo")) as events:
+    async for event in events:
+        print(event)
+        break
+```
+
+Neither client retries a stream.
 
 ## Python HTTP library
 
-Generated Python clients use HTTPX by default. Generate with
-`--python-http-client httpx2` to opt in to HTTPX2 and install
-`httpx2>=2.13.1,<3` alongside Pydantic in the consuming project. Client methods,
-event models and SDK errors stay the same. See the [generator options](02-codegen.md).
-
-When injecting a client, use the library selected at generation time:
+Clients use HTTPX by default. Generate with `--python-http-client httpx2` to use
+HTTPX2, and inject a client from the same library:
 
 ```python
 import httpx2
@@ -81,88 +79,43 @@ async with httpx2.AsyncClient(timeout=30) as http:
             print(event)
 ```
 
-Use `httpx.AsyncClient` for the default generated client. Each generated variant
-uses its library's native client, response and exception types; Pyright rejects
-injection from the other library. HTTPX2 clients follow HTTPX2's native transport
-and TLS defaults; see its [migration guide](https://pydantic.dev/docs/httpx2/get-started/migration/).
+You close an injected client yourself.
 
-## Cancellation and errors
+| Timeout | Setting |
+| --- | --- |
+| Default client | 10 seconds to connect. Reads are unlimited so that quiet streams stay open. |
+| Injected client | Its own timeout |
+| One request | `RequestOptions(timeout=seconds)`, or `None` to disable it |
 
-TypeScript accepts a custom `fetch`, base URL, client/request headers,
-credentials and an `AbortSignal`. Breaking `for await` cancels the reader and
-aborts the request. Parsing handles arbitrary byte boundaries, fragmented UTF-8,
-LF/CRLF/CR, multiline data, comments, heartbeats and final EOF events.
+<a id="http-error-contracts"></a>
 
-Python accepts an injected async HTTP client and per-call `RequestOptions`.
-Injected clients stay caller-owned. Cancelling a consuming task closes its
-response.
+## Handle errors
 
-Requests inherit the injected client's timeout unless explicitly overridden
-with `RequestOptions(timeout=seconds)`. `RequestOptions(timeout=None)` disables
-timeouts for that request. The SDK-owned client (no `http_client` passed) uses
-`httpx.Timeout(None, connect=10.0)`, exported as `runtime.DEFAULT_TIMEOUT`: an
-unreachable host fails after 10 seconds, while read, write and pool waits stay
-unbounded so quiet streams are not cut off. Inject a client or pass
-`RequestOptions(timeout=...)` for different limits.
+| Error | Meaning |
+| --- | --- |
+| `ProblemError` | A Canon problem, before or during the stream. Read `.problem`. |
+| `HttpError` | Another HTTP error, for example from a proxy. Has the status, response and details. |
+| `StreamParseError` | An event is not valid JSON or does not match its model. |
+| `TransportError` | The network failed, or the stream ended without `canon.complete`. |
+| `ProtocolError` (Python) | A declared problem response is malformed. |
+| Pydantic `ValidationError` (Python) | You passed invalid arguments. Raised by the method call. |
 
-Use `aclosing` for deterministic cleanup when exiting early:
+Requests start with the iteration, so catch HTTP errors around the **loop**. In
+Python, narrow a known problem with
+`isinstance(error.problem, RequestValidationProblem)`.
 
-```python
-from contextlib import aclosing
+Events such as `RUN_FAILED` are ordinary members of your union, not exceptions.
 
-async with aclosing(client.agent_runs.stream_run_events(run_id="demo")) as events:
-    async for event in events:
-        print(event)
-        break
-```
+### Log parse errors safely
 
-Both SDKs expose `HttpError` (status, response and available JSON/text details),
-`StreamParseError` (invalid event data) and `TransportError` (network/protocol
-failure). HTTP diagnostics are bounded to 64 KiB. Python validates events with
-Pydantic; TypeScript provides static types and JSON decoding, with no runtime
-schema validator. Cancellation propagates normally; application error events
-remain ordinary members of the user-defined union.
-
-Clients generated from Canon stream contracts also export `ProblemError`.
-`application/problem+json` responses and `canon.problem` terminal frames raise
-it with the parsed problem in `.problem`; a stream that ends without
-`canon.complete` raises `TransportError`. `HttpError` remains for responses that
-are not problem details, for example from a proxy.
-
-## HTTP error contracts
-
-Generated Python clients decode declared HTTP problems by their
-type URI before a stream opens. Catch `ProblemError` and check
-`isinstance(error.problem, RequestValidationProblem)` before using its
-`errors` field. Unknown URIs keep the generic `Problem`. A malformed response
-for a declared type raises `ProtocolError`.
-
-Keep schema validation at transport boundaries. Python prepares and validates
-requests at the method call and validates received events during iteration.
-Pass those parsed event models onward instead of serializing them to dictionaries
-and validating the same schema again. Server request validation remains necessary
-regardless of SDK checks; authentication, authorization and domain invariants have
-separate responsibilities. Canon composition does not need an additional event
-validator around Streams. TypeScript keeps its documented static-only behavior;
-applications needing runtime event checks can validate once before using a value.
-
-Python request parameters and JSON bodies are validated when calling the method;
-catch Pydantic `ValidationError` around that call. Network and event errors occur
-while iterating. See the [validation matrix and CI policy](02-codegen.md#validation-support-matrix).
-
-Generated Python `StreamParseError` provides these public fields:
+Python's `StreamParseError` has these fields:
 
 | Field | Meaning |
 | --- | --- |
-| `operation_id` | Source OpenAPI operation ID |
-| `category` | `invalid_json` for malformed JSON; `invalid_event_schema` for invalid event shapes/constraints |
-| `validation_errors` | Pydantic error dictionaries with `type`, `loc`, `msg`; input values, context and URLs are excluded |
-| `data` | Original SSE data payload, retained for explicit inspection |
-
-For errors raised by generated operations, category and operation ID are always
-set. The existing `StreamParseError(data)` constructor remains valid; manually
-constructed errors can have `None` provenance/category and empty details.
-The original Pydantic `ValidationError` remains chained as `__cause__`.
+| `operation_id` | OpenAPI operation ID |
+| `category` | `invalid_json` or `invalid_event_schema` |
+| `validation_errors` | Pydantic errors with `type`, `loc` and `msg`, without input values |
+| `data` | The original payload |
 
 ```python
 try:
@@ -172,50 +125,13 @@ except StreamParseError as error:
     record_failure(error.operation_id, error.category, error.validation_errors)
 ```
 
-The SDK does not log event payloads or exceptions automatically. Raw `.data` and
-the full chained exception may contain sensitive values; log only reviewed fields.
-Even structured messages and field names should follow the consumer's logging
-policy. Malformed known events still fail with `unknown_events="ignore"`; only
-valid JSON objects with unknown string discriminator tags can be skipped.
+`data` and the chained exception can contain sensitive values. Do not log them.
 
-The SDK works with ordinary OpenAPI response declarations, including
-`application/json`, `application/problem+json`, and other declared response media
-types. No error registry or particular problem envelope is required. Declare
-HTTP failures with FastAPI's `responses=`; put authentication, authorization,
-and resource checks in dependencies so they can fail before the response starts.
-Even generator statements before the first `yield` execute after response start.
+### Read other error bodies
 
-Each operation with declared error schemas exports an `OperationErrorBody`
-union: for example `StreamRunEventsErrorBody`. The earlier `OperationError`
-name remains an alias for compatibility; it describes response bodies, not
-the exceptions thrown by the SDK. Python imports these aliases from `models`;
-TypeScript exports them from the SDK entrypoint.
-
-Catch HTTP failures around **iteration**, since opening the request is lazy.
-`HttpError.details` deliberately remains unvalidated: proxies and servers can
-return unexpected JSON, plain text, HTML, incomplete bodies, or no body at all.
-An operation's body union does not associate each variant with a status and does
-not prove which operation produced an exception. Check the actual HTTP status
-and validate the body before using application fields.
-
-TypeScript provides `isHttpError(error, isDetails)`. Supply a type guard that
-checks every field promised by its return type, or adapt an existing runtime
-validator. The helper verifies the SDK exception class and invokes that guard;
-it does not generate a schema validator or validate the HTTP status. A generic
-type argument alone cannot replace the required guard. Failed guards leave the
-original `HttpError` available for generic handling.
-
-Python can validate `error.details` with `TypeAdapter(OperationErrorBody)` and
-handle `ValidationError` as an unexpected response. Both approaches retain
-the original status, response, and diagnostics. Schema unions with permissive
-variants may accept a broad range of bodies; inspect the parsed variant before
-using its fields. Existing limits on bounded HTTP diagnostics still apply.
-
-### Optional consumer decoders
-
-Build a decoder once per operation/status around the existing guard hook when
-several callers need the same declared error body. For example, this adapter
-accepts a consumer-provided validator with no additional SDK dependency:
+`HttpError.details` is not validated, because a proxy can return anything. Check
+the status, then validate the body against the generated `<Operation>ErrorBody`
+type:
 
 ```typescript
 import { isHttpError, type StreamRunEventsErrorBody } from "./generated/index.js";
@@ -228,24 +144,6 @@ function decodeValidationError(
   return undefined;
 }
 ```
-
-Supply a handwritten guard or an existing validator that checks every field of
-the generated alias. A type assertion alone does not validate a response. Guards
-must validate the original value: if a decoder coerces or transforms data, use
-its successfully parsed output instead of narrowing the original `error.details`.
-Use this helper only for the operation whose errors the alias describes.
-
-If decoding returns `undefined`, continue handling the original `HttpError`
-generically or rethrow it. Its status, response and JSON/text details remain
-available, including unexpected proxy responses. Validators run only for SDK
-HTTP errors; `isHttpError` leaves network/stream failures alone. Status checks
-remain explicit because a matching body does not establish an HTTP status.
-The agent runs example is a Canon stream, so its
-[TypeScript example](../../../examples/sse/agent_runs/errors.ts) applies the same
-guard to `ProblemError.problem` and checks the problem code and status instead.
-
-In Python, construct and reuse an adapter rather than rebuilding it for each
-exception:
 
 ```python
 from pydantic import TypeAdapter, ValidationError
@@ -264,33 +162,17 @@ def decode_validation_error(error: HttpError) -> StreamRunEventsErrorBody | None
         return None
 ```
 
-Use the returned parsed body on success and retain the original exception for
-fallback handling. This alias describes an object response, so `None` can
-represent failure here; for a nullable body alias, use a separate success flag
-or sentinel. Neither recipe changes SDK defaults or automatically validates all
-HTTP failures. Diagnostic reports correctly retain `consumer_controlled` for
-HTTP-error body validation.
+Your TypeScript guard must check every field. A type assertion checks nothing.
 
-The checked consumer examples show request validation problems, fallback handling,
-stream parsing/transport errors, and ordinary application error events:
-
-- [TypeScript error handling](../../../examples/sse/agent_runs/errors.ts), compiled with the
-  generated SDK under the repository's strict TypeScript configuration.
-- [Python error handling](../../../examples/sse/agent_runs/errors.py), checked by Pyright
-  with the generated models.
-
-Caller cancellation continues to propagate. Neither SDK converts application
-error events into exceptions or automatically retries a stream.
+See the complete [TypeScript](../../../examples/sse/agent_runs/errors.ts) and
+[Python](../../../examples/sse/agent_runs/errors.py) examples.
 
 ## Python model fields
 
-Python uses `None` for omitted optional fields; `model_fields_set` distinguishes
-absence from explicit null. Explicit null is rejected for fields that may only
-be omitted. Requests exclude unset fields and serialize using wire aliases.
+Omitted optional fields are `None`. Use `model_fields_set` to tell an omitted
+field from an explicit null. Requests leave out unset fields.
 
-Python models preserve explicit `additionalProperties: false` with
-`extra="forbid"`; unknown request fields raise validation errors and forbidden
-event fields raise `StreamParseError`. Explicit unrestricted/typed extra fields
-are retained and typed extras are validated. Schemas omitting the keyword keep
-their existing default behavior. Python rejects closed-object `allOf` combinations
-that introduce fields forbidden by another member, or incompatible typed extras.
+Models with `additionalProperties: false` reject unknown fields. Declared extra
+fields are kept and validated.
+
+[Back to streaming](../../03-streaming.md)

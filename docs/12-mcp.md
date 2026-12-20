@@ -140,11 +140,12 @@ options = Mcp(extensions=(TasksExtension(),))
 ```
 
 The client gets a task handle at once and polls for the result. Every run has
-its own request scope. For tools using `Inject[T]`, result serialization runs
-inside that scope so a serialization failure rolls back request transactions.
-The worker runs inside your application. Use
-`TasksExtension(url="redis://...")` to share the queue between replicas. A
-separate worker process cannot resolve `Inject[T]`.
+its own request scope. If the result cannot be serialized, request transactions
+roll back.
+
+The worker runs inside your application. Use `TasksExtension(url="redis://...")`
+to share the queue between replicas. A separate worker process cannot resolve
+`Inject[T]`.
 
 ## Authentication
 

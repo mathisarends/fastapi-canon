@@ -45,8 +45,8 @@ committed clients through their generators before checking drift.
 
 | Changed input | Checks |
 | --- | --- |
-| Smelt policy, root README and AGENTS, learning-path guides | Architecture and lint, including document budgets |
-| Other root, guide or example Markdown, license | Documentation |
+| Smelt policy, root README and AGENTS, all guides in `docs/` | Architecture and lint, including the [document limits](92-architecture-guardrails.md#what-the-policy-expects) |
+| Other root or example Markdown, license | Documentation |
 | Python test modules | Architecture, lint, types and the Python suite on 3.12 and 3.15. Database integration tests also select PostgreSQL. |
 | Client generators | Architecture, lint, types, clients and Python |
 | Generated SSE test fixtures | Architecture, lint, types, clients and Python |
@@ -60,33 +60,21 @@ the full matrix. Pushes to `main` and manual runs always use it.
 
 ## Choose tests
 
-Add a test when behavior changes or an existing guarantee lacks coverage. Start
-with one regression for a bug, or a success case and distinct failure/boundary
-cases for new behavior. There is no required number of tests per function or PR.
-Type suppressions must name the diagnostic code and explain the concrete reason
-on the same line (`# type: ignore[code]  # Reason.`). Prefer a typed adapter or cast
-when it expresses the boundary. Ruff rejects blanket type ignores and private
-symbol imports (`PLC2701`, enabled explicitly as a preview rule). Shared
-implementation contracts have descriptive
-names in their owning modules; supported consumer imports remain the documented
-package facades. Keep private helpers local to their module. WebSockets is
-checked by root strict mypy; installed-wheel API completeness is an additional
-consumer check. SSE keeps its scoped type profile.
+- A bug needs one regression test that fails before the fix.
+- New behavior needs a success case and its distinct failure cases.
+- Documentation, formatting and refactors normally need no new test.
 
-Pure documentation, formatting and behavior-preserving refactors normally use
-the existing checks.
+| Level | Covers | Test doubles |
+| --- | --- | --- |
+| Unit | Isolated behavior | At most one object-targeted patch |
+| Integration | Collaboration and resource lifetimes | Real collaborators only |
+| Contract | Schemas and APIs that consumers see | Real collaborators only |
 
-Choose the smallest public boundary that exposes the failure. Unit tests cover
-isolated behavior; integration tests cover collaboration and resource lifetimes;
-contract tests cover consumer-visible schemas and APIs. Add a second level only
-when it establishes a different guarantee. Use real collaborators in integration
-and contract tests and at most one object-targeted patch in a unit test.
+Pick the smallest level that shows the failure. Add a second level only for a
+different guarantee. Run generated clients instead of comparing their source text,
+and remove a test only when its guarantee is covered elsewhere.
 
-Parameterize distinct equivalence classes rather than every possible combination.
-Prefer importing, compiling and running generated clients to checking incidental
-source strings. Keep exact checks for public names, wire/schema contracts,
-ownership and drift. Remove or merge tests only after identifying where their
-guarantees remain covered; test count alone is not a reason for deletion.
+A `type: ignore` names its code and reason: `# type: ignore[code]  # Reason.`
 
 ## Measure check and test times
 
@@ -97,18 +85,11 @@ uv run --frozen python scripts/check.py all --report-dir dist/checks
 uv run --frozen python scripts/benchmark_tests.py --rounds 3 --output dist/benchmarks/before.json
 ```
 
-The benchmark runs the real suite in a fresh Python process per round. Its JSON
-records environment and lockfile identity, outcomes, collection time, test phases,
-fixture setup and direct subprocess starts. Extra pytest arguments follow `--`; use the
-same selection, coverage options, environment and cache conditions before and
-after an optimization. Measure focused candidates first, then the complete suite.
-Initial dependency installation is outside the benchmark. Compare warm runs
-separately from the first run and inspect medians, not a single fastest result.
+The benchmark runs the suite in a fresh process per round and writes its timings
+as JSON. Pass extra pytest arguments after `--`.
 
-Reuse immutable generated or compiled artifacts when setup dominates. Keep
-mutable application state isolated per test. Distinguish reduced runner time
-from the CI's critical path; independent jobs overlap. Reports stay in ignored
-`dist/`, and CI attaches command timings and JUnit reports to each run.
+Use the same selection and cache state before and after an optimization, and
+compare medians. Keep application state fresh for each test.
 
 ## Verify release artifacts
 

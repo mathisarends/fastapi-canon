@@ -121,11 +121,16 @@ becomes available again, for example with a `retry_at` column. A failed claim
 is retried after `poll_seconds` or a wakeup.
 
 Sources and wakeup factories use APP services. Give each loop its own
-`asyncio.Event`. A signal during a claim or periodic pass requests another
-pass. An empty queue otherwise waits up to `poll_seconds` (default 1).
-Concurrency defaults to one per consumer. Configure `concurrency`,
-`poll_seconds` and `wakeup` on `Background(source=...)` for typed events
-or on `.consume()` for an individual queue.
+`asyncio.Event`. A signal during a pass requests another one.
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `concurrency` | 1 | Items handled at the same time |
+| `poll_seconds` | 1 | Longest wait on an empty queue |
+| `wakeup` | None | Event that ends the wait early |
+
+Set them on `Background(source=...)` for typed events or on `.consume()` for one
+queue.
 
 ## Failures and shutdown
 
@@ -147,12 +152,14 @@ app = composition.build(FastAPI(), background=BackgroundOptions(grace_seconds=10
 In a separate process, use `await composition.run_background(grace_seconds=10)`.
 Set `grace_seconds=0` for immediate cancellation.
 
-When the FastAPI lifespan exits or you cancel the runner, Canon stops polling
-and cancels listeners and pending claims. Current periodic passes and claimed
-deliveries can finish, including scope cleanup and acknowledgement. At the
-deadline Canon cancels remaining work and waits for cleanup before closing
-services. Let `CancelledError` propagate. Allow extra time for cleanup and
-HTTP shutdown. For process crashes, use recoverable claims in your source.
+On shutdown, Canon:
+
+1. Stops polling and cancels listeners and pending claims.
+2. Lets running passes and claimed deliveries finish until the deadline.
+3. Cancels the remaining work, waits for its cleanup and closes services.
+
+Let `CancelledError` propagate, and allow extra time for cleanup and HTTP
+shutdown. Make claims recoverable in your source to survive a process crash.
 
 ## Scale across processes
 
