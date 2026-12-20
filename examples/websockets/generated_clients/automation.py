@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator
 
 from fastapi import FastAPI
 from fastapi_canon import APIRouter, Composition, Feature, Inject
-from fastapi_canon.integrations.websockets import (
+from fastapi_canon.websockets import (
     RpcBinaryInput,
     RpcBinaryOutput,
     RpcErrorBinding,

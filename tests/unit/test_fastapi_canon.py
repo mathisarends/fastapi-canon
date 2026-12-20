@@ -3,6 +3,7 @@ from importlib.metadata import metadata
 import pytest
 
 import fastapi_canon
+from fastapi_canon import websockets
 
 APPLICATION_NAMES = {
     "APIRouteOptions",
@@ -22,6 +23,8 @@ APPLICATION_NAMES = {
     "RouterOptions",
     "Scoped",
     "ServiceScope",
+    "WebSocketChannel",
+    "WebSocketPolicy",
     "Workers",
     "__version__",
     "authenticated",
@@ -42,13 +45,15 @@ def test_package_declares_mit_license() -> None:
 def test_root_exports_only_application_building_names() -> None:
     assert set(fastapi_canon.__all__) == APPLICATION_NAMES
     assert all(hasattr(fastapi_canon, name) for name in APPLICATION_NAMES)
+    assert fastapi_canon.WebSocketChannel is websockets.WebSocketChannel
+    assert fastapi_canon.WebSocketPolicy is websockets.WebSocketPolicy
 
 
 @pytest.mark.parametrize(
     "name",
     [
         "RpcChannel",
-        "WebSocketChannel",
+        "RpcSocket",
         "Database",
         "ErrorRegistry",
         "CanonRouter",

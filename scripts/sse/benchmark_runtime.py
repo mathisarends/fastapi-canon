@@ -55,16 +55,16 @@ def _main():
 
 async def _benchmark(args, directory):
     sys.path.insert(0, str(args.source_dir.resolve()))
-    import fastapi_canon.integrations.sse
+    import fastapi_canon.sse
     import httpx
     from fastapi import FastAPI, Query
     from fastapi import Path as PathParameter
-    from fastapi_canon.integrations.sse.codegen.ir import build_ir
-    from fastapi_canon.integrations.sse.codegen.openapi import export_schema
-    from fastapi_canon.integrations.sse.codegen.python import generate_python
-    from fastapi_canon.integrations.sse.codegen.typescript import generate_typescript
-    from fastapi_canon.integrations.sse.codegen.writer import write_files
-    from fastapi_canon.integrations.sse.router import StreamRouter
+    from fastapi_canon.sse.codegen.ir import build_ir
+    from fastapi_canon.sse.codegen.openapi import export_schema
+    from fastapi_canon.sse.codegen.python import generate_python
+    from fastapi_canon.sse.codegen.typescript import generate_typescript
+    from fastapi_canon.sse.codegen.writer import write_files
+    from fastapi_canon.sse.router import StreamRouter
     from pydantic import BaseModel, Field
 
     class Token(BaseModel):
@@ -115,7 +115,7 @@ async def _benchmark(args, directory):
     report = {
         "version": 1,
         "source": str(args.source_dir.resolve()),
-        "imported_from": fastapi_canon.integrations.sse.__file__,
+        "imported_from": fastapi_canon.sse.__file__,
         "generator_version": fastapi_canon.__version__,
         "platform": platform.platform(),
         "events_per_stream": args.events,

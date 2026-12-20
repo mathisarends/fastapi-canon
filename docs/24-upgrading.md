@@ -3,6 +3,22 @@
 Apply the steps between your installed and target versions, oldest first.
 For older releases, follow the linked guides for complete instructions.
 
+## Unreleased transports
+
+Remove the `sse` and `websockets` extras. The base install requires
+`pydantic>=2.11.2,<3`, `pydantic-core>=2.33` and `typing-extensions>=4.12.2`. Keep `[codegen]` for client generation.
+
+```python
+from fastapi_canon import WebSocketChannel, WebSocketPolicy
+from fastapi_canon.websockets import RpcSocket
+```
+
+Replace the prefixes `fastapi_canon.integrations.websockets` and
+`fastapi_canon.integrations.sse` with `fastapi_canon.websockets` and
+`fastapi_canon.sse`. Use the same change for logger filters and the
+`fastapi_canon.websockets.socket_bindings` entry point group.
+Existing SSE routes still use `fastapi.sse.EventSourceResponse`.
+
 ## Unreleased access gates
 
 - Move the authentication provider into a typed
@@ -62,7 +78,7 @@ issue its session tokens with typed errors.
 
 | Before | Now |
 | --- | --- |
-| `from fastapi_canon.integrations.websockets import RpcChannel` | Import `WebSocketChannel` from the same module |
+| `fastapi_canon.integrations.websockets.RpcChannel` | Import `WebSocketChannel` from the same module |
 | `@channel.event()` | `@channel.stream()`, opened explicitly by the client |
 | `@router.binary_stream("/screencast")` | `@router.stream("/screencast")` with the same options |
 

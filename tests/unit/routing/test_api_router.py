@@ -15,20 +15,20 @@ from fastapi_canon import (
     RouteOptions,
 )
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.integrations.websockets import WebSocketChannel, WebSocketPolicy
-from fastapi_canon.integrations.websockets.adapters.fastapi import CanonWebSocketRouter
 from fastapi_canon.routing.http import FastAPIRouterOptions
+from fastapi_canon.websockets import WebSocketChannel, WebSocketPolicy
+from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 
 
-def test_core_router_import_keeps_optional_transports_lazy() -> None:
+def test_core_router_import_keeps_transports_lazy() -> None:
     result = subprocess.run(
         [
             sys.executable,
             "-c",
             "import sys; from fastapi_canon import APIRouter, APIRouteOptions, ChannelOptions, IncludeRouterOptions, RouteOptions; "
             "router = APIRouter(); "
-            "assert 'fastapi_canon.integrations.sse.canon' not in sys.modules; "
-            "assert 'fastapi_canon.integrations.websockets' not in sys.modules; "
+            "assert 'fastapi_canon.sse.canon' not in sys.modules; "
+            "assert 'fastapi_canon.websockets' not in sys.modules; "
             "assert 'jinja2' not in sys.modules",
         ],
         capture_output=True,

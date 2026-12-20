@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from opentelemetry.metrics import MeterProvider
     from opentelemetry.trace import TracerProvider
 
-    from fastapi_canon.integrations.websockets.adapters.opentelemetry import (
+    from fastapi_canon.websockets.adapters.opentelemetry import (
         OpenTelemetry,
     )
 
@@ -181,7 +181,7 @@ class Telemetry(Integration):
                 "websocket_middleware() needs explicit providers; "
                 "Telemetry(sdk=...) creates them only when the app starts"
             )
-        from fastapi_canon.integrations.websockets.adapters.opentelemetry import (
+        from fastapi_canon.websockets.adapters.opentelemetry import (
             OpenTelemetry,
         )
 

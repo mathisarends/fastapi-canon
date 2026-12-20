@@ -17,7 +17,7 @@ message handler. Bare `RpcSocket` remains transparent text/binary transport.
 
 ```console
 uv run --locked uvicorn examples.websockets.typed_socket.ping:app
-uv run --locked python -m fastapi_canon.integrations.websockets.codegen.cli generate --config examples/websockets/typed_socket/rpcgen.toml
+uv run --locked python -m fastapi_canon.websockets.codegen.cli generate --config examples/websockets/typed_socket/rpcgen.toml
 ```
 
 Python:
@@ -49,5 +49,5 @@ payload types are static; runtime Pydantic validation runs on the server. The
 Python SDK also validates against its generated models. See the [socket guide](../../../docs/integrations/websockets/05-sockets.md#typed-json-messages)
 for validation, close codes, schema support, and protocol-binding boundaries.
 
-`tests/unit/integrations/websockets/test_typed_socket_example.py` compiles the TypeScript caller with negative
+`tests/unit/websockets/test_typed_socket_example.py` compiles the TypeScript caller with negative
 type checks and drives both clients against a live uvicorn server.

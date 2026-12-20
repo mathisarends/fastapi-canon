@@ -67,7 +67,7 @@ def test_cli_inspect_rpc_reports_methods_for_each_mounted_snapshot(
         dedent("""
         from fastapi import FastAPI
         from fastapi_canon import APIRouter, Composition, Feature
-        from fastapi_canon.integrations.websockets import WebSocketChannel
+        from fastapi_canon.websockets import WebSocketChannel
 
         channel = WebSocketChannel(namespace="projects")
         tasks = WebSocketChannel(namespace="tasks")

@@ -16,7 +16,7 @@ from collections.abc import Callable
 
 from fastapi import FastAPI
 from fastapi_canon import APIRouter, Composition, Feature, Inject
-from fastapi_canon.integrations.websockets import (
+from fastapi_canon.websockets import (
     RpcMessageType,
     RpcSocket,
     RpcSocketProtocol,

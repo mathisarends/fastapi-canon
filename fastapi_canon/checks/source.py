@@ -60,7 +60,6 @@ _TRANSPARENT_ANNOTATIONS = frozenset(
         "dishka.integrations.fastapi.FromDishka",
         "fastapi_canon.Inject",
         "fastapi_canon.routing.injection.Inject",
-        "fastapi_canon.integrations.websockets.Inject",
         "sqlalchemy.orm.Mapped",
         "sqlalchemy.orm.base.Mapped",
     }
@@ -172,8 +171,9 @@ _ITERATORS = frozenset(
 )
 _RPC_CHANNELS = frozenset(
     {
-        "fastapi_canon.integrations.websockets.WebSocketChannel",
-        "fastapi_canon.integrations.websockets.channel.WebSocketChannel",
+        "fastapi_canon.WebSocketChannel",
+        "fastapi_canon.websockets.WebSocketChannel",
+        "fastapi_canon.websockets.channel.WebSocketChannel",
     }
 )
 _ROUTER_DECLARATIONS = _RPC_CHANNELS | frozenset(
@@ -204,8 +204,8 @@ _CONNECTIONS = frozenset(
 )
 _RPC_ERRORS = frozenset(
     {
-        "fastapi_canon.integrations.websockets.RpcError",
-        "fastapi_canon.integrations.websockets.errors.RpcError",
+        "fastapi_canon.websockets.RpcError",
+        "fastapi_canon.websockets.errors.RpcError",
     }
 )
 _FRAMEWORK_EXCEPTIONS = {

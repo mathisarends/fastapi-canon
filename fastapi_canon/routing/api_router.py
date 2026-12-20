@@ -33,7 +33,8 @@ from fastapi_canon.routing.traversal import iter_contract_routes
 
 if TYPE_CHECKING:
     from fastapi_canon.error import AnyError
-    from fastapi_canon.integrations.websockets import (
+    from fastapi_canon.response import CanonResponse
+    from fastapi_canon.websockets import (
         RpcBeforeAccept,
         RpcDrain,
         RpcErrorMapper,
@@ -48,10 +49,9 @@ if TYPE_CHECKING:
         WebSocketChannel,
         WebSocketPolicy,
     )
-    from fastapi_canon.integrations.websockets.adapters.fastapi import (
+    from fastapi_canon.websockets.adapters.fastapi import (
         FastApiResolver,
     )
-    from fastapi_canon.response import CanonResponse
 
 
 class ChannelOptions(TypedDict, total=False):
@@ -219,8 +219,8 @@ class APIRouter(CanonRouter):
         summary: str | None = None,
         **options: Unpack[ChannelOptions],
     ) -> None:
-        from fastapi_canon.integrations.websockets import WebSocketChannel
-        from fastapi_canon.integrations.websockets.adapters.fastapi import (
+        from fastapi_canon.websockets import WebSocketChannel
+        from fastapi_canon.websockets.adapters.fastapi import (
             CanonWebSocketRouter,
         )
 
@@ -270,8 +270,8 @@ class APIRouter(CanonRouter):
         subprotocol: str | None = None,
         **options: Unpack[ChannelOptions],
     ) -> Callable[[Stream], Stream]:
-        from fastapi_canon.integrations.websockets import WebSocketChannel
-        from fastapi_canon.integrations.websockets.adapters.fastapi import (
+        from fastapi_canon.websockets import WebSocketChannel
+        from fastapi_canon.websockets.adapters.fastapi import (
             CanonWebSocketRouter,
         )
 
@@ -319,11 +319,11 @@ class APIRouter(CanonRouter):
         subprotocol: str | None = None,
         **options: Unpack[ChannelOptions],
     ) -> Callable[[Handler], Handler]:
-        from fastapi_canon.integrations.websockets import WebSocketChannel
-        from fastapi_canon.integrations.websockets.adapters.fastapi import (
+        from fastapi_canon.websockets import WebSocketChannel
+        from fastapi_canon.websockets.adapters.fastapi import (
             CanonWebSocketRouter,
         )
-        from fastapi_canon.integrations.websockets.channel import declare_socket
+        from fastapi_canon.websockets.channel import declare_socket
 
         gates = self._admission_requirements(path, requires, raises)
         connection = self._connection_options(options, gates.raises)
@@ -400,7 +400,7 @@ class APIRouter(CanonRouter):
         requires: Requirements,
         options: APIRouteOptions,
     ) -> Callable[[Endpoint], Endpoint]:
-        from fastapi_canon.integrations.sse.canon import CanonStreamRouter
+        from fastapi_canon.sse.canon import CanonStreamRouter
 
         gates = gate_requirements(requires, path=self.prefix + path)
         adapter = CanonStreamRouter(
@@ -448,7 +448,7 @@ class APIRouter(CanonRouter):
         options: ChannelOptions,
         raises: Sequence[AnyError],
     ) -> ChannelOptions:
-        from fastapi_canon.integrations.websockets.policy import (
+        from fastapi_canon.websockets.policy import (
             apply_websocket_policy,
         )
 
@@ -479,7 +479,7 @@ class APIRouter(CanonRouter):
             )
         if not requirements:
             return
-        from fastapi_canon.integrations.websockets.policy import (
+        from fastapi_canon.websockets.policy import (
             WebSocketPolicy,
             covers_websocket_policy,
         )
@@ -497,7 +497,7 @@ class APIRouter(CanonRouter):
                 raise ConfigurationError(msg)
 
     def _endpoint_name(self, path: str, name: str | None) -> str:
-        from fastapi_canon.integrations.websockets.definition import (
+        from fastapi_canon.websockets.definition import (
             channel_name_for_path,
         )
 
@@ -513,7 +513,7 @@ class APIRouter(CanonRouter):
         default_name: bool,
         source_channels: tuple[WebSocketChannel, ...] = (),
     ) -> None:
-        from fastapi_canon.integrations.websockets.definition import (
+        from fastapi_canon.websockets.definition import (
             DEFAULT_ENDPOINT_NAME_ATTRIBUTE,
             SOURCE_CHANNEL_ATTRIBUTE,
         )
@@ -560,7 +560,7 @@ def activate_child_policies(router: FastAPIRouter) -> None:
 
 def _validate_websocket_policy(policy: object) -> None:
     if policy is not None:
-        from fastapi_canon.integrations.websockets import WebSocketPolicy
+        from fastapi_canon.websockets import WebSocketPolicy
 
         if not isinstance(policy, WebSocketPolicy):
             msg = "websocket_policy must be a WebSocketPolicy instance or None"
@@ -582,7 +582,7 @@ def _admission_dependency(
 
 
 def _channel_path_model(protocol: RpcProtocol) -> type[BaseModel] | None:
-    from fastapi_canon.integrations.websockets.protocol import (
+    from fastapi_canon.websockets.protocol import (
         ChannelPathParams,
         path_input_names,
     )

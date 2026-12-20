@@ -2,14 +2,13 @@
 
 `RpcConnection` is available as an injected dependency in methods and streams.
 Use it to inspect connection metadata or close an accepted connection. Perform
-authentication in the hosting framework before calling fastapi_canon.integrations.websockets.
+authentication in the hosting framework before calling fastapi_canon.websockets.
 
 ```python
 from collections.abc import AsyncIterator
 
-from fastapi_canon import APIRouter, Inject
-from fastapi_canon.integrations.websockets import WebSocketChannel
-from fastapi_canon.integrations.websockets import RpcConnection
+from fastapi_canon import APIRouter, Inject, WebSocketChannel
+from fastapi_canon.websockets import RpcConnection
 from pydantic import BaseModel
 
 tasks = WebSocketChannel(namespace="tasks")
@@ -34,7 +33,7 @@ async def connection_path(connection: Inject[RpcConnection]) -> str:
 After acceptance, injected code can close the live connection:
 
 ```python
-from fastapi_canon.integrations.websockets import RpcConnection, RpcConnectionClose
+from fastapi_canon.websockets import RpcConnection, RpcConnectionClose
 
 
 @tasks.method()
@@ -56,7 +55,7 @@ the [error bindings](07-errors.md#bind-domain-exceptions) of such failures in
 exception becomes:
 
 ```python
-from fastapi_canon.integrations.websockets import RpcErrorBinding, RpcRejection
+from fastapi_canon.websockets import RpcErrorBinding, RpcRejection
 
 session_expired = RpcErrorBinding(SessionExpired, rejection=RpcRejection.UNAUTHORIZED)
 session_not_found = RpcErrorBinding(SessionNotFound, rejection=RpcRejection.NOT_FOUND)
@@ -97,7 +96,7 @@ exception types to `RpcRejection` values, using the exception text as reason,
 or a callable that returns an `RpcReject` or `None`:
 
 ```python
-from fastapi_canon.integrations.websockets import RpcReject, RpcRejection
+from fastapi_canon.websockets import RpcReject, RpcRejection
 
 
 def reject(error: Exception) -> RpcReject | None:
@@ -131,7 +130,7 @@ middleware instance:
 ```python
 from contextlib import asynccontextmanager
 
-from fastapi_canon.integrations.websockets import RpcMiddleware, RpcSuccess
+from fastapi_canon.websockets import RpcMiddleware, RpcSuccess
 
 
 class GatewayMetrics(RpcMiddleware):
@@ -178,7 +177,7 @@ See [Observability](09-observability.md) for timing, failure policy, and OTel se
 Configure per-connection backpressure and message limits with `RpcLimits`:
 
 ```python
-from fastapi_canon.integrations.websockets import RpcLimits
+from fastapi_canon.websockets import RpcLimits
 
 limits = RpcLimits(
     max_concurrency=16,
@@ -232,7 +231,7 @@ In the [authenticated example](../../../examples/websockets/authenticated.py),
 
 ```python
 from fastapi_canon import APIRouter, Inject
-from fastapi_canon.integrations.websockets import RpcConnectionExpiry, WebSocketPolicy
+from fastapi_canon.websockets import RpcConnectionExpiry, WebSocketPolicy
 
 
 async def session_expiry(login: Inject[Login]) -> RpcConnectionExpiry:
@@ -248,7 +247,7 @@ router = APIRouter(
 With `before_accept`, return the identity and expiry together.
 
 ```python
-from fastapi_canon.integrations.websockets import RpcConnectionExpiry, RpcHandshake
+from fastapi_canon.websockets import RpcConnectionExpiry, RpcHandshake
 
 
 async def authenticate(handshake: RpcHandshake):
@@ -275,7 +274,7 @@ All endpoint types close with policy violation (1008) and the exact reason
 as transient. Other policy reasons stay terminal. For immediate revocation,
 `await connection.close(RpcConnectionClose.POLICY_VIOLATION,
 reason="credentials_revoked")` closes with a terminal reason. Your application
-can call it after a revocation event or identity check; fastapi_canon.integrations.websockets does not maintain
+can call it after a revocation event or identity check; fastapi_canon.websockets does not maintain
 an identity/revocation registry. Close reasons and middleware state contain the
 constant reason, never credentials.
 

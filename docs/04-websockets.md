@@ -1,7 +1,7 @@
 # 4. WebSockets
 
-Use one WebSocket for calls and JSON streams. Install
-`fastapi-canon[websockets]` 0.37.0 or later.
+Use one WebSocket for calls and JSON streams. The [unreleased API](24-upgrading.md#unreleased-transports)
+includes WebSockets in the base install.
 
 ## RPC calls
 
@@ -10,8 +10,7 @@ Use `method()` when the client asks for one result.
 ```python
 from collections.abc import AsyncIterator
 
-from fastapi_canon import APIRouter, Inject
-from fastapi_canon.integrations.websockets import WebSocketChannel
+from fastapi_canon import APIRouter, Inject, WebSocketChannel
 
 tasks = WebSocketChannel(namespace="tasks")
 

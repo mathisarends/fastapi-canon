@@ -8,14 +8,14 @@ from fastapi_canon.codegen.http_contract import (
     HttpRequest,
     http_endpoints,
 )
-from fastapi_canon.integrations.sse.codegen.ir import OpenApiTypes, Reference, Scalar
-from fastapi_canon.integrations.sse.codegen.names import (
+from fastapi_canon.sse.codegen.ir import OpenApiTypes, Reference, Scalar
+from fastapi_canon.sse.codegen.names import (
     client_path,
     identifier,
     python_identifier,
 )
-from fastapi_canon.integrations.sse.codegen.openapi import resolve_ref
-from fastapi_canon.integrations.sse.codegen.python import STRING_FORMATS, PythonModels
+from fastapi_canon.sse.codegen.openapi import resolve_ref
+from fastapi_canon.sse.codegen.python import STRING_FORMATS, PythonModels
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

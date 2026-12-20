@@ -6,8 +6,8 @@ from pydantic import JsonValue
 
 from fastapi_canon.codegen.schema_emitter import SchemaEmitter
 from fastapi_canon.codegen.sdk_models import SdkModels
-from fastapi_canon.integrations.sse.codegen.names import identifier
-from fastapi_canon.integrations.sse.codegen.openapi import resolve_pointer, resolve_ref
+from fastapi_canon.sse.codegen.names import identifier
+from fastapi_canon.sse.codegen.openapi import resolve_pointer, resolve_ref
 
 type SchemaUse = Literal["input", "output", "form"]
 

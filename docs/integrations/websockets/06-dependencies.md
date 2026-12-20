@@ -1,12 +1,11 @@
 # Dependency injection
 
 Application objects do not belong in the public request schema. Mark them with
-`Inject[T]`; fastapi_canon.integrations.websockets resolves them by their concrete type and passes them to
+`Inject[T]`; fastapi_canon.websockets resolves them by their concrete type and passes them to
 the handler.
 
 ```python
-from fastapi_canon import Inject
-from fastapi_canon.integrations.websockets import WebSocketChannel
+from fastapi_canon import Inject, WebSocketChannel
 
 
 class TaskStore:
@@ -101,15 +100,10 @@ its channel's resolver scope.
 
 ## Dishka
 
-Dishka ships as a Canon base dependency. Select the WebSocket requirements and
-wrap an async Dishka container:
-
-```bash
-uv add "fastapi-canon[websockets]"
-```
+Dishka ships with Canon. To use an async Dishka container, wrap it in `DishkaResolver`.
 
 ```python
-from fastapi_canon.integrations.websockets.adapters.dishka import DishkaResolver
+from fastapi_canon.websockets.adapters.dishka import DishkaResolver
 
 resolver = DishkaResolver(container)
 ```

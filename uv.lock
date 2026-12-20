@@ -877,14 +877,14 @@ dependencies = [
     { name = "dishka" },
     { name = "fastapi" },
     { name = "pydantic" },
+    { name = "pydantic-core" },
+    { name = "typing-extensions" },
 ]
 
 [package.optional-dependencies]
 codegen = [
     { name = "jinja2" },
     { name = "jsonschema" },
-    { name = "pydantic" },
-    { name = "typing-extensions" },
 ]
 database = [
     { name = "anyio" },
@@ -932,22 +932,14 @@ sqlmodel = [
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "sqlmodel" },
 ]
-sse = [
-    { name = "pydantic" },
-]
 uploads = [
     { name = "python-multipart" },
-]
-websockets = [
-    { name = "pydantic" },
-    { name = "pydantic-core" },
-    { name = "typing-extensions" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "build" },
-    { name = "fastapi-canon", extra = ["codegen", "mcp", "mcp-tasks", "migrations", "otel", "postgres", "sqlite", "sqlmodel", "sse", "uploads", "websockets"] },
+    { name = "fastapi-canon", extra = ["codegen", "mcp", "mcp-tasks", "migrations", "otel", "postgres", "sqlite", "sqlmodel", "uploads"] },
     { name = "fastapi-canon-reference", extra = ["otel"] },
     { name = "httpx" },
     { name = "httpx2" },
@@ -994,25 +986,21 @@ requires-dist = [
     { name = "opentelemetry-api", marker = "extra == 'otel'", specifier = ">=1.40,<2" },
     { name = "opentelemetry-instrumentation", marker = "extra == 'otel'", specifier = ">=0.61b0,<1" },
     { name = "opentelemetry-instrumentation-httpx", marker = "extra == 'otel-httpx'", specifier = ">=0.65b0,<1" },
-    { name = "pydantic", specifier = ">=2.9,<3" },
-    { name = "pydantic", marker = "extra == 'codegen'", specifier = ">=2.11.2,<3" },
+    { name = "pydantic", specifier = ">=2.11.2,<3" },
     { name = "pydantic", marker = "extra == 'mcp'", specifier = ">=2.12,<3" },
-    { name = "pydantic", marker = "extra == 'sse'", specifier = ">=2.11.2,<3" },
-    { name = "pydantic", marker = "extra == 'websockets'", specifier = ">=2.11,<3" },
-    { name = "pydantic-core", marker = "extra == 'websockets'", specifier = ">=2.33" },
+    { name = "pydantic-core", specifier = ">=2.33" },
     { name = "python-multipart", marker = "extra == 'uploads'", specifier = ">=0.0.20,<1" },
     { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'database'", specifier = ">=2.0.38,<3" },
     { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'otel-sqlalchemy'", specifier = ">=2.0,<3" },
     { name = "sqlmodel", marker = "extra == 'sqlmodel'", specifier = ">=0.0.22,<0.1" },
-    { name = "typing-extensions", marker = "extra == 'codegen'", specifier = ">=4.12.2" },
-    { name = "typing-extensions", marker = "extra == 'websockets'", specifier = ">=4.12.2" },
+    { name = "typing-extensions", specifier = ">=4.12.2" },
 ]
-provides-extras = ["uploads", "database", "sqlite", "postgres", "sqlmodel", "migrations", "otel", "otel-httpx", "otel-sqlalchemy", "sse", "websockets", "codegen", "mcp", "mcp-tasks"]
+provides-extras = ["uploads", "database", "sqlite", "postgres", "sqlmodel", "migrations", "otel", "otel-httpx", "otel-sqlalchemy", "codegen", "mcp", "mcp-tasks"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "build", specifier = ">=1.2" },
-    { name = "fastapi-canon", extras = ["codegen", "mcp", "mcp-tasks", "migrations", "otel", "postgres", "sqlite", "sqlmodel", "sse", "uploads", "websockets"], editable = "." },
+    { name = "fastapi-canon", extras = ["codegen", "mcp", "mcp-tasks", "migrations", "otel", "postgres", "sqlite", "sqlmodel", "uploads"], editable = "." },
     { name = "fastapi-canon-reference", extras = ["otel"], editable = "examples/reference-service" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "httpx2", specifier = ">=2.13.1,<3" },

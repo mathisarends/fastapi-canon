@@ -140,7 +140,7 @@ the first request. [Composition guide →](https://github.com/mathisarends/fasta
 ## Get started
 
 ```console
-uv add "fastapi-canon[sse,websockets]"
+uv add fastapi-canon
 uv add --dev "fastapi-canon[codegen]"
 ```
 

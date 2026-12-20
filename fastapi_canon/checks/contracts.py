@@ -29,8 +29,8 @@ _ERRORS = frozenset(
 )
 _RPC_BINDINGS = frozenset(
     {
-        "fastapi_canon.integrations.websockets.RpcErrorBinding",
-        "fastapi_canon.integrations.websockets.errors.RpcErrorBinding",
+        "fastapi_canon.websockets.RpcErrorBinding",
+        "fastapi_canon.websockets.errors.RpcErrorBinding",
     }
 )
 _DEPENDENCIES = {

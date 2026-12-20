@@ -1,0 +1,23 @@
+import json
+from typing import Any
+
+from pydantic import BaseModel
+
+from fastapi_canon.websockets.errors import RpcParseError
+
+
+class RpcCodec:
+    def decode(self, message: str | bytes | bytearray) -> object:
+        try:
+            return json.loads(message)
+        except (ValueError, RecursionError) as error:
+            raise RpcParseError() from error
+
+    def encode[ModelT: BaseModel](self, message: ModelT | list[ModelT]) -> str:
+        if isinstance(message, list):
+            value: Any = [
+                item.model_dump(mode="json", by_alias=True) for item in message
+            ]
+        else:
+            value = message.model_dump(mode="json", by_alias=True)
+        return json.dumps(value, separators=(",", ":"), ensure_ascii=False)

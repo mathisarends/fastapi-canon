@@ -11,7 +11,7 @@ import fastapi_canon.cli as canon_cli
 PRELUDE = """
 from fastapi.sse import EventSourceResponse
 from fastapi_canon import APIRouter, Error, Feature
-from fastapi_canon.integrations.websockets import WebSocketChannel
+from fastapi_canon import WebSocketChannel
 from fastapi_canon.routing.http import CanonRouter
 raise RuntimeError('Source must never be imported')
 class Missing(Exception): pass

@@ -3,8 +3,14 @@ from typing import Literal
 
 from dishka import Provider, Scope
 from fastapi import FastAPI
-from fastapi_canon import APIRouter, Composition, Feature, Inject, export_contracts
-from fastapi_canon.integrations.websockets import WebSocketChannel
+from fastapi_canon import (
+    APIRouter,
+    Composition,
+    Feature,
+    Inject,
+    WebSocketChannel,
+    export_contracts,
+)
 from pydantic import BaseModel
 
 

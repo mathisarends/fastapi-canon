@@ -9,8 +9,8 @@ from pydantic import JsonValue
 from fastapi_canon.codegen.schema_emitter import property_name
 from fastapi_canon.codegen.typescript_layout import BODY_INDENT, Code, call
 from fastapi_canon.codegen.typescript_schema import SchemaTypes
-from fastapi_canon.integrations.sse.codegen.names import client_path, identifier
-from fastapi_canon.integrations.sse.codegen.openapi import is_event_stream, resolve_ref
+from fastapi_canon.sse.codegen.names import client_path, identifier
+from fastapi_canon.sse.codegen.openapi import is_event_stream, resolve_ref
 
 _METHODS = frozenset(
     {"get", "head", "post", "put", "patch", "delete", "options", "trace"}

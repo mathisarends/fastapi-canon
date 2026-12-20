@@ -20,7 +20,7 @@ from fastapi_canon import (
     export_contracts,
     gate,
 )
-from fastapi_canon.integrations.websockets import (
+from fastapi_canon.websockets import (
     ProtocolDefinitionError,
     RpcSocket,
     WebSocketChannel,

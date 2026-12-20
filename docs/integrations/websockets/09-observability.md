@@ -8,11 +8,11 @@ and generated-client instrumentation API.
 ## Enable OpenTelemetry
 
 ```bash
-uv add "fastapi-canon[websockets,otel]"
+uv add "fastapi-canon[otel]"
 ```
 
 The extra installs the OpenTelemetry API. Configure the SDK and exporters in
-your application, or pass providers from your existing telemetry setup. fastapi_canon.integrations.websockets
+your application, or pass providers from your existing telemetry setup. fastapi_canon.websockets
 does not create exporters, replace global providers, or shut down application
 providers. Without a configured SDK, the OTEL API uses its normal no-op behavior.
 [OpenTelemetry Python instrumentation](https://opentelemetry.io/docs/languages/python/instrumentation/)
@@ -21,7 +21,7 @@ providers. Without a configured SDK, the OTEL API uses its normal no-op behavior
 from collections.abc import AsyncIterator
 
 from fastapi_canon import APIRouter
-from fastapi_canon.integrations.websockets.adapters.opentelemetry import OpenTelemetry
+from fastapi_canon.websockets.adapters.opentelemetry import OpenTelemetry
 
 router = APIRouter(prefix="/media", namespace="media")
 
@@ -39,7 +39,7 @@ Channels and sockets take the same option:
 `router.include_channel(channel, path="/rpc", middleware=[OpenTelemetry()])`.
 Middleware wraps connection-context dependencies, RPC calls and binary or raw
 endpoints. The low-level `serve_websocket()` in
-`fastapi_canon.integrations.websockets.adapters.fastapi` and channel/endpoint
+`fastapi_canon.websockets.adapters.fastapi` and channel/endpoint
 `create_server()` also accept middleware.
 
 ## Configure signals and providers
@@ -95,7 +95,7 @@ and status remain available with exception events disabled; explicitly enable
 
 ## Metrics
 
-These are fastapi_canon.integrations.websockets-specific instrument names. Durations are measured in seconds.
+These are fastapi_canon.websockets-specific instrument names. Durations are measured in seconds.
 
 | Instrument | Measurement |
 | --- | --- |
@@ -135,7 +135,7 @@ import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
-from fastapi_canon.integrations.websockets import RpcMiddleware, RpcStreamScope
+from fastapi_canon.websockets import RpcMiddleware, RpcStreamScope
 
 logger = logging.getLogger(__name__)
 
@@ -276,14 +276,14 @@ OpenRPC advertises the convention in `x-rpc-request-metadata`:
 Request-envelope schemas also describe `meta`. Regenerated clients enable sending
 middleware metadata only for this exact capability. A nonempty carrier on a
 client generated from an older or unsupported contract fails locally before send;
-empty middleware carriers omit the extension. Non-fastapi_canon.integrations.websockets clients may participate
+empty middleware carriers omit the extension. Non-fastapi_canon.websockets clients may participate
 by following the advertised convention. Low-level transport users must check
 support themselves. Deploy the server and regenerate its contract before enabling
 client propagation; no handler signatures or existing parameter fields migrate.
 
 ### Python client recipe
 
-Generated clients have no hard dependency on fastapi_canon.integrations.websockets or OpenTelemetry. Install
+Generated clients have no hard dependency on fastapi_canon.websockets or OpenTelemetry. Install
 and configure OpenTelemetry in your application, then register this middleware
 with your generated client's constructor or `connect(middleware=[Tracing()])`.
 Replace `my_client` with the generated package:

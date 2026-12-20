@@ -13,11 +13,11 @@ from starlette.routing import Route
 
 from fastapi_canon import Composition, Feature, export_contracts
 from fastapi_canon.contracts import ContractSelection
-from fastapi_canon.integrations.websockets import (
+from fastapi_canon.websockets import (
     ProtocolDefinitionError,
     WebSocketChannel,
 )
-from fastapi_canon.integrations.websockets.adapters.fastapi import CanonWebSocketRouter
+from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 
 
 @pytest.mark.parametrize(

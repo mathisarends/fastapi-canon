@@ -56,7 +56,7 @@ to send frames whenever the application produces them:
 ```python
 import asyncio
 
-from fastapi_canon.integrations.websockets import RpcBinaryInput, RpcBinaryOutput
+from fastapi_canon.websockets import RpcBinaryInput, RpcBinaryOutput
 
 
 uploads = APIRouter(namespace="uploads")
@@ -97,7 +97,7 @@ input has ended. `RpcBinaryOutput.send()` waits while the socket applies
 backpressure. The application decides whether to buffer or drop frames, for
 example for real-time audio.
 
-Every WebSocket binary message is one opaque frame. fastapi_canon.integrations.websockets adds no framing.
+Every WebSocket binary message is one opaque frame. fastapi_canon.websockets adds no framing.
 Put sequence numbers, turn markers, and other metadata in a small header inside
 your payload, or send them with a regular RPC call.
 
@@ -137,7 +137,7 @@ The client ends its input with the text message `{"type":"end"}`. Any other
 text message, binary input after the end, or input on a server-to-client stream
 closes the stream with a protocol error (1002). If the client disconnects
 before it ends its input, the upload counts as aborted, even with the normal
-close code. fastapi_canon.integrations.websockets cancels the handler, and its `finally` blocks and context
+close code. fastapi_canon.websockets cancels the handler, and its `finally` blocks and context
 managers run. A completed upload therefore always ends with `{"type":"end"}`.
 
 In Canon 0.21.0, Python code constructing this control model uses
@@ -145,12 +145,12 @@ In Canon 0.21.0, Python code constructing this control model uses
 The JSON frame remains `{"type":"end"}`.
 
 Incoming frames wait in a queue that holds up to `RpcLimits.max_queue_size`
-frames. When the handler falls behind, fastapi_canon.integrations.websockets stops reading from the socket.
+frames. When the handler falls behind, fastapi_canon.websockets stops reading from the socket.
 Memory stays bounded, and the transport slows the client down.
 
 ## Exclusive ownership
 
-fastapi_canon.integrations.websockets has no connect hook, so the handler claims its resources itself. An
+fastapi_canon.websockets has no connect hook, so the handler claims its resources itself. An
 `async with` block holds the claim for exactly as long as the handler runs. The
 claim is released on return, disconnect, cancellation, or error:
 
@@ -200,7 +200,7 @@ framework route before `serve()`, as you would for authentication.
 
 ## Contract and generated clients
 
-OpenRPC has no standard binary-stream primitive, so fastapi_canon.integrations.websockets writes stream
+OpenRPC has no standard binary-stream primitive, so fastapi_canon.websockets writes stream
 metadata to `x-rpckit-binary-streams`. Both generators consume that extension
 and expose stream operations beside the regular namespace APIs. With the
 generated WebSocket transport, the client also receives a ready-to-use binary

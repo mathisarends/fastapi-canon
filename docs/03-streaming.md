@@ -1,7 +1,7 @@
 # 3. Streaming
 
 Send a sequence of typed events over HTTP: tokens, progress, notifications.
-Install `fastapi-canon[sse]`.
+[Unreleased](24-upgrading.md#unreleased-transports) builds include SSE in the base install.
 
 ## A typed stream
 

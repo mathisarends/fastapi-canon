@@ -25,7 +25,7 @@ from fastapi_canon import (
     inspect_app,
 )
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.sse.canon import CanonStreamRouter
+from fastapi_canon.sse.canon import CanonStreamRouter
 
 
 class NotAuthenticated(Exception):

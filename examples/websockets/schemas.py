@@ -1,8 +1,13 @@
 import json
 
 from fastapi import FastAPI
-from fastapi_canon import APIRouter, Composition, Feature, export_contracts
-from fastapi_canon.integrations.websockets import WebSocketChannel
+from fastapi_canon import (
+    APIRouter,
+    Composition,
+    Feature,
+    WebSocketChannel,
+    export_contracts,
+)
 from pydantic import BaseModel
 
 

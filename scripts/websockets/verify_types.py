@@ -15,7 +15,7 @@ def _main() -> int:
             "-m",
             "pyright",
             "--verifytypes",
-            "fastapi_canon.integrations.websockets",
+            "fastapi_canon.websockets",
             "--ignoreexternal",
             "--pythonpath",
             sys.executable,

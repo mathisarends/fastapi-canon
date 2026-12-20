@@ -1,3 +1,5 @@
+from typing import TYPE_CHECKING
+
 from ._version import __version__
 from .composition import (
     APIRouter,
@@ -26,6 +28,18 @@ from .routing import (
     gate,
 )
 
+if TYPE_CHECKING:
+    from .websockets import WebSocketChannel, WebSocketPolicy
+else:
+
+    def __getattr__(name: str) -> object:
+        if name in {"WebSocketChannel", "WebSocketPolicy"}:
+            from . import websockets
+
+            return getattr(websockets, name)
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 __all__ = [
     "APIRouteOptions",
     "APIRouter",
@@ -44,6 +58,8 @@ __all__ = [
     "RouterOptions",
     "Scoped",
     "ServiceScope",
+    "WebSocketChannel",
+    "WebSocketPolicy",
     "Workers",
     "__version__",
     "authenticated",

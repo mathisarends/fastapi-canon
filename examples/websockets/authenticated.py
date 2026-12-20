@@ -12,7 +12,7 @@ from fastapi_canon import (
     authenticated,
     gate,
 )
-from fastapi_canon.integrations.websockets import (
+from fastapi_canon.websockets import (
     RpcConnectionExpiry,
     WebSocketChannel,
     WebSocketPolicy,

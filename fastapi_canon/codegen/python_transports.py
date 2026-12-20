@@ -4,14 +4,14 @@ from typing import Any
 from fastapi_canon.codegen.generators import TargetConfig
 from fastapi_canon.codegen.python_http import PythonMethod
 from fastapi_canon.codegen.sdk_models import SdkModels
-from fastapi_canon.integrations.sse.codegen.diagnostics import (
+from fastapi_canon.sse.codegen.diagnostics import (
     GenerationDiagnostic,
     emit_diagnostics,
 )
-from fastapi_canon.integrations.sse.codegen.ir import Contract, build_ir
-from fastapi_canon.integrations.sse.codegen.names import python_identifier
-from fastapi_canon.integrations.sse.codegen.openapi import is_event_stream, resolve_ref
-from fastapi_canon.integrations.sse.codegen.python import (
+from fastapi_canon.sse.codegen.ir import Contract, build_ir
+from fastapi_canon.sse.codegen.names import python_identifier
+from fastapi_canon.sse.codegen.openapi import is_event_stream, resolve_ref
+from fastapi_canon.sse.codegen.python import (
     STRING_FORMATS,
     PythonModels,
     generate_python,
@@ -74,21 +74,21 @@ class PythonTransports:
         models: PythonModels,
         catalog: SdkModels,
     ) -> None:
-        from fastapi_canon.integrations.websockets.codegen import (
+        from fastapi_canon.websockets.codegen import (
             PythonClientOptions,
         )
-        from fastapi_canon.integrations.websockets.codegen import (
+        from fastapi_canon.websockets.codegen import (
             build_ir as rpc_ir,
         )
-        from fastapi_canon.integrations.websockets.codegen.ir import (
+        from fastapi_canon.websockets.codegen.ir import (
             BinaryStreamDecl,
             NotificationDecl,
             RouteDecl,
             SocketDecl,
             connect_variables,
         )
-        from fastapi_canon.integrations.websockets.codegen.names import pascal_case
-        from fastapi_canon.integrations.websockets.codegen.python import (
+        from fastapi_canon.websockets.codegen.names import pascal_case
+        from fastapi_canon.websockets.codegen.python import (
             python_path,
             render_files,
         )
