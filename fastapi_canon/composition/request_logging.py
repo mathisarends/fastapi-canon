@@ -43,6 +43,13 @@ class _RequestLogging:
         self._options = options
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "websocket" and self._options is not None:
+            from fastapi_canon.composition.websocket_logging import WebSocketLogging
+            from fastapi_canon.websockets.adapters.fastapi import (
+                add_websocket_middleware,
+            )
+
+            add_websocket_middleware(scope, WebSocketLogging(self._options))
         if scope["type"] != "http":
             await self._app(scope, receive, send)
             return

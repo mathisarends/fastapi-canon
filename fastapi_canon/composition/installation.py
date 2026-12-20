@@ -30,7 +30,6 @@ from fastapi_canon.integration import Installer
 from fastapi_canon.openapi import (
     validate_openapi_contracts,
 )
-from fastapi_canon.routing.api_router import activate_child_options
 from fastapi_canon.routing.traversal import iter_contract_mounts, iter_contract_routes
 
 if TYPE_CHECKING:
@@ -219,8 +218,6 @@ def apply_composition(
         description=prepared.description,
         contract_routes=contract_routes,
     )
-    for router in installed_routers:
-        activate_child_options(router)
     setattr(app.state, INSTALLATION_STATE_KEY, completed)
     return True
 

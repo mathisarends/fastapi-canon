@@ -26,7 +26,7 @@ from fastapi import (
 )
 from fastapi.websockets import WebSocketState
 from pydantic import BaseModel
-from starlette.types import Message
+from starlette.types import Message, Scope
 
 from fastapi_canon.error import AnyError, installed_catalog, registry_scope
 from fastapi_canon.error.contributions import (
@@ -120,6 +120,10 @@ _HTTP_STATUS = {
 }
 
 _OBSERVED_SOCKET_KEY = "fastapi_canon.websockets.observed_socket"
+
+
+def add_websocket_middleware(scope: Scope, middleware: RpcMiddlewareLike) -> None:
+    scope.setdefault("fastapi_canon.websockets.middleware", []).insert(0, middleware)
 
 
 class FastApiSocket:
@@ -302,7 +306,6 @@ class CanonWebSocketRouter(APIRouter):
         middleware: Sequence[RpcMiddlewareLike] = (),
         error_mapper: RpcErrorMapper | None = None,
         limits: Limits | None = None,
-        strict_errors: bool = False,
         drain: RpcDrain | None = None,
         prefix: str = "",
         before_accept: RpcBeforeAccept | None = None,
@@ -316,7 +319,6 @@ class CanonWebSocketRouter(APIRouter):
             error_mapper=error_mapper,
             limits=limits,
             middleware=middleware,
-            strict_errors=strict_errors,
             drain=drain,
             rejects=rejects,
         )
@@ -603,23 +605,17 @@ class CanonWebSocketRouter(APIRouter):
         if endpoint in self._mounted:
             raise ValueError(f"RPC endpoint {endpoint.name!r} is already mounted")
         self._check_context(endpoint)
-        dependencies = []
         middleware = () if endpoint.service is self._definition else self._middleware
-        if middleware or endpoint.middleware:
-            dependencies.append(
-                Depends(
-                    _middleware_dependency(
-                        endpoint, middleware, custom=handler is not None
-                    )
-                )
-            )
-        dependencies.append(
+        dependencies = [
+            Depends(
+                _middleware_dependency(endpoint, middleware, custom=handler is not None)
+            ),
             Depends(
                 _reject_failures(
                     chain_rejections(self._rejections, endpoint_rejections(endpoint))
                 )
-            )
-        )
+            ),
+        ]
         handler_function = (
             self._handler(endpoint)
             if handler is None
@@ -1043,8 +1039,12 @@ def _middleware_dependency(
     custom: bool = False,
 ) -> Callable[[WebSocket], AsyncGenerator[None, None]]:
     async def dependency(websocket: WebSocket) -> AsyncGenerator[None, None]:
+        installed = websocket.scope.get("fastapi_canon.websockets.middleware", ())
+        if not (installed or middleware or endpoint.middleware):
+            yield
+            return
         async with serving_scope(
-            endpoint, FastApiSocket(websocket), middleware
+            endpoint, FastApiSocket(websocket), middleware, defaults=installed
         ) as state:
             if state is None:
                 yield

@@ -41,8 +41,8 @@ connect to a database or apply migrations. It can execute provider and router
 factories to inspect their configuration. Keep these factories free of resource
 acquisition and other startup work.
 
-After preflight, feature routers can still use different WebSocket options.
-Building the app enforces the parent router's options on included routers.
+Included WebSocket routes must honor parent access gates. Transport settings
+belong to individual mounts.
 
 `build` uses the same preparation and checks, and raises
 `FeatureConfigurationError` for errors before installation. A new build runs
@@ -194,7 +194,7 @@ exist. Register the service in `Feature(providers=[...])`; the provider graph
 checks its own dependency edges. No service is resolved and no scope or lifespan
 is entered. Checking snapshots channels without freezing caller-owned declarations.
 
-`Connection`, typed path models, the declared connection context and hook
+`Connection`, typed path models, the declared connection context and adapter hook
 results actually reachable from that context are supplied by the adapter.
 An unused registered hook does not supply its result to method injection.
 Context/hook **service inputs**, FastAPI admission dependencies and runtime

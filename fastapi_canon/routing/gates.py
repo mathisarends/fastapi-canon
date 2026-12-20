@@ -1,6 +1,8 @@
 import inspect
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
+from math import isfinite
+from time import time
 from typing import Annotated, Any, get_type_hints, overload
 
 from fastapi import Depends
@@ -21,6 +23,7 @@ type _Predicate = Callable[..., bool | Awaitable[bool]]
 class AuthenticationDependency(Dependency):
     identity: type
     authenticate: Callable[..., object]
+    expires_at: Callable[[Any], float] | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,8 +64,29 @@ class Gate:
 type Requirements = Gate | Sequence[Gate]
 
 
-def authenticated(*, error: AnyError) -> Callable[[Callable[..., object]], Gate]:
+def authenticated(
+    *, error: AnyError, expires_at: Callable[[Any], float] | None = None
+) -> Callable[[Callable[..., object]], Gate]:
     _validate_error(error, status=401)
+    if expires_at is not None and (
+        not callable(expires_at) or inspect.iscoroutinefunction(expires_at)
+    ):
+        raise ConfigurationError("expires_at= expects a synchronous callable")
+
+    def deadline(value: object) -> float:
+        assert expires_at is not None
+        timestamp = expires_at(value)
+        if (
+            isinstance(timestamp, bool)
+            or not isinstance(timestamp, (float, int))
+            or not isfinite(timestamp)
+        ):
+            raise ConfigurationError("expires_at= must return a finite Unix timestamp")
+        if timestamp <= time():
+            raise error.exception()
+        return timestamp
+
+    expiry = None if expires_at is None else deadline
 
     def decorate(authenticate: Callable[..., object]) -> Gate:
         if (
@@ -86,12 +110,17 @@ def authenticated(*, error: AnyError) -> Callable[[Callable[..., object]], Gate]
             connection: HTTPConnection,
             value: Annotated[object, Depends(authenticate)],
         ) -> None:
-            identity_scope(connection).bind(identity, authenticate, value)
+            identity_scope(connection).bind(
+                identity, authenticate, value, expires_at=expiry
+            )
 
         name = authenticate.__name__
         require_identity.__name__ = require_identity.__qualname__ = name
         dependency = AuthenticationDependency(
-            dependency=require_identity, identity=identity, authenticate=authenticate
+            dependency=require_identity,
+            identity=identity,
+            authenticate=authenticate,
+            expires_at=expiry,
         )
         return Gate(name, (GateStep(dependency, error),))
 

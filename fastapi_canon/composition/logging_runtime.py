@@ -124,7 +124,7 @@ def _formatter(config: Logging) -> ProcessorFormatter:
         record: logging.LogRecord = event["_record"]
         event["logger"] = record.name.removeprefix(f"{_APP}.")
         event["service"] = config.service
-        if record.name != "fastapi_canon.access":
+        if record.name != "fastapi_canon.access" or "connection_id" in event:
             event.update(trace_fields())
         return event
 

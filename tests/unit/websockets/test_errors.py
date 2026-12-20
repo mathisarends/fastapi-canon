@@ -67,7 +67,7 @@ async def test_a_falsy_error_mapper_overrides_the_endpoint_default() -> None:
 
     channel = WebSocketChannel(namespace="failures")
 
-    @channel.method()
+    @channel.method(raises=[HTTPTimeoutError])
     async def fail() -> None:
         raise ValueError("private")
 
@@ -181,7 +181,7 @@ task_locked = RpcErrorBinding(
 )
 
 
-def _task_service(*, strict_errors: bool = False) -> RpcDefinition:
+def _task_service() -> RpcDefinition:
     tasks = WebSocketChannel(namespace="tasks", raises=[task_not_found])
 
     @tasks.method(raises=[task_locked])
@@ -194,7 +194,7 @@ def _task_service(*, strict_errors: bool = False) -> RpcDefinition:
     async def lock(params: TaskRef) -> None:
         raise TaskLocked("grace")
 
-    service = RpcDefinition(strict_errors=strict_errors)
+    service = RpcDefinition()
     service.socket("/tasks", channels=(tasks,))
     return service
 
@@ -234,11 +234,9 @@ async def test_contracts_answer_the_domain_exceptions_they_bind() -> None:
 
 
 async def test_bindings_are_always_scoped_to_the_method(caplog) -> None:
-    lenient = await _call(_task_service(), "tasks.lock", 2)
-    strict = await _call(_task_service(strict_errors=True), "tasks.lock", 2)
+    response = await _call(_task_service(), "tasks.lock", 2)
 
-    assert lenient.error.code == RpcErrorCode.INTERNAL_ERROR
-    assert strict.error.code == RpcErrorCode.INTERNAL_ERROR
+    assert response.error.code == RpcErrorCode.INTERNAL_ERROR
     assert "tasks.lock failed" in caplog.text
 
 
@@ -475,7 +473,7 @@ def test_generated_binding_error_does_not_collide_with_domain_exception() -> Non
     assert binding.error_type.__name__ != TaskNotFoundError.__name__
 
 
-async def test_strict_errors_accept_subclasses_of_declared_rpc_errors() -> None:
+async def test_rpc_accepts_subclasses_of_declared_rpc_errors() -> None:
     class MissingError(RpcError):
         pass
 
@@ -488,7 +486,7 @@ async def test_strict_errors_accept_subclasses_of_declared_rpc_errors() -> None:
     async def read() -> None:
         raise MissingChildError()
 
-    response = await channel.create_server(strict_errors=True).handle(
+    response = await channel.create_server().handle(
         {"jsonrpc": "2.0", "id": 1, "method": "tasks.read"}
     )
     assert response.error.data.code == MissingChildError.code

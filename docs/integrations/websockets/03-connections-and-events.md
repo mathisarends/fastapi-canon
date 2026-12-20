@@ -230,21 +230,33 @@ In the [authenticated example](../../../examples/websockets/authenticated.py),
 `signed_in` returns the login used by the expiry timer and RPC handlers.
 
 ```python
-from fastapi_canon import APIRouter, Inject
-from fastapi_canon.websockets import ConnectionExpiry, WebSocketOptions
+from fastapi_canon import APIRouter, Error, Inject, authenticated
+from starlette.requests import HTTPConnection
 
 
-async def session_expiry(login: Inject[Login]) -> ConnectionExpiry:
-    return ConnectionExpiry(login.expires_at)
-
-
-router = APIRouter(
-    requires=[trusted_origin, signed_in],
-    websocket=WebSocketOptions(context=session_expiry),
+@authenticated(
+    error=Error(error=Unauthenticated, status=401, code="login_required"),
+    expires_at=lambda login: login.expires_at,
 )
+async def signed_in(connection: HTTPConnection, sessions: Inject[Sessions]) -> Login:
+    login = sessions.values.get(connection.cookies.get("session", ""))
+    if login is None:
+        raise Unauthenticated()
+    return login
+
+
+router = APIRouter(requires=[trusted_origin, signed_in])
 ```
 
-With `before_accept`, return the identity and expiry together.
+The synchronous selector returns a finite Unix timestamp in seconds. A past
+deadline raises the declared 401 exception with no arguments. A successful
+login starts the connection timer, even when the first authentication happens
+on a protected method or subscription. The earliest deadline wins. This option
+only affects WebSockets. Validate credentials in the authenticator for HTTP.
+
+For a separate deadline, return `ConnectionExpiry` from a mount's `context=`.
+For a custom handshake on `CanonWebSocketRouter`, `before_accept` can supply
+several values at once.
 
 ```python
 from fastapi_canon.websockets import ConnectionExpiry, Handshake
@@ -260,8 +272,7 @@ async def authenticate(handshake: Handshake):
 
 `Identity` and `verify_bearer` are application types/functions. Raise `RpcReject`
 with unauthorized/forbidden when authentication fails. Never include the token
-in its reason. `expires_at` is a finite Unix timestamp in **seconds**, not a
-monotonic deadline or JavaScript milliseconds. After acceptance, the runtime
+in its reason. After acceptance, the runtime
 converts the remaining wall-clock duration once to the event loop's monotonic
 clock. Past timestamps expire immediately; later wall-clock adjustments do not
 move that timer. In an injected `Connection`, use `connection.expire_at(ts)`

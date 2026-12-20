@@ -61,11 +61,10 @@ tasks = WebSocketChannel(namespace="tasks", raises=(PermissionDeniedError,))
 ```
 
 Operation-level declarations extend the channel-level set. A local binding
-replaces an inherited binding for the same domain exception class. With
-`include_channel(..., strict_errors=True)`, an application error absent from the
-method's `raises=` declaration becomes an internal error and is logged.
-Subclasses of a declared `RpcError` are accepted. Error bindings always require
-an operation declaration, regardless of `strict_errors`.
+replaces an inherited binding for the same domain exception class.
+Canon logs undeclared application errors and returns `internal_error`.
+Subclasses of a declared `RpcError` are accepted. Built-in protocol errors
+need no declaration. The same rules apply to custom error mappers.
 
 Clients should identify application errors by `error.data.code`. The numeric
 `error.code` is optional for application-specific identity; distinct errors may
@@ -128,7 +127,7 @@ defaults: `code` is derived from the exception name (`TaskNotFound` becomes
 
 Bindings are resolved only from the operation's `raises=`, including inherited
 channel declarations. The most specific exception class wins. An undeclared
-domain exception becomes a logged `internal_error` even with `strict_errors=False`.
+domain exception becomes a logged `internal_error`.
 Different methods and channels can bind the same exception differently; two
 conflicting bindings for the same exception within one declaration are rejected
 immediately, with the channel or operation name in the error. A child channel's

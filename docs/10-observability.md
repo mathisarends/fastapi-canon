@@ -27,6 +27,11 @@ The application event and the HTTP record share a fresh `request_id`. Clients
 receive it in `X-Request-ID`. With tracing, each record also carries the active
 `trace_id` and `span_id`.
 
+Canon WebSockets emit `websocket.connection` with a `connection_id` and
+`rpc.request` with a fresh `request_id` for each call. Handlers share these
+IDs. The access records use route templates and registered method names.
+`slow_ms` applies to calls and HTTP requests. It excludes connection lifetimes.
+
 For development, pass the values from your application settings:
 
 ```python

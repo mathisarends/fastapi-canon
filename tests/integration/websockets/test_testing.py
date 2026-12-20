@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from fastapi_canon import APIRouter, Composition, Error, Feature, Inject
 from fastapi_canon.websockets import RpcRejection, WebSocketChannel
 from fastapi_canon.websockets.adapters.dishka import Dishka
+from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 from fastapi_canon.websockets.testing import (
     RpcTestClient,
     RpcTestConnectionClosed,
@@ -76,9 +77,13 @@ async def test_composed_asgi_client_runs_auth_di_errors_and_cleanup(
     async def role(admission: Inject[int]) -> int:
         return admission
 
-    router = APIRouter(prefix="/api")
-    router.include_channel(
-        channel, path="/rpc", context=authenticate, hooks=[admitted], resolver=Dishka()
+    router = CanonWebSocketRouter(
+        "/rpc",
+        prefix="/api",
+        channels=[channel],
+        context=authenticate,
+        hooks=[admitted],
+        resolver=Dishka(),
     )
     app = Composition(
         features=[

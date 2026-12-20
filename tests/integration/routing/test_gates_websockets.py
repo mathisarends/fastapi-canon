@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import Annotated
 
 import pytest
-from dishka import Provider, Scope, provide
+from dishka import Provider, Scope, from_context, provide
 from fastapi import FastAPI, Path
 from fastapi.testclient import TestClient
 from starlette.requests import HTTPConnection
@@ -21,6 +21,7 @@ from fastapi_canon import (
     gate,
 )
 from fastapi_canon.websockets import (
+    Connection,
     ProtocolDefinitionError,
     Socket,
     WebSocketChannel,
@@ -179,6 +180,50 @@ def test_mixed_router_shares_identity_and_releases_gate_resources_before_serving
     assert lifecycle == ["enter", "exit", "enter", "exit", "enter", "exit", "serving"]
 
 
+def test_prepared_context_supplies_one_dishka_session_per_connection() -> None:
+    lifecycle: list[str] = []
+
+    @dataclass(frozen=True)
+    class Project:
+        key: str
+
+    class Resources(Provider):
+        project = from_context(Project, scope=Scope.SESSION)
+
+        @provide(scope=Scope.SESSION)
+        async def resource(self, project: Project) -> AsyncIterator[str]:
+            lifecycle.append("open")
+            try:
+                yield project.key
+            finally:
+                lifecycle.append("close")
+
+    async def prepare(project_id: int, account: Inject[Account]) -> Project:
+        return Project(f"{account.name}/{project_id}")
+
+    router = APIRouter()
+    channel = WebSocketChannel()
+
+    @channel.method()
+    async def current(resource: Inject[str]) -> str:
+        return resource
+
+    router.include_channel(
+        channel, path="/projects/{project_id}", requires=signed_in, context=prepare
+    )
+    app = Composition(
+        features=[Feature(name="project", routers=[router], providers=[Resources])]
+    ).build(FastAPI())
+    with TestClient(app) as client:
+        client.cookies.set("access", "alice")
+        with client.websocket_connect("/projects/7") as socket:
+            for index in (1, 2):
+                socket.send_json({"jsonrpc": "2.0", "id": index, "method": "current"})
+                assert socket.receive_json()["result"] == "alice/7"
+            assert lifecycle == ["open"]
+    assert lifecycle == ["open", "close"]
+
+
 def test_rpc_gates_check_each_call_and_open_before_acknowledgement() -> None:
     invoked: list[int] = []
     router = APIRouter(requires=signed_in)
@@ -194,7 +239,7 @@ def test_rpc_gates_check_each_call_and_open_before_acknowledgement() -> None:
         invoked.append(project_id)
         yield project_id
 
-    router.include_channel(channel, path="/rpc", strict_errors=True)
+    router.include_channel(channel, path="/rpc")
     app = _app(router)
     with TestClient(app) as client:
         with (
@@ -413,6 +458,71 @@ def test_public_socket_denies_unauthenticated_rpc_calls_before_dispatch() -> Non
             socket.receive_json()["error"]["data"]["problem"]["code"]
             == "login_required"
         )
+
+
+@pytest.mark.parametrize(
+    "first,second", [(4102444800, 4070908800), (4070908800, 4102444800)]
+)
+def test_lazy_rpc_login_keeps_the_earliest_connection_deadline(
+    first: int, second: int
+) -> None:
+    error = Error(error=LoginRequired, status=401, code="login_required")
+
+    @authenticated(error=error, expires_at=lambda account: first)
+    async def login() -> Account:
+        return Account("ada")
+
+    @authenticated(error=error, expires_at=lambda token: second)
+    def authorize_device() -> str:
+        return "device"
+
+    channel = WebSocketChannel()
+
+    @channel.method(requires=login)
+    async def deadline(connection: Inject[Connection]) -> float | None:
+        return connection.expires_at
+
+    @channel.stream(requires=authorize_device)
+    async def events(connection: Inject[Connection]) -> AsyncIterator[float]:
+        assert connection.expires_at is not None
+        yield connection.expires_at
+
+    router = APIRouter()
+    router.include_channel(channel, path="/rpc")
+    with TestClient(_app(router)) as client, client.websocket_connect("/rpc") as socket:
+        socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "deadline"})
+        assert socket.receive_json()["result"] == first
+        socket.send_json({"jsonrpc": "2.0", "id": 2, "method": "events.open"})
+        assert "streamId" in socket.receive_json()["result"]
+        assert socket.receive_json()["params"]["payload"] == min(first, second)
+
+
+def test_expired_login_is_denied_before_accept_without_changing_http() -> None:
+    @authenticated(
+        error=Error(error=LoginRequired, status=401, code="login_required"),
+        expires_at=lambda account: 1.0,
+    )
+    def login() -> Account:
+        return Account("ada")
+
+    router = APIRouter(requires=login)
+
+    @router.get("/me")
+    async def me(account: Inject[Account]) -> str:
+        return account.name
+
+    @router.socket("/live")
+    async def live(socket: Inject[Socket]) -> None:
+        pytest.fail("Expired credentials reached the handler")
+
+    with TestClient(_app(router)) as client:
+        assert client.get("/me").json() == "ada"
+        with (
+            pytest.raises(WebSocketDenialResponse) as denied,
+            client.websocket_connect("/live"),
+        ):
+            pass
+        assert denied.value.status_code == 401
 
 
 def _app(router: APIRouter) -> FastAPI:

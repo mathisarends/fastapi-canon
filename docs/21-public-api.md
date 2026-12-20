@@ -41,7 +41,7 @@ scope.
 | Typed SSE | `APIRouter.get(..., response_class=EventSourceResponse)` | [SSE contracts](03-streaming.md) |
 | WebSocket JSON-RPC | `APIRouter.include_channel()` with `fastapi_canon.WebSocketChannel`; `Annotated[T, Path()]` for path variables | [WebSockets](04-websockets.md) |
 | Typed or raw WebSocket messages and binary streams | `@router.socket(path)`, `@router.stream(path)`; `Socket` | [Sockets](integrations/websockets/05-sockets.md), [binary streams](integrations/websockets/04-streams.md) |
-| Shared WebSocket connection options | `APIRouter(websocket=...)` with `fastapi_canon.websockets.WebSocketOptions` | [Connection options](20-routers.md#share-websocket-connection-options) |
+| WebSocket mount settings | `fastapi_canon.ChannelOptions` | [Connection options](20-routers.md#share-websocket-connection-options) |
 | Contract export | `fastapi_canon.export_contracts`; `fastapi_canon.contracts.Contracts`, `ContractSelection`; `fastapi-canon contracts export` | [Application export](22-contracts.md) |
 | OpenAPI contracts without `Composition` | `fastapi_canon.openapi.install_openapi_contracts`, `validate_openapi_contracts` | [Composition](05-composition.md) |
 | Startup configuration errors | `fastapi_canon.errors.ConfigurationError` and its subclasses | [Problems](02-errors.md) |
@@ -60,7 +60,7 @@ a leading underscore, and may change in any release. Run the source checker with
 ```python
 from fastapi_canon import APIRouter, Composition, Feature, Inject, WebSocketChannel
 from fastapi_canon.integrations.opentelemetry import Telemetry, instrument
-from fastapi_canon.websockets import Socket, WebSocketOptions
+from fastapi_canon.websockets import Socket
 ```
 
 Composition owns the application Dishka container and feature installation.

@@ -10,6 +10,7 @@ from starlette.requests import HTTPConnection
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.routing.gates import AuthenticationDependency, GateStep
 from fastapi_canon.routing.injection import IdentityScope
+from fastapi_canon.websockets.connection import Connection
 from fastapi_canon.websockets.dependencies import (
     ContextResolver,
     RpcInjectedParameter,
@@ -111,6 +112,14 @@ async def authorize(
     return ContextResolver(resolver, values)
 
 
+def apply_identity_expiry(scope: IdentityScope, connection: Connection) -> None:
+    deadline = scope.expires_at
+    if deadline is not None and (
+        connection.expires_at is None or deadline < connection.expires_at
+    ):
+        connection.expire_at(deadline)
+
+
 async def _authenticate(
     auth: AuthenticationDependency, gate: RpcGate, resolver: RpcResolver
 ) -> object:
@@ -133,7 +142,16 @@ async def _authenticate(
                 value = await auth.authenticate(**inputs)
             else:
                 value = await run_in_threadpool(auth.authenticate, **inputs)
-            scope.bind(auth.identity, auth.authenticate, value)
+            connection = (
+                await resolver.resolve(Connection)
+                if auth.expires_at is not None
+                else None
+            )
+            scope.bind(
+                auth.identity, auth.authenticate, value, expires_at=auth.expires_at
+            )
+            if connection is not None:
+                apply_identity_expiry(scope, connection)
         return scope.get(auth.identity)
 
 
