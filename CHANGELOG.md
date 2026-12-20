@@ -20,6 +20,13 @@ All notable changes to `fastapi-canon` are documented in this file.
   `fastapi_canon.websockets` and drop the `Rpc` prefix from
   [twelve transport types](docs/24-upgrading.md#websocket-imports-and-router-options),
   including `Socket`, `Connection`, `Limits` and `Middleware`.
+
+- `Error` requires keyword arguments. Replace the first positional argument or
+  `exception=` with `error=`, as in `Error(error=Missing, status=404, code="missing")`.
+  Update [wrappers and class patterns](docs/24-upgrading.md#unreleased-error-mappings).
+- Regenerate Python SSE clients. Handle declared HTTP problems with
+  `isinstance(error.problem, YourProblem)` and catch `ProtocolError` for
+  [invalid declared responses](docs/integrations/sse/01-clients.md#http-error-contracts).
 - Replace `authenticated(User, error=login_required)` with a typed
   [`@authenticated(error=login_required)`](docs/05-composition.md#access-gates)
   function returning `User`. Move credential extraction into this function and
@@ -55,6 +62,8 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Fixed
 
+- The source checker follows parent `requires=` gates through `include_router`
+  and `include_routers`, including exceptions raised by their prerequisites.
 - Router startup and shutdown handlers run once on FastAPI 0.166 and later.
 - On FastAPI 0.167 and later, router options accept `Annotated` dependencies
   and `inspect_app()` reports where each dependency was declared.

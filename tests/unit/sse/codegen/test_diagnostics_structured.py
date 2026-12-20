@@ -188,8 +188,13 @@ def canon_stream_document():
         "/turns/{turn_id}/events",
         response_class=EventSourceResponse,
         raises=[
-            Error(LookupError, status=404, code="turn_missing", title="Missing"),
-            Error(PermissionError, status=403, code="forbidden", title="Forbidden"),
+            Error(error=LookupError, status=404, code="turn_missing", title="Missing"),
+            Error(
+                error=PermissionError,
+                status=403,
+                code="forbidden",
+                title="Forbidden",
+            ),
         ],
         operation_id="follow",
     )(follow)

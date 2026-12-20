@@ -48,12 +48,10 @@ engine:
 | Insufficient stock | Feature-defined `409 product_unavailable` problem, including typed extension members |
 | Invalid request body | Built-in normalized `422 request_validation_error` problem |
 
-`catalog/errors.py` only defines `Error` contracts and deliberately has no
-application-wide problem-type URL. The catalog's `APIRouter` declares them with
-`raises=[...]`, so `/openapi.json` documents the `404` and `409` responses
-without duplicating schemas. `Composition` collects every declared error into
-the application catalog, and `ErrorOptions(type_base=...)` resolves every
-feature error type to the same public namespace.
+The [catalog router](features/catalog/router.py) declares `product_not_found`
+once for every operation under `/products/{product_id}`. Only reservations
+add `product_unavailable`. `Composition` collects the [mappings](features/catalog/errors.py)
+and applies `ErrorOptions(type_base=...)` to all features.
 
 The router only validates HTTP input and calls `CatalogService`; it receives
 that service through Dishka. `catalog/__init__.py` contributes the provider

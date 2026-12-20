@@ -3,7 +3,8 @@
 Build a small Projects API with one HTTP route, one SSE stream and one WebSocket
 method that share an error. Then generate typed clients for it.
 
-This guide uses the [unreleased transport imports](24-upgrading.md#unreleased-transports).
+This guide uses the unreleased [transport imports](24-upgrading.md#unreleased-transports)
+and [keyword-only error mappings](24-upgrading.md#unreleased-error-mappings).
 
 ```console
 uv add fastapi-canon
@@ -31,7 +32,7 @@ class Project(BaseModel):
 
 
 project_missing = Error(
-    ProjectMissing,
+    error=ProjectMissing,
     status=404,
     code="project_missing",
     title="Project not found",

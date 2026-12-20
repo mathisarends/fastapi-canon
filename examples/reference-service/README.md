@@ -41,10 +41,14 @@ the same `404 task_not_found` as a missing task.
 
 ## HTTP contract
 
-From the repository root, use
-`uv run --frozen --directory examples/reference-service --project ../.. python -m pytest -q`
-for the HTTP/authentication/contract regressions. The example uses the root
-`uv.lock`; it has no separate locked development environment.
+The task router inherits the 401 mapping from `signed_in`. Only `complete`
+declares `task_not_found`. Check the declarations and HTTP responses from the
+repository root.
+
+```console
+uv run --frozen fastapi-canon check errors examples/reference-service/src --strict --require-complete
+uv run --frozen --directory examples/reference-service --project ../.. python -m pytest -q
+```
 
 Errors now use Canon's RFC 9457 `application/problem+json` contracts. The stable
 codes are `authentication_required`, `task_not_found`, and

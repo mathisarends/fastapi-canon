@@ -47,6 +47,20 @@ Keep `WebSocketChannel`, `RpcError`, `RpcServer` and other RPC names unchanged.
 | `RpcBinaryOutput` | `BinaryOutput` |
 | `RpcMiddleware` | `Middleware` |
 
+## Unreleased error mappings
+
+Pass the exception class by keyword in every [error mapping](02-errors.md).
+Change `Error(ProjectMissing, status=404, code="project_missing")` to
+`Error(error=ProjectMissing, status=404, code="project_missing")`.
+Rename `exception=` to `error=` in calls, wrappers and `dataclasses.replace()`.
+Use `case Error(error=exc)` in class patterns. The dataclass field is now
+`error`. Reading `mapping.exception` still returns the same exception class.
+Domain exceptions and response payloads stay the same.
+
+Regenerate Python SSE clients. When opening a stream, branch on
+`isinstance(error.problem, YourProblem)` for known HTTP problems.
+Catch `ProtocolError` when a declared response fails schema validation.
+
 ## Unreleased access gates
 
 - Move the authentication provider into a typed

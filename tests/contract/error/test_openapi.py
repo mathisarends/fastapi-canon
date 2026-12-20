@@ -33,7 +33,7 @@ def make_error(
     **kwargs: Any,
 ) -> Error[Exception]:
     return Error(
-        exception,
+        error=exception,
         status=status,
         code=code,
         title=title,
@@ -83,7 +83,7 @@ def test_single_error_generates_openapi_component_and_response() -> None:
 
 
 def test_derived_title_is_documented_and_emitted_without_exception_text() -> None:
-    missing = Error(Missing, status=404, code="resource_missing")
+    missing = Error(error=Missing, status=404, code="resource_missing")
     app, registry = installed_app(missing)
     router = APIRouter()
 

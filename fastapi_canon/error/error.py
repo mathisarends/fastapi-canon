@@ -3,7 +3,7 @@ import inspect
 import math
 import re
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from types import MappingProxyType
 from typing import cast, get_type_hints
 
@@ -27,31 +27,27 @@ _FORBIDDEN_RESPONSE_HEADERS = frozenset(
 )
 
 
-@dataclass(frozen=True, slots=True, eq=False, init=False)
+@dataclass(frozen=True, slots=True, eq=False, init=False, kw_only=True)
 class Error[ExceptionT: Exception]:
-    exception: builtins.type[ExceptionT]
-    status: int = field(kw_only=True)
-    code: str = field(kw_only=True)
-    title: str = field(kw_only=True)
-    type: str | None = field(default=None, kw_only=True)
-    detail: Detail[ExceptionT] = field(default=None, kw_only=True)
-    extensions_model: builtins.type[BaseModel] | None = field(
-        default=None, kw_only=True
-    )
-    extensions: Extensions[ExceptionT] = field(default=None, kw_only=True)
-    headers: Headers[ExceptionT] = field(default=None, kw_only=True)
-    openapi_headers: Mapping[str, OpenAPIHeader] | None = field(
-        default=None, kw_only=True
-    )
-    description: str | None = field(default=None, kw_only=True)
-    example: Mapping[str, JsonValue] | None = field(default=None, kw_only=True)
-    schema_name: str | None = field(default=None, kw_only=True)
+    error: builtins.type[ExceptionT]
+    status: int
+    code: str
+    title: str
+    type: str | None = None
+    detail: Detail[ExceptionT] = None
+    extensions_model: builtins.type[BaseModel] | None = None
+    extensions: Extensions[ExceptionT] = None
+    headers: Headers[ExceptionT] = None
+    openapi_headers: Mapping[str, OpenAPIHeader] | None = None
+    description: str | None = None
+    example: Mapping[str, JsonValue] | None = None
+    schema_name: str | None = None
 
     # smelt: ignore-next[complexity/excess-constructor-parameters] -- documented public error contract
     def __init__(
         self,
-        exception: builtins.type[ExceptionT],
         *,
+        error: builtins.type[ExceptionT],
         status: int,
         code: str,
         title: str | None = None,
@@ -65,7 +61,7 @@ class Error[ExceptionT: Exception]:
         example: Mapping[str, JsonValue] | None = None,
         schema_name: str | None = None,
     ) -> None:
-        object.__setattr__(self, "exception", exception)
+        object.__setattr__(self, "error", error)
         object.__setattr__(self, "status", status)
         object.__setattr__(self, "code", code)
         object.__setattr__(self, "title", title)
@@ -88,13 +84,17 @@ class Error[ExceptionT: Exception]:
         self._validate_documentation()
 
     @property
+    def exception(self) -> builtins.type[ExceptionT]:
+        return self.error
+
+    @property
     def effective_schema_name(self) -> str:
         if self.schema_name is not None:
             return self.schema_name
         return "".join(part.capitalize() for part in self.code.split("_")) + "Problem"
 
     def _validate_identity(self) -> None:
-        exception: object = self.exception
+        exception: object = self.error
         status: object = self.status
         code: object = self.code
         title: object = self.title
@@ -103,7 +103,7 @@ class Error[ExceptionT: Exception]:
         if not isinstance(exception, builtins.type) or not issubclass(
             exception, Exception
         ):
-            msg = "exception must be an Exception subclass"
+            msg = "error must be an Exception subclass"
             raise ErrorConfigurationError(msg)
         if (
             not isinstance(status, int)

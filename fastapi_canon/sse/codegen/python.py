@@ -99,7 +99,14 @@ def generate_python(
             )
             models.declarations[name + "ErrorBody"] = Reference(name + "Error")
         operation = replace(
-            operation, parameters=tuple(parameters), body=body, event=event
+            operation,
+            parameters=tuple(parameters),
+            body=body,
+            event=event,
+            http_problems=tuple(
+                (uri, models.add(name + "HttpProblem", payload))
+                for uri, payload in operation.http_problems
+            ),
         )
         keys = tuple(python_identifier(part) for part in operation.group)
         for depth in range(1, len(keys) + 1):

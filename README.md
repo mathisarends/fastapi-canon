@@ -25,19 +25,18 @@ your routes, your `Depends`.
 | Clients that match the server | [Generate Python and TypeScript](#clients) |
 | Structure beyond one `main.py` | [Compose features](#composition) |
 
-The examples below are parts of one small tasks app.
+This tasks app uses Canon's [unreleased API](https://github.com/mathisarends/fastapi-canon/blob/main/docs/24-upgrading.md).
 
 ## Errors
 
 Raise plain exceptions. Declare once what the client may see.
 
 ```python
-task_missing = Error(TaskMissing, status=404, code="task_missing")
+class TaskMissing(Exception):
+    pass
 
 
-@router.get("/{task_id}", raises=[task_missing])
-async def get(task_id: int, service: Inject[TaskService]) -> Task:
-    return await service.get(task_id)
+task_missing = Error(error=TaskMissing, status=404, code="task_missing")
 ```
 
 Clients receive [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html) Problem
@@ -49,23 +48,29 @@ and WebSockets. [Errors guide →](https://github.com/mathisarends/fastapi-canon
 You decide how users log in. Canon makes sure the rule applies everywhere.
 
 ```python
-signed_in = authenticated(Account, error=login_required)
+@authenticated(error=login_required)
+async def signed_in(
+    connection: HTTPConnection, auth: Inject[Authentication]
+) -> Account:
+    return await auth.authenticate(connection.headers.get("authorization"))
 
 
-@gate(requires=signed_in)
-async def is_admin(user: Inject[Account]) -> bool:
-    return user.admin
+@gate(requires=signed_in, raises=[task_missing])
+async def can_read(
+    task_id: int, user: Inject[Account], access: Inject[TaskAccess]
+) -> bool:
+    return await access.can_read(task_id, user.id)
 
 
-router = APIRouter(prefix="/tasks", namespace="tasks", requires=signed_in)
+router = APIRouter(prefix="/tasks/{task_id}", namespace="tasks", requires=can_read)
 
 
-@router.delete("/{task_id}", requires=is_admin, raises=[task_missing])
-async def delete(task_id: int, service: Inject[TaskService]) -> None:
-    await service.delete(task_id)
+@router.get("")
+async def get(task_id: int, service: Inject[TaskService]) -> Task:
+    return await service.get(task_id)
 ```
 
-Every route on this router requires a login, and the 401 and 403 responses
+Every route on this router checks access, and the 401, 403 and 404 responses
 document themselves. [Access gates guide →](https://github.com/mathisarends/fastapi-canon/blob/main/docs/05-composition.md#access-gates)
 
 ## Streams
@@ -73,9 +78,7 @@ document themselves. [Access gates guide →](https://github.com/mathisarends/fa
 Yield Pydantic models for tokens, progress or live updates.
 
 ```python
-@router.get(
-    "/{task_id}/events", response_class=EventSourceResponse, raises=[task_missing]
-)
+@router.get("/events", response_class=EventSourceResponse)
 async def events(task_id: int, feed: Inject[TaskEvents]) -> AsyncIterator[TaskUpdated]:
     async for update in feed.watch(task_id):
         yield update
@@ -126,7 +129,10 @@ catch drift. [Client generation guide →](https://github.com/mathisarends/fasta
 A feature bundles its routes and services. Canon assembles the app.
 
 ```python
-tasks = Feature(name="tasks", routers=[router], providers=[TaskProvider])
+api = APIRouter()
+api.include_router(router)
+api.include_channel(channel, path="/ws", requires=signed_in)
+tasks = Feature(name="tasks", routers=[api], providers=[TaskProvider])
 app = Composition(features=[tasks]).build(FastAPI())
 ```
 

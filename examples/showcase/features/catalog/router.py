@@ -5,12 +5,13 @@ from .models import Product, Reservation
 from .service import CatalogService
 
 router = APIRouter(
-    prefix="/products",
+    prefix="/products/{product_id}",
     tags=["catalog"],
+    raises=[product_not_found],
 )
 
 
-@router.get("/{product_id}", operation_id="get_product", raises=[product_not_found])
+@router.get("", operation_id="get_product")
 async def get_product(
     product_id: str,
     catalog: Inject[CatalogService],
@@ -19,9 +20,9 @@ async def get_product(
 
 
 @router.post(
-    "/{product_id}/reservations",
+    "/reservations",
     operation_id="reserve_product",
-    raises=[product_not_found, product_unavailable],
+    raises=[product_unavailable],
 )
 async def reserve_product(
     product_id: str,

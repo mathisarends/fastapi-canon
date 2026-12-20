@@ -38,7 +38,7 @@ def hints(error: SymbolRejected) -> Hints:
 
 
 symbol_rejected = Error(
-    SymbolRejected, status=422, code="symbol_rejected", extensions=hints
+    error=SymbolRejected, status=422, code="symbol_rejected", extensions=hints
 )
 REJECTED = {
     "code": "symbol_rejected",
@@ -145,7 +145,9 @@ async def test_server_errors_apply_to_tools_added_without_the_decorator() -> Non
 
 
 async def test_tool_error_replaces_the_server_error_for_its_exception() -> None:
-    unavailable = Error(SymbolRejected, status=503, code="market_data_unavailable")
+    unavailable = Error(
+        error=SymbolRejected, status=503, code="market_data_unavailable"
+    )
     server = McpServer("Portfolio", raises=[symbol_rejected])
     server.tool(add_async, name="add", raises=[unavailable])
 
@@ -155,7 +157,7 @@ async def test_tool_error_replaces_the_server_error_for_its_exception() -> None:
 
 
 async def test_most_specific_declared_exception_wins() -> None:
-    delisted = Error(SymbolDelisted, status=410, code="symbol_delisted")
+    delisted = Error(error=SymbolDelisted, status=410, code="symbol_delisted")
     server = adding(SymbolDelisted("ACME"), raises=(symbol_rejected, delisted))
 
     _, text = await call(application(server, []))
@@ -165,7 +167,10 @@ async def test_most_specific_declared_exception_wins() -> None:
 
 async def test_declared_detail_is_sent_instead_of_the_title() -> None:
     detailed = Error(
-        SymbolRejected, status=422, code="symbol_rejected", detail="Choose another."
+        error=SymbolRejected,
+        status=422,
+        code="symbol_rejected",
+        detail="Choose another.",
     )
     server = adding(SymbolRejected("ACME"), raises=(detailed,))
 
@@ -184,7 +189,7 @@ async def test_declared_detail_is_sent_instead_of_the_title() -> None:
 async def test_other_exceptions_keep_fastmcp_handling(
     exception: Exception, expected: str
 ) -> None:
-    catch_all = Error(ToolError, status=500, code="tool_failed")
+    catch_all = Error(error=ToolError, status=500, code="tool_failed")
     server = adding(exception, raises=(symbol_rejected, catch_all))
 
     is_error, text = await call(application(server, []))
@@ -196,7 +201,7 @@ async def test_other_exceptions_keep_fastmcp_handling(
 async def test_invalid_arguments_are_not_a_declared_error() -> None:
     server = McpServer("Portfolio")
 
-    @server.tool(raises=[Error(ValueError, status=422, code="invalid_value")])
+    @server.tool(raises=[Error(error=ValueError, status=422, code="invalid_value")])
     async def add(quantity: int) -> int:
         return quantity
 
@@ -230,7 +235,10 @@ async def test_raises_keeps_the_input_schema() -> None:
     "raises",
     [
         ["symbol_rejected"],
-        [symbol_rejected, Error(SymbolRejected, status=409, code="symbol_conflict")],
+        [
+            symbol_rejected,
+            Error(error=SymbolRejected, status=409, code="symbol_conflict"),
+        ],
     ],
 )
 def test_invalid_declarations_fail_at_registration(raises: list[Any]) -> None:

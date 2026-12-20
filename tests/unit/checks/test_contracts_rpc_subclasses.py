@@ -15,7 +15,7 @@ from fastapi_canon import WebSocketChannel
 raise RuntimeError('Source must never be imported')
 
 class Missing(Exception): pass
-missing = Error(Missing, status=404, code='missing', title='Missing')
+missing = Error(error=Missing, status=404, code='missing', title='Missing')
 
 router = APIRouter()
 @router.get('/health')

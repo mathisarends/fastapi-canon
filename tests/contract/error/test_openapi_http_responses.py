@@ -78,7 +78,7 @@ def test_generic_http_responses_match_the_runtime_handler() -> None:
 
 def test_domain_and_generic_http_problem_can_share_a_status() -> None:
     missing = Error(
-        Missing,
+        error=Missing,
         status=404,
         code="resource_missing",
         title="Resource missing",
@@ -130,7 +130,7 @@ def test_declared_http_response_requires_runtime_normalization() -> None:
 
 def test_generic_http_response_rejects_a_conflicting_domain_code() -> None:
     conflict = Error(
-        Missing,
+        error=Missing,
         status=404,
         code="http_404",
         title="Custom missing response",

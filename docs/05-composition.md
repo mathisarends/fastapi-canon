@@ -70,8 +70,12 @@ Register the authentication service with Dishka. Canon supplies the verified
 return value to gates, handlers and request-scoped services.
 
 ```python
+from uuid import UUID
+
 from starlette.requests import HTTPConnection
 from fastapi_canon import APIRouter, Inject, authenticated, gate
+
+from app.features.sessions.presentation import errors
 
 
 @authenticated(error=login_required)
@@ -82,31 +86,32 @@ async def signed_in(
     return await auth.authenticate(extract_token(connection))
 
 
-@gate(requires=signed_in, raises=[project_missing])
-async def can_manage(
-    project_id: int,
+@gate(requires=signed_in, raises=[errors.not_found, errors.access_denied])
+async def accessible_session(
+    session_id: UUID,
     user: Inject[CurrentUser],
-    projects: Inject[ProjectStore],
+    sessions: Inject[SessionAccess],
 ) -> bool:
-    project = await projects.get(project_id)
-    return project.can_manage(user)
+    await sessions.require_access(session_id, user.id)
+    return True
 
 
-router = APIRouter(prefix="/projects")
+session = APIRouter(prefix="/{session_id}", requires=accessible_session)
 
 
-@router.post("/{project_id}/invitations", requires=can_manage)
-async def invite(
-    project_id: int,
-    body: Invitation,
-    service: Inject[InvitationService],
-) -> InvitationResponse:
-    return await service.invite(project_id, body.email)
+@session.post("/star")
+async def star(session_id: UUID, sessions: Inject[Sessions]) -> SessionResponse:
+    return await sessions.star(session_id)
+
+
+@session.post("/finish", raises=[errors.invalid_phase])
+async def finish(session_id: UUID, sessions: Inject[Sessions]) -> SessionResponse:
+    return await sessions.finish(session_id)
 ```
 
 When the same user acts throughout a request, take `current_user: CurrentUser` in
 the service constructor and register the service at `Scope.REQUEST`. Keep
-the target project and recipient explicit. See the reference service's
+the target session explicit. See the reference service's
 [task routes](../examples/reference-service/src/app/features/tasks/presentation/router.py)
 and [ownership checks](../examples/reference-service/src/app/features/tasks/application/service.py).
 
@@ -114,9 +119,12 @@ and [ownership checks](../examples/reference-service/src/app/features/tasks/appl
   value with a concrete class annotation. Remove any Dishka provider for that
   identity. The same instance is available throughout the request, including
   [SSE admission and the generator](23-checks-and-diagnostics.md#http-and-sse-endpoint-dependency-preflight).
-- Put `can_manage` beside the project's `router.py`. Only `True` grants access.
-  The route inherits 401, 403 and 404. Customize the 403 with `denied=` or
-  add endpoint errors with `raises=`. Nested gates preserve these contracts.
+- Both operations inherit the 401 and the gate's 403 and 404 responses.
+  Only `finish` declares `invalid_phase`. Keep list and create routes on the
+  collection router outside this gate.
+- Only `True` grants access. For predicates that return `False`, set
+  `denied=errors.access_denied` to replace the default `forbidden` problem.
+  Use `raises=` for exceptions thrown by the check.
 - Use `APIRouter(requires=signed_in)` to protect all included operations.
   Operation gates add checks. All gates in `requires=[first, second]` must pass.
   Keep public routes on a separate router. Raw Starlette routes cannot run gates.

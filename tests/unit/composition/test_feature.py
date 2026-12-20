@@ -509,7 +509,7 @@ class NotFoundError(Exception):
 
 def test_error_registries_are_merged_for_runtime_and_openapi() -> None:
     error = Error(
-        NotFoundError,
+        error=NotFoundError,
         status=404,
         code="item_not_found",
         title="Item not found",
@@ -540,7 +540,7 @@ def test_error_registries_are_merged_for_runtime_and_openapi() -> None:
 
 def test_feature_collects_declared_errors_from_canon_router() -> None:
     error = Error(
-        NotFoundError,
+        error=NotFoundError,
         status=404,
         code="item_not_found",
         title="Item not found",
@@ -569,8 +569,8 @@ def test_replace_keeps_explicit_errors_and_follows_replaced_routers() -> None:
     class RouterDeclaredError(Exception):
         pass
 
-    listed = Error(NotFoundError, status=404, code="item_not_found")
-    declared = Error(RouterDeclaredError, status=409, code="item_conflict")
+    listed = Error(error=NotFoundError, status=404, code="item_not_found")
+    declared = Error(error=RouterDeclaredError, status=409, code="item_conflict")
     router = CanonAPIRouter()
     router.get("/items", operation_id="items.list", raises=[declared])(lambda: None)
     feature = Feature(name="items", routers=[router], errors=[listed])
@@ -599,7 +599,7 @@ def test_replace_changes_composition_field_and_keeps_overrides() -> None:
 
 def test_shared_error_definition_is_registered_once_across_features() -> None:
     error = Error(
-        NotFoundError,
+        error=NotFoundError,
         status=404,
         code="item_not_found",
         title="Item not found",
@@ -645,13 +645,13 @@ def test_error_collision_does_not_install_routers() -> None:
         pass
 
     first = Error(
-        NotFoundError,
+        error=NotFoundError,
         status=404,
         code="same_code",
         title="First",
     )
     second = Error(
-        OtherNotFoundError,
+        error=OtherNotFoundError,
         status=404,
         code="same_code",
         title="Second",

@@ -50,7 +50,7 @@ from fastapi_canon import WebSocketChannel
 raise RuntimeError('Application source must not be imported')
 
 class Missing(Exception): pass
-missing = Error(Missing, status=404, code='missing', title='Missing')
+missing = Error(error=Missing, status=404, code='missing', title='Missing')
 {catalog if contract == "undeclared" else ""}
 router = {declaration}({arguments})
 

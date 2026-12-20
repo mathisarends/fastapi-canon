@@ -60,7 +60,9 @@ def test_router_combines_native_bases_and_feature_discovers_registry() -> None:
 
 
 def test_shared_and_local_raises_are_deduplicated_with_shared_status() -> None:
-    other = Error(KeyError, status=404, code="other_missing", title="Other missing")
+    other = Error(
+        error=KeyError, status=404, code="other_missing", title="Other missing"
+    )
     combined = CanonStreamRouter(raises=[run_not_found, run_not_found])
 
     @combined.stream("/events", raises=[run_not_found, other, other])
@@ -190,7 +192,7 @@ def test_feature_discovers_stream_and_rest_registries_together() -> None:
         pass
 
     other_missing = Error(
-        OtherMissing, status=404, code="other_missing", title="Other missing"
+        error=OtherMissing, status=404, code="other_missing", title="Other missing"
     )
     rest = APIRouter()
 
@@ -548,10 +550,8 @@ def test_export_and_generate_both_clients(tmp_path: Path, language: str) -> None
                             )
                         ]
                     assert raised.value.problem.status == 404
-                    problem = models.RunNotFoundProblem.model_validate(
-                        raised.value.problem.model_dump(exclude_unset=True)
-                    )
-                    assert problem.code == "run_not_found"
+                    assert isinstance(raised.value.problem, models.RunNotFoundProblem)
+                    assert raised.value.problem.code == "run_not_found"
 
             asyncio.run(consume())
         finally:

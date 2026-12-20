@@ -55,7 +55,7 @@ async def test_composed_asgi_client_runs_auth_di_errors_and_cleanup(
 ) -> None:
     events: list[str] = []
     channel = WebSocketChannel(namespace="items")
-    missing = Error(Missing, status=404, code="missing", title="Missing")
+    missing = Error(error=Missing, status=404, code="missing", title="Missing")
 
     @channel.method(raises=[missing])
     async def read(params: ReadParams, resource: Inject[Resource]) -> str:
@@ -156,7 +156,7 @@ async def test_http_handshake_denial_keeps_the_production_status_and_body() -> N
 
 async def test_rpc_error_propagates_through_the_application_lifespan() -> None:
     channel = WebSocketChannel(namespace="items")
-    missing = Error(Missing, status=404, code="missing", title="Missing")
+    missing = Error(error=Missing, status=404, code="missing", title="Missing")
 
     @channel.method(raises=[missing])
     async def read() -> str:

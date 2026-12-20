@@ -54,7 +54,7 @@ class FileInfo(BaseModel):
 def create_app() -> FastAPI:
     router = APIRouter(namespace="files")
     missing = Error(
-        FileMissing, status=404, code="file_missing", title="File not found"
+        error=FileMissing, status=404, code="file_missing", title="File not found"
     )
 
     @router.post("/projects/{project_id}/file")

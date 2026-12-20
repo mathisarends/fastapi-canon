@@ -25,7 +25,7 @@ class Missing(Exception):
     def __init__(self, key: str) -> None:
         super().__init__(f"{key} missing")
 
-missing = Error(Missing, status=404, code="missing", title="Missing")
+missing = Error(error=Missing, status=404, code="missing", title="Missing")
 router = APIRouter()
 feature = Feature(name="api", routers=[router], errors=[missing])
 
@@ -219,7 +219,7 @@ def test_library_handlers_catch_application_subclasses(
     class Upstream(httpx.HTTPError):
         pass
 
-    upstream = Error(Upstream, status=502, code="upstream", title="Upstream")
+    upstream = Error(error=Upstream, status=502, code="upstream", title="Upstream")
 
     def call() -> None:
         raise Upstream("x")

@@ -9,8 +9,10 @@ from examples.sse.agent_runs.generated_python import (
     StreamParseError,
     TransportError,
 )
-from examples.sse.agent_runs.generated_python.models import RequestValidationProblem
-from pydantic import ValidationError
+from examples.sse.agent_runs.generated_python.models import (
+    RequestValidationProblem,
+    StreamRunEventsErrorBody,
+)
 
 
 async def consume_with_errors(client: Client, run_id: str) -> None:
@@ -21,20 +23,13 @@ async def consume_with_errors(client: Client, run_id: str) -> None:
             else:
                 print(event)
     except ProblemError:
-        # Canon reports rejected requests and stream failures as problem details.
-        # The generated error is generic; this client raises the shared Problem model.
-        error = cast(ProblemError[Problem], sys.exception())
-        if error.problem.code == "request_validation_error":
-            try:
-                problem = RequestValidationProblem.model_validate(
-                    error.problem.model_dump(exclude_unset=True)
-                )
-            except ValidationError:
-                pass
-            else:
-                print("Invalid stream parameters", [e.detail for e in problem.errors])
-                return
-        print("Request failed", error.problem.code, error.problem.title)
+        problem = cast(
+            ProblemError[Problem | StreamRunEventsErrorBody], sys.exception()
+        ).problem
+        if isinstance(problem, RequestValidationProblem):
+            print("Invalid stream parameters", [e.detail for e in problem.errors])
+            return
+        print("Request failed", problem.code, problem.title)
         raise
     except HttpError as error:
         # Responses that are not problem details, for example from a proxy.

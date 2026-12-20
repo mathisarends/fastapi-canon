@@ -19,14 +19,14 @@ _UPGRADE_029 = _DOCS + "24-upgrading.md#upgrade-to-0290"
 _EXPLANATIONS = {
     "CAN001": _Explanation(
         "A reachable application exception has a known Error mapping but is missing from the operation's raises declaration.",
-        "An existing missing = Error(Missing, ...) is registered; read() raises Missing, but @router.get('/items') omits raises=[missing].",
+        "The catalog includes missing = Error(error=Missing, status=404, code='missing'). The route raises Missing but omits raises=[missing].",
         "Follow the trace to the raise site. Add the existing Error to raises= if callers should handle it. Handle or translate internal failures where the application can distinguish them from public errors.",
         _DOCS + "07-error-checking.md",
     ),
     "CAN002": _Explanation(
         "A supported explicit application exception path has no statically known Error mapping.",
-        "@router.get('/items')\ndef read():\n    raise Missing()  # No Error(Missing, ...) is declared.",
-        "Declare Error(Missing, status=404, code='missing', title='Missing') and include that instance in the operation's raises list.",
+        "@router.get('/items')\ndef read():\n    raise Missing()  # Missing has no public mapping.",
+        "Declare missing = Error(error=Missing, status=404, code='missing') and add raises=[missing] to the gate, router or operation that owns the failure.",
         _DOCS + "07-error-checking.md",
     ),
     "CAN003": _Explanation(

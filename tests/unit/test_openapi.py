@@ -21,13 +21,13 @@ class InstalledError(Exception):
 
 def test_validate_openapi_contracts_runs_installed_contract_checks() -> None:
     declared = Error(
-        DeclaredError,
+        error=DeclaredError,
         status=404,
         code="declared_error",
         title="Declared error",
     )
     installed = Error(
-        InstalledError,
+        error=InstalledError,
         status=409,
         code="installed_error",
         title="Installed error",

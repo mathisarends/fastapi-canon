@@ -304,7 +304,7 @@ def test_export_preserves_raw_sockets_and_composed_error_catalog(
     class Missing(Exception):
         pass
 
-    missing = Error(Missing, status=404, code="missing", title="Missing")
+    missing = Error(error=Missing, status=404, code="missing", title="Missing")
     channel = WebSocketChannel(namespace="browser")
 
     @channel.method(raises=[missing])

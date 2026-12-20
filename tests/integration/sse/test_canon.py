@@ -21,7 +21,7 @@ from jsonschema import Draft202012Validator
 def test_inherited_stream_errors_match_terminal_contract(
     inheritance: str, synchronous: bool
 ) -> None:
-    local_error = Error(ValueError, status=400, code="invalid", title="Invalid")
+    local_error = Error(error=ValueError, status=400, code="invalid", title="Invalid")
     child = APIRouter(prefix="/projects")
 
     async def asynchronous_events() -> AsyncIterator[int]:

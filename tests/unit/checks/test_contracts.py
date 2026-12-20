@@ -23,7 +23,7 @@ class Missing(Exception):
 class Unmapped(Exception):
     pass
 
-missing = Error(Missing, status=404, code="missing", title="Missing")
+missing = Error(error=Missing, status=404, code="missing", title="Missing")
 router = APIRouter()
 channel = WebSocketChannel(namespace="projects")
 feature = Feature(name="projects", routers=[router], errors=[missing])
@@ -49,6 +49,29 @@ def findings(report: dict[str, Any]) -> list[tuple[str, str, str]]:
         for operation in report["operations"]
         for item in operation["diagnostics"]
     ]
+
+
+@pytest.mark.parametrize("argument", ["Unmapped", "exception=Unmapped"])
+def test_legacy_error_is_not_a_valid_contract(
+    analyze: Callable[..., dict[str, Any]],
+    argument: str,
+) -> None:
+    report = analyze(f"""
+legacy = Error({argument}, status=404, code="unmapped")
+
+@router.get("/declared", raises=[legacy])
+def declared():
+    raise Unmapped()
+
+@router.get("/other")
+def other():
+    raise Unmapped()
+""")
+
+    declared, other = report["operations"]
+    assert not declared["complete"]
+    assert "error=" in declared["diagnostics"][0]["message"]
+    assert other["diagnostics"][0]["code"] == "CAN002"
 
 
 def test_report_is_an_immutable_snapshot_with_independent_json_data(

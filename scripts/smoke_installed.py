@@ -508,7 +508,7 @@ def _canon_check() -> None:
         source.write_text(
             "from fastapi_canon import APIRouter, Error, Feature\n"
             "class Missing(Exception): pass\n"
-            "missing = Error(Missing, status=404, code='missing', title='Missing')\n"
+            "missing = Error(error=Missing, status=404, code='missing')\n"
             "router = APIRouter()\n"
             "feature = Feature(name='api', routers=[router], errors=[missing])\n"
             "@router.get('/')\n"
@@ -780,12 +780,14 @@ def _authentication_gates() -> None:
         pass
 
     authentication_required = Error(
-        AuthenticationRequired,
+        error=AuthenticationRequired,
         status=401,
         code="authentication_required",
         title="Authentication required",
     )
-    item_denied = Error(ItemDenied, status=401, code="item_denied", title="Item denied")
+    item_denied = Error(
+        error=ItemDenied, status=401, code="item_denied", title="Item denied"
+    )
     problems = ErrorOptions(type_base="https://example.test/problems")
 
     async def require_user(authorization: str | None = Header(default=None)) -> None:
@@ -866,7 +868,7 @@ def _shared_problem_check() -> None:
         pass
 
     missing = Error(
-        Missing,
+        error=Missing,
         status=404,
         code="item_missing",
         title="Item missing",

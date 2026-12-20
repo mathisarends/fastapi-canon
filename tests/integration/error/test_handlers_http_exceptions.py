@@ -63,7 +63,7 @@ def test_not_modified_exception_keeps_an_empty_body_and_headers() -> None:
 
 def test_declared_error_does_not_change_custom_success_response_class() -> None:
     missing = Error(
-        Missing,
+        error=Missing,
         status=404,
         code="resource_missing",
         title="Resource missing",

@@ -47,7 +47,7 @@ def test_http_and_embedded_problems_share_identity_and_public_data() -> None:
         return {"X-Problem": "missing"}
 
     missing = Error(
-        Missing,
+        error=Missing,
         status=404,
         code="item_missing",
         title="Item missing",
@@ -91,7 +91,11 @@ def test_embedded_rendering_does_not_evaluate_http_headers() -> None:
         pytest.fail("embedded problems must not evaluate HTTP response headers")
 
     missing = Error(
-        Missing, status=404, code="item_missing", title="Item missing", headers=headers
+        error=Missing,
+        status=404,
+        code="item_missing",
+        title="Item missing",
+        headers=headers,
     )
     registry = ErrorRegistry(errors=[missing], type_base="urn:example:problems")
     problem = problem_for(registry, Missing(), instance="urn:uuid:1234")
@@ -101,7 +105,9 @@ def test_embedded_rendering_does_not_evaluate_http_headers() -> None:
 
 
 def test_application_catalog_reuses_composition_resolution() -> None:
-    missing = Error(Missing, status=404, code="item_missing", title="Item missing")
+    missing = Error(
+        error=Missing, status=404, code="item_missing", title="Item missing"
+    )
     app = Composition(
         features=(Feature(name="items", errors=[missing]),),
         errors=ErrorOptions(type_base="https://api.example.test/problems"),
@@ -118,14 +124,18 @@ def test_application_catalog_reuses_composition_resolution() -> None:
 
 
 def test_registry_reports_unmapped_and_unresolved_problems_explicitly() -> None:
-    missing = Error(Missing, status=404, code="item_missing", title="Item missing")
+    missing = Error(
+        error=Missing, status=404, code="item_missing", title="Item missing"
+    )
     registry = ErrorRegistry(errors=[missing])
     assert problem_for(registry, Unknown()) is None
     with pytest.raises(ErrorConfigurationError, match="resolved problem type URI"):
         problem_for(registry, Missing())
     with pytest.raises(ErrorConfigurationError, match="resolved problem type URI"):
         problem_schema(registry, missing)
-    foreign = Error(Unknown, status=404, code="unknown_item", title="Unknown item")
+    foreign = Error(
+        error=Unknown, status=404, code="unknown_item", title="Unknown item"
+    )
     with pytest.raises(ErrorConfigurationError, match="does not belong"):
         problem_schema(registry, foreign)
 
@@ -141,7 +151,7 @@ def test_shared_schema_keeps_nested_extension_references_local(
         replacement: Replacement | None
 
     missing = Error(
-        Missing,
+        error=Missing,
         status=404,
         code="item_missing",
         title="Item missing",
@@ -178,14 +188,16 @@ def test_problem_binding_options_require_booleans(value: Any) -> None:
     registry = ErrorRegistry(errors=[])
     with pytest.raises(ErrorConfigurationError, match="include_status"):
         problem_for(registry, Missing(), include_status=value)
-    missing = Error(Missing, status=404, code="item_missing", title="Item missing")
+    missing = Error(
+        error=Missing, status=404, code="item_missing", title="Item missing"
+    )
     with pytest.raises(ErrorConfigurationError, match="include_status"):
         problem_schema(registry, missing, include_status=value)
 
 
 def test_problem_instance_validation_is_shared_with_the_public_model() -> None:
     missing = Error(
-        Missing,
+        error=Missing,
         status=404,
         code="item_missing",
         title="Item missing",
@@ -199,8 +211,12 @@ def test_problem_instance_validation_is_shared_with_the_public_model() -> None:
 
 
 def test_same_status_problem_union_uses_resolved_type_uris() -> None:
-    missing = Error(Missing, status=404, code="item_missing", title="Item missing")
-    expired = Error(Expired, status=404, code="item_expired", title="Item expired")
+    missing = Error(
+        error=Missing, status=404, code="item_missing", title="Item missing"
+    )
+    expired = Error(
+        error=Expired, status=404, code="item_expired", title="Item expired"
+    )
     local = ErrorRegistry(errors=[missing, expired])
     router = APIRouter()
     router.get("/item", raises=[missing, expired])(lambda: None)
@@ -222,7 +238,11 @@ def test_same_status_problem_union_uses_resolved_type_uris() -> None:
 
 def test_ambiguous_about_blank_union_fails_without_caching() -> None:
     missing = Error(
-        Missing, status=404, code="item_missing", title="Not Found", type="about:blank"
+        error=Missing,
+        status=404,
+        code="item_missing",
+        title="Not Found",
+        type="about:blank",
     )
     registry = ErrorRegistry(errors=[missing], type_base="urn:example:problems")
     app = FastAPI()

@@ -96,7 +96,9 @@ def callable_application(options: Telemetry) -> FastAPI:
                 name="items",
                 providers=[Dependencies],
                 routers=[router],
-                errors=[Error(Missing, status=404, code="missing", title="Missing")],
+                errors=[
+                    Error(error=Missing, status=404, code="missing", title="Missing")
+                ],
                 integrations=[
                     instrument(Repository, CallableService, expected=(Missing,))
                 ],
@@ -118,7 +120,7 @@ def application(options: Telemetry, *, expected: bool = True) -> FastAPI:
         service = provide(Service, scope=Scope.REQUEST)
 
     closed: list[Repository] = []
-    missing = Error(Missing, status=404, code="missing", title="Missing")
+    missing = Error(error=Missing, status=404, code="missing", title="Missing")
     router = APIRouter()
 
     @router.get("/items/{key}", raises=[missing])
@@ -389,7 +391,7 @@ def test_declared_client_errors_are_expected_without_explicit_types(
     feature = Feature(
         name="items",
         providers=[Dependencies],
-        errors=[Error(Missing, status=status, code="missing", title="Missing")],
+        errors=[Error(error=Missing, status=status, code="missing", title="Missing")],
         integrations=[instrument(Repository)],
     )
     with SpanCapture() as capture:

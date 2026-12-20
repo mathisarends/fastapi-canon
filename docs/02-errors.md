@@ -1,30 +1,37 @@
 # 2. Errors
 
-Declare a public error once and use it on every transport. Handlers raise plain
-exceptions; Canon renders [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html)
-Problem Details and documents them.
+Map a Python exception to [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html)
+Problem Details once and reuse the mapping across transports.
 
 ## Define an error
+
+In `app/domain/errors.py`, define a plain exception. The domain needs no Canon
+import, decorator or base class.
+
+```python
+class ProjectMissing(Exception):
+    pass
+```
+
+In `app/presentation/errors.py`, choose what clients see.
 
 ```python
 from fastapi_canon import Error
 
-
-class ProjectMissing(Exception):
-    pass
-
+from app.domain.errors import ProjectMissing
 
 project_missing = Error(
-    ProjectMissing,
+    error=ProjectMissing,
     status=404,
     code="project_missing",
     detail="Choose another project.",
 )
 ```
 
-`title` defaults to the code in words (`Project missing`); pass `title=` to
-override it. Exception messages never reach the client: only `detail` and
-extensions are public.
+`title` defaults to the code in words (`Project missing`). Use `detail` and
+extensions for public information. Exception messages stay private.
+
+Unreleased. `Error` requires keyword arguments, including `error=`.
 
 ## Add fields
 
@@ -41,7 +48,7 @@ def retry_fields(error: RateLimited) -> RetryFields:
 
 
 rate_limited = Error(
-    RateLimited,
+    error=RateLimited,
     status=429,
     code="rate_limited",
     extensions=retry_fields,
@@ -54,15 +61,17 @@ Static `headers=` are documented in OpenAPI automatically.
 ## Declare where it can happen
 
 ```python
-@router.get("/projects/{project_id}", raises=[project_missing])
+from fastapi_canon import APIRouter, WebSocketChannel
+
+project = APIRouter(prefix="/projects/{project_id}", raises=[project_missing])
+projects = WebSocketChannel(namespace="projects")
+
+
+@project.get("")
 async def get_project(project_id: int) -> Project: ...
 
 
-@router.get(
-    "/projects/{project_id}/events",
-    response_class=EventSourceResponse,
-    raises=[project_missing],
-)
+@project.get("/events", response_class=EventSourceResponse)
 async def events(project_id: int) -> AsyncIterator[ProjectEvent]: ...
 
 
@@ -70,13 +79,15 @@ async def events(project_id: int) -> AsyncIterator[ProjectEvent]: ...
 async def cancel(project_id: int) -> None: ...
 ```
 
-`raises=` both registers the error and documents it on that operation. Put it on
-an `APIRouter` or a [gate](05-composition.md#access-gates) to share it.
-Errors that no operation declares, such as global dependency failures, go in
-`Feature(errors=[...])`.
+`raises=` registers the mapping and documents it in OpenAPI. Put a shared
+lookup or permission check and its errors on an [access gate](05-composition.md#access-gates).
+Use router-level `raises=` when only the errors are shared. Add errors specific
+to one operation on its decorator.
 
-Unreleased. Declare lookup failures once on an [access gate](05-composition.md#access-gates)
-with `@gate(requires=signed_in, raises=[project_missing])`.
+Use `Feature(errors=[...])` for runtime mappings such as global dependency
+failures. The problem schemas appear in OpenAPI under `components.schemas`.
+Use `raises=` to link them to an operation's responses so generated clients
+can identify its specific problem types.
 
 Set the problem type prefix once:
 

@@ -219,6 +219,7 @@ class Transport:
         operation_id: str | None = None,
         canon_stream: bool = False,
         problem_adapters: Mapping[str, TypeAdapter[Any]] | None = None,
+        http_problem_adapters: Mapping[str, TypeAdapter[Any]] | None = None,
         query: list[tuple[str, str]],
         headers: Mapping[str, str],
         body: bytes | None = None,
@@ -283,6 +284,16 @@ class Transport:
                             raise ProtocolError(
                                 "Problem status differs from HTTP response"
                             )
+                        if http_problem_adapters and (
+                            decoder := http_problem_adapters.get(problem.type)
+                        ):
+                            try:
+                                payload = decoder.validate_python(details)
+                            except ValidationError as exc:
+                                raise ProtocolError(
+                                    "Invalid declared HTTP problem"
+                                ) from exc
+                            raise ProblemError(payload) from failure
                         raise ProblemError(problem) from failure
                     raise HttpError(response, details) from failure
                 media = (
