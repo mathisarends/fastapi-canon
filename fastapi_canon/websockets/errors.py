@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterable, Mapping
 from contextlib import suppress
 from enum import IntEnum
 from functools import cache
+from types import MappingProxyType
 from typing import Any, ClassVar, cast, get_type_hints
 
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -505,16 +506,18 @@ def bind_contracts(
     return bound
 
 
-_STATUS_REJECTIONS = {
-    401: RpcRejection.UNAUTHORIZED,
-    403: RpcRejection.FORBIDDEN,
-    404: RpcRejection.NOT_FOUND,
-    503: RpcRejection.UNAVAILABLE,
-}
+STATUS_REJECTIONS = MappingProxyType(
+    {
+        401: RpcRejection.UNAUTHORIZED,
+        403: RpcRejection.FORBIDDEN,
+        404: RpcRejection.NOT_FOUND,
+        503: RpcRejection.UNAVAILABLE,
+    }
+)
 
 
 def _rejection_binding(error: Error[Any], owner: str) -> RpcErrorBinding[Any]:
-    rejection = _STATUS_REJECTIONS.get(error.status)
+    rejection = STATUS_REJECTIONS.get(error.status)
     if rejection is None:
         raise ProtocolDefinitionError(
             f"{owner}: Error {error.code!r} has status {error.status}, which names "

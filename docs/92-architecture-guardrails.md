@@ -1,7 +1,7 @@
 # 92. Architecture and test guardrails
 
 [smelt.yml](../smelt.yml) defines dependency boundaries, source conventions and
-test policies. The development lockfile pins `smelt-cli==0.29.0`.
+test policies. The development lockfile pins `smelt-cli==0.30.0`.
 [.smelt.schema.json](../.smelt.schema.json) provides editor completion.
 
 ## Run the policy
@@ -28,6 +28,8 @@ plain filter. Name call results and constructed objects before passing them on
 or calling their methods. Dispatch on three or more types with `match`, and
 build optional dictionary fields with explicit branches. Split conditions with
 more than five terms or more than one switch between `and` and `or` per path.
+Use `if` and `else` when a function ends with a choice between two actions.
+Review embedded lookup tables and repeated numeric factors for a shared name.
 
 Return and store named records (dataclasses, Pydantic models or `TypedDict`)
 instead of `dict[str, Any]`, and `dict[str, JsonValue]` for JSON whose keys Canon
@@ -115,8 +117,8 @@ tests use documented imports.
 
 Pin the latest stable `smelt-cli` in the development group and refresh the lockfile.
 Regenerate the editor schema as UTF-8 and review the
-[upstream rule catalog](https://github.com/mathisarends/smelt/blob/v0.29.0/docs/rules/README.md)
-and [upgrade guide](https://github.com/mathisarends/smelt/blob/v0.29.0/docs/upgrading.md).
+[upstream rule catalog](https://github.com/mathisarends/smelt/blob/v0.30.0/docs/rules/README.md)
+and [upgrade guide](https://github.com/mathisarends/smelt/blob/v0.30.0/docs/upgrading.md).
 Run the full policy and inspect new findings before adopting rules.
 Keep suppressions and exclusions tied to actual contracts.
 

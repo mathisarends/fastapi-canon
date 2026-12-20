@@ -9,6 +9,8 @@ from fastapi_canon.codegen.sdk_models import SdkModels
 from fastapi_canon.sse.codegen.names import identifier
 from fastapi_canon.sse.codegen.openapi import resolve_pointer, resolve_ref
 
+_SCHEMA_SUFFIX = {"form": "Form", "input": "Input", "output": ""}
+
 type SchemaUse = Literal["input", "output", "form"]
 
 
@@ -116,7 +118,7 @@ class SchemaTypes:
                 ),
                 upper=True,
             )
-        name = base + {"form": "Form", "input": "Input", "output": ""}[use]
+        name = base + _SCHEMA_SUFFIX[use]
         if name in self.models.reserved or self._extra.setdefault(name, (ref, use)) != (
             ref,
             use,

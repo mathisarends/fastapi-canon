@@ -32,6 +32,7 @@ from fastapi_canon.websockets.definition import (
     RpcStreamEndpoint,
 )
 from fastapi_canon.websockets.dependencies import RpcResolverLike
+from fastapi_canon.websockets.errors import STATUS_REJECTIONS
 from fastapi_canon.websockets.server import RpcErrorMapper
 from fastapi_canon.websockets.streams import (
     RpcInputEndMessage,
@@ -745,12 +746,9 @@ class _ASGIConnection:
             case "websocket.http.response.body":
                 self._body.extend(message.get("body", b""))
                 if not message.get("more_body", False):
-                    rejection = {
-                        401: RpcRejection.UNAUTHORIZED,
-                        403: RpcRejection.FORBIDDEN,
-                        404: RpcRejection.NOT_FOUND,
-                        503: RpcRejection.UNAVAILABLE,
-                    }.get(self._status or 500, RpcRejection.INTERNAL_ERROR)
+                    rejection = STATUS_REJECTIONS.get(
+                        self._status or 500, RpcRejection.INTERNAL_ERROR
+                    )
                     await self.socket.reject(
                         rejection, self._body.decode("utf-8", errors="replace")
                     )
