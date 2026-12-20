@@ -53,6 +53,7 @@ class IceServer(BaseModel):
 
 
 class Hello(BaseModel):
+    model_config = ConfigDict(hide_input_in_errors=True)
     type: str = "session"
     offerer: Offerer
     audio: Direction
