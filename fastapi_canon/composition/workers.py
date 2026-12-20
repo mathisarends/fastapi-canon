@@ -24,7 +24,7 @@ from fastapi_canon.composition.lifespans import (
     callable_injection,
     read_signature,
 )
-from fastapi_canon.composition.scopes import dependency_available
+from fastapi_canon.composition.scopes import worker_dependency_available
 from fastapi_canon.errors import FeatureConfigurationError
 
 logger = logging.getLogger(__name__)
@@ -254,8 +254,11 @@ class _Call:
     def validate(self, container: AsyncContainer | None, scope: Scope) -> None:
         for _, dependency in self._dependencies:
             key = DependencyKey(dependency, DEFAULT_COMPONENT)
-            if not dependency_available(container, key, scope):
-                msg = f"Worker {self.name} injects {dependency!r} without a binding available through {scope.name} scope"
+            if not worker_dependency_available(container, key, scope):
+                msg = (
+                    f"Worker {self.name} cannot resolve {dependency!r} in {scope.name} "
+                    "scope. Check the provider and its dependencies. Workers have no request context."
+                )
                 raise FeatureConfigurationError(msg)
 
     async def invoke(self, container: AsyncContainer | None, *args: object) -> Any:

@@ -3,6 +3,17 @@
 Apply the steps between your installed and target versions, oldest first.
 For older releases, follow the linked guides for complete instructions.
 
+## Unreleased access gates
+
+- Move the authentication provider into a typed
+  [`@authenticated(error=...)`](05-composition.md#access-gates) function.
+  Remove the binding for its return type. Keep injecting that type with `Inject[T]`.
+- Replace `policy=` and `RouterPolicy` with `requires=`, `dependencies=` and
+  `raises=` directly on `APIRouter`. Use `router_factory` for application defaults.
+- Move `WebSocketPolicy.rejects` and `.rejections` to individual mounts.
+  Use `requires=` and `raises=` for shared [access checks](20-routers.md#protect-websocket-operations).
+  Keep connection options such as middleware on `WebSocketPolicy`.
+
 ## Upgrade to 0.38.0
 
 If you use a custom root router, build your app with 0.38.0 before deploying.

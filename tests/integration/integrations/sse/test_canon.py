@@ -12,12 +12,11 @@ from fastapi_canon import (
     Error,
     ErrorOptions,
     Feature,
-    RouterPolicy,
 )
 from jsonschema import Draft202012Validator
 
 
-@pytest.mark.parametrize("inheritance", ["router", "policy", "composition"])
+@pytest.mark.parametrize("inheritance", ["router", "composition"])
 @pytest.mark.parametrize("synchronous", [False, True])
 def test_inherited_stream_errors_match_terminal_contract(
     inheritance: str, synchronous: bool
@@ -39,18 +38,13 @@ def test_inherited_stream_errors_match_terminal_contract(
         raises=[local_error],
         operation_id="projects.events",
     )(synchronous_events if synchronous else asynchronous_events)
-    policy = RouterPolicy(raises=[project_missing])
-    parent = (
-        APIRouter(raises=[project_missing])
-        if inheritance == "router"
-        else APIRouter(policy=policy if inheritance == "policy" else None)
-    )
+    parent = APIRouter(raises=[project_missing] if inheritance == "router" else ())
     parent.include_router(child, prefix="/nested")
     app = Composition(
         features=[Feature(name="projects", routers=[parent])],
         errors=ErrorOptions(type_base="urn:inherited:problem"),
         router_factory=(
-            (lambda: APIRouter(prefix="/api", policy=policy))
+            (lambda: APIRouter(prefix="/api", raises=[project_missing]))
             if inheritance == "composition"
             else (lambda: APIRouter(prefix="/api"))
         ),

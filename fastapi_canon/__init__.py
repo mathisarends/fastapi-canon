@@ -22,7 +22,6 @@ from .routing import (
     Inject,
     RouteOptions,
     RouterOptions,
-    RouterPolicy,
     authenticated,
     gate,
 )
@@ -43,7 +42,6 @@ __all__ = [
     "ResponseHeaders",
     "RouteOptions",
     "RouterOptions",
-    "RouterPolicy",
     "Scoped",
     "ServiceScope",
     "Workers",

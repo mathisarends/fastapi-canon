@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 from inspect import iscoroutine, signature
@@ -21,6 +21,7 @@ from dishka.integrations.fastapi import DishkaRoute
 from fastapi import APIRouter, FastAPI
 from fastapi.datastructures import DefaultPlaceholder
 from fastapi.dependencies.models import Dependant
+from fastapi.params import Depends
 from fastapi.routing import APIRoute
 from fastapi.utils import is_body_allowed_for_status_code
 from starlette.routing import Route, WebSocketRoute, compile_path
@@ -36,7 +37,7 @@ from fastapi_canon.composition.introspection import (
 )
 from fastapi_canon.composition.lifespans import lifespan_injection
 from fastapi_canon.composition.middleware import middleware_dependencies
-from fastapi_canon.composition.scopes import dependency_available
+from fastapi_canon.composition.scopes import dependency_available, identity_provider
 from fastapi_canon.diagnostics import (
     CheckContext,
     CheckIssue,
@@ -60,6 +61,7 @@ from fastapi_canon.integration import (
 )
 from fastapi_canon.openapi import install_openapi_contracts
 from fastapi_canon.routing.api_router import prepare_router_inclusions
+from fastapi_canon.routing.gates import AuthenticationDependency
 from fastapi_canon.routing.http import CanonRouter, route_provenance
 from fastapi_canon.routing.injected_route import InjectedRoute, endpoint_dependencies
 from fastapi_canon.routing.injection import injected_resolver_dependency
@@ -206,7 +208,9 @@ def prepare_registry(
 
 
 def prepare_container(
-    composition: CompositionConfig, errors: ErrorCatalog | None
+    composition: CompositionConfig,
+    errors: ErrorCatalog | None,
+    identities: frozenset[type] = frozenset(),
 ) -> AsyncContainer | None:
     reject_duplicate_contributions(composition.features, "providers", "provider source")
     materialized = materialize_providers(flatten_provider_sources(composition.features))
@@ -252,6 +256,15 @@ def prepare_container(
         )
         reject_shadowed_bindings(integration, contributed, owners)
         providers = (*providers, *contributed)
+    if identities:
+        for identity in identities:
+            key = DependencyKey(identity, DEFAULT_COMPONENT)
+            if key in owners:
+                raise FeatureConfigurationError(
+                    f"{owners[key]} also binds authenticated identity {qualified_name(identity)}. "
+                    "Remove the provider for the identity returned by @authenticated."
+                )
+        providers = (*providers, identity_provider(identities))
     return make_container(providers)
 
 
@@ -1007,7 +1020,21 @@ class _CheckComposition:
         reject_duplicate_contributions(
             self.composition.features, "workers", "worker group"
         )
-        container = prepare_container(self.composition, self.registry)
+        routers = (
+            self.routers
+            if self.routers is not None
+            else flatten_routers(self.composition.features)
+        )
+        if self._app is not None:
+            routers = (self.app.router, *routers)
+        identities: set[type] = set()
+        for router in routers:
+            for _, route in iter_contract_routes(router.routes, include_mounts=False):
+                identities.update(_verified_types(getattr(route, "dependencies", ())))
+                integration = attached_route(getattr(route, "endpoint", None))
+                identities.update(getattr(integration, "identities", ()))
+        self.identities = frozenset(identities)
+        container = prepare_container(self.composition, self.registry, self.identities)
         plan = worker_plan(self.composition)
         plan.validate(container)
         if (
@@ -1024,7 +1051,7 @@ class _CheckComposition:
         app = self.app
         container = self.container
         entries = [
-            ("<application>", path, route.endpoint)
+            ("<application>", path, route)
             for path, route in iter_contract_routes(
                 app.router.routes, include_mounts=False
             )
@@ -1045,19 +1072,19 @@ class _CheckComposition:
             if attached_route(getattr(route, "endpoint", None)) is not None
         ]
         effective = [
-            (path, route.endpoint)
+            (path, route)
             for path, route in iter_contract_routes(
                 wrapper.routes, include_mounts=False
             )
             if attached_route(getattr(route, "endpoint", None)) is not None
         ]
         entries.extend(
-            (owner, path, endpoint)
-            for owner, (path, endpoint) in zip(owners, effective, strict=True)
+            (owner, path, mounted)
+            for owner, (path, mounted) in zip(owners, effective, strict=True)
         )
         external = self._uses_external_container()
-        for owner, path, endpoint in entries:
-            route = attached_route(endpoint)
+        for owner, path, mounted in entries:
+            route = attached_route(mounted.endpoint)
             assert route is not None
             route.check(
                 RouteContext(
@@ -1065,8 +1092,9 @@ class _CheckComposition:
                     path=path,
                     container=container,
                     external_container=external,
-                    available=lambda key, scope: dependency_available(
-                        container, key, scope
+                    available=partial(
+                        self._available,
+                        _verified_types(getattr(mounted, "dependencies", ())),
                     ),
                     _issues=self.issues,
                     _checks=self.checks,
@@ -1169,15 +1197,11 @@ class _CheckComposition:
                 route.openapi_extra and "x-canon-stream" in route.openapi_extra
             )
             scope = Scope.APP if stream else Scope.REQUEST
-            missing = [
-                key
-                for key in dependencies
-                if not dependency_available(self.container, key, scope)
-            ] + [
+            available = partial(self._available, _verified_types(route.dependencies))
+            missing = [key for key in dependencies if not available(key, scope)] + [
                 key
                 for key in nested
-                if key not in dependencies
-                and not dependency_available(self.container, key, Scope.REQUEST)
+                if key not in dependencies and not available(key, Scope.REQUEST)
             ]
             for key in missing:
                 qualified = qualified_name(key.type_hint)
@@ -1193,6 +1217,13 @@ class _CheckComposition:
                     )
                 )
             self.checks.append(CheckResult(name, "failed" if missing else "passed"))
+
+    def _available(
+        self, verified: frozenset[type], key: DependencyKey, through: Scope
+    ) -> bool:
+        if key.component == DEFAULT_COMPONENT and key.type_hint in self.identities:
+            return key.type_hint in verified
+        return dependency_available(self.container, key, through)
 
     def _lifespan_dependencies(self) -> None:
         external = self._uses_external_container()
@@ -1305,3 +1336,11 @@ class _HttpDispatch(NamedTuple):
 class _HttpClaim(NamedTuple):
     owner: str
     path: str
+
+
+def _verified_types(dependencies: Sequence[Depends]) -> frozenset[type]:
+    return frozenset(
+        dependency.identity
+        for dependency in dependencies
+        if isinstance(dependency, AuthenticationDependency)
+    )

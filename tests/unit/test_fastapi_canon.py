@@ -20,7 +20,6 @@ APPLICATION_NAMES = {
     "ResponseHeaders",
     "RouteOptions",
     "RouterOptions",
-    "RouterPolicy",
     "Scoped",
     "ServiceScope",
     "Workers",

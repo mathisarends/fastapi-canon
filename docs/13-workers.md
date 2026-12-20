@@ -31,7 +31,9 @@ lifespans. Building and checking validate dependencies without starting jobs.
 | `@workers.every(seconds=15)` | Immediately, then 15 seconds after each pass ends | Fresh REQUEST per pass |
 | `@workers.consume(source)` | One call per claimed item | Fresh REQUEST per item |
 
-Use `Inject[T]` for services. Worker scopes have no HTTP request. Keep
+Use `Inject[T]` for services. Workers have no HTTP request or authenticated
+identity. Pass any required business IDs in the job and load the state in
+the handler. Keep
 [database transactions short](09-database.md#short-scopes-for-workers-and-streams).
 A listener failure cancels siblings and propagates through the task group.
 Periodic and consumer errors are logged and the loop continues. Shutdown

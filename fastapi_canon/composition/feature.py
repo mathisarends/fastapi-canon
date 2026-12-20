@@ -20,7 +20,7 @@ from fastapi_canon.diagnostics import (
 from fastapi_canon.error import AnyError, ErrorRegistry
 from fastapi_canon.errors import ErrorConfigurationError, FeatureConfigurationError
 from fastapi_canon.integration import Integration, IntegrationPart
-from fastapi_canon.routing.policy import normalize_raises
+from fastapi_canon.routing.declarations import normalize_raises
 
 
 @dataclass(frozen=True, slots=True, init=False)

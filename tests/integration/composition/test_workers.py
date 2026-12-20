@@ -6,7 +6,15 @@ import pytest
 from dishka import Provider, Scope, provide
 from fastapi import FastAPI
 
-from fastapi_canon import Composition, Feature, Inject, Workers
+from fastapi_canon import (
+    APIRouter,
+    Composition,
+    Error,
+    Feature,
+    Inject,
+    Workers,
+    authenticated,
+)
 from fastapi_canon.errors import FeatureConfigurationError
 
 
@@ -218,6 +226,41 @@ async def test_worker_rejects_request_scoped_dependency_before_startup() -> None
         composition.build(FastAPI())
     with pytest.raises(FeatureConfigurationError, match=r"listen.*APP"):
         await composition.run_workers()
+
+
+def test_worker_rejects_a_service_that_requires_an_authenticated_request() -> None:
+    class LoginRequired(Exception):
+        pass
+
+    class Account:
+        pass
+
+    @authenticated(error=Error(LoginRequired, status=401, code="login_required"))
+    def login() -> Account:
+        return Account()
+
+    class Services(Provider):
+        @provide(scope=Scope.REQUEST)
+        def name(self, *, account: Account) -> str:
+            return "owner"
+
+    router = APIRouter(requires=login)
+
+    @router.get("/me")
+    async def me(name: Inject[str]) -> str:
+        return name
+
+    workers = Workers()
+
+    @workers.every(seconds=60)
+    async def reconcile(name: Inject[str]) -> None:
+        pass
+
+    feature = Feature(
+        name="accounts", routers=[router], providers=[Services], workers=[workers]
+    )
+    with pytest.raises(FeatureConfigurationError, match=r"reconcile.*REQUEST"):
+        Composition(features=[feature]).build(FastAPI(), workers=True)
 
 
 def test_worker_rejects_missing_injection_annotation() -> None:

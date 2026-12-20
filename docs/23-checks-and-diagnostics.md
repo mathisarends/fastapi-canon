@@ -161,7 +161,8 @@ details. Checking does not resolve providers, enter lifespans or open resources.
 
 HTTP async/sync handlers can use bindings through REQUEST scope, including APP
 and SESSION parents. Typed Canon SSE bodies run after HTTP REQUEST cleanup:
-their injected services must be available at APP scope. This applies to both
+their injected services must be available at APP scope. A verified identity
+from [`@authenticated`](05-composition.md#access-gates) may pass into the generator. This applies to both
 async and sync generators; resolving an argument earlier does not extend its
 resource lifetime. Use an APP service, or inject an APP-scoped `ServiceScope`
 factory and open short independent REQUEST scopes inside stream work. Canon
@@ -247,8 +248,9 @@ For SSE, use the generator callable passed to the stream declaration, including
 when automatic injection and terminal processing wrap it. Explicit user decorators
 keep the registered callable's identity; lookup does not unwrap those decorators.
 
-Origins distinguish `application`, `composition.router_factory`, `router.include_router`, `router.policy`, `router`,
-`operation` and nested/parameter `dependency` declarations where applicable.
+Origins distinguish `application`, `composition.router_factory`, `router.include_router`,
+`router`, `router.requires`, `operation`, `operation.requires` and nested or
+parameter `dependency` declarations where applicable.
 Plain FastAPI response metadata without a Canon declaration uses `route` for
 its error origin. These describe provenance, not an authentication property.
 

@@ -36,10 +36,13 @@ OPENRPC = OpenRpcExporter()
 
 
 class RegisteredRpcRoute(IntegrationRoute):
-    __slots__ = ("_roots",)
+    __slots__ = ("_roots", "identities")
 
-    def __init__(self, roots: Callable[[], DependencyRoots]) -> None:
+    def __init__(
+        self, roots: Callable[[], DependencyRoots], identities: frozenset[type]
+    ) -> None:
         self._roots = roots
+        self.identities = identities
 
     @property
     def contract(self) -> OpenRpcExporter:

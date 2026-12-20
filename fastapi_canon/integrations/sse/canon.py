@@ -18,8 +18,8 @@ from fastapi_canon.integrations.sse.router import (
     StreamRouter,
     validate_endpoint,
 )
+from fastapi_canon.routing.declarations import normalize_raises
 from fastapi_canon.routing.http import CanonRouter
-from fastapi_canon.routing.policy import normalize_raises
 from fastapi_canon.routing.traversal import iter_contract_routes
 
 logger = logging.getLogger(__name__)

@@ -81,8 +81,8 @@ def describe_composition(
         for error in dict.fromkeys((*inherited, *declared)):
             origin = error_origins.get(str(id(error)), "route")
             if origin == "route" and isinstance(router, CanonRouter):
-                if router.policy is not None and error in router.policy.raises:
-                    origin = "router.policy"
+                if error in router.gate_errors:
+                    origin = "router.requires"
                 elif error in router.raises:
                     origin = "router"
             if origin == "route" and any(error is item for item in inherited):
@@ -204,9 +204,9 @@ def _dependencies(
     }
     for dependency in router.dependencies:
         origins[id(dependency)] = "router"
-    if isinstance(router, CanonRouter) and router.policy is not None:
-        for dependency in router.policy.dependencies:
-            origins[id(dependency)] = "router.policy"
+    if isinstance(router, CanonRouter):
+        for dependency in router.gate_dependencies:
+            origins[id(dependency)] = "router.requires"
     origins.update(declared)
     for dependency in application_dependencies:
         origins[id(dependency)] = "application"

@@ -64,70 +64,59 @@ APP-scoped.
 
 ## Access gates
 
-Use `requires=` to protect HTTP routes and SSE admission (0.38.0).
-WebSocket gates and `@gate(raises=...)` are unreleased.
-Register a request-scoped Dishka provider for your `Account` in one feature.
-It verifies the credentials and returns the account or raises `LoginRequired`.
-Share the same gate across features.
+Unreleased. Put credential extraction in `authentication/presentation/gates.py`.
+Register the authentication service with Dishka. Canon supplies the verified
+return value to gates, handlers and request-scoped services.
 
 ```python
-from fastapi_canon import APIRouter, Error, Inject, authenticated, gate
+from starlette.requests import HTTPConnection
+from fastapi_canon import APIRouter, Inject, authenticated, gate
 
-login_required = Error(LoginRequired, status=401, code="login_required")
-signed_in = authenticated(Account, error=login_required)
+
+@authenticated(error=login_required)
+async def signed_in(
+    connection: HTTPConnection,
+    auth: Inject[AuthenticationService],
+) -> CurrentUser:
+    return await auth.authenticate(extract_token(connection))
 
 
 @gate(requires=signed_in, raises=[project_missing])
-async def can_view(
-    project_id: int, user: Inject[Account], projects: Inject[ProjectStore]
+async def can_manage(
+    project_id: int,
+    user: Inject[CurrentUser],
+    projects: Inject[ProjectStore],
 ) -> bool:
     project = await projects.get(project_id)
-    return project.can_view(user)
+    return project.can_manage(user)
 
 
-projects = APIRouter(prefix="/projects", requires=signed_in)
+router = APIRouter(prefix="/projects")
 
 
-@projects.get("/{project_id}/settings", requires=can_view)
-async def settings(project_id: int, store: Inject[ProjectStore]) -> Settings:
-    return await store.settings(project_id)
+@router.post("/{project_id}/invitations", requires=can_manage)
+async def invite(
+    project_id: int,
+    body: Invitation,
+    user: Inject[CurrentUser],
+    service: Inject[InvitationService],
+) -> InvitationResponse:
+    return await service.invite(project_id, body.email, invited_by=user.id)
 ```
 
-Keep shared gates in `authentication/presentation/gates.py` and project gates
-beside the project's `router.py`. If `projects.get()` raises `ProjectMissing`,
-declare its [404 error](02-errors.md#define-an-error) on `can_view`. Every use
-inherits 401, 403 and 404, including through another gate. Endpoint errors add
-to that contract.
-
-- Router gates also protect included routes and handlers without a user argument.
+- Raise the declared 401 exception for invalid credentials. Return a standalone
+  value with a concrete class annotation. Remove any Dishka provider for that
+  identity. The same instance is available throughout the request, including
+  [SSE admission and the generator](23-checks-and-diagnostics.md#http-and-sse-endpoint-dependency-preflight).
+- Put `can_manage` beside the project's `router.py`. Only `True` grants access.
+  The route inherits 401, 403 and 404. Customize the 403 with `denied=` or
+  add endpoint errors with `raises=`. Nested gates preserve these contracts.
+- Use `APIRouter(requires=signed_in)` to protect all included operations.
   Operation gates add checks. All gates in `requires=[first, second]` must pass.
-  Use FastAPI operations on protected routers. Raw Starlette routes cannot run gates.
-- A sync or async predicate grants access only on `True`. Use path parameters
-  available at the declaration site and explicit dependencies. Canon documents
-  the inherited 401 and the gate's 403 (`forbidden`). To customize the 403,
-  pass `denied=` with an `Error` whose exception takes no arguments.
-- For token renewal, use a separate `authenticated(RefreshingUser, error=login_required)`
-  on a route outside the access-protected router. Your provider owns credential
-  extraction and verification. Declare the OpenAPI security scheme separately.
-- Reuse [the same gates on WebSockets](20-routers.md#protect-websocket-operations).
-
-## Router policies
-
-Share authentication and its errors across routers:
-
-```python
-from fastapi_canon import RouterPolicy
-
-protected = RouterPolicy(
-    dependencies=[Depends(require_user)],
-    raises=[authentication_required, forbidden],
-)
-
-projects = APIRouter(prefix="/projects", policy=protected)
-health = APIRouter(prefix="/health")  # stays public
-```
-
-A policy applies to its router and everything that router includes.
+  Keep public routes on a separate router. Raw Starlette routes cannot run gates.
+- For token renewal, use a separate authenticator on a public router.
+  See [Bearer authentication](../examples/reference-service/src/app/authentication/presentation/gates.py)
+  and [WebSocket gates](20-routers.md#protect-websocket-operations).
 
 ## A shared prefix
 
@@ -145,7 +134,7 @@ composition = Composition(
 ```
 
 For a custom root router, replace `prefix=` with
-`router_factory=lambda: APIRouter(prefix="/api/v1", policy=protected)`.
+`router_factory=lambda: APIRouter(prefix="/api/v1", requires=signed_in)`.
 
 ## Middleware
 

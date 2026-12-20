@@ -226,28 +226,24 @@ operation signatures and defaults are unchanged by server drain support.
 
 ## Authentication and credential expiry
 
-With a typed connection context, register your authentication function as a
-hook. In the [authenticated example](../../../examples/websockets/authenticated.py),
-`open_session` checks the credentials and returns a `Login`.
+Use [access gates](../../05-composition.md#access-gates) to verify credentials.
+In the [authenticated example](../../../examples/websockets/authenticated.py),
+`signed_in` returns the login used by the expiry timer and RPC handlers.
 
 ```python
-from fastapi_canon import Inject
+from fastapi_canon import APIRouter, Inject
 from fastapi_canon.integrations.websockets import RpcConnectionExpiry, WebSocketPolicy
-from fastapi_canon.integrations.websockets.adapters.dishka import Dishka
 
 
 async def session_expiry(login: Inject[Login]) -> RpcConnectionExpiry:
     return RpcConnectionExpiry(login.expires_at)
 
 
-authenticated = WebSocketPolicy(
-    context=session_expiry, hooks=(open_session,), resolver=Dishka()
+router = APIRouter(
+    requires=[trusted_origin, signed_in],
+    websocket_policy=WebSocketPolicy(context=session_expiry),
 )
 ```
-
-`Inject[Login]` makes Canon run `open_session` once before acceptance. RPC
-handlers can inject the same login. Keep `session_expiry` as the context
-function because a hook runs only when the context depends on it.
 
 With `before_accept`, return the identity and expiry together.
 

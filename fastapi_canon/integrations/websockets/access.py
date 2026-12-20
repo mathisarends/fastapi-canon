@@ -5,6 +5,7 @@ from typing import Annotated, Any, get_args, get_origin, get_type_hints
 
 from fastapi.params import Depends
 from starlette.concurrency import run_in_threadpool
+from starlette.requests import HTTPConnection
 
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.integrations.websockets.dependencies import (
@@ -14,7 +15,8 @@ from fastapi_canon.integrations.websockets.dependencies import (
     injected_parameter,
 )
 from fastapi_canon.integrations.websockets.errors import ProtocolDefinitionError
-from fastapi_canon.routing.gates import GateStep
+from fastapi_canon.routing.gates import AuthenticationDependency, GateStep
+from fastapi_canon.routing.injection import IdentityScope
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,8 +27,6 @@ class RpcGate:
 
     @property
     def dependencies(self) -> tuple[type, ...]:
-        if self.step.identity is not None:
-            return (self.step.identity,)
         return tuple(item.dependency for item in self.injected)
 
 
@@ -39,10 +39,13 @@ def rpc_gates(
     hints.pop("return", None)
     gates = []
     for step in steps:
-        predicate = step.predicate
-        if predicate is None:
-            gates.append(RpcGate(step, (), ()))
-            continue
+        auth = (
+            step.dependency
+            if isinstance(step.dependency, AuthenticationDependency)
+            else None
+        )
+        predicate = auth.authenticate if auth is not None else step.predicate
+        assert predicate is not None
         inputs = []
         injected = []
         annotations = get_type_hints(predicate, include_extras=True)
@@ -58,6 +61,13 @@ def rpc_gates(
                 )
             if dependency is not None:
                 injected.append(dependency)
+            elif auth is not None:
+                if annotation is not HTTPConnection:
+                    raise ProtocolDefinitionError(
+                        f"Authentication for {operation!r} cannot bind {name!r}. "
+                        "Use HTTPConnection or Inject[T]."
+                    )
+                inputs.append(name)
             elif (
                 name not in hints
                 or injected_parameter(name, hints[name]) is not None
@@ -80,17 +90,15 @@ async def authorize(
 ) -> RpcResolver:
     values: dict[type, object] = {}
     for gate in gates:
+        if isinstance(gate.step.dependency, AuthenticationDependency):
+            auth = gate.step.dependency
+            values[auth.identity] = await _authenticate(auth, gate, resolver)
+            continue
         for dependency in gate.dependencies:
             if dependency not in values:
                 values[dependency] = await resolver.resolve(dependency)
-        identity = gate.step.identity
-        if identity is not None and not isinstance(values[identity], identity):
-            raise ConfigurationError(
-                "Authentication provider returned an invalid identity"
-            )
         check = gate.step.predicate
-        if check is None:
-            continue
+        assert check is not None
         inputs = {name: arguments[name] for name in gate.inputs}
         for item in gate.injected:
             inputs[item.name] = values[item.dependency]
@@ -101,6 +109,32 @@ async def authorize(
         if result is not True:
             raise gate.step.error.exception()
     return ContextResolver(resolver, values)
+
+
+async def _authenticate(
+    auth: AuthenticationDependency, gate: RpcGate, resolver: RpcResolver
+) -> object:
+    scope = (
+        resolver.values.get(IdentityScope)
+        if isinstance(resolver, ContextResolver)
+        else None
+    )
+    if not isinstance(scope, IdentityScope):
+        value: object = await resolver.resolve(auth.identity)
+        if not isinstance(value, auth.identity):
+            raise ConfigurationError("Invalid standalone RPC identity")
+        return value
+    async with scope.lock:
+        if not scope.verified(auth.identity, auth.authenticate):
+            inputs: dict[str, Any] = dict.fromkeys(gate.inputs, scope.connection)
+            for item in gate.injected:
+                inputs[item.name] = await resolver.resolve(item.dependency)
+            if inspect.iscoroutinefunction(auth.authenticate):
+                value = await auth.authenticate(**inputs)
+            else:
+                value = await run_in_threadpool(auth.authenticate, **inputs)
+            scope.bind(auth.identity, auth.authenticate, value)
+        return scope.get(auth.identity)
 
 
 def _base_type(annotation: Any) -> Any:

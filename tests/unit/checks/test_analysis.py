@@ -753,14 +753,12 @@ def test_cli_help_names_the_error_contract_check(
 
 
 @pytest.mark.parametrize("declared", [True, False])
-def test_direct_router_policy_contracts(tmp_path: Path, declared: bool) -> None:
+def test_direct_router_contracts(tmp_path: Path, declared: bool) -> None:
     report = analyze(
         tmp_path,
         PRELUDE
         + f"""
-from fastapi_canon import RouterPolicy
-policy = RouterPolicy(raises={"[missing]" if declared else "[]"})
-secured = CanonRouter(policy=policy)
+secured = CanonRouter(raises={"[missing]" if declared else "[]"})
 @secured.get('/')
 def endpoint(): raise Missing()
 """,
@@ -768,18 +766,16 @@ def endpoint(): raise Missing()
     assert codes(report) == ([] if declared else ["CAN001"])
 
 
-def test_policy_dependencies_and_local_raises_combine(tmp_path: Path) -> None:
+def test_router_dependencies_and_local_raises_combine(tmp_path: Path) -> None:
     report = analyze(
         tmp_path,
         PRELUDE
         + """
 from fastapi import Depends
-from fastapi_canon import RouterPolicy
 class Conflict(Exception): pass
 conflict = Error(Conflict, status=409, code='conflict', title='Conflict')
 def authentication(): raise Missing()
-policy = RouterPolicy(dependencies=[Depends(authentication)])
-secured = CanonRouter(policy=policy, raises=[conflict])
+secured = CanonRouter(dependencies=[Depends(authentication)], raises=[conflict])
 @secured.get('/')
 def endpoint(): raise Conflict()
 """,
@@ -799,7 +795,9 @@ from fastapi_canon import authenticated, gate
 class Account: pass
 class LoginRequired(Exception): pass
 login = Error(LoginRequired, status=401, code="login_required")
-signed_in = authenticated(Account, error=login)
+@authenticated(error=login)
+async def signed_in() -> Account:
+    raise LoginRequired()
 @gate(requires=signed_in)
 def admin():
     raise Missing()
@@ -851,24 +849,11 @@ def endpoint(): return True
     assert codes(report) == ["CAN003"]
 
 
-def test_dynamic_policy_is_incomplete(tmp_path: Path) -> None:
-    report = analyze(
-        tmp_path,
-        PRELUDE
-        + """
-secured = CanonRouter(policy=build_policy())
-@secured.get('/')
-def endpoint(): raise Missing()
-""",
-    )
-    assert codes(report) == ["CAN003"]
-
-
 @pytest.mark.parametrize(
     "mounting",
     [
         "Composition(router_factory=lambda: CanonRouter(raises=[missing]))",
-        "def make(): return CanonRouter(policy=RouterPolicy(raises=[missing]))\n"
+        "def make(): return CanonRouter(raises=[missing])\n"
         "composition = Composition(router_factory=make)",
         "parent = CanonRouter(raises=[missing])\nparent.include_router(router)",
         "parent = CanonRouter(raises=[missing])\nother = CanonRouter()\n"
@@ -882,7 +867,7 @@ def test_inherited_router_contracts_are_incomplete_instead_of_guessing(
         tmp_path,
         PRELUDE
         + f"""
-from fastapi_canon import Composition, RouterPolicy
+from fastapi_canon import Composition
 {mounting}
 @router.get('/')
 def endpoint(): raise Missing()
@@ -912,10 +897,10 @@ def test_included_router_contract_is_scoped_to_its_descendants(tmp_path: Path) -
     report = analyze(
         tmp_path,
         """
-from fastapi_canon import APIRouter, RouterPolicy
+from fastapi_canon import APIRouter
 from child import Missing, dreaming, missing
 
-memory = APIRouter(policy=RouterPolicy(raises=[missing]))
+memory = APIRouter(raises=[missing])
 group = APIRouter()
 group.include_router(router=dreaming)
 memory.include_router(group)
