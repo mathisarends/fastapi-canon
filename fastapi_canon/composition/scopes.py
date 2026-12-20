@@ -90,7 +90,7 @@ def dependency_available(
     return _dependency_factory(container, key, through_scope) is not None
 
 
-def worker_dependency_available(
+def background_dependency_available(
     container: AsyncContainer | None, key: DependencyKey, through_scope: Scope
 ) -> bool:
     pending = [key]

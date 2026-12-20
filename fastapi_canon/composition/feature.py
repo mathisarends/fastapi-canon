@@ -11,9 +11,9 @@ from dishka import (
 from fastapi import APIRouter
 from starlette.types import ExceptionHandler
 
+from fastapi_canon.composition.background import Background
 from fastapi_canon.composition.errors import collect_router_errors, merge_errors
 from fastapi_canon.composition.lifespans import DeclaredLifespan, lifespan_injection
-from fastapi_canon.composition.workers import Workers
 from fastapi_canon.diagnostics import (
     FeatureCheck,
 )
@@ -27,7 +27,7 @@ from fastapi_canon.routing.declarations import normalize_raises
 class Feature:
     name: str
     routers: tuple[APIRouter, ...]
-    workers: tuple[Workers, ...]
+    background: tuple[Background, ...]
     providers: tuple[Provider | Callable[[], Provider], ...]
     integrations: tuple[IntegrationPart, ...]
     errors: tuple[AnyError, ...]
@@ -40,7 +40,7 @@ class Feature:
         *,
         name: str,
         routers: Sequence[APIRouter] = (),
-        workers: Sequence[Workers] = (),
+        background: Sequence[Background] = (),
         providers: Sequence[Provider | Callable[[], Provider]] = (),
         integrations: Sequence[IntegrationPart] = (),
         errors: Sequence[AnyError] = (),
@@ -63,8 +63,8 @@ class Feature:
         normalized_routers = unique_instances(
             routers, APIRouter, f"feature {normalized_name!r} routers"
         )
-        normalized_workers = unique_instances(
-            workers, Workers, f"feature {normalized_name!r} workers"
+        normalized_background = unique_instances(
+            background, Background, f"feature {normalized_name!r} background"
         )
         normalized_providers = unique_provider_sources(
             providers, owner=f"feature {normalized_name!r} providers"
@@ -106,7 +106,7 @@ class Feature:
 
         object.__setattr__(self, "name", normalized_name)
         object.__setattr__(self, "routers", normalized_routers)
-        object.__setattr__(self, "workers", normalized_workers)
+        object.__setattr__(self, "background", normalized_background)
         object.__setattr__(self, "providers", normalized_providers)
         object.__setattr__(self, "integrations", normalized_parts)
         object.__setattr__(self, "errors", listed)

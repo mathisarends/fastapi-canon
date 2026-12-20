@@ -2,6 +2,20 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Breaking changes
+
+- Replace `Workers` with `Background`, `.worker()` with `.task()`,
+  `Feature(workers=...)` with `Feature(background=...)` and `run_workers()` with
+  `run_background()`. Handlers start with FastAPI by default. Remove
+  `workers=True` and [set `background=False` in API-only processes](docs/24-upgrading.md#unreleased-background-handlers).
+
+### Added
+
+- Route events from an application source to typed
+  [background handlers](docs/13-background.md) with `@background.on(EventType)`.
+
 ## 0.39.0 - 2026-12-20
 
 ### Breaking changes
@@ -56,7 +70,7 @@ All notable changes to `fastapi-canon` are documented in this file.
 - Enable [structured logging](docs/10-observability.md#structured-logging)
   with `logging=Logging(service="tasks")`. Application events and HTTP access
   records share a request ID returned in `X-Request-ID`.
-- Declare [workers](docs/13-workers.md) on features and opt into FastAPI
+- Declare [workers](https://github.com/mathisarends/fastapi-canon/blob/8b389bcde2ebbb998c4fcdae971927c633c3e9f5/docs/13-workers.md) on features and opt into FastAPI
   lifespan execution or run them in a separate process.
 - [Short scopes](docs/09-database.md#authenticated-streams) opened with
   `Inject[ServiceScope[T]]` or `Inject[Scoped[T]]` in HTTP, SSE and WebSocket

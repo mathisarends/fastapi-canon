@@ -114,8 +114,54 @@ router.include_channel(channel, path="/rpc")
 
 Close the scope before yielding or waiting for the next message. The factory
 carries verified identities only. Recheck changing permissions in the service.
-Directly injected `Scoped[T]` works the same way. [Workers](13-workers.md)
+Directly injected `Scoped[T]` works the same way. [Background handlers](13-background.md)
 receive no request identity. Pass business IDs in the job.
+
+## Transactional outbox
+
+Delete a project and record its cleanup in one transaction. Keep the files
+under a unique storage key that survives the deletion and is never reused.
+
+```python
+@dataclass(frozen=True, slots=True)
+class DeleteProject:
+    projects: Projects
+    events: ProjectEvents
+
+    async def __call__(self, project_id: int) -> bool:
+        storage_id = await self.projects.delete(project_id)
+        if storage_id is None:
+            return False
+        await self.events.enqueue(ProjectDeleted(storage_id))
+        return True
+```
+
+`Projects` and `ProjectEvents` are [application interfaces](../examples/database/projects.py).
+Your store must commit both changes atomically. Bind both adapters to the
+same transaction in your [request provider](../examples/database/outbox.py).
+If you use Canon's optional `Database` integration, inject the same
+REQUEST-scoped `AsyncSession` into both.
+
+```python
+@router.delete("/projects/{project_id}")
+@channel.method()
+async def remove(project_id: int, delete_project: Inject[DeleteProject]) -> bool:
+    return await delete_project(project_id)
+```
+
+Canon resolves the service for each HTTP request or WebSocket RPC. Your
+application owns the connection, schema, event format and delivery policy.
+Canon requires no particular database, outbox table or worker.
+
+After commit, a separate process reads pending events and acknowledges each
+one only after cleanup or broker confirmation. A crash in between can repeat
+the effect. For **at-least-once** delivery, retry unacknowledged events and
+make deletion of missing files a success. For email, reuse a stable message
+ID with a provider that supports idempotency.
+
+Run `uv run python -m examples.database.outbox` for a single-reader example.
+For multiple readers, implement atomic claims and recovery in your store.
+[Background handlers](13-background.md#consume-an-outbox) can run the consumer.
 
 ## Migrations
 

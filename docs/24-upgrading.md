@@ -3,6 +3,17 @@
 Apply the steps between your installed and target versions, oldest first.
 For older releases, follow the linked guides for complete instructions.
 
+## Unreleased background handlers
+
+Replace `Workers` with [`Background`](13-background.md). Rename
+`@workers.worker()` to `@background.task()`, `Feature(workers=...)` to
+`Feature(background=...)` and `run_workers()` to `run_background()`.
+Keep `.every()` and `.consume()`.
+
+Registered handlers now start automatically with the FastAPI lifespan.
+Remove `workers=True`. Pass `background=False` in API-only processes,
+including tests that must keep real consumers stopped.
+
 ## Upgrade to 0.39.0
 
 Refresh your lockfile to include structlog. If you wrap `Composition`, forward
