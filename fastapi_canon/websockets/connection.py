@@ -29,6 +29,20 @@ class RpcConnectionClose(StrEnum):
     OTHER = "other"
 
 
+CLOSE_BY_CODE = MappingProxyType(
+    {
+        1000: RpcConnectionClose.NORMAL,
+        1001: RpcConnectionClose.SHUTDOWN,
+        1012: RpcConnectionClose.SERVICE_RESTART,
+        1002: RpcConnectionClose.PROTOCOL_ERROR,
+        1008: RpcConnectionClose.POLICY_VIOLATION,
+        1009: RpcConnectionClose.MESSAGE_TOO_BIG,
+        1011: RpcConnectionClose.INTERNAL_ERROR,
+        1013: RpcConnectionClose.TRY_AGAIN_LATER,
+    }
+)
+
+
 class Disconnect(Exception):
     def __init__(
         self,
@@ -39,16 +53,7 @@ class Disconnect(Exception):
             self.code = close
             self.raw_close_code = None
         else:
-            self.code = {
-                1000: RpcConnectionClose.NORMAL,
-                1001: RpcConnectionClose.SHUTDOWN,
-                1002: RpcConnectionClose.PROTOCOL_ERROR,
-                1008: RpcConnectionClose.POLICY_VIOLATION,
-                1009: RpcConnectionClose.MESSAGE_TOO_BIG,
-                1011: RpcConnectionClose.INTERNAL_ERROR,
-                1012: RpcConnectionClose.SERVICE_RESTART,
-                1013: RpcConnectionClose.TRY_AGAIN_LATER,
-            }.get(close, RpcConnectionClose.OTHER)
+            self.code = CLOSE_BY_CODE.get(close, RpcConnectionClose.OTHER)
             self.raw_close_code = close
         self.reason = reason
         super().__init__(reason)

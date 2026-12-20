@@ -515,14 +515,17 @@ rules:
   complexity/forbidden-nested-conditional: error
   complexity/inline-call-argument: error
   complexity/inline-constructor-receiver: error
+  complexity/repeated-numeric-factor: hint
   complexity/unused-definition: error
 
   idioms/bundled-instance-assignment: error
   idioms/conditional-dict-unpacking: error
   idioms/duplicate-narrowing-assert: error
   idioms/fallback-on-falsy-value: error
+  idioms/inline-dict-lookup: hint
   idioms/loop-invariant-collection: error
   idioms/prefer-callable-instance: hint
+  idioms/prefer-explicit-else: error
   idioms/prefer-match-type-dispatch: error
   idioms/redundant-getattr: error
   idioms/redundant-name-alias: error

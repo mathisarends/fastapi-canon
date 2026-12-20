@@ -53,8 +53,13 @@ def direction(socket, side):
 
 
 @pytest.mark.parametrize("side", ["client", "server"])
-@pytest.mark.parametrize("code", [1006, 1008])
-async def test_drop_after_frames_preserves_close_information(side, code):
+@pytest.mark.parametrize(
+    ("code", "expected_close"),
+    [(1006, RpcConnectionClose.OTHER), (1008, RpcConnectionClose.POLICY_VIOLATION)],
+)
+async def test_drop_after_frames_preserves_close_information(
+    side, code, expected_close
+):
     faults = SocketFaults(drop_after=2, close_code=code, reason="injected drop")
     socket = InMemorySocket(
         "/rpc", **{f"{side}_to_{'server' if side == 'client' else 'client'}": faults}
@@ -67,6 +72,7 @@ async def test_drop_after_frames_preserves_close_information(side, code):
     for _ in range(2):
         with pytest.raises(Disconnect) as raised:
             await receive()
+        assert raised.value.code is expected_close
         assert raised.value.raw_close_code == code
         assert raised.value.reason == "injected drop"
     assert socket.client.close_code == code
