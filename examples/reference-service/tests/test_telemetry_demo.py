@@ -1,14 +1,12 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 import httpx2
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from fastapi_canon.integrations.database import Database
 from fastapi_canon.integrations.opentelemetry import Telemetry
-from sqlalchemy.ext.asyncio import create_async_engine
-from sqlmodel import SQLModel
 from starlette.types import Lifespan
 from telemetry import SpanCapture
 
@@ -20,16 +18,7 @@ from opentelemetry.trace import SpanKind  # noqa: E402  # Follows the optional e
 import app.telemetry_demo as demo  # noqa: E402  # Follows the optional exporter guard.
 
 
-async def test_cross_service_trace(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    url = f"sqlite+aiosqlite:///{tmp_path / 'demo.db'}"
-    monkeypatch.setenv("DATABASE_URL", url)
-    engine = create_async_engine(url)
-    async with engine.begin() as connection:
-        await connection.run_sync(SQLModel.metadata.create_all)
-    await engine.dispose()
-
+def test_cross_service_trace() -> None:
     with SpanCapture() as tasks, SpanCapture() as notifier:
 
         @asynccontextmanager
@@ -44,6 +33,7 @@ async def test_cross_service_trace(
 
         notifier_app = demo.create_notifier_app(telemetry=telemetry)
         app = demo.create_tasks_app(
+            database=Database.for_test(),
             telemetry=telemetry,
             notifier_client=lambda: httpx2.AsyncClient(
                 base_url="http://notifier",

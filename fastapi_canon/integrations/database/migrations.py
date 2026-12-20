@@ -1,16 +1,19 @@
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from sqlalchemy import Connection, MetaData, inspect
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 if TYPE_CHECKING:
+    from alembic.autogenerate.api import AutogenContext
     from alembic.config import Config
+    from alembic.operations.ops import MigrationScript, OpContainer
     from alembic.runtime.environment import IncludeNameFn
 
 
@@ -64,14 +67,26 @@ class AlembicMigrations:
         await self._run(engine, lambda config: command.downgrade(config, revision))
 
     async def revision(
-        self, engine: AsyncEngine, *, message: str, autogenerate: bool = False
+        self,
+        engine: AsyncEngine,
+        *,
+        message: str,
+        autogenerate: bool = False,
+        allow_drop_table: bool = False,
     ) -> None:
         from alembic import command
 
         await self._run(
             engine,
             lambda config: command.revision(
-                config, message=message, autogenerate=autogenerate
+                config,
+                message=message,
+                autogenerate=autogenerate,
+                process_revision_directives=(
+                    _reject_table_drops
+                    if autogenerate and not allow_drop_table
+                    else None
+                ),
             ),
         )
 
@@ -126,7 +141,7 @@ class AlembicMigrations:
         _require_alembic()
         from alembic.config import Config
 
-        config = Config()
+        config = Config(stdout=sys.stdout)
         config.set_main_option(
             "script_location", str(self.directory).replace("%", "%%")
         )
@@ -159,9 +174,46 @@ def run_alembic_environment() -> None:
         include_name=include_name,
         render_as_batch=True,
         compare_type=True,
+        render_item=_render_item,
     )
     with context.begin_transaction():
         context.run_migrations()
+
+
+def _render_item(kind: str, item: object, context: AutogenContext) -> Literal[False]:
+    if kind == "type" and type(item).__module__ == "sqlmodel.sql.sqltypes":
+        context.imports.add("import sqlmodel.sql.sqltypes")
+    return False
+
+
+def _reject_table_drops(
+    context: object, revision: object, directives: list[MigrationScript]
+) -> None:
+    del context, revision
+    drops: set[str] = set()
+    for script in directives:
+        for upgrade in script.upgrade_ops_list:
+            drops.update(_dropped_tables(upgrade))
+    if drops:
+        raise RuntimeError(
+            "Autogenerate would drop tables: "
+            + ", ".join(sorted(drops))
+            + ". Check the complete schema_features or explicitly pass "
+            "--allow-drop-table (allow_drop_table=True) to generate this revision."
+        )
+
+
+def _dropped_tables(container: OpContainer) -> set[str]:
+    from alembic.operations.ops import DropTableOp, OpContainer
+
+    tables: set[str] = set()
+    for operation in container.ops:
+        if isinstance(operation, DropTableOp):
+            name = operation.table_name
+            tables.add(f"{operation.schema}.{name}" if operation.schema else name)
+        elif isinstance(operation, OpContainer):
+            tables.update(_dropped_tables(operation))
+    return tables
 
 
 def _require_alembic() -> None:

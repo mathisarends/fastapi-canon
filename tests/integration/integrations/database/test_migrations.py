@@ -17,10 +17,35 @@ from sqlalchemy import (
     select,
     text,
 )
+from sqlmodel import Field, SQLModel
 
 from fastapi_canon import Composition, Feature
 from fastapi_canon.integrations.database import AlembicMigrations, Database, Tables
 from fastapi_canon.integrations.database.database import installed_database
+
+
+async def test_generated_sqlmodel_revision_runs_with_the_rendered_string_type(
+    tmp_path: Path,
+) -> None:
+    class Product(SQLModel, table=True):
+        id: int = Field(primary_key=True)
+        name: str = Field(max_length=80)
+
+    database = Database(
+        url="sqlite://",
+        migrations=AlembicMigrations(directory=tmp_path),
+        schema_features=[Feature(name="catalog", integrations=[Tables(Product)])],
+    )
+    migrations = database.migrations
+    assert migrations is not None
+    migrations.initialize()
+    async with asyncio.timeout(15), database.open_engine() as engine:
+        await migrations.revision(engine, message="catalog", autogenerate=True)
+        await migrations.upgrade(engine)
+        await migrations.check(engine)
+        async with engine.begin() as connection:
+            await connection.execute(text("INSERT INTO product VALUES (1, 'book')"))
+            assert await connection.scalar(text("SELECT name FROM product")) == "book"
 
 
 async def test_revision_upgrade_and_drift_check_preserve_existing_data(

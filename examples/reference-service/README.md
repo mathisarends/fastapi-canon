@@ -6,7 +6,11 @@ providers, `APIRouter` declarations, and typed error registries. `Composition`
 owns the Dishka container and its shutdown; the application has no local Feature
 implementation or second container/lifespan manager.
 
-The example defaults to SQLite for convenient local use. Persistent schemas should use Alembic; `app.schema` exists only to bootstrap this disposable example. Use Alembic migrations for persistent deployments.
+The [tasks feature](src/app/features/tasks/feature.py) owns `Tables(TaskModel)`.
+Canon's [Database](../../docs/09-database.md) provides the request transaction
+and checks the Alembic revision at startup. SQLite is the default.
+If you previously ran `app.schema`, keep the old file and set `DATABASE_URL`
+to a fresh SQLite path for this demo.
 
 From the repository root, install the shared environment, then run the example
 from its own directory while explicitly selecting the root project:
@@ -14,7 +18,8 @@ from its own directory while explicitly selecting the root project:
 ```console
 uv sync --frozen --all-groups
 cd examples/reference-service
-uv run --frozen --project ../.. python -m app.schema
+uv run --frozen --project ../.. fastapi-canon db tables
+uv run --frozen --project ../.. fastapi-canon db upgrade head
 uv run --frozen --project ../.. uvicorn app.main:app --reload
 ```
 
@@ -76,7 +81,7 @@ For the opt-in demo, run from the repository root:
 ```console
 uv sync --frozen --all-groups
 docker compose -f examples/reference-service/compose.telemetry.yml up -d
-uv run --frozen --directory examples/reference-service --project ../.. python -m app.schema
+uv run --frozen --directory examples/reference-service --project ../.. fastapi-canon db upgrade head
 ```
 
 Start these commands in two terminals:

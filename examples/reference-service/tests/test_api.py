@@ -3,42 +3,43 @@ from pathlib import Path
 from uuid import UUID
 
 import pytest
+from fastapi import FastAPI
+from fastapi_canon.cli import main
+from fastapi_canon.integrations.database import Database
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
-from sqlmodel import SQLModel
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-import app.features.tasks.infrastructure.models  # noqa: F401  # Registers the task tables.
 from app.application import CurrentUser
 from app.features.tasks.application import TaskService
 from app.features.tasks.infrastructure.repository import SqlTaskRepository
 from app.main import create_app
 
 
-@pytest.fixture
-async def database(tmp_path: Path) -> AsyncIterator[AsyncEngine]:
-    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'test.db'}")
-    async with engine.begin() as connection:
-        await connection.run_sync(SQLModel.metadata.create_all)
-    try:
-        yield engine
-    finally:
-        await engine.dispose()
+def test_checked_in_migrations_match_the_task_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'deployment.db'}")
+    command = ["db", "--database", "app.main:create_app"]
+    assert main([*command, "upgrade", "head"]) == 0
+    assert main([*command, "check"]) == 0
 
 
 @pytest.fixture
-async def client(
-    database: AsyncEngine, monkeypatch: pytest.MonkeyPatch
-) -> AsyncIterator[AsyncClient]:
-    monkeypatch.setenv("DATABASE_URL", str(database.url))
+async def application(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[FastAPI]:
     monkeypatch.setenv("AUTHENTICATION_LOCAL_USER_ID", str(UUID(int=1)))
-    app = create_app()
+    app = create_app(database=Database.for_test())
     async with app.router.lifespan_context(app):
-        async with AsyncClient(
-            transport=ASGITransport(app=app),
-            base_url="http://test",
-            headers={"Authorization": "Bearer local-development-token"},
-        ) as test_client:
-            yield test_client
+        yield app
+
+
+@pytest.fixture
+async def client(application: FastAPI) -> AsyncIterator[AsyncClient]:
+    async with AsyncClient(
+        transport=ASGITransport(app=application),
+        base_url="http://test",
+        headers={"Authorization": "Bearer local-development-token"},
+    ) as test_client:
+        yield test_client
 
 
 async def test_task_http_flow(client: AsyncClient) -> None:
@@ -72,9 +73,10 @@ async def test_task_http_flow(client: AsyncClient) -> None:
 
 
 async def test_cannot_list_or_complete_another_users_task(
-    client: AsyncClient, database: AsyncEngine
+    client: AsyncClient, application: FastAPI
 ) -> None:
     owner = CurrentUser(user_id=UUID(int=2))
+    database = await application.state.dishka_container.get(AsyncEngine)
     async with AsyncSession(database) as session, session.begin():
         tasks = TaskService(SqlTaskRepository(session), current_user=owner)
         task = await tasks.create(title="Private task")

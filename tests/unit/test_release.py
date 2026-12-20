@@ -262,8 +262,8 @@ def test_release_excludes_nonlibrary_targets(release_repo: Path, name: str) -> N
         ("pyproject.toml", "==0.40.0", "==0.0.1", "Dependency pin"),
         (
             "examples/reference-service/pyproject.toml",
-            "fastapi-canon>=0.40.0,<0.41",
-            "fastapi-canon>=0.4,<0.5",
+            "fastapi-canon[migrations,sqlite]>=0.40.0,<0.41",
+            "fastapi-canon[migrations,sqlite]>=0.4,<0.5",
             "Reference service",
         ),
         ("CHANGELOG.md", "## 0.40.0 -", "## 9.9.9 -", "Changelog"),

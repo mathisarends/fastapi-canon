@@ -4,6 +4,93 @@ import sys
 from contextlib import closing
 from pathlib import Path
 
+import pytest
+
+from fastapi_canon.integrations.database.cli import main
+
+
+def test_offline_tables_include_schema_owners_outside_the_worker(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "offline_worker.py").write_text(
+        "from fastapi import FastAPI\n"
+        "from sqlalchemy import Column, ForeignKey, Integer, MetaData, Table\n"
+        "from fastapi_canon import Composition, Feature\n"
+        "from fastapi_canon.integrations.database import Database, Tables\n"
+        "users = Table('users', MetaData(), Column('id', Integer, primary_key=True))\n"
+        "jobs = Table('jobs', MetaData(), Column('owner', Integer, ForeignKey('users.id')))\n"
+        "accounts = Feature(name='accounts', integrations=[Tables(users)])\n"
+        "worker = Feature(name='worker', integrations=[Tables(jobs)])\n"
+        "db = Database(url='sqlite:///unused.db', schema_features=[worker, accounts])\n"
+        "app = Composition(features=[worker], integrations=[db]).build(FastAPI())\n",
+        encoding="utf-8",
+    )
+    assert (
+        main(
+            [
+                "--config",
+                str(tmp_path / "pyproject.toml"),
+                "--database",
+                "offline_worker:app",
+                "tables",
+            ]
+        )
+        == 0
+    )
+    assert [line.split() for line in capsys.readouterr().out.splitlines()] == [
+        ["Feature", "Table", "References"],
+        ["worker", "jobs", "users.id"],
+        ["accounts", "users", "-"],
+    ]
+    assert not (tmp_path / "unused.db").exists()
+
+
+def test_partial_runtime_cannot_accidentally_generate_a_drop(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "partial_worker.py").write_text(
+        "from fastapi import FastAPI\n"
+        "from sqlalchemy import Column, Integer, MetaData, Table\n"
+        "from fastapi_canon import Composition, Feature\n"
+        "from fastapi_canon.integrations.database import AlembicMigrations, Database, Tables\n"
+        "def feature(name):\n"
+        "    table = Table(name, MetaData(), Column('id', Integer, primary_key=True))\n"
+        "    return Feature(name=name, integrations=[Tables(table)])\n"
+        "items, notes = feature('items'), feature('notes')\n"
+        "migrations = AlembicMigrations(directory='migrations')\n"
+        "full = Database(url='sqlite:///shared.db', migrations=migrations, schema_features=[items, notes])\n"
+        "partial = Database(url='sqlite:///shared.db', migrations=migrations)\n"
+        "app = Composition(features=[items], integrations=[partial]).build(FastAPI())\n",
+        encoding="utf-8",
+    )
+
+    def run(target: str, *args: str) -> int:
+        return main(
+            [
+                "--config",
+                str(tmp_path / "pyproject.toml"),
+                "--database",
+                f"partial_worker:{target}",
+                *args,
+            ]
+        )
+
+    assert run("full", "init") == 0
+    assert run("full", "revision", "--autogenerate", "-m", "initial") == 0
+    assert run("full", "upgrade") == 0
+    assert run("full", "check") == 0
+    revision = ("revision", "--autogenerate", "-m", "remove notes")
+    assert run("app", *revision) == 2
+    error = capsys.readouterr().err
+    assert "notes" in error and "--allow-drop-table" in error
+    assert len(list((tmp_path / "migrations/versions").glob("*.py"))) == 1
+    assert run("app", *revision, "--allow-drop-table") == 0
+    assert run("app", "upgrade") == 0
+    with closing(sqlite3.connect(tmp_path / "shared.db")) as connection:
+        assert connection.execute(
+            "SELECT name FROM sqlite_master WHERE name IN ('items','notes')"
+        ).fetchall() == [("items",)]
+
 
 def test_installed_command_creates_and_applies_real_revisions(tmp_path: Path) -> None:
     configuration = tmp_path / "pyproject.toml"

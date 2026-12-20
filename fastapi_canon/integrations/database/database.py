@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from contextlib import (
     AbstractAsyncContextManager,
@@ -15,14 +17,11 @@ from fastapi import FastAPI
 from sqlalchemy import (
     URL,
     Connection,
-    ForeignKeyConstraint,
-    MetaData,
     Table,
     event,
     inspect,
     make_url,
 )
-from sqlalchemy.exc import NoReferencedTableError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -30,6 +29,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
+from fastapi_canon.composition.feature import Feature, validate_unique_feature_names
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import (
     Installer,
@@ -44,6 +44,8 @@ from fastapi_canon.integrations.database.locks import (
     SqliteLockPolicy,
 )
 from fastapi_canon.integrations.database.migrations import AlembicMigrations
+from fastapi_canon.integrations.database.schema import DatabaseSchema, compose_schema
+from fastapi_canon.integrations.database.testing import postgres_test_engine
 
 
 class Database(Integration):
@@ -54,6 +56,7 @@ class Database(Integration):
         session_class: type[AsyncSession] = AsyncSession,
         engine_options: Mapping[str, Any] | None = None,
         migrations: AlembicMigrations | None = None,
+        schema_features: Sequence[Feature] | None = None,
         check_migrations_on_startup: bool = True,
         engine_context: Callable[[AsyncEngine], AbstractContextManager[object]]
         | None = None,
@@ -89,6 +92,8 @@ class Database(Integration):
                 "Database manages SQLite transaction control; omit isolation_level"
             )
         self._migrations = migrations
+        self._declared = _declared_tables(schema_features)
+        self._testing = False
         self._check_migrations_on_startup = check_migrations_on_startup
         self._engine_context = engine_context
         if sqlite_advisory_locks not in {"error", "ignore"}:
@@ -96,21 +101,74 @@ class Database(Integration):
         self._session_class = session_class
         self._sqlite_advisory_locks = sqlite_advisory_locks
 
+    @classmethod
+    def for_test(
+        cls,
+        *,
+        url: str | URL = "sqlite://",
+        session_class: type[AsyncSession] = AsyncSession,
+    ) -> Database:
+        database = cls(url=url, session_class=session_class)
+        target = database._url
+        if target.get_backend_name() == "sqlite" and (
+            target.database not in {None, "", ":memory:"} or target.query
+        ):
+            raise ValueError(
+                "Database.for_test requires in-memory SQLite or a PostgreSQL test URL"
+            )
+        database._testing = True
+        return database
+
     @property
     def migrations(self) -> AlembicMigrations | None:
-        return self._migrations
+        return self.resolve(()).migrations
 
     def providers(self, context: ProviderContext) -> Sequence[Provider]:
+        schema = self.resolve(context.parts).schema if self._testing else None
+        if schema is not None and any(
+            table.schema is not None for table in schema.metadata.tables.values()
+        ):
+            raise IntegrationError(
+                "canon.database.E001",
+                "Database.for_test requires tables without explicit schema names",
+                "Use unqualified tables or supply a dedicated test Database.",
+            )
         return (
-            _DatabaseProvider(self, self._session_class, self._sqlite_advisory_locks),
+            _DatabaseProvider(
+                self,
+                self._session_class,
+                self._sqlite_advisory_locks,
+                test_schema=schema,
+            ),
         )
 
     def prepare(self, context: IntegrationContext) -> Installer | None:
-        migrations = _composed_migrations(self._migrations, context.parts)
-        return Installer(partial(self._install, migrations), before_features=True)
+        if self._testing:
+            return None
+        installed = self.resolve(context.parts)
+        return Installer(partial(self._install, installed), before_features=True)
+
+    def resolve(self, parts: Parts[Tables]) -> InstalledDatabase:
+        migrations = self._migrations
+        schema = compose_schema(
+            _tables(parts),
+            declared=self._declared,
+            metadata=migrations.metadata if migrations is not None else None,
+        )
+        if (
+            migrations is not None
+            and migrations.metadata is None
+            and schema is not None
+        ):
+            migrations = migrations.with_metadata(schema.metadata)
+        return InstalledDatabase(self, migrations, schema)
 
     @asynccontextmanager
     async def open_engine(self) -> AsyncGenerator[AsyncEngine]:
+        if self._testing and self._url.get_backend_name() == "postgresql":
+            async with postgres_test_engine(self._url) as isolated:
+                yield isolated
+            return
         engine = create_async_engine(self._url, **self._engine_options)
         try:
             if engine.dialect.name == "sqlite":
@@ -128,11 +186,12 @@ class Database(Integration):
 
     def _install(
         self,
-        migrations: AlembicMigrations | None,
+        installed: InstalledDatabase,
         app: FastAPI,
         container: AsyncContainer | None,
     ) -> Callable[[FastAPI], AbstractAsyncContextManager[None]] | None:
-        setattr(app.state, _INSTALLED_KEY, InstalledDatabase(self, migrations))
+        setattr(app.state, _INSTALLED_KEY, installed)
+        migrations = installed.migrations
         if (
             migrations is None
             or container is None
@@ -166,6 +225,7 @@ class Tables:
 class InstalledDatabase:
     database: Database
     migrations: AlembicMigrations | None
+    schema: DatabaseSchema | None
 
 
 def installed_database(app: FastAPI) -> InstalledDatabase | None:
@@ -181,11 +241,14 @@ class _DatabaseProvider(Provider):
         database: Database,
         session_class: type[AsyncSession],
         sqlite_locks: SqliteLockPolicy,
+        *,
+        test_schema: DatabaseSchema | None,
     ) -> None:
         super().__init__()
         self._database = database
         self._session_class = session_class
         self._sqlite_locks = sqlite_locks
+        self._test_schema = test_schema
         self.provide(self._session, provides=session_class, scope=Scope.REQUEST)
         if session_class is not AsyncSession:
             self.alias(session_class, provides=AsyncSession)
@@ -197,6 +260,9 @@ class _DatabaseProvider(Provider):
     @provide
     async def engine(self) -> AsyncGenerator[AsyncEngine]:
         async with self._database.open_engine() as engine:
+            if self._test_schema is not None:
+                async with engine.begin() as connection:
+                    await connection.run_sync(self._test_schema.metadata.create_all)
             yield engine
 
     @provide
@@ -235,57 +301,21 @@ class _DatabaseProvider(Provider):
 _INSTALLED_KEY = "_fastapi_canon_database"
 
 
-def _composed_migrations(
-    migrations: AlembicMigrations | None, parts: Parts[Tables]
-) -> AlembicMigrations | None:
-    if migrations is None or not parts:
-        return migrations
-    if migrations.metadata is not None:
-        raise IntegrationError(
-            "canon.database.E001",
-            "AlembicMigrations declares metadata=, but features "
-            f"{', '.join(repr(feature) for feature, _ in parts)} contribute Tables",
-            "Declare tables in one place: remove metadata= or the feature Tables.",
-        )
-    conventions: list[Mapping[str, Any]] = []
-    for _, part in parts:
-        for table in part.tables:
-            if table.metadata.naming_convention not in conventions:
-                conventions.append(table.metadata.naming_convention)
-    if len(conventions) > 1:
-        raise IntegrationError(
-            "canon.database.E001",
-            "Feature Tables use different SQLAlchemy naming conventions",
-            "Give every contributed model the same MetaData naming_convention.",
-        )
-    metadata = MetaData(naming_convention=conventions[0])
-    owners: dict[str, str] = {}
-    for feature, part in parts:
-        for table in part.tables:
-            if table.key in owners:
-                raise IntegrationError(
-                    "canon.database.E001",
-                    f"Table {table.key!r} is contributed by features "
-                    f"{owners[table.key]!r} and {feature!r}",
-                    "Keep each table in the Tables of exactly one feature.",
-                )
-            owners[table.key] = feature
-            table.to_metadata(
-                metadata,
-                referred_schema_fn=lambda _table, _schema, constraint, declared: (
-                    _referred_schema(constraint, declared)
-                ),
-            )
-    return migrations.with_metadata(metadata)
+def _declared_tables(features: Sequence[Feature] | None) -> Parts[Table] | None:
+    if features is None:
+        return None
+    validate_unique_feature_names(tuple(features))
+    parts = tuple(
+        (feature.name, part)
+        for feature in features
+        for part in feature.integrations
+        if isinstance(part, Tables)
+    )
+    return _tables(parts)
 
 
-def _referred_schema(
-    constraint: ForeignKeyConstraint, declared: str | None
-) -> str | None:
-    try:
-        return constraint.referred_table.schema
-    except NoReferencedTableError:
-        return declared
+def _tables(parts: Parts[Tables]) -> Parts[Table]:
+    return tuple((feature, table) for feature, part in parts for table in part.tables)
 
 
 def _table(model: object) -> Table:

@@ -1,33 +1,21 @@
-from pathlib import Path
 from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
+from fastapi_canon.integrations.database import Database
 from fastapi_canon.integrations.opentelemetry import Telemetry
-from sqlalchemy.ext.asyncio import create_async_engine
-from sqlmodel import SQLModel
 from telemetry import SpanCapture
 
-import app.features.tasks.infrastructure.models  # noqa: F401  # Registers the task tables.
 from app.main import create_app
 
 pytest.importorskip("opentelemetry.sdk")
 
 
-@pytest.mark.asyncio
-async def test_endpoint_trace_contracts_and_payload_privacy(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    url = f"sqlite+aiosqlite:///{tmp_path / 'telemetry.db'}"
-    monkeypatch.setenv("DATABASE_URL", url)
-    engine = create_async_engine(url)
-    async with engine.begin() as connection:
-        await connection.run_sync(SQLModel.metadata.create_all)
-    await engine.dispose()
-
+def test_endpoint_trace_contracts_and_payload_privacy() -> None:
     with SpanCapture() as capture:
         app = create_app(
-            telemetry=Telemetry(tracer_provider=capture.provider, logs=False)
+            database=Database.for_test(),
+            telemetry=Telemetry(tracer_provider=capture.provider, logs=False),
         )
         with TestClient(app) as client:
             client.headers["Authorization"] = "Bearer local-development-token"

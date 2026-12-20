@@ -8,6 +8,7 @@ import httpx2
 from dishka import Provider, Scope, provide
 from fastapi import FastAPI
 from fastapi_canon import APIRouter, Composition, ErrorOptions, Feature, Inject
+from fastapi_canon.integrations.database import Database
 from fastapi_canon.integrations.opentelemetry import Telemetry, instrument
 from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
@@ -19,7 +20,7 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.sdk.trace.sampling import ParentBased, TraceIdRatioBased
 from starlette.types import Lifespan
 
-from app.main import FEATURES
+from app.main import FEATURES, configured_database
 from app.presentation import health
 from app.telemetry_logging import export_python_logs
 
@@ -100,6 +101,7 @@ def _notifier_client() -> httpx2.AsyncClient:
 
 def create_tasks_app(  # smelt: ignore[visibility/prefer-private-symbol] -- external API
     *,
+    database: Database | None = None,
     telemetry: TelemetryFactory = _telemetry,
     notifier_client: NotifierClientFactory = _notifier_client,
 ) -> FastAPI:
@@ -108,7 +110,10 @@ def create_tasks_app(  # smelt: ignore[visibility/prefer-private-symbol] -- exte
     app.include_router(health.router)
     composition = Composition(
         features=(*FEATURES, _notification_feature(notifier_client)),
-        integrations=[options],
+        integrations=[
+            database if database is not None else configured_database(),
+            options,
+        ],
         request_logging=True,
         errors=ErrorOptions(type_base="https://api.example.test/problems"),
         prefix="/api/v1",

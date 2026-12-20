@@ -156,9 +156,9 @@ _EXPLANATIONS = {
         _DOCS + "05-composition.md#integrations",
     ),
     "canon.database.E001": _Explanation(
-        "Feature Tables conflict with each other or with explicit migration metadata.",
-        "Two features contribute Tables(OrderRow), or AlembicMigrations(metadata=...) is combined with feature Tables.",
-        "Contribute each table from exactly one feature, share one naming convention and declare tables either as feature Tables or as metadata=.",
+        "The declared tables cannot form a consistent database schema.",
+        "Two features own orders, or orders.user_id references a missing users.id.",
+        "Include each table and its foreign key targets once, with one naming convention. Check schema_features and keep metadata= separate from feature Tables.",
         _DOCS + "09-database.md#configuration-and-ownership",
     ),
     "canon.mcp.E001": _Explanation(
