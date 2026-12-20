@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=.smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.30.0/smelt.schema.json
 # Rationale: docs/92-architecture-guardrails.md. Run: uv run --frozen smelt check --fail-on warning
 version: 4
 project:
