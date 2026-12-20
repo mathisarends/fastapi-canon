@@ -1,4 +1,6 @@
 import asyncio
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import pytest
@@ -17,6 +19,8 @@ from sqlalchemy import (
     select,
     text,
 )
+from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.schema import CreateSchema, DropSchema
 from sqlmodel import Field, SQLModel
 
 from fastapi_canon import Composition, Feature
@@ -185,15 +189,95 @@ async def test_startup_checks_revisions_without_applying_migrations(
         assert ready.state.dishka_container is not None
 
 
+async def test_string_drop_permission_cannot_authorize_individual_letters(
+    tmp_path: Path,
+) -> None:
+    migrations = AlembicMigrations(directory=tmp_path, metadata=MetaData())
+    migrations.initialize()
+    async with asyncio.timeout(10), Database(url="sqlite://").open_engine() as engine:
+        async with engine.begin() as connection:
+            await connection.execute(text("CREATE TABLE n (id integer)"))
+        with pytest.raises(TypeError, match="allow_drop_tables"):
+            await migrations.revision(
+                engine,
+                message="remove notes",
+                autogenerate=True,
+                allow_drop_tables="notes",
+            )
+    assert not list((tmp_path / "versions").glob("*.py"))
+
+
+async def test_schema_qualified_drop_does_not_match_a_literal_dot(
+    tmp_path: Path,
+) -> None:
+    migrations = AlembicMigrations(directory=tmp_path, metadata=MetaData())
+    migrations.initialize()
+    async with asyncio.timeout(10), Database(url="sqlite://").open_engine() as engine:
+        async with engine.begin() as connection:
+            await connection.execute(text('CREATE TABLE "sales.notes" (id integer)'))
+        with pytest.raises(RuntimeError, match=r'"sales[.]notes"'):
+            await migrations.revision(
+                engine,
+                message="wrong schema",
+                autogenerate=True,
+                allow_drop_tables=["sales.notes"],
+            )
+        await migrations.revision(
+            engine,
+            message="literal dot",
+            autogenerate=True,
+            allow_drop_tables=['"sales.notes"'],
+        )
+        await migrations.upgrade(engine)
+        await migrations.check(engine)
+
+
+async def test_schema_qualified_drop_requires_the_exact_table_name(
+    postgres_database: Database, tmp_path: Path
+) -> None:
+    async with (
+        asyncio.timeout(20),
+        postgres_database.open_engine() as engine,
+        _temporary_schema(engine, "sales") as schema,
+    ):
+        async with engine.begin() as connection:
+            await connection.execute(text(f'CREATE TABLE "{schema}".notes (id int)'))
+        metadata = MetaData(schema=schema)
+        Table("items", metadata, Column("id", Integer, primary_key=True))
+        migrations = AlembicMigrations(directory=tmp_path, metadata=metadata)
+        migrations.initialize()
+        with pytest.raises(RuntimeError, match=rf"{schema}[.]notes"):
+            await migrations.revision(
+                engine,
+                message="partial",
+                autogenerate=True,
+                allow_drop_tables=["notes"],
+            )
+        await migrations.revision(
+            engine,
+            message="approved",
+            autogenerate=True,
+            allow_drop_tables=[f"{schema}.notes"],
+        )
+        await migrations.upgrade(engine)
+        await migrations.check(engine)
+        async with engine.connect() as connection:
+            assert await connection.scalar(
+                text("SELECT to_regclass(:name) IS NULL"),
+                {"name": f"{schema}.notes"},
+            )
+
+
 async def test_named_schema_drift_check_ignores_unrelated_schemas(
     postgres_database: Database, tmp_path: Path
 ) -> None:
-    async with asyncio.timeout(30), postgres_database.open_engine() as engine:
+    async with (
+        asyncio.timeout(30),
+        postgres_database.open_engine() as engine,
+        _temporary_schema(engine, "sales") as sales,
+        _temporary_schema(engine, "other") as unrelated,
+    ):
         async with engine.begin() as connection:
-            default_schema = await connection.scalar(text("SELECT current_schema()"))
-            sales, unrelated = f"{default_schema}_sales", f"{default_schema}_other"
-            await connection.execute(text(f'CREATE SCHEMA "{sales}"'))
-            await connection.execute(text(f'CREATE SCHEMA "{unrelated}"'))
             await connection.execute(
                 text(f'CREATE TABLE "{unrelated}".foreign_data (id int)')
             )
@@ -220,20 +304,15 @@ async def test_named_schema_drift_check_ignores_unrelated_schemas(
         migrations = installed.migrations
         assert migrations.metadata is not None
         migrations.initialize()
-        try:
-            await migrations.revision(engine, message="initial", autogenerate=True)
-            await migrations.upgrade(engine)
-            await migrations.require_current(engine)
+        await migrations.revision(engine, message="initial", autogenerate=True)
+        await migrations.upgrade(engine)
+        await migrations.require_current(engine)
+        await migrations.check(engine)
+        migrations.metadata.tables[f"{sales}.orders"].append_column(
+            Column("note", String(80))
+        )
+        with pytest.raises(AutogenerateDiffsDetected, match="note"):
             await migrations.check(engine)
-            migrations.metadata.tables[f"{sales}.orders"].append_column(
-                Column("note", String(80))
-            )
-            with pytest.raises(AutogenerateDiffsDetected, match="note"):
-                await migrations.check(engine)
-        finally:
-            async with engine.begin() as connection:
-                await connection.execute(text(f'DROP SCHEMA "{sales}" CASCADE'))
-                await connection.execute(text(f'DROP SCHEMA "{unrelated}" CASCADE'))
 
 
 def test_init_preserves_existing_revision_files(
@@ -270,3 +349,16 @@ async def test_revision_head_does_not_hide_missing_application_schema(
             await migrations.require_current(engine)
         with pytest.raises(RuntimeError, match="forward repair migration"):
             await migrations.upgrade(engine)
+
+
+@asynccontextmanager
+async def _temporary_schema(engine: AsyncEngine, suffix: str) -> AsyncGenerator[str]:
+    async with engine.begin() as connection:
+        default = await connection.scalar(text("SELECT current_schema()"))
+        schema = f"{default}_{suffix}"
+        await connection.execute(CreateSchema(schema))
+    try:
+        yield schema
+    finally:
+        async with engine.begin() as connection:
+            await connection.execute(DropSchema(schema, cascade=True))

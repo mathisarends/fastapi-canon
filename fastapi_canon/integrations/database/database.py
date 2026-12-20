@@ -45,7 +45,10 @@ from fastapi_canon.integrations.database.locks import (
 )
 from fastapi_canon.integrations.database.migrations import AlembicMigrations
 from fastapi_canon.integrations.database.schema import DatabaseSchema, compose_schema
-from fastapi_canon.integrations.database.testing import postgres_test_engine
+from fastapi_canon.integrations.database.testing import (
+    postgres_test_engine,
+    sqlite_test_url,
+)
 
 
 class Database(Integration):
@@ -107,14 +110,20 @@ class Database(Integration):
         *,
         url: str | URL = "sqlite://",
         session_class: type[AsyncSession] = AsyncSession,
+        sqlite_advisory_locks: SqliteLockPolicy = "error",
     ) -> Database:
-        database = cls(url=url, session_class=session_class)
+        database = cls(
+            url=url,
+            session_class=session_class,
+            sqlite_advisory_locks=sqlite_advisory_locks,
+        )
         target = database._url
         if target.get_backend_name() == "sqlite" and (
             target.database not in {None, "", ":memory:"} or target.query
         ):
             raise ValueError(
-                "Database.for_test requires in-memory SQLite or a PostgreSQL test URL"
+                "Database.for_test manages its own SQLite file. "
+                "Use sqlite:// or a PostgreSQL test URL."
             )
         database._testing = True
         return database
@@ -169,20 +178,25 @@ class Database(Integration):
             async with postgres_test_engine(self._url) as isolated:
                 yield isolated
             return
-        engine = create_async_engine(self._url, **self._engine_options)
-        try:
-            if engine.dialect.name == "sqlite":
-                event.listen(engine.sync_engine, "connect", _configure_sqlite)
-                event.listen(engine.sync_engine, "begin", _begin_sqlite)
-            with (
-                self._engine_context(engine)
-                if self._engine_context is not None
-                else nullcontext()
-            ):
-                yield engine
-        finally:
-            with CancelScope(shield=True):
-                await engine.dispose()
+        with (
+            sqlite_test_url(self._url)
+            if self._testing
+            else nullcontext(self._url) as url
+        ):
+            engine = create_async_engine(url, **self._engine_options)
+            try:
+                if engine.dialect.name == "sqlite":
+                    event.listen(engine.sync_engine, "connect", _configure_sqlite)
+                    event.listen(engine.sync_engine, "begin", _begin_sqlite)
+                with (
+                    self._engine_context(engine)
+                    if self._engine_context is not None
+                    else nullcontext()
+                ):
+                    yield engine
+            finally:
+                with CancelScope(shield=True):
+                    await engine.dispose()
 
     def _install(
         self,

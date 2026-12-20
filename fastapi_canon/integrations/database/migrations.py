@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
+from functools import partial
 from importlib import resources
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
@@ -72,10 +73,15 @@ class AlembicMigrations:
         *,
         message: str,
         autogenerate: bool = False,
-        allow_drop_table: bool = False,
+        allow_drop_tables: Collection[str] = (),
     ) -> None:
         from alembic import command
 
+        if isinstance(allow_drop_tables, str):
+            raise TypeError(
+                "Pass allow_drop_tables as a collection of table names, e.g. ['notes']"
+            )
+        allowed = frozenset(allow_drop_tables)
         await self._run(
             engine,
             lambda config: command.revision(
@@ -83,8 +89,8 @@ class AlembicMigrations:
                 message=message,
                 autogenerate=autogenerate,
                 process_revision_directives=(
-                    _reject_table_drops
-                    if autogenerate and not allow_drop_table
+                    partial(_reject_table_drops, allowed=allowed)
+                    if autogenerate
                     else None
                 ),
             ),
@@ -187,19 +193,24 @@ def _render_item(kind: str, item: object, context: AutogenContext) -> Literal[Fa
 
 
 def _reject_table_drops(
-    context: object, revision: object, directives: list[MigrationScript]
+    context: object,
+    revision: object,
+    directives: list[MigrationScript],
+    *,
+    allowed: frozenset[str],
 ) -> None:
     del context, revision
     drops: set[str] = set()
     for script in directives:
         for upgrade in script.upgrade_ops_list:
             drops.update(_dropped_tables(upgrade))
-    if drops:
+    unapproved = drops - allowed
+    if unapproved:
         raise RuntimeError(
-            "Autogenerate would drop tables: "
-            + ", ".join(sorted(drops))
-            + ". Check the complete schema_features or explicitly pass "
-            "--allow-drop-table (allow_drop_table=True) to generate this revision."
+            "Autogenerate would drop unapproved tables: "
+            + ", ".join(sorted(unapproved))
+            + ". Check schema_features or pass --allow-drop-table TABLE for each "
+            "intentional removal (Python: allow_drop_tables=[...])."
         )
 
 
@@ -209,11 +220,19 @@ def _dropped_tables(container: OpContainer) -> set[str]:
     tables: set[str] = set()
     for operation in container.ops:
         if isinstance(operation, DropTableOp):
-            name = operation.table_name
-            tables.add(f"{operation.schema}.{name}" if operation.schema else name)
+            name = _identifier(operation.table_name)
+            tables.add(
+                f"{_identifier(operation.schema)}.{name}" if operation.schema else name
+            )
         elif isinstance(operation, OpContainer):
             tables.update(_dropped_tables(operation))
     return tables
+
+
+def _identifier(name: str) -> str:
+    if "." in name or '"' in name:
+        return '"' + name.replace('"', '""') + '"'
+    return name
 
 
 def _require_alembic() -> None:

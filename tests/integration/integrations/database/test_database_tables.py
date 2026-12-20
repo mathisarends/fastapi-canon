@@ -1,9 +1,10 @@
 import asyncio
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager, nullcontext
+from contextlib import AsyncExitStack, asynccontextmanager, nullcontext
 from pathlib import Path
 
 import pytest
+from dishka import Scope
 from fastapi import FastAPI
 from sqlalchemy import (
     Column,
@@ -15,8 +16,9 @@ from sqlalchemy import (
     inspect,
     text,
 )
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.schema import DropSchema
 
 from fastapi_canon import Composition, Feature
 from fastapi_canon.errors import FeatureConfigurationError
@@ -183,6 +185,9 @@ async def test_selected_tables_are_fresh_for_each_test_app() -> None:
         engine = await first.state.dishka_container.get(AsyncEngine)
         async with engine.begin() as connection:
             await connection.execute(text("INSERT INTO notes VALUES ('private')"))
+        assert engine.url.database is not None
+        path = Path(engine.url.database)
+        assert path.is_file()
         other = await second.state.dishka_container.get(AsyncEngine)
         async with other.connect() as connection:
             names = await connection.run_sync(
@@ -190,10 +195,29 @@ async def test_selected_tables_are_fresh_for_each_test_app() -> None:
             )
             assert names == ["notes"]
             assert await connection.scalar(text("SELECT count(*) FROM notes")) == 0
+    assert not path.exists()
+
+
+async def test_overlapping_sqlite_requests_isolate_uncommitted_writes() -> None:
+    composition = Composition(
+        features=[Feature(name="items", integrations=[Tables(Item)])],
+        integrations=[Database.for_test()],
+    )
+    async with asyncio.timeout(10), composition.container() as container:
+        async with container(scope=Scope.REQUEST) as writer:
+            session = await writer.get(AsyncSession)
+            session.add(Item(name="pending"))
+            await session.flush()
+            async with container(scope=Scope.REQUEST) as reader:
+                concurrent = await reader.get(AsyncSession)
+                assert await concurrent.get(Item, "pending") is None
+        async with container(scope=Scope.REQUEST) as after_commit:
+            committed = await after_commit.get(AsyncSession)
+            assert await committed.get(Item, "pending") is not None
 
 
 def test_test_database_refuses_persistent_sqlite(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="in-memory"):
+    with pytest.raises(ValueError, match="SQLite"):
         Database.for_test(url=f"sqlite:///{tmp_path / 'real.db'}")
 
 
@@ -244,3 +268,33 @@ async def test_postgres_test_schema_is_removed_on_exit(
             assert await connection.scalar(
                 text("SELECT to_regnamespace(:name) IS NULL"), {"name": schemas[0]}
             )
+
+
+async def test_postgres_teardown_reports_a_blocked_schema_drop(
+    postgres_database: Database,
+) -> None:
+    async with (
+        asyncio.timeout(15),
+        postgres_database.open_engine() as observer,
+        AsyncExitStack() as locks,
+    ):
+        database = Database.for_test(url=observer.url)
+        with pytest.raises(RuntimeError, match="Timed out dropping") as caught:
+            async with database.open_engine() as engine:
+                async with engine.begin() as connection:
+                    schema = await connection.scalar(text("SELECT current_schema()"))
+                    assert isinstance(schema, str) and schema.startswith("canon_test_")
+                    await connection.execute(text("CREATE TABLE held (id int)"))
+                await locks.enter_async_context(_hold_table_lock(observer, schema))
+        assert schema in str(caught.value)
+
+
+@asynccontextmanager
+async def _hold_table_lock(observer: AsyncEngine, schema: str) -> AsyncGenerator[None]:
+    try:
+        async with observer.begin() as blocker:
+            await blocker.execute(text(f'SELECT * FROM "{schema}".held'))
+            yield
+    finally:
+        async with observer.begin() as connection:
+            await connection.execute(DropSchema(schema, cascade=True, if_exists=True))

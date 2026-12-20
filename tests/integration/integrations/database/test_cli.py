@@ -56,9 +56,10 @@ def test_partial_runtime_cannot_accidentally_generate_a_drop(
         "def feature(name):\n"
         "    table = Table(name, MetaData(), Column('id', Integer, primary_key=True))\n"
         "    return Feature(name=name, integrations=[Tables(table)])\n"
-        "items, notes = feature('items'), feature('notes')\n"
+        "items, notes, users = feature('items'), feature('notes'), feature('users')\n"
         "migrations = AlembicMigrations(directory='migrations')\n"
-        "full = Database(url='sqlite:///shared.db', migrations=migrations, schema_features=[items, notes])\n"
+        "full = Database(url='sqlite:///shared.db', migrations=migrations, schema_features=[items, notes, users])\n"
+        "worker = Composition(features=[items], integrations=[full]).build(FastAPI())\n"
         "partial = Database(url='sqlite:///shared.db', migrations=migrations)\n"
         "app = Composition(features=[items], integrations=[partial]).build(FastAPI())\n",
         encoding="utf-8",
@@ -76,19 +77,32 @@ def test_partial_runtime_cannot_accidentally_generate_a_drop(
         )
 
     assert run("full", "init") == 0
-    assert run("full", "revision", "--autogenerate", "-m", "initial") == 0
+    assert run("worker", "revision", "--autogenerate", "-m", "initial") == 0
     assert run("full", "upgrade") == 0
     assert run("full", "check") == 0
-    revision = ("revision", "--autogenerate", "-m", "remove notes")
+    revision = ("revision", "--autogenerate", "-m", "remove notes and users")
     assert run("app", *revision) == 2
     error = capsys.readouterr().err
-    assert "notes" in error and "--allow-drop-table" in error
+    assert "notes" in error and "users" in error and "--allow-drop-table" in error
+    assert run("app", *revision, "--allow-drop-table", "notes") == 2
+    error = capsys.readouterr().err
+    assert "users" in error and "notes" not in error
     assert len(list((tmp_path / "migrations/versions").glob("*.py"))) == 1
-    assert run("app", *revision, "--allow-drop-table") == 0
+    assert (
+        run(
+            "app",
+            *revision,
+            "--allow-drop-table",
+            "notes",
+            "--allow-drop-table",
+            "users",
+        )
+        == 0
+    )
     assert run("app", "upgrade") == 0
     with closing(sqlite3.connect(tmp_path / "shared.db")) as connection:
         assert connection.execute(
-            "SELECT name FROM sqlite_master WHERE name IN ('items','notes')"
+            "SELECT name FROM sqlite_master WHERE name IN ('items','notes','users')"
         ).fetchall() == [("items",)]
 
 

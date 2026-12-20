@@ -1,6 +1,6 @@
 import asyncio
+from collections.abc import Callable
 from contextlib import nullcontext
-from pathlib import Path
 
 import pytest
 from dishka import Scope
@@ -58,10 +58,13 @@ async def test_postgres_advisory_lock_follows_its_scoped_transaction(
             )
 
 
+@pytest.mark.parametrize(
+    "factory", [Database, Database.for_test], ids=["configured", "for-test"]
+)
 async def test_sqlite_advisory_lock_omission_requires_explicit_configuration(
-    tmp_path: Path,
+    factory: Callable[..., Database],
 ) -> None:
-    database = Database(url=f"sqlite:///{tmp_path / 'locks.db'}")
+    database = factory(url="sqlite://")
     app = Composition(integrations=[database]).build(FastAPI())
     async with (
         asyncio.timeout(10),
@@ -71,9 +74,7 @@ async def test_sqlite_advisory_lock_omission_requires_explicit_configuration(
         locks = await scope.get(AcquireTransactionLock)
         with pytest.raises(NotImplementedError, match="require PostgreSQL"):
             await locks(123)
-    explicit = Database(
-        url=f"sqlite:///{tmp_path / 'locks.db'}", sqlite_advisory_locks="ignore"
-    )
+    explicit = factory(url="sqlite://", sqlite_advisory_locks="ignore")
     permitted = Composition(integrations=[explicit]).build(FastAPI())
     async with (
         asyncio.timeout(10),
