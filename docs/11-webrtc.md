@@ -44,9 +44,10 @@ are issued or the subscription opens. Declare application errors with `raises=`
 to reject the handshake with their HTTP status where the ASGI server supports it.
 
 Use APP or SESSION services in the generator. Gates and ICE providers can
-use a short REQUEST scope. On disconnect, timeout, failure or cancellation,
-release just this viewer in `finally` or `async with`. Give remote leases
-an expiry so they also recover from process failure.
+use a short REQUEST scope. The build fails if one of them needs a missing service.
+On disconnect, timeout, failure or cancellation, release just this viewer in
+`finally` or `async with`. Give remote leases an expiry so they also recover
+from process failure.
 
 ## Implement a peer
 
@@ -63,6 +64,8 @@ The peer offers by default. Set `offerer="browser"` for an answering backend.
 `audio` and `video` describe the peer's intended directions (`sendonly`,
 `recvonly`, `sendrecv` or the default `inactive`). The peer must enforce them.
 Report `ConnectionState.CONNECTED` from the engine once connected.
+Give engine calls a shorter timeout than the connection. Errors they raise,
+including `TimeoutError`, close signaling with 1011 and reach the server log.
 The connection timeout also bounds recovery from
 `disconnected`. Open a new session after failure. This version supports one
 offer/answer exchange per connection.

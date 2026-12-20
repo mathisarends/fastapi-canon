@@ -10,6 +10,7 @@ from fastapi_canon.errors import FeatureConfigurationError
 if TYPE_CHECKING:
     from dishka import AsyncContainer, DependencyKey, Provider, Scope
     from fastapi import APIRouter, FastAPI
+    from fastapi.params import Depends
     from starlette.types import Lifespan
 
 
@@ -127,6 +128,8 @@ class RouteContext:
         container: AsyncContainer | None,
         external_container: bool,
         available: Callable[[DependencyKey, Scope], bool],
+        dependencies: Sequence[Depends] = (),
+        integration: Integration | None = None,
         _issues: list[CheckIssue],
         _checks: list[CheckResult],
     ) -> None:
@@ -135,6 +138,8 @@ class RouteContext:
         self.container = container
         self.external_container = external_container
         self.available = available
+        self.dependencies = dependencies
+        self.integration = integration
         self._issues = _issues
         self._checks = _checks
 

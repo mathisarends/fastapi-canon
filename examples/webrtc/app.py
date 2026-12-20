@@ -1,9 +1,10 @@
 import asyncio
 from collections.abc import AsyncIterator
+from contextlib import suppress
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, WebSocket, WebSocketException
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, WebSocketException
 from fastapi.responses import FileResponse
 from pydantic import TypeAdapter
 
@@ -75,7 +76,8 @@ async def source(socket: WebSocket) -> None:
             await peer.claimed.wait()
         await peer.released.wait()
     except TimeoutError:
-        await socket.close(1008)
+        with suppress(WebSocketDisconnect):
+            await socket.close(1008)
     finally:
         _waiting.pop(ticket, None)
 
