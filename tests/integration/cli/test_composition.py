@@ -137,7 +137,13 @@ def test_cli_inspect_rpc_reports_methods_for_each_mounted_snapshot(
     }
 
 
-@pytest.mark.parametrize("options", [[], ["--factory"]])
+@pytest.mark.parametrize(
+    "options",
+    [
+        pytest.param([], id="without-flag"),
+        pytest.param(["--factory"], id="factory-flag"),
+    ],
+)
 def test_cli_inspect_accepts_a_factory_and_its_compatibility_flag(
     application_module: Path,
     options: list[str],

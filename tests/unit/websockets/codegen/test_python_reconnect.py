@@ -403,7 +403,13 @@ async def test_request_deadline_bounds_shared_connection_wait_and_wire_work(
 
 
 @pytest.mark.parametrize("reject", [False, True])
-@pytest.mark.parametrize("close", [(1012, "restart"), (1008, "credentials_expired")])
+@pytest.mark.parametrize(
+    "close",
+    [
+        pytest.param((1012, "restart"), id="server-restart"),
+        pytest.param((1008, "credentials_expired"), id="credentials-expired"),
+    ],
+)
 async def test_proactive_recovery_refreshes_headers_or_surfaces_permanent_rejection(
     client_module,
     reject,

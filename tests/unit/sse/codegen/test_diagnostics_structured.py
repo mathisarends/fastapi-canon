@@ -249,12 +249,14 @@ def test_application_problem_uri_format_keeps_its_diagnostic(language):
 @pytest.mark.parametrize(
     "allowances",
     [
-        [],
-        {},
-        {"allow": {}},
-        {"allow": [{"id": "unknown", "reason": "reviewed"}]},
-        {"allow": [{"id": "unknown", "reason": " "}]},
-        {"allow": [{"id": "unknown"}]},
+        pytest.param([], id="non-object"),
+        pytest.param({}, id="missing-allow"),
+        pytest.param({"allow": {}}, id="allow-not-a-list"),
+        pytest.param(
+            {"allow": [{"id": "unknown", "reason": "reviewed"}]}, id="unknown-id"
+        ),
+        pytest.param({"allow": [{"id": "unknown", "reason": " "}]}, id="blank-reason"),
+        pytest.param({"allow": [{"id": "unknown"}]}, id="missing-reason"),
     ],
 )
 def test_invalid_or_stale_allowances_fail(allowances):

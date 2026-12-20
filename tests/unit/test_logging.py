@@ -10,13 +10,13 @@ from fastapi_canon.logging import Logging, RequestLogging
 @pytest.mark.parametrize(
     "options",
     [
-        {"service": " "},
-        {"level": "VERBOSE"},
-        {"format": "color"},
-        {"dependencies": "ERRORS"},
-        {"overrides": {"httpx": "TRACE"}},
-        {"overrides": {"": "DEBUG"}},
-        {"requests": True},
+        pytest.param({"service": " "}, id="blank-service"),
+        pytest.param({"level": "VERBOSE"}, id="unknown-level"),
+        pytest.param({"format": "color"}, id="unknown-format"),
+        pytest.param({"dependencies": "ERRORS"}, id="unknown-dependency-level"),
+        pytest.param({"overrides": {"httpx": "TRACE"}}, id="unknown-override-level"),
+        pytest.param({"overrides": {"": "DEBUG"}}, id="empty-override-name"),
+        pytest.param({"requests": True}, id="boolean-requests"),
     ],
 )
 def test_invalid_logging_settings(options: dict[str, Any]) -> None:
@@ -27,10 +27,10 @@ def test_invalid_logging_settings(options: dict[str, Any]) -> None:
 @pytest.mark.parametrize(
     "options",
     [
-        {"slow_ms": -1},
-        {"slow_ms": float("nan")},
-        {"exclude_success": "/health"},
-        {"exclude_success": ["health"]},
+        pytest.param({"slow_ms": -1}, id="negative-slow-ms"),
+        pytest.param({"slow_ms": float("nan")}, id="nan-slow-ms"),
+        pytest.param({"exclude_success": "/health"}, id="string-exclusion"),
+        pytest.param({"exclude_success": ["health"]}, id="relative-exclusion"),
     ],
 )
 def test_invalid_request_settings(options: dict[str, Any]) -> None:

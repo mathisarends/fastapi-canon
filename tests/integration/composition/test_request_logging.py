@@ -173,9 +173,12 @@ def test_stream_failure_after_headers_is_aborted(
     assert not hasattr(records[0], "problem_code")
 
 
-@pytest.mark.parametrize("fail_on", ["http.response.start", "http.response.body"])
+@pytest.mark.parametrize(
+    ("fail_on", "sent_status"),
+    [("http.response.start", None), ("http.response.body", 201)],
+)
 async def test_send_failure_records_only_successfully_sent_status(
-    caplog: pytest.LogCaptureFixture, fail_on: str
+    caplog: pytest.LogCaptureFixture, fail_on: str, sent_status: int | None
 ) -> None:
     caplog.set_level(logging.INFO, logger="fastapi_canon.access")
     app = FastAPI()
@@ -210,7 +213,7 @@ async def test_send_failure_records_only_successfully_sent_status(
     records = [r for r in caplog.records if r.name == "fastapi_canon.access"]
     assert len(records) == 1
     assert records[0].event == "http.request.aborted"
-    assert records[0].status == (201 if fail_on == "http.response.body" else None)
+    assert records[0].status == sent_status
 
 
 def test_composition_logging_identity_and_late_installation() -> None:

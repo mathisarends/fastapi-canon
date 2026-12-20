@@ -21,34 +21,53 @@ _FULL = {
 @pytest.mark.parametrize(
     ("paths", "expected"),
     [
-        (["README.md"], {"static"}),
-        (["AGENTS.md"], {"static"}),
-        (["docs/01-start.md"], {"static"}),
-        (["docs/12-mcp.md"], {"static"}),
-        (["docs/21-public-api.md", "examples/sse/README.md", "LICENSE"], set()),
-        (["tests/unit/error/test_error.py"], {"static", "types", "python"}),
-        (
+        pytest.param(["README.md"], {"static"}, id="readme"),
+        pytest.param(["AGENTS.md"], {"static"}, id="agent-instructions"),
+        pytest.param(["docs/01-start.md"], {"static"}, id="first-guide"),
+        pytest.param(["docs/12-mcp.md"], {"static"}, id="mcp-guide"),
+        pytest.param(
+            ["docs/21-public-api.md", "examples/sse/README.md", "LICENSE"],
+            set(),
+            id="unchecked-docs",
+        ),
+        pytest.param(
+            ["tests/unit/error/test_error.py"],
+            {"static", "types", "python"},
+            id="unit-test",
+        ),
+        pytest.param(
             ["tests/integration/integrations/database/test_cli.py"],
             {"static", "types", "python", "postgres"},
+            id="database-test",
         ),
-        (
+        pytest.param(
             ["fastapi_canon/websockets/codegen/python.py"],
             {"static", "types", "python", "clients"},
+            id="websocket-codegen",
         ),
-        (["tests/typescript/app-sdk/http.mjs"], {"static", "clients", "python"}),
-        (
+        pytest.param(
+            ["tests/typescript/app-sdk/http.mjs"],
+            {"static", "clients", "python"},
+            id="typescript-test",
+        ),
+        pytest.param(
             ["fastapi_canon/codegen/config.py", "docs/config.md"],
             {"static", "types", "python", "clients"},
+            id="codegen-and-docs",
         ),
-        (
+        pytest.param(
             ["tests/unit/error/test_error.py", "tests/typescript/app-sdk/http.mjs"],
             {"static", "types", "python", "clients"},
+            id="python-and-typescript-tests",
         ),
-        (
+        pytest.param(
             ["tests/fixtures/sse/generated/index.ts", "uv.lock"],
             _FULL - {"full"},
+            id="generated-client-and-lockfile",
         ),
-        (["tests/fixtures/new_input", "docs/moved.md"], _FULL),
+        pytest.param(
+            ["tests/fixtures/new_input", "docs/moved.md"], _FULL, id="unknown-path"
+        ),
     ],
 )
 def test_pr_diff_selects_affected_checks(paths: list[str], expected: set[str]) -> None:

@@ -772,7 +772,7 @@ def test_invalid_runtime_factory_result_fails_before_app_mutation(
 
     report = composition.check(app)
 
-    assert any(issue.code == "canon.mcp.E002" for issue in report.issues)
+    assert "canon.mcp.E002" in [issue.code for issue in report.issues]
     with pytest.raises(FeatureConfigurationError, match=parameter):
         composition.build(app)
     assert tuple(app.routes) == routes

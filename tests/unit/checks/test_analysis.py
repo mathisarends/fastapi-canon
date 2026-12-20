@@ -968,6 +968,7 @@ routers = [dreaming]
         "session = APIRouter(prefix='/{session_id}', requires=accessible_session, "
         "include=[actions, settings])",
     ],
+    ids=["include-router", "include-routers", "constructor"],
 )
 def test_included_operations_inherit_gate_contracts_and_missing_mappings(
     tmp_path: Path, mount: str

@@ -227,13 +227,13 @@ async def test_same_batch_cancel_before_task_start_keeps_one_batch_response():
 @pytest.mark.parametrize(
     "invalid",
     [
-        {"params": {"id": True}},
-        {"params": {"id": None}},
-        {"params": {"id": []}},
-        {"params": {"id": 1, "extra": True}},
-        {"params": [1]},
-        {"jsonrpc": "1.0"},
-        {"extra": True},
+        pytest.param({"params": {"id": True}}, id="boolean-id"),
+        pytest.param({"params": {"id": None}}, id="null-id"),
+        pytest.param({"params": {"id": []}}, id="list-id"),
+        pytest.param({"params": {"id": 1, "extra": True}}, id="extra-param"),
+        pytest.param({"params": [1]}, id="positional-params"),
+        pytest.param({"jsonrpc": "1.0"}, id="wrong-version"),
+        pytest.param({"extra": True}, id="extra-member"),
     ],
 )
 async def test_malformed_cancel_notifications_do_not_cancel_work(invalid):
@@ -586,11 +586,9 @@ async def test_binary_stream() -> None:
     stream_metrics = StreamMetrics()
     rpc = RpcDefinition(middleware=[stream_metrics])
     rpc.stream("/frames", frames)
-    async with RpcTestClient(rpc, "/frames") as client:
+    async with asyncio.timeout(10), RpcTestClient(rpc, "/frames") as client:
         assert await client.next_frame() == b"one"
-        while client.socket.closed is None:
-            await asyncio.sleep(0)
-        assert client.socket.closed == (RpcConnectionClose.NORMAL, "")
+        assert await client.closed() == (RpcConnectionClose.NORMAL, "")
     assert stream_metrics.sent == [3]
 
 
@@ -857,7 +855,15 @@ async def test_batches_reserve_capacity_per_item_and_preserve_response_shape():
             await serving
 
 
-@pytest.mark.parametrize("frame", [[], [42], [[{"id": 1}]], [None] * 33])
+@pytest.mark.parametrize(
+    "frame",
+    [
+        pytest.param([], id="empty"),
+        pytest.param([42], id="non-object-member"),
+        pytest.param([[{"id": 1}]], id="nested-batch"),
+        pytest.param([None] * 33, id="too-many-members"),
+    ],
+)
 async def test_invalid_batches_do_not_consume_admission_or_create_nested_batches(frame):
     async with asyncio.timeout(10):
         socket = InMemorySocket("/rpc")
@@ -1266,12 +1272,17 @@ async def test_contracts_reject_with_their_message_by_default() -> None:
 @pytest.mark.parametrize(
     "raises",
     [
-        [RpcErrorBinding(SessionNotFound)],
-        [SessionNotFound],
-        [
-            rejects(SessionNotFound, RpcRejection.NOT_FOUND),
-            rejects(SessionNotFound, RpcRejection.UNAVAILABLE),
-        ],
+        pytest.param(
+            [RpcErrorBinding(SessionNotFound)], id="binding-without-rejection"
+        ),
+        pytest.param([SessionNotFound], id="bare-exception"),
+        pytest.param(
+            [
+                rejects(SessionNotFound, RpcRejection.NOT_FOUND),
+                rejects(SessionNotFound, RpcRejection.UNAVAILABLE),
+            ],
+            id="duplicate-exception",
+        ),
     ],
 )
 def test_endpoint_rejects_takes_one_rejecting_binding_per_exception(raises) -> None:

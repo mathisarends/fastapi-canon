@@ -94,17 +94,32 @@ def test_render_problem_rejects_wrong_exception() -> None:
 @pytest.mark.parametrize(
     "overrides",
     [
-        {"detail": cast("Callable[[SessionNotFound], str]", lambda _: 42)},
-        {
-            "extensions_model": SessionFields,
-            "extensions": lambda _: {"session_id": "invalid"},
-        },
-        {
-            "extensions_model": SessionFields,
-            "extensions": cast("Callable[[SessionNotFound], object]", lambda _: 42),
-        },
-        {"headers": cast("Callable[[SessionNotFound], object]", lambda _: 42)},
-        {"headers": lambda _: {"Content-Type": "text/plain"}},
+        pytest.param(
+            {"detail": cast("Callable[[SessionNotFound], str]", lambda _: 42)},
+            id="non-string-detail",
+        ),
+        pytest.param(
+            {
+                "extensions_model": SessionFields,
+                "extensions": lambda _: {"session_id": "invalid"},
+            },
+            id="invalid-extension-value",
+        ),
+        pytest.param(
+            {
+                "extensions_model": SessionFields,
+                "extensions": cast("Callable[[SessionNotFound], object]", lambda _: 42),
+            },
+            id="non-object-extensions",
+        ),
+        pytest.param(
+            {"headers": cast("Callable[[SessionNotFound], object]", lambda _: 42)},
+            id="non-object-headers",
+        ),
+        pytest.param(
+            {"headers": lambda _: {"Content-Type": "text/plain"}},
+            id="content-type-header",
+        ),
     ],
 )
 def test_render_problem_rejects_invalid_callback_results(

@@ -12,8 +12,6 @@ class Registration(BaseModel):
     email: str
 
 
-@router.post(
-    "/users", status_code=201, operation_id="register_user", response_model=UUID
-)
+@router.post("/users", status_code=201, operation_id="register_user")
 async def register(body: Registration, create: Inject[RegisterUser]) -> UUID:
     return await create(body.email)

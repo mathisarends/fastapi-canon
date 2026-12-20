@@ -80,7 +80,12 @@ async def test_python_middleware_injects_active_trace_into_real_no_params_call(
 
 
 @pytest.mark.parametrize(
-    "metadata", [{"other": "x"}, {"baggage": "x" * 4096}, {"traceparent": 42}]
+    "metadata",
+    [
+        pytest.param({"other": "x"}, id="unknown-key"),
+        pytest.param({"baggage": "x" * 4096}, id="oversized-baggage"),
+        pytest.param({"traceparent": 42}, id="non-string-traceparent"),
+    ],
 )
 async def test_bad_client_metadata_is_observed_and_never_sent_or_retried(
     pool_runtime, metadata

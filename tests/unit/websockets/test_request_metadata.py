@@ -15,13 +15,13 @@ from pydantic import BaseModel, ValidationError
 @pytest.mark.parametrize(
     "metadata",
     [
-        None,
-        [],
-        {"other": "x"},
-        {"traceparent": 1},
-        {"baggage": "x" * 4096},
-        {"baggage": "\ud800"},
-        {"baggage": "é" * 2048},
+        pytest.param(None, id="null"),
+        pytest.param([], id="list"),
+        pytest.param({"other": "x"}, id="unknown-key"),
+        pytest.param({"traceparent": 1}, id="non-string-traceparent"),
+        pytest.param({"baggage": "x" * 4096}, id="oversized-baggage"),
+        pytest.param({"baggage": "\ud800"}, id="lone-surrogate"),
+        pytest.param({"baggage": "é" * 2048}, id="oversized-multibyte-baggage"),
     ],
 )
 async def test_invalid_metadata_is_rejected_before_handler_or_scope_adoption(metadata):

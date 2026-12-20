@@ -7,17 +7,25 @@ from fastapi_canon.error import ErrorConfigurationError, ErrorRegistry
 @pytest.mark.parametrize(
     "response",
     [
-        {
-            "description": "Server-sent event stream",
-            "content": {"text/event-stream": {"schema": {"type": "string"}}},
-        },
-        {
-            "description": "PDF document",
-            "content": {
-                "application/pdf": {"schema": {"type": "string", "format": "binary"}}
+        pytest.param(
+            {
+                "description": "Server-sent event stream",
+                "content": {"text/event-stream": {"schema": {"type": "string"}}},
             },
-        },
-        {"description": "Service is ready"},
+            id="event-stream",
+        ),
+        pytest.param(
+            {
+                "description": "PDF document",
+                "content": {
+                    "application/pdf": {
+                        "schema": {"type": "string", "format": "binary"}
+                    }
+                },
+            },
+            id="binary-file",
+        ),
+        pytest.param({"description": "Service is ready"}, id="description-only"),
     ],
 )
 def test_manual_responses_without_canon_metadata_are_preserved(
