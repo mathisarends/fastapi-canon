@@ -4,6 +4,7 @@ from ._version import __version__
 from .composition import (
     APIRouter,
     Background,
+    BackgroundOptions,
     ChannelOptions,
     Composition,
     ErrorOptions,
@@ -44,6 +45,7 @@ __all__ = [
     "APIRouteOptions",
     "APIRouter",
     "Background",
+    "BackgroundOptions",
     "BinaryBody",
     "CanonResponse",
     "ChannelOptions",

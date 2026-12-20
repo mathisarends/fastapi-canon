@@ -4,6 +4,13 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ## Unreleased
 
+### Breaking changes
+
+- [Background shutdown](docs/13-background.md#failures-and-shutdown) now gives
+  all groups a shared five seconds to finish deliveries and periodic passes.
+  For immediate cancellation, pass `background=BackgroundOptions(grace_seconds=0)`
+  to `build()` or `grace_seconds=0` to `run_background()` or `group.run()`.
+
 ### Added
 
 - Register [`@webrtc` endpoints](docs/11-webrtc.md) on features to signal an

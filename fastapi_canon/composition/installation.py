@@ -33,6 +33,7 @@ from fastapi_canon.openapi import (
 from fastapi_canon.routing.traversal import iter_contract_mounts, iter_contract_routes
 
 if TYPE_CHECKING:
+    from fastapi_canon.composition.background import BackgroundOptions
     from fastapi_canon.composition.feature import ErrorOptions, Feature
     from fastapi_canon.logging import Logging
 
@@ -76,7 +77,7 @@ class Installation:
     integration_ids: tuple[int, ...]
     logging: Logging | None
     request_logging: bool
-    background: bool
+    background: BackgroundOptions | None
     override_ids: tuple[int, ...]
     middleware_ids: tuple[int, ...]
     outer_middleware_ids: tuple[int, ...]
@@ -122,7 +123,7 @@ def apply_composition(
     composition: CompositionConfig,
     finalizers: IntegrationFinalizers,
     *,
-    background: bool,
+    background: BackgroundOptions | None,
 ) -> bool:
     raw_app: object = app
     if not isinstance(raw_app, FastAPI):
@@ -189,9 +190,11 @@ def apply_composition(
         app, composition.middleware, outer=composition.outer_middleware
     )
     background_lifespans: tuple[ApplicationLifespan, ...] = ()
-    if background and any(feature.background for feature in composition.features):
+    if background is not None and any(
+        feature.background for feature in composition.features
+    ):
         plan = background_plan(composition)
-        background_lifespans = (plan.lifespan(container),)
+        background_lifespans = (plan.lifespan(container, background),)
     app.router.lifespan_context = compose_lifespan(
         original_lifespan,
         (
@@ -294,7 +297,9 @@ def _include_routes_without_event_handlers(
 
 
 def _requested_installation(
-    composition: CompositionConfig, finalizers: IntegrationFinalizers, background: bool
+    composition: CompositionConfig,
+    finalizers: IntegrationFinalizers,
+    background: BackgroundOptions | None,
 ) -> Installation:
     return Installation(
         background=background,

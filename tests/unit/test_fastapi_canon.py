@@ -9,6 +9,7 @@ APPLICATION_NAMES = {
     "APIRouteOptions",
     "APIRouter",
     "Background",
+    "BackgroundOptions",
     "BinaryBody",
     "CanonResponse",
     "ChannelOptions",

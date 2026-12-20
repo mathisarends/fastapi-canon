@@ -132,7 +132,27 @@ or on `.consume()` for an individual queue.
 Periodic and consumer errors are logged and their loops continue. An
 embedded listener restarts after one second on failure. In a separate
 process a failed listener cancels its siblings and raises so a supervisor
-can restart the process. Let cancellation propagate during shutdown.
+can restart the process.
+
+**Unreleased.** All background groups started together share one shutdown
+deadline. The default is five seconds. To change it for the FastAPI app,
+pass `BackgroundOptions` when building the app.
+
+```python
+from fastapi_canon import BackgroundOptions
+
+app = composition.build(FastAPI(), background=BackgroundOptions(grace_seconds=10))
+```
+
+In a separate process, use `await composition.run_background(grace_seconds=10)`.
+Set `grace_seconds=0` for immediate cancellation.
+
+When the FastAPI lifespan exits or you cancel the runner, Canon stops polling
+and cancels listeners and pending claims. Current periodic passes and claimed
+deliveries can finish, including scope cleanup and acknowledgement. At the
+deadline Canon cancels remaining work and waits for cleanup before closing
+services. Let `CancelledError` propagate. Allow extra time for cleanup and
+HTTP shutdown. For process crashes, use recoverable claims in your source.
 
 ## Scale across processes
 
@@ -145,11 +165,11 @@ run this **inside the existing election loop** with an APP container.
 await repository.reconcile(provisioner.slots())
 async with asyncio.TaskGroup() as group:
     group.create_task(watch_leadership(connection))
-    group.create_task(scheduler.run(container))
+    group.create_task(scheduler.run(container, grace_seconds=0))
 ```
 
-Have the watcher raise on leadership loss to cancel the group. Keep ownership
-checks in the repository. Leave this group out of automatic startup.
+Have the watcher raise on leadership loss to cancel the group immediately.
+Keep ownership checks in the repository. Leave this group out of automatic startup.
 For independent consumers across replicas, use atomic database claims.
 
 ---
