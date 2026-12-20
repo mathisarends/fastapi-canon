@@ -190,10 +190,17 @@ declared client error. Undeclared failures send `internal_error` and are logged.
 
 ## Unexpected exceptions
 
-Undeclared implementation failures are returned as an internal JSON-RPC error
-without exposing their exception text. A transport may supply an
-`error_mapper` to map selected exceptions to application errors, while logs
-retain the original failure for operators.
+An unexpected exception produces JSON-RPC `error.code = -32603` and
+`error.data.code = "internal_error"`, regardless of other `raises=` declarations.
+Only the server log contains the exception text.
+
+In generated clients, catch `RpcRemoteError` and match `rpc_code` (Python) or
+`rpcCode` (TypeScript) against `-32603`. Both expose `code = "internal_error"`.
+`RpcTestError` exposes the same `rpc_code` and `code`, with `problem=None`.
+
+Declared Canon [errors](../../02-errors.md) carry their application code in
+`error.data.problem.code`. Catch `ProblemError` and inspect `problem.code`.
+A transport can map selected exceptions with `error_mapper`.
 
 Validation, parse, invalid-request, and unknown-method failures use fastapi_canon.websockets's
 built-in JSON-RPC errors and do not need to be declared.
