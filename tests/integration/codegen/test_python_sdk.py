@@ -105,6 +105,30 @@ async def test_python_sdk_round_trips_formatted_strings(
         assert len(requests) == 3
 
 
+async def test_python_sdk_decodes_router_gate_errors_before_http_and_sse(
+    records_sdk: ModuleType,
+) -> None:
+    since = datetime.fromisoformat("2026-12-12T19:39:00Z")
+    owner = UUID(int=1)
+    missing = UUID(int=0)
+    body = records_sdk.Record(id=missing, label="test", relatedIds=[], started_at=since)
+    async with (
+        asyncio.timeout(15),
+        serve(app) as base,
+        records_sdk.Service(base.replace("ws://", "http://")) as api,
+    ):
+        with pytest.raises(records_sdk.ProblemError) as http:
+            await api.records.save(
+                record_id=missing, owner=owner, x_trace=owner, since=since, body=body
+            )
+        assert isinstance(http.value.problem, records_sdk.RecordMissingProblem)
+        with pytest.raises(records_sdk.ProblemError) as stream:
+            await anext(
+                api.records.events(record_id=UUID(int=2), since=since, owners=[owner])
+            )
+        assert isinstance(stream.value.problem, records_sdk.AccessDeniedProblem)
+
+
 async def test_python_sdk_stream_uses_the_same_record_model_and_formats(
     records_sdk: ModuleType,
 ) -> None:

@@ -57,6 +57,10 @@ Use `case Error(error=exc)` in class patterns. The dataclass field is now
 `error`. Reading `mapping.exception` still returns the same exception class.
 Domain exceptions and response payloads stay the same.
 
+Regenerate Python SSE clients. When opening a stream, branch on
+`isinstance(error.problem, YourProblem)` for known HTTP problems.
+Catch `ProtocolError` when a declared response fails schema validation.
+
 ## Unreleased access gates
 
 - Move the authentication provider into a typed

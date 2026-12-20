@@ -24,6 +24,9 @@ All notable changes to `fastapi-canon` are documented in this file.
 - `Error` requires keyword arguments. Replace the first positional argument or
   `exception=` with `error=`, as in `Error(error=Missing, status=404, code="missing")`.
   Update [wrappers and class patterns](docs/24-upgrading.md#unreleased-error-mappings).
+- Regenerate Python SSE clients. Handle declared HTTP problems with
+  `isinstance(error.problem, YourProblem)` and catch `ProtocolError` for
+  [invalid declared responses](docs/integrations/sse/01-clients.md#http-error-contracts).
 - Replace `authenticated(User, error=login_required)` with a typed
   [`@authenticated(error=login_required)`](docs/05-composition.md#access-gates)
   function returning `User`. Move credential extraction into this function and

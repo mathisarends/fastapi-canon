@@ -5,7 +5,12 @@ from typing import Literal
 import httpx
 import pytest
 from examples.sse.agent_runs.errors import consume_with_errors
-from examples.sse.agent_runs.generated_python import Client, HttpError, ProblemError
+from examples.sse.agent_runs.generated_python import (
+    Client,
+    HttpError,
+    ProblemError,
+    ProtocolError,
+)
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi_canon.sse.codegen.ir import build_ir
@@ -42,8 +47,13 @@ VALIDATION = {
     ("body", "media_type", "expected"),
     [
         (VALIDATION, "application/problem+json", None),
-        ({**VALIDATION, "errors": [{}]}, "application/problem+json", ProblemError),
-        ({**VALIDATION, "code": "other"}, "application/problem+json", ProblemError),
+        ({**VALIDATION, "errors": [{}]}, "application/problem+json", ProtocolError),
+        ({**VALIDATION, "code": "other"}, "application/problem+json", ProtocolError),
+        (
+            {**VALIDATION, "type": "urn:unknown"},
+            "application/problem+json",
+            ProblemError,
+        ),
         (VALIDATION, "application/json", HttpError),
         ("<html>Bad gateway</html>", "text/html", HttpError),
         ([], "application/json", HttpError),

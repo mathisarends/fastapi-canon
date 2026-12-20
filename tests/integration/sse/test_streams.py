@@ -550,10 +550,8 @@ def test_export_and_generate_both_clients(tmp_path: Path, language: str) -> None
                             )
                         ]
                     assert raised.value.problem.status == 404
-                    problem = models.RunNotFoundProblem.model_validate(
-                        raised.value.problem.model_dump(exclude_unset=True)
-                    )
-                    assert problem.code == "run_not_found"
+                    assert isinstance(raised.value.problem, models.RunNotFoundProblem)
+                    assert raised.value.problem.code == "run_not_found"
 
             asyncio.run(consume())
         finally:

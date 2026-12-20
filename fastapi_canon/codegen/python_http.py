@@ -195,18 +195,10 @@ class PythonHttp:
         document = self._types.document
         for raw in endpoint.failures:
             for media, entry in resolve_ref(document, raw).get("content", {}).items():
-                if (
-                    media.partition(";")[0].strip().lower()
-                    != "application/problem+json"
+                for uri, payload in self._types.http_problems(
+                    media, entry.get("schema", {})
                 ):
-                    continue
-                schema = entry.get("schema", {})
-                for variant in schema.get("oneOf", schema.get("anyOf", [schema])):
-                    shape = resolve_ref(document, variant)
-                    uri = shape.get("properties", {}).get("type", {}).get("const")
-                    if not isinstance(uri, str):
-                        continue
-                    model = self._models.add("HttpProblem", self._types.parse(variant))
+                    model = self._models.add("HttpProblem", payload)
                     if self.problems.setdefault(uri, model.name) != model.name:
                         raise ValueError(f"Conflicting HTTP problem models for {uri}")
 

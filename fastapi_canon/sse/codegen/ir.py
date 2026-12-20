@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, cast
 
@@ -180,6 +181,7 @@ class Operation:
     deprecated: bool = False
     canon_stream: bool = False
     problems: tuple[tuple[str, Type], ...] = ()
+    http_problems: tuple[tuple[str, Type], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -365,6 +367,7 @@ def build_ir(
                     types.parse(content["application/json"].get("schema", {})),
                     request.get("required", False),
                 )
+            http_problems: dict[str, Type] = {}
             for code, value in sorted(responses.items()):
                 if code.startswith("2"):
                     continue
@@ -376,6 +379,13 @@ def build_ir(
                                 code, types.parse(error_media["schema"]), media_type
                             )
                         )
+                        for uri, payload in types.http_problems(
+                            media_type, error_media["schema"]
+                        ):
+                            if http_problems.setdefault(uri, payload) != payload:
+                                raise ContractError(
+                                    f"Conflicting HTTP problem models for {uri}"
+                                )
             problem_bindings: list[tuple[str, Type]] = []
             profile = raw.get("x-canon-stream")
             if profile is not None:
@@ -410,6 +420,7 @@ def build_ir(
                     raw.get("deprecated", False),
                     profile is not None,
                     tuple(problem_bindings),
+                    tuple(http_problems.items()),
                 )
             )
     for keys, name in names:
@@ -454,6 +465,24 @@ class OpenApiTypes:
             for name in todo:
                 result[name] = Declaration(name, self.parse(self.pending[name]))
         return tuple(result[name] for name in sorted(result))
+
+    def http_problems(
+        self, media_type: str, schema: Document | bool
+    ) -> Iterator[tuple[str, Type]]:
+        media = media_type.partition(";")[0].strip().lower()
+        if media != "application/problem+json" or isinstance(schema, bool):
+            return
+        root = resolve_ref(self.document, schema)
+        for variant in root.get("oneOf", root.get("anyOf", [schema])):
+            if isinstance(variant, bool):
+                continue
+            shape = resolve_ref(self.document, variant)
+            type_field = shape.get("properties", {}).get("type")
+            if not isinstance(type_field, dict):
+                continue
+            uri = cast(Document, type_field).get("const")
+            if isinstance(uri, str):
+                yield uri, self.parse(variant)
 
     def parse(self, schema: Any) -> Type:
         if schema is True or schema == {}:

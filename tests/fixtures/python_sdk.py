@@ -8,7 +8,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel, Field
 
-from fastapi_canon import APIRouter, Composition, Feature
+from fastapi_canon import APIRouter, Composition, Error, Feature, gate
 
 
 class Note(BaseModel):
@@ -36,13 +36,35 @@ class Record(BaseModel):
     finished_at: datetime | None = None
 
 
-router = APIRouter()
+class RecordMissing(Exception):
+    pass
 
 
-@router.put(
-    "/records/{record_id}",
+class AccessDenied(Exception):
+    pass
+
+
+not_found = Error(error=RecordMissing, status=404, code="record_missing")
+access_denied = Error(error=AccessDenied, status=403, code="access_denied")
+
+
+@gate(raises=[not_found, access_denied])
+async def accessible_record(record_id: UUID) -> bool:
+    if record_id.int == 0:
+        raise RecordMissing
+    if record_id.int == 2:
+        raise AccessDenied
+    return True
+
+
+records = APIRouter(
+    prefix="/records/{record_id}", tags=["records"], requires=accessible_record
+)
+
+
+@records.put(
+    "",
     operation_id="records.save",
-    tags=["records"],
     response_model_exclude_unset=True,
 )
 async def save_record(
@@ -55,16 +77,19 @@ async def save_record(
     return record
 
 
-@router.get(
-    "/records/{record_id}/events",
+@records.get(
+    "/events",
     operation_id="records.events",
-    tags=["records"],
     response_class=EventSourceResponse,
 )
 async def record_events(
     record_id: UUID, since: datetime, owners: Annotated[list[UUID], Query()]
 ) -> AsyncIterator[Record]:
     yield Record(id=record_id, label="event", relatedIds=owners, started_at=since)
+
+
+router = APIRouter()
+router.include_router(records)
 
 
 @router.post("/items/{key}", operation_id="items.notes.save", tags=["public"])
