@@ -66,13 +66,13 @@ class RunProvider(Provider):
 
 
 authentication_required = Error(
-    AuthenticationRequired,
+    error=AuthenticationRequired,
     status=401,
     code="authentication_required",
     title="Authentication required",
 )
 run_not_found = Error(
-    RunNotFound,
+    error=RunNotFound,
     status=404,
     code="run_not_found",
     title="Run not found",

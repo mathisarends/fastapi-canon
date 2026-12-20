@@ -289,7 +289,7 @@ def test_public_verify_plan(monkeypatch: pytest.MonkeyPatch) -> None:
     installs = [
         command for command in commands if command[:3] == ["uv", "pip", "install"]
     ]
-    assert len(installs) == 15
+    assert len(installs) == 13
     assert any("fastapi-canon[uploads]==0.6.0" in command for command in installs)
     assert any(
         "fastapi-canon[uploads,codegen]==0.6.0" in command for command in installs
@@ -310,11 +310,11 @@ def test_public_verify_plan(monkeypatch: pytest.MonkeyPatch) -> None:
     assert any(
         "fastapi-canon[postgres,migrations]==0.6.0" in command for command in installs
     )
-    assert any("fastapi-canon[websockets]==0.6.0" in command for command in installs)
+    assert any("fastapi-canon==0.6.0" in command for command in installs)
     assert any("fastapi-canon[mcp]==0.6.0" in command for command in installs)
     assert any("fastapi-canon[mcp-tasks]==0.6.0" in command for command in installs)
     assert any(
-        "fastapi-canon[sse,websockets,codegen,otel,mcp,uploads]==0.6.0" in command
+        "fastapi-canon[codegen,otel,mcp,uploads]==0.6.0" in command
         for command in installs
     )
     smokes = [command for command in commands if "-I" in command]
@@ -328,15 +328,11 @@ def test_public_verify_plan(monkeypatch: pytest.MonkeyPatch) -> None:
         ["fastapi-canon", "--database", "--sqlite", "--migrations"],
         ["fastapi-canon", "--database", "--sqlite", "--migrations", "--sqlmodel"],
         ["fastapi-canon", "--database", "--migrations"],
-        ["fastapi-canon", "sse"],
-        ["fastapi-canon", "websockets"],
         ["fastapi-canon", "--mcp"],
         ["fastapi-canon", "--mcp", "--mcp-tasks"],
         ["fastapi-canon", "--uploads"],
         [
             "fastapi-canon",
-            "sse",
-            "websockets",
             "--otel",
             "--mcp",
             "--uploads",

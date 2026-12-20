@@ -32,7 +32,7 @@ def make_error(**overrides: object) -> Error[SessionNotFound]:
     }
     values.update(overrides)
     factory = cast("Callable[..., Error[SessionNotFound]]", Error)
-    return factory(SessionNotFound, **values)
+    return factory(error=SessionNotFound, **values)
 
 
 def test_render_problem_serializes_typed_extensions_and_headers() -> None:

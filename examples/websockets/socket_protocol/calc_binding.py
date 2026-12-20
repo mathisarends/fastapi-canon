@@ -9,7 +9,7 @@ client such as cdpify around the socket, and its TypeScript source would type
 commands with the devtools-protocol package.
 """
 
-from fastapi_canon.integrations.websockets.codegen.bindings import (
+from fastapi_canon.websockets.codegen.bindings import (
     BindingContext,
     SocketBinding,
 )

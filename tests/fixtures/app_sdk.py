@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
 from fastapi_canon import APIRouter, Composition, Feature
-from fastapi_canon.integrations.websockets import WebSocketChannel
+from fastapi_canon.websockets import WebSocketChannel
 
 
 class Opened(BaseModel):

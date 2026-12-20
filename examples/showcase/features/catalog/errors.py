@@ -11,7 +11,7 @@ class UnavailableExtensions(BaseModel):
 
 
 product_not_found = Error(
-    ProductNotFound,
+    error=ProductNotFound,
     status=404,
     code="product_not_found",
     title="Product not found",
@@ -19,7 +19,7 @@ product_not_found = Error(
     description="The requested product identifier is unknown.",
 )
 product_unavailable = Error(
-    ProductUnavailable,
+    error=ProductUnavailable,
     status=409,
     code="product_unavailable",
     title="Product unavailable",

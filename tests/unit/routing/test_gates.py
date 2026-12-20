@@ -14,7 +14,7 @@ def test_invalid_requirements_are_not_treated_as_public(invalid: Any) -> None:
 
 
 def test_authentication_and_denial_require_matching_statuses() -> None:
-    error = Error(ValueError, status=400, code="invalid")
+    error = Error(error=ValueError, status=400, code="invalid")
     with pytest.raises(ConfigurationError, match="401"):
         authenticated(error=error)
     with pytest.raises(ConfigurationError, match="403"):
@@ -26,7 +26,9 @@ def test_authentication_requires_a_concrete_return_type() -> None:
         return None
 
     with pytest.raises(ConfigurationError, match="concrete identity"):
-        authenticated(error=Error(ValueError, status=401, code="invalid"))(optional)
+        authenticated(error=Error(error=ValueError, status=401, code="invalid"))(
+            optional
+        )
 
 
 def test_missing_path_input_cannot_be_supplied_by_query() -> None:
@@ -55,7 +57,7 @@ def test_websocket_cannot_silently_inherit_http_gate() -> None:
         await websocket.accept()
 
     parent = APIRouter(requires=staff)
-    with pytest.raises(ConfigurationError, match="websocket_policy"):
+    with pytest.raises(ConfigurationError, match="cannot inherit Canon gates"):
         parent.include_router(child)
 
 

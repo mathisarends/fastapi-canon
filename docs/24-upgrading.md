@@ -3,6 +3,64 @@
 Apply the steps between your installed and target versions, oldest first.
 For older releases, follow the linked guides for complete instructions.
 
+## Unreleased transports
+
+Remove the `sse` and `websockets` extras. The base install requires
+`pydantic>=2.11.2,<3`, `pydantic-core>=2.33` and `typing-extensions>=4.12.2`. Keep `[codegen]` for client generation.
+
+```python
+from fastapi_canon import APIRouter, WebSocketChannel
+from fastapi_canon.websockets import Socket, WebSocketOptions
+
+router = APIRouter(websocket=WebSocketOptions(strict_errors=True))
+```
+
+Replace the prefixes `fastapi_canon.integrations.websockets` and
+`fastapi_canon.integrations.sse` with `fastapi_canon.websockets` and
+`fastapi_canon.sse`. Use the same change for logger filters and the
+`fastapi_canon.websockets.socket_bindings` entry point group.
+Existing SSE routes still use `fastapi.sse.EventSourceResponse`.
+
+### WebSocket imports and router options
+
+Replace `APIRouter(websocket_policy=WebSocketPolicy(...))` with
+`APIRouter(websocket=WebSocketOptions(...))`. Read `router.websocket_options`
+instead of `router.websocket_policy`. The native `@router.websocket` decorator
+is unchanged. Included routers still need the same
+[options or an extension](20-routers.md#share-websocket-connection-options).
+
+Drop the `Rpc` prefix from these imports and annotations in the WebSocket server API.
+Keep `WebSocketChannel`, `RpcError`, `RpcServer` and other RPC names unchanged.
+
+| Previous name | New name |
+| --- | --- |
+| `RpcSocket` | `Socket` |
+| `RpcSocketMessage` | `SocketMessage` |
+| `RpcSocketProtocol` | `SocketProtocol` |
+| `RpcMessageType` | `MessageType` |
+| `RpcConnection` | `Connection` |
+| `RpcConnectionExpiry` | `ConnectionExpiry` |
+| `RpcHandshake` | `Handshake` |
+| `RpcDisconnect` | `Disconnect` |
+| `RpcLimits` | `Limits` |
+| `RpcBinaryInput` | `BinaryInput` |
+| `RpcBinaryOutput` | `BinaryOutput` |
+| `RpcMiddleware` | `Middleware` |
+
+## Unreleased error mappings
+
+Pass the exception class by keyword in every [error mapping](02-errors.md).
+Change `Error(ProjectMissing, status=404, code="project_missing")` to
+`Error(error=ProjectMissing, status=404, code="project_missing")`.
+Rename `exception=` to `error=` in calls, wrappers and `dataclasses.replace()`.
+Use `case Error(error=exc)` in class patterns. The dataclass field is now
+`error`. Reading `mapping.exception` still returns the same exception class.
+Domain exceptions and response payloads stay the same.
+
+Regenerate Python SSE clients. When opening a stream, branch on
+`isinstance(error.problem, YourProblem)` for known HTTP problems.
+Catch `ProtocolError` when a declared response fails schema validation.
+
 ## Unreleased access gates
 
 - Move the authentication provider into a typed
@@ -12,7 +70,7 @@ For older releases, follow the linked guides for complete instructions.
   `raises=` directly on `APIRouter`. Use `router_factory` for application defaults.
 - Move `WebSocketPolicy.rejects` and `.rejections` to individual mounts.
   Use `requires=` and `raises=` for shared [access checks](20-routers.md#protect-websocket-operations).
-  Keep connection options such as middleware on `WebSocketPolicy`.
+  Keep connection options such as middleware on `WebSocketOptions`.
 
 ## Upgrade to 0.38.0
 
@@ -62,7 +120,7 @@ issue its session tokens with typed errors.
 
 | Before | Now |
 | --- | --- |
-| `from fastapi_canon.integrations.websockets import RpcChannel` | Import `WebSocketChannel` from the same module |
+| `fastapi_canon.integrations.websockets.RpcChannel` | Import `WebSocketChannel` from the same module |
 | `@channel.event()` | `@channel.stream()`, opened explicitly by the client |
 | `@router.binary_stream("/screencast")` | `@router.stream("/screencast")` with the same options |
 

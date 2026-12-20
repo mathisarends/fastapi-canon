@@ -100,7 +100,7 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
 
 
 def _inspect_rpc(args: argparse.Namespace) -> int:
-    from fastapi_canon.integrations.websockets.routes import inspect_rpc_mounts
+    from fastapi_canon.websockets.routes import inspect_rpc_mounts
 
     try:
         with open_application(

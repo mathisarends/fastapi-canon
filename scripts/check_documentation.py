@@ -31,10 +31,12 @@ def _check_documentation(root: Path = _ROOT) -> list[str]:
                 errors.append(f"{path.relative_to(root)}: install fastapi-canon extras")
             if re.search(r"from fastapi_(?:streams|rpckit|webrtc)\b", text):
                 errors.append(f"{path.relative_to(root)}: use fastapi_canon imports")
-            if re.search(r"from fastapi_canon\.(?:sse|websockets|webrtc)\b", text):
-                errors.append(
-                    f"{path.relative_to(root)}: use Canon integration namespaces"
-                )
+            if re.search(
+                r"from fastapi_canon\.(?:(?:integrations\.)?webrtc"
+                r"|integrations\.(?:sse|websockets))\b",
+                text,
+            ):
+                errors.append(f"{path.relative_to(root)}: use current Canon namespaces")
     return errors
 
 

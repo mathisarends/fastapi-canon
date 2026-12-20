@@ -4,11 +4,8 @@ from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi_canon import Inject, authenticated
 
-from app.authentication.application import (
-    AuthenticatedPrincipal,
-    AuthenticationFailed,
-    TokenVerifier,
-)
+from app.application import CurrentUser
+from app.authentication.application import AuthenticationFailed, TokenVerifier
 from app.authentication.presentation.errors import authentication_required
 
 bearer = HTTPBearer(
@@ -25,7 +22,7 @@ async def signed_in(
         Depends(bearer),
     ],
     verifier: Inject[TokenVerifier],
-) -> AuthenticatedPrincipal:
+) -> CurrentUser:
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise AuthenticationFailed
     return verifier.verify(token=credentials.credentials)

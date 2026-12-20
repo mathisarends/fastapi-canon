@@ -4,24 +4,33 @@ from uuid import UUID
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlmodel import SQLModel
 
 import app.features.tasks.infrastructure.models  # noqa: F401  # Registers the task tables.
+from app.application import CurrentUser
+from app.features.tasks.application import TaskService
+from app.features.tasks.infrastructure.repository import SqlTaskRepository
 from app.main import create_app
 
 
 @pytest.fixture
-async def client(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> AsyncIterator[AsyncClient]:
-    database_url = f"sqlite+aiosqlite:///{tmp_path / 'test.db'}"
-    monkeypatch.setenv("DATABASE_URL", database_url)
-
-    engine = create_async_engine(database_url)
+async def database(tmp_path: Path) -> AsyncIterator[AsyncEngine]:
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'test.db'}")
     async with engine.begin() as connection:
         await connection.run_sync(SQLModel.metadata.create_all)
+    try:
+        yield engine
+    finally:
+        await engine.dispose()
 
+
+@pytest.fixture
+async def client(
+    database: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[AsyncClient]:
+    monkeypatch.setenv("DATABASE_URL", str(database.url))
+    monkeypatch.setenv("AUTHENTICATION_LOCAL_USER_ID", str(UUID(int=1)))
     app = create_app()
     async with app.router.lifespan_context(app):
         async with AsyncClient(
@@ -30,8 +39,6 @@ async def client(
             headers={"Authorization": "Bearer local-development-token"},
         ) as test_client:
             yield test_client
-
-    await engine.dispose()
 
 
 async def test_task_http_flow(client: AsyncClient) -> None:
@@ -62,6 +69,22 @@ async def test_task_http_flow(client: AsyncClient) -> None:
         "tasks.create",
         "tasks.list_recent",
     }
+
+
+async def test_cannot_list_or_complete_another_users_task(
+    client: AsyncClient, database: AsyncEngine
+) -> None:
+    owner = CurrentUser(user_id=UUID(int=2))
+    async with AsyncSession(database) as session, session.begin():
+        tasks = TaskService(SqlTaskRepository(session), current_user=owner)
+        task = await tasks.create(title="Private task")
+        assert task.user_id == owner.user_id
+
+    listed = await client.get("/api/v1/tasks")
+    assert listed.json() == {"items": []}
+    response = await client.post(f"/api/v1/tasks/{task.id}/completion")
+    assert response.status_code == 404
+    assert response.json()["code"] == "task_not_found"
 
 
 @pytest.mark.parametrize("authorization", ["", "Bearer invalid-token"])

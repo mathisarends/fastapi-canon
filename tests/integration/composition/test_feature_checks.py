@@ -11,8 +11,8 @@ from fastapi_canon import APIRouter as ApplicationRouter
 from fastapi_canon import Composition, Feature, Inject
 from fastapi_canon.diagnostics import CheckContext, CheckIssue
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.websockets import WebSocketChannel
-from fastapi_canon.integrations.websockets.adapters.fastapi import CanonWebSocketRouter
+from fastapi_canon.websockets import WebSocketChannel
+from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 
 
 class MissingService:

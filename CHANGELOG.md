@@ -6,6 +6,27 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+- `Composition` adds the keyword-only `logging` parameter. Update wrappers that
+  mirror its signature and refresh dependency locks to include structlog.
+  Existing `request_logging=True` calls continue to use your own handlers.
+
+- Remove the `sse` and `websockets` extras and use Pydantic >=2.11.2,<3.
+  Import `WebSocketChannel` from `fastapi_canon`.
+  Move `fastapi_canon.integrations.websockets` and `fastapi_canon.integrations.sse`
+  imports to `fastapi_canon.websockets` and `fastapi_canon.sse`. Update
+  [logger filters and socket binding entry points](docs/24-upgrading.md#unreleased-transports).
+- Replace `APIRouter(websocket_policy=WebSocketPolicy(...))` with
+  `APIRouter(websocket=WebSocketOptions(...))`. Import `WebSocketOptions` from
+  `fastapi_canon.websockets` and drop the `Rpc` prefix from
+  [twelve transport types](docs/24-upgrading.md#websocket-imports-and-router-options),
+  including `Socket`, `Connection`, `Limits` and `Middleware`.
+
+- `Error` requires keyword arguments. Replace the first positional argument or
+  `exception=` with `error=`, as in `Error(error=Missing, status=404, code="missing")`.
+  Update [wrappers and class patterns](docs/24-upgrading.md#unreleased-error-mappings).
+- Regenerate Python SSE clients. Handle declared HTTP problems with
+  `isinstance(error.problem, YourProblem)` and catch `ProtocolError` for
+  [invalid declared responses](docs/integrations/sse/01-clients.md#http-error-contracts).
 - Replace `authenticated(User, error=login_required)` with a typed
   [`@authenticated(error=login_required)`](docs/05-composition.md#access-gates)
   function returning `User`. Move credential extraction into this function and
@@ -15,7 +36,7 @@ All notable changes to `fastapi-canon` are documented in this file.
   Update consumers of `inspect_app()` to recognize `router.requires` and
   `operation.requires` in place of `router.policy` for gate declarations.
   Move `WebSocketPolicy` rejection declarations to gates or the individual
-  [WebSocket mount](docs/20-routers.md#share-websocket-connection-policy).
+  [WebSocket mount](docs/20-routers.md#share-websocket-connection-options).
 - Forward `requires=` and `raises=` in wrappers around Canon WebSocket routes
   and channel mounts. Forward `requires=` on RPC methods and message streams,
   and `raises=` on gate decorators. Keep native WebSockets on a separate router.
@@ -29,13 +50,22 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Added
 
+- Enable [structured logging](docs/10-observability.md#structured-logging-unreleased)
+  with `logging=Logging(service="tasks")`. Application events and HTTP access
+  records share a request ID returned in `X-Request-ID`.
+
 - Declare [workers](docs/13-workers.md) on features and opt into FastAPI
   lifespan execution or run them in a separate process.
 - Enqueue worker commands in the business transaction with the optional
   [SQL outbox](docs/09-database.md#transactional-outbox).
+- [Short scopes](docs/09-database.md#authenticated-streams) opened with
+  `Inject[ServiceScope[T]]` or `Inject[Scoped[T]]` in HTTP, SSE and WebSocket
+  handlers carry the verified actor into each fresh REQUEST scope.
 
 ### Fixed
 
+- The source checker follows parent `requires=` gates through `include_router`
+  and `include_routers`, including exceptions raised by their prerequisites.
 - Router startup and shutdown handlers run once on FastAPI 0.166 and later.
 - On FastAPI 0.167 and later, router options accept `Annotated` dependencies
   and `inspect_app()` reports where each dependency was declared.

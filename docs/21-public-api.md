@@ -2,7 +2,8 @@
 
 Canon is one `fastapi-canon` distribution and one `fastapi_canon` import package.
 Integrations share its version; extras select optional dependencies.
-The base requires FastAPI, Pydantic and Dishka. Core imports and CLI help work
+The [unreleased base install](24-upgrading.md#unreleased-transports) includes HTTP,
+SSE, WebSockets and structlog. Core imports and CLI help work
 without codegen dependencies or telemetry runtimes.
 
 These docs follow the checkout. See [releases](93-releases.md#current-versions) for
@@ -14,11 +15,9 @@ scope.
 | Extra | Purpose |
 | --- | --- |
 | `uploads` | Multipart parser for single/multiple HTTP file uploads and form fields |
-| `sse` | Pydantic version required by typed SSE |
-| `websockets` | Pydantic, core-schema and typing requirements for RPC and sockets |
 | `otel` | Native FastAPI telemetry, observed Dishka ports and WebSocket middleware |
 | `otel-httpx`, `otel-sqlalchemy` | Automatic Dishka resource telemetry and explicit per-client/per-engine adapters |
-| `codegen` | Template, schema-validation and model dependencies for generators |
+| `codegen` | Jinja2 templates and JSON Schema validation for generators |
 | `database` | Async SQLAlchemy engine and session ownership, without a driver |
 | `sqlite`, `postgres` | Database integration with aiosqlite or asyncpg |
 | `sqlmodel` | SQLModel sessions on the same database integration |
@@ -28,10 +27,11 @@ scope.
 
 | Responsibility | Public imports | Guide |
 | --- | --- | --- |
-| Shared application router and composable channels | `fastapi_canon.APIRouter`, `fastapi_canon.integrations.websockets.WebSocketChannel` | [One feature router](20-routers.md) |
+| Shared application router and composable channels | `fastapi_canon.APIRouter`, `fastapi_canon.WebSocketChannel` | [One feature router](20-routers.md) |
 | Application composition and Dishka lifecycle | `fastapi_canon.Composition`, `Feature` | [Composition](05-composition.md#features) |
 | Background handlers (unreleased) | `fastapi_canon.Workers` | [Workers](13-workers.md) |
 | Transactional SQL work queue (unreleased) | `fastapi_canon.integrations.database.Outbox` | [Transactional outbox](09-database.md#transactional-outbox) |
+| Structured logging (unreleased) | `fastapi_canon.logging.Logging`, `RequestLogging` | [Observability](10-observability.md#structured-logging-unreleased) |
 | Typed transport dependencies and context hooks | `fastapi_canon.Inject` | [Dependency injection](integrations/websockets/06-dependencies.md) |
 | Composition checks and installed HTTP descriptions | `Composition.check(app)`, `fastapi_canon.check_app(app)`, `fastapi_canon.inspect_app(app)`; values `fastapi_canon.diagnostics.CheckReport`, `CheckIssue`, `CheckContext`, `CompositionInfo`, `FeatureInfo`, `OperationInfo` | [System checks](23-checks-and-diagnostics.md) |
 | Database ownership, feature tables, migrations and locks | `fastapi_canon.integrations.database.Database`, `Tables`, `AlembicMigrations`, `AcquireTransactionLock` | [Databases](09-database.md) |
@@ -40,9 +40,9 @@ scope.
 | HTTP routes and contracts | `fastapi_canon.APIRouter`, `Error`, `ErrorOptions`, `CanonResponse`; `Problem`; `fastapi_canon.error.ErrorRegistry` for manual assembly without `Composition` | [HTTP contracts](02-errors.md) |
 | Streaming HTTP request bodies | `fastapi_canon.BinaryBody` | [File uploads](08-file-transfers.md#streaming-uploads) |
 | Typed SSE | `APIRouter.get(..., response_class=EventSourceResponse)` | [SSE contracts](03-streaming.md) |
-| WebSocket JSON-RPC | `APIRouter.include_channel()` with `fastapi_canon.integrations.websockets.WebSocketChannel`; `Annotated[T, Path()]` for path variables | [WebSockets](04-websockets.md) |
-| Typed or raw WebSocket messages and binary streams | `@router.socket(path)`, `@router.stream(path)`; `RpcSocket` | [Sockets](integrations/websockets/05-sockets.md), [binary streams](integrations/websockets/04-streams.md) |
-| Shared WebSocket connection options | `APIRouter(websocket_policy=...)` with `fastapi_canon.integrations.websockets.WebSocketPolicy` | [Connection policy](20-routers.md#share-websocket-connection-policy) |
+| WebSocket JSON-RPC | `APIRouter.include_channel()` with `fastapi_canon.WebSocketChannel`; `Annotated[T, Path()]` for path variables | [WebSockets](04-websockets.md) |
+| Typed or raw WebSocket messages and binary streams | `@router.socket(path)`, `@router.stream(path)`; `Socket` | [Sockets](integrations/websockets/05-sockets.md), [binary streams](integrations/websockets/04-streams.md) |
+| Shared WebSocket connection options | `APIRouter(websocket=...)` with `fastapi_canon.websockets.WebSocketOptions` | [Connection options](20-routers.md#share-websocket-connection-options) |
 | Contract export | `fastapi_canon.export_contracts`; `fastapi_canon.contracts.Contracts`, `ContractSelection`; `fastapi-canon contracts export` | [Application export](22-contracts.md) |
 | OpenAPI contracts without `Composition` | `fastapi_canon.openapi.install_openapi_contracts`, `validate_openapi_contracts` | [Composition](05-composition.md) |
 | Startup configuration errors | `fastapi_canon.errors.ConfigurationError` and its subclasses | [Problems](02-errors.md) |
@@ -52,16 +52,16 @@ scope.
 | Custom integrations | `fastapi_canon.integration.Integration`, `IntegrationPart`, `IntegrationContext`, `Installer`, `IntegrationError`, `IntegrationRoute`, `RouteContext`, `ContractExporter`, `attach_route` | [Integrations](05-composition.md#integrations) |
 | Generator extensions | `fastapi_canon.codegen.generators.Generator`, `TargetConfig`, `Rendering` | [Generator registration](22-contracts.md#client-generation) |
 
-Import application-building names from `fastapi_canon` and optional types from
-their integration facade. Other implementation modules are internal, even without
+Import application-building names from `fastapi_canon`, specialized socket types
+from `fastapi_canon.websockets` and optional types from their integration facade. Other implementation modules are internal, even without
 a leading underscore, and may change in any release. Run the source checker with
 `python -m fastapi_canon check errors`; see
 [error checking](07-error-checking.md).
 
 ```python
-from fastapi_canon import APIRouter, Composition, Feature, Inject
+from fastapi_canon import APIRouter, Composition, Feature, Inject, WebSocketChannel
 from fastapi_canon.integrations.opentelemetry import Telemetry, instrument
-from fastapi_canon.integrations.websockets import WebSocketChannel
+from fastapi_canon.websockets import Socket, WebSocketOptions
 ```
 
 Composition owns the application Dishka container and feature installation.

@@ -31,14 +31,14 @@ def test_builtin_problem_mapping_matches_runtime_discriminator(
 ) -> None:
     errors: list[Error[Any]] = [
         Error(
-            FirstFailure,
+            error=FirstFailure,
             status=status,
             code="first_failure",
             title="First failure",
             type="urn:example:first-failure",
         ),
         Error(
-            SecondFailure,
+            error=SecondFailure,
             status=status,
             code="second_failure",
             title="Second failure",

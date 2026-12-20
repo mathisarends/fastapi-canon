@@ -76,7 +76,9 @@ def test_composition_normalizes_without_domain_registries() -> None:
 
 
 def test_nested_routers_and_listed_errors_contribute_together() -> None:
-    missing = Error(Missing, status=404, code="item_missing", title="Item missing")
+    missing = Error(
+        error=Missing, status=404, code="item_missing", title="Item missing"
+    )
     child = APIRouter()
 
     @child.get("/items/{item_id}", raises=[missing])
@@ -132,7 +134,9 @@ def test_http_contracts_respect_normalization_options() -> None:
 
 @pytest.mark.parametrize("status", [422, 500])
 def test_framework_and_domain_errors_share_discriminated_contracts(status: int) -> None:
-    missing = Error(Missing, status=status, code="item_missing", title="Item missing")
+    missing = Error(
+        error=Missing, status=status, code="item_missing", title="Item missing"
+    )
     router = APIRouter()
 
     @router.get("/items/{item_id}", raises=[missing])
@@ -161,7 +165,9 @@ def test_framework_and_domain_errors_share_discriminated_contracts(status: int) 
 
 
 def test_failed_registry_installation_preserves_handlers_and_openapi() -> None:
-    missing = Error(Missing, status=404, code="item_missing", title="Item missing")
+    missing = Error(
+        error=Missing, status=404, code="item_missing", title="Item missing"
+    )
     registry = ErrorRegistry(errors=[missing], type_base="urn:test:problems")
     app = FastAPI()
 
@@ -199,7 +205,7 @@ def test_application_error_options_validate_at_declaration(
 
 @pytest.mark.parametrize("code", ["request_validation_error", "internal_server_error"])
 def test_domain_codes_cannot_shadow_framework_problems(code: str) -> None:
-    error = Error(Missing, status=400, code=code, title="Conflicting problem")
+    error = Error(error=Missing, status=400, code=code, title="Conflicting problem")
     registry = ErrorRegistry(errors=[error], type_base="urn:test:problems")
     app = FastAPI()
     before = app.exception_handlers.copy()
@@ -278,7 +284,9 @@ def test_composition_validates_before_opening_feature_resources() -> None:
 def test_domain_errors_respect_websocket_transport(
     accepted: bool, denial: bool
 ) -> None:
-    missing = Error(Missing, status=404, code="item_missing", title="Item missing")
+    missing = Error(
+        error=Missing, status=404, code="item_missing", title="Item missing"
+    )
     router = APIRouter()
 
     @router.websocket("/ws")
@@ -347,7 +355,9 @@ def test_stream_authentication_uses_the_same_http_problem_contract() -> None:
 
 
 def test_failure_after_stream_start_does_not_send_a_second_response() -> None:
-    missing = Error(Missing, status=404, code="item_missing", title="Item missing")
+    missing = Error(
+        error=Missing, status=404, code="item_missing", title="Item missing"
+    )
     router = APIRouter()
 
     async def chunks() -> AsyncIterator[str]:

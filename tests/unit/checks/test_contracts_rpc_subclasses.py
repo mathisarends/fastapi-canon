@@ -10,12 +10,12 @@ import fastapi_canon.cli as canon_cli
 
 PRELUDE = """
 from fastapi_canon import APIRouter, Error
-from fastapi_canon.integrations.websockets import WebSocketChannel
+from fastapi_canon import WebSocketChannel
 
 raise RuntimeError('Source must never be imported')
 
 class Missing(Exception): pass
-missing = Error(Missing, status=404, code='missing', title='Missing')
+missing = Error(error=Missing, status=404, code='missing', title='Missing')
 
 router = APIRouter()
 @router.get('/health')
@@ -125,7 +125,7 @@ def test_imported_rpc_subclass_uses_channel_and_method_contracts(
     analyze: Callable[[str], tuple[int, dict[str, Any]]], tmp_path: Path
 ) -> None:
     (tmp_path / "channels.py").write_text(
-        "from fastapi_canon.integrations.websockets import WebSocketChannel as Base\n"
+        "from fastapi_canon.websockets import WebSocketChannel as Base\n"
         "class ProjectChannel(Base): pass\n",
         encoding="utf-8",
     )
@@ -156,7 +156,7 @@ def test_uncertain_imported_base_prevents_a_complete_rpc_report(
     analyze: Callable[[str], tuple[int, dict[str, Any]]], tmp_path: Path, reexport: bool
 ) -> None:
     declaration = (
-        "from fastapi_canon.integrations.websockets import WebSocketChannel\n"
+        "from fastapi_canon.websockets import WebSocketChannel\n"
         "class ProjectChannel(WebSocketChannel): pass\n"
     )
     if reexport:

@@ -32,15 +32,17 @@ class MissingItem(Exception):
 
 
 AUTHENTICATION_REQUIRED = Error(
-    AuthenticationRequired,
+    error=AuthenticationRequired,
     status=401,
     code="authentication_required",
     title="Authentication required",
     headers={"WWW-Authenticate": "Bearer"},
     openapi_headers={"WWW-Authenticate": {"schema": {"type": "string"}}},
 )
-FORBIDDEN = Error(Forbidden, status=403, code="forbidden", title="Forbidden")
-MISSING = Error(MissingItem, status=403, code="missing_item", title="Missing item")
+FORBIDDEN = Error(error=Forbidden, status=403, code="forbidden", title="Forbidden")
+MISSING = Error(
+    error=MissingItem, status=403, code="missing_item", title="Missing item"
+)
 PROBLEMS = ErrorOptions(type_base="https://example.test/problems")
 
 
@@ -165,7 +167,7 @@ def test_router_factory_extends_nested_feature_routers() -> None:
 
 @pytest.mark.parametrize("scope", ["router", "composition"])
 def test_router_registry_collisions_are_rejected(scope: str) -> None:
-    other = Error(Forbidden, status=403, code="other_forbidden", title="Other")
+    other = Error(error=Forbidden, status=403, code="other_forbidden", title="Other")
     app = FastAPI()
     original_routes = tuple(app.routes)
     with pytest.raises(ErrorConfigurationError, match="exception"):
@@ -253,7 +255,9 @@ def test_parent_raises_extend_operations_included_without_composition() -> None:
 
 
 def test_inherited_422_includes_automatic_validation() -> None:
-    invalid = Error(ValueError, status=422, code="invalid_input", title="Invalid input")
+    invalid = Error(
+        error=ValueError, status=422, code="invalid_input", title="Invalid input"
+    )
     router = CanonAPIRouter()
 
     @router.get("/items/{item_id}")

@@ -219,7 +219,7 @@ from fastapi_canon import Error
 class PortfolioMissing(Exception): ...
 
 
-portfolio_missing = Error(PortfolioMissing, status=404, code="portfolio_missing")
+portfolio_missing = Error(error=PortfolioMissing, status=404, code="portfolio_missing")
 
 
 @portfolio_mcp.tool(raises=[portfolio_missing])

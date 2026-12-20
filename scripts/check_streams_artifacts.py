@@ -28,10 +28,10 @@ def _main() -> None:
             python = environment / (
                 "Scripts/python.exe" if sys.platform == "win32" else "bin/python"
             )
-            requirements = [str(wheel) + "[sse]"]
+            requirements = [str(wheel)]
             flags = ["--core-only"]
             if backend:
-                requirements = [str(wheel) + "[sse,codegen]", backend]
+                requirements = [str(wheel) + "[codegen]", backend]
                 flags = ["--http-client", backend]
             _run("uv", "pip", "install", "--python", str(python), *requirements)
             _run(

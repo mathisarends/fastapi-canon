@@ -64,12 +64,13 @@ def _checks_for(path: PurePosixPath) -> set[str]:
             checks.add("postgres")
         return checks
     if parts[0] in {"fastapi_canon", "examples"}:
-        if parts[:2] == ("fastapi_canon", "checks"):
-            return {"static", "types", "python", "clients"}
-        if parts[:2] == ("fastapi_canon", "codegen") or (
-            parts[:2] == ("fastapi_canon", "integrations")
-            and parts[3:4] == ("codegen",)
-        ):
+        if parts[:2] in {
+            ("fastapi_canon", "checks"),
+            ("fastapi_canon", "codegen"),
+        } or parts[:3] in {
+            ("fastapi_canon", "sse", "codegen"),
+            ("fastapi_canon", "websockets", "codegen"),
+        }:
             return {"static", "types", "python", "clients"}
         return _STANDARD
     return _FULL

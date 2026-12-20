@@ -6,8 +6,8 @@ from fastapi_canon.codegen.http_contract import Argument, SdkOperation, operatio
 from fastapi_canon.codegen.schema_emitter import SharedModels
 from fastapi_canon.codegen.typescript_layout import BODY_INDENT, Code, call
 from fastapi_canon.codegen.typescript_schema import SchemaTypes
-from fastapi_canon.integrations.sse.codegen.names import identifier
-from fastapi_canon.integrations.sse.codegen.openapi import is_event_stream
+from fastapi_canon.sse.codegen.names import identifier
+from fastapi_canon.sse.codegen.openapi import is_event_stream
 
 _MODELS = "../../models.js"
 _SIGNAL = "this.signal(options?.signal)"
@@ -55,8 +55,8 @@ def _event_response(types: SchemaTypes, operation: dict[str, Any]) -> bool:
 
 
 def _sse(result: Transports, types: SchemaTypes) -> None:
-    from fastapi_canon.integrations.sse.codegen.ir import build_ir
-    from fastapi_canon.integrations.sse.codegen.typescript import (
+    from fastapi_canon.sse.codegen.ir import build_ir
+    from fastapi_canon.sse.codegen.typescript import (
         generate_typescript,
         input_name,
     )
@@ -107,11 +107,11 @@ def _sse(result: Transports, types: SchemaTypes) -> None:
 
 
 def _rpc(result: Transports, document: dict[str, Any], types: SchemaTypes) -> None:
-    from fastapi_canon.integrations.websockets.codegen import (
+    from fastapi_canon.websockets.codegen import (
         TypeScriptClientOptions,
         build_ir,
     )
-    from fastapi_canon.integrations.websockets.codegen.ir import (
+    from fastapi_canon.websockets.codegen.ir import (
         BinaryStreamDecl,
         NotificationDecl,
         RouteDecl,
@@ -119,7 +119,7 @@ def _rpc(result: Transports, document: dict[str, Any], types: SchemaTypes) -> No
         connect_variables,
         named_types,
     )
-    from fastapi_canon.integrations.websockets.codegen.typescript import (
+    from fastapi_canon.websockets.codegen.typescript import (
         render_files,
         rpc_method_signature,
         typescript_identifier,

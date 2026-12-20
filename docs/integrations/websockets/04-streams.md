@@ -9,8 +9,8 @@ The handler's signature determines the stream's direction:
 | Handler | Direction |
 |---|---|
 | async generator returning `AsyncIterator[bytes]` | `server-to-client` |
-| async function injecting `RpcBinaryOutput` | `server-to-client`, push-based |
-| async function injecting `RpcBinaryInput` | `client-to-server` |
+| async function injecting `BinaryOutput` | `server-to-client`, push-based |
+| async function injecting `BinaryInput` | `client-to-server` |
 | async function injecting both | `bidirectional` |
 
 ## Define and mount a stream
@@ -50,13 +50,13 @@ variables by generated clients.
 
 ## Receive and send frames
 
-Inject `RpcBinaryInput` to receive the client's frames. Inject `RpcBinaryOutput`
+Inject `BinaryInput` to receive the client's frames. Inject `BinaryOutput`
 to send frames whenever the application produces them:
 
 ```python
 import asyncio
 
-from fastapi_canon.integrations.websockets import RpcBinaryInput, RpcBinaryOutput
+from fastapi_canon.websockets import BinaryInput, BinaryOutput
 
 
 uploads = APIRouter(namespace="uploads")
@@ -64,7 +64,7 @@ uploads = APIRouter(namespace="uploads")
 
 @uploads.stream("/audio", input_content_type="audio/pcm")
 async def audio(
-    frames: Inject[RpcBinaryInput],
+    frames: Inject[BinaryInput],
     store: Inject[RecordingStore],
 ) -> None:
     async with store.open() as recording:
@@ -74,8 +74,8 @@ async def audio(
 
 @router.stream("/talk", content_type="audio/opus", input_content_type="audio/pcm")
 async def talk(
-    frames: Inject[RpcBinaryInput],
-    output: Inject[RpcBinaryOutput],
+    frames: Inject[BinaryInput],
+    output: Inject[BinaryOutput],
     voice: Inject[VoiceService],
 ) -> None:
     async with asyncio.TaskGroup() as group:
@@ -84,20 +84,20 @@ async def talk(
             await output.send(chunk)
 ```
 
-A handler that injects `RpcBinaryInput` or `RpcBinaryOutput` is a regular async
+A handler that injects `BinaryInput` or `BinaryOutput` is a regular async
 function that returns `None`. An async generator cannot inject them; call
 `await output.send(frame)` instead of yielding. `content_type=` describes the
 output and `input_content_type=` describes the input. If you omit
 `input_content_type=`, the input uses `content_type`.
 
-Iterating `RpcBinaryInput` ends when the client ends its input. After that,
+Iterating `BinaryInput` ends when the client ends its input. After that,
 `receive()` raises `RpcInputEnded` and `ended` is true. Output keeps flowing
 until the handler returns, so a bidirectional stream can reply after the
-input has ended. `RpcBinaryOutput.send()` waits while the socket applies
+input has ended. `BinaryOutput.send()` waits while the socket applies
 backpressure. The application decides whether to buffer or drop frames, for
 example for real-time audio.
 
-Every WebSocket binary message is one opaque frame. fastapi_canon.integrations.websockets adds no framing.
+Every WebSocket binary message is one opaque frame. fastapi_canon.websockets adds no framing.
 Put sequence numbers, turn markers, and other metadata in a small header inside
 your payload, or send them with a regular RPC call.
 
@@ -114,8 +114,8 @@ Pydantic validates them before the WebSocket is accepted:
 )
 async def media(
     voice_session_id: UUID,
-    frames: Inject[RpcBinaryInput],
-    output: Inject[RpcBinaryOutput],
+    frames: Inject[BinaryInput],
+    output: Inject[BinaryOutput],
 ) -> None: ...
 ```
 
@@ -123,7 +123,7 @@ Use scalar types such as `str`, `int`, `UUID`, or an `Enum`. Mounting fails if a
 parameter is not a variable of the path. If a value fails validation, the
 handshake is rejected with `RpcRejection.NOT_FOUND` (HTTP 404, or close code
 1008), because the path does not name a resource. Path variables without a
-parameter remain available through `RpcConnection.path_params`.
+parameter remain available through `Connection.path_params`.
 
 ## Lifecycle
 
@@ -131,26 +131,26 @@ The dependency lifecycle works exactly as it does for a JSON-RPC endpoint. The
 socket closes normally when the generator or handler finishes. An exception
 closes the stream with an internal error (1011), unless it is an `RpcReject` or
 [mapped to a rejection](03-connections-and-events.md#map-failures-to-rejections).
-A frame larger than `RpcLimits.max_message_bytes` closes it with 1009.
+A frame larger than `Limits.max_message_bytes` closes it with 1009.
 
 The client ends its input with the text message `{"type":"end"}`. Any other
 text message, binary input after the end, or input on a server-to-client stream
 closes the stream with a protocol error (1002). If the client disconnects
 before it ends its input, the upload counts as aborted, even with the normal
-close code. fastapi_canon.integrations.websockets cancels the handler, and its `finally` blocks and context
+close code. fastapi_canon.websockets cancels the handler, and its `finally` blocks and context
 managers run. A completed upload therefore always ends with `{"type":"end"}`.
 
 In Canon 0.21.0, Python code constructing this control model uses
 `RpcInputEndMessage(type=RpcInputMessageType.END)` from the WebSockets facade.
 The JSON frame remains `{"type":"end"}`.
 
-Incoming frames wait in a queue that holds up to `RpcLimits.max_queue_size`
-frames. When the handler falls behind, fastapi_canon.integrations.websockets stops reading from the socket.
+Incoming frames wait in a queue that holds up to `Limits.max_queue_size`
+frames. When the handler falls behind, fastapi_canon.websockets stops reading from the socket.
 Memory stays bounded, and the transport slows the client down.
 
 ## Exclusive ownership
 
-fastapi_canon.integrations.websockets has no connect hook, so the handler claims its resources itself. An
+fastapi_canon.websockets has no connect hook, so the handler claims its resources itself. An
 `async with` block holds the claim for exactly as long as the handler runs. The
 claim is released on return, disconnect, cancellation, or error:
 
@@ -178,9 +178,9 @@ class MediaOwners:
 @voice.stream("media", content_type="audio/pcm")
 async def media(
     voice_session_id: UUID,
-    frames: Inject[RpcBinaryInput],
-    output: Inject[RpcBinaryOutput],
-    connection: Inject[RpcConnection],
+    frames: Inject[BinaryInput],
+    output: Inject[BinaryOutput],
+    connection: Inject[Connection],
     owners: Inject[MediaOwners],
 ) -> None:
     async with owners.claim(voice_session_id) as claimed:
@@ -200,7 +200,7 @@ framework route before `serve()`, as you would for authentication.
 
 ## Contract and generated clients
 
-OpenRPC has no standard binary-stream primitive, so fastapi_canon.integrations.websockets writes stream
+OpenRPC has no standard binary-stream primitive, so fastapi_canon.websockets writes stream
 metadata to `x-rpckit-binary-streams`. Both generators consume that extension
 and expose stream operations beside the regular namespace APIs. With the
 generated WebSocket transport, the client also receives a ready-to-use binary

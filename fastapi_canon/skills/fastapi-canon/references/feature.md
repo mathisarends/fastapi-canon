@@ -1,10 +1,17 @@
 # A feature
 
 ```python
+# domain/errors.py
+class ProjectMissing(Exception):
+    pass
+
+
 # presentation/errors.py
-PROJECT_MISSING = Error(
-    ProjectMissing, status=404, code="project_missing", title="Project not found"
-)
+from fastapi_canon import Error
+
+from app.domain.errors import ProjectMissing
+
+PROJECT_MISSING = Error(error=ProjectMissing, status=404, code="project_missing")
 
 # presentation/router.py
 router = APIRouter(namespace="projects", prefix="/projects")
@@ -43,7 +50,9 @@ def create_app() -> FastAPI:
 - The operation ID is `<namespace>.<function>` (`projects.get`).
 - Keep `provide(Impl, provides=Port)` static so `check errors` can follow it.
 - Also on `Feature`: `errors`, `lifespan`, `checks`, `integrations`.
-  On `Composition`: `integrations`, `overrides`, `request_logging`, `middleware`.
+  On `Composition`: `integrations`, `overrides`, `logging`, `request_logging`, `middleware`.
+  Use `logging=Logging(service="projects")` from `fastapi_canon.logging` for
+  structured output or `request_logging=True` with application-owned handlers.
 - Shared auth: `APIRouter(requires=signed_in)` with a typed `@authenticated(error=...)` function. Empty/binary responses:
   `CanonResponse`. Tracing: `fastapi_canon.integrations.opentelemetry`.
 

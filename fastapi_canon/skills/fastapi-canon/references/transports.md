@@ -3,7 +3,7 @@
 All transports reuse the feature's services and `Error` definitions.
 
 ```python
-from fastapi_canon.integrations.websockets import WebSocketChannel
+from fastapi_canon import WebSocketChannel
 
 
 @router.get("/events", response_class=EventSourceResponse, raises=[PROJECT_MISSING])

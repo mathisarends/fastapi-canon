@@ -27,27 +27,27 @@ Malformed response envelopes now fail the connection instead of being silently
 ignored. Valid late/duplicate replies remain harmless. Deep invalid server input
 is normalized into protocol errors with bounded logging. Pending work is counted
 per request or notification, including executing and queued batch members; a
-batch no longer consumes one slot for many calls. Review `RpcLimits` for your
+batch no longer consumes one slot for many calls. Review `Limits` for your
 traffic: defaults include 32 concurrent handlers, 1024 pending items, 32 batch
 members, 128 queued messages, a 1 MiB message bound, and a 10-second send timeout.
 See [Services and limits](01-services.md).
 
-Import FastAPI APIs from the `fastapi_canon.integrations.websockets` package root. Dishka and OTel
-integrations live under `fastapi_canon.integrations.websockets.adapters.*`; follow the migration
+Import FastAPI APIs from the `fastapi_canon.websockets` package root. Dishka and OTel
+integrations live under `fastapi_canon.websockets.adapters.*`; follow the migration
 guide for removed predecessor modules.
 
 ## Defaults and opt-ins
 
 | Feature | Default | How to opt in or change it |
 |---|---|---|
-| Server request deadline | Unlimited | `RpcLimits(request_timeout_seconds=...)`; method `timeout_seconds=` overrides, `None` disables inheritance |
+| Server request deadline | Unlimited | `Limits(request_timeout_seconds=...)`; method `timeout_seconds=` overrides, `None` disables inheritance |
 | SDK request budget | 30 seconds, now includes acquisition | Connection `request_timeout` / `requestTimeoutMs` |
 | Reconnect | Disabled | `reconnect=True` / `reconnect: true` |
 | Recovery attempt limit | Unlimited | `reconnect_max_attempts` / `reconnectMaxAttempts`; zero disables recovery |
 | Method retry | Zero additional attempts | `retry_attempts` / `retryAttempts`; optional per-attempt budget |
 | TypeScript heartbeat | 30-second idle interval, 10-second timeout for an exact advertised capability | `heartbeatIntervalMs`, `heartbeatTimeoutMs`; null interval disables |
 | TypeScript timeout breaker | Disabled | `consecutiveTimeoutLimit` |
-| Connection expiry | No expiry | Return `RpcConnectionExpiry` from the typed context or include it in the `before_accept` mapping. Renew with `connection.expire_at()`. [Examples](03-connections-and-events.md#authentication-and-credential-expiry) |
+| Connection expiry | No expiry | Return `ConnectionExpiry` from the typed context or include it in the `before_accept` mapping. Renew with `connection.expire_at()`. [Examples](03-connections-and-events.md#authentication-and-credential-expiry) |
 | TypeScript credential refresh | No provider | Async `credentials` provider; when configured, recovery defaults to three attempts unless explicitly overridden |
 | Client middleware | Empty | `middleware` on construction, transport setup, or connect |
 | Trace metadata | Omitted | Middleware `call.metadata` with the advertised contract capability |
@@ -134,7 +134,7 @@ OTel is an application opt-in, with no new generated runtime dependency. Follow
 the [Python/TypeScript tracing recipes](09-observability.md#per-request-trace-context)
 and keep remote baggage out of authorization and automatic logging.
 
-For resilience tests, `fastapi_canon.integrations.websockets.testing.SocketFaults` and `InMemorySocketFactory`
+For resilience tests, `fastapi_canon.websockets.testing.SocketFaults` and `InMemorySocketFactory`
 provide deterministic disconnects, blocked sends, delayed/held responses,
 half-open sockets, and handshake rejection. Use controlled clocks and events to
 test your own retry, refresh, resync, and shutdown policy.
@@ -144,9 +144,9 @@ test your own retry, refresh, resync, and shutdown policy.
 Remove `hooks` / `RpcClientHook` and use client `middleware`. Before work belongs
 in middleware entry; after work belongs after `yield` / `await next()` or in
 finally. Middleware runs per physical attempt, including retries. Server
-`observer=` and `RpcObserver` / `RpcObserverLike` are removed; use `RpcMiddleware`
+`observer=` and `RpcObserver` / `RpcObserverLike` are removed; use `Middleware`
 request/connection scopes and their outcomes. Live activity callbacks remain on
-`RpcMiddleware`. The observer module and its response/connection context types
+`Middleware`. The observer module and its response/connection context types
 have no replacement aliases.
 
 Custom Python adapters accept `metadata=` through the single `RpcTransport`

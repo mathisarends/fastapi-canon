@@ -17,13 +17,13 @@ from fastapi_canon import (
     export_contracts,
 )
 from fastapi_canon.contracts import ContractSelection
-from fastapi_canon.integrations.sse.canon import CanonStreamRouter
-from fastapi_canon.integrations.websockets import (
+from fastapi_canon.sse.canon import CanonStreamRouter
+from fastapi_canon.websockets import (
     ProtocolDefinitionError,
-    RpcSocket,
+    Socket,
     WebSocketChannel,
 )
-from fastapi_canon.integrations.websockets.adapters.fastapi import CanonWebSocketRouter
+from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 from tests.fixtures.websockets import socket_of
 
 
@@ -304,7 +304,7 @@ def test_export_preserves_raw_sockets_and_composed_error_catalog(
     class Missing(Exception):
         pass
 
-    missing = Error(Missing, status=404, code="missing", title="Missing")
+    missing = Error(error=Missing, status=404, code="missing", title="Missing")
     channel = WebSocketChannel(namespace="browser")
 
     @channel.method(raises=[missing])
@@ -312,7 +312,7 @@ def test_export_preserves_raw_sockets_and_composed_error_catalog(
         raise Missing()
 
     @socket_of(channel)
-    async def frames(socket: Inject[RpcSocket]) -> None:
+    async def frames(socket: Inject[Socket]) -> None:
         await socket.close()
 
     routes = CanonWebSocketRouter()

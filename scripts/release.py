@@ -218,9 +218,7 @@ def artifact_hashes(
             raise ValueError("Wheel is missing py.typed")
         for transport in ("sse", "websockets"):
             if not any(
-                path.startswith(
-                    f"{package.module}/integrations/{transport}/codegen/templates/"
-                )
+                path.startswith(f"{package.module}/{transport}/codegen/templates/")
                 for path in paths
             ):
                 raise ValueError(f"Wheel is missing {transport} codegen templates")
@@ -254,12 +252,10 @@ def verify_published(report: ReleaseReport, root: Path = ROOT) -> None:
             "[sqlite,migrations]",
             "[sqlite,migrations,sqlmodel]",
             "[postgres,migrations]",
-            "[sse]",
-            "[websockets]",
             "[mcp]",
             "[mcp-tasks]",
             "[uploads,codegen]",
-            "[sse,websockets,codegen,otel,mcp,uploads]",
+            "[codegen,otel,mcp,uploads]",
         )
     ]
     for requirements in combinations:
@@ -283,7 +279,6 @@ def verify_published(report: ReleaseReport, root: Path = ROOT) -> None:
             _run(["uv", "pip", "check", "--python", str(python)])
             selected = [report["package"]]
             extras = Requirement(requirements[0]).extras
-            selected.extend(sorted(extras & {"sse", "websockets"}))
             if extras & {"otel", "otel-httpx", "otel-sqlalchemy"}:
                 selected.append("--otel")
             if "otel-httpx" in extras:

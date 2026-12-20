@@ -8,14 +8,14 @@ from fastapi_canon.codegen.http_contract import (
     HttpRequest,
     http_endpoints,
 )
-from fastapi_canon.integrations.sse.codegen.ir import OpenApiTypes, Reference, Scalar
-from fastapi_canon.integrations.sse.codegen.names import (
+from fastapi_canon.sse.codegen.ir import OpenApiTypes, Reference, Scalar
+from fastapi_canon.sse.codegen.names import (
     client_path,
     identifier,
     python_identifier,
 )
-from fastapi_canon.integrations.sse.codegen.openapi import resolve_ref
-from fastapi_canon.integrations.sse.codegen.python import STRING_FORMATS, PythonModels
+from fastapi_canon.sse.codegen.openapi import resolve_ref
+from fastapi_canon.sse.codegen.python import STRING_FORMATS, PythonModels
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -195,18 +195,10 @@ class PythonHttp:
         document = self._types.document
         for raw in endpoint.failures:
             for media, entry in resolve_ref(document, raw).get("content", {}).items():
-                if (
-                    media.partition(";")[0].strip().lower()
-                    != "application/problem+json"
+                for uri, payload in self._types.http_problems(
+                    media, entry.get("schema", {})
                 ):
-                    continue
-                schema = entry.get("schema", {})
-                for variant in schema.get("oneOf", schema.get("anyOf", [schema])):
-                    shape = resolve_ref(document, variant)
-                    uri = shape.get("properties", {}).get("type", {}).get("const")
-                    if not isinstance(uri, str):
-                        continue
-                    model = self._models.add("HttpProblem", self._types.parse(variant))
+                    model = self._models.add("HttpProblem", payload)
                     if self.problems.setdefault(uri, model.name) != model.name:
                         raise ValueError(f"Conflicting HTTP problem models for {uri}")
 

@@ -52,10 +52,10 @@ def _main() -> None:
             runner(_ROOT, "-m", "ruff", "check", "--no-cache", ".")
             runner(_ROOT, "-m", "ruff", "format", "--no-cache", "--check", ".")
             for transport in _TRANSPORTS:
-                source = f"fastapi_canon/integrations/{transport}"
+                source = f"fastapi_canon/{transport}"
                 config = (
                     "--config",
-                    f"fastapi_canon/integrations/{transport}/.ruff.toml",
+                    f"fastapi_canon/{transport}/.ruff.toml",
                 )
                 runner(_ROOT, "-m", "ruff", "check", "--no-cache", *config, source)
                 runner(
@@ -98,7 +98,7 @@ def _main() -> None:
                 "pylint",
                 "--rcfile",
                 "pyproject.toml",
-                "fastapi_canon/integrations/sse",
+                "fastapi_canon/sse",
             )
             runner(_ROOT, "uv", "build", "--out-dir", "dist/typecheck", python=False)
             metadata = tomllib.loads((_ROOT / "pyproject.toml").read_text("utf-8"))
@@ -114,7 +114,7 @@ def _main() -> None:
                 "--python",
                 sys.executable,
                 "--with",
-                str(wheel) + "[codegen,websockets,otel]",
+                str(wheel) + "[codegen,otel]",
                 "--with",
                 "pyright==1.1.414",
                 "python",
@@ -148,7 +148,7 @@ def _main() -> None:
                 runner(
                     _ROOT,
                     "-m",
-                    "fastapi_canon.integrations.websockets.codegen.cli",
+                    "fastapi_canon.websockets.codegen.cli",
                     "generate",
                     "--config",
                     f"examples/websockets/{name}/rpcgen.toml",

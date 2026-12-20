@@ -16,14 +16,14 @@ from collections.abc import Callable
 
 from fastapi import FastAPI
 from fastapi_canon import APIRouter, Composition, Feature, Inject
-from fastapi_canon.integrations.websockets import (
-    RpcMessageType,
-    RpcSocket,
-    RpcSocketProtocol,
+from fastapi_canon.websockets import (
+    MessageType,
+    Socket,
+    SocketProtocol,
     WebSocketChannel,
 )
 
-CALC = RpcSocketProtocol(name="calc", version="1")
+CALC = SocketProtocol(name="calc", version="1")
 
 OPERATIONS: dict[str, Callable[[float, float], float]] = {
     "add": lambda a, b: a + b,
@@ -45,11 +45,11 @@ router.include_channel(calculator, path="/rpc", name="rpc")
 @router.socket(
     "/session",
     protocol=CALC,
-    messages=(RpcMessageType.TEXT,),
+    messages=(MessageType.TEXT,),
     summary="Evaluate calc commands.",
     name="session",
 )
-async def session(socket: Inject[RpcSocket]) -> None:
+async def session(socket: Inject[Socket]) -> None:
     async for message in socket:
         command = json.loads(message)
         operation = OPERATIONS.get(command["method"])

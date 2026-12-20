@@ -12,9 +12,9 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Literal
 
-import fastapi_canon.integrations.sse
+import fastapi_canon.sse
 from fastapi import FastAPI
-from fastapi_canon.integrations.sse.router import StreamRouter
+from fastapi_canon.sse.router import StreamRouter
 from pydantic import BaseModel
 
 
@@ -33,9 +33,7 @@ def _main() -> None:
     parser.add_argument("--expected-version", required=True)
     parser.add_argument("--http-client", choices=["httpx", "httpx2"], default="httpx")
     args = parser.parse_args()
-    assert "site-packages" in str(
-        Path(fastapi_canon.integrations.sse.__file__).resolve()
-    )
+    assert "site-packages" in str(Path(fastapi_canon.sse.__file__).resolve())
     assert (
         version("fastapi-canon") == fastapi_canon.__version__ == args.expected_version
     )
@@ -60,7 +58,7 @@ def _main() -> None:
             "from typing import Annotated, Literal\n"
             "from fastapi import FastAPI, Path, Query\n"
             "from pydantic import BaseModel, Field\n"
-            "from fastapi_canon.integrations.sse.router import StreamRouter\n"
+            "from fastapi_canon.sse.router import StreamRouter\n"
             "class Event(BaseModel):\n"
             '    type: Literal["event"]\n'
             "    text: str = Field(min_length=2, max_length=20, pattern='^[a-z]+$')\n"

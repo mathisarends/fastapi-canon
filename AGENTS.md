@@ -15,8 +15,9 @@ Shared errors and common generation are documented in `docs/02-errors.md` and
 - This is one root package: `pyproject.toml` builds `fastapi_canon/`. Do not add a
   coordination project, `packages/` directory or Python/pnpm package workspace.
   Keep one root `uv.lock`, `package.json` and `pnpm-lock.yaml` for development.
-- Core composition and HTTP contracts stay in `fastapi_canon`. Optional SSE,
-  WebSockets and telemetry stay under `fastapi_canon.integrations`.
+- Core composition and HTTP contracts stay in `fastapi_canon`. SSE and WebSockets
+  live in `fastapi_canon.sse` and `fastapi_canon.websockets`. Database, MCP and
+  telemetry stay under `fastapi_canon.integrations`.
   WebSocket framework adapters live in `.websockets.adapters`. Core imports and
   CLI help must work without codegen or telemetry runtimes.
 - Keep value objects, metadata and rendering independent of FastAPI, Starlette
@@ -26,7 +27,7 @@ Shared errors and common generation are documented in `docs/02-errors.md` and
 - Transport modules must not import each other or load optional engines eagerly.
   Use one Canon version. Add shared abstractions only for concrete reuse.
 - Consumer imports use `fastapi_canon`, `fastapi_canon.error` or the documented
-  integration facades. Inside the library use absolute imports and the
+  transport and integration facades. Inside the library use absolute imports and the
   existing facade when it does not reverse dependency direction. Package facades
   retain their relative re-exports, using relative imports.
 - Use descriptive module names. Keep private helpers inside those modules, with

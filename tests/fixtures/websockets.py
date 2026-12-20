@@ -4,12 +4,12 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
-from fastapi_canon.integrations.websockets.adapters.fastapi import CanonWebSocketRouter
-from fastapi_canon.integrations.websockets.channel import (
+from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
+from fastapi_canon.websockets.channel import (
     WebSocketChannel,
     declare_socket,
 )
-from fastapi_canon.integrations.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import RpcDefinition
 
 
 def router_for(definition: RpcDefinition, **options: Any) -> CanonWebSocketRouter:

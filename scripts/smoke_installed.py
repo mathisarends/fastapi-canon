@@ -23,12 +23,7 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel, ConfigDict
 from starlette.websockets import WebSocketDisconnect
 
-_MODULES = {
-    "fastapi-canon": "fastapi_canon",
-    "sse": "fastapi_canon.integrations.sse",
-    "websockets": "fastapi_canon.integrations.websockets",
-}
-_STACK = {"fastapi-canon", "sse", "websockets"}
+_MODULES = ("fastapi_canon", "fastapi_canon.sse", "fastapi_canon.websockets")
 _MCP_SMOKE_TIMEOUT_SECONDS = 10
 _SCOPED_SMOKE_TIMEOUT_SECONDS = 5
 
@@ -64,173 +59,158 @@ def _main() -> None:
     assert importlib.util.find_spec("fastapi_wsrpc") is None
     for legacy in ("fastapi_streams", "fastapi_rpckit", "fastapi_webrtc"):
         assert importlib.util.find_spec(legacy) is None
-    for name, module in _MODULES.items():
-        if name in selected:
-            installed = importlib.import_module(module)
-            assert Path(installed.__file__).resolve().is_relative_to(Path(sys.prefix))
-            if hasattr(installed, "__version__"):
-                assert installed.__version__ == version("fastapi-canon")
-        else:
-            assert importlib.util.find_spec(module) is not None, module
+    for module in _MODULES:
+        installed = importlib.import_module(module)
+        assert Path(installed.__file__).resolve().is_relative_to(Path(sys.prefix))
+        if hasattr(installed, "__version__"):
+            assert installed.__version__ == version("fastapi-canon")
     assert not ({"sqlalchemy", "alembic", "aiosqlite", "asyncpg"} & sys.modules.keys())
     app = FastAPI()
     if importlib.util.find_spec("jsonschema") and importlib.util.find_spec("jinja2"):
         _offline_sse_codegen()
         _generation_pipeline()
+    from fastapi_canon import (
+        APIRouter,
+        Composition,
+        ErrorOptions,
+        Feature,
+        Inject,
+        WebSocketChannel,
+    )
+
     routers = []
-    if "fastapi-canon" in selected:
-        from fastapi_canon import APIRouter
 
-        _cli("generate")
-        if not (
-            importlib.util.find_spec("jsonschema")
-            and importlib.util.find_spec("jinja2")
-        ):
-            _core_generation_diagnostics()
-        _cli("db")
-        _skill_check()
-        _shared_problem_check()
-        http = APIRouter()
+    _cli("generate")
+    if not (
+        importlib.util.find_spec("jsonschema") and importlib.util.find_spec("jinja2")
+    ):
+        _core_generation_diagnostics()
+    _cli("db")
+    _skill_check()
+    _shared_problem_check()
+    http = APIRouter()
 
-        @http.get("/health")
-        async def health() -> dict[str, str]:
-            return {"status": "ok"}
+    @http.get("/health")
+    async def health() -> dict[str, str]:
+        return {"status": "ok"}
 
-        routers.append(http)
-        _canon_check()
-        asyncio.run(_scoped_check())
-        _request_logging_check()
-        _observation_check(enabled="--otel" in selected)
-        _resource_telemetry_check(selected)
-        _database_check(selected)
-        _mcp_check(selected)
-        if "--uploads" in selected:
-            _uploads_check()
-    if "sse" in selected:
-        from fastapi_canon import APIRouter
+    routers.append(http)
+    _canon_check()
+    asyncio.run(_scoped_check())
+    _request_logging_check()
+    _observation_check(enabled="--otel" in selected)
+    _resource_telemetry_check(selected)
+    _database_check(selected)
+    _mcp_check(selected)
+    if "--uploads" in selected:
+        _uploads_check()
 
-        streams = APIRouter()
+    streams = APIRouter()
 
-        @streams.get(
-            "/events", response_class=EventSourceResponse, operation_id="events"
-        )
-        async def events() -> AsyncIterator[Event]:
-            yield Event()
+    @streams.get("/events", response_class=EventSourceResponse, operation_id="events")
+    async def events() -> AsyncIterator[Event]:
+        yield Event()
 
-        routers.append(streams)
-        _cli("sse")
-    if "websockets" in selected:
-        from fastapi_canon import APIRouter, Inject
-        from fastapi_canon.integrations.websockets import (
-            RpcMiddleware,
-            RpcSocket,
-            WebSocketChannel,
-        )
-        from fastapi_canon.integrations.websockets.adapters.fastapi import (
-            CanonWebSocketRouter,
-        )
+    routers.append(streams)
+    _cli("sse")
+    from fastapi_canon.websockets import (
+        Middleware,
+        Socket,
+        WebSocketOptions,
+    )
+    from fastapi_canon.websockets.adapters.fastapi import (
+        CanonWebSocketRouter,
+    )
 
-        channel = WebSocketChannel(namespace="health")
+    channel = WebSocketChannel(namespace="health")
 
-        @channel.method("ping")
-        async def ping() -> str:
-            return "pong"
+    @channel.method("ping")
+    async def ping() -> str:
+        return "pong"
 
-        rpc = APIRouter(namespace="health")
-        rpc.include_channel(channel, path="/rpc", name="rpc")
+    rpc = APIRouter(namespace="health", websocket=WebSocketOptions())
+    rpc.include_channel(channel, path="/rpc", name="rpc")
 
-        @rpc.socket("/messages", name="messages")
-        async def messages(message: SocketInput) -> SocketOutput:
-            return SocketOutput(value=message.value + 1)
+    @rpc.socket("/messages", name="messages")
+    async def messages(message: SocketInput) -> SocketOutput:
+        return SocketOutput(value=message.value + 1)
 
-        @rpc.socket("/session", name="session")
-        async def session(socket: Inject[RpcSocket[SocketInput, SocketOutput]]) -> None:
-            await socket.send(SocketOutput(value=0))
-            async for message in socket:
-                await socket.send(SocketOutput(value=message.value + 1))
+    @rpc.socket("/session", name="session")
+    async def session(socket: Inject[Socket[SocketInput, SocketOutput]]) -> None:
+        await socket.send(SocketOutput(value=0))
+        async for message in socket:
+            await socket.send(SocketOutput(value=message.value + 1))
 
-        routers.append(rpc)
-        rpc_service = CanonWebSocketRouter()
-        rpc_service.socket("/rpc", channels=[channel])
-        rpc_service.socket("/messages", messages, name="messages")
-        rpc_service.socket("/session", session, name="session")
+    routers.append(rpc)
+    rpc_service = CanonWebSocketRouter()
+    rpc_service.socket("/rpc", channels=[channel])
+    rpc_service.socket("/messages", messages, name="messages")
+    rpc_service.socket("/session", session, name="session")
 
-        async def connection_label() -> str:
-            return "ready"
+    async def connection_label() -> str:
+        return "ready"
 
-        async def custom(socket: WebSocket, label: Inject[str]) -> None:
-            await socket.accept()
-            await socket.send_text(label)
-            await socket.close()
+    async def custom(socket: WebSocket, label: Inject[str]) -> None:
+        await socket.accept()
+        await socket.send_text(label)
+        await socket.close()
 
-        custom_rpc = CanonWebSocketRouter(
-            context=connection_label, middleware=[RpcMiddleware()]
-        )
-        custom_rpc.socket(
-            "/custom", channels=[WebSocketChannel(namespace="custom")], serve=custom
-        )
-        routers.append(custom_rpc)
-        _cli("websockets")
-    if "fastapi-canon" in selected:
-        from fastapi_canon import Composition, ErrorOptions, Feature
+    custom_rpc = CanonWebSocketRouter(
+        context=connection_label, middleware=[Middleware()]
+    )
+    custom_rpc.socket(
+        "/custom", channels=[WebSocketChannel(namespace="custom")], serve=custom
+    )
+    routers.append(custom_rpc)
+    _cli("websockets")
 
-        app = Composition(
-            features=(Feature(name="installed", routers=routers),),
-            errors=ErrorOptions(type_base="https://example.test/problems"),
-        ).build(app)
-    else:
-        for router in routers:
-            app.include_router(router)
+    app = Composition(
+        features=(Feature(name="installed", routers=routers),),
+        errors=ErrorOptions(type_base="https://example.test/problems"),
+    ).build(app)
     with TestClient(app) as client:
-        if "fastapi-canon" in selected:
-            assert client.get("/health").json() == {"status": "ok"}
-        if "sse" in selected:
-            assert '"type":"ready"' in client.get("/events").text
-        if "websockets" in selected:
-            with client.websocket_connect("/rpc") as websocket:
-                websocket.send_json(
-                    {"jsonrpc": "2.0", "id": 1, "method": "health.ping"}
-                )
-                assert websocket.receive_json()["result"] == "pong"
-            with client.websocket_connect("/messages") as websocket:
-                websocket.send_json({"value": 41})
-                assert websocket.receive_json() == {"value": 42}
-                websocket.send_json({"value": "secret"})
-                try:
-                    websocket.receive_json()
-                except WebSocketDisconnect as error:
-                    assert error.code == 1002
-                    assert "secret" not in error.reason
-                else:
-                    raise AssertionError("Typed socket accepted an invalid message")
-            with client.websocket_connect("/session") as websocket:
-                assert websocket.receive_json() == {"value": 0}
-                websocket.send_json({"value": 41})
-                assert websocket.receive_json() == {"value": 42}
-            with client.websocket_connect("/custom") as websocket:
-                assert websocket.receive_text() == "ready"
+        assert client.get("/health").json() == {"status": "ok"}
+        assert '"type":"ready"' in client.get("/events").text
+        with client.websocket_connect("/rpc") as websocket:
+            websocket.send_json({"jsonrpc": "2.0", "id": 1, "method": "health.ping"})
+            assert websocket.receive_json()["result"] == "pong"
+        with client.websocket_connect("/messages") as websocket:
+            websocket.send_json({"value": 41})
+            assert websocket.receive_json() == {"value": 42}
+            websocket.send_json({"value": "secret"})
+            try:
+                websocket.receive_json()
+            except WebSocketDisconnect as error:
+                assert error.code == 1002
+                assert "secret" not in error.reason
+            else:
+                raise AssertionError("Typed socket accepted an invalid message")
+        with client.websocket_connect("/session") as websocket:
+            assert websocket.receive_json() == {"value": 0}
+            websocket.send_json({"value": 41})
+            assert websocket.receive_json() == {"value": 42}
+        with client.websocket_connect("/custom") as websocket:
+            assert websocket.receive_text() == "ready"
     assert app.openapi()["openapi"]
-    if "fastapi-canon" in selected:
-        _authentication_gates()
-    if "websockets" in selected and importlib.util.find_spec("jinja2"):
+    _authentication_gates()
+    if importlib.util.find_spec("jinja2"):
         _rpc_codegen(rpc_service)
-    if selected >= _STACK:
-        example = runpy.run_path(
-            str(Path(__file__).resolve().parents[1] / "examples/stack_service.py")
-        )
-        stack = example["create_app"]()
-        with TestClient(stack) as client:
-            assert client.post("/counter").json() == {"value": 1}
-            assert '"value":1' in client.get("/counter/events").text
-            with client.websocket_connect("/rpc") as websocket:
-                websocket.send_json(
-                    {"jsonrpc": "2.0", "id": 1, "method": "counter.increment"}
-                )
-                assert websocket.receive_json()["result"] == {"value": 2}
-            counter = client.portal.call(
-                stack.state.dishka_container.get, example["Counter"]
+    example = runpy.run_path(
+        str(Path(__file__).resolve().parents[1] / "examples/stack_service.py")
+    )
+    stack = example["create_app"]()
+    with TestClient(stack) as client:
+        assert client.post("/counter").json() == {"value": 1}
+        assert '"value":1' in client.get("/counter/events").text
+        with client.websocket_connect("/rpc") as websocket:
+            websocket.send_json(
+                {"jsonrpc": "2.0", "id": 1, "method": "counter.increment"}
             )
-        assert counter.closed
+            assert websocket.receive_json()["result"] == {"value": 2}
+        counter = client.portal.call(
+            stack.state.dishka_container.get, example["Counter"]
+        )
+    assert counter.closed
     print(f"Installed artifact checks passed: {', '.join(sorted(selected))}")
 
 
@@ -528,7 +508,7 @@ def _canon_check() -> None:
         source.write_text(
             "from fastapi_canon import APIRouter, Error, Feature\n"
             "class Missing(Exception): pass\n"
-            "missing = Error(Missing, status=404, code='missing', title='Missing')\n"
+            "missing = Error(error=Missing, status=404, code='missing')\n"
             "router = APIRouter()\n"
             "feature = Feature(name='api', routers=[router], errors=[missing])\n"
             "@router.get('/')\n"
@@ -703,13 +683,13 @@ def _generation_pipeline() -> None:
 
 
 def _rpc_codegen(rpc_service) -> None:
-    from fastapi_canon.integrations.websockets.codegen import (
+    from fastapi_canon.websockets.codegen import (
         PythonClientOptions,
         TypeScriptClientOptions,
         generate_python_client,
         generate_typescript_client,
     )
-    from fastapi_canon.integrations.websockets.testing import InMemorySocketFactory
+    from fastapi_canon.websockets.testing import InMemorySocketFactory
 
     document = rpc_service.contract(title="Health", base_url="ws://test").to_openrpc()
     with tempfile.TemporaryDirectory(prefix="canon-rpc-client-") as temporary:
@@ -800,12 +780,14 @@ def _authentication_gates() -> None:
         pass
 
     authentication_required = Error(
-        AuthenticationRequired,
+        error=AuthenticationRequired,
         status=401,
         code="authentication_required",
         title="Authentication required",
     )
-    item_denied = Error(ItemDenied, status=401, code="item_denied", title="Item denied")
+    item_denied = Error(
+        error=ItemDenied, status=401, code="item_denied", title="Item denied"
+    )
     problems = ErrorOptions(type_base="https://example.test/problems")
 
     async def require_user(authorization: str | None = Header(default=None)) -> None:
@@ -886,7 +868,7 @@ def _shared_problem_check() -> None:
         pass
 
     missing = Error(
-        Missing,
+        error=Missing,
         status=404,
         code="item_missing",
         title="Item missing",

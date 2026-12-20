@@ -31,7 +31,7 @@ from fastapi import FastAPI
 from fastapi_canon import APIRouter, Composition, Error, ErrorOptions, Feature
 
 class Missing(Exception): pass
-missing = Error(Missing, status=404, code='missing', title='Missing')
+missing = Error(error=Missing, status=404, code='missing', title='Missing')
 
 def require_document() -> str:
     try:
@@ -99,8 +99,8 @@ from fastapi_canon import APIRouter, Error
 class Missing(Exception): pass
 class Conflict(Exception): pass
 
-missing = Error(Missing, status=404, code='missing', title='Missing')
-conflict = Error(Conflict, status=409, code='conflict', title='Conflict')
+missing = Error(error=Missing, status=404, code='missing', title='Missing')
+conflict = Error(error=Conflict, status=409, code='conflict', title='Conflict')
 
 class Repository(ABC):
     @abstractmethod

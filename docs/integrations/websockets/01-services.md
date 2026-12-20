@@ -27,8 +27,13 @@ The return annotation describes the result.
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from fastapi_canon import APIRouter, Composition, Feature, export_contracts
-from fastapi_canon.integrations.websockets import WebSocketChannel
+from fastapi_canon import (
+    APIRouter,
+    Composition,
+    Feature,
+    export_contracts,
+    WebSocketChannel,
+)
 
 
 class Task(BaseModel):
@@ -81,7 +86,7 @@ system = WebSocketChannel()
 ```
 
 Channels, operations, and namespaces must remain unambiguous across a service.
-fastapi_canon.integrations.websockets rejects duplicate names and cases where an operation is also the
+fastapi_canon.websockets rejects duplicate names and cases where an operation is also the
 prefix of another operation when the protocol is materialized.
 
 ## Mount endpoints
@@ -199,7 +204,7 @@ router.include_channel(
     tasks,
     path="/rpc",
     error_mapper=map_error,
-    limits=RpcLimits(max_concurrency=16),
+    limits=Limits(max_concurrency=16),
 )
 ```
 
@@ -216,7 +221,7 @@ enabled; request middleware still receives each rejection.
 
 ## Request deadlines
 
-Set `RpcLimits(request_timeout_seconds=30.0)` on a service, endpoint, or standalone
+Set `Limits(request_timeout_seconds=30.0)` on a service, endpoint, or standalone
 server to bound each admitted request. The default is `None`, preserving existing
 long-running methods until the application chooses a budget. Values are finite,
 positive seconds.
@@ -232,9 +237,7 @@ async def long_running() -> None:
     await finish_long_running_work()
 
 
-router.include_channel(
-    tasks, path="/rpc", limits=RpcLimits(request_timeout_seconds=30.0)
-)
+router.include_channel(tasks, path="/rpc", limits=Limits(request_timeout_seconds=30.0))
 ```
 
 An omitted method override inherits the serving limit; explicit `None` disables
@@ -293,7 +296,7 @@ the associated memory and handler costs.
 
 ## Capacity across connections
 
-`RpcLimits` is per connection. Share one application-owned middleware instance
+`Limits` is per connection. Share one application-owned middleware instance
 within a worker to bound connection admission and concurrent request execution.
 The connection scope owns permits through cleanup; `before_accept` checks its
 decision and rejects excess handshakes. A handshake hook alone cannot release a
@@ -306,17 +309,17 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 
-from fastapi_canon.integrations.websockets import (
+from fastapi_canon.websockets import (
     RpcConnectionScope,
-    RpcHandshake,
-    RpcMiddleware,
+    Handshake,
+    Middleware,
     RpcReject,
     RpcRejection,
     RpcRequestScope,
 )
 
 
-class SharedCapacity(RpcMiddleware):
+class SharedCapacity(Middleware):
     def __init__(self, *, connections: int, requests: int) -> None:
         if connections < 1 or requests < 1:
             raise ValueError("Capacity must be positive")
@@ -339,7 +342,7 @@ class SharedCapacity(RpcMiddleware):
             if admitted:
                 self.active_connections -= 1
 
-    async def before_accept(self, handshake: RpcHandshake) -> None:
+    async def before_accept(self, handshake: Handshake) -> None:
         if not self._admitted.get():
             raise RpcReject(RpcRejection.UNAVAILABLE, "Connection capacity reached")
 
@@ -361,7 +364,7 @@ router.include_channel(
     tasks,
     path="/rpc",
     middleware=[capacity],
-    limits=RpcLimits(max_pending_requests=128),
+    limits=Limits(max_pending_requests=128),
     before_accept=capacity.before_accept,
 )
 ```
@@ -385,7 +388,7 @@ Declare `@channel.method(idempotent=True)` only when concurrent or repeated
 execution with the same params has the same intended effect. The contract exports
 `x-rpc-idempotent: true`; generated route metadata carries the flag. Omitted or
 false declarations leave methods non-idempotent. This is a service guarantee:
-fastapi_canon.integrations.websockets does not deduplicate requests or provide idempotency keys. Read operations
+fastapi_canon.websockets does not deduplicate requests or provide idempotency keys. Read operations
 often qualify; writes require careful service-level design.
 
 ## Pydantic models

@@ -31,6 +31,10 @@ _FULL = {
             ["tests/integration/integrations/database/test_cli.py"],
             {"static", "types", "python", "postgres"},
         ),
+        (
+            ["fastapi_canon/websockets/codegen/python.py"],
+            {"static", "types", "python", "clients"},
+        ),
         (["tests/typescript/app-sdk/http.mjs"], {"static", "clients", "python"}),
         (
             ["fastapi_canon/codegen/config.py", "docs/config.md"],

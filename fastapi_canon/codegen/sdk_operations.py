@@ -4,7 +4,7 @@ from typing import Any
 
 from pydantic import JsonValue
 
-from fastapi_canon.integrations.sse.codegen.openapi import resolve_ref
+from fastapi_canon.sse.codegen.openapi import resolve_ref
 
 
 class SdkOperations:

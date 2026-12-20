@@ -1,12 +1,16 @@
+import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Any
 
 import pytest
-from dishka import Provider, Scope, provide
+from dishka import AsyncContainer, Provider, Scope, provide
+from dishka.exceptions import NoContextValueError
 from fastapi import Depends, FastAPI, Request
+from fastapi.responses import StreamingResponse
 from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
+from httpx import ASGITransport, AsyncClient
 from starlette.requests import HTTPConnection
 
 from fastapi_canon import (
@@ -15,6 +19,7 @@ from fastapi_canon import (
     Error,
     Feature,
     Inject,
+    Scoped,
     authenticated,
     gate,
     inspect_app,
@@ -40,7 +45,7 @@ class Renewal:
     name: str
 
 
-login_required = Error(LoginRequired, status=401, code="login_required")
+login_required = Error(error=LoginRequired, status=401, code="login_required")
 
 
 @authenticated(error=login_required)
@@ -156,8 +161,8 @@ def test_nested_gate_errors_are_shared_by_http_and_sse() -> None:
     class Missing(Exception):
         pass
 
-    missing = Error(Missing, status=404, code="project_missing")
-    conflict = Error(ReadOnly, status=409, code="read_only")
+    missing = Error(error=Missing, status=404, code="project_missing")
+    conflict = Error(error=ReadOnly, status=409, code="read_only")
 
     @gate(requires=signed_in, raises=[missing])
     async def visible(project_id: int) -> bool:
@@ -203,7 +208,10 @@ def test_nested_gate_errors_are_shared_by_http_and_sse() -> None:
 def test_stream_admission_rejects_before_the_generator_runs() -> None:
     opened: list[bool] = []
 
-    @gate(requires=signed_in, denied=Error(ReadOnly, status=403, code="read_only"))
+    @gate(
+        requires=signed_in,
+        denied=Error(error=ReadOnly, status=403, code="read_only"),
+    )
     def editor(user: CurrentUser) -> bool:
         return user.name == "editor"
 
@@ -346,6 +354,45 @@ def test_sse_receives_the_verified_value_after_authentication_scope_closes() -> 
     with TestClient(app) as client:
         assert "alice" in client.get("/events").text
     assert lifecycle == ["login", "closed", "stream"]
+
+
+async def test_download_binds_the_actor_without_changing_the_app_factory() -> None:
+    @dataclass(frozen=True, slots=True)
+    class Export:
+        actor: Account
+
+        async def __call__(self) -> bytes:
+            return self.actor.name.encode()
+
+    class Exports(Provider):
+        export = provide(Export, scope=Scope.REQUEST)
+
+        @provide(scope=Scope.APP)
+        def scoped(self, container: AsyncContainer) -> Scoped[Export]:
+            return Scoped(container, Export)
+
+    router = APIRouter(requires=signed_in)
+
+    @router.get("/download")
+    async def download(export: Inject[Scoped[Export]]) -> StreamingResponse:
+        async def chunks() -> AsyncIterator[bytes]:
+            yield await export()
+
+        return StreamingResponse(chunks())
+
+    app = Composition(
+        features=[Feature(name="downloads", routers=[router], providers=[Exports])]
+    ).build(FastAPI())
+    async with (
+        asyncio.timeout(5),
+        app.router.lifespan_context(app),
+        AsyncClient(transport=ASGITransport(app), base_url="http://test") as client,
+    ):
+        response = await client.get("/download", headers={"cookie": "access=alice"})
+        assert response.content == b"alice"
+        worker = await app.state.dishka_container.get(Scoped[Export])
+        with pytest.raises(NoContextValueError):
+            await worker()
 
 
 def test_identity_cannot_also_have_a_provider() -> None:

@@ -20,9 +20,9 @@ from fastapi_canon import (
     export_contracts,
     gate,
 )
-from fastapi_canon.integrations.websockets import (
+from fastapi_canon.websockets import (
     ProtocolDefinitionError,
-    RpcSocket,
+    Socket,
     WebSocketChannel,
 )
 
@@ -40,7 +40,7 @@ class Account:
     name: str
 
 
-@authenticated(error=Error(LoginRequired, status=401, code="login_required"))
+@authenticated(error=Error(error=LoginRequired, status=401, code="login_required"))
 async def signed_in(connection: HTTPConnection) -> Account:
     name = connection.cookies.get("access")
     if not name:
@@ -48,7 +48,7 @@ async def signed_in(connection: HTTPConnection) -> Account:
     return Account(name)
 
 
-missing = Error(ProjectMissing, status=404, code="project_missing")
+missing = Error(error=ProjectMissing, status=404, code="project_missing")
 
 
 @gate(requires=signed_in, raises=[missing])
@@ -77,7 +77,7 @@ def test_router_and_endpoint_gates_run_before_accept(kind: str, section: str) ->
     if kind == "socket":
 
         @child.socket(path, requires=owner)
-        async def live(socket: Inject[RpcSocket], user: Inject[Account]) -> None:
+        async def live(socket: Inject[Socket], user: Inject[Account]) -> None:
             await socket.send(user.name)
 
     elif kind == "stream":
@@ -158,7 +158,7 @@ def test_mixed_router_shares_identity_and_releases_gate_resources_before_serving
         return user.name
 
     @router.socket("/{project_id}/live", requires=member)
-    async def live(socket: Inject[RpcSocket], user: Inject[Account]) -> None:
+    async def live(socket: Inject[Socket], user: Inject[Account]) -> None:
         lifecycle.append("serving")
         await socket.send(user.name)
 
@@ -322,7 +322,7 @@ def test_socket_raises_maps_failure_after_accept_to_close() -> None:
     router = APIRouter()
 
     @router.socket("/live", raises=[missing])
-    async def live(socket: Inject[RpcSocket]) -> None:
+    async def live(socket: Inject[Socket]) -> None:
         await socket.send("open")
         raise ProjectMissing
 
@@ -356,7 +356,7 @@ def test_rpc_service_and_stream_reuse_one_authenticated_account(
     services.provide(Service)
     services.provide(Accounts)
 
-    @authenticated(error=Error(LoginRequired, status=401, code="login_required"))
+    @authenticated(error=Error(error=LoginRequired, status=401, code="login_required"))
     async def login(connection: HTTPConnection, accounts: Inject[Accounts]) -> Account:
         name = connection.cookies.get("access")
         if not name:

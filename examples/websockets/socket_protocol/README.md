@@ -40,7 +40,7 @@ Without the binding, both generators emit the same method returning the generic
 
 ## Applying it to CDP
 
-A CDP service declares `RpcSocketProtocol(name="cdp", ...)` and forwards
+A CDP service declares `SocketProtocol(name="cdp", ...)` and forwards
 messages to the browser instead of answering them. Its binding keeps this
 example's shape:
 
@@ -50,16 +50,16 @@ example's shape:
   `ProtocolMapping` from the `devtools-protocol` npm package, which the
   generated client then needs as a dependency.
 
-Publish such a binding as a package with a `fastapi_canon.integrations.websockets.socket_bindings`
+Publish such a binding as a package with a `fastapi_canon.websockets.socket_bindings`
 entry point to select it by name, for example `bindings = ["cdp"]`.
 
 ## Run it
 
 ```bash
 uv run uvicorn examples.websockets.socket_protocol.calculator:app
-uv run python -m fastapi_canon.integrations.websockets.codegen.cli generate \
+uv run python -m fastapi_canon.websockets.codegen.cli generate \
   --config examples/websockets/socket_protocol/rpcgen.toml
 ```
 
-[`tests/unit/integrations/websockets/test_socket_protocol_example.py`](../../../tests/unit/integrations/websockets/test_socket_protocol_example.py)
+[`tests/unit/websockets/test_socket_protocol_example.py`](../../../tests/unit/websockets/test_socket_protocol_example.py)
 serves the app with uvicorn and drives it with both generated clients.

@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
 from typing import cast
 
 import pytest
@@ -27,14 +27,31 @@ def make_error(**overrides: object) -> Error[SessionNotFound]:
     }
     values.update(overrides)
     factory = cast("Callable[..., Error[SessionNotFound]]", Error)
-    return factory(SessionNotFound, **values)
+    return factory(error=SessionNotFound, **values)
 
 
 def test_error_exposes_stable_identity_and_schema_name() -> None:
     error = make_error()
 
+    assert error.error is SessionNotFound
     assert error.exception is SessionNotFound
     assert error.effective_schema_name == "SessionNotFoundProblem"
+
+
+def test_error_can_be_copied_with_a_new_code() -> None:
+    copied = replace(make_error(), code="missing_session")
+
+    assert copied.error is SessionNotFound
+    assert copied.code == "missing_session"
+
+
+def test_error_requires_exception_as_a_keyword() -> None:
+    factory = cast("Callable[..., Error[SessionNotFound]]", Error)
+
+    with pytest.raises(TypeError, match="positional"):
+        factory(SessionNotFound, status=404, code="session_not_found")
+    with pytest.raises(TypeError, match="exception"):
+        factory(exception=SessionNotFound, status=404, code="session_not_found")
 
 
 def test_error_uses_explicit_schema_name() -> None:
@@ -52,13 +69,15 @@ def test_error_uses_explicit_schema_name() -> None:
     ],
 )
 def test_error_derives_omitted_title_from_code(code: str, expected: str) -> None:
-    error = Error(SessionNotFound, status=404, code=code)
+    error = Error(error=SessionNotFound, status=404, code=code)
 
     assert error.title == expected
 
 
 def test_error_derives_title_for_explicit_none() -> None:
-    error = Error(SessionNotFound, status=404, code="session_not_found", title=None)
+    error = Error(
+        error=SessionNotFound, status=404, code="session_not_found", title=None
+    )
 
     assert error.title == "Session not found"
 
@@ -74,7 +93,7 @@ def test_error_rejects_invalid_code_before_deriving_title(code: object) -> None:
     factory = cast("Callable[..., Error[SessionNotFound]]", Error)
 
     with pytest.raises(ErrorConfigurationError, match="code must match"):
-        factory(SessionNotFound, status=404, code=code)
+        factory(error=SessionNotFound, status=404, code=code)
 
 
 @pytest.mark.parametrize(
@@ -108,7 +127,7 @@ def test_error_rejects_non_exception_class() -> None:
     factory = cast("Callable[..., Error[Exception]]", Error)
 
     with pytest.raises(ErrorConfigurationError):
-        factory(str, status=400, code="bad_exception", title="Bad exception")
+        factory(error=str, status=400, code="bad_exception", title="Bad exception")
 
 
 def test_error_requires_extensions_for_model() -> None:

@@ -6,7 +6,7 @@ not a promise to maintain other framework integrations.
 
 ## Message size and transport buffering
 
-`RpcLimits.max_message_bytes` defaults to 1 MiB and is checked after
+`Limits.max_message_bytes` defaults to 1 MiB and is checked after
 `RpcWebSocket.receive()` returns an assembled message. Configure the transport's
 message-size limit too, so oversized input is rejected before the application
 buffers it. For Uvicorn with its explicit `websockets` backend:
@@ -17,9 +17,9 @@ uvicorn my_api:web --ws websockets --ws-max-size 1048576 --ws-max-queue 4
 
 The Python equivalents are `uvicorn.run(..., ws="websockets",
 ws_max_size=1_048_576, ws_max_queue=4)`. Use the same value in
-`RpcLimits(max_message_bytes=1_048_576)`. The message limit applies to the combined
+`Limits(max_message_bytes=1_048_576)`. The message limit applies to the combined
 payload of a fragmented WebSocket message, not independently to each fragment.
-The transport may close oversized messages with WebSocket code 1009 before fastapi_canon.integrations.websockets
+The transport may close oversized messages with WebSocket code 1009 before fastapi_canon.websockets
 can produce a JSON-RPC response.
 
 Pin and check the backend you deploy rather than relying on `--ws auto`.
@@ -31,7 +31,7 @@ backend implementation for your installed version.
 The verified `websockets` mapping is in
 [Uvicorn 0.35.0](https://github.com/Kludex/uvicorn/blob/0.35.0/uvicorn/protocols/websockets/websockets_impl.py).
 
-Incoming transport queues, assembled messages, decoded JSON, and fastapi_canon.integrations.websockets's own
+Incoming transport queues, assembled messages, decoded JSON, and fastapi_canon.websockets's own
 pending items and outgoing queue all consume memory. A message-size limit alone
 does not bound their sum. The legacy `websockets` backend queues complete
 messages; text can require up to four bytes per character in Python, so four
@@ -100,7 +100,7 @@ Their return values reach RPC handlers through the configured context or resolve
 
 A custom FastAPI handler is a protocol-level endpoint: declare it with `serve=`
 on the low-level `CanonWebSocketRouter` from
-`fastapi_canon.integrations.websockets.adapters.fastapi`. It can declare `Inject[T]` arguments for the
+`fastapi_canon.websockets.adapters.fastapi`. It can declare `Inject[T]` arguments for the
 context and resolver dependencies.
 The same connection middleware and rejection policies wrap the handler.
 
@@ -121,12 +121,12 @@ Implement `RpcWebSocket` and pass it to `app.serve(socket)`. The protocol consis
 of a handshake property and six async operations:
 
 ```python
-from fastapi_canon.integrations.websockets import RpcHandshake
+from fastapi_canon.websockets import Handshake
 
 
 class MySocket:
     @property
-    def handshake(self) -> RpcHandshake: ...
+    def handshake(self) -> Handshake: ...
 
     async def accept(self, subprotocol: str | None = None) -> None: ...
     async def reject(self, rejection, reason: str) -> None: ...
@@ -136,9 +136,9 @@ class MySocket:
     async def close(self, close, reason: str) -> None: ...
 ```
 
-`RpcHandshake` carries the request path, headers, query parameters, path
+`Handshake` carries the request path, headers, query parameters, path
 parameters, offered subprotocols, and optional client address. Signal client
-disconnects by raising `RpcDisconnect` from `receive()` or a send operation.
+disconnects by raising `Disconnect` from `receive()` or a send operation.
 
 `app.serve()` matches the handshake path to the declared endpoint. Pass
 `root_path=` when an upstream server has already consumed a URL prefix.
@@ -149,7 +149,7 @@ For low-level dispatch tests that do not need connection behavior, obtain an
 
 ## In-memory testing and directional faults
 
-`fastapi_canon.integrations.websockets.testing.InMemorySocket` implements the server adapter. Its `client` view
+`fastapi_canon.websockets.testing.InMemorySocket` implements the server adapter. Its `client` view
 (`InMemoryClientSocket`) provides `send()` / `recv()` / `close()` for generated
 Python WebSocket clients, using the same incoming and outgoing queues. Both views
 preserve close code and reason; the client exposes `close_code` and `close_reason`.
@@ -162,9 +162,8 @@ application directly to `RpcTestClient` or `RpcTestStream`. Connections run thro
 the ASGI routes, including authentication, hooks, middleware and Dishka scopes.
 
 ```python
-from fastapi_canon import APIRouter
-from fastapi_canon.integrations.websockets import WebSocketChannel
-from fastapi_canon.integrations.websockets.testing import RpcTestClient
+from fastapi_canon import APIRouter, WebSocketChannel
+from fastapi_canon.websockets.testing import RpcTestClient
 
 router = APIRouter(prefix="/api")
 channel = WebSocketChannel(namespace="system")
@@ -202,7 +201,7 @@ Each socket has independent `client_to_server` and `server_to_client`
 controllers before sending frames:
 
 ```python
-from fastapi_canon.integrations.websockets.testing import InMemorySocket, SocketFaults
+from fastapi_canon.websockets.testing import InMemorySocket, SocketFaults
 
 socket = InMemorySocket(
     "/rpc",
@@ -230,7 +229,7 @@ socket.server_to_client.hold()
   Caller cancellation propagates and does not deliver the cancelled frame.
 
 Use one controller per connection direction. Disconnect releases blocked sends
-with `RpcDisconnect`, cancels delay waits, and clears held frames. Controllers
+with `Disconnect`, cancels delay waits, and clears held frames. Controllers
 own no background workers; temporary wait tasks are awaited during cleanup.
 
 `InMemorySocketFactory` runs a service for each generated-client connection and
@@ -239,7 +238,7 @@ callback can script different failures for successive connections. `attempts`
 includes rejected attempts, and `sockets` records connections actually created:
 
 ```python
-from fastapi_canon.integrations.websockets.testing import (
+from fastapi_canon.websockets.testing import (
     InMemorySocketFactory,
     RpcTestHandshakeRejected,
 )
@@ -270,7 +269,7 @@ the factory disconnects every socket and awaits all service tasks; cancellation
 during connection setup also cleans up the unfinished handshake.
 
 See the late-response regression in
-[`tests/unit/integrations/websockets/codegen/test_python_runtime.py`](../../../tests/unit/integrations/websockets/codegen/test_python_runtime.py)
+[`tests/unit/websockets/codegen/test_python_runtime.py`](../../../tests/unit/websockets/codegen/test_python_runtime.py)
 for a complete generated-client example using held responses.
 
 ## Measure request throughput
@@ -314,7 +313,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi_canon import APIRouter
-from fastapi_canon.integrations.websockets import RpcDrain
+from fastapi_canon.websockets import RpcDrain
 
 drain = RpcDrain()
 router = APIRouter()

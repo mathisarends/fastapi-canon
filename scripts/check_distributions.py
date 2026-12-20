@@ -62,16 +62,11 @@ def _main() -> None:
             "database,sqlite,migrations",
             "database,sqlite,migrations,sqlmodel",
             "database,postgres,migrations",
-            "sse",
-            "websockets",
             "codegen",
             "uploads,codegen",
             "mcp",
             "mcp-tasks",
-            "sse,codegen",
-            "websockets,codegen",
-            "sse,websockets,codegen",
-            "sse,websockets,codegen,otel,mcp,uploads",
+            "codegen,otel,mcp,uploads",
         )
     )
     for requirements in combinations:
@@ -103,12 +98,11 @@ def _main() -> None:
             )
             _run("uv", "pip", "check", "--python", str(python))
             extras = Requirement(requirements[0]).extras
-            names = ["fastapi-canon", *sorted(extras & {"sse", "websockets"})]
             _run(
                 str(python),
                 "-I",
                 str(_ROOT / "scripts/smoke_installed.py"),
-                *names,
+                "fastapi-canon",
                 *(
                     ["--otel"]
                     if extras & {"otel", "otel-httpx", "otel-sqlalchemy"}
@@ -212,9 +206,9 @@ def _check_reference(canon_wheel: str, python_version: str) -> None:
             "assert Path(app.__file__).resolve().is_relative_to(Path(sys.prefix)); "
             "assert Path(fastapi_canon.__file__).resolve()"
             ".is_relative_to(Path(sys.prefix)); "
-            "assert importlib.util.find_spec('fastapi_canon.integrations.sse') "
+            "assert importlib.util.find_spec('fastapi_canon.sse') "
             "is not None; "
-            "assert importlib.util.find_spec('fastapi_canon.integrations.websockets') "
+            "assert importlib.util.find_spec('fastapi_canon.websockets') "
             "is not None",
             cwd=Path(temporary),
         )

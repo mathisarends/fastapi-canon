@@ -12,7 +12,9 @@ fastapi_canon/          Library and public facades
   diagnostics/         Immutable descriptions and check results
   cli/                 Command dispatch and application-loading adapters
   error/               Error values and HTTP/OpenAPI adapters
-  integrations/        Optional transports, database, MCP and telemetry
+  sse/                 Typed HTTP event streams
+  websockets/          RPC, message sockets and binary streams
+  integrations/        Optional database, MCP and telemetry support
   codegen/             Client generation workflow and shared emitters
   checks/              Static error-contract analysis
 tests/                 Unit, integration, contract and TypeScript suites
@@ -34,13 +36,15 @@ The dependency map and source policies are enforced by [Smelt](../smelt.yml).
 | Routing | Builds on HTTP adapters |
 | Composition | Owns feature installation, routing, Dishka and lifecycle integration |
 | Contracts | Exports the installed application's contracts without starting its runtime |
-| Integrations | Own their transport or resource lifecycle; transports do not import siblings |
+| SSE and WebSockets | Own their transport contracts and runtimes independently |
+| Integrations | Extend composition with database, MCP and telemetry lifecycles |
 | Generation | Builds app SDKs and coordinates standalone and external generators |
 | CLI | Adapts commands to composition, analysis, export and generation |
 | Analysis | Checks source without importing application code; standard library only |
 
-The root facade exports application-building names. Optional types such as
-`Database` and `WebSocketChannel` come from integration facades. Core imports and CLI
+The root facade exports application-building names including `WebSocketChannel`.
+Import `Socket` and `WebSocketOptions` from `fastapi_canon.websockets` and
+`Database` from `fastapi_canon.integrations.database`. Core imports and CLI
 help must work without generator dependencies or telemetry runtimes.
 Composition delegates optional behavior lazily.
 

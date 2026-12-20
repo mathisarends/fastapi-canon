@@ -29,8 +29,8 @@ _ERRORS = frozenset(
 )
 _RPC_BINDINGS = frozenset(
     {
-        "fastapi_canon.integrations.websockets.RpcErrorBinding",
-        "fastapi_canon.integrations.websockets.errors.RpcErrorBinding",
+        "fastapi_canon.websockets.RpcErrorBinding",
+        "fastapi_canon.websockets.errors.RpcErrorBinding",
     }
 )
 _DEPENDENCIES = {
@@ -120,6 +120,12 @@ class ContractReport:
             "incomplete_operations": self.incomplete,
             "root_causes": [asdict(item) for item in self.root_causes],
         }
+
+
+def _error_class(node: ast.Call) -> ast.expr | None:
+    if node.args or _keyword(node, "exception") is not None:
+        return None
+    return _keyword(node, "error")
 
 
 def _keyword(node: ast.Call, name: str) -> ast.expr | None:
@@ -354,9 +360,7 @@ class CheckContracts:
             or self.source.resolve(definition.func, scope) not in _ERRORS
         ):
             return None
-        exception_node = (
-            definition.args[0] if definition.args else _keyword(definition, "exception")
-        )
+        exception_node = _error_class(definition)
         exception = (
             self.source.resolve(exception_node, scope) if exception_node else None
         )
@@ -479,14 +483,14 @@ class CheckContracts:
                     operation, f"unresolved Error definition: {ast.unparse(element)}"
                 )
                 continue
-            exception_node = (
-                definition.args[0]
-                if definition.args
-                else _keyword(definition, "exception")
-            )
-            exception = (
-                self.source.resolve(exception_node, scope) if exception_node else None
-            )
+            exception_node = _error_class(definition)
+            if exception_node is None:
+                self._unknown(
+                    operation,
+                    f"pass the exception class as error= in the Error for {ast.unparse(element)}",
+                )
+                continue
+            exception = self.source.resolve(exception_node, scope)
             if (
                 identity is None
                 or exception is None

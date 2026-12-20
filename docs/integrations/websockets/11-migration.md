@@ -15,8 +15,8 @@ If using an earlier development snapshot, replace `RpcRouter` with
 `Telemetry.websocket_middleware()`. Neither old name has a compatibility alias.
 
 ```python
-from fastapi_canon.integrations.websockets.adapters.fastapi import CanonWebSocketRouter
-from fastapi_canon.integrations.websockets.adapters.dishka import Dishka
+from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
+from fastapi_canon.websockets.adapters.dishka import Dishka
 
 rpc = CanonWebSocketRouter("/rpc", channels=[tasks], resolver=Dishka())
 feature = Feature(name="tasks", routers=[rpc], providers=[TaskProvider])
@@ -37,17 +37,17 @@ The existing wire contracts and SDKs continue to use the declared channels.
 
 The implementation ships in the unified Canon distribution. The original
 pyrpckit repository and the earlier standalone `fastapi-rpckit` release records
-remain available; current installs use Canon extras.
+remain available.
 
 | Before | After |
 | --- | --- |
-| distribution `pyrpckit` or `fastapi-rpckit` | `fastapi-canon[websockets]` |
-| Python import `rpckit` or `fastapi_rpckit` | `fastapi_canon.integrations.websockets` |
+| distribution `pyrpckit` or `fastapi-rpckit` | `fastapi-canon` |
+| Python import `rpckit` or `fastapi_rpckit` | `fastapi_canon.websockets` |
 | CLI `rpckit` or `fastapi-rpckit` | `fastapi-canon websockets` |
 | optional `[fastapi]` extra | FastAPI is required; remove the extra |
-| logger `rpckit` | logger `fastapi_canon.integrations.websockets` |
+| logger `rpckit` | logger `fastapi_canon.websockets` |
 
-Install with `uv add "fastapi-canon[websockets]"`; add the `codegen` and `otel`
+Install with `uv add fastapi-canon`; add the `codegen` and `otel`
 extras where needed. Dishka is a base dependency, with no `dishka` extra.
 Update imports throughout application code, codegen source modules, monkeypatch
 targets, and configuration.
@@ -55,14 +55,14 @@ targets, and configuration.
 The FastAPI transport APIs are directly available:
 
 ```python
-from fastapi_canon.integrations.websockets.adapters.fastapi import (
+from fastapi_canon.websockets.adapters.fastapi import (
     CanonWebSocketRouter,
     FastApiSocket,
     serve_websocket,
 )
 ```
 
-The existing `fastapi_canon.integrations.websockets.adapters.fastapi` paths also remain valid.
+The existing `fastapi_canon.websockets.adapters.fastapi` paths also remain valid.
 Channels, endpoint registration and `Inject` retain their behavior. With Canon,
 put `CanonWebSocketRouter(..., resolver=Dishka())` in a feature's routers; it uses
 Canon's application container, SESSION per connection, and REQUEST per call.
@@ -87,8 +87,8 @@ supported product experience is FastAPI WebSockets.
 
 For consumers still on pyrpckit 0.8 or earlier, also apply the predecessor's
 0.9–0.11 changelog migrations. In particular, `rpckit.fastapi` becomes the root
-FastAPI exports or `fastapi_canon.integrations.websockets.adapters.fastapi`, and `rpckit.dishka`
-becomes `fastapi_canon.integrations.websockets.adapters.dishka`. Simply replacing the namespace is
+FastAPI exports or `fastapi_canon.websockets.adapters.fastapi`, and `rpckit.dishka`
+becomes `fastapi_canon.websockets.adapters.dishka`. Simply replacing the namespace is
 insufficient for those removed modules. Observer/hooks and custom-transport
 changes also require call-site updates where used.
 

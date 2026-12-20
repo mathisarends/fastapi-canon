@@ -5,7 +5,7 @@ from urllib.parse import unquote
 
 from pydantic import JsonValue
 
-from fastapi_canon.integrations.sse.codegen.names import identifier
+from fastapi_canon.sse.codegen.names import identifier
 
 AUTH_TYPES = frozenset({"AuthContext", "ClientAuth"})
 _RESERVED = frozenset(
@@ -188,7 +188,7 @@ def _client_models(document: Mapping[str, Any]) -> dict[str, JsonValue]:
     schemas: dict[str, Any] = document.get("components", {}).get("schemas", {})
     if not schemas:
         return {}
-    from fastapi_canon.integrations.websockets.codegen import build_ir
+    from fastapi_canon.websockets.codegen import build_ir
 
     declared = {
         declaration.name for declaration in build_ir(dict(document)).declarations
