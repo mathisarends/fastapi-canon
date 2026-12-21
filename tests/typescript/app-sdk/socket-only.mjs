@@ -24,4 +24,14 @@ assert.equal(await chat.receive(), "lobby");
 await chat.send("hello");
 assert.equal(await chat.receive(), "hello");
 await chat.close();
+await assert.rejects(api.sessions.chat(), /room/);
+assert.equal(opened.length, 1);
+const other = await api.sessions.chat({ room: "a?#b" });
+assert.equal(await other.receive(), "a?#b");
+await other.close();
+if (process.argv[3] === "True") {
+  const frames = await api.screen.snapshots({ room: "a?#b" });
+  assert.equal(new TextDecoder().decode(await frames.receive()), "a?#b");
+  await frames.close();
+}
 await api.close();

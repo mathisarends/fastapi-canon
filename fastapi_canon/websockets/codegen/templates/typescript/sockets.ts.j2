@@ -1,5 +1,10 @@
-{% if with_websocket %}import { RpcStreamClosed, RpcStreamFailed, RpcStreamRefused } from "./core";
-{% else %}import { RpcStreamClosed } from "./core";
+{% if with_websocket %}import {
+  RpcStreamClosed,
+  RpcStreamFailed,
+  RpcStreamRefused,
+  resolveEndpointUrl,
+} from "./core";
+{% else %}import { RpcStreamClosed, resolveEndpointUrl } from "./core";
 {% endif %}
 {{ "SocketName" | union_alias(sockets | map(attribute="name")) }}
 
@@ -149,17 +154,9 @@ export function resolveSocketEndpoint(
   connected: SocketVariables = {},
   values: SocketVariables = {},
 ): SocketEndpoint {
-  let url = socket.url;
-  for (const [name, variable] of Object.entries(socket.variables ?? {})) {
-    const value = values[name] ?? connected[name] ?? variable.default;
-    if (variable.enum !== undefined && !variable.enum.includes(value)) {
-      throw new Error(`Invalid value for socket variable ${name}: ${value}`);
-    }
-    url = url.replaceAll(`{${name}}`, value);
-  }
   return {
     name: socket.name,
-    url,
+    url: resolveEndpointUrl(socket.url, socket.variables, connected, values),
     messageTypes: socket.messageTypes,
     subprotocols: socket.subprotocols,
     protocol: socket.protocol,

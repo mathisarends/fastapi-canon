@@ -17,6 +17,7 @@ from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
 from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.fixtures.app_sdk_sockets import app as sockets
+from tests.fixtures.app_sdk_sockets import mixed
 from tests.fixtures.server import serve
 
 _ROOT = Path(__file__).parents[3]
@@ -206,20 +207,27 @@ async def test_dedicated_channels_run_on_session_connections(tmp_path: Path) -> 
 
 
 @pytest.mark.asyncio
-async def test_socket_only_sdk_opens_one_connection_per_call(tmp_path: Path) -> None:
+@pytest.mark.parametrize("streams", [False, True])
+async def test_socket_only_sdk_opens_one_connection_per_call(
+    tmp_path: Path, streams: bool
+) -> None:
     config = _project(tmp_path)
     config.write_text(
         config.read_text(encoding="utf-8").replace(
             "examples.canonical_errors.app:create_app",
-            "tests.fixtures.app_sdk_sockets:app",
+            "tests.fixtures.app_sdk_sockets:" + ("mixed" if streams else "app"),
         ),
         encoding="utf-8",
     )
     generate(load_config(config))
-    _build(tmp_path)
-    async with asyncio.timeout(30), serve(sockets) as base:
+    _build(tmp_path, "socket-consumer.ts")
+    async with asyncio.timeout(30), serve(mixed if streams else sockets) as base:
         runtime = await asyncio.to_thread(
-            _node, tmp_path, "socket-only.mjs", base.replace("ws://", "http://")
+            _node,
+            tmp_path,
+            "socket-only.mjs",
+            base.replace("ws://", "http://"),
+            str(streams),
         )
         assert runtime.returncode == 0, runtime.stderr
 

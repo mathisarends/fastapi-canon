@@ -695,7 +695,7 @@ def _validate(
     if options.with_transport not in {None, "websocket"}:
         raise UnsupportedSchemaError("with_transport must be None or 'websocket'")
     if options.with_transport == "websocket":
-        if not ir.servers and not ir.socket_only:
+        if not ir.servers and not ir.dedicated_only:
             raise UnsupportedSchemaError(
                 "with_transport='websocket' requires at least one OpenRPC server"
             )
@@ -948,15 +948,19 @@ def _socket_signature(stream: BinaryStreamDecl | SocketDecl, returns: str) -> st
     name = typescript_identifier(stream.operation_name)
     if not stream.call_variables:
         return _socket_return_signature(f"  {name}()", returns)
+    marker = "" if any(v.required for v in stream.call_variables) else "?"
     fields = [
-        f"readonly {_property(variable.name)}?: {_server_variable_type(variable)}"
+        f"readonly {_property(variable.name)}{'' if variable.required else '?'}: "
+        f"{_server_variable_type(variable)}"
         for variable in stream.call_variables
     ]
-    inline = f"  {name}(options?: {{ {'; '.join(fields)} }}): {returns} {{"
+    inline = f"  {name}(options{marker}: {{ {'; '.join(fields)} }}): {returns} {{"
     if len(inline) <= _TS_WIDTH:
         return inline
     body = "".join(f"    {field};\n" for field in fields)
-    return _socket_return_signature(f"  {name}(options?: {{\n{body}  }})", returns)
+    return _socket_return_signature(
+        f"  {name}(options{marker}: {{\n{body}  }})", returns
+    )
 
 
 def _socket_return_signature(prefix: str, returns: str) -> str:

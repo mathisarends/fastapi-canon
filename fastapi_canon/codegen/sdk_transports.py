@@ -173,7 +173,7 @@ def _rpc(result: Transports, document: dict[str, Any], types: SchemaTypes) -> No
     ir = build_ir(document)
     if not (ir.operations or ir.notifications or ir.binary_streams or ir.sockets):
         return
-    if not ir.servers and not ir.socket_only:
+    if not ir.servers and not ir.dedicated_only:
         raise ValueError("The app SDK needs a server in the OpenRPC contract")
     files = render_files(
         ir,

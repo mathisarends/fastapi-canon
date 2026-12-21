@@ -15,6 +15,33 @@ import type {
   SocketTransport,
 } from "./sockets.js";
 
+type EndpointValues = Readonly<Record<string, string | undefined>>;
+type EndpointVariable = {
+  readonly default: string;
+  readonly enum?: readonly string[] | undefined;
+};
+
+export function resolveEndpointUrl(
+  template: string,
+  variables: Readonly<Record<string, EndpointVariable>> | undefined,
+  connected: EndpointValues,
+  values: EndpointValues,
+): string {
+  return template.replace(/\{([^{}]+)\}/g, (token, name: string) => {
+    const variable = variables?.[name];
+    const supplied = values[name] ?? connected[name];
+    const value = supplied ?? variable?.default;
+    if (value === undefined || (supplied === undefined && value === token))
+      throw new TypeError(`Missing URL variable ${name}`);
+    if (variable?.enum && !variable.enum.includes(value))
+      throw new TypeError(`Invalid value for URL variable ${name}: ${value}`);
+    if (!Object.hasOwn(values, name)) return value;
+    if (value === "." || value === "..")
+      throw new TypeError(`Invalid path segment for ${name}`);
+    return encodeURIComponent(value);
+  });
+}
+
 const streamOpened = Symbol("stream opened");
 
 export class RpcStream<Payload>
