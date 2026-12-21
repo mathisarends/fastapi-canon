@@ -1,8 +1,8 @@
-from fastapi_canon import APIRouter
+from fastapi_canon import Router
 
 from app.presentation.schemas import HealthResponse
 
-router = APIRouter(namespace="system", tags=["system"])
+router = Router(namespace="system", tags=["system"])
 
 
 @router.get(

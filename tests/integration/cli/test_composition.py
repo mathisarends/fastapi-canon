@@ -66,12 +66,12 @@ def test_cli_inspect_rpc_reports_methods_for_each_mounted_snapshot(
     (tmp_path / "rpc_app.py").write_text(
         dedent("""
         from fastapi import FastAPI
-        from fastapi_canon import APIRouter, Composition, Feature
+        from fastapi_canon import Router, Composition, Feature
         from fastapi_canon.websockets import WebSocketChannel, WebSocket
 
         channel = WebSocketChannel(namespace="projects")
         tasks = WebSocketChannel(namespace="tasks")
-        router = APIRouter(prefix="/projects")
+        router = Router(prefix="/projects")
 
         @channel.method()
         async def read() -> str:
@@ -94,7 +94,7 @@ def test_cli_inspect_rpc_reports_methods_for_each_mounted_snapshot(
         router.include_websocket(WebSocket("/second", channels=[channel]))
         composition = Composition(
             features=[Feature(name="projects", routers=[router])],
-            router_factory=lambda: APIRouter(prefix="/api"),
+            router_factory=lambda: Router(prefix="/api"),
         )
 
         def create_app():
@@ -251,13 +251,13 @@ def test_cli_warns_about_a_raw_get_with_no_documented_content(
 ) -> None:
     (tmp_path / "downloads.py").write_text(
         dedent("""
-        from fastapi import APIRouter as FastAPIRouter, FastAPI, Response
-        from fastapi_canon import APIRouter, CanonResponse, Composition, Feature
+        from fastapi import APIRouter, FastAPI, Response
+        from fastapi_canon import Router, CanonResponse, Composition, Feature
 
         def download() -> Response:
             raise AssertionError("the check must not run the handler")
 
-        native = FastAPIRouter()
+        native = APIRouter()
         native.get("/ambiguous", operation_id="files.raw")(download)
         native.get("/documented", operation_id="files.native", responses={
             200: {"content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}}
@@ -269,7 +269,7 @@ def test_cli_warns_about_a_raw_get_with_no_documented_content(
         native.head("/head", operation_id="files.head")(download)
         native.get("/hidden", operation_id="files.hidden", include_in_schema=False)(download)
 
-        router = APIRouter()
+        router = Router()
         router.include_router(native, prefix="/files", default_response_class=Response)
         router.get("/empty", operation_id="files.empty", response=CanonResponse.empty(status=200))(download)
         router.get("/binary", operation_id="files.binary", response=CanonResponse.binary("application/pdf"))(download)
@@ -455,17 +455,17 @@ def test_cli_reports_automatic_http_sse_id_collisions(
         dedent(f"""
         from collections.abc import AsyncIterator
         from fastapi.sse import EventSourceResponse
-        from fastapi_canon import APIRouter, Composition, Feature
+        from fastapi_canon import Router, Composition, Feature
 
-        first = APIRouter(namespace={namespace!r}, prefix="/projects")
-        second = APIRouter(namespace={namespace!r}, prefix="/archive")
+        first = Router(namespace={namespace!r}, prefix="/projects")
+        second = Router(namespace={namespace!r}, prefix="/archive")
         @first.get("/current")
         def events() -> str:
             return "current"
         @second.get("/events", response_class=EventSourceResponse)
         async def events() -> AsyncIterator[str]:
             yield "updated"
-        parent = APIRouter(namespace="ignored", prefix="/v1")
+        parent = Router(namespace="ignored", prefix="/v1")
         parent.include_router(second)
         composition = Composition(features=[
             Feature(name="projects", routers=[first]),

@@ -15,7 +15,7 @@ from starlette.responses import Response
 from starlette.types import ASGIApp, Message, Receive, Send
 from starlette.types import Scope as ASGIScope
 
-from fastapi_canon import APIRouter, Composition, Feature, Inject
+from fastapi_canon import Composition, Feature, Inject, Router
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import AppIntegrations
 from fastapi_canon.integrations.opentelemetry import Telemetry
@@ -113,7 +113,7 @@ def _declared(middleware: Any, **options: Any) -> Middleware:
 
 
 def _feature(*providers: type[Provider] | Provider) -> Feature:
-    router = APIRouter()
+    router = Router()
 
     @router.get("/ping")
     async def ping() -> str:

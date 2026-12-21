@@ -3,9 +3,9 @@ from uuid import UUID
 from pydantic import BaseModel
 
 from examples.background.features.user.application.register import RegisterUser
-from fastapi_canon import APIRouter, Inject
+from fastapi_canon import Inject, Router
 
-router = APIRouter()
+router = Router()
 
 
 class Registration(BaseModel):

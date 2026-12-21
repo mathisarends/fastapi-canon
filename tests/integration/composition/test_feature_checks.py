@@ -11,8 +11,7 @@ from fastapi.routing import APIRoute
 from httpx import ASGITransport, AsyncClient
 from pydantic import BaseModel, ConfigDict
 
-from fastapi_canon import APIRouter as ApplicationRouter
-from fastapi_canon import Composition, Feature, Inject
+from fastapi_canon import Composition, Feature, Inject, Router
 from fastapi_canon.diagnostics import CheckContext, CheckIssue
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Installer, Integration, IntegrationContext
@@ -57,7 +56,7 @@ def test_build_compiles_the_final_document_once() -> None:
     app = FastAPI(title="Inventory", version="2", servers=[{"url": "/edge"}])
     app.get("/health")(lambda: "ready")
     app.webhooks.post("created")(lambda: None)
-    router = ApplicationRouter()
+    router = Router()
     router.get("/items", response_model=list[Item])(lambda: [])
     composition = Composition(features=[Feature(name="items", routers=[router])])
     document = composition.build(app).openapi()
@@ -434,7 +433,7 @@ def test_websocket_paths_are_checked_across_composition_boundaries(
     first_path: str,
     second_path: str,
 ) -> None:
-    first = ApplicationRouter(prefix=shared_prefix + "/v1" if existing else "/v1")
+    first = Router(prefix=shared_prefix + "/v1" if existing else "/v1")
     if native:
 
         @first.websocket(first_path, name="first")
@@ -442,9 +441,9 @@ def test_websocket_paths_are_checked_across_composition_boundaries(
             await websocket.accept()
     elif existing:
         first.include_websocket(WebSocket(first_path, name="first"))
-    second = ApplicationRouter()
+    second = Router()
     second.include_websocket(WebSocket(second_path, name="second"))
-    parent = ApplicationRouter(prefix="/v1")
+    parent = Router(prefix="/v1")
     parent.include_router(second)
     app = FastAPI()
     features = [Feature(name="two", routers=[parent])]
@@ -457,9 +456,9 @@ def test_websocket_paths_are_checked_across_composition_boundaries(
         features.insert(0, Feature(name="one", sockets=[socket]))
     factory_calls: list[str] = []
 
-    def router_factory() -> ApplicationRouter:
+    def router_factory() -> Router:
         factory_calls.append("router")
-        return ApplicationRouter(prefix=shared_prefix)
+        return Router(prefix=shared_prefix)
 
     composition = Composition(
         features=features, router_factory=router_factory if shared_prefix else None
@@ -507,7 +506,7 @@ def test_missing_rpc_method_bindings_fail_without_starting_resources(
                 providers=[LazyProvider(events)] if unrelated_provider else [],
             )
         ],
-        router_factory=lambda: ApplicationRouter(prefix="/api"),
+        router_factory=lambda: Router(prefix="/api"),
     )
     app = FastAPI()
     routes = tuple(app.routes)
@@ -591,7 +590,7 @@ def test_rpc_preflight_rejects_bindings_below_the_call_scope(scope: Scope) -> No
     async def read(store: Inject[MissingService]) -> str:
         return "unreachable"
 
-    router = ApplicationRouter()
+    router = Router()
     router.include_websocket(channel)
     composition = Composition(
         features=[Feature(name="stores", routers=[router], providers=[TooDeep()])]

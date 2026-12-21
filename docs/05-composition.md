@@ -13,7 +13,7 @@ logging and share the service identity with tracing.
 from dishka import Provider, Scope, provide
 from fastapi import FastAPI
 
-from fastapi_canon import APIRouter, Composition, Feature, Inject
+from fastapi_canon import Composition, Feature, Inject, Router
 
 
 class ProjectProvider(Provider):
@@ -23,7 +23,7 @@ class ProjectProvider(Provider):
     service = provide(ProjectService, scope=Scope.REQUEST)
 
 
-router = APIRouter(prefix="/projects", tags=["projects"])
+router = Router(prefix="/projects", tags=["projects"])
 
 
 @router.get("/{project_id}", raises=[project_not_found])
@@ -107,7 +107,7 @@ return value to gates, handlers and request-scoped services.
 from uuid import UUID
 
 from starlette.requests import HTTPConnection
-from fastapi_canon import APIRouter, Inject, authenticated, gate
+from fastapi_canon import Inject, Router, authenticated, gate
 
 from app.features.sessions.presentation import errors
 
@@ -130,7 +130,7 @@ async def accessible_session(
     return True
 
 
-session = APIRouter(prefix="/{session_id}", requires=accessible_session)
+session = Router(prefix="/{session_id}", requires=accessible_session)
 
 
 @session.post("/star")
@@ -159,7 +159,7 @@ and [ownership checks](../examples/reference-service/src/app/features/tasks/appl
 - Only `True` grants access. For predicates that return `False`, set
   `denied=errors.access_denied` to replace the default `forbidden` problem.
   Use `raises=` for exceptions thrown by the check.
-- Use `APIRouter(requires=signed_in)` to protect all included operations.
+- Use `Router(requires=signed_in)` to protect all included operations.
   Operation gates add checks. All gates in `requires=[first, second]` must pass.
   Keep public routes on a separate router. Raw Starlette routes cannot run gates.
 - To end a WebSocket when a login expires, set
@@ -186,7 +186,7 @@ composition = Composition(
 ```
 
 For a custom root router, replace `prefix=` with
-`router_factory=lambda: APIRouter(prefix="/api/v1", requires=signed_in)`.
+`router_factory=lambda: Router(prefix="/api/v1", requires=signed_in)`.
 
 ## Middleware
 

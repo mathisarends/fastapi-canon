@@ -174,7 +174,7 @@ class TaskProvider(Provider):
         return ServiceScope(container, TaskService)
 
 
-router = APIRouter(prefix="/tasks", requires=signed_in)
+router = Router(prefix="/tasks", requires=signed_in)
 socket = WebSocket("/rpc", default_namespace="tasks")
 
 

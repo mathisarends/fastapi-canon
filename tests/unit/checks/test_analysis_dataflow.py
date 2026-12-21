@@ -20,13 +20,13 @@ from typing import Protocol
 import httpx
 from dishka import Provider, Scope, provide
 
-from fastapi_canon import APIRouter, Error, Feature, Inject, ServiceScope
+from fastapi_canon import Router, Error, Feature, Inject, ServiceScope
 
 class Missing(Exception):
     pass
 
 missing = Error(error=Missing, status=404, code="missing", title="Missing")
-router = APIRouter()
+router = Router()
 feature = Feature(name="api", routers=[router], errors=[missing])
 
 def fail() -> None:

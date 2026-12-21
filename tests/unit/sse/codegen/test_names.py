@@ -5,7 +5,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
-from fastapi_canon import APIRouter, Composition, Feature
+from fastapi_canon import Composition, Feature, Router
 from fastapi_canon.sse.codegen.ir import build_ir
 from fastapi_canon.sse.codegen.openapi import ContractError, export_schema
 from fastapi_canon.sse.codegen.python import generate_python
@@ -22,9 +22,9 @@ class Event(BaseModel):
 
 
 def _app() -> FastAPI:
-    projects = APIRouter(namespace="projects")
-    members = APIRouter(namespace="projects.members")
-    agent = APIRouter(tags=["agent"])
+    projects = Router(namespace="projects")
+    members = Router(namespace="projects.members")
+    agent = Router(tags=["agent"])
 
     @projects.get(
         "/projects/{project_id}/events",

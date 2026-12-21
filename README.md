@@ -60,7 +60,7 @@ async def can_read(
     return await access.can_read(task_id, user.id)
 
 
-router = APIRouter(prefix="/tasks/{task_id}", namespace="tasks", requires=can_read)
+router = Router(prefix="/tasks/{task_id}", namespace="tasks", requires=can_read)
 
 
 @router.get("")

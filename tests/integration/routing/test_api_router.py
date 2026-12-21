@@ -17,12 +17,12 @@ from starlette.testclient import WebSocketDenialResponse
 from starlette.types import Message
 
 from fastapi_canon import (
-    APIRouter,
     CanonResponse,
     Composition,
     Error,
     Feature,
     Inject,
+    Router,
     export_contracts,
 )
 from fastapi_canon.errors import (
@@ -63,7 +63,7 @@ def test_feature_collects_errors_from_routes_declared_after_it(
     missing = Error(
         error=MissingProject, status=404, code="project_missing", title="Missing"
     )
-    router = APIRouter()
+    router = Router()
     feature = Feature(name="projects", routers=[router]) if feature_first else None
 
     if transport == "http":
@@ -133,7 +133,7 @@ def test_composed_channels_resolve_services_and_close_their_scopes(
     async def read(store: Inject[Store]) -> int:
         return store.identifier
 
-    router = APIRouter()
+    router = Router()
     router.include_websocket(channel)
     composition = Composition(
         features=[Feature(name="stores", routers=[router], providers=[Stores()])]
@@ -250,13 +250,13 @@ def test_rpc_preflight_accepts_context_and_hook_values_without_providers() -> No
 
 
 def test_nested_routers_preserve_order_contracts_and_composition_prefix() -> None:
-    fixed = APIRouter()
-    variable = APIRouter()
+    fixed = Router()
+    variable = Router()
     fixed.get("/me", operation_id="current_user")(lambda: "current")
     variable.get("/{name}", operation_id="by_name")(lambda name: name)
-    users = APIRouter(prefix="/users")
+    users = Router(prefix="/users")
     users.include_routers(fixed, variable, tags=["lookup"])
-    app_routes = APIRouter(include=[users], tags=["public"])
+    app_routes = Router(include=[users], tags=["public"])
     composition = Composition(
         prefix="/api/v1", features=[Feature(name="people", routers=[app_routes])]
     )
@@ -278,7 +278,7 @@ def test_invalid_composition_prefix(prefix: str) -> None:
 
 def test_composition_rejects_competing_router_configuration() -> None:
     with pytest.raises(FeatureConfigurationError, match="prefix or router_factory"):
-        Composition(prefix="/api", router_factory=APIRouter)
+        Composition(prefix="/api", router_factory=Router)
 
 
 def test_composed_channels_share_one_connection_and_keep_path_context() -> None:
@@ -294,7 +294,7 @@ def test_composed_channels_share_one_connection_and_keep_path_context() -> None:
     async def create() -> str:
         return "created"
 
-    router = APIRouter(prefix="/projects")
+    router = Router(prefix="/projects")
     router.include_websocket(session)
     app = Composition(features=[Feature(name="projects", routers=[router])]).build(
         FastAPI()
@@ -328,7 +328,7 @@ def test_mounting_snapshots_and_reuses_a_channel_at_different_paths() -> None:
     async def first() -> str:
         return "first"
 
-    router = APIRouter()
+    router = Router()
     router.include_websocket(WebSocket("/first", channels=[source]))
 
     @source.method("later")
@@ -361,7 +361,7 @@ def test_typed_channel_paths_include_the_router_prefix(include_prefix: bool) -> 
         return project_id
 
     prefix = "/projects/{project_id}"
-    router = APIRouter(prefix="" if include_prefix else prefix)
+    router = Router(prefix="" if include_prefix else prefix)
     router.include_websocket(channel)
     app = FastAPI()
     app.include_router(router, prefix=prefix if include_prefix else "")
@@ -396,9 +396,9 @@ def test_nested_channel_errors_are_collected_and_do_not_close_the_connection() -
         return "pong"
 
     session = WebSocket("/session", channels=[projects])
-    router = APIRouter()
+    router = Router()
     router.include_websocket(session)
-    parent = APIRouter(prefix="/api")
+    parent = Router(prefix="/api")
     parent.include_router(router)
     app = Composition(features=[Feature(name="projects", routers=[parent])]).build(
         FastAPI()
@@ -437,7 +437,7 @@ def test_message_stream_cancel_keeps_methods_available_and_cleans_up() -> None:
         return "pong"
 
     session = WebSocket("/session", channels=[projects])
-    router = APIRouter()
+    router = Router()
     router.include_websocket(session)
     app = FastAPI()
     app.include_router(router)
@@ -476,7 +476,7 @@ def test_disconnect_closes_an_active_message_stream() -> None:
         finally:
             cleaned.set()
 
-    router = APIRouter()
+    router = Router()
     router.include_websocket(channel)
     app = FastAPI()
     app.include_router(router)
@@ -498,7 +498,7 @@ def test_router_and_mount_dependencies_run_once_before_accept() -> None:
     async def authorize(project_id: str) -> None:
         calls.append(project_id)
 
-    router = APIRouter(prefix="/projects", dependencies=[Depends(authorize)])
+    router = Router(prefix="/projects", dependencies=[Depends(authorize)])
     router.include_websocket(
         WebSocket("/{project_id}/session", dependencies=[Depends(authorize)]),
     )
@@ -528,7 +528,7 @@ def test_methods_execute_concurrently_on_the_same_connection() -> None:
         release.set()
         return "fast finished"
 
-    router = APIRouter()
+    router = Router()
     router.include_websocket(channel)
     app = FastAPI()
     app.include_router(router)
@@ -546,7 +546,7 @@ def test_methods_execute_concurrently_on_the_same_connection() -> None:
 
 
 def test_sse_serializes_events_and_sends_terminal_completion() -> None:
-    router = APIRouter(prefix="/projects")
+    router = Router(prefix="/projects")
 
     @router.get("/health")
     async def health() -> str:
@@ -584,7 +584,7 @@ def test_sse_raises_registers_terminal_errors() -> None:
         code="project_missing",
         title="Project missing",
     )
-    router = APIRouter()
+    router = Router()
 
     @router.get("/events", response_class=EventSourceResponse, raises=[missing])
     async def events() -> AsyncIterator[str]:
@@ -608,7 +608,7 @@ def test_post_stream_keeps_its_event_source_response_subclass() -> None:
     class Utf8EventSource(EventSourceResponse):
         media_type = "text/event-stream; charset=utf-8"
 
-    router = APIRouter()
+    router = Router()
 
     @router.post("/renames", response_class=Utf8EventSource)
     async def renames(request: Rename) -> AsyncIterator[Rename | ServerSentEvent]:
@@ -657,7 +657,7 @@ def test_streams_reject_untyped_events_and_response_declarations(
     error: type[Exception],
     message: str,
 ) -> None:
-    router = APIRouter()
+    router = Router()
 
     with pytest.raises(error, match=message):
         router.get("/events", response_class=EventSourceResponse, **options)(endpoint)
@@ -670,7 +670,7 @@ def test_binary_streams_and_typed_sockets_are_declared_on_the_router() -> None:
         def store(self) -> Store:
             return Store(3)
 
-    router = APIRouter(prefix="/projects", namespace="projects")
+    router = Router(prefix="/projects", namespace="projects")
 
     @router.stream("/{project_id}/preview", content_type="image/jpeg")
     async def preview(project_id: int, store: Inject[Store]) -> AsyncIterator[bytes]:
@@ -707,14 +707,14 @@ def test_channels_with_streams_or_sockets_point_to_router_declarations() -> None
     async def preview() -> AsyncIterator[bytes]:
         yield b""
 
-    router = APIRouter()
+    router = Router()
     with pytest.raises(ConfigurationError, match=r"@router.stream"):
         router.include_websocket(channel)
     assert router.routes == []
 
 
 def test_duplicate_websocket_paths_fail_before_mutating_routes() -> None:
-    router = APIRouter(prefix="/projects")
+    router = Router(prefix="/projects")
 
     @router.websocket("/{project_id}/session")
     async def raw(websocket: FastAPIWebSocket) -> None:
@@ -727,8 +727,8 @@ def test_duplicate_websocket_paths_fail_before_mutating_routes() -> None:
 
 
 def test_separate_websocket_urls_and_shared_http_urls_remain_reachable() -> None:
-    first = APIRouter()
-    second = APIRouter()
+    first = Router()
+    second = Router()
     first.get("/one", operation_id="http.one")(lambda: "http")
     channel = WebSocket("/one")
 
@@ -845,7 +845,7 @@ async def test_channel_path_parameters_are_validated_before_accepting() -> None:
     ) -> int:
         return project_id
 
-    router = APIRouter(prefix="/projects")
+    router = Router(prefix="/projects")
     router.include_websocket(channel)
     app = FastAPI()
     app.include_router(router)
@@ -892,7 +892,7 @@ async def test_channel_reads_aliased_path_parameters_from_the_mounted_url(
     async def count(project_key: Annotated[int, parameter]) -> int:
         return project_key + 1
 
-    router = APIRouter()
+    router = Router()
     router.include_websocket(channel)
     app = FastAPI()
     app.include_router(router, prefix="/projects/{projectId}")
@@ -921,7 +921,7 @@ def test_channel_rejects_nested_alias_for_a_url_path_parameter() -> None:
         return project_id
 
     with pytest.raises(ConfigurationError, match=r"project_id.*flat"):
-        APIRouter().include_websocket(channel)
+        Router().include_websocket(channel)
 
 
 def test_export_rejects_rpc_path_parameters_missing_from_the_mount() -> None:
@@ -931,7 +931,7 @@ def test_export_rejects_rpc_path_parameters_missing_from_the_mount() -> None:
     async def read(project_id: Annotated[int, Path()]) -> int:
         return project_id
 
-    router = APIRouter()
+    router = Router()
     router.include_websocket(channel)
     app = FastAPI()
     app.include_router(router, prefix="/projects")
@@ -950,7 +950,7 @@ def test_channel_rejects_conflicting_path_parameter_types() -> None:
     async def write(project_id: Annotated[str, Path()]) -> str:
         return str(project_id)
 
-    router = APIRouter()
+    router = Router()
     with pytest.raises(ConfigurationError, match="different types"):
         router.include_websocket(channel)
     assert router.routes == []
@@ -972,7 +972,7 @@ def test_channel_rejects_conflicting_path_validation_aliases(
     async def write(project_id: Annotated[int, Path(alias=second_alias)]) -> int:
         return project_id
 
-    router = APIRouter()
+    router = Router()
     with pytest.raises(
         ConfigurationError,
         match=r"projects\.read and projects\.write declare path parameter "
@@ -993,7 +993,7 @@ def test_channel_rejects_conflicting_path_constraints() -> None:
     async def write(project_id: Annotated[int, Path(gt=0)]) -> int:
         return project_id
 
-    router = APIRouter()
+    router = Router()
     with pytest.raises(ConfigurationError, match="different constraints"):
         router.include_websocket(channel)
     assert router.routes == []
@@ -1010,7 +1010,7 @@ def test_channel_rejects_conflicting_constraints_for_a_shared_alias() -> None:
     async def write(project_key: Annotated[int, Path(alias="projectId", gt=0)]) -> int:
         return project_key
 
-    router = APIRouter()
+    router = Router()
     with pytest.raises(
         ConfigurationError, match="'projectId' with different constraints"
     ):
@@ -1066,7 +1066,7 @@ async def test_default_and_explicit_namespaces_share_one_connection() -> None:
 
 @pytest.mark.parametrize("transport", ["socket", "stream"])
 def test_dedicated_socket_receives_aliased_path_argument(transport: str) -> None:
-    router = APIRouter()
+    router = Router()
 
     if transport == "socket":
 
@@ -1109,7 +1109,7 @@ def test_message_stream_distinguishes_omitted_params_from_an_empty_object() -> N
     async def sizes(page: Page = default_page) -> AsyncIterator[int]:
         yield page.size
 
-    router = APIRouter()
+    router = Router()
     router.include_websocket(channel)
     app = FastAPI()
     app.include_router(router)

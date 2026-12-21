@@ -1,7 +1,7 @@
 from typing import Literal
 
 from fastapi import FastAPI
-from fastapi_canon import APIRouter, Composition, Feature, Inject
+from fastapi_canon import Composition, Feature, Inject, Router
 from fastapi_canon.websockets import Socket, WebSocket
 from pydantic import BaseModel, ConfigDict
 
@@ -27,7 +27,7 @@ async def health() -> bool:
     return True
 
 
-router = APIRouter(namespace="messages")
+router = Router(namespace="messages")
 router.include_websocket(messages)
 
 

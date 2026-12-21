@@ -12,7 +12,7 @@ PRELUDE = """
 from abc import ABC, abstractmethod
 from typing import Protocol
 from dishka import Provider, Scope, provide
-from fastapi_canon import APIRouter, Error, Feature, Inject
+from fastapi_canon import Router, Error, Feature, Inject
 
 class Missing(Exception):
     pass
@@ -22,7 +22,7 @@ class Conflict(Exception):
 
 missing = Error(error=Missing, status=404, code="missing", title="Missing")
 conflict = Error(error=Conflict, status=409, code="conflict", title="Conflict")
-router = APIRouter()
+router = Router()
 feature = Feature(name='api', routers=[router], errors=[missing, conflict])
 
 class Repository(ABC):

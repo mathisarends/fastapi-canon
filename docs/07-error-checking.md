@@ -1,7 +1,7 @@
 # 7. Error checking
 
 Run the source checker to find application exceptions missing from the
-`raises=` declarations of `APIRouter` operations, SSE streams and `WebSocket`
+`raises=` declarations of `Router` operations, SSE streams and `WebSocket`
 methods:
 
 ```console
@@ -87,7 +87,7 @@ first, because they affect the most operations. Use `--format json` for tools.
 | `@socket.method` on a `WebSocket` or its namespaces | Method failures against the socket, namespace and method `raises=`. An `RpcError` subclass or `RpcErrorBinding` there covers itself and its subclasses. |
 
 A single unconditional module-level mount passes the parent's `raises`,
-dependencies and `requires` to its children. Use `APIRouter(include=[child])`
+dependencies and `requires` to its children. Use `Router(include=[child])`
 with a resolvable list or tuple, `parent.include_router(child)` or
 `parent.include_routers(first, second)`. Plain
 FastAPI routers are skipped.

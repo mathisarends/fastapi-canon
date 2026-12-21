@@ -32,7 +32,7 @@ def test_source_contract_gaps_and_runtime_error_mapping_are_distinct(
         dedent(f"""
 from pathlib import Path
 from fastapi import FastAPI
-from fastapi_canon import APIRouter, Composition, Error, ErrorOptions, Feature
+from fastapi_canon import Router, Composition, Error, ErrorOptions, Feature
 
 class Missing(Exception): pass
 missing = Error(error=Missing, status=404, code='missing', title='Missing')
@@ -43,7 +43,7 @@ def require_document() -> str:
     except FileNotFoundError as error:
         raise Missing() from error
 
-router = APIRouter()
+router = Router()
 @router.get('/document', raises=[{"missing" if contract == "declared" else ""}])
 def read_document() -> str:
     return require_document()
@@ -96,7 +96,7 @@ Composition(
 SHARED = """
 from abc import ABC, abstractmethod
 from dishka import Provider, Scope, provide
-from fastapi_canon import APIRouter, Error
+from fastapi_canon import Router, Error
 
 class Missing(Exception): pass
 class Conflict(Exception): pass
@@ -122,7 +122,7 @@ class ConflictingRepository(Repository):
 class SharedProvider(Provider):
     repository = provide(ConflictingRepository, provides=Repository, scope=Scope.REQUEST)
 
-router = APIRouter(raises=[conflict])
+router = Router(raises=[conflict])
 
 @router.get('/shared')
 async def shared_endpoint() -> None:
@@ -131,7 +131,7 @@ async def shared_endpoint() -> None:
 
 APPLICATION = """
 from dishka import Provider, Scope, provide
-from fastapi_canon import APIRouter, Inject
+from fastapi_canon import Router, Inject
 from shared import Conflict, Missing, Repository, Service, missing
 
 class {name}Repository(Repository):
@@ -141,7 +141,7 @@ class {name}Repository(Repository):
 class {name}Provider(Provider):
     repository = provide({name}Repository, provides=Repository, scope=Scope.REQUEST)
 
-router = APIRouter(raises=[missing])
+router = Router(raises=[missing])
 
 @router.get('/')
 async def endpoint(service: Inject[Service]) -> None:

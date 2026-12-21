@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
-from fastapi_canon import APIRouter, Composition, Error, ErrorOptions, Feature
+from fastapi_canon import Composition, Error, ErrorOptions, Feature, Router
 from fastapi_canon.sse.codegen.cli import main
 from fastapi_canon.sse.codegen.diagnostics import accepted_diagnostics
 from fastapi_canon.sse.codegen.ir import build_ir
@@ -179,7 +179,7 @@ def test_cli_strict_reports_accepts_reviewed_limits_and_rejects_changed_constrai
 
 
 def canon_stream_document():
-    router = APIRouter()
+    router = Router()
 
     async def follow(turn_id: str) -> AsyncIterator[int]:
         yield 1

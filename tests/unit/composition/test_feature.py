@@ -13,12 +13,12 @@ from fastapi.testclient import TestClient
 from starlette.responses import Response
 from starlette.types import ExceptionHandler
 
-from fastapi_canon import APIRouter as CanonAPIRouter
 from fastapi_canon import (
     CanonResponse,
     Composition,
     ErrorOptions,
     Feature,
+    Router,
     WebSocket,
 )
 from fastapi_canon.error import Error, ErrorRegistry
@@ -567,7 +567,7 @@ def test_feature_collects_declared_errors_from_canon_router() -> None:
         code="item_not_found",
         title="Item not found",
     )
-    router = CanonAPIRouter()
+    router = Router()
 
     @router.get("/items/{item_id}", raises=[error])
     async def get_item(item_id: str) -> None:
@@ -593,7 +593,7 @@ def test_replace_keeps_explicit_errors_and_follows_replaced_routers() -> None:
 
     listed = Error(error=NotFoundError, status=404, code="item_not_found")
     declared = Error(error=RouterDeclaredError, status=409, code="item_conflict")
-    router = CanonAPIRouter()
+    router = Router()
     router.get("/items", operation_id="items.list", raises=[declared])(lambda: None)
     feature = Feature(name="items", routers=[router], errors=[listed])
 
@@ -626,8 +626,8 @@ def test_shared_error_definition_is_registered_once_across_features() -> None:
         code="item_not_found",
         title="Item not found",
     )
-    first = CanonAPIRouter()
-    second = CanonAPIRouter()
+    first = Router()
+    second = Router()
     first.get("/first", operation_id="first.get", raises=[error])(lambda: None)
     second.get("/second", operation_id="second.get", raises=[error])(lambda: None)
 

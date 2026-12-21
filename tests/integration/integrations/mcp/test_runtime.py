@@ -33,7 +33,7 @@ from mcp.types import (
 from starlette.types import Receive, Send
 from starlette.types import Scope as AsgiScope
 
-from fastapi_canon import APIRouter, Composition, Error, Feature
+from fastapi_canon import Composition, Error, Feature, Router
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 from fastapi_canon.integrations.mcp import (
@@ -338,7 +338,7 @@ def test_duplicate_extensions_fail_before_adding_routes() -> None:
     class Audit(ServerExtension):
         identifier = "com.example/audit"
 
-    router = APIRouter()
+    router = Router()
 
     @router.get("/holdings")
     async def holdings() -> list[str]:

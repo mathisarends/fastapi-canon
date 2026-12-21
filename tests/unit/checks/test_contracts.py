@@ -14,7 +14,7 @@ PRELUDE = """
 from collections.abc import AsyncIterator
 from fastapi import Depends
 from fastapi.sse import EventSourceResponse
-from fastapi_canon import APIRouter, Error, Feature, Inject
+from fastapi_canon import Router, Error, Feature, Inject
 from fastapi_canon.websockets import WebSocketChannel
 
 class Missing(Exception):
@@ -24,7 +24,7 @@ class Unmapped(Exception):
     pass
 
 missing = Error(error=Missing, status=404, code="missing", title="Missing")
-router = APIRouter()
+router = Router()
 channel = WebSocketChannel(namespace="projects")
 feature = Feature(name="projects", routers=[router], errors=[missing])
 """

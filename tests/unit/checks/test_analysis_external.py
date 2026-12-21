@@ -9,13 +9,13 @@ import pytest
 import fastapi_canon.cli as canon_cli
 
 PRELUDE = """
-from fastapi_canon import APIRouter, Error, Feature
+from fastapi_canon import Router, Error, Feature
 
 class Missing(Exception):
     pass
 
 missing = Error(error=Missing, status=404, code="missing", title="Missing")
-router = APIRouter()
+router = Router()
 feature = Feature(name='api', routers=[router], errors=[missing])
 
 def fail() -> None:

@@ -16,11 +16,11 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
 from fastapi_canon import (
-    APIRouter,
     Composition,
     Error,
     Feature,
     Inject,
+    Router,
     authenticated,
     gate,
 )
@@ -356,7 +356,7 @@ async def test_root_router_protects_and_prefixes_signaling() -> None:
         yield Viewer()
 
     app = Composition(
-        router_factory=lambda: APIRouter(prefix="/api/v1", requires=session_cookie),
+        router_factory=lambda: Router(prefix="/api/v1", requires=session_cookie),
         features=[
             Feature(
                 name="tracker",
@@ -541,7 +541,7 @@ def test_root_dependencies_can_use_request_services() -> None:
         yield Viewer()
 
     app = Composition(
-        router_factory=lambda: APIRouter(dependencies=[Depends(audit)]),
+        router_factory=lambda: Router(dependencies=[Depends(audit)]),
         features=[
             Feature(
                 name="tracker",

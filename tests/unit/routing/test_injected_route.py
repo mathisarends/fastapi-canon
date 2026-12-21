@@ -6,7 +6,7 @@ from operator import attrgetter
 import pytest
 from fastapi.routing import APIRoute
 
-from fastapi_canon import APIRouter, Inject
+from fastapi_canon import Inject, Router
 from fastapi_canon.routing.injected_route import (
     InjectedRoute,
     inject_endpoint,
@@ -35,8 +35,8 @@ def test_injected_parameters_leave_the_public_signature() -> None:
 
 
 def test_api_router_uses_injected_routes_unless_configured() -> None:
-    assert APIRouter().route_class is InjectedRoute
-    assert APIRouter(route_class=APIRoute).route_class is APIRoute
+    assert Router().route_class is InjectedRoute
+    assert Router(route_class=APIRoute).route_class is APIRoute
 
 
 def test_opaque_callable_reports_a_targeted_setup_error() -> None:

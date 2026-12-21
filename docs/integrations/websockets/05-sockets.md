@@ -19,7 +19,7 @@ Canon receives each message, calls the handler and sends its return value:
 ```python
 from pydantic import BaseModel, ConfigDict
 
-from fastapi_canon import APIRouter
+from fastapi_canon import Router
 
 
 class Ping(BaseModel):
@@ -31,7 +31,7 @@ class Pong(BaseModel):
     value: int
 
 
-router = APIRouter(prefix="/messages", namespace="messages")
+router = Router(prefix="/messages", namespace="messages")
 
 
 @router.socket("/ping")
@@ -102,7 +102,7 @@ connection:
 ```python
 import asyncio
 
-from fastapi_canon import APIRouter, Inject
+from fastapi_canon import Inject, Router
 from fastapi_canon.websockets import (
     RpcErrorBinding,
     RpcRejection,
@@ -125,7 +125,7 @@ CDP_UNAVAILABLE = RpcErrorBinding(
     message="Browser CDP unavailable",
 )
 
-router = APIRouter(prefix="/browser", namespace="browser")
+router = Router(prefix="/browser", namespace="browser")
 
 
 @router.socket("/cdp", closes=(UNKNOWN_BROWSER, CDP_UNAVAILABLE))

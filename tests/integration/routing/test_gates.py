@@ -14,11 +14,11 @@ from httpx import ASGITransport, AsyncClient
 from starlette.requests import HTTPConnection
 
 from fastapi_canon import (
-    APIRouter,
     Composition,
     Error,
     Feature,
     Inject,
+    Router,
     Scoped,
     authenticated,
     gate,
@@ -68,9 +68,9 @@ CurrentUser = Inject[Account]
 
 
 def test_shared_login_and_separate_refresh_requirements() -> None:
-    users = APIRouter(prefix="/users", requires=signed_in)
-    sessions = APIRouter(prefix="/sessions", requires=signed_in)
-    auth = APIRouter()
+    users = Router(prefix="/users", requires=signed_in)
+    sessions = Router(prefix="/sessions", requires=signed_in)
+    auth = Router()
 
     @users.get("/me")
     async def me(user: CurrentUser) -> str:
@@ -121,8 +121,8 @@ def test_nested_gates_run_in_order_once_with_path_and_injected_values() -> None:
     async def audit() -> None:
         calls.append("audit")
 
-    parent = APIRouter(requires=staff, dependencies=[Depends(audit)])
-    child = APIRouter(prefix="/projects")
+    parent = Router(requires=staff, dependencies=[Depends(audit)])
+    child = Router(prefix="/projects")
 
     @child.delete("/{project_id}", requires=[signed_in, owner])
     async def remove(project_id: int) -> int:
@@ -174,7 +174,7 @@ def test_nested_gate_errors_are_shared_by_http_and_sse() -> None:
     def editor(user: CurrentUser) -> bool:
         return user.name == "alice"
 
-    router = APIRouter()
+    router = Router()
 
     @router.get("/{project_id}/settings", requires=editor, raises=[conflict])
     async def settings() -> str:
@@ -215,7 +215,7 @@ def test_stream_admission_rejects_before_the_generator_runs() -> None:
     def editor(user: CurrentUser) -> bool:
         return user.name == "editor"
 
-    router = APIRouter()
+    router = Router()
 
     @router.get("/events", requires=editor, response_class=EventSourceResponse)
     async def events() -> AsyncIterator[int]:
@@ -242,7 +242,7 @@ def test_only_literal_true_grants_access(decision: object) -> None:
     def allowed() -> Any:
         return decision
 
-    router = APIRouter(requires=allowed)
+    router = Router(requires=allowed)
 
     @router.get("/restricted")
     async def restricted() -> str:
@@ -260,7 +260,7 @@ def test_missing_authentication_service_fails_preflight() -> None:
     async def needs_service(service: Inject[Renewal]) -> Account:
         return Account(service.name)
 
-    router = APIRouter()
+    router = Router()
 
     @router.get("/protected")
     async def protected() -> str:
@@ -268,7 +268,7 @@ def test_missing_authentication_service_fails_preflight() -> None:
 
     composition = Composition(
         features=[Feature(name="users", routers=[router])],
-        router_factory=lambda: APIRouter(prefix="/api", requires=needs_service),
+        router_factory=lambda: Router(prefix="/api", requires=needs_service),
     )
     report = composition.check(FastAPI())
     assert any(
@@ -306,7 +306,7 @@ def test_authentication_shares_one_lookup_with_gates_handler_and_service() -> No
     def can_manage(project_id: int, user: CurrentUser) -> bool:
         return project_id == 7 and user is looked_up[-1]
 
-    router = APIRouter(requires=login)
+    router = Router(requires=login)
 
     @router.post("/projects/{project_id}/invitations", requires=can_manage)
     async def invite(
@@ -341,7 +341,7 @@ def test_sse_receives_the_verified_value_after_authentication_scope_closes() -> 
         lifecycle.append("login")
         return Account(name)
 
-    router = APIRouter(requires=login)
+    router = Router(requires=login)
 
     @router.get("/events", response_class=EventSourceResponse)
     async def events(user: CurrentUser) -> AsyncIterator[str]:
@@ -371,7 +371,7 @@ async def test_download_binds_the_actor_without_changing_the_app_factory() -> No
         def scoped(self, container: AsyncContainer) -> Scoped[Export]:
             return Scoped(container, Export)
 
-    router = APIRouter(requires=signed_in)
+    router = Router(requires=signed_in)
 
     @router.get("/download")
     async def download(export: Inject[Scoped[Export]]) -> StreamingResponse:
@@ -396,7 +396,7 @@ async def test_download_binds_the_actor_without_changing_the_app_factory() -> No
 
 
 def test_identity_cannot_also_have_a_provider() -> None:
-    router = APIRouter(requires=signed_in)
+    router = Router(requires=signed_in)
     router.get("/me")(lambda: True)
     duplicate = Provider(scope=Scope.REQUEST)
     duplicate.provide(Account)
@@ -410,7 +410,7 @@ def test_identity_cannot_also_have_a_provider() -> None:
 
 
 def test_other_routes_cannot_inject_an_identity_without_authentication() -> None:
-    router = APIRouter()
+    router = Router()
     router.get("/me", requires=signed_in)(lambda: True)
 
     @router.get("/public")
@@ -433,7 +433,7 @@ def test_invalid_authentication_result_never_reaches_a_handler() -> None:
     async def broken() -> Account:
         return invalid
 
-    router = APIRouter(requires=broken)
+    router = Router(requires=broken)
 
     @router.get("/me")
     async def me() -> str:

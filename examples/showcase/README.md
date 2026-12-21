@@ -11,7 +11,7 @@ showcase/
   features/
     catalog/
       __init__.py                # public `feature` export
-      router.py                  # APIRouter HTTP layer
+      router.py                  # Router HTTP layer
       models.py                  # request and response models
       exceptions.py              # domain exceptions, without HTTP concerns
       errors.py                  # Error contracts
@@ -19,7 +19,7 @@ showcase/
       providers.py               # Dishka bindings contributed by the feature
     status/
       __init__.py
-      router.py                  # APIRouter health endpoint
+      router.py                  # Router health endpoint
 ```
 
 Run it from the repository root:

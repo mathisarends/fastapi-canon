@@ -18,7 +18,7 @@ from examples.sse.agent_runs.generated_python.models import RunEvent, RunRequest
 from examples.sse.agent_runs.generated_python.runtime import iter_sse
 from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
-from fastapi_canon import APIRouter, Composition, Feature
+from fastapi_canon import Composition, Feature, Router
 from fastapi_canon.sse.codegen.cli import main
 from fastapi_canon.sse.codegen.ir import build_ir
 from fastapi_canon.sse.codegen.openapi import export_schema
@@ -230,7 +230,7 @@ def test_optional_literal_defaults_produce_valid_discriminator_models(tmp_path):
 
 async def test_python_client_keeps_parameters_named_like_its_locals(tmp_path):
     received = []
-    router = APIRouter()
+    router = Router()
 
     @router.get(
         "/search", response_class=EventSourceResponse, operation_id="events.search"

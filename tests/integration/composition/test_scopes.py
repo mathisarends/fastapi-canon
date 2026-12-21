@@ -18,13 +18,13 @@ from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
 from starlette.requests import HTTPConnection
 
-from fastapi_canon import APIRouter as CanonRouter
 from fastapi_canon import (
     Background,
     Composition,
     Error,
     Feature,
     Inject,
+    Router,
     Scoped,
     ServiceScope,
     authenticated,
@@ -81,7 +81,7 @@ def test_overlapping_streams_open_fresh_scopes_with_their_own_actor() -> None:
         def reads(self, container: AsyncContainer) -> ServiceScope[Read]:
             return ServiceScope(container, Read)
 
-    router = CanonRouter(requires=signed_in)
+    router = Router(requires=signed_in)
     channel = WebSocket("/rpc")
 
     @router.get("/events", response_class=EventSourceResponse)
@@ -220,7 +220,7 @@ def test_scoped_requires_an_async_use_case_at_preflight() -> None:
         def __call__(self) -> str:
             return "sync"
 
-    router = CanonRouter()
+    router = Router()
 
     @router.get("/read")
     async def read_value(read: Inject[Scoped[Read]]) -> str:

@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import httpx
 from pydantic import BaseModel, SecretStr, field_validator
 
-from fastapi_canon import APIRouter, Error, Feature, Inject
+from fastapi_canon import Router, Error, Feature, Inject
 
 T = TypeVar("T")
 
@@ -26,7 +26,7 @@ class Missing(Exception):
         super().__init__(f"{key} missing")
 
 missing = Error(error=Missing, status=404, code="missing", title="Missing")
-router = APIRouter()
+router = Router()
 feature = Feature(name="api", routers=[router], errors=[missing])
 
 def fail() -> None:

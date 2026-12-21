@@ -5,21 +5,19 @@ Use `release.toml` and `scripts/release.py` for metadata.
 
 ## Current versions
 
-**Prepared, unpublished** [0.41.0 upgrade guide](24-upgrading.md#upgrade-to-0410) ·
-[Changelog](../CHANGELOG.md#0410---2026-12-21)
-
-**Published** [0.40.0 on PyPI](https://pypi.org/project/fastapi-canon/0.40.0/) ·
-[Upgrade guide](24-upgrading.md#upgrade-to-0400) · [Changelog](../CHANGELOG.md#0400---2026-12-20)
+**Published** [0.41.0 on PyPI](https://pypi.org/project/fastapi-canon/0.41.0/) ·
+[Upgrade guide](24-upgrading.md#upgrade-to-0410) · [Changelog](../CHANGELOG.md#0410---2026-12-21)
 
 | Version | Source | CI | Dry run | Publication | Wheel, sdist and manifest |
 | --- | --- | --- | --- | --- | --- |
-| 0.40.0 (2026-12-20) | [Source](https://github.com/mathisarends/fastapi-canon/commit/1b3fa9724adaf5c3822122c70c5d7b104fddec39) | [CI](https://github.com/mathisarends/fastapi-canon/actions/runs/50688514960) | [Dry run](https://github.com/mathisarends/fastapi-canon/actions/runs/50689063372) | [Publish](https://github.com/mathisarends/fastapi-canon/actions/runs/50689526123) | [Assets](https://github.com/mathisarends/fastapi-canon/releases/tag/fastapi-canon-v0.40.0) |
+| 0.41.0 (2026-12-21) | [Source](https://github.com/mathisarends/fastapi-canon/commit/c292535c22f764a10b96184e32073aa016fd6c0e) | [CI](https://github.com/mathisarends/fastapi-canon/actions/runs/50768130617) | [Dry run](https://github.com/mathisarends/fastapi-canon/actions/runs/50769034026) | [Publish](https://github.com/mathisarends/fastapi-canon/actions/runs/50769840738) | [Assets](https://github.com/mathisarends/fastapi-canon/releases/tag/fastapi-canon-v0.41.0) |
 
 <details>
 <summary>Earlier releases and original publication runs</summary>
 
 | Version | Source | CI | Dry run | Publication | Wheel, sdist and manifest |
 | --- | --- | --- | --- | --- | --- |
+| 0.40.0 (2026-12-20) | [Source](https://github.com/mathisarends/fastapi-canon/commit/1b3fa9724adaf5c3822122c70c5d7b104fddec39) | [CI](https://github.com/mathisarends/fastapi-canon/actions/runs/50688514960) | [Dry run](https://github.com/mathisarends/fastapi-canon/actions/runs/50689063372) | [Publish](https://github.com/mathisarends/fastapi-canon/actions/runs/50689526123) | [Assets](https://github.com/mathisarends/fastapi-canon/releases/tag/fastapi-canon-v0.40.0) |
 | 0.39.0 (2026-12-20) | [Source](https://github.com/mathisarends/fastapi-canon/commit/8b389bcde2ebbb998c4fcdae971927c633c3e9f5) | [CI](https://github.com/mathisarends/fastapi-canon/actions/runs/50624695054) | [Dry run](https://github.com/mathisarends/fastapi-canon/actions/runs/50625229586) | [Publish](https://github.com/mathisarends/fastapi-canon/actions/runs/50625709708) | [Assets](https://github.com/mathisarends/fastapi-canon/releases/tag/fastapi-canon-v0.39.0) |
 | 0.38.0 (2026-12-19) | [Source](https://github.com/mathisarends/fastapi-canon/commit/efa52dce18bbc34baf3cf10dbe59ddca80ba4270) | [CI](https://github.com/mathisarends/fastapi-canon/actions/runs/50514062234) | [Preparatory dry run](https://github.com/mathisarends/fastapi-canon/actions/runs/50472828996) | [Publish](https://github.com/mathisarends/fastapi-canon/actions/runs/50514566555) | [Assets](https://github.com/mathisarends/fastapi-canon/releases/tag/fastapi-canon-v0.38.0) |
 | 0.37.0 (2026-12-16) | [Source](https://github.com/mathisarends/fastapi-canon/commit/1e10a134bf9ca16678fbdc939be0af04a2a435f0) | [CI](https://github.com/mathisarends/fastapi-canon/actions/runs/49852229807) | [Preparatory dry run](https://github.com/mathisarends/fastapi-canon/actions/runs/49851676224) | [Publish](https://github.com/mathisarends/fastapi-canon/actions/runs/49853177612) | [Assets](https://github.com/mathisarends/fastapi-canon/releases/tag/fastapi-canon-v0.37.0) |

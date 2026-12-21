@@ -1,10 +1,10 @@
-from fastapi_canon import APIRouter, Inject
+from fastapi_canon import Inject, Router
 
 from .errors import product_not_found, product_unavailable
 from .models import Product, Reservation
 from .service import CatalogService
 
-router = APIRouter(
+router = Router(
     prefix="/products/{product_id}",
     tags=["catalog"],
     raises=[product_not_found],

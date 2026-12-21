@@ -15,7 +15,7 @@ import json
 from collections.abc import Callable
 
 from fastapi import FastAPI
-from fastapi_canon import APIRouter, Composition, Feature, Inject
+from fastapi_canon import Composition, Feature, Inject, Router
 from fastapi_canon.websockets import (
     MessageType,
     Socket,
@@ -38,7 +38,7 @@ async def operations() -> list[str]:
     return sorted(OPERATIONS)
 
 
-router = APIRouter(prefix="/calculator", namespace="calculator")
+router = Router(prefix="/calculator", namespace="calculator")
 router.include_websocket(calculator)
 
 

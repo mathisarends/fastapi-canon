@@ -6,6 +6,9 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+- Replace `from fastapi_canon import APIRouter` with
+  `from fastapi_canon import Router`. Rename Canon constructor calls and type
+  annotations to `Router`. Keep `fastapi.APIRouter` unchanged.
 - Replace integration lists with [named settings](docs/05-composition.md#integrations).
   Import `FeatureIntegrations` and `AppIntegrations` from `fastapi_canon.integrations`.
   Pass `integrations=FeatureIntegrations(tables=[OrderRow])` to `Feature` instead

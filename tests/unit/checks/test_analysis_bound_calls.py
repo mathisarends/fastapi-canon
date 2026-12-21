@@ -9,14 +9,14 @@ import pytest
 import fastapi_canon.cli as canon_cli
 
 PRELUDE = """
-from fastapi_canon import APIRouter, Error, Feature
+from fastapi_canon import Router, Error, Feature
 
 class Missing(Exception):
     pass
 
 missing = Error(error=Missing, status=404, code="missing", title="Missing")
 feature = Feature(name="api", errors=[missing])
-router = APIRouter()
+router = Router()
 """
 
 AUTH = """
@@ -107,14 +107,14 @@ def test_shared_auth_preserves_reraise_and_http_context(
     )
     raises = "raises=[missing]," if contract == "declared" else ""
     declaration = (
-        f"router = APIRouter(dependencies=[Depends(verify)], {raises})\n"
+        f"router = Router(dependencies=[Depends(verify)], {raises})\n"
         '@router.get("/protected")\nasync def protected() -> None: pass\n'
         if dependency == "router"
         else f'@router.get("/protected", {raises})\n'
         "async def protected(verified: None = Depends(verify)) -> None: pass\n"
     )
     if dependency == "router":
-        prelude = prelude.replace("router = APIRouter()", "")
+        prelude = prelude.replace("router = Router()", "")
 
     status, report = scan(prelude + AUTH + declaration)
 

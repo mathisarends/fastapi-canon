@@ -7,7 +7,7 @@ from dishka import Provider, Scope
 from fastapi import Body, Depends, FastAPI, File, UploadFile
 from httpx import ASGITransport, AsyncClient
 
-from fastapi_canon import APIRouter, BinaryBody, Composition, Feature, Inject
+from fastapi_canon import BinaryBody, Composition, Feature, Inject, Router
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.openapi import export_openapi
 
@@ -15,7 +15,7 @@ BinaryChunks = Annotated[AsyncIterator[bytes], BinaryBody("application/octet-str
 
 
 async def test_binary_body_streams_until_the_client_finishes_sending() -> None:
-    router = APIRouter()
+    router = Router()
     first_received = asyncio.Event()
 
     @router.put("/files/{file_id}")
@@ -64,7 +64,7 @@ async def test_binary_body_streams_until_the_client_finishes_sending() -> None:
 
 
 def test_binary_body_rejects_two_stream_consumers() -> None:
-    router = APIRouter()
+    router = Router()
 
     async def upload(first: BinaryChunks, second: BinaryChunks) -> None:
         pass
@@ -79,7 +79,7 @@ def test_binary_body_rejects_two_stream_consumers() -> None:
     ids=["buffered", "multipart"],
 )
 def test_binary_body_rejects_a_second_body_parameter(body_type: object) -> None:
-    router = APIRouter()
+    router = Router()
 
     async def upload(chunks: BinaryChunks, parsed: body_type) -> None:  # type: ignore[valid-type]  # Parametrized annotation is a runtime value.
         pass
@@ -89,7 +89,7 @@ def test_binary_body_rejects_a_second_body_parameter(body_type: object) -> None:
 
 
 def test_binary_body_rejects_a_body_dependency_inherited_on_inclusion() -> None:
-    router = APIRouter()
+    router = Router()
 
     @router.put("/files")
     async def upload(chunks: BinaryChunks) -> None:
@@ -105,7 +105,7 @@ def test_binary_body_rejects_a_body_dependency_inherited_on_inclusion() -> None:
 
 
 def test_binary_body_rejects_a_handwritten_request_body() -> None:
-    router = APIRouter()
+    router = Router()
 
     async def upload(chunks: BinaryChunks) -> None:
         pass

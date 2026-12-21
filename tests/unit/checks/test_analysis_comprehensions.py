@@ -10,7 +10,7 @@ import fastapi_canon.cli as canon_cli
 
 PRELUDE = """
 from collections.abc import AsyncIterator
-from fastapi_canon import APIRouter, Error, Feature
+from fastapi_canon import Router, Error, Feature
 raise RuntimeError('The source module must never be imported')
 
 class Missing(Exception): pass
@@ -21,7 +21,7 @@ def require_item(item_id: int) -> int:
     if item_id < 0: raise Missing()
     return item_id
 
-router = APIRouter()
+router = Router()
 """
 
 
@@ -34,9 +34,9 @@ def analyze(
         prelude = PRELUDE
         if mapping != "none":
             prelude = prelude.replace(
-                "router = APIRouter()",
+                "router = Router()",
                 "missing = Error(error=Missing, status=404, code='missing', title='Missing')\n"
-                "router = APIRouter()\n"
+                "router = Router()\n"
                 "feature = Feature(name='api', routers=[router], errors=[missing])",
             )
         if mapping == "declared":

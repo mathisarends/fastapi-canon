@@ -5,11 +5,11 @@ from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel
 
 from fastapi_canon import (
-    APIRouter,
     Composition,
     Error,
     ErrorOptions,
     Feature,
+    Router,
     WebSocket,
 )
 
@@ -39,7 +39,7 @@ project_missing = Error(
     extensions_model=MissingFields,
     extensions={"replacement": None},
 )
-router = APIRouter(namespace="projects")
+router = Router(namespace="projects")
 projects = WebSocket("/ws", default_namespace="projects")
 
 

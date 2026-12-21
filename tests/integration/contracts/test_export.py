@@ -8,13 +8,13 @@ from fastapi import APIRouter, FastAPI
 from fastapi import WebSocket as FastAPIWebSocket
 from fastapi.testclient import TestClient
 
-from fastapi_canon import APIRouter as CanonRouter
 from fastapi_canon import (
     Composition,
     Error,
     ErrorOptions,
     Feature,
     Inject,
+    Router,
     export_contracts,
 )
 from fastapi_canon.contracts import ContractSelection
@@ -57,7 +57,7 @@ def test_export_resolves_generated_params_names_across_mounted_namespaces() -> N
         return force
 
     def export(first: WebSocketChannel, second: WebSocketChannel) -> dict[str, Any]:
-        router = CanonRouter()
+        router = Router()
         router.include_websocket(WebSocket("/first", channels=[first]))
         router.include_websocket(WebSocket("/second", channels=[second]))
         router.include_websocket(published)
@@ -246,7 +246,7 @@ def test_export_disambiguates_default_rpc_names_using_mount_prefixes() -> None:
         async def ping() -> str:
             return "pong"
 
-        router = CanonRouter()
+        router = Router()
         router.include_websocket(channel)
         app.include_router(router, prefix=f"/{namespace}")
 

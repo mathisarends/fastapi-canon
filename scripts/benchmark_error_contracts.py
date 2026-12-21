@@ -119,10 +119,10 @@ def _project(root: Path, *, features: int, routes: int, depth: int) -> None:
     for feature in range(features):
         lines = [
             "from dishka import FromDishka",
-            "from fastapi_canon import APIRouter",
+            "from fastapi_canon import Router",
             "from errors import missing, unauthorized",
             "from shared import Service, Identity",
-            "router = APIRouter(raises=[unauthorized])",
+            "router = Router(raises=[unauthorized])",
         ]
         for route in range(routes):
             declared = "[]" if route % 5 == 0 else "[missing]"

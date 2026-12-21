@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator
 import pytest
 from fastapi import FastAPI, WebSocket
 
-from fastapi_canon import APIRouter, Composition, Feature, Inject, gate
+from fastapi_canon import Composition, Feature, Inject, Router, gate
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 from fastapi_canon.integrations.webrtc import IceServer, Peer, WebRTC, webrtc
@@ -81,7 +81,7 @@ def test_missing_peer_dependency_fails_at_build_time() -> None:
         pytest.param(
             "gate or dependency",
             Composition(
-                router_factory=lambda: APIRouter(requires=trusted),
+                router_factory=lambda: Router(requires=trusted),
                 features=[
                     Feature(
                         name="trackers",

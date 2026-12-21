@@ -17,7 +17,7 @@ finished version is the [Projects example](../examples/canonical_errors/README.m
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from fastapi_canon import APIRouter, Composition, Error, ErrorOptions, Feature
+from fastapi_canon import Composition, Error, ErrorOptions, Feature, Router
 
 
 class ProjectMissing(Exception):
@@ -35,7 +35,7 @@ project_missing = Error(
     title="Project not found",
     detail="Choose another project.",
 )
-router = APIRouter(namespace="projects")
+router = Router(namespace="projects")
 
 
 def require_project(project_id: int) -> None:

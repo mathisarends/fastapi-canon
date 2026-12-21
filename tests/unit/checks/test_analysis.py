@@ -102,8 +102,8 @@ def test_api_router_operations_are_checked(tmp_path: Path, namespace: str) -> No
         tmp_path,
         PRELUDE.replace(
             "from fastapi_canon.routing.http import CanonRouter",
-            f"from {namespace} import APIRouter",
-        ).replace("CanonRouter(", "APIRouter(")
+            f"from {namespace} import Router",
+        ).replace("CanonRouter(", "Router(")
         + """
 @router.get('/')
 def endpoint() -> None:
@@ -888,12 +888,12 @@ def test_constructor_inherits_only_parent_declarations(
         tmp_path,
         PRELUDE
         + f"""
-from fastapi_canon import APIRouter
-child = APIRouter()
+from fastapi_canon import Router
+child = Router()
 @child.get('/item')
 def item(): raise Missing()
 children = (child,)
-parent = APIRouter(include=children{raises})
+parent = Router(include=children{raises})
 """,
     )
     assert codes(report) == expected
@@ -918,8 +918,8 @@ def endpoint(): raise Missing()
 @pytest.mark.parametrize(
     "mount",
     [
-        "group = APIRouter()\ngroup.include_router(router=child_router)",
-        "group = APIRouter(include=routers)",
+        "group = Router()\ngroup.include_router(router=child_router)",
+        "group = Router(include=routers)",
     ],
 )
 def test_included_router_contract_is_scoped_to_its_descendants(
@@ -928,24 +928,24 @@ def test_included_router_contract_is_scoped_to_its_descendants(
     report = analyze(
         tmp_path,
         f"""
-from fastapi_canon import APIRouter
+from fastapi_canon import Router
 from child import Missing, dreaming as child_router, missing, routers
 
-memory = APIRouter(raises=[missing])
+memory = Router(raises=[missing])
 {mount}
 memory.include_router(group)
 
-trading = APIRouter()
+trading = Router()
 @trading.get('/orders')
 def orders():
     raise Missing()
 """,
         **{
             "child.py": """
-from fastapi_canon import APIRouter, Error
+from fastapi_canon import Router, Error
 class Missing(Exception): pass
 missing = Error(error=Missing, status=404, code="missing")
-dreaming = APIRouter()
+dreaming = Router()
 @dreaming.get('/dreams')
 def dreams():
     raise Missing()
@@ -961,11 +961,11 @@ routers = [dreaming]
 @pytest.mark.parametrize(
     "mount",
     [
-        "session = APIRouter(prefix='/{session_id}', requires=accessible_session)\n"
+        "session = Router(prefix='/{session_id}', requires=accessible_session)\n"
         "session.include_router(actions)\nsession.include_router(settings)",
-        "session = APIRouter(prefix='/{session_id}', requires=accessible_session)\n"
+        "session = Router(prefix='/{session_id}', requires=accessible_session)\n"
         "session.include_routers(actions, settings)",
-        "session = APIRouter(prefix='/{session_id}', requires=accessible_session, "
+        "session = Router(prefix='/{session_id}', requires=accessible_session, "
         "include=[actions, settings])",
     ],
     ids=["include-router", "include-routers", "constructor"],
@@ -977,7 +977,7 @@ def test_included_operations_inherit_gate_contracts_and_missing_mappings(
         tmp_path,
         f"""
 import errors
-from fastapi_canon import APIRouter, authenticated, gate
+from fastapi_canon import Router, authenticated, gate
 
 class Account: pass
 class LookupFailed(Exception): pass
@@ -992,9 +992,9 @@ async def accessible_session(session_id: int) -> bool:
         raise errors.AccessDenied()
     raise LookupFailed()
 
-actions = APIRouter()
-settings = APIRouter()
-public = APIRouter()
+actions = Router()
+settings = Router()
+public = Router()
 
 @actions.post("/star")
 async def star(): raise errors.NotFound()
@@ -1060,7 +1060,7 @@ parent.include_router(child)
     "mount",
     [
         "if enabled: parent.include_router(child)",
-        "if enabled: mounted = APIRouter(raises=[missing], include=[child])",
+        "if enabled: mounted = Router(raises=[missing], include=[child])",
         "parent.include_router(child)\nother.include_router(child)",
     ],
 )
@@ -1078,9 +1078,9 @@ def independent(): raise Missing()
         **{
             "assembly.py": f"""
 from api import child, missing
-from fastapi_canon import APIRouter
-parent = APIRouter(raises=[missing])
-other = APIRouter()
+from fastapi_canon import Router
+parent = Router(raises=[missing])
+other = Router()
 {mount}
 """
         },
