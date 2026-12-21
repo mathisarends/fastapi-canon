@@ -3,7 +3,7 @@
 Export the API your application actually serves. HTTP and SSE become
 `openapi.json`. JSON-RPC, binary streams and sockets become `openrpc.json`.
 WebRTC sessions become `webrtc.json`. Read `contracts.documents["webrtc"]["sessions"]`
-for mounted paths, parameters, the offerer and media directions. ICE servers
+for mounted paths, path and query inputs, the setup timeout, the offerer and media directions. ICE servers
 and credentials arrive only when the viewer connects.
 
 ## Python API

@@ -6,6 +6,7 @@ from fastapi_canon.codegen.http_contract import (
     Argument,
     SdkOperation,
     input_argument,
+    input_expression,
     operation_doc,
     path_expression,
 )
@@ -52,16 +53,28 @@ def _viewer(session: dict[str, Any], types: SchemaTypes) -> SdkOperation:
         f"{property_name(key)}: {types.expression(schema, use='input')}"
         for key, schema in session["parameters"].items()
     ]
-    arguments = (input_argument(inputs, required=True),) if inputs else ()
-    target = path_expression(path)
+    required = bool(inputs)
+    query = session["query"]
+    for key, field in query.items():
+        required |= field["required"]
+        marker = "" if field["required"] else "?"
+        annotation = types.expression(field["schema"], use="input")
+        inputs.append(f"{property_name(key)}{marker}: {annotation}")
+    arguments = (input_argument(inputs, required=required),) if inputs else ()
+    target: dict[str, Any] = {
+        "path": Code(text=path_expression(path)),
+        "timeoutMs": session["connectionTimeoutMs"],
+    }
+    if query:
+        target["query"] = {key: Code(text=input_expression(key)) for key in query}
     return SdkOperation(
         path=(identifier(feature), identifier(name)),
         source=f"webrtc:{feature}.{name}",
         arguments=(*arguments, Argument(text="options?: ViewerOptions")),
         returns="Promise<ViewerSession>",
-        body=(call("return Resource.view", ["this", target, "options"], BODY_INDENT),),
-        imports=frozenset({"webrtc", "path"} if inputs else {"webrtc"}),
-        doc=operation_doc(f"Receive media from {path}."),
+        body=(call("return Resource.view", ["this", "options", target], BODY_INDENT),),
+        imports=frozenset({"webrtc", "path"} if session["parameters"] else {"webrtc"}),
+        doc=operation_doc(f"Receive media from {path}. This viewer never sends media."),
     )
 
 

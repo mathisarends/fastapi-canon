@@ -186,6 +186,7 @@ def _mount(
             offerer=part.offerer,
             audio=part.audio,
             video=part.video,
+            connection_timeout_seconds=options.connection_timeout_seconds,
         ),
     )
     router.add_api_websocket_route(

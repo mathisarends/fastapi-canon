@@ -9,10 +9,15 @@ All notable changes to `fastapi-canon` are documented in this file.
 - Regenerate the TypeScript app SDK for receive-only WebRTC viewers. Replace
   custom signaling clients with the generated feature method. In exhaustive
   auth handlers, handle the new `webrtc` transport with cookies or query tickets.
+  Supply declared query inputs alongside path arguments. Set `timeoutMs` to
+  override the exported setup timeout. When replacing legacy signaling,
+  migrate both peers, read `closed` as `{ code, reason }` and use `getStats()`
+  for application-specific first-frame and stall detection.
 
 - Regenerate contracts for applications with `@webrtc` routes. Include
   `contracts/webrtc.json` in offline builds and move any hand-written file
-  at that path before running `fastapi-canon generate`.
+  at that path before running `fastapi-canon generate`. Refresh offline copies
+  for query inputs and setup timeouts. Give path and query inputs distinct names.
 - Import `WebSocketNamespace` and `WebSocketOptions` from `fastapi_canon`.
   Replace `WebSocketChannel(namespace="tasks")` with `WebSocketNamespace("tasks")`
   and `ChannelOptions` with `WebSocketOptions`. Rename `channels=` and `.channels`
