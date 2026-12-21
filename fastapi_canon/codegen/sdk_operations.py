@@ -87,7 +87,7 @@ class SdkOperations:
             entry["session"] = ".".join(session)
             path_with_session = (*session, "connect()", *path[len(session) :])
             member = ".".join(path_with_session)
-        elif not source.startswith("rpc:"):
+        elif source.startswith(("http:", "sse:")):
             route = self._routes.get(source.partition(":")[2])
             if route is not None:
                 entry["route"] = route

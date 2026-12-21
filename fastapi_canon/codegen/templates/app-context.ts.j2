@@ -1,5 +1,8 @@
 import { sessionAuth, type ClientAuth } from "./runtime/auth.js";
 import { createHttp, type Http, type HttpConfig } from "./runtime/http.js";
+{% if "webrtc" in flags %}
+import { viewers, type ViewerOptions, type ViewerRequest } from "./runtime/webrtc.js";
+{% endif %}
 {% if "sse" in flags %}
 import { createClient as createStreams } from "./runtime/sse/client.js";
 {% endif %}
@@ -36,6 +39,9 @@ export interface Connection {
 
 export interface Context {
   http: Http;
+{% if "webrtc" in flags %}
+  view: ReturnType<typeof viewers>;
+{% endif %}
   signal(signal?: AbortSignal): AbortSignal;
   close(): Promise<void>;
 {% if "sse" in flags %}
@@ -58,6 +64,12 @@ export abstract class Resource {
   protected get http(): Http {
     return this.#context.http;
   }
+{% if "webrtc" in flags %}
+
+  protected static view(resource: Resource, options: ViewerOptions | undefined, request: ViewerRequest) {
+    return resource.#context.view(request, options);
+  }
+{% endif %}
 
   /** Combine a caller's signal with the client's lifetime. */
   protected signal(signal?: AbortSignal): AbortSignal {
@@ -230,6 +242,9 @@ export function makeContext(options: ClientOptions): Context {
   }
   const context: Context = {
     http, close,
+{% if "webrtc" in flags %}
+    view: viewers(config.baseUrl, auth, life.signal),
+{% endif %}
     signal: signal => signal ? AbortSignal.any([life.signal, signal]) : life.signal,
 {% if "rpc" in flags %}
     rpc, connect,

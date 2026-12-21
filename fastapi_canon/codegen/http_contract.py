@@ -260,13 +260,13 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:
     parts: dict[Any, Any] = {}
     for location in ("query", "header"):
         if values := {
-            p.name: Code(text=_input(p.name))
+            p.name: Code(text=input_expression(p.name))
             for p in parameters
             if p.location == location
         }:
             parts[location] = values
     if media:
-        parts["body"] = Code(text=_input("body"))
+        parts["body"] = Code(text=input_expression("body"))
         if len(media) > 1:
             parts["contentType"] = media
         elif _JSON not in media:
@@ -276,9 +276,9 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:
         parts["accept"] = accept
     if _REDIRECTS & responses.keys():
         parts["redirect"] = "manual"
-    target = _path_expression(path)
+    target = path_expression(path)
     options = {Code(text="...options"): None, **parts} if parts else "options"
-    arguments = (_input_argument(inputs, required=required),) if inputs else ()
+    arguments = (input_argument(inputs, required=required),) if inputs else ()
     result = " | ".join(dict.fromkeys(result_types)) or "never"
     group, member = client_path(source, endpoint.tags)
     imports = {"http", "path"} if target.startswith("path`") else {"http"}
@@ -300,7 +300,7 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:
     )
 
 
-def _input_argument(fields: list[str], *, required: bool) -> Argument:
+def input_argument(fields: list[str], *, required: bool) -> Argument:
     default = "" if required else " = {}"
     return Argument(
         text=f"input: {{ {'; '.join(fields)} }}{default}",
@@ -308,7 +308,7 @@ def _input_argument(fields: list[str], *, required: bool) -> Argument:
     )
 
 
-def _path_expression(path: str) -> str:
+def path_expression(path: str) -> str:
     parts = re.split(r"\{([^{}]+)\}", path)
     if len(parts) == 1:
         return json.dumps(path)
@@ -316,16 +316,16 @@ def _path_expression(path: str) -> str:
     return f"path`{text}`"
 
 
-def _template_part(index: int, part: str) -> str:
-    if index % 2:
-        return "${" + _input(part) + "}"
-    return part.replace("`", "\\`").replace("${", "\\${")
-
-
-def _input(wire: str) -> str:
+def input_expression(wire: str) -> str:
     if re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", wire):
         return "input." + wire
     return f"input[{json.dumps(wire)}]"
+
+
+def _template_part(index: int, part: str) -> str:
+    if index % 2:
+        return "${" + input_expression(part) + "}"
+    return part.replace("`", "\\`").replace("${", "\\${")
 
 
 def _response_types(
