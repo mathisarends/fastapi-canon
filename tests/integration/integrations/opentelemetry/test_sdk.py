@@ -257,8 +257,10 @@ def test_sdk_excludes_borrowed_providers(options: dict[str, Any]) -> None:
         Telemetry(sdk=RecordingSdk(), **options)
 
 
-def test_sdk_must_be_callable() -> None:
-    with pytest.raises(FeatureConfigurationError, match="sdk must be callable"):
+def test_sdk_rejects_a_string_instead_of_a_factory() -> None:
+    with pytest.raises(
+        FeatureConfigurationError, match="sdk must be a factory or None"
+    ):
         Telemetry(sdk="console")  # type: ignore[arg-type]  # Invalid on purpose.
 
 
