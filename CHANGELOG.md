@@ -20,6 +20,11 @@ All notable changes to `fastapi-canon` are documented in this file.
   Python log fields you want to retain and avoid reserved field names.
   See [observability](docs/10-observability.md).
 
+### Added
+
+- [`Composition.run()`](docs/05-composition.md#outside-the-app) runs a registered
+  async use case in a fresh request scope from a script or CLI command.
+
 ## 0.40.0 - 2026-12-20
 
 ### Breaking changes

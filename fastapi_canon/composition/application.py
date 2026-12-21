@@ -4,7 +4,7 @@ from collections.abc import AsyncGenerator, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from functools import partial
-from typing import TypedDict, Unpack
+from typing import Protocol, TypedDict, Unpack
 
 from dishka import (
     AsyncContainer,
@@ -45,6 +45,7 @@ from fastapi_canon.composition.installation import (
     pending_finalizers,
     validate_applied_composition,
 )
+from fastapi_canon.composition.scopes import Scoped
 from fastapi_canon.diagnostics import (
     CheckIssue,
     CheckReport,
@@ -64,6 +65,15 @@ from fastapi_canon.service import Service, as_service
 class _RootRouterOptions(TypedDict, total=False):
     prefix: str
     router_factory: Callable[[], APIRouter] | None
+
+
+class _UseCase[**Parameters, ResultT](Protocol):
+    """A service that Composition.run can resolve and call once."""
+
+    async def __call__(
+        self, /, *args: Parameters.args, **kwargs: Parameters.kwargs
+    ) -> ResultT:
+        """Return the result for the arguments supplied by the caller."""
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -134,6 +144,17 @@ class Composition(CompositionConfig):
             finalizers()
             raise
         return app
+
+    async def run[**Parameters, ResultT](
+        self,
+        use_case: type[_UseCase[Parameters, ResultT]],
+        /,
+        *args: Parameters.args,
+        **kwargs: Parameters.kwargs,
+    ) -> ResultT:
+        async with self.container() as container:
+            execute = Scoped(container, use_case)
+            return await execute(*args, **kwargs)
 
     async def run_background(
         self, *, grace_seconds: float = DEFAULT_GRACE_SECONDS
