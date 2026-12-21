@@ -4,15 +4,14 @@ from dataclasses import dataclass
 from typing import Annotated
 
 import pytest
-from fastapi import APIRouter as FastAPIRouter
-from fastapi import Depends, FastAPI, Header
+from fastapi import APIRouter, Depends, FastAPI, Header
 from fastapi import WebSocket as FastAPIWebSocket
 from fastapi.testclient import TestClient
 from starlette.requests import HTTPConnection
 from starlette.routing import WebSocketRoute
 from starlette.testclient import WebSocketDenialResponse, WebSocketTestSession
 
-from fastapi_canon import APIRouter, Composition, Error, Feature, Inject, authenticated
+from fastapi_canon import Composition, Error, Feature, Inject, Router, authenticated
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.websockets import (
     Middleware,
@@ -74,7 +73,7 @@ async def signed_in(connection: HTTPConnection) -> User:
 @pytest.mark.parametrize("kind", ["channel", "socket", "stream"])
 def test_context_admits_each_connection_before_accepting_it(kind: str) -> None:
     events: list[str] = []
-    router = APIRouter(prefix="/me", namespace="me")
+    router = Router(prefix="/me", namespace="me")
     endpoint = {
         "context": authenticate,
         "middleware": [Recorder("first", events), Recorder("second", events)],
@@ -130,7 +129,7 @@ def test_one_error_declaration_answers_http_and_rejects_the_handshake() -> None:
         code="sign_in_required",
         title="Sign in first",
     )
-    router = APIRouter(
+    router = Router(
         prefix="/me",
         raises=[sign_in_required],
     )
@@ -161,7 +160,7 @@ def test_error_status_without_a_rejection_is_refused_at_declaration() -> None:
     conflict = Error(error=Unknown, status=409, code="user_conflict")
 
     with pytest.raises(ProtocolDefinitionError, match="status 409"):
-        APIRouter(raises=[conflict]).stream("/session")(_frames)
+        Router(raises=[conflict]).stream("/session")(_frames)
 
 
 async def _frames() -> AsyncIterator[bytes]:
@@ -172,8 +171,8 @@ async def _frames() -> AsyncIterator[bytes]:
 def test_mount_context_is_preserved_through_router_inclusion(
     native_wrapper: bool,
 ) -> None:
-    parent = APIRouter()
-    child = APIRouter(prefix="/users")
+    parent = Router()
+    child = Router(prefix="/users")
 
     @child.stream(
         "/me",
@@ -185,7 +184,7 @@ def test_mount_context_is_preserved_through_router_inclusion(
         yield user.name.encode()
 
     if native_wrapper:
-        wrapper = FastAPIRouter()
+        wrapper = APIRouter()
         wrapper.include_router(child)
         parent.include_router(wrapper)
     else:
@@ -213,8 +212,8 @@ async def native(websocket: FastAPIWebSocket) -> None:
 
 
 def test_gate_rejects_an_included_native_websocket() -> None:
-    parent = APIRouter(requires=signed_in)
-    included = FastAPIRouter()
+    parent = Router(requires=signed_in)
+    included = APIRouter()
     included.add_api_websocket_route("/native", native)
     with pytest.raises(ConfigurationError, match="cannot inherit Canon gates"):
         parent.include_router(included)
@@ -222,14 +221,14 @@ def test_gate_rejects_an_included_native_websocket() -> None:
 
 
 def test_protected_routers_reject_their_own_native_websockets() -> None:
-    router = APIRouter(requires=signed_in)
+    router = Router(requires=signed_in)
 
     with pytest.raises(ConfigurationError, match="cannot inherit Canon gates"):
         router.websocket("/native")(native)
 
 
 def test_protected_routers_reject_starlette_websocket_registration() -> None:
-    router = APIRouter(requires=signed_in)
+    router = Router(requires=signed_in)
 
     with pytest.raises(ConfigurationError, match="cannot inherit Canon gates"):
         router.add_websocket_route("/native", native)
@@ -237,7 +236,7 @@ def test_protected_routers_reject_starlette_websocket_registration() -> None:
 
 
 def test_unprotected_constructor_routes_cannot_be_installed() -> None:
-    router = APIRouter(
+    router = Router(
         requires=signed_in,
         routes=[WebSocketRoute("/native", native)],
     )
@@ -249,9 +248,9 @@ def test_unprotected_constructor_routes_cannot_be_installed() -> None:
 
 
 def test_late_native_child_routes_cannot_bypass_gates() -> None:
-    parent = APIRouter(requires=signed_in)
+    parent = Router(requires=signed_in)
     parent.socket("/protected")(anonymous)
-    child = FastAPIRouter()
+    child = APIRouter()
     parent.include_router(child)
     app = Composition(features=[Feature(name="users", routers=[parent])]).build(
         FastAPI()
@@ -276,11 +275,11 @@ def test_late_native_child_routes_cannot_bypass_gates() -> None:
 
 
 def test_check_leaves_feature_router_reusable_without_gates() -> None:
-    child = APIRouter()
+    child = Router()
     feature = Feature(name="chat", routers=[child])
     protected = Composition(
         features=[feature],
-        router_factory=lambda: APIRouter(requires=signed_in),
+        router_factory=lambda: Router(requires=signed_in),
     )
     assert not protected.check(FastAPI()).has_errors
 
@@ -290,8 +289,8 @@ def test_check_leaves_feature_router_reusable_without_gates() -> None:
 
 
 def test_late_nested_channel_still_requires_parent_authentication() -> None:
-    grandchild = APIRouter()
-    parent = APIRouter(requires=signed_in, include=[APIRouter(include=[grandchild])])
+    grandchild = Router()
+    parent = Router(requires=signed_in, include=[Router(include=[grandchild])])
     grandchild.socket("/anonymous")(anonymous)
     app = Composition(features=[Feature(name="chat", routers=[parent])]).build(
         FastAPI()

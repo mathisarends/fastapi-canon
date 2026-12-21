@@ -10,7 +10,7 @@ from pathlib import Path
 from time import perf_counter
 
 from fastapi import FastAPI
-from fastapi_canon import APIRouter, Composition, Error, Feature
+from fastapi_canon import Composition, Error, Feature, Router
 from fastapi_canon.integrations.database import AlembicMigrations, Database, Tables
 from pydantic import BaseModel
 from sqlalchemy import Column, Integer, MetaData, String, Table, event
@@ -70,7 +70,7 @@ def _build(routes: int, rounds: int) -> None:
 def _application(routes: int) -> Composition:
     features = []
     for start in range(0, routes, 10):
-        router = APIRouter()
+        router = Router()
         missing: Error[Exception] = Error(
             error=type(f"Missing{start}", (Exception,), {}),
             status=404,

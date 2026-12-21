@@ -2,7 +2,7 @@ import asyncio
 from collections.abc import AsyncIterator
 
 from fastapi import FastAPI
-from fastapi_canon import APIRouter, Composition, Feature, Inject
+from fastapi_canon import Composition, Feature, Inject, Router
 from fastapi_canon.websockets import (
     BinaryInput,
     BinaryOutput,
@@ -106,7 +106,7 @@ async def start(quality: int = 80) -> None:
     return None
 
 
-frames_router = APIRouter(prefix="/browser/screencast", namespace="browser.screencast")
+frames_router = Router(prefix="/browser/screencast", namespace="browser.screencast")
 
 
 @frames_router.stream(
@@ -145,7 +145,7 @@ async def control(
         await output.send(b"\xff\xd8\xff\xd9")
 
 
-cdp_router = APIRouter(prefix="/browser", namespace="browser")
+cdp_router = Router(prefix="/browser", namespace="browser")
 
 
 @cdp_router.socket(

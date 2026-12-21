@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 from fastapi import FastAPI
-from fastapi_canon import APIRouter, export_contracts
+from fastapi_canon import Router, export_contracts
 from fastapi_canon.websockets import WebSocket, WebSocketChannel
 from fastapi_canon.websockets.codegen import (
     generate_typescript_client,
@@ -602,7 +602,7 @@ def test_default_model_and_directional_aliases_compile_for_both_rpc_calls(
     async def pages(page: Page = default_page) -> AsyncIterator[Page]:
         yield page
 
-    router = APIRouter()
+    router = Router()
     router.include_websocket(channel)
     app = FastAPI()
     app.include_router(router)

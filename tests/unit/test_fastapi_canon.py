@@ -10,7 +10,6 @@ from fastapi_canon import websockets
 
 APPLICATION_NAMES = {
     "APIRouteOptions",
-    "APIRouter",
     "Background",
     "BackgroundOptions",
     "BinaryBody",
@@ -26,6 +25,7 @@ APPLICATION_NAMES = {
     "Inject",
     "ResponseHeaders",
     "RouteOptions",
+    "Router",
     "RouterOptions",
     "Scoped",
     "Service",
@@ -51,6 +51,7 @@ def test_root_exports_only_application_building_names() -> None:
     assert set(fastapi_canon.__all__) == APPLICATION_NAMES
     assert set(dir(fastapi_canon)) >= APPLICATION_NAMES
     assert all(hasattr(fastapi_canon, name) for name in APPLICATION_NAMES)
+    assert not hasattr(fastapi_canon, "APIRouter")
     assert fastapi_canon.WebSocket is websockets.WebSocket
 
 

@@ -7,7 +7,7 @@ from dishka.integrations.fastapi import DishkaRoute, FromDishka
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from fastapi_canon import APIRouter, Composition, Feature
+from fastapi_canon import Composition, Feature, Router
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration, ProviderContext
 
@@ -61,7 +61,7 @@ class LateGreeterIntegration(Integration):
 
 
 def _composition() -> Composition:
-    router = APIRouter(route_class=DishkaRoute)
+    router = Router(route_class=DishkaRoute)
 
     @router.get("/greeting")
     async def greeting(greeter: FromDishka[Greeter]) -> str:

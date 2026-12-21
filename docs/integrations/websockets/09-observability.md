@@ -17,10 +17,10 @@ To configure a single mount yourself, pass `middleware=`:
 ```python
 from collections.abc import AsyncIterator
 
-from fastapi_canon import APIRouter
+from fastapi_canon import Router
 from fastapi_canon.websockets.adapters.opentelemetry import OpenTelemetry
 
-router = APIRouter(prefix="/media", namespace="media")
+router = Router(prefix="/media", namespace="media")
 
 
 @router.stream(

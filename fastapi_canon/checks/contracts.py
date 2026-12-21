@@ -17,8 +17,8 @@ from fastapi_canon.checks.source import SourceDefinition, SourceIndex
 
 _API_ROUTERS = frozenset(
     {
-        "fastapi_canon.APIRouter",
-        "fastapi_canon.routing.api_router.APIRouter",
+        "fastapi_canon.Router",
+        "fastapi_canon.routing.api_router.Router",
     }
 )
 _CANON_ROUTERS = frozenset({"fastapi_canon.routing.http.CanonRouter", *_API_ROUTERS})

@@ -16,8 +16,7 @@ from logging.handlers import BufferingHandler
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import APIRouter as FastAPIRouter
-from fastapi import Depends, FastAPI, Form, Header, Response, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, Form, Header, Response, UploadFile
 from fastapi import WebSocket as FastAPIWebSocket
 from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
@@ -71,11 +70,11 @@ def _main() -> None:
         _offline_sse_codegen()
         _generation_pipeline()
     from fastapi_canon import (
-        APIRouter,
         Composition,
         ErrorOptions,
         Feature,
         Inject,
+        Router,
         WebSocket,
     )
 
@@ -89,7 +88,7 @@ def _main() -> None:
     _cli("db")
     _skill_check()
     _shared_problem_check()
-    http = APIRouter()
+    http = Router()
 
     @http.get("/health")
     async def health() -> dict[str, str]:
@@ -106,7 +105,7 @@ def _main() -> None:
     if "--uploads" in selected:
         _uploads_check()
 
-    streams = APIRouter()
+    streams = Router()
 
     @streams.get("/events", response_class=EventSourceResponse, operation_id="events")
     async def events() -> AsyncIterator[Event]:
@@ -129,7 +128,7 @@ def _main() -> None:
     async def ping() -> str:
         return "pong"
 
-    rpc = APIRouter(namespace="health")
+    rpc = Router(namespace="health")
     rpc.include_websocket(endpoint)
 
     @rpc.socket("/messages", name="messages")
@@ -216,9 +215,9 @@ def _main() -> None:
 
 
 def _uploads_check() -> None:
-    from fastapi_canon import APIRouter, CanonResponse, Composition, Feature
+    from fastapi_canon import CanonResponse, Composition, Feature, Router
 
-    router = APIRouter(namespace="files")
+    router = Router(namespace="files")
 
     @router.post("/upload")
     async def upload(
@@ -458,7 +457,7 @@ def _resource_telemetry_check(selected: set[str]) -> None:
 def _observation_check(*, enabled: bool) -> None:
     from dishka import FromDishka, Provider, Scope, provide
     from dishka.integrations.fastapi import inject
-    from fastapi_canon import APIRouter, Composition, Feature
+    from fastapi_canon import Composition, Feature, Router
     from fastapi_canon.integrations.opentelemetry import Telemetry, instrument
 
     global_provider = None
@@ -475,7 +474,7 @@ def _observation_check(*, enabled: bool) -> None:
     class Dependencies(Provider):
         port = provide(Ping, scope=Scope.REQUEST)
 
-    router = APIRouter()
+    router = Router()
 
     @router.get("/observed")
     @inject
@@ -507,10 +506,10 @@ def _canon_check() -> None:
         root = Path(temporary)
         source = root / "api.py"
         source.write_text(
-            "from fastapi_canon import APIRouter, Error, Feature\n"
+            "from fastapi_canon import Router, Error, Feature\n"
             "class Missing(Exception): pass\n"
             "missing = Error(error=Missing, status=404, code='missing')\n"
-            "router = APIRouter()\n"
+            "router = Router()\n"
             "feature = Feature(name='api', routers=[router], errors=[missing])\n"
             "@router.get('/')\n"
             "def endpoint(): raise Missing()\n",
@@ -766,11 +765,11 @@ def _rpc_codegen(rpc_service) -> None:
 
 def _authentication_gates() -> None:
     from fastapi_canon import (
-        APIRouter,
         Composition,
         Error,
         ErrorOptions,
         Feature,
+        Router,
         authenticated,
     )
 
@@ -803,13 +802,13 @@ def _authentication_gates() -> None:
         return User()
 
     for direct in (False, True):
-        router = APIRouter(requires=signed_in if direct else ())
+        router = Router(requires=signed_in if direct else ())
         router.get("/policy", raises=[item_denied])(lambda: "ok")
         feature = Feature(name="policy", routers=[router])
         composition = Composition(
             features=(feature,),
             errors=problems,
-            router_factory=None if direct else lambda: APIRouter(requires=signed_in),
+            router_factory=None if direct else lambda: Router(requires=signed_in),
         )
         app = composition.build(FastAPI())
         with TestClient(app) as client:
@@ -863,7 +862,7 @@ async def _scoped_check() -> None:
 
 
 def _shared_problem_check() -> None:
-    from fastapi_canon import APIRouter, Composition, Error, ErrorOptions, Feature
+    from fastapi_canon import Composition, Error, ErrorOptions, Feature, Router
 
     class Missing(Exception):
         pass
@@ -875,13 +874,13 @@ def _shared_problem_check() -> None:
         title="Item missing",
         extensions={"replacement": None},
     )
-    router = APIRouter()
+    router = Router()
 
     @router.get("/missing", raises=[missing])
     async def fail() -> None:
         raise Missing("private")
 
-    parent = FastAPIRouter()
+    parent = APIRouter()
     parent.include_router(router)
     app = Composition(
         features=(Feature(name="missing", routers=[parent]),),

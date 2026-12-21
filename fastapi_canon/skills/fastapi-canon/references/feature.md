@@ -14,7 +14,7 @@ from app.domain.errors import ProjectMissing
 PROJECT_MISSING = Error(error=ProjectMissing, status=404, code="project_missing")
 
 # presentation/router.py
-router = APIRouter(namespace="projects", prefix="/projects")
+router = Router(namespace="projects", prefix="/projects")
 
 
 @router.get("/{project_id}", raises=[PROJECT_MISSING])
@@ -37,7 +37,7 @@ feature = Feature(name="projects", routers=[router], providers=[ProjectsProvider
 composition = Composition(
     features=(feature,),
     errors=ErrorOptions(type_base="https://api.example.com/problems"),
-    router_factory=lambda: APIRouter(prefix="/api/v1"),
+    router_factory=lambda: Router(prefix="/api/v1"),
 )
 
 
@@ -53,7 +53,7 @@ def create_app() -> FastAPI:
   On `Composition`: `integrations`, `overrides`, `service`, `logging`, `request_logging`, `middleware`.
   Use `service="projects", logging=Logging()` with `Logging` from `fastapi_canon.logging` for
   structured output or `request_logging=True` with application-owned handlers.
-- Shared auth: `APIRouter(requires=signed_in)` with a typed `@authenticated(error=...)` function. Empty/binary responses:
+- Shared auth: `Router(requires=signed_in)` with a typed `@authenticated(error=...)` function. Empty/binary responses:
   `CanonResponse`. Tracing: `fastapi_canon.integrations.opentelemetry`.
 
 Guides: [composition](https://github.com/mathisarends/fastapi-canon/blob/main/docs/05-composition.md),

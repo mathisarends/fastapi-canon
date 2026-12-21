@@ -2,7 +2,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import Query, status
-from fastapi_canon import APIRouter, Inject
+from fastapi_canon import Inject, Router
 
 from app.authentication.presentation import signed_in
 from app.features.tasks.application import TaskService
@@ -14,7 +14,7 @@ from app.features.tasks.presentation.schemas import (
     TaskResponse,
 )
 
-router = APIRouter(
+router = Router(
     prefix="/tasks",
     namespace="tasks",
     tags=["tasks"],

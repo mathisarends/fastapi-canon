@@ -2,6 +2,14 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Breaking changes
+
+- Replace `from fastapi_canon import APIRouter` with
+  `from fastapi_canon import Router`. Rename Canon constructor calls and type
+  annotations to `Router`. Keep `fastapi.APIRouter` unchanged.
+
 ## 0.41.0 - 2026-12-21
 
 ### Breaking changes

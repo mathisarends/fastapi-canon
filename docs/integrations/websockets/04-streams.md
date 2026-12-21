@@ -17,7 +17,7 @@ The handler's signature determines the stream's direction:
 ```python
 from collections.abc import AsyncIterator
 
-from fastapi_canon import APIRouter, Inject
+from fastapi_canon import Inject, Router
 
 
 class FrameSource:
@@ -25,7 +25,7 @@ class FrameSource:
         yield b"frame"
 
 
-router = APIRouter(prefix="/projects", namespace="media")
+router = Router(prefix="/projects", namespace="media")
 
 
 @router.stream(
@@ -49,7 +49,7 @@ import asyncio
 from fastapi_canon.websockets import BinaryInput, BinaryOutput
 
 
-uploads = APIRouter(namespace="uploads")
+uploads = Router(namespace="uploads")
 
 
 @uploads.stream("/audio", input_content_type="audio/pcm")

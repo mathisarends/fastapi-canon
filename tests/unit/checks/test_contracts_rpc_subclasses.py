@@ -9,7 +9,7 @@ import pytest
 import fastapi_canon.cli as canon_cli
 
 PRELUDE = """
-from fastapi_canon import APIRouter, Error
+from fastapi_canon import Router, Error
 from fastapi_canon.websockets import WebSocketChannel
 
 raise RuntimeError('Source must never be imported')
@@ -17,7 +17,7 @@ raise RuntimeError('Source must never be imported')
 class Missing(Exception): pass
 missing = Error(error=Missing, status=404, code='missing', title='Missing')
 
-router = APIRouter()
+router = Router()
 @router.get('/health')
 def health(): return {'ok': True}
 """

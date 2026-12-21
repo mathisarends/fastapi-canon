@@ -3,6 +3,19 @@
 Apply the steps between your installed and target versions, oldest first.
 For older releases, follow the linked guides for complete instructions.
 
+## Rename Canon routers
+
+Import `Router` from `fastapi_canon` and update constructor calls and type
+annotations. If you also use FastAPI routers, you can drop the import alias.
+
+```python
+from fastapi import APIRouter
+from fastapi_canon import Router
+
+legacy = APIRouter()
+router = Router(prefix="/projects", include=[legacy])
+```
+
 ## Upgrade to 0.41.0
 
 Move the service name from `Logging(service=...)` and `console(service_name=...)`

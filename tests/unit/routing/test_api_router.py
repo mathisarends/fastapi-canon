@@ -5,14 +5,14 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
-from fastapi import APIRouter as FastAPIRouter
+from fastapi import APIRouter
 
 from fastapi_canon import (
     APIRouteOptions,
-    APIRouter,
     ChannelOptions,
     IncludeRouterOptions,
     RouteOptions,
+    Router,
 )
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.routing.http import FastAPIRouterOptions
@@ -25,8 +25,8 @@ def test_core_router_import_keeps_transports_lazy() -> None:
         [
             sys.executable,
             "-c",
-            "import sys; from fastapi_canon import APIRouter, APIRouteOptions, ChannelOptions, IncludeRouterOptions, RouteOptions; "
-            "router = APIRouter(); "
+            "import sys; from fastapi_canon import Router, APIRouteOptions, ChannelOptions, IncludeRouterOptions, RouteOptions; "
+            "router = Router(); "
             "assert 'fastapi_canon.sse.canon' not in sys.modules; "
             "assert 'fastapi_canon.websockets' not in sys.modules; "
             "assert 'jinja2' not in sys.modules",
@@ -40,7 +40,7 @@ def test_core_router_import_keeps_transports_lazy() -> None:
 
 
 def test_invalid_endpoint_does_not_change_routes() -> None:
-    router = APIRouter()
+    router = Router()
     with pytest.raises(ConfigurationError, match="WebSocket"):
         router.include_websocket(object())  # type: ignore[arg-type]  # Invalid argument under test.
     assert router.routes == []
@@ -53,9 +53,9 @@ def test_channel_options_expose_only_common_mount_settings() -> None:
 
 
 def test_native_decorator_remains_available_without_router_options() -> None:
-    assert callable(APIRouter().websocket)
+    assert callable(Router().websocket)
     with pytest.raises(TypeError, match="websocket"):
-        APIRouter(websocket=object())  # type: ignore[call-arg]  # Removed keyword.
+        Router(websocket=object())  # type: ignore[call-arg]  # Removed keyword.
 
 
 @pytest.mark.parametrize(
@@ -63,7 +63,7 @@ def test_native_decorator_remains_available_without_router_options() -> None:
     ["path", "strict_errors", "resolver", "hooks", "before_accept", "error_mapper"],
 )
 def test_adapter_options_are_rejected_before_registration(name: str) -> None:
-    router = APIRouter()
+    router = Router()
     options: dict[str, Any] = {name: None}
     with pytest.raises(TypeError, match=name):
         router.include_websocket(WebSocket("/session", **options))
@@ -73,10 +73,10 @@ def test_adapter_options_are_rejected_before_registration(name: str) -> None:
 @pytest.mark.parametrize(
     "options,function",
     [
-        (FastAPIRouterOptions, FastAPIRouter.__init__),
-        (IncludeRouterOptions, FastAPIRouter.include_router),
-        (RouteOptions, FastAPIRouter.get),
-        (APIRouteOptions, FastAPIRouter.api_route),
+        (FastAPIRouterOptions, APIRouter.__init__),
+        (IncludeRouterOptions, APIRouter.include_router),
+        (RouteOptions, APIRouter.get),
+        (APIRouteOptions, APIRouter.api_route),
     ],
 )
 def test_http_options_match_fastapi(

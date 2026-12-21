@@ -187,7 +187,7 @@ def test_connection_annotations_preserve_ide_types_and_reject_wrong_sends(
         """
 from typing import assert_type
 from pydantic import BaseModel
-from fastapi_canon import APIRouter, Inject
+from fastapi_canon import Router, Inject
 from fastapi_canon.websockets import Socket
 
 class Ping(BaseModel):
@@ -197,7 +197,7 @@ class Pong(BaseModel):
 
 type Session = Socket[Ping, Pong]
 
-@APIRouter(namespace="sessions").socket("/session")
+@Router(namespace="sessions").socket("/session")
 async def session(socket: Inject[Session]) -> None:
     assert_type(await socket.receive(), Ping)
     async for message in socket:

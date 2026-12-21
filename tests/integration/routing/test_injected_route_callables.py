@@ -7,7 +7,7 @@ from dishka import Provider, Scope, provide
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
-from fastapi_canon import APIRouter, Composition, Feature, inspect_app
+from fastapi_canon import Composition, Feature, Router, inspect_app
 from tests.fixtures.injected_endpoints import AsyncEcho, EndpointStore, SyncEcho, reader
 
 
@@ -45,7 +45,7 @@ def test_callable_forms_resolve_both_markers_and_close_request_resources(
     endpoint = reader(kind)
     attributes = dict(getattr(endpoint, "__dict__", {}))
     keywords = dict(endpoint.keywords) if isinstance(endpoint, partial) else None
-    router = APIRouter(namespace="readers")
+    router = Router(namespace="readers")
     router.get("/read")(endpoint)
     composition = Composition(
         features=[Feature(name="readers", routers=[router], providers=[Services()])]
@@ -92,7 +92,7 @@ def test_non_injected_callable_objects_keep_future_annotated_public_models(
 ) -> None:
     endpoint = factory()
     attributes = dict(vars(endpoint))
-    router = APIRouter(namespace="echo")
+    router = Router(namespace="echo")
     router.post("/echo")(endpoint)
     composition = Composition(features=[Feature(name="echo", routers=[router])])
     app = composition.build(FastAPI())

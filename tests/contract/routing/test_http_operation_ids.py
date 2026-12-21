@@ -2,12 +2,11 @@ from collections.abc import AsyncIterator
 
 import pytest
 from dishka import Provider, Scope, provide
-from fastapi import APIRouter as FastAPIRouter
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 from fastapi.routing import APIRoute
 from fastapi.sse import EventSourceResponse
 
-from fastapi_canon import APIRouter, Composition, Feature, inspect_app
+from fastapi_canon import Composition, Feature, Router, inspect_app
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.sse.canon import CanonStreamRouter
 from tests.fixtures.injected_endpoints import EndpointStore, reader
@@ -35,7 +34,7 @@ def test_callable_endpoint_names_retain_the_existing_namespace_policy(
             return EndpointStore(1)
 
     endpoint = reader(kind)
-    router = APIRouter(namespace="api")
+    router = Router(namespace="api")
     router.get("/read")(endpoint)
     composition = Composition(
         features=[Feature(name="readers", routers=[router], providers=[Services()])]
@@ -49,7 +48,7 @@ def test_callable_endpoint_names_retain_the_existing_namespace_policy(
 
 @pytest.mark.parametrize("namespace", [None, "projects", "organization.projects"])
 def test_http_and_sse_ids_follow_the_declaring_namespace(namespace: str | None) -> None:
-    router = APIRouter(namespace=namespace, prefix="/unrelated")
+    router = Router(namespace=namespace, prefix="/unrelated")
 
     @router.get("/{project_id}", name="route_lookup")
     def get_project(project_id: int) -> int:
@@ -63,7 +62,7 @@ def test_http_and_sse_ids_follow_the_declaring_namespace(namespace: str | None) 
     async def events(project_id: int) -> AsyncIterator[int]:
         yield project_id
 
-    parent = APIRouter(namespace="parent", prefix="/v1")
+    parent = Router(namespace="parent", prefix="/v1")
     parent.include_router(router)
     app = Composition(features=[Feature(name="feature_name", routers=[parent])]).build(
         FastAPI()
@@ -81,7 +80,7 @@ def test_http_and_sse_ids_follow_the_declaring_namespace(namespace: str | None) 
 
 
 def test_explicit_operation_ids_override_automatic_http_and_sse_names() -> None:
-    router = APIRouter(namespace="projects")
+    router = Router(namespace="projects")
 
     @router.get("/current", operation_id="stable.read")
     def renamed_read() -> str:
@@ -116,7 +115,7 @@ def test_custom_id_generator_is_shared_with_the_sse_adapter() -> None:
     def generate_id(route: APIRoute) -> str:
         return f"custom.{route.name}"
 
-    router = APIRouter(namespace="projects", generate_unique_id_function=generate_id)
+    router = Router(namespace="projects", generate_unique_id_function=generate_id)
 
     @router.get("/current", name="read")
     def current() -> str:
@@ -134,13 +133,13 @@ def test_custom_id_generator_is_shared_with_the_sse_adapter() -> None:
 
 
 def test_parent_names_included_native_fastapi_endpoints() -> None:
-    child = FastAPIRouter()
+    child = APIRouter()
 
     @child.get("/native")
     def native() -> str:
         return "native"
 
-    parent = APIRouter(namespace="parent")
+    parent = Router(namespace="parent")
     parent.include_router(child)
     app = FastAPI()
     app.include_router(parent)
@@ -148,7 +147,7 @@ def test_parent_names_included_native_fastapi_endpoints() -> None:
 
 
 def test_duplicate_ids_block_composition_before_application_mutation() -> None:
-    router = APIRouter(namespace="projects")
+    router = Router(namespace="projects")
 
     def events() -> str:
         return "updated"
@@ -168,8 +167,8 @@ def test_duplicate_ids_block_composition_before_application_mutation() -> None:
 
 
 def test_distinct_namespaces_allow_reusing_an_endpoint() -> None:
-    first = APIRouter(namespace="projects")
-    second = APIRouter(namespace="archive")
+    first = Router(namespace="projects")
+    second = Router(namespace="archive")
 
     def events() -> str:
         return "updated"
@@ -185,13 +184,13 @@ def test_distinct_namespaces_allow_reusing_an_endpoint() -> None:
 
 
 def test_repeated_router_mounts_do_not_add_suffixes_to_operation_ids() -> None:
-    router = APIRouter(namespace="projects")
+    router = Router(namespace="projects")
 
     @router.get("/events")
     def events() -> str:
         return "updated"
 
-    parent = APIRouter()
+    parent = Router()
     parent.include_router(router, prefix="/current")
     parent.include_router(router, prefix="/archive")
     report = Composition(features=[Feature(name="projects", routers=[parent])]).check(
@@ -204,7 +203,7 @@ def test_repeated_router_mounts_do_not_add_suffixes_to_operation_ids() -> None:
 
 
 def test_explicit_and_automatic_operation_ids_share_the_collision_check() -> None:
-    router = APIRouter(namespace="projects")
+    router = Router(namespace="projects")
 
     @router.get("/current")
     def events() -> str:
@@ -226,7 +225,7 @@ def test_explicit_and_automatic_operation_ids_share_the_collision_check() -> Non
 
 
 def test_multi_method_declarations_require_distinct_operation_ids() -> None:
-    router = APIRouter(namespace="projects")
+    router = Router(namespace="projects")
 
     @router.api_route("/current", methods=["GET", "POST"])
     def current() -> str:

@@ -7,13 +7,13 @@ from fastapi import APIRouter, Depends, FastAPI, Header
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
-from fastapi_canon import APIRouter as CanonAPIRouter
 from fastapi_canon import (
     CanonResponse,
     Composition,
     Error,
     ErrorOptions,
     Feature,
+    Router,
 )
 from fastapi_canon.error import ErrorConfigurationError, ErrorRegistry
 from fastapi_canon.errors import FeatureConfigurationError
@@ -62,7 +62,7 @@ def test_router_combines_contracts_dependencies_and_dishka_injection() -> None:
         def value(self) -> str:
             return "injected"
 
-    router = CanonAPIRouter(
+    router = Router(
         raises=[AUTHENTICATION_REQUIRED, FORBIDDEN],
         dependencies=[Depends(require_user), Depends(local_dependency)],
         route_class=DishkaRoute,
@@ -101,7 +101,7 @@ def test_router_combines_contracts_dependencies_and_dishka_injection() -> None:
 
 
 def test_router_factory_extends_nested_feature_routers() -> None:
-    child = CanonAPIRouter()
+    child = Router()
 
     @child.get("/items/{item_id}", raises=[MISSING])
     async def item(item_id: int) -> int:
@@ -121,7 +121,7 @@ def test_router_factory_extends_nested_feature_routers() -> None:
     feature = Feature(name="items", routers=[parent])
     composition = Composition(
         features=(feature,),
-        router_factory=lambda: CanonAPIRouter(
+        router_factory=lambda: Router(
             prefix="/api",
             dependencies=[Depends(require_user)],
             raises=[AUTHENTICATION_REQUIRED, FORBIDDEN],
@@ -172,11 +172,11 @@ def test_router_registry_collisions_are_rejected(scope: str) -> None:
     original_routes = tuple(app.routes)
     with pytest.raises(ErrorConfigurationError, match="exception"):
         if scope == "router":
-            CanonAPIRouter(raises=[FORBIDDEN, other])
+            Router(raises=[FORBIDDEN, other])
         else:
             Composition(
                 features=(Feature(name="other", errors=[other]),),
-                router_factory=lambda: CanonAPIRouter(
+                router_factory=lambda: Router(
                     raises=[AUTHENTICATION_REQUIRED, FORBIDDEN]
                 ),
             ).build(app)
@@ -184,16 +184,14 @@ def test_router_registry_collisions_are_rejected(scope: str) -> None:
 
 
 def test_inherited_status_rejects_manual_collision_before_installation() -> None:
-    router = CanonAPIRouter()
+    router = Router()
     router.get("/items", responses={401: {"description": "Manual error"}})(lambda: None)
     app = FastAPI()
     original_routes = tuple(app.routes)
     with pytest.raises(FeatureConfigurationError, match="inherits response status 401"):
         Composition(
             features=(Feature(name="items", routers=[router]),),
-            router_factory=lambda: CanonAPIRouter(
-                raises=[AUTHENTICATION_REQUIRED, FORBIDDEN]
-            ),
+            router_factory=lambda: Router(raises=[AUTHENTICATION_REQUIRED, FORBIDDEN]),
         ).build(app)
     assert tuple(app.routes) == original_routes
     assert app.openapi_schema is None
@@ -205,11 +203,11 @@ def test_router_dependency_preserves_normalizers_and_deduplicates_execution() ->
     async def prerequisite() -> None:
         calls.append("called")
 
-    router = CanonAPIRouter(dependencies=[Depends(prerequisite)])
+    router = Router(dependencies=[Depends(prerequisite)])
     router.get("/items")(lambda: None)
     app = Composition(
         features=(Feature(name="items", routers=[router]),),
-        router_factory=lambda: CanonAPIRouter(dependencies=[Depends(prerequisite)]),
+        router_factory=lambda: Router(dependencies=[Depends(prerequisite)]),
     ).build(FastAPI())
     assert TestClient(app).get("/items").status_code == 200
     assert calls == ["called"]
@@ -219,8 +217,8 @@ def test_router_dependency_preserves_normalizers_and_deduplicates_execution() ->
 
 
 def test_parent_raises_extend_included_operations() -> None:
-    parent = CanonAPIRouter(raises=[FORBIDDEN])
-    child = CanonAPIRouter()
+    parent = Router(raises=[FORBIDDEN])
+    child = Router()
     child.get("/child", raises=[MISSING])(lambda: None)
     sibling = APIRouter()
     sibling.get("/sibling")(lambda: None)
@@ -241,7 +239,7 @@ def test_parent_raises_extend_included_operations() -> None:
 
 
 def test_parent_raises_extend_operations_included_without_composition() -> None:
-    parent = CanonAPIRouter(raises=[FORBIDDEN])
+    parent = Router(raises=[FORBIDDEN])
     child = APIRouter()
     child.get("/child")(lambda: None)
     parent.include_router(child)
@@ -258,7 +256,7 @@ def test_inherited_422_includes_automatic_validation() -> None:
     invalid = Error(
         error=ValueError, status=422, code="invalid_input", title="Invalid input"
     )
-    router = CanonAPIRouter()
+    router = Router()
 
     @router.get("/items/{item_id}")
     async def item(item_id: int) -> int:
@@ -266,7 +264,7 @@ def test_inherited_422_includes_automatic_validation() -> None:
 
     app = Composition(
         features=(Feature(name="items", routers=[router]),),
-        router_factory=lambda: CanonAPIRouter(raises=[invalid]),
+        router_factory=lambda: Router(raises=[invalid]),
     ).build(FastAPI())
     response = app.openapi()["paths"]["/items/{item_id}"]["get"]["responses"]["422"]
     assert response["content"]["application/problem+json"]["schema"] == {

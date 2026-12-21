@@ -180,7 +180,7 @@ _RPC_CHANNELS = frozenset(
 )
 _ROUTER_INCLUDES = frozenset({"include_router", "include_routers"})
 _API_ROUTERS = frozenset(
-    {"fastapi_canon.APIRouter", "fastapi_canon.routing.api_router.APIRouter"}
+    {"fastapi_canon.Router", "fastapi_canon.routing.api_router.Router"}
 )
 _ROUTER_DECLARATIONS = (
     _RPC_CHANNELS | _API_ROUTERS | {"fastapi_canon.routing.http.CanonRouter"}

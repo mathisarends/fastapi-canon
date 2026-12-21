@@ -349,7 +349,7 @@ def test_message_handler_signature_preserves_both_directions(tmp_path: Path) -> 
         """
 from typing import Literal, assert_type
 from pydantic import BaseModel
-from fastapi_canon import APIRouter
+from fastapi_canon import Router
 
 class Ping(BaseModel):
     type: Literal["ping"] = "ping"
@@ -357,7 +357,7 @@ class Ping(BaseModel):
 class Pong(BaseModel):
     type: Literal["pong"] = "pong"
 
-router = APIRouter(namespace="messages")
+router = Router(namespace="messages")
 
 @router.socket("/messages")
 async def handler(message: Ping) -> Pong:

@@ -1,7 +1,6 @@
 # 20. Routers
 
-Import `APIRouter` and `WebSocket` from `fastapi_canon` to group HTTP, SSE and
-WebSocket routes under a shared prefix or access gate.
+Group routes with `Router` and `WebSocket` from `fastapi_canon`.
 
 | Declaration | Endpoint behavior |
 | --- | --- |
@@ -15,23 +14,37 @@ WebSocket routes under a shared prefix or access gate.
 ## Include several routers
 
 ```python
-from app.workspace import changes, files, layout
+from fastapi_canon import Feature, Router
 
-router = APIRouter(prefix="/workspace", include=[files.router, changes.router])
-router.include_routers(layout.router, tags=["workspace"])
+settings = Router(raises=[USER_NOT_ACTIVE, DREAMING_JOB_NOT_FOUND])
+settings.get("/settings")(get_settings)
+settings.put("/settings")(update_settings)
+
+router = Router(
+    prefix="/memories",
+    tags=["memory"],
+    requires=signed_in,
+    raises=[AUTH_NOT_CONFIGURED, *MEMORY_ERRORS],
+    include=[settings],
+)
+router.get("/")(list_memories)
+
+memory = Feature(name="memory", routers=[router])
 ```
 
-Children are included in order with the same options. Use separate calls for
-different options.
+Register only the parent. Children inherit its prefix, tags, gates and errors.
+Only `/memories/settings` adds the two settings errors. For one operation,
+put `raises=` on its decorator.
+
+`router.include_routers(a, b, tags=["shared"])` includes both routers in order.
 
 ## Typed HTTP options
 
-Your editor completes and checks FastAPI's keyword options, so `summery=` is a
-type error. Wrappers can reuse `RouteOptions`, `APIRouteOptions`, `RouterOptions`
-and `IncludeRouterOptions` from `fastapi_canon`.
+Type wrappers with `RouteOptions`, `APIRouteOptions`, `RouterOptions` and
+`IncludeRouterOptions` from `fastapi_canon`.
 
 ```python
-router = APIRouter(namespace="projects", prefix="/v1", redirect_slashes=False)
+router = Router(namespace="projects", prefix="/v1", redirect_slashes=False)
 
 
 @router.get("/projects", response_model=list[str], status_code=200)
@@ -52,7 +65,7 @@ from functools import partial
 
 from dishka import Provider, Scope
 from fastapi import FastAPI
-from fastapi_canon import APIRouter, Composition, Feature, Inject
+from fastapi_canon import Composition, Feature, Inject, Router
 
 
 class Store:
@@ -69,7 +82,7 @@ async def read_prefixed(prefix: str, store: Inject[Store]) -> str:
     return prefix + await store.read()
 
 
-router = APIRouter()
+router = Router()
 router.get("/read", operation_id="store.read")(Read())
 router.get("/cached", operation_id="store.cached")(partial(read_prefixed, "cached:"))
 bindings = Provider()
@@ -95,10 +108,10 @@ from collections.abc import AsyncIterator
 
 from fastapi.sse import EventSourceResponse
 
-from fastapi_canon import APIRouter
+from fastapi_canon import Router
 
 
-router = APIRouter(namespace="projects", prefix="/projects")
+router = Router(namespace="projects", prefix="/projects")
 
 
 @router.get("/{project_id}")
@@ -143,7 +156,7 @@ from typing import Annotated
 
 from fastapi import FastAPI, Path
 
-from fastapi_canon import APIRouter, Composition, Feature, WebSocket
+from fastapi_canon import Composition, Feature, Router, WebSocket
 
 socket = WebSocket("/{project_id}/session")
 projects = socket.namespace("projects")
@@ -160,7 +173,7 @@ async def create() -> str:
     return "created"
 
 
-router = APIRouter(prefix="/projects")
+router = Router(prefix="/projects")
 router.include_websocket(socket)
 
 app = Composition(features=[Feature(name="projects", routers=[router])]).build(
@@ -219,7 +232,7 @@ Reuse [the project gates](05-composition.md#access-gates) across
 HTTP, binary streams, sockets and RPC.
 
 ```python
-router = APIRouter(prefix="/projects", requires=signed_in)
+router = Router(prefix="/projects", requires=signed_in)
 
 
 @router.stream("/{project_id}/video", requires=can_manage)
@@ -376,10 +389,10 @@ from pathlib import Path
 from uuid import UUID
 
 from fastapi.responses import StreamingResponse
-from fastapi_canon import APIRouter, CanonResponse
+from fastapi_canon import CanonResponse, Router
 
 
-router = APIRouter(raises=[AUTHENTICATION_REQUIRED_ERROR, ACCESS_DENIED_ERROR])
+router = Router(raises=[AUTHENTICATION_REQUIRED_ERROR, ACCESS_DENIED_ERROR])
 
 
 def pdf_chunks(path: Path) -> Iterator[bytes]:
@@ -418,11 +431,11 @@ Routers that Canon does not create, such as generated or third-party
 `responses=` mapping:
 
 ```python
-from fastapi import APIRouter as FastAPIRouter
+from fastapi import APIRouter
 from fastapi_canon import CanonResponse
 from fastapi_canon.openapi import install_openapi_contracts
 
-generated_router = FastAPIRouter()
+generated_router = APIRouter()
 
 
 @generated_router.get(
@@ -440,4 +453,4 @@ install_openapi_contracts(app)
 ```
 
 Call `install_openapi_contracts(app)` yourself only without a `Composition`.
-These routes skip the declaration checks of `fastapi_canon.APIRouter`.
+These routes skip the declaration checks of `fastapi_canon.Router`.

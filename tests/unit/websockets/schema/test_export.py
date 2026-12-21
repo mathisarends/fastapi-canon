@@ -2,7 +2,7 @@ import json
 
 import pytest
 from fastapi import FastAPI
-from fastapi_canon import APIRouter
+from fastapi_canon import Router
 from fastapi_canon.websockets import ServerVariable, WebSocket
 from fastapi_canon.websockets.schema.export import (
     ProtocolReferenceError,
@@ -23,7 +23,7 @@ async def ping() -> str:
     return "pong"
 
 
-router = APIRouter(prefix="/api")
+router = Router(prefix="/api")
 router.include_websocket(health)
 app = FastAPI(title="Health")
 app.include_router(router)

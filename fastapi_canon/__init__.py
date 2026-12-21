@@ -5,7 +5,6 @@ from ._version import __version__
 
 if TYPE_CHECKING:
     from .composition import (
-        APIRouter,
         Background,
         BackgroundOptions,
         Bundle,
@@ -13,6 +12,7 @@ if TYPE_CHECKING:
         Composition,
         ErrorOptions,
         Feature,
+        Router,
         Scoped,
         ServiceScope,
         check_app,
@@ -72,7 +72,6 @@ else:
 
 __all__ = [
     "APIRouteOptions",
-    "APIRouter",
     "Background",
     "BackgroundOptions",
     "BinaryBody",
@@ -88,6 +87,7 @@ __all__ = [
     "Inject",
     "ResponseHeaders",
     "RouteOptions",
+    "Router",
     "RouterOptions",
     "Scoped",
     "Service",

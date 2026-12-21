@@ -7,11 +7,11 @@ from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 from fastapi_canon import (
-    APIRouter,
     Composition,
     Error,
     ErrorOptions,
     Feature,
+    Router,
 )
 from jsonschema import Draft202012Validator
 
@@ -22,7 +22,7 @@ def test_inherited_stream_errors_match_terminal_contract(
     inheritance: str, synchronous: bool
 ) -> None:
     local_error = Error(error=ValueError, status=400, code="invalid", title="Invalid")
-    child = APIRouter(prefix="/projects")
+    child = Router(prefix="/projects")
 
     async def asynchronous_events() -> AsyncIterator[int]:
         yield 1
@@ -38,15 +38,15 @@ def test_inherited_stream_errors_match_terminal_contract(
         raises=[local_error],
         operation_id="projects.events",
     )(synchronous_events if synchronous else asynchronous_events)
-    parent = APIRouter(raises=[project_missing] if inheritance == "router" else ())
+    parent = Router(raises=[project_missing] if inheritance == "router" else ())
     parent.include_router(child, prefix="/nested")
     app = Composition(
         features=[Feature(name="projects", routers=[parent])],
         errors=ErrorOptions(type_base="urn:inherited:problem"),
         router_factory=(
-            (lambda: APIRouter(prefix="/api", raises=[project_missing]))
+            (lambda: Router(prefix="/api", raises=[project_missing]))
             if inheritance == "composition"
-            else (lambda: APIRouter(prefix="/api"))
+            else (lambda: Router(prefix="/api"))
         ),
     ).build(FastAPI())
 
@@ -75,14 +75,14 @@ def test_inherited_stream_errors_match_terminal_contract(
 
 
 def test_inherited_stream_errors_stay_local_to_each_inclusion() -> None:
-    child = APIRouter()
+    child = Router()
 
     @child.get("/events", response_class=EventSourceResponse)
     async def events() -> AsyncIterator[int]:
         yield 1
         raise ProjectMissing("private failure")
 
-    protected = APIRouter(raises=[project_missing])
+    protected = Router(raises=[project_missing])
     protected.include_router(child)
     first = Composition(features=[Feature(name="projects", routers=[protected])]).build(
         FastAPI()

@@ -137,9 +137,9 @@ def test_sse_logs_registered_error_missing_from_raises(
     from fastapi.sse import EventSourceResponse
 
     from examples.canonical_errors.app import ProjectMissing
-    from fastapi_canon import APIRouter
+    from fastapi_canon import Router
 
-    router = APIRouter()
+    router = Router()
 
     @router.get("/events", response_class=EventSourceResponse)
     async def events() -> AsyncIterator[int]:
@@ -325,7 +325,7 @@ def test_nested_public_extensions_keep_aliases_and_valid_contract_references() -
     from fastapi import FastAPI
     from pydantic import BaseModel, Field
 
-    from fastapi_canon import APIRouter, Error
+    from fastapi_canon import Error, Router
 
     class Retry(BaseModel):
         retry_after: int = Field(alias="retryAfter")
@@ -353,7 +353,7 @@ def test_nested_public_extensions_keep_aliases_and_valid_contract_references() -
     async def missing() -> None:
         raise Missing("private")
 
-    router = APIRouter()
+    router = Router()
     router.include_websocket(channel)
     app = Composition(
         features=[Feature(name="items", routers=[router])],

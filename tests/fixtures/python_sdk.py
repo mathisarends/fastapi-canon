@@ -8,7 +8,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel, Field
 
-from fastapi_canon import APIRouter, Composition, Error, Feature, gate
+from fastapi_canon import Composition, Error, Feature, Router, gate
 
 
 class Note(BaseModel):
@@ -57,7 +57,7 @@ async def accessible_record(record_id: UUID) -> bool:
     return True
 
 
-records = APIRouter(
+records = Router(
     prefix="/records/{record_id}", tags=["records"], requires=accessible_record
 )
 
@@ -88,7 +88,7 @@ async def record_events(
     yield Record(id=record_id, label="event", relatedIds=owners, started_at=since)
 
 
-router = APIRouter()
+router = Router()
 router.include_router(records)
 
 

@@ -9,12 +9,12 @@ from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel, Field
 
 from fastapi_canon import (
-    APIRouter,
     Composition,
     Error,
     ErrorOptions,
     Feature,
     Inject,
+    Router,
     ServiceScope,
 )
 
@@ -92,7 +92,7 @@ async def require_existing_run(run_id: int, runs: Inject[RunService]) -> None:
     await runs.require_existing(run_id)
 
 
-router = APIRouter(
+router = Router(
     prefix="/runs",
     tags=["runs"],
     raises=[authentication_required],
