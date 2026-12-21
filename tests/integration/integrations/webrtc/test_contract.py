@@ -10,15 +10,16 @@ from fastapi_canon.integrations.webrtc import IceServer, Peer, WebRTC, webrtc
 
 
 def test_export_mounted_viewer_without_opening_peer_or_issuing_credentials() -> None:
+    def unexpected_peer() -> Peer:
+        raise AssertionError("Export opened a peer")
+
     @webrtc("/cameras/{camera_id:int}", video="sendonly")
     async def watch(camera_id: int) -> AsyncIterator[Peer]:
-        raise AssertionError("Export opened a peer")
-        yield
+        yield unexpected_peer()
 
     @webrtc("/sessions/{session_id}/video", offerer="browser", video="sendonly")
     async def video(session_id: str) -> AsyncIterator[Peer]:
-        raise AssertionError("Export opened a peer")
-        yield
+        yield unexpected_peer()
 
     def servers() -> list[IceServer]:
         raise AssertionError("Export requested credentials")
