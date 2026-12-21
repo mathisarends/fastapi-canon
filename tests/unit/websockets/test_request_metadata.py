@@ -2,7 +2,7 @@ import asyncio
 from contextlib import asynccontextmanager
 
 import pytest
-from fastapi_canon.websockets import Middleware, WebSocketChannel
+from fastapi_canon.websockets import Middleware, WebSocketNamespace
 from fastapi_canon.websockets.codegen import build_ir
 from fastapi_canon.websockets.envelopes import RpcRequestEnvelope
 from fastapi_canon.websockets.request_metadata import (
@@ -26,7 +26,7 @@ from pydantic import BaseModel, ValidationError
 )
 async def test_invalid_metadata_is_rejected_before_handler_or_scope_adoption(metadata):
     calls, observed = [], []
-    channel = WebSocketChannel(namespace="demo")
+    channel = WebSocketNamespace("demo")
 
     @channel.method()
     async def ping() -> str:
@@ -49,7 +49,7 @@ async def test_invalid_metadata_is_rejected_before_handler_or_scope_adoption(met
 
 async def test_metadata_is_immutable_independent_of_named_params_and_batch_members():
     observed = []
-    channel = WebSocketChannel(namespace="demo")
+    channel = WebSocketNamespace("demo")
 
     class Params(BaseModel):
         name: str
@@ -85,7 +85,7 @@ async def test_metadata_is_immutable_independent_of_named_params_and_batch_membe
 
 
 def test_metadata_wire_schema_and_exact_capability_negotiation():
-    channel = WebSocketChannel(namespace="demo")
+    channel = WebSocketNamespace("demo")
 
     @channel.method()
     async def ping() -> None:

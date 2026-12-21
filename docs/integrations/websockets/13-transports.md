@@ -74,7 +74,7 @@ async def custom(websocket: WebSocket, job: Inject[Job]) -> None:
 
 
 rpc = CanonWebSocketRouter(context=open_job)
-rpc.socket("/jobs/{job_id}/custom", channels=[job_events], serve=custom)
+rpc.socket("/jobs/{job_id}/custom", namespaces=[job_events], serve=custom)
 ```
 
 ## Custom adapters
@@ -102,7 +102,7 @@ client address. Raise `Disconnect` from `receive()` or a send when the client is
 gone. Pass `root_path=` if a server in front already removed a URL prefix.
 
 To test a single call without a connection, use
-`channel.create_server(...).handle(message)`.
+`namespace.create_server(...).handle(message)`.
 
 ## In-memory testing and directional faults
 

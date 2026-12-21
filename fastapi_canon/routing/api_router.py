@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     )
 
 
-class ChannelOptions(TypedDict, total=False):
+class WebSocketOptions(TypedDict, total=False):
     version: int
     context: Callable[..., Awaitable[Any]] | None
     rejects: Sequence[RpcRejectionDeclaration]
@@ -164,9 +164,9 @@ class Router(CanonRouter):
         requires: Requirements = (),
         raises: Sequence[AnyError] = (),
         subprotocol: str | None = None,
-        **options: Unpack[ChannelOptions],
+        **options: Unpack[WebSocketOptions],
     ) -> Callable[[Stream], Stream]:
-        from fastapi_canon.websockets import WebSocketChannel
+        from fastapi_canon.websockets import WebSocketNamespace
         from fastapi_canon.websockets.adapters.fastapi import (
             CanonWebSocketRouter,
         )
@@ -178,8 +178,8 @@ class Router(CanonRouter):
         connection = _connection_options(options, gates.raises)
 
         def decorate(stream: Stream) -> Stream:
-            channel = WebSocketChannel(namespace=self.namespace or "")
-            declare: Any = channel.stream(
+            namespace = WebSocketNamespace(self.namespace or "")
+            declare: Any = namespace.stream(
                 content_type=content_type,
                 input_content_type=input_content_type,
                 summary=summary,
@@ -219,14 +219,14 @@ class Router(CanonRouter):
         requires: Requirements = (),
         raises: Sequence[AnyError] = (),
         subprotocol: str | None = None,
-        **options: Unpack[ChannelOptions],
+        **options: Unpack[WebSocketOptions],
     ) -> Callable[[Handler], Handler]:
-        from fastapi_canon.websockets import WebSocketChannel
+        from fastapi_canon.websockets import WebSocketNamespace
         from fastapi_canon.websockets.adapters.fastapi import (
             CanonWebSocketRouter,
         )
         from fastapi_canon.websockets.adapters.mount import mount_adapter
-        from fastapi_canon.websockets.channel import declare_socket
+        from fastapi_canon.websockets.namespace import declare_socket
 
         gates = admission_requirements(
             requires, path=self.prefix + path, inherited=self.raises, raises=raises
@@ -234,9 +234,9 @@ class Router(CanonRouter):
         connection = _connection_options(options, gates.raises)
 
         def decorate(handler: Handler) -> Handler:
-            channel = WebSocketChannel(namespace=self.namespace or "")
+            namespace = WebSocketNamespace(self.namespace or "")
             declare_socket(
-                channel,
+                namespace,
                 handler,
                 protocol=protocol,
                 messages=messages,
@@ -349,16 +349,16 @@ class Router(CanonRouter):
 
     def _endpoint_name(self, path: str, name: str | None) -> str:
         from fastapi_canon.websockets.definition import (
-            channel_name_for_path,
+            endpoint_name_for_path,
         )
 
-        return name if name is not None else channel_name_for_path(self.prefix + path)
+        return name if name is not None else endpoint_name_for_path(self.prefix + path)
 
 
 def _connection_options(
-    options: ChannelOptions, raises: Sequence[AnyError]
-) -> ChannelOptions:
-    unknown = options.keys() - ChannelOptions.__optional_keys__
+    options: WebSocketOptions, raises: Sequence[AnyError]
+) -> WebSocketOptions:
+    unknown = options.keys() - WebSocketOptions.__optional_keys__
     if unknown:
         raise TypeError(f"Unexpected WebSocket option {min(unknown)!r}")
     return {**options, "rejects": (*options.get("rejects", ()), *raises)}

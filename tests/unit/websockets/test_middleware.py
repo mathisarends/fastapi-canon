@@ -17,7 +17,7 @@ from fastapi_canon.websockets import (
     RpcRejection,
     RpcRequestScope,
     RpcStreamScope,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from fastapi_canon.websockets.adapters.fastapi import (
     CanonWebSocketRouter,
@@ -45,7 +45,7 @@ async def test_unregistered_middleware_allocates_no_operation_scopes(monkeypatch
         for name in names:
             monkeypatch.setattr(module, name, unexpected_scope)
 
-    channel = WebSocketChannel(namespace="demo")
+    channel = WebSocketNamespace("demo")
 
     @channel.method()
     async def ping() -> str:
@@ -72,7 +72,7 @@ async def test_unregistered_middleware_allocates_no_operation_scopes(monkeypatch
     assert (await server.handle([])).error.code == -32600
 
     rpc = RpcDefinition()
-    rpc.socket("/rpc", channels=[channel])
+    rpc.socket("/rpc", namespaces=[channel])
     rpc.stream("/stream", frames)
     async with RpcTestClient(rpc, "/rpc") as client:
         assert await client.request("demo.ping") == "pong"
@@ -87,7 +87,7 @@ async def test_unregistered_middleware_allocates_no_operation_scopes(monkeypatch
 
 
 async def test_nested_uninstrumented_connection_restores_outer_scope():
-    child_channel = WebSocketChannel(namespace="child")
+    child_channel = WebSocketNamespace("child")
 
     @child_channel.method()
     async def ping() -> str:
@@ -96,9 +96,9 @@ async def test_nested_uninstrumented_connection_restores_outer_scope():
         return "pong"
 
     child_service = RpcDefinition()
-    child_service.socket("/child", channels=[child_channel])
+    child_service.socket("/child", namespaces=[child_channel])
     recorder = Recorder()
-    channel = WebSocketChannel(namespace="parent")
+    channel = WebSocketNamespace("parent")
 
     @channel.stream()
     async def frames() -> AsyncIterator[bytes]:
@@ -126,7 +126,7 @@ async def test_uninstrumented_fastapi_rejection_does_not_update_outer_scope():
         raise ValueError("Access denied")
 
     child = RpcDefinition().socket(
-        "/child", channels=[WebSocketChannel(namespace="child")], context=str
+        "/child", namespaces=[WebSocketNamespace("child")], context=str
     )
     router = CanonWebSocketRouter(
         context=authenticate, rejections={ValueError: RpcRejection.FORBIDDEN}
@@ -143,7 +143,7 @@ async def test_uninstrumented_fastapi_rejection_does_not_update_outer_scope():
         messages.append(message)
 
     outer = RpcDefinition(middleware=[Recorder()]).socket(
-        "/outer", channels=[WebSocketChannel(namespace="outer")]
+        "/outer", namespaces=[WebSocketNamespace("outer")]
     )
     async with middleware_module.serving_scope(
         outer, InMemorySocket("/outer")
@@ -207,7 +207,7 @@ async def test_batch_scopes_are_isolated_and_ordered():
     order = []
     outer = Recorder("outer", order)
     inner = Recorder("inner", order)
-    channel = WebSocketChannel(namespace="batch")
+    channel = WebSocketNamespace("batch")
     entered = 0
     both = asyncio.Event()
 
@@ -245,7 +245,7 @@ async def test_service_endpoint_and_serving_middleware_compose_once():
         adapter, service, endpoint = [
             Recorder(name, order) for name in ("adapter", "service", "endpoint")
         ]
-        channel = WebSocketChannel(namespace="demo")
+        channel = WebSocketNamespace("demo")
 
         @channel.method()
         async def ping() -> str:
@@ -253,7 +253,7 @@ async def test_service_endpoint_and_serving_middleware_compose_once():
             return "pong"
 
         rpc = RpcDefinition(middleware=[service])
-        mounted = rpc.socket("/rpc", channels=[channel], middleware=[endpoint])
+        mounted = rpc.socket("/rpc", namespaces=[channel], middleware=[endpoint])
         socket = InMemorySocket("/rpc")
         task = asyncio.create_task(mounted.serve(socket, middleware=[adapter]))
         await socket.client_send('{"jsonrpc":"2.0","id":1,"method":"demo.ping"}')
@@ -273,7 +273,7 @@ async def test_service_endpoint_and_serving_middleware_compose_once():
 
 async def test_notifications_invalid_json_and_invalid_batches_have_outcomes():
     recorder = Recorder()
-    channel = WebSocketChannel(namespace="demo")
+    channel = WebSocketNamespace("demo")
 
     @channel.method()
     async def broken() -> None:
@@ -305,7 +305,7 @@ async def test_request_cancellation_finishes_all_middleware(with_middleware):
                 finally:
                     finished.append(scope.outcome)
 
-        channel = WebSocketChannel(namespace="demo")
+        channel = WebSocketNamespace("demo")
 
         @channel.method()
         async def wait() -> None:
@@ -333,7 +333,7 @@ async def test_stream_cleanup_and_cancellation(cancel):
     async with asyncio.timeout(10):
         recorder = Recorder()
         released = []
-        channel = WebSocketChannel(namespace="media")
+        channel = WebSocketNamespace("media")
 
         @channel.stream()
         async def frames() -> AsyncIterator[bytes]:
@@ -364,7 +364,7 @@ async def test_stream_cleanup_and_cancellation(cancel):
 
 async def test_handshake_rejection_is_observed():
     recorder = Recorder()
-    channel = WebSocketChannel(namespace="media")
+    channel = WebSocketNamespace("media")
 
     @channel.stream()
     async def frames() -> AsyncIterator[bytes]:
@@ -387,7 +387,7 @@ async def test_middleware_failures_cannot_replace_a_response(caplog):
             yield
             raise RuntimeError("exit failed")
 
-    channel = WebSocketChannel(namespace="demo")
+    channel = WebSocketNamespace("demo")
 
     @channel.method()
     async def ping() -> str:
@@ -403,14 +403,14 @@ async def test_middleware_failures_cannot_replace_a_response(caplog):
 
 def test_fastapi_observes_context_rejections_and_does_not_enter_twice():
     recorder = Recorder()
-    channel = WebSocketChannel(namespace="demo")
+    channel = WebSocketNamespace("demo")
 
     @channel.method()
     async def ping() -> str:
         return "pong"
 
     rpc = RpcDefinition()
-    endpoint = rpc.socket("/rpc", channels=[channel], context=str)
+    endpoint = rpc.socket("/rpc", namespaces=[channel], context=str)
 
     async def authenticate() -> str:
         assert connection_name.get() == "rpc"
@@ -438,7 +438,7 @@ def test_fastapi_observes_context_rejections_and_does_not_enter_twice():
 
     second = Recorder()
     other = RpcDefinition(middleware=[second])
-    other.socket("/rpc", channels=[channel])
+    other.socket("/rpc", namespaces=[channel])
     app = FastAPI()
     app.include_router(router_for(other))
     with TestClient(app) as client, client.websocket_connect("/rpc") as socket:
@@ -458,14 +458,14 @@ async def test_structural_middleware_needs_no_observer_methods():
         def stream(self, scope):
             return nullcontext()
 
-    channel = WebSocketChannel(namespace="demo")
+    channel = WebSocketNamespace("demo")
 
     @channel.method()
     async def ping() -> str:
         return "pong"
 
     rpc = RpcDefinition(middleware=[Structural()])
-    rpc.socket("/rpc", channels=[channel])
+    rpc.socket("/rpc", namespaces=[channel])
     async with RpcTestClient(rpc, "/rpc") as client:
         assert await client.request("demo.ping") == "pong"
 
@@ -479,7 +479,7 @@ async def test_partial_middleware_entry_cancellation_unwinds_entered_scopes():
             raise asyncio.CancelledError()
             yield
 
-    channel = WebSocketChannel(namespace="demo")
+    channel = WebSocketNamespace("demo")
 
     @channel.method()
     async def ping() -> str:
@@ -509,7 +509,7 @@ async def test_stream_generator_and_di_cleanup_errors_are_observed():
                     cleanup.append("di")
                     raise ValueError("DI cleanup failed")
 
-        channel = WebSocketChannel(namespace="media")
+        channel = WebSocketNamespace("media")
 
         @channel.stream()
         async def frames() -> AsyncIterator[bytes]:
@@ -535,7 +535,7 @@ async def test_stream_generator_and_di_cleanup_errors_are_observed():
 def test_custom_handlers_report_accepted_connections_and_close_codes(peer_disconnect):
     recorder = Recorder()
     endpoint = RpcDefinition(middleware=[recorder]).socket(
-        "/rpc", channels=[WebSocketChannel(namespace="demo")]
+        "/rpc", namespaces=[WebSocketNamespace("demo")]
     )
 
     async def handler(websocket: WebSocket) -> None:
@@ -587,7 +587,7 @@ def test_custom_handlers_support_activity_callbacks_on_middleware(with_instrumen
 
     endpoint = RpcDefinition(
         middleware=[Instrumentation()] if with_instrumentation else []
-    ).socket("/rpc", channels=[WebSocketChannel(namespace="demo")])
+    ).socket("/rpc", namespaces=[WebSocketNamespace("demo")])
 
     async def handler(websocket: WebSocket) -> None:
         if not with_instrumentation:
@@ -622,7 +622,7 @@ def test_custom_handlers_compose_delegated_middleware_once(stream, registered, s
     order = []
     configured = Recorder("configured", order)
     delegated = configured if shared else Recorder("delegated", order)
-    channel = WebSocketChannel(namespace="demo")
+    channel = WebSocketNamespace("demo")
     rpc = RpcDefinition(middleware=[configured] if registered else [])
 
     @channel.method()
@@ -634,7 +634,9 @@ def test_custom_handlers_compose_delegated_middleware_once(stream, registered, s
         yield b"frame"
 
     endpoint = (
-        rpc.stream("/rpc", frames) if stream else rpc.socket("/rpc", channels=[channel])
+        rpc.stream("/rpc", frames)
+        if stream
+        else rpc.socket("/rpc", namespaces=[channel])
     )
 
     async def handler(websocket: WebSocket) -> None:
@@ -669,7 +671,7 @@ async def test_custom_handlers_report_cancellation_and_failed_acceptance(cancel)
     async with asyncio.timeout(10):
         recorder = Recorder()
         endpoint = RpcDefinition(middleware=[recorder]).socket(
-            "/rpc", channels=[WebSocketChannel(namespace="demo")]
+            "/rpc", namespaces=[WebSocketNamespace("demo")]
         )
         accepted = asyncio.Event()
         failure = RuntimeError("accept failed")

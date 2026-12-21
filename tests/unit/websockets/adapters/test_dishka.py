@@ -8,7 +8,7 @@ import pytest
 from fastapi import FastAPI, WebSocket
 from fastapi.testclient import TestClient
 from fastapi_canon import Inject
-from fastapi_canon.websockets import WebSocketChannel
+from fastapi_canon.websockets import WebSocketNamespace
 from fastapi_canon.websockets.adapters.dishka import (
     Dishka,
     DishkaResolver,
@@ -110,14 +110,14 @@ def test_dishka_router_reads_the_app_container_at_connection_time() -> None:
     root = Container({})
     root.child = session
 
-    channel = WebSocketChannel(namespace="demo")
+    channel = WebSocketNamespace("demo")
 
     @channel.method()
     async def resolve(service: Inject[Service]) -> bool:
         return service is expected
 
     rpc = RpcDefinition()
-    rpc.socket("/rpc", channels=(channel,))
+    rpc.socket("/rpc", namespaces=(channel,))
     app = FastAPI()
     app.state.dishka_container = root
     app.include_router(router_for(rpc, resolver=Dishka()))
@@ -151,7 +151,7 @@ def test_dishka_exposes_the_context_to_dishka_providers() -> None:
     async def resolve_owner(owner_id: int) -> Owner:
         return Owner(owner_id)
 
-    channel = WebSocketChannel(namespace="demo")
+    channel = WebSocketNamespace("demo")
 
     @channel.method()
     async def owner(streamer: Inject[Streamer]) -> int:
@@ -159,7 +159,7 @@ def test_dishka_exposes_the_context_to_dishka_providers() -> None:
 
     rpc = RpcDefinition()
     endpoint = rpc.socket(
-        "/owners/{owner_id}/rpc", channels=(channel,), name="owners", context=Owner
+        "/owners/{owner_id}/rpc", namespaces=(channel,), name="owners", context=Owner
     )
     router = CanonWebSocketRouter(
         prefix="/owners", context=resolve_owner, resolver=Dishka()
@@ -192,7 +192,7 @@ def test_dishka_injects_the_context_function(transport_parameter: str) -> None:
         def owners(self) -> Owners:
             return Owners("owner")
 
-    channel = WebSocketChannel(namespace="demo")
+    channel = WebSocketNamespace("demo")
 
     @channel.method()
     async def owner(owner: Inject[Owner]) -> str:
@@ -200,7 +200,7 @@ def test_dishka_injects_the_context_function(transport_parameter: str) -> None:
 
     rpc = RpcDefinition()
     endpoint = rpc.socket(
-        "/owners/{owner_id}/rpc", channels=(channel,), name="owners", context=Owner
+        "/owners/{owner_id}/rpc", namespaces=(channel,), name="owners", context=Owner
     )
 
     async def open_owner(owner_id: int, owners: dishka.FromDishka[Owners]) -> Owner:
@@ -301,7 +301,7 @@ def test_custom_handlers_resolve_context_and_providers_in_one_session(
     service = RpcDefinition()
     endpoint = service.socket(
         "/owners/{owner_id}/rpc",
-        channels=(WebSocketChannel(namespace="demo"),),
+        namespaces=(WebSocketNamespace("demo"),),
         context=Owner,
     )
     router = CanonWebSocketRouter(

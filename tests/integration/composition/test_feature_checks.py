@@ -16,7 +16,7 @@ from fastapi_canon.diagnostics import CheckContext, CheckIssue
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Installer, Integration, IntegrationContext
 from fastapi_canon.integrations import AppIntegrations
-from fastapi_canon.websockets import WebSocket, WebSocketChannel
+from fastapi_canon.websockets import WebSocket, WebSocketNamespace
 from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 
 
@@ -529,9 +529,9 @@ def test_missing_rpc_method_bindings_fail_without_starting_resources(
 
 
 def test_rpc_preflight_does_not_freeze_caller_owned_channels() -> None:
-    channel = WebSocketChannel()
+    channel = WebSocketNamespace()
     router = CanonWebSocketRouter()
-    router.socket("/rpc", channels=[channel])
+    router.socket("/rpc", namespaces=[channel])
     composition = Composition(features=[Feature(name="stores", routers=[router])])
     app = FastAPI()
     assert not composition.check(app).has_errors
@@ -556,14 +556,14 @@ def test_unused_context_hooks_do_not_supply_method_dependencies() -> None:
     async def context() -> Context:
         return Context()
 
-    channel = WebSocketChannel()
+    channel = WebSocketNamespace()
 
     @channel.method("read")
     async def read(store: Inject[MissingService]) -> str:
         return "unreachable"
 
     router = CanonWebSocketRouter(
-        "/rpc", channels=[channel], context=context, hooks=(unused,)
+        "/rpc", namespaces=[channel], context=context, hooks=(unused,)
     )
     composition = Composition(features=[Feature(name="stores", routers=[router])])
 

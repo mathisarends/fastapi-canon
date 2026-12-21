@@ -52,7 +52,7 @@ A request can carry tracing data in a top-level `meta` object. See
 | `x-rpc-request-metadata` | Support for `meta` |
 | `x-rpc-heartbeat` | Support for `$/ping` |
 | `x-rpc-streams` | [Message streams](02-message-streams.md) |
-| `x-rpckit-binary-streams` | [Binary streams](04-streams.md) |
-| `x-rpckit-sockets` | [Sockets](05-sockets.md) |
+| `x-canon-binary-streams` | [Binary streams](04-streams.md) |
+| `x-canon-sockets` | [Sockets](05-sockets.md) |
 
 [Back to documentation](../../04-websockets.md)

@@ -25,7 +25,7 @@ from fastapi_canon.error import ErrorRegistry
 from fastapi_canon.sse.codegen.ir import build_ir as stream_ir
 from fastapi_canon.sse.codegen.openapi import export_schema
 from fastapi_canon.sse.codegen.python import generate_python
-from fastapi_canon.websockets import WebSocket, WebSocketChannel
+from fastapi_canon.websockets import WebSocket, WebSocketNamespace
 from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
@@ -212,7 +212,7 @@ async def test_rpc_router_contributes_catalog_and_uses_composition_type_base() -
 
     from tests.fixtures.server import serve
 
-    channel = WebSocketChannel(namespace="projects")
+    channel = WebSocketNamespace("projects")
 
     @channel.method(raises=[project_missing])
     async def missing() -> None:
@@ -220,7 +220,7 @@ async def test_rpc_router_contributes_catalog_and_uses_composition_type_base() -
 
         raise ProjectMissing("secret")
 
-    system = WebSocketChannel(namespace="system")
+    system = WebSocketNamespace("system")
 
     async def session(tenant: str) -> str:
         return tenant
@@ -230,7 +230,7 @@ async def test_rpc_router_contributes_catalog_and_uses_composition_type_base() -
         return tenant
 
     router = CanonWebSocketRouter(
-        "/ws/{tenant}", channels=[channel, system], context=session
+        "/ws/{tenant}", namespaces=[channel, system], context=session
     )
     app = Composition(
         features=(Feature(name="projects", routers=[router]),),
@@ -273,7 +273,7 @@ async def test_rpc_router_serves_all_endpoint_kinds_with_one_contract() -> None:
     from fastapi_canon.websockets import Socket
     from tests.fixtures.server import serve
 
-    channel = WebSocketChannel(namespace="demo")
+    channel = WebSocketNamespace("demo")
 
     @channel.method()
     async def ping() -> str:
@@ -293,12 +293,10 @@ async def test_rpc_router_serves_all_endpoint_kinds_with_one_contract() -> None:
         await socket.close()
 
     router = CanonWebSocketRouter(version=2, prefix="/api")
-    router.socket("/rpc", channels=[channel])
+    router.socket("/rpc", namespaces=[channel])
     router.stream("/frames", frames)
     router.socket("/echo", echo)
-    router.socket(
-        "/custom", channels=[WebSocketChannel(namespace="custom")], serve=custom
-    )
+    router.socket("/custom", namespaces=[WebSocketNamespace("custom")], serve=custom)
     app = Composition(features=[Feature(name="demo", routers=[router])]).build(
         FastAPI()
     )

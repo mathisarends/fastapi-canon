@@ -236,7 +236,7 @@ def declared_error(error: Any, registry: ErrorRegistry | None = None) -> type[Rp
     if isinstance(error, Error):
         if registry is None or not registry.contains(error):
             raise ProtocolDefinitionError(
-                "Canonical raises must belong to the channel's declared errors"
+                "Canonical raises must belong to the namespace's declared errors"
             )
         return _canon_binding(error, registry).error_type
     if isinstance(error, RpcErrorBinding):
@@ -301,7 +301,7 @@ class RpcErrorBinding[ExceptionT: Exception]:
         namespace: dict[str, Any] = {
             "__module__": exception.__module__,
             "__qualname__": name,
-            "__rpckit_contract__": self,
+            "__canon_contract__": self,
             "code": code,
             "rpc_code": rpc_code,
             "details_type": details_type,
@@ -397,7 +397,7 @@ def declaration_of(error: type[RpcError]) -> type[RpcError] | Error[Any]:
 
 
 def contract_of(error: type[RpcError]) -> RpcErrorBinding[Any] | None:
-    return error.__dict__.get("__rpckit_contract__")
+    return error.__dict__.get("__canon_contract__")
 
 
 def merge_error_declarations(

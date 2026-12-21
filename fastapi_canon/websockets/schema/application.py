@@ -9,7 +9,6 @@ from fastapi import FastAPI
 from fastapi_canon.error import AnyError, installed_catalog
 from fastapi_canon.routing.gates import AdmissionDependency
 from fastapi_canon.routing.traversal import iter_contract_routes
-from fastapi_canon.websockets.channel import request_name
 from fastapi_canon.websockets.contract import (
     RpcContract,
     ServerVariable,
@@ -23,10 +22,11 @@ from fastapi_canon.websockets.definition import (
     RpcEndpoint,
     RpcSocketEndpoint,
     RpcStreamEndpoint,
-    channel_name_for_path,
+    endpoint_name_for_path,
 )
 from fastapi_canon.websockets.documents import JsonObject
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
+from fastapi_canon.websockets.namespace import request_name
 from fastapi_canon.websockets.protocol import (
     RpcMethodDefinition,
     RpcProtocol,
@@ -87,7 +87,7 @@ def application_rpc_contract(
         path = endpoint.path
         name = endpoint.name
         if default_name and name_counts[name] > 1:
-            name = channel_name_for_path(path)
+            name = endpoint_name_for_path(path)
         if name in paths:
             raise ProtocolDefinitionError(
                 f"Ambiguous RPC endpoint {name!r}: "
@@ -112,8 +112,8 @@ def application_rpc_contract(
     for endpoint in sorted(endpoints, key=lambda item: item.name):
         match endpoint:
             case RpcEndpoint():
-                for channel in endpoint.channels:
-                    protocol = channel.freeze()
+                for namespace in endpoint.namespaces:
+                    protocol = namespace.freeze()
                     methods.extend(
                         replace(
                             item,

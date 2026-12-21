@@ -14,7 +14,7 @@ from fastapi_canon.websockets import (
     Connection,
     Disconnect,
     RpcConnectionClose,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from fastapi_canon.websockets.codegen import generate_python_client
 from fastapi_canon.websockets.codegen.python import PythonClientOptions
@@ -36,8 +36,8 @@ class Recording:
         self.finished = asyncio.Event()
 
 
-uploads = WebSocketChannel(namespace="uploads")
-voice = WebSocketChannel(namespace="voice")
+uploads = WebSocketNamespace("uploads")
+voice = WebSocketNamespace("voice")
 
 
 @uploads.stream("audio", input_content_type="audio/pcm")

@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi_canon import Router, export_contracts
-from fastapi_canon.websockets import WebSocket, WebSocketChannel
+from fastapi_canon.websockets import WebSocket, WebSocketNamespace
 from fastapi_canon.websockets.codegen import (
     generate_typescript_client,
     render_typescript_client,
@@ -188,7 +188,7 @@ def test_servers_generate_endpoint_metadata(document: dict[str, Any]) -> None:
                 "host": {"default": "api.example.com"},
                 "projectId": {"default": "demo"},
             },
-            "x-rpckit-transport": {
+            "x-canon-transport": {
                 "type": "websocket",
                 "messageEncoding": "json",
             },
@@ -212,7 +212,7 @@ def test_single_server_websocket_clients_accept_compact_url_overrides(
         {
             "name": "greeting-api",
             "url": "wss://api.example.com/greeting",
-            "x-rpckit-transport": {
+            "x-canon-transport": {
                 "type": "websocket",
                 "messageEncoding": "json",
                 "subprotocols": ["jsonrpc"],
@@ -238,7 +238,7 @@ def test_single_server_websocket_clients_accept_compact_url_overrides(
 
 def test_binary_streams_generate_typed_media_clients(document: dict[str, Any]) -> None:
     deployed = deepcopy(document)
-    deployed["x-rpckit-binary-streams"] = [
+    deployed["x-canon-binary-streams"] = [
         {
             "name": "voice",
             "url": "wss://media/{sessionId}",
@@ -253,7 +253,7 @@ def test_binary_streams_generate_typed_media_clients(document: dict[str, Any]) -
         {
             "name": "control",
             "url": "wss://api/rpc",
-            "x-rpckit-transport": {
+            "x-canon-transport": {
                 "type": "websocket",
                 "messageEncoding": "json",
             },
@@ -331,7 +331,7 @@ def test_generated_typescript_is_prettier_formatted(
     first["name"] = "tasks.list"
     second["name"] = "tasks.status.set"
     nested["methods"] = [first, second]
-    nested["x-rpckit-binary-streams"] = [
+    nested["x-canon-binary-streams"] = [
         {
             "name": "voice",
             "url": "wss://media",
@@ -360,7 +360,7 @@ def test_generated_typescript_is_prettier_formatted(
         {
             "name": "control",
             "url": "wss://api/rpc",
-            "x-rpckit-transport": {
+            "x-canon-transport": {
                 "type": "websocket",
                 "messageEncoding": "json",
             },
@@ -406,13 +406,13 @@ def test_generated_typescript_passes_strict_type_checking(
             "name": "primary",
             "url": "wss://{host}/rpc",
             "variables": {"host": {"default": "api.example.com"}},
-            "x-rpckit-transport": {
+            "x-canon-transport": {
                 "type": "websocket",
                 "messageEncoding": "json",
             },
         }
     ]
-    deployed["x-rpckit-binary-streams"] = [
+    deployed["x-canon-binary-streams"] = [
         {
             "name": "greeting.frames",
             "url": "wss://{host}/frames",
@@ -501,14 +501,14 @@ def test_generated_typescript_passes_strict_type_checking(
 
 
 def test_contracts_without_models_do_not_export_a_models_module() -> None:
-    channel = WebSocketChannel(namespace="control")
+    channel = WebSocketNamespace("control")
 
     @channel.method
     async def ping() -> str:
         return "pong"
 
     service = RpcDefinition()
-    service.socket("/rpc", channels=[channel])
+    service.socket("/rpc", namespaces=[channel])
     document = service.contract(title="Control", base_url="ws://localhost")
 
     files = render_typescript_client(document.to_openrpc(), options())
@@ -528,7 +528,7 @@ def test_sdk_error_types_do_not_require_upgrading_the_consumers_lib_target(
         {
             "name": "rpc",
             "url": "ws://test",
-            "x-rpckit-transport": {"type": "websocket", "messageEncoding": "json"},
+            "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         }
     ]
     generate_typescript_client(

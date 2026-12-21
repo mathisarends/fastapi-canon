@@ -9,7 +9,7 @@
     {
       "name": "rpc",
       "url": "ws://{host}/rpc",
-      "x-rpckit-transport": {
+      "x-canon-transport": {
         "type": "websocket",
         "messageEncoding": "json",
         "frameType": "text"
@@ -39,7 +39,7 @@
         {
           "name": "rpc",
           "url": "ws://{host}/rpc",
-          "x-rpckit-transport": {
+          "x-canon-transport": {
             "type": "websocket",
             "messageEncoding": "json",
             "frameType": "text"
@@ -199,13 +199,13 @@
     },
     "error": {
       "code": -32800,
-      "x-rpckit-code": "request_cancelled"
+      "x-canon-code": "request_cancelled"
     }
   },
   "x-rpc-notifications": [],
   "x-rpc-streams": [],
   "x-rpc-notification-types": [],
-  "x-rpckit-sockets": [
+  "x-canon-sockets": [
     {
       "name": "messages.ping",
       "url": "ws://{host}/messages/ping",

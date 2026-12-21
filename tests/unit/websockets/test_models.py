@@ -2,7 +2,7 @@ import pytest
 from fastapi_canon import Inject
 from fastapi_canon.websockets import (
     ProtocolDefinitionError,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from fastapi_canon.websockets.schema import render_openrpc
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -19,7 +19,7 @@ class NavigateResult(CamelModel):
     active_project_id: str
 
 
-navigation_channel = WebSocketChannel(namespace="browser.nav")
+navigation_channel = WebSocketNamespace("browser.nav")
 
 
 class Navigation:
@@ -97,7 +97,7 @@ def test_contract_rejects_colliding_wire_field_names() -> None:
         foo_bar: str
         fooBar: str
 
-    router = WebSocketChannel(namespace="collision")
+    router = WebSocketNamespace("collision")
 
     @router.method("test")
     async def test(params: CollidingParams) -> None: ...
@@ -119,7 +119,7 @@ async def test_plain_pydantic_models_keep_declared_aliases_and_extra_policy(extr
         label: str = Field(alias="display_name")
         child: Child
 
-    channel = WebSocketChannel()
+    channel = WebSocketNamespace()
 
     @channel.method()
     async def echo(params: Plain) -> list[Plain]:

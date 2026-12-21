@@ -9,7 +9,7 @@
     {
       "name": "browser",
       "url": "wss://{host}/browser/rpc",
-      "x-rpckit-transport": {
+      "x-canon-transport": {
         "type": "websocket",
         "messageEncoding": "json",
         "frameType": "text"
@@ -23,7 +23,7 @@
     {
       "name": "production",
       "url": "wss://{host}/automation/rpc",
-      "x-rpckit-transport": {
+      "x-canon-transport": {
         "type": "websocket",
         "messageEncoding": "json",
         "frameType": "text"
@@ -37,7 +37,7 @@
     {
       "name": "streaming",
       "url": "wss://{host}/browser/stream",
-      "x-rpckit-transport": {
+      "x-canon-transport": {
         "type": "websocket",
         "messageEncoding": "json",
         "frameType": "text",
@@ -83,7 +83,7 @@
         {
           "name": "browser",
           "url": "wss://{host}/browser/rpc",
-          "x-rpckit-transport": {
+          "x-canon-transport": {
             "type": "websocket",
             "messageEncoding": "json",
             "frameType": "text"
@@ -114,7 +114,7 @@
         {
           "name": "production",
           "url": "wss://{host}/automation/rpc",
-          "x-rpckit-transport": {
+          "x-canon-transport": {
             "type": "websocket",
             "messageEncoding": "json",
             "frameType": "text"
@@ -157,7 +157,7 @@
         {
           "name": "production",
           "url": "wss://{host}/automation/rpc",
-          "x-rpckit-transport": {
+          "x-canon-transport": {
             "type": "websocket",
             "messageEncoding": "json",
             "frameType": "text"
@@ -200,7 +200,7 @@
         {
           "name": "production",
           "url": "wss://{host}/automation/rpc",
-          "x-rpckit-transport": {
+          "x-canon-transport": {
             "type": "websocket",
             "messageEncoding": "json",
             "frameType": "text"
@@ -244,7 +244,7 @@
         {
           "name": "streaming",
           "url": "wss://{host}/browser/stream",
-          "x-rpckit-transport": {
+          "x-canon-transport": {
             "type": "websocket",
             "messageEncoding": "json",
             "frameType": "text",
@@ -694,7 +694,7 @@
     },
     "error": {
       "code": -32800,
-      "x-rpckit-code": "request_cancelled"
+      "x-canon-code": "request_cancelled"
     }
   },
   "x-rpc-notifications": [],
@@ -719,7 +719,7 @@
         {
           "name": "production",
           "url": "wss://{host}/automation/rpc",
-          "x-rpckit-transport": {
+          "x-canon-transport": {
             "type": "websocket",
             "messageEncoding": "json",
             "frameType": "text"
@@ -735,7 +735,7 @@
     }
   ],
   "x-rpc-notification-types": [],
-  "x-rpckit-binary-streams": [
+  "x-canon-binary-streams": [
     {
       "name": "browser.screencast.control",
       "url": "wss://{host}/browser/screencast/control",
@@ -777,7 +777,7 @@
       }
     }
   ],
-  "x-rpckit-sockets": [
+  "x-canon-sockets": [
     {
       "name": "browser.cdp",
       "url": "wss://{host}/browser/cdp",
@@ -793,11 +793,11 @@
       "closes": [
         {
           "code": 1008,
-          "x-rpckit-code": "browser_not_found",
+          "x-canon-code": "browser_not_found",
           "reason": "Unknown browser"
         }
       ],
-      "x-rpckit-protocol": {
+      "x-canon-protocol": {
         "name": "cdp",
         "version": "1.3",
         "encoding": "json"

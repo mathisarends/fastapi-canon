@@ -55,7 +55,7 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
         parser.add_argument(
             "--rpc",
             action="store_true",
-            help="List mounted JSON-RPC methods, including methods registered on the source channel after each mount",
+            help="List mounted JSON-RPC methods, including methods registered on the source namespace after each mount",
         )
         parser.add_argument(
             "--factory",

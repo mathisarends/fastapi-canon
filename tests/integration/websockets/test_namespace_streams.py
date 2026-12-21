@@ -14,7 +14,7 @@ import pytest
 import uvicorn
 from fastapi import FastAPI
 
-from fastapi_canon.websockets import WebSocketChannel
+from fastapi_canon.websockets import WebSocketNamespace
 from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 from fastapi_canon.websockets.codegen import (
     generate_python_client,
@@ -35,7 +35,7 @@ async def test_context_opens_before_first_value_and_closes_its_generator(
     tmp_path: Path,
 ) -> None:
     started, stopped = (asyncio.Event(), asyncio.Event())
-    channel = WebSocketChannel(namespace="jobs")
+    channel = WebSocketNamespace("jobs")
 
     @channel.stream()
     async def progress(params: Params) -> AsyncIterator[int]:
@@ -47,7 +47,7 @@ async def test_context_opens_before_first_value_and_closes_its_generator(
             stopped.set()
 
     service = CanonWebSocketRouter()
-    service.socket("/rpc", channels=[channel])
+    service.socket("/rpc", namespaces=[channel])
     async with asyncio.timeout(5), _client(tmp_path, service) as client:
         async with client.jobs.progress(value=1):
             await started.wait()
@@ -58,7 +58,7 @@ async def test_context_opens_before_first_value_and_closes_its_generator(
 async def test_message_and_binary_streams_share_context_iteration(
     tmp_path: Path,
 ) -> None:
-    channel = WebSocketChannel(namespace="results")
+    channel = WebSocketNamespace("results")
 
     @channel.stream()
     async def numbers(params: Params) -> AsyncIterator[int]:
@@ -71,7 +71,7 @@ async def test_message_and_binary_streams_share_context_iteration(
         yield b"second"
 
     service = CanonWebSocketRouter()
-    service.socket("/rpc", channels=[channel])
+    service.socket("/rpc", namespaces=[channel])
     service.stream("/frames", frames)
     async with asyncio.timeout(5), _client(tmp_path, service) as client:
         async with client.results.numbers(value=3) as numbers_stream:
@@ -84,7 +84,7 @@ async def test_closing_stream_interrupts_a_pending_read_and_cleans_up(
     tmp_path: Path,
 ) -> None:
     stopped = asyncio.Event()
-    channel = WebSocketChannel(namespace="jobs")
+    channel = WebSocketNamespace("jobs")
 
     @channel.stream()
     async def progress() -> AsyncIterator[int]:
@@ -95,7 +95,7 @@ async def test_closing_stream_interrupts_a_pending_read_and_cleans_up(
             stopped.set()
 
     service = CanonWebSocketRouter()
-    service.socket("/rpc", channels=[channel])
+    service.socket("/rpc", namespaces=[channel])
     async with asyncio.timeout(5), _client(tmp_path, service) as client:
         async with client.jobs.progress() as stream:
             assert await anext(stream) == 1
@@ -112,7 +112,7 @@ async def test_client_close_cancels_stream_without_closing_borrowed_transport(
     tmp_path: Path,
 ) -> None:
     started, stopped = (asyncio.Event(), asyncio.Event())
-    channel = WebSocketChannel(namespace="jobs")
+    channel = WebSocketNamespace("jobs")
 
     @channel.method()
     async def ping() -> str:
@@ -128,7 +128,7 @@ async def test_client_close_cancels_stream_without_closing_borrowed_transport(
             stopped.set()
 
     service = CanonWebSocketRouter()
-    service.socket("/rpc", channels=[channel])
+    service.socket("/rpc", namespaces=[channel])
     async with asyncio.timeout(5), _client(tmp_path, service):
         sdk = importlib.import_module("stream_integration_client")
         document = json.loads((tmp_path / "openrpc.json").read_text("utf-8"))
@@ -151,7 +151,7 @@ async def test_stream_overflow_reports_failure_and_keeps_diagnostics(
 ) -> None:
     overflow, stopped = (asyncio.Event(), asyncio.Event())
     observations = []
-    channel = WebSocketChannel(namespace="jobs")
+    channel = WebSocketNamespace("jobs")
 
     @channel.stream()
     async def progress() -> AsyncIterator[int]:
@@ -167,7 +167,7 @@ async def test_stream_overflow_reports_failure_and_keeps_diagnostics(
         overflow.set()
 
     service = CanonWebSocketRouter()
-    service.socket("/rpc", channels=[channel])
+    service.socket("/rpc", namespaces=[channel])
     options = {"notification_queue_size": 1, "on_overflow": record}
     async with (
         asyncio.timeout(5),
@@ -193,7 +193,7 @@ async def test_typescript_stream_disposal_cleans_up_a_real_server(
     if pnpm is None or node is None:
         pytest.skip("Node.js and pnpm are required")
     stopped = asyncio.Event()
-    channel = WebSocketChannel(namespace="jobs")
+    channel = WebSocketNamespace("jobs")
 
     @channel.stream()
     async def progress(params: Params) -> AsyncIterator[int]:
@@ -205,7 +205,7 @@ async def test_typescript_stream_disposal_cleans_up_a_real_server(
             stopped.set()
 
     service = CanonWebSocketRouter()
-    service.socket("/rpc", channels=[channel])
+    service.socket("/rpc", namespaces=[channel])
     async with asyncio.timeout(20), _client(tmp_path, service):
         document = json.loads((tmp_path / "openrpc.json").read_text("utf-8"))
         output = tmp_path / "typescript"

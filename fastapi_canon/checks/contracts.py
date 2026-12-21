@@ -223,11 +223,11 @@ class CheckContracts:
         nested: set[int],
     ) -> _CheckOperation | None:
         self.source.reset_usage({function.module})
-        contract = self.source.rpc_channel_contract(owner, function.module)
+        contract = self.source.websocket_contract(owner, function.module)
         if contract is None:
             return None
-        declaration, channels = contract
-        module, channel = channels[-1]
+        declaration, namespaces = contract
+        module, namespace = namespaces[-1]
         declaration_modules = self.source.touched
         operation = _CheckOperation(
             function.name,
@@ -243,7 +243,7 @@ class CheckContracts:
         if declaration == "incomplete":
             self._unknown(
                 operation,
-                "RPC channel subclass contracts require runtime class or constructor execution",
+                "WebSocket namespace subclass contracts require runtime class or constructor execution",
             )
             return operation
         call = decorator if isinstance(decorator, ast.Call) else None
@@ -252,8 +252,8 @@ class CheckContracts:
             function,
             call,
             module=module,
-            router=channel,
-            channel_ancestors=channels[:-1],
+            router=namespace,
+            namespace_ancestors=namespaces[:-1],
             declaration_modules=declaration_modules,
         )
         return operation
@@ -266,12 +266,12 @@ class CheckContracts:
         *,
         module: str,
         router: ast.Call,
-        channel_ancestors: Sequence[tuple[str, ast.Call]] = (),
+        namespace_ancestors: Sequence[tuple[str, ast.Call]] = (),
         declaration_modules: frozenset[str] = frozenset(),
     ) -> None:
         self.source.reset_usage({function.module, module, *declaration_modules})
         ancestors, unresolved = self.source.router_ancestors(router)
-        layers = [*ancestors, *channel_ancestors, (module, router)]
+        layers = [*ancestors, *namespace_ancestors, (module, router)]
         for scope, line in unresolved:
             operation.report(
                 _Diagnostic(

@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from copy import deepcopy
 
 import pytest
-from fastapi_canon.websockets import WebSocketChannel
+from fastapi_canon.websockets import WebSocketNamespace
 from fastapi_canon.websockets.adapters.opentelemetry import (
     OpenTelemetry,
     trace_metadata,
@@ -45,7 +45,7 @@ async def test_python_middleware_injects_active_trace_into_real_no_params_call(
     provider = TracerProvider()
     exporter = InMemorySpanExporter()
     provider.add_span_processor(SimpleSpanProcessor(exporter))
-    channel = WebSocketChannel(namespace="trace")
+    channel = WebSocketNamespace("trace")
 
     @channel.method()
     async def ping() -> str:
@@ -54,7 +54,7 @@ async def test_python_middleware_injects_active_trace_into_real_no_params_call(
     service = RpcDefinition(
         middleware=[OpenTelemetry(tracer_provider=provider, metrics=False)]
     )
-    service.socket("/rpc", channels=[channel])
+    service.socket("/rpc", namespaces=[channel])
     runtime = importlib.import_module(f"{client_module.__name__}.internal")
     async with (
         InMemorySocketFactory(service) as factory,

@@ -25,7 +25,7 @@ def test_example_runs(example: Path) -> None:
 
 def test_generated_client_examples_match_their_source() -> None:
     config = (
-        Path(__file__).parents[3] / "examples/websockets/generated_clients/rpcgen.toml"
+        Path(__file__).parents[3] / "examples/websockets/generated_clients/canon.toml"
     )
     result = subprocess.run(
         [

@@ -97,13 +97,13 @@ async def test_binary_websocket_stream_sends_and_receives_raw_frames(
         {
             "name": "control",
             "url": "wss://api/rpc",
-            "x-rpckit-transport": {
+            "x-canon-transport": {
                 "type": "websocket",
                 "messageEncoding": "json",
             },
         }
     ]
-    deployed["x-rpckit-binary-streams"] = [
+    deployed["x-canon-binary-streams"] = [
         {
             "name": "voice",
             "url": "wss://media/{sessionId}",
@@ -231,7 +231,7 @@ def websocket_runtime(document, tmp_path_factory) -> Iterator[ModuleType]:
         {
             "name": "rpc",
             "url": "ws://test",
-            "x-rpckit-transport": {"type": "websocket", "messageEncoding": "json"},
+            "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         }
     ]
     generate_python_client(
@@ -383,12 +383,12 @@ async def test_abandoned_call_cancels_server_once_and_preserves_local_outcome(
     websocket_runtime, monkeypatch, ending
 ):
     async with asyncio.timeout(10):
-        from fastapi_canon.websockets import WebSocketChannel
+        from fastapi_canon.websockets import WebSocketNamespace
         from fastapi_canon.websockets.testing import InMemorySocketFactory
 
         before = asyncio.all_tasks()
         clock = ClientDeadlines(monkeypatch, websocket_runtime)
-        channel = WebSocketChannel(namespace="cancellation")
+        channel = WebSocketNamespace("cancellation")
         entered, stopped = asyncio.Event(), asyncio.Event()
         controls = []
 
@@ -415,7 +415,7 @@ async def test_abandoned_call_cancels_server_once_and_preserves_local_outcome(
             socket.client_to_server.drop_when = record
 
         app = RpcDefinition()
-        app.socket("/rpc", channels=[channel])
+        app.socket("/rpc", namespaces=[channel])
         async with InMemorySocketFactory(app, configure=configure) as factory:
             transport = await websocket_runtime.WebSocketTransport.open(
                 "ws://test/rpc", socket_factory=factory, request_timeout=5
@@ -536,11 +536,11 @@ async def test_late_response_from_a_served_endpoint_keeps_the_client_usable(
     websocket_runtime: ModuleType,
 ) -> None:
     async with asyncio.timeout(10):
-        from fastapi_canon.websockets import WebSocketChannel
+        from fastapi_canon.websockets import WebSocketNamespace
         from fastapi_canon.websockets.testing import InMemorySocketFactory
 
         baseline = asyncio.all_tasks()
-        channel = WebSocketChannel(namespace="resilience")
+        channel = WebSocketNamespace("resilience")
         entered, release = asyncio.Event(), asyncio.Event()
 
         @channel.method
@@ -554,7 +554,7 @@ async def test_late_response_from_a_served_endpoint_keeps_the_client_usable(
             return "ok"
 
         service = RpcDefinition()
-        service.socket("/rpc", channels=[channel])
+        service.socket("/rpc", namespaces=[channel])
 
         def configure(socket, attempt):
             socket.server_to_client.hold()
@@ -812,11 +812,11 @@ async def test_served_close_preserves_code_in_requests_notifications_and_closed(
         from fastapi_canon.websockets import (
             Connection,
             RpcConnectionClose,
-            WebSocketChannel,
+            WebSocketNamespace,
         )
         from fastapi_canon.websockets.testing import InMemorySocketFactory
 
-        channel = WebSocketChannel(namespace="disconnect")
+        channel = WebSocketNamespace("disconnect")
 
         @channel.method
         async def fail(connection: Inject[Connection]) -> None:
@@ -826,7 +826,7 @@ async def test_served_close_preserves_code_in_requests_notifications_and_closed(
             await asyncio.Event().wait()
 
         app = RpcDefinition()
-        app.socket("/rpc", channels=[channel])
+        app.socket("/rpc", namespaces=[channel])
         async with InMemorySocketFactory(app) as factory:
             transport = await websocket_runtime.WebSocketTransport.open(
                 "ws://test/rpc", socket_factory=factory, request_timeout=None
@@ -850,7 +850,7 @@ async def test_simultaneous_interrupted_sends_keep_their_own_delivery_state(
 ):
     from fastapi_canon.websockets import (
         RpcConnectionClose,
-        WebSocketChannel,
+        WebSocketNamespace,
     )
     from fastapi_canon.websockets.testing import (
         InMemoryClientSocket,
@@ -858,7 +858,7 @@ async def test_simultaneous_interrupted_sends_keep_their_own_delivery_state(
     )
 
     app = RpcDefinition()
-    app.socket("/rpc", channels=[WebSocketChannel(namespace="pending")])
+    app.socket("/rpc", namespaces=[WebSocketNamespace("pending")])
     entered = asyncio.Queue()
 
     class ClientSocket(InMemoryClientSocket):

@@ -8,13 +8,13 @@ if TYPE_CHECKING:
         Background,
         BackgroundOptions,
         Bundle,
-        ChannelOptions,
         Composition,
         ErrorOptions,
         Feature,
         Router,
         Scoped,
         ServiceScope,
+        WebSocketOptions,
         check_app,
         inspect_app,
     )
@@ -33,13 +33,13 @@ if TYPE_CHECKING:
         gate,
     )
     from .service import Service
-    from .websockets import WebSocket
+    from .websockets import WebSocket, WebSocketNamespace
 else:
 
     def __getattr__(name: str) -> object:
         if name not in __all__:
             raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-        if name == "WebSocket":
+        if name in {"WebSocket", "WebSocketNamespace"}:
             from . import websockets
 
             return getattr(websockets, name)
@@ -77,7 +77,6 @@ __all__ = [
     "BinaryBody",
     "Bundle",
     "CanonResponse",
-    "ChannelOptions",
     "Composition",
     "Error",
     "ErrorOptions",
@@ -93,6 +92,8 @@ __all__ = [
     "Service",
     "ServiceScope",
     "WebSocket",
+    "WebSocketNamespace",
+    "WebSocketOptions",
     "__version__",
     "authenticated",
     "check_app",
