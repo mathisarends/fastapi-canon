@@ -15,10 +15,11 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
 
 from fastapi_canon import Composition, Feature, Router, export_contracts
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 from fastapi_canon.integrations.opentelemetry import (
+    Instrumentation,
     SdkProviders,
     Telemetry,
-    instrument,
 )
 
 
@@ -88,7 +89,12 @@ def orders(**options: Any) -> Feature:
         name="orders",
         routers=[router],
         providers=[Dependencies],
-        integrations=[instrument(OrderRepository, Audit)],
+        integrations=FeatureIntegrations(
+            instrumentation=[
+                Instrumentation(port=OrderRepository),
+                Instrumentation(port=Audit),
+            ]
+        ),
         **options,
     )
 
@@ -105,7 +111,8 @@ def health() -> Feature:
 
 def build(sdk: RecordingSdk, *features: Feature) -> FastAPI:
     return Composition(
-        features=features or [orders()], integrations=[Telemetry(sdk=sdk)]
+        features=features or [orders()],
+        integrations=AppIntegrations(telemetry=Telemetry(sdk=sdk)),
     ).build(FastAPI())
 
 
@@ -144,7 +151,9 @@ async def test_each_app_owns_its_sdk_providers() -> None:
     sdk = RecordingSdk()
     telemetry = Telemetry(sdk=sdk)
     outer, inner = (
-        Composition(features=[orders()], integrations=[telemetry]).build(FastAPI())
+        Composition(
+            features=[orders()], integrations=AppIntegrations(telemetry=telemetry)
+        ).build(FastAPI())
         for _ in range(2)
     )
 
@@ -175,7 +184,9 @@ async def test_components_share_one_sdk() -> None:
     feature = Feature(
         name="billing",
         providers=[billing],
-        integrations=[instrument(BillingGateway, component="billing")],
+        integrations=FeatureIntegrations(
+            instrumentation=[Instrumentation(port=BillingGateway, component="billing")]
+        ),
     )
     app = build(sdk, orders(), feature)
 
@@ -210,7 +221,9 @@ async def test_failed_startup_exits_the_sdk() -> None:
 
 def test_build_check_and_contract_export_do_not_enter_the_sdk() -> None:
     sdk = RecordingSdk()
-    composition = Composition(features=[orders()], integrations=[Telemetry(sdk=sdk)])
+    composition = Composition(
+        features=[orders()], integrations=AppIntegrations(telemetry=Telemetry(sdk=sdk))
+    )
     app = composition.build(FastAPI())
 
     assert not composition.check(app).has_errors
@@ -221,7 +234,9 @@ def test_build_check_and_contract_export_do_not_enter_the_sdk() -> None:
 
 async def test_standalone_container_owns_the_sdk() -> None:
     sdk = RecordingSdk()
-    composition = Composition(features=[orders()], integrations=[Telemetry(sdk=sdk)])
+    composition = Composition(
+        features=[orders()], integrations=AppIntegrations(telemetry=Telemetry(sdk=sdk))
+    )
 
     async with composition.container() as container:
         telemetry = await container.get(Telemetry)
@@ -235,9 +250,10 @@ async def test_sdk_must_yield_sdk_providers() -> None:
     def wrong() -> Iterator[Any]:
         yield TracerProvider()
 
-    app = Composition(features=[orders()], integrations=[Telemetry(sdk=wrong)]).build(
-        FastAPI()
-    )
+    app = Composition(
+        features=[orders()],
+        integrations=AppIntegrations(telemetry=Telemetry(sdk=wrong)),
+    ).build(FastAPI())
 
     with pytest.raises(FeatureConfigurationError, match="must yield SdkProviders"):
         async with app.router.lifespan_context(app):

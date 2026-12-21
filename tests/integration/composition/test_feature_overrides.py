@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from fastapi_canon import Composition, Feature, Router
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration, ProviderContext
+from fastapi_canon.integrations import AppIntegrations
 
 
 class Greeter(Protocol):
@@ -108,7 +109,7 @@ def test_override_rejects_bindings_no_feature_provides() -> None:
 def test_feature_binding_shadowed_by_an_integration_fails_preflight() -> None:
     composition = Composition(
         features=[Feature(name="greetings", providers=[FakeGreeterProvider])],
-        integrations=[GreeterIntegration()],
+        integrations=AppIntegrations(custom=[GreeterIntegration()]),
     )
 
     report = composition.check(FastAPI())
@@ -119,7 +120,7 @@ def test_feature_binding_shadowed_by_an_integration_fails_preflight() -> None:
 def test_final_provider_cannot_replace_an_explicit_override() -> None:
     composition = Composition(
         features=[Feature(name="greetings", providers=[GreeterProvider])],
-        integrations=[LateGreeterIntegration()],
+        integrations=AppIntegrations(custom=[LateGreeterIntegration()]),
     ).override(FakeGreeterProvider)
     (issue,) = composition.check(FastAPI()).issues
     assert issue.code == "canon.providers.E006"

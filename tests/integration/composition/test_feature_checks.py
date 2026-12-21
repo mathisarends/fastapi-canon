@@ -15,6 +15,7 @@ from fastapi_canon import Composition, Feature, Inject, Router
 from fastapi_canon.diagnostics import CheckContext, CheckIssue
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Installer, Integration, IntegrationContext
+from fastapi_canon.integrations import AppIntegrations
 from fastapi_canon.websockets import WebSocket, WebSocketChannel
 from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 
@@ -76,7 +77,7 @@ def test_installer_routes_are_in_the_final_document() -> None:
 
             return Installer(install)
 
-    app = Composition(integrations=[Status()]).build(FastAPI())
+    app = Composition(integrations=AppIntegrations(custom=[Status()])).build(FastAPI())
     assert "/status" in app.openapi()["paths"]
 
 

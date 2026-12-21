@@ -19,6 +19,7 @@ from sqlalchemy.pool import QueuePool
 
 from fastapi_canon import Composition, Feature
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.integrations import AppIntegrations
 from fastapi_canon.integrations.database import Database
 from fastapi_canon.integrations.opentelemetry import Telemetry
 from fastapi_canon.integrations.opentelemetry.sqlalchemy import (
@@ -320,9 +321,9 @@ async def test_database_engine_is_instrumented_until_after_feature_cleanup(
             database = Database(url="sqlite://")
             app = Composition(
                 features=[Feature(name="consumer", lifespan=lifespan)],
-                integrations=[
-                    database,
-                    Telemetry(
+                integrations=AppIntegrations(
+                    database=database,
+                    telemetry=Telemetry(
                         tracer_provider=capture.provider,
                         meter_provider=meter,
                         logs=False,
@@ -332,7 +333,7 @@ async def test_database_engine_is_instrumented_until_after_feature_cleanup(
                             )
                         ],
                     ),
-                ],
+                ),
             ).build(FastAPI())
             async with asyncio.timeout(10):
                 with (

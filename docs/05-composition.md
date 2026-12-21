@@ -204,21 +204,25 @@ application container.
 
 ## Integrations
 
-Features contribute parts to integrations. Configure each integration once
-on the composition.
+Declare what each feature contributes in `FeatureIntegrations`. Configure shared
+services once in `AppIntegrations`.
 
 ```python
+from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
+from fastapi_canon.integrations.mcp import Mcp, McpMount
+from fastapi_canon.integrations.opentelemetry import Instrumentation, Telemetry
+
 projects = Feature(
     name="projects",
     routers=[router],
-    integrations=[
-        McpMount(server=projects_mcp, namespace="projects"),
-        instrument(ProjectRepository),
-    ],
+    integrations=FeatureIntegrations(
+        mcp=[McpMount(server=projects_mcp, namespace="projects")],
+        instrumentation=[Instrumentation(port=ProjectRepository)],
+    ),
 )
 app = Composition(
     features=[projects],
-    integrations=[Mcp(path="/mcp"), Telemetry()],
+    integrations=AppIntegrations(mcp=Mcp(path="/mcp"), telemetry=Telemetry()),
 ).build(FastAPI())
 ```
 
@@ -226,7 +230,8 @@ app = Composition(
 require explicit configuration. A missing integration fails at build time.
 [WebRTC](11-webrtc.md) supplies defaults when a feature contributes an endpoint.
 
-If your custom `Integration` can be constructed without arguments, set
+Use `FeatureIntegrations(custom=[part])` and `AppIntegrations(custom=[service])`
+for your own integrations. If your `Integration` takes no arguments, set
 `auto_enable: ClassVar[bool] = True` on the class to let Canon create a
 default instance when a feature contributes a part. All features share
 that instance. An explicit configuration takes precedence.
@@ -252,14 +257,18 @@ Rebinding an existing dependency in this phase fails preflight.
 ```python
 app = composition.for_test(
     features=["watchlist"],
-    integrations=[test_database, Telemetry.disabled()],
+    integrations=AppIntegrations(
+        database=test_database, telemetry=Telemetry.disabled()
+    ),
 ).build(FastAPI())
 ```
 
 Named features contribute their routes, lifespans, checks and parts for enabled
 integrations. Every feature contributes its providers, errors and exception
-handlers. `integrations=` replaces the enabled integrations. Unknown names fail
-immediately and missing providers fail at build.
+handlers. Omit `integrations=` to inherit settings, pass `AppIntegrations(...)` to
+replace them, or use `AppIntegrations()` to disable all integrations.
+
+Unknown names fail immediately and missing providers fail at build.
 Combine it with `.override(...)`; the original composition stays unchanged.
 
 ## Outside the app

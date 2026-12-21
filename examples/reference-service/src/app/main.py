@@ -2,6 +2,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi_canon import Composition, ErrorOptions
+from fastapi_canon.integrations import AppIntegrations
 from fastapi_canon.integrations.database import AlembicMigrations, Database
 from fastapi_canon.integrations.opentelemetry import Telemetry
 
@@ -22,10 +23,10 @@ def create_app(  # smelt: ignore[visibility/prefer-private-symbol] -- external A
         features=FEATURES,
         prefix="/api/v1",
         errors=ErrorOptions(type_base="https://api.example.test/problems"),
-        integrations=[
-            database if database is not None else configured_database(),
-            telemetry if telemetry is not None else Telemetry.disabled(),
-        ],
+        integrations=AppIntegrations(
+            database=database if database is not None else configured_database(),
+            telemetry=telemetry if telemetry is not None else Telemetry.disabled(),
+        ),
     )
     return composition.build(app)
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from inspect import iscoroutinefunction
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from dishka import (
     Provider,
@@ -19,7 +19,7 @@ from fastapi_canon.diagnostics import (
 )
 from fastapi_canon.error import AnyError, ErrorRegistry
 from fastapi_canon.errors import ErrorConfigurationError, FeatureConfigurationError
-from fastapi_canon.integration import Integration, IntegrationPart
+from fastapi_canon.integration import FeatureParts
 from fastapi_canon.routing.declarations import normalize_raises
 from fastapi_canon.routing.http import CanonRouter
 
@@ -35,7 +35,7 @@ class Feature:
     all_routers: tuple[APIRouter, ...] = field(init=False, repr=False, compare=False)
     background: tuple[Background, ...]
     providers: tuple[Provider | Callable[[], Provider], ...]
-    integrations: tuple[IntegrationPart, ...]
+    integrations: FeatureParts
     errors: tuple[AnyError, ...]
     exception_handlers: Mapping[type[Exception], ExceptionHandler]
     lifespan: DeclaredLifespan | None
@@ -49,23 +49,13 @@ class Feature:
         sockets: Sequence[WebSocket] = (),
         background: Sequence[Background] = (),
         providers: Sequence[Provider | Callable[[], Provider]] = (),
-        integrations: Sequence[IntegrationPart] = (),
+        integrations: FeatureParts | None = None,
         errors: Sequence[AnyError] = (),
         exception_handlers: Mapping[type[Exception], ExceptionHandler] | None = None,
         lifespan: DeclaredLifespan | None = None,
         checks: Sequence[FeatureCheck] = (),
     ) -> None:
-        normalized_checks = tuple(checks)
-        if not all(
-            callable(check)
-            and not iscoroutinefunction(check)
-            and not iscoroutinefunction(type(check).__call__)
-            for check in normalized_checks
-        ):
-            raise FeatureConfigurationError(
-                "checks must contain synchronous callable functions"
-            )
-        object.__setattr__(self, "checks", normalized_checks)
+        object.__setattr__(self, "checks", _normalize_checks(checks))
         normalized_name = _validate_feature_name(name)
         normalized_routers = unique_instances(
             routers, APIRouter, f"feature {normalized_name!r} routers"
@@ -78,9 +68,7 @@ class Feature:
         normalized_providers = unique_provider_sources(
             providers, owner=f"feature {normalized_name!r} providers"
         )
-        normalized_parts = _integration_parts(
-            integrations, f"feature {normalized_name!r} integrations"
-        )
+        parts = _feature_integrations(integrations, feature_name=normalized_name)
         normalized_handlers = _normalize_handlers(
             exception_handlers, feature_name=normalized_name
         )
@@ -97,19 +85,7 @@ class Feature:
         if lifespan is not None:
             lifespan_injection(lifespan, feature_name=normalized_name)
 
-        router_errors = collect_router_errors(all_routers, feature_name=normalized_name)
-        merge_errors(
-            tuple(
-                (normalized_name, registry)
-                for registry in (
-                    ErrorRegistry(errors=listed) if listed else None,
-                    router_errors,
-                )
-                if registry is not None
-            ),
-            name=normalized_name,
-            type_base=None,
-        )
+        _feature_errors(normalized_name, all_routers, listed)
 
         object.__setattr__(self, "name", normalized_name)
         object.__setattr__(self, "routers", normalized_routers)
@@ -117,26 +93,14 @@ class Feature:
         object.__setattr__(self, "all_routers", all_routers)
         object.__setattr__(self, "background", normalized_background)
         object.__setattr__(self, "providers", normalized_providers)
-        object.__setattr__(self, "integrations", normalized_parts)
+        object.__setattr__(self, "integrations", parts)
         object.__setattr__(self, "errors", listed)
         object.__setattr__(self, "exception_handlers", normalized_handlers)
         object.__setattr__(self, "lifespan", lifespan)
 
     @property
     def error_registry(self) -> ErrorRegistry | None:
-        router_errors = collect_router_errors(self.all_routers, feature_name=self.name)
-        return merge_errors(
-            tuple(
-                (self.name, registry)
-                for registry in (
-                    ErrorRegistry(errors=self.errors) if self.errors else None,
-                    router_errors,
-                )
-                if registry is not None
-            ),
-            name=self.name,
-            type_base=None,
-        )
+        return _feature_errors(self.name, self.all_routers, self.errors)
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -174,6 +138,48 @@ class ErrorOptions:
         )
         object.__setattr__(self, "include_http_exceptions", include_http_exceptions)
         object.__setattr__(self, "include_unhandled_error", include_unhandled_error)
+
+
+def _feature_integrations(value: object, *, feature_name: str) -> FeatureParts:
+    if value is None:
+        return FeatureParts()
+    if not isinstance(value, FeatureParts):
+        raise FeatureConfigurationError(
+            f"feature {feature_name!r} integrations must be FeatureIntegrations"
+        )
+    return value
+
+
+def _normalize_checks(checks: Sequence[FeatureCheck]) -> tuple[FeatureCheck, ...]:
+    normalized_checks = tuple(checks)
+    if not all(
+        callable(check)
+        and not iscoroutinefunction(check)
+        and not iscoroutinefunction(type(check).__call__)
+        for check in normalized_checks
+    ):
+        raise FeatureConfigurationError(
+            "checks must contain synchronous callable functions"
+        )
+    return normalized_checks
+
+
+def _feature_errors(
+    name: str, routers: tuple[APIRouter, ...], errors: tuple[AnyError, ...]
+) -> ErrorRegistry | None:
+    router_errors = collect_router_errors(routers, feature_name=name)
+    return merge_errors(
+        tuple(
+            (name, registry)
+            for registry in (
+                ErrorRegistry(errors=errors) if errors else None,
+                router_errors,
+            )
+            if registry is not None
+        ),
+        name=name,
+        type_base=None,
+    )
 
 
 def _sockets(
@@ -249,32 +255,6 @@ def validate_bool(value: object, parameter: str) -> None:
     if not isinstance(value, bool):
         msg = f"{parameter} must be a bool"
         raise FeatureConfigurationError(msg)
-
-
-def _integration_parts(
-    values: Sequence[object], parameter: str
-) -> tuple[IntegrationPart, ...]:
-    if not isinstance(values, Sequence) or isinstance(values, str):
-        msg = f"{parameter} must be a list of integration parts"
-        raise FeatureConfigurationError(msg)
-    result: list[IntegrationPart] = []
-    seen: set[int] = set()
-    for index, value in enumerate(values):
-        integration = getattr(type(value), "integration", None)
-        if not isinstance(integration, type) or not issubclass(
-            integration, Integration
-        ):
-            msg = (
-                f"{parameter}[{index}] must be an integration part whose class "
-                "names its Integration"
-            )
-            raise FeatureConfigurationError(msg)
-        if id(value) in seen:
-            msg = f"{parameter}[{index}] duplicates an earlier instance"
-            raise FeatureConfigurationError(msg)
-        seen.add(id(value))
-        result.append(cast(IntegrationPart, value))
-    return tuple(result)
 
 
 def _validate_optional_string(value: object, parameter: str) -> None:

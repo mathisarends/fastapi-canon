@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from examples.database.config import database
 from examples.database.schema import ItemRow
 from fastapi_canon import Composition, Feature, Inject, Router
-from fastapi_canon.integrations.database import Tables
+from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 
 
 class Item(BaseModel):
@@ -59,9 +59,9 @@ composition = Composition(
             name="items",
             routers=[router],
             providers=[ItemProvider],
-            integrations=[Tables(ItemRow)],
+            integrations=FeatureIntegrations(tables=[ItemRow]),
         )
     ],
-    integrations=[database],
+    integrations=AppIntegrations(database=database),
 )
 app = composition.build(FastAPI())

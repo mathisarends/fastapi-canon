@@ -49,7 +49,7 @@ architecture:
       modules: [fastapi_canon]
     tooling:
       may_depend_on: [facade, values, responses, adapters, routing, extension, composition, contracts,
-            integrations, sse, rpc, telemetry, generation, cli, analysis, persistence, mcp]
+            integration-config, integrations, sse, rpc, telemetry, generation, cli, analysis, persistence, mcp]
       third_party:
         # Installed-wheel resource smoke checks also exercise SQLAlchemy.
         allow: [packaging, fastapi, pydantic, pydantic_core, typing_extensions, starlette, dishka, 
@@ -59,7 +59,7 @@ architecture:
         - scripts
     showcase:
       may_depend_on: [facade, values, responses, adapters, routing, extension, composition, contracts,
-            integrations, sse, rpc, telemetry, generation, cli, analysis, reference-composition,
+            integration-config, integrations, sse, rpc, telemetry, generation, cli, analysis, reference-composition,
             persistence, mcp]
       third_party:
         allow: [fastapi, pydantic, pydantic_core, typing_extensions, starlette, dishka, 
@@ -138,6 +138,14 @@ architecture:
       may_depend_on: [values, responses, adapters, routing, extension]
       third_party:
         allow: [dishka, fastapi, starlette, pydantic, typing_extensions, pydantic_core]
+      modules:
+        - fastapi_canon.integrations.webrtc
+    integration-config:
+      may_depend_on: [values, responses, adapters, routing, extension, composition, integrations,
+            persistence, telemetry, rpc, mcp, sse]
+      third_party:
+        allow: [dishka, fastapi, starlette, pydantic, typing_extensions, pydantic_core, sqlalchemy,
+            anyio, opentelemetry, structlog, fastmcp, alembic]
       modules:
         - fastapi_canon.integrations
     mcp:
@@ -275,7 +283,7 @@ architecture:
       modules: [app.presentation, app.authentication.presentation, app.features.tasks.presentation]
     reference-composition:
       may_depend_on: [facade, values, responses, adapters, routing, extension, composition, contracts,
-            telemetry, sse, rpc, persistence, mcp, reference-domain, reference-application,
+            integration-config, integrations, telemetry, sse, rpc, persistence, mcp, reference-domain, reference-application,
             authentication-application, tasks-application, reference-infrastructure,
             reference-presentation]
       third_party:

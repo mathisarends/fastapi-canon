@@ -28,8 +28,8 @@ def compose_schema(
         raise IntegrationError(
             "canon.database.E001",
             "AlembicMigrations declares metadata=, but features "
-            f"{', '.join(repr(feature) for feature, _ in tables)} contribute Tables",
-            "Declare tables in one place: remove metadata= or the feature Tables.",
+            f"{', '.join(repr(feature) for feature, _ in tables)} contribute tables",
+            "Remove metadata= or omit tables= from the features.",
         )
     convention = tables[0][1].metadata.naming_convention
     composed = MetaData(naming_convention=convention)
@@ -40,7 +40,7 @@ def compose_schema(
                 "canon.database.E001",
                 f"Table {table.key!r} is contributed by features "
                 f"{owners[table.key]!r} and {feature!r}",
-                "Keep each table in the Tables of exactly one feature.",
+                "Declare each table in exactly one feature.",
             )
         if table.metadata.naming_convention != convention:
             raise IntegrationError(
@@ -75,7 +75,7 @@ def _check_membership(runtime: Parts[Table], declared: Parts[Table]) -> None:
     if not declared:
         raise IntegrationError(
             "canon.database.E001",
-            "schema_features contributes no Tables",
+            "schema_features contributes no tables",
             "Include the features that own the database tables.",
         )
     available = set(declared)

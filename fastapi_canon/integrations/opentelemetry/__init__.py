@@ -5,7 +5,6 @@ from .declarations import (
     SdkFactory,
     SdkProviders,
     Telemetry,
-    instrument,
 )
 
 __all__ = [
@@ -15,5 +14,4 @@ __all__ = [
     "SdkProviders",
     "Telemetry",
     "console",
-    "instrument",
 ]

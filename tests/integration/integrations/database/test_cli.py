@@ -16,13 +16,14 @@ def test_offline_tables_include_schema_owners_outside_the_worker(
         "from fastapi import FastAPI\n"
         "from sqlalchemy import Column, ForeignKey, Integer, MetaData, Table\n"
         "from fastapi_canon import Composition, Feature\n"
-        "from fastapi_canon.integrations.database import Database, Tables\n"
+        "from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations\n"
+        "from fastapi_canon.integrations.database import Database\n"
         "users = Table('users', MetaData(), Column('id', Integer, primary_key=True))\n"
         "jobs = Table('jobs', MetaData(), Column('owner', Integer, ForeignKey('users.id')))\n"
-        "accounts = Feature(name='accounts', integrations=[Tables(users)])\n"
-        "worker = Feature(name='worker', integrations=[Tables(jobs)])\n"
+        "accounts = Feature(name='accounts', integrations=FeatureIntegrations(tables=[users]))\n"
+        "worker = Feature(name='worker', integrations=FeatureIntegrations(tables=[jobs]))\n"
         "db = Database(url='sqlite:///unused.db', schema_features=[worker, accounts])\n"
-        "app = Composition(features=[worker], integrations=[db]).build(FastAPI())\n",
+        "app = Composition(features=[worker], integrations=AppIntegrations(database=db)).build(FastAPI())\n",
         encoding="utf-8",
     )
     assert (
@@ -52,16 +53,17 @@ def test_partial_runtime_cannot_accidentally_generate_a_drop(
         "from fastapi import FastAPI\n"
         "from sqlalchemy import Column, Integer, MetaData, Table\n"
         "from fastapi_canon import Composition, Feature\n"
-        "from fastapi_canon.integrations.database import AlembicMigrations, Database, Tables\n"
+        "from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations\n"
+        "from fastapi_canon.integrations.database import AlembicMigrations, Database\n"
         "def feature(name):\n"
         "    table = Table(name, MetaData(), Column('id', Integer, primary_key=True))\n"
-        "    return Feature(name=name, integrations=[Tables(table)])\n"
+        "    return Feature(name=name, integrations=FeatureIntegrations(tables=[table]))\n"
         "items, notes, users = feature('items'), feature('notes'), feature('users')\n"
         "migrations = AlembicMigrations(directory='migrations')\n"
         "full = Database(url='sqlite:///shared.db', migrations=migrations, schema_features=[items, notes, users])\n"
-        "worker = Composition(features=[items], integrations=[full]).build(FastAPI())\n"
+        "worker = Composition(features=[items], integrations=AppIntegrations(database=full)).build(FastAPI())\n"
         "partial = Database(url='sqlite:///shared.db', migrations=migrations)\n"
-        "app = Composition(features=[items], integrations=[partial]).build(FastAPI())\n",
+        "app = Composition(features=[items], integrations=AppIntegrations(database=partial)).build(FastAPI())\n",
         encoding="utf-8",
     )
 
@@ -248,8 +250,9 @@ def test_application_target_migrates_the_tables_its_features_contribute(
         "from fastapi import FastAPI\n"
         "from sqlalchemy import Column, MetaData, String, Table\n"
         "from fastapi_canon import Composition, Feature\n"
+        "from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations\n"
         "from fastapi_canon.integrations.database import (\n"
-        "    AlembicMigrations, Database, Tables)\n"
+        "    AlembicMigrations, Database)\n"
         "metadata = MetaData()\n"
         'items = Table("items", metadata, Column("name", String, primary_key=True))\n'
         'notes = Table("notes", metadata, Column("text", String, primary_key=True))\n'
@@ -258,10 +261,10 @@ def test_application_target_migrates_the_tables_its_features_contribute(
         "def create_app():\n"
         "    return Composition(\n"
         "        features=[\n"
-        "            Feature(name='items', integrations=[Tables(items)]),\n"
-        "            Feature(name='notes', integrations=[Tables(notes)]),\n"
+        "            Feature(name='items', integrations=FeatureIntegrations(tables=[items])),\n"
+        "            Feature(name='notes', integrations=FeatureIntegrations(tables=[notes])),\n"
         "        ],\n"
-        "        integrations=[database],\n"
+        "        integrations=AppIntegrations(database=database),\n"
         "    ).build(FastAPI())\n"
         "def plain_app():\n"
         "    return FastAPI()\n",
@@ -310,8 +313,9 @@ def test_composed_tables_keep_foreign_keys_of_a_default_schema(tmp_path: Path) -
         "from fastapi import FastAPI\n"
         "from sqlalchemy import Column, ForeignKey, Integer, MetaData, Table\n"
         "from fastapi_canon import Composition, Feature\n"
+        "from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations\n"
         "from fastapi_canon.integrations.database import (\n"
-        "    AlembicMigrations, Database, Tables\n"
+        "    AlembicMigrations, Database\n"
         ")\n"
         'metadata = MetaData(schema="main")\n'
         'parent = Table("parent", metadata, Column("id", Integer, primary_key=True))\n'
@@ -320,8 +324,8 @@ def test_composed_tables_keep_foreign_keys_of_a_default_schema(tmp_path: Path) -
         "def create_app():\n"
         f"    database = Database(url={'sqlite:///' + str(tmp_path / 'fk.db')!r},\n"
         "        migrations=AlembicMigrations(directory='migrations'))\n"
-        "    feature = Feature(name='family', integrations=[Tables(parent, child)])\n"
-        "    return Composition(features=[feature], integrations=[database])"
+        "    feature = Feature(name='family', integrations=FeatureIntegrations(tables=[parent, child]))\n"
+        "    return Composition(features=[feature], integrations=AppIntegrations(database=database))"
         ".build(FastAPI())\n",
         encoding="utf-8",
     )

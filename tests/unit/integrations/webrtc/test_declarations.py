@@ -5,6 +5,7 @@ from fastapi import FastAPI, WebSocket
 
 from fastapi_canon import Composition, Feature, Inject, Router, gate
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 from fastapi_canon.integrations.webrtc import IceServer, Peer, WebRTC, webrtc
 
 
@@ -38,24 +39,24 @@ def test_features_share_one_default_integration() -> None:
 
     composition = Composition(
         features=[
-            Feature(name="trackers", integrations=[video]),
-            Feature(name="calls", integrations=[voice]),
+            Feature(name="trackers", integrations=FeatureIntegrations(webrtc=[video])),
+            Feature(name="calls", integrations=FeatureIntegrations(webrtc=[voice])),
         ]
     )
-    assert composition.integrations == (WebRTC(),)
+    assert composition.integrations.enabled == (WebRTC(),)
 
 
 def test_for_test_can_disable_automatic_signaling() -> None:
-    feature = Feature(name="trackers", integrations=[video])
+    feature = Feature(name="trackers", integrations=FeatureIntegrations(webrtc=[video]))
     isolated = Composition(features=[feature]).for_test(
-        features=["trackers"], integrations=[]
+        features=["trackers"], integrations=AppIntegrations()
     )
-    assert isolated.integrations == ()
-    assert isolated.features[0].integrations == ()
+    assert isolated.integrations.enabled == ()
+    assert isolated.features[0].integrations.parts == ()
 
 
 def test_missing_peer_dependency_fails_at_build_time() -> None:
-    feature = Feature(name="trackers", integrations=[video])
+    feature = Feature(name="trackers", integrations=FeatureIntegrations(webrtc=[video]))
     with pytest.raises(FeatureConfigurationError, match=r"cannot inject.*Peer"):
         Composition(features=[feature]).build(FastAPI())
 
@@ -69,7 +70,9 @@ def test_missing_peer_dependency_fails_at_build_time() -> None:
                 features=[
                     Feature(
                         name="trackers",
-                        integrations=[webrtc("/view", requires=trusted)(no_viewers)],
+                        integrations=FeatureIntegrations(
+                            webrtc=[webrtc("/view", requires=trusted)(no_viewers)]
+                        ),
                     )
                 ]
             ),
@@ -80,7 +83,12 @@ def test_missing_peer_dependency_fails_at_build_time() -> None:
             Composition(
                 router_factory=lambda: Router(requires=trusted),
                 features=[
-                    Feature(name="trackers", integrations=[webrtc("/view")(no_viewers)])
+                    Feature(
+                        name="trackers",
+                        integrations=FeatureIntegrations(
+                            webrtc=[webrtc("/view")(no_viewers)]
+                        ),
+                    )
                 ],
             ),
             id="root-gate",
@@ -89,9 +97,14 @@ def test_missing_peer_dependency_fails_at_build_time() -> None:
             "ICE provider",
             Composition(
                 features=[
-                    Feature(name="trackers", integrations=[webrtc("/view")(no_viewers)])
+                    Feature(
+                        name="trackers",
+                        integrations=FeatureIntegrations(
+                            webrtc=[webrtc("/view")(no_viewers)]
+                        ),
+                    )
                 ],
-                integrations=[WebRTC(ice_servers=issue_servers)],
+                integrations=AppIntegrations(webrtc=WebRTC(ice_servers=issue_servers)),
             ),
             id="ice-provider",
         ),
@@ -114,7 +127,7 @@ def test_signaling_cannot_shadow_existing_websocket(prefix: str) -> None:
     async def device(socket: WebSocket) -> None:
         await socket.close()
 
-    feature = Feature(name="viewers", integrations=[video])
+    feature = Feature(name="viewers", integrations=FeatureIntegrations(webrtc=[video]))
     composition = Composition(prefix=prefix, features=[feature])
     with pytest.raises(FeatureConfigurationError, match="Duplicate WebSocket path"):
         composition.build(app)

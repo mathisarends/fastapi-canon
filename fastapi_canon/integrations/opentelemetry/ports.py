@@ -17,15 +17,14 @@ except ModuleNotFoundError as exc:
         name=exc.name,
     ) from exc
 
-from fastapi_canon.integration import ErrorLookup
+from fastapi_canon.integration import ErrorLookup, Parts
 from fastapi_canon.integrations.opentelemetry.declarations import (
     Instrumentation,
-    PortRegistration,
     Telemetry,
     instrumented_methods,
 )
 
-type Registrations = tuple[PortRegistration, ...]
+type Registrations = Parts[Instrumentation]
 
 excluded: ContextVar[bool] = ContextVar("canon.telemetry.excluded", default=False)
 
@@ -77,37 +76,36 @@ class _InstrumentPort:
         self.spans = options.tracing and options.port_spans
         self.port_metrics = options.port_metrics
         self._proxies = {
-            (spec, port): type(
-                f"Instrumented{port.__name__}",
+            spec: type(
+                f"Instrumented{spec.port.__name__}",
                 (_InstrumentedProxy,),
                 {
-                    name: self._wrapper(spec, port, feature, name=name, method=method)
-                    for name, method in instrumented_methods(port)
+                    name: self._wrapper(spec, feature, name=name, method=method)
+                    for name, method in instrumented_methods(spec.port)
                 },
             )
-            for feature, port, spec in registrations
+            for feature, spec in registrations
         }
 
     def __call__(
         self,
         spec: Instrumentation,
-        port: type[Any],
         instance: Any,
         runtime: PortTelemetry,
     ) -> Any:
         if not self.spans and not self.port_metrics:
             return instance
-        return self._proxies[(spec, port)](instance, runtime)
+        return self._proxies[spec](instance, runtime)
 
     def _wrapper(
         self,
         spec: Instrumentation,
-        port: type[Any],
         feature: str,
         *,
         name: str,
         method: Callable[..., Any],
     ) -> Callable[..., Any]:
+        port = spec.port
         registered: dict[str, str] = {
             "canon.feature": feature,
             "canon.port": port.__name__,
@@ -174,11 +172,11 @@ def create_instrumentation_providers(
     observer = _InstrumentPort(registrations, options, errors)
     runtimes = tuple(
         _runtime_provider(component)
-        for component in dict.fromkeys(spec.component for _, _, spec in registrations)
+        for component in dict.fromkeys(spec.component for _, spec in registrations)
     )
     return (
         *runtimes,
-        *(_provider(spec, port, observer) for _, port, spec in registrations),
+        *(_provider(spec, observer) for _, spec in registrations),
     )
 
 
@@ -188,13 +186,15 @@ def _runtime_provider(component: str) -> Provider:
     return provider
 
 
-def _provider(
-    spec: Instrumentation, port: type[Any], observer: _InstrumentPort
-) -> Provider:
+def _provider(spec: Instrumentation, observer: _InstrumentPort) -> Provider:
     def wrap(instance: Any, runtime: PortTelemetry) -> Any:
-        return observer(spec, port, instance, runtime)
+        return observer(spec, instance, runtime)
 
-    wrap.__annotations__ = {"instance": port, "runtime": PortTelemetry, "return": port}
+    wrap.__annotations__ = {
+        "instance": spec.port,
+        "runtime": PortTelemetry,
+        "return": spec.port,
+    }
     provider = Provider(component=spec.component)
-    provider.decorate(wrap, provides=port)
+    provider.decorate(wrap, provides=spec.port)
     return provider

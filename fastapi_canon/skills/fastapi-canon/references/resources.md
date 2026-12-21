@@ -3,9 +3,13 @@
 `fastapi_canon.integrations.database` (`sqlite`/`postgres` + `migrations` extras):
 
 ```python
+from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
+
 database = Database(url=settings.database_url, migrations=AlembicMigrations(...))
-Feature(name="projects", ..., integrations=[Tables(ProjectRow)])
-Composition(features=..., integrations=[database])
+projects = Feature(
+    name="projects", integrations=FeatureIntegrations(tables=[ProjectRow])
+)
+Composition(features=[projects], integrations=AppIntegrations(database=database))
 ```
 
 - Each request is one transaction: commit on success, rollback when an

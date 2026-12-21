@@ -9,6 +9,21 @@ All notable changes to `fastapi-canon` are documented in this file.
 - Replace `from fastapi_canon import APIRouter` with
   `from fastapi_canon import Router`. Rename Canon constructor calls and type
   annotations to `Router`. Keep `fastapi.APIRouter` unchanged.
+- Replace integration lists with [named settings](docs/05-composition.md#integrations).
+  Import `FeatureIntegrations` and `AppIntegrations` from `fastapi_canon.integrations`.
+  Pass `integrations=FeatureIntegrations(tables=[OrderRow])` to `Feature` instead
+  of `[Tables(OrderRow)]`. Move MCP mounts to `mcp=[...]`, WebRTC sessions to
+  `webrtc=[...]` and custom parts to `custom=[...]`.
+- Replace `instrument(A, B, expected=errors)` with
+  `instrumentation=[Instrumentation(port=A, expected=errors), Instrumentation(port=B, expected=errors)]`
+  inside `FeatureIntegrations`. Import `Instrumentation` from
+  `fastapi_canon.integrations.opentelemetry`. Copy `component=` to each entry.
+- In `Composition` and `Composition.for_test`, use
+  `integrations=AppIntegrations(database=db, telemetry=Telemetry())`.
+  Canon installs configured integrations in the order `database`, `telemetry`,
+  `mcp`, `webrtc`, then `custom` in list order. Pass `AppIntegrations()` to
+  disable integrations in tests. To iterate over registrations, use
+  `feature.integrations.parts` and `composition.integrations.enabled`.
 
 ## 0.41.0 - 2026-12-21
 

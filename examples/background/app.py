@@ -14,6 +14,7 @@ from examples.background.features.user.infrastructure.outbox import pending
 from examples.background.features.user.infrastructure.repository import users
 from examples.background.platform.mail import LocalMailbox
 from fastapi_canon import Composition, Feature
+from fastapi_canon.integrations import AppIntegrations
 from fastapi_canon.integrations.database import Database
 
 _DELIVERY_TIMEOUT_SECONDS = 15
@@ -34,7 +35,9 @@ async def _main(directory: Path) -> None:
     mailbox = LocalMailbox()
     mail = Feature(name="mail", providers=[MailProvider(mailbox)])
     database = Database(url=URL.create("sqlite", database=str(directory / "users.db")))
-    composition = Composition(features=[mail, feature], integrations=[database])
+    composition = Composition(
+        features=[mail, feature], integrations=AppIntegrations(database=database)
+    )
     app = composition.build(FastAPI())
 
     async with database.open_engine() as engine:

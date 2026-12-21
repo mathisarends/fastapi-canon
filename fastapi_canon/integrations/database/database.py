@@ -159,7 +159,7 @@ class Database(Integration):
         installed = self.resolve(context.parts)
         return Installer(partial(self._install, installed), before_features=True)
 
-    def resolve(self, parts: Parts[Tables]) -> InstalledDatabase:
+    def resolve(self, parts: Parts[TableGroup]) -> InstalledDatabase:
         migrations = self._migrations
         schema = compose_schema(
             _tables(parts),
@@ -225,15 +225,15 @@ class Database(Integration):
 
 
 @dataclass(frozen=True, slots=True, init=False)
-class Tables:
+class TableGroup:
     integration: ClassVar[type[Integration]] = Database
     tables: tuple[Table, ...]
 
-    def __init__(self, model: object, /, *more_models: object) -> None:
-        tables = tuple(_table(item) for item in (model, *more_models))
+    def __init__(self, models: Sequence[type | Table]) -> None:
+        tables = tuple(_table(item) for item in models)
         keys = {table.key for table in tables}
         if len(keys) != len(tables):
-            raise FeatureConfigurationError("Tables must name each table once")
+            raise FeatureConfigurationError("tables must name each table once")
         object.__setattr__(self, "tables", tables)
 
 
@@ -323,13 +323,13 @@ def _declared_tables(features: Sequence[Feature] | None) -> Parts[Table] | None:
     parts = tuple(
         (feature.name, part)
         for feature in features
-        for part in feature.integrations
-        if isinstance(part, Tables)
+        for part in feature.integrations.parts
+        if isinstance(part, TableGroup)
     )
     return _tables(parts)
 
 
-def _tables(parts: Parts[Tables]) -> Parts[Table]:
+def _tables(parts: Parts[TableGroup]) -> Parts[Table]:
     return tuple((feature, table) for feature, part in parts for table in part.tables)
 
 
@@ -339,7 +339,7 @@ def _table(model: object) -> Table:
     table = getattr(inspect(model, raiseerr=False), "local_table", None)
     if not isinstance(table, Table):
         raise FeatureConfigurationError(
-            f"Tables expects mapped classes or Table objects, got {model!r}"
+            f"tables expects mapped classes or Table objects, got {model!r}"
         )
     return table
 

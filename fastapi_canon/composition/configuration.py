@@ -9,7 +9,7 @@ from starlette.middleware import Middleware
 from fastapi_canon.composition.background import BackgroundPlan
 from fastapi_canon.composition.bundle import Bundle
 from fastapi_canon.composition.feature import ErrorOptions, Feature
-from fastapi_canon.integration import Integration
+from fastapi_canon.integration import AppOptions
 from fastapi_canon.logging import Logging
 from fastapi_canon.service import Service
 
@@ -21,7 +21,7 @@ class CompositionConfig:
     all_features: tuple[Feature, ...] = field(init=False, repr=False)
     errors: ErrorOptions
     router_factory: Callable[[], APIRouter] | None
-    integrations: tuple[Integration, ...]
+    integrations: AppOptions
     service: Service | None
     logging: Logging | None
     request_logging: bool

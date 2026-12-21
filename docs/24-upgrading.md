@@ -16,6 +16,25 @@ legacy = APIRouter()
 router = Router(prefix="/projects", include=[legacy])
 ```
 
+## Integration settings
+
+Import `FeatureIntegrations` and `AppIntegrations` from `fastapi_canon.integrations`.
+Replace lists passed to `integrations=` with the corresponding
+[settings](05-composition.md#integrations).
+
+| Previous entry | Feature setting | Application setting |
+| --- | --- | --- |
+| `Tables(Order, Line)` | `tables=[Order, Line]` | `database=db` |
+| `instrument(Service, expected=errors)` | `instrumentation=[Instrumentation(port=Service, expected=errors)]` | `telemetry=Telemetry()` |
+| `McpMount(...)` | `mcp=[mount]` | `mcp=Mcp()` |
+| `@webrtc` session | `webrtc=[session]` | `webrtc=WebRTC(...)` for custom settings |
+| Custom integration | `custom=[part]` | `custom=[integration]` |
+
+Import `Instrumentation` from `fastapi_canon.integrations.opentelemetry`.
+Split grouped ports into one declaration per port, keeping `expected=` and
+`component=` on each. In `for_test()`, omit `integrations=` to inherit settings
+or pass `AppIntegrations()` to disable them all.
+
 ## Upgrade to 0.41.0
 
 Move the service name from `Logging(service=...)` and `console(service_name=...)`
