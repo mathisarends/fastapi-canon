@@ -24,6 +24,7 @@ from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
 from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.fixtures.app_sdk_sockets import app as sockets
+from tests.fixtures.app_sdk_sockets import mixed
 from tests.fixtures.python_sdk import app
 from tests.fixtures.server import serve
 
@@ -458,6 +459,29 @@ async def test_socket_only_python_sdk_uses_the_app_base_url(tmp_path: Path) -> N
         assert await socket.receive() == "lobby"
         await socket.send("hello")
         assert await socket.receive() == "hello"
+        with pytest.raises(TypeError):
+            api.sessions.chat()
+        with pytest.raises(TypeError):
+            api.sessions.chat(room="lobby", base_url="ws://other")
+        async with api.sessions.chat(room="a?#b") as other:
+            assert await other.receive() == "a?#b"
+
+
+@pytest.mark.asyncio
+async def test_mixed_dedicated_transports_without_rpc(tmp_path: Path) -> None:
+    package = "dedicated_transports_sdk"
+    config = _project(tmp_path, "tests.fixtures.app_sdk_sockets:mixed", package, "")
+    generate(load_config(config))
+    sdk = _import(tmp_path, package)
+    async with (
+        asyncio.timeout(15),
+        serve(mixed) as base,
+        sdk.Service(base.replace("ws://", "http://")) as api,
+        api.sessions.chat(room="lobby") as socket,
+        api.screen.snapshots(room="a?#b") as frames,
+    ):
+        assert await socket.receive() == "lobby"
+        assert await frames.receive() == b"a?#b"
 
 
 @pytest.mark.asyncio

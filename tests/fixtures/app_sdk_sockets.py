@@ -1,3 +1,5 @@
+from collections.abc import AsyncIterator
+
 from fastapi import FastAPI
 
 from fastapi_canon import Inject, Router
@@ -17,3 +19,16 @@ async def chat(room: str, socket: Inject[Socket]) -> None:
 
 app = FastAPI()
 app.include_router(router)
+
+
+stream = Router(namespace="screen")
+
+
+@stream.stream("/snapshots/{room}")
+async def snapshots(room: str) -> AsyncIterator[bytes]:
+    yield room.encode()
+
+
+mixed = FastAPI()
+mixed.include_router(router)
+mixed.include_router(stream)

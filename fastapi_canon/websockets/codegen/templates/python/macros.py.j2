@@ -33,7 +33,7 @@
 {% else %}    def {{ item.operation_name | identifier }}(
         self,
 {% if item.call_variables %}        *,
-{% for variable in item.call_variables %}        {{ variable.name | identifier }}: {{ variable | variable_annotation }} | None = None,
+{% for variable in item.call_variables %}        {{ variable.name | identifier }}: {{ variable | variable_annotation }}{% if not variable.required %} | None = None{% endif %},
 {% endfor %}{% endif %}    ) -> AbstractAsyncContextManager[{{ item | stream_connection }}]:
 {% endif %}{% if item.summary %}        """{{ item.summary | docstring }}"""
 {% endif %}        return open_binary_stream(
@@ -53,7 +53,7 @@
 {% else %}    def {{ item.operation_name | identifier }}(
         self,
 {% if item.call_variables %}        *,
-{% for variable in item.call_variables %}        {{ variable.name | identifier }}: {{ variable | variable_annotation }} | None = None,
+{% for variable in item.call_variables %}        {{ variable.name | identifier }}: {{ variable | variable_annotation }}{% if not variable.required %} | None = None{% endif %},
 {% endfor %}{% endif %}{% if ("    ) -> AbstractAsyncContextManager[" ~ returns ~ "]:") | length > 88 %}    ) -> AbstractAsyncContextManager[
         {{ returns }}
     ]:

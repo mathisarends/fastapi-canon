@@ -30,8 +30,10 @@ All notable changes to `fastapi-canon` are documented in this file.
 - Update metric and attribute filters from `rpckit.*` to `canon.websocket.*`.
   Select `fastapi_canon.websockets` instead of `rpckit` for tracer and meter scopes.
 
-- Regenerate Python and TypeScript clients for socket-only contracts. Remove
-  placeholder RPC routes and use the built-in WebSocket transport.
+- Regenerate Python and TypeScript clients for sockets and binary streams.
+  Remove placeholder RPC routes. Move host parameters to `connect()` and
+  set the app base URL once. Supply every path argument without a default
+  and pass raw values instead of percent-encoded strings.
 
 ## 0.42.0 - 2026-12-21
 

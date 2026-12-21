@@ -173,6 +173,10 @@ class ServerVariableDecl:
     description: str = ""
     enum: tuple[str, ...] = ()
 
+    @property
+    def required(self) -> bool:
+        return self.default == f"{{{self.name}}}"
+
 
 @dataclass(frozen=True, slots=True)
 class TransportDecl:
@@ -300,9 +304,9 @@ class ClientIr:
     sockets: tuple[SocketDecl, ...] = ()
 
     @property
-    def socket_only(self) -> bool:
-        return bool(self.sockets) and not (
-            self.servers or self.operations or self.notifications or self.binary_streams
+    def dedicated_only(self) -> bool:
+        return bool(self.sockets or self.binary_streams) and not (
+            self.servers or self.operations or self.notifications
         )
 
     @property
@@ -437,15 +441,15 @@ def ref_name(schema: Mapping[str, Any]) -> str:
 
 
 def connect_variables(ir: ClientIr) -> tuple[ServerVariableDecl, ...]:
-    declared = {variable.name for server in ir.servers for variable in server.variables}
-    if ir.socket_only:
-        declared.add("baseUrl")
     merged: dict[str, ServerVariableDecl] = {}
     for declaration in chain[ServerDecl | BinaryStreamDecl | SocketDecl](
         ir.servers, ir.binary_streams, ir.sockets
     ):
         for variable in declaration.variables:
-            if variable.name not in declared:
+            if (
+                not isinstance(declaration, ServerDecl)
+                and variable in declaration.call_variables
+            ):
                 continue
             previous = merged.get(variable.name)
             if previous is None:
@@ -907,11 +911,7 @@ def _binary_streams(
                 subprotocols=tuple(subprotocols),
                 direction=direction,
                 input_content_type=input_content_type,
-                call_variables=tuple(
-                    variable
-                    for variable in declared
-                    if variable.name not in server_variables
-                ),
+                call_variables=_call_variables(url, declared, server_variables),
             )
         )
     return tuple(streams)
@@ -979,11 +979,7 @@ def _sockets(
                 server_message=_socket_message_type(messages["server"], document)
                 if messages
                 else None,
-                call_variables=tuple(
-                    variable
-                    for variable in declared
-                    if variable.name not in server_variables
-                ),
+                call_variables=_call_variables(url, declared, server_variables),
             )
         )
     return tuple(sockets)
@@ -1054,6 +1050,18 @@ def _subprotocols(value: dict[str, Any], owner: str) -> tuple[str, ...]:
     ):
         raise UnsupportedSchemaError(f"{owner} subprotocols must be strings")
     return tuple(subprotocols)
+
+
+def _call_variables(
+    url: str, variables: tuple[ServerVariableDecl, ...], server_variables: set[str]
+) -> tuple[ServerVariableDecl, ...]:
+    authority = urlsplit(url).netloc or url.partition("/")[0]
+    return tuple(
+        variable
+        for variable in variables
+        if variable.name not in server_variables
+        and f"{{{variable.name}}}" not in authority
+    )
 
 
 def _url_variables(value: dict[str, Any], owner: str) -> tuple[ServerVariableDecl, ...]:
