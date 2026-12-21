@@ -213,7 +213,7 @@ def test_generated_typescript_sockets_pass_messages_through(
 ) -> None:
     pnpm, node = _tools()
     if socket_only:
-        deployed = {"x-rpckit-sockets": deployed["x-rpckit-sockets"]}
+        deployed = {"x-canon-sockets": deployed["x-canon-sockets"]}
     generate_typescript_client(
         deployed,
         tmp_path / "generated",
