@@ -260,14 +260,22 @@ Combine it with `.override(...)`; the original composition stays unchanged.
 
 ## Outside the app
 
-Scripts, workers and CLI commands can open the provider graph independently of
-HTTP routing. Put error definitions needed by a worker in its features.
+To run one use case from a script or CLI command, pass its registered class
+as the first positional argument. Dishka resolves the constructor dependencies.
+Canon forwards the remaining arguments to the instance's async `__call__` method.
 
 ```python
-async with composition.container() as container:
-    async with container(scope=Scope.REQUEST) as scoped:
-        await (await scoped.get(SeedAdmin))(email, password)
+user = await composition.run(SeedAdmin, email=email, password=password, name=name)
 ```
+
+Each call opens a standalone container and a fresh REQUEST scope. Both close
+before you receive the result. With [Database](09-database.md), a successful
+call commits and an exception rolls back. The call skips FastAPI startup,
+feature lifespans and background handlers.
+
+To share APP services across calls, open `composition.container()` with
+`async with` and use [`Scoped` or `ServiceScope`](09-database.md#short-scopes-for-workers-and-streams).
+Put error definitions needed by a worker in its features.
 
 ## Check before you deploy
 
