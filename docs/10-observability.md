@@ -27,6 +27,10 @@ The application event and the HTTP record share a fresh `request_id`. Clients
 receive it in `X-Request-ID`. With tracing, each record also carries the active
 `trace_id` and `span_id`.
 
+Each request and WebSocket connection starts with an empty structlog context.
+Fields you bind with `structlog.contextvars.bind_contextvars()` appear in the
+rest of that request, including the services it calls, and end with it.
+
 Canon WebSockets emit `websocket.connection` with a `connection_id` and
 `rpc.request` with a fresh `request_id` for each call. Handlers share these
 IDs. The access records use route templates and registered method names.
@@ -47,16 +51,34 @@ app = Composition(service="tasks", logging=logs).build(FastAPI())
 
 - `level` defaults to `INFO` for structlog and Canon. Other Python loggers
   default to `dependencies="WARNING"`. Use `overrides={"httpx": "INFO"}` to
-  enable one logger and its children.
-- `exclude_success` matches 2xx route templates. Slow responses and aborted
+  enable one logger and its children, or `"OFF"` to silence them.
+- `exclude_success` matches 2xx route templates, or the request path when a
+  response has no template, such as a mounted probe. Slow responses and aborted
   requests log at warning level, 5xx responses at error level.
 - Logging is process-wide while the app lifespan is active. You can build
   apps with different settings together and run them in separate
   `with TestClient(app):` blocks. Overlapping lifespans must share the same
   service and logging settings.
   Canon restores the previous configuration when the last lifespan exits.
-- Existing handlers still receive records. Canon filters duplicate Uvicorn
-  access logs for these requests.
+- Existing handlers still receive records unless you set
+  [`exclusive=True`](#protect-application-events). Canon filters duplicate
+  Uvicorn access logs for these requests.
+
+## Correlate background jobs
+
+With `Logging`, every periodic pass, claimed item, event and listener start gets a
+fresh context with `job_name` and `job_id`. Add your own IDs where you register the handler.
+
+```python
+@background.consume(claim_run, log_fields=lambda run: {"run_id": run.id})
+async def execute(run: Run, execute_run: Inject[ExecuteRun]) -> None:
+    await execute_run(run)
+```
+
+Each record written while the item is handled carries `run_id`, from any service
+and in Canon's own failure record. `.on(Event, log_fields=...)` works the same way.
+Return `job_id` to replace the generated one. If `log_fields` fails, Canon logs
+the error and runs the handler.
 
 ## Identify a deployment
 
@@ -104,8 +126,10 @@ Keys mask the whole value. Matching ignores case and treats hyphens and
 underscores alike. Patterns replace matches in text with `[REDACTED]`.
 Use only trusted patterns. Each runs on every string.
 
-Only Canon's output is filtered. Other handlers and trace exporters can
-receive the original data. Keep bodies, prompts and private data out of logs.
+Only Canon's output is filtered. Set `Logging(exclusive=True)` to detach every
+handler attached before startup, so other handlers don't receive the original data.
+Canon reattaches them on exit. Trace exporters and handlers added later stay
+unfiltered. Keep bodies, prompts and private data out of logs.
 
 ## Workers and commands
 

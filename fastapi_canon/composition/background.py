@@ -20,6 +20,11 @@ from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey, Scope
 from fastapi import FastAPI
 
 from fastapi_canon.composition.background_shutdown import BackgroundShutdown
+from fastapi_canon.composition.job_logging import (
+    LogFields,
+    bind_job_fields,
+    job_context,
+)
 from fastapi_canon.composition.lifespans import (
     ApplicationLifespan,
     callable_injection,
@@ -74,6 +79,8 @@ class Background:
     def on[T, **P](
         self,
         event_type: type[T],
+        *,
+        log_fields: LogFields[T] | None = None,
     ) -> Callable[[_Consumer[T, P]], _Consumer[T, P]]:
         if self._source is None:
             raise FeatureConfigurationError(
@@ -87,7 +94,7 @@ class Background:
             raise TypeError("Background.on() requires an event class")
 
         def register(handler: _Consumer[T, P]) -> _Consumer[T, P]:
-            call = _Call(handler, positional=True)
+            call = _Call(handler, positional=True, log_fields=log_fields)
             self._handlers.setdefault(event_type, []).append(call)
             return handler
 
@@ -120,6 +127,7 @@ class Background:
         concurrency: int = 1,
         poll_seconds: float = 1.0,
         wakeup: _Wakeup | None = None,
+        log_fields: LogFields[T] | None = None,
     ) -> Callable[[_Consumer[T, P]], _Consumer[T, P]]:
         capacity = _concurrency(concurrency)
         if key is not None and _call_kind(key) != "sync":
@@ -129,7 +137,7 @@ class Background:
         signal = _signal(wakeup)
 
         def register(handler: _Consumer[T, P]) -> _Consumer[T, P]:
-            call = _Call(handler, positional=True)
+            call = _Call(handler, positional=True, log_fields=log_fields)
             self._jobs.append(_Job(call, delay, signal, claim, key, capacity))
             return handler
 
@@ -219,6 +227,10 @@ class _EventHandlers:
             for call in calls:
                 call.validate(container, scope)
 
+    def bind_log_fields(self, item: object) -> None:
+        for call in self._handlers.get(type(item), ()):
+            call.bind_log_fields(item)
+
     async def invoke(self, container: AsyncContainer | None, *args: object) -> None:
         (event,) = args
         calls = self._handlers.get(type(event))
@@ -255,18 +267,37 @@ class _Job:
         self, container: AsyncContainer | None, shutdown: BackgroundShutdown
     ) -> None:
         while not shutdown.stopping:
-            try:
-                await self.run(container, shutdown)
-            except Exception:
-                with shutdown.task():
-                    logger.exception(
-                        "Background task %s failed and restarts", self.name
-                    )
-                    await asyncio.sleep(_RESTART_DELAY_SECONDS)
-            else:
-                return
+            with job_context(self.name):
+                try:
+                    await self._start(container, shutdown)
+                except Exception:
+                    with shutdown.task():
+                        logger.exception(
+                            "Background task %s failed and restarts", self.name
+                        )
+                        await asyncio.sleep(_RESTART_DELAY_SECONDS)
+                else:
+                    return
 
     async def run(
+        self, container: AsyncContainer | None, shutdown: BackgroundShutdown
+    ) -> None:
+        with job_context(self.name):
+            await self._start(container, shutdown)
+
+    def bind_log_fields(self, item: object) -> None:
+        self.handler.bind_log_fields(item)
+
+    async def invoke_scoped(
+        self, container: AsyncContainer | None, *args: object
+    ) -> None:
+        if container is None:
+            await self.handler.invoke(None, *args)
+        else:
+            async with container(scope=Scope.REQUEST) as scoped:
+                await self.handler.invoke(scoped, *args)
+
+    async def _start(
         self, container: AsyncContainer | None, shutdown: BackgroundShutdown
     ) -> None:
         with shutdown.task():
@@ -286,15 +317,6 @@ class _Job:
             for _ in range(self.concurrency):
                 group.create_task(consumer.run(self.source, self.delay_seconds))
 
-    async def invoke_scoped(
-        self, container: AsyncContainer | None, *args: object
-    ) -> None:
-        if container is None:
-            await self.handler.invoke(None, *args)
-        else:
-            async with container(scope=Scope.REQUEST) as scoped:
-                await self.handler.invoke(scoped, *args)
-
     async def _repeat(
         self,
         container: AsyncContainer | None,
@@ -305,11 +327,12 @@ class _Job:
         assert self.delay_seconds is not None
         while not shutdown.stopping:
             signal.clear()
-            try:
-                with shutdown.operation():
-                    await self.invoke_scoped(container)
-            except Exception:
-                logger.exception("Periodic task %s failed", self.name)
+            with job_context(self.name):
+                try:
+                    with shutdown.operation():
+                        await self.invoke_scoped(container)
+                except Exception:
+                    logger.exception("Periodic task %s failed", self.name)
             if not shutdown.stopping:
                 await _wait(signal, self.delay_seconds)
 
@@ -334,10 +357,11 @@ class _Pump:
     async def run(self, source: _Call, delay_seconds: float) -> None:
         with self._shutdown.task():
             while not self._shutdown.stopping:
-                try:
-                    await self._deliver(source, delay_seconds)
-                except Exception:
-                    logger.exception("Consumer %s failed", self._job.name)
+                with job_context(self._job.name):
+                    try:
+                        await self._deliver(source, delay_seconds)
+                    except Exception:
+                        logger.exception("Consumer %s failed", self._job.name)
                 await asyncio.sleep(0)
 
     async def _deliver(self, source: _Call, delay_seconds: float) -> None:
@@ -352,6 +376,7 @@ class _Pump:
                 if item is None:
                     return
                 release.enter_context(self._shutdown.operation())
+                self._job.bind_log_fields(item)
                 if self._job.key is not None:
                     key = self._job.key(item)
                     if key in self._busy:
@@ -382,7 +407,11 @@ class _Call:
         *,
         positional: bool = False,
         role: Literal["source", "handler", "wakeup"] = "handler",
+        log_fields: LogFields[Any] | None = None,
     ) -> None:
+        if log_fields is not None and _call_kind(log_fields) != "sync":
+            raise TypeError("log_fields must be a synchronous callable")
+        self._log_fields = log_fields
         self.name = getattr(target, "__qualname__", type(target).__qualname__)
         self._label = f"Background {role} {self.name}"
         kind = _call_kind(target)
@@ -411,6 +440,10 @@ class _Call:
                     "Check the provider and its dependencies. Background handlers have no request context."
                 )
                 raise FeatureConfigurationError(msg)
+
+    def bind_log_fields(self, item: object) -> None:
+        if self._log_fields is not None:
+            bind_job_fields(item, self._log_fields, handler=self.name)
 
     async def invoke(self, container: AsyncContainer | None, *args: object) -> Any:
         services = {}

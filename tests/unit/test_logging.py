@@ -24,6 +24,8 @@ from fastapi_canon.logging import Logging, Redaction, RequestLogging
         pytest.param({"overrides": {"httpx": "TRACE"}}, id="unknown-override-level"),
         pytest.param({"overrides": {"": "DEBUG"}}, id="empty-override-name"),
         pytest.param({"requests": True}, id="boolean-requests"),
+        pytest.param({"level": "OFF"}, id="disabled-level"),
+        pytest.param({"exclusive": "root"}, id="string-exclusive"),
     ],
 )
 def test_invalid_logging_settings(options: dict[str, Any]) -> None:

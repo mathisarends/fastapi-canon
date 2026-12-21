@@ -5,8 +5,8 @@ from uuid import uuid4
 from fastapi import FastAPI
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
-from structlog.contextvars import bound_contextvars
 
+from fastapi_canon.composition.log_context import log_context
 from fastapi_canon.logging import RequestLogging
 
 logger = logging.getLogger("fastapi_canon.access")
@@ -50,6 +50,9 @@ class _RequestLogging:
             )
 
             add_websocket_middleware(scope, WebSocketLogging(self._options))
+            with log_context():
+                await self._app(scope, receive, send)
+            return
         if scope["type"] != "http":
             await self._app(scope, receive, send)
             return
@@ -58,7 +61,7 @@ class _RequestLogging:
             await self._observe(scope, receive, send, request_id=None)
             return
         request_id = uuid4().hex
-        with bound_contextvars(request_id=request_id):
+        with log_context(request_id=request_id):
             await self._observe(scope, receive, send, request_id=request_id)
 
     async def _observe(
@@ -66,6 +69,7 @@ class _RequestLogging:
     ) -> None:
         started = perf_counter()
         correlation = trace_fields()
+        path = scope["path"].removeprefix(scope.get("root_path", ""))
         if request_id is not None:
             correlation["request_id"] = request_id
         status: int | None = None
@@ -86,7 +90,8 @@ class _RequestLogging:
                 elif (
                     status is not None
                     and 200 <= status < 300
-                    and route in self._options.exclude_success
+                    and (path if route is None else route)
+                    in self._options.exclude_success
                 ):
                     return
                 duration_ms = round(duration_ms, 2)

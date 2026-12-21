@@ -13,6 +13,8 @@ import structlog
 from structlog.stdlib import ProcessorFormatter
 from structlog.typing import EventDict, Processor, WrappedLogger
 
+from fastapi_canon.composition.job_logging import JobLogging, activated_job_logging
+from fastapi_canon.composition.log_context import log_context
 from fastapi_canon.composition.redaction import MaskSecrets
 from fastapi_canon.composition.request_logging import trace_fields
 from fastapi_canon.errors import FeatureConfigurationError
@@ -76,12 +78,18 @@ def formatter_factory(
     )
 
 
+def level_number(level: str) -> int:
+    if level == "OFF":
+        return logging.CRITICAL + 1
+    return logging.getLevelNamesMapping()[level]
+
+
 def _install(config: Logging, service: Service, stack: ExitStack) -> None:
     root = logging.getLogger()
     handler = OutputHandler(sys.stdout if config.stream == "stdout" else sys.stderr)
     stack.callback(handler.close)
     handler.setFormatter(formatter_factory(config, service)())
-    levels = {
+    levels: dict[str, str] = {
         "": config.dependencies,
         "fastapi_canon": config.level,
         _APP: config.level,
@@ -90,16 +98,20 @@ def _install(config: Logging, service: Service, stack: ExitStack) -> None:
         levels[name] = level
         levels[f"{_APP}.{name}"] = level
     handler.addFilter(_OutputLevels(levels))
+    if config.exclusive:
+        _detach_handlers(stack)
     root.addHandler(handler)
     stack.callback(root.removeHandler, handler)
-    for name, level in levels.items():
+    for name, threshold in levels.items():
         target = logging.getLogger(name)
         stack.callback(target.setLevel, target.level)
-        target.setLevel(level)
+        target.setLevel(level_number(threshold))
 
     access = logging.getLogger("uvicorn.access")
     access.addFilter(_server_access)
     stack.callback(access.removeFilter, _server_access)
+    jobs = JobLogging(isolate=log_context, bind=structlog.contextvars.bind_contextvars)
+    stack.enter_context(activated_job_logging(jobs))
     if structlog.is_configured():
         stack.callback(structlog.configure, **structlog.get_config())
     else:
@@ -123,11 +135,30 @@ class OutputHandler(logging.StreamHandler[TextIO]):
             sys.stderr.write("Canon could not emit a log record\n")
 
 
+def _detach_handlers(stack: ExitStack) -> None:
+    root = logging.getLogger()
+    for target in (root, *root.manager.loggerDict.values()):
+        if not isinstance(target, logging.Logger):
+            continue
+        foreign = [
+            handler
+            for handler in target.handlers
+            if not isinstance(handler, (OutputHandler, logging.NullHandler))
+        ]
+        for handler in reversed(foreign):
+            stack.callback(target.addHandler, handler)
+            target.removeHandler(handler)
+        if foreign and not any(
+            isinstance(handler, OutputHandler) for handler in target.handlers
+        ):
+            stack.callback(setattr, target, "propagate", target.propagate)
+            target.propagate = True
+
+
 class _OutputLevels(logging.Filter):
     def __init__(self, levels: Mapping[str, str]) -> None:
         super().__init__()
-        numbers = logging.getLevelNamesMapping()
-        self._levels = {name: numbers[level] for name, level in levels.items()}
+        self._levels = {name: level_number(level) for name, level in levels.items()}
 
     def filter(self, record: logging.LogRecord) -> bool:
         name = record.name

@@ -22,6 +22,24 @@ All notable changes to `fastapi-canon` are documented in this file.
   See the [WebSocket migration guide](docs/integrations/websockets/11-migration.md).
 - Update metric and attribute filters from `rpckit.*` to `canon.websocket.*`.
   Select `fastapi_canon.websockets` instead of `rpckit` for tracer and meter scopes.
+- With `Logging`, requests, WebSocket connections and background jobs start with
+  an empty structlog context. Move values bound before startup to
+  `Logging(fields=...)`. Allow `job_name` and `job_id` in background records and
+  plain UUID strings in place of `UUID('...')`.
+  See the [upgrade guide](docs/24-upgrading.md#update-log-context).
+
+### Added
+
+- Pass `log_fields=` to `Background.consume()` or `.on()` to add an item's IDs to
+  every record of its job, including failures.
+- Set `Logging(exclusive=True)` to detach other handlers while Canon logging is
+  active, and `overrides={"aiohttp.access": "OFF"}` to silence a logger.
+
+### Changed
+
+- Canon masks `apikey` fields and query parameters by default.
+- `RequestLogging(exclude_success=...)` matches the request path when a response
+  has no route template, such as a mounted health probe.
 
 ## 0.42.0 - 2026-12-21
 

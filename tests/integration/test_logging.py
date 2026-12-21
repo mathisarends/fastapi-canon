@@ -4,8 +4,10 @@ import logging
 import re
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from io import StringIO
 from threading import Event
 from typing import Literal
+from uuid import UUID
 
 import httpx
 import pytest
@@ -13,6 +15,8 @@ import structlog
 from fastapi import FastAPI, Response
 from fastapi.testclient import TestClient
 from pydantic import SecretBytes, SecretStr
+from starlette.responses import PlainTextResponse
+from structlog.contextvars import bind_contextvars, bound_contextvars, get_contextvars
 
 from fastapi_canon import Composition, Feature, Service, WebSocket, inspect_app
 from fastapi_canon.errors import FeatureConfigurationError
@@ -483,3 +487,139 @@ async def test_standalone_container_logs_exceptions_in_one_json_record(
     assert record["level"] == "error" and record["service"] == "jobs"
     assert "RuntimeError: job failed" in record["exception"]
     assert "request_id" not in record
+
+
+async def test_requests_neither_inherit_nor_leak_context(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    app = FastAPI()
+
+    @app.get("/jobs/{job}")
+    async def read(job: str) -> None:
+        logger.info("job.read")
+        bind_contextvars(job=job)
+
+    Composition(service="demo", logging=Logging()).build(app)
+    transport = httpx.ASGITransport(app)
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(transport=transport, base_url="http://test") as client,
+    ):
+        with bound_contextvars(stale_job="old", request_id="outer"):
+            await client.get("/jobs/first")
+            await client.get("/jobs/second")
+            assert get_contextvars() == {"stale_job": "old", "request_id": "outer"}
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert all("stale_job" not in record for record in records)
+    assert [record.get("job") for record in records] == [None, "first", None, "second"]
+    first, first_access, second, second_access = [r["request_id"] for r in records]
+    assert first == first_access != second == second_access
+    assert "outer" not in (first, second)
+
+
+async def test_websockets_do_not_inherit_context(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    tasks = WebSocket("/rpc", default_namespace="tasks")
+
+    @tasks.method()
+    async def ping() -> str:
+        logger.info("pinged")
+        return "pong"
+
+    app = Composition(
+        features=[Feature(name="tasks", sockets=[tasks])],
+        service="tasks",
+        logging=Logging(),
+    ).build(FastAPI())
+    with (
+        bound_contextvars(stale_job="old"),
+        TestClient(app) as client,
+        client.websocket_connect("/rpc") as socket,
+    ):
+        socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "tasks.ping"})
+        assert socket.receive_json()["result"] == "pong"
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    correlated = [record for record in records if "connection_id" in record]
+    assert [record["event"] for record in correlated] == [
+        "pinged",
+        "rpc.request",
+        "websocket.connection",
+    ]
+    assert all("stale_job" not in record for record in correlated)
+
+
+def test_exclusive_output_detaches_other_handlers_until_exit(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    unmasked = StringIO()
+    foreign = logging.StreamHandler(unmasked)
+    root = logging.getLogger()
+    vendor = logging.getLogger("vendor.sdk")
+    vendor.propagate = False
+    for target in (root, vendor):
+        target.addHandler(foreign)
+    attached = tuple(root.handlers)
+    try:
+        with Logging(exclusive=True).activate(service="cli"):
+            vendor.warning("Bearer provider-secret")
+            logger.info("cli.started")
+        assert tuple(root.handlers) == attached
+        assert vendor.handlers == [foreign] and not vendor.propagate
+        assert unmasked.getvalue() == ""
+        vendor.warning("restored")
+        assert unmasked.getvalue() == "restored\n"
+    finally:
+        vendor.propagate = True
+        for target in (root, vendor):
+            target.removeHandler(foreign)
+    events = [
+        json.loads(line)["event"] for line in capsys.readouterr().out.splitlines()
+    ]
+    assert events == ["Bearer [REDACTED]", "cli.started"]
+
+
+def test_off_silences_a_logger_and_its_children(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    logs = Logging(overrides={"aiohttp.access": "OFF", "aiohttp.access.audit": "INFO"})
+    with logs.activate(service="cli"):
+        logging.getLogger("aiohttp.access").critical("GET /raw/secret")
+        logging.getLogger("aiohttp.access.server").critical("GET /raw/secret")
+        logging.getLogger("aiohttp.access.audit").info("audited")
+        logging.getLogger("aiohttp.server").warning("slow")
+    events = [
+        json.loads(line)["event"] for line in capsys.readouterr().out.splitlines()
+    ]
+    assert events == ["audited", "slow"]
+
+
+def test_exclude_success_matches_the_path_without_a_route_template(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    app = FastAPI()
+    app.mount("/ops", PlainTextResponse("ok"))
+    requests = RequestLogging(exclude_success=["/ops/healthz", "/absent"])
+    logs = Logging(requests=requests)
+    with TestClient(Composition(service="demo", logging=logs).build(app)) as client:
+        statuses = [
+            client.get(path).status_code
+            for path in ("/ops/healthz", "/ops/status", "/absent")
+        ]
+    assert statuses == [200, 200, 404]
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [(record["route"], record["status"]) for record in records] == [
+        (None, 200),
+        (None, 404),
+    ]
+
+
+def test_uuids_are_readable_and_unseparated_api_keys_are_masked(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_id = UUID(int=7)
+    with Logging().activate(service="cli"):
+        logger.info("run", run_id=run_id, apiKey="hidden", url="/v1?apikey=hidden")
+    output = capsys.readouterr().out
+    assert "hidden" not in output
+    assert json.loads(output)["run_id"] == str(run_id)

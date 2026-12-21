@@ -16,3 +16,5 @@ For Alembic migrations, see `fastapi-canon db --help`.
 Register a `Background` group on `Feature(background=[jobs])`. Events, periodic
 runs and queue items each get a fresh REQUEST scope. Long-running listeners
 use APP scope. Pass business IDs explicitly, since jobs have no HTTP identity.
+To put an item's ID on every log record of its job, set `log_fields=` on
+`.consume()` or `.on()`.

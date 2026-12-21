@@ -8,6 +8,13 @@ For older releases, follow the linked guides for complete instructions.
 Follow the [WebSocket migration steps](integrations/websockets/11-migration.md#update-websocket-namespaces-and-clients)
 to update namespace declarations, regenerate clients and adjust telemetry filters.
 
+## Update log context
+
+With `Logging`, requests, WebSocket connections and background jobs no longer
+inherit structlog context variables from the code that started them. Move constant
+values to `Logging(fields=...)` and bind request values in the application's
+middleware or dependencies. Accept `job_name` and `job_id` in background records.
+
 ## Upgrade to 0.42.0
 
 ### Rename Canon routers
