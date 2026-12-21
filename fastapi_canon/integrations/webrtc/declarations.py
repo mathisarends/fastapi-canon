@@ -19,6 +19,7 @@ from fastapi_canon.integration import (
     IntegrationContext,
     IntegrationRoute,
     RouteContext,
+    attach_route,
 )
 from fastapi_canon.integrations.webrtc.admission import (
     admission,
@@ -28,6 +29,7 @@ from fastapi_canon.integrations.webrtc.admission import (
     resolver_after_gates,
     router_admission,
 )
+from fastapi_canon.integrations.webrtc.contract import MountedSession
 from fastapi_canon.integrations.webrtc.peer import Peer
 from fastapi_canon.integrations.webrtc.signaling import (
     Direction,
@@ -73,7 +75,7 @@ class WebRTC(Integration):
         }
         root = context.root_router or APIRouter()
         router = APIRouter(prefix=root.prefix)
-        for _, part in context.parts:
+        for feature, part in context.parts:
             if not isinstance(part, Session):
                 raise FeatureConfigurationError("WebRTC requires a @webrtc declaration")
             path = root.prefix + part.path
@@ -81,7 +83,7 @@ class WebRTC(Integration):
             if key in paths:
                 raise FeatureConfigurationError(f"Duplicate WebSocket path: {path}")
             paths.add(key)
-            _mount(router, part, self, inherited=root.dependencies)
+            _mount(router, part, self, feature=feature, inherited=root.dependencies)
 
         def install(app: FastAPI, container: AsyncContainer | None) -> None:
             app.include_router(router)
@@ -144,6 +146,7 @@ def _mount(
     part: Session,
     options: WebRTC,
     *,
+    feature: str,
     inherited: Sequence[Dependency],
 ) -> None:
     async def static_servers() -> _Servers:
@@ -175,6 +178,17 @@ def _mount(
         )
 
     endpoint.__dict__["__canon_admission__"] = router_admission
+    attach_route(
+        endpoint,
+        MountedSession(
+            feature=feature,
+            factory=part.factory,
+            offerer=part.offerer,
+            audio=part.audio,
+            video=part.video,
+            connection_timeout_seconds=options.connection_timeout_seconds,
+        ),
+    )
     router.add_api_websocket_route(
         part.path,
         endpoint,
