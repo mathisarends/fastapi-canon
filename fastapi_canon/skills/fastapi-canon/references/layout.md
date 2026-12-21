@@ -1,18 +1,18 @@
-# Layout
+# Wire a feature
 
-```text
-src/backend/
-  app.py                       Composition + create_app
-  features/projects/
-    feature.py                 Feature(...)
-    domain/                    Rules, plain exceptions
-    application/               Services and the ports (ABC) they need
-    infrastructure/            Port implementations, di.py (Dishka Provider)
-    presentation/              router.py, schemas.py, errors.py
+Keep business rules and services in plain Python. Bind their dependencies
+in a Dishka provider. `Composition` builds one container for the app.
+
+```python
+projects = Feature(name="projects", routers=[router], providers=[ProjectsProvider])
+app = Composition(features=[projects], prefix="/api").build(FastAPI())
 ```
 
-Dependencies point inward: domain ← application ← infrastructure/presentation.
-Keep FastAPI, Dishka and Canon out of domain and application. Create only the
-layers a feature needs. Features talk through application contracts.
-
-Full example: [reference service](https://github.com/mathisarends/fastapi-canon/tree/main/examples/reference-service/src/app).
+- Use static `provide(Impl, provides=Port, scope=Scope.REQUEST)` bindings
+  so the error checker can follow calls. Group related features in a `Bundle`.
+- From `fastapi_canon.integrations`, use `FeatureIntegrations` for contributions
+  and `AppIntegrations` for shared configuration. Pass each via `integrations=`
+  on `Feature` and `Composition` respectively.
+- For structured request logs, see `fastapi_canon.logging`. For tracing,
+  pair feature instrumentation with app telemetry in
+  `fastapi_canon.integrations.opentelemetry`.

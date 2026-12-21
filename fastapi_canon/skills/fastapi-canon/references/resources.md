@@ -1,24 +1,18 @@
-# Resources
+# Choose a transaction boundary
 
-`fastapi_canon.integrations.database` (`sqlite`/`postgres` + `migrations` extras):
+Import `Database` from `fastapi_canon.integrations.database`. Pair
+`FeatureIntegrations(tables=[ProjectRow])` with `AppIntegrations(database=Database(url=...))`.
+Inject `AsyncSession` into repositories. The request commits on success and
+rolls back when an exception escapes.
 
-```python
-from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
+For Alembic migrations, see `fastapi-canon db --help`.
 
-database = Database(url=settings.database_url, migrations=AlembicMigrations(...))
-projects = Feature(
-    name="projects", integrations=FeatureIntegrations(tables=[ProjectRow])
-)
-Composition(features=[projects], integrations=AppIntegrations(database=database))
-```
+- Use `Inject[T]` to share the handler's transaction.
+- In a stream, socket loop or listener, use `Inject[Scoped[T]]` for a fresh
+  transaction per call. Register `T` with async `__call__` at REQUEST scope.
+- For several calls in one transaction, provide `ServiceScope[T]` at APP scope.
+  Exit its `async with` block before yielding or waiting for input.
 
-- Each request is one transaction: commit on success, rollback when an
-  exception escapes. Repositories inject `AsyncSession` and never commit.
-- For streams, socket loops and long-lived tasks, register a use case `T`
-  with async `__call__` at REQUEST scope. Inject `Inject[Scoped[T]]` for one
-  transaction per call. `Composition` supplies the wrapper automatically.
-  To share one transaction across methods, provide `ServiceScope[T]` at APP
-  scope and leave its `async with` block before yielding or waiting for input.
-- Migrations: `fastapi-canon db revision --autogenerate`, `db upgrade head`.
-
-Guide: [database](https://github.com/mathisarends/fastapi-canon/blob/main/docs/09-database.md).
+Register a `Background` group on `Feature(background=[jobs])`. Events, periodic
+runs and queue items each get a fresh REQUEST scope. Long-running listeners
+use APP scope. Pass business IDs explicitly, since jobs have no HTTP identity.

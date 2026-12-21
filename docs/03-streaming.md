@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from fastapi_canon import Inject, Router
 
-router = Router(prefix="/runs")
+router = Router(namespace="runs", prefix="/runs")
 
 
 class RunEvent(BaseModel):
@@ -29,7 +29,6 @@ async def require_run(run_id: str, runs: Inject[RunService]) -> None:
 @router.get(
     "/{run_id}/events",
     response_class=EventSourceResponse,
-    operation_id="runs.events",
     raises=[run_not_found],
     dependencies=[Depends(require_run)],
 )
