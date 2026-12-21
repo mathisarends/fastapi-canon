@@ -3,6 +3,11 @@
 Apply the steps between your installed and target versions, oldest first.
 For older releases, follow the linked guides for complete instructions.
 
+## Update WebSocket applications
+
+Follow the [WebSocket migration steps](integrations/websockets/11-migration.md#update-websocket-namespaces-and-clients)
+to update namespace declarations, regenerate clients and adjust telemetry filters.
+
 ## Upgrade to 0.42.0
 
 ### Rename Canon routers

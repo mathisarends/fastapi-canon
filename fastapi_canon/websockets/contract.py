@@ -27,8 +27,8 @@ from fastapi_canon.websockets.errors import (
     RpcErrorBinding,
 )
 from fastapi_canon.websockets.protocol import (
-    ChannelPathParams,
     RpcProtocol,
+    WebSocketPathParams,
 )
 from fastapi_canon.websockets.sockets import SocketProtocol
 from fastapi_canon.websockets.streams import RpcStreamDirection
@@ -38,6 +38,7 @@ from fastapi_canon.websockets.websocket import (
 )
 
 if TYPE_CHECKING:
+    # smelt: ignore-next[architecture/import-cycle] -- Endpoint types only.
     from fastapi_canon.websockets.definition import (
         RpcAnyEndpoint,
         RpcDefinition,
@@ -193,7 +194,7 @@ def contract_from_endpoints(
                 path_model = endpoint.stream.path_model
             case RpcSocketEndpoint():
                 path_model = endpoint.socket.path_model
-        if path_model is not None and issubclass(path_model, ChannelPathParams):
+        if path_model is not None and issubclass(path_model, WebSocketPathParams):
             missing = path_model.missing_path_inputs(
                 re.findall(r"{([^{}]+)}", endpoint.path)
             )
@@ -255,7 +256,7 @@ def _server(
     document: ServerDocument = {
         "name": endpoint.name,
         "url": url,
-        "x-rpckit-transport": transport,
+        "x-canon-transport": transport,
     }
     if endpoint.summary:
         document["summary"] = endpoint.summary
@@ -292,7 +293,7 @@ def _socket(
     if definition.closes:
         details["closes"] = [_close(binding) for binding in definition.closes]
     if definition.protocol is not None:
-        details["x-rpckit-protocol"] = _socket_protocol(definition.protocol)
+        details["x-canon-protocol"] = _socket_protocol(definition.protocol)
     summary = definition.summary or endpoint.summary
     return {
         "name": definition.name,
@@ -320,7 +321,7 @@ def _close(binding: RpcErrorBinding[Any]) -> CloseDocument:
     assert binding.rejection is not None
     document: CloseDocument = {
         "code": REJECTION_CLOSE_CODES[binding.rejection],
-        "x-rpckit-code": binding.code,
+        "x-canon-code": binding.code,
     }
     if (reason := binding.static_message) is not None:
         document["reason"] = close_reason(reason)

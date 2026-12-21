@@ -24,7 +24,7 @@ from fastapi_canon.websockets import (
     RpcRejection,
     RpcRejections,
     Socket,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from fastapi_canon.websockets.adapters.fastapi import (
     CanonWebSocketRouter,
@@ -44,7 +44,7 @@ class EchoParams(BaseModel):
 def create_service(
     *, path: str = "/rpc", connections: list[Connection] | None = None
 ) -> RpcDefinition:
-    channel = WebSocketChannel(namespace="demo")
+    channel = WebSocketNamespace("demo")
 
     @channel.method()
     async def echo(params: EchoParams, connection: Inject[Connection]) -> EchoParams:
@@ -53,7 +53,7 @@ def create_service(
         return params
 
     service = RpcDefinition()
-    service.socket(path, channels=(channel,))
+    service.socket(path, namespaces=(channel,))
     return service
 
 
@@ -123,7 +123,7 @@ def test_repeated_test_client_disconnects_do_not_leak_cancellation() -> None:
 
 
 def test_router_serves_binary_stream() -> None:
-    channel = WebSocketChannel(namespace="media")
+    channel = WebSocketNamespace("media")
 
     @channel.stream()
     async def frames() -> AsyncIterator[bytes]:
@@ -160,7 +160,7 @@ async def test_send_preserves_unexpected_runtime_errors() -> None:
 
 
 def test_router_serves_bidirectional_streams_without_cancellation_leaks() -> None:
-    channel = WebSocketChannel(namespace="voice")
+    channel = WebSocketNamespace("voice")
 
     @channel.stream()
     async def media(
@@ -186,7 +186,7 @@ def test_router_serves_bidirectional_streams_without_cancellation_leaks() -> Non
 
 
 def test_router_rejects_invalid_stream_path_variables_as_not_found() -> None:
-    channel = WebSocketChannel(namespace="voice")
+    channel = WebSocketNamespace("voice")
 
     @channel.stream()
     async def media(session_id: int, output: Inject[BinaryOutput]) -> None: ...
@@ -238,7 +238,7 @@ def test_before_accept_supplies_injected_context() -> None:
         def __init__(self, name: str) -> None:
             self.name = name
 
-    channel = WebSocketChannel(namespace="auth")
+    channel = WebSocketNamespace("auth")
 
     @channel.method()
     async def who(principal: Inject[Principal]) -> str:
@@ -248,7 +248,7 @@ def test_before_accept_supplies_injected_context() -> None:
         return {Principal: Principal("Ada")}
 
     service = RpcDefinition()
-    service.socket("/auth", channels=(channel,), before_accept=authenticate)
+    service.socket("/auth", namespaces=(channel,), before_accept=authenticate)
     web = FastAPI()
     web.include_router(router_for(service))
     with TestClient(web) as client, client.websocket_connect("/auth") as websocket:
@@ -404,13 +404,13 @@ def create_job_service(
     *,
     rejects: tuple[RpcErrorBinding[Any], ...] = (),
 ) -> RpcDefinition:
-    events = WebSocketChannel(namespace="jobs")
+    events = WebSocketNamespace("jobs")
 
     @events.method()
     async def describe(session: Inject[JobSession]) -> str:
         return f"{session.actor.name}:{session.job.id}"
 
-    output = WebSocketChannel(namespace="output")
+    output = WebSocketNamespace("output")
 
     @output.stream()
     async def frames(
@@ -424,7 +424,7 @@ def create_job_service(
             if released is not None:
                 released.append(True)
 
-    failing = WebSocketChannel(namespace="failing")
+    failing = WebSocketNamespace("failing")
 
     @failing.stream()
     async def broken(session: Inject[JobSession]) -> AsyncIterator[bytes]:
@@ -433,7 +433,7 @@ def create_job_service(
 
     service = RpcDefinition(rejects=rejects)
     service.socket(
-        "/jobs/{job_id}/events", channels=(events,), name="events", context=JobSession
+        "/jobs/{job_id}/events", namespaces=(events,), name="events", context=JobSession
     )
     service.stream("/jobs/{job_id}/output", frames, name="output", context=JobSession)
     service.stream("/jobs/{job_id}/broken", broken, name="broken", context=JobSession)
@@ -840,11 +840,11 @@ def test_custom_handlers_use_rejection_precedence_after_acceptance(policy: str) 
     route_binding = RpcErrorBinding(
         JobNotFound, message="routes", rejection=RpcRejection.FORBIDDEN
     )
-    channel = WebSocketChannel(namespace="jobs")
+    channel = WebSocketNamespace("jobs")
     service = RpcDefinition(rejects=(service_binding,))
     endpoint = service.socket(
         "/jobs/{job_id}/events",
-        channels=(channel,),
+        namespaces=(channel,),
         context=JobSession,
         rejects=() if policy == "service" else (endpoint_binding,),
     )
@@ -1103,7 +1103,7 @@ class JobDeleted(Exception):
 
 
 def create_socket_app(released: list[bool]) -> FastAPI:
-    shell = WebSocketChannel(namespace="jobs")
+    shell = WebSocketNamespace("jobs")
 
     @socket_of(
         shell,

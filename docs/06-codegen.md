@@ -116,7 +116,7 @@ requests and streams.
 ## RPC connections
 
 Shared RPC calls open a socket on first use. For a
-[dedicated channel](integrations/websockets/01-services.md#dedicated-connections),
+[dedicated namespace](integrations/websockets/01-services.md#dedicated-connections),
 open a session first. Closing the client also closes its sessions.
 
 ```python

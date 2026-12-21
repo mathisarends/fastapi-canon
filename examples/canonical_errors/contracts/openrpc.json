@@ -126,11 +126,11 @@
         {
           "code": -32000,
           "message": "Project not found",
+          "x-canon-code": "project_missing",
           "x-canon-problem-schema": {
             "$ref": "#/components/schemas/ProjectMissingProblem"
           },
-          "x-canon-problem-type": "https://api.example.com/problems/project_missing",
-          "x-rpckit-code": "project_missing"
+          "x-canon-problem-type": "https://api.example.com/problems/project_missing"
         }
       ],
       "name": "projects.cancel",
@@ -160,7 +160,7 @@
               "default": "{baseUrl}"
             }
           },
-          "x-rpckit-transport": {
+          "x-canon-transport": {
             "frameType": "text",
             "messageEncoding": "json",
             "type": "websocket"
@@ -185,7 +185,7 @@
           "default": "{baseUrl}"
         }
       },
-      "x-rpckit-transport": {
+      "x-canon-transport": {
         "frameType": "text",
         "messageEncoding": "json",
         "type": "websocket"
@@ -204,7 +204,7 @@
   "x-rpc-request-cancellation": {
     "error": {
       "code": -32800,
-      "x-rpckit-code": "request_cancelled"
+      "x-canon-code": "request_cancelled"
     },
     "method": "$/cancelRequest",
     "notification": true,

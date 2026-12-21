@@ -104,7 +104,7 @@ Bindings have the same settings as an `RpcError`:
   instead of a call.
 
 The most specific exception class wins. A method's binding overrides the one of its
-channel, and a child channel's overrides its parent's:
+namespace, and a child namespace's overrides its parent's:
 
 ```python
 permission_denied = RpcErrorBinding(PermissionError, code="permission_denied")

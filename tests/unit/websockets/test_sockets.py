@@ -16,7 +16,7 @@ from fastapi_canon.websockets import (
     RpcSocketEndpoint,
     Socket,
     SocketProtocol,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
 from pydantic import BaseModel
@@ -88,7 +88,7 @@ async def relay(socket: Socket, upstream: Upstream) -> None:
         upstream.released.set()
 
 
-browser = WebSocketChannel(namespace="browser")
+browser = WebSocketNamespace("browser")
 
 
 @socket_of(
@@ -144,7 +144,7 @@ async def test_failures_close_with_declared_outcomes(
 
 
 async def test_a_catch_all_binding_configures_the_internal_error_reason() -> None:
-    channel = WebSocketChannel(namespace="browser")
+    channel = WebSocketNamespace("browser")
 
     @socket_of(
         channel,
@@ -204,7 +204,7 @@ async def test_pre_acceptance_failures_reject_the_handshake() -> None:
 
 
 async def test_handlers_close_with_explicit_codes() -> None:
-    channel = WebSocketChannel(namespace="browser")
+    channel = WebSocketNamespace("browser")
     cleaned = asyncio.Event()
 
     @socket_of(channel, "cdp")
@@ -223,7 +223,7 @@ async def test_handlers_close_with_explicit_codes() -> None:
 
 
 async def test_undeclared_message_types_are_rejected() -> None:
-    channel = WebSocketChannel(namespace="browser")
+    channel = WebSocketNamespace("browser")
     sent: list[Exception] = []
 
     @socket_of(channel, "cdp", messages=(MessageType.TEXT,))
@@ -278,7 +278,7 @@ async def test_middleware_counts_messages_in_both_directions() -> None:
 
 
 async def test_path_variables_are_validated_before_acceptance() -> None:
-    channel = WebSocketChannel(namespace="browser")
+    channel = WebSocketNamespace("browser")
     seen: list[UUID] = []
 
     @socket_of(channel, "page")
@@ -308,7 +308,7 @@ def test_contract_exports_sockets_outside_json_rpc_methods() -> None:
     )
 
     assert document["methods"] == []
-    assert document["x-rpckit-sockets"] == [
+    assert document["x-canon-sockets"] == [
         {
             "name": "browser.cdp",
             "url": "wss://{host}/browser/cdp",
@@ -319,12 +319,12 @@ def test_contract_exports_sockets_outside_json_rpc_methods() -> None:
             "closes": [
                 {
                     "code": 1008,
-                    "x-rpckit-code": "browser_not_found",
+                    "x-canon-code": "browser_not_found",
                     "reason": "Unknown browser",
                 },
                 {
                     "code": 1011,
-                    "x-rpckit-code": "cdp_unavailable",
+                    "x-canon-code": "cdp_unavailable",
                     "reason": "Browser CDP unavailable",
                 },
             ],
@@ -333,7 +333,7 @@ def test_contract_exports_sockets_outside_json_rpc_methods() -> None:
 
 
 def test_sockets_must_inject_the_socket_once() -> None:
-    channel = WebSocketChannel(namespace="browser")
+    channel = WebSocketNamespace("browser")
 
     with pytest.raises(ProtocolDefinitionError, match="exactly once"):
 
@@ -342,7 +342,7 @@ def test_sockets_must_inject_the_socket_once() -> None:
 
 
 def test_sockets_must_be_coroutines_returning_none() -> None:
-    channel = WebSocketChannel(namespace="browser")
+    channel = WebSocketNamespace("browser")
 
     with pytest.raises(ProtocolDefinitionError, match="async function"):
 
@@ -357,7 +357,7 @@ def test_sockets_must_be_coroutines_returning_none() -> None:
 
 
 def test_socket_declarations_are_validated() -> None:
-    channel = WebSocketChannel(namespace="browser")
+    channel = WebSocketNamespace("browser")
 
     async def proxy(socket: Inject[Socket]) -> None: ...
 
@@ -374,7 +374,7 @@ def test_socket_declarations_are_validated() -> None:
 
 
 def test_socket_path_parameters_must_be_path_variables() -> None:
-    channel = WebSocketChannel(namespace="browser")
+    channel = WebSocketNamespace("browser")
 
     @socket_of(channel)
     async def page(browser_id: str, socket: Inject[Socket]) -> None: ...
@@ -391,7 +391,7 @@ def test_sockets_can_only_be_mounted_once() -> None:
 
 
 def test_socket_names_share_the_operation_namespace() -> None:
-    channel = WebSocketChannel(namespace="browser")
+    channel = WebSocketNamespace("browser")
 
     @channel.method("cdp")
     async def method() -> None: ...
@@ -403,7 +403,7 @@ def test_socket_names_share_the_operation_namespace() -> None:
 
 
 def test_service_sockets_take_channels_or_a_socket_handler() -> None:
-    channel = WebSocketChannel(namespace="terminal")
+    channel = WebSocketNamespace("terminal")
 
     @socket_of(channel)
     async def shell(socket: Inject[Socket]) -> None: ...
@@ -411,13 +411,13 @@ def test_service_sockets_take_channels_or_a_socket_handler() -> None:
     async def undecorated(socket: Inject[Socket]) -> None: ...
 
     service = RpcDefinition()
-    with pytest.raises(ProtocolDefinitionError, match=r"channels=... or a"):
+    with pytest.raises(ProtocolDefinitionError, match=r"namespaces=... or a"):
         service.socket("/rpc")
-    with pytest.raises(ProtocolDefinitionError, match="either channels"):
-        service.socket("/shell", shell, channels=(WebSocketChannel(namespace="other"),))
+    with pytest.raises(ProtocolDefinitionError, match="either namespaces"):
+        service.socket("/shell", shell, namespaces=(WebSocketNamespace("other"),))
     with pytest.raises(ProtocolDefinitionError, match="only apply to JSON-RPC"):
         service.socket("/shell", shell, path_model=BaseModel)
-    with pytest.raises(ProtocolDefinitionError, match=r"@channel\.socket\(\)"):
+    with pytest.raises(ProtocolDefinitionError, match=r"@router\.socket\(\)"):
         service.socket("/shell", undecorated)
 
     endpoint = service.socket("/shell", shell)
@@ -434,7 +434,7 @@ CDP = SocketProtocol(
 
 
 async def test_a_declared_protocol_is_exported_and_visible_to_the_handler() -> None:
-    channel = WebSocketChannel(namespace="browser")
+    channel = WebSocketNamespace("browser")
     seen: list[SocketProtocol | None] = []
 
     @socket_of(channel, "cdp", protocol=CDP)
@@ -447,7 +447,7 @@ async def test_a_declared_protocol_is_exported_and_visible_to_the_handler() -> N
     service.socket("/browser/cdp", cdp)
     document = service.contract(title="Browser", base_url="wss://h").to_openrpc()
 
-    assert document["x-rpckit-sockets"][0]["x-rpckit-protocol"] == {
+    assert document["x-canon-sockets"][0]["x-canon-protocol"] == {
         "name": "cdp",
         "version": "1.3",
         "encoding": "json",
@@ -465,7 +465,7 @@ async def test_a_declared_protocol_is_exported_and_visible_to_the_handler() -> N
 def test_sockets_without_a_protocol_export_no_protocol() -> None:
     document = _service().contract(title="Browser", base_url="wss://h").to_openrpc()
 
-    assert "x-rpckit-protocol" not in document["x-rpckit-sockets"][0]
+    assert "x-canon-protocol" not in document["x-canon-sockets"][0]
 
 
 def test_protocol_declarations_are_validated() -> None:
@@ -487,4 +487,4 @@ def test_protocol_declarations_are_validated() -> None:
     async def proxy(socket: Inject[Socket]) -> None: ...
 
     with pytest.raises(ProtocolDefinitionError, match="SocketProtocol"):
-        socket_of(WebSocketChannel(namespace="browser"), protocol="cdp")(proxy)
+        socket_of(WebSocketNamespace("browser"), protocol="cdp")(proxy)

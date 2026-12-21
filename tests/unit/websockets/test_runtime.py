@@ -21,7 +21,7 @@ from fastapi_canon.websockets import (
     RpcRejection,
     RpcRequestCancelledError,
     RpcRequestTimeoutError,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
 
@@ -71,7 +71,7 @@ async def test_hung_calls_expire_including_queued_batch_item_and_release_capacit
     entered = asyncio.Queue()
     finished = []
     recorder = DeadlineRecorder()
-    channel = WebSocketChannel(namespace="deadlines")
+    channel = WebSocketNamespace("deadlines")
 
     @channel.method()
     async def work() -> None:
@@ -91,7 +91,7 @@ async def test_hung_calls_expire_including_queued_batch_item_and_release_capacit
         ),
         middleware=[recorder],
     )
-    app.socket("/rpc", channels=[channel])
+    app.socket("/rpc", namespaces=[channel])
     async with deadline_socket(app) as (socket, _):
         await socket.client_send(json.dumps([deadline_request(i) for i in (1, 2, 3)]))
         timers = [await clock.next() for _ in range(3)]
@@ -130,7 +130,7 @@ async def test_cancel_bypasses_saturated_slots_preserves_id_types_and_cleans_sco
         async def resolve(self, dependency):
             return "dependency"
 
-    channel = WebSocketChannel(namespace="deadlines")
+    channel = WebSocketNamespace("deadlines")
 
     @channel.method()
     async def work(value: Inject[str]) -> None:
@@ -150,7 +150,7 @@ async def test_cancel_bypasses_saturated_slots_preserves_id_types_and_cleans_sco
         limits=Limits(max_concurrency=1, max_pending_requests=2),
         middleware=[recorder],
     )
-    app.socket("/rpc", channels=[channel])
+    app.socket("/rpc", namespaces=[channel])
     socket = InMemorySocket("/rpc")
     serving = asyncio.create_task(app.serve(socket, resolver=Resolver()))
     try:
@@ -193,7 +193,7 @@ async def test_cancel_bypasses_saturated_slots_preserves_id_types_and_cleans_sco
 
 
 async def test_same_batch_cancel_before_task_start_keeps_one_batch_response():
-    channel = WebSocketChannel(namespace="deadlines")
+    channel = WebSocketNamespace("deadlines")
 
     @channel.method()
     async def work() -> None:
@@ -204,7 +204,7 @@ async def test_same_batch_cancel_before_task_start_keeps_one_batch_response():
         return "pong"
 
     app = RpcDefinition(limits=Limits(max_pending_requests=2))
-    app.socket("/rpc", channels=[channel])
+    app.socket("/rpc", namespaces=[channel])
     async with deadline_socket(app) as (socket, _):
         await socket.client_send(
             json.dumps(
@@ -239,7 +239,7 @@ async def test_same_batch_cancel_before_task_start_keeps_one_batch_response():
 async def test_malformed_cancel_notifications_do_not_cancel_work(invalid):
     async with asyncio.timeout(10):
         entered, release = asyncio.Event(), asyncio.Event()
-        channel = WebSocketChannel(namespace="deadlines")
+        channel = WebSocketNamespace("deadlines")
 
         @channel.method()
         async def work() -> str:
@@ -248,7 +248,7 @@ async def test_malformed_cancel_notifications_do_not_cancel_work(invalid):
             return "completed"
 
         app = RpcDefinition(limits=Limits(max_pending_requests=1))
-        app.socket("/rpc", channels=[channel])
+        app.socket("/rpc", namespaces=[channel])
         async with deadline_socket(app) as (socket, _):
             await socket.client_send(json.dumps(deadline_request(1)))
             await entered.wait()
@@ -266,7 +266,7 @@ async def test_malformed_cancel_notifications_do_not_cancel_work(invalid):
 async def test_duplicate_in_flight_ids_close_without_overwriting_original(batch):
     async with asyncio.timeout(10):
         entered, stopped = asyncio.Event(), asyncio.Event()
-        channel = WebSocketChannel(namespace="deadlines")
+        channel = WebSocketNamespace("deadlines")
 
         @channel.method()
         async def work() -> None:
@@ -277,7 +277,7 @@ async def test_duplicate_in_flight_ids_close_without_overwriting_original(batch)
                 stopped.set()
 
         app = RpcDefinition()
-        app.socket("/rpc", channels=[channel])
+        app.socket("/rpc", namespaces=[channel])
         async with deadline_socket(app) as (socket, serving):
             if batch:
                 await socket.client_send(
@@ -306,7 +306,7 @@ async def test_cancel_is_processed_while_writer_and_outgoing_queue_are_full(inva
 
         entered, stopped = asyncio.Event(), asyncio.Event()
         recorder = DeadlineRecorder()
-        channel = WebSocketChannel(namespace="deadlines")
+        channel = WebSocketNamespace("deadlines")
 
         @channel.method()
         async def work() -> None:
@@ -323,7 +323,7 @@ async def test_cancel_is_processed_while_writer_and_outgoing_queue_are_full(inva
             limits=Limits(max_pending_requests=2, max_queue_size=1),
             middleware=[recorder],
         )
-        app.socket("/rpc", channels=[channel])
+        app.socket("/rpc", namespaces=[channel])
         try:
             async with deadline_socket(app, socket) as (socket, _):
                 await socket.client_send(json.dumps(deadline_request(1)))
@@ -366,7 +366,7 @@ async def test_middleware_interruption_returns_and_observes_failure(
                     entered.set()
                     await asyncio.Future()
 
-        channel = WebSocketChannel(namespace="deadlines")
+        channel = WebSocketNamespace("deadlines")
 
         @channel.method()
         async def work() -> int:
@@ -377,7 +377,7 @@ async def test_middleware_interruption_returns_and_observes_failure(
             middleware=[recorder, Blocking()],
             limits=Limits(request_timeout_seconds=5),
         )
-        app.socket("/rpc", channels=[channel])
+        app.socket("/rpc", namespaces=[channel])
         async with deadline_socket(app) as (socket, _):
             await socket.client_send(json.dumps(deadline_request(1)))
             await entered.wait()
@@ -399,7 +399,7 @@ async def test_middleware_interruption_returns_and_observes_failure(
 
 
 async def test_boolean_batch_id_cannot_alias_a_valid_request_id():
-    channel = WebSocketChannel(namespace="deadlines")
+    channel = WebSocketNamespace("deadlines")
     executions = []
 
     @channel.method()
@@ -408,7 +408,7 @@ async def test_boolean_batch_id_cannot_alias_a_valid_request_id():
         return 42
 
     app = RpcDefinition()
-    app.socket("/rpc", channels=[channel])
+    app.socket("/rpc", namespaces=[channel])
     async with deadline_socket(app) as (socket, _):
         await socket.client_send(
             json.dumps([deadline_request(True), deadline_request(1)])
@@ -421,14 +421,14 @@ async def test_boolean_batch_id_cannot_alias_a_valid_request_id():
 
 
 async def test_response_frames_from_the_client_are_invalid_requests():
-    channel = WebSocketChannel(namespace="deadlines")
+    channel = WebSocketNamespace("deadlines")
 
     @channel.method()
     async def work() -> int:
         return 42
 
     app = RpcDefinition()
-    app.socket("/rpc", channels=[channel])
+    app.socket("/rpc", namespaces=[channel])
     async with deadline_socket(app) as (socket, _):
         await socket.client_send(
             json.dumps({"jsonrpc": "2.0", "id": "server:1", "result": True})
@@ -458,7 +458,7 @@ async def test_shutdown_cancellation_releases_admission_without_cancelled_respon
         before = asyncio.all_tasks()
         entered, stopped = asyncio.Event(), asyncio.Event()
         recorder = DeadlineRecorder()
-        channel = WebSocketChannel(namespace="deadlines")
+        channel = WebSocketNamespace("deadlines")
 
         @channel.method()
         async def work() -> None:
@@ -469,7 +469,7 @@ async def test_shutdown_cancellation_releases_admission_without_cancelled_respon
                 stopped.set()
 
         app = RpcDefinition(middleware=[recorder])
-        app.socket("/rpc", channels=[channel])
+        app.socket("/rpc", namespaces=[channel])
         socket = InMemorySocket("/rpc")
         serving = asyncio.create_task(app.serve(socket))
         await socket.client_send(json.dumps(deadline_request(1)))
@@ -494,7 +494,7 @@ class Params(CamelModel):
     value: str
 
 
-channel = WebSocketChannel(namespace="demo")
+channel = WebSocketNamespace("demo")
 connections = []
 
 
@@ -534,7 +534,7 @@ async def echo(params: Params, connection: Inject[Connection]) -> Params:
 
 
 service = RpcDefinition(middleware=[instrumentation])
-service.socket("/rpc", channels=(channel,))
+service.socket("/rpc", namespaces=(channel,))
 
 
 async def test_request_and_connection_context() -> None:
@@ -569,7 +569,7 @@ async def test_client_close_information_is_exposed_on_the_connection() -> None:
 
 
 async def test_binary_stream() -> None:
-    streams = WebSocketChannel(namespace="streams")
+    streams = WebSocketNamespace("streams")
 
     class StreamMetrics(Middleware):
         def __init__(self) -> None:
@@ -594,7 +594,7 @@ async def test_binary_stream() -> None:
 
 async def test_unsupported_subprotocol_is_rejected_before_acceptance() -> None:
     rpc = RpcDefinition()
-    rpc.socket("/rpc", channels=(channel,), subprotocol="rpc.v2")
+    rpc.socket("/rpc", namespaces=(channel,), subprotocol="rpc.v2")
 
     async with RpcTestClient(rpc, "/rpc", subprotocols=("rpc.v1",)) as client:
         await client.closed()
@@ -610,14 +610,14 @@ async def test_socket_path_model_is_validated_and_injected() -> None:
     class RoomPath(CamelModel):
         room_id: UUID
 
-    room = WebSocketChannel(namespace="room")
+    room = WebSocketNamespace("room")
 
     @room.method()
     async def get(path: Inject[RoomPath]) -> str:
         return str(path.room_id)
 
     rpc = RpcDefinition()
-    rpc.socket("/rooms/{room_id}", channels=(room,), path_model=RoomPath)
+    rpc.socket("/rooms/{room_id}", namespaces=(room,), path_model=RoomPath)
     value = "bc1560c4-68c2-471f-b2f7-2ef3e6cc87bd"
 
     async with RpcTestClient(rpc, f"/rooms/{value}") as client:
@@ -637,7 +637,7 @@ def test_socket_path_model_fields_must_match_template() -> None:
 
     rpc = RpcDefinition()
     with pytest.raises(ProtocolDefinitionError, match="must match path variables"):
-        rpc.socket("/rooms/{room_id}", channels=(channel,), path_model=WrongPath)
+        rpc.socket("/rooms/{room_id}", namespaces=(channel,), path_model=WrongPath)
 
 
 def test_unknown_peer_close_code_is_preserved_separately() -> None:
@@ -692,7 +692,7 @@ async def test_pending_rejection_logs_are_bounded_even_at_debug(caplog) -> None:
     async with asyncio.timeout(10):
         caplog.set_level(logging.DEBUG, logger="fastapi_canon.websockets")
         entered, release = asyncio.Event(), asyncio.Event()
-        channel = WebSocketChannel(namespace="flood")
+        channel = WebSocketNamespace("flood")
         finished = []
 
         class Instrumentation(Middleware):
@@ -711,7 +711,7 @@ async def test_pending_rejection_logs_are_bounded_even_at_debug(caplog) -> None:
         app = RpcDefinition(
             middleware=[Instrumentation()], limits=Limits(max_pending_requests=1)
         )
-        app.socket("/rpc", channels=[channel])
+        app.socket("/rpc", namespaces=[channel])
         socket = InMemorySocket("/rpc")
         serving = asyncio.create_task(app.serve(socket))
         try:
@@ -746,7 +746,7 @@ async def test_pending_rejection_logs_are_bounded_even_at_debug(caplog) -> None:
 
 async def test_requests_beyond_the_pending_limit_are_rejected() -> None:
     async with asyncio.timeout(10):
-        pending = WebSocketChannel(namespace="pending")
+        pending = WebSocketNamespace("pending")
         release = asyncio.Event()
 
         @pending.method()
@@ -755,7 +755,7 @@ async def test_requests_beyond_the_pending_limit_are_rejected() -> None:
             return params
 
         pending_service = RpcDefinition()
-        pending_service.socket("/rpc", channels=(pending,))
+        pending_service.socket("/rpc", namespaces=(pending,))
         socket = InMemorySocket("/rpc")
         task = asyncio.create_task(
             pending_service.serve(
@@ -793,7 +793,7 @@ async def test_batches_reserve_capacity_per_item_and_preserve_response_shape():
     async with asyncio.timeout(10):
         release = asyncio.Event()
         started = asyncio.Queue()
-        channel = WebSocketChannel(namespace="capacity")
+        channel = WebSocketNamespace("capacity")
 
         @channel.method
         async def wait(params: Params) -> Params:
@@ -802,7 +802,7 @@ async def test_batches_reserve_capacity_per_item_and_preserve_response_shape():
             return params
 
         app = RpcDefinition(limits=Limits(max_concurrency=2, max_pending_requests=2))
-        app.socket("/rpc", channels=[channel])
+        app.socket("/rpc", namespaces=[channel])
         socket = InMemorySocket("/rpc")
         serving = asyncio.create_task(app.serve(socket))
 
@@ -909,7 +909,7 @@ async def test_item_capacity_is_released_after_every_outcome(ending, monkeypatch
 
         monkeypatch.setattr(runtime_module, "PendingRequests", capacity)
         entered, release, finished = asyncio.Event(), asyncio.Event(), asyncio.Event()
-        channel = WebSocketChannel(namespace="release")
+        channel = WebSocketNamespace("release")
 
         @channel.method
         async def work() -> None:
@@ -928,7 +928,7 @@ async def test_item_capacity_is_released_after_every_outcome(ending, monkeypatch
             return "ok"
 
         app = RpcDefinition(limits=Limits(max_pending_requests=1))
-        app.socket("/rpc", channels=[channel])
+        app.socket("/rpc", namespaces=[channel])
         socket = InMemorySocket("/rpc")
         serving = asyncio.create_task(app.serve(socket))
         try:
@@ -1013,7 +1013,7 @@ async def test_documented_shared_capacity_releases_worker_permits(ending):
         capacity = Capacity(connections=2, requests=1)
         started = asyncio.Queue()
         release = asyncio.Event()
-        channel = WebSocketChannel(namespace="shared")
+        channel = WebSocketNamespace("shared")
 
         @channel.method
         async def wait(params: Params) -> None:
@@ -1022,7 +1022,7 @@ async def test_documented_shared_capacity_releases_worker_permits(ending):
             raise RpcInvalidParamsError(message="controlled failure")
 
         app = RpcDefinition(middleware=[capacity])
-        app.socket("/rpc", channels=[channel], before_accept=capacity.before_accept)
+        app.socket("/rpc", namespaces=[channel], before_accept=capacity.before_accept)
         sockets = [InMemorySocket("/rpc") for _ in range(3)]
         serving = []
         try:
@@ -1152,7 +1152,7 @@ async def test_before_accept_failures_are_rejected_with_mapped_rejections() -> N
         raise SessionNotFound("no session")
 
     rpc = RpcDefinition()
-    rpc.socket("/rpc", channels=(channel,), before_accept=authenticate)
+    rpc.socket("/rpc", namespaces=(channel,), before_accept=authenticate)
 
     async with RpcTestClient(
         rpc, "/rpc", rejections={SessionNotFound: RpcRejection.NOT_FOUND}
@@ -1221,7 +1221,7 @@ async def test_rejections_are_looked_up_from_call_to_endpoint_to_service(
     )
     rpc.socket(
         "/rpc",
-        channels=(WebSocketChannel(namespace="sessions"),),
+        namespaces=(WebSocketNamespace("sessions"),),
         before_accept=authenticate,
         rejects=[rejects(SessionNotFound, RpcRejection.NOT_FOUND)],
     )
@@ -1233,7 +1233,7 @@ async def test_rejections_are_looked_up_from_call_to_endpoint_to_service(
 
 
 async def test_stream_endpoints_apply_their_contracts() -> None:
-    audio = WebSocketChannel(namespace="audio")
+    audio = WebSocketNamespace("audio")
 
     @audio.stream()
     async def frames() -> AsyncIterator[bytes]:
@@ -1258,7 +1258,7 @@ async def test_contracts_reject_with_their_message_by_default() -> None:
     rpc = RpcDefinition()
     rpc.socket(
         "/rpc",
-        channels=(WebSocketChannel(namespace="sessions"),),
+        namespaces=(WebSocketNamespace("sessions"),),
         before_accept=authenticate,
         rejects=[RpcErrorBinding(SessionNotFound, rejection=RpcRejection.NOT_FOUND)],
     )
@@ -1288,7 +1288,7 @@ async def test_contracts_reject_with_their_message_by_default() -> None:
 def test_endpoint_rejects_takes_one_rejecting_binding_per_exception(raises) -> None:
     with pytest.raises(ProtocolDefinitionError):
         RpcDefinition().socket(
-            "/rpc", channels=(WebSocketChannel(namespace="sessions"),), rejects=raises
+            "/rpc", namespaces=(WebSocketNamespace("sessions"),), rejects=raises
         )
 
 

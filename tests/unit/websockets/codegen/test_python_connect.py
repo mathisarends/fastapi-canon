@@ -75,16 +75,16 @@ def client_module(
             "name": "primary",
             "url": "wss://{host}/rpc",
             "variables": {"host": {"default": "api.example.com"}},
-            "x-rpckit-transport": {"type": "websocket", "messageEncoding": "json"},
+            "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         },
         {
             "name": "secondary",
             "url": "wss://{host}/second",
             "variables": {"host": {"default": "api.example.com"}},
-            "x-rpckit-transport": {"type": "websocket", "messageEncoding": "json"},
+            "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         },
     ]
-    deployed["x-rpckit-binary-streams"] = [
+    deployed["x-canon-binary-streams"] = [
         {
             "name": "greeting.frames",
             "url": "wss://{host}/frames",
@@ -339,7 +339,7 @@ async def test_single_server_http_url_is_converted(
         {
             "name": "primary",
             "url": "wss://api.example.com/rpc",
-            "x-rpckit-transport": {"type": "websocket", "messageEncoding": "json"},
+            "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         }
     ]
     generate_python_client(

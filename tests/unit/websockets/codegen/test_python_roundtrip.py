@@ -6,7 +6,7 @@ from types import ModuleType
 from typing import Annotated, Any, Literal
 
 import pytest
-from fastapi_canon.websockets import RpcServer, WebSocketChannel
+from fastapi_canon.websockets import RpcServer, WebSocketNamespace
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     generate_python_client,
@@ -108,7 +108,7 @@ async def test_generated_client_uses_validation_aliases_on_requests(
         model_config = ConfigDict(validate_by_alias=False, validate_by_name=True)
         limit: int = Field(alias="maxItems")
 
-    channel = WebSocketChannel(namespace="tasks")
+    channel = WebSocketNamespace("tasks")
 
     default_page = Pagination(limit=10)
 
@@ -138,7 +138,7 @@ async def test_generated_client_uses_validation_aliases_on_requests(
     generated = import_module(package)
     errors = import_module(f"{package}.errors")
     transport = LoopbackTransport(
-        RpcServer.from_channel(protocol), errors.error_from_response
+        RpcServer.from_protocol(protocol), errors.error_from_response
     )
 
     async with asyncio.timeout(5), generated.AliasClient(transport) as client:
@@ -169,7 +169,7 @@ async def test_generated_rpc_preserves_open_models_and_aliased_union_tags(
     class Counts(RootModel[dict[str, int]]):
         pass
 
-    tasks = WebSocketChannel(namespace="tasks")
+    tasks = WebSocketNamespace("tasks")
 
     @tasks.method()
     async def echo(update: Update) -> Update:
@@ -190,7 +190,7 @@ async def test_generated_rpc_preserves_open_models_and_aliased_union_tags(
     generated = import_module(package)
     errors = import_module(f"{package}.errors")
     transport = LoopbackTransport(
-        RpcServer.from_channel(protocol), errors.error_from_response
+        RpcServer.from_protocol(protocol), errors.error_from_response
     )
     async with asyncio.timeout(5), generated.TasksClient(transport) as client:
         observed = await client.tasks.echo(
@@ -217,7 +217,7 @@ async def test_generated_request_envelope_keeps_a_same_named_params_model(
     class CreateRequest(BaseModel):
         title: str
 
-    channel = WebSocketChannel(namespace="tasks")
+    channel = WebSocketNamespace("tasks")
 
     @channel.method()
     async def create(request: CreateRequest) -> str:
@@ -235,7 +235,7 @@ async def test_generated_request_envelope_keeps_a_same_named_params_model(
     generated = import_module(package)
     errors = import_module(f"{package}.errors")
     transport = LoopbackTransport(
-        RpcServer.from_channel(protocol), errors.error_from_response
+        RpcServer.from_protocol(protocol), errors.error_from_response
     )
 
     async with asyncio.timeout(5), generated.TasksClient(transport) as client:

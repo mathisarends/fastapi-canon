@@ -30,8 +30,6 @@ from fastapi_canon.websockets.errors import (
     merge_error_declarations,
     rejecting_contracts,
 )
-
-# smelt: ignore-next[architecture/import-cycle] -- types
 from fastapi_canon.websockets.middleware import (
     RpcMiddlewareLike,
 )
@@ -69,7 +67,7 @@ type _Connection = Literal["shared", "dedicated"]
 
 
 @dataclass(frozen=True, slots=True)
-class RpcChannelMethod:
+class WebSocketMethod:
     name: str
     function: FunctionType
     summary: str | None
@@ -86,47 +84,44 @@ class RpcChannelMethod:
         return self._has_timeout
 
 
-class WebSocketChannel:
+class WebSocketNamespace:
     def __init__(
         self,
+        name: str = "",
         *,
-        namespace: str = "",
         raises: Iterable[RpcErrorDeclaration] = (),
         resolver_scope: RpcResolverScope = call_scope,
         connection: _Connection = "shared",
     ) -> None:
-        if not isinstance(namespace, str):
+        if not isinstance(name, str):
             raise ProtocolDefinitionError("RPC namespace must be a string")
         if connection not in ("shared", "dedicated"):
             raise ProtocolDefinitionError(
-                'RPC channel connection must be "shared" or "dedicated"'
+                'WebSocket namespace connection must be "shared" or "dedicated"'
             )
-        self._namespace = normalize_namespace(namespace)
-        if connection == "dedicated" and not self._namespace:
-            raise ProtocolDefinitionError("A dedicated RPC channel needs a namespace")
+        self._name = normalize_namespace(name)
+        if connection == "dedicated" and not self._name:
+            raise ProtocolDefinitionError("A dedicated connection needs a namespace")
         self._connection = connection
-        self._name = self._namespace or "channel"
         self.error_registry: ErrorRegistry | None = None
         self._raises: tuple[type[RpcError], ...] = ()
-        self._raises = self.merge_raises(raises, owner=f"RPC channel {self.name}")
+        self._raises = self.merge_raises(
+            raises, owner=f"WebSocket namespace {self.name}"
+        )
         if not callable(resolver_scope):
             raise ProtocolDefinitionError("RPC resolver scope must be callable")
         self._resolver_scope = resolver_scope
-        self._routes: list[RpcChannelMethod] = []
+        self._routes: list[WebSocketMethod] = []
         self._subscriptions: list[RpcSubscriptionDefinition] = []
         self._streams: list[RpcStreamDefinition] = []
         self._sockets: list[RpcSocketDefinition] = []
-        self._children: list[WebSocketChannel] = []
+        self._children: list[WebSocketNamespace] = []
         self._names: set[str] = set()
         self._protocol: RpcProtocol | None = None
 
     @property
     def name(self) -> str:
         return self._name
-
-    @property
-    def namespace(self) -> str:
-        return self._namespace
 
     @property
     def connection(self) -> _Connection:
@@ -141,7 +136,7 @@ class WebSocketChannel:
         return self._resolver_scope
 
     @property
-    def routes(self) -> tuple[RpcChannelMethod, ...]:
+    def routes(self) -> tuple[WebSocketMethod, ...]:
         return tuple(self._routes)
 
     @property
@@ -157,7 +152,7 @@ class WebSocketChannel:
         return tuple(self._sockets)
 
     @property
-    def children(self) -> tuple[WebSocketChannel, ...]:
+    def children(self) -> tuple[WebSocketNamespace, ...]:
         return tuple(self._children)
 
     @property
@@ -191,8 +186,8 @@ class WebSocketChannel:
         timeout_seconds: float | _TimeoutDefault | None = _INHERIT_TIMEOUT,
         idempotent: bool = False,
     ) -> Any:
-        channel = self
-        channel.ensure_mutable()
+        namespace = self
+        namespace.ensure_mutable()
         if type(idempotent) is not bool:
             raise ProtocolDefinitionError("Method idempotent must be a bool")
         has_timeout = timeout_seconds is not _INHERIT_TIMEOUT
@@ -209,22 +204,20 @@ class WebSocketChannel:
         raises = (*gate_errors(gates), *raises)
 
         def decorate(function: FunctionType) -> FunctionType:
-            channel.validate_function(function, "method", coroutine=True)
-            wire_name = join_rpc_name(
-                channel.namespace, local_name or function.__name__
-            )
-            merged_raises = channel.merge_raises(
+            namespace.validate_function(function, "method", coroutine=True)
+            wire_name = join_rpc_name(namespace.name, local_name or function.__name__)
+            merged_raises = namespace.merge_raises(
                 raises,
                 owner=f"RPC method {wire_name}",
             )
-            channel.reserve_name(wire_name)
-            channel._routes.append(
-                RpcChannelMethod(
+            namespace.reserve_name(wire_name)
+            namespace._routes.append(
+                WebSocketMethod(
                     wire_name,
                     function,
                     summary or _docstring_summary(function),
                     merged_raises,
-                    channel.resolver_scope,
+                    namespace.resolver_scope,
                     timeout_seconds
                     if isinstance(timeout_seconds, (int, float))
                     else None,
@@ -265,8 +258,8 @@ class WebSocketChannel:
         raises: Iterable[RpcErrorDeclaration] = (),
         requires: Requirements = (),
     ) -> Any:
-        channel = self
-        channel.ensure_mutable()
+        namespace = self
+        namespace.ensure_mutable()
         if isinstance(name, FunctionType):
             return self.stream(requires=requires, raises=raises)(name)
         if name is not None and not isinstance(name, str):
@@ -288,9 +281,9 @@ class WebSocketChannel:
         raises = (*gate_errors(gates), *raises)
 
         def decorate(function: FunctionType) -> FunctionType:
-            channel.validate_function(function, "stream", coroutine=False)
+            namespace.validate_function(function, "stream", coroutine=False)
             local = _name(name or function.__name__, "stream name")
-            wire_name = join_rpc_name(channel.namespace, local)
+            wire_name = join_rpc_name(namespace.name, local)
             if (
                 inspect.isasyncgenfunction(function)
                 and stream_payload(function) is not bytes
@@ -299,7 +292,7 @@ class WebSocketChannel:
                     raise ProtocolDefinitionError(
                         "Content types apply only to binary streams"
                     )
-                merged_raises = channel.merge_raises(
+                merged_raises = namespace.merge_raises(
                     raises,
                     owner=f"RPC stream {wire_name}",
                 )
@@ -307,7 +300,7 @@ class WebSocketChannel:
                     name=wire_name,
                     function=function,
                     summary=summary or _docstring_summary(function),
-                    resolver_scope=channel.resolver_scope,
+                    resolver_scope=namespace.resolver_scope,
                     raises=merged_raises,
                     gates=gates,
                 )
@@ -318,8 +311,8 @@ class WebSocketChannel:
                     raise ProtocolDefinitionError(
                         "Message streams cannot inject binary ports"
                     )
-                channel.reserve_name(wire_name)
-                channel._subscriptions.append(message_stream)
+                namespace.reserve_name(wire_name)
+                namespace._subscriptions.append(message_stream)
                 return function
             if gates:
                 raise ProtocolDefinitionError(
@@ -335,16 +328,16 @@ class WebSocketChannel:
                 content_type=content_type or "application/octet-stream",
                 input_content_type=input_content_type,
                 summary=summary or _docstring_summary(function),
-                resolver_scope=channel.resolver_scope,
+                resolver_scope=namespace.resolver_scope,
             )
-            channel.reserve_name(wire_name)
-            channel._streams.append(definition)
-            function.__dict__["__rpckit_stream__"] = channel, local
+            namespace.reserve_name(wire_name)
+            namespace._streams.append(definition)
+            function.__dict__["__canon_stream__"] = namespace, local
             return function
 
         return decorate
 
-    def child(
+    def namespace(
         self,
         name: str,
         /,
@@ -352,32 +345,35 @@ class WebSocketChannel:
         raises: Iterable[RpcErrorDeclaration] = (),
         resolver_scope: RpcResolverScope | None = None,
         connection: _Connection = "shared",
-    ) -> WebSocketChannel:
+    ) -> WebSocketNamespace:
         self.ensure_mutable()
-        local = _name(name, "child channel name")
-        child = WebSocketChannel(
-            namespace=join_rpc_name(self.namespace, local),
+        local = _name(name, "child namespace name")
+        child = WebSocketNamespace(
+            join_rpc_name(self.name, local),
             resolver_scope=resolver_scope
             if resolver_scope is not None
             else self.resolver_scope,
             connection=connection,
         )
-        child._name = join_rpc_name(self.name, local)
         child.error_registry = self.error_registry
         child._raises = self.raises
-        child._raises = child.merge_raises(raises, owner=f"RPC channel {child.name}")
+        child._raises = child.merge_raises(
+            raises, owner=f"WebSocket namespace {child.name}"
+        )
         self._children.append(child)
         return child
 
-    def include_channel(self, channel: WebSocketChannel) -> None:
+    def include_namespace(self, namespace: WebSocketNamespace) -> None:
         self.ensure_mutable()
-        if not isinstance(channel, WebSocketChannel):
-            raise ProtocolDefinitionError("include_channel expects a WebSocketChannel")
-        if channel is self:
-            raise ProtocolDefinitionError("A channel cannot include itself")
-        snapshot = channel.snapshot(join_rpc_name(self.namespace, channel.namespace))
-        names = _channel_names(self)
-        included = _channel_names(snapshot)
+        if not isinstance(namespace, WebSocketNamespace):
+            raise ProtocolDefinitionError(
+                "include_namespace expects a WebSocketNamespace"
+            )
+        if namespace is self:
+            raise ProtocolDefinitionError("A namespace cannot include itself")
+        snapshot = namespace.snapshot(join_rpc_name(self.name, namespace.name))
+        names = _namespace_names(self)
+        included = _namespace_names(snapshot)
         duplicates = names.intersection(included)
         if duplicates:
             raise ProtocolDefinitionError(
@@ -390,7 +386,7 @@ class WebSocketChannel:
                 raise ProtocolDefinitionError(
                     f"RPC name {name!r} conflicts with an operation namespace"
                 )
-        controls = _channel_controls(self) | _channel_controls(snapshot)
+        controls = _namespace_controls(self) | _namespace_controls(snapshot)
         if overlap := controls.intersection(combined):
             raise ProtocolDefinitionError(
                 f"RPC stream control collides with an operation: {sorted(overlap)[0]}"
@@ -440,7 +436,7 @@ class WebSocketChannel:
                 for d in definitions
             ]
             if self.connection == "dedicated":
-                session = self.namespace
+                session = self.name
                 definitions = [replace(d, session=session) for d in definitions]
                 subscriptions = [replace(s, session=session) for s in subscriptions]
             self._protocol = RpcProtocol(
@@ -460,7 +456,7 @@ class WebSocketChannel:
         limits: Limits | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
     ) -> RpcServer:
-        return RpcServer.from_channel(
+        return RpcServer.from_protocol(
             self.protocol,
             resolver=resolver_with_context(resolver, context),
             error_mapper=error_mapper,
@@ -489,23 +485,22 @@ class WebSocketChannel:
     def reserve_name(self, name: str) -> None:
         included_controls: set[str] = set()
         for child in self.children:
-            included_controls |= _channel_controls(child)
-        if name in _channel_names(self) or name in included_controls:
+            included_controls |= _namespace_controls(child)
+        if name in _namespace_names(self) or name in included_controls:
             raise ProtocolDefinitionError(f"Duplicate RPC route: {name}")
         self._names.add(name)
 
-    def snapshot(self, namespace: str) -> WebSocketChannel:
-        snapshot = WebSocketChannel(
-            namespace=namespace,
+    def snapshot(self, namespace: str) -> WebSocketNamespace:
+        snapshot = WebSocketNamespace(
+            namespace,
             resolver_scope=self.resolver_scope,
             connection=self.connection,
         )
-        snapshot._name = self.name
         snapshot.error_registry = self.error_registry
         snapshot._raises = self.raises
 
         def rename(name: str) -> str:
-            local = name[len(self.namespace) + 1 :] if self.namespace else name
+            local = name[len(self.name) + 1 :] if self.name else name
             return join_rpc_name(namespace, local)
 
         snapshot._routes = [
@@ -522,7 +517,7 @@ class WebSocketChannel:
         ]
         snapshot._names = {rename(name) for name in self._names}
         snapshot._children = [
-            child.snapshot(rename(child.namespace)) for child in self.children
+            child.snapshot(rename(child.name)) for child in self.children
         ]
         return snapshot
 
@@ -539,7 +534,7 @@ class WebSocketChannel:
     def ensure_mutable(self) -> None:
         if self._protocol is not None:
             raise ProtocolDefinitionError(
-                f"WebSocketChannel {self.name!r} is frozen because its protocol was "
+                f"WebSocketNamespace {self.name!r} is frozen because its protocol was "
                 "already materialized (directly or by RpcDefinition)"
             )
 
@@ -568,12 +563,12 @@ class WebSocket:
         name: str | None = None,
         summary: str | None = None,
         subprotocol: str | None = None,
-        channels: Sequence[WebSocketChannel] = (),
+        namespaces: Sequence[WebSocketNamespace] = (),
         **options: Unpack[_SocketOptions],
     ) -> None:
         _validate_socket(path, options)
         connection = options.get("connection", "shared")
-        root = WebSocketChannel(
+        root = WebSocketNamespace(
             raises=options.get("raises", ()),
             resolver_scope=options.get("resolver_scope", call_scope),
             connection=connection if default_namespace == "" else "shared",
@@ -581,9 +576,9 @@ class WebSocket:
         direct = (
             root
             if default_namespace == ""
-            else root.child(default_namespace, connection=connection)
+            else root.namespace(default_namespace, connection=connection)
         )
-        self._channels = _socket_channels(root, channels)
+        self._namespaces = _socket_namespaces(root, namespaces)
         self._path = path
         self.name = name
         self.summary = summary
@@ -608,8 +603,8 @@ class WebSocket:
         raises: Iterable[RpcErrorDeclaration] = (),
         resolver_scope: RpcResolverScope | None = None,
         connection: _Connection = "shared",
-    ) -> WebSocketChannel:
-        return self._channels[0].child(
+    ) -> WebSocketNamespace:
+        return self._namespaces[0].namespace(
             name, raises=raises, resolver_scope=resolver_scope, connection=connection
         )
 
@@ -618,8 +613,8 @@ class WebSocket:
         return self._path
 
     @property
-    def channels(self) -> tuple[WebSocketChannel, ...]:
-        return self._channels
+    def namespaces(self) -> tuple[WebSocketNamespace, ...]:
+        return self._namespaces
 
 
 def endpoint_path_variables(path: str) -> tuple[str, ...]:
@@ -643,7 +638,7 @@ def endpoint_path_variables(path: str) -> tuple[str, ...]:
 
 
 def declare_socket(
-    channel: WebSocketChannel,
+    namespace: WebSocketNamespace,
     function: Any,
     *,
     name: str | None = None,
@@ -652,7 +647,7 @@ def declare_socket(
     closes: Iterable[RpcRejectionDeclaration] = (),
     summary: str | None = None,
 ) -> None:
-    channel.ensure_mutable()
+    namespace.ensure_mutable()
     if protocol is not None and not isinstance(protocol, SocketProtocol):
         raise ProtocolDefinitionError("RPC socket protocol must be a SocketProtocol")
     if messages is None:
@@ -666,9 +661,9 @@ def declare_socket(
     if not declared:
         raise ProtocolDefinitionError("RPC socket needs at least one message type")
     message_types = tuple(item for item in MessageType if item in declared)
-    channel.validate_function(function, "socket", coroutine=False)
+    namespace.validate_function(function, "socket", coroutine=False)
     local = _name(name if name is not None else function.__name__, "socket name")
-    wire_name = join_rpc_name(channel.namespace, local)
+    wire_name = join_rpc_name(namespace.name, local)
     definition = socket_definition(
         name=wire_name,
         function=function,
@@ -676,11 +671,11 @@ def declare_socket(
         protocol=protocol,
         closes=rejecting_contracts(closes, f"RPC socket {wire_name}"),
         summary=summary if summary is not None else _docstring_summary(function),
-        resolver_scope=channel.resolver_scope,
+        resolver_scope=namespace.resolver_scope,
     )
-    channel.reserve_name(wire_name)
-    channel._sockets.append(definition)
-    function.__dict__["__rpckit_socket__"] = channel, local
+    namespace.reserve_name(wire_name)
+    namespace._sockets.append(definition)
+    function.__dict__["__canon_socket__"] = namespace, local
 
 
 def join_rpc_name(*parts: str) -> str:
@@ -706,13 +701,13 @@ def _validate_socket(path: str, options: _SocketOptions) -> None:
         raise TypeError(f"Unexpected WebSocket option {min(unknown)!r}")
 
 
-def _socket_channels(
-    root: WebSocketChannel, channels: Sequence[WebSocketChannel]
-) -> tuple[WebSocketChannel, ...]:
-    groups = tuple(channels)
-    if any(not isinstance(channel, WebSocketChannel) for channel in groups):
+def _socket_namespaces(
+    root: WebSocketNamespace, namespaces: Sequence[WebSocketNamespace]
+) -> tuple[WebSocketNamespace, ...]:
+    groups = tuple(namespaces)
+    if any(not isinstance(namespace, WebSocketNamespace) for namespace in groups):
         raise ProtocolDefinitionError(
-            "WebSocket channels must be WebSocketChannel objects"
+            "namespaces must contain WebSocketNamespace objects"
         )
     return (root, *groups)
 
@@ -738,21 +733,21 @@ def _name(value: object, kind: str) -> str:
     return value
 
 
-def _channel_names(channel: WebSocketChannel) -> set[str]:
-    names = set(channel._names)
-    for child in channel.children:
-        names |= _channel_names(child)
+def _namespace_names(namespace: WebSocketNamespace) -> set[str]:
+    names = set(namespace._names)
+    for child in namespace.children:
+        names |= _namespace_names(child)
     return names
 
 
-def _channel_controls(channel: WebSocketChannel) -> set[str]:
+def _namespace_controls(namespace: WebSocketNamespace) -> set[str]:
     controls = {
         f"{stream.name}.{suffix}"
-        for stream in channel.subscriptions
+        for stream in namespace.subscriptions
         for suffix in ("open", "cancel")
     }
-    for child in channel.children:
-        controls |= _channel_controls(child)
+    for child in namespace.children:
+        controls |= _namespace_controls(child)
     return controls
 
 

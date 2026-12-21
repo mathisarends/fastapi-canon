@@ -72,11 +72,11 @@ class RpcServer:
 
     def __init__(self) -> None:
         raise TypeError(
-            "RpcServer instances are created by WebSocketChannel.create_server()"
+            "RpcServer instances are created by WebSocketNamespace.create_server()"
         )
 
     @classmethod
-    def from_channel(
+    def from_protocol(
         cls,
         protocol: RpcProtocol,
         *,

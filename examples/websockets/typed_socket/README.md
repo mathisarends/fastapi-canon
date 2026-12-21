@@ -17,7 +17,7 @@ message handler. Bare `Socket` remains transparent text/binary transport.
 
 ```console
 uv run --locked uvicorn examples.websockets.typed_socket.ping:app
-uv run --locked python -m fastapi_canon.websockets.codegen.cli generate --config examples/websockets/typed_socket/rpcgen.toml
+uv run --locked python -m fastapi_canon.websockets.codegen.cli generate --config examples/websockets/typed_socket/canon.toml
 ```
 
 Python:

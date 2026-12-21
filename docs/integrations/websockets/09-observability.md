@@ -32,7 +32,7 @@ async def frames() -> AsyncIterator[bytes]:
     yield b"frame"
 ```
 
-Channels and sockets take the same option. It replaces the automatic
+WebSocket endpoints take the same option. It replaces the automatic
 instrumentation on that mount.
 
 ## Configure signals and providers
@@ -69,19 +69,19 @@ Durations are in seconds.
 
 | Instrument | Measurement |
 | --- | --- |
-| `rpckit.rpc.calls` | Completed calls, including error and cancellation outcomes |
-| `rpckit.rpc.active` | Calls executing now |
-| `rpckit.rpc.duration` | Call duration, excluding the concurrency queue and socket delivery |
-| `rpckit.connections` | Accepted connections and rejected or failed handshakes |
-| `rpckit.connections.active` | Accepted connections currently open |
-| `rpckit.connections.duration` | Accepted connection lifetime |
-| `rpckit.streams` | Completed binary stream operations by close category |
-| `rpckit.streams.active` | Binary streams executing now |
-| `rpckit.streams.duration` | Binary stream duration |
-| `rpckit.stream.frames` | Binary messages, split by `inbound` and `outbound` |
-| `rpckit.stream.bytes` | Binary bytes in each direction |
-| `rpckit.notifications` | Outgoing notification count by registered operation |
-| `rpckit.slow_consumers` | JSON-RPC slow-consumer closures |
+| `canon.websocket.rpc.calls` | Completed calls, including error and cancellation outcomes |
+| `canon.websocket.rpc.active` | Calls executing now |
+| `canon.websocket.rpc.duration` | Call duration, excluding the concurrency queue and socket delivery |
+| `canon.websocket.connections` | Accepted connections and rejected or failed handshakes |
+| `canon.websocket.connections.active` | Accepted connections currently open |
+| `canon.websocket.connections.duration` | Accepted connection lifetime |
+| `canon.websocket.streams` | Completed binary stream operations by close category |
+| `canon.websocket.streams.active` | Binary streams executing now |
+| `canon.websocket.streams.duration` | Binary stream duration |
+| `canon.websocket.stream.frames` | Binary messages, split by `inbound` and `outbound` |
+| `canon.websocket.stream.bytes` | Binary bytes in each direction |
+| `canon.websocket.notifications` | Outgoing notification count by registered operation |
+| `canon.websocket.slow_consumers` | JSON-RPC slow-consumer closures |
 
 Frame counters update while a stream runs, so use them to watch long streams. Their
 spans appear only when the stream ends.

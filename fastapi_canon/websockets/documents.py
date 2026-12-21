@@ -30,7 +30,7 @@ ServerDocument = TypedDict(
     {
         "name": str,
         "url": str,
-        "x-rpckit-transport": TransportDocument,
+        "x-canon-transport": TransportDocument,
         "x-canon-handshake-errors": NotRequired[list[HandshakeError]],
         "summary": NotRequired[str],
         "variables": NotRequired[dict[str, JsonObject]],
@@ -58,7 +58,7 @@ class BinaryStreamDocument(StreamContentTypes, ConnectionDetails):
 
 CloseDocument = TypedDict(
     "CloseDocument",
-    {"code": int, "x-rpckit-code": str, "reason": NotRequired[str]},
+    {"code": int, "x-canon-code": str, "reason": NotRequired[str]},
 )
 
 
@@ -71,7 +71,7 @@ class SocketProtocolDocument(TypedDict):
 
 SocketDetails = TypedDict(
     "SocketDetails",
-    {"closes": list[CloseDocument], "x-rpckit-protocol": SocketProtocolDocument},
+    {"closes": list[CloseDocument], "x-canon-protocol": SocketProtocolDocument},
     total=False,
 )
 
@@ -93,10 +93,10 @@ ErrorDocument = TypedDict(
     {
         "code": int,
         "message": str,
-        "x-rpckit-code": str,
+        "x-canon-code": str,
         "x-canon-problem-schema": NotRequired[SchemaReference],
         "x-canon-problem-type": NotRequired[str | None],
-        "x-rpckit-details-schema": NotRequired[JsonObject],
+        "x-canon-details-schema": NotRequired[JsonObject],
     },
 )
 

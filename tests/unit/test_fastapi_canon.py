@@ -15,7 +15,7 @@ APPLICATION_NAMES = {
     "BinaryBody",
     "Bundle",
     "CanonResponse",
-    "ChannelOptions",
+    "WebSocketOptions",
     "Composition",
     "Error",
     "ErrorOptions",
@@ -31,6 +31,7 @@ APPLICATION_NAMES = {
     "Service",
     "ServiceScope",
     "WebSocket",
+    "WebSocketNamespace",
     "__version__",
     "authenticated",
     "check_app",
@@ -53,6 +54,7 @@ def test_root_exports_only_application_building_names() -> None:
     assert all(hasattr(fastapi_canon, name) for name in APPLICATION_NAMES)
     assert not hasattr(fastapi_canon, "APIRouter")
     assert fastapi_canon.WebSocket is websockets.WebSocket
+    assert fastapi_canon.WebSocketNamespace is websockets.WebSocketNamespace
 
 
 def test_canon_response_can_be_the_first_canon_import() -> None:
@@ -128,7 +130,7 @@ def test_default_lifespan_does_not_load_logging_processors() -> None:
         "RpcChannel",
         "WebSocketPolicy",
         "Socket",
-        "WebSocketOptions",
+        "ChannelOptions",
         "Database",
         "ErrorRegistry",
         "CanonRouter",

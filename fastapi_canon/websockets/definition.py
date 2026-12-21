@@ -14,19 +14,14 @@ from pydantic import BaseModel
 
 from fastapi_canon.error.catalog import app_registry
 from fastapi_canon.websockets.protocol import (
-    ChannelPathParams,
     RpcMethodDefinition,
     RpcSubscriptionDefinition,
+    WebSocketPathParams,
 )
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
 
-from fastapi_canon.websockets.channel import (
-    WebSocketChannel,
-    endpoint_path_variables,
-    request_name,
-)
 from fastapi_canon.websockets.connection import (
     Limits,
     RpcBeforeAccept,
@@ -55,6 +50,11 @@ from fastapi_canon.websockets.errors import (
     rejecting_contracts,
 )
 from fastapi_canon.websockets.middleware import RpcMiddlewareLike
+from fastapi_canon.websockets.namespace import (
+    WebSocketNamespace,
+    endpoint_path_variables,
+    request_name,
+)
 from fastapi_canon.websockets.protocol import (
     RpcProtocol,
     RpcSocketDefinition,
@@ -67,7 +67,7 @@ from fastapi_canon.websockets.server import (
 
 ENDPOINT_ATTRIBUTE = "__canon_rpc_endpoint__"
 DEFAULT_ENDPOINT_NAME_ATTRIBUTE = "__canon_rpc_default_endpoint_name__"
-SOURCE_CHANNEL_ATTRIBUTE = "__canon_rpc_source_channel__"
+SOURCE_NAMESPACE_ATTRIBUTE = "__canon_source_namespaces__"
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -75,7 +75,7 @@ class RpcEndpoint[ContextT]:
     service: RpcDefinition
     name: str
     path: str
-    channels: tuple[WebSocketChannel, ...]
+    namespaces: tuple[WebSocketNamespace, ...]
     error_mapper: RpcErrorMapper | None
     limits: Limits
     subprotocol: str | None
@@ -152,7 +152,7 @@ class RpcEndpoint[ContextT]:
         limits: Limits | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
     ) -> RpcServer:
-        return RpcServer.from_channel(
+        return RpcServer.from_protocol(
             self.protocol,
             resolver=resolver_with_context(resolver, context),
             error_mapper=error_mapper
@@ -284,7 +284,7 @@ class RpcDefinition:
         self.drain = drain if drain is not None else RpcDrain()
         self._rejects = rejecting_contracts(rejects, "RpcDefinition")
         self._endpoints: list[RpcAnyEndpoint] = []
-        self._channels: set[WebSocketChannel] = set()
+        self._namespaces: set[WebSocketNamespace] = set()
         self._mounted_streams: set[FunctionType] = set()
         self._mounted_sockets: set[FunctionType] = set()
         self._protocol: RpcProtocol | None = None
@@ -311,7 +311,7 @@ class RpcDefinition:
         path: str,
         /,
         *,
-        channels: Sequence[WebSocketChannel],
+        namespaces: Sequence[WebSocketNamespace],
         name: str | None = None,
         error_mapper: RpcErrorMapper | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
@@ -330,7 +330,7 @@ class RpcDefinition:
         path: str,
         /,
         *,
-        channels: Sequence[WebSocketChannel],
+        namespaces: Sequence[WebSocketNamespace],
         name: str | None = None,
         error_mapper: RpcErrorMapper | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
@@ -383,31 +383,31 @@ class RpcDefinition:
         handler: Callable[..., Any] | None = None,
         /,
         *,
-        channels: Sequence[WebSocketChannel] | None = None,
+        namespaces: Sequence[WebSocketNamespace] | None = None,
         error_mapper: RpcErrorMapper | None = None,
         path_model: type[BaseModel] | None = None,
         **options: Unpack[_SocketOptions],
     ) -> RpcEndpoint[Any] | RpcSocketEndpoint[Any]:
         if handler is None:
-            if channels is None:
+            if namespaces is None:
                 raise ProtocolDefinitionError(
-                    "rpc.socket() needs channels=... or a @channel.socket() handler"
+                    "rpc.socket() needs namespaces=... or a @router.socket() handler"
                 )
             return self._rpc_socket(
                 path,
-                channels=channels,
+                namespaces=namespaces,
                 error_mapper=error_mapper,
                 path_model=path_model,
                 **options,
             )
-        if channels is not None:
+        if namespaces is not None:
             raise ProtocolDefinitionError(
-                "rpc.socket() accepts either channels=... or a socket handler"
+                "rpc.socket() accepts either namespaces=... or a socket handler"
             )
         if error_mapper is not None or path_model is not None:
             raise ProtocolDefinitionError(
                 "error_mapper and path_model only apply "
-                "to JSON-RPC sockets mounted with channels=..."
+                "to JSON-RPC sockets mounted with namespaces=..."
             )
         return self._handler_socket(path, handler, **options)
 
@@ -417,7 +417,7 @@ class RpcDefinition:
         path: str,
         /,
         *,
-        channels: Sequence[WebSocketChannel],
+        namespaces: Sequence[WebSocketNamespace],
         name: str | None = None,
         error_mapper: RpcErrorMapper | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
@@ -436,7 +436,7 @@ class RpcDefinition:
         path: str,
         /,
         *,
-        channels: Sequence[WebSocketChannel],
+        namespaces: Sequence[WebSocketNamespace],
         name: str | None = None,
         error_mapper: RpcErrorMapper | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
@@ -454,7 +454,7 @@ class RpcDefinition:
         path: str,
         /,
         *,
-        channels: Sequence[WebSocketChannel],
+        namespaces: Sequence[WebSocketNamespace],
         name: str | None = None,
         error_mapper: RpcErrorMapper | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
@@ -478,24 +478,30 @@ class RpcDefinition:
                 raise ProtocolDefinitionError(
                     "RPC socket path_model must be a Pydantic model"
                 )
-            if not issubclass(path_model, ChannelPathParams) and set(
+            if not issubclass(path_model, WebSocketPathParams) and set(
                 path_model.model_fields
             ) != set(variables):
                 raise ProtocolDefinitionError(
                     "RPC socket path_model fields must match path variables "
                     f"{variables!r}"
                 )
-        if not channels:
-            raise ProtocolDefinitionError("RPC sockets need at least one channel")
-        if any(not isinstance(channel, WebSocketChannel) for channel in channels):
-            raise ProtocolDefinitionError("RPC sockets accept WebSocketChannel objects")
-        if any(channel in self._channels for channel in channels):
-            raise ProtocolDefinitionError("An RPC channel can only be mounted once")
+        if not namespaces:
+            raise ProtocolDefinitionError("RPC sockets need at least one namespace")
+        if any(
+            not isinstance(namespace, WebSocketNamespace) for namespace in namespaces
+        ):
+            raise ProtocolDefinitionError(
+                "RPC sockets accept WebSocketNamespace objects"
+            )
+        if any(namespace in self._namespaces for namespace in namespaces):
+            raise ProtocolDefinitionError(
+                "A WebSocket namespace can only be mounted once"
+            )
         endpoint = RpcEndpoint(
             self,
             name if name is not None else _endpoint_name(path),
             path,
-            tuple(channels),
+            tuple(namespaces),
             error_mapper if error_mapper is not None else self._error_mapper,
             limits if limits is not None else self._limits,
             subprotocol,
@@ -508,7 +514,7 @@ class RpcDefinition:
         )
         self._endpoints.append(endpoint)
         object.__setattr__(endpoint, "middleware", (*self._middleware, *middleware))
-        self._channels.update(channels)
+        self._namespaces.update(namespaces)
         return endpoint
 
     @overload
@@ -568,19 +574,19 @@ class RpcDefinition:
             self._endpoints, path, name, subprotocol=subprotocol
         )
         _validate_context(context)
-        marker = getattr(stream, "__rpckit_stream__", None)
+        marker = getattr(stream, "__canon_stream__", None)
         if not isinstance(stream, FunctionType) or marker is None:
             raise ProtocolDefinitionError(
-                "rpc.stream() expects a function decorated by @channel.stream"
+                "rpc.stream() expects a function decorated by @router.stream"
             )
         if stream in self._mounted_streams:
             raise ProtocolDefinitionError("An RPC stream can only be mounted once")
-        channel, _ = marker
-        definition = next(item for item in channel.streams if item.function is stream)
+        namespace, _ = marker
+        definition = next(item for item in namespace.streams if item.function is stream)
         missing = (
             definition.path_model.missing_path_inputs(variables, local=True)
             if definition.path_model is not None
-            and issubclass(definition.path_model, ChannelPathParams)
+            and issubclass(definition.path_model, WebSocketPathParams)
             else set()
         )
         if missing:
@@ -605,7 +611,7 @@ class RpcDefinition:
         )
         self._endpoints.append(endpoint)
         object.__setattr__(endpoint, "middleware", (*self._middleware, *middleware))
-        self._channels.add(channel)
+        self._namespaces.add(namespace)
         self._mounted_streams.add(stream)
         return endpoint
 
@@ -659,10 +665,10 @@ class RpcDefinition:
         rejects: Sequence[RpcRejectionDeclaration] = (),
     ) -> RpcSocketEndpoint[Any]:
         self.ensure_mutable()
-        marker = getattr(handler, "__rpckit_socket__", None)
+        marker = getattr(handler, "__canon_socket__", None)
         if not isinstance(handler, FunctionType) or marker is None:
             raise ProtocolDefinitionError(
-                "rpc.socket() expects a function decorated by @channel.socket()"
+                "rpc.socket() expects a function decorated by @router.socket()"
             )
         variables = _validate_endpoint(
             self._endpoints, path, name, subprotocol=subprotocol
@@ -672,8 +678,10 @@ class RpcDefinition:
             raise ProtocolDefinitionError(
                 "An RPC socket handler can only be mounted once"
             )
-        channel, _ = marker
-        definition = next(item for item in channel.sockets if item.function is handler)
+        namespace, _ = marker
+        definition = next(
+            item for item in namespace.sockets if item.function is handler
+        )
         if definition.message_parameter in variables:
             raise ProtocolDefinitionError(
                 "The socket message parameter cannot also be a path variable"
@@ -681,7 +689,7 @@ class RpcDefinition:
         missing = (
             definition.path_model.missing_path_inputs(variables, local=True)
             if definition.path_model is not None
-            and issubclass(definition.path_model, ChannelPathParams)
+            and issubclass(definition.path_model, WebSocketPathParams)
             else set()
         )
         if missing:
@@ -705,7 +713,7 @@ class RpcDefinition:
         )
         self._endpoints.append(endpoint)
         object.__setattr__(endpoint, "middleware", (*self._middleware, *middleware))
-        self._channels.add(channel)
+        self._namespaces.add(namespace)
         self._mounted_sockets.add(handler)
         return endpoint
 
@@ -729,8 +737,8 @@ class RpcDefinition:
         errors: dict[str, type[RpcError]] = {}
         for endpoint in self.endpoints:
             if isinstance(endpoint, RpcEndpoint):
-                for channel in endpoint.channels:
-                    protocol = channel.freeze()
+                for namespace in endpoint.namespaces:
+                    protocol = namespace.freeze()
                     methods.extend(
                         replace(item, server=endpoint.name) for item in protocol.methods
                     )
@@ -741,7 +749,7 @@ class RpcDefinition:
                     for item in chain[RpcMethodDefinition | RpcSubscriptionDefinition](
                         protocol.methods, protocol.subscriptions
                     ):
-                        _unique_name(owners, item.name, channel.name)
+                        _unique_name(owners, item.name, namespace.name)
                     for method in chain[
                         RpcMethodDefinition | RpcSubscriptionDefinition
                     ](protocol.methods, protocol.subscriptions):
@@ -755,15 +763,15 @@ class RpcDefinition:
                                 )
                             errors[error.code] = error
             elif isinstance(endpoint, RpcStreamEndpoint):
-                channel = endpoint.stream.function.__dict__["__rpckit_stream__"][0]
-                channel.freeze()
-                _unique_name(owners, endpoint.stream.name, channel.name)
+                namespace = endpoint.stream.function.__dict__["__canon_stream__"][0]
+                namespace.freeze()
+                _unique_name(owners, endpoint.stream.name, namespace.name)
                 streams.append(replace(endpoint.stream, server=endpoint.name))
             else:
                 definition = endpoint.socket
-                channel = definition.function.__dict__["__rpckit_socket__"][0]
-                channel.freeze()
-                _unique_name(owners, definition.name, channel.name)
+                namespace = definition.function.__dict__["__canon_socket__"][0]
+                namespace.freeze()
+                _unique_name(owners, definition.name, namespace.name)
                 sockets.append(replace(definition, server=endpoint.name))
         all_names = set(owners)
         numeric_codes: dict[int, list[str]] = {}
@@ -894,7 +902,7 @@ def endpoint_rejections(endpoint: RpcAnyEndpoint) -> RpcRejections | None:
     )
 
 
-def channel_name_for_path(path: str) -> str:
+def endpoint_name_for_path(path: str) -> str:
     value = re.sub(r"[{}]", "", path)
     value = re.sub(r"[^A-Za-z0-9_-]+", "_", value).strip("_")
     return f"rpc_{value}" if value else "rpc_root"
@@ -970,12 +978,13 @@ def _match(template: str, path: str) -> dict[str, str] | None:
     )
 
 
-def _unique_name(owners: dict[str, str], name: str, channel: str) -> None:
+def _unique_name(owners: dict[str, str], name: str, namespace: str) -> None:
     if name in owners:
         raise ProtocolDefinitionError(
-            f"Duplicate RPC name: {name} (channels {owners[name]!r} and {channel!r})"
+            f"Duplicate RPC name: {name} "
+            f"(namespaces {owners[name]!r} and {namespace!r})"
         )
-    owners[name] = channel
+    owners[name] = namespace
 
 
 def _distinct_request(

@@ -5,7 +5,7 @@ import pytest
 from fastapi_canon.websockets import (
     RpcRejection,
     RpcServer,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
 
@@ -14,6 +14,7 @@ from fastapi_canon.websockets.definition import RpcDefinition
     "name",
     (
         "RpcChannel",
+        "WebSocketChannel",
         "WebSocketPolicy",
         "WebSocketOptions",
         "RpcBinaryInput",
@@ -57,14 +58,16 @@ def test_removed_symbols_are_not_public(name: str) -> None:
 
 
 def test_channel_has_no_legacy_decorator_aliases() -> None:
-    channel = WebSocketChannel()
+    channel = WebSocketNamespace()
+    assert not hasattr(channel, "child")
+    assert not hasattr(channel, "include_channel")
     assert not hasattr(channel, "rpc")
     assert not hasattr(channel, "push")
     assert not hasattr(channel, "event")
 
 
 def test_servers_are_created_by_an_app() -> None:
-    with pytest.raises(TypeError, match=r"WebSocketChannel.create_server"):
+    with pytest.raises(TypeError, match=r"WebSocketNamespace.create_server"):
         RpcServer()
 
 
@@ -85,7 +88,7 @@ def test_integrations_have_no_legacy_module_aliases(name: str) -> None:
 def test_public_signature_types_are_exported() -> None:
     for name in (
         "WebSocket",
-        "WebSocketChannel",
+        "WebSocketNamespace",
         "BinaryInput",
         "BinaryOutput",
         "Connection",
@@ -113,11 +116,11 @@ def test_observer_module_is_removed():
 
 @pytest.mark.parametrize("factory", ["service", "channel", "endpoint"])
 def test_observer_registration_is_removed(factory):
-    channel = WebSocketChannel(namespace="test")
+    channel = WebSocketNamespace("test")
     with pytest.raises(TypeError, match="observer"):
         if factory == "service":
             RpcDefinition(observer=object())
         elif factory == "channel":
             channel.create_server(observer=object())
         else:
-            RpcDefinition().socket("/rpc", channels=[channel], observer=object())
+            RpcDefinition().socket("/rpc", namespaces=[channel], observer=object())

@@ -22,7 +22,7 @@ def test_transport_resilience_in_node(document: dict[str, Any], tmp_path: Path) 
         {
             "name": "rpc",
             "url": "ws://test",
-            "x-rpckit-transport": {"type": "websocket", "messageEncoding": "json"},
+            "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         }
     ]
     generate_typescript_client(

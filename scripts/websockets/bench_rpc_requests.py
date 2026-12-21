@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from typing import TypedDict
 
-from fastapi_canon.websockets import WebSocketChannel
+from fastapi_canon.websockets import WebSocketNamespace
 from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 from fastapi_canon.websockets.testing import InMemorySocket
 from pydantic import BaseModel, ConfigDict
@@ -52,7 +52,7 @@ class _Report(TypedDict):
     results: list[_RequestResult]
 
 
-bench = WebSocketChannel(namespace="bench")
+bench = WebSocketNamespace("bench")
 
 
 @bench.method()
@@ -71,7 +71,7 @@ async def items(params: Echo) -> list[Echo]:
 
 
 service = CanonWebSocketRouter()
-service.socket("/rpc", channels=(bench,))
+service.socket("/rpc", namespaces=(bench,))
 
 
 def _frame(request_id: int, method: str, length: int) -> str:

@@ -3,24 +3,24 @@ from collections.abc import AsyncIterator
 import pytest
 from fastapi_canon.websockets import (
     ProtocolDefinitionError,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 
 
-def test_anonymous_channels_have_unprefixed_operations() -> None:
-    channel = WebSocketChannel()
+def test_anonymous_groups_have_unprefixed_operations() -> None:
+    group = WebSocketNamespace()
 
-    @channel.method("rename")
+    @group.method("rename")
     async def rename() -> str:
         return "renamed"
 
-    assert channel.namespace == ""
-    assert [method.name for method in channel.freeze().methods] == ["rename"]
+    assert group.name == ""
+    assert [method.name for method in group.freeze().methods] == ["rename"]
 
 
-def test_included_channels_keep_their_namespace_under_the_parent() -> None:
-    projects = WebSocketChannel(namespace="projects")
-    tasks = projects.child("tasks")
+def test_included_groups_keep_their_namespace_under_the_parent() -> None:
+    projects = WebSocketNamespace("projects")
+    tasks = projects.namespace("tasks")
 
     @projects.method("rename")
     async def rename() -> None:
@@ -30,10 +30,10 @@ def test_included_channels_keep_their_namespace_under_the_parent() -> None:
     async def create() -> None:
         return None
 
-    session = WebSocketChannel()
-    session.include_channel(projects)
-    workspace = WebSocketChannel(namespace="workspace")
-    workspace.include_channel(projects)
+    session = WebSocketNamespace()
+    session.include_namespace(projects)
+    workspace = WebSocketNamespace("workspace")
+    workspace.include_namespace(projects)
     assert [method.name for method in session.freeze().methods] == [
         "projects.rename",
         "projects.tasks.create",
@@ -45,14 +45,14 @@ def test_included_channels_keep_their_namespace_under_the_parent() -> None:
 
 
 def test_inclusion_snapshots_without_freezing_the_source() -> None:
-    source = WebSocketChannel(namespace="tasks")
+    source = WebSocketNamespace("tasks")
 
     @source.method("first")
     async def first() -> None:
         return None
 
-    session = WebSocketChannel()
-    session.include_channel(source)
+    session = WebSocketNamespace()
+    session.include_namespace(source)
 
     @source.method("later")
     async def later() -> None:
@@ -66,46 +66,46 @@ def test_inclusion_snapshots_without_freezing_the_source() -> None:
 
 
 def test_duplicate_inclusion_fails_atomically() -> None:
-    source = WebSocketChannel(namespace="tasks")
+    source = WebSocketNamespace("tasks")
 
     @source.method("read")
     async def read() -> None:
         return None
 
-    session = WebSocketChannel()
-    session.include_channel(source)
+    session = WebSocketNamespace()
+    session.include_namespace(source)
     with pytest.raises(ProtocolDefinitionError, match="Duplicate RPC route"):
-        session.include_channel(source)
+        session.include_namespace(source)
     assert [method.name for method in session.freeze().methods] == ["tasks.read"]
 
 
 def test_operations_cannot_become_included_namespaces() -> None:
-    source = WebSocketChannel(namespace="tasks")
+    source = WebSocketNamespace("tasks")
 
     @source.method("read")
     async def read() -> None:
         return None
 
-    session = WebSocketChannel()
+    session = WebSocketNamespace()
 
     @session.method("tasks")
     async def tasks() -> None:
         return None
 
     with pytest.raises(ProtocolDefinitionError, match="operation namespace"):
-        session.include_channel(source)
+        session.include_namespace(source)
     assert [method.name for method in session.freeze().methods] == ["tasks"]
 
 
 def test_message_stream_names_and_controls_are_composed() -> None:
-    source = WebSocketChannel(namespace="projects")
+    source = WebSocketNamespace("projects")
 
     @source.stream("events")
     async def events() -> AsyncIterator[str]:
         yield "updated"
 
-    session = WebSocketChannel()
-    session.include_channel(source)
+    session = WebSocketNamespace()
+    session.include_namespace(source)
 
     async def shadow() -> None:
         return None
@@ -117,14 +117,14 @@ def test_message_stream_names_and_controls_are_composed() -> None:
     ]
 
 
-def test_channels_cannot_include_themselves() -> None:
-    channel = WebSocketChannel()
+def test_groups_cannot_include_themselves() -> None:
+    group = WebSocketNamespace()
     with pytest.raises(ProtocolDefinitionError, match="itself"):
-        channel.include_channel(channel)
-    assert channel.children == ()
+        group.include_namespace(group)
+    assert group.children == ()
 
 
 @pytest.mark.parametrize("namespace", [None, 4, "bad/name", "two..parts"])
-def test_channels_reject_invalid_namespaces(namespace: object) -> None:
+def test_namespaces_reject_invalid_names(namespace: object) -> None:
     with pytest.raises(ProtocolDefinitionError, match="namespace"):
-        WebSocketChannel(namespace=namespace)  # type: ignore[arg-type]  # Invalid namespace under test.
+        WebSocketNamespace(namespace)  # type: ignore[arg-type]  # Invalid namespace under test.

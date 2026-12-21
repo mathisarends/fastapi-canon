@@ -42,7 +42,6 @@ from fastapi_canon.routing.injection import (
 )
 from fastapi_canon.websockets.activity import notify_activity
 from fastapi_canon.websockets.adapters.contexts import ContextDependencies
-from fastapi_canon.websockets.channel import WebSocketChannel
 from fastapi_canon.websockets.connection import (
     REJECTION_CLOSES,
     Connection,
@@ -94,6 +93,7 @@ from fastapi_canon.websockets.middleware import (
     record_rejection,
     serving_scope,
 )
+from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.protocol import (
     RpcMethodDefinition,
     RpcProtocol,
@@ -296,7 +296,7 @@ class CanonWebSocketRouter(APIRouter):
         self,
         path: str | None = None,
         *,
-        channels: Sequence[WebSocketChannel] | None = None,
+        namespaces: Sequence[WebSocketNamespace] | None = None,
         version: int = 1,
         context: Callable[..., Awaitable[Any]] | None = None,
         resolver: RpcResolverLike | FastApiResolver | None = None,
@@ -312,8 +312,8 @@ class CanonWebSocketRouter(APIRouter):
     ) -> None:
         super().__init__(prefix=prefix)
         self.error_registries: RegistryContributions = ()
-        if (path is None) != (channels is None):
-            raise ValueError("CanonWebSocketRouter needs path and channels together")
+        if (path is None) != (namespaces is None):
+            raise ValueError("CanonWebSocketRouter needs path and namespaces together")
         self._definition = RpcDefinition(
             version=version,
             error_mapper=error_mapper,
@@ -353,8 +353,8 @@ class CanonWebSocketRouter(APIRouter):
         self._before_accept = before_accept
         self._middleware = tuple(middleware)
         self._mounted: set[RpcAnyEndpoint] = set()
-        if path is not None and channels is not None:
-            self.socket(path, channels=channels)
+        if path is not None and namespaces is not None:
+            self.socket(path, namespaces=namespaces)
             self._definition.freeze()
 
     @property
@@ -411,7 +411,7 @@ class CanonWebSocketRouter(APIRouter):
         path: str,
         /,
         *,
-        channels: Sequence[WebSocketChannel],
+        namespaces: Sequence[WebSocketNamespace],
         name: str | None = None,
         error_mapper: RpcErrorMapper | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
@@ -431,7 +431,7 @@ class CanonWebSocketRouter(APIRouter):
         path: str,
         /,
         *,
-        channels: Sequence[WebSocketChannel],
+        namespaces: Sequence[WebSocketNamespace],
         name: str | None = None,
         error_mapper: RpcErrorMapper | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
@@ -487,7 +487,7 @@ class CanonWebSocketRouter(APIRouter):
         handler: Callable[..., Any] | None = None,
         /,
         *,
-        channels: Sequence[WebSocketChannel] | None = None,
+        namespaces: Sequence[WebSocketNamespace] | None = None,
         context: type[Any] | None = None,
         serve: Callable[..., Awaitable[None]] | None = None,
         # smelt: ignore-next[typing/implicit-keyword-contract] -- endpoint options
@@ -499,11 +499,11 @@ class CanonWebSocketRouter(APIRouter):
         if handler is None:
             endpoint = self._definition.socket(
                 self.prefix + path,
-                channels=channels if channels is not None else (),
+                namespaces=namespaces if namespaces is not None else (),
                 context=selected_context,
                 **options,
             )
-        elif channels is None:
+        elif namespaces is None:
             endpoint = self._definition.socket(
                 self.prefix + path,
                 handler,
@@ -512,7 +512,7 @@ class CanonWebSocketRouter(APIRouter):
             )
         else:
             raise ProtocolDefinitionError(
-                "RPC sockets accept either channels or a handler"
+                "RPC sockets accept either namespaces or a handler"
             )
         self.mount(endpoint, handler=serve)
         return endpoint
@@ -639,14 +639,16 @@ class CanonWebSocketRouter(APIRouter):
         )(handler_function)
         contributions = list(self.error_registries)
 
-        def collect(channel: Any) -> None:
-            if channel.error_registry is not None:
-                contributions.append(channel.error_registry)
-            for child in channel.children:
+        def collect(namespace: Any) -> None:
+            if namespace.error_registry is not None:
+                contributions.append(namespace.error_registry)
+            for child in namespace.children:
                 collect(child)
 
-        for channel in endpoint.channels if isinstance(endpoint, RpcEndpoint) else ():
-            collect(channel)
+        for namespace in (
+            endpoint.namespaces if isinstance(endpoint, RpcEndpoint) else ()
+        ):
+            collect(namespace)
         self.error_registries = tuple(contributions)
         attach_error_registries(handler_function, contributions)
         self._mounted.add(endpoint)
@@ -656,9 +658,9 @@ class CanonWebSocketRouter(APIRouter):
     ) -> tuple[tuple[str, tuple[type[Any], ...] | None], ...]:
         if not isinstance(endpoint, RpcEndpoint):
             return ((endpoint.name, None),)
-        snapshot = WebSocketChannel()
-        for channel in endpoint.channels:
-            snapshot.include_channel(channel)
+        snapshot = WebSocketNamespace()
+        for namespace in endpoint.namespaces:
+            snapshot.include_namespace(namespace)
         protocol = snapshot.freeze()
         available = {Connection, *self._context_values}
         if self._context is not None and endpoint.context is not None:
@@ -946,16 +948,16 @@ class CanonWebSocketRouter(APIRouter):
 
 
 def _rpc_identities(endpoint: RpcEndpoint[Any]) -> frozenset[type]:
-    pending = list(endpoint.channels)
+    pending = list(endpoint.namespaces)
     found: set[type] = set()
     while pending:
-        channel = pending.pop()
-        pending.extend(channel.children)
-        for method in channel.routes:
+        namespace = pending.pop()
+        pending.extend(namespace.children)
+        for method in namespace.routes:
             found.update(
                 step.identity for step in method.gates if step.identity is not None
             )
-        for stream in channel.subscriptions:
+        for stream in namespace.subscriptions:
             found.update(
                 gate.step.identity
                 for gate in stream.gates
