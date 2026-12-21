@@ -172,6 +172,16 @@ Commit clients with their contracts. `--offline` uses saved contracts.
 `--check --diff` writes nothing and exits with `0` for clean, `1` for drift
 or `2` for errors. Regeneration removes stale owned files and keeps handwritten files.
 
+If `--diff` reports that only line endings differ, run `uv run fastapi-canon generate`.
+To keep Git from converting LF to CRLF on checkout, add the generated paths
+to `.gitattributes`. For the example above, use these rules.
+
+```gitattributes
+contracts/** text eol=lf
+clients/python/** text eol=lf
+clients/web/** text eol=lf
+```
+
 ## Go deeper
 
 - [TypeScript authentication and HTTP](26-typescript-client.md)

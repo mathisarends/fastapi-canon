@@ -5,6 +5,9 @@ Use `release.toml` and `scripts/release.py` for metadata.
 
 ## Current versions
 
+**Prepared, unpublished** [0.41.0 upgrade guide](24-upgrading.md#upgrade-to-0410) ·
+[Changelog](../CHANGELOG.md#0410---2026-12-21)
+
 **Published** [0.40.0 on PyPI](https://pypi.org/project/fastapi-canon/0.40.0/) ·
 [Upgrade guide](24-upgrading.md#upgrade-to-0400) · [Changelog](../CHANGELOG.md#0400---2026-12-20)
 
@@ -75,7 +78,9 @@ Publishing uses job-scoped OIDC. See the
    with patch zero. Signature changes, stricter validation, new defaults and client
    incompatibilities count. Record concrete migrations under `### Breaking changes`.
 2. Update `pyproject.toml`, `fastapi_canon/_version.py`, self-pins, the reference
-   service range and `uv.lock`. Regenerate committed clients through generators.
+   service range and `uv.lock`. [Regenerate the committed clients](90-contributing.md#regenerate-clients)
+   after every version bump. Include the hidden SSE and WebSocket manifests
+   even when the client code is unchanged.
 3. Run the repository, current/minimum wheel and installed CLI checks
    listed in [contributing](90-contributing.md).
 4. Validate metadata locally, then merge to `main` and wait for the complete

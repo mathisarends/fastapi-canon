@@ -2,9 +2,11 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## Unreleased
+## 0.41.0 - 2026-12-21
 
 ### Breaking changes
+
+See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0410).
 
 - Move the service name to `Composition(service="tasks", logging=Logging())`.
   Replace `Telemetry(sdk=console(service_name="tasks"))` with
@@ -25,10 +27,15 @@ All notable changes to `fastapi-canon` are documented in this file.
 - [`Composition.run()`](docs/05-composition.md#outside-the-app) runs a registered
   async use case in a fresh request scope from a script or CLI command.
 
-- Register an async callable use case `T` once and use
-  [`Inject[Scoped[T]]`](docs/09-database.md#short-scopes-for-workers-and-streams)
-  for a fresh request scope per call. `Composition` supplies the wrapper
-  unless you provide it explicitly.
+- Register an async callable use case `T` once and use `Inject[Scoped[T]]` for a
+  [fresh request scope per call](docs/09-database.md#short-scopes-for-workers-and-streams).
+  `Composition` supplies the wrapper unless you provide it explicitly.
+
+### Fixed
+
+- `fastapi-canon generate --diff` now names files that differ only in line
+  endings and reports the expected LF format. [Keep LF on checkout](docs/06-codegen.md#run)
+  to avoid repeated drift in CI.
 
 ## 0.40.0 - 2026-12-20
 

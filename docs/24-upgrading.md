@@ -3,6 +3,31 @@
 Apply the steps between your installed and target versions, oldest first.
 For older releases, follow the linked guides for complete instructions.
 
+## Upgrade to 0.41.0
+
+Move the service name from `Logging(service=...)` and `console(service_name=...)`
+to `Composition(service=...)`. Keep only the integrations you use.
+
+```python
+from fastapi_canon import Composition
+from fastapi_canon.integrations.opentelemetry import Telemetry, console
+from fastapi_canon.logging import Logging
+
+composition = Composition(
+    service="tasks",
+    logging=Logging(),
+    integrations=[Telemetry(sdk=console())],
+)
+```
+
+- Allow `service_instance_id` in JSON logs. Canon masks common credentials and
+  formatted exception text in its output. Use `Logging(include_extra=["attempt"])`
+  to retain selected [Python log fields](10-observability.md#protect-application-events).
+- Accept a nullable `service` object with `name`, `version` and `environment` in
+  `inspect_app()` and `fastapi-canon inspect --format json` results.
+- Forward `service=` in wrappers around `ProviderContext`, `IntegrationContext`
+  and `Telemetry.provider`. Keep custom SDK factories free of arguments.
+
 ## Upgrade to 0.40.0
 
 ### Python clients and composition
