@@ -1,8 +1,7 @@
 import { sessionAuth, type ClientAuth } from "./runtime/auth.js";
 import { createHttp, type Http, type HttpConfig } from "./runtime/http.js";
 {% if "webrtc" in flags %}
-import type { HttpPath } from "./runtime/http.js";
-import { viewers, type ViewerOptions } from "./runtime/webrtc.js";
+import { viewers, type ViewerOptions, type ViewerRequest } from "./runtime/webrtc.js";
 {% endif %}
 {% if "sse" in flags %}
 import { createClient as createStreams } from "./runtime/sse/client.js";
@@ -67,8 +66,8 @@ export abstract class Resource {
   }
 {% if "webrtc" in flags %}
 
-  protected static view(resource: Resource, path: HttpPath, options?: ViewerOptions) {
-    return resource.#context.view(path, options);
+  protected static view(resource: Resource, options: ViewerOptions | undefined, request: ViewerRequest) {
+    return resource.#context.view(request, options);
   }
 {% endif %}
 
