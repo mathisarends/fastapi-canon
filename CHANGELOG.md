@@ -6,6 +6,10 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+- Regenerate the TypeScript app SDK for receive-only WebRTC viewers. Replace
+  custom signaling clients with the generated feature method. In exhaustive
+  auth handlers, handle the new `webrtc` transport with cookies or query tickets.
+
 - Regenerate contracts for applications with `@webrtc` routes. Include
   `contracts/webrtc.json` in offline builds and move any hand-written file
   at that path before running `fastapi-canon generate`. Refresh offline copies

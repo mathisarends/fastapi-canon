@@ -56,6 +56,27 @@ On disconnect, timeout, failure or cancellation, release just this viewer in
 `finally` or `async with`. Give remote leases an expiry so they also recover
 from process failure.
 
+## Watch from TypeScript
+
+[Generate the TypeScript app SDK](06-codegen.md#one-typescript-package).
+For the tracker above, give an autoplaying video element the session stream.
+
+```ts
+const session = await api.trackers.video({ tracker_id: 42 });
+video.srcObject = session.stream;
+stop.onclick = () => void session.close();
+```
+
+The client generates viewers for sessions that send audio or video.
+Pass a second argument with `signal`, `timeoutMs`, `iceTransportPolicy: "relay"`
+or `onTrack` to configure a single connection. Use `onTrack` for early receiver
+settings. Authenticate with cookies or return a query ticket for `webrtc`.
+
+The call resolves when both peers connect and the primary track arrives.
+Use `session.getStats()` to check `framesDecoded` for first-frame and stall
+detection. Read `session.state` or await `session.closed` for the close code and
+reason. Aborting the signal or closing the client also closes the viewer.
+
 ## Implement a peer
 
 Implement `Peer` structurally on your adapter. The peer owns its WebRTC engine,

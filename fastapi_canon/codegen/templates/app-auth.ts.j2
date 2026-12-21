@@ -2,7 +2,7 @@ import type { HttpConfig } from "./http.js";
 import { ProblemError, TransportError } from "./problem.js";
 
 export interface AuthContext {
-  readonly transport: "http" | "sse" | "rpc";
+  readonly transport: "http" | "sse" | "rpc"{% if "webrtc" in flags %} | "webrtc"{% endif %};
   readonly url: URL;
   readonly signal: AbortSignal;
 }
@@ -26,6 +26,9 @@ const CARRIERS = {
   http: ["headers"],
   sse: ["headers"],
   rpc: ["query", "subprotocols"],
+{% if "webrtc" in flags %}
+  webrtc: ["query"],
+{% endif %}
 } as const;
 
 export function sessionAuth(

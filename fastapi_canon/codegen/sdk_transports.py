@@ -2,8 +2,14 @@ from itertools import chain
 from typing import Any
 from urllib.parse import unquote
 
-from fastapi_canon.codegen.http_contract import Argument, SdkOperation, operation_doc
-from fastapi_canon.codegen.schema_emitter import SharedModels
+from fastapi_canon.codegen.http_contract import (
+    Argument,
+    SdkOperation,
+    input_argument,
+    operation_doc,
+    path_expression,
+)
+from fastapi_canon.codegen.schema_emitter import SharedModels, property_name
 from fastapi_canon.codegen.typescript_layout import BODY_INDENT, Code, call
 from fastapi_canon.codegen.typescript_schema import SchemaTypes
 from fastapi_canon.sse.codegen.names import identifier
@@ -31,7 +37,32 @@ def render_transports(documents: dict[str, Any], types: SchemaTypes) -> Transpor
         _sse(result, types)
     if "openrpc" in documents:
         _rpc(result, documents["openrpc"], types)
+    for session in documents.get("webrtc", {}).get("sessions", []):
+        if any(
+            session[kind] in {"sendonly", "sendrecv"} for kind in ("audio", "video")
+        ):
+            result.flags.add("webrtc")
+            result.operations.append(_viewer(session, types))
     return result
+
+
+def _viewer(session: dict[str, Any], types: SchemaTypes) -> SdkOperation:
+    feature, name, path = session["feature"], session["name"], session["path"]
+    inputs = [
+        f"{property_name(key)}: {types.expression(schema, use='input')}"
+        for key, schema in session["parameters"].items()
+    ]
+    arguments = (input_argument(inputs, required=True),) if inputs else ()
+    target = path_expression(path)
+    return SdkOperation(
+        path=(identifier(feature), identifier(name)),
+        source=f"webrtc:{feature}.{name}",
+        arguments=(*arguments, Argument(text="options?: ViewerOptions")),
+        returns="Promise<ViewerSession>",
+        body=(call("return Resource.view", ["this", target, "options"], BODY_INDENT),),
+        imports=frozenset({"webrtc", "path"} if inputs else {"webrtc"}),
+        doc=operation_doc(f"Receive media from {path}."),
+    )
 
 
 def _declares_event_stream(types: SchemaTypes) -> bool:

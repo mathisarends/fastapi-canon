@@ -276,9 +276,9 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:
         parts["accept"] = accept
     if _REDIRECTS & responses.keys():
         parts["redirect"] = "manual"
-    target = _path_expression(path)
+    target = path_expression(path)
     options = {Code(text="...options"): None, **parts} if parts else "options"
-    arguments = (_input_argument(inputs, required=required),) if inputs else ()
+    arguments = (input_argument(inputs, required=required),) if inputs else ()
     result = " | ".join(dict.fromkeys(result_types)) or "never"
     group, member = client_path(source, endpoint.tags)
     imports = {"http", "path"} if target.startswith("path`") else {"http"}
@@ -300,7 +300,7 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:
     )
 
 
-def _input_argument(fields: list[str], *, required: bool) -> Argument:
+def input_argument(fields: list[str], *, required: bool) -> Argument:
     default = "" if required else " = {}"
     return Argument(
         text=f"input: {{ {'; '.join(fields)} }}{default}",
@@ -308,7 +308,7 @@ def _input_argument(fields: list[str], *, required: bool) -> Argument:
     )
 
 
-def _path_expression(path: str) -> str:
+def path_expression(path: str) -> str:
     parts = re.split(r"\{([^{}]+)\}", path)
     if len(parts) == 1:
         return json.dumps(path)
