@@ -29,6 +29,7 @@
     return {{ rpc }}.openSocket(
 {{ item | socket_handle_endpoint(rpc) }}
 {{ item | socket_handle_connect }}
-    );
+{% if item | socket_options %}      local?.signal,
+{% endif %}    );
   }
 {% endmacro %}

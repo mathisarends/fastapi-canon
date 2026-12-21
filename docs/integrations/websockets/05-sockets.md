@@ -1,7 +1,6 @@
 # Sockets
 
-Use `@router.socket(path)` when one WebSocket carries your own messages or someone
-else's protocol:
+Use `@router.socket(path)` for message-based WebSockets.
 
 | Handler | Use it for |
 | --- | --- |
@@ -14,7 +13,7 @@ the connection options of `WebSocket`.
 
 ## Typed JSON messages
 
-Canon receives each message, calls the handler and sends its return value:
+Each message gets one reply.
 
 ```python
 from pydantic import BaseModel, ConfigDict
@@ -72,8 +71,7 @@ both.
 
 ## Typed connections
 
-Here the handler runs once per connection and owns the loop. Name the incoming type
-first, then the outgoing type:
+The handler owns the loop. Declare `Socket[Incoming, Outgoing]`.
 
 ```python
 from fastapi_canon import Inject
@@ -149,8 +147,7 @@ Parameters without `Inject[...]` are
 
 ## Declare the protocol
 
-Use `protocol=` to tell the contract and the clients what the socket speaks. It does
-not change or validate messages:
+Use `protocol=` for metadata only. It leaves messages unchanged.
 
 ```python
 from fastapi_canon.websockets import MessageType, SocketProtocol
@@ -171,21 +168,19 @@ async def cdp(socket: Inject[Socket], browsers: Inject[BrowserService]) -> None:
 
 | Field | Meaning |
 |---|---|
-| `name` | Lowercase protocol identifier; generators select client bindings by it |
-| `version` | The protocol's own version, independent of server or browser versions |
-| `encoding` | Payload encoding, such as `json`; defaults to `json` |
-| `schemas` | URIs of the specification. Relative ones resolve against the exported contract. |
+| `name` | Lowercase identifier for selecting bindings |
+| `version` | Protocol version |
+| `encoding` | Payload encoding (default `json`) |
+| `schemas` | Specification URIs relative to the contract or absolute |
 
 ## Send and receive
 
-You get `str` for text and `bytes` for binary messages, and send them the same way.
-`send()` waits for a slow client. A client that blocks longer than
-`Limits.send_timeout_seconds` is closed with 1008.
+Send and receive `str` for text or `bytes` for binary. If `send()` blocks beyond
+`Limits.send_timeout_seconds`, Canon closes with 1008.
 
 ## Lifecycle and closure
 
-Canon accepts the connection before your handler runs. Failures before that reject
-the handshake. Afterwards, the socket closes like this:
+Failures before the handler runs reject the handshake. Later failures close the socket.
 
 | Situation | Close |
 |---|---|
@@ -251,8 +246,7 @@ Other closes raise `RpcStreamRefused` (1008) or `RpcStreamFailed` with `code` an
 
 ## Typed protocol clients
 
-By default, clients get a plain `Socket`. A binding wraps it in a session for your
-protocol, such as a CDP client. Canon ships no bindings, so write one:
+Write a binding to wrap the default `Socket` in a protocol session.
 
 ```python
 from fastapi_canon.websockets.codegen.bindings import (
@@ -299,5 +293,24 @@ point group.
 
 The [socket protocol example](../../../examples/websockets/socket_protocol/README.md)
 binds a small CDP-like protocol in both languages.
+
+### Configure a TypeScript session
+
+Pass session options after any path variables.
+
+```ts
+const session = await client.rooms.watch(
+  { room: "lobby" },
+  { signal: controller.signal, onGreeting: showRoom },
+);
+```
+
+Export `Options` and set `options="Options"` on `SocketBinding` for an opener
+receiving `(socket, options)`. Canon closes the socket on setup failure or
+abort. After setup the session owns cleanup.
+
+For JSON, set `accepts_typed_messages = True` on the binding. Find operations
+in `context.sockets`. Import `BoundSockets` from `"../sockets"` and accept
+`BoundSockets["rooms.watch"]`. Canon handles JSON encoding and decoding.
 
 [Back to documentation](../../04-websockets.md)

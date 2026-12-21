@@ -32,6 +32,10 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 - Regenerate Python and TypeScript clients for socket-only contracts. Remove
   placeholder RPC routes and use the built-in WebSocket transport.
+- Regenerate TypeScript socket clients. For typed JSON bindings, set
+  `accepts_typed_messages = True` and use the generated `BoundSockets` types.
+  To receive per-call options, declare the exported type with `options=` on
+  `SocketBinding` and accept the optional second argument in the opener.
 
 ## 0.42.0 - 2026-12-21
 

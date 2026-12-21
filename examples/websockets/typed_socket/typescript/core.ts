@@ -903,15 +903,26 @@ export class RpcClientCore {
       transport: SocketTransport,
       endpoint: SocketEndpoint,
     ) => Connection | Promise<Connection>,
+    signal?: AbortSignal,
   ): Promise<Connection> {
     if (this.socketOpener === undefined) {
       throw new RpcStreamsUnavailableError(
         "No socket opener configured; pass socketOpener",
       );
     }
-    const transport = await this.socketOpener(endpoint);
+    signal?.throwIfAborted();
+    const opening = this.socketOpener(endpoint, signal);
+    const transport = await duringSetup(opening, signal, (late) =>
+      late.close(),
+    );
     try {
-      return await connect(transport, endpoint);
+      signal?.throwIfAborted();
+      const session = await duringSetup(
+        Promise.resolve(connect(transport, endpoint)),
+        signal,
+      );
+      signal?.throwIfAborted();
+      return session;
     } catch (error) {
       try {
         await transport.close();
@@ -1790,6 +1801,29 @@ function withTimeout<T>(
         timeoutMs,
       );
     }
+  });
+}
+
+export function duringSetup<T>(
+  pending: Promise<T>,
+  signal?: AbortSignal,
+  release?: (value: T) => Promise<void>,
+): Promise<T> {
+  if (!signal) return pending;
+  return new Promise((resolve, reject) => {
+    let aborted = false;
+    const abort = () => {
+      aborted = true;
+      reject(signal.reason);
+    };
+    if (signal.aborted) abort();
+    else signal.addEventListener("abort", abort, { once: true });
+    pending
+      .then((value) => {
+        if (aborted) void release?.(value).catch(() => {});
+        else resolve(value);
+      }, reject)
+      .finally(() => signal.removeEventListener("abort", abort));
   });
 }
 

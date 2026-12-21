@@ -217,15 +217,17 @@ export class AutomationClient {
           },
         );
       },
-      socketOpener: async (endpoint) => {
+      socketOpener: async (endpoint, signal) => {
         const credentials = await resolveWebSocketCredentials(
           endpoint.url,
           endpoint.subprotocols,
           options.credentials,
+          signal,
         );
         return SocketConnectionStream.open(
           { ...endpoint, ...credentials },
           {
+            signal,
             socketFactory: options.socketConnectionFactory,
             incomingQueueSize: options.socketQueueSize,
           },
