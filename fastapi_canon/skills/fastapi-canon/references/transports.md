@@ -24,8 +24,8 @@ async def rename(
 feature = Feature(name="projects", routers=[router], sockets=[socket])
 ```
 
-- SSE runs after the response starts. Inject APP-scoped services or use an
-  APP-scoped `ServiceScope` to open short scopes. Let declared errors propagate
+- SSE runs after the response starts. Inject APP-scoped services or use
+  `Inject[Scoped[T]]` for short calls. Let declared errors propagate
   so Canon sends the terminal `canon.problem` event.
 - Use `@socket.method()` for one result, `@socket.stream()` for a client-opened
   JSON sequence and `@router.stream(path)` for a dedicated binary WebSocket.

@@ -38,7 +38,12 @@ from fastapi_canon.composition.introspection import (
 )
 from fastapi_canon.composition.lifespans import lifespan_injection
 from fastapi_canon.composition.middleware import middleware_dependencies
-from fastapi_canon.composition.scopes import dependency_available, identity_provider
+from fastapi_canon.composition.scopes import (
+    dependency_available,
+    identity_provider,
+    scoped_factories,
+    scoped_providers,
+)
 from fastapi_canon.diagnostics import (
     CheckContext,
     CheckIssue,
@@ -272,6 +277,7 @@ def prepare_container(
         )
         reject_shadowed_bindings(integration, contributed, owners)
         providers = (*providers, *contributed)
+    providers = (*providers, *scoped_providers(providers, owners.keys()))
     if identities:
         for identity in identities:
             key = DependencyKey(identity, DEFAULT_COMPONENT)
@@ -611,6 +617,7 @@ def reject_unmatched_overrides(
     providers: tuple[Provider, ...], overrides: tuple[Provider, ...]
 ) -> None:
     provided = {key for provider in providers for key in provided_keys(provider)}
+    provided.update(scoped_factories(providers))
     for override in overrides:
         for key in provided_keys(override):
             if key not in provided:
