@@ -53,7 +53,8 @@ def _verify() -> None:
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
     from fastapi_canon import APIRouter, Composition, Feature
-    from fastapi_canon.integrations.opentelemetry import Telemetry, instrument
+    from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
+    from fastapi_canon.integrations.opentelemetry import Instrumentation, Telemetry
     from opentelemetry import trace
     from opentelemetry.sdk.metrics import MeterProvider
     from opentelemetry.sdk.metrics.export import Histogram, InMemoryMetricReader
@@ -103,10 +104,12 @@ def _verify() -> None:
                     name="compatibility",
                     routers=[router],
                     providers=[provider],
-                    integrations=[instrument(Ping)],
+                    integrations=FeatureIntegrations(
+                        instrumentation=[Instrumentation(port=Ping)]
+                    ),
                 ),
             ),
-            integrations=[options],
+            integrations=AppIntegrations(telemetry=options),
         )
         composition.build(app)
         composition.build(app)

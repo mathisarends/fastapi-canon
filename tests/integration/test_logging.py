@@ -17,6 +17,7 @@ from pydantic import SecretBytes, SecretStr
 from fastapi_canon import Composition, Feature, Service, WebSocket, inspect_app
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration
+from fastapi_canon.integrations import AppIntegrations
 from fastapi_canon.integrations.opentelemetry import Telemetry
 from fastapi_canon.logging import Logging, Redaction, RequestLogging
 from tests.fixtures.telemetry import SpanCapture
@@ -153,9 +154,11 @@ async def test_concurrent_events_and_access_records_share_request_and_trace(
         composition = Composition(
             service="playlists",
             logging=Logging(),
-            integrations=[
-                Telemetry(tracer_provider=capture.provider, metrics=False, logs=False)
-            ],
+            integrations=AppIntegrations(
+                telemetry=Telemetry(
+                    tracer_provider=capture.provider, metrics=False, logs=False
+                )
+            ),
         )
         composition.build(app)
         async with (
@@ -227,7 +230,7 @@ def test_websocket_logging_and_telemetry_follow_the_application(
             features=[Feature(name="tasks", sockets=[tasks])],
             service="tasks",
             logging=Logging(),
-            integrations=[telemetry],
+            integrations=AppIntegrations(telemetry=telemetry),
         ).build(FastAPI())
         with (
             TestClient(app) as client,
@@ -277,7 +280,8 @@ def test_excluded_websocket_does_not_create_rpc_spans() -> None:
             exclude=lambda scope: scope["type"] == "websocket",
         )
         app = Composition(
-            features=[Feature(name="tasks", sockets=[tasks])], integrations=[telemetry]
+            features=[Feature(name="tasks", sockets=[tasks])],
+            integrations=AppIntegrations(telemetry=telemetry),
         ).build(FastAPI())
         with TestClient(app) as client, client.websocket_connect("/rpc") as socket:
             socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "tasks.ping"})
@@ -383,7 +387,9 @@ def test_logging_lifetime_is_shared_and_reversible(
                 return finalized.set
 
         other = Composition(
-            service="other", logging=Logging(), integrations=[Cleanup()]
+            service="other",
+            logging=Logging(),
+            integrations=AppIntegrations(custom=[Cleanup()]),
         )
         assert other.check(app).has_errors
         conflicting = other.build(FastAPI())

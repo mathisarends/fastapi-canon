@@ -334,6 +334,7 @@ def test_cli_checks_installed_apps_and_releases_only_factory_resources(
         from fastapi import FastAPI
         from fastapi_canon import Composition, Feature, check_app
         from fastapi_canon.integration import Integration
+        from fastapi_canon.integrations import AppIntegrations
 
         def record(event):
             with Path("events").open("a") as out:
@@ -364,7 +365,7 @@ def test_cli_checks_installed_apps_and_releases_only_factory_resources(
 
         def create_app(cleanup=Cleanup):
             feature = Feature(name="test", providers=[Resources()])
-            app = Composition(features=[feature], integrations=[cleanup()]).build(
+            app = Composition(features=[feature], integrations=AppIntegrations(custom=[cleanup()])).build(
                 FastAPI(lifespan=lifespan)
             )
             assert asyncio.run(app.state.dishka_container.get(str)) == "available"

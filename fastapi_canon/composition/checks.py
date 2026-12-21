@@ -133,16 +133,16 @@ def validate_runtime_options(
         raise FeatureConfigurationError(
             "install features before generating or caching OpenAPI"
         )
-    enabled = {type(integration) for integration in composition.integrations}
+    enabled = {type(integration) for integration in composition.integrations.enabled}
     for feature in composition.all_features:
-        for part in feature.integrations:
+        for part in feature.integrations.parts:
             if part.integration not in enabled:
                 name = part.integration.__name__
                 raise IntegrationError(
                     "canon.integrations.E001",
                     f"Feature {feature.name!r} gives {type(part).__name__} to the "
                     f"{name} integration, but the composition does not enable it",
-                    f"Add {name}(...) to Composition(integrations=[...]).",
+                    f"Configure {name} in Composition(integrations=AppIntegrations(...)).",
                 )
 
 
@@ -242,7 +242,7 @@ def prepare_container(
         for item in materialized
         for key in provided_keys(item.provider)
     }
-    for integration in composition.integrations:
+    for integration in composition.integrations.enabled:
         contributed = tuple(
             integration.providers(
                 ProviderContext(
@@ -270,7 +270,7 @@ def prepare_container(
             for key in provided_keys(provider)
         )
         providers = (*providers, *overrides)
-    for integration in composition.integrations:
+    for integration in composition.integrations.enabled:
         contributed = tuple(
             integration.final_providers(
                 ProviderContext(
@@ -302,7 +302,7 @@ def integration_parts(
     return tuple(
         (feature.name, part)
         for feature in composition.all_features
-        for part in feature.integrations
+        for part in feature.integrations.parts
         if part.integration is type(integration)
     )
 
@@ -866,7 +866,7 @@ class _CheckComposition:
                     hint="Check the integration options and the routes and services it depends on.",
                     enabled=lambda: not self._missing_dependencies,
                 )
-                for integration in self.composition.integrations
+                for integration in self.composition.integrations.enabled
             ),
             _CheckStep(
                 "http.description",
@@ -990,7 +990,7 @@ class _CheckComposition:
             "providers": tuple(
                 f.name
                 for f in self.composition.all_features
-                if f.providers or f.integrations
+                if f.providers or f.integrations.parts
             ),
             "handlers": tuple(
                 f.name for f in self.composition.all_features if f.exception_handlers
@@ -1051,7 +1051,7 @@ class _CheckComposition:
             routers = (self.app.router, *routers)
         identities: set[type] = set()
         for feature in self.composition.all_features:
-            for part in feature.integrations:
+            for part in feature.integrations.parts:
                 if isinstance(part, IntegrationRoute):
                     identities.update(
                         _verified_types(getattr(part, "dependencies", ()))
@@ -1116,14 +1116,14 @@ class _CheckComposition:
         entries.extend(
             (feature.name, getattr(part, "path", ""), part)
             for feature in self.composition.all_features
-            for part in feature.integrations
+            for part in feature.integrations.parts
             if isinstance(part, IntegrationRoute)
         )
         external = self._uses_external_container()
         root = self._root_router
         inherited = root.dependencies if root is not None else ()
         enabled: dict[object, Integration] = {
-            type(item): item for item in self.composition.integrations
+            type(item): item for item in self.composition.integrations.enabled
         }
         for owner, path, mounted in entries:
             dependencies = getattr(mounted, "dependencies", ())

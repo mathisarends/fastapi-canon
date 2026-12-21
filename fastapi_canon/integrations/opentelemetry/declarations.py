@@ -9,7 +9,6 @@ from typing import (
     TYPE_CHECKING,
     Any,
     ClassVar,
-    NamedTuple,
     Protocol,
     runtime_checkable,
 )
@@ -22,6 +21,7 @@ from fastapi_canon.integration import (
     Installer,
     Integration,
     IntegrationContext,
+    Parts,
     ProviderContext,
 )
 from fastapi_canon.service import Service
@@ -61,50 +61,44 @@ class ResourceInstrumentation(Protocol):
 @dataclass(frozen=True, slots=True, init=False)
 class Instrumentation:
     integration: ClassVar[type[Integration]]
-    ports: tuple[type[Any], ...]
+    port: type[Any]
     expected: tuple[type[Exception], ...]
     component: str
 
     def __init__(
         self,
-        *ports: type[Any],
+        *,
+        port: type[Any],
         expected: Sequence[type[Exception]] = (),
         component: str = "",
     ) -> None:
-        if not ports:
-            raise FeatureConfigurationError("instrument requires at least one port")
-        for port in ports:
-            if not isinstance(port, type):
-                raise FeatureConfigurationError("instrument port must be a class")
-            if not instrumented_methods(port):
-                raise FeatureConfigurationError(
-                    f"{port.__name__}: instrument requires public async methods or async __call__"
-                )
-        if len(set(ports)) != len(ports):
-            raise FeatureConfigurationError("instrument ports must be unique")
-        failures = tuple(expected)
-        if any(
-            not isinstance(cls, type) or not issubclass(cls, Exception)
-            for cls in failures
-        ):
-            raise FeatureConfigurationError(
-                "expected must contain Exception subclasses"
-            )
+        _validate_port(port)
+        failures = _expected_exceptions(expected)
         if not isinstance(component, str):
             raise FeatureConfigurationError("component must be a string")
-        object.__setattr__(self, "ports", ports)
+        object.__setattr__(self, "port", port)
         object.__setattr__(self, "expected", failures)
         object.__setattr__(self, "component", component)
 
 
-def instrument(
-    port: type[Any],
-    /,
-    *more_ports: type[Any],
-    expected: Sequence[type[Exception]] = (),
-    component: str = "",
-) -> Instrumentation:
-    return Instrumentation(port, *more_ports, expected=expected, component=component)
+def _validate_port(port: object) -> None:
+    if not isinstance(port, type):
+        raise FeatureConfigurationError("Instrumentation port must be a class")
+    if not instrumented_methods(port):
+        raise FeatureConfigurationError(
+            f"{port.__name__}: Instrumentation requires public async methods or async __call__"
+        )
+
+
+def _expected_exceptions(
+    expected: Sequence[type[Exception]],
+) -> tuple[type[Exception], ...]:
+    failures = tuple(expected)
+    if any(
+        not isinstance(cls, type) or not issubclass(cls, Exception) for cls in failures
+    ):
+        raise FeatureConfigurationError("expected must contain Exception subclasses")
+    return failures
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -279,24 +273,14 @@ class Telemetry(Integration):
 Instrumentation.integration = Telemetry
 
 
-class PortRegistration(NamedTuple):
-    feature: str
-    port: type[Any]
-    spec: Instrumentation
-
-
 def instrumentation_providers(
-    registrations: tuple[tuple[str, Instrumentation], ...],
+    registrations: Parts[Instrumentation],
     options: Telemetry,
     errors: ErrorLookup | None = None,
 ) -> tuple[Provider, ...]:
-    ports = tuple(
-        PortRegistration(feature, port, spec)
-        for feature, spec in registrations
-        for port in spec.ports
-    )
     seen: dict[tuple[str, type[Any]], str] = {}
-    for feature, port, spec in ports:
+    for feature, spec in registrations:
+        port = spec.port
         key = (spec.component, port)
         if key in seen:
             raise FeatureConfigurationError(
@@ -304,7 +288,7 @@ def instrumentation_providers(
                 f"component {spec.component!r} by features {seen[key]!r} and {feature!r}"
             )
         seen[key] = feature
-    if not ports or not (
+    if not registrations or not (
         (options.tracing and options.port_spans) or options.port_metrics
     ):
         return ()
@@ -312,7 +296,7 @@ def instrumentation_providers(
         create_instrumentation_providers,
     )
 
-    return create_instrumentation_providers(ports, options, errors)
+    return create_instrumentation_providers(registrations, options, errors)
 
 
 def instrumented_methods(

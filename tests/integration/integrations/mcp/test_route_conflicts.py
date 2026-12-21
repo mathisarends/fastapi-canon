@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 
 from fastapi_canon import Composition, Feature
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.integrations import AppIntegrations
 from fastapi_canon.integrations.mcp import Mcp
 
 
@@ -21,7 +22,7 @@ def test_http_routes_cannot_shadow_mcp(path: str, on_app: bool) -> None:
         app.include_router(router)
     composition = Composition(
         features=[] if on_app else [Feature(name="conflict", routers=[router])],
-        integrations=[Mcp()],
+        integrations=AppIntegrations(mcp=Mcp()),
     )
     routes = tuple(app.routes)
 
@@ -44,7 +45,7 @@ def test_conflicts_include_router_factory_prefixes() -> None:
     composition = Composition(
         features=[Feature(name="conflict", routers=[router])],
         router_factory=lambda: APIRouter(prefix="/api"),
-        integrations=[Mcp(path="/api/v1/mcp")],
+        integrations=AppIntegrations(mcp=Mcp(path="/api/v1/mcp")),
     )
 
     with pytest.raises(FeatureConfigurationError, match=r"MCP path.*conflicts"):
@@ -56,7 +57,7 @@ def test_existing_parent_mount_cannot_shadow_mcp() -> None:
     app.mount("/", FastAPI())
 
     with pytest.raises(FeatureConfigurationError, match=r"MCP path.*conflicts"):
-        Composition(integrations=[Mcp()]).build(app)
+        Composition(integrations=AppIntegrations(mcp=Mcp())).build(app)
 
 
 def test_another_http_method_cannot_block_the_slashless_mcp_redirect() -> None:
@@ -67,7 +68,8 @@ def test_another_http_method_cannot_block_the_slashless_mcp_redirect() -> None:
         return "wrong endpoint"
 
     composition = Composition(
-        features=[Feature(name="conflict", routers=[router])], integrations=[Mcp()]
+        features=[Feature(name="conflict", routers=[router])],
+        integrations=AppIntegrations(mcp=Mcp()),
     )
 
     with pytest.raises(FeatureConfigurationError, match=r"MCP path.*conflicts"):
@@ -82,7 +84,8 @@ def test_neighboring_http_route_remains_accessible() -> None:
         return "ready"
 
     composition = Composition(
-        features=[Feature(name="status", routers=[router])], integrations=[Mcp()]
+        features=[Feature(name="status", routers=[router])],
+        integrations=AppIntegrations(mcp=Mcp()),
     )
     app = FastAPI()
     assert not composition.check(app).has_errors

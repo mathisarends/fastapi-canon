@@ -24,7 +24,8 @@ from sqlalchemy.schema import CreateSchema, DropSchema
 from sqlmodel import Field, SQLModel
 
 from fastapi_canon import Composition, Feature
-from fastapi_canon.integrations.database import AlembicMigrations, Database, Tables
+from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
+from fastapi_canon.integrations.database import AlembicMigrations, Database
 from fastapi_canon.integrations.database.database import installed_database
 
 
@@ -38,7 +39,9 @@ async def test_generated_sqlmodel_revision_runs_with_the_rendered_string_type(
     database = Database(
         url="sqlite://",
         migrations=AlembicMigrations(directory=tmp_path),
-        schema_features=[Feature(name="catalog", integrations=[Tables(Product)])],
+        schema_features=[
+            Feature(name="catalog", integrations=FeatureIntegrations(tables=[Product]))
+        ],
     )
     migrations = database.migrations
     assert migrations is not None
@@ -175,7 +178,7 @@ async def test_startup_checks_revisions_without_applying_migrations(
     migrations.initialize()
     async with asyncio.timeout(15), database.open_engine() as engine:
         await migrations.revision(engine, message="initial", autogenerate=True)
-    app = Composition(integrations=[database]).build(FastAPI())
+    app = Composition(integrations=AppIntegrations(database=database)).build(FastAPI())
     async with asyncio.timeout(10):
         with pytest.raises(RuntimeError, match="pending"):
             async with app.router.lifespan_context(app):
@@ -184,7 +187,9 @@ async def test_startup_checks_revisions_without_applying_migrations(
         with pytest.raises(RuntimeError, match="pending"):
             await migrations.require_current(engine)
         await migrations.upgrade(engine)
-    ready = Composition(integrations=[database]).build(FastAPI())
+    ready = Composition(integrations=AppIntegrations(database=database)).build(
+        FastAPI()
+    )
     async with asyncio.timeout(10), ready.router.lifespan_context(ready):
         assert ready.state.dishka_container is not None
 
@@ -291,13 +296,18 @@ async def test_named_schema_drift_check_ignores_unrelated_schemas(
             Column("order_id", Integer, ForeignKey("orders.id")),
         )
         app = Composition(
-            features=[Feature(name="sales", integrations=[Tables(orders, lines)])],
-            integrations=[
-                Database(
+            features=[
+                Feature(
+                    name="sales",
+                    integrations=FeatureIntegrations(tables=[orders, lines]),
+                )
+            ],
+            integrations=AppIntegrations(
+                database=Database(
                     url=engine.url,
                     migrations=AlembicMigrations(directory=tmp_path / "migrations"),
                 )
-            ],
+            ),
         ).build(FastAPI())
         installed = installed_database(app)
         assert installed is not None and installed.migrations is not None

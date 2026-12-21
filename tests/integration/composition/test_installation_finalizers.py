@@ -8,6 +8,7 @@ from fastapi import FastAPI
 
 from fastapi_canon import Composition, Feature
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.integrations import AppIntegrations
 from fastapi_canon.integrations.opentelemetry import Telemetry
 
 
@@ -45,7 +46,7 @@ async def test_shutdown_runs_once_after_lifespans_and_container_close() -> None:
                 lifespan=lifespan,
             )
         ],
-        integrations=[_telemetry(events)],
+        integrations=AppIntegrations(telemetry=_telemetry(events)),
     ).build(FastAPI())
 
     async with app.router.lifespan_context(app):
@@ -71,7 +72,7 @@ async def test_shutdown_runs_when_a_feature_lifespan_fails_during_startup() -> N
                 name="work", providers=[_resource_provider(events)], lifespan=failing
             )
         ],
-        integrations=[_telemetry(events)],
+        integrations=AppIntegrations(telemetry=_telemetry(events)),
     ).build(FastAPI())
 
     with pytest.raises(RuntimeError, match="startup failed"):
@@ -89,7 +90,7 @@ def test_shutdown_runs_before_a_build_error_propagates() -> None:
             Feature(name="first", providers=[provider]),
             Feature(name="second", providers=[lambda: provider]),
         ],
-        integrations=[_telemetry(events)],
+        integrations=AppIntegrations(telemetry=_telemetry(events)),
     )
 
     with pytest.raises(FeatureConfigurationError):
@@ -100,7 +101,9 @@ def test_shutdown_runs_before_a_build_error_propagates() -> None:
 
 def test_check_and_a_never_started_app_do_not_shut_down() -> None:
     events: list[str] = []
-    composition = Composition(integrations=[_telemetry(events)])
+    composition = Composition(
+        integrations=AppIntegrations(telemetry=_telemetry(events))
+    )
 
     composition.check(FastAPI())
     composition.build(FastAPI())
@@ -111,10 +114,14 @@ def test_check_and_a_never_started_app_do_not_shut_down() -> None:
 def test_failed_rebuild_keeps_the_installed_application_running() -> None:
     events: list[str] = []
     telemetry = _telemetry(events)
-    app = Composition(integrations=[telemetry]).build(FastAPI())
+    app = Composition(integrations=AppIntegrations(telemetry=telemetry)).build(
+        FastAPI()
+    )
 
     with pytest.raises(FeatureConfigurationError, match="different composition"):
-        Composition(integrations=[telemetry], request_logging=True).build(app)
+        Composition(
+            integrations=AppIntegrations(telemetry=telemetry), request_logging=True
+        ).build(app)
 
     assert events == []
 

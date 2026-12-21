@@ -11,7 +11,8 @@ from time import perf_counter
 
 from fastapi import FastAPI
 from fastapi_canon import APIRouter, Composition, Error, Feature
-from fastapi_canon.integrations.database import AlembicMigrations, Database, Tables
+from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
+from fastapi_canon.integrations.database import AlembicMigrations, Database
 from pydantic import BaseModel
 from sqlalchemy import Column, Integer, MetaData, String, Table, event
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -98,10 +99,14 @@ async def _database(url: str, tables: int, rounds: int) -> None:
             Column("id", Integer, primary_key=True),
             Column("name", String(80), nullable=False, index=True),
         )
-    feature = Feature(name="items", integrations=[Tables(*metadata.tables.values())])
+    feature = Feature(
+        name="items",
+        integrations=FeatureIntegrations(tables=[*metadata.tables.values()]),
+    )
     base = Composition(features=[feature])
     composition = base.for_test(
-        features=["items"], integrations=[Database.for_test(url=url)]
+        features=["items"],
+        integrations=AppIntegrations(database=Database.for_test(url=url)),
     )
     samples = []
     for _ in range(rounds + 1):

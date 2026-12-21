@@ -19,11 +19,12 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from fastapi_canon import APIRouter, Composition, Feature
+from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 from fastapi_canon.integrations.database import Database
 from fastapi_canon.integrations.opentelemetry import (
+    Instrumentation,
     ResourceInstrumentation,
     Telemetry,
-    instrument,
 )
 from fastapi_canon.integrations.opentelemetry.httpx import (
     HttpxClients,
@@ -82,12 +83,12 @@ class OverrideEngine(Provider):
 
 
 @pytest.mark.parametrize(
-    ("telemetry_first", "override", "expected"),
-    [(False, True, "override.db"), (True, False, "default.db")],
-    ids=["composition-override", "telemetry-listed-first"],
+    ("override", "expected"),
+    [(True, "override.db"), (False, "default.db")],
+    ids=["composition-override", "configured-database"],
 )
 async def test_resource_instrumentation_applies_to_the_effective_engine(
-    telemetry_first: bool, override: bool, expected: str
+    override: bool, expected: str
 ) -> None:
     recorded = RecordedEngines()
     database = Database(url="sqlite+aiosqlite:///default.db")
@@ -99,9 +100,7 @@ async def test_resource_instrumentation_applies_to_the_effective_engine(
             logs=False,
         )
         composition = Composition(
-            integrations=[telemetry, database]
-            if telemetry_first
-            else [database, telemetry]
+            integrations=AppIntegrations(telemetry=telemetry, database=database)
         )
         if override:
             composition = composition.override(OverrideEngine)
@@ -152,18 +151,20 @@ async def test_http_request_shares_configuration_exclusions_and_resource_lifetim
                         name="resources",
                         providers=[Dependencies],
                         routers=[router],
-                        integrations=[instrument(Service)],
+                        integrations=FeatureIntegrations(
+                            instrumentation=[Instrumentation(port=Service)]
+                        ),
                     ),
                 ),
-                integrations=[
-                    Telemetry(
+                integrations=AppIntegrations(
+                    telemetry=Telemetry(
                         tracer_provider=capture.provider,
                         meter_provider=meter,
                         port_metrics=True,
                         logs=False,
                         exclude=lambda scope: scope["path"] == "/excluded",
                     )
-                ],
+                ),
             ).build(FastAPI())
             async with (
                 asyncio.timeout(5),
@@ -229,14 +230,14 @@ async def test_resource_selection_and_manual_instrumentation(
     with SpanCapture() as capture:
         app = Composition(
             features=[Feature(name="resources", providers=[Dependencies])],
-            integrations=[
-                Telemetry(
+            integrations=AppIntegrations(
+                telemetry=Telemetry(
                     tracer_provider=capture.provider,
                     metrics=False,
                     logs=False,
                     resources=resources,
                 )
-            ],
+            ),
         ).build(FastAPI())
         async with asyncio.timeout(5), app.router.lifespan_context(app):
             client = await app.state.dishka_container.get(httpx2.AsyncClient)

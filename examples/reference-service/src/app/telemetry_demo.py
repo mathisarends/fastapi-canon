@@ -8,8 +8,9 @@ import httpx2
 from dishka import Provider, Scope, provide
 from fastapi import FastAPI
 from fastapi_canon import APIRouter, Composition, ErrorOptions, Feature, Inject
+from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 from fastapi_canon.integrations.database import Database
-from fastapi_canon.integrations.opentelemetry import Telemetry, instrument
+from fastapi_canon.integrations.opentelemetry import Instrumentation, Telemetry
 from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.sdk._logs import LoggerProvider
@@ -110,10 +111,10 @@ def create_tasks_app(  # smelt: ignore[visibility/prefer-private-symbol] -- exte
     app.include_router(health.router)
     composition = Composition(
         features=(*FEATURES, _notification_feature(notifier_client)),
-        integrations=[
-            database if database is not None else configured_database(),
-            options,
-        ],
+        integrations=AppIntegrations(
+            database=database if database is not None else configured_database(),
+            telemetry=options,
+        ),
         request_logging=True,
         errors=ErrorOptions(type_base="https://api.example.test/problems"),
         prefix="/api/v1",
@@ -130,7 +131,7 @@ def create_notifier_app(
     options, lifecycle = telemetry("notifier")
     composition = Composition(
         features=(Feature(name="notifications", routers=(_notifier_router(),)),),
-        integrations=[options],
+        integrations=AppIntegrations(telemetry=options),
         request_logging=True,
     )
     return composition.build(
@@ -164,7 +165,9 @@ def _notification_feature(notifier_client: NotifierClientFactory) -> Feature:
         name="notifications",
         routers=(_notification_router(),),
         providers=(NotifierProvider,),
-        integrations=[instrument(NotificationGateway)],
+        integrations=FeatureIntegrations(
+            instrumentation=[Instrumentation(port=NotificationGateway)]
+        ),
     )
 
 

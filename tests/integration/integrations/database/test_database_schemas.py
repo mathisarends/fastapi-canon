@@ -9,7 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from fastapi_canon import Composition, Feature
-from fastapi_canon.integrations.database import Database, Tables
+from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
+from fastapi_canon.integrations.database import Database
 from fastapi_canon.integrations.database.database import installed_database
 
 
@@ -53,9 +54,11 @@ class Line(Schema):
 @pytest.fixture
 def features() -> list[Feature]:
     return [
-        Feature(name="accounts", integrations=[Tables(User)]),
-        Feature(name="inventory", integrations=[Tables(Product)]),
-        Feature(name="checkout", integrations=[Tables(Order, Line)]),
+        Feature(name="accounts", integrations=FeatureIntegrations(tables=[User])),
+        Feature(name="inventory", integrations=FeatureIntegrations(tables=[Product])),
+        Feature(
+            name="checkout", integrations=FeatureIntegrations(tables=[Order, Line])
+        ),
     ]
 
 
@@ -63,7 +66,8 @@ async def test_original_mappings_join_across_flattened_schemas(
     features: list[Feature],
 ) -> None:
     composition = Composition(
-        features=features, integrations=[Database.for_test(flatten_schemas=True)]
+        features=features,
+        integrations=AppIntegrations(database=Database.for_test(flatten_schemas=True)),
     )
     async with asyncio.timeout(10), composition.container() as container:
         engine = await container.get(AsyncEngine)
@@ -88,7 +92,10 @@ async def test_original_mappings_join_across_flattened_schemas(
             assert line.product_id == 2
 
     app = Composition(
-        features=features, integrations=[Database(url="postgresql://localhost/test")]
+        features=features,
+        integrations=AppIntegrations(
+            database=Database(url="postgresql://localhost/test")
+        ),
     ).build(FastAPI())
     installed = installed_database(app)
     assert installed is not None and installed.schema is not None
@@ -113,7 +120,8 @@ async def test_flattened_foreign_keys_are_enforced(
     features: list[Feature], model: type[Order] | type[Line], keys: dict[str, int]
 ) -> None:
     composition = Composition(
-        features=features, integrations=[Database.for_test(flatten_schemas=True)]
+        features=features,
+        integrations=AppIntegrations(database=Database.for_test(flatten_schemas=True)),
     )
     async with asyncio.timeout(10), composition.container() as container:
         async with container(scope=Scope.REQUEST) as writer:
@@ -139,11 +147,11 @@ def test_flattening_reports_both_tables_and_their_owners(
     other = Table(name, MetaData(), Column("id", Integer), schema=schema)
     composition = Composition(
         features=[
-            Feature(name="accounts", integrations=[Tables(User)]),
-            Feature(name="checkout", integrations=[Tables(Order)]),
-            Feature(name="dispatch", integrations=[Tables(other)]),
+            Feature(name="accounts", integrations=FeatureIntegrations(tables=[User])),
+            Feature(name="checkout", integrations=FeatureIntegrations(tables=[Order])),
+            Feature(name="dispatch", integrations=FeatureIntegrations(tables=[other])),
         ],
-        integrations=[Database.for_test(flatten_schemas=True)],
+        integrations=AppIntegrations(database=Database.for_test(flatten_schemas=True)),
     )
     report = composition.check(FastAPI())
     assert [issue.code for issue in report.issues] == ["canon.database.E001"]
@@ -156,11 +164,13 @@ def test_flattening_cannot_substitute_a_target_from_another_schema() -> None:
     other = Table("products", MetaData(), Column("id", Integer), schema="warehouse")
     composition = Composition(
         features=[
-            Feature(name="accounts", integrations=[Tables(User)]),
-            Feature(name="warehouse", integrations=[Tables(other)]),
-            Feature(name="checkout", integrations=[Tables(Order, Line)]),
+            Feature(name="accounts", integrations=FeatureIntegrations(tables=[User])),
+            Feature(name="warehouse", integrations=FeatureIntegrations(tables=[other])),
+            Feature(
+                name="checkout", integrations=FeatureIntegrations(tables=[Order, Line])
+            ),
         ],
-        integrations=[Database.for_test(flatten_schemas=True)],
+        integrations=AppIntegrations(database=Database.for_test(flatten_schemas=True)),
     )
     report = composition.check(FastAPI())
     assert [issue.code for issue in report.issues] == ["canon.database.E001"]

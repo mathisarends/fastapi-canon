@@ -13,6 +13,7 @@ from fastapi_canon.integration import (
     IntegrationContext,
     IntegrationError,
 )
+from fastapi_canon.integrations.mcp.contracts import McpIntegration, Mount
 
 if TYPE_CHECKING:
     from dishka import AsyncContainer
@@ -25,7 +26,7 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class Mcp(Integration):
+class Mcp(McpIntegration):
     name: str | None = None
     path: str = "/mcp"
     auth: AuthProvider | None = None
@@ -142,7 +143,7 @@ class Mcp(Integration):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class McpMount:
+class McpMount(Mount):
     integration: ClassVar[type[Integration]] = Mcp
     server: FastMCP
     namespace: str

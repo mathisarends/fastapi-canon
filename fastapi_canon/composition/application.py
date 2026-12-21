@@ -53,7 +53,7 @@ from fastapi_canon.diagnostics import (
     CompositionInfo,
 )
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import Integration
+from fastapi_canon.integration import AppOptions, FeatureParts, Integration
 from fastapi_canon.logging import Logging
 from fastapi_canon.openapi import (
     validate_openapi_contracts,
@@ -84,7 +84,7 @@ class Composition(CompositionConfig):
         bundles: Sequence[Bundle] = (),
         features: Sequence[Feature] = (),
         errors: ErrorOptions | None = None,
-        integrations: Sequence[Integration] = (),
+        integrations: AppOptions | None = None,
         service: str | Service | None = None,
         logging: Logging | None = None,
         request_logging: bool = False,
@@ -104,7 +104,9 @@ class Composition(CompositionConfig):
         object.__setattr__(
             self,
             "integrations",
-            _normalize_integrations(integrations, normalized_features),
+            _normalize_integrations(
+                _app_integrations(integrations), normalized_features
+            ),
         )
         raw_errors: object = errors
         if raw_errors is not None and not isinstance(raw_errors, ErrorOptions):
@@ -181,7 +183,7 @@ class Composition(CompositionConfig):
         *,
         bundles: Sequence[Bundle | str] = (),
         features: Sequence[Feature | str] = (),
-        integrations: Sequence[Integration] | None = None,
+        integrations: AppOptions | None = None,
     ) -> Composition:
         raw_features: object = features
         if not isinstance(raw_features, Sequence) or isinstance(raw_features, str):
@@ -212,8 +214,12 @@ class Composition(CompositionConfig):
                 msg = f"for_test features[{index}] repeats feature {name!r}"
                 raise FeatureConfigurationError(msg)
             selected.add(name)
-        active = self.integrations if integrations is None else tuple(integrations)
-        enabled = {type(integration) for integration in active}
+        active = (
+            self.integrations
+            if integrations is None
+            else _app_integrations(integrations)
+        )
+        enabled = {type(integration) for integration in active.enabled}
 
         def project(feature: Feature) -> Feature:
             return _test_feature(
@@ -315,29 +321,27 @@ def _flatten_features(
     return result
 
 
+def _app_integrations(value: object) -> AppOptions:
+    if value is None:
+        return AppOptions()
+    if not isinstance(value, AppOptions):
+        raise FeatureConfigurationError("integrations must be AppIntegrations")
+    return value
+
+
 def _normalize_integrations(
-    integrations: Sequence[Integration],
-    features: Sequence[Feature],
-) -> tuple[Integration, ...]:
-    normalized_integrations = unique_instances(
-        integrations, Integration, "integrations"
-    )
-    enabled: dict[type[Integration], int] = {}
-    for index, integration in enumerate(normalized_integrations):
-        previous = enabled.setdefault(type(integration), index)
-        if previous != index:
-            msg = (
-                f"integrations[{index}] enables {type(integration).__name__} "
-                f"again; integrations[{previous}] already configures it"
-            )
-            raise FeatureConfigurationError(msg)
+    integrations: AppOptions, features: Sequence[Feature]
+) -> AppOptions:
+    enabled = {type(item) for item in integrations.enabled}
     requested = dict.fromkeys(
-        part.integration for feature in features for part in feature.integrations
+        part.integration for feature in features for part in feature.integrations.parts
     )
-    defaults = (
+    defaults = tuple(
         kind() for kind in requested if kind.auto_enable and kind not in enabled
     )
-    return (*normalized_integrations, *defaults)
+    if not defaults:
+        return integrations
+    return AppOptions((*integrations.enabled, *defaults))
 
 
 def _root_factory(
@@ -367,22 +371,11 @@ def _test_feature(
 ) -> Feature:
     if selected:
         parts = tuple(
-            part for part in feature.integrations if part.integration in enabled
+            part for part in feature.integrations.parts if part.integration in enabled
         )
-        if parts == feature.integrations:
+        if parts == feature.integrations.parts:
             return feature
-        return Feature(
-            name=feature.name,
-            routers=feature.routers,
-            sockets=feature.sockets,
-            background=feature.background,
-            providers=feature.providers,
-            integrations=parts,
-            errors=feature.errors,
-            exception_handlers=feature.exception_handlers,
-            lifespan=feature.lifespan,
-            checks=feature.checks,
-        )
+        return replace(feature, integrations=FeatureParts(parts))
     registry = feature.error_registry
     return Feature(
         name=feature.name,

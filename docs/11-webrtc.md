@@ -20,6 +20,7 @@ from collections.abc import AsyncIterator
 from fastapi import FastAPI
 
 from fastapi_canon import Composition, Feature, Inject
+from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 from fastapi_canon.integrations.webrtc import Peer, webrtc
 
 
@@ -29,11 +30,15 @@ async def video(tracker_id: int, trackers: Inject[Trackers]) -> AsyncIterator[Pe
         yield peer
 
 
-feature = Feature(name="trackers", providers=[TrackerProvider], integrations=[video])
+feature = Feature(
+    name="trackers",
+    providers=[TrackerProvider],
+    integrations=FeatureIntegrations(webrtc=[video]),
+)
 app = Composition(features=[feature]).build(FastAPI())
 ```
 
-Register the decorated function in `Feature(integrations=[...])` to enable
+Register the decorated function in `FeatureIntegrations(webrtc=[...])` to enable
 signaling. All endpoints share one default configuration with no ICE servers
 and a 10-second connection timeout.
 
@@ -102,7 +107,9 @@ def ice_servers(user: Inject[User]) -> list[IceServer]:
 
 app = Composition(
     features=[feature],
-    integrations=[WebRTC(ice_servers=ice_servers, connection_timeout_seconds=15)],
+    integrations=AppIntegrations(
+        webrtc=WebRTC(ice_servers=ice_servers, connection_timeout_seconds=15),
+    ),
 ).build(FastAPI())
 ```
 

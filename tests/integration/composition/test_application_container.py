@@ -10,6 +10,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi_canon import Composition, Feature, ServiceScope
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration, ProviderContext
+from fastapi_canon.integrations import AppIntegrations
 from fastapi_canon.integrations.opentelemetry import Telemetry
 
 
@@ -67,7 +68,7 @@ async def test_container_resolves_feature_and_integration_bindings() -> None:
     telemetry = Telemetry.disabled()
     composition = Composition(
         features=[Feature(name="greetings", providers=[GreetingProvider])],
-        integrations=[telemetry],
+        integrations=AppIntegrations(telemetry=telemetry),
     )
 
     async with composition.container() as container:
@@ -121,7 +122,7 @@ async def test_container_finalizes_app_resources_also_when_the_body_raises() -> 
 async def test_invalid_graph_fails_with_the_build_error() -> None:
     composition = Composition(
         features=[Feature(name="greetings", providers=[FakeGreetingProvider])],
-        integrations=[GreetingIntegration()],
+        integrations=AppIntegrations(custom=[GreetingIntegration()]),
     )
     with pytest.raises(FeatureConfigurationError) as built:
         composition.build(FastAPI())

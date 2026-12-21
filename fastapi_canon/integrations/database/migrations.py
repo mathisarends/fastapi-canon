@@ -159,7 +159,7 @@ class AlembicMigrations:
         if self.metadata is None:
             raise RuntimeError(
                 "These migrations have no metadata; pass metadata= or use the "
-                "application whose features contribute Tables"
+                "application whose features contribute tables"
             )
         return self.metadata
 

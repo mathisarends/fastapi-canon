@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from sqlalchemy import text
 
 from fastapi_canon import Composition
+from fastapi_canon.integrations import AppIntegrations
 from fastapi_canon.integrations.database import (
     AcquireTransactionLock,
     Database,
@@ -24,7 +25,9 @@ async def test_postgres_advisory_lock_follows_its_scoped_transaction(
     async with asyncio.timeout(15), database.open_engine() as observer_engine:
         if observer_engine.dialect.name != "postgresql":
             pytest.skip("Cross-process advisory lock semantics require PostgreSQL")
-        app = Composition(integrations=[database]).build(FastAPI())
+        app = Composition(integrations=AppIntegrations(database=database)).build(
+            FastAPI()
+        )
         async with (
             app.router.lifespan_context(app),
             observer_engine.begin() as observer,
@@ -65,7 +68,7 @@ async def test_sqlite_advisory_lock_omission_requires_explicit_configuration(
     factory: Callable[..., Database],
 ) -> None:
     database = factory(url="sqlite://")
-    app = Composition(integrations=[database]).build(FastAPI())
+    app = Composition(integrations=AppIntegrations(database=database)).build(FastAPI())
     async with (
         asyncio.timeout(10),
         app.router.lifespan_context(app),
@@ -75,7 +78,9 @@ async def test_sqlite_advisory_lock_omission_requires_explicit_configuration(
         with pytest.raises(NotImplementedError, match="require PostgreSQL"):
             await locks(123)
     explicit = factory(url="sqlite://", sqlite_advisory_locks="ignore")
-    permitted = Composition(integrations=[explicit]).build(FastAPI())
+    permitted = Composition(integrations=AppIntegrations(database=explicit)).build(
+        FastAPI()
+    )
     async with (
         asyncio.timeout(10),
         permitted.router.lifespan_context(permitted),

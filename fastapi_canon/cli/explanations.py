@@ -145,8 +145,8 @@ _EXPLANATIONS = {
     ),
     "canon.integrations.E001": _Explanation(
         "A feature contributes a part to an integration that the composition does not enable.",
-        "Feature(integrations=[McpMount(server=server)]) is composed without Mcp() in Composition(integrations=[...]).",
-        "Enable the owning integration explicitly, for example Composition(integrations=[Mcp(path='/mcp')]), or remove the part from the feature.",
+        "FeatureIntegrations(mcp=[McpMount(server=server, namespace='tools')]) requires Mcp in AppIntegrations.",
+        "Enable the owning integration explicitly, for example Composition(integrations=AppIntegrations(mcp=Mcp(path='/mcp'))), or remove the part from the feature.",
         _DOCS + "05-composition.md#integrations",
     ),
     "canon.integrations.E002": _Explanation(
@@ -158,7 +158,7 @@ _EXPLANATIONS = {
     "canon.database.E001": _Explanation(
         "The declared tables cannot form a consistent database schema.",
         "Two features own orders, or orders.user_id references a missing users.id.",
-        "Include each table and its foreign key targets once, with one naming convention. Check schema_features and keep metadata= separate from feature Tables.",
+        "Include each table and its foreign key targets once, with one naming convention. Check schema_features and keep metadata= separate from feature tables.",
         _DOCS + "09-database.md#configuration-and-ownership",
     ),
     "canon.mcp.E001": _Explanation(

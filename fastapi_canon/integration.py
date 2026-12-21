@@ -41,6 +41,16 @@ class IntegrationPart(Protocol):
     integration: ClassVar[type[Integration]]
 
 
+@dataclass(frozen=True, slots=True)
+class FeatureParts:
+    parts: tuple[IntegrationPart, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class AppOptions:
+    enabled: tuple[Integration, ...] = ()
+
+
 class DeclaredError(Protocol):
     """The parts of a declared error contract that integrations may read."""
 

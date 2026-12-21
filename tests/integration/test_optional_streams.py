@@ -13,7 +13,7 @@ def test_core_runtime_and_cli_help_work_without_optional_tools() -> None:
         class NoOptionalTools(MetaPathFinder):
             def find_spec(self, fullname, path=None, target=None):
                 if any(fullname == name or fullname.startswith(name + ".")
-                       for name in ("jinja2", "jsonschema", "opentelemetry")):
+                       for name in ("jinja2", "jsonschema", "opentelemetry", "sqlalchemy", "fastmcp", "mcp")):
                     raise ModuleNotFoundError("Extension deliberately unavailable", name=fullname)
 
         from fastapi import FastAPI
@@ -21,14 +21,15 @@ def test_core_runtime_and_cli_help_work_without_optional_tools() -> None:
         sys.meta_path.insert(0, NoOptionalTools())
         from fastapi_canon import APIRouter, Composition, Feature
         from http import HTTPMethod
-        import fastapi_canon.integrations
+        from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 
         router = APIRouter()
         @router.api_route("/health", methods=[HTTPMethod.GET])
         async def health() -> dict[str, str]:
             return {"status": "ok"}
 
-        app = Composition(features=(Feature(name="health", routers=[router]),)).build(FastAPI())
+        feature = Feature(name="health", routers=[router], integrations=FeatureIntegrations())
+        app = Composition(features=[feature], integrations=AppIntegrations()).build(FastAPI())
         with TestClient(app) as client:
             assert client.get("/health").json() == {"status": "ok"}
         assert "/health" in app.openapi()["paths"]

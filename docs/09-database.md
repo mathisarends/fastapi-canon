@@ -7,7 +7,8 @@ add `sqlmodel` for SQLModel sessions.
 ## Configuration and ownership
 
 ```python
-from fastapi_canon.integrations.database import AlembicMigrations, Database, Tables
+from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
+from fastapi_canon.integrations.database import AlembicMigrations, Database
 
 database = Database(
     url=settings.database_url,
@@ -18,15 +19,17 @@ orders = Feature(
     name="orders",
     routers=[router],
     providers=[OrderProvider],
-    integrations=[Tables(OrderRow, OrderLineRow)],
+    integrations=FeatureIntegrations(tables=[OrderRow, OrderLineRow]),
 )
-app = Composition(features=[orders], integrations=[database]).build(FastAPI())
+app = Composition(
+    features=[orders], integrations=AppIntegrations(database=database)
+).build(FastAPI())
 ```
 
-Each feature contributes its tables. `postgresql://` and `sqlite://` URLs select
-asyncpg and aiosqlite. The engine is created lazily and disposed on shutdown;
-models, SQL and migration history stay yours. Startup checks that the database
-is migrated but never migrates it.
+Pass mapped classes or SQLAlchemy `Table` objects to `tables=`.
+`postgresql://` selects asyncpg and `sqlite://` selects aiosqlite.
+Canon creates the engine on demand and disposes it at shutdown.
+Startup checks migrations without applying them.
 
 | Option | Use |
 | --- | --- |
@@ -46,7 +49,9 @@ database = Database(
     schema_features=[accounts, orders, payments],
     migrations=AlembicMigrations(directory="migrations"),
 )
-worker = Composition(features=[payments], integrations=[database])
+worker = Composition(
+    features=[payments], integrations=AppIntegrations(database=database)
+)
 ```
 
 Only table declarations come from `schema_features`. Every runtime table must
@@ -63,7 +68,7 @@ referenced tables. For a manually maintained schema, use
 ```python
 app = composition.for_test(
     features=["accounts", "orders"],
-    integrations=[Database.for_test()],
+    integrations=AppIntegrations(database=Database.for_test()),
 ).build(FastAPI())
 
 with TestClient(app) as client:

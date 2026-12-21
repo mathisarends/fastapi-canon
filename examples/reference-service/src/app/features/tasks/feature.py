@@ -1,6 +1,6 @@
 from fastapi_canon import Feature
-from fastapi_canon.integrations.database import Tables
-from fastapi_canon.integrations.opentelemetry import instrument
+from fastapi_canon.integrations import FeatureIntegrations
+from fastapi_canon.integrations.opentelemetry import Instrumentation
 
 from app.features.tasks.application import TaskNotFound, TaskService
 from app.features.tasks.domain import TaskRepository
@@ -12,9 +12,11 @@ tasks = Feature(
     name="tasks",
     routers=(router,),
     providers=(TaskProvider,),
-    integrations=[
-        Tables(TaskModel),
-        instrument(TaskRepository),
-        instrument(TaskService, expected=(TaskNotFound,)),
-    ],
+    integrations=FeatureIntegrations(
+        tables=[TaskModel],
+        instrumentation=[
+            Instrumentation(port=TaskRepository),
+            Instrumentation(port=TaskService, expected=[TaskNotFound]),
+        ],
+    ),
 )
