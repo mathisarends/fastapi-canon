@@ -2,7 +2,7 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## 0.42.0 - unreleased
+## 0.42.0 - 2026-12-21
 
 ### Breaking changes
 
@@ -27,6 +27,12 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0420).
   `mcp`, `webrtc`, then `custom` in list order. Pass `AppIntegrations()` to
   disable integrations in tests. To iterate over registrations, use
   `feature.integrations.parts` and `composition.integrations.enabled`.
+
+### Changed
+
+- The bundled FastAPI Canon skill now guides agents to the relevant APIs in
+  the installed package. Its HTTP examples show when operation IDs, response
+  models and status codes can be omitted.
 
 ### Fixed
 

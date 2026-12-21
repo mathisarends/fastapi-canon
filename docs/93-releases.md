@@ -6,7 +6,7 @@ Use `release.toml` and `scripts/release.py` for metadata.
 ## Current versions
 
 **Prepared, unpublished** [0.42.0 upgrade guide](24-upgrading.md#upgrade-to-0420) ·
-[Changelog](../CHANGELOG.md#0420---unreleased)
+[Changelog](../CHANGELOG.md#0420---2026-12-21)
 
 **Published** [0.41.0 on PyPI](https://pypi.org/project/fastapi-canon/0.41.0/) ·
 [Upgrade guide](24-upgrading.md#upgrade-to-0410) · [Changelog](../CHANGELOG.md#0410---2026-12-21)
