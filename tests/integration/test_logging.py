@@ -1,24 +1,138 @@
 import asyncio
 import json
 import logging
+import re
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from threading import Event
+from typing import Literal
 
 import httpx
 import pytest
 import structlog
 from fastapi import FastAPI, Response
 from fastapi.testclient import TestClient
+from pydantic import SecretBytes, SecretStr
 
-from fastapi_canon import Composition, Feature, WebSocket
+from fastapi_canon import Composition, Feature, Service, WebSocket, inspect_app
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration
 from fastapi_canon.integrations.opentelemetry import Telemetry
-from fastapi_canon.logging import Logging, RequestLogging
+from fastapi_canon.logging import Logging, Redaction, RequestLogging
 from tests.fixtures.telemetry import SpanCapture
 
 logger = structlog.get_logger(__name__)
+
+
+def test_worker_and_app_share_one_service_and_restore_after_failure(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    service = Service(name="api", version="1.2", environment="test")
+    logs = Logging(stream="stderr", fields={"schema_version": 3})
+    app = Composition(service=service, logging=logs).build(FastAPI())
+    assert inspect_app(app).service == service
+    with pytest.raises(RuntimeError, match="stopped"), logs.activate(service=service):
+        logger.info("before", service="other", schema_version=4)
+        with TestClient(app) as client:
+            assert client.get("/absent").status_code == 404
+        logger.info("after")
+        raise RuntimeError("stopped")
+    with logs.activate(service="cli"):
+        logger.info("cli")
+    output = capsys.readouterr()
+    assert output.out == ""
+    before, request, after, cli = map(json.loads, output.err.splitlines())
+    assert [before["event"], request["event"], after["event"]] == [
+        "before",
+        "http.request.completed",
+        "after",
+    ]
+    for record in (before, request, after):
+        assert record["service"] == "api"
+        assert record["service_version"] == "1.2" and record["environment"] == "test"
+        assert record["service_instance_id"] == service.instance_id
+        assert record["schema_version"] == 3
+    assert cli["service"] == "cli"
+    assert "service_version" not in cli and "environment" not in cli
+
+
+def test_extra_allowlist_and_custom_rules_apply_after_stdlib_interpolation(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    logs = Logging(
+        include_extra=["attempt", "details"],
+        redaction=Redaction(
+            keys=["x-provider-secret"],
+            query_params=["signature"],
+            patterns=[re.compile(r"prov_[a-z]+")],
+        ),
+    )
+    details = {
+        "X_PROVIDER_SECRET": "hidden-key",
+        "cookies": [{"Set-Cookie": "hidden-cookie"}],
+        "values": (SecretStr("hidden"), SecretBytes(b"hidden")),
+    }
+    with logs.activate(service="cli"):
+        logging.getLogger("payments").warning(
+            "retry %s",
+            "https://example.test/prov_hidden?ok=1&Signature=hidden&access%5ftoken=hidden",
+            extra={"attempt": 2, "body": "hidden", "details": details},
+        )
+    output = capsys.readouterr().out
+    assert "hidden" not in output
+    record = json.loads(output)
+    assert record["attempt"] == 2 and "body" not in record
+    assert record["event"] == (
+        "retry https://example.test/[REDACTED]?ok=1&Signature=[REDACTED]&access%5ftoken=[REDACTED]"
+    )
+    assert record["details"]["values"] == ["[REDACTED]", "[REDACTED]"]
+    assert details["X_PROVIDER_SECRET"] == "hidden-key"
+
+
+def test_recursive_values_do_not_lose_the_event(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    cycle: list[object] = []
+    cycle.append(cycle)
+    with Logging().activate(service="cli"):
+        logger.info("cycle", items=cycle)
+    assert json.loads(capsys.readouterr().out)["items"] == ["[REDACTED]"]
+
+
+def test_formatter_failure_does_not_dump_the_original_record(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    class BrokenField:
+        def __repr__(self) -> str:
+            raise ValueError("sensitive-data")
+
+    with Logging(include_extra=["details"]).activate(service="cli"):
+        logging.getLogger("payments").warning(
+            "Bearer sensitive-data", extra={"details": BrokenField()}
+        )
+    output = capsys.readouterr()
+    assert "sensitive-data" not in output.err + output.out
+    assert "could not emit" in output.err
+
+
+@pytest.mark.parametrize("fmt", ["json", "console"])
+def test_secrets_are_masked_in_application_fields_and_exceptions(
+    capsys: pytest.CaptureFixture[str], fmt: Literal["json", "console"]
+) -> None:
+    config = Logging(format=fmt)
+    with TestClient(Composition(service="demo", logging=config).build(FastAPI())):
+        try:
+            raise RuntimeError("Bearer sample-exception")
+        except RuntimeError:
+            logger.exception(
+                "provider.call",
+                headers=[{"X-Api-Key": "sample-key", "Authorization": "sample-header"}],
+                url="https://example.test/?api_key=sample-query&attempt=2",
+            )
+    output = capsys.readouterr().out
+    assert "sample-" not in output
+    assert "provider.call" in output and "attempt=2" in output
+    assert "RuntimeError" in output and "[REDACTED]" in output
 
 
 async def test_concurrent_events_and_access_records_share_request_and_trace(
@@ -37,7 +151,8 @@ async def test_concurrent_events_and_access_records_share_request_and_trace(
     with SpanCapture() as capture:
         tracer = capture.provider.get_tracer(__name__)
         composition = Composition(
-            logging=Logging(service="playlists"),
+            service="playlists",
+            logging=Logging(),
             integrations=[
                 Telemetry(tracer_provider=capture.provider, metrics=False, logs=False)
             ],
@@ -110,7 +225,8 @@ def test_websocket_logging_and_telemetry_follow_the_application(
 
         app = Composition(
             features=[Feature(name="tasks", sockets=[tasks])],
-            logging=Logging(service="tasks"),
+            service="tasks",
+            logging=Logging(),
             integrations=[telemetry],
         ).build(FastAPI())
         with (
@@ -184,12 +300,11 @@ def test_console_filters_dependencies_and_honors_named_overrides(
         logging.getLogger("uvicorn.access").info("duplicate")
 
     config = Logging(
-        service="demo",
         level="DEBUG",
         format="console",
         overrides={"storage": "INFO", "uvicorn.access": "INFO"},
     )
-    with TestClient(Composition(logging=config).build(app)) as client:
+    with TestClient(Composition(service="demo", logging=config).build(app)) as client:
         response = client.get("/items/17")
     lines = capsys.readouterr().out.splitlines()
     assert len(lines) == 3
@@ -209,10 +324,8 @@ def test_exclude_only_success_and_keep_failure_problem_code(
         if fail:
             raise RuntimeError("private failure")
 
-    config = Logging(
-        service="demo", requests=RequestLogging(exclude_success=["/health"])
-    )
-    composition = Composition(logging=config, request_logging=True)
+    config = Logging(requests=RequestLogging(exclude_success=["/health"]))
+    composition = Composition(service="demo", logging=config, request_logging=True)
     with TestClient(composition.build(app), raise_server_exceptions=False) as client:
         ok = client.get("/health")
         failed = client.get("/health?fail=true")
@@ -234,8 +347,8 @@ def test_slow_success_is_visible_even_for_excluded_route(
         return Response(status_code=204)
 
     requests = RequestLogging(exclude_success=["/readiness"], slow_ms=1)
-    config = Logging(service="demo", requests=requests)
-    with TestClient(Composition(logging=config).build(app)) as client:
+    config = Logging(requests=requests)
+    with TestClient(Composition(service="demo", logging=config).build(app)) as client:
         assert client.get("/readiness").status_code == 204
     record = json.loads(capsys.readouterr().out)
     assert record["duration_ms"] >= 1 and record["level"] == "warning"
@@ -254,7 +367,8 @@ def test_logging_lifetime_is_shared_and_reversible(
     )
     composition = Composition(
         features=[Feature(name="demo")],
-        logging=Logging(service="demo", overrides={"example.client": "DEBUG"}),
+        service="demo",
+        logging=Logging(overrides={"example.client": "DEBUG"}),
     )
     app = composition.build(FastAPI())
     with TestClient(app):
@@ -268,7 +382,9 @@ def test_logging_lifetime_is_shared_and_reversible(
             def finalizer(self) -> Callable[[], None]:
                 return finalized.set
 
-        other = Composition(logging=Logging(service="other"), integrations=[Cleanup()])
+        other = Composition(
+            service="other", logging=Logging(), integrations=[Cleanup()]
+        )
         assert other.check(app).has_errors
         conflicting = other.build(FastAPI())
         assert not finalized.is_set()
@@ -297,10 +413,10 @@ def test_prebuilt_apps_use_their_own_logging_during_sequential_lifespans(
 ) -> None:
     root = logging.getLogger()
     original = tuple(root.handlers), structlog.get_config()
-    console = Composition(logging=Logging(service="demo", format="console")).build(
+    console = Composition(service="demo", logging=Logging(format="console")).build(
         FastAPI()
     )
-    production = Composition(logging=Logging(service="demo", format="json")).build(
+    production = Composition(service="demo", logging=Logging(format="json")).build(
         FastAPI()
     )
     assert (tuple(root.handlers), structlog.get_config()) == original
@@ -330,7 +446,7 @@ def test_failed_startup_restores_logging(capsys: pytest.CaptureFixture[str]) -> 
     original = tuple(root.handlers), structlog.get_config()
     app = FastAPI(lifespan=startup)
     app.state.unavailable = True
-    Composition(logging=Logging(service="demo")).build(app)
+    Composition(service="demo", logging=Logging()).build(app)
     with pytest.raises(RuntimeError, match="unavailable"), TestClient(app):
         pytest.fail("Startup must fail")
     assert json.loads(capsys.readouterr().out)["event"] == "starting"
@@ -343,14 +459,14 @@ def test_failed_build_restores_logging() -> None:
     with TestClient(app) as client:
         assert client.get("/").status_code == 404
         with pytest.raises(FeatureConfigurationError, match="before the app starts"):
-            Composition(logging=Logging(service="late")).build(app)
+            Composition(service="late", logging=Logging()).build(app)
     assert structlog.get_config() == previous
 
 
 async def test_standalone_container_logs_exceptions_in_one_json_record(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    composition = Composition(logging=Logging(service="jobs"))
+    composition = Composition(service="jobs", logging=Logging())
     async with asyncio.timeout(5), composition.container():
         try:
             raise RuntimeError("job failed")

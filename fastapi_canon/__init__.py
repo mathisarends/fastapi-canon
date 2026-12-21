@@ -32,6 +32,7 @@ if TYPE_CHECKING:
         authenticated,
         gate,
     )
+    from .service import Service
     from .websockets import WebSocket
 else:
 
@@ -44,6 +45,8 @@ else:
             return getattr(websockets, name)
         if name == "export_contracts":
             module = "contracts"
+        elif name == "Service":
+            module = "service"
         elif name == "Error":
             module = "error"
         elif name in {"CanonResponse", "ResponseHeaders"}:
@@ -87,6 +90,7 @@ __all__ = [
     "RouteOptions",
     "RouterOptions",
     "Scoped",
+    "Service",
     "ServiceScope",
     "WebSocket",
     "__version__",

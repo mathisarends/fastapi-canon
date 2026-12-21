@@ -270,7 +270,9 @@ def test_endpoint_lookup_uses_the_registered_symbol_and_keeps_exports_data_only(
     child.get("/current", operation_id="projects.get")(wrapped_project)
     parent = APIRouter(prefix="/v1")
     parent.include_router(child)
-    composition = Composition(features=(Feature(name="projects", routers=[parent]),))
+    composition = Composition(
+        service="api", features=(Feature(name="projects", routers=[parent]),)
+    )
     app = composition.build(FastAPI())
     description = inspect_app(app)
 
@@ -281,7 +283,8 @@ def test_endpoint_lookup_uses_the_registered_symbol_and_keeps_exports_data_only(
     with pytest.raises(LookupError, match="found 0"):
         description.operation(get_project)
     exported = asdict(description)
-    assert set(exported) == {"features", "operations"}
+    assert set(exported) == {"service", "features", "operations"}
+    assert exported["service"] == {"name": "api", "version": None, "environment": None}
     assert (
         json.loads(json.dumps(exported))["operations"][0]["operation_id"]
         == "projects.get"
@@ -391,7 +394,8 @@ def test_sse_lookup_keeps_declarations_across_inclusion_and_injection(
     assert description.operation_by_id(operation.operation_id) is operation
     assert calls == []
     exported = json.loads(json.dumps(asdict(description)))
-    assert set(exported) == {"features", "operations"}
+    assert set(exported) == {"service", "features", "operations"}
+    assert exported["service"] is None
     schema = json.loads(json.dumps(app.openapi()))
     assert (
         schema["paths"][operation.path]["get"]["operationId"] == operation.operation_id

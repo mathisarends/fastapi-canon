@@ -28,6 +28,7 @@ APPLICATION_NAMES = {
     "RouteOptions",
     "RouterOptions",
     "Scoped",
+    "Service",
     "ServiceScope",
     "WebSocket",
     "__version__",

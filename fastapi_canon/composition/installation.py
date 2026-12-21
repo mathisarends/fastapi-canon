@@ -39,6 +39,7 @@ if TYPE_CHECKING:
     from fastapi_canon.composition.bundle import Bundle
     from fastapi_canon.composition.feature import ErrorOptions, Feature
     from fastapi_canon.logging import Logging
+    from fastapi_canon.service import Service
 
 INSTALLATION_STATE_KEY = "_fastapi_canon_installation"
 type FeatureLifespan = Lifespan[FastAPI]
@@ -83,6 +84,7 @@ class Installation:
     router_factory: Callable[[], APIRouter] | None = field(compare=False)
     router_factory_id: int | None
     integration_ids: tuple[int, ...]
+    service: Service | None
     logging: Logging | None
     request_logging: bool
     background: BackgroundOptions | None
@@ -224,6 +226,7 @@ def apply_composition(
             *background_lifespans,
         ),
         container,
+        service=composition.service,
         logging=composition.logging,
         finalizers=finalizers,
     )
@@ -280,6 +283,7 @@ def compose_lifespan(
     feature_lifespans: tuple[ApplicationLifespan, ...],
     container: AsyncContainer | None,
     *,
+    service: Service | None,
     logging: Logging | None,
     finalizers: IntegrationFinalizers,
 ) -> FeatureLifespan:
@@ -288,7 +292,7 @@ def compose_lifespan(
     async def composed(app: FastAPI) -> AsyncGenerator[Mapping[str, Any], None]:
         async with AsyncExitStack() as stack:
             try:
-                stack.enter_context(logging_context(logging))
+                stack.enter_context(logging_context(logging, service))
             finally:
                 stack.push_async_callback(finalizers.close, container)
             validate_openapi_contracts(app)
@@ -329,6 +333,7 @@ def _requested_installation(
         integration_ids=tuple(
             id(integration) for integration in composition.integrations
         ),
+        service=composition.service,
         logging=composition.logging,
         request_logging=composition.request_logging,
         bundles=composition.bundles,
