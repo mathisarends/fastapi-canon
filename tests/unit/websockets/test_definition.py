@@ -3,17 +3,17 @@ from fastapi_canon import Error
 from fastapi_canon.websockets import (
     Limits,
     ProtocolDefinitionError,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
 
 
 def test_endpoint_matching_and_static_priority() -> None:
-    dynamic = WebSocketChannel(namespace="dynamic")
-    static = WebSocketChannel(namespace="static")
+    dynamic = WebSocketNamespace("dynamic")
+    static = WebSocketNamespace("static")
     service = RpcDefinition()
-    service.socket("/items/{item_id}", channels=(dynamic,), name="item")
-    expected = service.socket("/items/special", channels=(static,), name="special")
+    service.socket("/items/{item_id}", namespaces=(dynamic,), name="item")
+    expected = service.socket("/items/special", namespaces=(static,), name="special")
     endpoint, values = service.match("/items/special")
     assert endpoint is expected
     assert values == {}
@@ -23,15 +23,15 @@ def test_endpoint_matching_and_static_priority() -> None:
 @pytest.mark.parametrize("path", ["rpc", "/rpc/", "/a//b", "/rpc?q=1", "/rpc#x"])
 def test_invalid_paths(path: str) -> None:
     with pytest.raises(ProtocolDefinitionError):
-        RpcDefinition().socket(path, channels=(WebSocketChannel(namespace="channel"),))
+        RpcDefinition().socket(path, namespaces=(WebSocketNamespace("channel"),))
 
 
 def test_channel_cannot_be_mounted_twice() -> None:
-    channel = WebSocketChannel(namespace="control")
+    channel = WebSocketNamespace("control")
     service = RpcDefinition()
-    service.socket("/one", channels=(channel,))
+    service.socket("/one", namespaces=(channel,))
     with pytest.raises(ProtocolDefinitionError, match="only be mounted once"):
-        service.socket("/two", channels=(channel,))
+        service.socket("/two", namespaces=(channel,))
 
 
 def test_endpoints_record_their_declared_context() -> None:
@@ -40,27 +40,27 @@ def test_endpoints_record_their_declared_context() -> None:
 
     service = RpcDefinition()
     session = service.socket(
-        "/session", channels=(WebSocketChannel(namespace="session"),), context=Session
+        "/session", namespaces=(WebSocketNamespace("session"),), context=Session
     )
-    plain = service.socket("/plain", channels=(WebSocketChannel(namespace="plain"),))
+    plain = service.socket("/plain", namespaces=(WebSocketNamespace("plain"),))
 
     assert session.context is Session
     assert plain.context is None
     with pytest.raises(ProtocolDefinitionError, match="context must be a class"):
         service.socket(
             "/invalid",
-            channels=(WebSocketChannel(namespace="invalid"),),
+            namespaces=(WebSocketNamespace("invalid"),),
             context="Session",  # type: ignore[arg-type]  # String context under test.
         )
 
 
 def test_service_freezes_channels() -> None:
-    channel = WebSocketChannel(namespace="control")
+    channel = WebSocketNamespace("control")
     service = RpcDefinition()
-    service.socket("/rpc", channels=(channel,))
+    service.socket("/rpc", namespaces=(channel,))
     service.freeze()
     with pytest.raises(ProtocolDefinitionError, match="frozen"):
-        service.socket("/other", channels=(WebSocketChannel(namespace="other"),))
+        service.socket("/other", namespaces=(WebSocketNamespace("other"),))
 
 
 def test_endpoints_inherit_and_override_serve_configuration() -> None:
@@ -74,11 +74,11 @@ def test_endpoints_inherit_and_override_serve_configuration() -> None:
     endpoint_limits = Limits(max_concurrency=2)
     service = RpcDefinition(error_mapper=default_mapper, limits=default_limits)
     inherited = service.socket(
-        "/one", channels=(WebSocketChannel(namespace="one"),), name="one"
+        "/one", namespaces=(WebSocketNamespace("one"),), name="one"
     )
     overridden = service.socket(
         "/two",
-        channels=(WebSocketChannel(namespace="two"),),
+        namespaces=(WebSocketNamespace("two"),),
         name="two",
         error_mapper=endpoint_mapper,
         limits=endpoint_limits,
@@ -91,21 +91,21 @@ def test_endpoints_inherit_and_override_serve_configuration() -> None:
 
 
 def test_mounting_a_root_channel_includes_its_children() -> None:
-    root = WebSocketChannel(namespace="voice")
-    turn = root.child("turn")
+    root = WebSocketNamespace("voice")
+    turn = root.namespace("turn")
 
     @turn.method()
     async def start() -> None: ...
 
     service = RpcDefinition()
-    service.socket("/rpc", channels=(root,))
+    service.socket("/rpc", namespaces=(root,))
 
     assert service.protocol.methods[0].name == "voice.turn.start"
 
 
 def test_method_names_collide_across_channels() -> None:
-    first = WebSocketChannel(namespace="room")
-    second = WebSocketChannel(namespace="room")
+    first = WebSocketNamespace("room")
+    second = WebSocketNamespace("room")
 
     @first.method("play")
     async def play() -> None: ...
@@ -114,14 +114,14 @@ def test_method_names_collide_across_channels() -> None:
     async def play_again() -> None: ...
 
     service = RpcDefinition()
-    service.socket("/rpc", channels=(first, second))
+    service.socket("/rpc", namespaces=(first, second))
 
     with pytest.raises(ProtocolDefinitionError, match="Duplicate RPC name"):
         service.freeze()
 
 
 def test_overlapping_raises_preserve_per_method_errors() -> None:
-    rooms = WebSocketChannel(namespace="rooms")
+    rooms = WebSocketNamespace("rooms")
     missing = Error(error=KeyError, status=404, code="missing")
     locked = Error(error=PermissionError, status=403, code="locked")
 
@@ -132,7 +132,7 @@ def test_overlapping_raises_preserve_per_method_errors() -> None:
     async def update() -> None: ...
 
     service = RpcDefinition()
-    service.socket("/rpc", channels=(rooms,))
+    service.socket("/rpc", namespaces=(rooms,))
 
     assert {
         method.name: [error.code for error in method.raises]
@@ -141,8 +141,8 @@ def test_overlapping_raises_preserve_per_method_errors() -> None:
 
 
 def test_distinct_error_declarations_cannot_share_a_code_across_channels() -> None:
-    rooms = WebSocketChannel(namespace="rooms")
-    users = WebSocketChannel(namespace="users")
+    rooms = WebSocketNamespace("rooms")
+    users = WebSocketNamespace("users")
 
     @rooms.method(raises=[Error(error=KeyError, status=404, code="missing")])
     async def read_room() -> None: ...
@@ -151,7 +151,7 @@ def test_distinct_error_declarations_cannot_share_a_code_across_channels() -> No
     async def read_user() -> None: ...
 
     service = RpcDefinition()
-    service.socket("/rpc", channels=(rooms, users))
+    service.socket("/rpc", namespaces=(rooms, users))
 
     with pytest.raises(
         ProtocolDefinitionError, match="Duplicate RPC error code: missing"

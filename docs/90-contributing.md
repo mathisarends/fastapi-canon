@@ -45,7 +45,7 @@ committed clients through their generators before checking drift.
 
 ```console
 uv run --frozen python scripts/sse/codegen.py
-uv run --frozen fastapi-canon websockets generate --config examples/websockets/generated_clients/rpcgen.toml
+uv run --frozen fastapi-canon websockets generate --config examples/websockets/generated_clients/canon.toml
 uv run --frozen python scripts/check.py clients
 ```
 

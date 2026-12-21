@@ -37,11 +37,11 @@ Each file is standalone and executable.
   [`streams.py`](generated_clients/python/automation_client/streams.py) and
   [`streams.ts`](generated_clients/typescript/streams.ts). Regenerate the
   contract and both clients from this directory's
-  [`rpcgen.toml`](generated_clients/rpcgen.toml):
+  [`canon.toml`](generated_clients/canon.toml):
 
   ```bash
   uv run python -m fastapi_canon.websockets.codegen.cli generate \
-    --config examples/websockets/generated_clients/rpcgen.toml
+    --config examples/websockets/generated_clients/canon.toml
   ```
 - [`socket_protocol`](socket_protocol/README.md) declares a small CDP-shaped
   protocol on a socket and plugs typed Python and TypeScript clients for it

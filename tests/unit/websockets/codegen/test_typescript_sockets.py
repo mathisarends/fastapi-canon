@@ -166,16 +166,16 @@ def deployed(document: dict[str, Any]) -> dict[str, Any]:
         {
             "name": "primary",
             "url": "wss://api/rpc",
-            "x-rpckit-transport": {"type": "websocket", "messageEncoding": "json"},
+            "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         }
     ]
-    deployed["x-rpckit-sockets"] = [
+    deployed["x-canon-sockets"] = [
         {
             "name": "browser.cdp",
             "url": "wss://api/browser/cdp",
             "messageTypes": ["text", "binary"],
             "summary": "Proxy the Chrome DevTools Protocol.",
-            "x-rpckit-protocol": {
+            "x-canon-protocol": {
                 "name": "cdp",
                 "version": "1.3",
                 "encoding": "json",
@@ -185,7 +185,7 @@ def deployed(document: dict[str, Any]) -> dict[str, Any]:
                 ],
             },
             "closes": [
-                {"code": 1008, "x-rpckit-code": "browser_not_found", "reason": "x"}
+                {"code": 1008, "x-canon-code": "browser_not_found", "reason": "x"}
             ],
         },
         {
@@ -193,7 +193,7 @@ def deployed(document: dict[str, Any]) -> dict[str, Any]:
             "url": "wss://api/tabs/{tabId}/cdp",
             "messageTypes": ["text"],
             "variables": {"tabId": {"default": "{tabId}"}},
-            "x-rpckit-protocol": {"name": "cdp", "schemas": ["./cdp.json"]},
+            "x-canon-protocol": {"name": "cdp", "schemas": ["./cdp.json"]},
         },
     ]
     return deployed

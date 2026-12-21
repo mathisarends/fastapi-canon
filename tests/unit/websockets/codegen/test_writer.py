@@ -72,7 +72,6 @@ def test_corrupt_manifest_fails_before_modifying_output(
     manifest: str,
 ) -> None:
     ownership = tmp_path / MANIFEST
-    ownership.parent.mkdir()
     ownership.write_text(manifest, encoding="utf-8")
     with pytest.raises(ValueError, match="Invalid generated manifest"):
         write_files(tmp_path, {"new.py": "new"}, check=check)

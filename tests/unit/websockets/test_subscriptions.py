@@ -8,7 +8,7 @@ from fastapi_canon.websockets import (
     Limits,
     Middleware,
     RpcErrorBinding,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.testing import RpcTestClient
@@ -32,7 +32,7 @@ async def test_subscription_ack_is_not_followed_by_a_second_response(
     clock = ControlledDeadlines(monkeypatch)
     exiting, started, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
     responses = []
-    channel = WebSocketChannel(namespace="session")
+    channel = WebSocketNamespace("session")
 
     class BlockingCleanup(Middleware):
         @asynccontextmanager
@@ -95,7 +95,7 @@ async def test_deadline_bounds_subscription_handshake_but_does_not_limit_stream(
     stream_started = asyncio.Event()
     release_stream = asyncio.Event()
     stream_stopped = asyncio.Event()
-    channel = WebSocketChannel(namespace="session")
+    channel = WebSocketNamespace("session")
 
     @channel.method(timeout_seconds=None)
     async def occupy() -> None:
@@ -112,7 +112,7 @@ async def test_deadline_bounds_subscription_handshake_but_does_not_limit_stream(
             stream_stopped.set()
 
     service = RpcDefinition(limits=Limits(max_concurrency=1, request_timeout_seconds=5))
-    service.socket("/rpc", channels=[channel])
+    service.socket("/rpc", namespaces=[channel])
     socket = InMemorySocket("/rpc")
     serving = asyncio.create_task(service.serve(socket))
     try:
@@ -184,7 +184,7 @@ class SessionMissing(Exception):
 @pytest.mark.parametrize("declared", [True, False])
 async def test_subscription_failures_use_scoped_bindings(declared, caplog) -> None:
     binding = RpcErrorBinding(SessionMissing, details=SessionParams)
-    channel = WebSocketChannel(namespace="session")
+    channel = WebSocketNamespace("session")
 
     @channel.stream(raises=[binding] if declared else [])
     async def events(params: SessionParams) -> AsyncIterator[SessionEvent]:
@@ -195,14 +195,14 @@ async def test_subscription_failures_use_scoped_bindings(declared, caplog) -> No
     async def lookup() -> None: ...
 
     service = RpcDefinition()
-    service.socket("/rpc", channels=[channel])
+    service.socket("/rpc", namespaces=[channel])
     document = service.contract(
         title="Sessions", base_url="ws://localhost"
     ).to_openrpc()
     subscription = document["x-rpc-streams"][0]
     assert ("errors" in subscription) is declared
     if declared:
-        assert subscription["errors"][0]["x-rpckit-details-schema"] == {
+        assert subscription["errors"][0]["x-canon-details-schema"] == {
             "$ref": "#/components/schemas/SessionParams"
         }
     async with RpcTestClient(service, "/rpc") as client:
@@ -225,7 +225,7 @@ async def test_subscription_failures_use_scoped_bindings(declared, caplog) -> No
 
 async def test_subscription_params_notifications_and_cleanup() -> None:
     async with asyncio.timeout(10):
-        channel = WebSocketChannel(namespace="session")
+        channel = WebSocketNamespace("session")
         stopped = asyncio.Event()
 
         @channel.stream()
@@ -237,7 +237,7 @@ async def test_subscription_params_notifications_and_cleanup() -> None:
                 stopped.set()
 
         service = RpcDefinition()
-        service.socket("/rpc", channels=(channel,))
+        service.socket("/rpc", namespaces=(channel,))
         socket = InMemorySocket("/rpc")
         task = asyncio.create_task(service.serve(socket))
         await asyncio.sleep(0)
@@ -299,7 +299,7 @@ async def test_subscription_params_notifications_and_cleanup() -> None:
 
 async def test_stream_limit_and_contract() -> None:
     async with asyncio.timeout(10):
-        channel = WebSocketChannel(namespace="session")
+        channel = WebSocketNamespace("session")
 
         @channel.stream()
         async def events(params: SessionParams) -> AsyncIterator[SessionEvent]:
@@ -307,7 +307,7 @@ async def test_stream_limit_and_contract() -> None:
             yield SessionEvent(value=params.session_id)
 
         service = RpcDefinition()
-        service.socket("/rpc", channels=(channel,))
+        service.socket("/rpc", namespaces=(channel,))
         document = service.contract(
             title="Session", base_url="ws://localhost"
         ).to_openrpc()
@@ -341,7 +341,7 @@ async def test_stream_limit_reserves_blocked_handshakes(cancel_handshake):
             SubscriptionSession,
         )
 
-        channel = WebSocketChannel(namespace="session")
+        channel = WebSocketNamespace("session")
         sending, release = asyncio.Event(), asyncio.Event()
         responses = []
 
@@ -391,7 +391,7 @@ async def test_stream_limit_reserves_blocked_handshakes(cancel_handshake):
 
 
 async def test_stream_cancel_is_idempotent_and_preserves_the_connection() -> None:
-    channel = WebSocketChannel(namespace="jobs")
+    channel = WebSocketNamespace("jobs")
     stopped = asyncio.Event()
 
     @channel.method()
@@ -407,7 +407,7 @@ async def test_stream_cancel_is_idempotent_and_preserves_the_connection() -> Non
             stopped.set()
 
     service = RpcDefinition()
-    service.socket("/rpc", channels=[channel])
+    service.socket("/rpc", namespaces=[channel])
     async with asyncio.timeout(5), RpcTestClient(service, "/rpc") as client:
         opened = await client.request("jobs.progress.open")
         await client.next_notification()

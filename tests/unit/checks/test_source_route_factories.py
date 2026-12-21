@@ -175,7 +175,7 @@ def factory():
     assert [d["code"] for d in operation["diagnostics"]] == codes
 
 
-def test_local_rpc_channel_uses_factory_scope(
+def test_local_websocket_uses_factory_scope(
     analyze: Callable[[str], tuple[int, dict[str, Any]]],
 ) -> None:
     status, report = analyze("""

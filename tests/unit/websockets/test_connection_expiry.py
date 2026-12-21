@@ -11,7 +11,7 @@ from fastapi_canon.websockets import (
     Middleware,
     RpcConnectionClose,
     Socket,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.testing import (
@@ -46,7 +46,7 @@ def expiry_clock(monkeypatch):
 
 
 def expiring_service(timestamp, *, middleware=()):
-    channel = WebSocketChannel(namespace="expiry")
+    channel = WebSocketNamespace("expiry")
 
     @channel.method()
     async def ping() -> str:
@@ -65,7 +65,7 @@ def expiring_service(timestamp, *, middleware=()):
         return {ConnectionExpiry: ConnectionExpiry(timestamp)}
 
     service = RpcDefinition(middleware=middleware)
-    service.socket("/rpc", channels=[channel], before_accept=authenticate)
+    service.socket("/rpc", namespaces=[channel], before_accept=authenticate)
     service.stream("/binary", frames, before_accept=authenticate)
     service.socket("/raw", raw, before_accept=authenticate)
     return service
@@ -210,7 +210,7 @@ async def test_expiry_interrupts_accepted_connection_initialization(
             if phase == "activity":
                 await block()
 
-    channel = WebSocketChannel(namespace="expiry")
+    channel = WebSocketNamespace("expiry")
 
     @channel.stream()
     async def frames(dependency: Inject[Dependency]) -> AsyncIterator[bytes]:
@@ -225,7 +225,7 @@ async def test_expiry_interrupts_accepted_connection_initialization(
         return {ConnectionExpiry: ConnectionExpiry(1000)}
 
     service = RpcDefinition(middleware=[Instrumentation()])
-    service.socket("/rpc", channels=[channel], before_accept=authenticate)
+    service.socket("/rpc", namespaces=[channel], before_accept=authenticate)
     service.stream("/binary", frames, before_accept=authenticate)
     service.socket("/raw", raw, before_accept=authenticate)
     socket = InMemorySocket(path)

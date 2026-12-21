@@ -10,7 +10,7 @@ import fastapi_canon.cli as canon_cli
 
 PRELUDE = """
 from fastapi_canon import Router, Error
-from fastapi_canon.websockets import WebSocketChannel
+from fastapi_canon.websockets import WebSocketNamespace
 
 raise RuntimeError('Source must never be imported')
 
@@ -66,7 +66,7 @@ def test_rpc_subclass_operations_cannot_hide_behind_a_complete_http_operation(
     status, report = analyze(f'''
 from fastapi_canon import Feature
 {catalog}
-class ProjectChannel(WebSocketChannel):
+class ProjectChannel(WebSocketNamespace):
     """Application channel name."""
     pass
 
@@ -92,38 +92,40 @@ def find(): raise {exception}()
     "classes",
     [
         pytest.param(
-            "class ProjectChannel(WebSocketChannel):\n    def __init__(self, name): pass",
+            "class ProjectChannel(WebSocketNamespace):\n    def __init__(self, name): pass",
             id="custom-init",
         ),
         pytest.param(
-            "class ProjectChannel(WebSocketChannel):\n    def method(self, function): return function",
+            "class ProjectChannel(WebSocketNamespace):\n    def method(self, function): return function",
             id="overridden-method",
         ),
         pytest.param(
-            "class ProjectChannel(WebSocketChannel):\n    method = custom_method",
+            "class ProjectChannel(WebSocketNamespace):\n    method = custom_method",
             id="replaced-method",
         ),
         pytest.param(
-            "@decorate\nclass ProjectChannel(WebSocketChannel): pass",
+            "@decorate\nclass ProjectChannel(WebSocketNamespace): pass",
             id="class-decorator",
         ),
         pytest.param(
-            "class ProjectChannel(WebSocketChannel, metaclass=Meta): pass",
+            "class ProjectChannel(WebSocketNamespace, metaclass=Meta): pass",
             id="metaclass",
         ),
         pytest.param(
-            "class ProjectChannel[T](WebSocketChannel): pass", id="type-parameter"
+            "class ProjectChannel[T](WebSocketNamespace): pass", id="type-parameter"
         ),
         pytest.param(
-            "class ProjectChannel(WebSocketChannel[int]): pass", id="subscripted-base"
+            "class ProjectChannel(WebSocketNamespace[int]): pass", id="subscripted-base"
         ),
-        pytest.param("class ProjectChannel(Mixin, WebSocketChannel): pass", id="mixin"),
         pytest.param(
-            "class ParentChannel(WebSocketChannel):\n    def method(self, function): return function\nclass ProjectChannel(ParentChannel): pass",
+            "class ProjectChannel(Mixin, WebSocketNamespace): pass", id="mixin"
+        ),
+        pytest.param(
+            "class ParentChannel(WebSocketNamespace):\n    def method(self, function): return function\nclass ProjectChannel(ParentChannel): pass",
             id="customized-parent",
         ),
         pytest.param(
-            "class ParentChannel(ProjectChannel): pass\nclass ProjectChannel(ParentChannel, WebSocketChannel): pass",
+            "class ParentChannel(ProjectChannel): pass\nclass ProjectChannel(ParentChannel, WebSocketNamespace): pass",
             id="inheritance-cycle",
         ),
     ],
@@ -149,13 +151,13 @@ def find(): raise Missing()
 def test_imported_rpc_subclass_uses_channel_and_method_contracts(
     analyze: Callable[[str], tuple[int, dict[str, Any]]], tmp_path: Path
 ) -> None:
-    (tmp_path / "channels.py").write_text(
-        "from fastapi_canon.websockets import WebSocketChannel as Base\n"
+    (tmp_path / "namespaces.py").write_text(
+        "from fastapi_canon.websockets import WebSocketNamespace as Base\n"
         "class ProjectChannel(Base): pass\n",
         encoding="utf-8",
     )
     status, report = analyze("""
-from channels import ProjectChannel
+from namespaces import ProjectChannel
 channel = ProjectChannel('projects', raises=[missing])
 @channel.method
 def find(): raise Missing()
@@ -168,7 +170,7 @@ def test_rpc_subclass_method_contract_covers_its_error(
     analyze: Callable[[str], tuple[int, dict[str, Any]]],
 ) -> None:
     status, report = analyze("""
-class ProjectChannel(WebSocketChannel): pass
+class ProjectChannel(WebSocketNamespace): pass
 channel = ProjectChannel('projects')
 @channel.method(raises=[missing])
 def find(): raise Missing()
@@ -181,18 +183,18 @@ def test_uncertain_imported_base_prevents_a_complete_rpc_report(
     analyze: Callable[[str], tuple[int, dict[str, Any]]], tmp_path: Path, reexport: bool
 ) -> None:
     declaration = (
-        "from fastapi_canon.websockets import WebSocketChannel\n"
-        "class ProjectChannel(WebSocketChannel): pass\n"
+        "from fastapi_canon.websockets import WebSocketNamespace\n"
+        "class ProjectChannel(WebSocketNamespace): pass\n"
     )
     if reexport:
         (tmp_path / "channel_base.py").write_text(declaration, encoding="utf-8")
         declaration = "from channel_base import ProjectChannel\n"
-    (tmp_path / "channels.py").write_text(
+    (tmp_path / "namespaces.py").write_text(
         declaration + "if configured: setting = True\n",
         encoding="utf-8",
     )
     status, report = analyze("""
-from channels import ProjectChannel
+from namespaces import ProjectChannel
 class ChildChannel(ProjectChannel): pass
 channel = ChildChannel('projects')
 @channel.method
@@ -210,7 +212,7 @@ def test_rpc_subclasses_inside_supported_local_factories(
 ) -> None:
     body = "def __init__(self, name, **kwargs): pass" if customized else "pass"
     status, report = analyze(f"""
-class ProjectChannel(WebSocketChannel):
+class ProjectChannel(WebSocketNamespace):
     {body}
 def create_channel():
     channel = ProjectChannel('projects', raises=[missing])

@@ -9,7 +9,7 @@ from fastapi import WebSocket as FastAPIWebSocket
 from pydantic import BaseModel
 
 from fastapi_canon import Composition, Error, Feature, Inject, Router
-from fastapi_canon.websockets import RpcRejection, WebSocket, WebSocketChannel
+from fastapi_canon.websockets import RpcRejection, WebSocket, WebSocketNamespace
 from fastapi_canon.websockets.adapters.dishka import Dishka
 from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 from fastapi_canon.websockets.testing import (
@@ -56,7 +56,7 @@ async def test_composed_asgi_client_runs_auth_di_errors_and_cleanup(
     mounted: bool,
 ) -> None:
     events: list[str] = []
-    channel = WebSocketChannel(namespace="items")
+    channel = WebSocketNamespace("items")
     missing = Error(error=Missing, status=404, code="missing", title="Missing")
 
     @channel.method(raises=[missing])
@@ -81,7 +81,7 @@ async def test_composed_asgi_client_runs_auth_di_errors_and_cleanup(
     router = CanonWebSocketRouter(
         "/rpc",
         prefix="/api",
-        channels=[channel],
+        namespaces=[channel],
         context=authenticate,
         hooks=[admitted],
         resolver=Dishka(),

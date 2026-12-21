@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketDenialResponse
 
 from fastapi_canon import Composition, Feature, Inject
-from fastapi_canon.websockets import RpcRejection, WebSocketChannel
+from fastapi_canon.websockets import RpcRejection, WebSocketNamespace
 from fastapi_canon.websockets.adapters.dishka import Dishka
 from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 
@@ -71,14 +71,14 @@ def test_hooks_share_values_and_close_resources_before_serving(transport: str) -
         assert events[-1] == "close"
         events.append("accept")
 
-    channel = WebSocketChannel(namespace="projects")
+    channel = WebSocketNamespace("projects")
 
     @channel.method()
     async def identifier(connection: Inject[Connection], access: Inject[Access]) -> int:
         assert connection.access is access
         return access.project_id
 
-    streams = WebSocketChannel(namespace="frames")
+    streams = WebSocketNamespace("frames")
 
     @streams.stream(content_type="application/octet-stream")
     async def frames(connection: Inject[Connection]) -> AsyncIterator[bytes]:
@@ -101,7 +101,7 @@ def test_hooks_share_values_and_close_resources_before_serving(transport: str) -
     else:
         router.socket(
             "/projects/{project_id}",
-            channels=(channel,),
+            namespaces=(channel,),
             serve=serve if transport == "custom" else None,
         )
     app = Composition(
@@ -169,7 +169,7 @@ def test_failed_preparation_cleans_up_without_di_fallback(failure: str) -> None:
         resolver=Dishka(),
         rejections={Denied: RpcRejection.FORBIDDEN},
     )
-    router.socket("/rpc", channels=(WebSocketChannel(namespace="projects"),))
+    router.socket("/rpc", namespaces=(WebSocketNamespace("projects"),))
     app = Composition(
         features=(
             Feature(name="projects", routers=(router,), providers=(Resources(),)),
@@ -211,7 +211,7 @@ async def test_cancelled_preparation_releases_request_resources() -> None:
         return Access(7)
 
     router = CanonWebSocketRouter(context=context, resolver=Dishka())
-    router.socket("/rpc", channels=(WebSocketChannel(namespace="projects"),))
+    router.socket("/rpc", namespaces=(WebSocketNamespace("projects"),))
     app = Composition(
         features=(
             Feature(name="projects", routers=(router,), providers=(Resources(),)),

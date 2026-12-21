@@ -9,10 +9,10 @@ from fastapi import APIRouter
 
 from fastapi_canon import (
     APIRouteOptions,
-    ChannelOptions,
     IncludeRouterOptions,
     RouteOptions,
     Router,
+    WebSocketOptions,
 )
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.routing.http import FastAPIRouterOptions
@@ -25,7 +25,7 @@ def test_core_router_import_keeps_transports_lazy() -> None:
         [
             sys.executable,
             "-c",
-            "import sys; from fastapi_canon import Router, APIRouteOptions, ChannelOptions, IncludeRouterOptions, RouteOptions; "
+            "import sys; from fastapi_canon import Router, APIRouteOptions, WebSocketOptions, IncludeRouterOptions, RouteOptions; "
             "router = Router(); "
             "assert 'fastapi_canon.sse.canon' not in sys.modules; "
             "assert 'fastapi_canon.websockets' not in sys.modules; "
@@ -48,8 +48,12 @@ def test_invalid_endpoint_does_not_change_routes() -> None:
 
 def test_channel_options_expose_only_common_mount_settings() -> None:
     low_level = {"resolver", "hooks", "before_accept", "error_mapper"}
-    accepted = _keywords(CanonWebSocketRouter.__init__) - {"path", "channels", "prefix"}
-    assert set(ChannelOptions.__annotations__) == accepted - low_level
+    accepted = _keywords(CanonWebSocketRouter.__init__) - {
+        "path",
+        "namespaces",
+        "prefix",
+    }
+    assert set(WebSocketOptions.__annotations__) == accepted - low_level
 
 
 def test_native_decorator_remains_available_without_router_options() -> None:

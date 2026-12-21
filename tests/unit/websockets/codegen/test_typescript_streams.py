@@ -219,10 +219,10 @@ def test_generated_typescript_input_streams_follow_the_wire_protocol(
         {
             "name": "primary",
             "url": "wss://api/rpc",
-            "x-rpckit-transport": {"type": "websocket", "messageEncoding": "json"},
+            "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         }
     ]
-    deployed["x-rpckit-binary-streams"] = [
+    deployed["x-canon-binary-streams"] = [
         {
             "name": "uploads.audio",
             "url": "wss://media/{sessionId}/upload",

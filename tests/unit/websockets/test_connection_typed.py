@@ -14,7 +14,7 @@ from fastapi_canon.websockets import (
     RpcConnectionClose,
     Socket,
     SocketProtocol,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
 from pydantic import BaseModel
@@ -31,7 +31,7 @@ class Ready(BaseModel):
 type Output = Pong | Ready
 type SessionSocket = Socket[Ping, Output]
 
-channel = WebSocketChannel(namespace="sessions")
+channel = WebSocketNamespace("sessions")
 
 
 @socket_of(channel)
@@ -73,7 +73,7 @@ async def test_typed_connection_revalidates_mutated_output_and_releases_handler(
     None
 ):
     released = asyncio.Event()
-    local = WebSocketChannel(namespace="invalid")
+    local = WebSocketNamespace("invalid")
 
     @socket_of(local)
     async def invalid(socket: Inject[Socket[Ping, Pong]]) -> None:
@@ -110,7 +110,7 @@ async def test_typed_connection_keeps_one_scope_and_releases_it_on_disconnect() 
         finally:
             released.set()
 
-    local = WebSocketChannel(namespace="scoped", resolver_scope=scope)
+    local = WebSocketNamespace("scoped", resolver_scope=scope)
 
     @socket_of(local)
     async def scoped(
@@ -137,7 +137,7 @@ async def test_typed_connection_keeps_one_scope_and_releases_it_on_disconnect() 
 
 def test_typed_connection_exports_directional_schemas() -> None:
     document = service().contract(title="Session", base_url="ws://h").to_openrpc()
-    endpoint = document["x-rpckit-sockets"][0]
+    endpoint = document["x-canon-sockets"][0]
     assert endpoint["messageTypes"] == ["text"]
     assert "codec" not in endpoint
     assert endpoint["messages"] == {
@@ -157,23 +157,23 @@ def test_typed_connection_exports_directional_schemas() -> None:
 def test_typed_connections_require_concrete_types_and_json_text() -> None:
     with pytest.raises(ProtocolDefinitionError, match="concrete"):
 
-        @socket_of(WebSocketChannel(namespace="unknown"))
+        @socket_of(WebSocketNamespace("unknown"))
         async def unknown(socket: Inject[Socket[Any, Pong]]) -> None: ...
 
     with pytest.raises(ProtocolDefinitionError, match="concrete"):
 
-        @socket_of(WebSocketChannel(namespace="unknown"))
+        @socket_of(WebSocketNamespace("unknown"))
         async def unknown_output(socket: Inject[Socket[Ping, Any]]) -> None: ...
 
     with pytest.raises(ProtocolDefinitionError, match="text"):
 
-        @socket_of(WebSocketChannel(namespace="binary"), messages=(MessageType.BINARY,))
+        @socket_of(WebSocketNamespace("binary"), messages=(MessageType.BINARY,))
         async def binary(socket: Inject[SessionSocket]) -> None: ...
 
     with pytest.raises(ProtocolDefinitionError, match="encoding"):
 
         @socket_of(
-            WebSocketChannel(namespace="encoding"),
+            WebSocketNamespace("encoding"),
             protocol=SocketProtocol("x", encoding="cbor"),
         )
         async def cbor(socket: Inject[SessionSocket]) -> None: ...

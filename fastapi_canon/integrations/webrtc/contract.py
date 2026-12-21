@@ -45,7 +45,7 @@ class MountedSession(IntegrationRoute):
         _, template, converters = compile_path(path)
         fields = get_dependant(path=template, call=self.factory).path_params
         annotations = {
-            field.name: TypeAdapter(field.field_info.annotation).json_schema()
+            field.name: TypeAdapter(field.field_info.annotation or str).json_schema()
             for field in fields
         }
         parameters: dict[str, JsonValue] = {

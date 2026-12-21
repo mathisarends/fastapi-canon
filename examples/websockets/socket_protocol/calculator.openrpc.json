@@ -9,7 +9,7 @@
     {
       "name": "rpc",
       "url": "ws://{host}/calculator/rpc",
-      "x-rpckit-transport": {
+      "x-canon-transport": {
         "type": "websocket",
         "messageEncoding": "json",
         "frameType": "text"
@@ -43,7 +43,7 @@
         {
           "name": "rpc",
           "url": "ws://{host}/calculator/rpc",
-          "x-rpckit-transport": {
+          "x-canon-transport": {
             "type": "websocket",
             "messageEncoding": "json",
             "frameType": "text"
@@ -152,13 +152,13 @@
     },
     "error": {
       "code": -32800,
-      "x-rpckit-code": "request_cancelled"
+      "x-canon-code": "request_cancelled"
     }
   },
   "x-rpc-notifications": [],
   "x-rpc-streams": [],
   "x-rpc-notification-types": [],
-  "x-rpckit-sockets": [
+  "x-canon-sockets": [
     {
       "name": "calculator.session",
       "url": "ws://{host}/calculator/session",
@@ -171,7 +171,7 @@
           "default": "localhost:8000"
         }
       },
-      "x-rpckit-protocol": {
+      "x-canon-protocol": {
         "name": "calc",
         "version": "1",
         "encoding": "json"

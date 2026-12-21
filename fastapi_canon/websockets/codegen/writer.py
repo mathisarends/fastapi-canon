@@ -3,7 +3,7 @@ from pathlib import Path
 
 from fastapi_canon.codegen.writer import write_generated_files
 
-MANIFEST = ".rpcgen/manifest.json"
+MANIFEST = ".canon-websockets-sdk.json"
 
 
 def write_files(
@@ -16,6 +16,7 @@ def write_files(
         output_dir,
         files,
         manifest=MANIFEST,
+        legacy_manifests=(".rpcgen/manifest.json",),
         check=check,
         sort_files=False,
         remove_empty_directories=True,

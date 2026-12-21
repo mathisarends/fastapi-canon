@@ -5,7 +5,7 @@ import pytest
 from fastapi_canon.websockets import (
     ProtocolDefinitionError,
     RpcServer,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from pydantic import BaseModel
 
@@ -19,13 +19,13 @@ def _request(method: str, params: dict[str, Any]) -> dict[str, Any]:
 
 
 async def test_named_parameters_are_the_params_object() -> None:
-    channel = WebSocketChannel(namespace="greeting")
+    group = WebSocketNamespace("greeting")
 
-    @channel.method()
+    @group.method()
     async def say(name: str, times: int = 1) -> str:
         return " ".join([f"Hello, {name}"] * times)
 
-    server = RpcServer.from_channel(channel.freeze())
+    server = RpcServer.from_protocol(group.freeze())
     assert (await server.handle(_request("greeting.say", {"name": "Ada"}))).result == (
         "Hello, Ada"
     )
@@ -35,23 +35,23 @@ async def test_named_parameters_are_the_params_object() -> None:
     assert repeated.result == "Hello, Ada Hello, Ada"
     rejected = await server.handle(_request("greeting.say", {"name": "Ada", "x": 1}))
     assert rejected.error.code == -32602
-    params = channel.freeze().methods[0].params
+    params = group.freeze().methods[0].params
     assert params is not None
     assert params.__name__ == "GreetingSayParams"
 
 
 async def test_a_single_model_parameter_is_the_whole_params_object() -> None:
-    channel = WebSocketChannel(namespace="greeting")
+    group = WebSocketNamespace("greeting")
 
-    @channel.method()
+    @group.method()
     async def echo(greeting: Greeting) -> Greeting:
         return greeting
 
-    @channel.method()
+    @group.method()
     async def wrap(greeting: Greeting, loud: bool = False) -> str:
         return greeting.text.upper() if loud else greeting.text
 
-    server = RpcServer.from_channel(channel.freeze())
+    server = RpcServer.from_protocol(group.freeze())
     echoed = await server.handle(_request("greeting.echo", {"text": "hi"}))
     assert echoed.result == Greeting(text="hi")
     wrapped = await server.handle(
@@ -61,25 +61,25 @@ async def test_a_single_model_parameter_is_the_whole_params_object() -> None:
 
 
 async def test_message_streams_take_named_parameters() -> None:
-    channel = WebSocketChannel(namespace="counter")
+    group = WebSocketNamespace("counter")
 
-    @channel.stream()
+    @group.stream()
     async def count(limit: int) -> AsyncIterator[int]:
         for value in range(limit):
             yield value
 
-    stream = channel.freeze().subscriptions[0]
+    stream = group.freeze().subscriptions[0]
     assert stream.params is not None
     assert set(stream.params.model_json_schema()["properties"]) == {"limit"}
     assert stream.params_fields == ("limit",)
 
 
 def test_parameters_must_be_passable_by_name() -> None:
-    channel = WebSocketChannel(namespace="greeting")
+    group = WebSocketNamespace("greeting")
 
-    @channel.method()
+    @group.method()
     async def say(name: str, /) -> str:
         return name
 
     with pytest.raises(ProtocolDefinitionError, match="passable by name"):
-        channel.freeze()
+        group.freeze()

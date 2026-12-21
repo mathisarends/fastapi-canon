@@ -15,7 +15,7 @@ from collections.abc import AsyncIterator
 from fastapi import Depends
 from fastapi.sse import EventSourceResponse
 from fastapi_canon import Router, Error, Feature, Inject
-from fastapi_canon.websockets import WebSocketChannel
+from fastapi_canon import WebSocketNamespace
 
 class Missing(Exception):
     pass
@@ -25,7 +25,7 @@ class Unmapped(Exception):
 
 missing = Error(error=Missing, status=404, code="missing", title="Missing")
 router = Router()
-channel = WebSocketChannel(namespace="projects")
+channel = WebSocketNamespace("projects")
 feature = Feature(name="projects", routers=[router], errors=[missing])
 """
 
@@ -163,8 +163,8 @@ def test_rpc_method_errors_need_raises(
 ) -> None:
     prelude = (
         PRELUDE.replace(
-            'WebSocketChannel(namespace="projects")',
-            'WebSocketChannel(namespace="projects", raises=[missing])',
+            'WebSocketNamespace("projects")',
+            'WebSocketNamespace("projects", raises=[missing])',
         )
         if shared
         else PRELUDE
@@ -267,7 +267,7 @@ class ChildError(RpcError):
 
 projects = WebSocket("/ws", default_namespace="projects", raises=[missing])
 tasks = projects.namespace("tasks", raises=[ChildError])
-reviews = tasks.child("reviews")
+reviews = tasks.namespace("reviews")
 
 @projects.method()
 async def ping() -> int:

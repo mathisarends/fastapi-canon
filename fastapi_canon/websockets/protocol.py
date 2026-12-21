@@ -59,7 +59,7 @@ from fastapi_canon.websockets.streams import (
 )
 
 
-class ChannelPathParams(BaseModel):
+class WebSocketPathParams(BaseModel):
     """Signature-derived path fields resolved against the mounted WebSocket route."""
 
     @classmethod
@@ -705,7 +705,7 @@ def _path_model(
     try:
         return create_model(
             f"{_pascal_case(function.__name__)}PathParams",
-            __base__=ChannelPathParams,
+            __base__=WebSocketPathParams,
             **fields,
         )
     except PydanticSchemaGenerationError as error:

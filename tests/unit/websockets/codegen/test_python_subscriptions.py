@@ -11,7 +11,7 @@ import pytest
 from fastapi_canon.websockets import (
     Disconnect,
     RpcErrorBinding,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from fastapi_canon.websockets.codegen import generate_python_client
 from fastapi_canon.websockets.codegen.python import PythonClientOptions
@@ -44,9 +44,7 @@ async def test_generated_python_subscription_errors_are_typed(
 ) -> None:
     async with asyncio.timeout(10):
         default = RpcErrorBinding(SessionMissing, code="session_unavailable")
-        channel = WebSocketChannel(
-            namespace="session", raises=[default] if declared else []
-        )
+        channel = WebSocketNamespace("session", raises=[default] if declared else [])
         binding = RpcErrorBinding(SessionMissing, details=FailureDetails)
 
         @channel.stream(raises=[binding] if declared else [])
@@ -55,7 +53,7 @@ async def test_generated_python_subscription_errors_are_typed(
             raise SessionMissing(42)
 
         service = RpcDefinition()
-        service.socket("/rpc", channels=[channel])
+        service.socket("/rpc", namespaces=[channel])
         package = f"failure_subscription_client_{declared}"
         generate_python_client(
             service.contract(title="Session", base_url="ws://localhost").to_openrpc(),
@@ -118,7 +116,7 @@ async def test_generated_python_subscription_errors_are_typed(
 
 async def test_generated_python_subscription_roundtrip(tmp_path: Path) -> None:
     async with asyncio.timeout(10):
-        channel = WebSocketChannel(namespace="session")
+        channel = WebSocketNamespace("session")
         stopped = asyncio.Event()
 
         @channel.stream()
@@ -130,7 +128,7 @@ async def test_generated_python_subscription_roundtrip(tmp_path: Path) -> None:
                 stopped.set()
 
         service = RpcDefinition()
-        service.socket("/rpc", channels=(channel,))
+        service.socket("/rpc", namespaces=(channel,))
         package = "subscription_client"
         generate_python_client(
             service.contract(title="Session", base_url="ws://localhost").to_openrpc(),
@@ -181,14 +179,14 @@ async def test_generated_python_subscription_roundtrip(tmp_path: Path) -> None:
 
 
 async def test_subscription_resubscribes_after_reconnect(tmp_path: Path) -> None:
-    channel = WebSocketChannel(namespace="session")
+    channel = WebSocketNamespace("session")
 
     @channel.stream()
     async def events(params: SessionParams) -> AsyncIterator[SessionEvent]:
         yield SessionEvent(value=params.session_id)
 
     service = RpcDefinition()
-    service.socket("/rpc", channels=(channel,))
+    service.socket("/rpc", namespaces=(channel,))
     package = "reconnect_subscription_client"
     generate_python_client(
         service.contract(title="Session", base_url="ws://localhost").to_openrpc(),

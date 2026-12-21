@@ -33,7 +33,7 @@ from fastapi_canon.errors import (
 from fastapi_canon.websockets import (
     Connection,
     WebSocket,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 
@@ -172,13 +172,13 @@ def test_composed_channels_preserve_an_explicit_resolver(
         assert dependency is Store
         return Store(42)
 
-    channel = WebSocketChannel()
+    channel = WebSocketNamespace()
 
     @channel.method("read")
     async def read(store: Inject[Store]) -> int:
         return store.identifier
 
-    router = CanonWebSocketRouter("/session", channels=[channel], resolver=resolve)
+    router = CanonWebSocketRouter("/session", namespaces=[channel], resolver=resolve)
     composition = Composition(
         features=[
             Feature(
@@ -219,7 +219,7 @@ def test_rpc_preflight_accepts_context_and_hook_values_without_providers() -> No
         events.append("context")
         return Rename(title=str(store.identifier))
 
-    channel = WebSocketChannel()
+    channel = WebSocketNamespace()
 
     @channel.method("read")
     async def read(
@@ -228,7 +228,7 @@ def test_rpc_preflight_accepts_context_and_hook_values_without_providers() -> No
         return f"{store.identifier}:{data.title}:{connection.path}"
 
     router = CanonWebSocketRouter(
-        "/session", channels=[channel], context=context, hooks=(store_hook,)
+        "/session", namespaces=[channel], context=context, hooks=(store_hook,)
     )
     composition = Composition(features=[Feature(name="stores", routers=[router])])
     app = FastAPI()
@@ -322,20 +322,20 @@ def test_composed_channels_share_one_connection_and_keep_path_context() -> None:
 
 
 def test_mounting_snapshots_and_reuses_a_channel_at_different_paths() -> None:
-    source = WebSocketChannel(namespace="tasks")
+    source = WebSocketNamespace("tasks")
 
     @source.method("first")
     async def first() -> str:
         return "first"
 
     router = Router()
-    router.include_websocket(WebSocket("/first", channels=[source]))
+    router.include_websocket(WebSocket("/first", namespaces=[source]))
 
     @source.method("later")
     async def later() -> str:
         return "later"
 
-    router.include_websocket(WebSocket("/second", channels=[source]))
+    router.include_websocket(WebSocket("/second", namespaces=[source]))
     app = FastAPI()
     app.include_router(router)
 
@@ -385,7 +385,7 @@ def test_nested_channel_errors_are_collected_and_do_not_close_the_connection() -
         code="project_missing",
         title="Project missing",
     )
-    projects = WebSocketChannel(namespace="projects")
+    projects = WebSocketNamespace("projects")
 
     @projects.method("read", raises=[missing])
     async def read() -> None:
@@ -395,7 +395,7 @@ def test_nested_channel_errors_are_collected_and_do_not_close_the_connection() -
     async def ping() -> str:
         return "pong"
 
-    session = WebSocket("/session", channels=[projects])
+    session = WebSocket("/session", namespaces=[projects])
     router = Router()
     router.include_websocket(session)
     parent = Router(prefix="/api")
@@ -422,7 +422,7 @@ def test_nested_channel_errors_are_collected_and_do_not_close_the_connection() -
 
 def test_message_stream_cancel_keeps_methods_available_and_cleans_up() -> None:
     cleaned = asyncio.Event()
-    projects = WebSocketChannel(namespace="projects")
+    projects = WebSocketNamespace("projects")
 
     @projects.stream("events")
     async def events() -> AsyncIterator[str]:
@@ -436,7 +436,7 @@ def test_message_stream_cancel_keeps_methods_available_and_cleans_up() -> None:
     async def ping() -> str:
         return "pong"
 
-    session = WebSocket("/session", channels=[projects])
+    session = WebSocket("/session", namespaces=[projects])
     router = Router()
     router.include_websocket(session)
     app = FastAPI()
@@ -693,10 +693,10 @@ def test_binary_streams_and_typed_sockets_are_declared_on_the_router() -> None:
     document = export_contracts(app, kinds=("openrpc",)).documents["openrpc"]
     assert [
         (stream["name"], stream["url"], stream["contentType"])
-        for stream in document["x-rpckit-binary-streams"]
+        for stream in document["x-canon-binary-streams"]
     ] == [("projects.preview", "{baseUrl}/projects/{project_id}/preview", "image/jpeg")]
     assert [
-        (socket["name"], socket["url"]) for socket in document["x-rpckit-sockets"]
+        (socket["name"], socket["url"]) for socket in document["x-canon-sockets"]
     ] == [("projects.rename", "{baseUrl}/projects/{project_id}/rename")]
 
 

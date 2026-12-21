@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 import pytest
 from fastapi_canon.websockets import (
     SocketProtocol,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
@@ -37,7 +37,7 @@ from tests.unit.websockets.test_connection_typed import (
 )
 from tests.unit.websockets.test_sockets_typed import Ping, Pong
 
-channel = WebSocketChannel(namespace="messages")
+channel = WebSocketNamespace("messages")
 
 
 @socket_of(channel, protocol=SocketProtocol("example"))
@@ -144,7 +144,7 @@ def test_foreign_bindings_do_not_wrap_already_decoded_messages() -> None:
 )
 def test_malformed_directional_contracts_are_rejected(messages) -> None:
     document = app.contract(title="Union", base_url="ws://h").to_openrpc()
-    document["x-rpckit-sockets"][0]["messages"] = messages
+    document["x-canon-sockets"][0]["messages"] = messages
     with pytest.raises(UnsupportedSchemaError, match="client/server"):
         build_ir(document)
 
@@ -187,7 +187,7 @@ def test_union_clients_pass_target_formatting_and_types(
         {
             "name": "rpc",
             "url": "ws://h/rpc",
-            "x-rpckit-transport": {"type": "websocket", "messageEncoding": "json"},
+            "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         }
     ]
     generate_typescript_client(

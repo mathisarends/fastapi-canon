@@ -3,7 +3,7 @@ import json
 
 import pytest
 from fastapi_canon import Inject
-from fastapi_canon.websockets import Socket, WebSocketChannel
+from fastapi_canon.websockets import Socket, WebSocketNamespace
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 from pydantic import BaseModel, TypeAdapter
@@ -68,7 +68,7 @@ async def test_legacy_notifications_resume_against_a_real_served_endpoint(
 ):
     events = asyncio.Queue()
     states = asyncio.Queue()
-    channel = WebSocketChannel(namespace="events")
+    channel = WebSocketNamespace("events")
 
     @socket_of(channel)
     async def updates(socket: Inject[Socket]) -> None:

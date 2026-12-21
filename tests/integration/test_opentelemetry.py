@@ -683,12 +683,12 @@ def test_duplicate_instrumentation_is_rejected(
 
 def test_websocket_controllers_export_independent_traces_before_disconnect() -> None:
     from fastapi_canon.websockets import (
-        WebSocketChannel,
+        WebSocketNamespace,
     )
 
     with SpanCapture() as capture:
         options = Telemetry(tracer_provider=capture.provider)
-        channel = WebSocketChannel(namespace="tasks")
+        channel = WebSocketNamespace("tasks")
         tracer = capture.provider.get_tracer("application")
 
         @channel.method("ping")
@@ -698,7 +698,7 @@ def test_websocket_controllers_export_independent_traces_before_disconnect() -> 
             return "pong"
 
         router = CanonWebSocketRouter(
-            "/rpc", channels=(channel,), middleware=(options.websocket_middleware(),)
+            "/rpc", namespaces=(channel,), middleware=(options.websocket_middleware(),)
         )
         app = Composition(
             features=(Feature(name="websocket", routers=[router]),),

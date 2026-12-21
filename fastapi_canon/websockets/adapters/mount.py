@@ -11,15 +11,15 @@ from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.routing.gates import admission_requirements
 from fastapi_canon.routing.http import CanonRouter
 from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
-from fastapi_canon.websockets.channel import WebSocket, WebSocketChannel
 from fastapi_canon.websockets.definition import (
     DEFAULT_ENDPOINT_NAME_ATTRIBUTE,
-    SOURCE_CHANNEL_ATTRIBUTE,
-    channel_name_for_path,
+    SOURCE_NAMESPACE_ATTRIBUTE,
+    endpoint_name_for_path,
 )
+from fastapi_canon.websockets.namespace import WebSocket, WebSocketNamespace
 from fastapi_canon.websockets.protocol import (
-    ChannelPathParams,
     RpcProtocol,
+    WebSocketPathParams,
     path_input_names,
 )
 
@@ -28,9 +28,9 @@ def mount_websocket(router: CanonRouter, endpoint: WebSocket) -> RegistryContrib
     if not isinstance(endpoint, WebSocket):
         raise ConfigurationError("include_websocket expects a WebSocket")
     path = endpoint.path
-    snapshot = WebSocketChannel()
-    for channel in endpoint.channels:
-        snapshot.include_channel(channel)
+    snapshot = WebSocketNamespace()
+    for namespace in endpoint.namespaces:
+        snapshot.include_namespace(namespace)
     protocol = snapshot.freeze()
     if protocol.streams or protocol.sockets:
         raise ConfigurationError(
@@ -52,11 +52,11 @@ def mount_websocket(router: CanonRouter, endpoint: WebSocket) -> RegistryContrib
     )
     adapter.socket(
         path,
-        channels=[snapshot],
+        namespaces=[snapshot],
         name=endpoint.name
         if endpoint.name is not None
-        else channel_name_for_path(router.prefix + path),
-        path_model=_channel_path_model(protocol),
+        else endpoint_name_for_path(router.prefix + path),
+        path_model=_websocket_path_model(protocol),
         subprotocol=endpoint.subprotocol,
         summary=endpoint.summary,
     )
@@ -67,7 +67,7 @@ def mount_websocket(router: CanonRouter, endpoint: WebSocket) -> RegistryContrib
         dependencies=endpoint.dependencies,
         gates=gates.dependencies,
         default_name=endpoint.name is None,
-        source_channels=endpoint.channels,
+        source_namespaces=endpoint.namespaces,
     )
 
 
@@ -79,16 +79,16 @@ def mount_adapter(
     dependencies: Sequence[Depends],
     gates: Sequence[Depends],
     default_name: bool,
-    source_channels: tuple[WebSocketChannel, ...] = (),
+    source_namespaces: tuple[WebSocketNamespace, ...] = (),
 ) -> RegistryContributions:
     adapter.freeze()
     route = adapter.routes[0]
     if not isinstance(route, WebSocketRoute) or not hasattr(route, "dependencies"):
-        raise ConfigurationError("The channel adapter did not produce a WebSocket")
+        raise ConfigurationError("The namespace adapter did not produce a WebSocket")
     if default_name:
         route.endpoint.__dict__[DEFAULT_ENDPOINT_NAME_ATTRIBUTE] = True
-    if source_channels:
-        route.endpoint.__dict__[SOURCE_CHANNEL_ATTRIBUTE] = source_channels
+    if source_namespaces:
+        route.endpoint.__dict__[SOURCE_NAMESPACE_ATTRIBUTE] = source_namespaces
     router.add_api_websocket_route(
         path,
         route.endpoint,
@@ -100,7 +100,7 @@ def mount_adapter(
     return adapter.error_registries
 
 
-def _channel_path_model(protocol: RpcProtocol) -> type[BaseModel] | None:
+def _websocket_path_model(protocol: RpcProtocol) -> type[BaseModel] | None:
     fields: dict[str, FieldInfo] = {}
     owners: dict[str, str] = {}
     inputs: dict[str, tuple[FieldInfo, str]] = {}
@@ -144,6 +144,6 @@ def _channel_path_model(protocol: RpcProtocol) -> type[BaseModel] | None:
         name: (field.annotation, field) for name, field in fields.items()
     }
     model: type[BaseModel] = create_model(
-        "ChannelPathParams", __base__=ChannelPathParams, **definitions
+        "WebSocketPathParams", __base__=WebSocketPathParams, **definitions
     )
     return model
