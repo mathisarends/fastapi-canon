@@ -207,10 +207,13 @@ def _tools() -> tuple[str, str]:
     return pnpm, node
 
 
+@pytest.mark.parametrize("socket_only", [False, True])
 def test_generated_typescript_sockets_pass_messages_through(
-    deployed: dict[str, Any], tmp_path: Path
+    deployed: dict[str, Any], tmp_path: Path, socket_only: bool
 ) -> None:
     pnpm, node = _tools()
+    if socket_only:
+        deployed = {"x-rpckit-sockets": deployed["x-rpckit-sockets"]}
     generate_typescript_client(
         deployed,
         tmp_path / "generated",

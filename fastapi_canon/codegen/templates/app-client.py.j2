@@ -21,7 +21,11 @@ from .http import Http
 from .sse import Client as StreamClient
 {% endif %}
 {% if "rpc" in flags %}
+{% if "socket_only" in flags %}
+from .rpc import RpcClient
+{% else %}
 from .rpc import RpcClient, ServerName
+{% endif %}
 from .rpc.internal import ClientConnection
 {% endif %}
 {% for feature, name in features.items() %}
@@ -71,7 +75,7 @@ class Context:
 {% endif %}
 {% if "rpc" in flags %}
 
-    def _connect(self, *, lazy: bool) -> ClientConnection[RpcClient, ServerName]:
+    def _connect(self, *, lazy: bool) -> ClientConnection[RpcClient, {{ "str" if "socket_only" in flags else "ServerName" }}]:
         return RpcClient.connect(
 {% if "rpc_base" in flags %}
             base_url=self._socket_url,

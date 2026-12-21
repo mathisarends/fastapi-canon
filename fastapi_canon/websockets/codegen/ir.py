@@ -300,6 +300,12 @@ class ClientIr:
     sockets: tuple[SocketDecl, ...] = ()
 
     @property
+    def socket_only(self) -> bool:
+        return bool(self.sockets) and not (
+            self.servers or self.operations or self.notifications or self.binary_streams
+        )
+
+    @property
     def models(self) -> tuple[ModelDecl, ...]:
         return tuple(
             declaration
@@ -431,6 +437,8 @@ def ref_name(schema: Mapping[str, Any]) -> str:
 
 def connect_variables(ir: ClientIr) -> tuple[ServerVariableDecl, ...]:
     declared = {variable.name for server in ir.servers for variable in server.variables}
+    if ir.socket_only:
+        declared.add("baseUrl")
     merged: dict[str, ServerVariableDecl] = {}
     for declaration in chain[ServerDecl | BinaryStreamDecl | SocketDecl](
         ir.servers, ir.binary_streams, ir.sockets

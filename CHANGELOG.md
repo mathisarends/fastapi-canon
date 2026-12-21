@@ -14,6 +14,9 @@ All notable changes to `fastapi-canon` are documented in this file.
   `contracts/webrtc.json` in offline builds and move any hand-written file
   at that path before running `fastapi-canon generate`.
 
+- Regenerate Python and TypeScript clients for socket-only contracts. Remove
+  placeholder RPC routes and use the built-in WebSocket transport.
+
 ## 0.42.0 - 2026-12-21
 
 ### Breaking changes
