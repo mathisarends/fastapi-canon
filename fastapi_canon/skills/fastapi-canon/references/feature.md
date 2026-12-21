@@ -15,7 +15,17 @@ async def get(project_id: int, service: Inject[ProjectService]) -> Project:
     return await service.get(project_id)
 ```
 
-- Keep `operation_id="projects.get"` stable when renaming the handler.
+Omit these options when the defaults fit.
+
+- `operation_id` comes from the namespace and function name (`projects.get`).
+  Pin it to preserve a published ID across a rename.
+- `response_model` follows the JSON return type (`Project`). Override it
+  only for a different public schema. SSE rejects `response_model`.
+- `status_code` defaults to 200 even for POST. Set it for 201 Created.
+  With `CanonResponse`, specify the status only there (`empty()` defaults to 204).
+
+## Access and files
+
 - For shared access, put `requires=` on the parent router. Use `@authenticated`
   to supply a typed identity and `@gate` to check permissions.
 - Use FastAPI `UploadFile` for multipart, `BinaryBody` for raw streams and

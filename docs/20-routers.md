@@ -47,10 +47,14 @@ Type wrappers with `RouteOptions`, `APIRouteOptions`, `RouterOptions` and
 router = Router(namespace="projects", prefix="/v1", redirect_slashes=False)
 
 
-@router.get("/projects", response_model=list[str], status_code=200)
+@router.get("/projects")
 async def list_projects() -> list[str]:
     return ["canon"]
 ```
+
+FastAPI infers `list[str]` from the return type. Override `response_model`
+for a different public schema. Even POST defaults to 200. Use
+`status_code=201` for Created.
 
 Register all routes before building the application.
 
@@ -316,11 +320,7 @@ Add an event stream to the project router.
 from fastapi.sse import EventSourceResponse
 
 
-@router.get(
-    "/{project_id}/events",
-    response_class=EventSourceResponse,
-    operation_id="project_events",
-)
+@router.get("/{project_id}/events", response_class=EventSourceResponse)
 async def project_events(project_id: str) -> AsyncIterator[str]:
     yield f"Updated {project_id}"
 ```
@@ -346,12 +346,10 @@ from fastapi_canon import CanonResponse
 async def delete_project(project_id: str) -> None: ...
 ```
 
-The generic form accepts a status, media type, OpenAPI schema, description, and
-response headers:
+For a custom media type, supply the schema and headers.
 
 ```python
 success = CanonResponse(
-    status=200,
     media_type="application/example+json",
     schema={"type": "object"},
     description="Example document",
@@ -376,10 +374,9 @@ A redirect is an empty response with a 3xx status:
 async def elsewhere() -> RedirectResponse: ...
 ```
 
-Pass `headers=` as a list of names, or as a mapping with full OpenAPI header
-definitions. The route uses the contract's status unless you set `status_code`.
-Combining an empty response with `response_model` raises
-`ResponseConfigurationError`.
+`headers=` accepts names or a mapping of OpenAPI header definitions.
+`CanonResponse` supplies the status. A conflicting `status_code` or a
+`response_model` on an empty response raises `ResponseConfigurationError`.
 
 ### Binary and PDF streams
 

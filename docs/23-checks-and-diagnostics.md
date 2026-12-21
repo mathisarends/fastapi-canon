@@ -16,11 +16,11 @@ on an error. Call `check` to read the findings without installing anything:
 from fastapi import FastAPI
 from fastapi_canon import Composition, Feature, Router
 
-projects = Router(prefix="/projects")
+projects = Router(namespace="projects", prefix="/projects")
 
 
-@projects.get("/{project_id}", operation_id="projects.get")
-async def get_project(project_id: int) -> dict[str, int]:
+@projects.get("/{project_id}")
+async def get(project_id: int) -> dict[str, int]:
     return {"id": project_id}
 
 
@@ -123,8 +123,8 @@ Custom resolvers, binary streams and sockets are `skipped`.
 ```python
 from fastapi_canon import inspect_app
 
-description = inspect_app(app)
-operation = description.operation(get_project)
+description = inspect_app(composition.build(app))
+operation = description.operation(get)
 
 assert operation.feature_name == "projects"
 assert operation.path == "/projects/{project_id}"
