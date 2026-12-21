@@ -23,6 +23,7 @@ from fastapi_canon.codegen.cli import main
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
 from tests.fixtures.app_sdk_sessions import app as sessions
+from tests.fixtures.app_sdk_sockets import app as sockets
 from tests.fixtures.python_sdk import app
 from tests.fixtures.server import serve
 
@@ -444,6 +445,22 @@ async def use(api: Service) -> None:
     assert checked.returncode == 0, checked.stdout + checked.stderr
 
 
+async def test_socket_only_python_sdk_uses_the_app_base_url(tmp_path: Path) -> None:
+    config = _project(tmp_path, "tests.fixtures.app_sdk_sockets:app", "chat_client", "")
+    generate(load_config(config))
+    sdk = _import(tmp_path, "chat_client")
+    async with (
+        asyncio.timeout(15),
+        serve(sockets) as base,
+        sdk.Service(base.replace("ws://", "http://")) as api,
+        api.sessions.chat(room="lobby") as socket,
+    ):
+        assert await socket.receive() == "lobby"
+        await socket.send("hello")
+        assert await socket.receive() == "hello"
+
+
+@pytest.mark.asyncio
 async def test_dedicated_rpc_sessions_are_scoped_to_the_python_client(
     tmp_path: Path,
 ) -> None:

@@ -224,6 +224,10 @@ Use [`RpcTestClient`](13-transports.md#test-the-application-router) with
 
 ## Contract and generated clients
 
+Use `with_transport = "websocket"` for a client with only sockets. Call
+`connect()` once, then open a session with its path arguments. Each session
+opens its own WebSocket on demand. The app SDK uses the client's base URL.
+
 ```python
 async with AutomationClient.connect(host="api.example.com") as client:
     async with client.browser.cdp() as socket:

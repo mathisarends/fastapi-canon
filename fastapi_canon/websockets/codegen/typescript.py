@@ -695,7 +695,7 @@ def _validate(
     if options.with_transport not in {None, "websocket"}:
         raise UnsupportedSchemaError("with_transport must be None or 'websocket'")
     if options.with_transport == "websocket":
-        if not ir.servers:
+        if not ir.servers and not ir.socket_only:
             raise UnsupportedSchemaError(
                 "with_transport='websocket' requires at least one OpenRPC server"
             )
