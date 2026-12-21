@@ -77,7 +77,9 @@ Publishing uses job-scoped OIDC. See the
    with patch zero. Signature changes, stricter validation, new defaults and client
    incompatibilities count. Record concrete migrations under `### Breaking changes`.
 2. Update `pyproject.toml`, `fastapi_canon/_version.py`, self-pins, the reference
-   service range and `uv.lock`. Regenerate committed clients through generators.
+   service range and `uv.lock`. [Regenerate the committed clients](90-contributing.md#regenerate-clients)
+   after every version bump. Include the hidden SSE and WebSocket manifests
+   even when the client code is unchanged.
 3. Run the repository, current/minimum wheel and installed CLI checks
    listed in [contributing](90-contributing.md).
 4. Validate metadata locally, then merge to `main` and wait for the complete
