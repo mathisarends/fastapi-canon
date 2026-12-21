@@ -2,9 +2,11 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## Unreleased
+## 0.42.0 - unreleased
 
 ### Breaking changes
+
+See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0420).
 
 - Replace `from fastapi_canon import APIRouter` with
   `from fastapi_canon import Router`. Rename Canon constructor calls and type
@@ -17,13 +19,19 @@ All notable changes to `fastapi-canon` are documented in this file.
 - Replace `instrument(A, B, expected=errors)` with
   `instrumentation=[Instrumentation(port=A, expected=errors), Instrumentation(port=B, expected=errors)]`
   inside `FeatureIntegrations`. Import `Instrumentation` from
-  `fastapi_canon.integrations.opentelemetry`. Copy `component=` to each entry.
+  `fastapi_canon.integrations.opentelemetry`. Copy `component=` to each entry and
+  read `spec.port` from each declaration in place of `spec.ports`.
 - In `Composition` and `Composition.for_test`, use
   `integrations=AppIntegrations(database=db, telemetry=Telemetry())`.
   Canon installs configured integrations in the order `database`, `telemetry`,
   `mcp`, `webrtc`, then `custom` in list order. Pass `AppIntegrations()` to
   disable integrations in tests. To iterate over registrations, use
   `feature.integrations.parts` and `composition.integrations.enabled`.
+
+### Fixed
+
+- Importing `CanonResponse` from `fastapi_canon` now works as the first Canon
+  import in a process.
 
 ## 0.41.0 - 2026-12-21
 

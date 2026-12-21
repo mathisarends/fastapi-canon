@@ -55,6 +55,23 @@ def test_root_exports_only_application_building_names() -> None:
     assert fastapi_canon.WebSocket is websockets.WebSocket
 
 
+def test_canon_response_can_be_the_first_canon_import() -> None:
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            "from fastapi_canon import CanonResponse\n"
+            "assert CanonResponse.empty().status == 204",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_source_check_runs_without_importing_the_application_stack(
     tmp_path: Path,
 ) -> None:
