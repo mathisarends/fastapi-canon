@@ -44,7 +44,7 @@ class SessionNamespace:
 
 class AppSdkGenerator:
     contract = "openapi"
-    optional_contracts = ("openrpc",)
+    optional_contracts = ("openrpc", "webrtc")
     settings: Mapping[str, frozenset[str]] = {
         "typescript": frozenset(
             {

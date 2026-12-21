@@ -2,6 +2,14 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Breaking changes
+
+- Regenerate contracts for applications with `@webrtc` routes. Include
+  `contracts/webrtc.json` in offline builds and move any hand-written file
+  at that path before running `fastapi-canon generate`.
+
 ## 0.42.0 - 2026-12-21
 
 ### Breaking changes

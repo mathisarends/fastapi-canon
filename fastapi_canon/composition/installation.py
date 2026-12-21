@@ -28,7 +28,7 @@ from fastapi_canon.diagnostics import (
     CompositionInfo,
 )
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import Installer
+from fastapi_canon.integration import Installer, attached_route
 from fastapi_canon.openapi import (
     validate_openapi_contracts,
 )
@@ -206,6 +206,10 @@ def apply_composition(
         include_unhandled_error=composition.errors.include_unhandled_error,
     )
     integrations.install(app, container, prepared.installers, before_routes=False)
+    if prepared.installers:
+        contract_routes += _integration_contracts(
+            app, composition.all_features, bundles
+        )
     middleware_startup = install_middleware(
         app, composition.middleware, outer=composition.outer_middleware
     )
@@ -310,6 +314,21 @@ def compose_lifespan(
             yield merged_state
 
     return composed
+
+
+def _integration_contracts(
+    app: FastAPI, features: tuple[Feature, ...], bundles: dict[str, Bundle]
+) -> tuple[ContractRoute, ...]:
+    owners = {feature.name: feature for feature in features}
+    routes = []
+    for path, route in iter_contract_routes(app.routes, include_mounts=False):
+        declaration = attached_route(getattr(route, "endpoint", None))
+        if declaration is None or declaration.owner_feature is None:
+            continue
+        feature = owners[declaration.owner_feature]
+        original = getattr(route, "original_route", route)
+        routes.append(ContractRoute(feature, path, original, bundles.get(feature.name)))
+    return tuple(routes)
 
 
 def _include_routes_without_event_handlers(

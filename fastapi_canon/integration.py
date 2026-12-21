@@ -125,6 +125,10 @@ class IntegrationRoute:
     __slots__ = ()
 
     @property
+    def owner_feature(self) -> str | None:
+        return None
+
+    @property
     def contract(self) -> ContractExporter | None:
         return None
 
