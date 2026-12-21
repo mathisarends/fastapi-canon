@@ -1,29 +1,27 @@
 ---
 name: fastapi-canon
-description: Build, extend or review FastAPI applications that use fastapi-canon — feature slices, Composition and Dishka wiring, typed HTTP/SSE/WebSocket RPC contracts, Problem Details errors, database scopes and generated SDKs. Use in Canon consumer projects, not for maintaining the Canon library or plain FastAPI apps.
+description: Find and use Canon APIs when building or reviewing FastAPI apps that depend on fastapi-canon. For consumer projects only.
 ---
 
 # FastAPI Canon
 
-Features are plain Python, exposed through typed Canon routers and assembled
-with `Feature` and `Composition`. This skill gives the overview; for details read
-the installed source (`python -c "import fastapi_canon; print(fastapi_canon.__file__)"`)
-and its docstrings. Public names are in `fastapi_canon/__init__.py`,
-`fastapi_canon/websockets/__init__.py` and `fastapi_canon/integrations/*/__init__.py`.
+Start with a similar feature in the app. Open only the references you need.
 
-| Task | Reference |
-| --- | --- |
-| Where code belongs | [layout.md](references/layout.md) |
-| Route, service, provider, error, app wiring | [feature.md](references/feature.md) |
-| Database, transactions, background work | [resources.md](references/resources.md) |
-| SSE, WebSocket RPC, MCP, SDKs | [transports.md](references/transports.md) |
-| Tests and checks | [testing.md](references/testing.md) |
+- [HTTP](references/feature.md) — `Router`, access gates, Problem Details and files
+- [App wiring](references/layout.md) — `Feature`, `Composition`, Dishka, logs and tracing
+- [Resources](references/resources.md) — database transactions, streams, jobs and queues
+- [Transports](references/transports.md) — SSE, WebSockets, WebRTC and MCP tools
+- [Contracts and checks](references/testing.md) — inspect routes, test, export schemas and generate SDKs
 
-## Rules
+Inspect one public symbol in the project's Python environment to find its
+signature and source. Report only the APIs relevant to the task.
 
-- Use `Router` for HTTP and SSE. Register RPC endpoints with `Feature(sockets=[socket])`.
-- Inject services with `Inject[T]`; `Composition` owns the Dishka container.
-- Declare each public `Error` once and list it in `raises=[...]`.
-- Streams, sockets and background tasks never use request resources.
-- Keep published operation IDs stable (`operation_id=` when renaming).
-- Finish with `fastapi-canon check composition` and `check errors`.
+```sh
+python -c "import inspect, fastapi_canon as c; f = c.Router.get; print(inspect.signature(f), inspect.getsourcefile(f))"
+```
+
+Follow typed options such as `Unpack[RouteOptions]` to their definition.
+Look for optional capabilities under `fastapi_canon.integrations`.
+Check the relevant package's `__init__.py` for exports or consult the
+[public API guide](https://github.com/mathisarends/fastapi-canon/blob/main/docs/21-public-api.md).
+Prefer the installed version when they differ.
