@@ -8,7 +8,8 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 - Regenerate contracts for applications with `@webrtc` routes. Include
   `contracts/webrtc.json` in offline builds and move any hand-written file
-  at that path before running `fastapi-canon generate`.
+  at that path before running `fastapi-canon generate`. Refresh offline copies
+  for query inputs and setup timeouts. Give path and query inputs distinct names.
 - Import `WebSocketNamespace` and `WebSocketOptions` from `fastapi_canon`.
   Replace `WebSocketChannel(namespace="tasks")` with `WebSocketNamespace("tasks")`
   and `ChannelOptions` with `WebSocketOptions`. Rename `channels=` and `.channels`
