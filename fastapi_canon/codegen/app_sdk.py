@@ -27,6 +27,7 @@ _MANIFEST = ".canon-app-sdk.json"
 _RESOURCE_MEMBERS = frozenset({"http", "signal", "sse", "rpc"})
 _SESSION_MEMBERS = frozenset({"state", "closed", "close"})
 _IMPORTS = {
+    "webrtc": 'import type { ViewerOptions, ViewerSession } from "../runtime/webrtc.js";',
     "models": 'import type * as M from "../models.js";',
     "http": 'import type { HttpOptions } from "../runtime/http.js";',
     "path": 'import { path, type HttpOptions } from "../runtime/http.js";',
@@ -141,7 +142,9 @@ def _typescript_files(
         "src/context.ts": env.get_template("app-context.ts.j2").render(
             flags=transports.flags
         ),
-        "src/runtime/auth.ts": env.get_template("app-auth.ts").render(),
+        "src/runtime/auth.ts": env.get_template("app-auth.ts.j2").render(
+            flags=transports.flags
+        ),
         "src/runtime/http-errors.ts": resource_files("fastapi_canon.sse.codegen")
         .joinpath("templates/errors.ts")
         .read_text(encoding="utf-8"),
@@ -150,6 +153,8 @@ def _typescript_files(
         "src/models.ts": types.definitions(),
         "src/index.ts": _index(documents, transports),
     }
+    if "webrtc" in transports.flags:
+        files["src/runtime/webrtc.ts"] = env.get_template("app-webrtc.ts").render()
     if "notifications" in transports.flags:
         files["src/runtime/observe.ts"] = env.get_template("app-observe.ts").render()
     return files
@@ -405,6 +410,17 @@ def _index(documents: dict[str, Any], transports: Transports) -> str:
     ]
     if rpc:
         lines.append('export { RpcClientError } from "./runtime/rpc/index.js";')
+    if "webrtc" in transports.flags:
+        lines += _import(
+            [
+                "ViewerError",
+                "type ViewerOptions",
+                "type ViewerSession",
+                "type ViewerClose",
+            ],
+            "./runtime/webrtc.js",
+            "export",
+        )
     codes: dict[str, str] = {}
     for kind in ("openapi", "openrpc"):
         schemas = documents.get(kind, {}).get("components", {}).get("schemas", {})

@@ -408,6 +408,24 @@ def _project(root: Path, options: str = "") -> Path:
     return path
 
 
+def test_generated_viewer_paths_options_and_cancellation(tmp_path: Path) -> None:
+    config = _project(tmp_path)
+    config.write_text(
+        config.read_text(encoding="utf-8").replace(
+            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.app_sdk_webrtc:app",
+        ),
+        encoding="utf-8",
+    )
+    generate(load_config(config))
+    assert (
+        generate(load_config(config), offline=True, check=True)[1].status == "current"
+    )
+    _build(tmp_path, "viewer-consumer.ts")
+    runtime = _node(tmp_path, "viewer.mjs")
+    assert runtime.returncode == 0, runtime.stderr
+
+
 def _sessions_project(root: Path) -> Path:
     config = _project(
         root,
