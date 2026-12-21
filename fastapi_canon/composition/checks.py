@@ -246,7 +246,10 @@ def prepare_container(
         contributed = tuple(
             integration.providers(
                 ProviderContext(
-                    integration_parts(composition, integration), providers, errors
+                    integration_parts(composition, integration),
+                    providers,
+                    errors,
+                    service=composition.service,
                 )
             )
         )
@@ -271,7 +274,10 @@ def prepare_container(
         contributed = tuple(
             integration.final_providers(
                 ProviderContext(
-                    integration_parts(composition, integration), providers, errors
+                    integration_parts(composition, integration),
+                    providers,
+                    errors,
+                    service=composition.service,
                 )
             )
         )
@@ -1151,6 +1157,7 @@ class _CheckComposition:
                 routers=self._require_routers(),
                 container=self.container,
                 root_router=self._root_router,
+                service=self.composition.service,
             )
         )
         if installer is not None:
@@ -1206,6 +1213,7 @@ class _CheckComposition:
             self._validation_app.router,
             self.registry,
             application_router=self.app.router,
+            service=self.composition.service,
         )
 
     def _operation_ids(self) -> None:

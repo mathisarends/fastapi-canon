@@ -4,6 +4,7 @@ import inspect
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
+from functools import partial
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -23,6 +24,7 @@ from fastapi_canon.integration import (
     IntegrationContext,
     ProviderContext,
 )
+from fastapi_canon.service import Service
 
 if TYPE_CHECKING:
     from dishka import Provider
@@ -115,6 +117,11 @@ class SdkProviders:
 type SdkFactory = Callable[[], AbstractContextManager[SdkProviders]]
 
 
+@dataclass(frozen=True, slots=True)
+class ServiceSdk:
+    open: Callable[[Service], AbstractContextManager[SdkProviders]]
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Telemetry(Integration):
     exclude: Callable[[ASGIScope], bool] | None = None
@@ -130,24 +137,10 @@ class Telemetry(Integration):
     logger_provider: LoggerProvider | None = None
     resources: Sequence[ResourceInstrumentation] | None = None
     shutdown: Callable[[], None] | None = None
-    sdk: SdkFactory | None = None
+    sdk: SdkFactory | ServiceSdk | None = None
 
     def __post_init__(self) -> None:
-        for name in (
-            "operation_spans",
-            "port_spans",
-            "port_metrics",
-            "problem_details",
-            "tracing",
-            "metrics",
-            "logs",
-        ):
-            if not isinstance(getattr(self, name), bool):
-                raise FeatureConfigurationError(f"{name} must be a bool")
-        for name in ("exclude", "shutdown", "sdk"):
-            value = getattr(self, name)
-            if value is not None and not callable(value):
-                raise FeatureConfigurationError(f"{name} must be callable or None")
+        self._validate_options()
         _reject_borrowed_with_sdk(self)
         if self.resources is not None:
             resources = tuple(self.resources)
@@ -161,7 +154,9 @@ class Telemetry(Integration):
     def disabled(cls) -> Telemetry:
         return cls(tracing=False, metrics=False, logs=False, port_spans=False)
 
-    def provider(self, *, component: str = "") -> Provider:
+    def provider(
+        self, *, component: str = "", service: Service | None = None
+    ) -> Provider:
         from dishka import Provider, Scope
 
         provider = Provider(component=component)
@@ -169,9 +164,14 @@ class Telemetry(Integration):
             provider.provide(lambda: self, provides=Telemetry, scope=Scope.APP)
             return provider
         if component == "":
-            provider.provide(
-                _sdk_resource(self.sdk), provides=SdkProviders, scope=Scope.APP
-            )
+            sdk = self.sdk
+            if isinstance(sdk, ServiceSdk):
+                if service is None:
+                    raise FeatureConfigurationError(
+                        "console() requires a service on Composition"
+                    )
+                sdk = partial(sdk.open, service)
+            provider.provide(_sdk_resource(sdk), provides=SdkProviders, scope=Scope.APP)
         provider.provide(_owned(self), provides=Telemetry, scope=Scope.APP)
         return provider
 
@@ -209,7 +209,10 @@ class Telemetry(Integration):
         )
         return (
             *resources,
-            *(self.provider(component=component) for component in components),
+            *(
+                self.provider(component=component, service=context.service)
+                for component in components
+            ),
         )
 
     def prepare(self, context: IntegrationContext) -> Installer | None:
@@ -235,6 +238,29 @@ class Telemetry(Integration):
             before_routes=True,
             before_features=True,
         )
+
+    def _validate_options(self) -> None:
+        for name in (
+            "operation_spans",
+            "port_spans",
+            "port_metrics",
+            "problem_details",
+            "tracing",
+            "metrics",
+            "logs",
+        ):
+            if not isinstance(getattr(self, name), bool):
+                raise FeatureConfigurationError(f"{name} must be a bool")
+        for name in ("exclude", "shutdown"):
+            value = getattr(self, name)
+            if value is not None and not callable(value):
+                raise FeatureConfigurationError(f"{name} must be callable or None")
+        if (
+            self.sdk is not None
+            and not isinstance(self.sdk, ServiceSdk)
+            and not callable(self.sdk)
+        ):
+            raise FeatureConfigurationError("sdk must be a factory or None")
 
     def _resource_providers(
         self, providers: tuple[Provider, ...]

@@ -5,7 +5,7 @@ the time went.
 
 ## Structured logging
 
-Canon includes structlog. Enable JSON on stdout with one setting:
+Set the service name and enable JSON on stdout.
 
 ```python
 import structlog
@@ -14,7 +14,7 @@ from fastapi_canon import Composition
 from fastapi_canon.logging import Logging
 
 logger = structlog.get_logger(__name__)
-app = Composition(logging=Logging(service="tasks")).build(FastAPI())
+app = Composition(service="tasks", logging=Logging()).build(FastAPI())
 
 
 @app.get("/tasks")
@@ -32,17 +32,17 @@ Canon WebSockets emit `websocket.connection` with a `connection_id` and
 IDs. The access records use route templates and registered method names.
 `slow_ms` applies to calls and HTTP requests. It excludes connection lifetimes.
 
-For development, pass the values from your application settings:
+For development, switch to console output and set a slow request threshold.
 
 ```python
 from fastapi_canon.logging import Logging, RequestLogging
 
-logging = Logging(
-    service="tasks",
+logs = Logging(
     format="console",
     level="DEBUG",
     requests=RequestLogging(exclude_success=["/health"], slow_ms=1000),
 )
+app = Composition(service="tasks", logging=logs).build(FastAPI())
 ```
 
 - `level` defaults to `INFO` for structlog and Canon. Other Python loggers
@@ -52,10 +52,92 @@ logging = Logging(
   requests log at warning level, 5xx responses at error level.
 - Logging is process-wide while the app lifespan is active. You can build
   apps with different settings together and run them in separate
-  `with TestClient(app):` blocks. Overlapping lifespans must share settings.
+  `with TestClient(app):` blocks. Overlapping lifespans must share the same
+  service and logging settings.
   Canon restores the previous configuration when the last lifespan exits.
 - Existing handlers still receive records. Canon filters duplicate Uvicorn
   access logs for these requests.
+
+## Identify a deployment
+
+Pass a `Service` to include the release and environment on every JSON record.
+Use `fields` for constant string, numeric or boolean values. Choose stderr to
+leave stdout free for command output.
+
+```python
+from fastapi_canon import Composition, Service
+from fastapi_canon.logging import Logging
+
+service = Service(name="tasks", version="1.4.2", environment="production")
+logs = Logging(stream="stderr", fields={"schema_version": 1})
+app = Composition(service=service, logging=logs).build(FastAPI())
+```
+
+JSON records include `service`, a process-specific `service_instance_id` and,
+when supplied, `service_version` and `environment`. The string shorthand
+`service="tasks"` means `Service(name="tasks")`. A service alone leaves logging off.
+
+## Protect application events
+
+Canon masks common credentials in JSON and console output, including nested
+authorization headers, cookies, passwords, API keys, tokens, Pydantic
+`SecretStr` and `SecretBytes` values. It also masks bearer credentials and
+sensitive query parameters in strings, including formatted exceptions.
+
+Add rules for your provider and select which Python `logging` extras to keep.
+
+```python
+import re
+from fastapi_canon.logging import Logging, Redaction
+
+logs = Logging(
+    include_extra=["attempt"],
+    redaction=Redaction(
+        keys=["x-provider-secret"],
+        query_params=["signature"],
+        patterns=[re.compile(r"\bprov_live_[A-Za-z0-9]+\b")],
+    ),
+)
+```
+
+Keys mask the whole value. Matching ignores case and treats hyphens and
+underscores alike. Patterns replace matches in text with `[REDACTED]`.
+Use only trusted patterns. Each runs on every string.
+
+Only Canon's output is filtered. Other handlers and trace exporters can
+receive the original data. Keep bodies, prompts and private data out of logs.
+
+## Workers and commands
+
+Reuse your settings without building an app.
+
+```python
+with logs.activate(service="market-data"):
+    run_worker()
+```
+
+The context restores the previous settings on exit. A composition already
+activates logging in its app lifespan and in `composition.container()`.
+
+## Uvicorn
+
+Pass the same settings to Uvicorn at startup to include server lifecycle
+and error messages, including those outside the app lifespan.
+
+```python
+import uvicorn
+
+if __name__ == "__main__":
+    uvicorn.run(
+        "app.main:app",
+        log_config=logs.uvicorn_config(service=service),
+        access_log=False,
+    )
+```
+
+Use this with Canon request logging. It replaces Uvicorn's raw HTTP access
+lines and removes the request target from Uvicorn's WebSocket handshake
+messages. Each reload or worker process gets its own instance ID.
 
 ## Tracing
 
@@ -74,15 +156,18 @@ tasks = Feature(
     ],
 )
 app = Composition(
+    service="tasks",
     features=[tasks],
-    integrations=[Telemetry(sdk=console(service_name="tasks"))],
+    integrations=[Telemetry(sdk=console())],
 ).build(FastAPI())
 ```
 
 Every public `async` method of an instrumented port gets a span, nested under
 FastAPI's HTTP span. Declared errors below 500 and `expected=` exceptions are not
-recorded as failures. `console(...)` prints spans as JSON; for a real exporter,
-pass your own SDK factory:
+recorded as failures.
+
+`console()` prints spans as JSON using the composition's service identity.
+For a custom SDK factory, set resource attributes on your providers.
 
 ```python
 @contextmanager

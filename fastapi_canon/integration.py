@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
 from fastapi_canon.diagnostics import CheckIssue, CheckResult
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.service import Service
 
 if TYPE_CHECKING:
     from dishka import AsyncContainer, DependencyKey, Provider, Scope
@@ -64,6 +65,7 @@ class ProviderContext:
     parts: Parts[Any]
     providers: tuple[Provider, ...]
     errors: ErrorLookup | None
+    service: Service | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +75,7 @@ class IntegrationContext:
     routers: tuple[APIRouter, ...]
     container: AsyncContainer | None
     root_router: APIRouter | None = None
+    service: Service | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -50,8 +50,8 @@ def create_app() -> FastAPI:
 - The operation ID is `<namespace>.<function>` (`projects.get`).
 - Keep `provide(Impl, provides=Port)` static so `check errors` can follow it.
 - Also on `Feature`: `errors`, `lifespan`, `checks`, `integrations`.
-  On `Composition`: `integrations`, `overrides`, `logging`, `request_logging`, `middleware`.
-  Use `logging=Logging(service="projects")` from `fastapi_canon.logging` for
+  On `Composition`: `integrations`, `overrides`, `service`, `logging`, `request_logging`, `middleware`.
+  Use `service="projects", logging=Logging()` with `Logging` from `fastapi_canon.logging` for
   structured output or `request_logging=True` with application-owned handlers.
 - Shared auth: `APIRouter(requires=signed_in)` with a typed `@authenticated(error=...)` function. Empty/binary responses:
   `CanonResponse`. Tracing: `fastapi_canon.integrations.opentelemetry`.

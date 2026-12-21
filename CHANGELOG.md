@@ -4,6 +4,22 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ## Unreleased
 
+### Breaking changes
+
+- Move the service name to `Composition(service="tasks", logging=Logging())`.
+  Replace `Telemetry(sdk=console(service_name="tasks"))` with
+  `Telemetry(sdk=console())` and set `service=` on the same composition.
+  Pass `Service(name=..., version=..., environment=...)` for deployment metadata.
+  Custom SDK factories still take no arguments.
+- Allow `service` in `inspect_app()` and `fastapi-canon inspect --format json`
+  results. It contains the declared name, version and environment or is null
+  when the composition has no service. Update wrappers for `ProviderContext`,
+  `IntegrationContext` and `Telemetry.provider` to accept `service=`.
+- Allow `service_instance_id` in JSON logs. Canon masks common credentials
+  and formatted exception text in its own output. Use `include_extra` for
+  Python log fields you want to retain and avoid reserved field names.
+  See [observability](docs/10-observability.md).
+
 ### Added
 
 - [`Composition.run()`](docs/05-composition.md#outside-the-app) runs a registered

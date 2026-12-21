@@ -2,6 +2,8 @@ from collections.abc import Callable
 from dataclasses import InitVar, dataclass
 from typing import Literal
 
+from fastapi_canon.service import Service
+
 
 @dataclass(frozen=True, slots=True)
 class DependencyInfo:
@@ -53,6 +55,7 @@ class CompositionInfo(_EndpointIndex):
     features: tuple[FeatureInfo, ...]
     operations: tuple[OperationInfo, ...]
     endpoints: InitVar[tuple[Callable[..., object], ...]] = ()
+    service: Service | None = None
 
     def __post_init__(self, endpoints: tuple[Callable[..., object], ...]) -> None:
         _freeze_sequences(self, "features", "operations")

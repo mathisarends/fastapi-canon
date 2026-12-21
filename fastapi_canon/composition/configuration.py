@@ -11,6 +11,7 @@ from fastapi_canon.composition.bundle import Bundle
 from fastapi_canon.composition.feature import ErrorOptions, Feature
 from fastapi_canon.integration import Integration
 from fastapi_canon.logging import Logging
+from fastapi_canon.service import Service
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -21,6 +22,7 @@ class CompositionConfig:
     errors: ErrorOptions
     router_factory: Callable[[], APIRouter] | None
     integrations: tuple[Integration, ...]
+    service: Service | None
     logging: Logging | None
     request_logging: bool
     overrides: tuple[Provider | Callable[[], Provider], ...]
@@ -34,9 +36,9 @@ def background_plan(composition: CompositionConfig) -> BackgroundPlan:
     )
 
 
-def logging_context(config: Logging | None) -> AbstractContextManager[None]:
-    if config is None:
+def logging_context(
+    config: Logging | None, service: Service | None
+) -> AbstractContextManager[None]:
+    if config is None or service is None:
         return nullcontext()
-    from fastapi_canon.composition.logging_runtime import configured_logging
-
-    return configured_logging(config)
+    return config.activate(service=service)
