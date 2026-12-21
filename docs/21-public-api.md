@@ -29,6 +29,7 @@ scope.
 | --- | --- | --- |
 | Application routers and WebSocket endpoints | `fastapi_canon.APIRouter`, `fastapi_canon.WebSocket` | [One feature router](20-routers.md) |
 | Application composition and Dishka lifecycle | `fastapi_canon.Composition`, `Feature`, `Bundle` | [Composition](05-composition.md#features) |
+| Scripts and CLI commands | `Composition.run()`, `Composition.container()` | [Outside the app](05-composition.md#outside-the-app) |
 | Background handlers and shutdown | `fastapi_canon.Background`, `BackgroundOptions` | [Background](13-background.md) |
 | Structured logging | `fastapi_canon.logging.Logging`, `RequestLogging` | [Observability](10-observability.md#structured-logging) |
 | Typed transport dependencies and context hooks | `fastapi_canon.Inject` | [Dependency injection](integrations/websockets/06-dependencies.md) |
