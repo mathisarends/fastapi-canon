@@ -125,7 +125,7 @@ class RpcTransportPool[ServerT: str]:
             return RpcConnectionState.CLOSED
         if RpcConnectionState.RECONNECTING in self._states.values():
             return RpcConnectionState.RECONNECTING
-{% if socket_only %}        return RpcConnectionState.CONNECTED
+{% if dedicated_only %}        return RpcConnectionState.CONNECTED
 {% else %}        if RpcConnectionState.CONNECTED in self._states.values():
             return RpcConnectionState.CONNECTED
         return RpcConnectionState.CONNECTING

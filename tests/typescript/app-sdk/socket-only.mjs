@@ -16,6 +16,11 @@ const api = createClient({
   },
 });
 assert.deepEqual(opened, []);
+const stopped = AbortSignal.abort();
+await assert.rejects(api.sessions.chat({ room: "no" }, { signal: stopped }), {
+  name: "AbortError",
+});
+assert.deepEqual(opened, []);
 const chat = await api.sessions.chat({ room: "lobby" });
 assert.deepEqual(opened, [
   [baseUrl.replace("http:", "ws:") + "/sessions/lobby", ["demo.v1"]],
@@ -24,4 +29,24 @@ assert.equal(await chat.receive(), "lobby");
 await chat.send("hello");
 assert.equal(await chat.receive(), "hello");
 await chat.close();
+await assert.rejects(api.sessions.chat(), /room/);
+assert.equal(opened.length, 1);
+const controller = new AbortController();
+const other = await api.sessions.chat(
+  { room: "a?#b" },
+  { signal: controller.signal },
+);
+assert.equal(await other.receive(), "a?#b");
+const pending = assert.rejects(other.receive());
+controller.abort();
+await pending;
+if (process.argv[3] === "True") {
+  await assert.rejects(
+    api.screen.snapshots({ room: "no" }, { signal: stopped }),
+    { name: "AbortError" },
+  );
+  const frames = await api.screen.snapshots({ room: "a?#b" });
+  assert.equal(new TextDecoder().decode(await frames.receive()), "a?#b");
+  await frames.close();
+}
 await api.close();

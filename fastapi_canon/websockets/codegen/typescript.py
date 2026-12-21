@@ -552,7 +552,6 @@ class _Renderer:
             "schema_array": _schema_array,
             "socket_handle_signature": self._socket_handle_signature,
             "socket_handle_connect": self._socket_handle_connect,
-            "socket_options": self._socket_options,
             "route_access": lambda route: f"routes.{_route_key(route)}",
             "route_key": _route_key,
             "route_params": lambda route: (
@@ -637,7 +636,7 @@ class _Renderer:
                 "          transport,\n          endpoint,\n          true,\n        ),"
             )
         open_binding = f"socketBinding_{binding.module}.{binding.open}"
-        args = [create] if binding.options is None else [create, "local"]
+        args = [create] if binding.options is None else [create, "options"]
         invocation = f"{open_binding}({', '.join(args)}),"
         inline = f"      (transport, endpoint) => {invocation}"
         if len(inline) <= _TS_WIDTH:
@@ -722,7 +721,7 @@ def _validate(
     if options.with_transport not in {None, "websocket"}:
         raise UnsupportedSchemaError("with_transport must be None or 'websocket'")
     if options.with_transport == "websocket":
-        if not ir.servers and not ir.socket_only:
+        if not ir.servers and not ir.dedicated_only:
             raise UnsupportedSchemaError(
                 "with_transport='websocket' requires at least one OpenRPC server"
             )
@@ -983,31 +982,33 @@ def _socket_signature(
 ) -> str:
     name = typescript_identifier(stream.operation_name)
     fields = [
-        f"readonly {_property(variable.name)}?: {_server_variable_type(variable)}"
+        f"readonly {_property(variable.name)}{'' if variable.required else '?'}: "
+        f"{_server_variable_type(variable)}"
         for variable in stream.call_variables
     ]
+    args = []
+    if fields:
+        marker = "" if any(v.required for v in stream.call_variables) else "?"
+        path = f"input{marker}: {{ {'; '.join(fields)} }}"
+        if len(path) + 5 > _TS_WIDTH:
+            body = "".join(f"      {field};\n" for field in fields)
+            path = f"input{marker}: {{\n{body}    }}"
+        args.append(path)
+    options = "{ readonly signal?: AbortSignal }"
     if options_type:
-        path = f"    options?: {{ {'; '.join(fields)} }},\n" if fields else ""
-        return (
-            f"  {name}(\n{path}"
-            f"    local?: {options_type} & {{ readonly signal?: AbortSignal }},\n"
-            f"  ): {returns} {{"
-        )
-    if not fields:
-        return _socket_return_signature(f"  {name}()", returns)
-    inline = f"  {name}(options?: {{ {'; '.join(fields)} }}): {returns} {{"
+        options = f"{options_type} & {options}"
+    args.append(f"options?: {options}")
+    inline = f"  {name}({', '.join(args)}): {returns} {{"
     if len(inline) <= _TS_WIDTH:
         return inline
-    body = "".join(f"    {field};\n" for field in fields)
-    return _socket_return_signature(f"  {name}(options?: {{\n{body}  }})", returns)
-
-
-def _socket_return_signature(prefix: str, returns: str) -> str:
-    inline = f"{prefix}: {returns} {{"
-    if len(inline.rsplit("\n", 1)[-1]) <= _TS_WIDTH:
-        return inline
-    inner = returns.removeprefix("Promise<").removesuffix(">")
-    return f"{prefix}: Promise<\n    {inner}\n  > {{"
+    if not fields and not options_type:
+        return (
+            f"  {name}(options?: {{\n"
+            "    readonly signal?: AbortSignal;\n"
+            f"  }}): {returns} {{"
+        )
+    params = "".join(f"    {arg},\n" for arg in args)
+    return f"  {name}(\n{params}  ): {returns} {{"
 
 
 def _enum_type_alias(name: str) -> str:
@@ -1081,7 +1082,7 @@ def _socket_endpoint(
         args = "".join(f"{indent}  {arg},\n" for arg in head)
         return f"{indent}{function}(\n{args}{indent}),"
     fields = [
-        f"{_property(variable.name)}: options?.{_property(variable.name)},"
+        f"{_property(variable.name)}: input?.{_property(variable.name)},"
         for variable in stream.call_variables
     ]
     hugged = f"{indent}{function}({', '.join(head)}, {{"

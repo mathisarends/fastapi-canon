@@ -600,7 +600,7 @@ def test_bound_typescript_sockets_return_the_binding_session(
     assert formatting.returncode == 0, formatting.stdout + formatting.stderr
     namespace = (output / "namespaces" / "echo.ts").read_text("utf-8")
     assert 'import * as socketBinding_echo from "../bindings/echo.js";' in namespace
-    assert "session(): Promise<socketBinding_echo.EchoSession>" in namespace
+    assert "Promise<socketBinding_echo.EchoSession>" in namespace
 
     _run_typescript(tmp_path, _RUNNER)
 
@@ -698,6 +698,7 @@ class Connection {
 
 async function main() {
   const client = await ViewerClient.connect({
+    baseUrl: "wss://service.example/api",
     socketConnectionFactory: (url) => new Connection(String(url)) as never,
   });
   const calls: string[] = [];
@@ -735,6 +736,8 @@ async function main() {
     throw new Error("Already aborted call opened a socket");
   let text = "";
   const terminal = await client.terminal({onText: line => { text = line; }});
+  if (opened.at(-1)?.url !== "wss://service.example/api/terminal")
+    throw new Error("Terminal must use the configured base URL");
   if (text !== '{"room":"terminal"}')
     throw new Error("Raw terminal data must remain text");
   await terminal.close();
@@ -789,7 +792,8 @@ def test_typed_binding_preserves_message_direction_and_call_lifetime(
             },
             {
                 "name": "terminal",
-                "url": "ws://localhost/terminal",
+                "url": "{baseUrl}/terminal",
+                "variables": {"baseUrl": {"default": "ws://localhost"}},
                 "messageTypes": ["text"],
                 "x-canon-protocol": {"name": "terminal"},
             },

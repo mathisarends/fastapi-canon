@@ -33,8 +33,12 @@ and `include-operations = ["projects.get", "projects.events"]` for HTTP and SSE.
 Operations must match a selected tag and ID when both filters are set. Unknown
 tags and missing or excluded IDs fail generation. These filters leave RPC unchanged.
 
+For [typed socket sessions](integrations/websockets/05-sockets.md#configure-a-typescript-session),
+set `bindings = ["room_binding:BINDING"]` on the TypeScript target.
+Keep the binding module next to the configuration or install a named binding.
+
 Set `include-bundles = ["sales"]` on an `app-sdk` target to select the
-[bundles](05-composition.md#bundles) that own its HTTP, SSE and RPC endpoints.
+[bundles](05-composition.md#bundles) that own its endpoints.
 Names must match installed bundles unambiguously. Canon applies tag and
 operation filters afterwards. Bundle names add no client namespace.
 

@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator
+from typing import Annotated, Literal
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Query
 
 from fastapi_canon import Composition, Feature
 from fastapi_canon.integrations import FeatureIntegrations
@@ -13,8 +14,12 @@ async def video(session_id: str) -> AsyncIterator[Peer]:
         yield peer
 
 
-@webrtc("/cameras/{camera_id}", video="sendonly")
-async def watch(camera_id: int) -> AsyncIterator[Peer]:
+@webrtc("/cameras/{camera_id}", video="sendrecv")
+async def watch(
+    camera_id: int,
+    quality: Literal["sd", "hd"],
+    tags: Annotated[list[str] | None, Query(alias="tag")] = None,
+) -> AsyncIterator[Peer]:
     for peer in tuple[Peer, ...]():
         yield peer
 

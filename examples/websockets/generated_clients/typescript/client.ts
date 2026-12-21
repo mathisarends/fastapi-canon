@@ -203,15 +203,17 @@ export class AutomationClient {
       retryAttemptTimeoutMs: options.retryAttemptTimeoutMs,
       notificationQueueSize: options.notificationQueueSize,
       onOverflow: options.onOverflow,
-      streamOpener: async (endpoint) => {
+      streamOpener: async (endpoint, signal) => {
         const credentials = await resolveWebSocketCredentials(
           endpoint.url,
           endpoint.subprotocols,
           options.credentials,
+          signal,
         );
         return BinaryWebSocketStream.open(
           { ...endpoint, ...credentials },
           {
+            signal,
             socketFactory: options.streamSocketFactory,
             incomingQueueSize: options.streamQueueSize,
           },

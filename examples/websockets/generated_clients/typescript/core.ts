@@ -15,6 +15,33 @@ import type {
   SocketTransport,
 } from "./sockets.js";
 
+type EndpointValues = Readonly<Record<string, string | undefined>>;
+type EndpointVariable = {
+  readonly default: string;
+  readonly enum?: readonly string[] | undefined;
+};
+
+export function resolveEndpointUrl(
+  template: string,
+  variables: Readonly<Record<string, EndpointVariable>> | undefined,
+  connected: EndpointValues,
+  values: EndpointValues,
+): string {
+  return template.replace(/\{([^{}]+)\}/g, (token, name: string) => {
+    const variable = variables?.[name];
+    const supplied = values[name] ?? connected[name];
+    const value = supplied ?? variable?.default;
+    if (value === undefined || (supplied === undefined && value === token))
+      throw new TypeError(`Missing URL variable ${name}`);
+    if (variable?.enum && !variable.enum.includes(value))
+      throw new TypeError(`Invalid value for URL variable ${name}: ${value}`);
+    if (!Object.hasOwn(values, name)) return value;
+    if (value === "." || value === "..")
+      throw new TypeError(`Invalid path segment for ${name}`);
+    return encodeURIComponent(value);
+  });
+}
+
 const streamOpened = Symbol("stream opened");
 
 export class RpcStream<Payload>
@@ -908,23 +935,28 @@ export class RpcClientCore {
   async openStream<Connection>(
     endpoint: BinaryStreamEndpoint,
     connect: (transport: BinaryInputTransport) => Connection,
+    signal?: AbortSignal,
   ): Promise<Connection> {
     if (this.streamOpener === undefined) {
       throw new RpcStreamsUnavailableError(
         "No binary stream opener configured; pass streamOpener",
       );
     }
-    const transport = await this.streamOpener(endpoint);
-    if (
-      endpoint.direction !== "server-to-client" &&
-      (transport.send === undefined || transport.endInput === undefined)
-    ) {
-      await transport.close();
-      throw new RpcStreamsUnavailableError(
-        `The binary stream ${endpoint.name} sends frames, but the stream opener returned a transport without send() and endInput()`,
-      );
-    }
-    return connect(transport as BinaryInputTransport);
+    signal?.throwIfAborted();
+    return openDedicated(
+      this.streamOpener(endpoint, signal),
+      signal,
+      (transport) => {
+        if (
+          endpoint.direction !== "server-to-client" &&
+          (transport.send === undefined || transport.endInput === undefined)
+        )
+          throw new RpcStreamsUnavailableError(
+            `The binary stream ${endpoint.name} sends frames, but the stream opener returned a transport without send() and endInput()`,
+          );
+        return connect(transport as BinaryInputTransport);
+      },
+    );
   }
 
   async openSocket<Connection>(
@@ -941,26 +973,11 @@ export class RpcClientCore {
       );
     }
     signal?.throwIfAborted();
-    const opening = this.socketOpener(endpoint, signal);
-    const transport = await duringSetup(opening, signal, (late) =>
-      late.close(),
+    return openDedicated(
+      this.socketOpener(endpoint, signal),
+      signal,
+      (socket) => connect(socket, endpoint),
     );
-    try {
-      signal?.throwIfAborted();
-      const session = await duringSetup(
-        Promise.resolve(connect(transport, endpoint)),
-        signal,
-      );
-      signal?.throwIfAborted();
-      return session;
-    } catch (error) {
-      try {
-        await transport.close();
-      } catch {
-        // Preserve the binding's initialization error if cleanup also fails.
-      }
-      throw error;
-    }
   }
 
   async request<Route extends RpcRouteInfo>(
@@ -1834,7 +1851,60 @@ function withTimeout<T>(
   });
 }
 
-export function duringSetup<T>(
+async function openDedicated<T extends AsyncClose, Session>(
+  opening: Promise<T>,
+  signal: AbortSignal | undefined,
+  connect: (transport: T) => Session | Promise<Session>,
+): Promise<Session> {
+  const transport = await duringSetup(opening, signal, (late) => late.close());
+  try {
+    signal?.throwIfAborted();
+    const session = await duringSetup(
+      Promise.resolve(connect(transport)),
+      signal,
+    );
+    signal?.throwIfAborted();
+    return session;
+  } catch (error) {
+    try {
+      await transport.close();
+    } catch {
+      // Preserve the original setup failure.
+    }
+    throw error;
+  }
+}
+
+type AsyncClose = { close(): Promise<void> };
+
+export async function openConnection<T extends AsyncClose>(
+  socket: {
+    close(): void;
+    addEventListener(type: "close", listener: () => void): void;
+  },
+  signal: AbortSignal | undefined,
+  create: () => T,
+  waitForOpen: () => Promise<void>,
+): Promise<T> {
+  try {
+    const stream = create();
+    await duringSetup(waitForOpen(), signal);
+    signal?.throwIfAborted();
+    if (signal) {
+      const close = () => void stream.close();
+      socket.addEventListener("close", () =>
+        signal.removeEventListener("abort", close),
+      );
+      signal.addEventListener("abort", close, { once: true });
+    }
+    return stream;
+  } catch (error) {
+    socket.close();
+    throw error;
+  }
+}
+
+function duringSetup<T>(
   pending: Promise<T>,
   signal?: AbortSignal,
   release?: (value: T) => Promise<void>,

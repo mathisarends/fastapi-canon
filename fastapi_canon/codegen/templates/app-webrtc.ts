@@ -1,5 +1,11 @@
 import type { sessionAuth } from "./auth.js";
-import type { HttpPath } from "./http.js";
+import { queryString, type HttpPath } from "./http.js";
+
+export interface ViewerRequest {
+  readonly path: HttpPath;
+  readonly query?: Record<string, unknown>;
+  readonly timeoutMs: number;
+}
 
 export interface ViewerOptions {
   readonly signal?: AbortSignal;
@@ -25,6 +31,8 @@ export class ViewerError extends Error implements ViewerClose {
 
 export interface ViewerSession extends AsyncDisposable {
   readonly stream: MediaStream;
+  readonly tracks: readonly MediaStreamTrack[];
+  readonly receivers: readonly RTCRtpReceiver[];
   readonly track: MediaStreamTrack;
   readonly streams: readonly MediaStream[];
   readonly receiver: RTCRtpReceiver;
@@ -55,10 +63,11 @@ export function viewers(
   lifetime: AbortSignal,
 ) {
   return async (
-    path: HttpPath,
+    request: ViewerRequest,
     options: ViewerOptions = {},
   ): Promise<ViewerSession> => {
-    const timeoutMs = options.timeoutMs ?? 10_000;
+    const { path, query } = request;
+    const timeoutMs = options.timeoutMs ?? request.timeoutMs;
     if (
       !Number.isFinite(timeoutMs) ||
       timeoutMs <= 0 ||
@@ -71,6 +80,7 @@ export function viewers(
       throw new TypeError("Dot segments are invalid in WebRTC paths");
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     url.pathname = url.pathname.replace(/\/+$/, "") + suffix;
+    url.search = queryString(query ?? {});
     const deadline = new AbortController();
     const timer = setTimeout(
       () =>
@@ -85,15 +95,21 @@ export function viewers(
       ...(options.signal ? [options.signal] : []),
     ]);
     try {
-      const { value } = await auth.credentials({
-        transport: "webrtc",
+      const context = {
+        transport: "webrtc" as const,
         url: new URL(url),
         signal,
-      });
+      };
+      const { value, version } = await auth.credentials(context);
       signal.throwIfAborted();
-      for (const [name, entry] of Object.entries(value.query ?? {}))
+      for (const [name, entry] of Object.entries(value.query ?? {})) {
+        if (url.searchParams.has(name))
+          throw new TypeError(`Credential conflicts with query input ${name}`);
         url.searchParams.set(name, entry);
-      return await negotiate(url, signal, options);
+      }
+      return await negotiate(url, signal, options, () =>
+        auth.renew(context, version),
+      );
     } finally {
       clearTimeout(timer);
     }
@@ -104,9 +120,11 @@ function negotiate(
   url: URL,
   signal: AbortSignal,
   options: ViewerOptions,
+  renew: () => Promise<void>,
 ): Promise<ViewerSession> {
   return new Promise((resolve, reject) => {
     const stream = new MediaStream();
+    const receivers = new Set<RTCRtpReceiver>();
     const socket = new WebSocket(url);
     let pc: RTCPeerConnection | undefined;
     let primary: RTCTrackEvent | undefined;
@@ -152,6 +170,12 @@ function negotiate(
       const peer = pc;
       resolve({
         stream,
+        get tracks() {
+          return stream.getTracks();
+        },
+        get receivers() {
+          return [...receivers];
+        },
         track: primary.track,
         streams: primary.streams,
         receiver: primary.receiver,
@@ -195,6 +219,7 @@ function negotiate(
         if (ended) return;
         try {
           stream.addTrack(event.track);
+          receivers.add(event.receiver);
           if (event.track.kind === primaryKind) primary ??= event;
           options.onTrack?.(event);
           connected();
@@ -248,7 +273,14 @@ function negotiate(
           }
           break;
         case "candidate":
-          await pc.addIceCandidate(message);
+          try {
+            await pc.addIceCandidate(message);
+          } catch (error) {
+            if (!(
+              error instanceof DOMException && error.name === "OperationError"
+            ))
+              throw error;
+          }
           break;
         case "ice_complete":
           await pc.addIceCandidate(null);
@@ -268,7 +300,11 @@ function negotiate(
     socket.onmessage = (event) => {
       pending = pending.then(() => receive(event.data)).catch(fail);
     };
-    socket.onclose = (event) => end(event.code, event.reason);
+    socket.onclose = (event) => {
+      if (event.code === 1008 && event.reason === "credentials_expired")
+        void renew().catch(() => {});
+      end(event.code, event.reason);
+    };
     socket.onerror = () => end(1006, "signaling_failed");
     signal.addEventListener("abort", abort, { once: true });
     if (signal.aborted) abort();

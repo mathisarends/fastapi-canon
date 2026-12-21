@@ -48,35 +48,38 @@ export class BrowserScreencast {
   }
 
   /** Receive frames while sending input events back. */
-  control(): Promise<BinaryChannel> {
+  control(options?: { readonly signal?: AbortSignal }): Promise<BinaryChannel> {
     return this.#rpc.openStream(
       resolveStreamEndpoint(
         binaryStreams.browserScreencastControl,
         this.#rpc.variables,
       ),
       (transport) => new BinaryChannel(transport),
+      options?.signal,
     );
   }
 
   /** Raw screencast frames as binary WebSocket messages. */
-  frames(): Promise<BinaryReceiver> {
+  frames(options?: { readonly signal?: AbortSignal }): Promise<BinaryReceiver> {
     return this.#rpc.openStream(
       resolveStreamEndpoint(
         binaryStreams.browserScreencastFrames,
         this.#rpc.variables,
       ),
       (transport) => new BinaryReceiver(transport),
+      options?.signal,
     );
   }
 
   /** Upload a recorded screencast as binary WebSocket messages. */
-  upload(): Promise<BinarySender> {
+  upload(options?: { readonly signal?: AbortSignal }): Promise<BinarySender> {
     return this.#rpc.openStream(
       resolveStreamEndpoint(
         binaryStreams.browserScreencastUpload,
         this.#rpc.variables,
       ),
       (transport) => new BinarySender(transport),
+      options?.signal,
     );
   }
 }
@@ -93,10 +96,11 @@ export class Browser {
   }
 
   /** Proxy the Chrome DevTools Protocol unchanged. */
-  cdp(): Promise<Socket> {
+  cdp(options?: { readonly signal?: AbortSignal }): Promise<Socket> {
     return this.#rpc.openSocket(
       resolveSocketEndpoint(sockets.browserCdp, this.#rpc.variables),
       (transport, endpoint) => new Socket(transport, endpoint),
+      options?.signal,
     );
   }
 }

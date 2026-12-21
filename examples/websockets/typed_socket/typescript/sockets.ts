@@ -6,7 +6,8 @@ import {
   RpcStreamClosed,
   RpcStreamFailed,
   RpcStreamRefused,
-  duringSetup,
+  openConnection,
+  resolveEndpointUrl,
 } from "./core.js";
 
 export type SocketName = "messages.ping" | "messages.session";
@@ -160,17 +161,9 @@ export function resolveSocketEndpoint(
   connected: SocketVariables = {},
   values: SocketVariables = {},
 ): SocketEndpoint {
-  let url = socket.url;
-  for (const [name, variable] of Object.entries(socket.variables ?? {})) {
-    const value = values[name] ?? connected[name] ?? variable.default;
-    if (variable.enum !== undefined && !variable.enum.includes(value)) {
-      throw new Error(`Invalid value for socket variable ${name}: ${value}`);
-    }
-    url = url.replaceAll(`{${name}}`, value);
-  }
   return {
     name: socket.name,
-    url,
+    url: resolveEndpointUrl(socket.url, socket.variables, connected, values),
     messageTypes: socket.messageTypes,
     subprotocols: socket.subprotocols,
     protocol: socket.protocol,
@@ -263,18 +256,12 @@ export class SocketConnectionStream implements SocketTransport {
     }
     options.signal?.throwIfAborted();
     const socket = socketFactory(endpoint.url, endpoint.subprotocols);
-    try {
-      const stream = new SocketConnectionStream(
-        socket,
-        endpoint,
-        incomingQueueSize,
-      );
-      await duringSetup(waitForOpen(socket), options.signal);
-      return stream;
-    } catch (error) {
-      socket.close();
-      throw error;
-    }
+    return openConnection(
+      socket,
+      options.signal,
+      () => new SocketConnectionStream(socket, endpoint, incomingQueueSize),
+      () => waitForOpen(socket),
+    );
   }
 
   receive(): Promise<SocketMessage> {

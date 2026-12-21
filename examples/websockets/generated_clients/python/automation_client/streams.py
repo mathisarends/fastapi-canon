@@ -80,6 +80,7 @@ def resolve_stream_endpoint(
             stream.url,
             stream.variables,
             supplied,
+            path_values=values,
         ),
         content_type=stream.content_type,
         subprotocols=stream.subprotocols,

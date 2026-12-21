@@ -219,9 +219,9 @@ Use [`RpcTestClient`](13-transports.md#test-the-application-router) with
 
 ## Contract and generated clients
 
-Use `with_transport = "websocket"` for a client with only sockets. Call
-`connect()` once, then open a session with its path arguments. Each session
-opens its own WebSocket on demand. The app SDK uses the client's base URL.
+Sockets and binary streams work without an RPC endpoint. Use
+`with_transport = "websocket"`. Configure the host once on `connect()` or
+set the app SDK's base URL. Pass required path arguments unescaped to each method.
 
 ```python
 async with AutomationClient.connect(host="api.example.com") as client:
@@ -296,7 +296,8 @@ binds a small CDP-like protocol in both languages.
 
 ### Configure a TypeScript session
 
-Pass session options after any path variables.
+Pass options after path inputs. Without inputs pass only options.
+`signal` cancels setup and closes built-in sockets and binary streams.
 
 ```ts
 const session = await client.rooms.watch(
@@ -305,12 +306,12 @@ const session = await client.rooms.watch(
 );
 ```
 
-Export `Options` and set `options="Options"` on `SocketBinding` for an opener
-receiving `(socket, options)`. Canon closes the socket on setup failure or
-abort. After setup the session owns cleanup.
+For custom options, export `Options` and set `options="Options"` on
+`SocketBinding`. The opener receives `(socket, options)`. Canon closes
+the socket on setup failure.
 
-For JSON, set `accepts_typed_messages = True` on the binding. Find operations
-in `context.sockets`. Import `BoundSockets` from `"../sockets"` and accept
-`BoundSockets["rooms.watch"]`. Canon handles JSON encoding and decoding.
+For JSON, set `accepts_typed_messages = True`. Find operations in
+`context.sockets`. Import `BoundSockets` from `"../sockets"` and accept
+`BoundSockets["rooms.watch"]`. Canon handles JSON.
 
 [Back to documentation](../../04-websockets.md)

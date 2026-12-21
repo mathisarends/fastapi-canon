@@ -17,19 +17,25 @@ export class Messages {
     return this.#rpc.request(routes.messagesHealth, undefined, options);
   }
 
-  ping(): Promise<Socket<Pong, Ping>> {
+  ping(options?: {
+    readonly signal?: AbortSignal;
+  }): Promise<Socket<Pong, Ping>> {
     return this.#rpc.openSocket(
       resolveSocketEndpoint(sockets.messagesPing, this.#rpc.variables),
       (transport, endpoint) =>
         new Socket<Pong, Ping>(transport, endpoint, true),
+      options?.signal,
     );
   }
 
-  session(): Promise<Socket<Pong, Ping>> {
+  session(options?: {
+    readonly signal?: AbortSignal;
+  }): Promise<Socket<Pong, Ping>> {
     return this.#rpc.openSocket(
       resolveSocketEndpoint(sockets.messagesSession, this.#rpc.variables),
       (transport, endpoint) =>
         new Socket<Pong, Ping>(transport, endpoint, true),
+      options?.signal,
     );
   }
 }
