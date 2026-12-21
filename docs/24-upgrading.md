@@ -3,7 +3,9 @@
 Apply the steps between your installed and target versions, oldest first.
 For older releases, follow the linked guides for complete instructions.
 
-## Rename Canon routers
+## Upgrade to 0.42.0
+
+### Rename Canon routers
 
 Import `Router` from `fastapi_canon` and update constructor calls and type
 annotations. If you also use FastAPI routers, you can drop the import alias.
@@ -16,7 +18,7 @@ legacy = APIRouter()
 router = Router(prefix="/projects", include=[legacy])
 ```
 
-## Integration settings
+### Integration settings
 
 Import `FeatureIntegrations` and `AppIntegrations` from `fastapi_canon.integrations`.
 Replace lists passed to `integrations=` with the corresponding
@@ -32,8 +34,12 @@ Replace lists passed to `integrations=` with the corresponding
 
 Import `Instrumentation` from `fastapi_canon.integrations.opentelemetry`.
 Split grouped ports into one declaration per port, keeping `expected=` and
-`component=` on each. In `for_test()`, omit `integrations=` to inherit settings
-or pass `AppIntegrations()` to disable them all.
+`component=` on each. Use `spec.port` wherever you read `spec.ports` and iterate
+over the declarations as needed.
+
+In `for_test()`, omit `integrations=` to inherit settings or pass
+`AppIntegrations()` to disable them all. Read `feature.integrations.parts` and
+`composition.integrations.enabled` when iterating over registrations.
 
 ## Upgrade to 0.41.0
 
