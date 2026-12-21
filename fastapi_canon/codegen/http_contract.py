@@ -260,13 +260,13 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:
     parts: dict[Any, Any] = {}
     for location in ("query", "header"):
         if values := {
-            p.name: Code(text=_input(p.name))
+            p.name: Code(text=input_expression(p.name))
             for p in parameters
             if p.location == location
         }:
             parts[location] = values
     if media:
-        parts["body"] = Code(text=_input("body"))
+        parts["body"] = Code(text=input_expression("body"))
         if len(media) > 1:
             parts["contentType"] = media
         elif _JSON not in media:
@@ -316,16 +316,16 @@ def path_expression(path: str) -> str:
     return f"path`{text}`"
 
 
-def _template_part(index: int, part: str) -> str:
-    if index % 2:
-        return "${" + _input(part) + "}"
-    return part.replace("`", "\\`").replace("${", "\\${")
-
-
-def _input(wire: str) -> str:
+def input_expression(wire: str) -> str:
     if re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", wire):
         return "input." + wire
     return f"input[{json.dumps(wire)}]"
+
+
+def _template_part(index: int, part: str) -> str:
+    if index % 2:
+        return "${" + input_expression(part) + "}"
+    return part.replace("`", "\\`").replace("${", "\\${")
 
 
 def _response_types(

@@ -67,12 +67,20 @@ video.srcObject = session.stream;
 stop.onclick = () => void session.close();
 ```
 
-The client generates viewers for sessions that send audio or video.
-Pass a second argument with `signal`, `timeoutMs`, `iceTransportPolicy: "relay"`
-or `onTrack` to configure a single connection. Use `onTrack` for early receiver
-settings. Authenticate with cookies or return a query ticket for `webrtc`.
+The browser only receives media, including when the peer declares `sendrecv`.
+Pass path and query arguments together using their wire names. Pass `signal`,
+`timeoutMs`, `iceTransportPolicy: "relay"` or `onTrack` as a second argument.
+For routes without inputs, pass only the options. Setup includes authentication
+and defaults to the exported server timeout.
 
-The call resolves when both peers connect and the primary track arrives.
+Use cookies or a query ticket for `webrtc`. Keep its name distinct from query
+inputs. On `credentials_expired`, the SDK requests a credential refresh for
+the next call. Open a new viewer to resume.
+
+The call resolves when both peers connect and the primary track arrives
+(video when declared, otherwise audio). Use `session.tracks` and
+`session.receivers` for all tracks or `onTrack` for early receiver settings.
+
 Use `session.getStats()` to check `framesDecoded` for first-frame and stall
 detection. Read `session.state` or await `session.closed` for the close code and
 reason. Aborting the signal or closing the client also closes the viewer.

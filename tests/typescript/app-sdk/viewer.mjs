@@ -17,7 +17,11 @@ const video = api.sessions.video(
   { session_id: "room ?#" },
   { signal: first.signal },
 );
-const camera = api.cameras.watch({ camera_id: 42 });
+const camera = api.cameras.watch({
+  camera_id: 42,
+  quality: "hd",
+  tag: ["a&b", "c"],
+});
 const audio = api.cameras.listen({ timeoutMs: 15 });
 first.abort();
 await assert.rejects(video, { name: "AbortError" });
@@ -27,7 +31,7 @@ await api.close();
 await assert.rejects(camera, { name: "AbortError" });
 assert.deepEqual(paths, [
   "wss://example.test/gateway/api/v1/sessions/room%20%3F%23/video",
-  "wss://example.test/gateway/api/v1/cameras/42",
+  "wss://example.test/gateway/api/v1/cameras/42?quality=hd&tag=a%26b&tag=c",
   "wss://example.test/gateway/api/v1/radio",
 ]);
 
@@ -89,6 +93,10 @@ globalThis.RTCPeerConnection = class {
     });
   }
   async addIceCandidate(candidate) {
+    if (candidate?.candidate === "stale")
+      throw new DOMException("unusable candidate", "OperationError");
+    if (candidate?.candidate === "early")
+      throw new DOMException("missing description", "InvalidStateError");
     this.candidates.push(candidate);
   }
   async getStats() {
@@ -100,9 +108,17 @@ globalThis.RTCPeerConnection = class {
 };
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
+let renewals = 0;
 const client = createClient({
   baseUrl: "https://example.test",
-  auth: { getCredentials: () => ({ query: { ticket: "viewer" } }) },
+  auth: {
+    getCredentials: () => ({ query: { ticket: renewals ? "new" : "viewer" } }),
+    onCredentialsExpired({ transport, url }) {
+      assert.equal(transport, "webrtc");
+      assert.equal(url.searchParams.has("ticket"), false);
+      renewals++;
+    },
+  },
 });
 const iceServers = [{ urls: "turn:relay.example.test" }];
 for (const offerer of ["browser", "peer"]) {
@@ -111,7 +127,7 @@ for (const offerer of ["browser", "peer"]) {
   const pending =
     offerer === "browser"
       ? client.sessions.video({ session_id: "one" }, options)
-      : client.cameras.watch({ camera_id: 1 }, options);
+      : client.cameras.watch({ camera_id: 1, quality: "sd" }, options);
   await tick();
   const socket = opened.at(-1);
   assert.equal(socket.url.searchParams.get("ticket"), "viewer");
@@ -119,7 +135,7 @@ for (const offerer of ["browser", "peer"]) {
     type: "session",
     iceServers,
     offerer,
-    video: "sendonly",
+    video: "sendrecv",
     audio: "inactive",
   });
   const remoteType = offerer === "browser" ? "answer" : "offer";
@@ -149,6 +165,15 @@ for (const offerer of ["browser", "peer"]) {
   assert.equal(await Promise.race([pending, tick()]), undefined);
   socket.emit({ type: "state", state: "connected" });
   const session = await pending;
+  socket.emit({ type: "candidate", candidate: "stale" });
+  await tick();
+  assert.equal(session.state, "connected");
+  assert.deepEqual(session.receivers, [session.receiver]);
+  const extra = { kind: "audio", stop() {} };
+  const receiver = {};
+  peer.ontrack({ track: extra, receiver, streams: [] });
+  assert.deepEqual(session.tracks, [session.track, extra]);
+  assert.deepEqual(session.receivers, [session.receiver, receiver]);
   assert.equal(session.stream.getTracks()[0], session.track);
   assert.equal((await session.getStats()).get("video").framesDecoded, 7);
   const local = offerer === "browser";
@@ -166,4 +191,35 @@ for (const offerer of ["browser", "peer"]) {
   assert.equal(socket.closes, 1);
   assert.equal(peer.closes, 1);
 }
+assert.equal(renewals, 0);
+const expired = client.cameras.listen();
+await tick();
+opened.at(-1).onclose({ code: 1008, reason: "credentials_expired" });
+await assert.rejects(expired, { code: 1008, reason: "credentials_expired" });
+const retry = client.cameras.listen();
+await tick();
+assert.equal(renewals, 1);
+assert.equal(opened.length, 4);
+const last = opened.at(-1);
+assert.equal(last.url.searchParams.get("ticket"), "new");
+last.emit({
+  type: "session",
+  offerer: "peer",
+  audio: "sendonly",
+  video: "inactive",
+  iceServers,
+});
+last.emit({ type: "candidate", candidate: "early" });
+await assert.rejects(retry, { name: "InvalidStateError" });
+assert.equal(last.closes, 1);
 await client.close();
+
+const conflict = createClient({
+  baseUrl: "https://example.test",
+  auth: { getCredentials: () => ({ query: { quality: "sd" } }) },
+});
+await assert.rejects(
+  conflict.cameras.watch({ camera_id: 1, quality: "hd" }),
+  /conflicts with query input quality/,
+);
+await conflict.close();
