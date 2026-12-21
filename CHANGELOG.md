@@ -2,7 +2,7 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## 0.41.0 - unreleased
+## 0.41.0 - 2026-12-21
 
 ### Breaking changes
 
@@ -29,8 +29,7 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0410).
 
 - Register an async callable use case `T` once and use `Inject[Scoped[T]]` for a
   [fresh request scope per call](docs/09-database.md#short-scopes-for-workers-and-streams).
-  `Composition` supplies the wrapper
-  unless you provide it explicitly.
+  `Composition` supplies the wrapper unless you provide it explicitly.
 
 ### Fixed
 
