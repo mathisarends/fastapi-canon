@@ -281,16 +281,20 @@ def _regular(path: Path) -> None:
 
 
 def _diff(expected: dict[Path, str], changed: tuple[Path, ...]) -> str:
-    return "".join(
-        "".join(
+    parts = []
+    for path in changed:
+        current = path.read_bytes().decode("utf-8") if path.is_file() else ""
+        desired = expected.get(path, "")
+        normalized = current.replace("\r\n", "\n").replace("\r", "\n")
+        if current != desired and normalized == desired:
+            parts.append(f"{path}: only line endings differ (expected LF)\n")
+            continue
+        parts.extend(
             difflib.unified_diff(
-                (path.read_text(encoding="utf-8") if path.is_file() else "").splitlines(
-                    True
-                ),
-                expected.get(path, "").splitlines(True),
+                normalized.splitlines(True),
+                desired.splitlines(True),
                 fromfile=str(path),
                 tofile=str(path),
             )
         )
-        for path in changed
-    )
+    return "".join(parts)

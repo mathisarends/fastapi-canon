@@ -2,6 +2,14 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## 0.40.1 - unreleased
+
+### Fixed
+
+- `fastapi-canon generate --diff` now names files that differ only in line
+  endings and reports the expected LF format. [Keep LF on checkout](docs/06-codegen.md#run)
+  to avoid repeated drift in CI.
+
 ## 0.40.0 - 2026-12-20
 
 ### Breaking changes

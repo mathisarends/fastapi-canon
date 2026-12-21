@@ -78,6 +78,20 @@ def test_diff_selects_one_target_and_preserves_all_files(
     assert _artifacts(generated_project) == before
 
 
+def test_diff_explains_line_ending_only_contract_drift(generated_project: Path) -> None:
+    path = generated_project / "contracts/openapi.json"
+    crlf = path.read_bytes().replace(b"\n", b"\r\n")
+    path.write_bytes(crlf)
+
+    checked = _run(generated_project, "--diff")
+
+    assert checked.returncode == 1
+    diff = json.loads(checked.stdout)["steps"][0]["diff"]
+    assert "openapi.json" in diff
+    assert "line endings" in diff and "LF" in diff
+    assert path.read_bytes() == crlf
+
+
 def test_contract_drift_blocks_clients_and_removes_stale_contract_on_generation(
     generated_project: Path,
 ) -> None:
