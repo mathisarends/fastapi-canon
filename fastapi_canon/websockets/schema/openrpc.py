@@ -96,7 +96,7 @@ def render_openrpc(
                 "required": ["id"],
                 "additionalProperties": False,
             },
-            "error": {"code": -32800, "x-rpckit-code": "request_cancelled"},
+            "error": {"code": -32800, "x-canon-code": "request_cancelled"},
         },
         "x-rpc-notifications": [],
         "x-rpc-streams": [
@@ -107,7 +107,7 @@ def render_openrpc(
     }
     streams = [dict(stream) for stream in binary_streams]
     if streams:
-        document["x-rpckit-binary-streams"] = streams
+        document["x-canon-binary-streams"] = streams
     socket_documents = [dict(socket) for socket in sockets]
     definitions = {socket.name: socket for socket in protocol.sockets}
     for socket in socket_documents:
@@ -118,7 +118,7 @@ def render_openrpc(
                 for direction in ("client", "server")
             }
     if socket_documents:
-        document["x-rpckit-sockets"] = socket_documents
+        document["x-canon-sockets"] = socket_documents
     return document
 
 
@@ -223,7 +223,7 @@ def _error(
     document: ErrorDocument = {
         "code": int(error.rpc_code),
         "message": error.message,
-        "x-rpckit-code": error.code,
+        "x-canon-code": error.code,
     }
     binding = contract_of(error)
     if isinstance(binding, CanonBinding):
@@ -234,7 +234,7 @@ def _error(
             binding.registry
         ).type_uri_for(binding.definition)
     if error.details_type is not None:
-        document["x-rpckit-details-schema"] = outputs[type_name(error.details_type)]
+        document["x-canon-details-schema"] = outputs[type_name(error.details_type)]
     return document
 
 

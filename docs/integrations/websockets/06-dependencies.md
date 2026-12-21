@@ -32,14 +32,14 @@ Canon uses "context" for several mechanisms:
 | Injected service | Dishka provider | When a handler asks for it | Services such as repositories |
 | Connection context | `WebSocket(..., context=async_function)` | Once per WebSocket, before acceptance | One typed value |
 | Adapter hook | `CanonWebSocketRouter(context=..., hooks=(...))` | With the connection context | Inputs for the context function |
-| Server values | `channel.create_server(context=object)` | When you build the server | Known objects, for tests and small applications |
+| Server values | `namespace.create_server(context=object)` | When you build the server | Known objects, for tests and small applications |
 
 Use `requires=` for access checks, not a context.
 
 ## Pass known values as context
 
 For small applications and tests, pass an object or a type-to-value mapping to
-the channel or endpoint server:
+the namespace or endpoint server:
 
 ```python
 store = TaskStore()

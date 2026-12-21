@@ -286,7 +286,7 @@ must recheck permissions that can change.
 - Return a value that stays usable after the request scope closes. Canon
   authenticates once per connection and reuses it.
 - Without an HTTP connection, pass the identity with
-  `channel.create_server(context=user)`.
+  `namespace.create_server(context=user)`.
 
 Declare a gate's errors with `raises=`. A handshake can answer with 401, 403, 404
 or 503. Keep native `@router.websocket` handlers on a separate router.
@@ -296,13 +296,13 @@ or 503. Keep native `@router.websocket` handlers on a separate router.
 ## Share WebSocket connection options
 
 Included routers inherit access checks, but each mount has its own transport
-settings. Share them with a `ChannelOptions` dictionary:
+settings. Share them with a `WebSocketOptions` dictionary:
 
 ```python
-from fastapi_canon import ChannelOptions, WebSocket
+from fastapi_canon import WebSocketOptions, WebSocket
 from fastapi_canon.websockets import Limits
 
-shared: ChannelOptions = {"limits": Limits(), "middleware": [audit]}
+shared: WebSocketOptions = {"limits": Limits(), "middleware": [audit]}
 projects = WebSocket("/session", default_namespace="projects", **shared)
 tasks = WebSocket("/tasks/session", default_namespace="tasks", **shared)
 ```

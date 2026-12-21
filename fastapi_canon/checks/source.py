@@ -13,7 +13,7 @@ from typing import Literal, NamedTuple, Self
 type _FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
 type SymbolEnvironment = dict[str, SymbolValue]
 type _FactoryEnvironment = dict[str, tuple[str | None, ...]]
-type _RpcChannelStatus = Literal["supported", "incomplete"]
+type _WebSocketStatus = Literal["supported", "incomplete"]
 
 _PROPERTIES = frozenset({"builtins.property", "functools.cached_property"})
 _DYNAMIC = frozenset(
@@ -169,13 +169,14 @@ _ITERATORS = frozenset(
     for module in ("collections.abc", "typing")
     for name in ("Iterator", "AsyncIterator", "Generator", "AsyncGenerator")
 )
-_RPC_CHANNELS = frozenset(
+_WEBSOCKET_DECLARATIONS = frozenset(
     {
         "fastapi_canon.WebSocket",
+        "fastapi_canon.WebSocketNamespace",
         "fastapi_canon.websockets.WebSocket",
-        "fastapi_canon.websockets.channel.WebSocket",
-        "fastapi_canon.websockets.WebSocketChannel",
-        "fastapi_canon.websockets.channel.WebSocketChannel",
+        "fastapi_canon.websockets.namespace.WebSocket",
+        "fastapi_canon.websockets.WebSocketNamespace",
+        "fastapi_canon.websockets.namespace.WebSocketNamespace",
     }
 )
 _ROUTER_INCLUDES = frozenset({"include_router", "include_routers"})
@@ -183,7 +184,7 @@ _API_ROUTERS = frozenset(
     {"fastapi_canon.Router", "fastapi_canon.routing.api_router.Router"}
 )
 _ROUTER_DECLARATIONS = (
-    _RPC_CHANNELS | _API_ROUTERS | {"fastapi_canon.routing.http.CanonRouter"}
+    _WEBSOCKET_DECLARATIONS | _API_ROUTERS | {"fastapi_canon.routing.http.CanonRouter"}
 )
 _FACTORY_DECLARATIONS = _ROUTER_DECLARATIONS | {
     "fastapi_canon.Error",
@@ -723,7 +724,7 @@ class SourceIndex:
                 module, value = self.value(item, scope)
                 if not isinstance(value, ast.Call) or (
                     self.resolve(value.func, module) not in _ROUTER_DECLARATIONS
-                    and self.rpc_channel_contract(value, module) is None
+                    and self.websocket_contract(value, module) is None
                 ):
                     valid_values = False
             if not valid_values:
@@ -771,7 +772,7 @@ class SourceIndex:
                 constructor = self.resolve(node.func, module)
                 declaration = (
                     constructor in _FACTORY_DECLARATIONS
-                    or self.rpc_channel_contract(node, module) is not None
+                    or self.websocket_contract(node, module) is not None
                 )
                 arguments = [*node.args, *(item.value for item in node.keywords)]
                 return declaration and all(
@@ -918,9 +919,9 @@ class SourceIndex:
                 return self._canonical(f"{resolved}.{member}", seen | {name})
         return _FRAMEWORK_ALIASES.get(name, name)
 
-    def rpc_channel_contract(
+    def websocket_contract(
         self, node: ast.expr, module: str
-    ) -> tuple[_RpcChannelStatus, list[tuple[str, ast.Call]]] | None:
+    ) -> tuple[_WebSocketStatus, list[tuple[str, ast.Call]]] | None:
         scope, declaration = self.value(node, module)
         layers: list[tuple[str, ast.Call]] = []
         visited: set[ast.Call] = set()
@@ -928,25 +929,25 @@ class SourceIndex:
             visited.add(declaration)
             layers.append((scope, declaration))
             constructor = declaration.func
-            status = self._rpc_channel(self.resolve(constructor, scope))
+            status = self._websocket(self.resolve(constructor, scope))
             if status is not None:
                 layers.reverse()
                 return status, layers
-            if not isinstance(constructor, ast.Attribute) or constructor.attr not in {
-                "namespace",
-                "child",
-            }:
+            if (
+                not isinstance(constructor, ast.Attribute)
+                or constructor.attr != "namespace"
+            ):
                 break
             scope, declaration = self.value(constructor.value, scope)
         return None
 
-    def _rpc_channel(self, name: str | None) -> _RpcChannelStatus | None:
+    def _websocket(self, name: str | None) -> _WebSocketStatus | None:
         pending = [name]
         seen: set[str] = set()
         recognized, supported = False, True
         while pending:
             current = pending.pop()
-            if current in _RPC_CHANNELS:
+            if current in _WEBSOCKET_DECLARATIONS:
                 recognized = True
                 continue
             if current is None or current in seen:

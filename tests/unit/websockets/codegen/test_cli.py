@@ -29,6 +29,27 @@ def test_generate_writes_and_checks_the_default_package(
     assert main([*args, "--check"]) == 0
 
 
+def test_regeneration_migrates_the_previous_manifest(
+    schema: Path, tmp_path: Path
+) -> None:
+    output = tmp_path / PACKAGE
+    legacy = output / ".rpcgen/manifest.json"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text(json.dumps({"files": ["obsolete.py"]}), encoding="utf-8")
+    (output / "obsolete.py").touch()
+    (output / "custom.py").touch()
+    args = ["generate", str(schema), "--language", "python", "--output", str(output)]
+
+    assert main([*args, "--check"]) == 1
+    assert legacy.is_file()
+    assert main(args) == 0
+    assert (output / ".canon-websockets-sdk.json").is_file()
+    assert (output / "custom.py").is_file()
+    assert not (output / "obsolete.py").exists()
+    assert not legacy.exists()
+    assert main([*args, "--check"]) == 0
+
+
 def test_the_client_class_can_be_named(schema: Path, tmp_path: Path) -> None:
     output = tmp_path / PACKAGE
     main(
@@ -129,7 +150,7 @@ def test_config_includes_extra_python_file_and_export(
     extra.write_text(
         "def connect_gateway():\n    return 'connected'\n", encoding="utf-8"
     )
-    config = tmp_path / "rpcgen.toml"
+    config = tmp_path / "canon.toml"
     config.write_text(
         "version = 1\n\n[[clients]]\n"
         'schema = "greeting.openrpc.json"\n'
@@ -148,14 +169,14 @@ def test_config_includes_extra_python_file_and_export(
         output / "__init__.py"
     ).read_text(encoding="utf-8")
     manifest = json.loads(
-        (output / ".rpcgen/manifest.json").read_text(encoding="utf-8")
+        (output / ".canon-websockets-sdk.json").read_text(encoding="utf-8")
     )
     assert "authenticated.py" in manifest["files"]
     assert main(["generate", "--config", str(config), "--check"]) == 0
 
 
 def test_generate_config_renders_contract_and_clients_together(tmp_path: Path) -> None:
-    config = tmp_path / "rpcgen.toml"
+    config = tmp_path / "canon.toml"
     config.write_text(
         "version = 1\n\n"
         "[contract]\n"
@@ -254,7 +275,7 @@ def test_schema_export_alongside_client_preserves_sdk_files(
 def test_shared_client_output_fails_before_writing(
     schema: Path, tmp_path: Path
 ) -> None:
-    config = tmp_path / "rpcgen.toml"
+    config = tmp_path / "canon.toml"
     config.write_text(
         "version = 1\n"
         + "".join(

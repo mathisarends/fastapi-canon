@@ -3,20 +3,22 @@
   "generatorVersion": "0.42.0",
   "layoutVersion": 12,
   "language": "typescript",
-  "contractSha256": "64c5c8dd7c1df221029fcfb7bcf54c9d84ec613d4a9be88b647ae7485bfab687",
+  "contractSha256": "ab687e0d7933d2d5149687a6efa87bc834089f94ff5e12475c75af90f873fc4b",
   "files": [
-    ".rpcgen/manifest.json",
-    "bindings/calc.ts",
+    ".canon-websockets-sdk.json",
     "client.ts",
     "core.ts",
     "endpoints.ts",
     "errors.ts",
     "index.ts",
-    "namespaces/calculator.ts",
+    "models.ts",
+    "namespaces/browser.ts",
     "namespaces/index.ts",
+    "namespaces/tasks.ts",
     "problem.ts",
     "routes.ts",
     "sockets.ts",
+    "streams.ts",
     "transport.ts"
   ]
 }

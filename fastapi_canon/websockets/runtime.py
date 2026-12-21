@@ -72,7 +72,7 @@ from fastapi_canon.websockets.middleware import (
     stream_scope,
 )
 from fastapi_canon.websockets.protocol import (
-    ChannelPathParams,
+    WebSocketPathParams,
 )
 from fastapi_canon.websockets.server import (
     CLIENT_CANCEL,
@@ -348,7 +348,7 @@ class _RpcSession:
     async def run(self) -> None:
         try:
             async with connection_scope(self.resolved, self.values) as self.scoped:
-                self.server = RpcServer.from_channel(
+                self.server = RpcServer.from_protocol(
                     self.endpoint.protocol,
                     resolver=self.scoped,
                     error_mapper=self.error_mapper,
@@ -843,7 +843,7 @@ async def _prepare(
     if path_model is not None:
         parsed = None
         if not issubclass(
-            path_model, ChannelPathParams
+            path_model, WebSocketPathParams
         ) or not path_model.missing_path_inputs(path_params):
             with suppress(ValidationError):
                 parsed = path_model.model_validate(dict(path_params))

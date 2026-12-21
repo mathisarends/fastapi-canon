@@ -3,7 +3,7 @@ import json
 import subprocess
 from textwrap import dedent
 
-from fastapi_canon.websockets import Disconnect, WebSocketChannel
+from fastapi_canon.websockets import Disconnect, WebSocketNamespace
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 
@@ -387,7 +387,7 @@ async def test_typescript_abort_and_timeout_cancel_a_real_server(
         )
         entered, stopped = asyncio.Event(), asyncio.Event()
         cancellations = []
-        channel = WebSocketChannel(namespace="cancellation")
+        channel = WebSocketNamespace("cancellation")
 
         @channel.method()
         async def work() -> None:
@@ -403,7 +403,7 @@ async def test_typescript_abort_and_timeout_cancel_a_real_server(
             return "pong"
 
         service = RpcDefinition()
-        service.socket("/rpc", channels=[channel])
+        service.socket("/rpc", namespaces=[channel])
         before = asyncio.all_tasks()
         process = await asyncio.create_subprocess_exec(
             node,

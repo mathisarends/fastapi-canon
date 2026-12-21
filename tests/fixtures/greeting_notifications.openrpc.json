@@ -64,7 +64,7 @@
         {
           "code": -32001,
           "message": "Unknown greeting",
-          "x-rpckit-code": "unknown_greeting"
+          "x-canon-code": "unknown_greeting"
         }
       ]
     },
@@ -483,7 +483,7 @@
     },
     "error": {
       "code": -32800,
-      "x-rpckit-code": "request_cancelled"
+      "x-canon-code": "request_cancelled"
     }
   },
   "x-rpc-notifications": [

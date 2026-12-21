@@ -15,7 +15,7 @@ from fastapi_canon.websockets import (
     RpcRejection,
     Socket,
     SocketProtocol,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from fastapi_canon.websockets.codegen import generate_python_client
 from fastapi_canon.websockets.codegen.python import PythonClientOptions
@@ -35,8 +35,8 @@ class BrowserNotFound(Exception):
     pass
 
 
-browser = WebSocketChannel(namespace="browser")
-tabs = browser.child("tabs")
+browser = WebSocketNamespace("browser")
+tabs = browser.namespace("tabs")
 
 
 @socket_of(

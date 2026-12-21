@@ -6,9 +6,7 @@ The initial import
 preserved the predecessor's runtime, schemas, templates and tests from commit
 `853579eb08903bd95f8ce03f7608a3703ba40add` (pyrpckit 0.11.0). FastAPI is required. There is no `rpckit` import shim.
 
-The `x-rpckit-*` extensions, `.rpcgen` manifests and `rpckit.*` telemetry names
-are kept on purpose. Later releases changed the API, so do not assume that it
-matches the imported predecessor. Follow the
+For the current names and upgrade steps, follow the
 [migration guide](integrations/websockets/11-migration.md), the
 [Canon changelog](../CHANGELOG.md) and the
 [standalone history](https://github.com/mathisarends/fastapi_canon/blob/21c74910ea7304cb136af7bfb3953dcafcc2325d/docs/history/fastapi-rpckit.md).

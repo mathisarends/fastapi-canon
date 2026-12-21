@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi_canon.websockets import (
     ProtocolDefinitionError,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
@@ -28,7 +28,7 @@ from tests.unit.websockets.codegen.test_python_reconnect import (
 
 
 def test_idempotency_round_trips_contract_and_both_generated_metadata(tmp_path):
-    channel = WebSocketChannel(namespace="reads")
+    channel = WebSocketNamespace("reads")
 
     @channel.method(idempotent=True)
     async def value() -> int:
@@ -53,7 +53,7 @@ def test_idempotency_round_trips_contract_and_both_generated_metadata(tmp_path):
     assert "idempotent=True" in (tmp_path / "python/routes.py").read_text()
     assert "idempotent: true" in (tmp_path / "typescript/routes.ts").read_text()
     with pytest.raises(ProtocolDefinitionError, match="idempotent"):
-        WebSocketChannel(namespace="invalid").method(idempotent=1)
+        WebSocketNamespace("invalid").method(idempotent=1)
 
 
 @pytest.mark.parametrize("idempotent", [False, True])
@@ -61,7 +61,7 @@ async def test_retry_after_execution_and_lost_response(
     client_module, pool_runtime, idempotent
 ):
     executions = 0
-    channel = WebSocketChannel(namespace="reads")
+    channel = WebSocketNamespace("reads")
 
     @channel.method(idempotent=idempotent)
     async def value() -> int:
@@ -70,7 +70,7 @@ async def test_retry_after_execution_and_lost_response(
         return 42
 
     service = RpcDefinition()
-    service.socket("/rpc", channels=[channel])
+    service.socket("/rpc", namespaces=[channel])
 
     def configure(socket, attempt):
         if attempt == 1:

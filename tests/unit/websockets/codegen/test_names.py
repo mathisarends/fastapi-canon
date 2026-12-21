@@ -38,7 +38,7 @@ def test_typescript_connection_signal_cannot_collide_with_a_url_variable(
             "name": "primary",
             "url": "wss://example.test/{signal}",
             "variables": {"signal": {"default": "project"}},
-            "x-rpckit-transport": {"type": "websocket", "messageEncoding": "json"},
+            "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         }
     ]
     with pytest.raises(UnsupportedSchemaError, match="connect options"):

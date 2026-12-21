@@ -14,7 +14,7 @@ from fastapi_canon.websockets import (
     BinaryInput,
     BinaryOutput,
     RpcError,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from fastapi_canon.websockets.codegen import (
     UnsupportedSchemaError,
@@ -94,7 +94,7 @@ def test_websocket_lifecycle_stays_out_of_the_public_client(
         {
             "name": "production",
             "url": "wss://api.example.com/rpc",
-            "x-rpckit-transport": {
+            "x-canon-transport": {
                 "type": "websocket",
                 "messageEncoding": "json",
             },
@@ -340,7 +340,7 @@ def test_servers_generate_resolvable_endpoint_helpers(
                 "host": {"default": "api.example.com"},
                 "projectId": {"default": "demo"},
             },
-            "x-rpckit-transport": {
+            "x-canon-transport": {
                 "type": "websocket",
                 "messageEncoding": "json",
             },
@@ -375,7 +375,7 @@ def test_binary_streams_generate_typed_media_clients(
     options: PythonClientOptions,
 ) -> None:
     deployed = deepcopy(document)
-    deployed["x-rpckit-binary-streams"] = [
+    deployed["x-canon-binary-streams"] = [
         {
             "name": "voice",
             "url": "wss://media/{sessionId}",
@@ -390,7 +390,7 @@ def test_binary_streams_generate_typed_media_clients(
         {
             "name": "control",
             "url": "wss://api/rpc",
-            "x-rpckit-transport": {
+            "x-canon-transport": {
                 "type": "websocket",
                 "messageEncoding": "json",
             },
@@ -461,7 +461,7 @@ def test_generated_python_is_ruff_formatted(
     tmp_path: Path,
 ) -> None:
     deployed = deepcopy(document)
-    deployed["x-rpckit-binary-streams"] = [
+    deployed["x-canon-binary-streams"] = [
         {
             "name": "voice",
             "url": "wss://media",
@@ -676,8 +676,8 @@ def test_long_event_models_and_route_annotations_are_ruff_clean(
     assert _assert_ruff_clean(deployed, options, tmp_path)
 
 
-def _methods_only() -> WebSocketChannel:
-    channel = WebSocketChannel(namespace="demo")
+def _methods_only() -> WebSocketNamespace:
+    channel = WebSocketNamespace("demo")
 
     @channel.method
     async def echo(params: _Params) -> _Result: ...
@@ -697,7 +697,7 @@ def _error_document(*, with_errors: bool) -> dict[str, Any]:
             code="project_missing",
             title="Missing project",
         )
-        channel = WebSocketChannel(namespace="demo", raises=(UnavailableError, missing))
+        channel = WebSocketNamespace("demo", raises=(UnavailableError, missing))
         app = FastAPI()
         ErrorRegistry(errors=[missing], type_base="urn:example:problems").install(app)
 
@@ -709,14 +709,14 @@ def _error_document(*, with_errors: bool) -> dict[str, Any]:
         channel = _methods_only()
         app = None
     service = RpcDefinition()
-    service.socket("/rpc", channels=[channel])
+    service.socket("/rpc", namespaces=[channel])
     return service.contract(
         title="Example", base_url="ws://localhost", app=app
     ).to_openrpc()
 
 
-def _streams_only() -> WebSocketChannel:
-    channel = WebSocketChannel(namespace="demo")
+def _streams_only() -> WebSocketNamespace:
+    channel = WebSocketNamespace("demo")
 
     @channel.stream
     async def ticks() -> AsyncIterator[_Tick]:
@@ -725,8 +725,8 @@ def _streams_only() -> WebSocketChannel:
     return channel
 
 
-def _methods_and_streams() -> WebSocketChannel:
-    channel = WebSocketChannel(namespace="demo", raises=(_MissingError,))
+def _methods_and_streams() -> WebSocketNamespace:
+    channel = WebSocketNamespace("demo", raises=(_MissingError,))
 
     @channel.method
     async def echo(params: _Params) -> _Result: ...
@@ -738,8 +738,8 @@ def _methods_and_streams() -> WebSocketChannel:
     return channel
 
 
-def _all_stream_directions() -> WebSocketChannel:
-    channel = WebSocketChannel(namespace="media")
+def _all_stream_directions() -> WebSocketNamespace:
+    channel = WebSocketNamespace("media")
 
     @channel.method
     async def echo(params: _Params) -> _Result: ...
@@ -769,13 +769,13 @@ def _all_stream_directions() -> WebSocketChannel:
 )
 @pytest.mark.parametrize("transport", [None, "websocket"])
 def test_generated_python_from_services_is_ruff_clean(
-    channel: Callable[[], WebSocketChannel],
+    channel: Callable[[], WebSocketNamespace],
     transport: str | None,
     tmp_path: Path,
 ) -> None:
     service = RpcDefinition()
     mounted = channel()
-    service.socket("/v1/gateway", channels=[mounted])
+    service.socket("/v1/gateway", namespaces=[mounted])
     for stream in mounted.streams:
         local = stream.name.rsplit(".", 1)[-1]
         prefix = "/v1/{session_id}" if stream.path_parameters else "/v1"

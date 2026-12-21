@@ -66,7 +66,7 @@ def _without_named_errors(document: dict[str, Any]) -> dict[str, Any]:
         {
             "name": "control",
             "url": "wss://api.example.com/rpc",
-            "x-rpckit-transport": {"type": "websocket", "messageEncoding": "json"},
+            "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         }
     ]
     return plain
@@ -152,7 +152,7 @@ def test_a_stream_that_shadows_a_namespace_is_rejected(
     clashing["methods"][0]["name"] = "browser.screencast.start"
     clashing["methods"] = [clashing["methods"][0]]
     clashing["x-rpc-notifications"] = []
-    clashing["x-rpckit-binary-streams"] = [
+    clashing["x-canon-binary-streams"] = [
         {
             "name": "browser.screencast",
             "url": "wss://media/frames",

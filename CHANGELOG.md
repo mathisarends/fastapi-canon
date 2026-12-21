@@ -13,6 +13,22 @@ All notable changes to `fastapi-canon` are documented in this file.
 - Regenerate contracts for applications with `@webrtc` routes. Include
   `contracts/webrtc.json` in offline builds and move any hand-written file
   at that path before running `fastapi-canon generate`.
+- Import `WebSocketNamespace` and `WebSocketOptions` from `fastapi_canon`.
+  Replace `WebSocketChannel(namespace="tasks")` with `WebSocketNamespace("tasks")`
+  and `ChannelOptions` with `WebSocketOptions`. Rename `channels=` and `.channels`
+  to `namespaces=` and `.namespaces`, `.child()` to `.namespace()` and
+  `.include_channel()` to `.include_namespace()`. Read the qualified name via
+  `.name` (empty for anonymous groups). Use `RpcServer.from_protocol()` in place
+  of `RpcServer.from_channel()`. If you import route types directly, replace
+  `websockets.channel.RpcChannelMethod` with `websockets.namespace.WebSocketMethod`.
+- Re-export OpenRPC documents and regenerate Python and TypeScript clients.
+  Update consumers of `x-rpckit-*` to `x-canon-*` for `sockets`, `binary-streams`,
+  `transport`, `protocol`, `code` and `details-schema`. Rename standalone
+  `rpcgen.toml` to `canon.toml` and update `--config` paths. Commit the new
+  `.canon-websockets-sdk.json` in place of `.rpcgen/manifest.json`.
+  See the [WebSocket migration guide](docs/integrations/websockets/11-migration.md).
+- Update metric and attribute filters from `rpckit.*` to `canon.websocket.*`.
+  Select `fastapi_canon.websockets` instead of `rpckit` for tracer and meter scopes.
 
 - Regenerate Python and TypeScript clients for socket-only contracts. Remove
   placeholder RPC routes and use the built-in WebSocket transport.

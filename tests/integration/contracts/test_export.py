@@ -23,28 +23,28 @@ from fastapi_canon.websockets import (
     ProtocolDefinitionError,
     Socket,
     WebSocket,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 from tests.fixtures.websockets import socket_of
 
 
 def test_export_resolves_generated_params_names_across_mounted_namespaces() -> None:
-    tasks = WebSocketChannel(namespace="tasks")
+    tasks = WebSocketNamespace("tasks")
 
     @tasks.stream()
     async def watch(limit: int) -> AsyncIterator[int]:
         yield limit
 
-    dotted = WebSocketChannel(namespace="draft.team")
-    dotted.include_channel(tasks)
+    dotted = WebSocketNamespace("draft.team")
+    dotted.include_namespace(tasks)
 
     @dotted.method("tasks.rename")
     async def rename_title(title: str) -> str:
         return title
 
-    underscored = WebSocketChannel(namespace="draft_team")
-    underscored.include_channel(tasks)
+    underscored = WebSocketNamespace("draft_team")
+    underscored.include_namespace(tasks)
 
     @underscored.method("tasks.rename")
     async def rename_number(number: int) -> int:
@@ -56,10 +56,10 @@ def test_export_resolves_generated_params_names_across_mounted_namespaces() -> N
     async def archive(force: bool) -> bool:
         return force
 
-    def export(first: WebSocketChannel, second: WebSocketChannel) -> dict[str, Any]:
+    def export(first: WebSocketNamespace, second: WebSocketNamespace) -> dict[str, Any]:
         router = Router()
-        router.include_websocket(WebSocket("/first", channels=[first]))
-        router.include_websocket(WebSocket("/second", channels=[second]))
+        router.include_websocket(WebSocket("/first", namespaces=[first]))
+        router.include_websocket(WebSocket("/second", namespaces=[second]))
         router.include_websocket(published)
         app = FastAPI()
         app.include_router(router)
@@ -107,7 +107,7 @@ def test_export_resolves_generated_params_names_across_mounted_namespaces() -> N
 
 
 def test_export_matches_registered_http_sse_and_rpc_paths() -> None:
-    channel = WebSocketChannel(namespace="control")
+    channel = WebSocketNamespace("control")
 
     @channel.method()
     async def ping() -> str:
@@ -118,7 +118,7 @@ def test_export_matches_registered_http_sse_and_rpc_paths() -> None:
         yield b"frame"
 
     rpc = CanonWebSocketRouter()
-    rpc.socket("/control", channels=[channel], name="control")
+    rpc.socket("/control", namespaces=[channel], name="control")
     rpc.stream("/frames", frames)
 
     http = CanonStreamRouter()
@@ -157,7 +157,7 @@ def test_export_matches_registered_http_sse_and_rpc_paths() -> None:
     assert set(server["variables"]) == {"projectId", "sessionId"}
     assert contracts.openrpc["methods"][0]["servers"] == [server]
     assert (
-        contracts.openrpc["x-rpckit-binary-streams"][0]["url"]
+        contracts.openrpc["x-canon-binary-streams"][0]["url"]
         == "wss://api.example.test" + prefix + "/frames"
     )
     with (
@@ -175,8 +175,8 @@ def test_export_matches_registered_http_sse_and_rpc_paths() -> None:
 def test_export_omits_unmounted_endpoints_and_keeps_service_contract_independent() -> (
     None
 ):
-    public = WebSocketChannel(namespace="public")
-    private = WebSocketChannel(namespace="private")
+    public = WebSocketNamespace("public")
+    private = WebSocketNamespace("private")
 
     @public.method()
     async def ping() -> str:
@@ -187,8 +187,8 @@ def test_export_omits_unmounted_endpoints_and_keeps_service_contract_independent
         return "private"
 
     service = CanonWebSocketRouter()
-    selected = service.socket("/rpc", channels=[public], name="public")
-    service.socket("/private", channels=[private], name="private")
+    selected = service.socket("/rpc", namespaces=[public], name="public")
+    service.socket("/private", namespaces=[private], name="private")
     routes = CanonWebSocketRouter()
     routes.mount(selected)
     app = FastAPI()
@@ -209,7 +209,7 @@ def test_export_omits_unmounted_endpoints_and_keeps_service_contract_independent
 
 
 def test_export_reads_custom_handlers_and_mounted_subapplications() -> None:
-    channel = WebSocketChannel(namespace="custom")
+    channel = WebSocketNamespace("custom")
 
     @channel.method()
     async def ping() -> None:
@@ -220,7 +220,7 @@ def test_export_reads_custom_handlers_and_mounted_subapplications() -> None:
         await websocket.close()
 
     routes = CanonWebSocketRouter()
-    routes.socket("/rpc", channels=[channel], name="custom", serve=handler)
+    routes.socket("/rpc", namespaces=[channel], name="custom", serve=handler)
     child = FastAPI()
     child.include_router(routes, prefix="/v1")
     app = FastAPI()
@@ -263,13 +263,13 @@ def test_export_disambiguates_default_rpc_names_using_mount_prefixes() -> None:
 
 
 def test_export_rejects_ambiguous_multiple_mounts_with_both_paths() -> None:
-    channel = WebSocketChannel(namespace="jobs")
+    channel = WebSocketNamespace("jobs")
 
     @channel.method()
     async def ping() -> None:
         return None
 
-    router = CanonWebSocketRouter("/rpc", channels=[channel])
+    router = CanonWebSocketRouter("/rpc", namespaces=[channel])
     app = FastAPI()
     app.include_router(router, prefix="/v1")
     app.include_router(router, prefix="/v2")
@@ -307,7 +307,7 @@ def test_export_preserves_raw_sockets_and_composed_error_catalog(
         pass
 
     missing = Error(error=Missing, status=404, code="missing", title="Missing")
-    channel = WebSocketChannel(namespace="browser")
+    channel = WebSocketNamespace("browser")
 
     @channel.method(raises=[missing])
     async def open() -> None:
@@ -318,7 +318,7 @@ def test_export_preserves_raw_sockets_and_composed_error_catalog(
         await socket.close()
 
     routes = CanonWebSocketRouter()
-    routes.socket("/control", channels=[channel], name="control")
+    routes.socket("/control", namespaces=[channel], name="control")
     routes.socket("/frames", frames)
     feature = Feature(name="browser", routers=[routes])
     app = Composition(
@@ -337,8 +337,8 @@ def test_export_preserves_raw_sockets_and_composed_error_catalog(
         document["methods"][0]["errors"][0]["x-canon-problem-type"]
         == "https://api.example.test/problems/missing"
     )
-    assert document["x-rpckit-sockets"][0]["url"] == "{baseUrl}/frames"
-    assert document["x-rpckit-sockets"][0]["name"] == "browser.frames"
+    assert document["x-canon-sockets"][0]["url"] == "{baseUrl}/frames"
+    assert document["x-canon-sockets"][0]["name"] == "browser.frames"
 
 
 @pytest.mark.parametrize(

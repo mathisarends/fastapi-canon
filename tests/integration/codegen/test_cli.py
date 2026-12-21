@@ -48,7 +48,7 @@ def test_generate_and_read_only_check_use_specialized_manifests(project: Path) -
     assert [step["name"] for step in report["steps"]] == ["contracts", "streams", "rpc"]
     assert "private app output" not in generated.stdout + generated.stderr
     assert (project / "streams/.fastapi-canon-sse.json").is_file()
-    assert (project / "rpc/.rpcgen/manifest.json").is_file()
+    assert (project / "rpc/.canon-websockets-sdk.json").is_file()
     assert (project / "rpc/namespaces/projects.py").is_file()
     before = _artifacts(project)
     checked = _run(project, "--check")

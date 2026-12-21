@@ -1,6 +1,6 @@
 import json
 
-from fastapi_canon.websockets import RpcProtocol, WebSocketChannel
+from fastapi_canon.websockets import RpcProtocol, WebSocketNamespace
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.schema import render_openrpc
 from tests.unit.websockets.conftest import (
@@ -9,7 +9,7 @@ from tests.unit.websockets.conftest import (
 
 
 def test_contract_exports_cancellation_and_only_explicit_method_deadlines():
-    channel = WebSocketChannel(namespace="deadlines")
+    channel = WebSocketNamespace("deadlines")
 
     @channel.method()
     async def inherited() -> None: ...
@@ -21,7 +21,7 @@ def test_contract_exports_cancellation_and_only_explicit_method_deadlines():
     async def bounded() -> None: ...
 
     app = RpcDefinition()
-    app.socket("/rpc", channels=[channel])
+    app.socket("/rpc", namespaces=[channel])
     document = app.contract(title="Deadlines", base_url="ws://localhost").to_openrpc()
     methods = {method["name"]: method for method in document["methods"]}
     assert "x-rpc-request-timeout" not in methods["deadlines.inherited"]
@@ -31,7 +31,7 @@ def test_contract_exports_cancellation_and_only_explicit_method_deadlines():
     assert control["method"] == "$/cancelRequest"
     assert control["notification"] is True
     assert control["params"]["properties"]["id"]["type"] == ["integer", "string"]
-    assert control["error"] == {"code": -32800, "x-rpckit-code": "request_cancelled"}
+    assert control["error"] == {"code": -32800, "x-canon-code": "request_cancelled"}
 
 
 def test_openrpc_request_components_pin_the_method_name(
@@ -110,7 +110,7 @@ def test_openrpc_documents_the_declared_errors(protocol: RpcProtocol) -> None:
         {
             "code": -32001,
             "message": "Unknown greeting",
-            "x-rpckit-code": "unknown_greeting",
+            "x-canon-code": "unknown_greeting",
         }
     ]
 

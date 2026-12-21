@@ -1,7 +1,7 @@
 import pytest
 from fastapi_canon.websockets import (
     ProtocolDefinitionError,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from fastapi_canon.websockets.schema import render_openrpc
 from fastapi_canon.websockets.schema.components import type_name
@@ -17,7 +17,7 @@ def test_rendering_rejects_two_distinct_types_sharing_a_schema_name() -> None:
     ParamsA = create_model("Dup", value=(int, ...))
     ParamsB = create_model("Dup", value=(str, ...))
 
-    router = WebSocketChannel(namespace="greeting")
+    router = WebSocketNamespace("greeting")
 
     @router.method("a")
     async def a(params: ParamsA) -> None: ...
@@ -37,7 +37,7 @@ def test_unrepresentable_request_alias_has_a_contract_error(
         first: int
         second: str = Field(validation_alias=alias)
 
-    channel = WebSocketChannel()
+    channel = WebSocketNamespace()
 
     @channel.method()
     async def read(params: Params) -> int:

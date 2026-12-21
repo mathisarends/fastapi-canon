@@ -324,6 +324,7 @@ _STREAM_DIRECTIONS = ("server-to-client", "client-to-server", "bidirectional")
 
 
 def build_ir(document: dict[str, Any]) -> ClientIr:
+    _reject_legacy_extensions(document)
     if "x-rpc-subscriptions" in document:
         raise UnsupportedSchemaError(
             "Legacy x-rpc-subscriptions contracts must be regenerated as x-rpc-streams"
@@ -452,6 +453,33 @@ def connect_variables(ir: ClientIr) -> tuple[ServerVariableDecl, ...]:
             elif previous.enum != variable.enum:
                 merged[variable.name] = replace(previous, enum=())
     return tuple(merged.values())
+
+
+def _reject_legacy_extensions(value: object) -> None:
+    if isinstance(value, list | tuple):
+        for entry in value:
+            _reject_legacy_extensions(entry)
+    elif isinstance(value, dict):
+        for key, entry in value.items():
+            if key.startswith("x-rpckit-"):
+                suffix = key.removeprefix("x-rpckit-")
+                replacement = "sockets" if suffix == "raw-sockets" else suffix
+                raise UnsupportedSchemaError(
+                    f"{key} was renamed to x-canon-{replacement}. "
+                    "Re-export the OpenRPC contract and regenerate clients."
+                )
+            if key in {
+                "methods",
+                "servers",
+                "errors",
+                "error",
+                "closes",
+                "x-canon-sockets",
+                "x-rpc-streams",
+                "x-rpc-notifications",
+                "x-rpc-request-cancellation",
+            }:
+                _reject_legacy_extensions(entry)
 
 
 def _roots(
@@ -677,11 +705,11 @@ def _parameter(parameter: Mapping[str, Any]) -> ParamDecl:
 
 
 def _error(error: Mapping[str, Any]) -> ErrorDecl:
-    code = error.get("x-rpckit-code")
+    code = error.get("x-canon-code")
     if not isinstance(code, str) or not code:
-        raise UnsupportedSchemaError("OpenRPC errors need a non-empty x-rpckit-code")
+        raise UnsupportedSchemaError("OpenRPC errors need a non-empty x-canon-code")
     data_schema = error.get(
-        "x-canon-problem-schema", error.get("x-rpckit-details-schema")
+        "x-canon-problem-schema", error.get("x-canon-details-schema")
     )
     return ErrorDecl(
         rpc_code=error["code"],
@@ -800,7 +828,7 @@ def _servers(document: dict[str, Any]) -> tuple[ServerDecl, ...]:
                 )
                 for name, variable in server.get("variables", {}).items()
             ),
-            transport=_transport(server.get("x-rpckit-transport"), server["name"]),
+            transport=_transport(server.get("x-canon-transport"), server["name"]),
         )
         for server in document.get("servers", ())
     )
@@ -809,9 +837,9 @@ def _servers(document: dict[str, Any]) -> tuple[ServerDecl, ...]:
 def _binary_streams(
     document: dict[str, Any], server_variables: set[str]
 ) -> tuple[BinaryStreamDecl, ...]:
-    values = document.get("x-rpckit-binary-streams", ())
+    values = document.get("x-canon-binary-streams", ())
     if not isinstance(values, list | tuple):
-        raise UnsupportedSchemaError("x-rpckit-binary-streams must be an array")
+        raise UnsupportedSchemaError("x-canon-binary-streams must be an array")
     streams: list[BinaryStreamDecl] = []
     names: set[str] = set()
     for value in values:
@@ -892,14 +920,9 @@ def _binary_streams(
 def _sockets(
     document: dict[str, Any], server_variables: set[str]
 ) -> tuple[SocketDecl, ...]:
-    if "x-rpckit-raw-sockets" in document:
-        raise UnsupportedSchemaError(
-            "x-rpckit-raw-sockets was renamed to x-rpckit-sockets; re-export the "
-            "contract with fastapi-canon 0.9.0 or later"
-        )
-    values = document.get("x-rpckit-sockets", ())
+    values = document.get("x-canon-sockets", ())
     if not isinstance(values, list | tuple):
-        raise UnsupportedSchemaError("x-rpckit-sockets must be an array")
+        raise UnsupportedSchemaError("x-canon-sockets must be an array")
     sockets: list[SocketDecl] = []
     names: set[str] = set()
     for value in values:
@@ -995,11 +1018,11 @@ def _base_uri(base: str | Path) -> str:
 
 
 def _socket_protocol(value: dict[str, Any], owner: str) -> SocketProtocolDecl | None:
-    protocol = value.get("x-rpckit-protocol")
+    protocol = value.get("x-canon-protocol")
     if protocol is None:
         return None
     if not isinstance(protocol, dict):
-        raise UnsupportedSchemaError(f"{owner} x-rpckit-protocol must be an object")
+        raise UnsupportedSchemaError(f"{owner} x-canon-protocol must be an object")
     name = protocol.get("name")
     encoding = protocol.get("encoding", "json")
     version = protocol.get("version")
@@ -1085,7 +1108,7 @@ def _transport(value: Any, server_name: str) -> TransportDecl | None:
         return None
     if not isinstance(value, dict):
         raise UnsupportedSchemaError(
-            f"Server {server_name!r} x-rpckit-transport must be an object"
+            f"Server {server_name!r} x-canon-transport must be an object"
         )
     transport_type = value.get("type")
     if not isinstance(transport_type, str) or not transport_type:
