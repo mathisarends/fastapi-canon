@@ -3,7 +3,7 @@ import subprocess
 from copy import deepcopy
 from textwrap import dedent
 
-from fastapi_canon.websockets import WebSocketChannel
+from fastapi_canon.websockets import WebSocketNamespace
 from fastapi_canon.websockets.adapters.opentelemetry import OpenTelemetry
 from fastapi_canon.websockets.codegen import render_typescript_client
 from fastapi_canon.websockets.codegen.typescript import (
@@ -197,7 +197,7 @@ async def test_typescript_middleware_wire_metadata_server_parent_and_controls(
     provider = TracerProvider()
     exporter = InMemorySpanExporter()
     provider.add_span_processor(SimpleSpanProcessor(exporter))
-    channel = WebSocketChannel(namespace="greeting")
+    channel = WebSocketNamespace("greeting")
 
     @channel.method("greeted")
     async def greeted() -> dict[str, list[str]]:

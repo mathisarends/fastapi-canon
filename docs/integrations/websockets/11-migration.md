@@ -1,13 +1,22 @@
 # Migrate WebSocket applications to Canon
 
-To replace `router.include_channel` and `router.include_channels`, follow
-[WebSocket endpoints](../../24-upgrading.md#websocket-endpoints).
+## Update WebSocket namespaces and clients
 
-For `WebSocketChannel`, explicit message streams and `@router.stream(path)`,
-follow the [0.37.0 channel migration](../../24-upgrading.md#websocket-channels).
-For declaring endpoints on `Router`, follow the
-[0.29.0 upgrade](../../24-upgrading.md#upgrade-to-0290).
-The sections below describe earlier migrations.
+1. Declare each endpoint with `WebSocket`. Replace `WebSocketChannel(namespace="tasks")`
+   with `WebSocketNamespace("tasks")` and `ChannelOptions` with `WebSocketOptions`.
+   Import all three from `fastapi_canon`.
+2. Change `channels=` and `.channels` to `namespaces=` and `.namespaces`, including
+   on low-level routers. Replace `.child()` with `.namespace()` and
+   `.include_channel()` with `.include_namespace()`. Read the group name from `.name`.
+   See [reusable namespaces](01-services.md#namespaces).
+3. Re-export the contract. Update schema readers from `x-rpckit-*` to `x-canon-*`.
+   For example, read `x-canon-sockets` even when `servers` is empty.
+4. Rename the standalone configuration to `canon.toml` and update CI paths.
+   Run [client generation](08-clients.md#generate) and commit the regenerated
+   files. The generator replaces `.rpcgen/manifest.json` with
+   `.canon-websockets-sdk.json` in each output directory.
+5. Update [metrics and attributes](09-observability.md) from `rpckit.*` to
+   `canon.websocket.*`. Set instrumentation scope filters to `fastapi_canon.websockets`.
 
 ## Canon 0.13.0 server composition
 
@@ -19,7 +28,7 @@ Rename `RpcRouter` to `CanonWebSocketRouter` and `Telemetry.rpc_middleware()` to
 from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 from fastapi_canon.websockets.adapters.dishka import Dishka
 
-rpc = CanonWebSocketRouter("/rpc", channels=[tasks], resolver=Dishka())
+rpc = CanonWebSocketRouter("/rpc", namespaces=[tasks], resolver=Dishka())
 feature = Feature(name="tasks", routers=[rpc], providers=[TaskProvider])
 app = Composition(features=[feature]).build(FastAPI())
 contract = rpc.contract(title="Tasks", base_url="wss://api.example.com", app=app)
@@ -58,14 +67,8 @@ from fastapi_canon.websockets.adapters.fastapi import (
 With `Composition`, Dishka resolves services from the application's container. See
 the [workspace example](../../../examples/stack_service.py).
 
-These names stay the same, so dashboards and deployed clients keep working:
-
-- JSON-RPC envelopes, method names and binary framing
-- OpenRPC `x-rpckit-*` extensions and the `.rpcgen` manifest
-- `rpckit.*` OpenTelemetry metrics and attributes
-
-Regenerate the clients with your existing `rpcgen.toml` and the renamed CLI, then
-run `--check` and your consumer tests.
+Keep JSON-RPC envelopes, method names and binary framing unchanged. Follow the
+[namespace and client steps](#update-websocket-namespaces-and-clients) above.
 
 ### From pyrpckit 0.8 or earlier
 

@@ -25,7 +25,7 @@ from fastapi_canon.websockets import (
     ProtocolDefinitionError,
     Socket,
     WebSocket,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 
 
@@ -68,8 +68,8 @@ def owner(user: Inject[Account]) -> bool:
 @pytest.mark.parametrize(
     ("kind", "section"),
     [
-        ("socket", "x-rpckit-sockets"),
-        ("stream", "x-rpckit-binary-streams"),
+        ("socket", "x-canon-sockets"),
+        ("stream", "x-canon-binary-streams"),
         ("channel", "servers"),
     ],
 )
@@ -281,7 +281,7 @@ def test_rpc_gates_check_each_call_and_open_before_acknowledgement() -> None:
     assert invoked == [7, 7]
     document = export_contracts(app, kinds=["openrpc"]).documents["openrpc"]
     for operation in (document["methods"][0], document["x-rpc-streams"][0]):
-        assert {item["x-rpckit-code"] for item in operation["errors"]} == {
+        assert {item["x-canon-code"] for item in operation["errors"]} == {
             "login_required",
             "forbidden",
             "project_missing",
@@ -330,7 +330,7 @@ def test_rpc_preflight_sees_injections_used_only_for_stream_admission() -> None:
 
 
 async def test_standalone_rpc_rejection_uses_the_declared_error() -> None:
-    channel = WebSocketChannel()
+    channel = WebSocketNamespace()
 
     @channel.method(requires=owner)
     async def read(project_id: int) -> int:
@@ -350,7 +350,7 @@ async def test_standalone_rpc_rejection_uses_the_declared_error() -> None:
 
 
 def test_missing_rpc_gate_argument_is_a_configuration_error() -> None:
-    channel = WebSocketChannel()
+    channel = WebSocketNamespace()
 
     @channel.method(requires=owner)
     async def view(other_id: int) -> int:

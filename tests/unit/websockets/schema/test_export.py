@@ -54,7 +54,7 @@ def test_server_options_require_an_application_reference() -> None:
 @pytest.mark.parametrize(
     ("reference", "actual_type"),
     [
-        ("tests.unit.websockets.test_contract:channel", "WebSocketChannel"),
+        ("tests.unit.websockets.test_contract:channel", "WebSocketNamespace"),
         ("tests.unit.websockets.test_contract:service", "RpcDefinition"),
         (f"{__name__}:health", "WebSocket"),
     ],

@@ -14,7 +14,7 @@ class Chunk(BaseModel):
 # Clients open one connection per terminal session for its operations.
 rpc = WebSocket("/rpc")
 terminal = rpc.namespace("terminal", connection="dedicated")
-tabs = terminal.child("tabs")
+tabs = terminal.namespace("tabs")
 
 
 @terminal.method()

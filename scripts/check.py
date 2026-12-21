@@ -151,7 +151,7 @@ def _main() -> None:
                     "fastapi_canon.websockets.codegen.cli",
                     "generate",
                     "--config",
-                    f"examples/websockets/{name}/rpcgen.toml",
+                    f"examples/websockets/{name}/canon.toml",
                     "--check",
                 )
             runner(_ROOT, "scripts/sse/codegen.py", "--check")

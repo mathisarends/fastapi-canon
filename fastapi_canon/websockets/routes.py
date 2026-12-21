@@ -9,12 +9,12 @@ from pydantic import JsonValue
 from fastapi_canon.diagnostics import CheckIssue, CheckResult, qualified_name
 from fastapi_canon.integration import IntegrationRoute, RouteContext
 from fastapi_canon.routing.traversal import iter_contract_routes
-from fastapi_canon.websockets.channel import WebSocketChannel
 from fastapi_canon.websockets.definition import (
     ENDPOINT_ATTRIBUTE,
-    SOURCE_CHANNEL_ATTRIBUTE,
+    SOURCE_NAMESPACE_ATTRIBUTE,
     RpcEndpoint,
 )
+from fastapi_canon.websockets.namespace import WebSocketNamespace
 
 type DependencyRoots = Iterable[tuple[str, Sequence[Any] | None]]
 
@@ -57,7 +57,7 @@ class RegisteredRpcRoute(IntegrationRoute):
                 CheckIssue(
                     "canon.providers.E002",
                     f"RPC dependencies at {context.path!r} could not be inspected",
-                    "Check the mounted channel declarations and handler signatures.",
+                    "Check the mounted namespace declarations and handler signatures.",
                     feature_names=(context.feature,),
                     locations=(f"WEBSOCKET {context.path}",),
                 )
@@ -106,15 +106,15 @@ def inspect_rpc_mounts(app: FastAPI) -> tuple[RpcMountInfo, ...]:
             continue
         method_names = sorted(method.name for method in endpoint.protocol.methods)
         methods = tuple(method_names)
-        sources = getattr(handler, SOURCE_CHANNEL_ATTRIBUTE, ())
+        sources = getattr(handler, SOURCE_NAMESPACE_ATTRIBUTE, ())
         current = {name for source in sources for name in _method_names(source)}
         added = tuple(sorted(current.difference(methods)))
         mounts.append(RpcMountInfo(path, methods, added))
     return tuple(mounts)
 
 
-def _method_names(channel: WebSocketChannel) -> Iterable[str]:
-    for route in channel.routes:
+def _method_names(namespace: WebSocketNamespace) -> Iterable[str]:
+    for route in namespace.routes:
         yield route.name
-    for child in channel.children:
+    for child in namespace.children:
         yield from _method_names(child)

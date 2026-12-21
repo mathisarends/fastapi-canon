@@ -5,7 +5,7 @@ from fastapi_canon.websockets import (
     ConnectionExpiry,
     RpcReject,
     RpcRejection,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory
@@ -23,7 +23,7 @@ async def test_expiry_refreshes_python_headers_or_stops_on_denial(
     client_module, expiry_clock, reject_refresh
 ):
     headers_seen, states = [], asyncio.Queue()
-    channel = WebSocketChannel(namespace="greeting")
+    channel = WebSocketNamespace("greeting")
 
     class Params(BaseModel):
         name: str
@@ -41,7 +41,7 @@ async def test_expiry_refreshes_python_headers_or_stops_on_denial(
         return None
 
     service = RpcDefinition()
-    service.socket("/rpc", channels=[channel], before_accept=authenticate)
+    service.socket("/rpc", namespaces=[channel], before_accept=authenticate)
     calls = 0
 
     async def headers():

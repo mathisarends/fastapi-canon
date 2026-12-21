@@ -3,7 +3,7 @@ import importlib
 from types import SimpleNamespace
 
 import pytest
-from fastapi_canon.websockets import WebSocketChannel
+from fastapi_canon.websockets import WebSocketNamespace
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 from pydantic import BaseModel, TypeAdapter
@@ -415,7 +415,7 @@ async def test_proactive_recovery_refreshes_headers_or_surfaces_permanent_reject
     reject,
     close,
 ):
-    channel = WebSocketChannel(namespace="greeting")
+    channel = WebSocketNamespace("greeting")
 
     class Params(BaseModel):
         name: str
@@ -425,7 +425,7 @@ async def test_proactive_recovery_refreshes_headers_or_surfaces_permanent_reject
         return {"text": params.name}
 
     service = RpcDefinition()
-    service.socket("/rpc", channels=[channel])
+    service.socket("/rpc", namespaces=[channel])
     states = asyncio.Queue()
     header_calls = 0
 

@@ -6,7 +6,7 @@ This page covers the standalone WebSocket clients. Install
 
 ## Generate
 
-Put an `rpcgen.toml` next to your application:
+Put `canon.toml` next to your application:
 
 ```toml
 version = 1
@@ -32,8 +32,8 @@ with_transport = "websocket"
 ```
 
 ```bash
-fastapi-canon websockets generate --config rpcgen.toml
-fastapi-canon websockets generate --config rpcgen.toml --check   # in CI
+fastapi-canon websockets generate --config canon.toml
+fastapi-canon websockets generate --config canon.toml --check   # in CI
 ```
 
 Each variable in `base_url` needs a default. Do not edit the generated files. To

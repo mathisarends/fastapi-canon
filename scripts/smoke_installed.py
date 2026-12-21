@@ -116,7 +116,7 @@ def _main() -> None:
     from fastapi_canon.websockets import (
         Middleware,
         Socket,
-        WebSocketChannel,
+        WebSocketNamespace,
     )
     from fastapi_canon.websockets.adapters.fastapi import (
         CanonWebSocketRouter,
@@ -143,7 +143,7 @@ def _main() -> None:
 
     routers.append(rpc)
     rpc_service = CanonWebSocketRouter()
-    rpc_service.socket(endpoint.path, channels=endpoint.channels)
+    rpc_service.socket(endpoint.path, namespaces=endpoint.namespaces)
     rpc_service.socket("/messages", messages, name="messages")
     rpc_service.socket("/session", session, name="session")
 
@@ -159,7 +159,7 @@ def _main() -> None:
         context=connection_label, middleware=[Middleware()]
     )
     custom_rpc.socket(
-        "/custom", channels=[WebSocketChannel(namespace="custom")], serve=custom
+        "/custom", namespaces=[WebSocketNamespace("custom")], serve=custom
     )
     routers.append(custom_rpc)
     _cli("websockets")

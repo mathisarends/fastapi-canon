@@ -138,18 +138,18 @@ contribute the union of their errors.
 ### RPC namespaces
 
 Methods on `socket.namespace(...)` inherit the socket's `raises=` declarations.
-Nested groups created with `channel.child(...)` also inherit their parent's errors.
+Nested groups created with `tasks.namespace("admin")` also inherit their parent's errors.
 
-<a name="rpc-channel-subclasses"></a>
+<a name="rpc-namespace-subclasses"></a>
 
-Methods of statically resolved `WebSocketChannel` subclasses are checked like methods of
-`WebSocketChannel` itself. A supported subclass has one base, no type arguments, class
+Methods of statically resolved `WebSocketNamespace` subclasses are checked like methods of
+`WebSocketNamespace` itself. A supported subclass has one base, no type arguments, class
 decorators or metaclass keywords, and a body of only `pass` or a docstring.
 
 ### Direct local route factories
 
 A synchronous, undecorated factory without parameters may declare local routers or
-channels, their operations and helpers, and return them. The checker indexes these
+namespaces, their operations and helpers, and return them. The checker indexes these
 declarations without calling the factory; nested operations get names such as
 `app.create_router.<locals>.endpoint`.
 

@@ -17,8 +17,8 @@ that id, so several commands can be in flight at once.
 |---|---|
 | [`calculator.py`](calculator.py) | The service: a JSON-RPC method and a socket declared with `protocol=CALC`; exports the contract and a FastAPI app |
 | [`calc_binding.py`](calc_binding.py) | The binding: Python and TypeScript sources of `CalcSession`, selected by the protocol name |
-| [`rpcgen.toml`](rpcgen.toml) | Exports the contract and generates both clients with `bindings = ["calc_binding:BINDING"]` |
-| [`calculator.openrpc.json`](calculator.openrpc.json) | The contract; the socket carries `x-rpckit-protocol` |
+| [`canon.toml`](canon.toml) | Exports the contract and generates both clients with `bindings = ["calc_binding:BINDING"]` |
+| [`calculator.openrpc.json`](calculator.openrpc.json) | The contract; the socket carries `x-canon-protocol` |
 | [`python/calc_client`](python/calc_client) and [`typescript`](typescript) | Generated clients; `bindings/calc` holds the session |
 
 `calculator.session()` returns a `CalcSession` rather than a generic socket:
@@ -58,7 +58,7 @@ entry point to select it by name, for example `bindings = ["cdp"]`.
 ```bash
 uv run uvicorn examples.websockets.socket_protocol.calculator:app
 uv run python -m fastapi_canon.websockets.codegen.cli generate \
-  --config examples/websockets/socket_protocol/rpcgen.toml
+  --config examples/websockets/socket_protocol/canon.toml
 ```
 
 [`tests/unit/websockets/test_socket_protocol_example.py`](../../../tests/unit/websockets/test_socket_protocol_example.py)

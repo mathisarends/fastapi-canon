@@ -7,7 +7,7 @@ from fastapi_canon import Inject
 from fastapi_canon.websockets import (
     RpcError,
     RpcProtocol,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from pydantic import BaseModel
 
@@ -53,7 +53,7 @@ class UnknownGreetingError(RpcError):
     message = "Unknown greeting"
 
 
-greeting_channel = WebSocketChannel(namespace="greeting")
+greeting_channel = WebSocketNamespace("greeting")
 
 
 class GreetingState:

@@ -99,43 +99,53 @@ class OpenTelemetry(Middleware):
         self._connection_spans = connection_spans
         self._propagate_baggage = propagate_baggage
         self._connection_span: ContextVar[SpanContext | None] = ContextVar(
-            "rpckit.otel.connection_span", default=None
+            "canon.websocket.otel.connection_span", default=None
         )
         self._record_exceptions = record_exceptions
         self._exclude = exclude
         self._excluded: ContextVar[bool] = ContextVar(
-            "rpckit.otel.exclude", default=False
+            "canon.websocket.otel.exclude", default=False
         )
-        self._tracer = trace.get_tracer("rpckit", tracer_provider=tracer_provider)
-        meter = otel_metrics.get_meter("rpckit", meter_provider=meter_provider)
-        self._requests = meter.create_counter("rpckit.rpc.calls", unit="{call}")
+        self._tracer = trace.get_tracer(
+            "fastapi_canon.websockets", tracer_provider=tracer_provider
+        )
+        meter = otel_metrics.get_meter(
+            "fastapi_canon.websockets", meter_provider=meter_provider
+        )
+        self._requests = meter.create_counter(
+            "canon.websocket.rpc.calls", unit="{call}"
+        )
         self._active_requests = meter.create_up_down_counter(
-            "rpckit.rpc.active", unit="{call}"
+            "canon.websocket.rpc.active", unit="{call}"
         )
-        self._request_duration = meter.create_histogram("rpckit.rpc.duration", unit="s")
+        self._request_duration = meter.create_histogram(
+            "canon.websocket.rpc.duration", unit="s"
+        )
         self._connections = meter.create_counter(
-            "rpckit.connections", unit="{connection}"
+            "canon.websocket.connections", unit="{connection}"
         )
         self._active_connections = meter.create_up_down_counter(
-            "rpckit.connections.active", unit="{connection}"
+            "canon.websocket.connections.active", unit="{connection}"
         )
         self._connection_duration = meter.create_histogram(
-            "rpckit.connections.duration", unit="s"
+            "canon.websocket.connections.duration", unit="s"
         )
-        self._streams = meter.create_counter("rpckit.streams", unit="{stream}")
+        self._streams = meter.create_counter("canon.websocket.streams", unit="{stream}")
         self._active_streams = meter.create_up_down_counter(
-            "rpckit.streams.active", unit="{stream}"
+            "canon.websocket.streams.active", unit="{stream}"
         )
         self._stream_duration = meter.create_histogram(
-            "rpckit.streams.duration", unit="s"
+            "canon.websocket.streams.duration", unit="s"
         )
-        self._frames = meter.create_counter("rpckit.stream.frames", unit="{frame}")
-        self._bytes = meter.create_counter("rpckit.stream.bytes", unit="By")
+        self._frames = meter.create_counter(
+            "canon.websocket.stream.frames", unit="{frame}"
+        )
+        self._bytes = meter.create_counter("canon.websocket.stream.bytes", unit="By")
         self._notifications = meter.create_counter(
-            "rpckit.notifications", unit="{notification}"
+            "canon.websocket.notifications", unit="{notification}"
         )
         self._slow_consumers = meter.create_counter(
-            "rpckit.slow_consumers", unit="{connection}"
+            "canon.websocket.slow_consumers", unit="{connection}"
         )
 
     @contextmanager
@@ -177,7 +187,7 @@ class OpenTelemetry(Middleware):
         if span is None:
             return
         if cancelled:
-            span.set_attribute("rpckit.cancelled", True)
+            span.set_attribute("canon.websocket.cancelled", True)
         if error_type is not None or (
             error is not None and not isinstance(error, asyncio.CancelledError)
         ):
@@ -237,7 +247,7 @@ class OpenTelemetry(Middleware):
                             outcome_name = "failed"
                         result = {
                             **attributes,
-                            "rpckit.outcome": outcome_name,
+                            "canon.websocket.outcome": outcome_name,
                         }
                         if self._metrics:
                             if not outcome.accepted:
@@ -261,7 +271,7 @@ class OpenTelemetry(Middleware):
         attributes: _Attributes = {
             "rpc.system.name": "jsonrpc",
             "jsonrpc.protocol.version": "2.0",
-            "rpckit.notification": scope.request.notification,
+            "canon.websocket.notification": scope.request.notification,
         }
         name = "RPC"
         if scope.method is not None:
@@ -308,7 +318,7 @@ class OpenTelemetry(Middleware):
                         outcome_name = "success"
                     result = {
                         **attributes,
-                        "rpckit.outcome": outcome_name,
+                        "canon.websocket.outcome": outcome_name,
                     }
                     if self._metrics:
                         self._requests.add(1, result)
@@ -348,7 +358,9 @@ class OpenTelemetry(Middleware):
         if self._metrics and not self._excluded.get() and state is not None:
             attributes = _endpoint_attributes(state.scope)
             self._active_connections.add(1, attributes)
-            self._connections.add(1, {**attributes, "rpckit.outcome": "accepted"})
+            self._connections.add(
+                1, {**attributes, "canon.websocket.outcome": "accepted"}
+            )
 
     async def stream_frame_sent(self, connection: Connection, size: int) -> None:
         await self._frame(size, "outbound")
@@ -370,7 +382,7 @@ class OpenTelemetry(Middleware):
         if self._metrics and not self._excluded.get() and state is not None:
             attributes = {
                 **_endpoint_attributes(state.scope),
-                "rpckit.direction": direction,
+                "canon.websocket.direction": direction,
             }
             self._frames.add(1, attributes)
             self._bytes.add(size, attributes)
@@ -379,8 +391,8 @@ class OpenTelemetry(Middleware):
 def _stream_attributes(scope: RpcStreamScope) -> _Attributes:
     return {
         **_endpoint_attributes(scope),
-        "rpckit.stream": scope.endpoint.stream.name,
-        "rpckit.stream.direction": scope.endpoint.stream.direction.value,
+        "canon.websocket.stream": scope.endpoint.stream.name,
+        "canon.websocket.stream.direction": scope.endpoint.stream.direction.value,
     }
 
 
@@ -391,8 +403,8 @@ def _endpoint_attributes(
     if endpoint is None:
         return {}
     return {
-        "rpckit.endpoint": endpoint.name,
-        "rpckit.route": endpoint.path,
+        "canon.websocket.endpoint": endpoint.name,
+        "canon.websocket.route": endpoint.path,
     }
 
 
@@ -405,5 +417,5 @@ def _close_attributes(
 ) -> _Attributes:
     return {
         **attributes,
-        "rpckit.close": "unknown" if close is None else close.value,
+        "canon.websocket.close": "unknown" if close is None else close.value,
     }

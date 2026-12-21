@@ -16,7 +16,7 @@ from fastapi_canon.contracts import ContractSelection
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.websockets import (
     ProtocolDefinitionError,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 
@@ -361,14 +361,14 @@ def test_openapi_selection_preserves_discriminator_mapping_schema_references() -
 
 
 def _rpc_feature(name: str, path: str, *, endpoint: str, version: int = 1) -> Feature:
-    channel = WebSocketChannel(namespace="control")
+    channel = WebSocketNamespace("control")
 
     @channel.method()
     async def ping() -> str:
         return "pong"
 
     router = CanonWebSocketRouter(version=version)
-    router.socket(path, channels=(channel,), name=endpoint)
+    router.socket(path, namespaces=(channel,), name=endpoint)
     return Feature(name=name, routers=(router,))
 
 

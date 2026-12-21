@@ -6,7 +6,7 @@ from fastapi_canon.websockets import (
     RpcConnectionClose,
     RpcReject,
     RpcRejection,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.testing import (
@@ -18,7 +18,7 @@ from fastapi_canon.websockets.testing import (
     SocketFaults,
 )
 
-control_channel = WebSocketChannel(namespace="control")
+control_channel = WebSocketNamespace("control")
 
 
 @control_channel.method("ping")
@@ -27,7 +27,7 @@ async def ping() -> None:
 
 
 service = RpcDefinition()
-service.socket("/rooms", channels=(control_channel,), name="rooms")
+service.socket("/rooms", namespaces=(control_channel,), name="rooms")
 
 
 async def test_requests_reach_the_endpoint() -> None:
@@ -255,7 +255,7 @@ async def test_factory_cancellation_during_handshake_leaves_no_tasks():
             await asyncio.Event().wait()
 
         app = RpcDefinition()
-        app.socket("/rpc", channels=[control_channel], before_accept=before_accept)
+        app.socket("/rpc", namespaces=[control_channel], before_accept=before_accept)
         async with InMemorySocketFactory(app) as factory:
             connecting = asyncio.create_task(factory("ws://test/rpc"))
             await entered.wait()
@@ -270,7 +270,7 @@ async def test_factory_preserves_actual_server_handshake_rejections():
         raise RpcReject(RpcRejection.FORBIDDEN, "not allowed")
 
     app = RpcDefinition()
-    app.socket("/rpc", channels=[control_channel], before_accept=before_accept)
+    app.socket("/rpc", namespaces=[control_channel], before_accept=before_accept)
     async with InMemorySocketFactory(app) as factory:
         with pytest.raises(RpcTestHandshakeRejected) as raised:
             await factory("ws://test/rpc")

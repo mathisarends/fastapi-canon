@@ -30,7 +30,7 @@ def test_generated_client_connect_behavior_in_node(
             "name": "primary",
             "url": "wss://{host}/rpc",
             "variables": {"host": {"default": "api.example.com"}},
-            "x-rpckit-transport": {
+            "x-canon-transport": {
                 "type": "websocket",
                 "messageEncoding": "json",
             },
@@ -39,13 +39,13 @@ def test_generated_client_connect_behavior_in_node(
             "name": "secondary",
             "url": "wss://{host}/second",
             "variables": {"host": {"default": "api.example.com"}},
-            "x-rpckit-transport": {
+            "x-canon-transport": {
                 "type": "websocket",
                 "messageEncoding": "json",
             },
         },
     ]
-    deployed["x-rpckit-binary-streams"] = [
+    deployed["x-canon-binary-streams"] = [
         {
             "name": "greeting.frames",
             "url": "wss://{host}/frames",

@@ -1,4 +1,4 @@
-"""A socket that speaks its own small protocol, next to a JSON-RPC channel.
+"""A socket that speaks its own small protocol, next to a JSON-WebSocket namespace.
 
 ``calc`` is shaped like the Chrome DevTools Protocol: every command carries an
 ``id`` and its reply repeats it, so several commands can be in flight at once::

@@ -84,9 +84,9 @@ _EXPLANATIONS = {
         _UPGRADE_029,
     ),
     "CANON-029-RPC-CHANNEL-NAMESPACE": _Explanation(
-        "The WebSocket channel namespace is keyword-only.",
+        "Declare reusable WebSocket namespaces with WebSocketNamespace.",
         "RpcChannel('tasks')",
-        "Use WebSocket('/rpc', default_namespace='tasks').",
+        "Use WebSocketNamespace('tasks') and pass it in WebSocket('/rpc', namespaces=[tasks]).",
         _UPGRADE_029,
     ),
     "CANON-029-BODY-LIMIT-PROBLEMS": _Explanation(
@@ -138,7 +138,7 @@ _EXPLANATIONS = {
         _CHECKS,
     ),
     "canon.routing.E004": _Explanation(
-        "WebSocket contributions share an effective path, including native routes and RPC channels.",
+        "WebSocket contributions share an effective path, including native routes and WebSocket namespaces.",
         "Two features include WebSocket endpoints at /projects/{project_id}/rpc after router prefixes are applied.",
         "Assign distinct effective WebSocket paths or remove duplicate registration. HTTP and WebSocket routes have separate ASGI scopes.",
         _CHECKS,
@@ -199,7 +199,7 @@ _EXPLANATIONS = {
     ),
     "canon.providers.E002": _Explanation(
         "A mounted RPC method has an unavailable injected root or unreadable declarations in the supported automatic-resolver profile.",
-        "A channel method accepts store: Inject[Store], but the prepared graph cannot supply Store through REQUEST scope.",
+        "A WebSocket method accepts store: Inject[Store], but the prepared graph cannot supply Store through REQUEST scope.",
         "Register the default-component service at APP/SESSION/REQUEST scope or use an explicit application-owned resolver. Review skipped coverage for unsupported resolver/context cases.",
         _DOCS + "23-checks-and-diagnostics.md#rpc-method-dependency-preflight",
     ),

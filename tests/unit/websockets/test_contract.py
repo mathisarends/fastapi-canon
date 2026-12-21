@@ -5,7 +5,7 @@ import pytest
 from fastapi_canon.websockets import (
     RpcError,
     ServerVariable,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.schema import render_openrpc
@@ -22,7 +22,7 @@ class MissingError(RpcError):
     details: Missing
 
 
-channel = WebSocketChannel(namespace="control")
+channel = WebSocketNamespace("control")
 
 
 @channel.method(raises=[MissingError])
@@ -35,7 +35,9 @@ async def frames() -> AsyncIterator[bytes]:
 
 
 service = RpcDefinition(version=2)
-service.socket("/projects/{project_id}/rpc", channels=(channel,), subprotocol="rpc.v2")
+service.socket(
+    "/projects/{project_id}/rpc", namespaces=(channel,), subprotocol="rpc.v2"
+)
 service.stream("/projects/{project_id}/frames", frames)
 contract = service.contract(
     title="Control API",
@@ -53,16 +55,16 @@ def test_contract_derives_servers_and_streams() -> None:
     )
     assert document["info"]["version"] == "2.0.0"
     assert document["servers"][0]["url"].endswith("/projects/{project_id}/rpc")
-    assert document["x-rpckit-binary-streams"][0]["name"] == "control.frames"
+    assert document["x-canon-binary-streams"][0]["name"] == "control.frames"
     error = document["methods"][0]["errors"][0]
-    assert error["x-rpckit-code"] == "missing"
-    assert error["x-rpckit-details-schema"]["$ref"].endswith("/Missing")
+    assert error["x-canon-code"] == "missing"
+    assert error["x-canon-details-schema"]["$ref"].endswith("/Missing")
 
 
 def test_render_contract_uses_service_contract() -> None:
     text = render_contract(contract)
     assert text == contract.to_json()
-    assert '"x-rpckit-code": "missing"' in text
+    assert '"x-canon-code": "missing"' in text
 
 
 def test_contract_write_uses_canonical_json(tmp_path: Path) -> None:
@@ -82,7 +84,7 @@ def test_http_base_url_is_converted_and_contract_renders_itself() -> None:
 
     assert document["info"]["title"] == "Steuerung für Geräte"
     assert document["servers"][0]["url"].startswith("wss://")
-    assert document["x-rpckit-binary-streams"][0]["name"] == "control.frames"
+    assert document["x-canon-binary-streams"][0]["name"] == "control.frames"
     assert "Steuerung für Geräte" in render_contract(http_contract)
     assert "\\u00fc" not in render_contract(http_contract)
 

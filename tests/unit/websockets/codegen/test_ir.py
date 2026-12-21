@@ -144,8 +144,8 @@ def test_route_metadata_is_preserved(document: dict[str, Any]) -> None:
                 {
                     "code": -32004,
                     "message": "Missing",
-                    "x-rpckit-code": "greeting_missing",
-                    "x-rpckit-details-schema": {
+                    "x-canon-code": "greeting_missing",
+                    "x-canon-details-schema": {
                         "$ref": "#/components/schemas/MissingData"
                     },
                 }
@@ -183,7 +183,7 @@ def test_contract_servers_are_lowered(document: dict[str, Any]) -> None:
                     "enum": ["demo", "production"],
                 },
             },
-            "x-rpckit-transport": {
+            "x-canon-transport": {
                 "type": "websocket",
                 "messageEncoding": "json",
             },
@@ -205,7 +205,7 @@ def test_contract_servers_are_lowered(document: dict[str, Any]) -> None:
 
 def test_binary_stream_extensions_are_lowered(document: dict[str, Any]) -> None:
     deployed = deepcopy(document)
-    deployed["x-rpckit-binary-streams"] = [
+    deployed["x-canon-binary-streams"] = [
         {
             "name": "voice",
             "url": "wss://media/{sessionId}",
@@ -259,26 +259,54 @@ def test_documents_with_client_methods_are_rejected(
         build_ir(legacy)
 
 
-def test_contracts_with_the_renamed_raw_socket_key_are_rejected(
-    document: dict[str, Any],
+@pytest.mark.parametrize(
+    ("legacy", "replacement"),
+    [
+        ({"x-rpckit-raw-sockets": []}, "x-canon-sockets"),
+        (
+            {
+                "servers": [],
+                "x-rpckit-sockets": [
+                    {"name": "video", "url": "wss://example.test/video/{room}"}
+                ],
+            },
+            "x-canon-sockets",
+        ),
+        ({"x-rpckit-binary-streams": []}, "x-canon-binary-streams"),
+        ({"servers": [{"x-rpckit-transport": {}}]}, "x-canon-transport"),
+        ({"x-canon-sockets": [{"x-rpckit-protocol": {}}]}, "x-canon-protocol"),
+        (
+            {"methods": [{"errors": [{"x-rpckit-details-schema": {}}]}]},
+            "x-canon-details-schema",
+        ),
+        (
+            {
+                "x-rpc-request-cancellation": {
+                    "error": {"x-rpckit-code": "request_cancelled"}
+                }
+            },
+            "x-canon-code",
+        ),
+    ],
+)
+def test_legacy_extensions_require_reexport(
+    legacy: dict[str, Any],
+    replacement: str,
 ) -> None:
-    legacy = {
-        **document,
-        "x-rpckit-raw-sockets": [{"name": "browser.cdp", "url": "wss://api/cdp"}],
-    }
-
-    with pytest.raises(UnsupportedSchemaError, match="renamed to x-rpckit-sockets"):
+    with pytest.raises(
+        UnsupportedSchemaError, match=f"renamed to {replacement}.*Re-export"
+    ):
         build_ir(legacy)
 
 
 def _with_socket(document: dict[str, Any], protocol: object) -> dict[str, Any]:
     return {
         **document,
-        "x-rpckit-sockets": [
+        "x-canon-sockets": [
             {
                 "name": "browser.cdp",
                 "url": "wss://api/cdp",
-                "x-rpckit-protocol": protocol,
+                "x-canon-protocol": protocol,
             }
         ],
     }
@@ -306,15 +334,25 @@ def test_socket_protocols_are_kept_in_the_ir(document: dict[str, Any]) -> None:
     assert ir.api[-1].sockets[0].protocol == ir.sockets[0].protocol
 
 
-def test_sockets_without_a_protocol_keep_none(document: dict[str, Any]) -> None:
+def test_socket_without_servers_keeps_its_url_and_subprotocol() -> None:
     ir = build_ir(
         {
-            **document,
-            "x-rpckit-sockets": [{"name": "terminal", "url": "wss://api/terminal"}],
+            "servers": [],
+            "x-canon-sockets": [
+                {
+                    "name": "video",
+                    "url": "wss://example.test/video/{room}",
+                    "subprotocols": ["demo.v1"],
+                }
+            ],
         }
     )
 
-    assert ir.sockets[0].protocol is None
+    (socket,) = ir.sockets
+    assert socket.rpc_name == "video"
+    assert socket.url == "wss://example.test/video/{room}"
+    assert socket.subprotocols == ("demo.v1",)
+    assert socket.protocol is None
 
 
 @pytest.mark.parametrize(

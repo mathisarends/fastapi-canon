@@ -17,7 +17,7 @@ from fastapi_canon.websockets import (
     MessageType,
     Socket,
     SocketProtocol,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from fastapi_canon.websockets.codegen import (
     generate_python_client,
@@ -50,7 +50,7 @@ from tests.unit.websockets.codegen.test_python_socket_roundtrip import (
 
 PACKAGE = "echo_client"
 
-echo = WebSocketChannel(namespace="echo")
+echo = WebSocketNamespace("echo")
 
 
 @socket_of(
@@ -237,15 +237,13 @@ def _sockets(*protocols: str | None) -> list[SocketDecl]:
             "openrpc": "1.3.2",
             "info": {"title": "T", "version": "1"},
             "methods": [],
-            "x-rpckit-sockets": [
+            "x-canon-sockets": [
                 {
                     "name": f"s{index}",
                     "url": f"ws://localhost/s{index}",
                     "messageTypes": ["text"],
                     **(
-                        {"x-rpckit-protocol": {"name": name}}
-                        if name is not None
-                        else {}
+                        {"x-canon-protocol": {"name": name}} if name is not None else {}
                     ),
                 }
                 for index, name in enumerate(protocols)
@@ -276,7 +274,7 @@ async def test_python_bindings_can_export_identical_names(
     api_root: str | None,
 ) -> None:
     deployed = json.loads(json.dumps(echo_document))
-    deployed["x-rpckit-sockets"][1]["x-rpckit-protocol"] = {"name": "other"}
+    deployed["x-canon-sockets"][1]["x-canon-protocol"] = {"name": "other"}
     package_name = "collision_client"
     generate_python_client(
         deployed,
@@ -395,7 +393,7 @@ def test_the_cli_loads_bindings_next_to_the_config(
         ),
         "utf-8",
     )
-    config = tmp_path / "rpcgen.toml"
+    config = tmp_path / "canon.toml"
     config.write_text(
         "version = 1\n\n"
         "[[clients]]\n"
@@ -551,20 +549,20 @@ def test_bound_typescript_sockets_return_the_binding_session(
     output = tmp_path / "generated"
     deployed = {
         **echo_document,
-        "x-rpckit-sockets": [
-            *echo_document["x-rpckit-sockets"],
+        "x-canon-sockets": [
+            *echo_document["x-canon-sockets"],
             {
                 "name": "echo.other",
                 "url": "ws://localhost/other",
                 "messageTypes": ["text"],
-                "x-rpckit-protocol": {"name": "other"},
+                "x-canon-protocol": {"name": "other"},
             },
         ],
         "servers": [
             {
                 "name": "primary",
                 "url": "ws://localhost/rpc",
-                "x-rpckit-transport": {"type": "websocket", "messageEncoding": "json"},
+                "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
             }
         ],
     }

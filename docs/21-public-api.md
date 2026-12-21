@@ -41,8 +41,9 @@ scope.
 | Streaming HTTP request bodies | `fastapi_canon.BinaryBody` | [File uploads](08-file-transfers.md#streaming-uploads) |
 | Typed SSE | `Router.get(..., response_class=EventSourceResponse)` | [SSE contracts](03-streaming.md) |
 | WebSocket JSON-RPC | `Feature(sockets=[socket])` or `Router.include_websocket(socket)` with `fastapi_canon.WebSocket` | [WebSockets](04-websockets.md) |
+| Reusable WebSocket methods and streams | `fastapi_canon.WebSocketNamespace` | [Namespaces](integrations/websockets/01-services.md#namespaces) |
 | Typed or raw WebSocket messages and binary streams | `@router.socket(path)`, `@router.stream(path)`; `Socket` | [Sockets](integrations/websockets/05-sockets.md), [binary streams](integrations/websockets/04-streams.md) |
-| WebSocket mount settings | `fastapi_canon.ChannelOptions` | [Connection options](20-routers.md#share-websocket-connection-options) |
+| WebSocket mount settings | `fastapi_canon.WebSocketOptions` | [Connection options](20-routers.md#share-websocket-connection-options) |
 | WebRTC signaling | `@webrtc`, `Peer`, `WebRTC` and `IceServer` from `fastapi_canon.integrations.webrtc` | [WebRTC](11-webrtc.md) |
 | Contract export | `fastapi_canon.export_contracts`; `fastapi_canon.contracts.Contracts`, `ContractSelection`; `fastapi-canon contracts export` | [Application export](22-contracts.md) |
 | OpenAPI contracts without `Composition` | `fastapi_canon.openapi.install_openapi_contracts`, `validate_openapi_contracts` | [Composition](05-composition.md) |

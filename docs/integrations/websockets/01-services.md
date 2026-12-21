@@ -90,6 +90,27 @@ The client can call `tasks.count` and `internal.admin.health` on `/rpc`.
 Names must be unique within an endpoint. An operation cannot also be the
 prefix of another one.
 
+To reuse a group on several endpoints, declare it separately and pass it in
+`namespaces=`. Use `WebSocketNamespace()` for unprefixed operations.
+
+```python
+from fastapi_canon import WebSocket, WebSocketNamespace
+
+tasks = WebSocketNamespace("tasks")
+admin = tasks.namespace("admin")
+
+
+@admin.method
+async def count() -> int:
+    return 3
+
+
+socket = WebSocket("/rpc", namespaces=[tasks])
+```
+
+`admin.name` is `"tasks.admin"`. Clients call `tasks.admin.count` on `/rpc`.
+Use `group.include_namespace(tasks)` to nest a copy under another group.
+
 ## Mount endpoints
 
 Pass the socket to `Feature(sockets=[socket])` after declaring the handlers.
@@ -282,7 +303,7 @@ from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 capacity = SharedCapacity(connections=200, requests=64)
 router = CanonWebSocketRouter(
     tasks.path,
-    channels=tasks.channels,
+    namespaces=tasks.namespaces,
     middleware=[capacity],
     limits=Limits(max_pending_requests=128),
     before_accept=capacity.before_accept,

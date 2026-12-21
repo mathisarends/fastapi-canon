@@ -75,7 +75,7 @@ def compiled_typescript_sdk(document, tmp_path_factory):
         {
             "name": "rpc",
             "url": "ws://test",
-            "x-rpckit-transport": {"type": "websocket", "messageEncoding": "json"},
+            "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         }
     ]
     generate_typescript_client(

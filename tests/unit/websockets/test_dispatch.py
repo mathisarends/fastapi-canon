@@ -5,7 +5,7 @@ from fastapi_canon.websockets import (
     RpcInvalidParamsError,
     RpcMethodNotFoundError,
     RpcProtocol,
-    WebSocketChannel,
+    WebSocketNamespace,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.dispatch import RpcDispatcher
@@ -117,7 +117,7 @@ def test_foreign_model_params_keep_declared_class_and_field_names() -> None:
     class ForeignParams(BaseModel):
         user_id: int
 
-    channel = WebSocketChannel(namespace="foreign")
+    channel = WebSocketNamespace("foreign")
 
     @channel.method()
     async def accept(params: ForeignParams) -> None: ...
@@ -145,14 +145,14 @@ class PriceView(BaseModel):
 async def test_results_are_serialized_as_the_declared_model(
     returned: BaseModel,
 ) -> None:
-    channel = WebSocketChannel(namespace="catalog")
+    channel = WebSocketNamespace("catalog")
 
     @channel.method()
     async def price() -> PriceView:
         return returned  # type: ignore[return-value]  # Handlers may return rows.
 
     service = RpcDefinition()
-    service.socket("/catalog", channels=(channel,), name="catalog")
+    service.socket("/catalog", namespaces=(channel,), name="catalog")
 
     async with RpcTestClient(service, "/catalog") as client:
         result = await client.request("catalog.price")
