@@ -185,3 +185,23 @@ async def test_service_scope_works_with_the_standalone_container() -> None:
             text = greeting.text
 
     assert text == "scoped"
+
+
+async def test_run_closes_app_resources_when_the_use_case_fails() -> None:
+    events: list[str] = []
+
+    @dataclass(frozen=True)
+    class Fail:
+        resource: Resource
+
+        async def __call__(self) -> None:
+            raise ValueError("use case failed")
+
+    provider = _finalized_resource(events)
+    provider.provide(Fail, scope=Scope.REQUEST)
+    composition = Composition(features=[Feature(name="work", providers=[provider])])
+
+    with pytest.raises(ValueError, match="use case failed"):
+        await composition.run(Fail)
+
+    assert events == ["finalized"]

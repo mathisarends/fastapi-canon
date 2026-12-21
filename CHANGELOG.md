@@ -2,7 +2,12 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## 0.40.1 - unreleased
+## 0.41.0 - unreleased
+
+### Added
+
+- [`Composition.run()`](docs/05-composition.md#outside-the-app) runs a registered
+  async use case in a fresh request scope from a script or CLI command.
 
 ### Fixed
 
