@@ -28,11 +28,11 @@ from fastapi import Depends, FastAPI
 from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 from fastapi_canon import (
-    APIRouter,
     Composition,
     Error,
     ErrorOptions,
     Feature,
+    Router,
 )
 from fastapi_canon.error import ErrorConfigurationError
 from fastapi_canon.routing.http import CanonRouter
@@ -52,7 +52,7 @@ def stream_app() -> FastAPI:
 def test_router_combines_native_bases_and_feature_discovers_registry() -> None:
     assert isinstance(CanonStreamRouter(), CanonRouter)
     assert isinstance(CanonStreamRouter(), StreamRouter)
-    assert isinstance(router, APIRouter)
+    assert isinstance(router, Router)
     assert tuple(feature.error_registry or ()) == (
         authentication_required,
         run_not_found,
@@ -183,7 +183,7 @@ def test_sync_generators_and_composition_router_factory(with_errors: bool) -> No
 
     application = Composition(
         features=(Feature(name="sync", routers=[sync]),),
-        router_factory=lambda: APIRouter(prefix="/api"),
+        router_factory=lambda: Router(prefix="/api"),
     ).build(FastAPI())
     with TestClient(application) as client:
         assert '"run_id":2' in client.get("/api/sync").text
@@ -198,7 +198,7 @@ def test_feature_discovers_stream_and_rest_registries_together() -> None:
     other_missing = Error(
         error=OtherMissing, status=404, code="other_missing", title="Other missing"
     )
-    rest = APIRouter()
+    rest = Router()
 
     @rest.get("/rest", raises=[other_missing])
     async def missing() -> None:
@@ -271,7 +271,7 @@ def test_http_method_enum_supports_multiple_native_stream_methods() -> None:
 def test_multi_method_stream_builds_with_one_operation_per_method(
     operation_id: str | None, expected: dict[str, str]
 ) -> None:
-    selected = APIRouter()
+    selected = Router()
 
     @selected.api_route(
         "/events",
@@ -424,7 +424,7 @@ def test_composition_dependency_preserves_typed_sse_and_runs_before_streaming() 
 
     application = Composition(
         features=(Feature(name="events", routers=[selected]),),
-        router_factory=lambda: APIRouter(
+        router_factory=lambda: Router(
             dependencies=[Depends(require_run)], raises=[run_not_found]
         ),
     ).build(FastAPI())

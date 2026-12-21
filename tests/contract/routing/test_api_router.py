@@ -3,13 +3,13 @@ from collections.abc import AsyncIterator
 from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
 
-from fastapi_canon import APIRouter, Composition, Feature, export_contracts
+from fastapi_canon import Composition, Feature, Router, export_contracts
 from fastapi_canon.websockets import WebSocket
 
 
 def test_one_router_exports_http_sse_and_rpc_with_effective_paths() -> None:
     called: list[str] = []
-    router = APIRouter(prefix="/projects")
+    router = Router(prefix="/projects")
 
     @router.get("/{project_id}", operation_id="get_project")
     async def project(project_id: str) -> str:
@@ -39,7 +39,7 @@ def test_one_router_exports_http_sse_and_rpc_with_effective_paths() -> None:
 
     router.include_websocket(session)
 
-    parent = APIRouter(prefix="/v1")
+    parent = Router(prefix="/v1")
     parent.include_router(router)
     app = Composition(features=[Feature(name="projects", routers=[parent])]).build(
         FastAPI()
@@ -75,7 +75,7 @@ def test_multiple_channel_endpoints_with_the_same_suffix_export_separately() -> 
     async def create() -> None:
         return None
 
-    router = APIRouter(prefix="/projects")
+    router = Router(prefix="/projects")
     router.include_websocket(projects)
     router.include_websocket(tasks)
     app = FastAPI()

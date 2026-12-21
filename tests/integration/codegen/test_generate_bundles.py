@@ -4,14 +4,14 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 
-from fastapi_canon import APIRouter, Bundle, Composition, Feature, WebSocket
+from fastapi_canon import Bundle, Composition, Feature, Router, WebSocket
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
 
 
 def create_app() -> FastAPI:
-    public = APIRouter()
-    internal = APIRouter()
+    public = Router()
+    internal = Router()
     channel = WebSocket("/rpc", default_namespace="audit", name="audit")
 
     @public.get("/orders", operation_id="orders.list")

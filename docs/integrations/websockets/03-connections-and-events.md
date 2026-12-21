@@ -166,7 +166,7 @@ Verify credentials with an [access gate](../../05-composition.md#access-gates). 
 `expires_at=` to close the connection when the login expires:
 
 ```python
-from fastapi_canon import APIRouter, Error, Inject, authenticated
+from fastapi_canon import Error, Inject, Router, authenticated
 from starlette.requests import HTTPConnection
 
 
@@ -181,7 +181,7 @@ async def signed_in(connection: HTTPConnection, sessions: Inject[Sessions]) -> L
     return login
 
 
-router = APIRouter(requires=[trusted_origin, signed_in])
+router = Router(requires=[trusted_origin, signed_in])
 ```
 
 `expires_at` returns a Unix timestamp in seconds. It only affects WebSockets, so

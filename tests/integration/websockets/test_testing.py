@@ -8,7 +8,7 @@ from fastapi import FastAPI, HTTPException, WebSocketException
 from fastapi import WebSocket as FastAPIWebSocket
 from pydantic import BaseModel
 
-from fastapi_canon import APIRouter, Composition, Error, Feature, Inject
+from fastapi_canon import Composition, Error, Feature, Inject, Router
 from fastapi_canon.websockets import RpcRejection, WebSocket, WebSocketChannel
 from fastapi_canon.websockets.adapters.dishka import Dishka
 from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
@@ -115,7 +115,7 @@ async def test_composed_asgi_client_runs_auth_di_errors_and_cleanup(
 async def test_router_only_binary_stream_and_raw_socket_use_the_registered_routes() -> (
     None
 ):
-    router = APIRouter(prefix="/api")
+    router = Router(prefix="/api")
 
     @router.stream("/{item_id}/frames")
     async def frames(item_id: int) -> AsyncIterator[bytes]:
@@ -135,7 +135,7 @@ async def test_router_only_binary_stream_and_raw_socket_use_the_registered_route
 
 def test_asgi_client_rejects_in_memory_dependency_overrides() -> None:
     with pytest.raises(ValueError, match="ASGI application"):
-        RpcTestClient(APIRouter(), "/rpc", context="bypassed authentication")
+        RpcTestClient(Router(), "/rpc", context="bypassed authentication")
 
 
 async def test_http_handshake_denial_keeps_the_production_status_and_body() -> None:
@@ -148,7 +148,7 @@ async def test_http_handshake_denial_keeps_the_production_status_and_body() -> N
     async def ping() -> str:
         return "pong"
 
-    router = APIRouter()
+    router = Router()
     router.include_websocket(channel)
 
     async with asyncio.timeout(5), RpcTestClient(router, "/rpc") as client:
@@ -168,7 +168,7 @@ async def test_rpc_error_propagates_through_the_application_lifespan() -> None:
     async def read() -> str:
         raise Missing()
 
-    router = APIRouter()
+    router = Router()
     router.include_websocket(channel)
     app = Composition(features=[Feature(name="items", routers=[router])]).build(
         FastAPI()
@@ -195,7 +195,7 @@ async def test_asgi_application_failure_unblocks_pending_requests() -> None:
     async def ping() -> str:
         return "pong"
 
-    router = APIRouter()
+    router = Router()
     router.include_websocket(channel)
     async with asyncio.timeout(5):
         with pytest.raises(RuntimeError, match="broken admission"):

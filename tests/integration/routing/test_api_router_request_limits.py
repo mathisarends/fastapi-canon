@@ -9,7 +9,7 @@ from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import Response
 
-from fastapi_canon import APIRouter, BinaryBody, Composition, Feature
+from fastapi_canon import BinaryBody, Composition, Feature, Router
 
 
 async def _chunks(*parts: bytes) -> AsyncIterator[bytes]:
@@ -23,7 +23,7 @@ def _upload_app(
     route_options: dict[str, Any] | None = None,
     include_options: dict[str, Any] | None = None,
 ) -> FastAPI:
-    files = APIRouter(**(router_options or {}))
+    files = Router(**(router_options or {}))
 
     @files.put("/files", http_statuses=[413], **(route_options or {}))
     async def upload(
@@ -31,7 +31,7 @@ def _upload_app(
     ) -> int:
         return sum([len(chunk) async for chunk in chunks])
 
-    root = APIRouter()
+    root = Router()
     root.include_router(files, **(include_options or {}))
     return Composition(features=(Feature(name="files", routers=[root]),)).build(
         FastAPI()
@@ -65,7 +65,7 @@ async def test_body_over_the_limit_matches_the_canon_problem_contract(
 
 
 async def test_form_limits_reject_extra_fields_with_a_canon_problem() -> None:
-    router = APIRouter()
+    router = Router()
 
     @router.post("/notes", form_limits={"max_fields": 1})
     async def note(title: Annotated[str, Form()]) -> str:

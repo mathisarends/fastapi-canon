@@ -9,11 +9,11 @@ from jsonschema import Draft202012Validator
 from pydantic import BaseModel, ValidationError
 
 from fastapi_canon import (
-    APIRouter,
     Composition,
     Error,
     ErrorOptions,
     Feature,
+    Router,
 )
 from fastapi_canon.error import (
     ErrorConfigurationError,
@@ -58,7 +58,7 @@ def test_http_and_embedded_problems_share_identity_and_public_data() -> None:
     registry = ErrorRegistry(
         errors=[missing], type_base="https://api.example.test/problems"
     )
-    router = APIRouter()
+    router = Router()
 
     @router.get("/item", raises=[missing])
     async def item() -> None:
@@ -218,7 +218,7 @@ def test_same_status_problem_union_uses_resolved_type_uris() -> None:
         error=Expired, status=404, code="item_expired", title="Item expired"
     )
     local = ErrorRegistry(errors=[missing, expired])
-    router = APIRouter()
+    router = Router()
     router.get("/item", raises=[missing, expired])(lambda: None)
     registry = ErrorRegistry.merge(local, type_base="urn:example:problems")
     app = FastAPI()

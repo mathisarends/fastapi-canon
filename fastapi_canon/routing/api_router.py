@@ -51,7 +51,7 @@ class ChannelOptions(TypedDict, total=False):
     drain: RpcDrain | None
 
 
-class APIRouter(CanonRouter):
+class Router(CanonRouter):
     def __init__(
         self,
         *,

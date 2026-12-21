@@ -4,17 +4,16 @@ from contextlib import asynccontextmanager
 
 import pytest
 from dishka import Provider, Scope, provide
-from fastapi import APIRouter as FastAPIRouter
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 
 from fastapi_canon import (
-    APIRouter,
     Background,
     BackgroundOptions,
     Composition,
     Error,
     Feature,
     Inject,
+    Router,
     authenticated,
 )
 from fastapi_canon.errors import FeatureConfigurationError
@@ -50,7 +49,7 @@ async def test_background_tasks_start_after_features_and_stop_before_app_service
             await asyncio.sleep(0)
             history.append("cancelled")
 
-    router = FastAPIRouter(
+    router = APIRouter(
         on_startup=[lambda: history.append("router ready")],
         on_shutdown=[lambda: history.append("router stopped")],
     )
@@ -715,7 +714,7 @@ def test_background_rejects_a_service_that_requires_an_authenticated_request() -
         def name(self, *, account: Account) -> str:
             return "owner"
 
-    router = APIRouter(requires=login)
+    router = Router(requires=login)
 
     @router.get("/me")
     async def me(name: Inject[str]) -> str:

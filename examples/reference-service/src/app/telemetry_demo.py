@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 import httpx2
 from dishka import Provider, Scope, provide
 from fastapi import FastAPI
-from fastapi_canon import APIRouter, Composition, ErrorOptions, Feature, Inject
+from fastapi_canon import Composition, ErrorOptions, Feature, Inject, Router
 from fastapi_canon.integrations.database import Database
 from fastapi_canon.integrations.opentelemetry import Telemetry, instrument
 from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
@@ -138,8 +138,8 @@ def create_notifier_app(
     )
 
 
-def _notifier_router() -> APIRouter:
-    router = APIRouter()
+def _notifier_router() -> Router:
+    router = Router()
 
     @router.post("/notifications")
     async def notify() -> dict[str, str]:
@@ -168,8 +168,8 @@ def _notification_feature(notifier_client: NotifierClientFactory) -> Feature:
     )
 
 
-def _notification_router() -> APIRouter:
-    router = APIRouter()
+def _notification_router() -> Router:
+    router = Router()
 
     @router.post("/demo/notify")
     async def notify(gateway: Inject[NotificationGateway]) -> dict[str, str]:

@@ -61,9 +61,9 @@ Static `headers=` are documented in OpenAPI automatically.
 ## Declare where it can happen
 
 ```python
-from fastapi_canon import APIRouter, WebSocket
+from fastapi_canon import Router, WebSocket
 
-project = APIRouter(prefix="/projects/{project_id}", raises=[project_missing])
+project = Router(prefix="/projects/{project_id}", raises=[project_missing])
 projects = WebSocket("/ws", default_namespace="projects")
 
 

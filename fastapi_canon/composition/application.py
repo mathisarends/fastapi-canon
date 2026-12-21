@@ -58,7 +58,7 @@ from fastapi_canon.logging import Logging
 from fastapi_canon.openapi import (
     validate_openapi_contracts,
 )
-from fastapi_canon.routing.api_router import APIRouter as CanonAPIRouter
+from fastapi_canon.routing.api_router import Router
 from fastapi_canon.service import Service, as_service
 
 
@@ -358,7 +358,7 @@ def _root_factory(
     if prefix:
         if router_factory is not None:
             raise FeatureConfigurationError("Use either prefix or router_factory")
-        return partial(CanonAPIRouter, prefix=prefix)
+        return partial(Router, prefix=prefix)
     return router_factory
 
 

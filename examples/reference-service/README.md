@@ -2,7 +2,7 @@
 
 A small task API demonstrating feature slices, repositories, mapping, transactions,
 and authentication with the real `fastapi-canon` library. Features contribute
-providers, `APIRouter` declarations, and typed error registries. `Composition`
+providers, `Router` declarations, and typed error registries. `Composition`
 owns the Dishka container and its shutdown; the application has no local Feature
 implementation or second container/lifespan manager.
 

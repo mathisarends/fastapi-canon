@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from examples.database.config import database
 from examples.database.schema import ItemRow
-from fastapi_canon import APIRouter, Composition, Feature, Inject
+from fastapi_canon import Composition, Feature, Inject, Router
 from fastapi_canon.integrations.database import Tables
 
 
@@ -45,7 +45,7 @@ class ItemProvider(Provider):
     create_item = provide(CreateItem)
 
 
-router = APIRouter(prefix="/items")
+router = Router(prefix="/items")
 
 
 @router.post("", operation_id="create_item", status_code=201)

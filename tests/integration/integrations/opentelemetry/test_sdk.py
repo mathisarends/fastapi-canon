@@ -13,7 +13,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
     InMemorySpanExporter,
 )
 
-from fastapi_canon import APIRouter, Composition, Feature, export_contracts
+from fastapi_canon import Composition, Feature, Router, export_contracts
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations.opentelemetry import (
     SdkProviders,
@@ -77,7 +77,7 @@ class Dependencies(Provider):
 
 
 def orders(**options: Any) -> Feature:
-    router = APIRouter()
+    router = Router()
 
     @router.get("/orders")
     @inject
@@ -94,7 +94,7 @@ def orders(**options: Any) -> Feature:
 
 
 def health() -> Feature:
-    router = APIRouter()
+    router = Router()
 
     @router.get("/orders")
     async def get_order() -> str:

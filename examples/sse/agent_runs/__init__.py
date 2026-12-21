@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.sse import EventSourceResponse
-from fastapi_canon import APIRouter, Composition, Feature
+from fastapi_canon import Composition, Feature, Router
 from pydantic import BaseModel, Field
 
 
@@ -45,8 +45,8 @@ def authorize(
         raise HTTPException(status_code=403, detail="Use Bearer demo-token")
 
 
-router = APIRouter(prefix="/v1/runs", tags=["agentRuns"])
-health_router = APIRouter(tags=["health"])
+router = Router(prefix="/v1/runs", tags=["agentRuns"])
+health_router = Router(tags=["health"])
 
 
 @router.get(

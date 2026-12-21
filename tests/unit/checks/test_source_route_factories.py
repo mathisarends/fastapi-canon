@@ -10,7 +10,7 @@ import fastapi_canon.cli as canon_cli
 
 PRELUDE = """
 from fastapi.sse import EventSourceResponse
-from fastapi_canon import APIRouter, Error, Feature
+from fastapi_canon import Router, Error, Feature
 from fastapi_canon import WebSocket
 from fastapi_canon.routing.http import CanonRouter
 raise RuntimeError('Source must never be imported')
@@ -72,7 +72,7 @@ def test_factory_error_mappings_and_helpers(
 {listed}
 def create_router():
     {local_declaration}
-    router = APIRouter()
+    router = Router()
     def helper(): fail()
     @router.get('/'{raises})
     def endpoint(): helper()
@@ -100,12 +100,12 @@ def test_distinct_factories_and_repeated_calls_keep_contracts_isolated(
     body = """
 def first():
     missing = Error(error=Missing, status=404, code='missing', title='Missing')
-    router = APIRouter()
+    router = Router()
     @router.get('/', raises=[missing])
     def endpoint(): fail()
     return router
 def second():
-    router = APIRouter()
+    router = Router()
     @router.get('/')
     def endpoint(): fail()
     return router
@@ -126,7 +126,7 @@ three = second()
     assert Path(first["path"]) == tmp_path / "api.py"
 
 
-@pytest.mark.parametrize("router_type", ["APIRouter", "CanonRouter"])
+@pytest.mark.parametrize("router_type", ["Router", "CanonRouter"])
 def test_uncalled_factory_is_a_source_owned_declaration(
     analyze: Callable[[str], tuple[int, dict[str, Any]]], router_type: str
 ) -> None:
@@ -164,7 +164,7 @@ def test_transport_and_deferred_execution_are_preserved(
 ) -> None:
     status, report = analyze(f"""
 def factory():
-    router = APIRouter()
+    router = Router()
     @router.{decorator}
     async def endpoint(): {body}
     return router
@@ -197,8 +197,8 @@ def test_multiple_returned_routers_share_the_application_catalog(
     status, report = analyze("""
 missing = Error(error=Missing, status=404, code='missing', title='Missing')
 def factory():
-    first = APIRouter()
-    second = APIRouter()
+    first = Router()
+    second = Router()
     @first.get('/', raises=[missing])
     def declared(): fail()
     @second.get('/')
@@ -215,15 +215,15 @@ def factory():
     "factory",
     [
         pytest.param(
-            "def factory(flag):\n    router = APIRouter()\n    @router.get('/')\n    def endpoint(): fail()\n    return router",
+            "def factory(flag):\n    router = Router()\n    @router.get('/')\n    def endpoint(): fail()\n    return router",
             id="factory-parameter",
         ),
         pytest.param(
-            "def factory():\n    router = APIRouter()\n    if flag: router = APIRouter()\n    @router.get('/')\n    def endpoint(): fail()\n    return router",
+            "def factory():\n    router = Router()\n    if flag: router = Router()\n    @router.get('/')\n    def endpoint(): fail()\n    return router",
             id="conditional-router",
         ),
         pytest.param(
-            "def factory():\n    router = APIRouter()\n    router = APIRouter()\n    @router.get('/')\n    def endpoint(): fail()\n    return router",
+            "def factory():\n    router = Router()\n    router = Router()\n    @router.get('/')\n    def endpoint(): fail()\n    return router",
             id="reassigned-router",
         ),
         pytest.param(
@@ -231,19 +231,19 @@ def factory():
             id="unknown-router-call",
         ),
         pytest.param(
-            "def factory():\n    router = APIRouter()\n    captured = choose_value()\n    @router.get('/')\n    def endpoint(): fail()\n    return router",
+            "def factory():\n    router = Router()\n    captured = choose_value()\n    @router.get('/')\n    def endpoint(): fail()\n    return router",
             id="unknown-local-call",
         ),
         pytest.param(
-            "def factory():\n    router = APIRouter()\n    captured = 1 if flag else 2\n    @router.get('/')\n    def endpoint(): fail()\n    return router",
+            "def factory():\n    router = Router()\n    captured = 1 if flag else 2\n    @router.get('/')\n    def endpoint(): fail()\n    return router",
             id="conditional-local",
         ),
         pytest.param(
-            "def factory():\n    router = APIRouter()\n    @router.get('/')\n    def endpoint(): fail()\n    return choose_router()",
+            "def factory():\n    router = Router()\n    @router.get('/')\n    def endpoint(): fail()\n    return choose_router()",
             id="unknown-return-call",
         ),
         pytest.param(
-            "@decorate\ndef factory():\n    router = APIRouter()\n    @router.get('/')\n    def endpoint(): fail()\n    return router",
+            "@decorate\ndef factory():\n    router = Router()\n    @router.get('/')\n    def endpoint(): fail()\n    return router",
             id="decorated-factory",
         ),
     ],
@@ -263,7 +263,7 @@ def test_arbitrary_endpoint_decorator_does_not_become_complete(
 ) -> None:
     status, report = analyze("""
 def factory():
-    router = APIRouter()
+    router = Router()
     @router.get('/')
     @decorate
     def endpoint(): fail()
@@ -282,7 +282,7 @@ def test_repeated_local_endpoint_names_remain_explicitly_incomplete(
 ) -> None:
     status, report = analyze("""
 def factory():
-    router = APIRouter()
+    router = Router()
     @router.get('/one')
     def endpoint(): pass
     @router.get('/two')
@@ -299,7 +299,7 @@ def test_module_uncertainty_still_applies_inside_factory(
     status, report = analyze("""
 if unknown_flag: flag = True
 def factory():
-    router = APIRouter()
+    router = Router()
     @router.get('/')
     def endpoint(): pass
     return router
@@ -316,7 +316,7 @@ def test_many_factories_keep_stable_independent_reports(
         "\n".join(
             f"""
 def factory_{index}():
-    router = APIRouter()
+    router = Router()
     @router.get('/')
     def endpoint(): fail()
     return router
@@ -340,7 +340,7 @@ def test_unresolved_captures_remain_incomplete(
     status, report = analyze(f"""
 def factory():
     captured = {capture}
-    router = APIRouter()
+    router = Router()
     @router.get('/')
     def endpoint(): return captured
     return router
@@ -356,10 +356,10 @@ PREFIX = '/projects'
 missing = Error(error=Missing, status=404, code='missing', title='Missing')
 ERRORS = (missing,)
 def factory():
-    Router = APIRouter
+    LocalRouter = Router
     prefix = PREFIX
     errors = [*ERRORS] + []
-    router = Router(prefix=prefix, raises=errors)
+    router = LocalRouter(prefix=prefix, raises=errors)
     @router.get('/')
     def endpoint(): fail()
     return router

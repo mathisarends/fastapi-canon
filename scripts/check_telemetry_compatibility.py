@@ -52,7 +52,7 @@ def _verify() -> None:
     from dishka.integrations.fastapi import inject
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from fastapi_canon import APIRouter, Composition, Feature
+    from fastapi_canon import Composition, Feature, Router
     from fastapi_canon.integrations.opentelemetry import Telemetry, instrument
     from opentelemetry import trace
     from opentelemetry.sdk.metrics import MeterProvider
@@ -77,7 +77,7 @@ def _verify() -> None:
     try:
         provider = Provider()
         provider.provide(Ping, scope=Scope.REQUEST)
-        router = APIRouter()
+        router = Router()
 
         @router.get("/{name}")
         @inject

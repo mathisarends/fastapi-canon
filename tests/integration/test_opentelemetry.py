@@ -19,7 +19,7 @@ from opentelemetry.trace import SpanKind, StatusCode
 from starlette.types import Scope as ASGIScope
 
 import fastapi_canon.integrations.opentelemetry as telemetry_api
-from fastapi_canon import APIRouter, Composition, Error, ErrorOptions, Feature
+from fastapi_canon import Composition, Error, ErrorOptions, Feature, Router
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations.opentelemetry import (
     Instrumentation,
@@ -81,7 +81,7 @@ def callable_application(options: Telemetry) -> FastAPI:
         repository = provide(MemoryRepository, provides=Repository, scope=Scope.REQUEST)
         service = provide(CallableService, scope=Scope.REQUEST)
 
-    router = APIRouter()
+    router = Router()
 
     @router.get("/callable/{key}")
     @inject
@@ -121,7 +121,7 @@ def application(options: Telemetry, *, expected: bool = True) -> FastAPI:
 
     closed: list[Repository] = []
     missing = Error(error=Missing, status=404, code="missing", title="Missing")
-    router = APIRouter()
+    router = Router()
 
     @router.get("/items/{key}", raises=[missing])
     @inject

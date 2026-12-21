@@ -7,7 +7,7 @@ from jsonschema import Draft202012Validator
 from openapi_spec_validator import validate
 from pydantic import BaseModel
 
-from fastapi_canon import APIRouter, Composition, Error, ErrorOptions, Feature
+from fastapi_canon import Composition, Error, ErrorOptions, Feature, Router
 
 
 class FirstFailure(Exception):
@@ -44,7 +44,7 @@ def test_builtin_problem_mapping_matches_runtime_discriminator(
             title="Second failure",
         ),
     ]
-    router = APIRouter()
+    router = Router()
 
     @router.post("/items", raises=errors[:error_count])
     async def create_item(body: RequestBody) -> None:

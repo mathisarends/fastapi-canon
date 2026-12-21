@@ -1,6 +1,6 @@
 # 8. File transfers
 
-Upload files, stream raw bodies and serve downloads on the same `APIRouter`.
+Upload files, stream raw bodies and serve downloads on the same `Router`.
 Install `fastapi-canon[uploads]` for multipart forms.
 
 ## Uploads
@@ -9,9 +9,9 @@ Install `fastapi-canon[uploads]` for multipart forms.
 from typing import Annotated
 
 from fastapi import Form, UploadFile
-from fastapi_canon import APIRouter
+from fastapi_canon import Router
 
-router = APIRouter(namespace="files")
+router = Router(namespace="files")
 
 
 @router.post("/projects/{project_id}/files")

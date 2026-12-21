@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from fastapi_canon import APIRouter, Composition, Feature
+from fastapi_canon import Composition, Feature, Router
 from fastapi_canon.websockets import WebSocket
 
 
@@ -46,7 +46,7 @@ async def updates(prefix: str = "") -> AsyncIterator[Chunk]:
     yield Chunk(data=f"{prefix}build")
 
 
-router = APIRouter()
+router = Router()
 
 
 @router.get("/terminal/history", operation_id="terminal.history")

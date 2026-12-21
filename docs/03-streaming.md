@@ -12,9 +12,9 @@ from fastapi import Depends
 from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel
 
-from fastapi_canon import APIRouter, Inject
+from fastapi_canon import Inject, Router
 
-router = APIRouter(prefix="/runs")
+router = Router(prefix="/runs")
 
 
 class RunEvent(BaseModel):

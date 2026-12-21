@@ -17,7 +17,7 @@ def application_module(tmp_path: Path) -> Path:
         from contextlib import asynccontextmanager
         from types import SimpleNamespace
         from fastapi import Depends, FastAPI
-        from fastapi_canon import APIRouter, Composition, Feature
+        from fastapi_canon import Router, Composition, Feature
 
         calls = 0
         @asynccontextmanager
@@ -26,7 +26,7 @@ def application_module(tmp_path: Path) -> Path:
             yield
         def runtime_dependency():
             raise RuntimeError('private-runtime-value')
-        router = APIRouter(namespace='demo')
+        router = Router(namespace='demo')
         @router.get('/ping', dependencies=[Depends(runtime_dependency)])
         def ping() -> str: return 'pong'
         composition = Composition(features=[Feature(name='demo', routers=[router])])

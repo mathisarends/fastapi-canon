@@ -14,9 +14,9 @@ on an error. Call `check` to read the findings without installing anything:
 
 ```python
 from fastapi import FastAPI
-from fastapi_canon import APIRouter, Composition, Feature
+from fastapi_canon import Composition, Feature, Router
 
-projects = APIRouter(prefix="/projects")
+projects = Router(prefix="/projects")
 
 
 @projects.get("/{project_id}", operation_id="projects.get")

@@ -1,6 +1,6 @@
-from fastapi_canon import APIRouter
+from fastapi_canon import Router
 
-router = APIRouter(tags=["status"])
+router = Router(tags=["status"])
 
 
 @router.get("/health", operation_id="get_health")

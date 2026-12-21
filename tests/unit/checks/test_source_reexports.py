@@ -11,10 +11,10 @@ import fastapi_canon.cli as canon_cli
 @pytest.mark.parametrize(
     ("transport", "declaration", "decorator", "body"),
     [
-        ("http", "APIRouter", "get('/')", "raise Missing()"),
+        ("http", "Router", "get('/')", "raise Missing()"),
         (
             "sse",
-            "APIRouter",
+            "Router",
             "get('/', response_class=EventSourceResponse)",
             "yield 1\n    raise Missing()",
         ),
@@ -44,7 +44,7 @@ def test_reexported_router_keeps_its_error_contract(
         dedent(f"""
 from collections.abc import AsyncIterator
 from fastapi.sse import EventSourceResponse
-from fastapi_canon import APIRouter, Error, Feature
+from fastapi_canon import Router, Error, Feature
 from fastapi_canon import WebSocket
 
 raise RuntimeError('Application source must not be imported')
@@ -103,8 +103,8 @@ def test_reexported_helper_named_after_its_module_is_followed(
         "from app import fail as run\n", encoding="utf-8"
     )
     (tmp_path / "api.py").write_text(
-        f"from fastapi_canon import APIRouter\n{imports}\n"
-        f"router = APIRouter()\n@router.get('/')\ndef endpoint(): {call}\n",
+        f"from fastapi_canon import Router\n{imports}\n"
+        f"router = Router()\n@router.get('/')\ndef endpoint(): {call}\n",
         encoding="utf-8",
     )
 

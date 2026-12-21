@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
-from fastapi_canon import APIRouter, Composition, Feature
+from fastapi_canon import Composition, Feature, Router
 from fastapi_canon.websockets import WebSocket
 
 
@@ -29,7 +29,7 @@ async def session_changes() -> AsyncIterator[SessionEvent]:
     yield Opened(id="session-1")
 
 
-router = APIRouter()
+router = Router()
 
 
 @router.get("/sessions/latest", operation_id="sessions.latest")

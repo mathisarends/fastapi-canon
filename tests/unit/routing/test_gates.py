@@ -3,14 +3,14 @@ from typing import Any
 import pytest
 from fastapi import FastAPI, Request, Response, WebSocket
 
-from fastapi_canon import APIRouter, Error, authenticated, gate
+from fastapi_canon import Error, Router, authenticated, gate
 from fastapi_canon.errors import ConfigurationError
 
 
 @pytest.mark.parametrize("invalid", [False, None, "", [True]])
 def test_invalid_requirements_are_not_treated_as_public(invalid: Any) -> None:
     with pytest.raises(ConfigurationError, match="requires"):
-        APIRouter(requires=invalid)
+        Router(requires=invalid)
 
 
 def test_authentication_and_denial_require_matching_statuses() -> None:
@@ -49,7 +49,7 @@ def test_missing_path_input_cannot_be_supplied_by_query() -> None:
     def editor() -> bool:
         return True
 
-    router = APIRouter()
+    router = Router()
     with pytest.raises(ConfigurationError, match="project_id"):
         router.get("/projects/{id}", requires=editor)
 
@@ -59,13 +59,13 @@ def test_websocket_cannot_silently_inherit_http_gate() -> None:
     def staff() -> bool:
         return False
 
-    child = APIRouter()
+    child = Router()
 
     @child.websocket("/socket")
     async def socket(websocket: WebSocket) -> None:
         await websocket.accept()
 
-    parent = APIRouter(requires=staff)
+    parent = Router(requires=staff)
     with pytest.raises(ConfigurationError, match="cannot inherit Canon gates"):
         parent.include_router(child)
 
@@ -78,7 +78,7 @@ def test_raw_route_cannot_bypass_router_gates() -> None:
     async def raw(request: Request) -> Response:
         return Response()
 
-    router = APIRouter(requires=staff)
+    router = Router(requires=staff)
     router.add_route("/raw", raw)
     app = FastAPI()
     with pytest.raises(ConfigurationError, match="cannot inherit HTTP gates"):
