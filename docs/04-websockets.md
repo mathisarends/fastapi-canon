@@ -87,9 +87,10 @@ and register just the router with the feature.
 
 Use [`requires=`](20-routers.md#protect-websocket-operations) on the socket
 for the handshake and on a method or stream for each call or subscription.
-For long streams, use
-[short scopes](09-database.md#short-scopes-for-workers-and-streams) to keep the
-verified actor across transactions.
+In a stream or a socket that owns its receive loop, use
+[`Inject[Scoped[T]]`](09-database.md#short-scopes-for-workers-and-streams)
+to keep the verified actor and finish each database transaction before
+waiting for another message.
 
 ## Which one?
 

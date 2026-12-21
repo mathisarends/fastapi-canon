@@ -83,10 +83,11 @@ RunEvent = Annotated[TokenDelta | ToolCall | RunCompleted, Field(discriminator="
 
 ## Services in long streams
 
-Request-scoped services close before the stream starts. For database work
-during a stream, inject a `ServiceScope` and close each scope before yielding.
-On protected streams the factory carries the verified actor. See
-[short scopes](09-database.md#short-scopes-for-workers-and-streams).
+Request-scoped services close before the stream starts. Use
+[`Inject[Scoped[T]]`](09-database.md#short-scopes-for-workers-and-streams)
+for one transaction per call. For several calls in one transaction, close
+the `ServiceScope` before yielding. Both keep the verified actor on protected
+streams.
 
 ## Use it from a client
 

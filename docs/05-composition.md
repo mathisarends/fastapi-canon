@@ -3,6 +3,10 @@
 Grow from one router to an application: features bundle routes, services and
 startup code, and `Composition` assembles them into one FastAPI app.
 
+Set `service="projects"` on `Composition` to identify the application to
+integrations. See [observability](10-observability.md) to enable structured
+logging and share the service identity with tracing.
+
 ## Features
 
 ```python

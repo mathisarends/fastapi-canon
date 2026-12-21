@@ -141,8 +141,9 @@ Look up an operation by its endpoint function, or by ID with
 `operation_by_id("projects.get")`. `origin` names the place that declared a
 dependency or error, such as `router` or `operation.requires`.
 
-The snapshot covers the routes of your features. It contains names and public
-metadata, never credentials or service instances.
+The snapshot covers the routes of your features. `description.service` holds
+the configured [service identity](10-observability.md#identify-a-deployment)
+or `None`. JSON exports include the service name, version and environment.
 
 ## Add a feature check
 

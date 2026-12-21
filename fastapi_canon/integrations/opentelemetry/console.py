@@ -2,19 +2,16 @@ import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations.opentelemetry.declarations import (
-    SdkFactory,
     SdkProviders,
+    ServiceSdk,
 )
+from fastapi_canon.service import Service
 
 
-def console(*, service_name: str) -> SdkFactory:
-    if not isinstance(service_name, str) or not service_name.strip():
-        raise FeatureConfigurationError("service_name must be a non-empty string")
-
+def console() -> ServiceSdk:
     @contextmanager
-    def sdk() -> Iterator[SdkProviders]:
+    def sdk(service: Service) -> Iterator[SdkProviders]:
         try:
             from opentelemetry.sdk.resources import SERVICE_NAME, Resource
             from opentelemetry.sdk.trace import TracerProvider
@@ -28,9 +25,15 @@ def console(*, service_name: str) -> SdkFactory:
                 name=exc.name,
             ) from exc
 
-        provider = TracerProvider(
-            resource=Resource.create({SERVICE_NAME: service_name})
-        )
+        attributes = {
+            SERVICE_NAME: service.name,
+            "service.instance.id": service.instance_id,
+        }
+        if service.version is not None:
+            attributes["service.version"] = service.version
+        if service.environment is not None:
+            attributes["deployment.environment.name"] = service.environment
+        provider = TracerProvider(resource=Resource.create(attributes))
         try:
             provider.add_span_processor(
                 SimpleSpanProcessor(ConsoleSpanExporter(out=sys.stdout))
@@ -39,4 +42,4 @@ def console(*, service_name: str) -> SdkFactory:
         finally:
             provider.shutdown()
 
-    return sdk
+    return ServiceSdk(sdk)

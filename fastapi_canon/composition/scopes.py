@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable, Collection
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from inspect import getattr_static, iscoroutinefunction
 
 from dishka import AsyncContainer, DependencyKey, Provider, Scope
@@ -62,7 +63,7 @@ class Scoped[UseCaseT](ScopeFactory):
     ) -> None:
         if container.scope is not Scope.APP:
             raise ValueError("Scoped requires the application APP container")
-        if not iscoroutinefunction(getattr_static(use_case, "__call__", None)):
+        if not _is_async_use_case(use_case):
             raise TypeError("Scoped requires a use case with async __call__")
         self._scope = ServiceScope(container, use_case, component=component)
 
@@ -74,6 +75,66 @@ class Scoped[UseCaseT](ScopeFactory):
         scope = bind_identities(self._scope, self._identities)
         async with scope() as use_case:
             return await use_case(*args, **kwargs)
+
+
+def _is_async_use_case(use_case: type) -> bool:
+    return iscoroutinefunction(getattr_static(use_case, "__call__", None))
+
+
+@dataclass(frozen=True, slots=True)
+class _ScopedFactory:
+    target: DependencyKey
+
+    def __call__(self, container: AsyncContainer) -> Scoped[object]:
+        return Scoped(
+            container, self.target.type_hint, component=self.target.component or ""
+        )
+
+
+def scoped_providers(
+    providers: tuple[Provider, ...], registered: Collection[DependencyKey]
+) -> tuple[Provider, ...]:
+    components: dict[str, Provider] = {}
+    for key, factory in scoped_factories(providers).items():
+        if key in registered:
+            continue
+        component = key.component or ""
+        if component not in components:
+            components[component] = Provider(scope=Scope.APP, component=component)
+        components[component].provide(factory, provides=key.type_hint)
+    return tuple(components.values())
+
+
+def scoped_factories(
+    providers: tuple[Provider, ...],
+) -> dict[DependencyKey, _ScopedFactory]:
+    available = {
+        factory.provides.with_component(provider.component)
+        for provider in providers
+        for factory in provider.factories
+        if factory.scope in (Scope.APP, Scope.SESSION, Scope.REQUEST)
+    }
+    aliases = {
+        alias.provides.with_component(provider.component): alias.source.with_component(
+            provider.component
+        )
+        for provider in providers
+        for alias in provider.aliases
+    }
+    factories = {}
+    for target in available | aliases.keys():
+        use_case = target.type_hint
+        if not isinstance(use_case, type) or not _is_async_use_case(use_case):
+            continue
+        source = target
+        seen: set[DependencyKey] = set()
+        while source in aliases and source not in seen:
+            seen.add(source)
+            source = aliases[source]
+        if source in available:
+            key = target.replace(Scoped[use_case])  # type: ignore[valid-type]  # The registered class forms a runtime Dishka key.
+            factories[key] = _ScopedFactory(target)
+    return factories
 
 
 class _SocketScopeMiddleware(ContainerMiddleware):
@@ -93,22 +154,27 @@ def dependency_available(
 def background_dependency_available(
     container: AsyncContainer | None, key: DependencyKey, through_scope: Scope
 ) -> bool:
-    pending = [key]
-    seen: set[DependencyKey] = set()
+    pending = [(key, through_scope)]
+    seen: set[tuple[DependencyKey, Scope]] = set()
     while pending:
-        current = pending.pop()
-        if current in seen:
+        current, scope = pending.pop()
+        if (current, scope) in seen:
             continue
-        seen.add(current)
-        factory = _dependency_factory(container, current, through_scope)
+        seen.add((current, scope))
+        factory = _dependency_factory(container, current, scope)
         if factory is None:
             return False
+        if isinstance(factory.source, _ScopedFactory):
+            pending.append((factory.source.target, Scope.REQUEST))
+            continue
         if factory.scope is Scope.APP or current.type_hint is AsyncContainer:
             continue
         if factory.type is FactoryType.CONTEXT:
             return False
-        pending.extend(factory.dependencies)
-        pending.extend(factory.kw_dependencies.values())
+        pending.extend((dependency, scope) for dependency in factory.dependencies)
+        pending.extend(
+            (dependency, scope) for dependency in factory.kw_dependencies.values()
+        )
     return True
 
 

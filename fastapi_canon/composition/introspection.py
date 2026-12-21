@@ -26,6 +26,7 @@ from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.routing.http import CanonRouter, RouteDependency, route_provenance
 from fastapi_canon.routing.injection import injected_resolver_dependency
 from fastapi_canon.routing.traversal import iter_contract_routes
+from fastapi_canon.service import Service
 
 
 class FeatureSource(NamedTuple):
@@ -40,6 +41,7 @@ def describe_composition(
     catalog: ErrorCatalog | None,
     *,
     application_router: APIRouter,
+    service: Service | None = None,
 ) -> CompositionInfo:
     feature_routers = [
         (name, router)
@@ -105,6 +107,7 @@ def describe_composition(
             )
         )
     return CompositionInfo(
+        service=service,
         features=tuple(
             FeatureInfo(
                 name,

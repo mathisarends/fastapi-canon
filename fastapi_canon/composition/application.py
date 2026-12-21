@@ -59,6 +59,7 @@ from fastapi_canon.openapi import (
     validate_openapi_contracts,
 )
 from fastapi_canon.routing.api_router import APIRouter as CanonAPIRouter
+from fastapi_canon.service import Service, as_service
 
 
 class _RootRouterOptions(TypedDict, total=False):
@@ -84,6 +85,7 @@ class Composition(CompositionConfig):
         features: Sequence[Feature] = (),
         errors: ErrorOptions | None = None,
         integrations: Sequence[Integration] = (),
+        service: str | Service | None = None,
         logging: Logging | None = None,
         request_logging: bool = False,
         overrides: Sequence[Provider | Callable[[], Provider]] = (),
@@ -91,8 +93,7 @@ class Composition(CompositionConfig):
         outer_middleware: Sequence[Middleware] = (),
         **routing: Unpack[_RootRouterOptions],
     ) -> None:
-        if logging is not None and not isinstance(logging, Logging):
-            raise FeatureConfigurationError("logging must be Logging or None")
+        object.__setattr__(self, "service", _service(service, logging))
         object.__setattr__(self, "logging", logging)
         validate_bool(request_logging, "request_logging")
         object.__setattr__(self, "request_logging", request_logging)
@@ -237,7 +238,7 @@ class Composition(CompositionConfig):
 
     @asynccontextmanager
     async def container(self) -> AsyncGenerator[AsyncContainer, None]:
-        with logging_context(self.logging):
+        with logging_context(self.logging, self.service):
             container = prepare_standalone_container(self)
             try:
                 yield container
@@ -283,6 +284,18 @@ def inspect_app(app: FastAPI) -> CompositionInfo:
     if not isinstance(raw_app, FastAPI):
         raise FeatureConfigurationError("app must be a FastAPI instance")
     return installed_description(app)
+
+
+def _service(value: Service | str | None, logging: Logging | None) -> Service | None:
+    if logging is not None and not isinstance(logging, Logging):
+        raise FeatureConfigurationError("logging must be Logging or None")
+    if value is not None:
+        return as_service(value)
+    if logging is not None:
+        raise FeatureConfigurationError(
+            "Composition requires service when logging is enabled"
+        )
+    return None
 
 
 def _background_options(value: object) -> BackgroundOptions | None:
