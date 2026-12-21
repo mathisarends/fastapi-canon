@@ -34,9 +34,10 @@ running handlers.
 | `@background.every(seconds=15)` | Immediately, then 15 seconds after each pass ends | Fresh REQUEST per pass |
 | `@background.consume(source)` | One call per claimed item | Fresh REQUEST per item |
 
-Use `Inject[T]` for services. Background handlers have no HTTP request or
-authenticated identity. Pass business IDs and keep
-[database transactions short](09-database.md#short-scopes-for-workers-and-streams).
+Use `Inject[T]` for services. In a long-running listener, inject
+[`Inject[Scoped[T]]`](09-database.md#short-scopes-for-workers-and-streams)
+to finish each transaction before waiting for the next item. Background handlers
+have no HTTP request or authenticated identity. Pass business IDs in the job.
 
 ## Consume an outbox
 

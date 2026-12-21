@@ -20,6 +20,7 @@ from starlette.requests import HTTPConnection
 
 from fastapi_canon import APIRouter as CanonRouter
 from fastapi_canon import (
+    Background,
     Composition,
     Error,
     Feature,
@@ -28,6 +29,7 @@ from fastapi_canon import (
     ServiceScope,
     authenticated,
 )
+from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.websockets import WebSocket
 
 
@@ -79,10 +81,6 @@ def test_overlapping_streams_open_fresh_scopes_with_their_own_actor() -> None:
         def reads(self, container: AsyncContainer) -> ServiceScope[Read]:
             return ServiceScope(container, Read)
 
-        @provide(scope=Scope.APP)
-        def scoped(self, container: AsyncContainer) -> Scoped[Read]:
-            return Scoped(container, Read)
-
     router = CanonRouter(requires=signed_in)
     channel = WebSocket("/rpc")
 
@@ -124,6 +122,117 @@ def test_overlapping_streams_open_fresh_scopes_with_their_own_actor() -> None:
         assert len(resources) == 6 and all(resource.closed for resource in resources)
 
 
+async def test_scoped_worker_uses_the_overridden_use_case() -> None:
+    class Read:
+        async def __call__(self) -> str:
+            return "original"
+
+    class Replacement(Read):
+        async def __call__(self) -> str:
+            return "replacement"
+
+    background = Background()
+    results: list[str] = []
+
+    @background.task()
+    async def listen(read: Inject[Scoped[Read]]) -> None:
+        results.append(await read())
+
+    services = Provider(scope=Scope.REQUEST)
+    services.provide(Read)
+    replacement = Provider(scope=Scope.REQUEST)
+    replacement.provide(Replacement, provides=Read)
+    feature = Feature(name="jobs", providers=[services], background=[background])
+    composition = Composition(features=[feature])
+    async with asyncio.timeout(5):
+        await composition.override(replacement).run_background()
+    assert results == ["replacement"]
+
+
+@pytest.mark.parametrize("override", [False, True])
+async def test_scoped_alias_respects_explicit_component_bindings(
+    override: bool,
+) -> None:
+    class Read:
+        async def __call__(self) -> str:
+            return "default"
+
+    class Named(Read):
+        async def __call__(self) -> str:
+            return "named"
+
+    class CustomScope(Provider):
+        @provide(scope=Scope.APP)
+        def custom(self, container: AsyncContainer) -> Scoped[Read]:
+            return Scoped(container, Read, component="named")
+
+    services = Provider(scope=Scope.REQUEST)
+    services.provide(Read)
+    named = Provider(component="named", scope=Scope.REQUEST)
+    named.provide(Named)
+    named.alias(Named, provides=Read)
+    providers = [services, named]
+    if not override:
+        providers.append(CustomScope())
+    composition = Composition(features=[Feature(name="jobs", providers=providers)])
+    if override:
+        composition = composition.override(CustomScope)
+    async with composition.container() as container:
+        explicit = await container.get(Scoped[Read])
+        automatic = await container.get(Scoped[Read], component="named")
+        assert await explicit() == await automatic() == "named"
+
+
+@pytest.mark.parametrize("binding", ["missing", "action", "context"])
+def test_scoped_worker_rejects_unavailable_use_cases(binding: str) -> None:
+    class Actor:
+        pass
+
+    @dataclass
+    class Read:
+        actor: Actor
+
+        async def __call__(self) -> Actor:
+            return self.actor
+
+    services = Provider(scope=Scope.REQUEST)
+    if binding == "context":
+        services.from_context(Actor)
+    else:
+        services.provide(Actor)
+    if binding != "missing":
+        services.provide(
+            Read, scope=Scope.ACTION if binding == "action" else Scope.REQUEST
+        )
+    background = Background()
+
+    @background.task()
+    async def listen(read: Inject[Scoped[Read]]) -> None:
+        await read()
+
+    feature = Feature(name="jobs", providers=[services], background=[background])
+    with pytest.raises(FeatureConfigurationError, match=r"listen.*APP"):
+        Composition(features=[feature]).build(FastAPI())
+
+
+def test_scoped_requires_an_async_use_case_at_preflight() -> None:
+    class Read:
+        def __call__(self) -> str:
+            return "sync"
+
+    router = CanonRouter()
+
+    @router.get("/read")
+    async def read_value(read: Inject[Scoped[Read]]) -> str:
+        raise AssertionError("Preflight must not call the endpoint")
+
+    services = Provider(scope=Scope.REQUEST)
+    services.provide(Read)
+    feature = Feature(name="reads", routers=[router], providers=[services])
+    report = Composition(features=[feature]).check(FastAPI())
+    assert [issue.code for issue in report.issues] == ["canon.providers.E003"]
+
+
 async def test_scoped_calls_have_independent_resources_and_close_before_return() -> (
     None
 ):
@@ -154,10 +263,19 @@ async def test_scoped_calls_have_independent_resources_and_close_before_return()
             assert not self.resource.closed
             return value + 1
 
+    @dataclass
+    class Worker:
+        run: Scoped[UseCase]
+
     provider = Resources()
     provider.provide(UseCase, scope=Scope.REQUEST)
-    async with asyncio.timeout(5), make_async_container(provider) as container:
-        scoped = Scoped(container, UseCase)
+    provider.provide(Worker, scope=Scope.APP)
+    feature = Feature(name="jobs", providers=[provider])
+    async with (
+        asyncio.timeout(5),
+        Composition(features=[feature]).container() as container,
+    ):
+        scoped = (await container.get(Worker)).run
         assert await asyncio.gather(scoped(1), scoped(2)) == [2, 3]
         assert len(resources) == 2
         assert resources[0] is not resources[1]

@@ -113,33 +113,52 @@ including declared errors.
 
 ## Short scopes for workers and streams
 
-Long-running work must not hold a request session. Inject a `Scoped` use case,
-and each call gets its own session and transaction:
+To release the database connection before waiting for a model, a client or
+the next event, register a use case with an async `__call__` at REQUEST scope.
+Inject it as `Inject[Scoped[T]]`. `Composition` supplies the wrapper automatically.
 
 ```python
+from dishka import Provider, Scope, provide
+from fastapi_canon import Inject, Scoped
+
+
+class PrepareTurn:
+    def __init__(self, turns: TurnRepository) -> None:
+        self.turns = turns
+
+    async def __call__(self, turn_id: str) -> TurnPlan:
+        return await self.turns.prepare(turn_id)
+
+
 class TurnProvider(Provider):
     prepare_turn = provide(PrepareTurn, scope=Scope.REQUEST)
 
-    @provide(scope=Scope.APP)
-    def prepare(self, container: AsyncContainer) -> Scoped[PrepareTurn]:
-        return Scoped(container, PrepareTurn)
 
-
+@background.on(TurnRequested)
 async def process_turn(
-    turn_id: str, prepare: Scoped[PrepareTurn], engine: TurnEngine
+    event: TurnRequested,
+    prepare: Inject[Scoped[PrepareTurn]],
+    engine: Inject[TurnEngine],
 ) -> None:
-    plan = await prepare(turn_id)  # commits and closes its session
-    await engine.run(plan)  # no database connection held here
+    plan = await prepare(event.turn_id)
+    await engine.run(plan)
 ```
 
-Use `ServiceScope` when several calls must share one transaction:
-`async with service_scope() as service: ...`.
+Each call opens a fresh REQUEST scope. The session commits and closes before
+`prepare` returns. An exception or cancellation rolls back that call. Return
+data you can use after the session closes. A later failure in `engine.run`
+cannot undo the committed work.
+
+Use `Inject[T]` when the operation should share the handler's transaction.
+In a provider or service constructor, annotate the dependency as `Scoped[T]`.
+An explicit provider for `Scoped[T]` takes precedence in its Dishka component.
 
 ### Authenticated streams
 
 On a router with [`requires=signed_in`](05-composition.md#access-gates),
-inject the factory directly into the SSE or WebSocket handler. Each call opens
-a fresh REQUEST scope with the same verified actor.
+inject `Scoped[T]` directly into the SSE or WebSocket handler to keep the verified
+actor across calls. To share one transaction across several service methods,
+register a `ServiceScope[T]` factory and use `async with`.
 
 ```python
 class TaskProvider(Provider):
@@ -170,8 +189,8 @@ router.include_websocket(socket)
 
 Close the scope before yielding or waiting for the next message. The factory
 carries verified identities only. Recheck changing permissions in the service.
-Directly injected `Scoped[T]` works the same way. [Background handlers](13-background.md)
-receive no request identity. Pass business IDs in the job.
+[Background handlers](13-background.md) receive no request identity. Pass
+business IDs in the job.
 
 ## Transactional outbox
 

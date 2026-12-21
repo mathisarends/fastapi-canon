@@ -9,6 +9,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 - [`Composition.run()`](docs/05-composition.md#outside-the-app) runs a registered
   async use case in a fresh request scope from a script or CLI command.
 
+- Register an async callable use case `T` once and use
+  [`Inject[Scoped[T]]`](docs/09-database.md#short-scopes-for-workers-and-streams)
+  for a fresh request scope per call. `Composition` supplies the wrapper
+  unless you provide it explicitly.
+
 ## 0.40.0 - 2026-12-20
 
 ### Breaking changes

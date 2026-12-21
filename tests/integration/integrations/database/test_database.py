@@ -341,10 +341,6 @@ async def test_scoped_use_case_finishes_transaction_before_return(
     class Services(Provider):
         write = provide(Write, scope=Scope.REQUEST)
 
-        @provide(scope=Scope.APP)
-        def scoped_write(self, container: AsyncContainer) -> Scoped[Write]:
-            return Scoped(container, Write)
-
     app = Composition(
         features=[Feature(name="writers", providers=[Services])],
         integrations=[database],
