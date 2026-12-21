@@ -28,6 +28,11 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0420).
   disable integrations in tests. To iterate over registrations, use
   `feature.integrations.parts` and `composition.integrations.enabled`.
 
+### Fixed
+
+- Importing `CanonResponse` from `fastapi_canon` now works as the first Canon
+  import in a process.
+
 ## 0.41.0 - 2026-12-21
 
 ### Breaking changes
