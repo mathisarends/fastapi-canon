@@ -1,0 +1,183 @@
+from fastapi_canon.codegen.errors import ClientNameError
+from fastapi_canon.codegen.schema_emitter import typescript_doc
+
+from .layout import BODY_INDENT, WIDTH, call
+from .namespace import Namespace, SessionNamespace
+from .operations import Argument, SdkOperation
+
+_IMPORTS = {
+    "webrtc": 'import type { ViewerOptions, ViewerSession } from "../runtime/webrtc.js";',
+    "models": 'import type * as M from "../models.js";',
+    "http": 'import type { HttpOptions } from "../runtime/http.js";',
+    "path": 'import { path, type HttpOptions } from "../runtime/http.js";',
+    "sse": 'import type * as Sse from "../runtime/sse/index.js";',
+    "rpc": 'import type { RpcClient } from "../runtime/rpc/client.js";',
+    "observe": 'import { observe } from "../runtime/observe.js";',
+}
+
+
+def features(tree: Namespace) -> dict[str, str]:
+    imports = import_lines(["makeContext", "type ClientOptions"], "./context.js")
+    fields = []
+    members = []
+    result = {}
+    for feature, methods in sorted(tree.items()):
+        assert isinstance(methods, dict)
+        api = _class_name((feature,))
+        imports += import_lines([api], f"./features/{feature}.js")
+        fields.append(f"  readonly {feature}: {api};")
+        members.append(f"    {feature}: new {api}(ctx),")
+        result[f"src/features/{feature}.ts"] = _feature(feature, methods)
+    result["src/client.ts"] = "\n".join(
+        [
+            *imports,
+            "",
+            "export interface Client {",
+            *fields,
+            "  close(): Promise<void>;",
+            "}",
+            "",
+            "export function createClient(config: ClientOptions): Client {",
+            "  const ctx = makeContext(config);",
+            "  return {",
+            *members,
+            "    close: ctx.close,",
+            "  };",
+            "}",
+            "",
+        ]
+    )
+    return result
+
+
+def _feature(feature: str, methods: Namespace) -> str:
+    used: set[str] = set()
+    classes: dict[str, list[str]] = {}
+    _class((feature,), methods, classes=classes, used=used)
+    if "path" in used:
+        used.discard("http")
+    context = ["Resource"]
+    if "session" in used:
+        context += ["Session", "type RpcConnectOptions"]
+    lines = import_lines(context, "../context.js")
+    lines.extend(statement for module, statement in _IMPORTS.items() if module in used)
+    rpc_types = sorted(used & {"RpcRequestOptions", "RpcStream"})
+    if rpc_types:
+        lines += import_lines(rpc_types, "../runtime/rpc/core.js", "import type")
+    for declaration in classes.values():
+        lines += ["", *declaration]
+    return "\n".join(lines) + "\n"
+
+
+def _class(
+    path: tuple[str, ...],
+    node: Namespace,
+    *,
+    classes: dict[str, list[str]],
+    used: set[str],
+    name: str = "",
+    base: str = "Resource",
+) -> str:
+    name = name or _class_name(path)
+    if name in classes:
+        raise ClientNameError(
+            f"Client class name collision at {name}; set operation-names"
+        )
+    lines = classes[name] = [f"export class {name} extends {base} {{"]
+    children = {
+        key: _class((*path, key), value, classes=classes, used=used)
+        for key, value in sorted(node.items())
+        if isinstance(value, dict)
+    }
+    lines += [
+        f"  readonly {key} = new {child}(this);" for key, child in children.items()
+    ]
+    for key, operation in sorted(node.items()):
+        if isinstance(operation, SessionNamespace):
+            operation = _connect(path, operation, classes=classes, used=used)
+        elif not isinstance(operation, SdkOperation):
+            continue
+        used.update(operation.imports)
+        if len(lines) > 1:
+            lines.append("")
+        if doc := typescript_doc(operation.doc, "  "):
+            lines += doc.rstrip("\n").split("\n")
+        lines += _method(key, operation)
+    lines.append("}")
+    return name
+
+
+def _connect(
+    path: tuple[str, ...],
+    session: SessionNamespace,
+    *,
+    classes: dict[str, list[str]],
+    used: set[str],
+) -> SdkOperation:
+    name = _class_name(path).removesuffix("Api") + "Session"
+    _class(
+        (*path, "session"),
+        session.members,
+        classes=classes,
+        used=used,
+        name=name,
+        base="Session",
+    )
+    return SdkOperation(
+        path=(*path, "connect"),
+        source="",
+        arguments=(Argument(text="options?: RpcConnectOptions"),),
+        returns=f"Promise<{name}>",
+        body=(
+            call(
+                "return Resource.connection(this, options).then",
+                [f"(c) => new {name}(c)"],
+                BODY_INDENT,
+            ),
+        ),
+        imports=frozenset({"session"}),
+        doc="Open a session on a dedicated RPC connection.",
+    )
+
+
+def _class_name(path: tuple[str, ...]) -> str:
+    return "".join(part[:1].upper() + part[1:] for part in path) + "Api"
+
+
+def _method(key: str, operation: SdkOperation) -> list[str]:
+    arguments = operation.arguments
+    returns = f": {operation.returns} {{" if operation.returns else " {"
+    lines = [f"  {key}({', '.join(a.text for a in arguments)}){returns}"]
+    if arguments and not _fits(lines[0]):
+        lines = [f"  {key}("]
+        for argument in arguments:
+            comma = "" if argument.text.startswith("...") else ","
+            if argument.wrapped and not _fits(f"    {argument.text}{comma}"):
+                lines += [f"    {line}" for line in argument.wrapped]
+                lines[-1] += comma
+            else:
+                lines.append(f"    {argument.text}{comma}")
+        lines.append(f"  ){returns}")
+    lines += [" " * BODY_INDENT + statement for statement in operation.body]
+    lines.append("  }")
+    return [_continued(line) for line in lines]
+
+
+def _fits(line: str) -> bool:
+    return "\n" not in line and len(line) <= WIDTH
+
+
+def _continued(line: str) -> str:
+    indent = line[: len(line) - len(line.lstrip())]
+    return line.replace("\n", "\n" + indent)
+
+
+def import_lines(names: list[str], module: str, statement: str = "import") -> list[str]:
+    line = f'{statement} {{ {", ".join(names)} }} from "{module}";'
+    if len(line) <= WIDTH or len(names) == 1:
+        return [line]
+    return [
+        f"{statement} {{",
+        *(f"  {name}," for name in names),
+        f'}} from "{module}";',
+    ]

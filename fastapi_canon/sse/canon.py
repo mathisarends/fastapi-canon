@@ -13,10 +13,14 @@ from starlette.routing import Match
 from fastapi_canon.error import AnyError, ErrorConfigurationError, ErrorRegistry
 from fastapi_canon.error.catalog import app_registry, internal_problem, problem_for
 from fastapi_canon.error.openapi import inherited_contract
-from fastapi_canon.routing.declarations import normalize_raises
-from fastapi_canon.routing.http import CanonRouter
-from fastapi_canon.routing.traversal import iter_contract_routes
-from fastapi_canon.sse.router import (
+from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.routing import (
+    CanonRouter,
+    normalize_raises,
+)
+from fastapi_canon.traversal import iter_contract_routes
+
+from .router import (
     ServerSentEvent,
     StreamRouter,
     validate_endpoint,
@@ -104,11 +108,13 @@ def _terminal_stream(
                 async for item in iterator:
                     if isinstance(item, ServerSentEvent):
                         if item.event and item.event.startswith("canon."):
-                            raise ValueError("canon.* SSE event names are reserved")
+                            raise ConfigurationError(
+                                "canon.* SSE event names are reserved"
+                            )
                         if item.raw_data is not None or (
                             item.comment is not None and item.data is None
                         ):
-                            raise ValueError(
+                            raise ConfigurationError(
                                 "Canon streams require typed JSON business events"
                             )
                         value = adapter.validate_python(item.data)

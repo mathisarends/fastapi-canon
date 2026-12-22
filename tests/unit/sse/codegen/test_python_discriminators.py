@@ -1,7 +1,7 @@
 from typing import Annotated, Literal
 
 import pytest
-from fastapi_canon.sse.codegen.python import generate_python
+from fastapi_canon.sse.codegen import generate_python
 from pydantic import Field, TypeAdapter, ValidationError, create_model
 from tests.unit.sse.codegen.helpers import event_contract, load_models
 
@@ -23,19 +23,31 @@ def test_discriminator_uses_python_field_name_and_preserves_wire_alias(tmp_path,
             adapter.validate_python({alias: "unknown"})
 
 
-@pytest.mark.parametrize("optional", [False, True])
-def test_multiple_discriminator_values_remain_literals(tmp_path, optional):
-    default = "second" if optional else ...
+def multiple_value_files(default):
     first = create_model("First", kind=(Literal["first", "second"], default))
     last = create_model("Last", kind=(Literal["last"], ...))
     event = Annotated[first | last, Field(discriminator="kind")]
-    with load_models(tmp_path, generate_python(event_contract(event))) as models:
-        adapter = TypeAdapter(models.EventsEvent)
-        for value in ("first", "second", "last"):
-            parsed = adapter.validate_python({"kind": value})
-            assert parsed.kind is getattr(models.EventsEventKind, value.upper())
-        if optional:
-            assert models.First().kind is models.EventsEventKind.SECOND
-            assert models.First().model_dump(exclude_unset=True) == {}
+    return generate_python(event_contract(event))
+
+
+def parsed_kinds(models):
+    adapter = TypeAdapter(models.EventsEvent)
+    return [
+        adapter.validate_python({"kind": value}).kind
+        for value in ("first", "second", "last")
+    ]
+
+
+@pytest.mark.parametrize("default", [..., "second"], ids=["required", "optional"])
+def test_multiple_discriminator_values_remain_literals(tmp_path, default):
+    with load_models(tmp_path, multiple_value_files(default)) as models:
+        kinds = models.EventsEventKind
+        assert parsed_kinds(models) == [kinds.FIRST, kinds.SECOND, kinds.LAST]
         with pytest.raises(ValidationError):
-            adapter.validate_python({"kind": "unknown"})
+            TypeAdapter(models.EventsEvent).validate_python({"kind": "unknown"})
+
+
+def test_optional_discriminator_defaults_to_its_declared_value(tmp_path):
+    with load_models(tmp_path, multiple_value_files("second")) as models:
+        assert models.First().kind is models.EventsEventKind.SECOND
+        assert models.First().model_dump(exclude_unset=True) == {}

@@ -1,6 +1,7 @@
-from fastapi_canon.codegen.generators import ClientLanguage
-from fastapi_canon.sse.codegen.ir import Operation
-from fastapi_canon.sse.codegen.names import identifier
+from fastapi_canon.codegen import ClientLanguage
+
+from .ir import Operation
+from .names import identifier
 
 
 def operation_doc(operation: Operation, language: ClientLanguage) -> str:

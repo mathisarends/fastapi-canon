@@ -1,0 +1,239 @@
+import ast
+from collections import deque
+from collections.abc import Iterator
+
+type FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
+ROUTER_INCLUDES = frozenset({"include_router", "include_routers"})
+
+
+def mounts_router(node: ast.Call) -> bool:
+    return (
+        isinstance(node.func, ast.Attribute) and node.func.attr in ROUTER_INCLUDES
+    ) or any(
+        item.arg in {"router_factory", "routers", "include"} for item in node.keywords
+    )
+
+
+def has_parameters(args: ast.arguments) -> bool:
+    return bool(
+        args.posonlyargs or args.args or args.kwonlyargs or args.vararg or args.kwarg
+    )
+
+
+def parameter_defaults(arguments: ast.arguments) -> dict[str, ast.expr]:
+    positional = [item.arg for item in [*arguments.posonlyargs, *arguments.args]]
+    defaults = dict(
+        zip(
+            positional[len(positional) - len(arguments.defaults) :],
+            arguments.defaults,
+            strict=True,
+        )
+    )
+    defaults.update(
+        (item.arg, default)
+        for item, default in zip(
+            arguments.kwonlyargs, arguments.kw_defaults, strict=True
+        )
+        if default is not None
+    )
+    return defaults
+
+
+def walk_executed(body: list[ast.stmt]) -> Iterator[ast.AST]:
+    pending: list[ast.AST] = list(body)
+    while pending:
+        node = pending.pop()
+        yield node
+        if not isinstance(
+            node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef | ast.Lambda
+        ):
+            pending.extend(ast.iter_child_nodes(node))
+
+
+def scope_nodes(statement: ast.stmt) -> Iterator[ast.AST]:
+    pending: list[ast.AST] = [statement]
+    while pending:
+        node = pending.pop()
+        yield node
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            pending.extend(node.decorator_list)
+            pending.extend(node.args.defaults)
+            pending.extend(item for item in node.args.kw_defaults if item)
+            continue
+        pending.extend(ast.iter_child_nodes(node))
+
+
+def reference_positions(node: ast.AST) -> Iterator[ast.AST]:
+    match node:
+        case ast.Call(func=func):
+            yield func
+            if (
+                isinstance(func, ast.Name)
+                and func.id in {"isinstance", "issubclass"}
+                and len(node.args) == 2
+            ):
+                yield from ast.walk(node.args[1])
+        case ast.arg(annotation=annotation) if annotation is not None:
+            yield from ast.walk(annotation)
+        case ast.FunctionDef() | ast.AsyncFunctionDef() if node.returns is not None:
+            yield from ast.walk(node.returns)
+        case ast.AnnAssign(annotation=annotation):
+            yield from ast.walk(annotation)
+        case ast.ExceptHandler(type=handled) if handled is not None:
+            yield from ast.walk(handled)
+        case ast.ClassDef(bases=bases, keywords=keywords):
+            for item in [*bases, *(keyword.value for keyword in keywords)]:
+                yield from ast.walk(item)
+        case ast.Attribute(value=value, ctx=ast.Load()):
+            yield value
+        case ast.Raise(exc=raised) if raised is not None:
+            yield raised
+        case ast.MatchClass(cls=matched):
+            yield matched
+
+
+def keyword_value(node: ast.Call, name: str) -> ast.expr | None:
+    return next((item.value for item in node.keywords if item.arg == name), None)
+
+
+def nested_statements(body: list[ast.stmt]) -> Iterator[ast.stmt]:
+    for statement in body:
+        yield statement
+        if isinstance(statement, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            continue
+        for attribute in ("body", "orelse", "finalbody", "handlers", "cases"):
+            for child in getattr(statement, attribute, ()):
+                if isinstance(child, ast.stmt):
+                    yield from nested_statements([child])
+                else:
+                    yield from nested_statements(child.body)
+
+
+def assigned_names(statement: ast.stmt, receiver: str | None) -> list[str]:
+    targets: list[ast.expr]
+    match statement:
+        case ast.AnnAssign(target=annotated):
+            targets = [annotated]
+        case ast.Assign():
+            targets = statement.targets
+        case _:
+            return []
+    names: list[str] = []
+    for target in targets:
+        match target:
+            case ast.Name(id=name) if receiver is None:
+                names.append(name)
+            case ast.Attribute(value=ast.Name(id=owner), attr=name) if (
+                owner == receiver
+            ):
+                names.append(name)
+    return names
+
+
+def union_members(node: ast.expr) -> list[ast.expr]:
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+        return [*union_members(node.left), *union_members(node.right)]
+    return [node]
+
+
+def walk_scopes(tree: ast.Module) -> Iterator[tuple[ast.AST, bool]]:
+    pending: deque[tuple[ast.AST, bool]] = deque([(tree, True)])
+    while pending:
+        node, module_scope = pending.popleft()
+        yield node, module_scope
+        child_scope = module_scope and not isinstance(
+            node,
+            ast.FunctionDef
+            | ast.AsyncFunctionDef
+            | ast.ClassDef
+            | ast.Lambda
+            | ast.ListComp
+            | ast.SetComp
+            | ast.DictComp
+            | ast.GeneratorExp,
+        )
+        pending.extend((child, child_scope) for child in ast.iter_child_nodes(node))
+
+
+def is_super_call(node: ast.expr) -> bool:
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "super"
+    )
+
+
+def pattern_names(pattern: ast.pattern) -> list[str]:
+    names: list[str] = []
+    for child in ast.walk(pattern):
+        match child:
+            case ast.MatchAs(name=str(name)) | ast.MatchStar(name=str(name)):
+                names.append(name)
+            case ast.MatchMapping(rest=str(name)):
+                names.append(name)
+    return names
+
+
+def always_raises(node: ast.AST) -> bool:
+    if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+        for statement in node.body:
+            match statement:
+                case ast.Raise():
+                    return True
+                case ast.Expr() | ast.Assign() | ast.AnnAssign() | ast.Pass():
+                    continue
+                case _:
+                    return False
+    return False
+
+
+def exit_suppression(node: ast.AST) -> bool | None:
+    if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+        return None
+    returns = [
+        child for child in executed_nodes(node.body) if isinstance(child, ast.Return)
+    ]
+    if not returns:
+        return False
+    if len(returns) != 1 or returns[0] not in node.body:
+        return None
+    value = returns[0].value
+    if value is None:
+        return False
+    if isinstance(value, ast.Constant):
+        if value.value is None or value.value is False:
+            return False
+        if value.value is True:
+            return True
+    return None
+
+
+def is_generator(node: ast.AST) -> bool:
+    return isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and any(
+        isinstance(child, ast.Yield | ast.YieldFrom)
+        for child in executed_nodes(node.body)
+    )
+
+
+def exits(body: list[ast.stmt]) -> bool:
+    return any(
+        isinstance(statement, ast.Return | ast.Raise | ast.Continue | ast.Break)
+        for statement in body
+    )
+
+
+def executed_nodes(body: list[ast.stmt]) -> list[ast.AST]:
+    result: list[ast.AST] = []
+
+    def visit(node: ast.AST) -> None:
+        if isinstance(
+            node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef | ast.Lambda
+        ):
+            return
+        result.append(node)
+        for child in ast.iter_child_nodes(node):
+            visit(child)
+
+    for node in body:
+        visit(node)
+    return result

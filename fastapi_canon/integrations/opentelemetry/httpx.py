@@ -7,9 +7,10 @@ from importlib import import_module
 from importlib.util import find_spec
 from typing import TYPE_CHECKING, Any
 
-from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.opentelemetry.declarations import Telemetry
-from fastapi_canon.integrations.opentelemetry.resources import (
+from fastapi_canon.errors import FeatureConfigurationError, MissingDependencyError
+
+from .declarations import Telemetry
+from .resources import (
     claim_resource,
     is_claimed,
 )
@@ -28,7 +29,7 @@ def instrument_httpx[T](
     from opentelemetry.metrics import NoOpMeterProvider
     from opentelemetry.trace import NoOpTracerProvider
 
-    from fastapi_canon.integrations.opentelemetry.httpx_tracing import (
+    from .httpx_tracing import (
         HttpInstrumentationProvider,
     )
 
@@ -78,7 +79,7 @@ class HttpxClients:
 
     def __post_init__(self) -> None:
         if find_spec("opentelemetry.instrumentation.httpx") is None:
-            raise ModuleNotFoundError(
+            raise MissingDependencyError(
                 "HttpxClients requires fastapi-canon[otel-httpx]",
                 name="opentelemetry.instrumentation.httpx",
             )

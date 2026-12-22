@@ -22,6 +22,7 @@ from examples.canonical_errors.app import create_app
 from fastapi_canon.codegen.cli import main
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
+from fastapi_canon.errors import CanonError
 from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.fixtures.app_sdk_sockets import app as sockets
 from tests.fixtures.app_sdk_sockets import mixed
@@ -604,7 +605,7 @@ def test_nested_schema_reuses_only_an_identical_declaration(tmp_path: Path) -> N
     assert result.details == data["details"]
     conflict["$defs"] = {"ActivationReason": {"type": "integer"}}
     contract.write_text(json.dumps(document), encoding="utf-8")
-    with pytest.raises(ValueError, match="collision") as failure:
+    with pytest.raises(CanonError, match="collision") as failure:
         generate(load_config(config), offline=True)
     assert first in str(failure.value) and nested in str(failure.value)
 
@@ -621,7 +622,7 @@ def test_invalid_python_selection_fails_before_writing(
     tmp_path: Path, setting: str, message: str
 ) -> None:
     config = _project(tmp_path, settings=setting)
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(CanonError, match=message):
         generate(load_config(config))
     assert not (tmp_path / "clients").exists()
 

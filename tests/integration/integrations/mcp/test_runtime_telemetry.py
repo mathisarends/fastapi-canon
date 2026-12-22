@@ -74,9 +74,20 @@ class ToolCapabilityVerifier(TokenVerifier):
         )
 
 
-@pytest.mark.parametrize("telemetry_enabled", [False, True], ids=["off", "on"])
+@pytest.mark.parametrize(
+    ("telemetry_enabled", "port_span_names"),
+    [
+        pytest.param(False, set(), id="off"),
+        pytest.param(
+            True,
+            {"ToolAccessRegistry.verify", "ToolAccessRegistry.execute"},
+            id="on",
+        ),
+    ],
+)
 async def test_typed_capability_authentication_over_instrumented_http(
     telemetry_enabled: bool,
+    port_span_names: set[str],
 ) -> None:
     registry = ToolAccessRegistry()
     await registry.issue("turn-capability", ToolCapability("turn-1", ("read",)))
@@ -146,15 +157,8 @@ async def test_typed_capability_authentication_over_instrumented_http(
             assert revoked.status_code == 401
 
         assert registry.executions == [("turn-1", "read")]
-        port_spans = [
-            span
+        assert {
+            span.name
             for span in capture.spans
             if span.name.startswith("ToolAccessRegistry.")
-        ]
-        if telemetry_enabled:
-            assert {span.name for span in port_spans} == {
-                "ToolAccessRegistry.verify",
-                "ToolAccessRegistry.execute",
-            }
-        else:
-            assert port_spans == []
+        } == port_span_names

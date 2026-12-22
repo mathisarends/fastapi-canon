@@ -1,7 +1,8 @@
 from importlib import import_module
 from typing import TYPE_CHECKING
 
-from ..errors import ErrorConfigurationError
+from fastapi_canon.errors import ErrorConfigurationError
+
 from .contracts import AnyError, ErrorCatalog
 from .error import Error
 from .problem import Problem

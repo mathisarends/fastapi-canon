@@ -1,6 +1,4 @@
 import asyncio
-import importlib.util
-import sys
 from collections.abc import AsyncIterator
 from enum import StrEnum
 
@@ -19,11 +17,10 @@ from examples.sse.agent_runs.generated_python.runtime import iter_sse
 from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
 from fastapi_canon import Composition, Feature, Router
+from fastapi_canon.sse.codegen import build_ir, export_schema, generate_python
 from fastapi_canon.sse.codegen.cli import main
-from fastapi_canon.sse.codegen.ir import build_ir
-from fastapi_canon.sse.codegen.openapi import export_schema
-from fastapi_canon.sse.codegen.python import generate_python
 from pydantic import TypeAdapter
+from tests.unit.sse.codegen.helpers import load_models, load_package
 
 
 class Chunks(httpx.AsyncByteStream):
@@ -208,15 +205,7 @@ def test_optional_literal_defaults_produce_valid_discriminator_models(tmp_path):
     started["required"].remove("type")
     started["properties"]["type"]["default"] = "run.started"
     files = generate_python(build_ir(document))
-    model_file = tmp_path / "models.py"
-    model_file.write_text(files["models.py"], encoding="utf-8")
-    spec = importlib.util.spec_from_file_location(
-        "generated_default_models", model_file
-    )
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    try:
-        spec.loader.exec_module(module)
+    with load_models(tmp_path, files) as module:
         event = module.RunStarted(run_id="default")
         assert event.type is module.RunEventType.RUN_STARTED
         assert event.model_dump(exclude_unset=True) == {"run_id": "default"}
@@ -224,8 +213,6 @@ def test_optional_literal_defaults_produce_valid_discriminator_models(tmp_path):
             '{"type":"run.started","run_id":"ok"}'
         )
         assert parsed.type is module.RunEventType.RUN_STARTED
-    finally:
-        sys.modules.pop(spec.name)
 
 
 async def test_python_client_keeps_parameters_named_like_its_locals(tmp_path):
@@ -244,20 +231,8 @@ async def test_python_client_keeps_parameters_named_like_its_locals(tmp_path):
     app = Composition(features=[Feature(name="events", routers=[router])]).build(
         FastAPI()
     )
-    package = tmp_path / "search_sdk"
-    for name, source in generate_python(build_ir(export_schema(app))).items():
-        target = package / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(source, encoding="utf-8")
-    spec = importlib.util.spec_from_file_location(
-        package.name,
-        package / "__init__.py",
-        submodule_search_locations=[str(package)],
-    )
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[package.name] = module
-    try:
-        spec.loader.exec_module(module)
+    files = generate_python(build_ir(export_schema(app)))
+    with load_package(tmp_path / "search_sdk", files) as module:
         transport = httpx.ASGITransport(app=app)
         async with (
             httpx.AsyncClient(transport=transport) as http,
@@ -267,10 +242,6 @@ async def test_python_client_keeps_parameters_named_like_its_locals(tmp_path):
                 query="needle", headers="h", content="c", adapter="a"
             )
             events = [event async for event in stream]
-    finally:
-        for name in tuple(sys.modules):
-            if name.partition(".")[0] == package.name:
-                del sys.modules[name]
 
     assert events == ["needle"]
     assert received == [("needle", "h", "c", "a")]

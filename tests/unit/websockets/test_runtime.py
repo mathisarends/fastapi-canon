@@ -18,15 +18,18 @@ from fastapi_canon.websockets import (
     RpcConnectionClose,
     RpcErrorBinding,
     RpcErrorCode,
+    RpcInvalidParamsError,
     RpcRejection,
     RpcRequestCancelledError,
     RpcRequestTimeoutError,
+    ServeOptions,
     WebSocketNamespace,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
 
 from tests.fixtures.websockets import CamelModel
 from tests.unit.websockets.deadlines import ControlledDeadlines
+from tests.unit.websockets.tasks import blocked_writes, released, serving_all
 from tests.unit.websockets.testing import InMemorySocket, RpcTestClient
 
 
@@ -53,15 +56,47 @@ def cancel_notification(request_id):
 
 
 @asynccontextmanager
-async def deadline_socket(app, socket=None):
+async def deadline_socket(app, socket=None, options=None):
     socket = socket or InMemorySocket("/rpc")
-    serving = asyncio.create_task(app.serve(socket))
+    serving = asyncio.create_task(app.serve(socket, options))
     try:
         async with asyncio.timeout(2):
             yield socket, serving
     finally:
         await socket.client_disconnect()
         await asyncio.wait_for(serving, 1)
+
+
+@pytest.fixture
+def pending_capacities(monkeypatch):
+    import fastapi_canon.websockets.sessions as sessions_module
+
+    capacities = []
+    original = sessions_module.PendingRequests
+
+    def capture(limit):
+        result = original(limit)
+        capacities.append(result)
+        return result
+
+    monkeypatch.setattr(sessions_module, "PendingRequests", capture)
+    return capacities
+
+
+async def fail_request(socket, serving, release):
+    release.set()
+    await socket.client_receive()
+
+
+async def disconnect_client(socket, serving, release):
+    await socket.client_disconnect()
+    await serving
+
+
+async def shut_down_server(socket, serving, release):
+    serving.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await serving
 
 
 async def test_hung_calls_expire_including_queued_batch_item_and_release_capacity(
@@ -151,45 +186,40 @@ async def test_cancel_bypasses_saturated_slots_preserves_id_types_and_cleans_sco
         middleware=[recorder],
     )
     app.socket("/rpc", namespaces=[channel])
-    socket = InMemorySocket("/rpc")
-    serving = asyncio.create_task(app.serve(socket, resolver=Resolver()))
-    try:
-        async with asyncio.timeout(2):
-            await socket.client_send(json.dumps(deadline_request(1)))
-            await entered.wait()
-            await socket.client_send(json.dumps(deadline_request("1")))
-            await recorder.started.get()
-            await recorder.started.get()
-            await socket.client_send(json.dumps(cancel_notification("unknown")))
-            await socket.client_send(json.dumps(deadline_request(9, "deadlines.ping")))
-            rejection = json.loads(await socket.client_receive())
-            assert rejection["error"]["data"]["code"] == "pending_limit"
-            await socket.client_send(json.dumps(cancel_notification("1")))
-            queued = json.loads(await socket.client_receive())
-            assert queued["id"] == "1"
-            assert queued["error"]["code"] == -32800
-            assert queued["error"]["data"]["code"] == "request_cancelled"
-            assert not stopped.is_set()
-            await socket.client_send(json.dumps(cancel_notification(1)))
-            running = json.loads(await socket.client_receive())
-            assert running["id"] == 1 and type(running["id"]) is int
-            assert running["error"]["data"]["code"] == "request_cancelled"
-            assert stopped.is_set()
-            assert exits == [True]
-            scopes = [await recorder.finished.get() for _ in range(3)]
-            cancelled = [
-                s
-                for s in scopes
-                if isinstance(s.outcome.error, RpcRequestCancelledError)
-            ]
-            assert len(cancelled) == 2
-            assert all(s.outcome.cancelled for s in cancelled)
-            await socket.client_send(json.dumps(cancel_notification(1)))
-            await socket.client_send(json.dumps(deadline_request(10, "deadlines.ping")))
-            assert json.loads(await socket.client_receive())["result"] == "pong"
-    finally:
-        await socket.client_disconnect()
-        await asyncio.wait_for(serving, 1)
+    async with (
+        asyncio.timeout(10),
+        deadline_socket(app, options=ServeOptions(resolver=Resolver())) as (socket, _),
+    ):
+        await socket.client_send(json.dumps(deadline_request(1)))
+        await entered.wait()
+        await socket.client_send(json.dumps(deadline_request("1")))
+        await recorder.started.get()
+        await recorder.started.get()
+        await socket.client_send(json.dumps(cancel_notification("unknown")))
+        await socket.client_send(json.dumps(deadline_request(9, "deadlines.ping")))
+        rejection = json.loads(await socket.client_receive())
+        assert rejection["error"]["data"]["code"] == "pending_limit"
+        await socket.client_send(json.dumps(cancel_notification("1")))
+        queued = json.loads(await socket.client_receive())
+        assert queued["id"] == "1"
+        assert queued["error"]["code"] == -32800
+        assert queued["error"]["data"]["code"] == "request_cancelled"
+        assert not stopped.is_set()
+        await socket.client_send(json.dumps(cancel_notification(1)))
+        running = json.loads(await socket.client_receive())
+        assert running["id"] == 1 and type(running["id"]) is int
+        assert running["error"]["data"]["code"] == "request_cancelled"
+        assert stopped.is_set()
+        assert exits == [True]
+        scopes = [await recorder.finished.get() for _ in range(3)]
+        cancelled = [
+            s for s in scopes if isinstance(s.outcome.error, RpcRequestCancelledError)
+        ]
+        assert len(cancelled) == 2
+        assert all(s.outcome.cancelled for s in cancelled)
+        await socket.client_send(json.dumps(cancel_notification(1)))
+        await socket.client_send(json.dumps(deadline_request(10, "deadlines.ping")))
+        assert json.loads(await socket.client_receive())["result"] == "pong"
 
 
 async def test_same_batch_cancel_before_task_start_keeps_one_batch_response():
@@ -262,38 +292,50 @@ async def test_malformed_cancel_notifications_do_not_cancel_work(invalid):
             assert json.loads(await socket.client_receive())["result"] == "completed"
 
 
-@pytest.mark.parametrize("batch", [False, True])
-async def test_duplicate_in_flight_ids_close_without_overwriting_original(batch):
+def blocking_deadlines(entered, stopped):
+    channel = WebSocketNamespace("deadlines")
+
+    @channel.method()
+    async def work() -> None:
+        entered.set()
+        try:
+            await asyncio.Future()
+        finally:
+            stopped.set()
+
+    app = RpcDefinition()
+    app.socket("/rpc", namespaces=[channel])
+    return app
+
+
+async def test_duplicate_in_flight_id_closes_and_stops_the_original():
     async with asyncio.timeout(10):
         entered, stopped = asyncio.Event(), asyncio.Event()
-        channel = WebSocketNamespace("deadlines")
-
-        @channel.method()
-        async def work() -> None:
-            entered.set()
-            try:
-                await asyncio.Future()
-            finally:
-                stopped.set()
-
-        app = RpcDefinition()
-        app.socket("/rpc", namespaces=[channel])
+        app = blocking_deadlines(entered, stopped)
         async with deadline_socket(app) as (socket, serving):
-            if batch:
-                await socket.client_send(
-                    json.dumps([deadline_request(1), deadline_request(1)])
-                )
-            else:
-                await socket.client_send(json.dumps(deadline_request(1)))
-                await entered.wait()
-                await socket.client_send(json.dumps(deadline_request(1)))
+            await socket.client_send(json.dumps(deadline_request(1)))
+            await entered.wait()
+            await socket.client_send(json.dumps(deadline_request(1)))
             await serving
             assert socket.closed == (
                 RpcConnectionClose.PROTOCOL_ERROR,
                 "Duplicate in-flight request id",
             )
-            if not batch:
-                assert stopped.is_set()
+            assert stopped.is_set()
+
+
+async def test_duplicate_ids_in_one_batch_close_the_connection():
+    async with asyncio.timeout(10):
+        app = blocking_deadlines(asyncio.Event(), asyncio.Event())
+        async with deadline_socket(app) as (socket, serving):
+            await socket.client_send(
+                json.dumps([deadline_request(1), deadline_request(1)])
+            )
+            await serving
+            assert socket.closed == (
+                RpcConnectionClose.PROTOCOL_ERROR,
+                "Duplicate in-flight request id",
+            )
 
 
 @pytest.mark.parametrize(
@@ -302,8 +344,6 @@ async def test_duplicate_in_flight_ids_close_without_overwriting_original(batch)
 )
 async def test_cancel_is_processed_while_writer_and_outgoing_queue_are_full(invalid):
     async with asyncio.timeout(10):
-        from fastapi_canon.websockets.testing import SocketFaults
-
         entered, stopped = asyncio.Event(), asyncio.Event()
         recorder = DeadlineRecorder()
         channel = WebSocketNamespace("deadlines")
@@ -316,15 +356,13 @@ async def test_cancel_is_processed_while_writer_and_outgoing_queue_are_full(inva
             finally:
                 stopped.set()
 
-        faults = SocketFaults()
-        faults.block()
-        socket = InMemorySocket("/rpc", server_to_client=faults)
         app = RpcDefinition(
             limits=Limits(max_pending_requests=2, max_queue_size=1),
             middleware=[recorder],
         )
         app.socket("/rpc", namespaces=[channel])
-        try:
+        with blocked_writes() as faults:
+            socket = InMemorySocket("/rpc", server_to_client=faults)
             async with deadline_socket(app, socket) as (socket, _):
                 await socket.client_send(json.dumps(deadline_request(1)))
                 await entered.wait()
@@ -341,8 +379,6 @@ async def test_cancel_is_processed_while_writer_and_outgoing_queue_are_full(inva
                 await socket.client_send(json.dumps(cancel_notification(1)))
                 await stopped.wait()
                 faults.unblock()
-        finally:
-            faults.unblock()
 
 
 @pytest.mark.parametrize("phase", ["enter", "exit"])
@@ -439,24 +475,19 @@ async def test_response_frames_from_the_client_are_invalid_requests():
         assert json.loads(await socket.client_receive())["result"] == 42
 
 
-@pytest.mark.parametrize("ending", ["disconnect", "shutdown"])
+@pytest.mark.parametrize(
+    "end",
+    [
+        pytest.param(disconnect_client, id="disconnect"),
+        pytest.param(shut_down_server, id="shutdown"),
+    ],
+)
 async def test_shutdown_cancellation_releases_admission_without_cancelled_responses(
-    monkeypatch, ending
+    pending_capacities, end
 ):
     async with asyncio.timeout(10):
-        import fastapi_canon.websockets.runtime as runtime_module
-
-        capacities = []
-        original = runtime_module.PendingRequests
-
-        def capture(limit):
-            result = original(limit)
-            capacities.append(result)
-            return result
-
-        monkeypatch.setattr(runtime_module, "PendingRequests", capture)
         before = asyncio.all_tasks()
-        entered, stopped = asyncio.Event(), asyncio.Event()
+        entered, stopped, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
         recorder = DeadlineRecorder()
         channel = WebSocketNamespace("deadlines")
 
@@ -464,7 +495,7 @@ async def test_shutdown_cancellation_releases_admission_without_cancelled_respon
         async def work() -> None:
             entered.set()
             try:
-                await asyncio.Future()
+                await release.wait()
             finally:
                 stopped.set()
 
@@ -474,19 +505,13 @@ async def test_shutdown_cancellation_releases_admission_without_cancelled_respon
         serving = asyncio.create_task(app.serve(socket))
         await socket.client_send(json.dumps(deadline_request(1)))
         await asyncio.wait_for(entered.wait(), 1)
-        if ending == "shutdown":
-            serving.cancel()
-            with pytest.raises(asyncio.CancelledError):
-                await serving
-        else:
-            await socket.client_disconnect()
-            await serving
+        await end(socket, serving, release)
         assert stopped.is_set()
         scope = await recorder.finished.get()
         assert scope.outcome.cancelled
         assert isinstance(scope.outcome.error, asyncio.CancelledError)
         assert scope.outcome.response is None
-        assert capacities[0].count == 0
+        assert pending_capacities[0].count == 0
         assert not asyncio.all_tasks() - before
 
 
@@ -712,9 +737,7 @@ async def test_pending_rejection_logs_are_bounded_even_at_debug(caplog) -> None:
             middleware=[Instrumentation()], limits=Limits(max_pending_requests=1)
         )
         app.socket("/rpc", namespaces=[channel])
-        socket = InMemorySocket("/rpc")
-        serving = asyncio.create_task(app.serve(socket))
-        try:
+        async with deadline_socket(app) as (socket, _), released(release):
             await socket.client_send(
                 json.dumps({"jsonrpc": "2.0", "id": 1, "method": "flood.wait"})
             )
@@ -730,10 +753,6 @@ async def test_pending_rejection_logs_are_bounded_even_at_debug(caplog) -> None:
                 assert response["error"]["data"]["code"] == "pending_limit"
             release.set()
             assert json.loads(await socket.client_receive())["id"] == 1
-        finally:
-            release.set()
-            await socket.client_disconnect()
-            await serving
         records = [r for r in caplog.records if "max_pending_requests" in r.message]
         assert len(records) == 2
         assert [r.levelno for r in records] == [logging.WARNING, logging.DEBUG]
@@ -759,7 +778,8 @@ async def test_requests_beyond_the_pending_limit_are_rejected() -> None:
         socket = InMemorySocket("/rpc")
         task = asyncio.create_task(
             pending_service.serve(
-                socket, limits=Limits(max_concurrency=1, max_pending_requests=2)
+                socket,
+                ServeOptions(limits=Limits(max_concurrency=1, max_pending_requests=2)),
             )
         )
         await asyncio.sleep(0)
@@ -803,8 +823,6 @@ async def test_batches_reserve_capacity_per_item_and_preserve_response_shape():
 
         app = RpcDefinition(limits=Limits(max_concurrency=2, max_pending_requests=2))
         app.socket("/rpc", namespaces=[channel])
-        socket = InMemorySocket("/rpc")
-        serving = asyncio.create_task(app.serve(socket))
 
         def request(value, request_id=None):
             message = {
@@ -816,7 +834,7 @@ async def test_batches_reserve_capacity_per_item_and_preserve_response_shape():
                 message["id"] = request_id
             return message
 
-        try:
+        async with deadline_socket(app) as (socket, _), released(release):
             await socket.client_send(
                 json.dumps(
                     [request("first", 1), request("notification"), request("excess", 2)]
@@ -849,10 +867,6 @@ async def test_batches_reserve_capacity_per_item_and_preserve_response_shape():
                 "value": "after"
             }
             assert started.qsize() == 1
-        finally:
-            release.set()
-            await socket.client_disconnect()
-            await serving
 
 
 @pytest.mark.parametrize(
@@ -866,9 +880,7 @@ async def test_batches_reserve_capacity_per_item_and_preserve_response_shape():
 )
 async def test_invalid_batches_do_not_consume_admission_or_create_nested_batches(frame):
     async with asyncio.timeout(10):
-        socket = InMemorySocket("/rpc")
-        serving = asyncio.create_task(service.serve(socket))
-        try:
+        async with deadline_socket(service) as (socket, _):
             await socket.client_send(json.dumps(frame))
             response = json.loads(await socket.client_receive())
             failures = response if isinstance(response, list) else [response]
@@ -888,26 +900,22 @@ async def test_invalid_batches_do_not_consume_admission_or_create_nested_batches
             assert json.loads(await socket.client_receive())["result"] == {
                 "value": "ok"
             }
-        finally:
-            await socket.client_disconnect()
-            await serving
 
 
-@pytest.mark.parametrize("ending", ["success", "failure", "cancel", "disconnect"])
-async def test_item_capacity_is_released_after_every_outcome(ending, monkeypatch):
+@pytest.mark.parametrize(
+    ("error", "responses"),
+    [
+        pytest.param(None, 1, id="success"),
+        pytest.param(
+            RpcInvalidParamsError(message="controlled failure"), 1, id="failure"
+        ),
+        pytest.param(asyncio.CancelledError(), 0, id="cancel"),
+    ],
+)
+async def test_item_capacity_is_released_after_every_outcome(
+    pending_capacities, error, responses
+):
     async with asyncio.timeout(10):
-        import fastapi_canon.websockets.runtime as runtime_module
-        from fastapi_canon.websockets import RpcInvalidParamsError
-
-        capacities = []
-        original = runtime_module.PendingRequests
-
-        def capacity(limit):
-            result = original(limit)
-            capacities.append(result)
-            return result
-
-        monkeypatch.setattr(runtime_module, "PendingRequests", capacity)
         entered, release, finished = asyncio.Event(), asyncio.Event(), asyncio.Event()
         channel = WebSocketNamespace("release")
 
@@ -916,10 +924,8 @@ async def test_item_capacity_is_released_after_every_outcome(ending, monkeypatch
             entered.set()
             try:
                 await release.wait()
-                if ending == "failure":
-                    raise RpcInvalidParamsError(message="controlled failure")
-                if ending == "cancel":
-                    raise asyncio.CancelledError
+                if error is not None:
+                    raise error
             finally:
                 finished.set()
 
@@ -929,49 +935,45 @@ async def test_item_capacity_is_released_after_every_outcome(ending, monkeypatch
 
         app = RpcDefinition(limits=Limits(max_pending_requests=1))
         app.socket("/rpc", namespaces=[channel])
-        socket = InMemorySocket("/rpc")
-        serving = asyncio.create_task(app.serve(socket))
-        try:
-            await socket.client_send(
-                json.dumps(
-                    [
-                        {
-                            "jsonrpc": "2.0",
-                            "id": 1,
-                            "method": "release.work",
-                        }
-                    ]
-                )
-            )
+        async with deadline_socket(app) as (socket, _), released(release):
+            await socket.client_send(json.dumps([deadline_request(1, "release.work")]))
             await entered.wait()
-            assert capacities[0].count == 1
-            if ending == "disconnect":
-                await socket.client_disconnect()
-                await serving
-            else:
-                release.set()
-                await finished.wait()
-                if ending != "cancel":
-                    await socket.client_receive()
-                async with asyncio.timeout(1):
-                    while capacities[0].count:
-                        await asyncio.sleep(0)
-                await socket.client_send(
-                    json.dumps(
-                        {
-                            "jsonrpc": "2.0",
-                            "id": 2,
-                            "method": "release.ready",
-                        }
-                    )
-                )
-                assert json.loads(await socket.client_receive())["result"] == "ok"
-        finally:
+            assert pending_capacities[0].count == 1
             release.set()
-            await socket.client_disconnect()
-            await serving
+            await finished.wait()
+            for _ in range(responses):
+                await socket.client_receive()
+            async with asyncio.timeout(1):
+                while pending_capacities[0].count:
+                    await asyncio.sleep(0)
+            await socket.client_send(json.dumps(deadline_request(2, "release.ready")))
+            assert json.loads(await socket.client_receive())["result"] == "ok"
         assert finished.is_set()
-        assert capacities[0].count == 0
+        assert pending_capacities[0].count == 0
+
+
+async def test_item_capacity_is_released_after_disconnect(pending_capacities):
+    async with asyncio.timeout(10):
+        entered, release, finished = asyncio.Event(), asyncio.Event(), asyncio.Event()
+        channel = WebSocketNamespace("release")
+
+        @channel.method
+        async def work() -> None:
+            entered.set()
+            try:
+                await release.wait()
+            finally:
+                finished.set()
+
+        app = RpcDefinition(limits=Limits(max_pending_requests=1))
+        app.socket("/rpc", namespaces=[channel])
+        async with deadline_socket(app) as (socket, serving), released(release):
+            await socket.client_send(json.dumps([deadline_request(1, "release.work")]))
+            await entered.wait()
+            assert pending_capacities[0].count == 1
+            await disconnect_client(socket, serving, release)
+        assert finished.is_set()
+        assert pending_capacities[0].count == 0
 
 
 def test_reservation_release_is_idempotent_and_never_negative():
@@ -987,11 +989,16 @@ def test_reservation_release_is_idempotent_and_never_negative():
     assert capacity.reserve() is not None
 
 
-@pytest.mark.parametrize("ending", ["failure", "disconnect", "shutdown"])
-async def test_documented_shared_capacity_releases_worker_permits(ending):
+@pytest.mark.parametrize(
+    "end",
+    [
+        pytest.param(fail_request, id="failure"),
+        pytest.param(disconnect_client, id="disconnect"),
+        pytest.param(shut_down_server, id="shutdown"),
+    ],
+)
+async def test_documented_shared_capacity_releases_worker_permits(end):
     async with asyncio.timeout(10):
-        from fastapi_canon.websockets import RpcInvalidParamsError
-
         guide = (
             Path(__file__).parents[3] / "docs/integrations/websockets/01-services.md"
         ).read_text(encoding="utf-8")
@@ -1024,10 +1031,8 @@ async def test_documented_shared_capacity_releases_worker_permits(ending):
         app = RpcDefinition(middleware=[capacity])
         app.socket("/rpc", namespaces=[channel], before_accept=capacity.before_accept)
         sockets = [InMemorySocket("/rpc") for _ in range(3)]
-        serving = []
-        try:
+        async with serving_all(app, sockets[:2]) as serving, released(release):
             for i, socket in enumerate(sockets[:2], 1):
-                serving.append(asyncio.create_task(app.serve(socket)))
                 await socket.client_send(
                     json.dumps(
                         {
@@ -1048,22 +1053,8 @@ async def test_documented_shared_capacity_releases_worker_permits(ending):
             await app.serve(sockets[2])
             assert sockets[2].rejection[0] == RpcRejection.UNAVAILABLE
             assert capacity.active_connections == 2
-            if ending == "failure":
-                release.set()
-                await sockets[0].client_receive()
-            elif ending == "disconnect":
-                await sockets[0].client_disconnect()
-                await serving[0]
-            else:
-                serving[0].cancel()
-                with pytest.raises(asyncio.CancelledError):
-                    await serving[0]
+            await end(sockets[0], serving[0], release)
             assert await started.get() == "2"
-        finally:
-            release.set()
-            for socket in sockets:
-                await socket.client_disconnect()
-            await asyncio.gather(*serving, return_exceptions=True)
         assert capacity.active_connections == 0
         assert capacity.active_requests == 0
 
@@ -1104,7 +1095,7 @@ async def test_slow_socket_send_closes_with_policy_violation() -> None:
 
     socket = SlowSocket("/rpc")
     task = asyncio.create_task(
-        service.serve(socket, limits=Limits(send_timeout_seconds=0.01))
+        service.serve(socket, ServeOptions(limits=Limits(send_timeout_seconds=0.01)))
     )
     await socket.client_send(
         json.dumps(
@@ -1136,7 +1127,7 @@ async def test_invalid_or_oversized_rpc_frames_close_the_connection(
     frame: str | bytes, expected: tuple[RpcConnectionClose, str]
 ) -> None:
     async with RpcTestClient(
-        service, "/rpc", limits=Limits(max_message_bytes=4)
+        service, "/rpc", options=ServeOptions(limits=Limits(max_message_bytes=4))
     ) as client:
         await client.socket.client_send(frame)
         await client.closed()
@@ -1155,7 +1146,9 @@ async def test_before_accept_failures_are_rejected_with_mapped_rejections() -> N
     rpc.socket("/rpc", namespaces=(channel,), before_accept=authenticate)
 
     async with RpcTestClient(
-        rpc, "/rpc", rejections={SessionNotFound: RpcRejection.NOT_FOUND}
+        rpc,
+        "/rpc",
+        options=ServeOptions(rejections={SessionNotFound: RpcRejection.NOT_FOUND}),
     ) as client:
         await client.closed()
 
@@ -1226,7 +1219,9 @@ async def test_rejections_are_looked_up_from_call_to_endpoint_to_service(
         rejects=[rejects(SessionNotFound, RpcRejection.NOT_FOUND)],
     )
 
-    async with RpcTestClient(rpc, "/rpc", rejections=call_rejections) as client:
+    async with RpcTestClient(
+        rpc, "/rpc", options=ServeOptions(rejections=call_rejections)
+    ) as client:
         await client.closed()
 
     assert client.socket.rejection == (expected, str(failure))

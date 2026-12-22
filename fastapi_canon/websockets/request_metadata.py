@@ -2,6 +2,8 @@ import json
 from collections.abc import Mapping
 from types import MappingProxyType
 
+from .errors import RequestMetadataError
+
 REQUEST_METADATA_KEYS = ("traceparent", "tracestate", "baggage")
 REQUEST_METADATA_MAX_BYTES = 4096
 REQUEST_METADATA_CAPABILITY = {
@@ -27,14 +29,16 @@ def validate_request_metadata(value: object) -> dict[str, str]:
         key not in REQUEST_METADATA_KEYS or not isinstance(item, str)
         for key, item in value.items()
     ):
-        raise ValueError("Request meta must contain only supported string fields")
+        raise RequestMetadataError(
+            "Request meta must contain only supported string fields"
+        )
     result = dict(value)
     try:
         size = len(
             json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode()
         )
     except UnicodeEncodeError as error:
-        raise ValueError("Request meta must contain valid Unicode") from error
+        raise RequestMetadataError("Request meta must contain valid Unicode") from error
     if size > REQUEST_METADATA_MAX_BYTES:
-        raise ValueError("Request meta exceeds 4096 UTF-8 bytes")
+        raise RequestMetadataError("Request meta exceeds 4096 UTF-8 bytes")
     return result

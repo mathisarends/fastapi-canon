@@ -3,10 +3,10 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
-from app.features.tasks.domain.entities import Task
-from app.features.tasks.domain.repository import TaskRepository
-from app.features.tasks.infrastructure.models import TaskModel
+from app.features.tasks.domain import Task, TaskRepository
 from app.infrastructure.database import SqlRepository
+
+from .models import TaskModel
 
 
 class SqlTaskRepository(SqlRepository[TaskModel, Task], TaskRepository):

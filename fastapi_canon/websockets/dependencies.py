@@ -4,12 +4,14 @@ from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, Protocol, TypeAliasType, cast, get_origin
 
-from fastapi_canon.routing import Inject as Inject
-from fastapi_canon.routing.injection import (
+from fastapi_canon.routing import (
     IdentityScope,
     injected_dependency,
     is_scope_factory,
 )
+from fastapi_canon.routing import Inject as Inject
+
+from .errors import RpcLookupError
 
 
 class RpcResolver(Protocol):
@@ -36,7 +38,7 @@ class RpcInjectedParameter:
 
 class EmptyResolver(RpcResolver):
     async def resolve[DependencyT](self, dependency: type[DependencyT]) -> DependencyT:
-        raise LookupError(
+        raise RpcLookupError(
             f"No RPC resolver is configured for dependency {dependency!r}"
         )
 
@@ -148,7 +150,7 @@ def injected_parameter(
 def _concrete_dependency(dependency: Any) -> bool:
     if inspect.isclass(dependency):
         return True
-    from fastapi_canon.websockets.sockets import Socket
+    from .sockets import Socket
 
     while isinstance(dependency, TypeAliasType):
         dependency = dependency.__value__

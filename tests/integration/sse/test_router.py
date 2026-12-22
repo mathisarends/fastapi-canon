@@ -7,9 +7,7 @@ import pytest
 from examples.sse.agent_runs import app
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException
 from fastapi.testclient import TestClient
-from fastapi_canon.sse.codegen.ir import build_ir
-from fastapi_canon.sse.codegen.openapi import export_schema
-from fastapi_canon.sse.codegen.python import generate_python
+from fastapi_canon.sse.codegen import build_ir, export_schema, generate_python
 from fastapi_canon.sse.router import StreamRouter
 from pydantic import BaseModel, Field, TypeAdapter
 from tests.unit.sse.codegen.helpers import load_models

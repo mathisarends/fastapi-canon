@@ -1,0 +1,217 @@
+import asyncio
+import sys
+import tempfile
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import FastAPI, Form, Response, UploadFile
+from fastapi.testclient import TestClient
+from pydantic import BaseModel
+
+_MCP_SMOKE_TIMEOUT_SECONDS = 10
+
+
+class UploadSummary(BaseModel):
+    names: list[str | None]
+    hex: str
+    title: str
+    note: str | None
+
+
+def _main() -> None:
+    selected = set(sys.argv[1:])
+    _database_check(selected)
+    _mcp_check(selected)
+    if "--uploads" in selected:
+        _uploads_check()
+
+
+def _uploads_check() -> None:
+    from fastapi_canon import CanonResponse, Composition, Feature, Router
+
+    router = Router(namespace="files")
+
+    @router.post("/upload")
+    async def upload(
+        document: UploadFile,
+        attachments: list[UploadFile],
+        *,
+        title: Annotated[str, Form()],
+        note: Annotated[str | None, Form()] = None,
+    ) -> UploadSummary:
+        names = [item.filename for item in [document, *attachments]]
+        return UploadSummary(
+            names=names,
+            hex=(await document.read()).hex(),
+            title=title,
+            note=note,
+        )
+
+    @router.get("/download", response=CanonResponse.binary("application/octet-stream"))
+    async def download() -> Response:
+        return Response(b"\x00\xffCanon", media_type="application/octet-stream")
+
+    app = Composition(features=(Feature(name="files", routers=[router]),)).build(
+        FastAPI()
+    )
+    with TestClient(app) as client:
+        uploaded = client.post(
+            "/upload",
+            files=[
+                ("document", ("report.bin", b"\x00\xffCanon")),
+                ("attachments", ("first.txt", b"first")),
+                ("attachments", ("empty.txt", b"")),
+            ],
+            data={"title": "Report"},
+        )
+        assert uploaded.status_code == 200, uploaded.text
+        assert uploaded.json() == {
+            "names": ["report.bin", "first.txt", "empty.txt"],
+            "hex": b"\x00\xffCanon".hex(),
+            "title": "Report",
+            "note": None,
+        }
+        downloaded = client.get("/download")
+        assert downloaded.status_code == 200
+        assert downloaded.content == b"\x00\xffCanon"
+    assert (
+        "multipart/form-data"
+        in app.openapi()["paths"]["/upload"]["post"]["requestBody"]["content"]
+    )
+
+
+def _mcp_check(selected: set[str]) -> None:
+    from fastapi_canon.integrations.mcp import Mcp
+
+    assert Mcp().path == "/mcp"
+    if "--mcp" not in selected:
+        assert "fastmcp" not in sys.modules
+        return
+
+    import httpx2
+    from dishka import Provider, Scope, provide
+    from fastapi_canon import Composition, Feature
+    from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
+    from fastapi_canon.integrations.mcp import Inject, McpMount, McpServer
+    from fastmcp import Client
+    from fastmcp.client.transports import StreamableHttpTransport
+    from fastmcp.utilities.asgi_transport import StreamingASGITransport
+
+    events: list[str] = []
+
+    class Services(Provider):
+        @provide(scope=Scope.REQUEST)
+        async def label(self) -> AsyncIterator[str]:
+            events.append("open")
+            try:
+                yield "installed"
+            finally:
+                events.append("close")
+
+    server = McpServer("Installed")
+
+    @server.tool(task="--mcp-tasks" in selected)
+    async def echo(value: str, label: Inject[str]) -> str:
+        return f"{label}:{value}"
+
+    options = Mcp()
+    if "--mcp-tasks" in selected:
+        from fastmcp_tasks import TasksExtension
+
+        options = Mcp(extensions=(TasksExtension(),))
+    feature = Feature(
+        name="installed-mcp",
+        providers=[Services],
+        integrations=FeatureIntegrations(
+            mcp=[McpMount(server=server, namespace="smoke")]
+        ),
+    )
+    app = Composition(
+        features=[feature], integrations=AppIntegrations(mcp=options)
+    ).build(FastAPI())
+
+    def factory(**kwargs: object) -> httpx2.AsyncClient:
+        return httpx2.AsyncClient(transport=StreamingASGITransport(app), **kwargs)
+
+    async def exercise() -> None:
+        transport = StreamableHttpTransport(
+            "http://testserver/mcp", httpx_client_factory=factory
+        )
+        async with (
+            asyncio.timeout(_MCP_SMOKE_TIMEOUT_SECONDS),
+            app.router.lifespan_context(app),
+            Client(transport, timeout=5) as client,
+        ):
+            tools = await client.list_tools()
+            assert [tool.name for tool in tools] == ["smoke_echo"]
+            assert set(tools[0].input_schema["properties"]) == {"value"}
+            result = await client.call_tool("smoke_echo", {"value": "ok"})
+            assert result.data == "installed:ok"
+        assert events == ["open", "close"]
+
+    asyncio.run(exercise())
+
+
+def _database_check(selected: set[str]) -> None:
+    if "--database" not in selected:
+        return
+    from fastapi_canon.integrations.database import Database
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    session_class: type[AsyncSession] = AsyncSession
+    if "--sqlmodel" in selected:
+        from sqlmodel.ext.asyncio.session import AsyncSession as SQLModelSession
+
+        session_class = SQLModelSession
+    declaration = Database(url="sqlite://", session_class=session_class)
+    assert declaration.migrations is None
+    if "--sqlite" not in selected:
+        return
+
+    async def exercise() -> None:
+        from dishka import Scope
+        from fastapi_canon import Composition
+        from fastapi_canon.integrations import AppIntegrations
+        from fastapi_canon.integrations.database import AlembicMigrations
+        from sqlalchemy import Column, MetaData, String, Table, insert, select
+
+        with tempfile.TemporaryDirectory(prefix="canon-db-smoke-") as directory:
+            path = Path(directory)
+            metadata = MetaData()
+            table = Table(
+                "items", metadata, Column("name", String(80), primary_key=True)
+            )
+            migrations = AlembicMigrations(
+                directory=path / "migrations", metadata=metadata
+            )
+            database = Database(
+                url=f"sqlite:///{path / 'test.db'}",
+                migrations=migrations,
+                session_class=session_class,
+            )
+            migrations.initialize()
+            async with database.open_engine() as engine:
+                await migrations.revision(engine, message="initial", autogenerate=True)
+                await migrations.upgrade(engine)
+            app = Composition(integrations=AppIntegrations(database=database)).build(
+                FastAPI()
+            )
+            async with app.router.lifespan_context(app):
+                async with app.state.dishka_container(scope=Scope.REQUEST) as scope:
+                    session = await scope.get(AsyncSession)
+                    await session.execute(insert(table).values(name="persisted"))
+                async with app.state.dishka_container(scope=Scope.REQUEST) as scope:
+                    session = await scope.get(AsyncSession)
+                    assert (await session.scalars(select(table.c.name))).all() == [
+                        "persisted"
+                    ]
+                async with database.open_engine() as engine:
+                    await migrations.require_current(engine)
+                    await migrations.check(engine)
+
+    asyncio.run(exercise())
+
+
+if __name__ == "__main__":
+    _main()

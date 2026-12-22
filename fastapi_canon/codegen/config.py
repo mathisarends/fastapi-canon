@@ -5,7 +5,9 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import cast
 
-from fastapi_canon.codegen.generators import HttpClient, TargetConfig, load_generator
+from fastapi_canon.errors import ConfigurationError
+
+from .generators import HttpClient, TargetConfig, load_generator
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -27,19 +29,19 @@ def load_config(path: Path) -> Configuration:
     raw = raw.get("codegen", {})
     _keys(raw, {"version", "app", "contracts", "targets"}, "codegen")
     if raw.get("version") != 2:
-        raise ValueError(
+        raise ConfigurationError(
             "Use codegen version = 2; version 1 domain SDK generation was removed. See docs/06-codegen.md for migration."
         )
     app = raw.get("app")
     if not isinstance(app, str) or not app:
-        raise ValueError(
+        raise ConfigurationError(
             "codegen.app must name an application or zero-argument factory"
         )
     root = path.parent
     contracts = _path(root, raw.get("contracts", "contracts"))
     values = raw.get("targets")
     if not isinstance(values, dict) or not values:
-        raise ValueError("codegen.targets must contain at least one target")
+        raise ConfigurationError("codegen.targets must contain at least one target")
     targets = tuple(_target(root, name, value) for name, value in values.items())
     outputs = [target.output for target in targets if target.output is not None]
     for index, output in enumerate(outputs):
@@ -49,7 +51,7 @@ def load_config(path: Path) -> Configuration:
                 or output.is_relative_to(other)
                 or other.is_relative_to(output)
             ):
-                raise ValueError(
+                raise ConfigurationError(
                     "Contract and native client output directories must not overlap"
                 )
     reports = [
@@ -68,7 +70,7 @@ def load_config(path: Path) -> Configuration:
                 for directory in (contracts, *outputs)
             )
         ):
-            raise ValueError(
+            raise ConfigurationError(
                 "Diagnostics reports must be distinct and outside inputs and generated outputs"
             )
     return Configuration(path=path, app=app, contracts=contracts, targets=targets)
@@ -76,12 +78,12 @@ def load_config(path: Path) -> Configuration:
 
 def _target(root: Path, name: str, value: object) -> TargetConfig:
     if not name.isidentifier():
-        raise ValueError("Target names must be identifiers")
+        raise ConfigurationError("Target names must be identifiers")
     if not isinstance(value, dict):
-        raise ValueError(f"Target {name} must be a table")
+        raise ConfigurationError(f"Target {name} must be a table")
     generator = value.get("generator")
     if not isinstance(generator, str) or not generator:
-        raise ValueError(f"Target {name} needs a generator name")
+        raise ConfigurationError(f"Target {name} needs a generator name")
     if generator == "external":
         _keys(
             value,
@@ -90,7 +92,7 @@ def _target(root: Path, name: str, value: object) -> TargetConfig:
         )
         timeout_seconds = value.get("timeout-seconds", 120)
         if type(timeout_seconds) is not int or timeout_seconds <= 0:
-            raise ValueError(
+            raise ConfigurationError(
                 f"Target {name} timeout-seconds must be a positive integer"
             )
         return TargetConfig(
@@ -102,24 +104,24 @@ def _target(root: Path, name: str, value: object) -> TargetConfig:
         )
     settings = load_generator(generator).settings
     if not settings:
-        raise ValueError(f"Generator {generator} declares no languages")
+        raise ConfigurationError(f"Generator {generator} declares no languages")
     language = value.get(
         "language", "typescript" if "typescript" in settings else next(iter(settings))
     )
     if not isinstance(language, str) or language not in settings:
-        raise ValueError(
+        raise ConfigurationError(
             f"Unsupported language for target {name}; {generator} supports "
             + ", ".join(settings)
         )
     unknown = value.keys() - {"generator", "language", "output"} - settings[language]
     if unknown:
-        raise ValueError(
+        raise ConfigurationError(
             f"Target {name} does not accept {', '.join(sorted(unknown))} for "
             f"{language} {generator} clients"
         )
     strict = value.get("strict", False)
     if type(strict) is not bool:
-        raise ValueError(f"Target {name} strict must be a boolean")
+        raise ConfigurationError(f"Target {name} strict must be a boolean")
     if generator == "app-sdk" and "include-bundles" in value:
         bundles = value["include-bundles"]
         if (
@@ -128,7 +130,7 @@ def _target(root: Path, name: str, value: object) -> TargetConfig:
             or any(not isinstance(item, str) or not item.strip() for item in bundles)
             or len(set(bundles)) != len(bundles)
         ):
-            raise ValueError(
+            raise ConfigurationError(
                 f"Target {name} include-bundles must contain unique nonempty names"
             )
     include = value.get("include-operations")
@@ -138,14 +140,16 @@ def _target(root: Path, name: str, value: object) -> TargetConfig:
         or any(not isinstance(item, str) or not item for item in include)
         or len(set(include)) != len(include)
     ):
-        raise ValueError(
+        raise ConfigurationError(
             f"Target {name} include-operations must contain unique nonempty IDs"
         )
     http = value.get(
         "python-http-client", "httpx2" if generator == "app-sdk" else "httpx"
     )
     if http not in {"httpx", "httpx2"}:
-        raise ValueError(f"Target {name} python-http-client must be httpx or httpx2")
+        raise ConfigurationError(
+            f"Target {name} python-http-client must be httpx or httpx2"
+        )
     package = value.get("package", "api_client")
     client = value.get("client-name", "ApiClient")
     if (
@@ -154,7 +158,7 @@ def _target(root: Path, name: str, value: object) -> TargetConfig:
         or not isinstance(client, str)
         or not _valid_identifier(client)
     ):
-        raise ValueError(f"Invalid package or client-name for target {name}")
+        raise ConfigurationError(f"Invalid package or client-name for target {name}")
     output = _path(root, value.get("output"))
     diagnostics = _path(root, value["diagnostics"]) if "diagnostics" in value else None
     allow_diagnostics = (
@@ -202,13 +206,13 @@ def _valid_identifier(value: str) -> bool:
 
 def _path(root: Path, value: object) -> Path:
     if not isinstance(value, str) or not value:
-        raise ValueError("Output paths must be nonempty strings")
+        raise ConfigurationError("Output paths must be nonempty strings")
     candidate = root / value
     if any(part.is_symlink() for part in (candidate, *candidate.parents)):
-        raise ValueError("Output paths must not traverse symlinks")
+        raise ConfigurationError("Output paths must not traverse symlinks")
     path = candidate.resolve()
     if path == root:
-        raise ValueError("Use a dedicated output directory")
+        raise ConfigurationError("Use a dedicated output directory")
     return path
 
 
@@ -218,7 +222,7 @@ def _command(value: object) -> tuple[str, ...]:
         or not value
         or not all(isinstance(part, str) and part for part in value)
     ):
-        raise ValueError(
+        raise ConfigurationError(
             "External targets need nonempty generate-command and check-command argument arrays"
         )
     return tuple(value)
@@ -226,4 +230,4 @@ def _command(value: object) -> tuple[str, ...]:
 
 def _keys(value: object, allowed: set[str], owner: str) -> None:
     if not isinstance(value, dict) or value.keys() - allowed:
-        raise ValueError(f"Invalid or unknown settings in {owner}")
+        raise ConfigurationError(f"Invalid or unknown settings in {owner}")

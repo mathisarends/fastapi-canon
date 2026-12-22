@@ -1,0 +1,350 @@
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping
+from itertools import chain
+from typing import Any
+from urllib.parse import urlsplit
+
+from .ir import (
+    BinaryStreamDecl,
+    NotificationDecl,
+    RouteDecl,
+    ServerDecl,
+    ServerVariableDecl,
+    SocketDecl,
+    SocketProtocolDecl,
+    TransportDecl,
+    TypeExpr,
+    UnsupportedSchemaError,
+    ref_name,
+    type_expression,
+)
+
+_STREAM_DIRECTIONS = ("server-to-client", "client-to-server", "bidirectional")
+_PROTOCOL_TOKEN = re.compile(r"[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*")
+_MESSAGE_TYPES = ("text", "binary")
+
+
+def parse_servers(document: dict[str, Any]) -> tuple[ServerDecl, ...]:
+    return tuple(
+        ServerDecl(
+            name=server["name"],
+            url=server["url"],
+            summary=server.get("summary", ""),
+            description=server.get("description", ""),
+            variables=tuple(
+                ServerVariableDecl(
+                    name=name,
+                    default=variable["default"],
+                    description=variable.get("description", ""),
+                    enum=tuple(variable.get("enum", ())),
+                )
+                for name, variable in server.get("variables", {}).items()
+            ),
+            transport=_transport(server.get("x-canon-transport"), server["name"]),
+        )
+        for server in document.get("servers", ())
+    )
+
+
+def parse_binary_streams(
+    document: dict[str, Any], server_variables: set[str]
+) -> tuple[BinaryStreamDecl, ...]:
+    values = document.get("x-canon-binary-streams", ())
+    if not isinstance(values, list | tuple):
+        raise UnsupportedSchemaError("x-canon-binary-streams must be an array")
+    streams: list[BinaryStreamDecl] = []
+    names: set[str] = set()
+    for value in values:
+        if not isinstance(value, dict):
+            raise UnsupportedSchemaError("Binary stream entries must be objects")
+        name = value.get("name")
+        url = value.get("url")
+        direction = value.get("direction")
+        content_type = value.get("contentType")
+        input_content_type = value.get("inputContentType")
+        if not isinstance(name, str) or not name:
+            raise UnsupportedSchemaError("Binary streams need a non-empty name")
+        if name in names:
+            raise UnsupportedSchemaError(f"Duplicate binary stream name: {name}")
+        names.add(name)
+        if not isinstance(url, str) or not url:
+            raise UnsupportedSchemaError(
+                f"Binary stream {name!r} needs a non-empty URL"
+            )
+        if direction not in _STREAM_DIRECTIONS:
+            raise UnsupportedSchemaError(
+                f"Binary stream {name!r} has unsupported direction {direction!r}; "
+                "expected one of " + ", ".join(_STREAM_DIRECTIONS)
+            )
+        if direction == "client-to-server":
+            if content_type is not None:
+                raise UnsupportedSchemaError(
+                    f"Binary stream {name!r} is client-to-server and cannot "
+                    "declare an output contentType"
+                )
+        else:
+            content_type = content_type or "application/octet-stream"
+            if not isinstance(content_type, str):
+                raise UnsupportedSchemaError(
+                    f"Binary stream {name!r} needs a non-empty contentType"
+                )
+        if direction == "server-to-client":
+            if input_content_type is not None:
+                raise UnsupportedSchemaError(
+                    f"Binary stream {name!r} is server-to-client and cannot "
+                    "declare an inputContentType"
+                )
+        elif not isinstance(input_content_type, str) or not input_content_type:
+            raise UnsupportedSchemaError(
+                f"Binary stream {name!r} needs a non-empty inputContentType"
+            )
+        if value.get("frameType", "binary") != "binary":
+            raise UnsupportedSchemaError(
+                f"Binary stream {name!r} must use binary frames"
+            )
+        subprotocols = _subprotocols(value, f"Binary stream {name!r}")
+        declared = _url_variables(value, f"Binary stream {name!r}")
+        *path, operation_name = name.split(".")
+        streams.append(
+            BinaryStreamDecl(
+                rpc_name=name,
+                operation_name=operation_name,
+                path=tuple(path),
+                url=url,
+                content_type=content_type,
+                summary=value.get("summary", ""),
+                description=value.get("description", ""),
+                tags=tuple(tag["name"] for tag in value.get("tags", ())),
+                variables=declared,
+                subprotocols=tuple(subprotocols),
+                direction=direction,
+                input_content_type=input_content_type,
+                call_variables=_call_variables(url, declared, server_variables),
+            )
+        )
+    return tuple(streams)
+
+
+def parse_sockets(
+    document: dict[str, Any], server_variables: set[str]
+) -> tuple[SocketDecl, ...]:
+    values = document.get("x-canon-sockets", ())
+    if not isinstance(values, list | tuple):
+        raise UnsupportedSchemaError("x-canon-sockets must be an array")
+    sockets: list[SocketDecl] = []
+    names: set[str] = set()
+    for value in values:
+        if not isinstance(value, dict):
+            raise UnsupportedSchemaError("Socket entries must be objects")
+        name = value.get("name")
+        url = value.get("url")
+        if not isinstance(name, str) or not name:
+            raise UnsupportedSchemaError("Sockets need a non-empty name")
+        if name in names:
+            raise UnsupportedSchemaError(f"Duplicate socket name: {name}")
+        names.add(name)
+        if not isinstance(url, str) or not url:
+            raise UnsupportedSchemaError(f"Socket {name!r} needs a non-empty URL")
+        message_types = value.get("messageTypes", list(_MESSAGE_TYPES))
+        if (
+            not isinstance(message_types, list | tuple)
+            or not message_types
+            or any(item not in _MESSAGE_TYPES for item in message_types)
+            or len(set(message_types)) != len(message_types)
+        ):
+            raise UnsupportedSchemaError(
+                f"Socket {name!r} messageTypes must list distinct values of "
+                + ", ".join(_MESSAGE_TYPES)
+            )
+        declared = _url_variables(value, f"Socket {name!r}")
+        messages = value.get("messages")
+        if messages is not None and (
+            not isinstance(messages, dict)
+            or set(messages) != {"client", "server"}
+            or any(not isinstance(schema, dict) for schema in messages.values())
+            or tuple(message_types) != ("text",)
+        ):
+            raise UnsupportedSchemaError(
+                f"Socket {name!r} messages require client/server JSON schemas "
+                "and text frames"
+            )
+        *path, operation_name = name.split(".")
+        sockets.append(
+            SocketDecl(
+                rpc_name=name,
+                operation_name=operation_name,
+                path=tuple(path),
+                url=url,
+                message_types=tuple(message_types),
+                summary=value.get("summary", ""),
+                description=value.get("description", ""),
+                variables=declared,
+                subprotocols=_subprotocols(value, f"Socket {name!r}"),
+                protocol=_socket_protocol(value, f"Socket {name!r}"),
+                client_message=_socket_message_type(messages["client"], document)
+                if messages
+                else None,
+                server_message=_socket_message_type(messages["server"], document)
+                if messages
+                else None,
+                call_variables=_call_variables(url, declared, server_variables),
+            )
+        )
+    return tuple(sockets)
+
+
+def validate_server_references(
+    routes: tuple[RouteDecl, ...],
+    notifications: tuple[NotificationDecl, ...],
+    servers: tuple[ServerDecl, ...],
+) -> None:
+    declared = {server.name for server in servers}
+    missing = {
+        item.server
+        for item in chain[RouteDecl | NotificationDecl](routes, notifications)
+        if item.server is not None and item.server not in declared
+    }
+    if missing:
+        missing_names = ", ".join(sorted(missing))
+        raise UnsupportedSchemaError(
+            "Routes reference undeclared OpenRPC servers: " + missing_names
+        )
+
+
+def server_reference(document: Mapping[str, Any], *, owner: str) -> str | None:
+    servers = document.get("servers", ())
+    if len(servers) > 1:
+        raise UnsupportedSchemaError(
+            f"{owner} references multiple servers; "
+            "fastapi_canon.websockets routes have one server"
+        )
+    return servers[0]["name"] if servers else None
+
+
+def _transport(value: Any, server_name: str) -> TransportDecl | None:
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise UnsupportedSchemaError(
+            f"Server {server_name!r} x-canon-transport must be an object"
+        )
+    transport_type = value.get("type")
+    if not isinstance(transport_type, str) or not transport_type:
+        raise UnsupportedSchemaError(
+            f"Server {server_name!r} transport needs a non-empty type"
+        )
+    message_encoding = value.get("messageEncoding")
+    if message_encoding is not None and not isinstance(message_encoding, str):
+        raise UnsupportedSchemaError(
+            f"Server {server_name!r} transport messageEncoding must be a string"
+        )
+    subprotocols = value.get("subprotocols", ())
+    if not isinstance(subprotocols, list | tuple) or any(
+        not isinstance(item, str) for item in subprotocols
+    ):
+        raise UnsupportedSchemaError(
+            f"Server {server_name!r} transport subprotocols must be strings"
+        )
+    if transport_type == "websocket" and message_encoding != "json":
+        raise UnsupportedSchemaError(
+            f"Server {server_name!r} websocket transport must use JSON encoding"
+        )
+    known = {"type", "messageEncoding", "subprotocols"}
+    return TransportDecl(
+        type=transport_type,
+        message_encoding=message_encoding,
+        subprotocols=tuple(subprotocols),
+        options=tuple(
+            (name, item) for name, item in value.items() if name not in known
+        ),
+    )
+
+
+def _socket_message_type(schema: dict[str, Any], document: dict[str, Any]) -> TypeExpr:
+    seen = set()
+    schemas = document.get("components", {}).get("schemas", {})
+    while "$ref" in schema:
+        name = ref_name(schema)
+        if (
+            not schema["$ref"].startswith("#/components/schemas/")
+            or name not in schemas
+        ):
+            raise UnsupportedSchemaError(
+                "Socket messages need local component references"
+            )
+        if name in seen:
+            raise UnsupportedSchemaError("Cyclic socket message schema aliases")
+        seen.add(name)
+        target = schemas.get(name, {})
+        if set(target) != {"$ref"}:
+            break
+        schema = target
+    return type_expression(schema)
+
+
+def _socket_protocol(value: dict[str, Any], owner: str) -> SocketProtocolDecl | None:
+    protocol = value.get("x-canon-protocol")
+    if protocol is None:
+        return None
+    if not isinstance(protocol, dict):
+        raise UnsupportedSchemaError(f"{owner} x-canon-protocol must be an object")
+    name = protocol.get("name")
+    encoding = protocol.get("encoding", "json")
+    version = protocol.get("version")
+    schemas = protocol.get("schemas", [])
+    if not isinstance(name, str) or not _PROTOCOL_TOKEN.fullmatch(name):
+        raise UnsupportedSchemaError(f"{owner} protocol name must be a lowercase token")
+    if not isinstance(encoding, str) or not _PROTOCOL_TOKEN.fullmatch(encoding):
+        raise UnsupportedSchemaError(
+            f"{owner} protocol encoding must be a lowercase token"
+        )
+    if version is not None and (not isinstance(version, str) or not version):
+        raise UnsupportedSchemaError(
+            f"{owner} protocol version must be a non-empty string"
+        )
+    if not isinstance(schemas, list) or any(
+        not isinstance(item, str) or not item or item.split() != [item]
+        for item in schemas
+    ):
+        raise UnsupportedSchemaError(f"{owner} protocol schemas must be URI references")
+    return SocketProtocolDecl(
+        name=name, encoding=encoding, version=version, schemas=tuple(schemas)
+    )
+
+
+def _subprotocols(value: dict[str, Any], owner: str) -> tuple[str, ...]:
+    subprotocols = value.get("subprotocols", ())
+    if not isinstance(subprotocols, list | tuple) or any(
+        not isinstance(item, str) or not item for item in subprotocols
+    ):
+        raise UnsupportedSchemaError(f"{owner} subprotocols must be strings")
+    return tuple(subprotocols)
+
+
+def _call_variables(
+    url: str, variables: tuple[ServerVariableDecl, ...], server_variables: set[str]
+) -> tuple[ServerVariableDecl, ...]:
+    authority = urlsplit(url).netloc or url.partition("/")[0]
+    return tuple(
+        variable
+        for variable in variables
+        if variable.name not in server_variables
+        and f"{{{variable.name}}}" not in authority
+    )
+
+
+def _url_variables(value: dict[str, Any], owner: str) -> tuple[ServerVariableDecl, ...]:
+    variables = value.get("variables", {})
+    if not isinstance(variables, dict):
+        raise UnsupportedSchemaError(f"{owner} variables must be an object")
+    return tuple(
+        ServerVariableDecl(
+            name=variable_name,
+            default=variable["default"],
+            description=variable.get("description", ""),
+            enum=tuple(variable.get("enum", ())),
+        )
+        for variable_name, variable in variables.items()
+    )

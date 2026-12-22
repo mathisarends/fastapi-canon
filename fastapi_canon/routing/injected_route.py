@@ -4,7 +4,6 @@ import functools
 import inspect
 from collections.abc import AsyncIterator, Callable, Coroutine
 from contextlib import aclosing
-from copy import copy
 from inspect import Parameter
 from typing import (
     Annotated,
@@ -28,9 +27,10 @@ from fastapi.routing import (
 from starlette.responses import Response
 from starlette.routing import get_name
 
-from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.routing.binary_body import BinaryBody
-from fastapi_canon.routing.injection import (
+from fastapi_canon.errors import ConfigurationError, ContainerUnavailableError
+
+from .binary_body import BinaryBody, binary_body_openapi, request_chunks
+from .injection import (
     bind_identities,
     identity_scope,
     injected_dependency,
@@ -46,7 +46,7 @@ class InjectedRoute(APIRoute):
         if body is not None:
             endpoint = _adapt_binary_endpoint(endpoint, declared, body)
             declared = _endpoint_signature(endpoint)
-            kwargs["openapi_extra"] = _binary_body_openapi(
+            kwargs["openapi_extra"] = binary_body_openapi(
                 path, kwargs.get("openapi_extra"), body.marker.media_type
             )
         super().__init__(path, _inject_endpoint(endpoint, declared), **kwargs)
@@ -147,7 +147,7 @@ def _adapt_binary_endpoint(
         raise ConfigurationError("BinaryBody requires an async handler")
     hints = {
         **declared.hints,
-        body.name: Annotated[AsyncIterator[bytes], Depends(_request_chunks)],
+        body.name: Annotated[AsyncIterator[bytes], Depends(request_chunks)],
     }
     return _adapt_endpoint(endpoint, declared.signature, hints, source=declared.source)
 
@@ -334,26 +334,6 @@ def _parse_dependency(parameter: Parameter, hint: Any) -> DependencyKey | None:
     return default_parse_dependency(parameter, hint)
 
 
-# smelt: ignore-next[typing/untyped-dict-return] -- FastAPI openapi_extra fragment
-def _binary_body_openapi(
-    path: str, extra: dict[str, Any] | None, media_type: str
-) -> dict[str, Any]:
-    result = {} if extra is None else copy(extra)
-    if "requestBody" in result:
-        raise ConfigurationError(
-            f"Route {path!r}: BinaryBody conflicts with openapi_extra['requestBody']"
-        )
-    result["requestBody"] = {
-        "required": True,
-        "content": {media_type: {"schema": {"type": "string", "format": "binary"}}},
-    }
-    return result
-
-
-async def _request_chunks(request: Request) -> AsyncIterator[bytes]:
-    return request.stream()
-
-
 def _resolver(dependency: DependencyKey) -> Callable[[Request], Any]:
     async def resolve(request: Request) -> Any:
         value = await _request_container(request).get(
@@ -367,7 +347,7 @@ def _resolver(dependency: DependencyKey) -> Callable[[Request], Any]:
 def _request_container(request: Request) -> AsyncContainer:
     container: AsyncContainer | None = getattr(request.state, "dishka_container", None)
     if container is None:
-        raise RuntimeError(
+        raise ContainerUnavailableError(
             "Inject[...] and FromDishka[...] need a Dishka request container. "
             "Install the router with Composition(...).build(app), or call "
             "dishka.integrations.fastapi.setup_dishka(container, app)."

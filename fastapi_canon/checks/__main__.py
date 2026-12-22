@@ -1,3 +1,3 @@
-from fastapi_canon.checks.cli import main
+from .cli import main
 
 raise SystemExit(main())

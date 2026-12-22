@@ -1,10 +1,7 @@
 from __future__ import annotations
 
-import re
-from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from inspect import iscoroutinefunction
-from typing import TYPE_CHECKING, Any, ClassVar, Literal
+from typing import ClassVar
 
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import (
@@ -13,85 +10,16 @@ from fastapi_canon.integration import (
     IntegrationContext,
     IntegrationError,
 )
-from fastapi_canon.integrations.mcp.contracts import McpIntegration, Mount
 
-if TYPE_CHECKING:
-    from dishka import AsyncContainer
-    from fastmcp import FastMCP
-    from fastmcp.server.auth import AuthProvider
-    from fastmcp.server.extensions import ServerExtension
-    from fastmcp.server.middleware import Middleware
-    from mcp.server.request_state import RequestStateSecurity
-    from mcp.types import Icon
+from .options import McpOptions, MountOptions
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class Mcp(McpIntegration):
-    name: str | None = None
-    path: str = "/mcp"
-    auth: AuthProvider | None = None
-    stateless_http: bool | None = None
-    mask_error_details: bool | None = None
-    middleware: tuple[Middleware, ...] = ()
-    auth_factory: Callable[[AsyncContainer], AuthProvider] | None = None
-    middleware_factory: Callable[[AsyncContainer], Sequence[Middleware]] | None = None
-    request_state_security: RequestStateSecurity | None = None
-    cache_ttl: int | None = None
-    cache_scope: Literal["public", "private"] | None = None
-    extensions: tuple[ServerExtension, ...] = ()
-    instructions: str | None = None
-    version: str | None = None
-    icons: tuple[Icon, ...] = ()
-    website_url: str | None = None
-
-    def __post_init__(self) -> None:
-        if self.auth is not None and self.auth_factory is not None:
-            raise FeatureConfigurationError("Choose MCP auth or auth_factory, not both")
-        for parameter in ("auth_factory", "middleware_factory"):
-            factory = getattr(self, parameter)
-            if factory is not None and (
-                not callable(factory)
-                or iscoroutinefunction(factory)
-                or iscoroutinefunction(type(factory).__call__)
-            ):
-                raise FeatureConfigurationError(
-                    f"MCP {parameter} must be a synchronous callable or None"
-                )
-        for parameter in ("stateless_http", "mask_error_details"):
-            value = getattr(self, parameter)
-            if value is not None and not isinstance(value, bool):
-                raise FeatureConfigurationError(
-                    f"MCP {parameter} must be a bool or None"
-                )
-        object.__setattr__(self, "middleware", tuple(self.middleware))
-        if self.middleware:
-            from fastmcp.server.middleware import Middleware
-
-            if any(not isinstance(item, Middleware) for item in self.middleware):
-                raise FeatureConfigurationError(
-                    "MCP middleware must contain Middleware instances"
-                )
-        if self.request_state_security is not None:
-            from mcp.server.request_state import RequestStateSecurity
-
-            if not isinstance(self.request_state_security, RequestStateSecurity):
-                raise FeatureConfigurationError(
-                    "MCP request_state_security must be a RequestStateSecurity or None"
-                )
-        _validate_cache(self.cache_ttl, self.cache_scope)
-        object.__setattr__(self, "extensions", tuple(self.extensions))
-        _validate_extensions(self.extensions)
-        for parameter in ("name", "instructions", "version", "website_url"):
-            _validate_text(parameter, getattr(self, parameter))
-        object.__setattr__(self, "icons", tuple(self.icons))
-        _validate_icons(self.icons)
-        _validate_path(self.path)
-        object.__setattr__(self, "path", self.path.rstrip("/"))
-
+class Mcp(McpOptions):
     def prepare(self, context: IntegrationContext) -> Installer:
         try:
-            from fastapi_canon.integrations.mcp.configuration import prepare_runtime
-            from fastapi_canon.integrations.mcp.runtime import (
+            from .configuration import prepare_runtime
+            from .runtime import (
                 install_mcp,
                 prepare_mcp_server,
                 validate_mounts,
@@ -143,87 +71,5 @@ class Mcp(McpIntegration):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class McpMount(Mount):
+class McpMount(MountOptions):
     integration: ClassVar[type[Integration]] = Mcp
-    server: FastMCP
-    namespace: str
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.namespace, str) or not re.fullmatch(
-            r"[A-Za-z0-9_-]+", self.namespace
-        ):
-            raise FeatureConfigurationError(
-                "MCP namespace must contain only letters, digits, underscores or hyphens"
-            )
-        try:
-            from fastmcp import FastMCP
-        except ModuleNotFoundError as error:
-            if error.name != "fastmcp":
-                raise
-            raise FeatureConfigurationError(
-                "Install fastapi-canon[mcp] to mount MCP servers"
-            ) from error
-        if not isinstance(self.server, FastMCP):
-            raise FeatureConfigurationError("MCP server must be a FastMCP instance")
-
-
-def _validate_path(path: str) -> None:
-    if (
-        not isinstance(path, str)
-        or not path.startswith("/")
-        or path == "/"
-        or _has_invalid_segments(path)
-    ):
-        raise FeatureConfigurationError(
-            "MCP path must be an absolute non-root URL path"
-        )
-
-
-def _has_invalid_segments(path: str) -> bool:
-    return (
-        any(c.isspace() or c in "?#\\" for c in path)
-        or "//" in path
-        or any(part in {".", ".."} for part in path.split("/"))
-    )
-
-
-def _validate_cache(ttl: Any, scope: Any) -> None:
-    if ttl is not None and (
-        isinstance(ttl, bool) or not isinstance(ttl, int) or ttl <= 0
-    ):
-        raise FeatureConfigurationError(
-            "MCP cache_ttl must be a positive number of seconds or None"
-        )
-    if scope not in (None, "public", "private"):
-        raise FeatureConfigurationError(
-            "MCP cache_scope must be 'public', 'private' or None"
-        )
-    if scope is not None and ttl is None:
-        raise FeatureConfigurationError("MCP cache_scope requires cache_ttl")
-
-
-def _validate_text(parameter: str, value: Any) -> None:
-    if value is not None and (not isinstance(value, str) or not value.strip()):
-        raise FeatureConfigurationError(
-            f"MCP {parameter} must be a non-empty string or None"
-        )
-
-
-def _validate_icons(icons: tuple[Any, ...]) -> None:
-    if not icons:
-        return
-    from mcp.types import Icon
-
-    if any(not isinstance(item, Icon) for item in icons):
-        raise FeatureConfigurationError("MCP icons must contain Icon instances")
-
-
-def _validate_extensions(extensions: tuple[Any, ...]) -> None:
-    if not extensions:
-        return
-    from fastmcp.server.extensions import ServerExtension
-
-    if any(not isinstance(item, ServerExtension) for item in extensions):
-        raise FeatureConfigurationError(
-            "MCP extensions must contain ServerExtension instances"
-        )

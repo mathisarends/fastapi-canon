@@ -47,7 +47,7 @@ scope.
 | WebRTC signaling | `@webrtc`, `Peer`, `WebRTC` and `IceServer` from `fastapi_canon.integrations.webrtc` | [WebRTC](11-webrtc.md) |
 | Contract export | `fastapi_canon.export_contracts`; `fastapi_canon.contracts.Contracts`, `ContractSelection`; `fastapi-canon contracts export` | [Application export](22-contracts.md) |
 | OpenAPI contracts without `Composition` | `fastapi_canon.openapi.install_openapi_contracts`, `validate_openapi_contracts` | [Composition](05-composition.md) |
-| Startup configuration errors | `fastapi_canon.errors.ConfigurationError` and its subclasses | [Problems](02-errors.md) |
+| Canon errors | `fastapi_canon.errors.CanonError`; `ConfigurationError` for startup failures | [Problems](02-errors.md) |
 | Telemetry declarations | `fastapi_canon.integrations.opentelemetry.Telemetry`, `Instrumentation`, `ResourceInstrumentation`, `SdkProviders`, `SdkFactory`, `console` | [Telemetry](10-observability.md) |
 | HTTP client and engine instrumentation | `HttpxClients`, `instrument_httpx` in `.opentelemetry.httpx`; `SqlAlchemyEngines`, `instrument_sqlalchemy` in `.opentelemetry.sqlalchemy` | [Resources](10-observability.md#useful-options) |
 | MCP features | `fastapi_canon.integrations.mcp.McpServer`, `McpMount`, `McpScope`, `Mcp`, `Inject`, `DeclaredToolError` | [MCP](12-mcp.md) |

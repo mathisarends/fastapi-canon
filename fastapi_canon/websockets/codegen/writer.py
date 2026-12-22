@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 from pathlib import Path
 
-from fastapi_canon.codegen.writer import write_generated_files
+from fastapi_canon.codegen import write_generated_files
 
 MANIFEST = ".canon-websockets-sdk.json"
 

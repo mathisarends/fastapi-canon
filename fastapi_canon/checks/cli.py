@@ -5,8 +5,10 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from fastapi_canon.checks.configuration import load_applications
-from fastapi_canon.checks.contracts import ContractReport, analyze_error_contracts
+from fastapi_canon.errors import ConfigurationError
+
+from .configuration import load_applications
+from .contracts import ContractReport, analyze_error_contracts
 
 _ROOT_CAUSES = 10
 _ANALYSIS_ERRORS = (OSError, SyntaxError, UnicodeError, ValueError)
@@ -84,7 +86,7 @@ def main(
         applications = load_applications(args.configs)
         for application in applications:
             if application.errors is None:
-                raise ValueError(f"{application.path}: missing [checks.errors]")
+                raise ConfigurationError(f"{application.path}: missing [checks.errors]")
     except (OSError, ValueError) as error:
         parser.exit(2, f"{prog}: {error}\n")
     status = 0

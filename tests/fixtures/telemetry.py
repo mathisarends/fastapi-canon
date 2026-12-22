@@ -13,12 +13,6 @@ type SpanTree = str | tuple[str, Sequence[SpanTree]]
 
 
 class SpanCapture:
-    """An in-memory provider that never changes OpenTelemetry's global provider.
-
-    Pass ``capture.provider`` to ``Telemetry(tracer_provider=...)``. Use as a
-    context manager to shut down the provider after the application exits.
-    """
-
     def __init__(self) -> None:
         from opentelemetry.sdk.trace import TracerProvider
         from opentelemetry.sdk.trace.export import SimpleSpanProcessor
@@ -54,7 +48,6 @@ class SpanCapture:
         return matches[0]
 
     def assert_tree(self, root: str, children: Sequence[SpanTree]) -> None:
-        """Match direct parentage and sibling order, ignoring unlisted children."""
         self._children(self.one(root), children)
 
     def _children(self, parent: ReadableSpan, expected: Sequence[SpanTree]) -> None:

@@ -1,3 +1,4 @@
+from .errors import OperationLookupError
 from .models import (
     CheckContext,
     CheckIssue,
@@ -23,5 +24,6 @@ __all__ = [
     "FeatureCheck",
     "FeatureInfo",
     "OperationInfo",
+    "OperationLookupError",
     "qualified_name",
 ]

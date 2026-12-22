@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from inspect import iscoroutinefunction
 from typing import TYPE_CHECKING
 
@@ -11,17 +11,21 @@ from dishka import (
 from fastapi import APIRouter
 from starlette.types import ExceptionHandler
 
-from fastapi_canon.composition.background import Background
-from fastapi_canon.composition.errors import collect_router_errors, merge_errors
-from fastapi_canon.composition.lifespans import DeclaredLifespan, lifespan_injection
 from fastapi_canon.diagnostics import (
     FeatureCheck,
 )
 from fastapi_canon.error import AnyError, ErrorRegistry
 from fastapi_canon.errors import ErrorConfigurationError, FeatureConfigurationError
-from fastapi_canon.integration import FeatureParts
-from fastapi_canon.routing.declarations import normalize_raises
-from fastapi_canon.routing.http import CanonRouter
+from fastapi_canon.integration import FeatureParts, Integration
+
+from .background import Background
+from .errors import (
+    declared_errors,
+    exception_handler_map,
+    feature_error_registry,
+)
+from .lifespans import DeclaredLifespan, lifespan_injection
+from .sockets import socket_router, websocket_type
 
 if TYPE_CHECKING:
     from fastapi_canon.websockets import WebSocket
@@ -56,51 +60,43 @@ class Feature:
         checks: Sequence[FeatureCheck] = (),
     ) -> None:
         object.__setattr__(self, "checks", _normalize_checks(checks))
-        normalized_name = _validate_feature_name(name)
-        normalized_routers = unique_instances(
-            routers, APIRouter, f"feature {normalized_name!r} routers"
-        )
-        normalized_sockets = _sockets(sockets, feature_name=normalized_name)
-        all_routers = (*normalized_routers, *map(_socket_router, normalized_sockets))
-        normalized_background = unique_instances(
-            background, Background, f"feature {normalized_name!r} background"
-        )
-        normalized_providers = unique_provider_sources(
-            providers, owner=f"feature {normalized_name!r} providers"
-        )
-        parts = _feature_integrations(integrations, feature_name=normalized_name)
-        normalized_handlers = _normalize_handlers(
-            exception_handlers, feature_name=normalized_name
-        )
-        raw_lifespan: object = lifespan
-        try:
-            listed = normalize_raises(
-                errors, parameter=f"feature {normalized_name!r} errors"
-            )
-        except ErrorConfigurationError as error:
-            raise FeatureConfigurationError(str(error)) from error
-        if raw_lifespan is not None and not callable(raw_lifespan):
-            msg = f"feature {normalized_name!r} lifespan must be callable or None"
-            raise FeatureConfigurationError(msg)
-        if lifespan is not None:
-            lifespan_injection(lifespan, feature_name=normalized_name)
-
-        _feature_errors(normalized_name, all_routers, listed)
-
-        object.__setattr__(self, "name", normalized_name)
-        object.__setattr__(self, "routers", normalized_routers)
-        object.__setattr__(self, "sockets", normalized_sockets)
+        feature_name = _validate_feature_name(name)
+        owner = f"feature {feature_name!r}"
+        declared_routers = unique_instances(routers, APIRouter, f"{owner} routers")
+        declared_sockets = _declared_sockets(sockets, owner=owner)
+        all_routers = (*declared_routers, *map(socket_router, declared_sockets))
+        declared = declared_errors(errors, owner=owner)
+        object.__setattr__(self, "name", feature_name)
+        object.__setattr__(self, "routers", declared_routers)
+        object.__setattr__(self, "sockets", declared_sockets)
         object.__setattr__(self, "all_routers", all_routers)
-        object.__setattr__(self, "background", normalized_background)
-        object.__setattr__(self, "providers", normalized_providers)
-        object.__setattr__(self, "integrations", parts)
-        object.__setattr__(self, "errors", listed)
-        object.__setattr__(self, "exception_handlers", normalized_handlers)
-        object.__setattr__(self, "lifespan", lifespan)
+        object.__setattr__(
+            self,
+            "background",
+            unique_instances(background, Background, f"{owner} background"),
+        )
+        object.__setattr__(
+            self,
+            "providers",
+            unique_provider_sources(providers, owner=f"{owner} providers"),
+        )
+        object.__setattr__(
+            self, "integrations", _feature_integrations(integrations, owner=owner)
+        )
+        object.__setattr__(
+            self,
+            "exception_handlers",
+            exception_handler_map(exception_handlers, owner=owner),
+        )
+        object.__setattr__(self, "errors", declared)
+        object.__setattr__(
+            self, "lifespan", _validate_lifespan(lifespan, feature_name=feature_name)
+        )
+        feature_error_registry(feature_name, all_routers, declared)
 
     @property
     def error_registry(self) -> ErrorRegistry | None:
-        return _feature_errors(self.name, self.all_routers, self.errors)
+        return feature_error_registry(self.name, self.all_routers, self.errors)
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -140,14 +136,53 @@ class ErrorOptions:
         object.__setattr__(self, "include_unhandled_error", include_unhandled_error)
 
 
-def _feature_integrations(value: object, *, feature_name: str) -> FeatureParts:
+def feature_for_test(
+    feature: Feature, *, selected: bool, enabled: set[type[Integration]]
+) -> Feature:
+    if selected:
+        parts = tuple(
+            part for part in feature.integrations.parts if part.integration in enabled
+        )
+        if parts == feature.integrations.parts:
+            return feature
+        return replace(feature, integrations=FeatureParts(parts))
+    registry = feature.error_registry
+    return Feature(
+        name=feature.name,
+        providers=feature.providers,
+        errors=tuple(registry) if registry is not None else (),
+        exception_handlers=feature.exception_handlers,
+    )
+
+
+def _feature_integrations(value: object, *, owner: str) -> FeatureParts:
     if value is None:
         return FeatureParts()
     if not isinstance(value, FeatureParts):
         raise FeatureConfigurationError(
-            f"feature {feature_name!r} integrations must be FeatureIntegrations"
+            f"{owner} integrations must be FeatureIntegrations"
         )
     return value
+
+
+def _declared_sockets(
+    sockets: Sequence[WebSocket], *, owner: str
+) -> tuple[WebSocket, ...]:
+    if not sockets:
+        return ()
+    return unique_instances(sockets, websocket_type(), f"{owner} sockets")
+
+
+def _validate_lifespan(
+    lifespan: DeclaredLifespan | None, *, feature_name: str
+) -> DeclaredLifespan | None:
+    raw_lifespan: object = lifespan
+    if raw_lifespan is not None and not callable(raw_lifespan):
+        msg = f"feature {feature_name!r} lifespan must be callable or None"
+        raise FeatureConfigurationError(msg)
+    if lifespan is not None:
+        lifespan_injection(lifespan, feature_name=feature_name)
+    return lifespan
 
 
 def _normalize_checks(checks: Sequence[FeatureCheck]) -> tuple[FeatureCheck, ...]:
@@ -162,42 +197,6 @@ def _normalize_checks(checks: Sequence[FeatureCheck]) -> tuple[FeatureCheck, ...
             "checks must contain synchronous callable functions"
         )
     return normalized_checks
-
-
-def _feature_errors(
-    name: str, routers: tuple[APIRouter, ...], errors: tuple[AnyError, ...]
-) -> ErrorRegistry | None:
-    router_errors = collect_router_errors(routers, feature_name=name)
-    return merge_errors(
-        tuple(
-            (name, registry)
-            for registry in (
-                ErrorRegistry(errors=errors) if errors else None,
-                router_errors,
-            )
-            if registry is not None
-        ),
-        name=name,
-        type_base=None,
-    )
-
-
-def _sockets(
-    sockets: Sequence[WebSocket], *, feature_name: str
-) -> tuple[WebSocket, ...]:
-    if not sockets:
-        return ()
-    from fastapi_canon.websockets import WebSocket
-
-    return unique_instances(sockets, WebSocket, f"feature {feature_name!r} sockets")
-
-
-def _socket_router(socket: WebSocket) -> APIRouter:
-    from fastapi_canon.websockets.adapters.mount import mount_websocket
-
-    router = CanonRouter()
-    mount_websocket(router, socket)
-    return router
 
 
 def unique_instances[ItemT](
@@ -273,55 +272,3 @@ def _validate_feature_name(value: object) -> str:
         msg = "feature name must be a non-empty, single-line string"
         raise FeatureConfigurationError(msg)
     return value
-
-
-def _normalize_handlers(
-    handlers: Mapping[type[Exception], ExceptionHandler] | None, *, feature_name: str
-) -> Mapping[type[Exception], ExceptionHandler]:
-    raw_handlers: object = handlers
-    if raw_handlers is None:
-        return _HandlerMap({})
-    if not isinstance(raw_handlers, Mapping):
-        msg = (
-            f"feature {feature_name!r} exception_handlers must be a mapping of "
-            "exception classes to handlers"
-        )
-        raise FeatureConfigurationError(msg)
-    normalized: dict[type[Exception], ExceptionHandler] = {}
-    for exception, handler in raw_handlers.items():
-        if not isinstance(exception, type) or not issubclass(exception, Exception):
-            msg = (
-                f"feature {feature_name!r} exception_handlers keys must be "
-                "Exception subclasses"
-            )
-            raise FeatureConfigurationError(msg)
-        if not callable(handler):
-            msg = (
-                f"feature {feature_name!r} exception handler for "
-                f"{exception.__qualname__} must be callable"
-            )
-            raise FeatureConfigurationError(msg)
-        normalized[exception] = handler
-    return _HandlerMap(normalized)
-
-
-class _HandlerMap(Mapping[type[Exception], ExceptionHandler]):
-    __slots__ = ("_handlers",)
-
-    def __init__(self, handlers: dict[type[Exception], ExceptionHandler]) -> None:
-        self._handlers = dict(handlers)
-
-    def __getitem__(self, key: type[Exception]) -> ExceptionHandler:
-        return self._handlers[key]
-
-    def __iter__(self) -> Iterator[type[Exception]]:
-        return iter(self._handlers)
-
-    def __len__(self) -> int:
-        return len(self._handlers)
-
-    def __hash__(self) -> int:
-        return hash(tuple(self._handlers.items()))
-
-    def __repr__(self) -> str:
-        return repr(self._handlers)

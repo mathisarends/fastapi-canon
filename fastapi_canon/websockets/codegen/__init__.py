@@ -5,16 +5,14 @@ from pathlib import Path
 from typing import Any
 
 from fastapi_canon.websockets import __version__
-from fastapi_canon.websockets.codegen.ir import (
-    ClientIr,
-    UnsupportedSchemaError,
-    build_ir,
-)
-from fastapi_canon.websockets.codegen.options import (
+
+from .ir import ClientIr, UnsupportedSchemaError
+from .openrpc import build_ir
+from .options import (
     PythonClientOptions,
     TypeScriptClientOptions,
 )
-from fastapi_canon.websockets.codegen.writer import MANIFEST, write_files
+from .writer import MANIFEST, write_files
 
 __all__ = [
     "ClientIr",
@@ -46,7 +44,7 @@ def render_python_client(
     document: dict[str, Any],
     options: PythonClientOptions,
 ) -> Mapping[str, str]:
-    from fastapi_canon.websockets.codegen.python import render_files
+    from .python import render_files
 
     files = render_files(build_ir(document), options)
     return _with_manifest(files, document, language="python")
@@ -70,7 +68,7 @@ def render_typescript_client(
     document: dict[str, Any],
     options: TypeScriptClientOptions,
 ) -> Mapping[str, str]:
-    from fastapi_canon.websockets.codegen.typescript import (
+    from .typescript import (
         render_files as render_typescript_files,
     )
 

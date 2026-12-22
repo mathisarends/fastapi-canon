@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from fastapi_canon.cli import main
-from fastapi_canon.codegen.generators import Rendering, TargetConfig
+from fastapi_canon.codegen import Rendering, TargetConfig
 
 
 @pytest.mark.parametrize("constructor", [TargetConfig, Rendering])

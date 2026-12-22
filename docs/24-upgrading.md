@@ -8,6 +8,32 @@ For older releases, follow the linked guides for complete instructions.
 Follow the [WebSocket migration steps](integrations/websockets/11-migration.md#update-websocket-namespaces-and-clients)
 to update namespace declarations, regenerate clients and adjust telemetry filters.
 
+Pass server settings as one `ServeOptions` value to `serve()`, `serve_websocket()`,
+`RpcTestClient` and `InMemorySocketFactory`.
+
+```python
+from fastapi_canon.websockets import ServeOptions
+from fastapi_canon.websockets.testing import RpcTestClient
+
+client = RpcTestClient(router, "/rpc", options=ServeOptions(resolver=resolver))
+```
+
+## Update exception handling
+
+Catch `RpcLookupError` from `fastapi_canon.websockets` instead of `KeyError` when
+`CanonWebSocketRouter.endpoint()` receives an unknown name.
+
+Existing `ValueError` and `RuntimeError` handlers keep working. To handle one kind
+of failure, catch its Canon exception. `fastapi_canon.errors.CanonError` covers
+all of them.
+
+| Failure | Exception |
+| --- | --- |
+| Migration revision or schema check | `MigrationError` from `fastapi_canon.integrations.database` |
+| Schema cleanup after tests | `SchemaCleanupError` from `fastapi_canon.integrations.database` |
+| Client generation | `GenerationError` from `fastapi_canon.codegen` |
+| Missing optional dependency | `MissingDependencyError` from `fastapi_canon.errors` |
+
 ## Activate logging with functions
 
 In workers, commands and Uvicorn startup, pass your `Logging` settings to

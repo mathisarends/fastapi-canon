@@ -1,0 +1,229 @@
+import json
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+
+from fastapi_canon.websockets.codegen.ir import (
+    BinaryStreamDecl,
+    EnumLiteralType,
+    ListType,
+    LiteralType,
+    MapType,
+    NamedType,
+    NotificationDecl,
+    Primitive,
+    PrimitiveType,
+    RouteDecl,
+    SocketDecl,
+    TypeExpr,
+    UnionType,
+)
+
+from .naming import property_key, schema_name, typescript_identifier
+from .syntax import TS_WIDTH, server_variable_type
+
+
+@dataclass(frozen=True, slots=True)
+class RpcMethodSignature:
+    params: str | None
+    options: str
+    returns: str
+
+    @property
+    def parameters(self) -> tuple[str, ...]:
+        return (self.options,) if self.params is None else (self.params, self.options)
+
+    @property
+    def arguments(self) -> tuple[str, ...]:
+        return ("options",) if self.params is None else ("params", "options")
+
+
+def method_signature(op: RouteDecl | NotificationDecl) -> str:
+    signature = rpc_method_signature(op, model_name=schema_name)
+    prefix = "async " if isinstance(op, RouteDecl) and is_null(op.result) else ""
+    name = f"  {prefix}{typescript_identifier(op.operation_name)}"
+    suffix = f"): {signature.returns} {{"
+    inline = f"{name}({', '.join(signature.parameters)}{suffix}"
+    if len(inline) <= TS_WIDTH:
+        return inline
+    body = "".join(f"    {p},\n" for p in signature.parameters)
+    return f"{name}(\n{body}  {suffix}"
+
+
+def rpc_method_signature(
+    op: RouteDecl | NotificationDecl, *, model_name: Callable[[str], str]
+) -> RpcMethodSignature:
+    params = None
+    if op.params_model is not None and (
+        isinstance(op, NotificationDecl) or op.params or op.accepts_extra_params
+    ):
+        model = model_name(op.params_model)
+        if op.params_optional:
+            params = f"params?: {model}"
+        else:
+            default = "" if any(p.required for p in op.params) else " = {}"
+            params = f"params: {model}{default}"
+    if isinstance(op, RouteDecl):
+        options = "options?: RpcRequestOptions"
+        result = "void" if is_null(op.result) else ts_type(op.result, model_name)
+    else:
+        options = "options?: { readonly signal?: AbortSignal }"
+        result = f"RpcStream<{ts_type(op.payload, model_name)}>"
+    return RpcMethodSignature(params, options, f"Promise<{result}>")
+
+
+def stream_connections(streams: Iterable[BinaryStreamDecl]) -> list[str]:
+    connections = {stream_connection(stream) for stream in streams}
+    return sorted(connections)
+
+
+def stream_signature(stream: BinaryStreamDecl) -> str:
+    return socket_signature(stream, f"Promise<{stream_connection(stream)}>")
+
+
+def stream_connection(stream: BinaryStreamDecl) -> str:
+    if stream.direction == "client-to-server":
+        return "BinarySender"
+    if stream.direction == "bidirectional":
+        return "BinaryChannel"
+    return "BinaryReceiver"
+
+
+def socket_signature(
+    stream: BinaryStreamDecl | SocketDecl,
+    returns: str,
+    *,
+    options_type: str | None = None,
+) -> str:
+    name = typescript_identifier(stream.operation_name)
+    fields = [
+        f"readonly {property_key(variable.name)}{'' if variable.required else '?'}: "
+        f"{server_variable_type(variable)}"
+        for variable in stream.call_variables
+    ]
+    args = []
+    if fields:
+        marker = "" if any(v.required for v in stream.call_variables) else "?"
+        path = f"input{marker}: {{ {'; '.join(fields)} }}"
+        if len(path) + 5 > TS_WIDTH:
+            body = "".join(f"      {field};\n" for field in fields)
+            path = f"input{marker}: {{\n{body}    }}"
+        args.append(path)
+    options = "{ readonly signal?: AbortSignal }"
+    if options_type:
+        options = f"{options_type} & {options}"
+    args.append(f"options?: {options}")
+    inline = f"  {name}({', '.join(args)}): {returns} {{"
+    if len(inline) <= TS_WIDTH:
+        return inline
+    if not fields and not options_type:
+        return (
+            f"  {name}(options?: {{\n"
+            "    readonly signal?: AbortSignal;\n"
+            f"  }}): {returns} {{"
+        )
+    params = "".join(f"    {arg},\n" for arg in args)
+    return f"  {name}(\n{params}  ): {returns} {{"
+
+
+def bound_socket(socket: SocketDecl) -> str:
+    assert socket.server_message is not None
+    assert socket.client_message is not None
+    incoming = ts_type(socket.server_message, _socket_model)
+    outgoing = ts_type(socket.client_message, _socket_model)
+    prefix = f"  {property_key(socket.name)}: Socket<"
+    inline = f"{prefix}{incoming}, {outgoing}>;"
+    if len(inline) <= TS_WIDTH:
+        return inline
+    return f"{prefix}\n    {incoming},\n    {outgoing}\n  >;"
+
+
+def _socket_model(name: str) -> str:
+    return f'import("./models.js").{schema_name(name)}'
+
+
+def ts_type(
+    expression: TypeExpr, model_name: Callable[[str], str] = schema_name
+) -> str:
+    match expression:
+        case PrimitiveType():
+            return _PRIMITIVES[expression.primitive]
+        case NamedType():
+            return model_name(expression.name)
+        case LiteralType():
+            return json.dumps(expression.value)
+        case EnumLiteralType():
+            return f"typeof {model_name(expression.enum)}.{expression.member}"
+        case ListType(item=UnionType()):
+            return f"({ts_type(expression.item, model_name)})[]"
+        case ListType():
+            return f"{ts_type(expression.item, model_name)}[]"
+        case MapType():
+            return f"Record<string, {ts_type(expression.value, model_name)}>"
+        case UnionType():
+            members = dict.fromkeys(ts_type(m, model_name) for m in expression.members)
+            return " | ".join(members)
+    raise TypeError(f"Unsupported type: {type(expression).__name__}")
+
+
+def stream_endpoint(stream: BinaryStreamDecl, rpc: str) -> str:
+    return _socket_endpoint(
+        stream,
+        f"binaryStreams.{typescript_identifier(stream.name)}",
+        rpc,
+        function="resolveStreamEndpoint",
+    )
+
+
+def socket_handle_endpoint(socket: SocketDecl, rpc: str) -> str:
+    return _socket_endpoint(
+        socket,
+        f"sockets.{typescript_identifier(socket.name)}",
+        rpc,
+        function="resolveSocketEndpoint",
+    )
+
+
+def _socket_endpoint(
+    stream: BinaryStreamDecl | SocketDecl, info: str, rpc: str, *, function: str
+) -> str:
+    indent = " " * 6
+    head = [info, f"{rpc}.variables"]
+    if not stream.call_variables:
+        inline = f"{indent}{function}({', '.join(head)}),"
+        if len(inline) <= TS_WIDTH:
+            return inline
+        args = "".join(f"{indent}  {arg},\n" for arg in head)
+        return f"{indent}{function}(\n{args}{indent}),"
+    fields = [
+        f"{property_key(variable.name)}: input?.{property_key(variable.name)},"
+        for variable in stream.call_variables
+    ]
+    hugged = f"{indent}{function}({', '.join(head)}, {{"
+    if len(hugged) <= TS_WIDTH:
+        body = "".join(f"{indent}  {field}\n" for field in fields)
+        return f"{hugged}\n{body}{indent}}}),"
+    args = "".join(f"{indent}  {arg},\n" for arg in head)
+    body = "".join(f"{indent}    {field}\n" for field in fields)
+    return f"{indent}{function}(\n{args}{indent}  {{\n{body}{indent}  }},\n{indent}),"
+
+
+def is_null(expression: TypeExpr) -> bool:
+    return (
+        isinstance(expression, PrimitiveType) and expression.primitive is Primitive.NULL
+    )
+
+
+def is_discriminator(name: str, expression: TypeExpr) -> bool:
+    return name == "type" and isinstance(expression, LiteralType | EnumLiteralType)
+
+
+_PRIMITIVES = {
+    Primitive.STRING: "string",
+    Primitive.INTEGER: "number",
+    Primitive.NUMBER: "number",
+    Primitive.BOOLEAN: "boolean",
+    Primitive.NULL: "null",
+    Primitive.UUID: "string",
+    Primitive.DATETIME: "string",
+    Primitive.ANY: "unknown",
+}

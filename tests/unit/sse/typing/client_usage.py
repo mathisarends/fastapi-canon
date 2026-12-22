@@ -19,9 +19,9 @@ async def valid_usage(client: Client) -> None:
 
 
 async def invalid_usage(client: Client) -> None:
-    client.agent_runs.stream_run_events()  # expect-error: reportCallIssue
-    client.agent_runs.stream_run_events(run_id=1)  # expect-error: reportArgumentType
-    client.agent_runs.stream_prompt(run_id="x")  # expect-error: reportCallIssue
+    client.agent_runs.stream_run_events()  # pyright: ignore[reportCallIssue]  # run_id is required
+    client.agent_runs.stream_run_events(run_id=1)  # pyright: ignore[reportArgumentType]  # run_id is a string
+    client.agent_runs.stream_prompt(run_id="x")  # pyright: ignore[reportCallIssue]  # the request body is required
     async for event in client.agent_runs.stream_run_events(run_id="demo"):
         if event.type == RunEventType.TOKEN_DELTA:
-            print(event.run_id)  # expect-error: reportAttributeAccessIssue
+            print(event.run_id)  # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType, reportUnknownArgumentType]  # token events have no run_id

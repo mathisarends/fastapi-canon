@@ -25,6 +25,8 @@ from fastapi.routing import APIRoute
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import TypeAdapter
 
+from fastapi_canon.errors import ConfigurationError
+
 _ASYNC = (AsyncIterator, AsyncIterable, AsyncGenerator)
 _SYNC = (Iterator, Iterable, Generator)
 
@@ -51,7 +53,7 @@ class StreamRouter(APIRouter):
             )
         )
         if not selected or not set(selected) <= {"GET", "POST"}:
-            raise ValueError("Streams support GET and POST only")
+            raise ConfigurationError("Streams support GET and POST only")
         if "response_model" in options:
             raise TypeError("Streams infer their response model from the event type")
         for option, changes_contract in (
@@ -83,7 +85,9 @@ class StreamRouter(APIRouter):
                 )
         status = options.get("status_code", 200)
         if status is not None and (not 200 <= status < 300 or status in (204, 205)):
-            raise ValueError("A stream must use a successful status code with a body")
+            raise ConfigurationError(
+                "A stream must use a successful status code with a body"
+            )
         options.setdefault("response_description", "Stream of JSON events")
 
         def decorator(endpoint: Endpoint) -> Endpoint:

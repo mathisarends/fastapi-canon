@@ -7,8 +7,9 @@ from fastmcp.tools import FunctionTool, InputRequiredToolResult
 from mcp.types import InputRequiredResult
 
 from fastapi_canon.error import AnyError
-from fastapi_canon.integrations.mcp.dependencies import inject_handler
-from fastapi_canon.integrations.mcp.tool_errors import declared_errors, map_errors
+
+from .dependencies import inject_handler
+from .tool_errors import declared_errors, map_errors
 
 
 class McpServer(FastMCP):

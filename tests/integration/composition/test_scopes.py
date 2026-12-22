@@ -284,8 +284,17 @@ async def test_scoped_calls_have_independent_resources_and_close_before_return()
         assert len(resources) == 3 and resources[2].closed
 
 
-@pytest.mark.parametrize("outcome", ["error", "cancel", "cleanup-error"])
-async def test_scoped_unwinds_and_propagates_failures(outcome: str) -> None:
+@pytest.mark.parametrize(
+    ("outcome", "raised"),
+    [
+        pytest.param("error", ValueError, id="error"),
+        pytest.param("cancel", asyncio.CancelledError, id="cancel"),
+        pytest.param("cleanup-error", (ValueError, ExceptionGroup), id="cleanup-error"),
+    ],
+)
+async def test_scoped_unwinds_and_propagates_failures(
+    outcome: str, raised: type[BaseException] | tuple[type[BaseException], ...]
+) -> None:
     resources: list[Resource] = []
     started = asyncio.Event()
 
@@ -320,11 +329,8 @@ async def test_scoped_unwinds_and_propagates_failures(outcome: str) -> None:
         await started.wait()
         if outcome == "cancel":
             task.cancel()
-            with pytest.raises(asyncio.CancelledError):
-                await task
-        else:
-            with pytest.raises((ValueError, ExceptionGroup)):
-                await task
+        with pytest.raises(raised):
+            await task
         assert len(resources) == 1 and resources[0].closed
 
 

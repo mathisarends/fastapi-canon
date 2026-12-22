@@ -5,7 +5,8 @@ import json
 from collections import deque
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from contextlib import suppress
-from typing import Any, Self, cast
+from dataclasses import dataclass
+from typing import Any, Protocol, Self, cast, runtime_checkable
 from urllib.parse import unquote, urlsplit
 
 from fastapi import APIRouter as FastAPIRouter
@@ -14,36 +15,45 @@ from starlette.routing import compile_path
 from starlette.types import ASGIApp, Message, Scope
 
 from fastapi_canon.error import Problem
-from fastapi_canon.routing.traversal import iter_contract_routes
-from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
-from fastapi_canon.websockets.connection import (
+from fastapi_canon.errors import CanonError, ConfigurationError
+from fastapi_canon.traversal import iter_contract_routes
+
+from .connection import (
     Disconnect,
     Handshake,
-    Limits,
     RpcConnectionClose,
     RpcRejection,
-    RpcRejections,
+    RpcStateError,
 )
-from fastapi_canon.websockets.definition import (
+from .endpoints import (
     ENDPOINT_ATTRIBUTE,
     RpcAnyEndpoint,
-    RpcDefinition,
     RpcSocketEndpoint,
     RpcStreamEndpoint,
 )
-from fastapi_canon.websockets.dependencies import RpcResolverLike
-from fastapi_canon.websockets.errors import STATUS_REJECTIONS
-from fastapi_canon.websockets.server import RpcErrorMapper
-from fastapi_canon.websockets.streams import (
+from .errors import STATUS_REJECTIONS
+from .options import ServeOptions
+from .streams import (
     RpcInputEndMessage,
     RpcInputMessageType,
 )
-from fastapi_canon.websockets.websocket import (
+from .websocket import (
     CLOSE_CODES,
     REJECTION_CLOSE_CODES,
 )
 
 _CLOSED = object()
+
+
+@runtime_checkable
+class RpcTestService(Protocol):
+    def match(self, path: str) -> tuple[RpcAnyEndpoint, dict[str, str]] | None:
+        """Return the endpoint and path values that serve the path."""
+
+    async def serve(
+        self, socket: InMemorySocket, options: ServeOptions | None = None
+    ) -> None:
+        """Serve one in-memory WebSocket connection."""
 
 
 class SocketFaults:
@@ -58,10 +68,7 @@ class SocketFaults:
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         half_open: bool = False,
     ) -> None:
-        if drop_after is not None and drop_after < 0:
-            raise ValueError("drop_after must be non-negative or None")
-        if not callable(delay) and delay < 0:
-            raise ValueError("delay must be non-negative")
+        _check_faults(drop_after, delay)
         self.drop_after = drop_after
         self.drop_when = drop_when
         self.close_code = close_code
@@ -71,9 +78,7 @@ class SocketFaults:
         self.half_open = half_open
         # smelt: ignore-next[visibility/prefer-private-symbol] -- consumer frame counter
         self.frames_sent = 0
-        self.blocked = (
-            asyncio.Event()
-        )  # smelt: ignore[visibility/prefer-private-symbol] -- Public send gate.
+        self.blocked = asyncio.Event()
         self.held = asyncio.Event()
         self._send_gate = asyncio.Event()
         self._send_gate.set()
@@ -107,7 +112,9 @@ class SocketFaults:
 
     def bind(self) -> None:
         if self._bound:
-            raise ValueError("Use separate SocketFaults instances per socket direction")
+            raise ConfigurationError(
+                "Use separate SocketFaults instances per socket direction"
+            )
         self._bound = True
 
     def close(self) -> None:
@@ -129,7 +136,7 @@ class SocketFaults:
             socket.ensure_open()
         duration = self.delay(frame) if callable(self.delay) else self.delay
         if duration < 0:
-            raise ValueError("Frame delay must be non-negative")
+            raise ConfigurationError("Frame delay must be non-negative")
         if duration:
             await self._wait(self.sleep(duration), socket)
         self.frames_sent += 1
@@ -156,6 +163,19 @@ class SocketFaults:
             await asyncio.gather(waiting, closing, return_exceptions=True)
 
 
+def _check_faults(
+    drop_after: int | None, delay: float | Callable[[str | bytes], float]
+) -> None:
+    if drop_after is not None and drop_after < 0:
+        raise ConfigurationError("drop_after must be non-negative or None")
+    if not callable(delay) and delay < 0:
+        raise ConfigurationError("delay must be non-negative")
+
+
+def _faults(faults: SocketFaults | None) -> SocketFaults:
+    return faults if faults is not None else SocketFaults()
+
+
 class InMemorySocket:
     def __init__(
         self,
@@ -169,8 +189,8 @@ class InMemorySocket:
     ) -> None:
         self._handshake = Handshake(
             path=path,
-            headers=headers if headers is not None else {},
-            query_params=query_params if query_params is not None else {},
+            headers={} if headers is None else dict(headers),
+            query_params={} if query_params is None else dict(query_params),
             subprotocols=tuple(subprotocols),
         )
         self._incoming: asyncio.Queue[Any] = asyncio.Queue()
@@ -180,12 +200,8 @@ class InMemorySocket:
         self.rejection: tuple[RpcRejection, str] | None = None
         self.closed: tuple[RpcConnectionClose, str] | None = None
         self.disconnect_error: Disconnect | None = None
-        self.client_to_server = (
-            client_to_server if client_to_server is not None else SocketFaults()
-        )
-        self.server_to_client = (
-            server_to_client if server_to_client is not None else SocketFaults()
-        )
+        self.client_to_server = _faults(client_to_server)
+        self.server_to_client = _faults(server_to_client)
         self.client_to_server.bind()
         self.server_to_client.bind()
         self._handshake_complete = asyncio.Event()
@@ -294,7 +310,7 @@ class InMemoryClientSocket:
         await self.server_socket.client_disconnect()
 
 
-class RpcTestHandshakeRejected(Exception):
+class RpcTestHandshakeRejected(CanonError):
     def __init__(
         self,
         *,
@@ -311,18 +327,14 @@ class RpcTestHandshakeRejected(Exception):
 class InMemorySocketFactory:
     def __init__(
         self,
-        service: CanonWebSocketRouter,
+        service: RpcTestService,
         *,
         configure: Callable[[InMemorySocket, int], None] | None = None,
-        resolver: RpcResolverLike | None = None,
-        context: object | Mapping[type[Any], object] | None = None,
-        limits: Limits | None = None,
+        options: ServeOptions | None = None,
     ) -> None:
         self.service = service
         self.configure = configure
-        self.resolver = resolver
-        self.context = context
-        self.limits = limits
+        self.options = options
         # smelt: ignore-next[visibility/prefer-private-symbol] -- consumer retry counter
         self.attempts = 0
         self.sockets: list[InMemorySocket] = []
@@ -338,7 +350,7 @@ class InMemorySocketFactory:
         additional_headers: Mapping[str, str] | None = None,
     ) -> InMemoryClientSocket:
         if self._closed:
-            raise RuntimeError("The in-memory socket factory is closed")
+            raise RpcStateError("The in-memory socket factory is closed")
         self.attempts += 1
         if self._rejections:
             raise self._rejections.popleft()
@@ -350,11 +362,7 @@ class InMemorySocketFactory:
         if self.configure is not None:
             self.configure(socket, self.attempts)
         self.sockets.append(socket)
-        serving = asyncio.create_task(
-            self.service.serve(
-                socket, resolver=self.resolver, context=self.context, limits=self.limits
-            )
-        )
+        serving = asyncio.create_task(self.service.serve(socket, self.options))
         self._tasks.append(serving)
         handshake = asyncio.create_task(socket.wait_handshake())
         try:
@@ -392,7 +400,7 @@ class InMemorySocketFactory:
         reason: str = "",
     ) -> None:
         if status is None and close_code is None:
-            raise ValueError("Provide a handshake status or close_code")
+            raise ConfigurationError("Provide a handshake status or close_code")
         self._rejections.append(
             RpcTestHandshakeRejected(
                 status=status, close_code=close_code, reason=reason
@@ -411,7 +419,7 @@ class InMemorySocketFactory:
                 raise outcome
 
 
-class RpcTestError(Exception):
+class RpcTestError(CanonError):
     def __init__(
         self,
         rpc_code: int,
@@ -429,67 +437,43 @@ class RpcTestError(Exception):
         super().__init__(message)
 
 
-class RpcTestConnectionClosed(Exception):
+class RpcTestConnectionClosed(CanonError):
     pass
+
+
+@dataclass(frozen=True, slots=True)
+class _Capabilities:
+    socket: bool
+    stream: bool
+    input: bool
 
 
 class RpcTestClient:
     def __init__(
         self,
-        service: CanonWebSocketRouter | RpcDefinition | ASGIApp,
+        service: RpcTestService | ASGIApp,
         path: str,
         *,
         headers: Mapping[str, str] | None = None,
         subprotocols: Iterable[str] = (),
-        resolver: RpcResolverLike | None = None,
-        context: object | Mapping[type[Any], object] | None = None,
-        error_mapper: RpcErrorMapper | None = None,
-        limits: Limits | None = None,
-        rejections: RpcRejections | None = None,
+        options: ServeOptions | None = None,
     ) -> None:
-        self.service: CanonWebSocketRouter | RpcDefinition | _ASGIService
-        if isinstance(service, CanonWebSocketRouter | RpcDefinition):
-            self.service = service
-        else:
-            if any(
-                value is not None
-                for value in (resolver, context, error_mapper, limits, rejections)
-            ):
-                raise ValueError(
-                    "Configure dependencies and connection options "
-                    "on the ASGI application"
-                )
-            self.service = _ASGIService(service)
+        self.service = _served(service, options)
         self.socket = InMemorySocket(path, headers=headers, subprotocols=subprotocols)
-        self.resolver = resolver
-        self.context = context
-        self.error_mapper = error_mapper
-        self.limits = limits
-        self.rejections = rejections
+        self.options = options
         self._task: asyncio.Task[None] | None = None
         self._reader: asyncio.Task[None] | None = None
         self._id = 0
         self._notifications: asyncio.Queue[object] = asyncio.Queue()
         self._pending: dict[int, asyncio.Future[dict[str, Any]]] = {}
         matched = self.service.match(urlsplit(path).path)
-        endpoint = None if matched is None else matched[0]
-        self._socket = isinstance(endpoint, RpcSocketEndpoint)
-        self._stream = self._socket or isinstance(endpoint, RpcStreamEndpoint)
-        self._input = isinstance(endpoint, RpcStreamEndpoint) and (
-            endpoint.stream.has_input
-        )
+        capabilities = _capabilities(None if matched is None else matched[0])
+        self._socket = capabilities.socket
+        self._stream = capabilities.stream
+        self._input = capabilities.input
 
     async def __aenter__(self) -> Self:
-        self._task = asyncio.create_task(
-            self.service.serve(
-                self.socket,
-                resolver=self.resolver,
-                context=self.context,
-                error_mapper=self.error_mapper,
-                limits=self.limits,
-                rejections=self.rejections,
-            )
-        )
+        self._task = asyncio.create_task(self.service.serve(self.socket, self.options))
         if not self._stream:
             self._reader = asyncio.create_task(self._read())
         await asyncio.sleep(0)
@@ -639,10 +623,34 @@ class RpcTestClient:
         return RpcTestConnectionClosed(self.socket.rejection or self.socket.closed)
 
 
+def _capabilities(endpoint: RpcAnyEndpoint | None) -> _Capabilities:
+    match endpoint:
+        case RpcSocketEndpoint():
+            return _Capabilities(socket=True, stream=True, input=False)
+        case RpcStreamEndpoint():
+            return _Capabilities(
+                socket=False, stream=True, input=endpoint.stream.has_input
+            )
+    return _Capabilities(socket=False, stream=False, input=False)
+
+
+def _served(
+    service: RpcTestService | ASGIApp,
+    options: ServeOptions | None,
+) -> RpcTestService:
+    if isinstance(service, RpcTestService):
+        return service
+    if options is not None:
+        raise ConfigurationError(
+            "Configure dependencies and connection options on the ASGI application"
+        )
+    return _ASGIService(service)
+
+
 class RpcTestStream(RpcTestClient):
     def __init__(
         self,
-        service: CanonWebSocketRouter | RpcDefinition | ASGIApp,
+        service: RpcTestService | ASGIApp,
         path: str,
         **kwargs: Any,
     ) -> None:
@@ -672,8 +680,9 @@ class _ASGIService:
                 return endpoint, matched.groupdict()
         return None
 
-    # smelt: ignore-next[typing/implicit-keyword-contract] -- RpcServer.serve shape
-    async def serve(self, socket: InMemorySocket, **options: Any) -> None:
+    async def serve(
+        self, socket: InMemorySocket, options: ServeOptions | None = None
+    ) -> None:
         connection = _ASGIConnection(socket)
         try:
             await self.app(connection.scope, connection.receive, connection.send)
@@ -753,6 +762,6 @@ class _ASGIConnection:
                         rejection, self._body.decode("utf-8", errors="replace")
                     )
             case _:
-                raise ValueError(
+                raise ConfigurationError(
                     f"Unsupported ASGI WebSocket message: {message['type']}"
                 )

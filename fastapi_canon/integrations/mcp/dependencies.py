@@ -7,8 +7,11 @@ from typing import Any, get_type_hints
 
 from dishka import AsyncContainer, Scope
 
+from fastapi_canon.errors import ContainerUnavailableError
 from fastapi_canon.routing import Inject as Inject
-from fastapi_canon.routing.injection import injected_dependency
+from fastapi_canon.routing import (
+    injected_dependency,
+)
 
 _ACTIVE: ContextVar[AsyncContainer] = ContextVar("canon_mcp_container")
 _APPLICATION: ContextVar[AsyncContainer] = ContextVar("canon_mcp_application")
@@ -59,7 +62,9 @@ def inject_handler(
             return await call(active, arguments)
         application = _APPLICATION.get(None)
         if application is None:
-            raise RuntimeError("MCP injection requires an active Canon composition")
+            raise ContainerUnavailableError(
+                "MCP injection requires an active Canon composition"
+            )
         async with McpScope(application)() as scoped:
             result = await call(scoped, arguments)
             if prepare_background_result is not None:

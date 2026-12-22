@@ -10,6 +10,7 @@ from fastapi_canon.websockets import (
     ConnectionExpiry,
     Middleware,
     RpcConnectionClose,
+    ServeOptions,
     Socket,
     WebSocketNamespace,
 )
@@ -18,6 +19,7 @@ from fastapi_canon.websockets.testing import (
     InMemorySocket,
 )
 
+from tests.fixtures.lifetimes import cancelling
 from tests.fixtures.websockets import socket_of
 
 
@@ -229,8 +231,10 @@ async def test_expiry_interrupts_accepted_connection_initialization(
     service.stream("/binary", frames, before_accept=authenticate)
     service.socket("/raw", raw, before_accept=authenticate)
     socket = InMemorySocket(path)
-    serving = asyncio.create_task(service.serve(socket, resolver=Resolver()))
-    try:
+    serving = asyncio.create_task(
+        service.serve(socket, ServeOptions(resolver=Resolver()))
+    )
+    async with cancelling(serving):
         await asyncio.wait_for(entered.wait(), 1)
         (await expiry_clock.get()).callback()
         await asyncio.wait_for(serving, 1)
@@ -239,6 +243,3 @@ async def test_expiry_interrupts_accepted_connection_initialization(
         assert socket.client.close_reason == "credentials_expired"
         assert not serving.cancelled()
         assert not asyncio.all_tasks() - before
-    finally:
-        serving.cancel()
-        await asyncio.gather(serving, return_exceptions=True)

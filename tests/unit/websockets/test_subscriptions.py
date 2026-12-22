@@ -8,13 +8,16 @@ from fastapi_canon.websockets import (
     Limits,
     Middleware,
     RpcErrorBinding,
+    ServeOptions,
     WebSocketNamespace,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.testing import RpcTestClient
 
+from tests.fixtures.lifetimes import cancelling, closed_after
 from tests.fixtures.websockets import CamelModel
 from tests.unit.websockets.deadlines import ControlledDeadlines
+from tests.unit.websockets.tasks import served
 from tests.unit.websockets.testing import InMemorySocket
 
 
@@ -64,27 +67,20 @@ async def test_subscription_ack_is_not_followed_by_a_second_response(
             RpcRequestEnvelope(jsonrpc="2.0", id=1, method="session.events.open")
         )
     )
-    try:
-        async with asyncio.timeout(2):
-            _, deadline = await clock.next()
-            await exiting.wait()
-            await started.wait()
-            assert responses == [
-                {"jsonrpc": "2.0", "id": 1, "result": {"streamId": "1"}}
-            ]
-            if interrupt == "timeout":
-                clock.expire(deadline)
-            else:
-                task.cancel(CLIENT_CANCEL)
-            assert await task is None
-            release.set()
-            await session.wait_finished()
-            assert responses[1]["params"]["payload"] == 42
-            assert responses[2]["params"]["complete"] is True
-    finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
-        await session.close()
+    async with asyncio.timeout(2), closed_after(session), cancelling(task):
+        _, deadline = await clock.next()
+        await exiting.wait()
+        await started.wait()
+        assert responses == [{"jsonrpc": "2.0", "id": 1, "result": {"streamId": "1"}}]
+        if interrupt == "timeout":
+            clock.expire(deadline)
+        else:
+            task.cancel(CLIENT_CANCEL)
+        assert await task is None
+        release.set()
+        await session.wait_finished()
+        assert responses[1]["params"]["payload"] == 42
+        assert responses[2]["params"]["complete"] is True
 
 
 async def test_deadline_bounds_subscription_handshake_but_does_not_limit_stream(
@@ -114,58 +110,51 @@ async def test_deadline_bounds_subscription_handshake_but_does_not_limit_stream(
     service = RpcDefinition(limits=Limits(max_concurrency=1, request_timeout_seconds=5))
     service.socket("/rpc", namespaces=[channel])
     socket = InMemorySocket("/rpc")
-    serving = asyncio.create_task(service.serve(socket))
-    try:
-        async with asyncio.timeout(2):
-            await socket.client_send(
-                json.dumps({"jsonrpc": "2.0", "method": "session.occupy", "id": 1})
+    async with asyncio.timeout(2), served(service, socket):
+        await socket.client_send(
+            json.dumps({"jsonrpc": "2.0", "method": "session.occupy", "id": 1})
+        )
+        await entered.wait()
+        await socket.client_send(
+            json.dumps({"jsonrpc": "2.0", "method": "session.events.open", "id": 2})
+        )
+        _, handshake_timeout = await clock.next()
+        clock.expire(handshake_timeout)
+        response = json.loads(await socket.client_receive())
+        assert response["id"] == 2
+        assert response["error"]["data"]["code"] == "request_timeout"
+        assert not stream_started.is_set()
+        await socket.client_send(
+            json.dumps(
+                {"jsonrpc": "2.0", "method": "$/cancelRequest", "params": {"id": 1}}
             )
-            await entered.wait()
-            await socket.client_send(
-                json.dumps({"jsonrpc": "2.0", "method": "session.events.open", "id": 2})
+        )
+        assert (
+            json.loads(await socket.client_receive())["error"]["data"]["code"]
+            == "request_cancelled"
+        )
+        await socket.client_send(
+            json.dumps({"jsonrpc": "2.0", "method": "session.events.open", "id": 3})
+        )
+        _, successful_handshake = await clock.next()
+        subscription = json.loads(await socket.client_receive())["result"]["streamId"]
+        await stream_started.wait()
+        with pytest.raises(RuntimeError, match="finished"):
+            successful_handshake.reschedule(asyncio.get_running_loop().time())
+        await socket.client_send(
+            json.dumps(
+                {"jsonrpc": "2.0", "method": "$/cancelRequest", "params": {"id": 3}}
             )
-            _, handshake_timeout = await clock.next()
-            clock.expire(handshake_timeout)
-            response = json.loads(await socket.client_receive())
-            assert response["id"] == 2
-            assert response["error"]["data"]["code"] == "request_timeout"
-            assert not stream_started.is_set()
-            await socket.client_send(
-                json.dumps(
-                    {"jsonrpc": "2.0", "method": "$/cancelRequest", "params": {"id": 1}}
-                )
-            )
-            assert (
-                json.loads(await socket.client_receive())["error"]["data"]["code"]
-                == "request_cancelled"
-            )
-            await socket.client_send(
-                json.dumps({"jsonrpc": "2.0", "method": "session.events.open", "id": 3})
-            )
-            _, successful_handshake = await clock.next()
-            subscription = json.loads(await socket.client_receive())["result"][
-                "streamId"
-            ]
-            await stream_started.wait()
-            with pytest.raises(RuntimeError, match="finished"):
-                successful_handshake.reschedule(asyncio.get_running_loop().time())
-            await socket.client_send(
-                json.dumps(
-                    {"jsonrpc": "2.0", "method": "$/cancelRequest", "params": {"id": 3}}
-                )
-            )
-            release_stream.set()
-            message = json.loads(await socket.client_receive())
-            assert message["params"] == {
-                "streamId": subscription,
-                "payload": "after handshake",
-            }
-            terminal = json.loads(await socket.client_receive())
-            assert terminal["params"]["complete"] is True
-            assert stream_stopped.is_set()
-    finally:
-        await socket.client_disconnect()
-        await asyncio.wait_for(serving, 1)
+        )
+        release_stream.set()
+        message = json.loads(await socket.client_receive())
+        assert message["params"] == {
+            "streamId": subscription,
+            "payload": "after handshake",
+        }
+        terminal = json.loads(await socket.client_receive())
+        assert terminal["params"]["complete"] is True
+        assert stream_stopped.is_set()
 
 
 class SessionParams(CamelModel):
@@ -181,30 +170,26 @@ class SessionMissing(Exception):
         self.session_id = session_id
 
 
-@pytest.mark.parametrize("declared", [True, False])
-async def test_subscription_failures_use_scoped_bindings(declared, caplog) -> None:
-    binding = RpcErrorBinding(SessionMissing, details=SessionParams)
+SESSION_MISSING = RpcErrorBinding(SessionMissing, details=SessionParams)
+
+
+def session_service(raises):
     channel = WebSocketNamespace("session")
 
-    @channel.stream(raises=[binding] if declared else [])
+    @channel.stream(raises=raises)
     async def events(params: SessionParams) -> AsyncIterator[SessionEvent]:
         yield SessionEvent(value="first")
         raise SessionMissing(params.session_id)
 
-    @channel.method(raises=[binding])
+    @channel.method(raises=[SESSION_MISSING])
     async def lookup() -> None: ...
 
     service = RpcDefinition()
     service.socket("/rpc", namespaces=[channel])
-    document = service.contract(
-        title="Sessions", base_url="ws://localhost"
-    ).to_openrpc()
-    subscription = document["x-rpc-streams"][0]
-    assert ("errors" in subscription) is declared
-    if declared:
-        assert subscription["errors"][0]["x-canon-details-schema"] == {
-            "$ref": "#/components/schemas/SessionParams"
-        }
+    return service
+
+
+async def stream_failure(service):
     async with RpcTestClient(service, "/rpc") as client:
         response = await client.request("session.events.open", {"sessionId": "abc"})
         _, first = await client.next_notification(timeout_seconds=1)
@@ -212,15 +197,34 @@ async def test_subscription_failures_use_scoped_bindings(declared, caplog) -> No
     assert first["payload"] == {"value": "first"}
     assert terminal["streamId"] == response["streamId"]
     assert terminal["complete"] is False
-    error = terminal["error"]
-    assert error["data"]["code"] == (
-        "session_missing" if declared else "internal_error"
-    )
-    assert error["message"] == ("Session missing" if declared else "Internal error")
-    if declared:
-        assert error["data"]["details"] == {"sessionId": "abc"}
-    else:
-        assert "RPC method session.events failed" in caplog.text
+    return terminal["error"]
+
+
+async def test_declared_subscription_failures_use_scoped_bindings() -> None:
+    service = session_service([SESSION_MISSING])
+    document = service.contract(
+        title="Sessions", base_url="ws://localhost"
+    ).to_openrpc()
+    subscription = document["x-rpc-streams"][0]
+    assert subscription["errors"][0]["x-canon-details-schema"] == {
+        "$ref": "#/components/schemas/SessionParams"
+    }
+    error = await stream_failure(service)
+    assert error["data"]["code"] == "session_missing"
+    assert error["message"] == "Session missing"
+    assert error["data"]["details"] == {"sessionId": "abc"}
+
+
+async def test_undeclared_subscription_failures_are_internal_errors(caplog) -> None:
+    service = session_service([])
+    document = service.contract(
+        title="Sessions", base_url="ws://localhost"
+    ).to_openrpc()
+    assert "errors" not in document["x-rpc-streams"][0]
+    error = await stream_failure(service)
+    assert error["data"]["code"] == "internal_error"
+    assert error["message"] == "Internal error"
+    assert "RPC method session.events failed" in caplog.text
 
 
 async def test_subscription_params_notifications_and_cleanup() -> None:
@@ -313,7 +317,9 @@ async def test_stream_limit_and_contract() -> None:
         ).to_openrpc()
         assert document["x-rpc-streams"][0]["name"] == "session.events"
         socket = InMemorySocket("/rpc")
-        task = asyncio.create_task(service.serve(socket, limits=Limits(max_streams=1)))
+        task = asyncio.create_task(
+            service.serve(socket, ServeOptions(limits=Limits(max_streams=1)))
+        )
         await asyncio.sleep(0)
         for request_id in (1, 2):
             await socket.client_send(
@@ -332,62 +338,66 @@ async def test_stream_limit_and_contract() -> None:
         await task
 
 
-@pytest.mark.parametrize("cancel_handshake", [False, True])
-async def test_stream_limit_reserves_blocked_handshakes(cancel_handshake):
-    async with asyncio.timeout(10):
-        from fastapi_canon.websockets.dependencies import as_resolver
-        from fastapi_canon.websockets.envelopes import RpcRequestEnvelope
-        from fastapi_canon.websockets.subscriptions import (
-            SubscriptionSession,
-        )
+def blocked_handshake_session(sending, release, responses):
+    from fastapi_canon.websockets.dependencies import as_resolver
+    from fastapi_canon.websockets.subscriptions import SubscriptionSession
 
-        channel = WebSocketNamespace("session")
-        sending, release = asyncio.Event(), asyncio.Event()
-        responses = []
+    channel = WebSocketNamespace("session")
 
-        @channel.stream()
-        async def events() -> AsyncIterator[int]:
-            await asyncio.Future()
-            yield 1
+    @channel.stream()
+    async def events() -> AsyncIterator[int]:
+        await asyncio.Future()
+        yield 1
 
-        async def send(message):
-            if json.loads(message)["id"] == 1:
-                sending.set()
-                await release.wait()
-            responses.append(json.loads(message))
+    async def send(message):
+        if json.loads(message)["id"] == 1:
+            sending.set()
+            await release.wait()
+        responses.append(json.loads(message))
 
-        session = SubscriptionSession(
-            channel.protocol.subscriptions,
-            as_resolver(None),
-            send,
-            limit=1,
-            server=channel.create_server(),
-        )
+    return SubscriptionSession(
+        channel.protocol.subscriptions,
+        as_resolver(None),
+        send,
+        limit=1,
+        server=channel.create_server(),
+    )
 
-        def envelope(request_id):
-            return RpcRequestEnvelope(
-                jsonrpc="2.0", id=request_id, method="session.events.open"
-            )
 
-        first = asyncio.create_task(session.handle(envelope(1)))
-        try:
-            await asyncio.wait_for(sending.wait(), 1)
-            await session.handle(envelope(2))
-            assert responses[0]["error"]["data"]["code"] == "stream_limit"
-            if cancel_handshake:
-                first.cancel()
-                with pytest.raises(asyncio.CancelledError):
-                    await first
-                await session.handle(envelope(3))
-                assert responses[-1]["result"] == {"streamId": "2"}
-            else:
-                release.set()
-                await first
-                assert responses[-1]["result"] == {"streamId": "1"}
-        finally:
-            first.cancel()
-            await asyncio.gather(first, return_exceptions=True)
-            await session.close()
+def open_envelope(request_id):
+    from fastapi_canon.websockets.envelopes import RpcRequestEnvelope
+
+    return RpcRequestEnvelope(
+        jsonrpc="2.0", id=request_id, method="session.events.open"
+    )
+
+
+async def test_stream_limit_reserves_blocked_handshakes():
+    sending, release, responses = asyncio.Event(), asyncio.Event(), []
+    session = blocked_handshake_session(sending, release, responses)
+    first = asyncio.create_task(session.handle(open_envelope(1)))
+    async with asyncio.timeout(10), closed_after(session), cancelling(first):
+        await asyncio.wait_for(sending.wait(), 1)
+        await session.handle(open_envelope(2))
+        assert responses[0]["error"]["data"]["code"] == "stream_limit"
+        release.set()
+        await first
+        assert responses[-1]["result"] == {"streamId": "1"}
+
+
+async def test_cancelled_blocked_handshake_releases_its_stream_slot():
+    sending, release, responses = asyncio.Event(), asyncio.Event(), []
+    session = blocked_handshake_session(sending, release, responses)
+    first = asyncio.create_task(session.handle(open_envelope(1)))
+    async with asyncio.timeout(10), closed_after(session), cancelling(first):
+        await asyncio.wait_for(sending.wait(), 1)
+        await session.handle(open_envelope(2))
+        assert responses[0]["error"]["data"]["code"] == "stream_limit"
+        first.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+        await session.handle(open_envelope(3))
+        assert responses[-1]["result"] == {"streamId": "2"}
 
 
 async def test_stream_cancel_is_idempotent_and_preserves_the_connection() -> None:

@@ -44,6 +44,18 @@ All notable changes to `fastapi-canon` are documented in this file.
   `SocketBinding` and accept the optional second argument in the opener.
   Pass per-call cancellation in the options after the path inputs. An abort
   also closes a live built-in socket or stream.
+- Catch `RpcLookupError` instead of `KeyError` when `CanonWebSocketRouter.endpoint()`
+  receives an unknown name. Import it from `fastapi_canon.websockets`.
+- Pass `ServeOptions(...)` to `serve()`, `serve_websocket()`, `RpcTestClient` and
+  `InMemorySocketFactory` in place of separate keywords such as `resolver=`.
+  Import it from `fastapi_canon.websockets`.
+- Import `render_openrpc` and `OPENRPC_VERSION` from
+  `fastapi_canon.websockets.openrpc` instead of `fastapi_canon.websockets.schema`.
+- Replace `schema=` on `CanonResponse.binary()` and `.stream()` with
+  `CanonResponse(media_type=..., schema=..., description=...)`.
+- Import `Generator`, `TargetConfig` and `Rendering` as before from
+  `fastapi_canon.codegen.generators`. Other `fastapi_canon.codegen` modules moved
+  into `python` and `typescript` subpackages.
 - With `Logging`, requests, WebSocket connections and background jobs start with
   an empty structlog context. Move values bound before startup to
   `Logging(fields=...)`. Allow `job_name` and `job_id` in background records and
@@ -55,6 +67,9 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Added
 
+- Catch `fastapi_canon.errors.CanonError` for any Canon failure, or a
+  [narrower type](docs/24-upgrading.md#update-exception-handling) such as
+  `MigrationError`.
 - Background records carry `job_name` and `job_id` when `Logging` is active,
   including Canon's failure records.
 - Set `Logging(exclusive=True)` to detach other handlers while Canon logging is

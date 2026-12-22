@@ -1,6 +1,6 @@
 from fastapi_canon import Router
 
-from app.presentation.schemas import HealthResponse
+from .schemas import HealthResponse
 
 router = Router(namespace="system", tags=["system"])
 

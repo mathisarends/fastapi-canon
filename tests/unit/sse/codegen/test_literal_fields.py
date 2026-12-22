@@ -1,6 +1,5 @@
 import pytest
-from fastapi_canon.sse.codegen.python import generate_python
-from fastapi_canon.sse.codegen.typescript import generate_typescript
+from fastapi_canon.sse.codegen import generate_python, generate_typescript
 from pydantic import ValidationError
 from tests.unit.sse.codegen.helpers import (
     compile_typescript,

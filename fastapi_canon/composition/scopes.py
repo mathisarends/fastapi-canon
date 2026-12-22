@@ -14,7 +14,8 @@ from starlette.requests import HTTPConnection
 from starlette.types import Receive, Send
 from starlette.types import Scope as ASGIScope
 
-from fastapi_canon.routing.injection import (
+from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.routing import (
     ScopeFactory,
     VerifiedIdentities,
     bind_identities,
@@ -61,10 +62,7 @@ class Scoped[UseCaseT](ScopeFactory):
         *,
         component: str = "",
     ) -> None:
-        if container.scope is not Scope.APP:
-            raise ValueError("Scoped requires the application APP container")
-        if not _is_async_use_case(use_case):
-            raise TypeError("Scoped requires a use case with async __call__")
+        _validate_scoped(container, use_case)
         self._scope = ServiceScope(container, use_case, component=component)
 
     async def __call__[**Parameters, ResultT](
@@ -75,6 +73,13 @@ class Scoped[UseCaseT](ScopeFactory):
         scope = bind_identities(self._scope, self._identities)
         async with scope() as use_case:
             return await use_case(*args, **kwargs)
+
+
+def _validate_scoped(container: AsyncContainer, use_case: type) -> None:
+    if container.scope is not Scope.APP:
+        raise ConfigurationError("Scoped requires the application APP container")
+    if not _is_async_use_case(use_case):
+        raise TypeError("Scoped requires a use case with async __call__")
 
 
 def _is_async_use_case(use_case: type) -> bool:
@@ -108,19 +113,22 @@ def scoped_providers(
 def scoped_factories(
     providers: tuple[Provider, ...],
 ) -> dict[DependencyKey, _ScopedFactory]:
-    available = {
-        factory.provides.with_component(provider.component)
-        for provider in providers
-        for factory in provider.factories
-        if factory.scope in (Scope.APP, Scope.SESSION, Scope.REQUEST)
-    }
-    aliases = {
-        alias.provides.with_component(provider.component): alias.source.with_component(
-            provider.component
+    available: set[DependencyKey] = set()
+    aliases: dict[DependencyKey, DependencyKey] = {}
+    for provider in providers:
+        component = provider.component
+        available.update(
+            factory.provides.with_component(component)
+            for factory in provider.factories
+            if factory.scope in (Scope.APP, Scope.SESSION, Scope.REQUEST)
         )
-        for provider in providers
-        for alias in provider.aliases
-    }
+        aliases.update(
+            (
+                alias.provides.with_component(component),
+                alias.source.with_component(component),
+            )
+            for alias in provider.aliases
+        )
     factories = {}
     for target in available | aliases.keys():
         use_case = target.type_hint

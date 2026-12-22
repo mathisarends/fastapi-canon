@@ -1,7 +1,7 @@
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from fastapi_canon.codegen.templating import template_environment
+from fastapi_canon.codegen import template_environment
 
 
 def render_template(

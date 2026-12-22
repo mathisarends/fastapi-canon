@@ -81,7 +81,7 @@ jobs:
       - name: Verify actual upload wheels with minimum direct dependencies
         run: uv run --locked python scripts/check_distributions.py --artifacts dist/release --python 3.12 --dependencies minimum
       - name: Verify installed Streams CLI/backends
-        run: uv run --locked python scripts/check_streams_artifacts.py --artifacts dist/release
+        run: uv run --locked python scripts/check_streams.py --artifacts dist/release
       - name: Record verified artifact hashes
         run: uv run --locked python scripts/release.py artifacts --package "$RELEASE_PACKAGE" --version "$RELEASE_VERSION"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

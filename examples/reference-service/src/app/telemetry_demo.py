@@ -21,9 +21,9 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.sdk.trace.sampling import ParentBased, TraceIdRatioBased
 from starlette.types import Lifespan
 
-from app.main import FEATURES, configured_database
-from app.presentation import health
-from app.telemetry_logging import export_python_logs
+from .main import FEATURES, configured_database
+from .presentation import health
+from .telemetry_logging import export_python_logs
 
 logger = logging.getLogger(__name__)
 

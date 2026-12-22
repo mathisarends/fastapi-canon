@@ -9,7 +9,7 @@ from contextlib import (
 )
 from dataclasses import dataclass
 from functools import partial
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Protocol
 
 from anyio import CancelScope
 from dishka import AsyncContainer, Provider, Scope, provide
@@ -29,27 +29,41 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from fastapi_canon.composition.feature import Feature, validate_unique_feature_names
-from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 from fastapi_canon.integration import (
+    FeatureParts,
     Installer,
     Integration,
     IntegrationContext,
     Parts,
     ProviderContext,
 )
-from fastapi_canon.integrations.database.locks import (
+
+from .locks import (
     AcquireTransactionLock,
     SqliteLockPolicy,
+    validate_lock_policy,
 )
-from fastapi_canon.integrations.database.migrations import AlembicMigrations
-from fastapi_canon.integrations.database.schema import DatabaseSchema, compose_schema
-from fastapi_canon.integrations.database.testing import (
+from .migrations import AlembicMigrations
+from .schema import DatabaseSchema, compose_schema
+from .testing import (
     TestSchema,
     postgres_test_engine,
     prepare_test_schema,
     sqlite_test_url,
 )
+
+
+class SchemaFeature(Protocol):
+    """A feature whose integration parts can declare database tables."""
+
+    @property
+    def name(self) -> str:
+        """Feature name that owns the declared tables."""
+
+    @property
+    def integrations(self) -> FeatureParts:
+        """Integration parts, including table groups."""
 
 
 class Database(Integration):
@@ -60,49 +74,25 @@ class Database(Integration):
         session_class: type[AsyncSession] = AsyncSession,
         engine_options: Mapping[str, Any] | None = None,
         migrations: AlembicMigrations | None = None,
-        schema_features: Sequence[Feature] | None = None,
+        schema_features: Sequence[SchemaFeature] | None = None,
         check_migrations_on_startup: bool = True,
         engine_context: Callable[[AsyncEngine], AbstractContextManager[object]]
         | None = None,
         sqlite_advisory_locks: SqliteLockPolicy = "error",
     ) -> None:
-        normalized = make_url(url)
-        drivers = {
-            "sqlite": "sqlite+aiosqlite",
-            "postgresql": "postgresql+asyncpg",
-            "postgres": "postgresql+asyncpg",
-            "postgresql+psycopg": "postgresql+asyncpg",
-            "postgresql+psycopg2": "postgresql+asyncpg",
-            "sqlite+pysqlite": "sqlite+aiosqlite",
-        }
-        normalized = normalized.set(
-            drivername=drivers.get(normalized.drivername, normalized.drivername)
+        self._url = _async_url(url)
+        _require_session_class(session_class)
+        _validate_engine_options(self._url, engine_options)
+        self._engine_options = (
+            dict(engine_options) if engine_options is not None else {}
         )
-        if normalized.drivername not in {"sqlite+aiosqlite", "postgresql+asyncpg"}:
-            raise ValueError(
-                "Database supports sqlite+aiosqlite and postgresql+asyncpg"
-            )
-        if not issubclass(session_class, AsyncSession):
-            raise TypeError("session_class must inherit SQLAlchemy AsyncSession")
-        self._url = normalized
-        self._engine_options = dict(
-            engine_options if engine_options is not None else {}
-        )
-        if (
-            normalized.get_backend_name() == "sqlite"
-            and "isolation_level" in self._engine_options
-        ):
-            raise ValueError(
-                "Database manages SQLite transaction control; omit isolation_level"
-            )
         self._migrations = migrations
         self._declared = _declared_tables(schema_features)
         self._testing = False
         self._flatten_schemas = False
         self._check_migrations_on_startup = check_migrations_on_startup
         self._engine_context = engine_context
-        if sqlite_advisory_locks not in {"error", "ignore"}:
-            raise ValueError("sqlite_advisory_locks must be 'error' or 'ignore'")
+        validate_lock_policy(sqlite_advisory_locks)
         self._session_class = session_class
         self._sqlite_advisory_locks = sqlite_advisory_locks
 
@@ -123,9 +113,11 @@ class Database(Integration):
         target = database._url
         sqlite = target.get_backend_name() == "sqlite"
         if flatten_schemas and not sqlite:
-            raise ValueError("flatten_schemas is only available for SQLite tests")
+            raise ConfigurationError(
+                "flatten_schemas is only available for SQLite tests"
+            )
         if sqlite and (target.database not in {None, "", ":memory:"} or target.query):
-            raise ValueError(
+            raise ConfigurationError(
                 "Database.for_test manages its own SQLite file. "
                 "Use sqlite:// or a PostgreSQL test URL."
             )
@@ -230,11 +222,7 @@ class TableGroup:
     tables: tuple[Table, ...]
 
     def __init__(self, models: Sequence[type | Table]) -> None:
-        tables = tuple(_table(item) for item in models)
-        keys = {table.key for table in tables}
-        if len(keys) != len(tables):
-            raise FeatureConfigurationError("tables must name each table once")
-        object.__setattr__(self, "tables", tables)
+        object.__setattr__(self, "tables", _unique_tables(models))
 
 
 @dataclass(frozen=True, slots=True)
@@ -314,23 +302,77 @@ class _DatabaseProvider(Provider):
 
 
 _INSTALLED_KEY = "_fastapi_canon_database"
+_ASYNC_DRIVERS = {
+    "sqlite": "sqlite+aiosqlite",
+    "postgresql": "postgresql+asyncpg",
+    "postgres": "postgresql+asyncpg",
+    "postgresql+psycopg": "postgresql+asyncpg",
+    "postgresql+psycopg2": "postgresql+asyncpg",
+    "sqlite+pysqlite": "sqlite+aiosqlite",
+}
 
 
-def _declared_tables(features: Sequence[Feature] | None) -> Parts[Table] | None:
+def _declared_tables(
+    features: Sequence[SchemaFeature] | None,
+) -> Parts[Table] | None:
     if features is None:
         return None
-    validate_unique_feature_names(tuple(features))
-    parts = tuple(
-        (feature.name, part)
-        for feature in features
-        for part in feature.integrations.parts
-        if isinstance(part, TableGroup)
-    )
-    return _tables(parts)
+    parts: list[tuple[str, TableGroup]] = []
+    names: set[str] = set()
+    for feature in features:
+        if feature.name in names:
+            msg = f"feature name {feature.name!r} is duplicated"
+            raise FeatureConfigurationError(msg)
+        names.add(feature.name)
+        parts.extend(
+            (feature.name, part)
+            for part in feature.integrations.parts
+            if isinstance(part, TableGroup)
+        )
+    return _tables(tuple(parts))
 
 
 def _tables(parts: Parts[TableGroup]) -> Parts[Table]:
-    return tuple((feature, table) for feature, part in parts for table in part.tables)
+    tables: list[tuple[str, Table]] = []
+    for feature, part in parts:
+        tables.extend((feature, table) for table in part.tables)
+    return tuple(tables)
+
+
+def _unique_tables(models: Sequence[type | Table]) -> tuple[Table, ...]:
+    tables = tuple(_table(item) for item in models)
+    keys = {table.key for table in tables}
+    if len(keys) != len(tables):
+        raise FeatureConfigurationError("tables must name each table once")
+    return tables
+
+
+def _async_url(url: str | URL) -> URL:
+    parsed = make_url(url)
+    normalized = parsed.set(
+        drivername=_ASYNC_DRIVERS.get(parsed.drivername, parsed.drivername)
+    )
+    if normalized.drivername not in {"sqlite+aiosqlite", "postgresql+asyncpg"}:
+        raise ConfigurationError(
+            "Database supports sqlite+aiosqlite and postgresql+asyncpg"
+        )
+    return normalized
+
+
+def _require_session_class(session_class: type[AsyncSession]) -> None:
+    if not issubclass(session_class, AsyncSession):
+        raise TypeError("session_class must inherit SQLAlchemy AsyncSession")
+
+
+def _validate_engine_options(url: URL, options: Mapping[str, Any] | None) -> None:
+    if (
+        options is not None
+        and url.get_backend_name() == "sqlite"
+        and "isolation_level" in options
+    ):
+        raise ConfigurationError(
+            "Database manages SQLite transaction control; omit isolation_level"
+        )
 
 
 def _table(model: object) -> Table:

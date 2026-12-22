@@ -23,10 +23,14 @@ from fastapi_canon.error.contracts import (
 )
 from fastapi_canon.error.openapi import inherited_contract
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.routing.http import CanonRouter, RouteDependency, route_provenance
-from fastapi_canon.routing.injection import injected_resolver_dependency
-from fastapi_canon.routing.traversal import iter_contract_routes
+from fastapi_canon.routing import (
+    CanonRouter,
+    RouteDependency,
+    injected_resolver_dependency,
+    route_provenance,
+)
 from fastapi_canon.service import Service
+from fastapi_canon.traversal import iter_contract_routes
 
 
 class FeatureSource(NamedTuple):
@@ -43,16 +47,12 @@ def describe_composition(
     application_router: APIRouter,
     service: Service | None = None,
 ) -> CompositionInfo:
-    feature_routers = [
-        (name, router)
-        for name, contributions, _ in features
-        for router in contributions
-    ]
-    sources = [
-        (name, router, route)
-        for name, router in feature_routers
-        for route in http_routes(router)
-    ]
+    sources: list[_SourceRoute] = []
+    for name, contributions, _ in features:
+        for router in contributions:
+            sources.extend(
+                _SourceRoute(name, router, route) for route in http_routes(router)
+            )
     effective = list(http_routes(prepared_router))
     if len(sources) != len(effective):
         raise FeatureConfigurationError(
@@ -146,11 +146,11 @@ def operation_headers(
     return tuple(result)
 
 
-def http_routes(router: APIRouter) -> Iterator[_HttpRoute]:
+def http_routes(router: APIRouter) -> Iterator[HttpRoute]:
     for path, route in iter_contract_routes(router.routes, include_mounts=False):
         original = getattr(route, "original_route", route)
         if isinstance(original, APIRoute):
-            yield _HttpRoute(
+            yield HttpRoute(
                 path,
                 route.operation_id,
                 route.unique_id,
@@ -166,7 +166,7 @@ def http_routes(router: APIRouter) -> Iterator[_HttpRoute]:
 
 
 @dataclass(frozen=True, slots=True)
-class _HttpRoute:
+class HttpRoute:
     path: str
     operation_id: str | None
     unique_id: str
@@ -182,9 +182,15 @@ class _HttpRoute:
     callbacks: tuple[object, ...] = ()
 
 
+class _SourceRoute(NamedTuple):
+    feature: str
+    router: APIRouter
+    route: HttpRoute
+
+
 def _dependencies(
-    route: _HttpRoute,
-    source: _HttpRoute,
+    route: HttpRoute,
+    source: HttpRoute,
     router: APIRouter,
     *,
     application_dependencies: Sequence[RouteDependency],

@@ -39,9 +39,9 @@ jobs:
           FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'full-ci') }}
         run: |
           if [[ "$EVENT" == pull_request && "$FULL_LABEL" != true ]]; then
-            checks=$(git diff --no-renames --name-only -z "$BASE"...HEAD | python3 scripts/select_ci_checks.py)
+            checks=$(git diff --no-renames --name-only -z "$BASE"...HEAD | python3 scripts/select_checks.py)
           else
-            checks=$(python3 scripts/select_ci_checks.py --full)
+            checks=$(python3 scripts/select_checks.py --full)
           fi
           echo "checks=$checks" >> "$GITHUB_OUTPUT"
           if jq -e 'index("full") != null' <<<"$checks" >/dev/null; then
@@ -142,7 +142,7 @@ jobs:
       - run: uv run --locked python scripts/check.py test --parallel-tests --report-dir dist/checks
       - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12' && contains(fromJSON(needs.changes.outputs.checks), 'telemetry')
         name: Native telemetry bridge against minimum and locked FastAPI
-        run: uv run --locked python scripts/check_telemetry_compatibility.py --python 3.12
+        run: uv run --locked python scripts/check_telemetry.py --python 3.12
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -171,7 +171,7 @@ jobs:
       - uses: ./.github/actions/setup-checks
       - run: uv run --locked python scripts/check_distributions.py --dependencies ${{ matrix.dependencies }}
       - if: matrix.dependencies == 'latest' && contains(fromJSON(needs.changes.outputs.checks), 'full')
-        run: uv run --locked python scripts/check_streams_artifacts.py --artifacts dist/fastapi-canon
+        run: uv run --locked python scripts/check_streams.py --artifacts dist/fastapi-canon
 
   minimum-dependencies:
     name: Minimum dependencies / Python 3.12

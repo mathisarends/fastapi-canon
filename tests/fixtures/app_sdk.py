@@ -9,7 +9,6 @@ from fastapi_canon.websockets import WebSocket
 
 
 class Opened(BaseModel):
-    # Producers may omit the tag, so Pydantic does not list it as required.
     type: Literal["opened"] = "opened"
     id: str
 
@@ -32,9 +31,12 @@ async def session_changes() -> AsyncIterator[SessionEvent]:
 router = Router()
 
 
-@router.get("/sessions/latest", operation_id="sessions.latest")
+@router.get(
+    "/sessions/latest",
+    operation_id="sessions.latest",
+    summary="Return one union member outside the union.",
+)
 async def latest_session() -> Opened:
-    """Return one union member outside the union."""
     return Opened(id="session-1")
 
 

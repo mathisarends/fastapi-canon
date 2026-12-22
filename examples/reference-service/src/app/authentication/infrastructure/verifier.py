@@ -2,7 +2,8 @@ from hmac import compare_digest
 
 from app.application import CurrentUser
 from app.authentication.application import AuthenticationFailed, TokenVerifier
-from app.authentication.infrastructure.settings import AuthenticationSettings
+
+from .settings import AuthenticationSettings
 
 
 class LocalTokenVerifier(TokenVerifier):

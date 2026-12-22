@@ -2,7 +2,8 @@ import asyncio
 import subprocess
 import sys
 import textwrap
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from importlib import import_module
 from typing import Any
 
@@ -11,6 +12,7 @@ from opentelemetry import trace
 from opentelemetry.instrumentation.utils import suppress_instrumentation
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
+from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.trace import StatusCode
 from starlette.applications import Starlette
 from starlette.requests import Request
@@ -20,6 +22,7 @@ from starlette.routing import Route
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations.opentelemetry import Telemetry
 from fastapi_canon.integrations.opentelemetry.httpx import instrument_httpx
+from tests.fixtures.lifetimes import cancelling
 from tests.fixtures.telemetry import SpanCapture
 
 
@@ -87,6 +90,17 @@ async def test_async_http_client_ownership_privacy_propagation_and_cleanup(
     assert trace.get_tracer_provider() is global_provider
 
 
+@contextmanager
+def foreign_instrumentation(
+    instrumentor: Any, client: Any, provider: TracerProvider
+) -> Iterator[None]:
+    instrumentor.instrument_client(client, tracer_provider=provider)
+    try:
+        yield
+    finally:
+        instrumentor.uninstrument_client(client)
+
+
 @pytest.mark.parametrize("library", ["httpx", "httpx2"])
 def test_sync_http_client_detaches_after_exception_and_preserves_foreign_instrumentation(
     library: str,
@@ -121,8 +135,7 @@ def test_sync_http_client_detaches_after_exception_and_preserves_foreign_instrum
             raise ValueError("owner failure")
         assert client.get("/").status_code == 200
         assert len(capture.spans) == 1
-        instrumentor.instrument_client(client, tracer_provider=capture.provider)
-        try:
+        with foreign_instrumentation(instrumentor, client, capture.provider):
             with (
                 pytest.raises(FeatureConfigurationError, match="already instrumented"),
                 instrument_httpx(client, options),
@@ -130,45 +143,41 @@ def test_sync_http_client_detaches_after_exception_and_preserves_foreign_instrum
                 pass
             assert client.get("/").status_code == 200
             assert len(capture.spans) == 2
-        finally:
-            instrumentor.uninstrument_client(client)
 
 
 @pytest.mark.parametrize(
     ("tracing", "metrics"), [(True, False), (False, True), (False, False)]
 )
 async def test_http_adapter_respects_independent_signal_settings(
-    tracing: bool, metrics: bool
+    tracing: bool,
+    metrics: bool,
+    meter_reader: tuple[MeterProvider, InMemoryMetricReader],
 ) -> None:
     import httpx2
 
     async def endpoint(request: Request) -> JSONResponse:
         return JSONResponse({"ok": True})
 
-    reader = InMemoryMetricReader()
-    meter = MeterProvider(metric_readers=[reader])
-    try:
-        with SpanCapture() as capture:
-            options = Telemetry(
-                tracer_provider=capture.provider,
-                meter_provider=meter,
-                tracing=tracing,
-                metrics=metrics,
-            )
-            app = Starlette(routes=[Route("/", endpoint)])
-            async with (
-                asyncio.timeout(5),
-                httpx2.AsyncClient(
-                    transport=httpx2.ASGITransport(app=app), base_url="http://test"
-                ) as client,
-            ):
-                with instrument_httpx(client, options):
-                    assert (await client.get("/")).status_code == 200
-            assert len(capture.spans) == int(tracing)
-            data = reader.get_metrics_data()
-            assert (data is not None) is metrics
-    finally:
-        meter.shutdown()
+    meter, reader = meter_reader
+    with SpanCapture() as capture:
+        options = Telemetry(
+            tracer_provider=capture.provider,
+            meter_provider=meter,
+            tracing=tracing,
+            metrics=metrics,
+        )
+        app = Starlette(routes=[Route("/", endpoint)])
+        async with (
+            asyncio.timeout(5),
+            httpx2.AsyncClient(
+                transport=httpx2.ASGITransport(app=app), base_url="http://test"
+            ) as client,
+        ):
+            with instrument_httpx(client, options):
+                assert (await client.get("/")).status_code == 200
+        assert len(capture.spans) == int(tracing)
+        data = reader.get_metrics_data()
+        assert (data is not None) is metrics
 
 
 async def test_http_adapter_detaches_after_task_cancellation() -> None:
@@ -197,15 +206,11 @@ async def test_http_adapter_detaches_after_task_cancellation() -> None:
                     await client.get("/cancel")
 
             task = asyncio.create_task(request())
-            try:
+            async with cancelling(task):
                 await asyncio.wait_for(started.wait(), timeout=3)
                 task.cancel()
                 with pytest.raises(asyncio.CancelledError):
                     await task
-            finally:
-                if not task.done():
-                    task.cancel()
-                    await asyncio.gather(task, return_exceptions=True)
             with instrument_httpx(client, options):
                 assert (await client.get("/ok")).status_code == 200
         assert len(capture.spans) == 2

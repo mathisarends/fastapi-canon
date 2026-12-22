@@ -1,4 +1,4 @@
-from app.presentation.schema import Schema
+from .schema import Schema
 
 
 class HealthResponse(Schema):

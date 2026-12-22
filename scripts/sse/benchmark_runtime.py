@@ -59,11 +59,13 @@ async def _benchmark(args, directory):
     import httpx
     from fastapi import FastAPI, Query
     from fastapi import Path as PathParameter
-    from fastapi_canon.sse.codegen.ir import build_ir
-    from fastapi_canon.sse.codegen.openapi import export_schema
-    from fastapi_canon.sse.codegen.python import generate_python
-    from fastapi_canon.sse.codegen.typescript import generate_typescript
-    from fastapi_canon.sse.codegen.writer import write_files
+    from fastapi_canon.sse.codegen import (
+        build_ir,
+        export_schema,
+        generate_python,
+        generate_typescript,
+        write_files,
+    )
     from fastapi_canon.sse.router import StreamRouter
     from pydantic import BaseModel, Field
 
@@ -198,7 +200,7 @@ async def _benchmark(args, directory):
                     ):
                         received += 1
                     if received != (1 if ignore else args.events):
-                        raise RuntimeError("Incomplete benchmark stream")
+                        raise SystemExit("Incomplete benchmark stream")
 
                 results[f"stream_{name}"] = await _measure(
                     consume, args.iterations, args, units=count

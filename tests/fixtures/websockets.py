@@ -1,18 +1,31 @@
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Protocol
 
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
-from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
-from fastapi_canon.websockets.definition import RpcDefinition
-from fastapi_canon.websockets.namespace import (
+from fastapi_canon.websockets import (
+    CanonWebSocketRouter,
+    RpcEndpoint,
+    RpcSocketEndpoint,
+    RpcStreamEndpoint,
     WebSocketNamespace,
-    declare_socket,
 )
+from fastapi_canon.websockets.namespace import declare_socket
 
 
-def router_for(definition: RpcDefinition, **options: Any) -> CanonWebSocketRouter:
+class MountableDefinition(Protocol):
+    @property
+    def endpoints(
+        self,
+    ) -> tuple[RpcEndpoint[Any] | RpcStreamEndpoint[Any] | RpcSocketEndpoint[Any], ...]:
+        """Return the endpoints the definition declares."""
+
+    def freeze(self) -> object:
+        """Materialize the definition before its endpoints are mounted."""
+
+
+def router_for(definition: MountableDefinition, **options: Any) -> CanonWebSocketRouter:
     router = CanonWebSocketRouter(**options)
     definition.freeze()
     for endpoint in definition.endpoints:
@@ -21,8 +34,6 @@ def router_for(definition: RpcDefinition, **options: Any) -> CanonWebSocketRoute
 
 
 class CamelModel(BaseModel):
-    """Application-defined camelCase wire names, as consumers configure them."""
-
     model_config = ConfigDict(
         alias_generator=to_camel,
         validate_by_alias=True,
@@ -35,8 +46,6 @@ class CamelModel(BaseModel):
 def socket_of[Handler: Callable[..., Any]](
     channel: WebSocketNamespace, name: str | None = None, /, **options: Any
 ) -> Callable[[Handler], Handler]:
-    """Declare a socket handler for mounting with the low-level adapter."""
-
     def decorate(handler: Handler) -> Handler:
         declare_socket(channel, handler, name=name, **options)
         return handler

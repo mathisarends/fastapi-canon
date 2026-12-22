@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 from typing import NamedTuple
 
 from fastapi_canon._version import __version__
+from fastapi_canon.errors import ConfigurationError
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -46,15 +47,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         command: Callable[[Sequence[str]], int] = extensions[args.command].load()
         return command(remaining)
     if args.command == "contracts":
-        from fastapi_canon.cli.contracts import main as contracts_main
+        from .contracts import main as contracts_main
 
         return contracts_main(remaining)
     elif args.command == "inspect":
-        from fastapi_canon.cli.composition import main as inspect_main
+        from .composition import main as inspect_main
 
         return inspect_main(remaining, inspect=True)
     elif args.command == "explain":
-        from fastapi_canon.cli.explanations import main as explain_main
+        from .explanations import main as explain_main
 
         return explain_main(remaining)
     elif args.command == "skill":
@@ -91,10 +92,10 @@ def _check_main(argv: Sequence[str]) -> int:
     )
     args, remaining = parser.parse_known_args(argv)
     if args.kind == "composition":
-        from fastapi_canon.cli.composition import main as composition_main
+        from .composition import main as composition_main
 
         return composition_main(remaining)
-    from fastapi_canon.checks.cli import main as check_main
+    from fastapi_canon.checks import main as check_main
 
     return check_main(remaining, prog="fastapi-canon check errors")
 
@@ -126,7 +127,7 @@ def _skill_main(argv: Sequence[str]) -> int:
     try:
         with as_file(source) as source_path:
             _install_skill(source_path, destinations, force=args.force)
-    except OSError as exc:
+    except (OSError, ConfigurationError) as exc:
         print(f"Could not install skill: {exc}", file=sys.stderr)
         return 2
     for destination in destinations:
@@ -140,15 +141,19 @@ def _skill_main(argv: Sequence[str]) -> int:
 def _install_skill(source: Path, destinations: Sequence[Path], *, force: bool) -> None:
     resolved = [destination.resolve() for destination in destinations]
     if len(set(resolved)) != len(resolved):
-        raise OSError("Skill destinations must be distinct directories")
+        raise ConfigurationError("Skill destinations must be distinct directories")
     current = Path.cwd().resolve()
     for destination, target in zip(destinations, resolved, strict=True):
         if destination.is_symlink() or destination.is_junction():
-            raise OSError(f"Skill destination must not be a link: {destination}")
+            raise ConfigurationError(
+                f"Skill destination must not be a link: {destination}"
+            )
         if current.is_relative_to(target) or source.resolve().is_relative_to(target):
-            raise OSError(f"Skill destination contains the project or bundle: {target}")
+            raise ConfigurationError(
+                f"Skill destination contains the project or bundle: {target}"
+            )
         if destination.exists() and (not force or not destination.is_dir()):
-            raise FileExistsError(
+            raise ConfigurationError(
                 f"{destination} already exists; use --force to replace a skill directory"
             )
 

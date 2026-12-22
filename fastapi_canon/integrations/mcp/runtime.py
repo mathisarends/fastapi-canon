@@ -1,6 +1,8 @@
+from __future__ import annotations
+
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from dishka import AsyncContainer
 from fastapi import APIRouter, FastAPI
@@ -10,15 +12,18 @@ from starlette.routing import Match
 from starlette.types import Lifespan, Scope
 
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.mcp import Mcp, McpMount, McpScope
-from fastapi_canon.integrations.mcp.component_validation import ComponentValidation
-from fastapi_canon.integrations.mcp.configuration import McpRuntime
-from fastapi_canon.integrations.mcp.dependencies import application_container
+
+from .component_validation import ComponentValidation
+from .dependencies import McpScope, application_container
+
+if TYPE_CHECKING:
+    from .configuration import McpRuntime
+    from .options import McpOptions, MountOptions
 
 
 def prepare_mcp_server(
     name: str,
-    options: Mcp,
+    options: McpOptions,
     *,
     container: AsyncContainer | None,
     configuration: McpRuntime,
@@ -54,8 +59,8 @@ def prepare_mcp_server(
 
 def install_mcp(
     app: FastAPI,
-    mounts: Sequence[McpMount],
-    options: Mcp,
+    mounts: Sequence[MountOptions],
+    options: McpOptions,
     *,
     container: AsyncContainer | None,
     server: FastMCP,
@@ -69,7 +74,7 @@ def install_mcp(
     return _with_application_container(mcp_app.lifespan, container)
 
 
-def validate_mounts(mounts: Sequence[McpMount], *, masked: bool) -> None:
+def validate_mounts(mounts: Sequence[MountOptions], *, masked: bool) -> None:
     namespaces: set[str] = set()
     servers: set[int] = set()
     for mount in mounts:

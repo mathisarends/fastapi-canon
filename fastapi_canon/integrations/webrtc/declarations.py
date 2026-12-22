@@ -21,7 +21,14 @@ from fastapi_canon.integration import (
     RouteContext,
     attach_route,
 )
-from fastapi_canon.integrations.webrtc.admission import (
+from fastapi_canon.routing import (
+    Requirements,
+    gate_requirements,
+    normalize_raises,
+)
+from fastapi_canon.traversal import iter_contract_routes
+
+from .admission import (
     admission,
     check_session,
     credential_deadline,
@@ -29,24 +36,21 @@ from fastapi_canon.integrations.webrtc.admission import (
     resolver_after_gates,
     router_admission,
 )
-from fastapi_canon.integrations.webrtc.contract import MountedSession
-from fastapi_canon.integrations.webrtc.peer import Peer
-from fastapi_canon.integrations.webrtc.signaling import (
+from .contract import MountedSession
+from .peer import Peer
+from .signaling import (
     Direction,
     Hello,
     IceServer,
     Offerer,
     serve,
 )
-from fastapi_canon.routing.declarations import normalize_raises
-from fastapi_canon.routing.gates import Requirements, gate_requirements
-from fastapi_canon.routing.traversal import iter_contract_routes
 
 type _Servers = Sequence[IceServer]
 type _Source = Callable[..., _Servers | Awaitable[_Servers]]
 type _Factory = Callable[..., AsyncIterator[Peer]]
-_DIRECTION = TypeAdapter(Direction)
-_OFFERER = TypeAdapter(Offerer)
+_DIRECTION_ADAPTER = TypeAdapter(Direction)
+_OFFERER_ADAPTER = TypeAdapter(Offerer)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -56,23 +60,13 @@ class WebRTC(Integration):
     connection_timeout_seconds: float = 10
 
     def __post_init__(self) -> None:
-        if (
-            not math.isfinite(self.connection_timeout_seconds)
-            or self.connection_timeout_seconds <= 0
-        ):
-            raise FeatureConfigurationError(
-                "WebRTC requires a finite positive connection timeout"
-            )
-        if not callable(self.ice_servers):
-            object.__setattr__(self, "ice_servers", _static_servers(self.ice_servers))
+        _validate_timeout(self.connection_timeout_seconds)
+        object.__setattr__(self, "ice_servers", _ice_servers(self.ice_servers))
 
     def prepare(self, context: IntegrationContext) -> Installer:
-        paths = {
-            _path_key(path)
-            for router in (context.app.router, *context.routers)
-            for path, route in iter_contract_routes(router.routes)
-            if isinstance(getattr(route, "original_route", route), WebSocketRoute)
-        }
+        paths: set[str] = set()
+        for declared in (context.app.router, *context.routers):
+            paths.update(_websocket_paths(declared))
         root = context.root_router or APIRouter()
         router = APIRouter(prefix=root.prefix)
         for feature, part in context.parts:
@@ -133,9 +127,9 @@ def webrtc(
             factory,
             gates.dependencies,
             errors,
-            _OFFERER.validate_python(offerer),
-            _DIRECTION.validate_python(audio),
-            _DIRECTION.validate_python(video),
+            _OFFERER_ADAPTER.validate_python(offerer),
+            _DIRECTION_ADAPTER.validate_python(audio),
+            _DIRECTION_ADAPTER.validate_python(video),
         )
 
     return decorate
@@ -205,6 +199,27 @@ def _mount(
 def _path_key(path: str) -> str:
     _, template, _ = compile_path(path)
     return re.sub(r"\{[^}]+\}", "{}", template)
+
+
+def _websocket_paths(router: APIRouter) -> set[str]:
+    return {
+        _path_key(path)
+        for path, route in iter_contract_routes(router.routes)
+        if isinstance(getattr(route, "original_route", route), WebSocketRoute)
+    }
+
+
+def _validate_timeout(seconds: float) -> None:
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise FeatureConfigurationError(
+            "WebRTC requires a finite positive connection timeout"
+        )
+
+
+def _ice_servers(servers: _Servers | _Source) -> _Servers | _Source:
+    if callable(servers):
+        return servers
+    return _static_servers(servers)
 
 
 def _static_servers(servers: _Servers) -> tuple[IceServer, ...]:

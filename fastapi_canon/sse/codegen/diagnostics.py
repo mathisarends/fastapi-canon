@@ -8,20 +8,21 @@ from pathlib import Path
 from typing import Any, cast
 from urllib.parse import unquote
 
-from fastapi_canon.codegen.generators import ClientLanguage
+from fastapi_canon.codegen import ClientLanguage
 
 # smelt: ignore-next[architecture/import-cycle] -- factory cycle
-from fastapi_canon.sse.codegen.ir import (
+from .ir import (
     Contract,
     Operation,
 )
-from fastapi_canon.sse.codegen.openapi import (
+from .openapi import (
     ContractError,
     Document,
     ParameterKey,
     is_event_stream,
     resolve_pointer,
 )
+from .writer import GenerationMetadata
 
 _UNSUPPORTED = {
     "format",
@@ -139,16 +140,16 @@ def write_diagnostics(
     diagnostics: list[GenerationDiagnostic],
     accepted: set[str],
     *,
-    generation: Document,
+    generation: GenerationMetadata,
 ) -> None:
-    python = generation["target"] == "python"
+    python = generation.target == "python"
     request_phase = "method_call" if python else "not_performed"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         json.dumps(
             {
                 "version": 1,
-                "generation": generation,
+                "generation": asdict(generation),
                 "validation": {
                     "full_json_schema": False,
                     "runtime_scope": (
@@ -392,13 +393,16 @@ class _SourceDiagnostics:
 
 
 def _index_locations(node: Any, pointer: str, locations: dict[int, str]) -> None:
-    if isinstance(node, dict):
-        locations[id(cast(Document, node))] = pointer
-        for key, value in sorted(cast(Document, node).items()):
-            _index_locations(value, pointer + "/" + _escape(key), locations)
-    elif isinstance(node, list):
-        for index, value in enumerate(cast(list[Any], node)):
-            _index_locations(value, f"{pointer}/{index}", locations)
+    match node:
+        case dict():
+            locations[id(cast(Document, node))] = pointer
+            for key, value in sorted(cast(Document, node).items()):
+                _index_locations(value, pointer + "/" + _escape(key), locations)
+        case list():
+            for index, value in enumerate(cast(list[Any], node)):
+                _index_locations(value, f"{pointer}/{index}", locations)
+        case _:
+            pass
 
 
 def _escape(value: str) -> str:

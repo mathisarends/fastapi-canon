@@ -4,20 +4,20 @@ from typing import Any, cast
 from pydantic import BaseModel, ValidationError
 from pydantic_core import InitErrorDetails
 
-from fastapi_canon.websockets.access import authorize
-from fastapi_canon.websockets.adapter import adapter
-from fastapi_canon.websockets.connection import Connection
-from fastapi_canon.websockets.dependencies import (
+from .access import authorize
+from .adapter import adapter
+from .connection import Connection
+from .dependencies import (
     EmptyResolver,
     RpcResolver,
 )
-from fastapi_canon.websockets.envelopes import RpcRequestEnvelope
-from fastapi_canon.websockets.errors import (
+from .envelopes import RpcRequestEnvelope
+from .errors import (
     ProtocolDefinitionError,
     RpcInvalidParamsError,
     RpcInvalidRequestError,
 )
-from fastapi_canon.websockets.protocol import (
+from .protocol import (
     RpcMethodDefinition,
     RpcProtocol,
     RpcSubscriptionDefinition,

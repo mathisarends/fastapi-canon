@@ -63,7 +63,7 @@ Wait for the response before you send the termination signal.
 ## Mount a custom connection handler
 
 To handle the WebSocket yourself, use `serve=` on `CanonWebSocketRouter` from
-`fastapi_canon.websockets.adapters.fastapi`. Injection, middleware and rejections
+`fastapi_canon.websockets`. Injection, middleware and rejections
 still work:
 
 ```python
@@ -196,8 +196,8 @@ connections.
 ## Measure request throughput
 
 ```console
-uv run --locked python scripts/websockets/bench_rpc_requests.py
-uv run --locked python scripts/websockets/bench_socket_messages.py
+uv run --locked python scripts/websockets/bench_rpc.py
+uv run --locked python scripts/websockets/bench_sockets.py
 ```
 
 Both run in memory, without an ASGI server or network. Compare results only on the

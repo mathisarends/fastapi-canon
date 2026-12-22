@@ -10,7 +10,8 @@ if TYPE_CHECKING:
     from fastapi import WebSocket
 
 
-from fastapi_canon.routing.injection import (
+from fastapi_canon.errors import ConfigurationError, MissingDependencyError
+from fastapi_canon.routing import (
     IdentityScope,
     VerifiedIdentities,
     bind_identities,
@@ -38,12 +39,13 @@ class DishkaResolver:
         try:
             from dishka import Scope
         except ImportError as error:
-            raise ModuleNotFoundError(
-                "The Dishka integration requires a complete fastapi-canon installation"
+            raise MissingDependencyError(
+                "The Dishka integration requires a complete fastapi-canon installation",
+                name="dishka",
             ) from error
         container_scope = getattr(self._container, "scope", None)
         if container_scope is not None and container_scope is not Scope.APP:
-            raise ValueError(
+            raise ConfigurationError(
                 "DishkaResolver needs the APP container "
                 "(app.state.dishka_container), got a "
                 f"{container_scope.name} container. Canon opens the SESSION "
@@ -109,8 +111,9 @@ class Dishka:
             from dishka.integrations.base import wrap_injection
             from fastapi import WebSocket
         except ImportError as error:
-            raise ModuleNotFoundError(
-                "Reinstall fastapi-canon with its required Dishka dependency"
+            raise MissingDependencyError(
+                "Reinstall fastapi-canon with its required Dishka dependency",
+                name="dishka",
             ) from error
         hints = get_type_hints(function)
         parameters = signature(function).parameters

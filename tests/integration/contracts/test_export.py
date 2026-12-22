@@ -18,14 +18,15 @@ from fastapi_canon import (
     export_contracts,
 )
 from fastapi_canon.contracts import ContractSelection
+from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.sse.canon import CanonStreamRouter
 from fastapi_canon.websockets import (
+    CanonWebSocketRouter,
     ProtocolDefinitionError,
     Socket,
     WebSocket,
     WebSocketNamespace,
 )
-from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 from tests.fixtures.websockets import socket_of
 
 
@@ -351,5 +352,5 @@ def test_export_preserves_raw_sockets_and_composed_error_catalog(
     ],
 )
 def test_export_rejects_invalid_selection(kinds: list) -> None:
-    with pytest.raises(ValueError, match="unique"):
+    with pytest.raises(ConfigurationError, match="unique"):
         export_contracts(FastAPI(), kinds=kinds)

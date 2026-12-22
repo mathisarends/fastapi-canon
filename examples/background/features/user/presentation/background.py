@@ -1,7 +1,7 @@
 from collections.abc import AsyncIterator
 
 from examples.background.features.user.application.ports import UserEvents
-from examples.background.features.user.application.send_welcome_email import (
+from examples.background.features.user.application.welcome import (
     SendWelcomeEmail,
 )
 from examples.background.features.user.domain.events import UserCreated

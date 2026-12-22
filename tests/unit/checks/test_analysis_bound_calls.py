@@ -121,10 +121,9 @@ def test_shared_auth_preserves_reraise_and_http_context(
     [operation] = report["operations"]
     assert status == bool(expected)
     assert operation["complete"]
-    assert [item["code"] for item in operation["diagnostics"]] == expected
-    if expected:
-        [diagnostic] = operation["diagnostics"]
-        assert diagnostic["trace"] == ["api.verify", "api.Guard.__call__"]
+    assert [(item["code"], item["trace"]) for item in operation["diagnostics"]] == [
+        (code, ["api.verify", "api.Guard.__call__"]) for code in expected
+    ]
 
 
 @pytest.mark.parametrize(("catalog", "code"), [(True, "CAN001"), (False, "CAN002")])

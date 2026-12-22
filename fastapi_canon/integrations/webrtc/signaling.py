@@ -16,7 +16,7 @@ from pydantic import (
 )
 from starlette.websockets import WebSocketState
 
-from fastapi_canon.integrations.webrtc.peer import (
+from .peer import (
     Answer,
     ConnectionState,
     IceCandidate,
@@ -29,7 +29,7 @@ from fastapi_canon.integrations.webrtc.peer import (
 
 _MAX_BYTES = 128 * 1024
 _MAX_CANDIDATES = 256
-_SIGNAL = TypeAdapter(Signal)
+_SIGNAL_ADAPTER = TypeAdapter(Signal)
 
 
 type Offerer = Literal["peer", "browser"]
@@ -78,10 +78,10 @@ async def serve(
                 await socket.send_text(
                     hello.model_dump_json(by_alias=True, exclude_none=True)
                 )
-                exchange = _Exchange(
+                exchange = _ExchangeSignals(
                     socket, peer, hello.offerer, deadline, timeout_seconds
                 )
-                await exchange.run()
+                await exchange()
     except WebSocketDisconnect:
         await _close(socket, 1011, "peer_failure")
     except TimeoutError:
@@ -101,7 +101,7 @@ async def serve(
         await _close(socket)
 
 
-class _Exchange:
+class _ExchangeSignals:
     def __init__(
         self,
         socket: WebSocket,
@@ -114,10 +114,10 @@ class _Exchange:
         self._peer = peer
         self._deadline = deadline
         self._timeout_seconds = timeout_seconds
-        self._browser = _Side(offerer == "browser", self._apply)
-        self._backend = _Side(offerer == "peer", self._send)
+        self._browser = _ForwardSignals(offerer == "browser", self._apply)
+        self._backend = _ForwardSignals(offerer == "peer", self._send)
 
-    async def run(self) -> None:
+    async def __call__(self) -> None:
         tasks = (
             asyncio.create_task(self._receive()),
             asyncio.create_task(self._events()),
@@ -141,7 +141,7 @@ class _Exchange:
                 raise WebSocketDisconnect(message["code"])
             signal = _decode(message.get("text"))
             async with asyncio.timeout(self._timeout_seconds):
-                await self._browser.forward(signal, self._backend)
+                await self._browser(signal, self._backend)
 
     async def _events(self) -> None:
         events = self._peer.events()
@@ -161,7 +161,7 @@ class _Exchange:
                 if isinstance(event, ConnectionState):
                     await self._state(event)
                 else:
-                    await self._backend.forward(event, self._browser)
+                    await self._backend(event, self._browser)
         except TimeoutError:
             raise WebSocketException(1013, "connection_timeout") from None
 
@@ -193,7 +193,7 @@ class _Exchange:
         )
 
 
-class _Side:
+class _ForwardSignals:
     def __init__(self, offers: bool, send: Callable[[Signal], Awaitable[None]]) -> None:
         self._offers = offers
         self._send = send
@@ -202,7 +202,7 @@ class _Side:
         self._count = 0
         self._pending: list[IceCandidate | IceComplete] = []
 
-    async def forward(self, signal: Signal, other: _Side) -> None:
+    async def __call__(self, signal: Signal, other: _ForwardSignals) -> None:
         if isinstance(signal, (Offer, Answer)):
             if self.described or self._offers != isinstance(signal, Offer):
                 raise WebSocketException(1002, "unexpected_description")
@@ -240,6 +240,6 @@ def _decode(text: str | None) -> Signal:
     if len(text.encode()) > _MAX_BYTES:
         raise WebSocketException(1009, "message_too_large")
     try:
-        return _SIGNAL.validate_json(text, by_alias=True, by_name=False)
+        return _SIGNAL_ADAPTER.validate_json(text, by_alias=True, by_name=False)
     except ValidationError:
         raise WebSocketException(1002, "invalid_signal") from None

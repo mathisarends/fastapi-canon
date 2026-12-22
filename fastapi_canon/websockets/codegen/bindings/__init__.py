@@ -2,10 +2,12 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from importlib import import_module
 from importlib.metadata import entry_points
+from itertools import chain
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
-from fastapi_canon.codegen.generators import ClientLanguage
+from fastapi_canon.codegen import ClientLanguage
+from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.websockets.codegen.ir import (
     SocketDecl,
     SocketProtocolDecl,
@@ -34,10 +36,8 @@ class BindingContext:
     sockets: tuple[SocketDecl, ...] = field(default=(), kw_only=True)
 
     def schemas(self) -> tuple[str, ...]:
-        resolved = (
-            schema
-            for protocol in self.protocols
-            for schema in protocol.resolve_schemas(self.contract)
+        resolved = chain.from_iterable(
+            protocol.resolve_schemas(self.contract) for protocol in self.protocols
         )
         return tuple(dict.fromkeys(resolved))
 
@@ -69,19 +69,21 @@ def load_binding(reference: str) -> ProtocolBinding:
         try:
             binding = getattr(import_module(module_name), attribute)
         except (ImportError, AttributeError) as error:
-            raise ValueError(
+            raise ConfigurationError(
                 f"Cannot load socket binding {reference!r}: {error}"
             ) from error
     else:
         matches = entry_points(group=ENTRY_POINT_GROUP, name=reference)
         if not matches:
-            raise ValueError(
+            raise ConfigurationError(
                 f"Unknown socket binding {reference!r}; register it in the "
                 f"{ENTRY_POINT_GROUP!r} entry point group or pass module:attr"
             )
         binding = next(iter(matches)).load()
     if not isinstance(binding, ProtocolBinding):
-        raise ValueError(f"Socket binding {reference!r} is not a ProtocolBinding")
+        raise ConfigurationError(
+            f"Socket binding {reference!r} is not a ProtocolBinding"
+        )
     return binding
 
 

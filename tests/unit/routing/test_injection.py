@@ -2,7 +2,7 @@ from typing import Annotated, get_args, get_type_hints
 
 from fastapi_canon import Inject
 from fastapi_canon.integrations.mcp import Inject as McpInject
-from fastapi_canon.routing.injection import (
+from fastapi_canon.routing import (
     injected_dependency,
     injected_resolver_dependency,
 )

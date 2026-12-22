@@ -15,7 +15,7 @@ from typing import (
 
 from starlette.types import Scope as ASGIScope
 
-from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.errors import FeatureConfigurationError, MissingDependencyError
 from fastapi_canon.integration import (
     ErrorLookup,
     Installer,
@@ -136,13 +136,7 @@ class Telemetry(Integration):
     def __post_init__(self) -> None:
         self._validate_options()
         _reject_borrowed_with_sdk(self)
-        if self.resources is not None:
-            resources = tuple(self.resources)
-            if not all(isinstance(item, ResourceInstrumentation) for item in resources):
-                raise FeatureConfigurationError(
-                    "resources must contain ResourceInstrumentation instances"
-                )
-            object.__setattr__(self, "resources", resources)
+        object.__setattr__(self, "resources", _resources(self.resources))
 
     @classmethod
     def disabled(cls) -> Telemetry:
@@ -214,14 +208,14 @@ class Telemetry(Integration):
             return None
         try:
             # smelt: ignore-next[architecture/import-cycle] -- factory cycle
-            from fastapi_canon.integrations.opentelemetry.native import (
+            from .native import (
                 install,
                 validate_app,
             )
         except ModuleNotFoundError as exc:
             if exc.name is None or not exc.name.startswith("opentelemetry"):
                 raise
-            raise ModuleNotFoundError(
+            raise MissingDependencyError(
                 "Canon telemetry requires OpenTelemetry; install fastapi-canon[otel]",
                 name=exc.name,
             ) from exc
@@ -261,7 +255,7 @@ class Telemetry(Integration):
     ) -> tuple[Provider, ...]:
         if not (self.tracing or self.metrics) or self.resources == ():
             return ()
-        from fastapi_canon.integrations.opentelemetry.resources import (
+        from .resources import (
             default_resources,
             resource_providers,
         )
@@ -292,7 +286,7 @@ def instrumentation_providers(
         (options.tracing and options.port_spans) or options.port_metrics
     ):
         return ()
-    from fastapi_canon.integrations.opentelemetry.ports import (
+    from .ports import (
         create_instrumentation_providers,
     )
 
@@ -307,6 +301,19 @@ def instrumented_methods(
         for name, method in inspect.getmembers(port, inspect.iscoroutinefunction)
         if name == "__call__" or not name.startswith("_")
     )
+
+
+def _resources(
+    resources: Sequence[ResourceInstrumentation] | None,
+) -> tuple[ResourceInstrumentation, ...] | None:
+    if resources is None:
+        return None
+    items = tuple(resources)
+    if not all(isinstance(item, ResourceInstrumentation) for item in items):
+        raise FeatureConfigurationError(
+            "resources must contain ResourceInstrumentation instances"
+        )
+    return items
 
 
 def _reject_borrowed_with_sdk(options: Telemetry) -> None:

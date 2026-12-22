@@ -22,11 +22,9 @@ from fastapi_canon import (
     export_contracts,
 )
 from fastapi_canon.error import ErrorRegistry
-from fastapi_canon.sse.codegen.ir import build_ir as stream_ir
-from fastapi_canon.sse.codegen.openapi import export_schema
-from fastapi_canon.sse.codegen.python import generate_python
-from fastapi_canon.websockets import WebSocket, WebSocketNamespace
-from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
+from fastapi_canon.sse.codegen import build_ir as stream_ir
+from fastapi_canon.sse.codegen import export_schema, generate_python
+from fastapi_canon.websockets import CanonWebSocketRouter, WebSocket, WebSocketNamespace
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     render_python_client,
@@ -610,7 +608,7 @@ def test_generated_typescript_clients_execute_problem_and_stream_lifecycle(
     import shutil
     import subprocess
 
-    from fastapi_canon.sse.codegen.typescript import generate_typescript
+    from fastapi_canon.sse.codegen import generate_typescript
     from fastapi_canon.websockets.codegen import (
         TypeScriptClientOptions,
         render_typescript_client,

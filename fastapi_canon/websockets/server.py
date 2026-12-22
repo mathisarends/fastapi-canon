@@ -7,21 +7,22 @@ from asyncio import timeout_at
 from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager, nullcontext
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
-from fastapi_canon.websockets.codec import RpcCodec
-from fastapi_canon.websockets.connection import Connection, Limits
-from fastapi_canon.websockets.constants import LOGGER_NAME
-from fastapi_canon.websockets.dependencies import RpcResolver
-from fastapi_canon.websockets.dispatch import RpcDispatcher
-from fastapi_canon.websockets.envelopes import (
+from .codec import RpcCodec
+from .connection import Connection, Limits
+from .constants import LOGGER_NAME
+from .dependencies import RpcResolver
+from .dispatch import RpcDispatcher
+from .envelopes import (
     RpcFailure,
     RpcRequestEnvelope,
     RpcRequestId,
     RpcSuccess,
 )
-from fastapi_canon.websockets.errors import (
+from .errors import (
     RpcError,
+    RpcErrorMapper,
     RpcInternalError,
     RpcInvalidRequestError,
     RpcParseError,
@@ -31,25 +32,22 @@ from fastapi_canon.websockets.errors import (
     contract_for,
     contract_of,
 )
-from fastapi_canon.websockets.middleware import (
+from .middleware import (
+    RpcEndpointInfo,
     RpcMiddlewareLike,
     RpcRequestContext,
     RpcRequestOutcome,
     RpcRequestScope,
     middleware_scope,
 )
-from fastapi_canon.websockets.protocol import (
+from .protocol import (
     RpcMethodDefinition,
     RpcProtocol,
 )
-from fastapi_canon.websockets.request_metadata import (
+from .request_metadata import (
     observed_request_metadata,
 )
 
-if TYPE_CHECKING:
-    from fastapi_canon.websockets.definition import RpcEndpoint
-
-type RpcErrorMapper = Callable[[Exception], RpcError | None]
 type RpcResponse = RpcSuccess | RpcFailure
 type RpcResponseMessage = RpcResponse | list[RpcResponse] | None
 
@@ -62,7 +60,7 @@ class RpcServer:
     _dispatcher: RpcDispatcher
     _error_mapper: RpcErrorMapper | None
     _middleware: tuple[RpcMiddlewareLike, ...]
-    _endpoint: RpcEndpoint[Any] | None
+    _endpoint: RpcEndpointInfo | None
     _connection: Connection | None
     _codec: RpcCodec
     _limits: Limits
@@ -85,7 +83,7 @@ class RpcServer:
         connection: Connection | None = None,
         limits: Limits | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
-        endpoint: RpcEndpoint[Any] | None = None,
+        endpoint: RpcEndpointInfo | None = None,
     ) -> RpcServer:
         server = cls.__new__(cls)
         server._protocol = protocol
@@ -119,6 +117,10 @@ class RpcServer:
     @property
     def protocol(self) -> RpcProtocol:
         return self._protocol
+
+    @property
+    def codec(self) -> RpcCodec:
+        return self._codec
 
     async def handle_json(self, message: str | bytes | bytearray) -> str | None:
         try:

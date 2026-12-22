@@ -4,7 +4,7 @@ from fastapi_canon.websockets import (
     ProtocolDefinitionError,
     WebSocketNamespace,
 )
-from fastapi_canon.websockets.schema import render_openrpc
+from fastapi_canon.websockets.openrpc import render_openrpc
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from tests.fixtures.websockets import CamelModel
@@ -106,8 +106,26 @@ def test_contract_rejects_colliding_wire_field_names() -> None:
         render_openrpc(router.protocol, title="Collision")
 
 
-@pytest.mark.parametrize("extra", ["allow", "ignore", "forbid"])
-async def test_plain_pydantic_models_keep_declared_aliases_and_extra_policy(extra):
+PLAIN_PAYLOAD = {
+    "project_name": "canon",
+    "display_name": "Canon",
+    "child": {"child_name": "nested"},
+}
+
+
+@pytest.mark.parametrize(
+    ("extra", "additional_properties", "extended_result", "extended_error"),
+    [
+        pytest.param(
+            "allow", True, [PLAIN_PAYLOAD | {"future": True}], None, id="allow"
+        ),
+        pytest.param("ignore", None, [PLAIN_PAYLOAD], None, id="ignore"),
+        pytest.param("forbid", False, None, -32602, id="forbid"),
+    ],
+)
+async def test_plain_pydantic_models_keep_declared_aliases_and_extra_policy(
+    extra, additional_properties, extended_result, extended_error
+):
     class Child(BaseModel):
         child_name: str
 
@@ -132,18 +150,15 @@ async def test_plain_pydantic_models_keep_declared_aliases_and_extra_policy(extr
         "display_name",
         "child",
     }
-    assert document["components"]["schemas"]["Plain"].get("additionalProperties") == (
-        extra == "allow" if extra != "ignore" else None
+    assert (
+        document["components"]["schemas"]["Plain"].get("additionalProperties")
+        == additional_properties
     )
     assert set(document["components"]["schemas"]["Child"]["properties"]) == {
         "child_name"
     }
     server = channel.create_server()
-    payload = {
-        "project_name": "canon",
-        "display_name": "Canon",
-        "child": {"child_name": "nested"},
-    }
+    payload = PLAIN_PAYLOAD
     response = await server.handle(
         {"jsonrpc": "2.0", "id": 1, "method": "echo", "params": payload}
     )
@@ -159,11 +174,8 @@ async def test_plain_pydantic_models_keep_declared_aliases_and_extra_policy(extr
     )
     assert response is not None
     wire = response.model_dump(mode="json")
-    if extra == "forbid":
-        assert wire["error"]["code"] == -32602
-    else:
-        expected = payload | {"future": True} if extra == "allow" else payload
-        assert wire["result"] == [expected]
+    assert wire.get("result") == extended_result
+    assert wire.get("error", {}).get("code") == extended_error
     wrong_alias = {
         key: value for key, value in payload.items() if key != "display_name"
     } | {"label": "Canon"}

@@ -6,14 +6,14 @@ import pytest
 from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
 from fastapi_canon import Composition, Error, ErrorOptions, Feature, Router
-from fastapi_canon.sse.codegen.cli import main
-from fastapi_canon.sse.codegen.diagnostics import accepted_diagnostics
-from fastapi_canon.sse.codegen.ir import build_ir
-from fastapi_canon.sse.codegen.openapi import (
+from fastapi_canon.sse.codegen import (
     ContractError,
+    accepted_diagnostics,
+    build_ir,
     export_schema,
     resolve_pointer,
 )
+from fastapi_canon.sse.codegen.cli import main
 from tests.unit.sse.codegen.helpers import event_document
 
 

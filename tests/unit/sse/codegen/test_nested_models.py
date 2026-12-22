@@ -3,13 +3,13 @@ from pathlib import Path
 
 import httpx
 import pytest
-from fastapi_canon.sse.codegen.cli import main
-from fastapi_canon.sse.codegen.ir import build_ir
-from fastapi_canon.sse.codegen.openapi import (
+from fastapi_canon.sse.codegen import (
     ContractError,
+    build_ir,
     export_schema,
     validate_contract,
 )
+from fastapi_canon.sse.codegen.cli import main
 from pydantic import TypeAdapter, ValidationError
 from tests.fixtures.sse.generated_python import Client
 from tests.fixtures.sse.generated_python.models import (

@@ -12,6 +12,7 @@ from fastapi_canon.websockets import (
     MessageType,
     ProtocolDefinitionError,
     RpcConnectionClose,
+    ServeOptions,
     Socket,
     SocketProtocol,
     WebSocketNamespace,
@@ -124,7 +125,9 @@ async def test_typed_connection_keeps_one_scope_and_releases_it_on_disconnect() 
 
     app = RpcDefinition()
     app.socket("/scoped/{multiplier}", scoped)
-    async with RpcTestClient(app, "/scoped/3", context=Offset()) as client:
+    async with RpcTestClient(
+        app, "/scoped/3", options=ServeOptions(context=Offset())
+    ) as client:
         for value in (1, 2):
             await client.send_message(json.dumps({"value": value}))
             assert json.loads(await client.next_message())["value"] == value * 3 + 10

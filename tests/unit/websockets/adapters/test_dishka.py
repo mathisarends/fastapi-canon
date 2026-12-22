@@ -8,12 +8,11 @@ import pytest
 from fastapi import FastAPI, WebSocket
 from fastapi.testclient import TestClient
 from fastapi_canon import Inject
-from fastapi_canon.websockets import WebSocketNamespace
+from fastapi_canon.websockets import CanonWebSocketRouter, WebSocketNamespace
 from fastapi_canon.websockets.adapters.dishka import (
     Dishka,
     DishkaResolver,
 )
-from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 from fastapi_canon.websockets.definition import RpcDefinition
 from tests.fixtures.websockets import router_for
 

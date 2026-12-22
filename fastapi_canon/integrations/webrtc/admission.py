@@ -21,7 +21,7 @@ from starlette.websockets import WebSocketState
 from fastapi_canon.diagnostics import CheckIssue, CheckResult, qualified_name
 from fastapi_canon.error import AnyError, ErrorCatalog, ErrorRegistry
 from fastapi_canon.integration import RouteContext
-from fastapi_canon.routing.injection import (
+from fastapi_canon.routing import (
     ADMISSION,
     Admission,
     VerifiedIdentities,

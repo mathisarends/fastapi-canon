@@ -9,13 +9,14 @@ from fastapi import FastAPI
 from starlette.middleware import Middleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from fastapi_canon.composition.lifespans import (
+from fastapi_canon.diagnostics import qualified_name
+from fastapi_canon.errors import FeatureConfigurationError
+
+from .lifespans import (
     ApplicationLifespan,
     callable_injection,
     read_signature,
 )
-from fastapi_canon.diagnostics import qualified_name
-from fastapi_canon.errors import FeatureConfigurationError
 
 
 def middleware_dependencies(declared: Middleware) -> tuple[tuple[str, Any], ...]:

@@ -52,7 +52,7 @@ def test_for_test_can_disable_automatic_signaling() -> None:
         features=["trackers"], integrations=AppIntegrations()
     )
     assert isolated.integrations.enabled == ()
-    assert isolated.features[0].integrations.parts == ()
+    assert isolated.all_features[0].integrations.parts == ()
 
 
 def test_missing_peer_dependency_fails_at_build_time() -> None:

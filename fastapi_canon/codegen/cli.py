@@ -7,8 +7,10 @@ from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import asdict
 from pathlib import Path
 
-from fastapi_canon.codegen.config import load_config
-from fastapi_canon.codegen.generate import generate
+from fastapi_canon.errors import CanonError
+
+from .config import load_config
+from .generate import generate
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -73,12 +75,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                 diff=args.diff,
             )
     except Exception as error:  # noqa: BLE001 -- exports and generator plugins may fail; keep the CLI error envelope
-        if isinstance(error, ImportError):
-            message = "Install fastapi-canon[codegen] to generate specialized clients"
-        elif isinstance(error, (ValueError, TypeError, OSError)):
-            message = str(error)
-        else:
-            message = f"Generation failed ({type(error).__name__}); check configuration and application export"
+        match error:
+            case ImportError():
+                message = (
+                    "Install fastapi-canon[codegen] to generate specialized clients"
+                )
+            case CanonError() | ValueError() | TypeError() | OSError():
+                message = str(error)
+            case _:
+                message = f"Generation failed ({type(error).__name__}); check configuration and application export"
         if args.format == "json":
             print(
                 json.dumps(

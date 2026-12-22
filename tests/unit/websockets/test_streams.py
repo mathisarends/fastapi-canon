@@ -18,6 +18,7 @@ from fastapi_canon.websockets import (
     RpcRejection,
     RpcStreamClose,
     RpcStreamDirection,
+    ServeOptions,
     WebSocketNamespace,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
@@ -183,7 +184,9 @@ async def test_client_to_server_frames_arrive_in_order_until_end() -> None:
             await frames.receive()
         target.completed = True
 
-    async with RpcTestClient(_service(upload), "/stream", context=recording) as client:
+    async with RpcTestClient(
+        _service(upload), "/stream", options=ServeOptions(context=recording)
+    ) as client:
         await client.send_frame(b"one")
         await client.send_frame(bytearray(b"two"))
         await client.end_input()
@@ -298,7 +301,9 @@ async def test_oversized_input_frames_close_the_stream() -> None:
             pass
 
     async with RpcTestClient(
-        _service(upload), "/stream", limits=Limits(max_message_bytes=4)
+        _service(upload),
+        "/stream",
+        options=ServeOptions(limits=Limits(max_message_bytes=4)),
     ) as client:
         await client.send_frame(b"12345")
         assert await client.closed() == (RpcConnectionClose.MESSAGE_TOO_BIG, "")
@@ -318,7 +323,9 @@ async def test_disconnect_before_end_aborts_the_handler(code) -> None:
         finally:
             target.released.set()
 
-    async with RpcTestClient(_service(upload), "/stream", context=recording) as client:
+    async with RpcTestClient(
+        _service(upload), "/stream", options=ServeOptions(context=recording)
+    ) as client:
         await client.send_frame(b"partial")
         await client.socket.client_disconnect(code)
         await client.closed()
@@ -339,7 +346,9 @@ async def test_reader_applies_backpressure_with_a_bounded_queue() -> None:
         received.extend([frame async for frame in frames])
 
     async with RpcTestClient(
-        _service(upload), "/stream", limits=Limits(max_queue_size=2)
+        _service(upload),
+        "/stream",
+        options=ServeOptions(limits=Limits(max_queue_size=2)),
     ) as client:
         for index in range(5):
             await client.send_frame(bytes([index]))
@@ -404,8 +413,8 @@ async def test_ownership_recipe_refuses_a_second_connection() -> None:
     owners = MediaOwners()
     path = f"/voice/{UUID(int=1)}/media"
     async with (
-        RpcTestClient(service, path, context=owners) as first,
-        RpcTestClient(service, path, context=owners) as second,
+        RpcTestClient(service, path, options=ServeOptions(context=owners)) as first,
+        RpcTestClient(service, path, options=ServeOptions(context=owners)) as second,
     ):
         await first.send_frame(b"ping")
         assert await first.next_frame() == b"ping"
@@ -416,7 +425,9 @@ async def test_ownership_recipe_refuses_a_second_connection() -> None:
         await first.send_frame(b"still")
         assert await first.next_frame() == b"still"
 
-    async with RpcTestClient(service, path, context=owners) as third:
+    async with RpcTestClient(
+        service, path, options=ServeOptions(context=owners)
+    ) as third:
         await third.send_frame(b"free")
         assert await third.next_frame() == b"free"
 
@@ -510,7 +521,7 @@ async def test_stream_failures_close_with_mapped_rejections(
         raise AccessRevoked("revoked")
 
     async with RpcTestClient(
-        _service(frames), "/stream", rejections=rejections
+        _service(frames), "/stream", options=ServeOptions(rejections=rejections)
     ) as client:
         assert await client.next_frame() == b"first"
         assert await client.closed() == expected
@@ -539,7 +550,9 @@ async def test_failing_rejection_mapper_closes_with_internal_error() -> None:
     def broken(error: Exception) -> RpcReject | None:
         raise RuntimeError("mapper bug")
 
-    async with RpcTestClient(_service(frames), "/stream", rejections=broken) as client:
+    async with RpcTestClient(
+        _service(frames), "/stream", options=ServeOptions(rejections=broken)
+    ) as client:
         assert await client.closed() == (
             RpcConnectionClose.INTERNAL_ERROR,
             "Internal error",

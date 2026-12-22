@@ -9,11 +9,12 @@ import structlog
 from structlog.stdlib import ProcessorFormatter
 
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.logging.config import Logging
-from fastapi_canon.logging.context import log_context
-from fastapi_canon.logging.formatting import APPLICATION_LOGGER, formatter_factory
-from fastapi_canon.logging.jobs import correlated_jobs
 from fastapi_canon.service import Service, as_service
+
+from .config import Logging
+from .context import log_context
+from .formatting import APPLICATION_LOGGER, formatter_factory
+from .jobs import correlated_jobs
 
 _lock = RLock()
 _owners = 0

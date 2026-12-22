@@ -9,14 +9,16 @@ from typing import TYPE_CHECKING, Any
 from weakref import WeakKeyDictionary, WeakSet, ref
 
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.opentelemetry.declarations import Telemetry
-from fastapi_canon.integrations.opentelemetry.resources import (
+
+from .declarations import Telemetry
+from .resources import (
     claim_resource,
     is_claimed,
 )
 
 if TYPE_CHECKING:
-    from opentelemetry.metrics import CallbackOptions, Meter, Observation
+    from opentelemetry.metrics import CallbackOptions, Histogram, Meter, Observation
+    from opentelemetry.trace import Tracer
     from sqlalchemy import Engine
 
 
@@ -93,37 +95,17 @@ class _EngineInstrumentation:
         pool_metrics: bool,
         capture_statement: bool,
     ) -> None:
-        from opentelemetry import metrics, trace
-
         self._engine = engine
-        self._tracer = (
-            trace.get_tracer(
-                "fastapi_canon.sqlalchemy", tracer_provider=telemetry.tracer_provider
-            )
-            if telemetry.tracing
-            else None
-        )
-        meter = (
-            metrics.get_meter(
-                "fastapi_canon.sqlalchemy", meter_provider=telemetry.meter_provider
-            )
-            if telemetry.metrics
-            else None
-        )
-        self._duration = (
-            meter.create_histogram("db.client.operation.duration", unit="s")
-            if meter is not None
-            else None
-        )
+        self._tracer = _tracer(telemetry)
+        meter = _meter(telemetry)
+        self._duration = _duration(meter)
         self._attributes = {"db.system.name": engine.dialect.name}
         self._capture_statement = capture_statement
         self._pending: dict[int, AbstractContextManager[None]] = {}
         self._listeners: list[tuple[str, Any]] = []
         self._lock = Lock()
         self._pool_state = _PoolState(engine, pool_name)
-        self._pool_metrics = meter is not None and pool_metrics
-        if self._pool_metrics and meter is not None:
-            _pool_observations(meter).add(self._pool_state)
+        self._pool_metrics = _observe_pool(meter, self._pool_state, pool_metrics)
 
     def install(self) -> None:
         from sqlalchemy import event
@@ -298,6 +280,39 @@ class _PoolObservations:
 
 _POOL_OBSERVATIONS: WeakKeyDictionary[Meter, _PoolObservations] = WeakKeyDictionary()
 _POOL_LOCK = Lock()
+
+
+def _tracer(telemetry: Telemetry) -> Tracer | None:
+    if not telemetry.tracing:
+        return None
+    from opentelemetry import trace
+
+    return trace.get_tracer(
+        "fastapi_canon.sqlalchemy", tracer_provider=telemetry.tracer_provider
+    )
+
+
+def _meter(telemetry: Telemetry) -> Meter | None:
+    if not telemetry.metrics:
+        return None
+    from opentelemetry import metrics
+
+    return metrics.get_meter(
+        "fastapi_canon.sqlalchemy", meter_provider=telemetry.meter_provider
+    )
+
+
+def _duration(meter: Meter | None) -> Histogram | None:
+    if meter is None:
+        return None
+    return meter.create_histogram("db.client.operation.duration", unit="s")
+
+
+def _observe_pool(meter: Meter | None, state: _PoolState, enabled: bool) -> bool:
+    if meter is None or not enabled:
+        return False
+    _pool_observations(meter).add(state)
+    return True
 
 
 def _pool_observations(meter: Meter) -> _PoolObservations:

@@ -55,14 +55,7 @@ class Redaction:
         object.__setattr__(
             self, "query_params", _names(self.query_params, "redaction.query_params")
         )
-        if not isinstance(self.patterns, (list, tuple)) or any(
-            not isinstance(pattern, re.Pattern) or not isinstance(pattern.pattern, str)
-            for pattern in self.patterns
-        ):
-            raise FeatureConfigurationError(
-                "redaction.patterns expects compiled text patterns"
-            )
-        object.__setattr__(self, "patterns", tuple(self.patterns))
+        object.__setattr__(self, "patterns", _patterns(self.patterns))
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -71,19 +64,10 @@ class RequestLogging:
     slow_ms: float | None = None
 
     def __post_init__(self) -> None:
-        routes = self.exclude_success
-        if not isinstance(routes, (tuple, list)) or any(
-            not isinstance(route, str) or not route.startswith("/") for route in routes
-        ):
-            raise FeatureConfigurationError("exclude_success expects route templates")
-        object.__setattr__(self, "exclude_success", tuple(routes))
-        if self.slow_ms is not None and (
-            isinstance(self.slow_ms, bool)
-            or not isinstance(self.slow_ms, (int, float))
-            or not isfinite(self.slow_ms)
-            or self.slow_ms <= 0
-        ):
-            raise FeatureConfigurationError("slow_ms must be finite and positive")
+        object.__setattr__(
+            self, "exclude_success", _route_templates(self.exclude_success)
+        )
+        _validate_slow_ms(self.slow_ms)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -100,13 +84,8 @@ class Logging:
     exclusive: bool = False
 
     def __post_init__(self) -> None:
-        _validate_output(self.format, self.stream)
-        if not isinstance(self.exclusive, bool):
-            raise FeatureConfigurationError("logging.exclusive must be a bool")
-        if not isinstance(self.redaction, Redaction):
-            raise FeatureConfigurationError("logging.redaction must be Redaction")
-        if not isinstance(self.requests, RequestLogging):
-            raise FeatureConfigurationError("logging.requests must be RequestLogging")
+        _validate_output(self.format, self.stream, exclusive=self.exclusive)
+        _validate_sections(self.redaction, self.requests)
         object.__setattr__(self, "overrides", _levels(self))
         object.__setattr__(
             self,
@@ -116,11 +95,49 @@ class Logging:
         object.__setattr__(self, "fields", _static_fields(self.fields))
 
 
-def _validate_output(output: str, stream: str) -> None:
+def _patterns(patterns: Sequence[re.Pattern[str]]) -> tuple[re.Pattern[str], ...]:
+    if not isinstance(patterns, (list, tuple)) or any(
+        not isinstance(pattern, re.Pattern) or not isinstance(pattern.pattern, str)
+        for pattern in patterns
+    ):
+        raise FeatureConfigurationError(
+            "redaction.patterns expects compiled text patterns"
+        )
+    return tuple(patterns)
+
+
+def _route_templates(routes: Sequence[str]) -> tuple[str, ...]:
+    if not isinstance(routes, (tuple, list)) or any(
+        not isinstance(route, str) or not route.startswith("/") for route in routes
+    ):
+        raise FeatureConfigurationError("exclude_success expects route templates")
+    return tuple(routes)
+
+
+def _validate_slow_ms(slow_ms: float | None) -> None:
+    if slow_ms is not None and (
+        isinstance(slow_ms, bool)
+        or not isinstance(slow_ms, (int, float))
+        or not isfinite(slow_ms)
+        or slow_ms <= 0
+    ):
+        raise FeatureConfigurationError("slow_ms must be finite and positive")
+
+
+def _validate_sections(redaction: object, requests: object) -> None:
+    if not isinstance(redaction, Redaction):
+        raise FeatureConfigurationError("logging.redaction must be Redaction")
+    if not isinstance(requests, RequestLogging):
+        raise FeatureConfigurationError("logging.requests must be RequestLogging")
+
+
+def _validate_output(output: str, stream: str, *, exclusive: object) -> None:
     if stream not in ("stdout", "stderr"):
         raise FeatureConfigurationError("logging.stream must be stdout or stderr")
     if output not in ("json", "console"):
         raise FeatureConfigurationError("logging.format must be json or console")
+    if not isinstance(exclusive, bool):
+        raise FeatureConfigurationError("logging.exclusive must be a bool")
 
 
 def _levels(config: Logging) -> Mapping[str, _LoggerLevel]:

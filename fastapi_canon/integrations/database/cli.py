@@ -10,9 +10,11 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from fastapi_canon.errors import ConfigurationError
+
 if TYPE_CHECKING:
-    from fastapi_canon.integrations.database.database import InstalledDatabase
-    from fastapi_canon.integrations.database.schema import DatabaseSchema
+    from .database import InstalledDatabase
+    from .schema import DatabaseSchema
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -59,7 +61,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             config = tomllib.loads(config_path.read_text(encoding="utf-8"))
             target = config["tool"]["fastapi-canon"]["database"]["target"]
         if not isinstance(target, str) or target.count(":") != 1:
-            raise ValueError("Database target must be module:attribute")
+            raise ConfigurationError("Database target must be module:attribute")
         os.chdir(config_path.parent)
         sys.path.insert(0, str(config_path.parent))
         installed = _resolve(target)
@@ -68,7 +70,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         migrations = installed.migrations
         if migrations is None:
-            raise ValueError("Target must declare a Database with AlembicMigrations")
+            raise ConfigurationError(
+                "Target must declare a Database with AlembicMigrations"
+            )
         if args.operation == "init":
             migrations.initialize()
         else:
@@ -104,7 +108,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 def _resolve(target: str) -> InstalledDatabase:
     from fastapi import FastAPI
 
-    from fastapi_canon.integrations.database.database import (
+    from .database import (
         Database,
         installed_database,
     )
@@ -116,7 +120,7 @@ def _resolve(target: str) -> InstalledDatabase:
     app = value() if callable(value) and not isinstance(value, FastAPI) else value
     installed = installed_database(app) if isinstance(app, FastAPI) else None
     if installed is None:
-        raise ValueError(
+        raise ConfigurationError(
             "Target must be a Database, or an application or application "
             "factory whose Composition enables one"
         )
@@ -125,7 +129,7 @@ def _resolve(target: str) -> InstalledDatabase:
 
 def _print_tables(schema: DatabaseSchema | None) -> None:
     if schema is None:
-        raise ValueError(
+        raise ConfigurationError(
             "No tables declared. Target the app or specify schema_features."
         )
     rows = [("Feature", "Table", "References")]

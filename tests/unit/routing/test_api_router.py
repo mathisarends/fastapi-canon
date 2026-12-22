@@ -16,8 +16,7 @@ from fastapi_canon import (
 )
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.routing.http import FastAPIRouterOptions
-from fastapi_canon.websockets import WebSocket
-from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
+from fastapi_canon.websockets import CanonWebSocketRouter, WebSocket
 
 
 def test_core_router_import_keeps_transports_lazy() -> None:

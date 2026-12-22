@@ -2,7 +2,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from fastapi_canon.websockets.codegen.bindings import ProtocolBinding
+from .bindings import ProtocolBinding
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,7 +1,7 @@
 import logging
 from collections.abc import Sequence
 
-from fastapi_canon.websockets.constants import LOGGER_NAME
+from .constants import LOGGER_NAME
 
 logger = logging.getLogger(LOGGER_NAME)
 

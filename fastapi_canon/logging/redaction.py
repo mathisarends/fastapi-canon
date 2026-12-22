@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import re
 from collections.abc import Mapping
 from urllib.parse import unquote_plus
@@ -6,7 +8,7 @@ from uuid import UUID
 from pydantic import SecretBytes, SecretStr
 from structlog.typing import EventDict, WrappedLogger
 
-from fastapi_canon.logging.config import Redaction
+from .config import Redaction
 
 _REDACTED = "[REDACTED]"
 _SECRET_KEYS = frozenset(
@@ -56,23 +58,21 @@ class MaskSecrets:
         return result
 
     def _value(self, value: object, parents: tuple[int, ...]) -> object:
-        if isinstance(value, str):
-            return self._text(value)
-        if value is None or isinstance(value, (int, float)):
-            return value
-        if (
-            isinstance(value, (SecretStr, SecretBytes))
-            or id(value) in parents
-            or len(parents) >= 32
-        ):
-            return _REDACTED
-        nested = (*parents, id(value))
         match value:
+            case str():
+                return self._text(value)
+            case None | int() | float():
+                return value
+            case SecretStr() | SecretBytes():
+                return _REDACTED
+            case _ if id(value) in parents or len(parents) >= 32:
+                return _REDACTED
             case UUID():
                 return str(value)
             case Mapping():
-                return self._mapping(value, nested)
+                return self._mapping(value, (*parents, id(value)))
             case list() | tuple():
+                nested = (*parents, id(value))
                 return [self._value(item, nested) for item in value]
             case _:
                 return self._text(repr(value))

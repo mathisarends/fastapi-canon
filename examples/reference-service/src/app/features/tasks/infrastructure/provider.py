@@ -2,7 +2,8 @@ from dishka import Provider, Scope, provide
 
 from app.features.tasks.application import TaskService
 from app.features.tasks.domain import TaskRepository
-from app.features.tasks.infrastructure.repository import SqlTaskRepository
+
+from .repository import SqlTaskRepository
 
 
 class TaskProvider(Provider):

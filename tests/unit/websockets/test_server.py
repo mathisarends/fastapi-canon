@@ -19,6 +19,7 @@ from fastapi_canon.websockets import (
 from fastapi_canon.websockets.definition import RpcDefinition
 from pydantic import BaseModel
 
+from tests.fixtures.lifetimes import cancelling
 from tests.unit.websockets.conftest import (
     GreetingRpcMethod,
     GreetingState,
@@ -82,7 +83,7 @@ async def test_deadlines_include_semaphore_wait_and_method_none_disables_default
         deadline, second = await clock.next()
         assert 2 < deadline - asyncio.get_running_loop().time() <= 3
         no_deadline = asyncio.create_task(call("unbounded", 3))
-        try:
+        async with cancelling(running, waiting, no_deadline):
             clock.expire(second)
             response = await asyncio.wait_for(waiting, 1)
             assert response["error"]["data"]["code"] == "request_timeout"
@@ -95,10 +96,6 @@ async def test_deadlines_include_semaphore_wait_and_method_none_disables_default
             assert not no_deadline.done()
             release.set()
             assert (await no_deadline)["result"] == "ok"
-        finally:
-            for task in (running, waiting, no_deadline):
-                task.cancel()
-            await asyncio.gather(running, waiting, no_deadline, return_exceptions=True)
 
 
 async def test_deadline_cancels_dependency_resolution_and_exits_its_scope(monkeypatch):

@@ -1,5 +1,6 @@
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from itertools import chain
 from typing import Any
 
 from dishka import DependencyKey, Scope
@@ -8,13 +9,14 @@ from pydantic import JsonValue
 
 from fastapi_canon.diagnostics import CheckIssue, CheckResult, qualified_name
 from fastapi_canon.integration import IntegrationRoute, RouteContext
-from fastapi_canon.routing.traversal import iter_contract_routes
-from fastapi_canon.websockets.definition import (
+from fastapi_canon.traversal import iter_contract_routes
+
+from .endpoints import (
     ENDPOINT_ATTRIBUTE,
     SOURCE_NAMESPACE_ATTRIBUTE,
     RpcEndpoint,
 )
-from fastapi_canon.websockets.namespace import WebSocketNamespace
+from .namespace import WebSocketNamespace
 
 type DependencyRoots = Iterable[tuple[str, Sequence[Any] | None]]
 
@@ -25,9 +27,7 @@ class OpenRpcExporter:
     def export(
         self, app: FastAPI, routes: Sequence[tuple[str, Any]], *, base_url: str
     ) -> dict[str, JsonValue] | None:
-        from fastapi_canon.websockets.schema.application import (
-            export_rpc_contract,
-        )
+        from .schema import export_rpc_contract
 
         return export_rpc_contract(app, base_url=base_url, registered_routes=routes)
 
@@ -107,7 +107,7 @@ def inspect_rpc_mounts(app: FastAPI) -> tuple[RpcMountInfo, ...]:
         method_names = sorted(method.name for method in endpoint.protocol.methods)
         methods = tuple(method_names)
         sources = getattr(handler, SOURCE_NAMESPACE_ATTRIBUTE, ())
-        current = {name for source in sources for name in _method_names(source)}
+        current = set(chain.from_iterable(_method_names(source) for source in sources))
         added = tuple(sorted(current.difference(methods)))
         mounts.append(RpcMountInfo(path, methods, added))
     return tuple(mounts)

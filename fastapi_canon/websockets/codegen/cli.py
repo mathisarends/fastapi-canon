@@ -9,35 +9,33 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import NamedTuple
 
-from fastapi_canon.codegen.writer import write_generated_files
-from fastapi_canon.websockets.codegen import (
-    render_python_client,
-    render_typescript_client,
-)
-from fastapi_canon.websockets.codegen.bindings import load_binding
-from fastapi_canon.websockets.codegen.ir import UnsupportedSchemaError
-from fastapi_canon.websockets.codegen.options import (
-    PythonClientOptions,
-    TypeScriptClientOptions,
-)
-from fastapi_canon.websockets.codegen.writer import write_files
-from fastapi_canon.websockets.contract import (
-    ServerVariable,
-    ServerVariableName,
-)
-from fastapi_canon.websockets.schema.export import (
+from fastapi_canon.codegen import write_generated_files
+from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.websockets.schema import (
     ProtocolReferenceError,
     load_contract_source,
     render_contract,
 )
 
-LANGUAGES = ("python", "typescript")
+from . import (
+    render_python_client,
+    render_typescript_client,
+)
+from .arguments import argument_parser
+from .bindings import load_binding
+from .config import config_arguments, config_contract
+from .ir import UnsupportedSchemaError
+from .options import (
+    PythonClientOptions,
+    TypeScriptClientOptions,
+)
+from .writer import write_files
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     # smelt: ignore-next[layout/forbidden-docstring] -- the command list shows it
     """Export OpenRPC contracts and generate WebSocket clients."""
-    parser = _parser()
+    parser = argument_parser()
     arguments = parser.parse_args(argv)
     try:
         if arguments.command == "schema":
@@ -113,10 +111,10 @@ def _generate_config(path: Path, *, check: bool) -> int:
     try:
         config = tomllib.loads(path.read_text(encoding="utf-8"))
         if config.get("version") != 1:
-            raise ValueError("version must be 1")
+            raise ConfigurationError("version must be 1")
         clients = config["clients"]
         if not isinstance(clients, list) or not clients:
-            raise ValueError("clients must be a non-empty array of tables")
+            raise ConfigurationError("clients must be a non-empty array of tables")
     except (OSError, KeyError, TypeError, ValueError, tomllib.TOMLDecodeError) as error:
         print(f"error: Invalid client config {path}: {error}", file=sys.stderr)
         return 2
@@ -124,7 +122,7 @@ def _generate_config(path: Path, *, check: bool) -> int:
     try:
         contract = config.get("contract")
         contract_job = (
-            _config_contract(path.parent, contract) if contract is not None else None
+            config_contract(path.parent, contract) if contract is not None else None
         )
     except (KeyError, TypeError, ValueError, ProtocolReferenceError) as error:
         print(f"error: Invalid contract config: {error}", file=sys.stderr)
@@ -134,7 +132,7 @@ def _generate_config(path: Path, *, check: bool) -> int:
     for index, client in enumerate(clients, start=1):
         try:
             arguments_list.append(
-                _config_arguments(
+                config_arguments(
                     path.parent,
                     client,
                     check=check,
@@ -147,7 +145,7 @@ def _generate_config(path: Path, *, check: bool) -> int:
 
     output_dirs = [arguments.output.resolve() for arguments in arguments_list]
     if len(set(output_dirs)) != len(output_dirs):
-        raise ValueError("Each client needs its own output directory")
+        raise ConfigurationError("Each client needs its own output directory")
     contract_document = json.loads(contract_job[1]) if contract_job else None
     rendered: list[tuple[argparse.Namespace, dict[str, str]]] = []
     sys.path.insert(0, str(path.parent.resolve()))
@@ -173,7 +171,7 @@ def _generate_config(path: Path, *, check: bool) -> int:
             if output.resolve() in {
                 (arguments.output / name).resolve() for name in files
             }:
-                raise ValueError(
+                raise ConfigurationError(
                     f"Contract output {output} is also a generated client file"
                 )
 
@@ -237,7 +235,7 @@ def _extra_python_files(
     owners: dict[str, str] = {}
     for path in paths:
         if path.suffix != ".py" or path.name in files:
-            raise ValueError(f"Invalid or duplicate extra Python file: {path}")
+            raise ConfigurationError(f"Invalid or duplicate extra Python file: {path}")
         content = path.read_text(encoding="utf-8")
         files[path.name] = content
         for node in ast.parse(content, filename=str(path)).body:
@@ -261,11 +259,11 @@ def _extra_python_files(
     resolved: dict[str, str] = {}
     for name in exports:
         if not name.isidentifier() or not owners.get(name):
-            raise ValueError(
+            raise ConfigurationError(
                 f"Extra export {name!r} must have one definition in extra_files"
             )
         if name in resolved:
-            raise ValueError(f"Duplicate extra export: {name}")
+            raise ConfigurationError(f"Duplicate extra export: {name}")
         resolved[name] = owners[name]
     return _ExtraPythonFiles(files, resolved)
 
@@ -278,118 +276,6 @@ def _report_generation(changed: Sequence[Path], *, check: bool) -> int:
     if not changed:
         print("Client is up to date")
     return 0
-
-
-def _config_contract(base: Path, contract: object) -> tuple[Path, str]:
-    if not isinstance(contract, dict):
-        raise TypeError("contract must be a table")
-    source_name = _config_string(contract, "source")
-    output = base / _config_string(contract, "output")
-    base_url = contract.get("base_url")
-    if base_url is not None and not isinstance(base_url, str):
-        raise TypeError("contract.base_url must be a string")
-    sys.path.insert(0, str(base))
-    try:
-        source = load_contract_source(
-            source_name,
-            base_url=base_url,
-            variables=_config_variables(contract.get("variables")),
-        )
-    finally:
-        sys.path.pop(0)
-    servers = contract.get("servers")
-    if servers is not None:
-        if not isinstance(servers, dict) or not all(
-            isinstance(name, str) and isinstance(url, str)
-            for name, url in servers.items()
-        ):
-            raise TypeError("contract.servers must be a string-to-string table")
-        server_entries = tuple(
-            {"name": name, "url": url} for name, url in servers.items()
-        )
-    else:
-        server_entries = None
-    content = render_contract(
-        source,
-        title=contract.get("title"),
-        description=contract.get("description"),
-        servers=server_entries,
-    )
-    return output, content
-
-
-def _config_variables(value: object) -> dict[ServerVariableName, ServerVariable] | None:
-    if value is None:
-        return None
-    if not isinstance(value, dict) or not all(
-        isinstance(name, str) and isinstance(default, str)
-        for name, default in value.items()
-    ):
-        raise TypeError("contract.variables must be a string-to-string table")
-    return {name: ServerVariable(default=default) for name, default in value.items()}
-
-
-def _config_arguments(
-    base: Path,
-    client: object,
-    *,
-    check: bool,
-    default_schema: Path | None = None,
-) -> argparse.Namespace:
-    if not isinstance(client, dict):
-        raise TypeError("entry must be a table")
-    if "schema" not in client and default_schema is None:
-        raise KeyError("schema is required without a [contract] table")
-    language = client["language"]
-    if language not in LANGUAGES:
-        raise ValueError(f"language must be one of {LANGUAGES!r}")
-    if language != "python" and (
-        client.get("extra_files") or client.get("extra_exports")
-    ):
-        raise ValueError("extra_files and extra_exports require language='python'")
-    api_names = client.get("api_names", {})
-    if not isinstance(api_names, dict) or not all(
-        isinstance(key, str) and isinstance(value, str)
-        for key, value in api_names.items()
-    ):
-        raise TypeError("api_names must be a string-to-string table")
-    return argparse.Namespace(
-        schema=(
-            base / _config_string(client, "schema")
-            if "schema" in client
-            else default_schema
-        ),
-        language=language,
-        output=base / _config_string(client, "output"),
-        package=client.get("package"),
-        client_name=client.get("client_name"),
-        transport_module=client.get("transport_module", "../transport"),
-        api_root=client.get("api_root"),
-        api_name=list(api_names.items()),
-        check=check,
-        with_transport=client.get("with_transport"),
-        extra_files=tuple(
-            base / item for item in _config_string_list(client, "extra_files")
-        ),
-        extra_exports=_config_string_list(client, "extra_exports"),
-        bindings=_config_string_list(client, "bindings"),
-    )
-
-
-def _config_string_list(client: dict[str, object], key: str) -> tuple[str, ...]:
-    value = client.get(key, ())
-    if not isinstance(value, list | tuple) or not all(
-        isinstance(item, str) and item for item in value
-    ):
-        raise TypeError(f"{key} must be a list of non-empty strings")
-    return tuple(value)
-
-
-def _config_string(client: dict[str, object], key: str) -> str:
-    value = client[key]
-    if not isinstance(value, str) or not value:
-        raise TypeError(f"{key} must be a non-empty string")
-    return value
 
 
 def _server(entry: str) -> dict[str, str]:
@@ -408,142 +294,9 @@ def _report_check(changed: Sequence[Path], subject: str = "Client") -> int:
     return 1
 
 
-def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="fastapi-canon websockets",
-        description="Render RPC contracts and generate typed clients from them.",
-    )
-    commands = parser.add_subparsers(dest="command", required=True)
-    _add_schema_command(commands)
-    _add_generate_command(commands)
-    return parser
-
-
-def _add_schema_command(
-    commands: argparse._SubParsersAction[argparse.ArgumentParser],
-) -> None:
-    schema = commands.add_parser(
-        "schema",
-        help="Render the contract of a protocol.",
-        description=(
-            "Render a FastAPI application or RpcContract as the contract "
-            "clients are generated from. The source is named as "
-            "module:attribute and imported from the current directory."
-        ),
-    )
-    schema.add_argument(
-        "source", help="FastAPI application or RpcContract, as module:attribute."
-    )
-    schema.add_argument(
-        "--output",
-        type=Path,
-        required=True,
-        help="File the contract is written to.",
-    )
-    schema.add_argument(
-        "--title",
-        help="Title of the API; defaults to the source's title.",
-    )
-    schema.add_argument("--description", help="Description of the API.")
-    schema.add_argument(
-        "--server",
-        action="append",
-        default=[],
-        metavar="NAME=URL",
-        help="Server the API is reachable at; repeatable.",
-    )
-    schema.add_argument(
-        "--check",
-        action="store_true",
-        help="Report an out-of-date contract instead of writing it.",
-    )
-
-
-def _add_generate_command(
-    commands: argparse._SubParsersAction[argparse.ArgumentParser],
-) -> None:
-    generate = commands.add_parser("generate", help="Generate a client package.")
-    generate.add_argument(
-        "schema", nargs="?", type=Path, help="OpenRPC document to read."
-    )
-    generate.add_argument(
-        "--language",
-        choices=LANGUAGES,
-        help="Target language for the generated client.",
-    )
-    generate.add_argument(
-        "--output",
-        type=Path,
-        help="Directory of the generated package.",
-    )
-    generate.add_argument(
-        "--config",
-        type=Path,
-        help="TOML manifest describing multiple client generation jobs.",
-    )
-    generate.add_argument(
-        "--package",
-        help="Import root of the generated package (default: the output directory).",
-    )
-    generate.add_argument(
-        "--transport-module",
-        default="../transport",
-        help=('TypeScript module exporting RpcTransport (default: "../transport").'),
-    )
-    generate.add_argument(
-        "--client-name",
-        help="Name of the generated client class (default: derived from info.title).",
-    )
-    generate.add_argument(
-        "--api-root",
-        help="Explicit common wire prefix to omit from the public API tree.",
-    )
-    generate.add_argument(
-        "--api-name",
-        action="append",
-        default=[],
-        type=_name_mapping,
-        metavar="PATH=NAME",
-        help="Rename an API path or segment; repeatable.",
-    )
-    generate.add_argument(
-        "--with-transport",
-        choices=("websocket",),
-        help="Generate a ready-to-use transport implementation.",
-    )
-    generate.add_argument(
-        "--binding",
-        action="append",
-        default=[],
-        dest="bindings",
-        metavar="NAME",
-        help=(
-            "Typed client binding for a socket protocol: an entry point name "
-            "such as 'cdp' or module:attribute; repeatable."
-        ),
-    )
-    generate.add_argument(
-        "--check",
-        action="store_true",
-        help="Report out-of-date files instead of writing them.",
-    )
-
-
-def _name_mapping(value: str) -> _NameMapping:
-    path, separator, name = value.partition("=")
-    if not separator or not path or not name:
-        raise argparse.ArgumentTypeError(f"Expected path=name, got {value!r}")
-    return _NameMapping(path, name)
-
-
 class _ExtraPythonFiles(NamedTuple):
     files: dict[str, str]
     exports: dict[str, str]
-
-
-class _NameMapping(NamedTuple):
-    path: str
-    name: str
 
 
 if __name__ == "__main__":

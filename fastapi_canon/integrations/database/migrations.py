@@ -12,6 +12,10 @@ from sqlalchemy import Connection, MetaData, Table, inspect
 from sqlalchemy.engine.reflection import ObjectKind, ObjectScope
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from fastapi_canon.errors import ConfigurationError, MissingDependencyError
+
+from .errors import MigrationError
+
 if TYPE_CHECKING:
     from alembic.autogenerate.api import AutogenContext
     from alembic.config import Config
@@ -36,7 +40,7 @@ class AlembicMigrations:
     def initialize(self) -> None:
         _require_alembic()
         if self.directory.exists() and any(self.directory.iterdir()):
-            raise ValueError("Migration directory must be empty for db init")
+            raise ConfigurationError("Migration directory must be empty for db init")
         self.directory.mkdir(parents=True, exist_ok=True)
         (self.directory / "versions").mkdir(exist_ok=True)
         template = resources.files("alembic").joinpath(
@@ -109,13 +113,13 @@ class AlembicMigrations:
 
         expected = set(ScriptDirectory.from_config(self._config()).get_heads())
         if not expected:
-            raise RuntimeError("No migrations found; create an initial revision")
+            raise MigrationError("No migrations found; create an initial revision")
         async with engine.connect() as connection:
             actual = await connection.run_sync(
                 lambda sync: set(MigrationContext.configure(sync).get_current_heads())
             )
             if actual != expected:
-                raise RuntimeError(
+                raise MigrationError(
                     "Database migrations are pending or incompatible; "
                     "run fastapi-canon db upgrade head before starting the application"
                 )
@@ -137,7 +141,7 @@ class AlembicMigrations:
                             "PRAGMA foreign_key_check"
                         )
                         if violations.first() is not None:
-                            raise RuntimeError(
+                            raise MigrationError(
                                 "Migration left invalid SQLite foreign keys"
                             )
             finally:
@@ -157,7 +161,7 @@ class AlembicMigrations:
 
     def _require_metadata(self) -> MetaData:
         if self.metadata is None:
-            raise RuntimeError(
+            raise MigrationError(
                 "These migrations have no metadata; pass metadata= or use the "
                 "application whose features contribute tables"
             )
@@ -169,7 +173,7 @@ def run_alembic_environment() -> None:
 
     connection = context.config.attributes.get("connection")
     if not isinstance(connection, Connection):
-        raise RuntimeError("Run this environment with fastapi-canon db")
+        raise MigrationError("Run this environment with fastapi-canon db")
     metadata = context.config.attributes["target_metadata"]
     include_name = _named_schema_filter(
         metadata, connection.dialect.default_schema_name
@@ -207,7 +211,7 @@ def _reject_table_drops(
             drops.update(_dropped_tables(upgrade))
     unapproved = drops - allowed
     if unapproved:
-        raise RuntimeError(
+        raise MigrationError(
             "Autogenerate would drop unapproved tables: "
             + ", ".join(sorted(unapproved))
             + ". Check schema_features or pass --allow-drop-table TABLE for each "
@@ -220,13 +224,12 @@ def _dropped_tables(container: OpContainer) -> set[str]:
 
     tables: set[str] = set()
     for operation in container.ops:
-        if isinstance(operation, DropTableOp):
-            name = _identifier(operation.table_name)
-            tables.add(
-                f"{_identifier(operation.schema)}.{name}" if operation.schema else name
-            )
-        elif isinstance(operation, OpContainer):
-            tables.update(_dropped_tables(operation))
+        match operation:
+            case DropTableOp(table_name=table_name, schema=schema):
+                name = _identifier(table_name)
+                tables.add(f"{_identifier(schema)}.{name}" if schema else name)
+            case OpContainer():
+                tables.update(_dropped_tables(operation))
     return tables
 
 
@@ -240,7 +243,7 @@ def _require_alembic() -> None:
     try:
         import alembic  # noqa: F401 - validate the optional runtime before side effects
     except ImportError as error:
-        raise ImportError(
+        raise MissingDependencyError(
             "Install fastapi-canon[migrations] for Alembic support"
         ) from error
 
@@ -271,7 +274,7 @@ def _run_operation(
 def _sqlite_foreign_keys(connection: Connection, enabled: bool) -> None:
     dbapi_connection = connection.connection.dbapi_connection
     if dbapi_connection is None:
-        raise RuntimeError("SQLite migration connection is closed")
+        raise MigrationError("SQLite migration connection is closed")
     cursor = dbapi_connection.cursor()
     try:
         cursor.execute(
@@ -307,7 +310,7 @@ def _require_schema(connection: Connection, metadata: MetaData) -> None:
                 if column.name not in actual
             )
     if missing:
-        raise RuntimeError(
+        raise MigrationError(
             "Database schema is incomplete: "
             + ", ".join(sorted(missing))
             + ". Add a forward repair migration; do not stamp or rewrite migration history."

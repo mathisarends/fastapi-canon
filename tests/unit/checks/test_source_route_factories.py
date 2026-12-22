@@ -44,17 +44,21 @@ def analyze(
 
 
 @pytest.mark.parametrize(
-    ("mapping", "location"),
+    ("mapping", "location", "expected_status", "codes"),
     [
-        ("none", "global"),
-        ("none", "local"),
-        ("registered", "global"),
-        ("declared", "global"),
-        ("declared", "local"),
+        pytest.param("none", "global", 1, ["CAN002"], id="none-global"),
+        pytest.param("none", "local", 1, ["CAN002"], id="none-local"),
+        pytest.param("registered", "global", 1, ["CAN001"], id="registered-global"),
+        pytest.param("declared", "global", 0, [], id="declared-global"),
+        pytest.param("declared", "local", 0, [], id="declared-local"),
     ],
 )
 def test_factory_error_mappings_and_helpers(
-    analyze: Callable[[str], tuple[int, dict[str, Any]]], mapping: str, location: str
+    analyze: Callable[[str], tuple[int, dict[str, Any]]],
+    mapping: str,
+    location: str,
+    expected_status: int,
+    codes: list[str],
 ) -> None:
     declaration = (
         "missing = Error(error=Missing, status=404, code='missing', title='Missing')"
@@ -81,17 +85,15 @@ def create_router():
     (operation,) = report["operations"]
     assert operation["complete"] and operation["transport"] == "http"
     assert operation["function"] == "api.create_router.<locals>.endpoint"
-    if mapping == "declared":
-        assert status == 0 and operation["diagnostics"] == []
-    else:
-        assert status == 1
-        (diagnostic,) = operation["diagnostics"]
-        assert diagnostic["code"] == ("CAN001" if mapping == "registered" else "CAN002")
-        assert diagnostic["trace"] == [
-            "api.create_router.<locals>.endpoint",
-            "api.create_router.<locals>.helper",
-            "api.fail",
-        ]
+    assert status == expected_status
+    trace = [
+        "api.create_router.<locals>.endpoint",
+        "api.create_router.<locals>.helper",
+        "api.fail",
+    ]
+    assert [(d["code"], d["trace"]) for d in operation["diagnostics"]] == [
+        (code, trace) for code in codes
+    ]
 
 
 def test_distinct_factories_and_repeated_calls_keep_contracts_isolated(

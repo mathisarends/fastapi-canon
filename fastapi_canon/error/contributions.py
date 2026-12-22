@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from typing import Protocol, runtime_checkable
 
-from fastapi_canon.error.registry import ErrorRegistry
+from .registry import ErrorRegistry
 
 type RegistryContributions = tuple[ErrorRegistry, ...]
 

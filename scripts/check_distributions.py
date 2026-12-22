@@ -148,7 +148,7 @@ def _minimum_dependencies(requirements: tuple[str, ...], projects: dict) -> list
         if dependency.name in _PACKAGES:
             continue
         if dependency.marker is not None:
-            raise ValueError(
+            raise SystemExit(
                 f"Minimum matrix needs explicit marker handling: {dependency}"
             )
         bounds = [
@@ -157,7 +157,7 @@ def _minimum_dependencies(requirements: tuple[str, ...], projects: dict) -> list
             if specifier.operator in (">=", "==")
         ]
         if not bounds:
-            raise ValueError(f"No inclusive minimum for {dependency}")
+            raise SystemExit(f"No inclusive minimum for {dependency}")
         lower_bounds[dependency.name] = max(
             *bounds, lower_bounds.get(dependency.name, Version("0"))
         )
@@ -166,7 +166,7 @@ def _minimum_dependencies(requirements: tuple[str, ...], projects: dict) -> list
             dependency.name in lower_bounds
             and lower_bounds[dependency.name] not in dependency.specifier
         ):
-            raise ValueError(f"Minimum bounds conflict with {dependency}")
+            raise SystemExit(f"Minimum bounds conflict with {dependency}")
     return [f"{name}>={version}" for name, version in sorted(lower_bounds.items())]
 
 

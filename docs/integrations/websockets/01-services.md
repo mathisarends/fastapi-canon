@@ -298,7 +298,7 @@ class SharedCapacity(Middleware):
 Register that same instance as middleware and handshake hook:
 
 ```python
-from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
+from fastapi_canon.websockets import CanonWebSocketRouter
 
 capacity = SharedCapacity(connections=200, requests=64)
 router = CanonWebSocketRouter(

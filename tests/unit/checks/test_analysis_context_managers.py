@@ -161,14 +161,18 @@ def analyze(
 
 
 @pytest.mark.parametrize(
-    ("asynchronous", "exit_body", "mapping"),
+    ("asynchronous", "exit_body", "mapping", "expected_status", "codes"),
     [
-        (False, "pass", "none"),
-        (True, "return", "none"),
-        (False, "return None", "registered"),
-        (True, "return False", "registered"),
-        (False, "return False", "declared"),
-        (True, "pass", "declared"),
+        pytest.param(False, "pass", "none", 1, ["CAN002"], id="sync-none"),
+        pytest.param(True, "return", "none", 1, ["CAN002"], id="async-none"),
+        pytest.param(
+            False, "return None", "registered", 1, ["CAN001"], id="sync-registered"
+        ),
+        pytest.param(
+            True, "return False", "registered", 1, ["CAN001"], id="async-registered"
+        ),
+        pytest.param(False, "return False", "declared", 0, [], id="sync-declared"),
+        pytest.param(True, "pass", "declared", 0, [], id="async-declared"),
     ],
 )
 def test_local_nonsuppressing_manager_follows_body(
@@ -176,6 +180,8 @@ def test_local_nonsuppressing_manager_follows_body(
     asynchronous: bool,
     exit_body: str,
     mapping: str,
+    expected_status: int,
+    codes: list[str],
 ) -> None:
     prefix = "async " if asynchronous else ""
     enter = "__aenter__" if asynchronous else "__enter__"
@@ -194,17 +200,10 @@ class Manager:
     )
     (operation,) = report["operations"]
     assert operation["complete"]
-    assert status == (0 if mapping == "declared" else 1)
-    assert [d["code"] for d in operation["diagnostics"]] == (
-        []
-        if mapping == "declared"
-        else ["CAN001" if mapping == "registered" else "CAN002"]
-    )
-    if mapping != "declared":
-        assert operation["diagnostics"][0]["trace"] == [
-            "api.endpoint",
-            "api.require_item",
-        ]
+    assert status == expected_status
+    assert [(d["code"], d["trace"]) for d in operation["diagnostics"]] == [
+        (code, ["api.endpoint", "api.require_item"]) for code in codes
+    ]
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])

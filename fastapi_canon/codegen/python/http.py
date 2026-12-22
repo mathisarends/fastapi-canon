@@ -1,0 +1,324 @@
+import json
+from collections.abc import Mapping
+from dataclasses import dataclass
+from itertools import chain
+from typing import Any, NamedTuple
+
+from fastapi_canon.codegen.errors import (
+    ClientNameError,
+    UnsupportedContractError,
+    located,
+)
+from fastapi_canon.codegen.http_contract import (
+    HttpEndpoint,
+    HttpRequest,
+    http_endpoints,
+)
+from fastapi_canon.errors import CanonError
+from fastapi_canon.sse.codegen import (
+    STRING_FORMATS,
+    OpenApiTypes,
+    PythonModels,
+    Reference,
+    Scalar,
+    client_path,
+    identifier,
+    python_identifier,
+    resolve_ref,
+)
+
+FEATURE_IMPORTS = {
+    "collections.abc": ("AsyncIterable", "AsyncIterator", "Mapping"),
+    "contextlib": ("AbstractAsyncContextManager", "asynccontextmanager"),
+    "types": ("NoneType",),
+    "typing": ("TYPE_CHECKING", "Never"),
+    "uuid": ("UUID",),
+    "pydantic": ("JsonValue",),
+    ".formats": ("DateTime",),
+    ".http": (
+        "DEFAULT",
+        "UNSET",
+        "FormValue",
+        "Response",
+        "Timeout",
+        "Unset",
+        "parameter",
+    ),
+}
+_FEATURE_NAMES = {
+    "Context",
+    "Future",
+    "RpcClient",
+    "RpcConnectionState",
+    *chain.from_iterable(FEATURE_IMPORTS.values()),
+}
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PythonMethod:
+    source: str
+    path: tuple[str, ...]
+    binding: str = ""
+    session: tuple[str, ...] = ()
+    imports: frozenset[str] = frozenset()
+    models: frozenset[str] = frozenset()
+    signature: tuple[str, ...] = ()
+    returns: str = ""
+    verb: str = ""
+    arguments: tuple[str, ...] = ()
+
+
+class _ResponseShape(NamedTuple):
+    annotation: str
+    stream: bool
+    options: str
+
+
+def python_string(value: str) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _mapping(prefix: str, entries: list[str], *, indent: int = 12) -> str:
+    flat = prefix + "{" + ", ".join(entries) + "}"
+    if "\n" not in flat and indent + len(flat) + 1 <= 88:
+        return flat
+    space = " " * indent
+    lines = [f"{space}    {entry}," for entry in entries]
+    return "\n".join([prefix + "{", *lines, space + "}"])
+
+
+class PythonHttp:
+    def __init__(self, document: dict[str, Any], models: PythonModels) -> None:
+        types = OpenApiTypes(document)
+        shared = set(models.declarations)
+        self.problems: dict[str, str] = {}
+        self.methods = [
+            self._method(endpoint, types, models)
+            for endpoint in http_endpoints(document)
+        ]
+        _merge_models(models, types, shared)
+
+    def _method(
+        self, endpoint: HttpEndpoint, types: OpenApiTypes, models: PythonModels
+    ) -> PythonMethod:
+        method = _HttpMethod(endpoint, types, models)
+        try:
+            rendered = method.render()
+            method.collect_problems(self.problems)
+        except (CanonError, ValueError) as error:
+            location = f"{endpoint.method.upper()} {endpoint.path}"
+            raise located(error, location) from error
+        return rendered
+
+
+def _merge_models(models: PythonModels, types: OpenApiTypes, shared: set[str]) -> None:
+    for declaration in types.declarations():
+        name = declaration.name
+        if name in models.declarations and name not in shared:
+            raise ClientNameError(f"Python model name collision: {name}")
+        models.declarations.setdefault(name, declaration.type)
+
+
+class _HttpMethod:
+    def __init__(
+        self, endpoint: HttpEndpoint, types: OpenApiTypes, models: PythonModels
+    ) -> None:
+        self._endpoint = endpoint
+        self._types = types
+        self._models = models
+        self._imports = {"Mapping", "Timeout", "DEFAULT"}
+        self._model_names: set[str] = set()
+        self._names = {"self", "headers", "timeout"}
+
+    def collect_problems(self, problems: dict[str, str]) -> None:
+        document = self._types.document
+        for raw in self._endpoint.failures:
+            for media, entry in resolve_ref(document, raw).get("content", {}).items():
+                for uri, payload in self._types.http_problems(
+                    media, entry.get("schema", {})
+                ):
+                    model = self._models.add("HttpProblem", payload)
+                    if problems.setdefault(uri, model.name) != model.name:
+                        raise UnsupportedContractError(
+                            f"Conflicting HTTP problem models for {uri}"
+                        )
+
+    def render(self) -> PythonMethod:
+        endpoint = self._endpoint
+        source = endpoint.source
+        hint = identifier(source, upper=True)
+        group, member = client_path(source, endpoint.tags)
+        signature = []
+        parameters: dict[str, list[str]] = {"path": [], "query": [], "header": []}
+        if endpoint.request:
+            self._names.add("body")
+        names = [python_identifier(p.name) for p in endpoint.parameters]
+        helper = "_parameter" if "parameter" in names else "parameter"
+        for p, name in zip(endpoint.parameters, names, strict=True):
+            wire = p.name
+            if name in self._names:
+                raise ClientNameError(f"Reserved or duplicate Python argument: {name}")
+            self._names.add(name)
+            annotation = self._annotation(p.schema, hint + identifier(wire, upper=True))
+            default = "" if p.required else " | None = None"
+            signature.append(f"{name}: {annotation}{default}")
+            value = name
+            if self._formatted(p.schema):
+                self._imports.add(helper)
+                value = f"{helper}({annotation}, {name})"
+            parameters[p.location].append(f"{python_string(wire)}: {value}")
+        arguments = [python_string(endpoint.path)]
+        for location, entries in parameters.items():
+            if entries:
+                key = "query" if location == "query" else f"{location}_params"
+                arguments.append(_mapping(f"{key}=", entries))
+        if endpoint.request:
+            self._body(
+                endpoint.request,
+                hint,
+                signature=signature,
+                options=arguments,
+            )
+        signature.extend(
+            [
+                "headers: Mapping[str, str] | None = None",
+                "timeout: Timeout = DEFAULT",
+            ]
+        )
+        response = self._response(hint)
+        if response.stream:
+            arguments.insert(0, python_string(endpoint.method.upper()))
+        arguments.extend([response.options, "headers=headers", "timeout=timeout"])
+        return PythonMethod(
+            source="http:" + source,
+            path=tuple(map(python_identifier, (*group, member))),
+            imports=frozenset(self._imports),
+            models=frozenset(self._model_names),
+            signature=tuple(signature),
+            returns=response.annotation,
+            verb="stream" if response.stream else endpoint.method,
+            arguments=tuple(arguments),
+        )
+
+    def _formatted(self, schema: Mapping[str, Any]) -> bool:
+        node = resolve_ref(self._types.document, dict(schema))
+        if "items" in node:
+            return self._formatted(node["items"])
+        for key in ("anyOf", "oneOf", "allOf"):
+            if key in node:
+                return any(self._formatted(part) for part in node[key])
+        return node.get("format") in STRING_FORMATS
+
+    def _body(
+        self,
+        request: HttpRequest,
+        hint: str,
+        *,
+        signature: list[str],
+        options: list[str],
+    ) -> None:
+        if len(request.contents) != 1:
+            raise UnsupportedContractError("Python methods need one request media type")
+        content = request.contents[0]
+        options.append("body=body")
+        if content.kind == "binary":
+            annotation = "bytes | AsyncIterable[bytes]"
+            self._imports.add("AsyncIterable")
+        elif content.kind == "text":
+            annotation = "str"
+        elif content.kind == "multipart":
+            schema = resolve_ref(self._types.document, dict(content.schema))
+            if not schema.get("properties"):
+                raise UnsupportedContractError("Multipart requests need named fields")
+            annotation = "Mapping[str, FormValue]"
+            self._imports.add("FormValue")
+        else:
+            annotation = self._annotation(content.schema, hint + "Body")
+            options.append(f"body_type={self._runtime_type(annotation)}")
+        if content.name != "application/json":
+            options.append(f"content_type={python_string(content.name)}")
+        if not request.required:
+            self._imports.update(("Unset", "UNSET"))
+        default = "" if request.required else " | Unset = UNSET"
+        signature.append(f"body: {annotation}{default}")
+
+    def _response(self, hint: str) -> _ResponseShape:
+        annotations = []
+        cases = []
+        downloads = False
+        for status, contents in self._endpoint.responses.items():
+            if not contents:
+                redirect = status.startswith("3") and status != "304"
+                if redirect:
+                    self._imports.add("Response")
+                result = "Response" if redirect else "None"
+                annotations.append(result)
+                cases.append(f"{status}: {result}")
+                continue
+            media_types = []
+            for content in contents:
+                if content.kind == "json":
+                    result = self._annotation(content.schema, hint + "Response")
+                    annotations.append(result)
+                elif content.kind == "text":
+                    result = "str"
+                    annotations.append(result)
+                else:
+                    downloads = True
+                    result = "bytes"
+                decoder = self._runtime_type(result)
+                if len(contents) == 1 and content.media == "application/json":
+                    cases.append(f"{status}: {decoder}")
+                else:
+                    media_types.append(f"{python_string(content.media)}: {decoder}")
+            if media_types:
+                cases.append(_mapping(f"{status}: ", media_types, indent=16))
+        if downloads:
+            if annotations:
+                raise UnsupportedContractError(
+                    "Streamed downloads need a separate operation from ordinary responses"
+                )
+            self._imports.update(("AbstractAsyncContextManager", "Response"))
+            annotations.append("AbstractAsyncContextManager[Response]")
+        if not annotations:
+            self._imports.add("Never")
+        returns = list(dict.fromkeys(annotations))
+        if "None" in returns:
+            returns.remove("None")
+            returns.append("None")
+        return _ResponseShape(
+            annotation=" | ".join(returns) or "Never",
+            stream=downloads,
+            options=_mapping("responses=", cases),
+        )
+
+    def _runtime_type(self, annotation: str) -> str:
+        if annotation == "None":
+            self._imports.add("NoneType")
+            return "NoneType"
+        if annotation in self._names:
+            self._imports.add("builtins")
+            return "_builtins." + annotation
+        return annotation
+
+    def _annotation(self, schema: Any, hint: str) -> str:
+        value = self._types.parse(schema)
+        if isinstance(value, Scalar) and not value.constraints:
+            annotation = self._models.render_type(value, hint=hint).removeprefix(
+                "_formats."
+            )
+            if annotation in (*STRING_FORMATS.values(), "JsonValue"):
+                self._imports.add(annotation)
+            return annotation
+        if not isinstance(value, Reference):
+            value = self._models.add(hint, value)
+        name = value.name
+        if (
+            name in _FEATURE_NAMES
+            or name.endswith(("Api", "Session"))
+            or not name[0].isupper()
+        ):
+            self._imports.add("_models")
+            return "_models." + name
+        self._model_names.add(name)
+        return name

@@ -3,11 +3,17 @@ from pathlib import Path
 
 import pytest
 from examples.sse.agent_runs import app
+from fastapi_canon.sse.codegen import (
+    MANIFEST,
+    ContractError,
+    Reference,
+    Union,
+    build_ir,
+    export_schema,
+    generate_typescript,
+    write_files,
+)
 from fastapi_canon.sse.codegen.cli import main
-from fastapi_canon.sse.codegen.ir import Reference, Union, build_ir
-from fastapi_canon.sse.codegen.openapi import ContractError, export_schema
-from fastapi_canon.sse.codegen.typescript import generate_typescript
-from fastapi_canon.sse.codegen.writer import MANIFEST, write_files
 
 
 @pytest.mark.parametrize(

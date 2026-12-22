@@ -3,6 +3,8 @@ from collections.abc import AsyncGenerator, Callable, Generator, Mapping
 from contextlib import asynccontextmanager, contextmanager, nullcontext
 from contextvars import ContextVar
 
+from fastapi_canon.errors import MissingDependencyError
+
 try:
     from opentelemetry import context, propagate, trace
     from opentelemetry import metrics as otel_metrics
@@ -20,7 +22,7 @@ try:
         TraceContextTextMapPropagator,
     )
 except ImportError as error:
-    raise ModuleNotFoundError(
+    raise MissingDependencyError(
         "WebSocket OpenTelemetry middleware requires the 'otel' extra; "
         "install fastapi-canon[otel]",
         name="opentelemetry",

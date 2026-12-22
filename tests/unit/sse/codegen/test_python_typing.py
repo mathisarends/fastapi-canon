@@ -8,11 +8,7 @@ from pathlib import Path
 def test_python_client_rejects_invalid_calls_and_preserves_narrowing(tmp_path):
     root = Path(__file__).parents[4]
     fixture = root / "tests/unit/sse/typing/client_usage.py"
-    expected = {
-        (line, match[1])
-        for line, text in enumerate(fixture.read_text().splitlines())
-        if (match := re.search(r"expect-error: (\w+)", text))
-    }
+    expected = re.findall(r"pyright: ignore\[(\w+)", fixture.read_text())
     (tmp_path / "client_usage.py").write_text(fixture.read_text(), encoding="utf-8")
     config = tmp_path / "pyrightconfig.json"
     config.write_text(
@@ -21,6 +17,7 @@ def test_python_client_rejects_invalid_calls_and_preserves_narrowing(tmp_path):
                 "include": ["client_usage.py"],
                 "extraPaths": [str(root)],
                 "typeCheckingMode": "strict",
+                "reportUnnecessaryTypeIgnoreComment": "error",
                 "pythonVersion": "3.12",
             }
         )
@@ -40,9 +37,12 @@ def test_python_client_rejects_invalid_calls_and_preserves_narrowing(tmp_path):
         text=True,
         timeout=60,
     )
-    assert result.returncode == 1, result.stdout + result.stderr
     report = json.loads(result.stdout)
-    errors = report["generalDiagnostics"]
-    actual = {(error["range"]["start"]["line"], error.get("rule")) for error in errors}
-    assert expected <= actual, report
-    assert all(line in {item[0] for item in expected} for line, _ in actual), report
+    assert report["generalDiagnostics"] == [], report
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert expected == [
+        "reportCallIssue",
+        "reportArgumentType",
+        "reportCallIssue",
+        "reportAttributeAccessIssue",
+    ]

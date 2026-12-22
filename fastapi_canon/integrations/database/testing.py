@@ -7,14 +7,16 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from anyio import CancelScope, fail_after
-from sqlalchemy import URL, MetaData
+from sqlalchemy import URL, MetaData, Table
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.schema import CreateSchema, DropSchema
 from sqlalchemy.schema import Sequence as SqlSequence
 
 from fastapi_canon.integration import IntegrationError
-from fastapi_canon.integrations.database.schema import DatabaseSchema
+
+from .errors import SchemaCleanupError
+from .schema import DatabaseSchema
 
 _SCHEMA_DROP_TIMEOUT_SECONDS = 5
 _SQLITE_DEFAULT_SCHEMA = "main"
@@ -64,9 +66,14 @@ def prepare_test_schema(schema: DatabaseSchema, *, flatten_schemas: bool) -> Tes
 
 
 def _may_create_shared_objects(metadata: MetaData) -> bool:
-    return bool(metadata.dispatch.before_create) or any(
+    if metadata.dispatch.before_create:
+        return True
+    return any(_has_schema_sequence(table) for table in metadata.tables.values())
+
+
+def _has_schema_sequence(table: Table) -> bool:
+    return any(
         isinstance(column.default, SqlSequence) and column.default.schema is not None
-        for table in metadata.tables.values()
         for column in table.columns
     )
 
@@ -124,7 +131,7 @@ async def _drop_test_schema(engine: AsyncEngine, schema: str) -> None:
             and getattr(error.orig, "sqlstate", None) != "55P03"
         ):
             raise
-        raise RuntimeError(
+        raise SchemaCleanupError(
             f"Timed out dropping PostgreSQL test schema {schema!r}. "
             "Close outstanding transactions and remove the schema if it remains."
         ) from error

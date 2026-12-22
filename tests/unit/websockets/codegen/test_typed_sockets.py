@@ -1,4 +1,3 @@
-import importlib
 import shutil
 import subprocess
 import sys
@@ -28,7 +27,8 @@ from tests.unit.websockets.codegen.bindings.test_bindings import EchoBinding
 from tests.unit.websockets.codegen.bindings.test_bindings import (
     session as raw_session,
 )
-from tests.unit.websockets.codegen.test_python_socket_roundtrip import (
+from tests.unit.websockets.codegen.helpers import imported_package
+from tests.unit.websockets.codegen.python.test_package_socket_roundtrip import (
     LoopbackSocket,
     UnusedTransport,
 )
@@ -54,7 +54,6 @@ app.socket("/union", union)
 @pytest.mark.parametrize("api_root", [None, "messages"])
 async def test_python_union_messages_round_trip(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
     api_root: str | None,
 ) -> None:
     document = app.contract(title="Union", base_url="ws://h").to_openrpc()
@@ -64,9 +63,7 @@ async def test_python_union_messages_round_trip(
         tmp_path / package_name,
         PythonClientOptions(package=package_name, api_root=api_root),
     )
-    monkeypatch.syspath_prepend(str(tmp_path))
-    try:
-        package = importlib.import_module(package_name)
+    with imported_package(tmp_path, package_name) as package:
 
         async def opener(endpoint):
             return LoopbackSocket(package, urlsplit(endpoint.url).path, app)
@@ -80,14 +77,10 @@ async def test_python_union_messages_round_trip(
             result = await socket.receive()
             assert isinstance(result, package.Ping)
             assert result.value == 3
-    finally:
-        for name in list(sys.modules):
-            if name == package_name or name.startswith(f"{package_name}."):
-                del sys.modules[name]
 
 
 async def test_raw_protocol_binding_and_typed_connection_share_a_client(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
 ) -> None:
     mixed = RpcDefinition()
     mixed.socket("/typed", typed_session)
@@ -99,9 +92,7 @@ async def test_raw_protocol_binding_and_typed_connection_share_a_client(
         tmp_path / package_name,
         PythonClientOptions(package=package_name, bindings=(EchoBinding(),)),
     )
-    monkeypatch.syspath_prepend(str(tmp_path))
-    try:
-        package = importlib.import_module(package_name)
+    with imported_package(tmp_path, package_name) as package:
 
         async def opener(endpoint):
             return LoopbackSocket(package, urlsplit(endpoint.url).path, mixed)
@@ -116,10 +107,6 @@ async def test_raw_protocol_binding_and_typed_connection_share_a_client(
             await socket.send(package.Ping(value=41))
             assert (await socket.receive()).value == 41
             assert (await socket.receive()).value == 42
-    finally:
-        for name in list(sys.modules):
-            if name == package_name or name.startswith(package_name + "."):
-                del sys.modules[name]
 
 
 def test_foreign_bindings_do_not_wrap_already_decoded_messages() -> None:

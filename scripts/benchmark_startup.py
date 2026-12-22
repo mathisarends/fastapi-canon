@@ -59,11 +59,11 @@ def _build(routes: int, rounds: int) -> None:
         samples.append(perf_counter() - started)
         document = app.openapi()
         if len(document["paths"]) != routes:
-            raise RuntimeError("The schema does not contain every route")
+            raise SystemExit("The schema does not contain every route")
         payload = json.dumps(document, sort_keys=True).encode()
         fingerprints.add(hashlib.sha256(payload).hexdigest())
     if len(fingerprints) != 1:
-        raise RuntimeError("OpenAPI changed between rounds")
+        raise SystemExit("OpenAPI changed between rounds")
     print(f"{routes} routes, OpenAPI SHA-256 {fingerprints.pop()}")
     _report("Composition.build", samples)
 

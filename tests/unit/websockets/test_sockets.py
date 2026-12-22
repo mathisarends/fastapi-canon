@@ -14,6 +14,7 @@ from fastapi_canon.websockets import (
     RpcErrorBinding,
     RpcRejection,
     RpcSocketEndpoint,
+    ServeOptions,
     Socket,
     SocketProtocol,
     WebSocketNamespace,
@@ -110,7 +111,9 @@ def _service(**options) -> RpcDefinition:
 async def test_text_and_binary_messages_pass_through_unchanged() -> None:
     upstream = Upstream()
     payload = bytes(range(256))
-    async with RpcTestClient(_service(), "/browser/cdp", context=upstream) as client:
+    async with RpcTestClient(
+        _service(), "/browser/cdp", options=ServeOptions(context=upstream)
+    ) as client:
         await client.send_message('{"id": 1, "method": "Page.enable"}')
         await client.send_message(payload)
         await client.send_message("")
@@ -136,7 +139,9 @@ async def test_failures_close_with_declared_outcomes(
     message: str, close: RpcConnectionClose, reason: str
 ) -> None:
     upstream = Upstream()
-    async with RpcTestClient(_service(), "/browser/cdp", context=upstream) as client:
+    async with RpcTestClient(
+        _service(), "/browser/cdp", options=ServeOptions(context=upstream)
+    ) as client:
         await client.send_message(message)
         assert await client.closed() == (close, reason)
 
@@ -172,7 +177,9 @@ async def test_a_catch_all_binding_configures_the_internal_error_reason() -> Non
 
 async def test_disconnect_cancels_forwarding_and_releases_the_upstream() -> None:
     upstream = Upstream()
-    async with RpcTestClient(_service(), "/browser/cdp", context=upstream) as client:
+    async with RpcTestClient(
+        _service(), "/browser/cdp", options=ServeOptions(context=upstream)
+    ) as client:
         await client.send_message("quiet")
         await upstream.opened.wait()
         await client.socket.client_disconnect(1001)
@@ -184,7 +191,9 @@ async def test_dependency_failures_after_acceptance_use_declared_closes() -> Non
     def resolve(dependency: type) -> object:
         raise BrowserNotFound
 
-    async with RpcTestClient(_service(), "/browser/cdp", resolver=resolve) as client:
+    async with RpcTestClient(
+        _service(), "/browser/cdp", options=ServeOptions(resolver=resolve)
+    ) as client:
         assert client.socket.accepted
         assert await client.closed() == (
             RpcConnectionClose.POLICY_VIOLATION,
@@ -197,7 +206,9 @@ async def test_pre_acceptance_failures_reject_the_handshake() -> None:
         raise BrowserNotFound
 
     service = _service(before_accept=authenticate, rejects=(BROWSER_NOT_FOUND,))
-    async with RpcTestClient(service, "/browser/cdp", context=Upstream()) as client:
+    async with RpcTestClient(
+        service, "/browser/cdp", options=ServeOptions(context=Upstream())
+    ) as client:
         await client.closed()
         assert not client.socket.accepted
         assert client.socket.rejection == (RpcRejection.NOT_FOUND, "Unknown browser")
@@ -248,7 +259,9 @@ async def test_undeclared_message_types_are_rejected() -> None:
 
 async def test_messages_above_the_limit_close_the_socket() -> None:
     service = _service(limits=Limits(max_message_bytes=4))
-    async with RpcTestClient(service, "/browser/cdp", context=Upstream()) as client:
+    async with RpcTestClient(
+        service, "/browser/cdp", options=ServeOptions(context=Upstream())
+    ) as client:
         await client.send_message("too long")
         assert await client.closed() == (RpcConnectionClose.MESSAGE_TOO_BIG, "")
 
@@ -267,7 +280,9 @@ async def test_middleware_counts_messages_in_both_directions() -> None:
 
     counter = Counter()
     service = _service(middleware=[counter])
-    async with RpcTestClient(service, "/browser/cdp", context=Upstream()) as client:
+    async with RpcTestClient(
+        service, "/browser/cdp", options=ServeOptions(context=Upstream())
+    ) as client:
         await client.send_message("äb")
         assert await client.next_message() == "äb"
         await client.send_message("done")

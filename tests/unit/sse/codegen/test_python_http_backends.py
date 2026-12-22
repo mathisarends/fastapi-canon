@@ -5,11 +5,14 @@ import sys
 
 import pytest
 from examples.sse.agent_runs import app
+from fastapi_canon.sse.codegen import (
+    ContractError,
+    build_ir,
+    export_schema,
+    generate_python,
+    write_files,
+)
 from fastapi_canon.sse.codegen.cli import main
-from fastapi_canon.sse.codegen.ir import build_ir
-from fastapi_canon.sse.codegen.openapi import ContractError, export_schema
-from fastapi_canon.sse.codegen.python import generate_python
-from fastapi_canon.sse.codegen.writer import write_files
 from tests.unit.sse.codegen.helpers import load_package
 
 
@@ -163,65 +166,94 @@ async def test_native_client_types_timeout_headers_models_and_ownership(http_bac
     assert native.is_closed
 
 
-@pytest.mark.parametrize(
-    "case",
-    [
-        "http_error",
-        "broken_error",
-        "read_error",
-        "connect_error",
-        "utf8",
-        "schema",
-        "media",
-    ],
-)
-async def test_backend_native_failures_and_response_cleanup(http_backend, case):
+COMPLETED = b'data: {"type":"run.completed","run_id":"ok"}\n\n'
+DENIED = b'{"detail":"denied"}'
+
+
+async def stream_failure(
+    http_backend, source, *, status=200, content_type="text/event-stream"
+):
     http, sdk = http_backend
-    chunks = [b'data: {"type":"run.completed","run_id":"ok"}\n\n']
-    if case == "utf8":
-        chunks = [b"\xff"]
-    elif case == "schema":
-        chunks = [b'data: {"type":"unknown"}\n\n']
-    elif case in {"http_error", "broken_error"}:
-        chunks = [b'{"detail":"denied"}']
-    source = _chunks(http, chunks, fail=case in {"read_error", "broken_error"})
 
     def handler(request):
-        if case == "connect_error":
-            raise http.ConnectError("offline", request=request)
         return http.Response(
-            503 if case in {"http_error", "broken_error"} else 200,
-            headers={
-                "Content-Type": "text/html" if case == "media" else "text/event-stream"
-            },
-            stream=source,
+            status, headers={"Content-Type": content_type}, stream=source
         )
 
     async with (
         http.AsyncClient(transport=http.MockTransport(handler)) as native,
         sdk.Client("http://example.test", http_client=native) as client,
     ):
-        expected = (
-            sdk.HttpError
-            if case in {"http_error", "broken_error"}
-            else sdk.StreamParseError
-            if case == "schema"
-            else sdk.TransportError
-        )
-        with pytest.raises(expected) as raised:
+        with pytest.raises(sdk.TransportError) as raised:
             _ = [
                 event async for event in client.agent_runs.stream_run_events(run_id="x")
             ]
-        if case in {"http_error", "broken_error"}:
-            assert raised.value.status == 503
-            assert isinstance(raised.value.response, http.Response)
-            assert raised.value.details == {"detail": "denied"}
-        if case in {"read_error", "broken_error"}:
-            assert isinstance(raised.value.__cause__, http.ReadError)
-        if case == "connect_error":
-            assert isinstance(raised.value.__cause__, http.ConnectError)
-        else:
-            assert source.closed
+    return raised.value
+
+
+@pytest.mark.parametrize("fail", [False, True], ids=["http_error", "broken_error"])
+async def test_backend_http_errors_keep_native_response_details(http_backend, fail):
+    http, sdk = http_backend
+    source = _chunks(http, [DENIED], fail=fail)
+    error = await stream_failure(http_backend, source, status=503)
+    assert isinstance(error, sdk.HttpError)
+    assert error.status == 503
+    assert isinstance(error.response, http.Response)
+    assert error.details == {"detail": "denied"}
+    assert source.closed
+
+
+async def test_backend_broken_error_body_keeps_read_cause(http_backend):
+    http, _ = http_backend
+    error = await stream_failure(
+        http_backend, _chunks(http, [DENIED], fail=True), status=503
+    )
+    assert isinstance(error.__cause__, http.ReadError)
+
+
+async def test_backend_read_error_is_transport_failure(http_backend):
+    http, sdk = http_backend
+    source = _chunks(http, [COMPLETED], fail=True)
+    error = await stream_failure(http_backend, source)
+    assert isinstance(error, sdk.TransportError)
+    assert isinstance(error.__cause__, http.ReadError)
+    assert source.closed
+
+
+async def test_backend_connect_error_is_transport_failure(http_backend):
+    http, sdk = http_backend
+
+    def handler(request):
+        raise http.ConnectError("offline", request=request)
+
+    async with (
+        http.AsyncClient(transport=http.MockTransport(handler)) as native,
+        sdk.Client("http://example.test", http_client=native) as client,
+    ):
+        with pytest.raises(sdk.TransportError) as raised:
+            _ = [
+                event async for event in client.agent_runs.stream_run_events(run_id="x")
+            ]
+    assert isinstance(raised.value.__cause__, http.ConnectError)
+
+
+@pytest.mark.parametrize(
+    ("chunks", "content_type", "expected"),
+    [
+        ([b"\xff"], "text/event-stream", "TransportError"),
+        ([b'data: {"type":"unknown"}\n\n'], "text/event-stream", "StreamParseError"),
+        ([COMPLETED], "text/html", "TransportError"),
+    ],
+    ids=["utf8", "schema", "media"],
+)
+async def test_backend_invalid_streams_close_the_response(
+    http_backend, chunks, content_type, expected
+):
+    http, sdk = http_backend
+    source = _chunks(http, chunks)
+    error = await stream_failure(http_backend, source, content_type=content_type)
+    assert isinstance(error, getattr(sdk, expected))
+    assert source.closed
 
 
 @pytest.fixture(scope="module", params=["httpx", "httpx2"])

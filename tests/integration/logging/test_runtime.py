@@ -2,7 +2,7 @@ import asyncio
 import json
 import logging
 import re
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
 from io import StringIO
 from threading import Event
@@ -557,30 +557,34 @@ async def test_websockets_do_not_inherit_context(
     assert all("stale_job" not in record for record in correlated)
 
 
-def test_exclusive_output_detaches_other_handlers_until_exit(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    unmasked = StringIO()
-    foreign = logging.StreamHandler(unmasked)
-    root = logging.getLogger()
+@pytest.fixture
+def foreign_handler() -> Iterator[logging.StreamHandler[StringIO]]:
+    handler = logging.StreamHandler(StringIO())
     vendor = logging.getLogger("vendor.sdk")
     vendor.propagate = False
-    for target in (root, vendor):
-        target.addHandler(foreign)
-    attached = tuple(root.handlers)
-    try:
-        with activate_logging(Logging(exclusive=True), service="cli"):
-            vendor.warning("Bearer provider-secret")
-            logger.info("cli.started")
-        assert tuple(root.handlers) == attached
-        assert vendor.handlers == [foreign] and not vendor.propagate
-        assert unmasked.getvalue() == ""
-        vendor.warning("restored")
-        assert unmasked.getvalue() == "restored\n"
-    finally:
-        vendor.propagate = True
-        for target in (root, vendor):
-            target.removeHandler(foreign)
+    for target in (logging.getLogger(), vendor):
+        target.addHandler(handler)
+    yield handler
+    vendor.propagate = True
+    for target in (logging.getLogger(), vendor):
+        target.removeHandler(handler)
+
+
+def test_exclusive_output_detaches_other_handlers_until_exit(
+    capsys: pytest.CaptureFixture[str],
+    foreign_handler: logging.StreamHandler[StringIO],
+) -> None:
+    root = logging.getLogger()
+    vendor = logging.getLogger("vendor.sdk")
+    attached = [tuple(target.handlers) for target in (root, vendor)]
+    with activate_logging(Logging(exclusive=True), service="cli"):
+        vendor.warning("Bearer provider-secret")
+        logger.info("cli.started")
+    assert [tuple(target.handlers) for target in (root, vendor)] == attached
+    assert not vendor.propagate
+    assert foreign_handler.stream.getvalue() == ""
+    vendor.warning("restored")
+    assert foreign_handler.stream.getvalue() == "restored\n"
     events = [
         json.loads(line)["event"] for line in capsys.readouterr().out.splitlines()
     ]

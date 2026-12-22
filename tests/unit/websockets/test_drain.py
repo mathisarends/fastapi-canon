@@ -27,7 +27,9 @@ from fastapi_canon.websockets.testing import (
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
+from tests.fixtures.lifetimes import cancelling, uvicorn_running
 from tests.fixtures.websockets import router_for, socket_of
+from tests.unit.websockets.tasks import disconnected, released
 
 
 def request(request_id, method="work.slow"):
@@ -207,7 +209,7 @@ async def test_shutdown_cleans_subscription_while_another_request_is_stuck(drain
     service.socket("/rpc", namespaces=[channel])
     socket = InMemorySocket("/rpc")
     serving = asyncio.create_task(service.serve(socket))
-    try:
+    async with cancelling(serving), disconnected(socket):
         await asyncio.wait_for(socket.wait_handshake(), 1)
         client = socket.client
         await client.send(request(1, "work.events.open"))
@@ -222,10 +224,6 @@ async def test_shutdown_cleans_subscription_while_another_request_is_stuck(drain
         await asyncio.wait_for(asyncio.gather(serving, return_exceptions=True), 1)
         assert stopped.is_set()
         assert service.drain.connection_count == 0
-    finally:
-        await socket.client_disconnect()
-        serving.cancel()
-        await asyncio.gather(serving, return_exceptions=True)
     assert not asyncio.all_tasks() - before
 
 
@@ -420,8 +418,7 @@ async def test_pre_shutdown_drain_with_real_uvicorn_and_lifespan_cleanup():
                     timeout_graceful_shutdown=2,
                 )
             )
-            serving = asyncio.create_task(server.serve(sockets=[listener]))
-            try:
+            async with uvicorn_running(server, listener), released(release):
                 await asyncio.wait_for(ready.wait(), 5)
                 async with (
                     connect(f"ws://127.0.0.1:{port}/rpc") as client,
@@ -440,10 +437,6 @@ async def test_pre_shutdown_drain_with_real_uvicorn_and_lifespan_cleanup():
                         await client.recv()
                     assert closed.value.rcvd.code == 1012
                     assert (await draining).json() == {"drained": True}
-            finally:
-                release.set()
-                server.should_exit = True
-                await asyncio.wait_for(serving, 5)
             assert lifespan_finished.is_set()
             assert service.drain.connection_count == 0
 

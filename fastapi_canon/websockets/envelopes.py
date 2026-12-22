@@ -14,9 +14,10 @@ from pydantic import (
 )
 
 from fastapi_canon.error import Problem
-from fastapi_canon.websockets.adapter import adapter
-from fastapi_canon.websockets.errors import RpcError
-from fastapi_canon.websockets.request_metadata import (
+
+from .adapter import adapter
+from .errors import RpcError
+from .request_metadata import (
     validate_request_metadata,
 )
 
@@ -26,8 +27,6 @@ type RpcRequestId = str | int | None
 
 
 class RpcSchema(BaseModel):
-    """Base model for protocol payloads: immutable and strict about extra keys."""
-
     model_config: ClassVar[ConfigDict] = ConfigDict(
         extra="forbid", frozen=True, serialize_by_alias=True
     )

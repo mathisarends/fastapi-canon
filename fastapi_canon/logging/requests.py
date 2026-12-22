@@ -6,9 +6,9 @@ from fastapi import FastAPI
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from fastapi_canon.logging.config import RequestLogging
-from fastapi_canon.logging.context import log_context
-from fastapi_canon.logging.tracing import trace_fields
+from .config import RequestLogging
+from .context import log_context
+from .tracing import trace_fields
 
 logger = logging.getLogger("fastapi_canon.access")
 
@@ -31,10 +31,9 @@ class _RequestLogging:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "websocket" and self._options is not None:
-            from fastapi_canon.logging.websockets import WebSocketLogging
-            from fastapi_canon.websockets.adapters.fastapi import (
-                add_websocket_middleware,
-            )
+            from fastapi_canon.websockets.adapters import add_websocket_middleware
+
+            from .websockets import WebSocketLogging
 
             add_websocket_middleware(scope, WebSocketLogging(self._options))
             with log_context():

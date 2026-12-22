@@ -1,5 +1,6 @@
 from app.features.tasks.domain import Task
-from app.features.tasks.presentation.schemas import TaskListResponse, TaskResponse
+
+from .schemas import TaskListResponse, TaskResponse
 
 
 def to_response(task: Task) -> TaskResponse:

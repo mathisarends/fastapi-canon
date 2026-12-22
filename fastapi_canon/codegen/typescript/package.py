@@ -1,0 +1,116 @@
+import re
+from typing import Any
+
+from fastapi_canon.codegen.errors import ClientNameError
+from fastapi_canon.codegen.writer import json_file
+from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.sse.codegen import identifier
+
+from .features import import_lines
+from .layout import WIDTH, literal
+from .transports import Transports
+
+
+def index_module(documents: dict[str, Any], transports: Transports) -> str:
+    rpc = "rpc" in transports.flags
+    lines = [
+        'export { createClient, type Client } from "./client.js";',
+        *import_lines(
+            ["ClientOptions", *(["RpcConnectOptions"] if rpc else [])],
+            "./context.js",
+            "export type",
+        ),
+        *import_lines(
+            ["ClientAuth", "AuthContext", "AuthCredentials"],
+            "./runtime/auth.js",
+            "export type",
+        ),
+        'export type * from "./models.js";',
+        'export { HttpError, type HttpOptions } from "./runtime/http.js";',
+        *import_lines(
+            [
+                "ProblemError",
+                "ProtocolError",
+                "TransportError",
+                "problemFrom",
+                "type Problem",
+            ],
+            "./runtime/problem.js",
+            "export",
+        ),
+    ]
+    if rpc:
+        lines.append('export { RpcClientError } from "./runtime/rpc/index.js";')
+    if "webrtc" in transports.flags:
+        lines += import_lines(
+            [
+                "ViewerError",
+                "type ViewerOptions",
+                "type ViewerSession",
+                "type ViewerClose",
+            ],
+            "./runtime/webrtc.js",
+            "export",
+        )
+    codes: dict[str, str] = {}
+    for kind in ("openapi", "openrpc"):
+        schemas = documents.get(kind, {}).get("components", {}).get("schemas", {})
+        for schema in schemas.values():
+            if (
+                not isinstance(schema, dict)
+                or schema.get("x-canon-problem") is not True
+            ):
+                continue
+            props = schema.get("properties", {})
+            code = props.get("code", {})
+            uri = props.get("type", {})
+            if not isinstance(code, dict) or not isinstance(uri, dict):
+                continue
+            code = code.get("const")
+            if not isinstance(code, str) or not isinstance(uri.get("const"), str):
+                continue
+            name = identifier(code)
+            if codes.setdefault(name, code) != code:
+                raise ClientNameError(f"Problem codes collide at {name}")
+    declaration = "export const problemCodes = "
+    room = WIDTH - len(declaration + " as const;")
+    codes = dict(sorted(codes.items()))
+    lines.append(declaration + literal(codes, 0, room) + " as const;")
+    return "\n".join(lines) + "\n"
+
+
+def package_files(name: object) -> dict[str, str]:
+    if (
+        not isinstance(name, str)
+        or not re.fullmatch(r"(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*", name)
+        or len(name) > 214
+    ):
+        raise ConfigurationError(f"Invalid SDK package-name: {name!r}")
+    return {
+        "package.json": json_file(
+            {
+                "name": name,
+                "version": "0.0.0",
+                "private": True,
+                "type": "module",
+                "exports": {".": "./dist/index.js", "./models": "./dist/models.js"},
+                "scripts": {"build": "tsc -p tsconfig.json"},
+                "devDependencies": {"typescript": "~6.0.3"},
+            }
+        ),
+        "tsconfig.json": json_file(
+            {
+                "compilerOptions": {
+                    "module": "NodeNext",
+                    "target": "ES2022",
+                    "lib": ["ES2022", "DOM", "DOM.Iterable", "ESNext.Disposable"],
+                    "strict": True,
+                    "rootDir": "src",
+                    "outDir": "dist",
+                    "declaration": True,
+                    "noEmitOnError": True,
+                },
+                "include": ["src/**/*.ts"],
+            }
+        ),
+    }

@@ -286,12 +286,7 @@ def test_composition_validates_before_opening_feature_resources() -> None:
     assert app.openapi_schema is None
 
 
-@pytest.mark.parametrize(
-    "accepted, denial", [(False, True), (False, False), (True, True)]
-)
-def test_domain_errors_respect_websocket_transport(
-    accepted: bool, denial: bool
-) -> None:
+def websocket_failure_messages(accepted: bool, denial: bool) -> list[Message]:
     missing = Error(
         error=Missing, status=404, code="item_missing", title="Item missing"
     )
@@ -331,16 +326,32 @@ def test_domain_errors_respect_websocket_transport(
             send,
         )
     )
-    if denial and not accepted:
-        assert messages[0]["type"] == "websocket.http.response.start"
-        assert messages[0]["status"] == 404
-        assert b"item_missing" in messages[1]["body"]
-    else:
-        assert messages[-1] == {
-            "type": "websocket.close",
-            "code": 1008,
-            "reason": "item_missing",
-        }
+    return messages
+
+
+def test_domain_errors_deny_unaccepted_websockets_with_http_problem() -> None:
+    messages = websocket_failure_messages(accepted=False, denial=True)
+    assert messages[0]["type"] == "websocket.http.response.start"
+    assert messages[0]["status"] == 404
+    assert b"item_missing" in messages[1]["body"]
+
+
+@pytest.mark.parametrize(
+    ("accepted", "denial"),
+    [
+        pytest.param(False, False, id="without-denial-extension"),
+        pytest.param(True, True, id="accepted"),
+    ],
+)
+def test_domain_errors_close_websockets_with_problem_code(
+    accepted: bool, denial: bool
+) -> None:
+    messages = websocket_failure_messages(accepted, denial)
+    assert messages[-1] == {
+        "type": "websocket.close",
+        "code": 1008,
+        "reason": "item_missing",
+    }
 
 
 def test_stream_authentication_uses_the_same_http_problem_contract() -> None:

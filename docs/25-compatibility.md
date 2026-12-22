@@ -59,7 +59,7 @@ Canon relies on some upstream behavior that is not documented as public API.
 
 The weekly upstream canary tests newer dependencies within the declared ranges.
 Check a specific FastAPI version with
-`uv run --frozen python scripts/check_telemetry_compatibility.py --python 3.12 --fastapi VERSION`.
+`uv run --frozen python scripts/check_telemetry.py --python 3.12 --fastapi VERSION`.
 
 ## Earlier releases
 

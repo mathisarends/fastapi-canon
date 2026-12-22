@@ -8,9 +8,12 @@ implementation or second container/lifespan manager.
 
 The [tasks feature](src/app/features/tasks/feature.py) declares `FeatureIntegrations(tables=[TaskModel])`.
 Canon's [Database](../../docs/09-database.md) provides the request transaction
-and checks the Alembic revision at startup. SQLite is the default.
-If you previously ran `app.schema`, keep the old file and set `DATABASE_URL`
-to a fresh SQLite path for this demo.
+and checks the Alembic revision at startup.
+
+Settings come from environment variables, `.env` or the committed
+[local.env](local.env), which selects SQLite and the local bearer token. If you
+previously ran `app.schema`, keep the old file and set `DATABASE_URL` to a fresh
+SQLite path for this demo.
 
 From the repository root, install the shared environment, then run the example
 from its own directory while explicitly selecting the root project:
@@ -55,25 +58,26 @@ uv run --frozen fastapi-canon check errors examples/reference-service/src --stri
 uv run --frozen --directory examples/reference-service --project ../.. python -m pytest -q
 ```
 
-Errors now use Canon's RFC 9457 `application/problem+json` contracts. The stable
-codes are `authentication_required`, `task_not_found`, and
-`request_validation_error`; `WWW-Authenticate: Bearer` is preserved for 401.
-Successful response schemas and paths remain unchanged. Router `namespace=`
-values name the operations `tasks.create`, `tasks.list_recent`,
-`tasks.complete` and `system.health`, so generated SDKs group them as
-`client.tasks.create(...)` without explicit operation IDs. The
-versioned feature routes and the public `/health` endpoint are wired explicitly
-at the composition root.
+Errors use Canon's RFC 9457 `application/problem+json` contracts with the codes
+`authentication_required`, `task_not_found` and `request_validation_error`.
+401 responses keep `WWW-Authenticate: Bearer`.
+
+Router `namespace=` values name the operations `tasks.create`,
+`tasks.list_recent`, `tasks.complete` and `system.health`, so generated SDKs
+group them as `client.tasks.create(...)`. The composition root wires the
+versioned feature routes and the public `/health` endpoint.
 
 ## Local telemetry demo
 
-The normal application remains exporter-free. Its tasks feature declares
+The normal application has no exporter. Its tasks feature declares
 `Instrumentation(port=TaskRepository)` and
 `Instrumentation(port=TaskService, expected=[TaskNotFound])` in
-`FeatureIntegrations(instrumentation=...)`. The application always enables `Telemetry`, using
-`Telemetry.disabled()` by default, so Composition adds their Dishka decorators
-only when telemetry records. When constructing `TaskService` outside a request,
-pass a `CurrentUser` explicitly.
+`FeatureIntegrations(instrumentation=...)`. The application uses
+`Telemetry.disabled()` by default, so Composition adds the Dishka decorators
+only when telemetry records.
+
+When constructing `TaskService` outside a request, pass a `CurrentUser`
+explicitly.
 `create_app(telemetry=Telemetry(...))` accepts application-owned
 providers. See the [developer API](../../docs/10-observability.md).
 
@@ -99,21 +103,22 @@ curl -X POST http://localhost:8000/api/v1/demo/notify
 ```
 
 This returns `{"status":"sent"}` and produces a trace containing both HTTP server
-spans, a NotificationGateway port span and an outgoing HTTPX2 span. During that
-request, `tasks` writes `Sending notification` and `notifier` writes
-`Notification received` using ordinary `logging.getLogger(__name__).info(...)`.
-Both applications enable `Composition(features=features, request_logging=True)`, adding
-`http.request.completed` records with structured request fields and server-span
-IDs. `--no-access-log` disables Uvicorn's additional access lines.
+spans, a NotificationGateway port span and an outgoing HTTPX2 span. `tasks`
+logs `Sending notification` and `notifier` logs `Notification received` with
+`logging.getLogger(__name__).info(...)`.
 
-There is one log output path: Python logging -> the application-owned OTel
+Both applications use `Composition(features=features, request_logging=True)`,
+which adds `http.request.completed` records with request fields and server-span
+IDs. `--no-access-log` disables Uvicorn's access lines.
+
+Logs take one path: Python logging -> the application-owned OTel
 `LoggingHandler` -> OTLP/HTTP -> the LGTM collector -> Loki. Traces use OTLP/HTTP
-through the same collector to Tempo. No stdout scraper or second Loki handler is
-needed. The demo installs the Python handler once at startup, routes
-`uvicorn.error` through it without a duplicate console handler, and uses
-`Telemetry(logs=False)` to disable native FastAPI exception log events. Internally
-consumed Canon exceptions remain diagnostic; propagated exceptions have one
-Uvicorn traceback. Canon itself never configures process-wide logging.
+through the same collector to Tempo.
+
+The demo installs the Python handler once at startup and routes `uvicorn.error`
+through it. `Telemetry(logs=False)` disables native FastAPI exception log
+events, so a propagated exception has one Uvicorn traceback. Canon never
+configures process-wide logging.
 
 To find the correlated records:
 
@@ -137,15 +142,15 @@ completion records around the span boundary. It follows
 The collector is local development infrastructure using
 [Grafana's LGTM image](https://github.com/grafana/docker-otel-lgtm).
 
-The demo owns an explicit SDK provider per service and shuts it down after
-Dishka closes engines/clients. It exports traces and Python logs, uses parent-based
-sampling at ratio 1.0 and never sets global providers. `/health` is excluded from
-tracing; request logging remains independent of telemetry exclusions. Override
-`NOTIFIER_URL`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or
-`OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` for other local ports. Infrastructure providers
-receive the application's `Telemetry` from Dishka. Canon's adapters instrument
-only the owned HTTPX2 client and SQLAlchemy engine, without global factory hooks.
-Resources and SDK providers remain application-owned.
+Each service owns its SDK provider and shuts it down after Dishka closes
+engines and clients. The demo exports traces and Python logs, samples
+parent-based at ratio 1.0 and never sets global providers. `/health` is excluded
+from tracing but still logged.
+
+Override `NOTIFIER_URL`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or
+`OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` for other local ports. Infrastructure
+providers receive the application's `Telemetry` from Dishka. Canon's adapters
+instrument only the owned HTTPX2 client and SQLAlchemy engine.
 
 Stop the collector with:
 

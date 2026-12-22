@@ -14,6 +14,7 @@ from fastapi_canon.websockets import (
     RpcConnectionClose,
     RpcErrorBinding,
     RpcRejection,
+    ServeOptions,
     SocketProtocol,
     WebSocketNamespace,
 )
@@ -88,7 +89,9 @@ async def test_message_calls_are_sequential_with_paths_and_invocation_scopes() -
 
     app = RpcDefinition()
     app.socket("/messages/{multiplier}", handle)
-    async with RpcTestClient(app, "/messages/3", context=Offset()) as client:
+    async with RpcTestClient(
+        app, "/messages/3", options=ServeOptions(context=Offset())
+    ) as client:
         await client.send_message('{"value":1}')
         await asyncio.wait_for(started.wait(), 1)
         await client.send_message('{"value":2}')

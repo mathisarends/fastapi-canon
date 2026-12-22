@@ -1,6 +1,6 @@
 from importlib.resources import files
 
-from fastapi_canon.codegen.generators import ClientLanguage
+from .generators import ClientLanguage
 
 
 def problem_runtime(language: ClientLanguage) -> str:

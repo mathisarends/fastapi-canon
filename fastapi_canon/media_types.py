@@ -1,6 +1,6 @@
 import re
 
-from fastapi_canon.errors import ErrorConfigurationError
+from .errors import ErrorConfigurationError
 
 _MEDIA_TYPE_PATTERN = re.compile(
     r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+/[!#$%&'*+.^_`|~0-9A-Za-z-]+$"

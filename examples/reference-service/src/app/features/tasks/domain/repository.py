@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from uuid import UUID
 
-from app.features.tasks.domain.entities import Task
+from .entities import Task
 
 
 class TaskRepository(ABC):

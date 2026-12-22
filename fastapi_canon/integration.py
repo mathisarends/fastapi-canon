@@ -4,9 +4,9 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
-from fastapi_canon.diagnostics import CheckIssue, CheckResult
-from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.service import Service
+from .diagnostics import CheckIssue, CheckResult
+from .errors import FeatureConfigurationError
+from .service import Service
 
 if TYPE_CHECKING:
     from dishka import AsyncContainer, DependencyKey, Provider, Scope
@@ -136,6 +136,18 @@ class IntegrationRoute:
         return None
 
 
+class CheckLog:
+    def __init__(self, issues: list[CheckIssue], results: list[CheckResult]) -> None:
+        self.issues = issues
+        self.results = results
+
+    def report(self, issue: CheckIssue) -> None:
+        self.issues.append(issue)
+
+    def record(self, result: CheckResult) -> None:
+        self.results.append(result)
+
+
 class RouteContext:
     def __init__(
         self,
@@ -145,10 +157,9 @@ class RouteContext:
         container: AsyncContainer | None,
         external_container: bool,
         available: Callable[[DependencyKey, Scope], bool],
+        log: CheckLog,
         dependencies: Sequence[Depends] = (),
         integration: Integration | None = None,
-        _issues: list[CheckIssue],
-        _checks: list[CheckResult],
     ) -> None:
         self.feature = feature
         self.path = path
@@ -157,14 +168,13 @@ class RouteContext:
         self.available = available
         self.dependencies = dependencies
         self.integration = integration
-        self._issues = _issues
-        self._checks = _checks
+        self._log = log
 
     def report(self, issue: CheckIssue) -> None:
-        self._issues.append(issue)
+        self._log.report(issue)
 
     def record(self, result: CheckResult) -> None:
-        self._checks.append(result)
+        self._log.record(result)
 
 
 def attach_route(endpoint: Callable[..., Any], route: IntegrationRoute) -> None:

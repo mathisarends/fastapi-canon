@@ -91,7 +91,7 @@ def test_metadata_wire_schema_and_exact_capability_negotiation():
     async def ping() -> None:
         pass
 
-    from fastapi_canon.websockets.schema import render_openrpc
+    from fastapi_canon.websockets.openrpc import render_openrpc
 
     document = render_openrpc(channel.protocol, title="Demo")
     assert document["x-rpc-request-metadata"] == REQUEST_METADATA_CAPABILITY

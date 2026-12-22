@@ -1,9 +1,12 @@
+from __future__ import annotations
+
 from collections.abc import Callable
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
-from jinja2 import Environment
+from fastapi_canon.codegen import template_environment
 
-from fastapi_canon.codegen.templating import template_environment
+if TYPE_CHECKING:
+    from jinja2 import Environment
 
 
 def environment() -> Environment:
