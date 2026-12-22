@@ -80,6 +80,7 @@ All notable changes to `fastapi-canon` are documented in this file.
 - Canon masks `apikey` fields and query parameters by default.
 - `RequestLogging(exclude_success=...)` matches the request path when a response
   has no route template, such as a mounted health probe.
+- Canon's own checks run on Smelt 0.32.0. Applications need no changes.
 
 ### Fixed
 

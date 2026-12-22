@@ -18,10 +18,11 @@ import zipfile
 from dataclasses import dataclass
 from email.parser import BytesParser
 from pathlib import Path
-from typing import Any, NotRequired, TypedDict
+from typing import Any
 
 from packaging.requirements import Requirement
 from packaging.version import Version
+from pydantic import BaseModel, Field
 
 ROOT = Path(__file__).resolve().parents[1]
 _ALLOWED = frozenset({"fastapi-canon"})
@@ -40,21 +41,24 @@ class Package:
     tag_prefix: str
 
 
-class ReleaseChecks(TypedDict, total=False):
+class ReleaseChecks(BaseModel):
     metadata: str
-    ci: str
-    artifacts: str
+    ci: str | None = None
+    artifacts: str | None = None
 
 
-class ReleaseReport(TypedDict):
+class ReleaseReport(BaseModel):
     package: str
     version: str
     commit: str
     tag: str
     pypi_url: str
     checks: ReleaseChecks
-    workflow_url: NotRequired[str]
-    artifacts: NotRequired[dict[str, str]]
+    workflow_url: str | None = None
+    artifacts: dict[str, str] = Field(default_factory=dict)
+
+    def manifest(self) -> str:
+        return self.model_dump_json(indent=2, exclude_defaults=True)
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,9 +144,9 @@ class _GitHub:
     repository: str
 
     def publish(self, report: ReleaseReport, directory: Path, manifest: Path) -> None:
-        self.check_tag(report["tag"], report["commit"])
+        self.check_tag(report.tag, report.commit)
         existing = self.api(
-            f"repos/{self.repository}/releases/tags/{report['tag']}", missing_ok=True
+            f"repos/{self.repository}/releases/tags/{report.tag}", missing_ok=True
         )
         if existing is not None:
             print("Matching GitHub release already exists")
@@ -151,19 +155,19 @@ class _GitHub:
             "gh",
             "release",
             "create",
-            report["tag"],
+            report.tag,
             "--repo",
             self.repository,
             "--target",
-            report["commit"],
+            report.commit,
             "--title",
-            f"{report['package']} {report['version']}",
+            f"{report.package} {report.version}",
             "--notes-file",
             str(manifest.parent / "release-notes.md"),
         ]
-        if any(character.isalpha() for character in report["version"]):
+        if any(character.isalpha() for character in report.version):
             command.append("--prerelease")
-        command.extend(str(directory / filename) for filename in report["artifacts"])
+        command.extend(str(directory / filename) for filename in report.artifacts)
         command.append(str(manifest))
         _run(command)
 
@@ -264,14 +268,14 @@ def validate_release(
     ):
         raise SystemExit("Finalize the changelog date and commit it before publication")
     commit = _git(root, "rev-parse", "HEAD")
-    report: ReleaseReport = {
-        "package": name,
-        "version": version,
-        "commit": commit,
-        "tag": package.tag_prefix + version,
-        "pypi_url": f"https://pypi.org/project/{name}/{version}/",
-        "checks": {"metadata": "passed"},
-    }
+    report = ReleaseReport(
+        package=name,
+        version=version,
+        commit=commit,
+        tag=package.tag_prefix + version,
+        pypi_url=f"https://pypi.org/project/{name}/{version}/",
+        checks=ReleaseChecks(metadata="passed"),
+    )
     if github:
         if os.environ.get("GITHUB_REF") != "refs/heads/main":
             raise SystemExit("Dispatch the release workflow from main")
@@ -282,15 +286,14 @@ def validate_release(
         if _git(root, "status", "--porcelain", "--untracked-files=no"):
             raise SystemExit("Release checkout contains tracked changes")
         hub = _GitHub(repository)
-        report["checks"]["ci"] = hub.ci_url(commit)
-        hub.check_tag(report["tag"], commit)
+        report.checks.ci = hub.ci_url(commit)
+        hub.check_tag(report.tag, commit)
         if _pypi(name, version) is not None:
             raise SystemExit(
                 "Version already exists on PyPI; use original run artifacts to resume"
             )
-        report["workflow_url"] = (
-            f"https://github.com/{repository}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
-        )
+        run_id = os.environ["GITHUB_RUN_ID"]
+        report.workflow_url = f"https://github.com/{repository}/actions/runs/{run_id}"
     return report
 
 
@@ -362,7 +365,7 @@ def artifact_hashes(
 
 def verify_published(report: ReleaseReport, root: Path = ROOT) -> None:
     combinations = [
-        (f"fastapi-canon{extras}=={report['version']}",)
+        (f"fastapi-canon{extras}=={report.version}",)
         for extras in (
             "",
             "[uploads]",
@@ -398,7 +401,7 @@ def verify_published(report: ReleaseReport, root: Path = ROOT) -> None:
                 ]
             )
             _run(["uv", "pip", "check", "--python", str(python)])
-            selected = [report["package"]]
+            selected = [report.package]
             extras = Requirement(requirements[0]).extras
             if extras & {"otel", "otel-httpx", "otel-sqlalchemy"}:
                 selected.append("--otel")
@@ -432,10 +435,10 @@ def verify_published(report: ReleaseReport, root: Path = ROOT) -> None:
 
 
 def publication_state(report: ReleaseReport) -> str:
-    published = _pypi(report["package"], report["version"])
+    published = _pypi(report.package, report.version)
     if published is None:
         return "absent"
-    expected = report["artifacts"]
+    expected = report.artifacts
     if not published or any(
         expected.get(name) != digest for name, digest in published.items()
     ):
@@ -464,24 +467,22 @@ def _main() -> None:
                 args.package, args.version, publish=args.publish, github=args.github
             )
             args.report.parent.mkdir(parents=True, exist_ok=True)
-            args.report.write_text(
-                json.dumps(report, indent=2) + "\n", encoding="utf-8"
-            )
+            args.report.write_text(report.manifest() + "\n", encoding="utf-8")
             changelog = _Changelog(ROOT, package.directory)
-            notes = changelog.notes(args.version, commit=report["commit"])
+            notes = changelog.notes(args.version, commit=report.commit)
             (args.report.parent / "release-notes.md").write_text(
                 notes + "\n", encoding="utf-8"
             )
             if output := os.environ.get("GITHUB_OUTPUT"):
                 with Path(output).open("a", encoding="utf-8") as handle:
-                    handle.write(f"tag={report['tag']}\ncommit={report['commit']}\n")
+                    handle.write(f"tag={report.tag}\ncommit={report.commit}\n")
         else:
-            report = json.loads(args.report.read_text("utf-8"))
+            report = ReleaseReport.model_validate_json(args.report.read_text("utf-8"))
             if (
-                report["package"],
-                report["version"],
-                report["commit"],
-                report["tag"],
+                report.package,
+                report.version,
+                report.commit,
+                report.tag,
             ) != (
                 args.package,
                 args.version,
@@ -494,12 +495,10 @@ def _main() -> None:
                 )
             hashes = artifact_hashes(args.package, args.version, args.directory)
             if args.command == "artifacts":
-                report["artifacts"] = hashes
-                report["checks"]["artifacts"] = "passed"
-                args.report.write_text(
-                    json.dumps(report, indent=2) + "\n", encoding="utf-8"
-                )
-            elif report.get("artifacts") != hashes:
+                report.artifacts = hashes
+                report.checks.artifacts = "passed"
+                args.report.write_text(report.manifest() + "\n", encoding="utf-8")
+            elif report.artifacts != hashes:
                 raise SystemExit("Artifacts differ from the verified release manifest")
             elif args.command == "state":
                 state = publication_state(report)
@@ -517,17 +516,15 @@ def _main() -> None:
             else:
                 _await_publication(report)
                 verify_published(report)
-        print(json.dumps(report, indent=2))
+        print(report.manifest())
         if (summary := os.environ.get("GITHUB_STEP_SUMMARY")) and args.command in {
             "artifacts",
             "finish",
         }:
             with Path(summary).open("a", encoding="utf-8") as handle:
-                handle.write(f"### {report['package']} {report['version']}\n\n")
-                handle.write(
-                    f"Commit: `{report['commit']}`\n\nTag: `{report['tag']}`\n\n"
-                )
-                for filename, digest in report.get("artifacts", {}).items():
+                handle.write(f"### {report.package} {report.version}\n\n")
+                handle.write(f"Commit: `{report.commit}`\n\nTag: `{report.tag}`\n\n")
+                for filename, digest in report.artifacts.items():
                     handle.write(f"- `{filename}`: SHA-256 `{digest}`\n")
     except (
         ValueError,
