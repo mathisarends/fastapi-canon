@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import ast
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, NamedTuple
 
 from .analysis import (
@@ -13,7 +14,7 @@ from .analysis import (
     ExceptionFlow,
     UnknownValue,
 )
-from .source import SourceDefinition, SourceIndex
+from .source import NamespaceMount, SourceDefinition, SourceIndex
 from .syntax import keyword_value
 
 _API_ROUTERS = frozenset(
@@ -190,8 +191,13 @@ class CheckContracts:
                     continue
                 assert isinstance(router, ast.Call)
                 operations.append(operation)
+                self.source.reset_usage({function.module, module})
+                ancestors = self._router_ancestors(router, operation)
                 self._operation(
-                    operation, function, decorator, module=module, router=router
+                    operation,
+                    function,
+                    decorator,
+                    layers=[*ancestors, (module, router)],
                 )
         return ContractReport(tuple(operation.snapshot() for operation in operations))
 
@@ -215,8 +221,7 @@ class CheckContracts:
         if contract is None:
             return None
         declaration, namespaces = contract
-        module, namespace = namespaces[-1]
-        declaration_modules = self.source.touched
+        self.source.record_usage(frozenset({namespaces[-1][0]}))
         operation = _CheckOperation(
             function.name,
             str(self.source.paths[function.module]),
@@ -239,12 +244,72 @@ class CheckContracts:
             operation,
             function,
             call,
-            module=module,
-            router=namespace,
-            namespace_ancestors=namespaces[:-1],
-            declaration_modules=declaration_modules,
+            layers=namespaces,
+            inherited=self._socket_errors(namespaces, operation),
         )
         return operation
+
+    def _socket_errors(
+        self, namespaces: Sequence[tuple[str, ast.Call]], operation: _CheckOperation
+    ) -> dict[str, str]:
+        module, root = namespaces[0]
+        if self.source.endpoint(root, module):
+            return {}
+        for mount in self.source.unresolved_namespaces:
+            if self._mounted_errors(mount, operation):
+                operation.report(
+                    _Diagnostic(
+                        "CAN003",
+                        "included namespaces could not be resolved; list module-level "
+                        "namespaces",
+                        str(self.source.paths[mount.module]),
+                        mount.line,
+                    )
+                )
+        return self._inherited_errors(namespaces, operation)
+
+    def _mounted_errors(
+        self,
+        mount: NamespaceMount,
+        operation: _CheckOperation,
+        *,
+        seen: frozenset[NamespaceMount] = frozenset(),
+    ) -> dict[str, str]:
+        touched = self.source.touched
+        contract = self.source.websocket_contract(mount.parent, mount.module)
+        layers = contract[1] if contract is not None else []
+        errors = self._inherited_errors(layers, operation, seen=seen)
+        for scope, layer in layers:
+            self._expanded(layer, operation)
+            errors.update(
+                self._errors(keyword_value(layer, "raises"), scope, operation)
+            )
+        if not errors:
+            self.source.reset_usage(set(touched))
+        return errors
+
+    def _inherited_errors(
+        self,
+        namespaces: Sequence[tuple[str, ast.Call]],
+        operation: _CheckOperation,
+        *,
+        seen: frozenset[NamespaceMount] = frozenset(),
+    ) -> dict[str, str]:
+        inherited = [
+            self._mounted_errors(mount, operation, seen=seen | {mount})
+            for mount in self.source.namespace_mounts(
+                [declaration for _, declaration in namespaces]
+            )
+            if mount not in seen
+        ]
+        if not inherited:
+            return {}
+        first, *others = inherited
+        return {
+            exception: error
+            for exception, error in first.items()
+            if all(exception in errors for errors in others)
+        }
 
     def _operation(
         self,
@@ -252,34 +317,16 @@ class CheckContracts:
         function: SourceDefinition,
         decorator: ast.Call | None,
         *,
-        module: str,
-        router: ast.Call,
-        namespace_ancestors: Sequence[tuple[str, ast.Call]] = (),
-        declaration_modules: frozenset[str] = frozenset(),
+        layers: Sequence[tuple[str, ast.Call]],
+        inherited: Mapping[str, str] = MappingProxyType({}),
     ) -> None:
-        self.source.reset_usage({function.module, module, *declaration_modules})
-        ancestors, unresolved = self.source.router_ancestors(router)
-        layers = [*ancestors, *namespace_ancestors, (module, router)]
-        for scope, line in unresolved:
-            operation.report(
-                _Diagnostic(
-                    "CAN003",
-                    "router contracts inherited through include_router are outside "
-                    "source-declaration analysis",
-                    str(self.source.paths[scope]),
-                    line,
-                )
-            )
         calls = [layer for _, layer in layers]
         if decorator is not None:
             calls.append(decorator)
         for call in calls:
-            if any(item.arg is None for item in call.keywords):
-                self._unknown(
-                    operation, "expanded keyword arguments may change the contract"
-                )
+            self._expanded(call, operation)
         catalog = dict(self._catalog())
-        declared: dict[str, str] = {}
+        declared = dict(inherited)
         for scope, layer in layers:
             declared.update(
                 self._errors(keyword_value(layer, "raises"), scope, operation)
@@ -322,6 +369,28 @@ class CheckContracts:
                 operation.report(
                     _Diagnostic("CAN003", message, str(self.source.paths[scope]), 1)
                 )
+
+    def _router_ancestors(
+        self, router: ast.Call, operation: _CheckOperation
+    ) -> list[tuple[str, ast.Call]]:
+        ancestors, unresolved = self.source.router_ancestors(router)
+        for scope, line in unresolved:
+            operation.report(
+                _Diagnostic(
+                    "CAN003",
+                    "router contracts inherited through include_router are outside "
+                    "source-declaration analysis",
+                    str(self.source.paths[scope]),
+                    line,
+                )
+            )
+        return ancestors
+
+    def _expanded(self, call: ast.Call, operation: _CheckOperation) -> None:
+        if any(item.arg is None for item in call.keywords):
+            self._unknown(
+                operation, "expanded keyword arguments may change the contract"
+            )
 
     def _catalog(self) -> dict[str, str]:
         if self._catalog_cache is None:

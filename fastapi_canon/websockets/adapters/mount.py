@@ -26,7 +26,7 @@ def mount_websocket(router: HttpRouter, endpoint: WebSocket) -> RegistryContribu
     if not isinstance(endpoint, WebSocket):
         raise ConfigurationError("include_websocket expects a WebSocket")
     path = endpoint.path
-    snapshot = WebSocketNamespace()
+    snapshot = WebSocketNamespace(raises=endpoint.raises)
     for namespace in endpoint.namespaces:
         snapshot.include_namespace(namespace)
     protocol = snapshot.freeze()

@@ -110,6 +110,8 @@ socket = WebSocket("/rpc", namespaces=[tasks])
 
 `admin.name` is `"tasks.admin"`. Clients call `tasks.admin.count` on `/rpc`.
 Use `group.include_namespace(tasks)` to nest a copy under another group.
+On each endpoint, the group inherits the [errors](07-errors.md#share-errors) in the
+socket's `raises=`.
 
 ## Mount endpoints
 
@@ -170,8 +172,7 @@ For a single nested operation, put the dot in its name:
 async def update_settings() -> None: ...  # voice.settings.update
 ```
 
-A namespace can set its own `raises=`, which overrides the socket's binding
-for the same exception.
+A namespace can add its own errors with `raises=`.
 
 ## Dedicated connections
 

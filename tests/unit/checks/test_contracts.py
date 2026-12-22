@@ -339,6 +339,127 @@ router.include_websocket(projects)
     assert all(operation["complete"] for operation in operations.values())
 
 
+INCLUDED = """
+from fastapi_canon import WebSocket
+
+reviews = channel.namespace("reviews")
+
+@reviews.method
+async def approve() -> None:
+    raise Missing()
+"""
+
+
+@pytest.mark.parametrize(
+    "mounts, expected",
+    [
+        ('WebSocket("/a", namespaces=[channel], raises=[missing])', []),
+        ('WebSocket("/a", namespaces=(reviews,), raises=[missing])', []),
+        (
+            'groups = [channel]\nWebSocket("/a", namespaces=groups, raises=[missing])',
+            [],
+        ),
+        (
+            'team = WebSocketNamespace("team", raises=[missing])\n'
+            "team.include_namespace(channel)",
+            [],
+        ),
+        (
+            'team = WebSocketNamespace("team")\nteam.include_namespace(channel)\n'
+            'WebSocket("/a", namespaces=[team], raises=[missing])',
+            [],
+        ),
+        (
+            'WebSocket("/a", namespaces=[channel], raises=[missing])\n'
+            'WebSocket("/b", namespaces=[channel], raises=[missing])',
+            [],
+        ),
+        (
+            'WebSocket("/a", namespaces=[channel], raises=[missing])\n'
+            'WebSocket("/b", namespaces=[channel])',
+            ["CAN001"],
+        ),
+        ('WebSocket("/a", namespaces=[channel])', ["CAN001"]),
+        (
+            'socket = WebSocket("/a", namespaces=[channel])\n'
+            "Router(raises=[missing]).include_websocket(socket)",
+            ["CAN001"],
+        ),
+    ],
+    ids=[
+        "socket",
+        "child",
+        "variable",
+        "group",
+        "nested-group",
+        "every-socket",
+        "one-of-two-sockets",
+        "no-errors",
+        "router",
+    ],
+)
+def test_included_namespaces_inherit_the_errors_of_every_mount(
+    analyze: Callable[..., dict[str, Any]], mounts: str, expected: list[str]
+) -> None:
+    report = analyze(f"{INCLUDED}\n{mounts}\n")
+    [operation] = report["operations"]
+    assert operation["complete"]
+    assert [item["code"] for item in operation["diagnostics"]] == expected
+
+
+@pytest.mark.parametrize(
+    "mounts, complete",
+    [
+        (
+            "def groups(): return [channel]\n"
+            'WebSocket("/a", namespaces=groups(), raises=[missing])',
+            False,
+        ),
+        (
+            "def create():\n"
+            '    return WebSocket("/a", namespaces=[channel], raises=[missing])',
+            False,
+        ),
+        (
+            'options = {"raises": [missing]}\n'
+            'WebSocket("/a", namespaces=[channel], **options)',
+            False,
+        ),
+        (
+            'def groups(): return [channel]\nWebSocket("/a", namespaces=groups())',
+            True,
+        ),
+    ],
+    ids=["unknown-children", "factory", "expanded-options", "no-errors"],
+)
+def test_unresolved_inclusions_are_incomplete_when_the_socket_declares_errors(
+    analyze: Callable[..., dict[str, Any]], mounts: str, complete: bool
+) -> None:
+    report = analyze(f"""{INCLUDED}
+direct = WebSocket("/direct")
+
+@direct.method
+async def ping() -> None:
+    return None
+
+{mounts}
+""")
+    approve, ping = report["operations"]
+    assert approve["complete"] is complete
+    assert ping["complete"]
+
+
+def test_groups_that_include_each_other_are_analyzed_once(
+    analyze: Callable[..., dict[str, Any]],
+) -> None:
+    report = analyze(f"""{INCLUDED}
+team = WebSocketNamespace("team", raises=[missing])
+team.include_namespace(channel)
+channel.include_namespace(team)
+""")
+    assert findings(report) == []
+
+
 def test_method_decorators_of_other_objects_are_ignored(
     analyze: Callable[..., dict[str, Any]],
 ) -> None:

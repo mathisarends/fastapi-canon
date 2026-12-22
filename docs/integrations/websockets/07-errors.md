@@ -38,14 +38,19 @@ The repository raises `TaskNotFound` and needs no Canon import. Message streams 
 
 ## Share errors
 
-Set `raises=` on the socket or a namespace for errors that all its methods share.
-Methods add their own:
+Set `raises=` on the socket or a namespace for errors that all its methods and message
+streams share. Methods add their own:
 
 ```python
 tasks = WebSocket("/rpc", default_namespace="tasks", raises=[permission_denied])
 ```
 
-The most specific exception class wins.
+Namespaces inherit these errors, including those you pass in
+[`namespaces=`](01-services.md#namespaces). The most specific exception class wins.
+Use one `Error` per exception class; a second one fails at startup.
+
+Errors on a parent `Router` only cover the connection setup. Declare the errors of
+calls on the socket.
 
 ## Handle errors in generated clients
 

@@ -4,6 +4,7 @@ from collections.abc import Iterator
 
 type FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
 ROUTER_INCLUDES = frozenset({"include_router", "include_routers"})
+NAMESPACE_INCLUDE = "include_namespace"
 
 
 def mounts_router(node: ast.Call) -> bool:
@@ -12,6 +13,12 @@ def mounts_router(node: ast.Call) -> bool:
     ) or any(
         item.arg in {"router_factory", "routers", "include"} for item in node.keywords
     )
+
+
+def mounts_namespace(node: ast.Call) -> bool:
+    return (
+        isinstance(node.func, ast.Attribute) and node.func.attr == NAMESPACE_INCLUDE
+    ) or any(item.arg == "namespaces" for item in node.keywords)
 
 
 def has_parameters(args: ast.arguments) -> bool:
