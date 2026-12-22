@@ -12,14 +12,14 @@ from fastapi_canon.errors import ConfigurationError, ContainerUnavailableError
 
 
 @dataclass(frozen=True, slots=True)
-class _VerifiedIdentity:
+class _GateValue:
     source: object
     value: object
 
 
-class VerifiedIdentities:
+class GateValues:
     def __init__(self) -> None:
-        self._verified: dict[type, _VerifiedIdentity] = {}
+        self._verified: dict[type, _GateValue] = {}
 
     def __bool__(self) -> bool:
         return bool(self._verified)
@@ -35,7 +35,7 @@ class VerifiedIdentities:
         return {key: pair.value for key, pair in self._verified.items()}
 
 
-class IdentityScope(VerifiedIdentities):
+class GateScope(GateValues):
     def __init__(self, connection: HTTPConnection) -> None:
         super().__init__()
         self.connection = connection
@@ -63,7 +63,7 @@ class IdentityScope(VerifiedIdentities):
             deadline = expires_at(value)
             if self.expires_at is None or deadline < self.expires_at:
                 self.expires_at = deadline
-        self._verified[identity] = _VerifiedIdentity(source, value)
+        self._verified[identity] = _GateValue(source, value)
 
     def verified(self, identity: type, source: object) -> bool:
         if identity not in self._verified:
@@ -74,22 +74,22 @@ class IdentityScope(VerifiedIdentities):
             )
         return True
 
-    def snapshot(self) -> VerifiedIdentities:
-        result = VerifiedIdentities()
+    def snapshot(self) -> GateValues:
+        result = GateValues()
         result._verified = self._verified.copy()
         return result
 
 
 class ScopeFactory:
-    _identities: VerifiedIdentities | None = None
+    _identities: GateValues | None = None
 
 
-def bind_identities[T](value: T, identities: VerifiedIdentities | None) -> T:
+def bind_gate_values[T](value: T, identities: GateValues | None) -> T:
     if not isinstance(value, ScopeFactory) or not identities:
         return value
     bound = copy(value)
     bound._identities = (
-        identities.snapshot() if isinstance(identities, IdentityScope) else identities
+        identities.snapshot() if isinstance(identities, GateScope) else identities
     )
     return bound
 
@@ -106,11 +106,11 @@ def is_scope_factory(dependency: Any) -> bool:
     return isinstance(origin, type) and issubclass(origin, ScopeFactory)
 
 
-def identity_scope(connection: HTTPConnection) -> IdentityScope:
-    key = "fastapi_canon.identities"
+def gate_scope(connection: HTTPConnection) -> GateScope:
+    key = "fastapi_canon.gate_values"
     if key not in connection.scope:
-        connection.scope[key] = IdentityScope(connection)
-    scope: IdentityScope = connection.scope[key]
+        connection.scope[key] = GateScope(connection)
+    scope: GateScope = connection.scope[key]
     return scope
 
 
@@ -148,7 +148,7 @@ def injected_resolver_dependency(dependency: object) -> Any | None:
 
 def injected_resolver(dependency: Any) -> Any:
     async def resolve(connection: HTTPConnection) -> Any:
-        identities = identity_scope(connection)
+        identities = gate_scope(connection)
         if ADMISSION in connection.scope and dependency in identities:
             return identities.get(dependency)
         container = getattr(connection.state, "dishka_container", None)
@@ -159,7 +159,7 @@ def injected_resolver(dependency: Any) -> Any:
                 "dishka.integrations.fastapi.setup_dishka(container, app)."
             )
         value = await container.get(dependency)
-        return bind_identities(value, identities)
+        return bind_gate_values(value, identities)
 
     resolve.__name__ = resolve.__qualname__ = f"inject_{_name(dependency)}"
     resolve.__dict__["__canon_injected_dependency__"] = dependency

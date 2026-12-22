@@ -16,16 +16,16 @@ from starlette.types import Scope as ASGIScope
 
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.routing import (
+    GateValues,
     ScopeFactory,
-    VerifiedIdentities,
-    bind_identities,
-    identity_scope,
+    bind_gate_values,
+    gate_scope,
 )
 
 
 def identity_provider(identities: frozenset[type]) -> Provider:
     provider = Provider(scope=Scope.REQUEST)
-    provider.from_context(VerifiedIdentities)
+    provider.from_context(GateValues)
     for identity in identities:
         provider.provide(_identity_factory(identity), provides=identity)
     return provider
@@ -46,9 +46,7 @@ class ServiceScope[ServiceT](ScopeFactory):
     @asynccontextmanager
     async def __call__(self) -> AsyncGenerator[ServiceT]:
         context = (
-            {VerifiedIdentities: self._identities}
-            if self._identities is not None
-            else None
+            {GateValues: self._identities} if self._identities is not None else None
         )
         async with self._container(context=context, scope=Scope.REQUEST) as scoped:
             yield await scoped.get(self._service, component=self._component)
@@ -70,7 +68,7 @@ class Scoped[UseCaseT](ScopeFactory):
         *args: Parameters.args,
         **kwargs: Parameters.kwargs,
     ) -> ResultT:
-        scope = bind_identities(self._scope, self._identities)
+        scope = bind_gate_values(self._scope, self._identities)
         async with scope() as use_case:
             return await use_case(*args, **kwargs)
 
@@ -231,7 +229,7 @@ async def _http_request_scope(
         {
             Request: connection,
             HTTPConnection: connection,
-            VerifiedIdentities: identity_scope(connection),
+            GateValues: gate_scope(connection),
         },
         scope=Scope.REQUEST,
     ) as container:
@@ -242,8 +240,8 @@ async def _http_request_scope(
             connection.state.dishka_container = connection.app.state.dishka_container
 
 
-def _identity_factory(identity: type) -> Callable[[VerifiedIdentities], object]:
-    def resolve(scope: VerifiedIdentities) -> object:
+def _identity_factory(identity: type) -> Callable[[GateValues], object]:
+    def resolve(scope: GateValues) -> object:
         return scope.get(identity)
 
     return resolve

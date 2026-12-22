@@ -16,7 +16,7 @@ from fastapi_canon.error import AnyError, Error, ErrorConfigurationError
 from fastapi_canon.errors import ConfigurationError
 
 from .declarations import normalize_raises
-from .injection import identity_scope
+from .injection import gate_scope
 
 type _Predicate = Callable[..., bool | Awaitable[bool]]
 
@@ -112,7 +112,7 @@ def authenticated(
             connection: HTTPConnection,
             value: Annotated[object, Depends(authenticate)],
         ) -> None:
-            identity_scope(connection).bind(
+            gate_scope(connection).bind(
                 identity, authenticate, value, expires_at=expiry
             )
 

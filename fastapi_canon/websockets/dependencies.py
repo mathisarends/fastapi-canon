@@ -6,7 +6,7 @@ from typing import Any, Protocol, TypeAliasType, cast, get_origin
 
 from fastapi_canon.errors import ContainerUnavailableError
 from fastapi_canon.routing import (
-    IdentityScope,
+    GateScope,
     injected_dependency,
     is_scope_factory,
 )
@@ -53,8 +53,8 @@ class ContextResolver(RpcResolver):
         return self._values
 
     async def resolve[DependencyT](self, dependency: type[DependencyT]) -> DependencyT:
-        identities = self._values.get(IdentityScope)
-        if isinstance(identities, IdentityScope) and dependency in identities:
+        identities = self._values.get(GateScope)
+        if isinstance(identities, GateScope) and dependency in identities:
             return cast(DependencyT, identities.get(dependency))
         if dependency in self._values:
             return cast(DependencyT, self._values[dependency])

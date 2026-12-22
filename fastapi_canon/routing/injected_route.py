@@ -31,8 +31,8 @@ from fastapi_canon.errors import ConfigurationError, ContainerUnavailableError
 
 from .binary_body import BinaryBody, binary_body_openapi, request_chunks
 from .injection import (
-    bind_identities,
-    identity_scope,
+    bind_gate_values,
+    gate_scope,
     injected_dependency,
     is_scope_factory,
 )
@@ -339,7 +339,7 @@ def _resolver(dependency: DependencyKey) -> Callable[[Request], Any]:
         value = await _request_container(request).get(
             dependency.type_hint, component=dependency.component
         )
-        return bind_identities(value, identity_scope(request))
+        return bind_gate_values(value, gate_scope(request))
 
     return resolve
 

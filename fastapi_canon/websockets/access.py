@@ -10,8 +10,8 @@ from starlette.requests import HTTPConnection
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.routing import (
     AuthenticationDependency,
+    GateScope,
     GateStep,
-    IdentityScope,
 )
 
 from .connection import Connection
@@ -119,12 +119,12 @@ async def authorize(
 def apply_value_expiry(
     values: Mapping[type[Any], object], connection: Connection
 ) -> None:
-    identities = values.get(IdentityScope)
-    if isinstance(identities, IdentityScope):
+    identities = values.get(GateScope)
+    if isinstance(identities, GateScope):
         apply_identity_expiry(identities, connection)
 
 
-def apply_identity_expiry(scope: IdentityScope, connection: Connection) -> None:
+def apply_identity_expiry(scope: GateScope, connection: Connection) -> None:
     deadline = scope.expires_at
     if deadline is not None and (
         connection.expires_at is None or deadline < connection.expires_at
@@ -136,11 +136,11 @@ async def _authenticate(
     auth: AuthenticationDependency, gate: RpcGate, resolver: RpcResolver
 ) -> object:
     scope = (
-        resolver.values.get(IdentityScope)
+        resolver.values.get(GateScope)
         if isinstance(resolver, ContextResolver)
         else None
     )
-    if not isinstance(scope, IdentityScope):
+    if not isinstance(scope, GateScope):
         value: object = await resolver.resolve(auth.identity)
         if not isinstance(value, auth.identity):
             raise ConfigurationError("Invalid standalone RPC identity")

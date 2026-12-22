@@ -17,7 +17,7 @@ from starlette.routing import compile_path
 from fastapi_canon.diagnostics import CheckIssue, CheckResult, qualified_name
 from fastapi_canon.integration import RouteContext
 from fastapi_canon.routing import (
-    identity_scope,
+    gate_scope,
     injected_resolver_dependency,
 )
 
@@ -79,7 +79,7 @@ def resolver_after_gates(
 
 
 def credential_deadline(socket: WebSocket) -> float | None:
-    expiry = identity_scope(socket).expires_at
+    expiry = gate_scope(socket).expires_at
     if expiry is None:
         return None
     remaining = expiry - time()

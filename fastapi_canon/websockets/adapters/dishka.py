@@ -7,10 +7,10 @@ from fastapi import WebSocket
 
 from fastapi_canon.errors import ContainerUnavailableError
 from fastapi_canon.routing import (
-    IdentityScope,
-    VerifiedIdentities,
-    bind_identities,
-    identity_scope,
+    GateScope,
+    GateValues,
+    bind_gate_values,
+    gate_scope,
 )
 from fastapi_canon.websockets.dependencies import RpcResolver
 from fastapi_canon.websockets.drain import Drain
@@ -19,14 +19,14 @@ from fastapi_canon.websockets.options import ServeOptions
 
 class DishkaResolver:
     def __init__(
-        self, container: AsyncContainer, identities: IdentityScope | None = None
+        self, container: AsyncContainer, identities: GateScope | None = None
     ) -> None:
         self._container = container
         self._identities = identities
 
     async def resolve[DependencyT](self, dependency: type[DependencyT]) -> DependencyT:
         value = await self._container.get(dependency)
-        return bind_identities(value, self._identities)
+        return bind_gate_values(value, self._identities)
 
     @asynccontextmanager
     async def enter_connection(
@@ -37,16 +37,16 @@ class DishkaResolver:
             context=dict(context),
             scope=Scope.SESSION,
         ) as session_container:
-            identities = context.get(IdentityScope)
+            identities = context.get(GateScope)
             yield DishkaResolver(
                 session_container,
-                identities if isinstance(identities, IdentityScope) else None,
+                identities if isinstance(identities, GateScope) else None,
             )
 
     @asynccontextmanager
     async def enter_scope(self) -> AsyncGenerator[RpcResolver, None]:
         child = (
-            self._container(context={VerifiedIdentities: self._identities})
+            self._container(context={GateValues: self._identities})
             if self._identities is not None
             else self._container()
         )
@@ -64,10 +64,10 @@ async def application_options(
             "Declare its router or socket in a Feature and call "
             "Composition(features=[...]).build(app)."
         )
-    identities = identity_scope(websocket)
+    identities = gate_scope(websocket)
     drain = await container.get(Drain)
     return ServeOptions(
         resolver=DishkaResolver(container),
-        context={**values, **identities.values(), IdentityScope: identities},
+        context={**values, **identities.values(), GateScope: identities},
         drain=drain,
     )
