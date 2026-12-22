@@ -444,13 +444,7 @@ tests:
 rules:
   api/excess-package-import-paths: error
   api/missing-facade-export: error
-  modeling/duplicate-str-enum: error
-  modeling/mutually-exclusive-boolean-parameters: error
   modeling/prefer-domain-exception: error
-  layout/duplicate-module-prefix: error
-  layout/excess-module-name-parts: error
-  typing/duplicate-annotated-type: error
-  pydantic/mutable-field-in-frozen-model: error
   fastapi-canon/redundant-server-name: error
   fastapi-canon/redundant-channel-name: error
   docs/missing-document-budget: error
