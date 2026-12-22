@@ -496,7 +496,6 @@ class WebSocket:
         self.context = options.get("context")
         self.middleware = tuple(options.get("middleware", ()))
         self.limits = options.get("limits")
-        self.drain = options.get("drain")
         self.method = direct.method
         self.stream = direct.stream
 

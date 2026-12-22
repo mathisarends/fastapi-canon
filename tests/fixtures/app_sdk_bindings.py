@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from fastapi_canon import Inject, Router
+from fastapi_canon import Composition, Feature, Inject, Router
 from fastapi_canon.websockets import Socket, SocketProtocol
 from fastapi_canon.websockets.codegen.bindings import BindingContext, SocketBinding
 
@@ -24,8 +24,7 @@ async def join(room: str, socket: Inject[Socket[Reply, Greeting]]) -> None:
         await socket.send(Greeting(room=reply.answer))
 
 
-app = FastAPI()
-app.include_router(router)
+app = Composition(features=[Feature(name="rooms", routers=[router])]).build(FastAPI())
 
 
 class RoomBinding:

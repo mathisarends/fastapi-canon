@@ -5,12 +5,16 @@ from typing import Any
 from dishka import AsyncContainer, Scope
 from fastapi import WebSocket
 
+from fastapi_canon.errors import ContainerUnavailableError
 from fastapi_canon.routing import (
     IdentityScope,
     VerifiedIdentities,
     bind_identities,
+    identity_scope,
 )
-from fastapi_canon.websockets.dependencies import EmptyResolver, RpcResolver
+from fastapi_canon.websockets.dependencies import RpcResolver
+from fastapi_canon.websockets.drain import RpcDrain
+from fastapi_canon.websockets.options import ServeOptions
 
 
 class DishkaResolver:
@@ -50,6 +54,20 @@ class DishkaResolver:
             yield DishkaResolver(request_container, self._identities)
 
 
-def connection_resolver(websocket: WebSocket) -> RpcResolver:
+async def application_options(
+    websocket: WebSocket, values: Mapping[type[Any], object]
+) -> ServeOptions:
     container = getattr(websocket.app.state, "dishka_container", None)
-    return EmptyResolver() if container is None else DishkaResolver(container)
+    if container is None:
+        raise ContainerUnavailableError(
+            f"The WebSocket at {websocket.url.path!r} needs a Composition. "
+            "Declare its router or socket in a Feature and call "
+            "Composition(features=[...]).build(app)."
+        )
+    identities = identity_scope(websocket)
+    drain = await container.get(RpcDrain)
+    return ServeOptions(
+        resolver=DishkaResolver(container),
+        context={**values, **identities.values(), IdentityScope: identities},
+        drain=drain,
+    )

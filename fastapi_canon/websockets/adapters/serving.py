@@ -14,10 +14,8 @@ from fastapi_canon.error import installed_catalog, registry_scope
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.routing import (
     ADMISSION,
-    IdentityScope,
     admission_scope,
     finish_admission,
-    identity_scope,
 )
 from fastapi_canon.websockets.connection import (
     Disconnect,
@@ -34,7 +32,7 @@ from fastapi_canon.websockets.options import ServeOptions
 from fastapi_canon.websockets.runtime import serve
 from fastapi_canon.websockets.websocket import CLOSE_CODES, close_reason
 
-from .dishka import connection_resolver
+from .dishka import application_options
 
 _SERVING_KEY = "fastapi_canon.websockets.serving"
 _MIDDLEWARE_KEY = "fastapi_canon.websockets.middleware"
@@ -125,11 +123,7 @@ def endpoint_handler(
 ) -> Callable[..., Awaitable[None]]:
     async def respond(websocket: WebSocket, values: dict[type[Any], object]) -> None:
         await finish_admission(websocket)
-        identities = identity_scope(websocket)
-        options = ServeOptions(
-            resolver=connection_resolver(websocket),
-            context={**values, **identities.values(), IdentityScope: identities},
-        )
+        options = await application_options(websocket, values)
         await serve_websocket(endpoint, websocket, options)
 
     if context is None:

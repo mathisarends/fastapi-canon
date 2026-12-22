@@ -133,17 +133,16 @@ limits = Limits(
 
 ## Draining connections
 
-Pass one `RpcDrain()` as `WebSocket(..., drain=drain)` to every endpoint that
-shuts down together. Then call `await drain.drain(timeout_seconds=30)` before the
-server stops:
+A `Composition` closes its WebSocket connections when the app shuts down. To let
+running calls finish, inject its `RpcDrain` with `Inject[RpcDrain]` and call
+`await drain.drain(timeout_seconds=30)` before the server stops:
 
 1. New connections and new calls are rejected.
 2. Running calls and streams may finish until the deadline.
 3. The rest is cancelled, and connections close with 1012. Clients with reconnect
    enabled then connect to another instance.
 
-Create a new `RpcDrain` for each application start. See
-[how to trigger it](13-transports.md#drain-before-stopping-an-asgi-server).
+See [how to trigger it](13-transports.md#drain-before-stopping-an-asgi-server).
 
 ## Authentication and credential expiry
 

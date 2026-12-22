@@ -59,6 +59,11 @@ MISSING_PROJECT = Error(
 )
 
 
+def composed(router: Router, *, prefix: str = "") -> FastAPI:
+    feature = Feature(name="projects", routers=[router])
+    return Composition(prefix=prefix, features=[feature]).build(FastAPI())
+
+
 def projects_app(
     feature_first: bool, declare: Callable[[Router], None]
 ) -> tuple[Feature, FastAPI]:
@@ -307,8 +312,7 @@ def test_mounting_snapshots_and_reuses_a_channel_at_different_paths() -> None:
         return "later"
 
     router.include_websocket(WebSocket("/second", namespaces=[source]))
-    app = FastAPI()
-    app.include_router(router)
+    app = composed(router)
 
     async def scenario() -> tuple[dict[str, Any], dict[str, Any]]:
         async with _connection(app, "/first") as (incoming, outgoing):
@@ -334,8 +338,7 @@ def test_typed_channel_paths_include_the_router_prefix(include_prefix: bool) -> 
     prefix = "/projects/{project_id}"
     router = Router(prefix="" if include_prefix else prefix)
     router.include_websocket(channel)
-    app = FastAPI()
-    app.include_router(router, prefix=prefix if include_prefix else "")
+    app = composed(router, prefix=prefix if include_prefix else "")
     project_id = "43fcb13b-d963-4a25-9bd1-e14114124378"
 
     async def scenario() -> str:
@@ -410,8 +413,7 @@ def test_message_stream_cancel_keeps_methods_available_and_cleans_up() -> None:
     session = WebSocket("/session", namespaces=[projects])
     router = Router()
     router.include_websocket(session)
-    app = FastAPI()
-    app.include_router(router)
+    app = composed(router)
 
     async def scenario() -> str:
         async with _connection(app, "/session") as (incoming, outgoing):
@@ -449,8 +451,7 @@ def test_disconnect_closes_an_active_message_stream() -> None:
 
     router = Router()
     router.include_websocket(channel)
-    app = FastAPI()
-    app.include_router(router)
+    app = composed(router)
 
     async def scenario() -> None:
         async with _connection(app, "/session") as (incoming, outgoing):
@@ -473,8 +474,7 @@ def test_router_and_mount_dependencies_run_once_before_accept() -> None:
     router.include_websocket(
         WebSocket("/{project_id}/session", dependencies=[Depends(authorize)]),
     )
-    app = FastAPI()
-    app.include_router(router)
+    app = composed(router)
 
     async def scenario() -> tuple[str, ...]:
         async with _connection(app, "/projects/42/session"):
@@ -501,8 +501,7 @@ def test_methods_execute_concurrently_on_the_same_connection() -> None:
 
     router = Router()
     router.include_websocket(channel)
-    app = FastAPI()
-    app.include_router(router)
+    app = composed(router)
 
     async def scenario() -> dict[int, str]:
         async with _connection(app, "/session") as (incoming, outgoing):
@@ -818,8 +817,7 @@ async def test_channel_path_parameters_are_validated_before_accepting() -> None:
 
     router = Router(prefix="/projects")
     router.include_websocket(channel)
-    app = FastAPI()
-    app.include_router(router)
+    app = composed(router)
 
     with TestClient(app) as client:
         for value in ("not-a-number", "0"):
@@ -865,8 +863,7 @@ async def test_channel_reads_aliased_path_parameters_from_the_mounted_url(
 
     router = Router()
     router.include_websocket(channel)
-    app = FastAPI()
-    app.include_router(router, prefix="/projects/{projectId}")
+    app = composed(router, prefix="/projects/{projectId}")
 
     async with _connection(app, "/projects/42/rpc") as (incoming, outgoing):
         await _send(incoming, 1, "projects.read")
@@ -904,8 +901,7 @@ def test_export_rejects_rpc_path_parameters_missing_from_the_mount() -> None:
 
     router = Router()
     router.include_websocket(channel)
-    app = FastAPI()
-    app.include_router(router, prefix="/projects")
+    app = composed(router, prefix="/projects")
     with pytest.raises(ConfigurationError, match=r"'project_id'.*'/projects/session'"):
         export_contracts(app, kinds=["openrpc"])
 
@@ -1044,8 +1040,7 @@ def test_dedicated_socket_receives_aliased_path_argument() -> None:
     ) -> str:
         return f"{project_id}:{message}"
 
-    app = FastAPI()
-    app.include_router(router, prefix="/projects/{projectId}")
+    app = composed(router, prefix="/projects/{projectId}")
     assert export_contracts(app, kinds=["openrpc"]).openrpc is not None
     with (
         TestClient(app) as client,
@@ -1064,8 +1059,7 @@ def test_dedicated_stream_receives_aliased_path_argument() -> None:
     ) -> AsyncIterator[bytes]:
         yield bytes([project_id])
 
-    app = FastAPI()
-    app.include_router(router, prefix="/projects/{projectId}")
+    app = composed(router, prefix="/projects/{projectId}")
     assert export_contracts(app, kinds=["openrpc"]).openrpc is not None
     with (
         TestClient(app) as client,
@@ -1088,8 +1082,7 @@ def test_message_stream_distinguishes_omitted_params_from_an_empty_object() -> N
 
     router = Router()
     router.include_websocket(channel)
-    app = FastAPI()
-    app.include_router(router)
+    app = composed(router)
     with TestClient(app) as client, client.websocket_connect("/pages") as socket:
         for identifier, params, expected in [(1, {}, 10), (2, {"params": {}}, 100)]:
             socket.send_json(

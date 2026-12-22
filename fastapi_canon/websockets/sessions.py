@@ -333,7 +333,7 @@ class RpcSession:
     def _schedule_call(self, item: Any, batch: bool) -> PendingCall | None:
         envelope = request_envelope(item)
         invalid = envelope is None
-        draining = self.endpoint.service.drain.draining
+        draining = self.accepted.drain.draining
         reservation = None if invalid or draining else self.pending.reserve()
         key = (
             (type(item["id"]), item["id"])

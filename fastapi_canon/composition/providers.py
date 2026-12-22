@@ -12,6 +12,7 @@ from dishka import (
     make_async_container,
 )
 from dishka.exception_base import DishkaError
+from fastapi import APIRouter
 
 from fastapi_canon.diagnostics import qualified_name
 from fastapi_canon.error import ErrorCatalog
@@ -20,6 +21,7 @@ from fastapi_canon.integration import Integration, IntegrationError, ProviderCon
 
 from .configuration import CompositionConfig
 from .scopes import identity_provider, scoped_factories, scoped_providers
+from .sockets import drain_provider, serves_websockets, websockets_imported
 
 if TYPE_CHECKING:
     from .feature import Feature
@@ -29,6 +31,8 @@ def prepare_container(
     composition: CompositionConfig,
     errors: ErrorCatalog | None,
     identities: frozenset[type] = frozenset(),
+    *,
+    routers: tuple[APIRouter, ...],
 ) -> AsyncContainer | None:
     reject_duplicate_contributions(
         composition.all_features, "providers", "provider source"
@@ -58,6 +62,10 @@ def prepare_container(
         )
         reject_shadowed_bindings(integration, contributed, owners)
         providers = (*providers, *contributed)
+    if serves_websockets(routers) or (providers and websockets_imported()):
+        drain = drain_provider()
+        reject_bound_drain(drain, owners)
+        providers = (*providers, drain)
     if composition.overrides:
         materialized_overrides = materialize_providers(
             tuple(("overrides", source) for source in composition.overrides)
@@ -196,6 +204,16 @@ def reject_shadowed_bindings(
                 "providers() to make them replaceable with Composition.override(...).",
             )
     owners.update(dict.fromkeys(keys, claimant))
+
+
+def reject_bound_drain(drain: Provider, owners: dict[DependencyKey, str]) -> None:
+    for key in provided_keys(drain):
+        if key in owners:
+            raise FeatureConfigurationError(
+                f"{owners[key]} also binds {qualified_name(key.type_hint)}. "
+                "Remove the provider. The Composition supplies one drain."
+            )
+        owners[key] = "the Composition"
 
 
 def reject_unmatched_overrides(

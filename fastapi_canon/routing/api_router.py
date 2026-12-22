@@ -32,7 +32,6 @@ if TYPE_CHECKING:
     from fastapi_canon.websockets import (
         Limits,
         MessageType,
-        RpcDrain,
         RpcMiddlewareLike,
         SocketProtocol,
         WebSocket,
@@ -44,7 +43,6 @@ class WebSocketOptions(TypedDict, total=False):
     context: Callable[..., Awaitable[Any]] | None
     middleware: Sequence[RpcMiddlewareLike]
     limits: Limits | None
-    drain: RpcDrain | None
 
 
 class Router(CanonRouter):

@@ -28,14 +28,10 @@ A handshake is an HTTP request, so it can carry every status. `raises=` accepts 
 
 Clients branch on `code`. Titles and numeric JSON-RPC codes carry no decision.
 
-## Remove the second way
+## One assembly
 
 `Composition` is the only way to assemble an application. It keeps gates, errors and
-scopes complete.
-
-| Remove | Use instead |
-| --- | --- |
-| `drain=` on every socket | One drain per `Composition`, read with `Inject[Drain]` |
+scopes complete, and it owns one drain for all WebSocket connections.
 
 ## What stays
 
@@ -66,8 +62,7 @@ the wire format, but server code no longer names it.
 
 Merge these steps before the next release, so applications migrate once:
 
-1. Give `Composition` the drain.
-2. Shrink the facade and rename the remaining types.
-3. Apply the table for the rest of the repository.
+1. Shrink the facade and rename the remaining types.
+2. Apply the table for the rest of the repository.
 
 Add no aliases. List each step in the [upgrade guide](24-upgrading.md).

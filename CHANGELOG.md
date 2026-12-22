@@ -58,6 +58,10 @@ All notable changes to `fastapi-canon` are documented in this file.
   `contract()` and `create_server()` to their
   [replacements](docs/24-upgrading.md#update-websocket-applications). Serving RPC
   without FastAPI is no longer supported.
+- Remove `drain=RpcDrain()` from sockets and mounts. Inject the application's drain with
+  [`Inject[RpcDrain]`](docs/integrations/websockets/03-connections-and-events.md#draining-connections)
+  and remove your own `RpcDrain` provider and shutdown code. A `Composition` now closes
+  open WebSockets when the app shuts down. WebSocket routes need a `Composition`.
 - Pass the composed app to `RpcTestClient`, `RpcTestStream` and `InMemorySocketFactory`
   and drop their other server options. Expect `RpcTestHandshakeRejected` when you enter
   a client whose handshake is refused.

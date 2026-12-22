@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 import pytest
-from dishka import Provider, Scope, from_context, make_async_container, provide
+from dishka import Provider, Scope, from_context, provide
 from fastapi import FastAPI
 from fastapi import WebSocket as FastAPIWebSocket
 from fastapi.testclient import TestClient
@@ -12,7 +12,7 @@ from fastapi_canon import Composition, Feature, Inject, Router
 from fastapi_canon.websockets import Socket, WebSocketNamespace
 from fastapi_canon.websockets.adapters.dishka import DishkaResolver
 from fastapi_canon.websockets.definition import RpcDefinition
-from tests.fixtures.websockets import app_for
+from tests.fixtures.websockets import app_with, router_for
 
 
 @dataclass(frozen=True)
@@ -105,7 +105,7 @@ def owners_app(router: Router, released: list[int] | None = None) -> FastAPI:
     return Composition(features=[feature]).build(FastAPI())
 
 
-def test_connections_use_the_app_container_installed_at_connection_time() -> None:
+def test_applications_sharing_a_router_use_their_own_container() -> None:
     channel = WebSocketNamespace("demo")
 
     @channel.method()
@@ -114,20 +114,17 @@ def test_connections_use_the_app_container_installed_at_connection_time() -> Non
 
     rpc = RpcDefinition()
     rpc.socket("/rpc", namespaces=(channel,))
-    app = app_for(rpc, Tenant("first"))
-    provider = Provider(scope=Scope.APP)
-    provider.provide(lambda: Tenant("second"), provides=Tenant)
+    router = router_for(rpc)
 
     names = []
-    with TestClient(app) as client:
-        for container in (
-            app.state.dishka_container,
-            make_async_container(provider),
+    for tenant in (Tenant("first"), Tenant("second")):
+        app = app_with(router, services=[tenant])
+        with (
+            TestClient(app) as client,
+            client.websocket_connect("/rpc") as websocket,
         ):
-            app.state.dishka_container = container
-            with client.websocket_connect("/rpc") as websocket:
-                websocket.send_json({"jsonrpc": "2.0", "id": 1, "method": "demo.name"})
-                names.append(websocket.receive_json()["result"])
+            websocket.send_json({"jsonrpc": "2.0", "id": 1, "method": "demo.name"})
+            names.append(websocket.receive_json()["result"])
     assert names == ["first", "second"]
 
 

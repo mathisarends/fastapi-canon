@@ -20,7 +20,7 @@ from .sessions import RpcSession
 async def serve(
     endpoint: RpcAnyEndpoint, socket: RpcWebSocket, options: ServeOptions
 ) -> None:
-    async with endpoint.service.drain.session():
+    async with options.drain.session():
         match endpoint:
             case RpcEndpoint():
                 await _serve_rpc(endpoint, socket, options)

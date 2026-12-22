@@ -21,7 +21,7 @@ from .connection import (
     RpcWebSocket,
 )
 from .dependencies import EmptyResolver, RpcResolver, connection_scope
-from .drain import current_drain_session
+from .drain import RpcDrain, current_drain_session
 from .endpoints import RpcAnyEndpoint, RpcEndpoint
 from .middleware import RpcMiddlewareLike, current_serving
 from .options import ServeOptions
@@ -36,6 +36,7 @@ class AcceptedConnection[EndpointT: RpcAnyEndpoint]:
     resolver: RpcResolver
     values: Mapping[type[Any], object]
     path: BaseModel | None
+    drain: RpcDrain
     middleware: tuple[RpcMiddlewareLike, ...]
     activity: NotifyActivity | None
 
@@ -91,7 +92,7 @@ async def accept_connection[EndpointT: RpcAnyEndpoint](
     if isinstance(expiry, ConnectionExpiry):
         connection.expire_at(expiry.expires_at)
     apply_value_expiry(values, connection)
-    endpoint.service.drain.ensure_open()
+    options.drain.ensure_open()
     await socket.accept(endpoint.subprotocol)
     connection.mark_accepted()
     if state is not None:
@@ -103,6 +104,7 @@ async def accept_connection[EndpointT: RpcAnyEndpoint](
         resolver,
         values,
         path,
+        options.drain,
         () if state is None else state.middleware,
         None if state is None else state.activity,
     )

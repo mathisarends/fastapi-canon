@@ -47,7 +47,6 @@ def mount_websocket(router: CanonRouter, endpoint: WebSocket) -> RegistryContrib
         context=endpoint.context,
         middleware=endpoint.middleware,
         limits=endpoint.limits,
-        drain=endpoint.drain,
     )
     mounted = mount.definition().socket(
         router.prefix + path,

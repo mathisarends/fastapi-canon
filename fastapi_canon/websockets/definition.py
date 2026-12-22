@@ -11,7 +11,6 @@ from typing import Any, Unpack, overload
 from fastapi_canon.routing import normalize_raises
 
 from .connection import Limits
-from .drain import RpcDrain
 from .endpoints import (
     RpcAnyEndpoint,
     RpcEndpoint,
@@ -47,7 +46,6 @@ class RpcDefinition:
         self._version = _service_version(options.get("version", 1))
         self._middleware = tuple(options.get("middleware", ()))
         self._limits = options.get("limits") or Limits()
-        self.drain = options.get("drain") or RpcDrain()
         self._endpoints: list[RpcAnyEndpoint] = []
         self._namespaces: set[WebSocketNamespace] = set()
         self._mounted_streams: set[FunctionType] = set()

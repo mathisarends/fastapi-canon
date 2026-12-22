@@ -8,7 +8,7 @@ For older releases, follow the linked guides for complete instructions.
 Follow the [WebSocket migration steps](integrations/websockets/11-migration.md#update-websocket-namespaces-and-clients)
 to update namespace declarations, regenerate clients and adjust telemetry filters.
 
-Then remove `CanonWebSocketRouter` and the options that only it had:
+Then replace:
 
 | Previous | Replacement |
 | --- | --- |
@@ -21,6 +21,8 @@ Then remove `CanonWebSocketRouter` and the options that only it had:
 | `hooks=` | [`Depends` in the context function](integrations/websockets/06-dependencies.md#split-a-context-function) |
 | `resolver=`, `Dishka()`, `serve_websocket()` | `Feature(providers=...)` and `Composition` |
 | `serve=` | `@router.socket` with `Inject[Socket]` |
+| `drain=` | [`Inject[RpcDrain]`](integrations/websockets/03-connections-and-events.md#draining-connections). Remove your shutdown drain. |
+| `app.include_router(router)` with WebSockets | `Composition(features=[Feature(name="tasks", routers=[router])]).build(app)` |
 | `router.contract(...)` | [`export_contracts(app)`](22-contracts.md) |
 | `namespace.create_server(...)` | [`RpcTestClient(app, path)`](integrations/websockets/13-transports.md#test-the-application) |
 
@@ -40,9 +42,8 @@ Then check clients, dashboards and tests:
 
 ## Update exception handling
 
-Existing `ValueError` and `RuntimeError` handlers keep working. To handle one kind
-of failure, catch its Canon exception. `fastapi_canon.errors.CanonError` covers
-all of them.
+Existing `ValueError` and `RuntimeError` handlers keep working. To handle one
+failure, catch its exception. `fastapi_canon.errors.CanonError` covers all.
 
 | Failure | Exception |
 | --- | --- |
