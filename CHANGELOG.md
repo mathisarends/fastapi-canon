@@ -59,6 +59,11 @@ All notable changes to `fastapi-canon` are documented in this file.
   `WebSocketOptions` with a gate that returns the value. Replace `ConnectionExpiry` with
   `@authenticated(expires_at=...)` or `connection.expire_at(timestamp)`. Follow the
   [replacements](docs/24-upgrading.md#update-websocket-applications).
+- Remove `dependencies=` from `WebSocket`, `@router.socket` and `@router.stream`. Use
+  `requires=` for checks and
+  [`Router(dependencies=...)`](docs/integrations/websockets/01-services.md#capacity-across-connections)
+  for setup and cleanup. Router dependencies run before the gates of a mount, so move
+  those gates to `requires=` on the router.
 - Remove `drain=` from sockets and mounts. Inject the application's drain with
   [`Inject[Drain]`](docs/integrations/websockets/03-connections-and-events.md#draining-connections)
   and remove your own `RpcDrain` provider and shutdown code. A `Composition` now closes

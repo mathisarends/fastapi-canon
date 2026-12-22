@@ -51,7 +51,6 @@ class RouterMount:
         *,
         requires: Requirements,
         raises: Sequence[AnyError],
-        dependencies: Sequence[Depends],
         **options: Unpack[MountOptions],
     ) -> Self:
         gates = admission_requirements(
@@ -61,7 +60,7 @@ class RouterMount:
         inherited = (error for error in router.raises if error not in gated)
         return cls(
             path=path,
-            dependencies=(*gates.dependencies, *dependencies),
+            dependencies=gates.dependencies,
             raises=tuple(dict.fromkeys((*inherited, *raises))),
             **options,
         )

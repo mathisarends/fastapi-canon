@@ -284,25 +284,33 @@ class SharedCapacity(Middleware):
                 self.active_requests -= 1
 ```
 
-Use the same instance for both and declare the error:
+Take the slot on the router and declare its error there:
 
 ```python
 from fastapi import Depends
+from fastapi_canon import Router
 
 capacity = SharedCapacity(connections=200, requests=64)
 tasks = WebSocket(
     "/rpc",
     default_namespace="tasks",
-    raises=[capacity_reached],
-    dependencies=[Depends(capacity.connection_slot)],
     middleware=[capacity],
     limits=Limits(max_pending_requests=128),
 )
+
+router = Router(
+    dependencies=[Depends(capacity.connection_slot)], raises=[capacity_reached]
+)
+router.include_websocket(tasks)
 ```
 
 The slot stays taken until the connection ends. Above the limit, Canon answers the
-handshake with status 503. Each worker process counts separately. Streams and
-sockets need their own limits.
+handshake with status 503. Each worker process counts separately. The request limit
+only counts RPC calls.
+
+- Put the [authentication gate](../../20-routers.md#protect-websocket-operations) in
+  `requires=` on the same router. Refused clients then take no slot.
+- Keep HTTP routes on another router, because every route on this one takes a slot.
 
 ## Idempotent methods
 

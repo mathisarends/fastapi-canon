@@ -491,7 +491,6 @@ class WebSocket:
         self.subprotocol = subprotocol
         self.raises = root.raises
         self.requires = options.get("requires", ())
-        self.dependencies = tuple(options.get("dependencies", ()))
         self.version = options.get("version", 1)
         self.middleware = tuple(options.get("middleware", ()))
         self.limits = options.get("limits")

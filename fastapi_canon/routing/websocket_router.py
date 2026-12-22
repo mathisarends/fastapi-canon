@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING, Any, TypedDict, Unpack
 
 from fastapi import APIRouter as FastAPIRouter
 from fastapi import WebSocket as FastAPIWebSocket
-from fastapi.params import Depends
 from starlette.routing import WebSocketRoute
 
 from fastapi_canon.errors import ConfigurationError
@@ -97,7 +96,6 @@ class WebSocketRouter(HttpRouter):
         input_content_type: str | None = None,
         summary: str | None = None,
         name: str | None = None,
-        dependencies: Sequence[Depends] = (),
         requires: Requirements = (),
         raises: Sequence[AnyError] = (),
         subprotocol: str | None = None,
@@ -110,7 +108,6 @@ class WebSocketRouter(HttpRouter):
             path,
             requires=requires,
             raises=raises,
-            dependencies=dependencies,
             name=name,
             subprotocol=subprotocol,
             **options,
@@ -138,7 +135,6 @@ class WebSocketRouter(HttpRouter):
         messages: Sequence[MessageType] | None = None,
         summary: str | None = None,
         name: str | None = None,
-        dependencies: Sequence[Depends] = (),
         requires: Requirements = (),
         raises: Sequence[AnyError] = (),
         subprotocol: str | None = None,
@@ -151,7 +147,6 @@ class WebSocketRouter(HttpRouter):
             path,
             requires=requires,
             raises=raises,
-            dependencies=dependencies,
             name=name,
             subprotocol=subprotocol,
             **options,

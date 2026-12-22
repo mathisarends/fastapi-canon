@@ -326,7 +326,8 @@ async def project_events(project_id: str) -> AsyncIterator[str]:
 
 Canon infers the event schema from the return annotation. A stream ends with
 `canon.complete`, or with `canon.problem` after a failure. Declare errors with
-`raises=` and check access in dependencies, before the stream starts.
+`raises=` and check access in a [gate](05-composition.md#access-gates), before the
+stream starts.
 
 ## Success response contracts
 
