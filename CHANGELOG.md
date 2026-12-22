@@ -64,6 +64,10 @@ All notable changes to `fastapi-canon` are documented in this file.
   [`Router(dependencies=...)`](docs/integrations/websockets/01-services.md#capacity-across-connections)
   for setup and cleanup. Router dependencies run before the gates of a mount, so move
   those gates to `requires=` on the router.
+- Namespaces passed in `namespaces=` or to `include_namespace()` now inherit the
+  [errors](docs/integrations/websockets/07-errors.md#share-errors) in the `raises=` of
+  the socket or group. Regenerate contracts and clients, and handle the added error
+  codes. For `check errors --require-complete`, create these sockets at module level.
 - Remove `drain=` from sockets and mounts. Inject the application's drain with
   [`Inject[Drain]`](docs/integrations/websockets/03-connections-and-events.md#draining-connections)
   and remove your own `RpcDrain` provider and shutdown code. A `Composition` now closes

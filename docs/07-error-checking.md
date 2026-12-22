@@ -140,6 +140,11 @@ contribute the union of their errors.
 Methods on `socket.namespace(...)` inherit the socket's `raises=` declarations.
 Nested groups created with `tasks.namespace("admin")` also inherit their parent's errors.
 
+Namespaces passed in `namespaces=` or to `include_namespace()` inherit the errors that
+every endpoint including them declares. When the endpoint has `raises=`, create it at
+module level and pass a resolvable list or tuple. Other inclusions report `CAN003`.
+Errors on a parent `Router` do not cover methods.
+
 <a name="rpc-namespace-subclasses"></a>
 
 Methods of statically resolved `WebSocketNamespace` subclasses are checked like methods of

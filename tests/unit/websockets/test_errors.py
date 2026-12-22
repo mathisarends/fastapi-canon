@@ -302,6 +302,23 @@ async def test_errors_of_a_child_namespace_do_not_reach_its_parent() -> None:
     assert response.error.data.code == "internal_error"
 
 
+def test_an_included_namespace_inherits_the_errors_of_its_group() -> None:
+    session = WebSocketNamespace("session", raises=[TASK_LOCKED])
+    source = _nested_namespaces()
+    session.include_namespace(source)
+
+    errors = {method.name: method.raises for method in session.freeze().methods}
+    assert errors == {
+        "session.tasks.read": (TASK_LOCKED, TASK_NOT_FOUND),
+        "session.tasks.admin.locked": (TASK_LOCKED, TASK_NOT_FOUND),
+        "session.tasks.admin.archived": (TASK_LOCKED, TASK_NOT_FOUND),
+    }
+    assert {method.raises for method in source.freeze().methods} == {
+        (TASK_NOT_FOUND,),
+        (TASK_NOT_FOUND, TASK_LOCKED),
+    }
+
+
 @pytest.mark.parametrize(
     ("task_id", "code"),
     [

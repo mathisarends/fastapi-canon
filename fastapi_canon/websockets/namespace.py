@@ -324,7 +324,9 @@ class WebSocketNamespace:
             )
         if namespace is self:
             raise ProtocolDefinitionError("A namespace cannot include itself")
-        snapshot = namespace.snapshot(join_rpc_name(self.name, namespace.name))
+        snapshot = namespace.snapshot(
+            join_rpc_name(self.name, namespace.name), raises=self.raises
+        )
         names = _namespace_names(self)
         included = _namespace_names(snapshot)
         duplicates = names.intersection(included)
@@ -416,20 +418,33 @@ class WebSocketNamespace:
             raise ProtocolDefinitionError(f"Duplicate RPC route: {name}")
         self._names.add(name)
 
-    def snapshot(self, namespace: str) -> WebSocketNamespace:
-        snapshot = WebSocketNamespace(namespace, connection=self.connection)
-        snapshot.error_registry = self.error_registry
-        snapshot._raises = self.raises
+    def snapshot(
+        self, namespace: str, *, raises: tuple[AnyError, ...]
+    ) -> WebSocketNamespace:
+        snapshot = WebSocketNamespace(
+            namespace, raises=raises, connection=self.connection
+        )
+        snapshot._raises = snapshot.merge_raises(self.raises)
 
         def rename(name: str) -> str:
             local = name[len(self.name) + 1 :] if self.name else name
             return join_rpc_name(namespace, local)
 
         snapshot._routes = [
-            replace(route, name=rename(route.name)) for route in self.routes
+            replace(
+                route,
+                name=rename(route.name),
+                raises=snapshot.merge_raises(route.raises),
+            )
+            for route in self.routes
         ]
         snapshot._subscriptions = [
-            replace(stream, name=rename(stream.name)) for stream in self.subscriptions
+            replace(
+                stream,
+                name=rename(stream.name),
+                raises=snapshot.merge_raises(stream.raises),
+            )
+            for stream in self.subscriptions
         ]
         snapshot._streams = [
             replace(stream, name=rename(stream.name)) for stream in self.streams
@@ -439,7 +454,7 @@ class WebSocketNamespace:
         ]
         snapshot._names = {rename(name) for name in self._names}
         snapshot._children = [
-            child.snapshot(rename(child.name)) for child in self.children
+            child.snapshot(rename(child.name), raises=raises) for child in self.children
         ]
         return snapshot
 

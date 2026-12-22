@@ -5,7 +5,7 @@ import sys
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from itertools import product
+from itertools import chain, product
 from pathlib import Path
 from types import MappingProxyType
 from typing import Literal, NamedTuple, Self
@@ -13,11 +13,13 @@ from typing import Literal, NamedTuple, Self
 from fastapi_canon.errors import ConfigurationError
 
 from .syntax import (
+    NAMESPACE_INCLUDE,
     ROUTER_INCLUDES,
     FunctionNode,
     assigned_names,
     has_parameters,
     keyword_value,
+    mounts_namespace,
     mounts_router,
     nested_statements,
     parameter_defaults,
@@ -194,14 +196,13 @@ _ITERATORS = frozenset(
         ("Iterator", "AsyncIterator", "Generator", "AsyncGenerator"),
     )
 )
-_WEBSOCKET_DECLARATIONS = frozenset(
-    {
-        "fastapi_canon.WebSocket",
-        "fastapi_canon.WebSocketNamespace",
-        "fastapi_canon.websockets.namespace.WebSocket",
-        "fastapi_canon.websockets.namespace.WebSocketNamespace",
-    }
+_ENDPOINT_DECLARATIONS = frozenset(
+    {"fastapi_canon.WebSocket", "fastapi_canon.websockets.namespace.WebSocket"}
 )
+_WEBSOCKET_DECLARATIONS = _ENDPOINT_DECLARATIONS | {
+    "fastapi_canon.WebSocketNamespace",
+    "fastapi_canon.websockets.namespace.WebSocketNamespace",
+}
 _API_ROUTERS = frozenset(
     {"fastapi_canon.Router", "fastapi_canon.routing.api_router.Router"}
 )
@@ -317,6 +318,12 @@ class _MountCall(NamedTuple):
     unconditional: bool | None
 
 
+class NamespaceMount(NamedTuple):
+    module: str
+    line: int
+    parent: ast.expr
+
+
 class _ScopeBody(NamedTuple):
     site: SourceDefinition | None
     module: str
@@ -355,6 +362,8 @@ class SourceIndex:
         self._unresolved_mounts: list[tuple[str, int]] = []
         self._router_parents: dict[ast.expr, list[_RouterInclude]] = {}
         self._feature_routers: set[ast.expr] = set()
+        self._namespace_mounts: dict[ast.expr, list[NamespaceMount]] = {}
+        self._unresolved_namespaces: list[NamespaceMount] = []
         self._error_declarations: list[tuple[str, ast.expr]] = []
         self._roots: list[Path] = []
         self._references: set[str] = set()
@@ -410,6 +419,23 @@ class SourceIndex:
                         unresolved.append((mount.module, mount.line))
         layers.reverse()
         return layers, unresolved
+
+    def namespace_mounts(
+        self, declarations: Sequence[ast.Call]
+    ) -> tuple[NamespaceMount, ...]:
+        return tuple(
+            chain.from_iterable(
+                self._namespace_mounts.get(declaration, ())
+                for declaration in declarations
+            )
+        )
+
+    @property
+    def unresolved_namespaces(self) -> tuple[NamespaceMount, ...]:
+        return tuple(dict.fromkeys(self._unresolved_namespaces))
+
+    def endpoint(self, declaration: ast.Call, module: str) -> bool:
+        return self.resolve(declaration.func, module) in _ENDPOINT_DECLARATIONS
 
     def referenced(self, module: str) -> bool:
         return module in self._references
@@ -481,6 +507,7 @@ class SourceIndex:
     def read(cls, roots: list[Path], references: Sequence[Path] = ()) -> Self:
         source = cls()
         calls: list[_MountCall] = []
+        namespaces: list[_MountCall] = []
         for root, reference in [
             *((item, False) for item in roots),
             *((item, True) for item in references),
@@ -535,6 +562,10 @@ class SourceIndex:
                                         node in unconditional if module_scope else None
                                     )
                                     calls.append(_MountCall(module, node, direct))
+                                if mounts_namespace(node):
+                                    namespaces.append(
+                                        _MountCall(module, node, module_scope)
+                                    )
                             case ast.FunctionDef() | ast.AsyncFunctionDef() if (
                                 id(node) not in indexed
                             ):
@@ -547,6 +578,8 @@ class SourceIndex:
                                 )
         for module, call, direct in calls:
             source._index_mount(call, module, unconditional=direct)
+        for module, call, resolvable in namespaces:
+            source._index_namespaces(call, module, resolvable=bool(resolvable))
         source._index_route_factories()
         return source
 
@@ -618,6 +651,36 @@ class SourceIndex:
             )
         if extends and unresolved:
             self._unresolved_mounts.append((module, call.lineno))
+
+    def _index_namespaces(
+        self, call: ast.Call, module: str, *, resolvable: bool
+    ) -> None:
+        children: Sequence[ast.expr | None]
+        included = keyword_value(call, "namespaces")
+        if isinstance(call.func, ast.Attribute) and call.func.attr == NAMESPACE_INCLUDE:
+            parent, scope = call.func.value, module
+            children = call.args or [keyword_value(call, "namespace")]
+        elif included is not None and self.websocket_contract(call, module) is not None:
+            parent = call
+            scope, sequence = self.value(included, module)
+            children = (
+                sequence.elts if isinstance(sequence, ast.List | ast.Tuple) else [None]
+            )
+        else:
+            return
+        mount = NamespaceMount(module, call.lineno, parent)
+        for child in children:
+            contract = (
+                self.websocket_contract(child, scope)
+                if resolvable and child is not None
+                else None
+            )
+            if contract is None:
+                self._unresolved_namespaces.append(mount)
+                continue
+            _, layers = contract
+            _, declaration = layers[-1]
+            self._namespace_mounts.setdefault(declaration, []).append(mount)
 
     def _extends_included_routes(
         self, node: ast.expr, module: str, seen: set[int]
