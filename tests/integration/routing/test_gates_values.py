@@ -81,13 +81,13 @@ def signed_in(connection: HTTPConnection) -> Account:
 
 
 @gate(requires=signed_in, raises=[missing])
-async def open_project(
+async def accessible_project(
     project_id: int, user: Inject[Account], projects: Inject[Projects]
 ) -> Project:
     return await projects.open(project_id, user.name)
 
 
-@gate(requires=open_project)
+@gate(requires=accessible_project)
 def small(project: Inject[Project]) -> bool:
     return project.id < 100
 
@@ -104,7 +104,7 @@ def broken() -> Project:
 
 
 def test_http_and_sse_share_the_opened_project_with_gates_and_services() -> None:
-    router = Router(prefix="/projects/{project_id}", requires=open_project)
+    router = Router(prefix="/projects/{project_id}", requires=accessible_project)
 
     @router.get("", requires=small)
     async def get(project: Inject[Project], rename: Inject[Rename]) -> str:
@@ -135,7 +135,7 @@ def test_http_and_sse_share_the_opened_project_with_gates_and_services() -> None
 
 @pytest.mark.parametrize("kind", ["socket", "stream", "rpc"])
 def test_connections_open_the_project_once_before_acceptance(kind: str) -> None:
-    router = Router(prefix="/projects/{project_id}", requires=open_project)
+    router = Router(prefix="/projects/{project_id}", requires=accessible_project)
     if kind == "socket":
 
         @router.socket("/live", requires=small)
@@ -242,7 +242,7 @@ def test_session_services_build_on_the_project_of_every_transport() -> None:
             yield Feed(f"feed-{project.id}")
             lifecycle.append(f"close {project.id}")
 
-    router = Router(prefix="/projects/{project_id}", requires=open_project)
+    router = Router(prefix="/projects/{project_id}", requires=accessible_project)
 
     @router.get("/feed")
     async def read(feed: Inject[Feed], project: Inject[Project]) -> str:
@@ -274,7 +274,7 @@ def test_a_gate_can_use_a_session_service_built_on_an_earlier_value() -> None:
         project = from_context(Project, scope=Scope.SESSION)
         quota = provide(Quota, scope=Scope.SESSION)
 
-    @gate(requires=open_project)
+    @gate(requires=accessible_project)
     def within_quota(quota: Inject[Quota]) -> bool:
         return quota.project.id == 7
 
@@ -293,7 +293,7 @@ def test_a_gate_can_use_a_session_service_built_on_an_earlier_value() -> None:
 
 def test_startup_reports_operations_without_the_gate() -> None:
     router = Router()
-    router.get("/projects/{project_id}", requires=open_project)(lambda: True)
+    router.get("/projects/{project_id}", requires=accessible_project)(lambda: True)
 
     @router.get("/latest")
     async def latest(project: Inject[Project]) -> int:
@@ -314,7 +314,7 @@ def test_startup_reports_operations_without_the_gate() -> None:
 
 @pytest.mark.parametrize("transport", ["http", "rpc"])
 def test_two_gates_cannot_supply_one_type_to_an_operation(transport: str) -> None:
-    router = Router(prefix="/projects/{project_id}", requires=open_project)
+    router = Router(prefix="/projects/{project_id}", requires=accessible_project)
     if transport == "http":
         router.get("/settings", requires=other_project)(lambda: True)
         operation = "/projects/{project_id}/settings"
@@ -328,13 +328,16 @@ def test_two_gates_cannot_supply_one_type_to_an_operation(transport: str) -> Non
         router.include_websocket(channel)
         operation = "/projects/{project_id}/live (current)"
     [issue] = _composition(router).check(FastAPI()).issues
-    assert "'open_project' and 'other_project'" in issue.message
+    assert "'accessible_project' and 'other_project'" in issue.message
     assert f"supply Project to {operation}" in issue.message
 
 
 def test_one_requirement_cannot_combine_two_sources_of_a_type() -> None:
     with pytest.raises(ConfigurationError, match="both supply Project"):
-        Router(prefix="/projects/{project_id}", requires=[open_project, other_project])
+        Router(
+            prefix="/projects/{project_id}",
+            requires=[accessible_project, other_project],
+        )
 
 
 @pytest.mark.parametrize(
@@ -349,7 +352,7 @@ def test_a_provider_cannot_hide_the_value_of_a_gate(
 ) -> None:
     bindings = Provider()
     bindings.from_context(Project, scope=scope)
-    channel = WebSocket("/projects/{project_id}", requires=open_project)
+    channel = WebSocket("/projects/{project_id}", requires=accessible_project)
 
     @channel.method(requires=requires)
     async def current(project_id: int) -> int:

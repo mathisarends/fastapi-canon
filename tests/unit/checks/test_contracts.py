@@ -266,16 +266,16 @@ class Projects:
         raise Missing()
 
 @gate(raises=[missing])
-async def open_project(project_id: int, projects: Inject[Projects]) -> Project:
+async def accessible_project(project_id: int, projects: Inject[Projects]) -> Project:
     return await projects.open(project_id)
 
 socket = WebSocket("/ws")
 
-@router.get("/projects/{project_id}", requires=open_project)
+@router.get("/projects/{project_id}", requires=accessible_project)
 async def archive(project: Inject[Project]) -> None:
     await project.archive()
 
-@socket.method(requires=open_project)
+@socket.method(requires=accessible_project)
 async def cancel(project_id: int, project: Inject[Project]) -> None:
     await project.archive()
 """)
