@@ -18,6 +18,8 @@ from fastapi_canon.websockets.codegen import (
     generate_typescript_client,
 )
 
+from tests.unit.websockets.codegen.helpers import imported_package
+
 PACKAGE = "greeting_client"
 
 
@@ -136,3 +138,55 @@ def compiled_typescript_sdk(document, tmp_path_factory):
     )
     assert checked.returncode == 0, checked.stdout + checked.stderr
     return root, node
+
+
+@pytest.fixture(scope="module")
+def client_module(
+    document: dict[str, Any],
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Iterator[ModuleType]:
+    deployed = deepcopy(document)
+    deployed["methods"] = [deployed["methods"][0]]
+    deployed["methods"][0]["servers"] = [{"name": "primary"}]
+    deployed["x-rpc-notifications"] = []
+    deployed["servers"] = [
+        {
+            "name": "primary",
+            "url": "wss://{host}/rpc",
+            "variables": {"host": {"default": "api.example.com"}},
+            "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
+        },
+        {
+            "name": "secondary",
+            "url": "wss://{host}/second",
+            "variables": {"host": {"default": "api.example.com"}},
+            "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
+        },
+    ]
+    deployed["x-canon-binary-streams"] = [
+        {
+            "name": "greeting.frames",
+            "url": "wss://{host}/frames",
+            "direction": "server-to-client",
+            "contentType": "image/jpeg",
+            "frameType": "binary",
+            "variables": {"host": {"default": "api.example.com"}},
+        }
+    ]
+    package = "connect_client"
+    root = tmp_path_factory.mktemp("connect")
+    generate_python_client(
+        deployed,
+        root / package,
+        PythonClientOptions(
+            package=package,
+            client_name="GreetingClient",
+        ),
+    )
+    with imported_package(root, package) as module:
+        yield module
+
+
+@pytest.fixture
+def pool_runtime(client_module):
+    return importlib.import_module(f"{client_module.__name__}.internal")

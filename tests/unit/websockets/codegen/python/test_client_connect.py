@@ -1,8 +1,6 @@
 import asyncio
 import importlib
 import json
-import sys
-from collections.abc import Iterator
 from copy import deepcopy
 from pathlib import Path
 from types import ModuleType
@@ -12,8 +10,6 @@ import pytest
 from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
 
 from tests.unit.websockets.codegen.helpers import closed_on_exit, imported_package
-
-PACKAGE = "connect_client"
 
 
 class FakeSocket:
@@ -60,62 +56,6 @@ class FakeNetwork:
     @property
     def urls(self) -> list[str]:
         return [socket.url for socket in self.sockets]
-
-
-@pytest.fixture(scope="module")
-def client_module(
-    document: dict[str, Any],
-    tmp_path_factory: pytest.TempPathFactory,
-) -> Iterator[ModuleType]:
-    deployed = deepcopy(document)
-    deployed["methods"] = [deployed["methods"][0]]
-    deployed["methods"][0]["servers"] = [{"name": "primary"}]
-    deployed["x-rpc-notifications"] = []
-    deployed["servers"] = [
-        {
-            "name": "primary",
-            "url": "wss://{host}/rpc",
-            "variables": {"host": {"default": "api.example.com"}},
-            "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
-        },
-        {
-            "name": "secondary",
-            "url": "wss://{host}/second",
-            "variables": {"host": {"default": "api.example.com"}},
-            "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
-        },
-    ]
-    deployed["x-canon-binary-streams"] = [
-        {
-            "name": "greeting.frames",
-            "url": "wss://{host}/frames",
-            "direction": "server-to-client",
-            "contentType": "image/jpeg",
-            "frameType": "binary",
-            "variables": {"host": {"default": "api.example.com"}},
-        }
-    ]
-    root = tmp_path_factory.mktemp("connect")
-    generate_python_client(
-        deployed,
-        root / PACKAGE,
-        PythonClientOptions(
-            package=PACKAGE,
-            client_name="GreetingClient",
-        ),
-    )
-    sys.path.insert(0, str(root))
-    importlib.invalidate_caches()
-    try:
-        yield importlib.import_module(PACKAGE)
-    finally:
-        sys.path.remove(str(root))
-        for name in [
-            name
-            for name in sys.modules
-            if name == PACKAGE or name.startswith(f"{PACKAGE}.")
-        ]:
-            del sys.modules[name]
 
 
 async def test_notifications_without_listener_do_not_close_transport(
@@ -423,7 +363,7 @@ async def test_with_transports_forwards_stream_variables(
 async def test_an_unknown_stream_variable_is_rejected(
     client_module: ModuleType,
 ) -> None:
-    streams = importlib.import_module(f"{PACKAGE}.streams")
+    streams = importlib.import_module(f"{client_module.__name__}.streams")
     info = streams.BINARY_STREAMS[streams.BinaryStreamName.GREETING_FRAMES]
 
     with pytest.raises(ValueError, match="Unknown variables"):

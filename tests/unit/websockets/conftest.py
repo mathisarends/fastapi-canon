@@ -1,7 +1,9 @@
+import asyncio
 from collections.abc import AsyncIterator
 from enum import StrEnum
 from typing import Literal
 
+import fastapi_canon.websockets.connection as connection_module
 import pytest
 from fastapi_canon import Error, Inject, WebSocketNamespace
 from fastapi_canon.websockets.protocol import RpcProtocol
@@ -115,3 +117,27 @@ def protocol() -> RpcProtocol:
 @pytest.fixture
 def handler() -> GreetingState:
     return GreetingState()
+
+
+class Timer:
+    def __init__(self, timestamp, callback):
+        self.timestamp = timestamp
+        self.callback = callback
+        self.cancelled = False
+
+    def cancel(self):
+        self.cancelled = True
+
+
+@pytest.fixture
+def expiry_clock(monkeypatch):
+    timers = asyncio.Queue()
+
+    def schedule(timestamp, callback):
+        timer = Timer(timestamp, callback)
+        timers.put_nowait(timer)
+        return timer
+
+    # smelt: ignore-next[tests/private-access] -- fires expiry on demand
+    monkeypatch.setattr(connection_module, "_schedule_expiry", schedule)
+    return timers

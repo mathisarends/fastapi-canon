@@ -11,20 +11,9 @@ from pydantic import BaseModel, TypeAdapter
 
 from tests.fixtures.rpc import socket_of
 from tests.fixtures.websockets import app_for
+from tests.unit.websockets.codegen.client_sockets import ControlledSocket
 from tests.unit.websockets.codegen.helpers import cancelled_on_exit, closed_on_exit
-from tests.unit.websockets.codegen.python.test_client_connect import (
-    client_module as client_module,
-)
-from tests.unit.websockets.codegen.python.test_runtime import (
-    ControlledSocket,
-)
-from tests.unit.websockets.codegen.python.test_runtime import (
-    websocket_runtime as websocket_runtime,
-)
-from tests.unit.websockets.codegen.python.test_runtime_reconnect import pool
-from tests.unit.websockets.codegen.python.test_runtime_reconnect import (
-    pool_runtime as pool_runtime,
-)
+from tests.unit.websockets.codegen.transport_pool import pool
 
 
 class Notifications:
