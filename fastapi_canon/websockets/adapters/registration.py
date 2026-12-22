@@ -13,7 +13,7 @@ from fastapi_canon.error.contributions import (
 )
 from fastapi_canon.routing import (
     AdmissionDependency,
-    CanonRouter,
+    HttpRouter,
     Requirements,
     admission_requirements,
 )
@@ -48,7 +48,7 @@ class RouterMount:
     @classmethod
     def declare(
         cls,
-        router: CanonRouter,
+        router: HttpRouter,
         path: str,
         *,
         requires: Requirements,

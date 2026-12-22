@@ -23,7 +23,6 @@ from fastapi_canon import (
     inspect_app,
 )
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.sse.canon import CanonStreamRouter
 
 
 class NotAuthenticated(Exception):
@@ -474,7 +473,7 @@ def test_sse_lookup_rejects_ambiguous_declarations() -> None:
     assert calls == []
 
 
-def test_specialized_sse_lookup_preserves_explicit_dishka_declarations() -> None:
+def test_stream_lookup_preserves_explicit_dishka_declarations() -> None:
     calls: list[str] = []
 
     class Services(Provider):
@@ -483,9 +482,9 @@ def test_specialized_sse_lookup_preserves_explicit_dishka_declarations() -> None
             calls.append("provider")
             return ProjectService()
 
-    router = CanonStreamRouter(namespace="legacy", route_class=DishkaRoute)
+    router = Router(namespace="legacy", route_class=DishkaRoute)
 
-    @router.stream("/events")
+    @router.get("/events", response_class=EventSourceResponse)
     async def events(service: FromDishka[ProjectService]) -> AsyncIterator[str]:
         calls.append("generator")
         yield service.name

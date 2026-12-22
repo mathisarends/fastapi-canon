@@ -418,33 +418,24 @@ async def document(document_id: UUID) -> StreamingResponse:
 
 Errors still use `application/problem+json`.
 
-## Low-level FastAPI compatibility
+## Include a FastAPI router
 
-Routers that Canon does not create, such as generated or third-party
-`fastapi.APIRouter` instances, can still declare contracts through FastAPI's
-`responses=` mapping:
+Wrap generated or third-party `fastapi.APIRouter` instances to declare their errors:
 
 ```python
 from fastapi import APIRouter
-from fastapi_canon import CanonResponse
-from fastapi_canon.openapi import install_openapi_contracts
+from fastapi_canon import Router
 
 generated_router = APIRouter()
 
 
-@generated_router.get(
-    "/private",
-    responses=api_errors.responses(
-        project_not_found,
-        http_statuses=[401, 403],
-        success=CanonResponse.json(),
-    ),
-)
+@generated_router.get("/private")
 async def private_project() -> dict[str, str]: ...
 
 
-install_openapi_contracts(app)
+router = Router(
+    include=[generated_router], raises=[project_not_found], http_statuses=[401, 403]
+)
 ```
 
-Call `install_openapi_contracts(app)` yourself only without a `Composition`.
-These routes skip the declaration checks of `fastapi_canon.Router`.
+Every included route then documents and returns these problems.

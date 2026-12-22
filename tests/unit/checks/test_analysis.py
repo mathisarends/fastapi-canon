@@ -18,13 +18,13 @@ from fastapi_canon.errors import ConfigurationError
 
 PRELUDE = """
 from fastapi_canon import Error, Feature
-from fastapi_canon.routing.http import CanonRouter
+from fastapi_canon import Router
 
 class Missing(Exception):
     pass
 
 missing = Error(error=Missing, status=404, code="missing", title="Missing")
-router = CanonRouter()
+router = Router()
 feature = Feature(name="api", routers=[router], errors=[missing])
 """
 
@@ -73,8 +73,8 @@ def test_shared_and_local_contracts(tmp_path: Path, shared: bool, listed: bool) 
     base = PRELUDE if listed else PRELUDE.replace(", errors=[missing]", "")
     prelude = (
         base.replace(
-            "router = CanonRouter(",
-            "router = CanonRouter(raises=[missing], ",
+            "router = Router(",
+            "router = Router(raises=[missing], ",
         )
         if shared
         else base
@@ -100,9 +100,9 @@ def test_api_router_operations_are_checked(tmp_path: Path, namespace: str) -> No
     report = analyze(
         tmp_path,
         PRELUDE.replace(
-            "from fastapi_canon.routing.http import CanonRouter",
-            f"from {namespace} import Router",
-        ).replace("CanonRouter(", "Router(")
+            "from fastapi_canon import Router\n",
+            f"from {namespace} import Router\n",
+        )
         + """
 @router.get('/')
 def endpoint() -> None:
@@ -132,11 +132,11 @@ def test_import_aliases_reexports_and_dishka_services(tmp_path: Path) -> None:
     report = analyze(
         tmp_path,
         """
-from fastapi_canon.routing.http import CanonRouter as Router
+from fastapi_canon import Router as CanonRouter
 from dishka.integrations.fastapi import FromDishka
 from app import Service, missing
 
-router = Router(raises=[missing])
+router = CanonRouter(raises=[missing])
 
 @router.get('/')
 async def endpoint(service: FromDishka[Service]) -> None:
@@ -256,11 +256,11 @@ def test_mro_uses_most_specific_registered_mapping(tmp_path: Path) -> None:
         tmp_path,
         PRELUDE.replace(
             'feature = Feature(name="api", routers=[router], errors=[missing])', ""
-        ).replace("router = CanonRouter()", "")
+        ).replace("router = Router()", "")
         + """
 class Specific(Missing): pass
 specific = Error(error=Specific, status=409, code='specific', title='Specific')
-router = CanonRouter(raises=[missing])
+router = Router(raises=[missing])
 feature = Feature(name="api", routers=[router], errors=[specific])
 
 @router.get('/')
@@ -315,7 +315,7 @@ def endpoint(identity: Identity) -> str:
 @pytest.mark.parametrize("location", ["router", "operation"])
 def test_router_and_operation_dependencies(tmp_path: Path, location: str) -> None:
     declarations = (
-        "router = CanonRouter(dependencies=[Depends(authentication)])"
+        "router = Router(dependencies=[Depends(authentication)])"
         if location == "router"
         else ""
     )
@@ -324,11 +324,7 @@ def test_router_and_operation_dependencies(tmp_path: Path, location: str) -> Non
     )
     report = analyze(
         tmp_path,
-        (
-            PRELUDE.replace("router = CanonRouter()", "")
-            if location == "router"
-            else PRELUDE
-        )
+        (PRELUDE.replace("router = Router()", "") if location == "router" else PRELUDE)
         + f"""
 from fastapi import Depends
 
@@ -517,8 +513,8 @@ def endpoint(value: str):
     "statement",
     [
         "router = build_router()",
-        "router = CanonRouter(raises=build_errors())",
-        "errors = [missing]; errors.append(build_error()); router = CanonRouter(raises=errors)",
+        "router = Router(raises=build_errors())",
+        "errors = [missing]; errors.append(build_error()); router = Router(raises=errors)",
     ],
 )
 def test_dynamic_and_mutated_declarations_are_incomplete(
@@ -540,9 +536,9 @@ def test_direct_nested_route_factory_is_complete(tmp_path: Path) -> None:
     report = analyze(
         tmp_path,
         """
-from fastapi_canon.routing.http import CanonRouter
+from fastapi_canon import Router
 def create_router():
-    router = CanonRouter()
+    router = Router()
     @router.get('/')
     def endpoint(): pass
     return router
@@ -709,7 +705,7 @@ def test_mutated_contract_does_not_guess_missing_errors(tmp_path: Path) -> None:
         + """
 shared = []
 shared.append(missing)
-another_router = CanonRouter(raises=shared)
+another_router = Router(raises=shared)
 @another_router.get('/')
 def endpoint(): raise Missing()
 """,
@@ -758,7 +754,7 @@ def test_direct_router_contracts(tmp_path: Path, declared: bool) -> None:
         tmp_path,
         PRELUDE
         + f"""
-secured = CanonRouter(raises={"[missing]" if declared else "[]"})
+secured = Router(raises={"[missing]" if declared else "[]"})
 @secured.get('/')
 def endpoint(): raise Missing()
 """,
@@ -775,7 +771,7 @@ from fastapi import Depends
 class Conflict(Exception): pass
 conflict = Error(error=Conflict, status=409, code='conflict', title='Conflict')
 def authentication(): raise Missing()
-secured = CanonRouter(dependencies=[Depends(authentication)], raises=[conflict])
+secured = Router(dependencies=[Depends(authentication)], raises=[conflict])
 @secured.get('/')
 def endpoint(): raise Conflict()
 """,
@@ -841,7 +837,7 @@ def test_dynamic_gate_factory_marks_router_incomplete(tmp_path: Path) -> None:
         tmp_path,
         PRELUDE
         + """
-secured = CanonRouter(requires=permission("read"))
+secured = Router(requires=permission("read"))
 @secured.get('/')
 def endpoint(): return True
 """,
@@ -852,11 +848,11 @@ def endpoint(): return True
 @pytest.mark.parametrize(
     "mounting",
     [
-        "Composition(router_factory=lambda: CanonRouter(raises=[missing]))",
-        "def make(): return CanonRouter(raises=[missing])\n"
+        "Composition(router_factory=lambda: Router(raises=[missing]))",
+        "def make(): return Router(raises=[missing])\n"
         "composition = Composition(router_factory=make)",
-        "parent = CanonRouter(raises=[missing])\nparent.include_router(router)",
-        "parent = CanonRouter(raises=[missing])\nother = CanonRouter()\n"
+        "parent = Router(raises=[missing])\nparent.include_router(router)",
+        "parent = Router(raises=[missing])\nother = Router()\n"
         "def mount(other): parent.include_router(other)\nmount(router)",
     ],
 )
@@ -904,8 +900,8 @@ def test_plain_router_factory_keeps_contract_analysis(tmp_path: Path) -> None:
         PRELUDE
         + """
 from fastapi_canon import Composition
-composition = Composition(router_factory=lambda: CanonRouter(prefix='/api'))
-parent = CanonRouter(prefix='/v1')
+composition = Composition(router_factory=lambda: Router(prefix='/api'))
+parent = Router(prefix='/v1')
 parent.include_router(router)
 @router.get('/')
 def endpoint(): raise Missing()
@@ -1039,14 +1035,14 @@ from fastapi import Depends
 
 def authenticate(): raise Missing()
 
-child = CanonRouter()
+child = Router()
 @child.get('/child')
 def included(): pass
 
 @router.get('/independent')
 def independent(): pass
 
-parent = CanonRouter(dependencies=[Depends(authenticate)])
+parent = Router(dependencies=[Depends(authenticate)])
 parent.include_router(child)
 """,
     )
@@ -1068,7 +1064,7 @@ def test_uncertain_mount_only_marks_its_child(tmp_path: Path, mount: str) -> Non
         tmp_path,
         PRELUDE
         + """
-child = CanonRouter()
+child = Router()
 @child.get('/child')
 def included(): raise Missing()
 @router.get('/independent')
@@ -1166,9 +1162,9 @@ def test_cached_inheritance_preserves_uncertain_modules(tmp_path: Path) -> None:
     report = analyze(
         tmp_path,
         """
-from fastapi_canon.routing.http import CanonRouter
+from fastapi_canon import Router
 from errors import missing
-router = CanonRouter(raises=[missing])
+router = Router(raises=[missing])
 @router.get('/first')
 def first(): pass
 @router.get('/second')

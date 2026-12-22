@@ -12,7 +12,6 @@ from fastapi_canon.diagnostics import (
     CompositionInfo,
 )
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.openapi import validate_openapi_contracts
 
 from .assembly import apply_composition
 from .background import BackgroundOptions
@@ -53,7 +52,7 @@ def build_app(
         if not apply_composition(app, composition, finalizers, background=options):
             raise_check_errors(check_composition(app, composition))
             app.openapi_schema = None
-        validate_openapi_contracts(app)
+        app.openapi()
     except BaseException:
         finalizers()
         raise

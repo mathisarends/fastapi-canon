@@ -9,7 +9,7 @@ from dishka import AsyncContainer, Provider, Scope
 from fastapi import APIRouter, FastAPI
 
 from fastapi_canon.routing import (
-    CanonRouter,
+    HttpRouter,
 )
 from fastapi_canon.traversal import iter_contract_routes
 
@@ -28,7 +28,7 @@ def websocket_type() -> type[WebSocket]:
 def socket_router(socket: WebSocket) -> APIRouter:
     from fastapi_canon.websockets.adapters import mount_websocket
 
-    router = CanonRouter()
+    router = HttpRouter()
     mount_websocket(router, socket)
     return router
 

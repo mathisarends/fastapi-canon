@@ -11,8 +11,9 @@ from examples.sse.agent_runs.generated_python import (
     ProblemError,
     ProtocolError,
 )
-from fastapi import Depends, FastAPI, Request
+from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
+from fastapi.sse import EventSourceResponse
 from fastapi_canon.sse.codegen import (
     ContractError,
     build_ir,
@@ -20,7 +21,6 @@ from fastapi_canon.sse.codegen import (
     generate_python,
     generate_typescript,
 )
-from fastapi_canon.sse.router import StreamRouter
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 from tests.unit.sse.codegen.helpers import event_document, load_package
 
@@ -146,13 +146,14 @@ def test_public_error_alias_collisions_are_diagnosed(language, suffix):
 
 
 def _problem_app():
-    router = StreamRouter()
+    router = APIRouter()
 
     def require_resource() -> None:
         raise MissingResource
 
-    @router.stream(
+    @router.get(
         "/events",
+        response_class=EventSourceResponse,
         operation_id="events",
         dependencies=[Depends(require_resource)],
         responses={

@@ -6,7 +6,7 @@ from pydantic.fields import FieldInfo
 
 from fastapi_canon.error.contributions import RegistryContributions
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.routing import CanonRouter
+from fastapi_canon.routing import HttpRouter
 from fastapi_canon.websockets.namespace import (
     WebSocket,
     WebSocketNamespace,
@@ -22,7 +22,7 @@ from fastapi_canon.websockets.protocol import RpcProtocol
 from .registration import RouterMount, mount_endpoint
 
 
-def mount_websocket(router: CanonRouter, endpoint: WebSocket) -> RegistryContributions:
+def mount_websocket(router: HttpRouter, endpoint: WebSocket) -> RegistryContributions:
     if not isinstance(endpoint, WebSocket):
         raise ConfigurationError("include_websocket expects a WebSocket")
     path = endpoint.path
@@ -61,7 +61,7 @@ def mount_websocket(router: CanonRouter, endpoint: WebSocket) -> RegistryContrib
 
 
 def mount_stream(
-    router: CanonRouter,
+    router: HttpRouter,
     mount: RouterMount,
     stream: Callable[..., Any],
     *,
@@ -88,7 +88,7 @@ def mount_stream(
 
 
 def mount_socket(
-    router: CanonRouter,
+    router: HttpRouter,
     mount: RouterMount,
     handler: Callable[..., Any],
     **declaration: Unpack[SocketDeclaration],

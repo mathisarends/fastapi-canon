@@ -9,9 +9,9 @@ services your routes use. Install `fastapi-canon[mcp]`.
 from dishka import Provider, Scope, provide
 from fastapi import FastAPI
 
-from fastapi_canon import Composition, Feature
+from fastapi_canon import Composition, Feature, Inject
 from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
-from fastapi_canon.integrations.mcp import Inject, Mcp, McpMount, McpServer
+from fastapi_canon.integrations.mcp import Mcp, McpMount, McpServer
 
 
 class PortfolioService:

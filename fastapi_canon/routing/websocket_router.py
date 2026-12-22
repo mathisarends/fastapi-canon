@@ -13,7 +13,7 @@ from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.traversal import iter_contract_routes
 
 from .gates import Requirements
-from .http import CanonRouter, IncludeRouterOptions, RouteDependency
+from .http import HttpRouter, IncludeRouterOptions, RouteDependency
 
 if TYPE_CHECKING:
     from fastapi_canon.error import AnyError
@@ -28,7 +28,7 @@ class WebSocketOptions(TypedDict, total=False):
     limits: Limits | None
 
 
-class WebSocketRouter(CanonRouter):
+class WebSocketRouter(HttpRouter):
     def add_api_websocket_route(
         self,
         path: str,

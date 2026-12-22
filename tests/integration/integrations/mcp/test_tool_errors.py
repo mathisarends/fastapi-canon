@@ -9,9 +9,9 @@ from fastmcp_tasks import TasksExtension
 from mcp.types import TextContent
 from pydantic import BaseModel, Field
 
-from fastapi_canon import Error
+from fastapi_canon import Error, Inject
 from fastapi_canon.errors import ErrorConfigurationError
-from fastapi_canon.integrations.mcp import DeclaredToolError, Inject, McpServer
+from fastapi_canon.integrations.mcp import DeclaredToolError, McpServer
 from tests.integration.integrations.mcp.test_runtime import (
     Service,
     application,

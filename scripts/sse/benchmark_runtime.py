@@ -57,8 +57,9 @@ async def _benchmark(args, directory):
     sys.path.insert(0, str(args.source_dir.resolve()))
     import fastapi_canon.sse
     import httpx
-    from fastapi import FastAPI, Query
+    from fastapi import APIRouter, FastAPI, Query
     from fastapi import Path as PathParameter
+    from fastapi.sse import EventSourceResponse
     from fastapi_canon.sse.codegen import (
         build_ir,
         export_schema,
@@ -66,7 +67,6 @@ async def _benchmark(args, directory):
         generate_typescript,
         write_files,
     )
-    from fastapi_canon.sse.router import StreamRouter
     from pydantic import BaseModel, Field
 
     class Token(BaseModel):
@@ -82,7 +82,7 @@ async def _benchmark(args, directory):
         items: list[Item]
 
     event_type = Annotated[Token | Batch, Field(discriminator="type")]
-    router = StreamRouter()
+    router = APIRouter()
 
     async def events(
         run_id: Annotated[str, PathParameter(pattern=r"^run_[a-z0-9]+$")],
@@ -91,9 +91,12 @@ async def _benchmark(args, directory):
         yield Token(type=BenchmarkEventType.TOKEN, text=run_id[:limit])
 
     events.__annotations__["return"] = AsyncIterator[event_type]
-    router.stream("/runs/{run_id}/events", operation_id="events", tags=["bench"])(
-        events
-    )
+    router.get(
+        "/runs/{run_id}/events",
+        response_class=EventSourceResponse,
+        operation_id="events",
+        tags=["bench"],
+    )(events)
     app = FastAPI()
     app.include_router(router)
     contract = build_ir(export_schema(app))

@@ -17,7 +17,7 @@ from fastapi_canon import (
 )
 from fastapi_canon.error import ErrorConfigurationError, ErrorRegistry
 from fastapi_canon.errors import ConfigurationError, ResponseConfigurationError
-from fastapi_canon.routing import CanonRouter
+from fastapi_canon.routing import HttpRouter
 
 
 class AuthenticationRequired(Exception):
@@ -60,11 +60,11 @@ def test_router_rejects_invalid_namespaces(namespace: object) -> None:
     with pytest.raises(
         ConfigurationError, match="namespace must be a dotted public identifier"
     ):
-        CanonRouter(namespace=namespace)  # type: ignore[arg-type]  # Verify invalid runtime declarations.
+        HttpRouter(namespace=namespace)  # type: ignore[arg-type]  # Verify invalid runtime declarations.
 
 
 def test_router_composes_shared_and_operation_contracts() -> None:
-    router = CanonRouter(
+    router = HttpRouter(
         prefix="/sessions",
         raises=[AUTHENTICATION_REQUIRED, SESSION_NOT_FOUND],
     )
@@ -98,7 +98,7 @@ def test_router_composes_shared_and_operation_contracts() -> None:
 
 
 def test_auto_registration_preserves_inheritance_and_operation_local_errors() -> None:
-    router = CanonRouter(raises=[AUTHENTICATION_REQUIRED])
+    router = HttpRouter(raises=[AUTHENTICATION_REQUIRED])
     router.get("/tasks", operation_id="tasks.list")(lambda: [])
     router.post(
         "/tasks/completion", operation_id="tasks.complete", raises=[SESSION_NOT_FOUND]
@@ -117,7 +117,7 @@ def test_auto_registration_preserves_inheritance_and_operation_local_errors() ->
 
 
 def test_response_status_becomes_the_route_status() -> None:
-    router = CanonRouter()
+    router = HttpRouter()
 
     @router.get("/elsewhere", response=CanonResponse.empty(status=307))
     async def elsewhere() -> None:
@@ -134,7 +134,7 @@ def test_response_status_becomes_the_route_status() -> None:
 
 
 def test_json_response_is_self_contained_without_an_openapi_hook() -> None:
-    router = CanonRouter()
+    router = HttpRouter()
 
     @router.get(
         "/health",
@@ -173,7 +173,7 @@ def test_json_response_is_self_contained_without_an_openapi_hook() -> None:
     ],
 )
 def test_all_http_decorators_accept_canon_contracts(method: str, verb: str) -> None:
-    router = CanonRouter()
+    router = HttpRouter()
     decorator = getattr(router, method)
     decorator("/route", response=CanonResponse.json())(lambda: None)
 
@@ -183,7 +183,7 @@ def test_all_http_decorators_accept_canon_contracts(method: str, verb: str) -> N
 
 
 def test_api_route_accepts_canon_contracts_for_custom_method_sets() -> None:
-    router = CanonRouter(raises=[SESSION_NOT_FOUND])
+    router = HttpRouter(raises=[SESSION_NOT_FOUND])
     router.api_route(
         "/resource",
         methods=["GET", "POST"],
@@ -199,7 +199,7 @@ def test_api_route_accepts_canon_contracts_for_custom_method_sets() -> None:
 
 @pytest.mark.parametrize("method", [HTTPMethod.GET, HTTPMethod.POST])
 def test_http_method_enum_works_with_rest_routes(method: HTTPMethod) -> None:
-    router = CanonRouter()
+    router = HttpRouter()
 
     @router.api_route("/method", methods=[method])
     async def selected_method() -> dict[str, str]:
@@ -215,21 +215,21 @@ def test_http_method_enum_works_with_rest_routes(method: HTTPMethod) -> None:
 
 
 def test_raises_registers_errors_without_an_explicit_registry() -> None:
-    router = CanonRouter(raises=[SESSION_NOT_FOUND])
+    router = HttpRouter(raises=[SESSION_NOT_FOUND])
     assert router.error_registry is not None
     assert router.error_registry.errors == (SESSION_NOT_FOUND,)
 
 
 def test_raises_rejects_conflicting_errors_at_declaration_time() -> None:
     foreign = error(SessionNotFound, 404, "foreign_session")
-    router = CanonRouter(raises=[SESSION_NOT_FOUND])
+    router = HttpRouter(raises=[SESSION_NOT_FOUND])
 
     with pytest.raises(ErrorConfigurationError, match="conflicting exception class"):
         router.get("/session", raises=[foreign])
 
 
 def test_response_rejects_mismatched_status_at_declaration_time() -> None:
-    router = CanonRouter()
+    router = HttpRouter()
 
     with pytest.raises(ResponseConfigurationError, match="status_code is 200"):
         router.get(
@@ -240,7 +240,7 @@ def test_response_rejects_mismatched_status_at_declaration_time() -> None:
 
 
 def test_bodyless_response_rejects_explicit_model_at_declaration_time() -> None:
-    router = CanonRouter()
+    router = HttpRouter()
 
     with pytest.raises(ResponseConfigurationError, match="response_model conflicts"):
         router.get(
@@ -251,7 +251,7 @@ def test_bodyless_response_rejects_explicit_model_at_declaration_time() -> None:
 
 
 def test_canon_contract_rejects_conflicting_fastapi_response() -> None:
-    router = CanonRouter()
+    router = HttpRouter()
 
     with pytest.raises(ResponseConfigurationError, match="conflicts with a FastAPI"):
         router.get(
@@ -262,7 +262,7 @@ def test_canon_contract_rejects_conflicting_fastapi_response() -> None:
 
 
 def test_nested_reused_router_preserves_contracts_and_streaming_runtime() -> None:
-    router = CanonRouter(
+    router = HttpRouter(
         generate_unique_id_function=generate_unique_id,
         raises=[SESSION_NOT_FOUND],
     )
@@ -295,7 +295,7 @@ def test_nested_reused_router_preserves_contracts_and_streaming_runtime() -> Non
 
 
 def test_hidden_routes_still_validate_canon_declarations() -> None:
-    router = CanonRouter()
+    router = HttpRouter()
     with pytest.raises(ResponseConfigurationError, match="status_code is 200"):
         router.get(
             "/hidden",

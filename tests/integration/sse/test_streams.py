@@ -24,7 +24,7 @@ from examples.streams.app import (
     router,
     run_not_found,
 )
-from fastapi import Depends, FastAPI
+from fastapi import APIRouter, Depends, FastAPI
 from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 from fastapi_canon import (
@@ -35,11 +35,6 @@ from fastapi_canon import (
     Router,
 )
 from fastapi_canon.error import ErrorConfigurationError
-from fastapi_canon.routing import (
-    CanonRouter,
-)
-from fastapi_canon.sse.canon import CanonStreamRouter
-from fastapi_canon.sse.router import StreamRouter
 from starlette.types import Message, Receive, Send
 from starlette.types import Scope as ASGIScope
 
@@ -51,10 +46,7 @@ def stream_app() -> FastAPI:
     return create_app()
 
 
-def test_router_combines_native_bases_and_feature_discovers_registry() -> None:
-    assert isinstance(CanonStreamRouter(), CanonRouter)
-    assert isinstance(CanonStreamRouter(), StreamRouter)
-    assert isinstance(router, Router)
+def test_feature_discovers_stream_errors() -> None:
     assert tuple(feature.error_registry or ()) == (
         authentication_required,
         run_not_found,
@@ -65,9 +57,13 @@ def test_shared_and_local_raises_are_deduplicated_with_shared_status() -> None:
     other = Error(
         error=KeyError, status=404, code="other_missing", title="Other missing"
     )
-    combined = CanonStreamRouter(raises=[run_not_found, run_not_found])
+    combined = Router(raises=[run_not_found, run_not_found])
 
-    @combined.stream("/events", raises=[run_not_found, other, other])
+    @combined.get(
+        "/events",
+        response_class=EventSourceResponse,
+        raises=[run_not_found, other, other],
+    )
     async def events() -> AsyncIterator[RunEvent]:
         yield RunCompleted(run_id=1)
 
@@ -98,11 +94,15 @@ def test_invalid_canon_declarations(
 ) -> None:
     with pytest.raises(ErrorConfigurationError, match=message):
         if scope == "router":
-            CanonStreamRouter(**options)
+            Router(**options)
         else:
-            selected = CanonStreamRouter()
+            selected = Router()
 
-            @selected.stream("/events", raises=options.get("raises", ()))
+            @selected.get(
+                "/events",
+                response_class=EventSourceResponse,
+                raises=options.get("raises", ()),
+            )
             async def events() -> AsyncIterator[RunEvent]:
                 yield RunCompleted(run_id=1)
 
@@ -175,11 +175,11 @@ def test_successful_typed_streams(
 
 @pytest.mark.parametrize("with_errors", [False, True])
 def test_sync_generators_and_composition_router_factory(with_errors: bool) -> None:
-    sync = CanonStreamRouter(
+    sync = Router(
         raises=[run_not_found] if with_errors else (),
     )
 
-    @sync.stream("/sync")
+    @sync.get("/sync", response_class=EventSourceResponse)
     def events() -> Iterator[RunEvent]:
         yield RunCompleted(run_id=2)
 
@@ -234,21 +234,25 @@ def test_native_stream_contract_validation_is_preserved(
     options: dict[str, Any], exception: type[Exception]
 ) -> None:
     with pytest.raises(exception):
-        CanonStreamRouter().stream("/events", **options)
+        Router().api_route("/events", response_class=EventSourceResponse, **options)
 
 
 def test_native_stream_endpoint_must_be_a_typed_generator() -> None:
     with pytest.raises(TypeError, match="generator"):
 
-        @CanonStreamRouter().stream("/events")
+        @Router().get("/events", response_class=EventSourceResponse)
         async def invalid() -> RunCompleted:
             return RunCompleted(run_id=1)
 
 
 def test_http_method_enum_supports_multiple_native_stream_methods() -> None:
-    selected = CanonStreamRouter()
+    selected = Router()
 
-    @selected.stream("/events", methods=[HTTPMethod.GET, HTTPMethod.POST])
+    @selected.api_route(
+        "/events",
+        response_class=EventSourceResponse,
+        methods=[HTTPMethod.GET, HTTPMethod.POST],
+    )
     async def events() -> AsyncIterator[RunEvent]:
         yield RunCompleted(run_id=1)
 
@@ -372,9 +376,13 @@ def test_stream_service_uses_independent_scope_after_http_cleanup(
 
 
 def test_compilation_preserves_entire_native_sse_contract() -> None:
-    native = StreamRouter()
+    native = APIRouter()
 
-    @native.stream("/{run_id}")
+    @native.get(
+        "/{run_id}",
+        response_class=EventSourceResponse,
+        response_description="Stream of JSON events",
+    )
     async def events(run_id: int) -> AsyncIterator[RunEvent]:
         yield RunCompleted(run_id=run_id)
 
@@ -410,9 +418,11 @@ def test_compilation_preserves_entire_native_sse_contract() -> None:
 
 
 def test_composition_dependency_preserves_typed_sse_and_runs_before_streaming() -> None:
-    selected = CanonStreamRouter()
+    selected = Router()
 
-    @selected.stream("/policy-events", raises=[run_not_found])
+    @selected.get(
+        "/policy-events", response_class=EventSourceResponse, raises=[run_not_found]
+    )
     async def events() -> AsyncIterator[RunEvent]:
         yield RunCompleted(run_id=1)
 
@@ -441,14 +451,17 @@ def test_composition_dependency_preserves_typed_sse_and_runs_before_streaming() 
 
 
 def test_generator_body_errors_happen_after_response_start() -> None:
-    selected = CanonStreamRouter()
+    selected = Router()
     calls: list[str] = []
 
     async def before_start() -> None:
         calls.append("dependency")
 
-    @selected.stream(
-        "/late/{run_id}", raises=[run_not_found], dependencies=[Depends(before_start)]
+    @selected.get(
+        "/late/{run_id}",
+        response_class=EventSourceResponse,
+        raises=[run_not_found],
+        dependencies=[Depends(before_start)],
     )
     async def late(run_id: int) -> AsyncIterator[RunEvent]:
         calls.append("generator")

@@ -1,11 +1,32 @@
 import inspect
 import logging
-from collections.abc import AsyncGenerator, AsyncIterator, Callable, Sequence
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterable,
+    AsyncIterator,
+    Callable,
+    Generator,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from contextlib import aclosing
 from functools import wraps
-from typing import Any, cast, get_type_hints
+from types import UnionType
+from typing import (
+    Any,
+    TypeAliasType,
+    Union,
+    cast,
+    get_args,
+    get_origin,
+    get_type_hints,
+)
 
 from fastapi import Request
+from fastapi.routing import APIRoute
+from fastapi.sse import ServerSentEvent
 from pydantic import TypeAdapter
 from starlette.concurrency import iterate_in_threadpool
 from starlette.routing import Match
@@ -14,64 +35,54 @@ from fastapi_canon.error import AnyError, ErrorConfigurationError, ErrorRegistry
 from fastapi_canon.error.catalog import app_registry, internal_problem, problem_for
 from fastapi_canon.error.openapi import inherited_contract
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.routing import (
-    CanonRouter,
-    normalize_raises,
-)
+from fastapi_canon.routing import APIRouteOptions
 from fastapi_canon.traversal import iter_contract_routes
-
-from .router import (
-    ServerSentEvent,
-    StreamRouter,
-    validate_endpoint,
-)
 
 logger = logging.getLogger(__name__)
 
-
-class CanonStreamRouter(CanonRouter, StreamRouter):
-    def stream[Endpoint: Callable[..., Any]](
-        self,
-        path: str,
-        *,
-        methods: list[str] | None = None,
-        raises: Sequence[AnyError] = (),
-        # smelt: ignore-next[typing/implicit-keyword-contract] -- FastAPI route options
-        **options: Any,
-    ) -> Callable[[Endpoint], Endpoint]:
-        local = normalize_raises(raises, parameter="raises")
-        errors = tuple(dict.fromkeys((*self.raises, *local)))
-        self._register_errors(errors)
-        registry = self.error_registry
-        extra = dict(options.pop("openapi_extra", None) or {})
-        if "x-canon-stream" in extra:
-            raise ErrorConfigurationError(
-                "x-canon-stream is owned by CanonStreamRouter"
-            )
-        extra["x-canon-stream"] = {
-            "version": 1,
-            "errorIds": [str(id(error)) for error in errors],
-        }
-        options["openapi_extra"] = extra
-
-        register = super().stream(path, methods=methods, raises=local, **options)
-
-        def decorate(endpoint: Endpoint) -> Endpoint:
-            item_type = validate_endpoint(endpoint)
-            wrapped = _terminal_stream(endpoint, registry, errors, item_type=item_type)
-            register(wrapped)
-            return endpoint
-
-        return decorate
+_MODEL_FILTERS = (
+    "response_model_exclude",
+    "response_model_exclude_none",
+    "response_model_exclude_unset",
+    "response_model_exclude_defaults",
+)
+_ASYNC = (AsyncIterator, AsyncIterable, AsyncGenerator)
+_SYNC = (Iterator, Iterable, Generator)
 
 
-def _terminal_stream(
+def stream_operations(
+    options: APIRouteOptions,
+    errors: Sequence[AnyError],
+    *,
+    generate_id: Callable[[APIRoute], str],
+) -> tuple[APIRouteOptions, ...]:
+    _check_options(options)
+    extra = dict(options.get("openapi_extra") or {})
+    if "x-canon-stream" in extra:
+        raise ErrorConfigurationError("x-canon-stream is reserved for Canon")
+    extra["x-canon-stream"] = {
+        "version": 1,
+        "errorIds": [str(id(error)) for error in errors],
+    }
+    shared: APIRouteOptions = {
+        "response_description": "Stream of JSON events",
+        **options,
+        "openapi_extra": extra,
+    }
+    methods = _stream_methods(options.get("methods"))
+    if len(methods) == 1:
+        return ({**shared, "methods": methods},)
+    return tuple(
+        _method_operation(shared, method, generate_id=generate_id) for method in methods
+    )
+
+
+def stream_endpoint(
     endpoint: Callable[..., Any],
     registry: ErrorRegistry | None,
-    errors: tuple[AnyError, ...],
-    *,
-    item_type: Any,
+    errors: Sequence[AnyError],
 ) -> Callable[..., Any]:
+    item_type = _event_type(endpoint)
     hints = get_type_hints(endpoint, include_extras=True)
     adapter = TypeAdapter(item_type)
     signature = inspect.signature(endpoint)
@@ -199,6 +210,108 @@ def _terminal_stream(
         endpoint, "__canon_declared_endpoint__", endpoint
     )
     return wrapped
+
+
+def _check_options(options: APIRouteOptions) -> None:
+    if "response_model" in options:
+        raise TypeError("Streams infer their response model from the event type")
+    changed = _changed_serialization(options)
+    if changed is not None:
+        raise TypeError(f"{changed} would change the stream's exported event contract")
+    status = options.get("status_code")
+    if status is not None and (not 200 <= status < 300 or status in (204, 205)):
+        raise ConfigurationError(
+            "A stream must use a successful status code with a body"
+        )
+
+
+def _changed_serialization(options: Mapping[str, object]) -> str | None:
+    if options.get("response_model_include") is not None:
+        return "response_model_include"
+    if options.get("response_model_by_alias", True) is not True:
+        return "response_model_by_alias"
+    return next((name for name in _MODEL_FILTERS if options.get(name)), None)
+
+
+def _stream_methods(methods: Sequence[str] | None) -> list[str]:
+    selected = ["GET"] if methods is None else [method.upper() for method in methods]
+    if not selected or not set(selected) <= {"GET", "POST"}:
+        raise ConfigurationError("Streams support GET and POST only")
+    return list(dict.fromkeys(selected))
+
+
+def _method_operation(
+    options: APIRouteOptions, method: str, *, generate_id: Callable[[APIRoute], str]
+) -> APIRouteOptions:
+    operation: APIRouteOptions = {**options, "methods": [method]}
+    explicit = options.get("operation_id")
+    if explicit is not None:
+        operation["operation_id"] = f"{explicit}_{method.lower()}"
+    else:
+        operation["generate_unique_id_function"] = lambda route: (
+            f"{generate_id(route)}_{method.lower()}"
+        )
+    return operation
+
+
+def _event_type(endpoint: Callable[..., Any]) -> Any:
+    try:
+        annotation = get_type_hints(endpoint, include_extras=True).get("return")
+    except (NameError, TypeError) as exc:
+        raise TypeError(
+            f"Cannot resolve stream annotation for {endpoint.__name__}"
+        ) from exc
+    if inspect.isasyncgenfunction(endpoint):
+        origins = _ASYNC
+    elif inspect.isgeneratorfunction(endpoint):
+        origins = _SYNC
+    else:
+        raise TypeError("A stream endpoint must be a generator function using yield")
+    args = get_args(annotation)
+    if get_origin(annotation) not in origins or not args:
+        raise TypeError(
+            "A stream must declare AsyncIterator[Event] (or Iterable[Event] for def)"
+        )
+    item = _payload_type(args[0])
+    if _has_any(item) or item is ServerSentEvent:
+        raise TypeError(
+            "Declare a concrete JSON event type, not Any or ServerSentEvent"
+        )
+    adapter = TypeAdapter(item)
+    try:
+        adapter.json_schema(mode="serialization")
+    except Exception as exc:
+        raise TypeError(f"Unsupported stream item type: {item!r}") from exc
+    return item
+
+
+def _payload_type(item: Any) -> Any:
+    if isinstance(item, TypeAliasType):
+        payload = _payload_type(item.__value__)
+        if payload is ServerSentEvent:
+            return payload
+        return item if payload is item.__value__ else payload
+    if get_origin(item) in (UnionType, Union) and ServerSentEvent in get_args(item):
+        payloads = (
+            member for member in get_args(item) if member is not ServerSentEvent
+        )
+        item = next(payloads)
+        for member in payloads:
+            item = item | member
+    return item
+
+
+def _has_any(annotation: Any, seen: frozenset[int] = frozenset()) -> bool:
+    if annotation is Any or any(
+        annotation is item for item in (object, dict, list, tuple, set)
+    ):
+        return True
+    if id(annotation) in seen:
+        return False
+    seen = seen | {id(annotation)}
+    if isinstance(annotation, TypeAliasType):
+        return _has_any(annotation.__value__, seen)
+    return any(_has_any(arg, seen) for arg in get_args(annotation))
 
 
 def _inherited_stream_errors(request: Request) -> tuple[AnyError, ...]:

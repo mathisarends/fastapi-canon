@@ -10,6 +10,7 @@ from starlette.routing import BaseRoute, WebSocketRoute
 
 from fastapi_canon.errors import ConfigurationError, ResponseConfigurationError
 
+from .declarations import normalize_raises
 from .gates import (
     Requirements,
     admission_dependency,
@@ -19,6 +20,7 @@ from .http import APIRouteOptions as APIRouteOptions
 from .http import IncludeRouterOptions as IncludeRouterOptions
 from .http import RouteOptions as RouteOptions
 from .http import RouterOptions as RouterOptions
+from .http import distinct_errors
 from .injected_route import InjectedRoute, inject_endpoint
 from .websocket_router import WebSocketOptions as WebSocketOptions
 from .websocket_router import WebSocketRouter
@@ -95,46 +97,40 @@ class Router(WebSocketRouter):
             raise ResponseConfigurationError(
                 f"stream {path!r} infers its event contract; remove response="
             )
-        return self._stream(
-            path,
-            raises=raises,
-            requires=requires,
-            http_statuses=http_statuses,
-            options=kwargs,
-        )
+        from fastapi_canon.sse.streams import stream_endpoint, stream_operations
 
-    def _stream[Endpoint: Callable[..., Any]](
-        self,
-        path: str,
-        *,
-        raises: Sequence[AnyError],
-        http_statuses: Sequence[int],
-        requires: Requirements,
-        options: APIRouteOptions,
-    ) -> Callable[[Endpoint], Endpoint]:
-        from fastapi_canon.sse.canon import CanonStreamRouter
-
+        local = normalize_raises(raises, parameter="raises")
         gates = gate_requirements(requires, path=self.prefix + path)
-        adapter = CanonStreamRouter(
-            dependencies=gates.dependencies,
-            namespace=self.namespace,
-            generate_unique_id_function=self.generate_unique_id_function,
-            raises=tuple(dict.fromkeys((*self.raises, *gates.raises))),
-            http_statuses=self.http_statuses,
+        errors = distinct_errors((*self.raises, *gates.raises, *local))
+        operations = stream_operations(
+            kwargs,
+            errors,
+            generate_id=kwargs.get(
+                "generate_unique_id_function", self.generate_unique_id_function
+            ),
         )
-        register = adapter.stream(
-            path,
-            raises=raises,
-            http_statuses=http_statuses,
-            **options,
-        )
+        self._register_errors(errors)
+        registry = self.error_registry
+        register = [
+            super(Router, self).api_route(
+                path,
+                raises=local,
+                http_statuses=http_statuses,
+                requires=requires,
+                **operation,
+            )
+            for operation in operations
+        ]
 
-        def decorate(endpoint: Endpoint) -> Endpoint:
-            if issubclass(self.route_class, InjectedRoute):
-                register(inject_endpoint(endpoint))
-            else:
-                register(endpoint)
-            self.include_router(adapter)
+        def decorate(endpoint: CallableT) -> CallableT:
+            source = (
+                inject_endpoint(endpoint)
+                if issubclass(self.route_class, InjectedRoute)
+                else endpoint
+            )
+            streamed = stream_endpoint(source, registry, errors)
+            for add in register:
+                add(streamed)
             return endpoint
 
         return decorate

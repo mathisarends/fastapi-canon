@@ -24,7 +24,7 @@ from fastapi_canon.error.contracts import (
 from fastapi_canon.error.openapi import inherited_contract
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.routing import (
-    CanonRouter,
+    HttpRouter,
     RouteDependency,
     injected_resolver_dependency,
     route_provenance,
@@ -75,7 +75,7 @@ def describe_composition(
         error_origins = dict(provenance.error_origins) if provenance is not None else {}
         for error in dict.fromkeys((*inherited, *declared)):
             origin = error_origins.get(str(id(error)), "route")
-            if origin == "route" and isinstance(router, CanonRouter):
+            if origin == "route" and isinstance(router, HttpRouter):
                 if error in router.gate_errors:
                     origin = "router.requires"
                 elif error in router.raises:
@@ -206,7 +206,7 @@ def _dependencies(
     }
     for dependency in router.dependencies:
         origins[id(dependency)] = "router"
-    if isinstance(router, CanonRouter):
+    if isinstance(router, HttpRouter):
         for dependency in router.gate_dependencies:
             origins[id(dependency)] = "router.requires"
     origins.update(declared)

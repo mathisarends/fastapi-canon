@@ -2,7 +2,7 @@ from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
 from .declarations import Mcp, McpMount
-from .dependencies import Inject, McpScope
+from .dependencies import McpScope
 
 if TYPE_CHECKING:
     from .server import McpServer
@@ -10,7 +10,6 @@ if TYPE_CHECKING:
 
 __all__ = [
     "DeclaredToolError",
-    "Inject",
     "Mcp",
     "McpMount",
     "McpScope",

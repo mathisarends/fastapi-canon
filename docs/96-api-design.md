@@ -50,11 +50,7 @@ the wire format, but server code no longer names it.
 
 | Area | Second way | Change |
 | --- | --- | --- |
-| MCP | `fastapi_canon.integrations.mcp.Inject` is the root `Inject` | Remove the export |
 | Client generation | `sse` and `websockets` commands with their own configuration beside `generate` | Keep `generate` and `contracts export`. Both formats stay available as targets. |
-| Assembly | `ErrorRegistry` and `install_openapi_contracts` serve apps without `Composition` | Make them internal |
-| SSE | `CanonStreamRouter` builds a router for every route | Register routes directly |
-| Routing | `CanonRouter` keeps the prefix internally | Rename it |
 
 `CanonResponse` keeps its prefix, because `Response` would hide FastAPI's class.
 

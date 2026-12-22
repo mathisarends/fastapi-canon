@@ -127,7 +127,7 @@ def route_provenance(value: object) -> RouteProvenance | None:
     return value.provenance if isinstance(value, _RouteMetadata) else None
 
 
-class CanonRouter(APIRouter):
+class HttpRouter(APIRouter):
     def __init__(
         self,
         *,
@@ -179,7 +179,7 @@ class CanonRouter(APIRouter):
         super().include_router(
             router, **cast(_IncludeRouterOptions[params.Depends], kwargs)
         )
-        if isinstance(router, CanonRouter):
+        if isinstance(router, HttpRouter):
             self._included_error_registries.extend(router.error_registries)
         else:
             self._included_error_registries.extend(error_registries(router))
@@ -282,7 +282,7 @@ class CanonRouter(APIRouter):
                     ),
                 ),
             }
-            return super(CanonRouter, self).api_route(
+            return super(HttpRouter, self).api_route(
                 path, **cast(_APIRouteOptions[params.Depends], configured)
             )(endpoint)
 

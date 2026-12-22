@@ -22,7 +22,6 @@ _API_ROUTERS = frozenset(
         "fastapi_canon.routing.api_router.Router",
     }
 )
-_CANON_ROUTERS = frozenset({"fastapi_canon.routing.http.CanonRouter", *_API_ROUTERS})
 _EVENT_STREAM_RESPONSES = frozenset({"fastapi.sse.EventSourceResponse"})
 _ERROR = "fastapi_canon.Error"
 _ERRORS = frozenset(
@@ -177,8 +176,7 @@ class CheckContracts:
                     if isinstance(router, ast.Call)
                     else None
                 )
-                supported = _API_ROUTERS if transport == "sse" else _CANON_ROUTERS
-                if constructor not in supported:
+                if constructor not in _API_ROUTERS:
                     if constructor in {
                         "fastapi.APIRouter",
                         "fastapi.routing.APIRouter",

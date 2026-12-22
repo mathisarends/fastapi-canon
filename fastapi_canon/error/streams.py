@@ -13,9 +13,9 @@ def compile_stream_contract(
     responses: dict[str, Any],
     components: dict[str, Any],
     *,
-    registry: ErrorCatalog | None,
+    registry: ErrorCatalog,
 ) -> None:
-    base = registry.type_base if registry is not None else None
+    base = registry.type_base
     internal_type = (
         f"{base}/internal_server_error"
         if base
