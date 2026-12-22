@@ -5,7 +5,6 @@ from uuid import uuid4
 
 from structlog.contextvars import bound_contextvars
 
-from fastapi_canon.logging import RequestLogging
 from fastapi_canon.websockets import (
     Middleware,
     RpcConnectionOutcome,
@@ -13,6 +12,8 @@ from fastapi_canon.websockets import (
     RpcRequestOutcome,
     RpcRequestScope,
 )
+
+from .config import RequestLogging
 
 logger = logging.getLogger("fastapi_canon.access")
 

@@ -63,6 +63,21 @@ and its subclasses remain `ValueError`.
 | Client generation | `GenerationError` from `fastapi_canon.codegen` |
 | Missing optional dependency | `MissingDependencyError` from `fastapi_canon.errors` |
 
+## Activate logging with functions
+
+In workers, commands and Uvicorn startup, pass your `Logging` settings to
+`activate_logging` and `uvicorn_config`.
+
+```python
+from fastapi_canon.logging import Logging, activate_logging, uvicorn_config
+
+logs = Logging()
+with activate_logging(logs, service="worker"):
+    run_worker()
+
+log_config = uvicorn_config(logs, service="api")
+```
+
 ## Update log context
 
 With `Logging`, requests, WebSocket connections and background jobs no longer

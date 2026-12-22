@@ -8,7 +8,7 @@ _active: _Isolate | None = None
 
 
 @contextmanager
-def activated_job_logging(isolate: _Isolate) -> Iterator[None]:
+def correlated_jobs(isolate: _Isolate) -> Iterator[None]:
     global _active
     _active = isolate
     try:

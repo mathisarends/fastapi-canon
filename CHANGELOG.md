@@ -73,6 +73,9 @@ All notable changes to `fastapi-canon` are documented in this file.
   `Logging(fields=...)`. Allow `job_name` and `job_id` in background records and
   plain UUID strings in place of `UUID('...')`.
   See the [upgrade guide](docs/24-upgrading.md#update-log-context).
+- Replace `logs.activate(service=...)` with `activate_logging(logs, service=...)`
+  and `logs.uvicorn_config(service=...)` with `uvicorn_config(logs, service=...)`.
+  Import both from `fastapi_canon.logging`.
 
 ### Added
 

@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
-from typing import Protocol
+from collections.abc import Mapping
 from urllib.parse import unquote_plus
 from uuid import UUID
 
 from pydantic import SecretBytes, SecretStr
 from structlog.typing import EventDict, WrappedLogger
+
+from .config import Redaction
 
 _REDACTED = "[REDACTED]"
 _SECRET_KEYS = frozenset(
@@ -33,22 +34,8 @@ _BEARER = re.compile(r"""Bearer[ \t]+[^\s,;'"]+""", re.IGNORECASE)
 _QUERY = re.compile(r"""[?&]([^?&#=\s'"]+)=([^&#\s'"]*)""")
 
 
-class RedactionSettings(Protocol):
-    @property
-    def keys(self) -> Sequence[str]:
-        """Additional field names whose values are secret."""
-
-    @property
-    def query_params(self) -> Sequence[str]:
-        """Additional query parameters whose values are secret."""
-
-    @property
-    def patterns(self) -> Sequence[re.Pattern[str]]:
-        """Patterns whose matches are secret in any text."""
-
-
 class MaskSecrets:
-    def __init__(self, options: RedactionSettings) -> None:
+    def __init__(self, options: Redaction) -> None:
         self._keys = _SECRET_KEYS.union(map(_normalized, options.keys))
         self._params = self._keys.union(map(_normalized, options.query_params))
         self._patterns = options.patterns

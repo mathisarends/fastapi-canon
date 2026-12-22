@@ -136,7 +136,9 @@ unfiltered. Keep bodies, prompts and private data out of logs.
 Reuse your settings without building an app.
 
 ```python
-with logs.activate(service="market-data"):
+from fastapi_canon.logging import activate_logging
+
+with activate_logging(logs, service="market-data"):
     run_worker()
 ```
 
@@ -150,11 +152,12 @@ and error messages, including those outside the app lifespan.
 
 ```python
 import uvicorn
+from fastapi_canon.logging import uvicorn_config
 
 if __name__ == "__main__":
     uvicorn.run(
         "app.main:app",
-        log_config=logs.uvicorn_config(service=service),
+        log_config=uvicorn_config(logs, service=service),
         access_log=False,
     )
 ```

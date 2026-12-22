@@ -7,6 +7,7 @@ example, not a release target.
 ```text
 fastapi_canon/          Library and public facades
   composition/         Features, installation, checks and application lifecycle
+  logging/             Log settings, output, redaction and access records
   routing/             HTTP routing, transport composition and dependency injection
   contracts/           Application contract export
   diagnostics/         Immutable descriptions and check results
@@ -34,6 +35,7 @@ The dependency map and source policies are enforced by [Smelt](../smelt.yml).
 | Values and responses | Framework-independent data, metadata and rendering; standard library and Pydantic only |
 | HTTP/OpenAPI adapters | Consume values and the read-only `ErrorCatalog` protocol |
 | Routing | Builds on HTTP adapters |
+| Logging | Configures process-wide output, log contexts and access records; never imports composition |
 | Composition | Owns feature installation, routing, Dishka and lifecycle integration |
 | Contracts | Exports the installed application's contracts without starting its runtime |
 | SSE and WebSockets | Own their transport contracts and runtimes independently |
