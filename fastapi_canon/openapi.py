@@ -4,7 +4,6 @@ from typing import Any
 from fastapi import FastAPI
 
 from .error import ErrorConfigurationError
-from .error.openapi import install_openapi
 from .errors import ConfigurationError
 
 
@@ -24,24 +23,6 @@ def export_openapi(app: FastAPI) -> dict[str, Any]:
         )
     document["openapi"] = "3.2.0"
     return document
-
-
-def install_openapi_contracts(app: FastAPI) -> None:
-    _validate_app(app)
-    if app.openapi_schema is not None:
-        msg = "install OpenAPI contracts before generating or caching OpenAPI"
-        raise ErrorConfigurationError(msg)
-    install_openapi(
-        None,
-        app,
-        include_validation_error=False,
-        include_http_exceptions=False,
-    )
-
-
-def validate_openapi_contracts(app: FastAPI) -> None:
-    _validate_app(app)
-    app.openapi()
 
 
 def _validate_app(app: object) -> None:

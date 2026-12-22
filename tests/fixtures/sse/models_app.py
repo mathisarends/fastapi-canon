@@ -3,8 +3,8 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, Header, Query
-from fastapi_canon.sse.router import StreamRouter
+from fastapi import APIRouter, FastAPI, Header, Query
+from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel, Field
 
 
@@ -29,10 +29,15 @@ class DoneEvent(BaseModel):
 
 type FixtureEvent = Annotated[NestedEvent | DoneEvent, Field(discriminator="type")]
 
-router = StreamRouter(tags=["fixtures"])
+router = APIRouter(tags=["fixtures"])
 
 
-@router.stream("/nested/{item_id}", operation_id="nested_events")
+@router.get(
+    "/nested/{item_id}",
+    response_class=EventSourceResponse,
+    response_description="Stream of JSON events",
+    operation_id="nested_events",
+)
 async def nested_events(
     item_id: int,
     labels: Annotated[list[str] | None, Query()] = None,

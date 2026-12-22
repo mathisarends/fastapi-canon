@@ -1,7 +1,6 @@
 from typing import Annotated, get_args, get_type_hints
 
 from fastapi_canon import Inject
-from fastapi_canon.integrations.mcp import Inject as McpInject
 from fastapi_canon.routing import (
     injected_dependency,
     injected_resolver_dependency,
@@ -9,10 +8,6 @@ from fastapi_canon.routing import (
 
 type Service = Inject[str]
 type WrappedService = Annotated[Service, "other metadata"]
-
-
-def test_injection_is_shared_across_transports() -> None:
-    assert Inject is McpInject
 
 
 def test_aliases_keep_the_dependency_type() -> None:

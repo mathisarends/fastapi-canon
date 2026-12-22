@@ -8,9 +8,9 @@ from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
+from fastapi.sse import EventSourceResponse
 from fastapi_canon.sse.codegen import build_ir, export_schema, write_files
-from fastapi_canon.sse.router import StreamRouter
 
 
 def event_contract(event_type):
@@ -18,13 +18,15 @@ def event_contract(event_type):
 
 
 def event_document(event_type):
-    router = StreamRouter()
+    router = APIRouter()
 
     async def events():
         yield None
 
     events.__annotations__["return"] = AsyncIterator[event_type]
-    router.stream("/events", operation_id="events")(events)
+    router.get("/events", response_class=EventSourceResponse, operation_id="events")(
+        events
+    )
     app = FastAPI()
     app.include_router(router)
     return export_schema(app)

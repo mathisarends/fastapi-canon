@@ -33,11 +33,10 @@ from mcp.types import (
 from starlette.types import Receive, Send
 from starlette.types import Scope as AsgiScope
 
-from fastapi_canon import Composition, Error, Feature, Router
+from fastapi_canon import Composition, Error, Feature, Inject, Router
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 from fastapi_canon.integrations.mcp import (
-    Inject,
     Mcp,
     McpMount,
     McpScope,

@@ -37,7 +37,7 @@ scope.
 | Database ownership, feature tables, migrations and locks | `fastapi_canon.integrations.database.Database`, `AlembicMigrations`, `AcquireTransactionLock` | [Databases](09-database.md) |
 | Short service scopes | `fastapi_canon.Scoped`, `ServiceScope` | [Databases](09-database.md) |
 | Access gates and authentication | `fastapi_canon.authenticated`, `gate`, `Gate` | [Access gates](05-composition.md#access-gates) |
-| HTTP routes and contracts | `fastapi_canon.Router`, `Error`, `ErrorOptions`, `CanonResponse`; `Problem`; `fastapi_canon.error.ErrorRegistry` for manual assembly without `Composition` | [HTTP contracts](02-errors.md) |
+| HTTP routes and contracts | `fastapi_canon.Router`, `Error`, `ErrorOptions`, `CanonResponse` | [HTTP contracts](02-errors.md) |
 | Streaming HTTP request bodies | `fastapi_canon.BinaryBody` | [File uploads](08-file-transfers.md#streaming-uploads) |
 | Typed SSE | `Router.get(..., response_class=EventSourceResponse)` | [SSE contracts](03-streaming.md) |
 | WebSocket JSON-RPC | `Feature(sockets=[socket])` or `Router.include_websocket(socket)` with `fastapi_canon.WebSocket` | [WebSockets](04-websockets.md) |
@@ -46,11 +46,10 @@ scope.
 | WebSocket mount settings | `fastapi_canon.WebSocketOptions` | [Connection options](20-routers.md#share-websocket-connection-options) |
 | WebRTC signaling | `@webrtc`, `Peer`, `WebRTC` and `IceServer` from `fastapi_canon.integrations.webrtc` | [WebRTC](11-webrtc.md) |
 | Contract export | `fastapi_canon.export_contracts`; `fastapi_canon.contracts.Contracts`, `ContractSelection`; `fastapi-canon contracts export` | [Application export](22-contracts.md) |
-| OpenAPI contracts without `Composition` | `fastapi_canon.openapi.install_openapi_contracts`, `validate_openapi_contracts` | [Composition](05-composition.md) |
 | Canon errors | `fastapi_canon.errors.CanonError`; `ConfigurationError` for startup failures | [Problems](02-errors.md) |
 | Telemetry declarations | `fastapi_canon.integrations.opentelemetry.Telemetry`, `Instrumentation`, `ResourceInstrumentation`, `SdkProviders`, `SdkFactory`, `console` | [Telemetry](10-observability.md) |
 | HTTP client and engine instrumentation | `HttpxClients`, `instrument_httpx` in `.opentelemetry.httpx`; `SqlAlchemyEngines`, `instrument_sqlalchemy` in `.opentelemetry.sqlalchemy` | [Resources](10-observability.md#useful-options) |
-| MCP features | `fastapi_canon.integrations.mcp.McpServer`, `McpMount`, `McpScope`, `Mcp`, `Inject`, `DeclaredToolError` | [MCP](12-mcp.md) |
+| MCP features | `fastapi_canon.integrations.mcp.McpServer`, `McpMount`, `McpScope`, `Mcp`, `DeclaredToolError` | [MCP](12-mcp.md) |
 | Integration settings | `AppIntegrations` and `FeatureIntegrations` from `fastapi_canon.integrations` | [Integrations](05-composition.md#integrations) |
 | Custom integrations | `fastapi_canon.integration.Integration`, `IntegrationPart`, `IntegrationContext`, `Installer`, `IntegrationError`, `IntegrationRoute`, `RouteContext`, `ContractExporter`, `attach_route` | [Integrations](05-composition.md#integrations) |
 | Generator extensions | `fastapi_canon.codegen.generators.Generator`, `TargetConfig`, `Rendering` | [Generator registration](22-contracts.md#client-generation) |

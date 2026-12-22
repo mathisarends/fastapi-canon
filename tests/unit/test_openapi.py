@@ -8,7 +8,6 @@ from fastapi_canon import (
     Feature,
 )
 from fastapi_canon.error import ErrorConfigurationError, ErrorRegistry
-from fastapi_canon.openapi import validate_openapi_contracts
 
 
 class DeclaredError(Exception):
@@ -19,7 +18,7 @@ class InstalledError(Exception):
     pass
 
 
-def test_validate_openapi_contracts_runs_installed_contract_checks() -> None:
+def test_openapi_rejects_an_error_missing_from_the_installed_registry() -> None:
     declared = Error(
         error=DeclaredError,
         status=404,
@@ -49,7 +48,7 @@ def test_validate_openapi_contracts_runs_installed_contract_checks() -> None:
         ErrorConfigurationError,
         match="exact definition is missing",
     ):
-        validate_openapi_contracts(app)
+        app.openapi()
 
 
 def test_composition_build_validates_its_application() -> None:

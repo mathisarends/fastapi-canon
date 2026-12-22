@@ -205,9 +205,7 @@ _WEBSOCKET_DECLARATIONS = frozenset(
 _API_ROUTERS = frozenset(
     {"fastapi_canon.Router", "fastapi_canon.routing.api_router.Router"}
 )
-_ROUTER_DECLARATIONS = (
-    _WEBSOCKET_DECLARATIONS | _API_ROUTERS | {"fastapi_canon.routing.http.CanonRouter"}
-)
+_ROUTER_DECLARATIONS = _WEBSOCKET_DECLARATIONS | _API_ROUTERS
 _FACTORY_DECLARATIONS = _ROUTER_DECLARATIONS | {
     "fastapi_canon.Error",
     "fastapi_canon.error.Error",

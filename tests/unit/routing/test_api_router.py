@@ -27,7 +27,7 @@ def test_core_router_import_keeps_transports_lazy() -> None:
             "-c",
             "import sys; from fastapi_canon import Router, APIRouteOptions, WebSocketOptions, IncludeRouterOptions, RouteOptions; "
             "router = Router(); "
-            "assert 'fastapi_canon.sse.canon' not in sys.modules; "
+            "assert 'fastapi_canon.sse.streams' not in sys.modules; "
             "assert 'fastapi_canon.websockets' not in sys.modules; "
             "assert 'jinja2' not in sys.modules",
         ],

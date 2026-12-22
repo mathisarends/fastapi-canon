@@ -23,7 +23,7 @@ from .gates import (
 )
 from .http import (
     APIRouteOptions,
-    CanonRouter,
+    HttpRouter,
     IncludeRouterOptions,
     RouteDependency,
     RouteOptions,
@@ -49,9 +49,9 @@ __all__ = [
     "AdmissionDependency",
     "AuthenticationDependency",
     "BinaryBody",
-    "CanonRouter",
     "Gate",
     "GateStep",
+    "HttpRouter",
     "IdentityScope",
     "IncludeRouterOptions",
     "Inject",

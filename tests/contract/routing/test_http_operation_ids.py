@@ -8,7 +8,6 @@ from fastapi.sse import EventSourceResponse
 
 from fastapi_canon import Composition, Feature, Router, inspect_app
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.sse.canon import CanonStreamRouter
 from tests.fixtures.injected_endpoints import EndpointStore, reader
 
 
@@ -99,19 +98,7 @@ def test_explicit_operation_ids_override_automatic_http_and_sse_names() -> None:
     assert paths["/updates"]["get"]["operationId"] == "stable.events"
 
 
-def test_specialized_sse_router_uses_the_same_naming_rule() -> None:
-    router = CanonStreamRouter(namespace="projects")
-
-    @router.stream("/events")
-    async def events() -> AsyncIterator[str]:
-        yield "updated"
-
-    app = FastAPI()
-    app.include_router(router)
-    assert app.openapi()["paths"]["/events"]["get"]["operationId"] == "projects.events"
-
-
-def test_custom_id_generator_is_shared_with_the_sse_adapter() -> None:
+def test_custom_id_generator_is_shared_with_streams() -> None:
     def generate_id(route: APIRoute) -> str:
         return f"custom.{route.name}"
 

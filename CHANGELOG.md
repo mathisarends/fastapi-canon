@@ -69,6 +69,11 @@ All notable changes to `fastapi-canon` are documented in this file.
   options. Entering a client whose handshake is refused raises `HandshakeRejected`.
 - In WebSocket middleware, read `scope.outcome.status` and `scope.outcome.code` in place
   of `scope.outcome.rejection`.
+- Build every app with `Composition`. `ErrorRegistry` and `install_openapi_contracts`
+  are internal. Declare errors with `Feature(errors=...)` or
+  [`Router(include=..., raises=...)`](docs/24-upgrading.md#assemble-with-composition).
+- Import `Inject` from `fastapi_canon` in MCP tools instead of
+  `fastapi_canon.integrations.mcp`.
 - Import `render_openrpc` and `OPENRPC_VERSION` from
   `fastapi_canon.websockets.openrpc` instead of `fastapi_canon.websockets.schema`.
 - Replace `schema=` on `CanonResponse.binary()` and `.stream()` with
@@ -100,6 +105,8 @@ All notable changes to `fastapi-canon` are documented in this file.
 - Canon masks `apikey` fields and query parameters by default.
 - `RequestLogging(exclude_success=...)` matches the request path when a response
   has no route template, such as a mounted health probe.
+- SSE routes use the `route_class` and `responses=` of their router, as other
+  operations do.
 - Canon's own checks run on Smelt 0.32.0. Applications need no changes.
 
 ### Fixed

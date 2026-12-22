@@ -24,7 +24,6 @@ from fastapi import FastAPI
 from starlette.types import Lifespan
 
 from fastapi_canon.errors import ContainerUnavailableError, FeatureConfigurationError
-from fastapi_canon.openapi import validate_openapi_contracts
 from fastapi_canon.routing import (
     injected_dependency,
 )
@@ -59,7 +58,7 @@ def compose_lifespan(
                 stack.enter_context(logging())
             finally:
                 stack.push_async_callback(close)
-            validate_openapi_contracts(app)
+            app.openapi()
             states: list[Mapping[str, object]] = []
             original_state = await stack.enter_async_context(original(app))
             if original_state is not None:

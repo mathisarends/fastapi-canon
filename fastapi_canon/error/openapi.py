@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Mapping
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
 from fastapi import FastAPI
@@ -14,7 +13,6 @@ from fastapi_canon.errors import CanonStateError, ErrorConfigurationError
 from .contracts import (
     ERRORS_EXTENSION,
     HTTP_STATUSES_EXTENSION,
-    INSTALLED_OPENAPI_STATE_KEY,
     SUCCESS_EXTENSION,
     AnyError,
     ErrorCatalog,
@@ -82,73 +80,32 @@ def inherited_contract(route: object) -> tuple[tuple[AnyError, ...], tuple[int, 
 
 
 def install_openapi(
-    registry: ErrorCatalog | None,
+    registry: ErrorCatalog,
     app: FastAPI,
     *,
     include_validation_error: bool,
     include_http_exceptions: bool,
     include_internal_error: bool = False,
 ) -> None:
-    installed = getattr(app.state, INSTALLED_OPENAPI_STATE_KEY, None)
-    configuration = _OpenAPIConfiguration(
-        registry=registry,
-        include_validation_error=include_validation_error,
-        include_http_exceptions=include_http_exceptions,
-        include_internal_error=include_internal_error,
-    )
-    if installed is not None:
-        if not isinstance(installed, _OpenAPIInstallation):
-            msg = "application contains invalid fastapi-canon OpenAPI state"
-            raise ErrorConfigurationError(msg)
-        if registry is None or installed.configuration == configuration:
-            return
-        if installed.configuration.registry is not None:
-            msg = "a different fastapi-canon OpenAPI compiler is already installed"
-            raise ErrorConfigurationError(msg)
-        if app.openapi_schema is not None:
-            msg = "install ErrorRegistry before generating or caching OpenAPI"
-            raise ErrorConfigurationError(msg)
-        installed.configuration = configuration
-        return
-
     previous_openapi = app.openapi
-    installation = _OpenAPIInstallation(configuration)
 
     def openapi() -> dict[str, JsonValue]:
         if app.openapi_schema is not None:
             return app.openapi_schema
         document = previous_openapi()
         app.openapi_schema = None
-        current = installation.configuration
         compiled = _compile_document(
-            current.registry,
+            registry,
             document,
-            include_validation_error=current.include_validation_error,
-            include_http_exceptions=current.include_http_exceptions,
-            include_internal_error=current.include_internal_error,
+            include_validation_error=include_validation_error,
+            include_http_exceptions=include_http_exceptions,
+            include_internal_error=include_internal_error,
             inherited=_inherited_operations(app),
         )
         app.openapi_schema = compiled
         return compiled
 
     cast(Any, app).openapi = openapi
-    setattr(app.state, INSTALLED_OPENAPI_STATE_KEY, installation)
-
-
-@dataclass(frozen=True, slots=True)
-class _OpenAPIConfiguration:
-    registry: ErrorCatalog | None
-    include_validation_error: bool
-    include_http_exceptions: bool
-    include_internal_error: bool
-
-
-class _OpenAPIInstallation:
-    def __init__(
-        self,
-        configuration: _OpenAPIConfiguration,
-    ) -> None:
-        self.configuration = configuration
 
 
 def _inherited_operations(
@@ -166,7 +123,7 @@ def _inherited_operations(
 
 
 def _compile_document(
-    registry: ErrorCatalog | None,
+    registry: ErrorCatalog,
     document: dict[str, Any],
     *,
     include_validation_error: bool,
@@ -176,20 +133,15 @@ def _compile_document(
 ) -> dict[str, JsonValue]:
     result = copy.deepcopy(document)
     components = result.setdefault("components", {}).setdefault("schemas", {})
-    if registry is not None:
-        add_problem_component(components, "Problem", generic_problem_schema())
-
-        for error in registry.errors:
-            add_problem_component(
-                components,
-                error.effective_schema_name,
-                compile_error_schema(registry, error),
-            )
+    add_problem_component(components, "Problem", generic_problem_schema())
+    for error in registry.errors:
+        add_problem_component(
+            components,
+            error.effective_schema_name,
+            compile_error_schema(registry, error),
+        )
 
     if include_validation_error:
-        if registry is None:
-            msg = "validation error normalization requires an error registry"
-            raise ErrorConfigurationError(msg)
         add_problem_component(
             components,
             "RequestValidationProblem",
@@ -197,7 +149,7 @@ def _compile_document(
         )
 
     if include_internal_error:
-        if registry is None or registry.type_base is None:
+        if registry.type_base is None:
             raise ErrorConfigurationError(
                 "internal error normalization requires type_base"
             )
@@ -240,7 +192,6 @@ def _compile_document(
             stream["completeEvent"] = "canon.complete"
             stream["problems"] = []
             for identity in identities:
-                assert registry is not None
                 error = lookup[identity]
                 name = error.effective_schema_name + "Embedded"
                 schema = compile_problem_schema(registry, error, include_status=False)
@@ -256,10 +207,6 @@ def _compile_document(
             path, responses, lookup
         )
         if inherited is not None and path in inherited:
-            if registry is None:
-                raise ErrorConfigurationError(
-                    "inherited router errors require an error registry"
-                )
             if operation.get("callbacks") == {}:
                 del operation["callbacks"]
             shared, shared_statuses = inherited[path]

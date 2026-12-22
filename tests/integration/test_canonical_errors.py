@@ -9,6 +9,7 @@ from typing import Any
 
 import httpx
 import pytest
+from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError as SchemaValidationError
@@ -37,11 +38,10 @@ def test_empty_catalog_keeps_its_configured_internal_problem_identity() -> None:
     from fastapi import FastAPI
 
     from examples.canonical_errors.app import ProjectEvent
-    from fastapi_canon.sse.canon import CanonStreamRouter
 
-    router = CanonStreamRouter()
+    router = Router()
 
-    @router.stream("/events")
+    @router.get("/events", response_class=EventSourceResponse)
     async def events() -> AsyncIterator[ProjectEvent]:
         yield ProjectEvent(sequence=1)
         raise ValueError("private")
@@ -103,11 +103,14 @@ def test_sse_raises_registers_shared_and_local_processing_errors(
     from fastapi import FastAPI
 
     from examples.canonical_errors.app import ProjectMissing
-    from fastapi_canon.sse.canon import CanonStreamRouter
 
-    router = CanonStreamRouter(raises=[project_missing] if shared else [])
+    router = Router(raises=[project_missing] if shared else [])
 
-    @router.stream("/events", raises=[] if shared else [project_missing])
+    @router.get(
+        "/events",
+        response_class=EventSourceResponse,
+        raises=[] if shared else [project_missing],
+    )
     async def events() -> AsyncIterator[int]:
         if not before_first_yield:
             yield 1
@@ -133,7 +136,6 @@ def test_sse_logs_registered_error_missing_from_raises(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     from fastapi import FastAPI
-    from fastapi.sse import EventSourceResponse
 
     from examples.canonical_errors.app import ProjectMissing
     from fastapi_canon import Router
@@ -442,7 +444,6 @@ def test_stream_shared_declarations_and_safe_renderer_failures() -> None:
 
     from examples.canonical_errors.app import ProjectEvent, ProjectMissing
     from fastapi_canon import Error
-    from fastapi_canon.sse.canon import CanonStreamRouter
 
     def bad_detail(_: ProjectMissing) -> str:
         raise ValueError("private renderer failure")
@@ -454,10 +455,10 @@ def test_stream_shared_declarations_and_safe_renderer_failures() -> None:
         title="Missing",
         detail=bad_detail,
     )
-    router = CanonStreamRouter(raises=[error])
+    router = Router(raises=[error])
     closed = []
 
-    @router.stream("/events", raises=[error])
+    @router.get("/events", response_class=EventSourceResponse, raises=[error])
     def events() -> Iterator[ProjectEvent]:
         try:
             yield ProjectEvent(sequence=1)
@@ -482,12 +483,11 @@ async def test_cancelled_server_stream_runs_cleanup_without_terminal_problem() -
     from fastapi import FastAPI
 
     from examples.canonical_errors.app import ProjectEvent
-    from fastapi_canon.sse.canon import CanonStreamRouter
 
-    router = CanonStreamRouter()
+    router = Router()
     closed = []
 
-    @router.stream("/events")
+    @router.get("/events", response_class=EventSourceResponse)
     async def events() -> AsyncIterator[ProjectEvent]:
         try:
             yield ProjectEvent(sequence=1)

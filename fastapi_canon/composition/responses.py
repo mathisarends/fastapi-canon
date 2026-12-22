@@ -11,9 +11,8 @@ from fastapi_canon.diagnostics import CheckIssue
 from fastapi_canon.error import ErrorRegistry, installed_catalog
 from fastapi_canon.error.contracts import DEFAULT_TYPE_BASE, SUCCESS_EXTENSION
 from fastapi_canon.errors import ErrorConfigurationError, FeatureConfigurationError
-from fastapi_canon.openapi import install_openapi_contracts
 from fastapi_canon.routing import (
-    CanonRouter,
+    HttpRouter,
     route_provenance,
 )
 from fastapi_canon.traversal import iter_contract_routes
@@ -34,7 +33,7 @@ def prepare_registry(
     )
     if composition.router_factory is not None and routers:
         root = routers[0]
-        if isinstance(root, CanonRouter) and root.error_registry is not None:
+        if isinstance(root, HttpRouter) and root.error_registry is not None:
             registries = (("router_factory", root.error_registry), *registries)
     registry = merge_errors(
         registries,
@@ -91,7 +90,7 @@ def validate_error_installation(
     validation_app: FastAPI,
     handlers: tuple[tuple[type[Exception], ExceptionHandler], ...],
     *,
-    registry: ErrorRegistry | None,
+    registry: ErrorRegistry,
     include_validation_error: bool,
     include_http_exceptions: bool,
     include_unhandled_error: bool,
@@ -101,7 +100,7 @@ def validate_error_installation(
         raise FeatureConfigurationError(msg)
     validation_app.router.routes[:0] = app.router.routes
     installed_registry = installed_catalog(app)
-    if isinstance(installed_registry, ErrorRegistry) and installed_registry is registry:
+    if installed_registry is registry:
         try:
             registry.install(
                 app,
@@ -121,15 +120,12 @@ def validate_error_installation(
     for exception, handler in handlers:
         validation_app.add_exception_handler(exception, handler)
     try:
-        if registry is not None:
-            registry.install(
-                validation_app,
-                include_validation_error=include_validation_error,
-                include_http_exceptions=include_http_exceptions,
-                include_unhandled_error=include_unhandled_error,
-            )
-        else:
-            install_openapi_contracts(validation_app)
+        registry.install(
+            validation_app,
+            include_validation_error=include_validation_error,
+            include_http_exceptions=include_http_exceptions,
+            include_unhandled_error=include_unhandled_error,
+        )
         document = validation_app.openapi()
     except ErrorConfigurationError as error:
         raise FeatureConfigurationError(str(error)) from error

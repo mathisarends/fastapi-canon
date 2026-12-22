@@ -8,10 +8,7 @@ from typing import Any, get_type_hints
 from dishka import AsyncContainer, Scope
 
 from fastapi_canon.errors import ContainerUnavailableError
-from fastapi_canon.routing import Inject as Inject
-from fastapi_canon.routing import (
-    injected_dependency,
-)
+from fastapi_canon.routing import injected_dependency
 
 _ACTIVE: ContextVar[AsyncContainer] = ContextVar("canon_mcp_container")
 _APPLICATION: ContextVar[AsyncContainer] = ContextVar("canon_mcp_application")

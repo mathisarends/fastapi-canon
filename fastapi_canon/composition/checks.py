@@ -526,7 +526,7 @@ class _CheckComposition:
             self.app,
             self._validation_app,
             flatten_handlers(self.composition),
-            registry=self.registry,
+            registry=self._require_registry(),
             include_validation_error=options.include_validation_error,
             include_http_exceptions=options.include_http_exceptions,
             include_unhandled_error=options.include_unhandled_error,
@@ -540,6 +540,11 @@ class _CheckComposition:
         if self.routers is None:
             raise CanonStateError("Composition checks require prepared routers")
         return self.routers
+
+    def _require_registry(self) -> ErrorRegistry:
+        if self.registry is None:
+            raise CanonStateError("Composition checks require an error catalog")
+        return self.registry
 
     def _require_description(self) -> CompositionInfo:
         if self.description is None:

@@ -13,8 +13,8 @@ from pathlib import Path
 from typing import Literal
 
 import fastapi_canon.sse
-from fastapi import FastAPI
-from fastapi_canon.sse.router import StreamRouter
+from fastapi import APIRouter, FastAPI
+from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel
 
 
@@ -37,9 +37,9 @@ def _main() -> None:
     assert (
         version("fastapi-canon") == fastapi_canon.__version__ == args.expected_version
     )
-    router = StreamRouter()
+    router = APIRouter()
 
-    @router.stream("/events", operation_id="events")
+    @router.get("/events", response_class=EventSourceResponse, operation_id="events")
     async def events() -> AsyncIterator[Event]:
         yield Event(text="packaged")
 
@@ -56,9 +56,9 @@ def _main() -> None:
         (working / "app.py").write_text(
             "from collections.abc import AsyncIterator\n"
             "from typing import Annotated, Literal\n"
-            "from fastapi import FastAPI, Path, Query\n"
+            "from fastapi import APIRouter, FastAPI, Path, Query\n"
+            "from fastapi.sse import EventSourceResponse\n"
             "from pydantic import BaseModel, Field\n"
-            "from fastapi_canon.sse.router import StreamRouter\n"
             "class Event(BaseModel):\n"
             '    type: Literal["event"]\n'
             "    text: str = Field(min_length=2, max_length=20, pattern='^[a-z]+$')\n"
@@ -66,15 +66,16 @@ def _main() -> None:
             '    type: Literal["done"]\n'
             "    count: int = Field(ge=0)\n"
             "type Payload = Annotated[Event | Done, Field(discriminator='type')]\n"
-            "router = StreamRouter()\n"
-            '@router.stream("/events/{run_id}", operation_id="events")\n'
+            "router = APIRouter()\n"
+            '@router.get("/events/{run_id}", operation_id="events", '
+            "response_class=EventSourceResponse)\n"
             "async def events(run_id: Annotated[str, Path(pattern='^run_[a-z]+$')], "
             "limit: Annotated[int, Query(ge=1)] = 1) -> AsyncIterator[Payload]:\n"
             '    yield Event(type="event", text="packaged")\n'
             "class Request(BaseModel):\n"
             "    prompt: str = Field(min_length=2)\n"
-            '@router.stream("/events", methods=["POST"], '
-            'operation_id="create_events")\n'
+            '@router.post("/events", operation_id="create_events", '
+            "response_class=EventSourceResponse)\n"
             "async def create_events(body: Request) -> AsyncIterator[Payload]:\n"
             '    yield Event(type="event", text="packaged")\n'
             "app = FastAPI()\n"

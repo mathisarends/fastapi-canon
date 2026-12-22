@@ -12,7 +12,6 @@ PRELUDE = """
 from fastapi.sse import EventSourceResponse
 from fastapi_canon import Router, Error, Feature
 from fastapi_canon import WebSocket
-from fastapi_canon.routing.http import CanonRouter
 raise RuntimeError('Source must never be imported')
 class Missing(Exception): pass
 def fail(): raise Missing()
@@ -128,13 +127,12 @@ three = second()
     assert Path(first["path"]) == tmp_path / "api.py"
 
 
-@pytest.mark.parametrize("router_type", ["Router", "CanonRouter"])
 def test_uncalled_factory_is_a_source_owned_declaration(
-    analyze: Callable[[str], tuple[int, dict[str, Any]]], router_type: str
+    analyze: Callable[[str], tuple[int, dict[str, Any]]],
 ) -> None:
-    status, report = analyze(f"""
+    status, report = analyze("""
 def unused_factory():
-    router = {router_type}()
+    router = Router()
     @router.get('/')
     def endpoint(): pass
     return router

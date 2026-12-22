@@ -12,14 +12,13 @@ def application_module(tmp_path: Path) -> Path:
     (tmp_path / "diagnostic_app.py").write_text(
         dedent("""
         from fastapi import FastAPI
-        from fastapi_canon import Composition, Feature
+        from fastapi_canon import Composition, Feature, Router
         from fastapi_canon.diagnostics import CheckIssue
-        from fastapi_canon.routing.http import CanonRouter
 
         def warning(context):
             return [CheckIssue("projects.W001", "Optional export missing", "Declare an export.", severity="warning")]
 
-        router = CanonRouter(prefix="/projects")
+        router = Router(prefix="/projects")
         router.get("/{project_id}", operation_id="projects.get")(lambda project_id: project_id)
         composition = Composition(features=(Feature(name="projects", routers=[router], checks=[warning]),))
 
@@ -206,10 +205,9 @@ def test_cli_check_reports_a_conflict_before_application_installation(
 ) -> None:
     (tmp_path / "invalid_app.py").write_text(
         dedent("""
-        from fastapi_canon import Composition, Feature
-        from fastapi_canon.routing.http import CanonRouter
-        first = CanonRouter()
-        second = CanonRouter()
+        from fastapi_canon import Composition, Feature, Router
+        first = Router()
+        second = Router()
         first.get("/first", operation_id="duplicate")(lambda: "first")
         second.get("/second", operation_id="duplicate")(lambda: "second")
         composition = Composition(features=(Feature(name="first", routers=[first]), Feature(name="second", routers=[second])))

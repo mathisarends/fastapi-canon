@@ -4,8 +4,8 @@ from typing import Annotated
 
 from examples.sse.agent_runs import router as runs_router
 from fastapi import APIRouter, Depends, FastAPI, Header, Query
+from fastapi.sse import EventSourceResponse
 from fastapi_canon.error import ErrorRegistry
-from fastapi_canon.sse.router import StreamRouter
 from pydantic import BaseModel
 
 from tests.fixtures.sse.models_app import router as models_router
@@ -25,10 +25,15 @@ async def resource(stream_id: str) -> AsyncIterator[None]:
         lifecycles[stream_id].append("dependency_closed")
 
 
-router = StreamRouter(tags=["compat"])
+router = APIRouter(tags=["compat"])
 
 
-@router.stream("/open/{stream_id}", operation_id="open_stream")
+@router.get(
+    "/open/{stream_id}",
+    response_class=EventSourceResponse,
+    response_description="Stream of JSON events",
+    operation_id="open_stream",
+)
 async def open_stream(
     stream_id: str, connection: Annotated[None, Depends(resource)]
 ) -> AsyncIterator[Tick]:
@@ -39,12 +44,23 @@ async def open_stream(
         lifecycles[stream_id].append("generator_closed")
 
 
-@router.stream("/created", status_code=201, operation_id="created")
+@router.get(
+    "/created",
+    response_class=EventSourceResponse,
+    response_description="Stream of JSON events",
+    status_code=201,
+    operation_id="created",
+)
 async def created() -> AsyncIterator[Tick]:
     yield Tick(n=2)
 
 
-@router.stream("/nullable", operation_id="nullable_parameters")
+@router.get(
+    "/nullable",
+    response_class=EventSourceResponse,
+    response_description="Stream of JSON events",
+    operation_id="nullable_parameters",
+)
 async def nullable_parameters(
     limit: int | None = None,
     x_limit: Annotated[int | None, Header()] = None,
@@ -52,7 +68,12 @@ async def nullable_parameters(
     yield Tick(n=(limit or 0) + (x_limit or 0))
 
 
-@router.stream("/required-nullable", operation_id="required_nullable_parameters")
+@router.get(
+    "/required-nullable",
+    response_class=EventSourceResponse,
+    response_description="Stream of JSON events",
+    operation_id="required_nullable_parameters",
+)
 async def required_nullable_parameters(
     limit: Annotated[int | None, Query()],
     x_limit: Annotated[int | None, Header()],

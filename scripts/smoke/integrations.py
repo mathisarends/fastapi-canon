@@ -91,9 +91,9 @@ def _mcp_check(selected: set[str]) -> None:
 
     import httpx2
     from dishka import Provider, Scope, provide
-    from fastapi_canon import Composition, Feature
+    from fastapi_canon import Composition, Feature, Inject
     from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
-    from fastapi_canon.integrations.mcp import Inject, McpMount, McpServer
+    from fastapi_canon.integrations.mcp import McpMount, McpServer
     from fastmcp import Client
     from fastmcp.client.transports import StreamableHttpTransport
     from fastmcp.utilities.asgi_transport import StreamingASGITransport

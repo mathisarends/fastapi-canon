@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 from dishka import Provider, Scope, provide
 from fastapi import APIRouter, FastAPI
+from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 
 from fastapi_canon import (
@@ -20,7 +21,6 @@ from fastapi_canon import (
 )
 from fastapi_canon.contracts import ContractSelection
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.sse.canon import CanonStreamRouter
 from fastapi_canon.websockets import Socket
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 
@@ -116,13 +116,15 @@ def test_export_matches_registered_http_sse_and_rpc_paths() -> None:
     async def frames() -> AsyncIterator[bytes]:
         yield b"frame"
 
-    http = CanonStreamRouter()
+    http = Router()
 
     @http.get("/status", operation_id="tunnel.status")
     async def status() -> str:
         return "ok"
 
-    @http.stream("/events", operation_id="tunnel.events")
+    @http.get(
+        "/events", response_class=EventSourceResponse, operation_id="tunnel.events"
+    )
     async def events() -> AsyncIterator[str]:
         yield "ready"
 

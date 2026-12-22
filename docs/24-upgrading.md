@@ -55,6 +55,15 @@ scope and outcome types. These names change further:
 | `RpcTestError` | `CallFailed` |
 | `RpcTestConnectionClosed` | `SocketClosed` |
 
+## Assemble with Composition
+
+| Previous | Replacement |
+| --- | --- |
+| `ErrorRegistry(errors=[...]).install(app)` | [`Feature(errors=[...])`](05-composition.md) and `Composition(errors=ErrorOptions(...))` |
+| `registry.responses(error)` on a FastAPI router | [`Router(include=[router], raises=[error])`](20-routers.md#include-a-fastapi-router) |
+| `install_openapi_contracts(app)` | Remove the call |
+| `fastapi_canon.integrations.mcp.Inject` | `fastapi_canon.Inject` |
+
 ## Update exception handling
 
 Existing `ValueError` and `RuntimeError` handlers keep working. To handle one
@@ -506,101 +515,10 @@ for a shared app. Rerun `fastapi-canon check errors src --strict --require-compl
 and declare errors from inherited dependencies. Regenerate TypeScript clients
 to use [credential renewal](integrations/websockets/08-clients.md#lazy-connections-and-multiple-servers).
 
-## Upgrade to 0.26.0
+## Upgrade to 0.26.0 or earlier
 
-Read merged errors from `feature.error_registry`. Keep one Dishka binding
-per dependency and replace it with `Composition.override()`. Pass SDK cleanup
-to `Telemetry(shutdown=...)`. List composition middleware outermost first.
-[Full guide for 0.26.0](https://github.com/mathisarends/fastapi-canon/blob/ef76483b134ba712ce22f4b58751528cd02e56c4/docs/24-upgrading.md#upgrade-to-0260)
-
-## Upgrade to 0.25.0
-
-Move `database.feature` out of `features` and add `database` to `integrations`.
-Remove the `name` argument from `Database`. Regenerate multi-method streams and call the
-appropriate `_get` or `_post` method. Review provider order in custom integrations.
-[Full guide for 0.25.0](https://github.com/mathisarends/fastapi-canon/blob/ef76483b134ba712ce22f4b58751528cd02e56c4/docs/24-upgrading.md#upgrade-to-0250)
-
-## Upgrade to 0.24.0
-
-Use [public imports](21-public-api.md) and `python -m fastapi_canon check errors src`.
-Rename duration arguments such as `timeout` to `timeout_seconds`. In generator
-TOML use `timeout-seconds`. Set an explicit error title to preserve its wording.
-[Full guide for 0.24.0](https://github.com/mathisarends/fastapi-canon/blob/ef76483b134ba712ce22f4b58751528cd02e56c4/docs/24-upgrading.md#upgrade-to-0240)
-
-## Upgrade to 0.23.0
-
-Pass generator fields and `RouteContext` arguments by name. Use
-`dataclasses.fields()` for slotted records. Copy `event.attributes` before
-editing it and compare live scopes by identity.
-[Full guide for 0.23.0](https://github.com/mathisarends/fastapi-canon/blob/ef76483b134ba712ce22f4b58751528cd02e56c4/docs/24-upgrading.md#upgrade-to-0230)
-
-## Upgrade to 0.22.0
-
-Replace `TransactionLocks` with `AcquireTransactionLock` and `BindingLanguage`
-with `ClientLanguage`. Move public WebSockets to a router without `websocket_policy`.
-[Full guide for 0.22.0](https://github.com/mathisarends/fastapi-canon/blob/ef76483b134ba712ce22f4b58751528cd02e56c4/docs/24-upgrading.md#upgrade-to-0220)
-
-## Upgrade to 0.21.0
-
-Move optional services to `integrations=`. Keep feature checks synchronous
-and free of side effects. Use relative POSIX paths for generated files.
-Restore a corrupt `.rpcgen/manifest.json` from version control or regenerate
-in a fresh directory. Preserve handwritten files.
-[Full guide for 0.21.0](https://github.com/mathisarends/fastapi-canon/blob/ef76483b134ba712ce22f4b58751528cd02e56c4/docs/24-upgrading.md#upgrade-to-0210)
-
-## Upgrade to 0.20.0
-
-Upgrade FastAPI to at least 0.143.1. Use `ContractKind` in Python exports.
-Regenerate SSE clients and call dotted methods as `client.projects.events(...)`.
-Rerun strict error checks across all application roots.
-[Full guide for 0.20.0](https://github.com/mathisarends/fastapi-canon/blob/ef76483b134ba712ce22f4b58751528cd02e56c4/docs/24-upgrading.md#upgrade-to-0200)
-
-## Upgrade to 0.19.0
-
-Run `fastapi-canon check errors src --strict --require-complete` and
-declare escaping errors in inherited RPC methods. Review unresolved CAN003 paths.
-[Full guide for 0.19.0](https://github.com/mathisarends/fastapi-canon/blob/ef76483b134ba712ce22f4b58751528cd02e56c4/docs/24-upgrading.md#upgrade-to-0190)
-
-## Upgrade to 0.18.0
-
-For ASGI tests, configure dependencies and authentication on the app and
-enter its lifespan. Replace `RpcTestError` dictionary keys with problem IDs.
-Review strict SSE diagnostics before adding allowances.
-[Full guide for 0.18.0](https://github.com/mathisarends/fastapi-canon/blob/ef76483b134ba712ce22f4b58751528cd02e56c4/docs/24-upgrading.md#upgrade-to-0180)
-
-## Upgrade to 0.17.0
-
-[Migrate codegen to version 2](#codegen-version-1-to-2). Rerun strict
-error checks and declare newly reported exceptions before enabling them in CI.
-[Full guide for 0.17.0](https://github.com/mathisarends/fastapi-canon/blob/ef76483b134ba712ce22f4b58751528cd02e56c4/docs/24-upgrading.md#upgrade-to-0170)
-
-## Upgrade to 0.16.0
-
-Replace `composition.apply(app)` with `app = composition.build(app)`.
-Move router policy to `router_factory` and combine `stream_raises` with `raises`.
-Regenerate both clients and review operation IDs and dependency lifetimes.
-[Full guide for 0.16.0](https://github.com/mathisarends/fastapi-canon/blob/ef76483b134ba712ce22f4b58751528cd02e56c4/docs/24-upgrading.md#upgrade-to-0160)
-
-## Upgrade to 0.15.0
-
-Replace `@channel.subscription()` with `@channel.stream()` and
-`max_subscriptions` with `max_streams`. Regenerate both clients with the server.
-Await TypeScript streams and use `async with` in Python.
-[Full guide for 0.15.0](https://github.com/mathisarends/fastapi-canon/blob/ef76483b134ba712ce22f4b58751528cd02e56c4/docs/24-upgrading.md#upgrade-to-0150)
-
-## Upgrade to 0.14.0
-
-Install the [database extras](09-database.md) you need. If deployment
-owns migration checks, run `fastapi-canon db check` there before disabling
-startup checks. Supply an explicit revision for downgrades.
-[Full guide for 0.14.0](https://github.com/mathisarends/fastapi-canon/blob/ef76483b134ba712ce22f4b58751528cd02e56c4/docs/24-upgrading.md#upgrade-to-0140)
-
-## Upgrade to 0.13.0
-
-Pass `features=` by name. Follow the [WebSocket migration](integrations/websockets/11-migration.md).
-Open a separate `ServiceScope` for streams and background work. Review
-request logging and per-call trace queries.
-[Full guide for 0.13.0](https://github.com/mathisarends/fastapi-canon/blob/ef76483b134ba712ce22f4b58751528cd02e56c4/docs/24-upgrading.md#upgrade-to-0130)
+Follow the [archived guide](https://github.com/mathisarends/fastapi-canon/blob/ef76483b134ba712ce22f4b58751528cd02e56c4/docs/24-upgrading.md)
+up to 0.26.0. Then continue with the steps on this page.
 
 ## Installation
 
