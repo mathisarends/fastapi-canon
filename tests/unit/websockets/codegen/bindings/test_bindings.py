@@ -20,6 +20,9 @@ from fastapi_canon.websockets import (
     WebSocketNamespace,
 )
 from fastapi_canon.websockets.codegen import (
+    PythonClientOptions,
+    TypeScriptClientOptions,
+    build_ir,
     generate_python_client,
     generate_typescript_client,
     render_python_client,
@@ -35,15 +38,11 @@ from fastapi_canon.websockets.codegen.ir import (
     SocketDecl,
     SocketProtocolDecl,
     UnsupportedSchemaError,
-    build_ir,
-)
-from fastapi_canon.websockets.codegen.python import PythonClientOptions
-from fastapi_canon.websockets.codegen.typescript import (
-    TypeScriptClientOptions,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
 from tests.fixtures.websockets import socket_of
-from tests.unit.websockets.codegen.test_python_socket_roundtrip import (
+from tests.unit.websockets.codegen.helpers import forgotten_modules, imported_package
+from tests.unit.websockets.codegen.python.test_package_socket_roundtrip import (
     LoopbackSocket,
     UnusedTransport,
 )
@@ -270,7 +269,6 @@ def _result(module: str = "m", open: str = "open_m", session: str = "M") -> Any:
 async def test_python_bindings_can_export_identical_names(
     echo_document: dict[str, Any],
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
     api_root: str | None,
 ) -> None:
     deployed = json.loads(json.dumps(echo_document))
@@ -292,9 +290,7 @@ async def test_python_bindings_can_export_identical_names(
             ),
         ),
     )
-    monkeypatch.syspath_prepend(str(tmp_path))
-    try:
-        package = importlib.import_module(package_name)
+    with imported_package(tmp_path, package_name) as package:
         client = _client(package)
         namespace = client.echo if api_root is None else client
         async with namespace.session() as first, namespace.raw() as second:
@@ -302,10 +298,6 @@ async def test_python_bindings_can_export_identical_names(
             assert type(second).__module__ == f"{package_name}.bindings.other"
             assert await first.call("hi") == "echo:hi"
             assert await second.call("hi") == "hi"
-    finally:
-        for name in list(sys.modules):
-            if name == package_name or name.startswith(f"{package_name}."):
-                del sys.modules[name]
 
 
 @pytest.mark.parametrize(
@@ -404,11 +396,9 @@ def test_the_cli_loads_bindings_next_to_the_config(
         "utf-8",
     )
 
-    try:
+    with forgotten_modules("local_echo_binding"):
         assert main(["generate", "--config", str(config)]) == 0
         assert main(["generate", "--config", str(config), "--check"]) == 0
-    finally:
-        sys.modules.pop("local_echo_binding", None)
     namespace = (tmp_path / "echo_client" / "namespaces" / "echo.py").read_text()
     assert "AbstractAsyncContextManager[_socket_binding_echo.EchoSession]" in namespace
     assert (tmp_path / "echo_client" / "bindings" / "echo.py").exists()

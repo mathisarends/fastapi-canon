@@ -3,9 +3,7 @@ from copy import deepcopy
 import httpx
 from examples.sse.native_proxy import create_app
 from examples.sse.rest_codegen import rest_codegen_document
-from fastapi_canon.sse.codegen.ir import build_ir
-from fastapi_canon.sse.codegen.openapi import export_schema
-from fastapi_canon.sse.codegen.python import generate_python
+from fastapi_canon.sse.codegen import build_ir, export_schema, generate_python
 
 
 def test_native_contract_and_private_rest_view_share_event_models():

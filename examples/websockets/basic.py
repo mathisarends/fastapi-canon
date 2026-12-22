@@ -27,7 +27,7 @@ async def say(name: str, greeter: Inject[Greeter]) -> Greeting:
 providers = Provider()
 providers.provide(lambda: Greeter("Hello"), provides=Greeter, scope=Scope.APP)
 app = Composition(
-    features=[Feature(name="greeting", sockets=[greeting], providers=[providers])]
+    features=[Feature(name="greeting", routers=[greeting], providers=[providers])]
 ).build(FastAPI())
 
 

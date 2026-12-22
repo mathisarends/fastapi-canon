@@ -1,6 +1,5 @@
 import pytest
-from fastapi_canon.sse.codegen.openapi import ContractError
-from fastapi_canon.sse.codegen.python import generate_python
+from fastapi_canon.sse.codegen import ContractError, generate_python
 from pydantic import ValidationError, create_model
 from tests.unit.sse.codegen.helpers import (
     event_contract,

@@ -9,6 +9,8 @@ from typing import Any
 
 from fastapi import FastAPI
 
+from fastapi_canon.errors import ConfigurationError
+
 
 @contextmanager
 def open_application(
@@ -33,7 +35,7 @@ def open_application(
                 try:
                     asyncio.run(close_factory(value))
                 except (Exception, SystemExit) as error:  # noqa: BLE001 -- user-defined teardown can raise arbitrary errors
-                    raise ValueError(
+                    raise ConfigurationError(
                         f"Cannot close app from factory {reference!r} ({type(error).__name__})"
                     ) from None
 
@@ -53,20 +55,20 @@ def _load_reference(reference: str) -> Any:
         or not all(module.split("."))
         or not all(part.isidentifier() for part in attributes)
     ):
-        raise ValueError(
+        raise ConfigurationError(
             f"Invalid target {reference!r}; use an explicit module:attribute target with optional dotted attributes"
         )
     try:
         value: Any = import_module(module)
     except (Exception, SystemExit) as error:  # noqa: BLE001 -- application imports may fail arbitrarily
-        raise ValueError(
+        raise ConfigurationError(
             f"Cannot import {reference!r} ({type(error).__name__}); check the module path and move runtime configuration into lifespan or runtime dependencies"
         ) from None
     try:
         for part in attributes:
             value = getattr(value, part)
     except (Exception, SystemExit) as error:  # noqa: BLE001 -- attribute access runs application code
-        raise ValueError(
+        raise ConfigurationError(
             f"Cannot resolve attribute in {reference!r} ({type(error).__name__}); check each dotted attribute"
         ) from None
     return value
@@ -92,7 +94,7 @@ def _resolve_factory(value: Any, reference: str) -> Any:
     try:
         result = value()
     except (Exception, SystemExit) as error:  # noqa: BLE001 -- application factories may fail arbitrarily
-        raise ValueError(
+        raise ConfigurationError(
             f"Cannot call factory {reference!r} ({type(error).__name__}); move runtime configuration into lifespan or runtime dependencies"
         ) from None
     if inspect.isawaitable(result) or inspect.isasyncgen(result):

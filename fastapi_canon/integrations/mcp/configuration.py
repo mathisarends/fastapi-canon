@@ -1,14 +1,18 @@
+from __future__ import annotations
+
 from collections.abc import Callable
 from dataclasses import dataclass
 from inspect import iscoroutine
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from dishka import AsyncContainer
 from fastmcp.server.auth import AuthProvider
 from fastmcp.server.middleware import Middleware
 
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.mcp import Mcp
+
+if TYPE_CHECKING:
+    from .options import McpOptions
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,7 +21,9 @@ class McpRuntime:
     middleware: tuple[Middleware, ...]
 
 
-def prepare_runtime(options: Mcp, container: AsyncContainer | None) -> McpRuntime:
+def prepare_runtime(
+    options: McpOptions, container: AsyncContainer | None
+) -> McpRuntime:
     auth = options.auth
     middleware: tuple[Middleware, ...] = ()
     if options.auth_factory is not None:

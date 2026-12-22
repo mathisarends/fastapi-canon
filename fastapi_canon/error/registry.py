@@ -9,14 +9,15 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI
 
 from fastapi_canon.diagnostics import qualified_name
-from fastapi_canon.error.contracts import AnyError as AnyError
-from fastapi_canon.error.error import Error
-from fastapi_canon.error.handlers import install_handlers
-from fastapi_canon.error.openapi import compile_responses
-from fastapi_canon.error.types import OpenAPIResponses, is_absolute_uri
-from fastapi_canon.error.validation import unique_instances
 from fastapi_canon.errors import ErrorConfigurationError
 from fastapi_canon.response import CanonResponse
+
+from .contracts import AnyError as AnyError
+from .error import Error
+from .handlers import install_handlers
+from .responses import compile_responses
+from .types import OpenAPIResponses, is_absolute_uri
+from .validation import unique_instances
 
 
 @dataclass(frozen=True, slots=True)

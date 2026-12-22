@@ -5,16 +5,16 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import NamedTuple, Self, cast
 
-from fastapi_canon.error.contracts import SUCCESS_EXTENSION
-from fastapi_canon.error.error import freeze_json_mapping, validate_header_name
-from fastapi_canon.error.types import (
+from .error.contracts import SUCCESS_EXTENSION
+from .error.error import freeze_json_mapping, validate_header_name
+from .error.types import (
     JsonValue,
     OpenAPIHeader,
     OpenAPIResponse,
     OpenAPIResponses,
 )
-from fastapi_canon.errors import ErrorConfigurationError
-from fastapi_canon.media_types import normalize_media_type as normalize_media_type
+from .errors import ErrorConfigurationError
+from .media_types import normalize_media_type as normalize_media_type
 
 type ResponseHeaders = Sequence[str] | Mapping[str, OpenAPIHeader]
 
@@ -43,12 +43,7 @@ class CanonResponse:
         normalized_description = _validate_description(description)
         normalized_schema = _normalize_schema(schema)
         normalized_headers = _normalize_headers(headers)
-        if normalized_media_type is None and normalized_schema is not None:
-            msg = "schema requires a media_type"
-            raise ErrorConfigurationError(msg)
-        if normalized_media_type is not None and status in _NO_CONTENT_STATUSES:
-            msg = f"status {status} must not define response content"
-            raise ErrorConfigurationError(msg)
+        _validate_content(normalized_media_type, normalized_schema, status)
 
         object.__setattr__(self, "status", normalized_status)
         object.__setattr__(self, "media_type", normalized_media_type)
@@ -94,14 +89,13 @@ class CanonResponse:
         media_type: str,
         *,
         status: int = 200,
-        schema: Mapping[str, JsonValue] | None = None,
         description: str = "Streaming response",
         headers: ResponseHeaders = (),
     ) -> Self:
         return cls(
             status=status,
             media_type=media_type,
-            schema={"type": "string"} if schema is None else schema,
+            schema={"type": "string"},
             description=description,
             headers=headers,
         )
@@ -112,16 +106,13 @@ class CanonResponse:
         media_type: str,
         *,
         status: int = 200,
-        schema: Mapping[str, JsonValue] | None = None,
         description: str = "Binary response",
         headers: ResponseHeaders = (),
     ) -> Self:
         return cls(
             status=status,
             media_type=media_type,
-            schema=(
-                {"type": "string", "format": "binary"} if schema is None else schema
-            ),
+            schema={"type": "string", "format": "binary"},
             description=description,
             headers=headers,
         )
@@ -135,10 +126,10 @@ class CanonResponse:
         description: str = "Server-sent event stream",
         headers: ResponseHeaders = (),
     ) -> Self:
-        return cls.stream(
-            "text/event-stream",
+        return cls(
             status=status,
-            schema=schema,
+            media_type="text/event-stream",
+            schema={"type": "string"} if schema is None else schema,
             description=description,
             headers=headers,
         )
@@ -225,11 +216,24 @@ def _normalize_headers(value: ResponseHeaders) -> Mapping[str, OpenAPIHeader]:
 
 
 def _thaw(value: object) -> JsonValue:
-    if isinstance(value, Mapping):
-        return {str(key): _thaw(item) for key, item in value.items()}
-    if isinstance(value, tuple):
-        return [_thaw(item) for item in value]
-    return cast(JsonValue, value)
+    match value:
+        case Mapping():
+            return {str(key): _thaw(item) for key, item in value.items()}
+        case tuple():
+            return [_thaw(item) for item in value]
+        case _:
+            return cast(JsonValue, value)
+
+
+def _validate_content(
+    media_type: str | None, schema: Mapping[str, JsonValue] | None, status: int
+) -> None:
+    if media_type is None and schema is not None:
+        msg = "schema requires a media_type"
+        raise ErrorConfigurationError(msg)
+    if media_type is not None and status in _NO_CONTENT_STATUSES:
+        msg = f"status {status} must not define response content"
+        raise ErrorConfigurationError(msg)
 
 
 class _HeaderEntry(NamedTuple):

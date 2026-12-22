@@ -12,11 +12,13 @@ import httpx
 import pytest
 from examples.sse.agent_runs.generated_python import Client
 from examples.sse.agent_runs.generated_python.models import RunRequest
-from fastapi_canon.sse.codegen.ir import build_ir
-from fastapi_canon.sse.codegen.openapi import export_schema
-from fastapi_canon.sse.codegen.python import generate_python
-from fastapi_canon.sse.codegen.typescript import generate_typescript
-from fastapi_canon.sse.codegen.writer import write_files
+from fastapi_canon.sse.codegen import (
+    build_ir,
+    export_schema,
+    generate_python,
+    generate_typescript,
+    write_files,
+)
 from pydantic import ValidationError
 from tests.fixtures.sse.integration_app import app
 from tests.unit.sse.codegen.helpers import load_package
@@ -138,9 +140,25 @@ async def assert_server_cleanup(http, server, stream_id):
             await asyncio.sleep(0.01)
 
 
-@pytest.mark.parametrize("mode", ["break", "cancel"])
+async def leave_by_break(events):
+    return
+
+
+async def leave_by_cancel(events):
+    task = asyncio.create_task(anext(events))
+    await asyncio.sleep(0)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+
+@pytest.mark.parametrize(
+    ("mode", "leave"),
+    [("break", leave_by_break), ("cancel", leave_by_cancel)],
+    ids=["break", "cancel"],
+)
 async def test_current_canon_sse_immediately_and_closes_on_disconnect(
-    server, current_clients, mode, python_backend
+    server, current_clients, mode, leave, python_backend
 ):
     root, python = current_clients
     stream_id = python_backend.__name__ + "_" + mode
@@ -157,12 +175,7 @@ async def test_current_canon_sse_immediately_and_closes_on_disconnect(
                     assert (
                         await http.get(server + "/lifecycle/" + stream_id)
                     ).json() == ["dependency_open"]
-                    if mode == "cancel":
-                        task = asyncio.create_task(anext(events))
-                        await asyncio.sleep(0)
-                        task.cancel()
-                        with pytest.raises(asyncio.CancelledError):
-                            await task
+                    await leave(events)
             await assert_server_cleanup(http, server, stream_id)
 
 

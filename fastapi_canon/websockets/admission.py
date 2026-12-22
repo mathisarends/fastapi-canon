@@ -2,7 +2,8 @@ import asyncio
 from collections.abc import Coroutine
 from typing import Any
 
-from fastapi_canon.websockets.envelopes import (
+from .connection import RpcStateError
+from .envelopes import (
     RpcFailure,
     RpcRequestEnvelope,
     RpcSuccess,
@@ -35,7 +36,7 @@ class PendingCall:
     @property
     def task(self) -> asyncio.Task[RpcSuccess | RpcFailure | None]:
         if self._task is None:
-            raise RuntimeError("Pending call has not been scheduled")
+            raise RpcStateError("Pending call has not been scheduled")
         return self._task
 
     @property

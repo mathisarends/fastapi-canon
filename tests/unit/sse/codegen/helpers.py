@@ -9,9 +9,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import FastAPI
-from fastapi_canon.sse.codegen.ir import build_ir
-from fastapi_canon.sse.codegen.openapi import export_schema
-from fastapi_canon.sse.codegen.writer import write_files
+from fastapi_canon.sse.codegen import build_ir, export_schema, write_files
 from fastapi_canon.sse.router import StreamRouter
 
 

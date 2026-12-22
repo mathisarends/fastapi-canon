@@ -20,7 +20,9 @@ from fastapi_canon.error import (
 )
 from fastapi_canon.error.catalog import problem_for
 from fastapi_canon.error.contracts import DEFAULT_TYPE_BASE
-from fastapi_canon.websockets.connection import (
+from fastapi_canon.errors import CanonError
+
+from .connection import (
     RpcReject,
     RpcRejection,
     RpcRejectionMapper,
@@ -46,6 +48,14 @@ class ProtocolDefinitionError(ErrorConfigurationError):
     pass
 
 
+class RpcLookupError(CanonError, LookupError):
+    pass
+
+
+class RequestMetadataError(CanonError, ValueError):
+    pass
+
+
 class RpcValidationIssue(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -66,7 +76,7 @@ class RpcInvalidParams(BaseModel):
     issues: list[RpcValidationIssue]
 
 
-class RpcError(Exception):
+class RpcError(CanonError):
     code: ClassVar[str]
     message: str
     details: Any
@@ -83,28 +93,7 @@ class RpcError(Exception):
         message: str | None = None,
         **fields: Any,
     ) -> None:
-        if type(self) is RpcError:
-            raise TypeError("RpcError cannot be instantiated directly")
-        details_type = type(self).details_type
-        if details_type is None:
-            if details is not None or fields:
-                suggestion = (
-                    "; did you mean to pass message=...?"
-                    if isinstance(details, str)
-                    else ""
-                )
-                raise TypeError(
-                    f"{type(self).__name__} does not accept details{suggestion}"
-                )
-            self.details = None
-        else:
-            if details is not None and fields:
-                raise TypeError("Pass either a details instance or fields, not both")
-            if details is None and not fields:
-                raise TypeError(f"{type(self).__name__} requires details")
-            if details is not None and not isinstance(details, details_type):
-                raise TypeError(f"details must be {details_type.__name__}")
-            self.details = details if details is not None else details_type(**fields)
+        self.details = _error_details(type(self), details, fields)
         self.message = message if message is not None else type(self).message
         super().__init__(self.message)
 
@@ -233,14 +222,15 @@ def error_message(code: str | int) -> str:
 
 
 def declared_error(error: Any, registry: ErrorRegistry | None = None) -> type[RpcError]:
-    if isinstance(error, Error):
-        if registry is None or not registry.contains(error):
-            raise ProtocolDefinitionError(
-                "Canonical raises must belong to the namespace's declared errors"
-            )
-        return _canon_binding(error, registry).error_type
-    if isinstance(error, RpcErrorBinding):
-        return error.error_type
+    match error:
+        case Error():
+            if registry is None or not registry.contains(error):
+                raise ProtocolDefinitionError(
+                    "Canonical raises must belong to the namespace's declared errors"
+                )
+            return _canon_binding(error, registry).error_type
+        case RpcErrorBinding():
+            return error.error_type
     if not (isinstance(error, type) and issubclass(error, RpcError)):
         raise ProtocolDefinitionError(
             f"Declared RPC error must be an RpcError subclass: {error!r}"
@@ -250,6 +240,37 @@ def declared_error(error: Any, registry: ErrorRegistry | None = None) -> type[Rp
             "Built-in RPC errors are implicit and cannot be declared"
         )
     return error
+
+
+def _error_details(
+    error_type: type[RpcError], details: BaseModel | None, fields: dict[str, Any]
+) -> BaseModel | None:
+    if error_type is RpcError:
+        raise TypeError("RpcError cannot be instantiated directly")
+    details_type = error_type.details_type
+    if details_type is None:
+        _reject_details(error_type, details, fields)
+        return None
+    if details is not None and fields:
+        raise TypeError("Pass either a details instance or fields, not both")
+    if details is None and not fields:
+        raise TypeError(f"{error_type.__name__} requires details")
+    if details is None:
+        return details_type(**fields)
+    if not isinstance(details, details_type):
+        raise TypeError(f"details must be {details_type.__name__}")
+    return details
+
+
+def _reject_details(
+    error_type: type[RpcError], details: object, fields: dict[str, Any]
+) -> None:
+    if details is None and not fields:
+        return
+    suggestion = (
+        "; did you mean to pass message=...?" if isinstance(details, str) else ""
+    )
+    raise TypeError(f"{error_type.__name__} does not accept details{suggestion}")
 
 
 class RpcErrorBinding[ExceptionT: Exception]:
@@ -266,51 +287,17 @@ class RpcErrorBinding[ExceptionT: Exception]:
         rpc_code: int = RpcErrorCode.SERVER_ERROR,
         rejection: RpcRejection | None = None,
     ) -> None:
-        if (
-            not isinstance(exception, type)
-            or not issubclass(exception, Exception)
-            or issubclass(exception, RpcError)
-        ):
-            raise ProtocolDefinitionError(
-                "RpcErrorBinding binds an Exception subclass that is not an "
-                f"RpcError, got {exception!r}"
-            )
-        if (
-            message is not None
-            and not isinstance(message, str)
-            and not callable(message)
-        ):
-            raise ProtocolDefinitionError(
-                "RPC error binding message must be a string or callable"
-            )
-        if rejection is not None and not isinstance(rejection, RpcRejection):
-            raise ProtocolDefinitionError(
-                "RPC error binding rejection must be an RpcRejection"
-            )
-        code = _error_code(exception.__name__) if code is None else code
-        name = "".join(part.capitalize() for part in str(code).split("_")) + "RpcError"
-        details_type = _details_type(details, exception)
-        if isinstance(details, type) and details_type is not None:
-            try:
-                _check_details_fields(exception, details_type)
-            except (NameError, TypeError, ValueError) as error:
-                raise ProtocolDefinitionError(
-                    f"RPC error binding {exception.__name__}: cannot inspect "
-                    f"details fields of {details_type.__name__}: {error}"
-                ) from error
+        _check_binding(exception, message, rejection)
         namespace: dict[str, Any] = {
             "__module__": exception.__module__,
-            "__qualname__": name,
             "__canon_contract__": self,
-            "code": code,
+            "code": _error_code(exception.__name__) if code is None else code,
             "rpc_code": rpc_code,
-            "details_type": details_type,
+            "details_type": _binding_details_type(details, exception),
         }
-        if isinstance(message, str):
-            namespace["message"] = message
         self.exception: type[ExceptionT] = exception
         self.rejection: RpcRejection | None = rejection
-        self.error_type: type[RpcError] = type(name, (RpcError,), namespace)
+        self.error_type: type[RpcError] = _binding_error_type(namespace, message)
         self._message = message
         self._details = details
 
@@ -360,6 +347,8 @@ class RpcErrorBinding[ExceptionT: Exception]:
             return message
         return self.error_type.message
 
+
+type RpcErrorMapper = Callable[[Exception], RpcError | None]
 
 type RpcErrorDeclaration = type[RpcError] | RpcErrorBinding[Any] | Error[Any]
 
@@ -531,6 +520,50 @@ def _status_binding(error: Error[Any], rejection: RpcRejection) -> RpcErrorBindi
     return RpcErrorBinding(
         error.exception, code=error.code, message=error.title, rejection=rejection
     )
+
+
+def _check_binding(exception: object, message: object, rejection: object) -> None:
+    if (
+        not isinstance(exception, type)
+        or not issubclass(exception, Exception)
+        or issubclass(exception, RpcError)
+    ):
+        raise ProtocolDefinitionError(
+            "RpcErrorBinding binds an Exception subclass that is not an "
+            f"RpcError, got {exception!r}"
+        )
+    if message is not None and not isinstance(message, str) and not callable(message):
+        raise ProtocolDefinitionError(
+            "RPC error binding message must be a string or callable"
+        )
+    if rejection is not None and not isinstance(rejection, RpcRejection):
+        raise ProtocolDefinitionError(
+            "RPC error binding rejection must be an RpcRejection"
+        )
+
+
+def _binding_error_type(namespace: dict[str, Any], message: object) -> type[RpcError]:
+    name = "".join(part.capitalize() for part in namespace["code"].split("_"))
+    namespace["__qualname__"] = f"{name}RpcError"
+    if isinstance(message, str):
+        namespace["message"] = message
+    return type(f"{name}RpcError", (RpcError,), namespace)
+
+
+def _binding_details_type(
+    details: object, exception: type[Exception]
+) -> type[BaseModel] | None:
+    details_type = _details_type(details, exception)
+    if not isinstance(details, type) or details_type is None:
+        return details_type
+    try:
+        _check_details_fields(exception, details_type)
+    except (NameError, TypeError, ValueError) as error:
+        raise ProtocolDefinitionError(
+            f"RPC error binding {exception.__name__}: cannot inspect "
+            f"details fields of {details_type.__name__}: {error}"
+        ) from error
+    return details_type
 
 
 def _check_details_fields(exception: type[Exception], details: type[BaseModel]) -> None:

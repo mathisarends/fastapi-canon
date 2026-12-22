@@ -1,7 +1,4 @@
-from __future__ import annotations
-
 import logging
-from collections.abc import Callable, Mapping
 from typing import cast
 
 from fastapi import FastAPI, Request, WebSocket
@@ -10,33 +7,32 @@ from fastapi.exception_handlers import (
     request_validation_exception_handler,
 )
 from fastapi.exceptions import RequestValidationError, ResponseValidationError
-from fastapi.responses import JSONResponse
 from fastapi.utils import is_body_allowed_for_status_code
 from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException
 from starlette.middleware.body_limit import MAX_BODY_SIZE_SCOPE_KEY
 from starlette.responses import Response
 from starlette.types import ASGIApp, ExceptionHandler, Message, Receive, Scope, Send
-from starlette.websockets import WebSocketState
 
-from fastapi_canon.error.contracts import (
+from fastapi_canon.errors import ErrorConfigurationError
+
+from .contracts import (
     INSTALLED_HANDLERS_STATE_KEY,
     INSTALLED_REGISTRY_STATE_KEY,
     ErrorCatalog,
 )
-from fastapi_canon.error.openapi import install_openapi
-from fastapi_canon.error.rendering import render_problem
-from fastapi_canon.error.types import JsonValue, http_problem_title
-from fastapi_canon.errors import ErrorConfigurationError
+from .delivery import (
+    builtin_type,
+    connection_response,
+    http_problem_response,
+    internal_error_response,
+    problem_response,
+)
+from .openapi import install_openapi
+from .rendering import render_problem
+from .types import JsonValue
 
 logger = logging.getLogger(__name__)
-_PROBLEM_OBSERVER_STATE_KEY = "_canon_problem_telemetry"
-
-type ProblemObserver = Callable[[Scope, str, int], None]
-
-
-def install_problem_observer(app: FastAPI, observer: ProblemObserver) -> None:
-    setattr(app.state, _PROBLEM_OBSERVER_STATE_KEY, observer)
 
 
 def install_handlers(
@@ -188,7 +184,7 @@ class _BodyLimitProblems:
             nonlocal problem
             if message["type"] == "http.response.start" and message["status"] == 413:
                 if _body_exceeds_limit(scope, received_bytes):
-                    problem = _http_problem_response(
+                    problem = http_problem_response(
                         Request(scope), HTTPException(413, "Content Too Large")
                     )
                     headers = [
@@ -240,14 +236,14 @@ def _domain_handler(registry: ErrorCatalog) -> ExceptionHandler:
                     "exception_class": type(exception).__qualname__,
                 },
             )
-            return await _connection_response(
+            return await connection_response(
                 connection,
-                _internal_error_response(registry, connection),
+                internal_error_response(registry, connection),
                 code="internal_server_error",
             )
-        return await _connection_response(
+        return await connection_response(
             connection,
-            _problem_response(
+            problem_response(
                 connection, problem.as_dict(), error.status, headers=headers
             ),
             code=error.code,
@@ -263,29 +259,14 @@ async def _http_exception_handler(
         raise exception
     status = exception.status_code
     if not is_body_allowed_for_status_code(status):
-        return await _connection_response(
+        return await connection_response(
             request,
             Response(status_code=status, headers=exception.headers),
             code=f"http_{status}",
         )
-    return await _connection_response(
-        request, _http_problem_response(request, exception), code=f"http_{status}"
+    return await connection_response(
+        request, http_problem_response(request, exception), code=f"http_{status}"
     )
-
-
-def _http_problem_response(
-    request: Request | WebSocket, exception: HTTPException
-) -> Response:
-    status = exception.status_code
-    payload: dict[str, JsonValue] = {
-        "type": "about:blank",
-        "title": http_problem_title(status),
-        "status": status,
-        "code": f"http_{status}",
-    }
-    if isinstance(exception.detail, str):
-        payload["detail"] = exception.detail
-    return _problem_response(request, payload, status, headers=exception.headers)
 
 
 def _request_validation_handler(registry: ErrorCatalog) -> ExceptionHandler:
@@ -296,13 +277,13 @@ def _request_validation_handler(registry: ErrorCatalog) -> ExceptionHandler:
         for error in exception.errors():
             errors.append(_validation_error(error))
         payload: dict[str, JsonValue] = {
-            "type": _builtin_type(registry, "request_validation_error"),
+            "type": builtin_type(registry, "request_validation_error"),
             "title": "Request validation failed",
             "status": 422,
             "code": "request_validation_error",
             "errors": errors,
         }
-        return _problem_response(request, payload, 422)
+        return problem_response(request, payload, 422)
 
     return cast(ExceptionHandler, handler)
 
@@ -315,14 +296,14 @@ def _response_validation_handler(registry: ErrorCatalog) -> ExceptionHandler:
             "FastAPI response validation failed",
             exc_info=(type(exception), exception, exception.__traceback__),
         )
-        return _internal_error_response(registry, request)
+        return internal_error_response(registry, request)
 
     return cast(ExceptionHandler, handler)
 
 
 def _unhandled_handler(registry: ErrorCatalog) -> ExceptionHandler:
     async def handler(request: Request | WebSocket, exception: Exception) -> Response:
-        return _internal_error_response(registry, request)
+        return internal_error_response(registry, request)
 
     return cast(ExceptionHandler, handler)
 
@@ -348,52 +329,6 @@ def _escape_pointer(value: object) -> str:
     return str(value).replace("~", "~0").replace("/", "~1")
 
 
-def _internal_error_response(
-    registry: ErrorCatalog, request: Request | WebSocket
-) -> Response:
-    return _problem_response(
-        request,
-        {
-            "type": _builtin_type(registry, "internal_server_error"),
-            "title": "Internal Server Error",
-            "status": 500,
-            "code": "internal_server_error",
-        },
-        500,
-    )
-
-
-def _builtin_type(registry: ErrorCatalog, code: str) -> str:
-    if registry.type_base is None:
-        msg = f"type_base is required to render built-in problem {code!r}"
-        raise ErrorConfigurationError(msg)
-    return f"{registry.type_base}/{code}"
-
-
-def _problem_response(
-    request: Request | WebSocket,
-    payload: dict[str, JsonValue],
-    status: int,
-    *,
-    headers: Mapping[str, str] | None = None,
-) -> Response:
-    response = JSONResponse(
-        payload,
-        status_code=status,
-        headers=headers,
-        media_type="application/problem+json",
-    )
-    request.scope["_canon_problem_code"] = str(payload["code"])
-    request.scope["_canon_problem_status"] = status
-    enrich = cast(
-        ProblemObserver | None,
-        getattr(request.app.state, _PROBLEM_OBSERVER_STATE_KEY, None),
-    )
-    if enrich is not None:
-        enrich(request.scope, str(payload["code"]), status)
-    return response
-
-
 def _ensure_handler_available(app: FastAPI, exception_class: type[Exception]) -> None:
     if exception_class in app.exception_handlers:
         msg = (
@@ -415,22 +350,3 @@ def _ensure_default_or_available(
             f"{exception_class.__qualname__}"
         )
         raise ErrorConfigurationError(msg)
-
-
-async def _connection_response(
-    connection: Request | WebSocket, response: Response, *, code: str
-) -> Response | None:
-    if not isinstance(connection, WebSocket):
-        return response
-    if connection.application_state == WebSocketState.DISCONNECTED:
-        return None
-    if (
-        connection.application_state == WebSocketState.CONNECTING
-        and "websocket.http.response" in connection.scope.get("extensions", {})
-    ):
-        await connection.send_denial_response(response)
-    else:
-        await connection.close(
-            code=1011 if response.status_code >= 500 else 1008, reason=code[:123]
-        )
-    return None

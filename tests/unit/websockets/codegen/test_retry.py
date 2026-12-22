@@ -14,15 +14,15 @@ from fastapi_canon.websockets.codegen import (
     generate_typescript_client,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
-from fastapi_canon.websockets.schema import render_openrpc
+from fastapi_canon.websockets.openrpc import render_openrpc
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 from pydantic import TypeAdapter
 
-from tests.unit.websockets.codegen.test_python_connect import (
+from tests.unit.websockets.codegen.python.test_client_connect import (
     client_module as client_module,
 )
-from tests.unit.websockets.codegen.test_python_reconnect import Clock, Transport
-from tests.unit.websockets.codegen.test_python_reconnect import (
+from tests.unit.websockets.codegen.python.test_runtime_reconnect import Clock, Transport
+from tests.unit.websockets.codegen.python.test_runtime_reconnect import (
     pool_runtime as pool_runtime,
 )
 
@@ -56,9 +56,23 @@ def test_idempotency_round_trips_contract_and_both_generated_metadata(tmp_path):
         WebSocketNamespace("invalid").method(idempotent=1)
 
 
-@pytest.mark.parametrize("idempotent", [False, True])
+async def retries_the_lost_response(client_module, client, route):
+    assert await client._rpc.request(route) == 42
+
+
+async def reports_the_lost_response(client_module, client, route):
+    with pytest.raises(client_module.RpcConnectionLostError) as raised:
+        await client._rpc.request(route)
+    assert raised.value.sent
+
+
+@pytest.mark.parametrize(
+    ("idempotent", "requests", "expected_executions"),
+    [(False, reports_the_lost_response, 1), (True, retries_the_lost_response, 2)],
+    ids=["mutation", "idempotent"],
+)
 async def test_retry_after_execution_and_lost_response(
-    client_module, pool_runtime, idempotent
+    client_module, pool_runtime, idempotent, requests, expected_executions
 ):
     executions = 0
     channel = WebSocketNamespace("reads")
@@ -92,21 +106,30 @@ async def test_retry_after_execution_and_lost_response(
             result_adapter=TypeAdapter(int),
             idempotent=idempotent,
         )
-        if idempotent:
-            assert await client._rpc.request(route) == 42
-            assert executions == 2
-        else:
-            with pytest.raises(client_module.RpcConnectionLostError) as raised:
-                await client._rpc.request(route)
-            assert raised.value.sent
-            assert executions == 1
+        await requests(client_module, client, route)
+        assert executions == expected_executions
+
+
+async def succeeds_after_retry(runtime, core, route, error):
+    assert await core.request(route) == "ok"
+
+
+async def surfaces_the_original_error(runtime, core, route, error):
+    with pytest.raises(runtime.RpcConnectionLostError) as raised:
+        await core.request(route)
+    assert raised.value is error
 
 
 @pytest.mark.parametrize(
-    "sent,idempotent,retries", [(False, False, 1), (True, True, 1), (True, False, 0)]
+    ("sent", "idempotent", "retries", "requests"),
+    [
+        (False, False, 1, succeeds_after_retry),
+        (True, True, 1, succeeds_after_retry),
+        (True, False, 0, surfaces_the_original_error),
+    ],
 )
 async def test_delivery_certainty_and_default_disabled(
-    pool_runtime, sent, idempotent, retries
+    pool_runtime, sent, idempotent, retries, requests
 ):
     count = 0
     error = pool_runtime.RpcConnectionLostError(sent=sent)
@@ -129,12 +152,7 @@ async def test_delivery_certainty_and_default_disabled(
     route = pool_runtime.RpcRouteInfo(
         method="work", result_adapter=TypeAdapter(str), idempotent=idempotent
     )
-    if retries:
-        assert await core.request(route) == "ok"
-    else:
-        with pytest.raises(pool_runtime.RpcConnectionLostError) as raised:
-            await core.request(route)
-        assert raised.value is error
+    await requests(pool_runtime, core, route, error)
     assert count == 1 + retries
     await core.close()
     count = 0
@@ -145,7 +163,29 @@ async def test_delivery_certainty_and_default_disabled(
     await disabled.close()
 
 
-@pytest.mark.parametrize("finish", ["deadline", "cancel", "close"])
+async def expire_deadline(runtime, core, task, total):
+    total.reschedule(asyncio.get_running_loop().time())
+    with pytest.raises(runtime.RpcRequestTimeoutError):
+        await task
+
+
+async def cancel_retry(runtime, core, task, total):
+    task.cancel("stop retry")
+    with pytest.raises(asyncio.CancelledError, match="stop retry"):
+        await task
+
+
+async def close_client(runtime, core, task, total):
+    await core.close()
+    with pytest.raises(runtime.RpcConnectionLostError):
+        await task
+
+
+@pytest.mark.parametrize(
+    "finish",
+    [expire_deadline, cancel_retry, close_client],
+    ids=["deadline", "cancel", "close"],
+)
 async def test_retry_backoff_stays_within_logical_deadline_and_cleans_up(
     pool_runtime, monkeypatch, finish
 ):
@@ -180,18 +220,7 @@ async def test_retry_backoff_stays_within_logical_deadline_and_cleans_up(
         task = asyncio.create_task(core.request(route))
         _, total = await clock.timers.get()
         await delayed.wait()
-        if finish == "deadline":
-            total.reschedule(asyncio.get_running_loop().time())
-            with pytest.raises(pool_runtime.RpcRequestTimeoutError):
-                await task
-        elif finish == "cancel":
-            task.cancel("stop retry")
-            with pytest.raises(asyncio.CancelledError, match="stop retry"):
-                await task
-        else:
-            await core.close()
-            with pytest.raises(pool_runtime.RpcConnectionLostError):
-                await task
+        await finish(pool_runtime, core, task, total)
         assert calls == 1
         await core.close()
         assert not asyncio.all_tasks() - before

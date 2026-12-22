@@ -6,9 +6,10 @@ from fastapi_canon import Inject, Router
 
 from app.authentication.presentation import signed_in
 from app.features.tasks.application import TaskService
-from app.features.tasks.presentation.errors import task_not_found
-from app.features.tasks.presentation.mapper import to_list_response, to_response
-from app.features.tasks.presentation.schemas import (
+
+from .errors import task_not_found
+from .mapper import to_list_response, to_response
+from .schemas import (
     CreateTaskRequest,
     TaskListResponse,
     TaskResponse,

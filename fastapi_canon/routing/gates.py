@@ -14,8 +14,9 @@ from starlette.routing import compile_path
 
 from fastapi_canon.error import AnyError, Error, ErrorConfigurationError
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.routing.declarations import normalize_raises
-from fastapi_canon.routing.injection import identity_scope
+
+from .declarations import normalize_raises
+from .injection import identity_scope
 
 type _Predicate = Callable[..., bool | Awaitable[bool]]
 
@@ -237,12 +238,17 @@ def gate_steps(requires: Requirements) -> tuple[GateStep, ...]:
         or not all(isinstance(item, Gate) for item in requires)
     ):
         raise ConfigurationError("requires expects a Gate or a sequence of gates")
-    return tuple(dict.fromkeys(step for item in requires for step in item._steps))
+    steps: dict[GateStep, None] = {}
+    for item in requires:
+        steps.update(dict.fromkeys(item._steps))
+    return tuple(steps)
 
 
 def gate_errors(steps: Sequence[GateStep]) -> tuple[AnyError, ...]:
-    errors = [error for step in steps for error in (step.error, *step.raises)]
-    return tuple(dict.fromkeys(errors))
+    errors: dict[AnyError, None] = {}
+    for step in steps:
+        errors.update(dict.fromkeys((step.error, *step.raises)))
+    return tuple(errors)
 
 
 class _ForbiddenError(Exception):

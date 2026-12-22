@@ -3,6 +3,8 @@ import tempfile
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
+from .errors import GeneratedOutputError
+
 
 def write_generated_files(
     output: Path,
@@ -24,10 +26,10 @@ def write_generated_files(
         try:
             value = json.loads(path.read_text(encoding="utf-8"))
         except (ValueError, OSError) as error:
-            raise ValueError(f"Invalid generated manifest: {path}") from error
+            raise GeneratedOutputError(f"Invalid generated manifest: {path}") from error
         names = value.get("files") if isinstance(value, dict) else None
         if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
-            raise ValueError(f"Invalid generated manifest: {path}")
+            raise GeneratedOutputError(f"Invalid generated manifest: {path}")
         previous.update(names)
         if name in legacy_manifests:
             previous.add(name)
@@ -35,7 +37,7 @@ def write_generated_files(
     if protect_unowned:
         for name in sorted(files.keys() - previous):
             if paths[name].exists():
-                raise ValueError(
+                raise GeneratedOutputError(
                     f"Existing file is not owned by the generator: {paths[name]}"
                 )
     changed: list[Path] = []
@@ -69,14 +71,20 @@ def write_generated_files(
     return tuple(changed)
 
 
+def json_file(value: object) -> str:
+    return json.dumps(value, indent=2, ensure_ascii=True) + "\n"
+
+
 def _owned_path(root: Path, relative: str) -> Path:
     path = PurePosixPath(relative)
     if path.is_absolute() or ".." in path.parts or "\\" in relative or ":" in relative:
-        raise ValueError(f"Unsafe generated path: {relative!r}")
+        raise GeneratedOutputError(f"Unsafe generated path: {relative!r}")
     resolved_root = root.resolve()
     resolved = (root / relative).resolve()
     if not resolved.is_relative_to(resolved_root) or resolved == resolved_root:
-        raise ValueError(f"Generated path escapes output directory: {relative!r}")
+        raise GeneratedOutputError(
+            f"Generated path escapes output directory: {relative!r}"
+        )
     return resolved
 
 

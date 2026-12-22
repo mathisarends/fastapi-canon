@@ -7,24 +7,26 @@ from typing import Any
 from fastapi import FastAPI
 
 from fastapi_canon.error import AnyError, installed_catalog
-from fastapi_canon.routing.gates import AdmissionDependency
-from fastapi_canon.routing.traversal import iter_contract_routes
+from fastapi_canon.routing import (
+    AdmissionDependency,
+)
+from fastapi_canon.traversal import iter_contract_routes
 from fastapi_canon.websockets.contract import (
     RpcContract,
     ServerVariable,
     ServerVariableName,
     contract_from_endpoints,
 )
-from fastapi_canon.websockets.definition import (
+from fastapi_canon.websockets.definition import endpoint_name_for_path
+from fastapi_canon.websockets.documents import JsonObject
+from fastapi_canon.websockets.endpoints import (
     DEFAULT_ENDPOINT_NAME_ATTRIBUTE,
     ENDPOINT_ATTRIBUTE,
     RpcAnyEndpoint,
     RpcEndpoint,
     RpcSocketEndpoint,
     RpcStreamEndpoint,
-    endpoint_name_for_path,
 )
-from fastapi_canon.websockets.documents import JsonObject
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 from fastapi_canon.websockets.namespace import request_name
 from fastapi_canon.websockets.protocol import (

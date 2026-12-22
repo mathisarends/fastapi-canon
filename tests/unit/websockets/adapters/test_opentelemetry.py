@@ -13,9 +13,10 @@ from fastapi_canon.websockets import (
     Limits,
     RpcConnectionClose,
     RpcRequestScope,
+    ServeOptions,
     WebSocketNamespace,
 )
-from fastapi_canon.websockets.adapters.fastapi import (
+from fastapi_canon.websockets.adapters import (
     CanonWebSocketRouter,
     serve_websocket,
 )
@@ -34,6 +35,7 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.sdk.trace.sampling import ALWAYS_OFF
 from opentelemetry.trace import SpanKind, StatusCode
+from tests.unit.websockets.tasks import served
 
 
 @pytest.fixture
@@ -169,8 +171,7 @@ async def test_request_metadata_overrides_handshake_and_links_connection(provide
         socket = InMemorySocket(
             "/rpc", headers={"traceparent": f"00-{handshake_id}-{'3' * 16}-01"}
         )
-        serving = asyncio.create_task(service.serve(socket))
-        try:
+        async with served(service, socket):
             await socket.wait_handshake()
             for identifier, metadata in [
                 (1, {"traceparent": f"00-{request_id}-{'4' * 16}-01"}),
@@ -182,9 +183,6 @@ async def test_request_metadata_overrides_handshake_and_links_connection(provide
                     request["meta"] = metadata
                 await socket.client_send(json.dumps(request))
                 assert json.loads(await socket.client_receive())["result"] == "pong"
-        finally:
-            await socket.client_disconnect()
-            await serving
         spans = exporter.get_finished_spans()
         connection = next(span for span in spans if span.name == "WS /rpc")
         calls = [span for span in spans if span.name == "trace.ping"]
@@ -253,8 +251,7 @@ async def test_subscription_metadata_parents_controls_and_generator(providers):
         )
         service.socket("/rpc", namespaces=[channel])
         socket = InMemorySocket("/rpc")
-        serving = asyncio.create_task(service.serve(socket))
-        try:
+        async with served(service, socket):
             await socket.client_send(
                 json.dumps(
                     {
@@ -280,9 +277,6 @@ async def test_subscription_metadata_parents_controls_and_generator(providers):
                 )
             )
             assert json.loads(await socket.client_receive())["result"] is None
-        finally:
-            await socket.client_disconnect()
-            await serving
         spans = {span.name: span for span in exporter.get_finished_spans()}
         subscribed = spans["updates.values.open"]
         assert subscribed.context.trace_id == int("1" * 32, 16)
@@ -586,9 +580,16 @@ else:
     subprocess.run([sys.executable, "-c", script], check=True, timeout=120)
 
 
-async def test_metrics_work_with_trace_sampling_disabled(providers):
-    _, meter, _, reader = providers
+@pytest.fixture
+def unsampled_tracer():
     tracer = TracerProvider(sampler=ALWAYS_OFF)
+    yield tracer
+    tracer.shutdown()
+
+
+async def test_metrics_work_with_trace_sampling_disabled(providers, unsampled_tracer):
+    _, meter, _, reader = providers
+    tracer = unsampled_tracer
     channel = WebSocketNamespace("media")
 
     @channel.stream()
@@ -599,12 +600,8 @@ async def test_metrics_work_with_trace_sampling_disabled(providers):
         middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)]
     )
     endpoint = rpc.stream("/media", frames)
-    socket = InMemorySocket("/media")
-    try:
-        await endpoint.serve(socket)
-        assert total(reader, "canon.websocket.stream.frames") == 1
-    finally:
-        tracer.shutdown()
+    await endpoint.serve(InMemorySocket("/media"))
+    assert total(reader, "canon.websocket.stream.frames") == 1
 
 
 async def test_subscription_control_calls_are_instrumented(providers):
@@ -768,7 +765,7 @@ def test_delegated_middleware_records_rpc_and_connection_once(providers):
     endpoint = RpcDefinition().socket("/rpc", namespaces=[channel])
 
     async def handler(websocket: WebSocket) -> None:
-        await serve_websocket(endpoint, websocket, middleware=[telemetry])
+        await serve_websocket(endpoint, websocket, ServeOptions(middleware=[telemetry]))
 
     router = CanonWebSocketRouter()
     router.mount(endpoint, handler=handler)

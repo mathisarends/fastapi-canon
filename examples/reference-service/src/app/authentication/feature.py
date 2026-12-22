@@ -1,6 +1,6 @@
 from fastapi_canon import Feature
 
-from app.authentication.infrastructure.provider import AuthenticationProvider
+from .infrastructure.provider import AuthenticationProvider
 
 authentication = Feature(
     name="authentication",

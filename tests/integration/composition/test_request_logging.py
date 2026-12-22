@@ -17,6 +17,7 @@ from starlette.types import Message, Scope
 from fastapi_canon import Composition, Feature, Router
 from fastapi_canon.error import Error, ErrorRegistry
 from fastapi_canon.errors import FeatureConfigurationError
+from tests.fixtures.lifetimes import uvicorn_running
 
 
 class TaskNotFound(Exception):
@@ -292,18 +293,12 @@ async def test_uvicorn_owns_one_propagated_traceback(
                 ws="none",
             )
         )
-        serving = asyncio.create_task(server.serve(sockets=[listener]))
-        try:
-            async with asyncio.timeout(5):
-                while not server.started:
-                    await asyncio.sleep(0.01)
-                async with httpx.AsyncClient() as client:
-                    response = await client.get(f"http://127.0.0.1:{port}/tasks/-1")
-                assert response.status_code == 500
-        finally:
-            server.should_exit = True
-            async with asyncio.timeout(5):
-                await serving
+        async with uvicorn_running(server, listener), asyncio.timeout(5):
+            while not server.started:
+                await asyncio.sleep(0.01)
+            async with httpx.AsyncClient() as client:
+                response = await client.get(f"http://127.0.0.1:{port}/tasks/-1")
+            assert response.status_code == 500
     diagnostics = [r for r in caplog.records if r.exc_info]
     assert len(diagnostics) == 1
     assert diagnostics[0].name == "uvicorn.error"

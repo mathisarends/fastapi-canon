@@ -12,7 +12,6 @@ from fastapi import FastAPI
 
 @contextlib.asynccontextmanager
 async def serve(app: FastAPI) -> AsyncIterator[str]:
-    """Serve ``app`` with uvicorn and yield its ``ws://`` base URL."""
     config = uvicorn.Config(
         app, host="127.0.0.1", port=0, log_level="warning", lifespan="on"
     )

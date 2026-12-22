@@ -6,14 +6,15 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from fastapi_canon.checks.analysis import (
+from .analysis import (
     HTTP_ROUTE_METHODS,
     RPC_METHOD,
     ContractAnalyzer,
     ExceptionFlow,
     UnknownValue,
 )
-from fastapi_canon.checks.source import SourceDefinition, SourceIndex
+from .source import SourceDefinition, SourceIndex
+from .syntax import keyword_value
 
 _API_ROUTERS = frozenset(
     {
@@ -62,6 +63,10 @@ class _Operation:
     def complete(self) -> bool:
         return not any(item.code == "CAN003" for item in self.diagnostics)
 
+    @property
+    def gaps(self) -> int:
+        return sum(item.code != "CAN003" for item in self.diagnostics)
+
 
 @dataclass(frozen=True, slots=True)
 class RootCause:
@@ -77,11 +82,7 @@ class ContractReport:
 
     @property
     def gaps(self) -> int:
-        return sum(
-            item.code != "CAN003"
-            for operation in self.operations
-            for item in operation.diagnostics
-        )
+        return sum(operation.gaps for operation in self.operations)
 
     @property
     def incomplete(self) -> int:
@@ -123,13 +124,9 @@ class ContractReport:
 
 
 def _error_class(node: ast.Call) -> ast.expr | None:
-    if node.args or _keyword(node, "exception") is not None:
+    if node.args or keyword_value(node, "exception") is not None:
         return None
-    return _keyword(node, "error")
-
-
-def _keyword(node: ast.Call, name: str) -> ast.expr | None:
-    return next((item.value for item in node.keywords if item.arg == name), None)
+    return keyword_value(node, "error")
 
 
 class CheckContracts:
@@ -147,14 +144,13 @@ class CheckContracts:
             ) or self.source.referenced(function.module):
                 continue
             for decorator in function.node.decorator_list:
-                if isinstance(decorator, ast.Call) and isinstance(
-                    decorator.func, ast.Attribute
-                ):
-                    method, owner = decorator.func.attr, decorator.func.value
-                elif isinstance(decorator, ast.Attribute):
-                    method, owner = decorator.attr, decorator.value
-                else:
-                    continue
+                match decorator:
+                    case ast.Call(func=ast.Attribute(attr=method, value=owner)):
+                        pass
+                    case ast.Attribute(attr=method, value=owner):
+                        pass
+                    case _:
+                        continue
                 if method == RPC_METHOD:
                     rpc = self._rpc_method(function, decorator, owner, nested=nested)
                     if rpc is not None:
@@ -208,7 +204,7 @@ class CheckContracts:
         return ContractReport(tuple(operation.snapshot() for operation in operations))
 
     def _event_stream(self, decorator: ast.Call, module: str) -> bool:
-        response_class = _keyword(decorator, "response_class")
+        response_class = keyword_value(decorator, "response_class")
         return (
             response_class is not None
             and self.source.resolve(response_class, module) in _EVENT_STREAM_RESPONSES
@@ -293,17 +289,21 @@ class CheckContracts:
         catalog = dict(self._catalog())
         declared: dict[str, str] = {}
         for scope, layer in layers:
-            declared.update(self._errors(_keyword(layer, "raises"), scope, operation))
+            declared.update(
+                self._errors(keyword_value(layer, "raises"), scope, operation)
+            )
         if decorator is not None:
             declared.update(
-                self._errors(_keyword(decorator, "raises"), function.module, operation)
+                self._errors(
+                    keyword_value(decorator, "raises"), function.module, operation
+                )
             )
         gate_flow = ExceptionFlow()
         declarations = [] if operation.transport == "rpc" else list(layers)
         if decorator is not None:
             declarations.append((function.module, decorator))
         for scope, layer in declarations:
-            requirement = _keyword(layer, "requires")
+            requirement = keyword_value(layer, "requires")
             if requirement is not None:
                 gate_flow.extend(
                     self._gates(requirement, scope, operation, declared=declared)
@@ -407,10 +407,12 @@ class CheckContracts:
                     )
                     declared.update(
                         self._errors(
-                            _keyword(decorator, "raises"), predicate.module, operation
+                            keyword_value(decorator, "raises"),
+                            predicate.module,
+                            operation,
                         )
                     )
-                    parent = _keyword(decorator, "requires")
+                    parent = keyword_value(decorator, "requires")
                     if parent is not None:
                         flow.extend(
                             self._gates(
@@ -444,7 +446,7 @@ class CheckContracts:
     ) -> None:
         if any(item.arg is None for item in call.keywords):
             self._unknown(operation, "expanded keyword arguments may change the gate")
-        error = _keyword(call, keyword)
+        error = keyword_value(call, keyword)
         if error is not None:
             declared.update(
                 self._errors(ast.List(elts=[error], ctx=ast.Load()), module, operation)
@@ -504,7 +506,7 @@ class CheckContracts:
     ) -> ExceptionFlow:
         flow = ExceptionFlow()
         for scope, dependency in self._sequence(
-            _keyword(node, "dependencies"), module, operation
+            keyword_value(node, "dependencies"), module, operation
         ):
             argument = ast.arg(arg="dependency", annotation=dependency)
             function = ast.FunctionDef(
@@ -544,20 +546,21 @@ class CheckContracts:
             self._unknown(operation, "recursive contract sequence")
             return []
         seen = seen | {id(node)}
-        if isinstance(node, ast.List | ast.Tuple | ast.Set):
-            result: list[tuple[str, ast.expr]] = []
-            for element in node.elts:
-                if isinstance(element, ast.Starred):
-                    result.extend(
-                        self._sequence(element.value, module, operation, seen=seen)
-                    )
-                else:
-                    result.append((module, element))
-            return result
-        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
-            return self._sequence(
-                node.left, module, operation, seen=seen
-            ) + self._sequence(node.right, module, operation, seen=seen)
+        match node:
+            case ast.List() | ast.Tuple() | ast.Set():
+                result: list[tuple[str, ast.expr]] = []
+                for element in node.elts:
+                    if isinstance(element, ast.Starred):
+                        result.extend(
+                            self._sequence(element.value, module, operation, seen=seen)
+                        )
+                    else:
+                        result.append((module, element))
+                return result
+            case ast.BinOp(op=ast.Add()):
+                return self._sequence(
+                    node.left, module, operation, seen=seen
+                ) + self._sequence(node.right, module, operation, seen=seen)
         self._unknown(operation, f"unresolved contract sequence: {ast.unparse(node)}")
         return []
 
@@ -616,7 +619,9 @@ class CheckContracts:
                     or self.source.resolve(child.func, module) not in _DEPENDENCIES
                 ):
                     continue
-                target = child.args[0] if child.args else _keyword(child, "dependency")
+                target = (
+                    child.args[0] if child.args else keyword_value(child, "dependency")
+                )
                 name = self.source.resolve(target, module) if target else None
                 dependency = self.source.definition(name or "")
                 if dependency and isinstance(

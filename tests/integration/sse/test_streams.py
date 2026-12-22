@@ -35,7 +35,9 @@ from fastapi_canon import (
     Router,
 )
 from fastapi_canon.error import ErrorConfigurationError
-from fastapi_canon.routing.http import CanonRouter
+from fastapi_canon.routing import (
+    CanonRouter,
+)
 from fastapi_canon.sse.canon import CanonStreamRouter
 from fastapi_canon.sse.router import StreamRouter
 from starlette.types import Message, Receive, Send
@@ -465,18 +467,26 @@ def test_generator_body_errors_happen_after_response_start() -> None:
     assert "application/problem+json" not in response.text
 
 
-@pytest.mark.parametrize("language", ["python", "typescript"])
-def test_export_and_generate_both_clients(tmp_path: Path, language: str) -> None:
+GENERATED_PROBLEM_MODELS = (
+    "RunCompleted",
+    "RunNotFoundProblem",
+    "AuthenticationRequiredProblem",
+    "RequestValidationProblem",
+    "Http403Problem",
+)
+
+
+def export_and_generate(root: Path, language: str) -> str:
     pytest.importorskip("jinja2")
+    from fastapi_canon.sse.codegen import export_schema
     from fastapi_canon.sse.codegen.cli import main
-    from fastapi_canon.sse.codegen.openapi import export_schema
 
     cached = copy.deepcopy(app.openapi())
     document = export_schema(app)
     assert document["openapi"] == "3.2.0"
     assert app.openapi() == cached
-    schema_path = tmp_path / "openapi.json"
-    output = tmp_path / "sdk"
+    schema_path = root / "openapi.json"
+    output = root / "sdk"
     assert (
         main(
             [
@@ -500,66 +510,70 @@ def test_export_and_generate_both_clients(tmp_path: Path, language: str) -> None
     ]
     assert main(["generate", *args]) == 0
     assert main(["check", "--app", "examples.streams.app:app", *args]) == 0
-    source = "\n".join(
+    return "\n".join(
         path.read_text(encoding="utf-8") for path in output.rglob("*") if path.is_file()
     )
-    for name in (
-        "RunCompleted",
-        "RunNotFoundProblem",
-        "AuthenticationRequiredProblem",
-        "RequestValidationProblem",
-        "Http403Problem",
-    ):
-        assert name in source
-    if language == "python":
-        sys.path.insert(0, str(tmp_path))
-        try:
-            sdk = importlib.import_module("sdk")
-            models = importlib.import_module("sdk.models")
-            event = models.RunCompleted(type="run.completed", run_id=1)
-            assert event.run_id == 1
 
-            async def consume() -> None:
-                application = create_app()
-                transport = httpx.ASGITransport(app=application)
-                async with (
-                    application.router.lifespan_context(application),
-                    httpx.AsyncClient(
-                        transport=transport, base_url="http://test"
-                    ) as http,
-                    sdk.Client("http://test", http_client=http) as client,
-                ):
-                    received = [
-                        event
-                        async for event in client.runs.run_events(
-                            run_id=7, authorization="Bearer demo"
-                        )
-                    ]
-                    assert received[-1].run_id == 7
-                    posted = [
-                        event
-                        async for event in client.runs.create_run_events(
-                            run_id=7,
-                            authorization="Bearer demo",
-                            body=models.RunRequest(steps=2),
-                        )
-                    ]
-                    assert len(posted) == 3
-                    assert posted[-1].run_id == 7
-                    with pytest.raises(sdk.ProblemError) as raised:
-                        _ = [
-                            event
-                            async for event in client.runs.run_events(
-                                run_id=0, authorization="Bearer demo"
-                            )
-                        ]
-                    assert raised.value.problem.status == 404
-                    assert isinstance(raised.value.problem, models.RunNotFoundProblem)
-                    assert raised.value.problem.code == "run_not_found"
 
-            asyncio.run(consume())
-        finally:
-            sys.path.remove(str(tmp_path))
-            for name in tuple(sys.modules):
-                if name == "sdk" or name.startswith("sdk."):
-                    del sys.modules[name]
+@pytest.fixture
+def sdk_root(tmp_path: Path) -> Iterator[Path]:
+    sys.path.insert(0, str(tmp_path))
+    yield tmp_path
+    sys.path.remove(str(tmp_path))
+    for name in tuple(sys.modules):
+        if name == "sdk" or name.startswith("sdk."):
+            del sys.modules[name]
+
+
+def test_export_and_generate_typescript_client(tmp_path: Path) -> None:
+    source = export_and_generate(tmp_path, "typescript")
+    missing = [name for name in GENERATED_PROBLEM_MODELS if name not in source]
+    assert missing == []
+
+
+def test_export_and_generate_python_client(sdk_root: Path) -> None:
+    source = export_and_generate(sdk_root, "python")
+    missing = [name for name in GENERATED_PROBLEM_MODELS if name not in source]
+    assert missing == []
+    sdk = importlib.import_module("sdk")
+    models = importlib.import_module("sdk.models")
+    event = models.RunCompleted(type="run.completed", run_id=1)
+    assert event.run_id == 1
+
+    async def consume() -> None:
+        application = create_app()
+        transport = httpx.ASGITransport(app=application)
+        async with (
+            application.router.lifespan_context(application),
+            httpx.AsyncClient(transport=transport, base_url="http://test") as http,
+            sdk.Client("http://test", http_client=http) as client,
+        ):
+            received = [
+                event
+                async for event in client.runs.run_events(
+                    run_id=7, authorization="Bearer demo"
+                )
+            ]
+            assert received[-1].run_id == 7
+            posted = [
+                event
+                async for event in client.runs.create_run_events(
+                    run_id=7,
+                    authorization="Bearer demo",
+                    body=models.RunRequest(steps=2),
+                )
+            ]
+            assert len(posted) == 3
+            assert posted[-1].run_id == 7
+            with pytest.raises(sdk.ProblemError) as raised:
+                _ = [
+                    event
+                    async for event in client.runs.run_events(
+                        run_id=0, authorization="Bearer demo"
+                    )
+                ]
+            assert raised.value.problem.status == 404
+            assert isinstance(raised.value.problem, models.RunNotFoundProblem)
+            assert raised.value.problem.code == "run_not_found"
+
+    asyncio.run(consume())

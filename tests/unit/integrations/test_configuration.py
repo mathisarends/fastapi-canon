@@ -41,7 +41,7 @@ def test_feature_copies_inputs_and_for_test_retains_only_enabled_parts() -> None
 
     assert settings.tables == (table,)
     assert settings.instrumentation == (port,)
-    assert test.features[0].integrations.parts == (port,)
+    assert test.all_features[0].integrations.parts == (port,)
     assert len(feature.integrations.parts) == 2
 
 

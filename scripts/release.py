@@ -18,7 +18,7 @@ import zipfile
 from dataclasses import dataclass
 from email.parser import BytesParser
 from pathlib import Path
-from typing import Any, NotRequired, TypedDict, cast
+from typing import Any, NotRequired, TypedDict
 
 from packaging.requirements import Requirement
 from packaging.version import Version
@@ -28,6 +28,7 @@ _ALLOWED = frozenset({"fastapi-canon"})
 _NUMBER = r"(?:0|[1-9][0-9]*)"
 _VERSION = re.compile(rf"{_NUMBER}\.{_NUMBER}\.{_NUMBER}(?:(?:a|b|rc){_NUMBER})?")
 _REPORT = Path("dist/release-report/release.json")
+_CONFIG = "release.toml"
 _INDEX_POLL_INTERVAL_SECONDS = 5
 
 
@@ -56,29 +57,156 @@ class ReleaseReport(TypedDict):
     artifacts: NotRequired[dict[str, str]]
 
 
-class _PackageEntry(TypedDict):
-    name: str
+@dataclass(frozen=True, slots=True)
+class _Changelog:
+    root: Path
     directory: str
-    module: str
-    tag_prefix: str
+
+    def notes(self, version: str, *, commit: str) -> str:
+        section = self.section(version)
+        headings = re.findall(
+            rf"^## ({_VERSION.pattern})([^\n]*)$", self._text(), re.MULTILINE
+        )
+        versions = [value for value, _ in headings]
+        unpublished = []
+        for previous, suffix in headings[versions.index(version) + 1 :]:
+            if not re.search(r"\bunreleased\b", suffix, re.IGNORECASE):
+                break
+            unpublished.append(self.section(previous))
+        if unpublished:
+            section += (
+                "\n\n## Included unpublished changes\n\n"
+                f"The following changes are included in {version} and were not "
+                "published separately.\n\n" + "\n\n".join(unpublished)
+            )
+        repository = _toml(self.root / _CONFIG)["repository"]
+        base = (
+            f"https://github.com/{repository}/blob/{commit}/"
+            f"{(Path(self.directory) / 'CHANGELOG.md').as_posix()}"
+        )
+        return re.sub(
+            r"(?P<prefix>\[[^\]\n]*\]\(<?)(?P<url>[^\s<>)]*)(?P<suffix>>?(?:\s+\"[^\"]*\")?\))",
+            lambda match: (
+                match["prefix"]
+                + urllib.parse.urljoin(base, match["url"])
+                + match["suffix"]
+            ),
+            section,
+        )
+
+    def section(self, version: str) -> str:
+        text = self._text()
+        matches = list(
+            re.finditer(rf"^## {re.escape(version)}(?:\s[^\n]*)?$", text, re.MULTILINE)
+        )
+        if len(matches) != 1:
+            raise SystemExit(
+                f"Changelog must contain exactly one section for {version}"
+            )
+        tail = text[matches[0].start() :]
+        return re.split(r"\n## ", tail, maxsplit=1)[0].strip()
+
+    def check_breaking(self, version: str, section: str) -> None:
+        target = Version(version)
+        if target.major != 0 or not re.search(
+            r"^### Breaking\b", section, re.MULTILINE | re.IGNORECASE
+        ):
+            return
+        headings = re.findall(
+            rf"^## ({_VERSION.pattern})(?:\s[^\n]*)?$", self._text(), re.MULTILINE
+        )
+        previous = next(
+            (
+                Version(value)
+                for value in headings[headings.index(version) + 1 :]
+                if not Version(value).is_prerelease
+            ),
+            None,
+        )
+        if target.micro != 0 or (
+            previous is not None and target.minor != previous.minor + 1
+        ):
+            raise SystemExit(
+                "Breaking changes before 1.0 require the next minor version with "
+                "patch zero: 0.x.y -> 0.(x+1).0"
+            )
+
+    def _text(self) -> str:
+        return (self.root / self.directory / "CHANGELOG.md").read_text("utf-8")
 
 
-class _ReleaseConfig(TypedDict):
+@dataclass(frozen=True, slots=True)
+class _GitHub:
     repository: str
-    package: list[_PackageEntry]
 
+    def publish(self, report: ReleaseReport, directory: Path, manifest: Path) -> None:
+        self.check_tag(report["tag"], report["commit"])
+        existing = self.api(
+            f"repos/{self.repository}/releases/tags/{report['tag']}", missing_ok=True
+        )
+        if existing is not None:
+            print("Matching GitHub release already exists")
+            return
+        command = [
+            "gh",
+            "release",
+            "create",
+            report["tag"],
+            "--repo",
+            self.repository,
+            "--target",
+            report["commit"],
+            "--title",
+            f"{report['package']} {report['version']}",
+            "--notes-file",
+            str(manifest.parent / "release-notes.md"),
+        ]
+        if any(character.isalpha() for character in report["version"]):
+            command.append("--prerelease")
+        command.extend(str(directory / filename) for filename in report["artifacts"])
+        command.append(str(manifest))
+        _run(command)
 
-class _Digests(TypedDict):
-    sha256: str
+    def ci_url(self, commit: str) -> str:
+        runs = self.api(
+            f"repos/{self.repository}/actions/workflows/ci.yml/runs"
+            f"?head_sha={commit}&branch=main&event=push&per_page=100"
+        )["workflow_runs"]
+        pushes = [
+            run
+            for run in runs
+            if (run.get("head_sha"), run.get("head_branch"), run.get("event"))
+            == (commit, "main", "push")
+        ]
+        latest = max(pushes, key=lambda run: run["id"], default=None)
+        if latest is None or latest["conclusion"] != "success":
+            raise SystemExit("The exact release commit must have passed ci.yml on main")
+        url: str = latest["html_url"]
+        return url
 
+    def check_tag(self, tag: str, commit: str) -> None:
+        ref = self.api(f"repos/{self.repository}/git/ref/tags/{tag}", missing_ok=True)
+        if ref is None:
+            return
+        target = ref["object"]
+        while target["type"] == "tag":
+            target = self.api(f"repos/{self.repository}/git/tags/{target['sha']}")[
+                "object"
+            ]
+        if target["type"] != "commit" or target["sha"] != commit:
+            raise SystemExit("Release tag already points to a different commit")
 
-class _PypiFile(TypedDict):
-    filename: str
-    digests: _Digests
-
-
-class _PypiRelease(TypedDict):
-    urls: list[_PypiFile]
+    def api(self, endpoint: str, *, missing_ok: bool = False) -> Any:
+        result = subprocess.run(
+            ["gh", "api", endpoint], capture_output=True, text=True, check=False
+        )
+        if result.returncode:
+            if missing_ok and "HTTP 404" in result.stderr:
+                return None
+            raise SystemExit(
+                f"GitHub API failed for {endpoint}: {result.stderr.strip()}"
+            )
+        return json.loads(result.stdout)
 
 
 def validate_release(
@@ -103,19 +231,19 @@ def validate_release(
         check=False,
     )
     if documentation.returncode:
-        raise ValueError(documentation.stdout + documentation.stderr)
+        raise SystemExit(documentation.stdout + documentation.stderr)
     projects = {
         key: _toml(root / value.directory / "pyproject.toml")["project"]
         for key, value in packages(root).items()
     }
     if projects[name]["name"] != name or projects[name]["version"] != version:
-        raise ValueError("Release version must match project.name and project.version")
+        raise SystemExit("Release version must match project.name and project.version")
     lock = _toml(root / "uv.lock")
     for key, item in packages(root).items():
         expected = projects[key]["version"]
         locked = [p["version"] for p in lock["package"] if p["name"] == key]
         if locked != [expected]:
-            raise ValueError(f"uv.lock does not match {key}; run uv lock")
+            raise SystemExit(f"uv.lock does not match {key}; run uv lock")
         _check_constant(root / item.directory / item.module / "_version.py", expected)
     root_dependencies = _toml(root / "pyproject.toml")["dependency-groups"]["dev"]
     for key in projects:
@@ -127,14 +255,14 @@ def validate_release(
         if Requirement(value).name == "fastapi-canon"
     )
     if projects["fastapi-canon"]["version"] not in reference_canon.specifier:
-        raise ValueError("Reference service excludes the prepared Canon version")
-    changelog = root / package.directory / "CHANGELOG.md"
-    section = _changelog(changelog, version)
-    _check_breaking_version(changelog, version, section)
+        raise SystemExit("Reference service excludes the prepared Canon version")
+    changelog = _Changelog(root, package.directory)
+    section = changelog.section(version)
+    changelog.check_breaking(version, section)
     if publish and not re.match(
         rf"## {re.escape(version)} - \d{{4}}-\d{{2}}-\d{{2}}$", section.splitlines()[0]
     ):
-        raise ValueError("Finalize the changelog date and commit it before publication")
+        raise SystemExit("Finalize the changelog date and commit it before publication")
     commit = _git(root, "rev-parse", "HEAD")
     report: ReleaseReport = {
         "package": name,
@@ -146,25 +274,18 @@ def validate_release(
     }
     if github:
         if os.environ.get("GITHUB_REF") != "refs/heads/main":
-            raise ValueError("Dispatch the release workflow from main")
-        repository = _release_config(root)["repository"]
+            raise SystemExit("Dispatch the release workflow from main")
+        repository = _toml(root / _CONFIG)["repository"]
         if os.environ.get("GITHUB_REPOSITORY") != repository:
-            raise ValueError("Release workflow is running in the wrong repository")
+            raise SystemExit("Release workflow is running in the wrong repository")
         _git(root, "merge-base", "--is-ancestor", commit, "refs/remotes/origin/main")
         if _git(root, "status", "--porcelain", "--untracked-files=no"):
-            raise ValueError("Release checkout contains tracked changes")
-        runs = _gh(
-            f"repos/{repository}/actions/workflows/ci.yml/runs"
-            f"?head_sha={commit}&branch=main&event=push&per_page=100"
-        )["workflow_runs"]
-        runs = [run for run in runs if _main_push(run, commit)]
-        if not runs or max(runs, key=lambda run: run["id"])["conclusion"] != "success":
-            raise ValueError("The exact release commit must have passed ci.yml on main")
-        ci = max(runs, key=lambda run: run["id"])
-        report["checks"]["ci"] = ci["html_url"]
-        _check_remote_tag(repository, report["tag"], commit)
+            raise SystemExit("Release checkout contains tracked changes")
+        hub = _GitHub(repository)
+        report["checks"]["ci"] = hub.ci_url(commit)
+        hub.check_tag(report["tag"], commit)
         if _pypi(name, version) is not None:
-            raise ValueError(
+            raise SystemExit(
                 "Version already exists on PyPI; use original run artifacts to resume"
             )
         report["workflow_url"] = (
@@ -174,7 +295,7 @@ def validate_release(
 
 
 def packages(root: Path = ROOT) -> dict[str, Package]:
-    configuration = _release_config(root)
+    entries = _toml(root / _CONFIG)["package"]
     selected = {
         entry["name"]: Package(
             name=entry["name"],
@@ -182,17 +303,17 @@ def packages(root: Path = ROOT) -> dict[str, Package]:
             module=entry["module"],
             tag_prefix=entry["tag_prefix"],
         )
-        for entry in configuration["package"]
+        for entry in entries
     }
-    if set(selected) != _ALLOWED or len(configuration["package"]) != len(_ALLOWED):
-        raise ValueError("Only the Canon library distribution may be release targets")
+    if set(selected) != _ALLOWED or len(entries) != len(_ALLOWED):
+        raise SystemExit("Only the Canon library distribution may be release targets")
     for name, package in selected.items():
         if package.directory != ".":
-            raise ValueError(f"Invalid package directory for {name}")
+            raise SystemExit(f"Invalid package directory for {name}")
         if package.module != name.replace("-", "_"):
-            raise ValueError(f"Invalid import module for {name}")
+            raise SystemExit(f"Invalid import module for {name}")
         if package.tag_prefix != f"{name}-v":
-            raise ValueError(f"Invalid tag prefix for {name}")
+            raise SystemExit(f"Invalid tag prefix for {name}")
     return selected
 
 
@@ -208,31 +329,31 @@ def artifact_hashes(
         if path.is_file() and path.name != ".gitignore"
     }
     if actual != expected:
-        raise ValueError(f"Artifact directory must contain only {sorted(expected)}")
+        raise SystemExit(f"Artifact directory must contain only {sorted(expected)}")
     wheel = directory / f"{stem}-py3-none-any.whl"
     with zipfile.ZipFile(wheel) as archive:
         paths = archive.namelist()
         metadata = archive.read(f"{stem}.dist-info/METADATA")
         _check_artifact_metadata(metadata, name, version)
         if f"{package.module}/py.typed" not in paths:
-            raise ValueError("Wheel is missing py.typed")
+            raise SystemExit("Wheel is missing py.typed")
         for transport in ("sse", "websockets"):
             if not any(
                 path.startswith(f"{package.module}/{transport}/codegen/templates/")
                 for path in paths
             ):
-                raise ValueError(f"Wheel is missing {transport} codegen templates")
+                raise SystemExit(f"Wheel is missing {transport} codegen templates")
         entries = configparser.ConfigParser()
         entries.read_string(archive.read(f"{stem}.dist-info/entry_points.txt").decode())
         if entries["console_scripts"]["fastapi-canon"] != "fastapi_canon.cli:main":
-            raise ValueError("Wheel CLI entry point does not match Canon")
+            raise SystemExit("Wheel CLI entry point does not match Canon")
     with tarfile.open(directory / f"{stem}.tar.gz") as archive:
         member = archive.extractfile(f"{stem}/PKG-INFO")
         if member is None:
-            raise ValueError("Sdist is missing PKG-INFO")
+            raise SystemExit("Sdist is missing PKG-INFO")
         _check_artifact_metadata(member.read(), name, version)
         if f"{stem}/{package.module}/py.typed" not in archive.getnames():
-            raise ValueError("Sdist is missing py.typed")
+            raise SystemExit("Sdist is missing py.typed")
     return {
         filename: hashlib.sha256((directory / filename).read_bytes()).hexdigest()
         for filename in sorted(expected)
@@ -311,17 +432,14 @@ def verify_published(report: ReleaseReport, root: Path = ROOT) -> None:
 
 
 def publication_state(report: ReleaseReport) -> str:
-    document = _pypi(report["package"], report["version"])
-    if document is None:
+    published = _pypi(report["package"], report["version"])
+    if published is None:
         return "absent"
-    published = {
-        item["filename"]: item["digests"]["sha256"] for item in document["urls"]
-    }
     expected = report["artifacts"]
     if not published or any(
         expected.get(name) != digest for name, digest in published.items()
     ):
-        raise ValueError(
+        raise SystemExit(
             "PyPI already contains unexpected files or different artifact hashes"
         )
     return "complete" if published == expected else "partial"
@@ -340,16 +458,17 @@ def _main() -> None:
     parser.add_argument("--report", type=Path, default=ROOT / _REPORT)
     args = parser.parse_args()
     try:
-        _selection(args.package, args.version, ROOT)
+        package = _selection(args.package, args.version, ROOT)
         if args.command == "validate":
             report = validate_release(
                 args.package, args.version, publish=args.publish, github=args.github
             )
             args.report.parent.mkdir(parents=True, exist_ok=True)
-            _write_json(args.report, report)
-            notes = _release_notes(
-                ROOT, packages()[args.package], args.version, commit=report["commit"]
+            args.report.write_text(
+                json.dumps(report, indent=2) + "\n", encoding="utf-8"
             )
+            changelog = _Changelog(ROOT, package.directory)
+            notes = changelog.notes(args.version, commit=report["commit"])
             (args.report.parent / "release-notes.md").write_text(
                 notes + "\n", encoding="utf-8"
             )
@@ -367,9 +486,9 @@ def _main() -> None:
                 args.package,
                 args.version,
                 _git(ROOT, "rev-parse", "HEAD"),
-                packages()[args.package].tag_prefix + args.version,
+                package.tag_prefix + args.version,
             ):
-                raise ValueError(
+                raise SystemExit(
                     "Release manifest does not match the requested "
                     "package/version/commit/tag"
                 )
@@ -377,9 +496,11 @@ def _main() -> None:
             if args.command == "artifacts":
                 report["artifacts"] = hashes
                 report["checks"]["artifacts"] = "passed"
-                _write_json(args.report, report)
+                args.report.write_text(
+                    json.dumps(report, indent=2) + "\n", encoding="utf-8"
+                )
             elif report.get("artifacts") != hashes:
-                raise ValueError("Artifacts differ from the verified release manifest")
+                raise SystemExit("Artifacts differ from the verified release manifest")
             elif args.command == "state":
                 state = publication_state(report)
                 print(f"PyPI publication state: {state}")
@@ -388,10 +509,11 @@ def _main() -> None:
                         handle.write(f"state={state}\n")
             elif args.command == "finish":
                 if publication_state(report) != "complete":
-                    raise ValueError(
+                    raise SystemExit(
                         "Verify the complete PyPI release before finalizing"
                     )
-                _finish(report, args.directory, args.report)
+                hub = _GitHub(_toml(ROOT / _CONFIG)["repository"])
+                hub.publish(report, args.directory, args.report)
             else:
                 _await_publication(report)
                 verify_published(report)
@@ -407,15 +529,20 @@ def _main() -> None:
                 )
                 for filename, digest in report.get("artifacts", {}).items():
                     handle.write(f"- `{filename}`: SHA-256 `{digest}`\n")
-    except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as error:
+    except (
+        ValueError,
+        KeyError,
+        OSError,
+        subprocess.CalledProcessError,
+    ) as error:
         parser.exit(1, f"Release check failed: {error}\n")
 
 
 def _selection(name: str, version: str, root: Path) -> Package:
     if name not in _ALLOWED:
-        raise ValueError("Only the Canon library distribution may be released")
+        raise SystemExit("Only the Canon library distribution may be released")
     if _VERSION.fullmatch(version) is None:
-        raise ValueError("Use X.Y.Z or a canonical prerelease such as X.Y.Zrc1")
+        raise SystemExit("Use X.Y.Z or a canonical prerelease such as X.Y.Zrc1")
     return packages(root)[name]
 
 
@@ -431,7 +558,7 @@ def _check_constant(path: Path, expected: str) -> None:
         )
     ]
     if versions != [expected]:
-        raise ValueError(f"{path.name} __version__ does not match project.version")
+        raise SystemExit(f"{path.name} __version__ does not match project.version")
 
 
 def _check_pin(dependencies: list[str], name: str, version: str) -> None:
@@ -439,92 +566,21 @@ def _check_pin(dependencies: list[str], name: str, version: str) -> None:
         Requirement(value) for value in dependencies if Requirement(value).name == name
     ]
     if len(found) != 1 or str(found[0].specifier) != f"=={version}":
-        raise ValueError(f"Dependency pin must be {name}=={version}")
-
-
-def _release_notes(root: Path, package: Package, version: str, *, commit: str) -> str:
-    path = root / package.directory / "CHANGELOG.md"
-    section = _changelog(path, version)
-    headings = re.findall(
-        rf"^## ({_VERSION.pattern})([^\n]*)$", path.read_text("utf-8"), re.MULTILINE
-    )
-    versions = [value for value, _ in headings]
-    unpublished = []
-    for previous, suffix in headings[versions.index(version) + 1 :]:
-        if not re.search(r"\bunreleased\b", suffix, re.IGNORECASE):
-            break
-        unpublished.append(_changelog(path, previous))
-    if unpublished:
-        section += (
-            "\n\n## Included unpublished changes\n\n"
-            f"The following changes are included in {version} and were not "
-            "published separately.\n\n" + "\n\n".join(unpublished)
-        )
-    repository = _release_config(root)["repository"]
-    base = (
-        f"https://github.com/{repository}/blob/{commit}/"
-        f"{(Path(package.directory) / 'CHANGELOG.md').as_posix()}"
-    )
-    return re.sub(
-        r"(?P<prefix>\[[^\]\n]*\]\(<?)(?P<url>[^\s<>)]*)(?P<suffix>>?(?:\s+\"[^\"]*\")?\))",
-        lambda match: (
-            match["prefix"] + urllib.parse.urljoin(base, match["url"]) + match["suffix"]
-        ),
-        section,
-    )
-
-
-def _changelog(path: Path, version: str) -> str:
-    text = path.read_text("utf-8")
-    matches = list(
-        re.finditer(rf"^## {re.escape(version)}(?:\s[^\n]*)?$", text, re.MULTILINE)
-    )
-    if len(matches) != 1:
-        raise ValueError(f"Changelog must contain exactly one section for {version}")
-    tail = text[matches[0].start() :]
-    return re.split(r"\n## ", tail, maxsplit=1)[0].strip()
-
-
-def _check_breaking_version(path: Path, version: str, section: str) -> None:
-    target = Version(version)
-    if target.major != 0 or not re.search(
-        r"^### Breaking\b", section, re.MULTILINE | re.IGNORECASE
-    ):
-        return
-    headings = re.findall(
-        rf"^## ({_VERSION.pattern})(?:\s[^\n]*)?$",
-        path.read_text("utf-8"),
-        re.MULTILINE,
-    )
-    previous = next(
-        (
-            Version(value)
-            for value in headings[headings.index(version) + 1 :]
-            if not Version(value).is_prerelease
-        ),
-        None,
-    )
-    if target.micro != 0 or (
-        previous is not None and target.minor != previous.minor + 1
-    ):
-        raise ValueError(
-            "Breaking changes before 1.0 require the next minor version with "
-            "patch zero: 0.x.y -> 0.(x+1).0"
-        )
+        raise SystemExit(f"Dependency pin must be {name}=={version}")
 
 
 def _check_artifact_metadata(content: bytes, name: str, version: str) -> None:
     parser = BytesParser()
     metadata = parser.parsebytes(content)
     if metadata["Name"] != name or metadata["Version"] != version:
-        raise ValueError("Artifact metadata does not match the release target")
+        raise SystemExit("Artifact metadata does not match the release target")
     if name != "fastapi-canon":
         forbidden = _ALLOWED - {name}
         if any(
             Requirement(value).name in forbidden
             for value in metadata.get_all("Requires-Dist", [])
         ):
-            raise ValueError("Extensions must not depend on Canon or each other")
+            raise SystemExit("Extensions must not depend on Canon or each other")
 
 
 def _await_publication(report: ReleaseReport) -> None:
@@ -533,80 +589,24 @@ def _await_publication(report: ReleaseReport) -> None:
             return
         if attempt < 11:
             time.sleep(_INDEX_POLL_INTERVAL_SECONDS)
-    raise ValueError("PyPI does not yet expose all expected artifact hashes")
+    raise SystemExit("PyPI does not yet expose all expected artifact hashes")
 
 
-def _pypi(name: str, version: str) -> _PypiRelease | None:
+def _pypi(name: str, version: str) -> dict[str, str] | None:
     try:
         with urllib.request.urlopen(
             f"https://pypi.org/pypi/{name}/{version}/json", timeout=30
         ) as response:
-            release: _PypiRelease = json.load(response)
-            return release
+            document = json.load(response)
     except urllib.error.HTTPError as error:
         if error.code == 404:
             return None
         raise
-
-
-def _finish(report: ReleaseReport, directory: Path, manifest: Path) -> None:
-    repository = _release_config(ROOT)["repository"]
-    _check_remote_tag(repository, report["tag"], report["commit"])
-    if (
-        _gh(f"repos/{repository}/releases/tags/{report['tag']}", missing_ok=True)
-        is not None
-    ):
-        print("Matching GitHub release already exists")
-        return
-    command = [
-        "gh",
-        "release",
-        "create",
-        report["tag"],
-        "--repo",
-        repository,
-        "--target",
-        report["commit"],
-        "--title",
-        f"{report['package']} {report['version']}",
-        "--notes-file",
-        str(manifest.parent / "release-notes.md"),
-    ]
-    if any(character.isalpha() for character in report["version"]):
-        command.append("--prerelease")
-    command.extend(str(directory / filename) for filename in report["artifacts"])
-    command.append(str(manifest))
-    _run(command)
-
-
-def _check_remote_tag(repository: str, tag: str, commit: str) -> None:
-    ref = _gh(f"repos/{repository}/git/ref/tags/{tag}", missing_ok=True)
-    if ref is None:
-        return
-    target = ref["object"]
-    while target["type"] == "tag":
-        target = _gh(f"repos/{repository}/git/tags/{target['sha']}")["object"]
-    if target["type"] != "commit" or target["sha"] != commit:
-        raise ValueError("Release tag already points to a different commit")
-
-
-def _gh(endpoint: str, *, missing_ok: bool = False) -> Any:
-    result = subprocess.run(
-        ["gh", "api", endpoint], capture_output=True, text=True, check=False
-    )
-    if result.returncode:
-        if missing_ok and "HTTP 404" in result.stderr:
-            return None
-        raise ValueError(f"GitHub API failed for {endpoint}: {result.stderr.strip()}")
-    return json.loads(result.stdout)
+    return {item["filename"]: item["digests"]["sha256"] for item in document["urls"]}
 
 
 def _git(root: Path, *arguments: str) -> str:
     return subprocess.check_output(["git", *arguments], cwd=root, text=True).strip()
-
-
-def _release_config(root: Path) -> _ReleaseConfig:
-    return cast(_ReleaseConfig, _toml(root / "release.toml"))
 
 
 # smelt: ignore-next[typing/untyped-dict-return] -- arbitrary TOML documents
@@ -614,20 +614,8 @@ def _toml(path: Path) -> dict[str, Any]:
     return tomllib.loads(path.read_text("utf-8"))
 
 
-def _write_json(path: Path, value: Any) -> None:
-    path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
-
-
 def _run(command: list[str], *, cwd: Path = ROOT) -> None:
     subprocess.run(command, cwd=cwd, check=True)
-
-
-def _main_push(run: dict[str, Any], commit: str) -> bool:
-    return (
-        run.get("head_sha") == commit
-        and run.get("head_branch") == "main"
-        and run.get("event") == "push"
-    )
 
 
 if __name__ == "__main__":

@@ -108,8 +108,8 @@ compare medians. Keep application state fresh for each test.
 ```console
 uv run --locked python scripts/check_distributions.py
 uv run --locked python scripts/check_distributions.py --python 3.12 --dependencies minimum
-uv run --frozen python scripts/check_telemetry_compatibility.py --python 3.12
-uv run --locked python scripts/check_streams_artifacts.py
+uv run --frozen python scripts/check_telemetry.py --python 3.12
+uv run --locked python scripts/check_streams.py
 ```
 
 Distribution checks install wheels in fresh environments with current and minimum

@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tomllib
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -74,66 +75,32 @@ def release_repo(release_template: Path, tmp_path: Path) -> Path:
 def test_release_rejects_stale_installation_docs(release_repo: Path) -> None:
     path = release_repo / "docs/03-streaming.md"
     path.write_text("uv add fastapi-streams==0.0.1", encoding="utf-8")
-    with pytest.raises(ValueError, match="install fastapi-canon extras"):
+    with pytest.raises(SystemExit, match="install fastapi-canon extras"):
         release.validate_release("fastapi-canon", _RELEASE_VERSION, root=release_repo)
 
 
 @pytest.mark.parametrize(
-    ("target_date", "previous_date", "include_previous"),
-    [
-        ("unreleased", "unreleased", True),
-        ("2026-11-01", "unreleased", True),
-        ("unreleased", "2026-10-31", False),
-    ],
+    ("target_date", "previous_date"),
+    [("unreleased", "unreleased"), ("2026-11-01", "unreleased")],
 )
-def test_release_cli_includes_only_unpublished_predecessor_migrations(
-    release_repo: Path, target_date: str, previous_date: str, include_previous: bool
+def test_release_cli_includes_unpublished_predecessor_migrations(
+    release_repo: Path, target_date: str, previous_date: str
 ) -> None:
-    scripts = release_repo / "scripts"
-    scripts.mkdir()
-    shutil.copyfile(release.ROOT / "scripts/release.py", scripts / "release.py")
-    shutil.copyfile(
-        release.ROOT / "scripts/check_documentation.py",
-        scripts / "check_documentation.py",
-    )
-    changelog = release_repo / "CHANGELOG.md"
-    source = (
-        f"# Changelog\n\n## {_RELEASE_VERSION} - {target_date}\n\n### Fixed\n\n"
-        "- Regenerate SDKs.\n\n"
-        f"## 0.40.0 - {previous_date}\n\n### Breaking changes\n\n"
-        "- Consolidation migration: replace old packages and imports.\n"
-        "- [Migration](docs/package-migration.md).\n\n"
-        "## 0.16.0 - 2026-10-25\n\n- Already published changes.\n"
-    )
-    changelog.write_text(source, encoding="utf-8")
-    report = release_repo / "dist/report/release.json"
-    completed = subprocess.run(
-        [
-            sys.executable,
-            str(scripts / "release.py"),
-            "validate",
-            "--package",
-            "fastapi-canon",
-            "--version",
-            _RELEASE_VERSION,
-            "--report",
-            str(report),
-        ],
-        cwd=release_repo,
-        capture_output=True,
-        text=True,
-        timeout=30,
-        check=False,
-    )
-    assert completed.returncode == 0, completed.stdout + completed.stderr
-    notes = (report.parent / "release-notes.md").read_text("utf-8")
+    notes = _validate_with_cli(release_repo, target_date, previous_date)
     assert "Regenerate SDKs." in notes
-    assert ("Consolidation migration" in notes) is include_previous
+    assert "Consolidation migration" in notes
+    assert "Included unpublished changes" in notes
+    assert "docs/package-migration.md" in notes
     assert "Already published changes" not in notes
-    if include_previous:
-        assert "Included unpublished changes" in notes
-        assert "docs/package-migration.md" in notes
-    assert changelog.read_text("utf-8") == source
+
+
+def test_release_cli_excludes_published_predecessor_migrations(
+    release_repo: Path,
+) -> None:
+    notes = _validate_with_cli(release_repo, "unreleased", "2026-10-31")
+    assert "Regenerate SDKs." in notes
+    assert "Consolidation migration" not in notes
+    assert "Already published changes" not in notes
 
 
 def test_release_notes_resolve_links_against_the_release_commit(
@@ -147,7 +114,9 @@ def test_release_notes_resolve_links_against_the_release_commit(
         encoding="utf-8",
     )
     original = path.read_bytes()
-    notes = release._release_notes(release_repo, package, "0.5.4", commit=commit)
+    notes = release._Changelog(release_repo, package.directory).notes(
+        "0.5.4", commit=commit
+    )
     assert (
         f"https://github.com/mathisarends/fastapi-canon/blob/{commit}/"
         "docs/package-migration.md"
@@ -171,7 +140,9 @@ def test_release_notes_retain_external_links_titles_and_fragments(
         encoding="utf-8",
     )
     commit = "b" * 40
-    notes = release._release_notes(release_repo, package, "0.4.0", commit=commit)
+    notes = release._Changelog(release_repo, package.directory).notes(
+        "0.4.0", commit=commit
+    )
     base = f"https://github.com/mathisarends/fastapi-canon/blob/{commit}"
     assert f'{base}/docs/codegen.md#validation "Read this"' in notes
     assert f"{base}/docs/releases.md#verified" in notes
@@ -184,32 +155,31 @@ def test_release_notes_retain_external_links_titles_and_fragments(
     "heading", ["Breaking changes", "Breaking generated-code changes"]
 )
 @pytest.mark.parametrize(
-    ("version", "previous", "accepted"),
-    [
-        ("0.1.1", "0.1.0", False),
-        ("0.1.2", "0.1.1", False),
-        ("0.2.0", "0.1.0", True),
-        ("0.2.0", "0.1.1", True),
-        ("0.2.1", "0.1.0", False),
-        ("0.3.0", "0.1.0", False),
-        ("0.2.0rc1", "0.1.0", True),
-    ],
+    ("version", "previous"),
+    [("0.2.0", "0.1.0"), ("0.2.0", "0.1.1"), ("0.2.0rc1", "0.1.0")],
 )
-def test_breaking_pre_one_releases_require_next_minor(
-    tmp_path: Path, heading: str, version: str, previous: str, accepted: bool
+def test_breaking_pre_one_releases_accept_next_minor(
+    tmp_path: Path, heading: str, version: str, previous: str
 ) -> None:
-    changelog = tmp_path / "CHANGELOG.md"
-    changelog.write_text(
-        f"# Changelog\n\n## {version} - unreleased\n\n### {heading}\n\n"
-        f"- Changed inputs.\n\n## {previous} - 2026-10-17\n\n- Previous release.\n",
-        encoding="utf-8",
-    )
-    section = release._changelog(changelog, version)
-    if accepted:
-        release._check_breaking_version(changelog, version, section)
-    else:
-        with pytest.raises(ValueError, match="next minor version with patch zero"):
-            release._check_breaking_version(changelog, version, section)
+    changelog = _breaking_changelog(tmp_path, heading, version, previous)
+    section = changelog.section(version)
+    assert changelog.check_breaking(version, section) is None
+
+
+@pytest.mark.parametrize(
+    "heading", ["Breaking changes", "Breaking generated-code changes"]
+)
+@pytest.mark.parametrize(
+    ("version", "previous"),
+    [("0.1.1", "0.1.0"), ("0.1.2", "0.1.1"), ("0.2.1", "0.1.0"), ("0.3.0", "0.1.0")],
+)
+def test_breaking_pre_one_releases_reject_other_versions(
+    tmp_path: Path, heading: str, version: str, previous: str
+) -> None:
+    changelog = _breaking_changelog(tmp_path, heading, version, previous)
+    section = changelog.section(version)
+    with pytest.raises(SystemExit, match="next minor version with patch zero"):
+        changelog.check_breaking(version, section)
 
 
 def test_release_validates_sources_without_importing_business_modules(
@@ -235,7 +205,7 @@ def test_release_validates_sources_without_importing_business_modules(
 def test_release_rejects_noncanonical_versions(
     release_repo: Path, version: str
 ) -> None:
-    with pytest.raises(ValueError, match="canonical prerelease"):
+    with pytest.raises(SystemExit, match="canonical prerelease"):
         release.validate_release("fastapi-canon", version, root=release_repo)
 
 
@@ -251,7 +221,7 @@ def test_release_rejects_noncanonical_versions(
     ],
 )
 def test_release_excludes_nonlibrary_targets(release_repo: Path, name: str) -> None:
-    with pytest.raises(ValueError, match="Only the Canon library"):
+    with pytest.raises(SystemExit, match="Only the Canon library"):
         release.validate_release(name, "0.1.0", root=release_repo)
 
 
@@ -282,7 +252,7 @@ def test_release_rejects_inconsistent_metadata(
     target.write_text(
         target.read_text("utf-8").replace(before, after), encoding="utf-8"
     )
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(SystemExit, match=message):
         release.validate_release("fastapi-canon", _RELEASE_VERSION, root=release_repo)
 
 
@@ -356,7 +326,7 @@ def test_publication_requires_final_changelog(release_repo: Path) -> None:
     )
     lines[heading] = f"## {_RELEASE_VERSION} (unreleased)"
     changelog.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="Finalize the changelog"):
+    with pytest.raises(SystemExit, match="Finalize the changelog"):
         release.validate_release(
             "fastapi-canon", _RELEASE_VERSION, root=release_repo, publish=True
         )
@@ -383,9 +353,11 @@ def test_github_release_rejects_former_repository(
     monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
     monkeypatch.setenv("GITHUB_REPOSITORY", "mathisarends/canon")
     monkeypatch.setattr(
-        release, "_gh", lambda endpoint: pytest.fail("Do not contact the former home")
+        release._GitHub,
+        "api",
+        lambda self, endpoint: pytest.fail("Do not contact the former home"),
     )
-    with pytest.raises(ValueError, match="wrong repository"):
+    with pytest.raises(SystemExit, match="wrong repository"):
         release.validate_release(
             "fastapi-canon", _RELEASE_VERSION, root=release_repo, github=True
         )
@@ -397,8 +369,10 @@ def test_github_release_requires_successful_ci_for_exact_commit(
     monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
     monkeypatch.setenv("GITHUB_REPOSITORY", "mathisarends/fastapi-canon")
     monkeypatch.setenv("GITHUB_RUN_ID", "123")
-    monkeypatch.setattr(release, "_gh", lambda endpoint: {"workflow_runs": []})
-    with pytest.raises(ValueError, match="exact release commit"):
+    monkeypatch.setattr(
+        release._GitHub, "api", lambda self, endpoint: {"workflow_runs": []}
+    )
+    with pytest.raises(SystemExit, match="exact release commit"):
         release.validate_release(
             "fastapi-canon", _RELEASE_VERSION, root=release_repo, github=True
         )
@@ -412,7 +386,7 @@ def test_existing_pypi_version(
     monkeypatch.setenv("GITHUB_REPOSITORY", "mathisarends/fastapi-canon")
     monkeypatch.setenv("GITHUB_RUN_ID", "123")
 
-    def github(endpoint: str, **kwargs):
+    def github(self: object, endpoint: str, **kwargs: bool) -> object:
         return (
             {
                 "workflow_runs": [
@@ -432,9 +406,9 @@ def test_existing_pypi_version(
             else None
         )
 
-    monkeypatch.setattr(release, "_gh", github)
+    monkeypatch.setattr(release._GitHub, "api", github)
     monkeypatch.setattr(release, "_pypi", lambda name, version: {})
-    with pytest.raises(ValueError, match="already exists on PyPI"):
+    with pytest.raises(SystemExit, match="already exists on PyPI"):
         release.validate_release(
             "fastapi-canon", _RELEASE_VERSION, root=release_repo, github=True
         )
@@ -449,19 +423,9 @@ def test_existing_pypi_version(
     ],
 )
 def test_publication_resume_classifies_only_matching_original_artifacts(
-    monkeypatch: pytest.MonkeyPatch, published: dict | None, expected: str
+    monkeypatch: pytest.MonkeyPatch, published: dict[str, str] | None, expected: str
 ) -> None:
-    document = (
-        None
-        if published is None
-        else {
-            "urls": [
-                {"filename": filename, "digests": {"sha256": digest}}
-                for filename, digest in published.items()
-            ]
-        }
-    )
-    monkeypatch.setattr(release, "_pypi", lambda name, version: document)
+    monkeypatch.setattr(release, "_pypi", lambda name, version: published)
     report = {
         "package": "fastapi-rpckit",
         "version": "0.1.0",
@@ -474,13 +438,9 @@ def test_publication_resume_rejects_different_pypi_hashes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        release,
-        "_pypi",
-        lambda name, version: {
-            "urls": [{"filename": "wheel.whl", "digests": {"sha256": "unexpected"}}]
-        },
+        release, "_pypi", lambda name, version: {"wheel.whl": "unexpected"}
     )
-    with pytest.raises(ValueError, match="different artifact hashes"):
+    with pytest.raises(SystemExit, match="different artifact hashes"):
         release.publication_state(
             {
                 "package": "fastapi-rpckit",
@@ -502,5 +462,58 @@ def test_release_workflow_keeps_dry_run_without_publish_permissions() -> None:
 
 def test_artifact_validation_rejects_unrelated_uploads(tmp_path: Path) -> None:
     (tmp_path / "unrelated.whl").write_bytes(b"not a release")
-    with pytest.raises(ValueError, match="must contain only"):
+    with pytest.raises(SystemExit, match="must contain only"):
         release.artifact_hashes("fastapi-canon", "0.2.0", tmp_path)
+
+
+def _validate_with_cli(release_repo: Path, target_date: str, previous_date: str) -> str:
+    scripts = release_repo / "scripts"
+    scripts.mkdir()
+    shutil.copyfile(release.ROOT / "scripts/release.py", scripts / "release.py")
+    shutil.copyfile(
+        release.ROOT / "scripts/check_documentation.py",
+        scripts / "check_documentation.py",
+    )
+    changelog = release_repo / "CHANGELOG.md"
+    source = (
+        f"# Changelog\n\n## {_RELEASE_VERSION} - {target_date}\n\n### Fixed\n\n"
+        "- Regenerate SDKs.\n\n"
+        f"## 0.40.0 - {previous_date}\n\n### Breaking changes\n\n"
+        "- Consolidation migration: replace old packages and imports.\n"
+        "- [Migration](docs/package-migration.md).\n\n"
+        "## 0.16.0 - 2026-10-25\n\n- Already published changes.\n"
+    )
+    changelog.write_text(source, encoding="utf-8")
+    report = release_repo / "dist/report/release.json"
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(scripts / "release.py"),
+            "validate",
+            "--package",
+            "fastapi-canon",
+            "--version",
+            _RELEASE_VERSION,
+            "--report",
+            str(report),
+        ],
+        cwd=release_repo,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert changelog.read_text("utf-8") == source
+    return (report.parent / "release-notes.md").read_text("utf-8")
+
+
+def _breaking_changelog(
+    tmp_path: Path, heading: str, version: str, previous: str
+) -> Any:
+    (tmp_path / "CHANGELOG.md").write_text(
+        f"# Changelog\n\n## {version} - unreleased\n\n### {heading}\n\n"
+        f"- Changed inputs.\n\n## {previous} - 2026-10-17\n\n- Previous release.\n",
+        encoding="utf-8",
+    )
+    return release._Changelog(tmp_path, ".")

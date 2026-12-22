@@ -3,24 +3,25 @@ import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, Generic, Self, cast
+from typing import Any, Generic, Self, TypeGuard, cast
 
 from pydantic import ValidationError
 from pydantic_core import PydanticSerializationError
 from typing_extensions import TypeVar
 
-from fastapi_canon.websockets.activity import (
+from .activity import (
     NotifyActivity,
     notify_activity,
 )
-from fastapi_canon.websockets.connection import (
+from .connection import (
     Connection,
     Disconnect,
     Limits,
     RpcConnectionClose,
     RpcWebSocket,
 )
-from fastapi_canon.websockets.socket_messages import SocketMessages
+from .errors import ProtocolDefinitionError
+from .socket_messages import SocketMessages
 
 
 class MessageType(StrEnum):
@@ -44,35 +45,45 @@ class SocketProtocol:
     schemas: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        if not isinstance(self.name, str) or not _TOKEN.fullmatch(self.name):
-            raise ValueError(
-                "Socket protocol names are lowercase tokens such as 'cdp' or "
-                "'graphql-ws'"
-            )
-        if self.version is not None and (
-            not isinstance(self.version, str)
-            or not self.version
-            or self.version != self.version.strip()
-        ):
-            raise ValueError("Socket protocol versions are non-empty strings")
-        if not isinstance(self.encoding, str) or not _TOKEN.fullmatch(self.encoding):
-            raise ValueError(
-                "Socket protocol encodings are lowercase tokens such as 'json'"
-            )
-        schemas: Iterable[object] = self.schemas
-        if isinstance(schemas, str) or not isinstance(schemas, Iterable):
-            raise TypeError("Socket protocol schemas must be a sequence of strings")
-        values = tuple(schemas)
-        if any(
-            not isinstance(value, str) or not value or value.split() != [value]
-            for value in values
-        ):
-            raise ValueError(
-                "Socket protocol schemas must be URI references without whitespace"
-            )
-        if len(set(values)) != len(values):
-            raise ValueError("Socket protocol schemas must be distinct")
-        object.__setattr__(self, "schemas", values)
+        _check_protocol_names(self.name, self.version, self.encoding)
+        object.__setattr__(self, "schemas", _protocol_schemas(self.schemas))
+
+
+def _check_protocol_names(name: object, version: object, encoding: object) -> None:
+    if not _is_token(name):
+        raise ProtocolDefinitionError(
+            "Socket protocol names are lowercase tokens such as 'cdp' or 'graphql-ws'"
+        )
+    if version is not None and (
+        not isinstance(version, str) or not version or version != version.strip()
+    ):
+        raise ProtocolDefinitionError("Socket protocol versions are non-empty strings")
+    if not _is_token(encoding):
+        raise ProtocolDefinitionError(
+            "Socket protocol encodings are lowercase tokens such as 'json'"
+        )
+
+
+def _is_token(value: object) -> bool:
+    return isinstance(value, str) and _TOKEN.fullmatch(value) is not None
+
+
+def _is_uri_reference(value: object) -> TypeGuard[str]:
+    return isinstance(value, str) and bool(value) and value.split() == [value]
+
+
+def _protocol_schemas(schemas: Iterable[object]) -> tuple[str, ...]:
+    if isinstance(schemas, str) or not isinstance(schemas, Iterable):
+        raise TypeError("Socket protocol schemas must be a sequence of strings")
+    values = tuple(schemas)
+    uris = tuple(value for value in values if _is_uri_reference(value))
+    if len(uris) != len(values):
+        raise ProtocolDefinitionError(
+            "Socket protocol schemas must be URI references without whitespace"
+        )
+    if len(set(uris)) != len(uris):
+        raise ProtocolDefinitionError("Socket protocol schemas must be distinct")
+    return uris
 
 
 # smelt: ignore-next[typing/prefer-inline-type-parameters] -- defaults need Python 3.13
@@ -175,12 +186,13 @@ class Socket(Generic[_IncomingT, _OutgoingT]):
                 raise Disconnect(
                     RpcConnectionClose.INTERNAL_ERROR, "Invalid outgoing socket message"
                 ) from None
-        if isinstance(frame, str):
-            message_type = MessageType.TEXT
-        elif isinstance(frame, bytes | bytearray | memoryview):
-            message_type = MessageType.BINARY
-        else:
-            raise TypeError("Socket.send() expects str or bytes")
+        match frame:
+            case str():
+                message_type = MessageType.TEXT
+            case bytes() | bytearray() | memoryview():
+                message_type = MessageType.BINARY
+            case _:
+                raise TypeError("Socket.send() expects str or bytes")
         if message_type not in self._messages:
             raise TypeError(f"This socket does not send {message_type} messages")
         async with self._lock:

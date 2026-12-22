@@ -5,7 +5,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from typing import NamedTuple
 
-from fastapi_canon.checks.source import (
+from .source import (
     CONTEXT_MANAGERS,
     LIBRARY_VALUE,
     SCOPED_CALLS,
@@ -14,6 +14,15 @@ from fastapi_canon.checks.source import (
     SymbolEnvironment,
     SymbolValue,
     ValueSource,
+)
+from .syntax import (
+    always_raises,
+    executed_nodes,
+    exit_suppression,
+    exits,
+    is_generator,
+    is_super_call,
+    pattern_names,
 )
 
 _PLAIN_DECORATORS = frozenset(
@@ -223,7 +232,7 @@ class ContractAnalyzer:
                         self._branch(node.orelse, function, narrowed, scope=scope)
                     )
                 self._invalidate(node, env)
-                if _exits(node.body) and not node.orelse:
+                if exits(node.body) and not node.orelse:
                     env.update(self._narrowed(node.test, function, env, negated=True))
                 selected = node.body if condition else node.orelse
                 if condition is not None and any(
@@ -315,7 +324,7 @@ class ContractAnalyzer:
             **dict(callables),
         }
         body = self.block(node.body, function, env, stack=(*stack, function.name))
-        if not iterated and _generator(node):
+        if not iterated and is_generator(node):
             body.defer()
         flow.extend(body)
         return flow
@@ -602,7 +611,7 @@ class ContractAnalyzer:
         flow.add_escapes(remaining)
         flow.extend(self._branch(node.orelse, function, completed, scope=scope))
         flow.extend(self._branch(node.finalbody, function, env, scope=scope))
-        if not all(_exits(handler.body) for handler in node.handlers):
+        if not all(exits(handler.body) for handler in node.handlers):
             return flow, {}
         rebound = env.copy()
         self._invalidate(ast.Module(body=node.finalbody, type_ignores=[]), rebound)
@@ -682,7 +691,7 @@ class ContractAnalyzer:
             self._declarations[id(node)] = (
                 {
                     child.target.id: child.annotation
-                    for child in _executed_nodes(node.body)
+                    for child in executed_nodes(node.body)
                     if isinstance(child, ast.AnnAssign)
                     and isinstance(child.target, ast.Name)
                 }
@@ -703,7 +712,7 @@ class ContractAnalyzer:
         captured: set[str] = set()
         for case in node.cases:
             local = env.copy()
-            names = _pattern_names(case.pattern)
+            names = pattern_names(case.pattern)
             captured.update(names)
             for name in names:
                 local[name] = SymbolValue()
@@ -777,7 +786,7 @@ class ContractAnalyzer:
         if read is not None:
             flow.extend(read)
             return flow
-        if isinstance(node.func, ast.Attribute) and _super(node.func.value):
+        if isinstance(node.func, ast.Attribute) and is_super_call(node.func.value):
             flow.extend(
                 self._super_call(
                     node, function, env, stack=stack, awaited=awaited, iterated=iterated
@@ -1381,10 +1390,9 @@ class ContractAnalyzer:
                 if asynchronous
                 else ("__enter__", "__exit__")
             )
-            candidates = tuple(
-                candidate
-                for name in protocol
-                for candidate in self.source.candidates(name)
+            candidates = (
+                *self.source.candidates(protocol[0]),
+                *self.source.candidates(protocol[1]),
             )
             if not library and candidates:
                 flow.add_unknown(
@@ -1422,7 +1430,7 @@ class ContractAnalyzer:
                     function, self.function(enter, scope.stack, receiver=manager)
                 )
             )
-            if _always_raises(enter.node):
+            if always_raises(enter.node):
                 return flow
             enter_node = enter.node
             if isinstance(item.optional_vars, ast.Name) and isinstance(
@@ -1440,7 +1448,8 @@ class ContractAnalyzer:
             node, function, local, scope=scope, index=index + 1
         )
         if exit_method is not None and (
-            _suppression(exit_method.node) is True or _always_raises(exit_method.node)
+            exit_suppression(exit_method.node) is True
+            or always_raises(exit_method.node)
         ):
             inner.retain_escapes(lambda escape: escape.deferred)
         flow.extend(inner)
@@ -1532,7 +1541,7 @@ class ContractAnalyzer:
         transport: str | None = None,
         callables: _Callables = (),
     ) -> ExceptionFlow:
-        iterated_generator = (iterated or self._managed(definition)) and _generator(
+        iterated_generator = (iterated or self._managed(definition)) and is_generator(
             definition.node
         )
         called = self._traced(
@@ -1581,7 +1590,7 @@ class ContractAnalyzer:
             if (
                 isinstance(definition.node, ast.FunctionDef | ast.AsyncFunctionDef)
                 and isinstance(definition.node, ast.AsyncFunctionDef) == awaited
-                and not _generator(definition.node)
+                and not is_generator(definition.node)
                 and definition.node.returns
             ):
                 returned = self.source.annotation(
@@ -1774,7 +1783,7 @@ class ContractAnalyzer:
                         self.function(
                             implementation,
                             stack,
-                            iterated=_generator(implementation.node),
+                            iterated=is_generator(implementation.node),
                             receiver=owner,
                         ),
                     )
@@ -1785,7 +1794,7 @@ class ContractAnalyzer:
             self.function(
                 definition,
                 stack,
-                iterated=_generator(definition.node),
+                iterated=is_generator(definition.node),
                 receiver=inferred.receiver,
             ),
         )
@@ -2004,14 +2013,13 @@ class ContractAnalyzer:
     def _callable(
         self, node: ast.expr, module: str, env: SymbolEnvironment
     ) -> SymbolValue | None:
-        if isinstance(node, ast.Lambda):
-            return SymbolValue(LIBRARY_VALUE, instance=True)
-        if (
-            isinstance(node, ast.Call)
-            and node.args
-            and self.source.resolve(node.func, module, env) == "functools.partial"
-        ):
-            return self._callable(node.args[0], module, env)
+        match node:
+            case ast.Lambda():
+                return SymbolValue(LIBRARY_VALUE, instance=True)
+            case ast.Call(func=func, args=[first, *_]) if (
+                self.source.resolve(func, module, env) == "functools.partial"
+            ):
+                return self._callable(first, module, env)
         value = self.source.infer(node, module, env)
         definition = self.source.definition(value.name)
         if (
@@ -2068,14 +2076,6 @@ def _operation_decorator(decorator: ast.expr) -> bool:
     )
 
 
-def _super(node: ast.expr) -> bool:
-    return (
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and node.func.id == "super"
-    )
-
-
 def _ambiguous(subject: str, candidates: Iterable[str]) -> str:
     names = list(dict.fromkeys(candidates))
     shown = ", ".join(names[:_SHOWN_CANDIDATES])
@@ -2086,59 +2086,6 @@ def _ambiguous(subject: str, candidates: Iterable[str]) -> str:
 
 def _signature(escape: _Escape) -> tuple[str, bool]:
     return escape.exception, escape.deferred
-
-
-def _pattern_names(pattern: ast.pattern) -> list[str]:
-    names: list[str] = []
-    for child in ast.walk(pattern):
-        match child:
-            case ast.MatchAs(name=str(name)) | ast.MatchStar(name=str(name)):
-                names.append(name)
-            case ast.MatchMapping(rest=str(name)):
-                names.append(name)
-    return names
-
-
-def _always_raises(node: ast.AST) -> bool:
-    if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-        for statement in node.body:
-            if isinstance(statement, ast.Return):
-                return False
-            if isinstance(statement, ast.Raise):
-                return True
-            if not isinstance(
-                statement, ast.Expr | ast.Assign | ast.AnnAssign | ast.Pass
-            ):
-                return False
-    return False
-
-
-def _suppression(node: ast.AST) -> bool | None:
-    if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-        return None
-    returns = [
-        child for child in _executed_nodes(node.body) if isinstance(child, ast.Return)
-    ]
-    if not returns:
-        return False
-    if len(returns) != 1 or returns[0] not in node.body:
-        return None
-    value = returns[0].value
-    if value is None:
-        return False
-    if isinstance(value, ast.Constant):
-        if value.value is None or value.value is False:
-            return False
-        if value.value is True:
-            return True
-    return None
-
-
-def _generator(node: ast.AST) -> bool:
-    return isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and any(
-        isinstance(child, ast.Yield | ast.YieldFrom)
-        for child in _executed_nodes(node.body)
-    )
 
 
 def _accepts(definition: SourceDefinition, node: ast.Call, *, bound: bool) -> bool:
@@ -2177,30 +2124,6 @@ def _accepts(definition: SourceDefinition, node: ast.Call, *, bound: bool) -> bo
         ),
     ]
     return all(name in filled for name in required)
-
-
-def _exits(body: list[ast.stmt]) -> bool:
-    return any(
-        isinstance(statement, ast.Return | ast.Raise | ast.Continue | ast.Break)
-        for statement in body
-    )
-
-
-def _executed_nodes(body: list[ast.stmt]) -> list[ast.AST]:
-    result: list[ast.AST] = []
-
-    def visit(node: ast.AST) -> None:
-        if isinstance(
-            node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef | ast.Lambda
-        ):
-            return
-        result.append(node)
-        for child in ast.iter_child_nodes(node):
-            visit(child)
-
-    for node in body:
-        visit(node)
-    return result
 
 
 class _Scope(NamedTuple):

@@ -2,7 +2,10 @@ from collections.abc import Callable
 from dataclasses import InitVar, dataclass
 from typing import Literal
 
+from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.service import Service
+
+from .errors import OperationLookupError
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,7 +63,7 @@ class CompositionInfo(_EndpointIndex):
     def __post_init__(self, endpoints: tuple[Callable[..., object], ...]) -> None:
         _freeze_sequences(self, "features", "operations")
         if endpoints and len(endpoints) != len(self.operations):
-            raise ValueError(
+            raise ConfigurationError(
                 "Endpoint references must match the operation descriptions"
             )
         object.__setattr__(self, "_endpoints", tuple(endpoints))
@@ -79,7 +82,7 @@ class CompositionInfo(_EndpointIndex):
         )
         if len(matches) != 1:
             locations = ", ".join(f"{'|'.join(op.methods)} {op.path}" for op in matches)
-            raise LookupError(
+            raise OperationLookupError(
                 f"Expected one operation for endpoint, found {len(matches)}"
                 + (f": {locations}" if locations else "")
             )
@@ -88,7 +91,7 @@ class CompositionInfo(_EndpointIndex):
     def operation_by_id(self, operation_id: str) -> OperationInfo:
         matches = tuple(op for op in self.operations if op.operation_id == operation_id)
         if len(matches) != 1:
-            raise LookupError(
+            raise OperationLookupError(
                 f"Expected one operation {operation_id!r}, found {len(matches)}"
             )
         return matches[0]
@@ -105,7 +108,7 @@ class CheckIssue:
 
     def __post_init__(self) -> None:
         if self.severity not in {"error", "warning"}:
-            raise ValueError("Check severity must be error or warning")
+            raise ConfigurationError("Check severity must be error or warning")
         _freeze_sequences(self, "feature_names", "locations")
 
 
@@ -116,7 +119,7 @@ class CheckResult:
 
     def __post_init__(self) -> None:
         if self.status not in {"passed", "failed", "incomplete", "skipped"}:
-            raise ValueError("Invalid check status")
+            raise ConfigurationError("Invalid check status")
 
 
 @dataclass(frozen=True, slots=True)

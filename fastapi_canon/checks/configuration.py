@@ -3,6 +3,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from fastapi_canon.errors import ConfigurationError
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ErrorCheckConfig:
@@ -32,7 +34,7 @@ def load_applications(paths: Sequence[Path]) -> tuple[ApplicationConfig, ...]:
     names = [application.name for application in applications]
     for name in names:
         if names.count(name) > 1:
-            raise ValueError(
+            raise ConfigurationError(
                 f"duplicate application name {name!r}; set a distinct name in each configuration"
             )
     return applications
@@ -43,18 +45,18 @@ def _load(path: Path) -> ApplicationConfig:
     try:
         document = tomllib.loads(path.read_text(encoding="utf-8"))
     except tomllib.TOMLDecodeError as error:
-        raise ValueError(f"{path}: {error}") from None
+        raise ConfigurationError(f"{path}: {error}") from None
     raw = document
     if path.name == "pyproject.toml":
         raw = document.get("tool", {})
         if not isinstance(raw, dict):
-            raise ValueError(f"{path}: tool must be a table")
+            raise ConfigurationError(f"{path}: tool must be a table")
         raw = raw.get("fastapi-canon", {})
         if not isinstance(raw, dict):
-            raise ValueError(f"{path}: tool.fastapi-canon must be a table")
+            raise ConfigurationError(f"{path}: tool.fastapi-canon must be a table")
     name = raw.get("name", path.parent.name)
     if not isinstance(name, str) or not name:
-        raise ValueError(f"{path}: name must be a nonempty string")
+        raise ConfigurationError(f"{path}: name must be a nonempty string")
     checks = raw.get("checks", {})
     _keys(checks, {"errors", "composition"}, owner="checks", path=path)
     errors = checks.get("errors")
@@ -70,10 +72,14 @@ def _load(path: Path) -> ApplicationConfig:
         "app", codegen.get("app") if isinstance(codegen, dict) else None
     )
     if app is not None and (not isinstance(app, str) or not app):
-        raise ValueError(f"{path}: checks.composition.app must be a nonempty string")
+        raise ConfigurationError(
+            f"{path}: checks.composition.app must be a nonempty string"
+        )
     threshold = composition.get("fail-on", "error")
     if threshold not in ("error", "warning"):
-        raise ValueError(f"{path}: checks.composition.fail-on must be error or warning")
+        raise ConfigurationError(
+            f"{path}: checks.composition.fail-on must be error or warning"
+        )
     return ApplicationConfig(
         name=name,
         path=path,
@@ -98,7 +104,9 @@ def _errors(value: object, path: Path) -> ErrorCheckConfig:
     assert isinstance(value, dict)
     roots = _directories(value.get("roots"), "roots", path)
     if not roots:
-        raise ValueError(f"{path}: checks.errors.roots must name at least one root")
+        raise ConfigurationError(
+            f"{path}: checks.errors.roots must name at least one root"
+        )
     return ErrorCheckConfig(
         roots=roots,
         references=_directories(
@@ -115,11 +123,13 @@ def _directories(value: object, key: str, path: Path) -> tuple[Path, ...]:
         or not all(isinstance(item, str) and item for item in value)
         or len(set(value)) != len(value)
     ):
-        raise ValueError(f"{path}: checks.errors.{key} must be unique nonempty strings")
+        raise ConfigurationError(
+            f"{path}: checks.errors.{key} must be unique nonempty strings"
+        )
     directories = tuple((path.parent / item).resolve() for item in value)
     for directory in directories:
         if not directory.is_dir():
-            raise ValueError(
+            raise ConfigurationError(
                 f"{path}: checks.errors.{key} is not a directory: {directory}"
             )
     return directories
@@ -128,15 +138,15 @@ def _directories(value: object, key: str, path: Path) -> tuple[Path, ...]:
 def _flag(table: dict[str, object], key: str, path: Path) -> bool:
     value = table.get(key, False)
     if type(value) is not bool:
-        raise ValueError(f"{path}: {key} must be a boolean")
+        raise ConfigurationError(f"{path}: {key} must be a boolean")
     return value
 
 
 def _keys(value: object, allowed: set[str], *, owner: str, path: Path) -> None:
     if not isinstance(value, dict):
-        raise ValueError(f"{path}: {owner} must be a table")
+        raise ConfigurationError(f"{path}: {owner} must be a table")
     unknown = value.keys() - allowed
     if unknown:
-        raise ValueError(
+        raise ConfigurationError(
             f"{path}: unknown settings in {owner}: {', '.join(sorted(unknown))}"
         )

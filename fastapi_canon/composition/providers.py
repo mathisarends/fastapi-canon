@@ -1,0 +1,240 @@
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from dishka import (
+    DEFAULT_COMPONENT,
+    AsyncContainer,
+    DependencyKey,
+    Provider,
+    make_async_container,
+)
+from dishka.exception_base import DishkaError
+
+from fastapi_canon.diagnostics import qualified_name
+from fastapi_canon.error import ErrorCatalog
+from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.integration import Integration, IntegrationError, ProviderContext
+
+from .configuration import CompositionConfig
+from .scopes import identity_provider, scoped_factories, scoped_providers
+
+if TYPE_CHECKING:
+    from .feature import Feature
+
+
+def prepare_container(
+    composition: CompositionConfig,
+    errors: ErrorCatalog | None,
+    identities: frozenset[type] = frozenset(),
+) -> AsyncContainer | None:
+    reject_duplicate_contributions(
+        composition.all_features, "providers", "provider source"
+    )
+    materialized = materialize_providers(
+        flatten_provider_sources(composition.all_features)
+    )
+    reject_duplicate_materialized_providers(materialized)
+    providers = tuple(item.provider for item in materialized)
+    owners: dict[DependencyKey, str] = {}
+    for item in materialized:
+        owners.update(
+            dict.fromkeys(
+                provided_keys(item.provider), f"feature {item.feature_name!r}"
+            )
+        )
+    for integration in composition.integrations.enabled:
+        contributed = tuple(
+            integration.providers(
+                ProviderContext(
+                    integration_parts(composition, integration),
+                    providers,
+                    errors,
+                    service=composition.service,
+                )
+            )
+        )
+        reject_shadowed_bindings(integration, contributed, owners)
+        providers = (*providers, *contributed)
+    if composition.overrides:
+        materialized_overrides = materialize_providers(
+            tuple(("overrides", source) for source in composition.overrides)
+        )
+        reject_duplicate_materialized_providers(
+            (*materialized, *materialized_overrides)
+        )
+        overrides = tuple(item.provider for item in materialized_overrides)
+        reject_unmatched_overrides(providers, overrides)
+        for provider in overrides:
+            owners.update(
+                dict.fromkeys(provided_keys(provider), "composition override")
+            )
+        providers = (*providers, *overrides)
+    for integration in composition.integrations.enabled:
+        contributed = tuple(
+            integration.final_providers(
+                ProviderContext(
+                    integration_parts(composition, integration),
+                    providers,
+                    errors,
+                    service=composition.service,
+                )
+            )
+        )
+        reject_shadowed_bindings(integration, contributed, owners)
+        providers = (*providers, *contributed)
+    providers = (*providers, *scoped_providers(providers, owners.keys()))
+    if identities:
+        for identity in identities:
+            key = DependencyKey(identity, DEFAULT_COMPONENT)
+            if key in owners:
+                raise FeatureConfigurationError(
+                    f"{owners[key]} also binds authenticated identity {qualified_name(identity)}. "
+                    "Remove the provider for the identity returned by @authenticated."
+                )
+        providers = (*providers, identity_provider(identities))
+    return make_container(providers)
+
+
+def integration_parts(
+    composition: CompositionConfig, integration: Integration
+) -> tuple[tuple[str, object], ...]:
+    parts: list[tuple[str, object]] = []
+    for feature in composition.all_features:
+        parts.extend(
+            (feature.name, part)
+            for part in feature.integrations.parts
+            if part.integration is type(integration)
+        )
+    return tuple(parts)
+
+
+def flatten_provider_sources(
+    features: tuple[Feature, ...],
+) -> tuple[tuple[str, Provider | Callable[[], Provider]], ...]:
+    sources: list[tuple[str, Provider | Callable[[], Provider]]] = []
+    for feature in features:
+        sources.extend((feature.name, provider) for provider in feature.providers)
+    return tuple(sources)
+
+
+def reject_duplicate_contributions(
+    features: tuple[Feature, ...], attribute: str, kind: str
+) -> None:
+    seen: dict[int, str] = {}
+    for feature in features:
+        values = getattr(feature, attribute)
+        for value in values:
+            previous = seen.get(id(value))
+            if previous is not None:
+                msg = (
+                    f"features {previous!r} and {feature.name!r} contribute the "
+                    f"same {kind} instance"
+                )
+                raise FeatureConfigurationError(msg)
+            seen[id(value)] = feature.name
+
+
+def materialize_providers(
+    sources: tuple[tuple[str, Provider | Callable[[], Provider]], ...],
+) -> tuple[MaterializedProvider, ...]:
+    result: list[MaterializedProvider] = []
+    for feature_name, source in sources:
+        if isinstance(source, Provider):
+            provider = source
+        else:
+            try:
+                candidate: object = source()
+            except Exception as error:
+                msg = f"provider factory from feature {feature_name!r} failed"
+                raise FeatureConfigurationError(msg) from error
+            if not isinstance(candidate, Provider):
+                msg = (
+                    f"provider factory from feature {feature_name!r} returned "
+                    f"{type(candidate).__name__}, expected Provider"
+                )
+                raise FeatureConfigurationError(msg)
+            provider = candidate
+        result.append(MaterializedProvider(feature_name, provider))
+    return tuple(result)
+
+
+def reject_duplicate_materialized_providers(
+    providers: tuple[MaterializedProvider, ...],
+) -> None:
+    seen: dict[int, str] = {}
+    for contribution in providers:
+        previous = seen.get(id(contribution.provider))
+        if previous is not None:
+            msg = (
+                f"provider sources from features {previous!r} and "
+                f"{contribution.feature_name!r} produced the same Provider instance"
+            )
+            raise FeatureConfigurationError(msg)
+        seen[id(contribution.provider)] = contribution.feature_name
+
+
+def reject_shadowed_bindings(
+    integration: Integration,
+    contributed: tuple[Provider, ...],
+    owners: dict[DependencyKey, str],
+) -> None:
+    claimant = f"integration {type(integration).__name__}"
+    keys: list[DependencyKey] = []
+    for provider in contributed:
+        keys.extend(provided_keys(provider))
+    for key in keys:
+        if key in owners:
+            raise IntegrationError(
+                "canon.providers.E006",
+                f"{owners[key]} binds {qualified_name(key.type_hint)}, which "
+                f"{claimant} also binds",
+                "Remove the duplicate binding or wrap the existing binding "
+                "with a Dishka decorator in final_providers(). Declare integration bindings in "
+                "providers() to make them replaceable with Composition.override(...).",
+            )
+    owners.update(dict.fromkeys(keys, claimant))
+
+
+def reject_unmatched_overrides(
+    providers: tuple[Provider, ...], overrides: tuple[Provider, ...]
+) -> None:
+    provided: set[DependencyKey] = set()
+    for provider in providers:
+        provided.update(provided_keys(provider))
+    provided.update(scoped_factories(providers))
+    for override in overrides:
+        for key in provided_keys(override):
+            if key not in provided:
+                msg = (
+                    f"override {type(override).__name__} provides "
+                    f"{qualified_name(key.type_hint)}, which no feature provides"
+                )
+                raise FeatureConfigurationError(msg)
+
+
+def provided_keys(provider: Provider) -> tuple[DependencyKey, ...]:
+    keys = (
+        *(factory.provides for factory in provider.factories),
+        *(alias.provides for alias in provider.aliases),
+        *(variable.provides for variable in provider.context_vars),
+    )
+    return tuple(key.with_component(provider.component) for key in keys)
+
+
+def make_container(providers: tuple[Provider, ...]) -> AsyncContainer | None:
+    if not providers:
+        return None
+    try:
+        return make_async_container(*providers)
+    except DishkaError as error:
+        msg = f"invalid Dishka provider graph: {error}"
+        raise FeatureConfigurationError(msg) from error
+
+
+@dataclass(frozen=True, slots=True)
+class MaterializedProvider:
+    feature_name: str
+    provider: Provider

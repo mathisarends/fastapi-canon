@@ -66,7 +66,6 @@ app = FastAPI()
 app.include_router(parent)
 app.include_router(runs_router)
 app.include_router(models_router)
-# Canon streams document their terminal problems through the installed catalog.
 ErrorRegistry(errors=[], type_base="urn:test:problems").install(app)
 
 

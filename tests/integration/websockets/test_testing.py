@@ -9,9 +9,14 @@ from fastapi import WebSocket as FastAPIWebSocket
 from pydantic import BaseModel
 
 from fastapi_canon import Composition, Error, Feature, Inject, Router
-from fastapi_canon.websockets import RpcRejection, WebSocket, WebSocketNamespace
+from fastapi_canon.websockets import (
+    CanonWebSocketRouter,
+    RpcRejection,
+    ServeOptions,
+    WebSocket,
+    WebSocketNamespace,
+)
 from fastapi_canon.websockets.adapters.dishka import Dishka
-from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 from fastapi_canon.websockets.testing import (
     RpcTestClient,
     RpcTestConnectionClosed,
@@ -135,7 +140,11 @@ async def test_router_only_binary_stream_and_raw_socket_use_the_registered_route
 
 def test_asgi_client_rejects_in_memory_dependency_overrides() -> None:
     with pytest.raises(ValueError, match="ASGI application"):
-        RpcTestClient(Router(), "/rpc", context="bypassed authentication")
+        RpcTestClient(
+            Router(),
+            "/rpc",
+            options=ServeOptions(context="bypassed authentication"),
+        )
 
 
 async def test_http_handshake_denial_keeps_the_production_status_and_body() -> None:

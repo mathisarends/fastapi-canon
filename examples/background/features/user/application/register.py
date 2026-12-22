@@ -1,8 +1,9 @@
 from dataclasses import dataclass
 from uuid import UUID, uuid4
 
-from examples.background.features.user.application.ports import PublishUserEvent, Users
 from examples.background.features.user.domain.events import UserCreated
+
+from .ports import PublishUserEvent, Users
 
 
 @dataclass(frozen=True, slots=True)

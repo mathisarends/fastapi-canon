@@ -24,14 +24,17 @@ def test_decode_translates_invalid_json_to_a_parse_error(message) -> None:
         RpcCodec().decode(message)
 
 
-def test_decode_normalizes_the_interpreter_integer_digit_limit():
+@pytest.fixture
+def int_digit_limit():
     previous = sys.get_int_max_str_digits()
-    try:
-        sys.set_int_max_str_digits(640)
-        with pytest.raises(RpcParseError):
-            RpcCodec().decode('{"id":' + "9" * 641 + "}")
-    finally:
-        sys.set_int_max_str_digits(previous)
+    sys.set_int_max_str_digits(640)
+    yield 640
+    sys.set_int_max_str_digits(previous)
+
+
+def test_decode_normalizes_the_interpreter_integer_digit_limit(int_digit_limit):
+    with pytest.raises(RpcParseError):
+        RpcCodec().decode('{"id":' + "9" * (int_digit_limit + 1) + "}")
 
 
 def test_encode_is_compact_unicode_json_for_single_and_batch_responses() -> None:

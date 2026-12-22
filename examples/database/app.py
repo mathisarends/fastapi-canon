@@ -5,10 +5,11 @@ from fastapi import FastAPI
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from examples.database.config import database
-from examples.database.schema import ItemRow
 from fastapi_canon import Composition, Feature, Inject, Router
 from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
+
+from .config import database
+from .schema import ItemRow
 
 
 class Item(BaseModel):

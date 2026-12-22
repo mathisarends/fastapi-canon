@@ -25,23 +25,12 @@ class ContextDependencies:
         scope: Callable[[WebSocket], AbstractAsyncContextManager[RpcResolver]],
         adapt: Callable[[Callable[..., Any]], Callable[..., Any]],
     ) -> None:
-        self._hooks: dict[type[Any], Callable[..., Any]] = {}
+        self._hooks = _hooks_by_type(hooks)
         self._compiled: dict[Callable[..., Any], _CompiledHook] = {}
         self._visiting: set[Callable[..., Any]] = set()
         self._getters: dict[type[Any], Callable[..., Any]] = {}
         self._adapt = adapt
-
-        async def preparation(websocket: WebSocket) -> AsyncGenerator[Preparation]:
-            async with AsyncExitStack() as stack:
-                resolver = await stack.enter_async_context(scope(websocket))
-                yield Preparation(resolver, stack)
-
-        self._preparation = preparation
-        for hook in hooks:
-            dependency = _result_type(hook)
-            if dependency in self._hooks:
-                raise TypeError(f"Multiple context hooks provide {dependency.__name__}")
-            self._hooks[dependency] = hook
+        self._preparation = _preparation(scope)
         for hook in hooks:
             self._compile(hook)
         compiled = self._compile(context, root=True)
@@ -145,6 +134,29 @@ class Preparation:
         self.resolver = resolver
         self.stack = stack
         self.values: dict[type[Any], object] = dict()
+
+
+def _hooks_by_type(
+    hooks: Sequence[Callable[..., Any]],
+) -> dict[type[Any], Callable[..., Any]]:
+    registered: dict[type[Any], Callable[..., Any]] = {}
+    for hook in hooks:
+        dependency = _result_type(hook)
+        if dependency in registered:
+            raise TypeError(f"Multiple context hooks provide {dependency.__name__}")
+        registered[dependency] = hook
+    return registered
+
+
+def _preparation(
+    scope: Callable[[WebSocket], AbstractAsyncContextManager[RpcResolver]],
+) -> Callable[[WebSocket], AsyncGenerator[Preparation]]:
+    async def preparation(websocket: WebSocket) -> AsyncGenerator[Preparation]:
+        async with AsyncExitStack() as stack:
+            resolver = await stack.enter_async_context(scope(websocket))
+            yield Preparation(resolver, stack)
+
+    return preparation
 
 
 def _result_type(function: Callable[..., Any]) -> type[Any]:

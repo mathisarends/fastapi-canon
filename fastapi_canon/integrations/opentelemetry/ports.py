@@ -7,18 +7,21 @@ from typing import Any, cast
 
 from dishka import Provider, Scope
 
+from fastapi_canon.errors import MissingDependencyError
+
 try:
     from opentelemetry import metrics, trace
     from opentelemetry.instrumentation.utils import is_instrumentation_enabled
     from opentelemetry.trace import SpanKind, StatusCode
 except ModuleNotFoundError as exc:
-    raise ModuleNotFoundError(
+    raise MissingDependencyError(
         "Canon telemetry requires OpenTelemetry; install fastapi-canon[otel]",
         name=exc.name,
     ) from exc
 
 from fastapi_canon.integration import ErrorLookup, Parts
-from fastapi_canon.integrations.opentelemetry.declarations import (
+
+from .declarations import (
     Instrumentation,
     Telemetry,
     instrumented_methods,

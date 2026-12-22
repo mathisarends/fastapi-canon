@@ -12,12 +12,10 @@ from typing import Any
 
 import pytest
 from fastapi_canon.websockets.codegen import (
+    PythonClientOptions,
+    TypeScriptClientOptions,
     generate_python_client,
     generate_typescript_client,
-)
-from fastapi_canon.websockets.codegen.python import PythonClientOptions
-from fastapi_canon.websockets.codegen.typescript import (
-    TypeScriptClientOptions,
 )
 
 PACKAGE = "greeting_client"

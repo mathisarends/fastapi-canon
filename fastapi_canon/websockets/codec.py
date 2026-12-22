@@ -3,7 +3,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from fastapi_canon.websockets.errors import RpcParseError
+from .errors import RpcParseError
 
 
 class RpcCodec:

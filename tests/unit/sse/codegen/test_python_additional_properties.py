@@ -1,8 +1,7 @@
 import importlib
 
 import pytest
-from fastapi_canon.sse.codegen.ir import build_ir
-from fastapi_canon.sse.codegen.python import generate_python
+from fastapi_canon.sse.codegen import build_ir, generate_python
 from pydantic import ConfigDict, TypeAdapter, ValidationError, create_model
 from tests.unit.sse.codegen.helpers import (
     event_document,
@@ -12,29 +11,53 @@ from tests.unit.sse.codegen.helpers import (
 )
 
 
-@pytest.mark.parametrize("policy", ["omitted", False, True, {"type": "integer"}])
-def test_additional_properties_policies_remain_distinct(tmp_path, policy):
-    schema = {
+def named_schema(**policy):
+    return {
         "type": "object",
         "properties": {"name": {"type": "string"}},
         "required": ["name"],
+        **policy,
     }
-    if policy != "omitted":
-        schema["additionalProperties"] = policy
+
+
+@pytest.mark.parametrize(
+    ("schema", "dumped"),
+    [
+        (named_schema(), {"name": "ok"}),
+        (named_schema(additionalProperties=True), {"name": "ok", "extra": 123}),
+        (
+            named_schema(additionalProperties={"type": "integer"}),
+            {"name": "ok", "extra": 123},
+        ),
+    ],
+    ids=["omitted", "allowed", "typed"],
+)
+def test_additional_properties_policies_keep_or_drop_extras(tmp_path, schema, dumped):
+    with load_models(tmp_path, generate_python(schema_contract(schema))) as models:
+        parsed = TypeAdapter(models.EventsEvent).validate_python(
+            {"name": "ok", "extra": 123}
+        )
+    assert parsed.model_dump() == dumped
+
+
+@pytest.mark.parametrize(
+    ("schema", "payload"),
+    [
+        (named_schema(additionalProperties=False), {"name": "ok", "extra": 123}),
+        (
+            named_schema(additionalProperties={"type": "integer"}),
+            {"name": "ok", "extra": "bad"},
+        ),
+    ],
+    ids=["forbidden", "typed"],
+)
+def test_additional_properties_policies_reject_invalid_extras(
+    tmp_path, schema, payload
+):
     with load_models(tmp_path, generate_python(schema_contract(schema))) as models:
         adapter = TypeAdapter(models.EventsEvent)
-        payload = {"name": "ok", "extra": 123}
-        if policy is False:
-            with pytest.raises(ValidationError):
-                adapter.validate_python(payload)
-        else:
-            parsed = adapter.validate_python(payload)
-            assert parsed.model_dump() == (
-                {"name": "ok"} if policy == "omitted" else payload
-            )
-            if isinstance(policy, dict):
-                with pytest.raises(ValidationError):
-                    adapter.validate_python({"name": "ok", "extra": "bad"})
+        with pytest.raises(ValidationError):
+            adapter.validate_python(payload)
 
 
 @pytest.mark.parametrize("backend", ["httpx", "httpx2"])

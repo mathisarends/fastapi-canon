@@ -4,10 +4,11 @@ from typing import Any, cast
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from fastapi_canon.error.error import Error, freeze_headers
-from fastapi_canon.error.problem import Problem
-from fastapi_canon.error.types import JsonValue
 from fastapi_canon.errors import ErrorConfigurationError
+
+from .error import Error, freeze_headers
+from .problem import Problem
+from .types import JsonValue
 
 type AnyError = Error[Any]
 

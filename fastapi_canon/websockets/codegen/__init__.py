@@ -5,11 +5,8 @@ from pathlib import Path
 from typing import Any
 
 from fastapi_canon.websockets import __version__
-from fastapi_canon.websockets.codegen.ir import (
-    ClientIr,
-    UnsupportedSchemaError,
-    build_ir,
-)
+from fastapi_canon.websockets.codegen.ir import ClientIr, UnsupportedSchemaError
+from fastapi_canon.websockets.codegen.openrpc import build_ir
 from fastapi_canon.websockets.codegen.options import (
     PythonClientOptions,
     TypeScriptClientOptions,

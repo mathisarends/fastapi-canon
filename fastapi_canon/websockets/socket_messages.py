@@ -32,16 +32,17 @@ class SocketMessages:
 
 
 def _revalidate_models(value: Any) -> None:
-    if isinstance(value, dict):
-        if value.get("type") == "model":
-            value["config"] = {
-                **value.get("config", {}),
-                "revalidate_instances": "always",
-            }
-        elif value.get("type") == "dataclass":
-            value["revalidate_instances"] = "always"
-        for child in value.values():
-            _revalidate_models(child)
-    elif isinstance(value, list | tuple):
-        for child in value:
-            _revalidate_models(child)
+    match value:
+        case dict():
+            if value.get("type") == "model":
+                value["config"] = {
+                    **value.get("config", {}),
+                    "revalidate_instances": "always",
+                }
+            elif value.get("type") == "dataclass":
+                value["revalidate_instances"] = "always"
+            for child in value.values():
+                _revalidate_models(child)
+        case list() | tuple():
+            for child in value:
+                _revalidate_models(child)

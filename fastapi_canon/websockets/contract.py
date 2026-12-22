@@ -7,10 +7,11 @@ from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Self
+from typing import Any, Self
 
 from fastapi_canon.error import AnyError, ErrorCatalog, registry_scope
-from fastapi_canon.websockets.documents import (
+
+from .documents import (
     BinaryStreamDocument,
     CloseDocument,
     ConnectionDetails,
@@ -22,31 +23,24 @@ from fastapi_canon.websockets.documents import (
     StreamContentTypes,
     TransportDocument,
 )
-from fastapi_canon.websockets.errors import (
+from .endpoints import (
+    RpcAnyEndpoint,
+    RpcEndpoint,
+    RpcSocketEndpoint,
+    RpcStreamEndpoint,
+)
+from .errors import (
     ProtocolDefinitionError,
     RpcErrorBinding,
 )
-from fastapi_canon.websockets.protocol import (
-    RpcProtocol,
-    WebSocketPathParams,
-)
-from fastapi_canon.websockets.sockets import SocketProtocol
-from fastapi_canon.websockets.streams import RpcStreamDirection
-from fastapi_canon.websockets.websocket import (
+from .path_params import WebSocketPathParams
+from .protocol import RpcProtocol
+from .sockets import SocketProtocol
+from .streams import RpcStreamDirection
+from .websocket import (
     REJECTION_CLOSE_CODES,
     close_reason,
 )
-
-if TYPE_CHECKING:
-    # smelt: ignore-next[architecture/import-cycle] -- Endpoint types only.
-    from fastapi_canon.websockets.definition import (
-        RpcAnyEndpoint,
-        RpcDefinition,
-        RpcEndpoint,
-        RpcSocketEndpoint,
-        RpcStreamEndpoint,
-    )
-
 
 ServerVariableName = str
 
@@ -58,18 +52,7 @@ class ServerVariable:
     enum: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        if not isinstance(self.default, str):
-            raise ProtocolDefinitionError(
-                "OpenRPC server variable defaults must be strings"
-            )
-        if any(not isinstance(value, str) for value in self.enum):
-            raise ProtocolDefinitionError(
-                "OpenRPC server variable enums must be strings"
-            )
-        if self.enum and self.default not in self.enum:
-            raise ProtocolDefinitionError(
-                "OpenRPC server variable default must be one of its enum values"
-            )
+        _check_variable(self.default, self.enum)
 
     # smelt: ignore-next[typing/untyped-dict-return] -- public OpenRPC object
     def document(self) -> dict[str, Any]:
@@ -99,22 +82,14 @@ class RpcContract:
     def __post_init__(self) -> None:
         if not self.title:
             raise ProtocolDefinitionError("RPC contract title cannot be empty")
-        for name in ("servers", "binary_streams", "sockets"):
-            object.__setattr__(
-                self,
-                name,
-                tuple(
-                    MappingProxyType(deepcopy(dict(item)))
-                    for item in getattr(self, name)
-                ),
-            )
+        self._freeze_documents()
 
     def with_error_catalog(self, catalog: ErrorCatalog | None) -> Self:
         return replace(self, _error_registry=catalog)
 
     # smelt: ignore-next[typing/untyped-dict-return] -- public OpenRPC document
     def to_openrpc(self) -> dict[str, Any]:
-        from fastapi_canon.websockets.schema import render_openrpc
+        from .openrpc import render_openrpc
 
         with registry_scope(self._error_registry):
             return render_openrpc(
@@ -133,23 +108,12 @@ class RpcContract:
         target = Path(path)
         target.write_text(self.to_json(), encoding="utf-8", newline="\n")
 
-
-def contract_from_service(
-    service: RpcDefinition,
-    *,
-    title: str,
-    base_url: str,
-    description: str,
-    variables: Mapping[ServerVariableName, ServerVariable] | None,
-) -> RpcContract:
-    return contract_from_endpoints(
-        service.endpoints,
-        service.freeze(),
-        title=title,
-        base_url=base_url,
-        description=description,
-        variables=variables,
-    )
+    def _freeze_documents(self) -> None:
+        for name in ("servers", "binary_streams", "sockets"):
+            frozen = tuple(
+                MappingProxyType(deepcopy(dict(item))) for item in getattr(self, name)
+            )
+            object.__setattr__(self, name, frozen)
 
 
 def contract_from_endpoints(
@@ -162,12 +126,6 @@ def contract_from_endpoints(
     handshakes: Mapping[str, tuple[AnyError, ...]] | None = None,
     variables: Mapping[ServerVariableName, ServerVariable] | None = None,
 ) -> RpcContract:
-    from fastapi_canon.websockets.definition import (
-        RpcEndpoint,
-        RpcSocketEndpoint,
-        RpcStreamEndpoint,
-    )
-
     if (
         not isinstance(base_url, str)
         or not base_url
@@ -241,6 +199,19 @@ def contract_from_endpoints(
         tuple(streams),
         tuple(sockets),
     )
+
+
+def _check_variable(default: object, enum: tuple[object, ...]) -> None:
+    if not isinstance(default, str):
+        raise ProtocolDefinitionError(
+            "OpenRPC server variable defaults must be strings"
+        )
+    if any(not isinstance(value, str) for value in enum):
+        raise ProtocolDefinitionError("OpenRPC server variable enums must be strings")
+    if enum and default not in enum:
+        raise ProtocolDefinitionError(
+            "OpenRPC server variable default must be one of its enum values"
+        )
 
 
 def _server(

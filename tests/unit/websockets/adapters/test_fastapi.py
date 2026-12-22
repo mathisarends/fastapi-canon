@@ -26,7 +26,7 @@ from fastapi_canon.websockets import (
     Socket,
     WebSocketNamespace,
 )
-from fastapi_canon.websockets.adapters.fastapi import (
+from fastapi_canon.websockets.adapters import (
     CanonWebSocketRouter,
     FastApiSocket,
     serve_websocket,
@@ -34,6 +34,7 @@ from fastapi_canon.websockets.adapters.fastapi import (
 from fastapi_canon.websockets.definition import RpcDefinition
 from pydantic import BaseModel
 from starlette.testclient import WebSocketDenialResponse
+from tests.fixtures.lifetimes import cancelling
 from tests.fixtures.websockets import router_for, socket_of
 
 
@@ -271,11 +272,29 @@ def test_serve_websocket_helper_serves_manual_route() -> None:
         assert websocket.receive_json()["result"] == {"value": "x"}
 
 
+async def cancel_from_caller(service, serving) -> None:
+    serving.cancel("server cancellation")
+    with pytest.raises(asyncio.CancelledError, match="server cancellation"):
+        await asyncio.wait_for(serving, timeout=5)
+
+
+async def drain_service(service, serving) -> None:
+    await service.drain.drain(timeout_seconds=0)
+    await asyncio.wait_for(serving, timeout=5)
+
+
 @pytest.mark.parametrize("previous_cancellations", [0, 1])
-@pytest.mark.parametrize("cancel_source", ["caller", "drain"])
+@pytest.mark.parametrize(
+    ("end", "server_cancellations"),
+    [
+        pytest.param(cancel_from_caller, 1, id="caller"),
+        pytest.param(drain_service, 0, id="drain"),
+    ],
+)
 async def test_serve_websocket_helper_preserves_server_cancellation(
     previous_cancellations: int,
-    cancel_source: str,
+    end,
+    server_cancellations: int,
 ) -> None:
     service = create_service()
     accepted = asyncio.Event()
@@ -307,18 +326,10 @@ async def test_serve_websocket_helper_preserves_server_cancellation(
         await serve_websocket(service.endpoint("rpc"), websocket)
 
     serving = asyncio.create_task(serve())
-    try:
-        await asyncio.wait_for(accepted.wait(), timeout=5)
-    finally:
-        if cancel_source == "caller":
-            serving.cancel("server cancellation")
-            with pytest.raises(asyncio.CancelledError, match="server cancellation"):
-                await asyncio.wait_for(serving, timeout=5)
-        else:
-            await service.drain.drain(timeout_seconds=0)
-            await asyncio.wait_for(serving, timeout=5)
+    await asyncio.wait_for(accepted.wait(), timeout=5)
+    await end(service, serving)
 
-    assert serving.cancelling() == previous_cancellations + (cancel_source == "caller")
+    assert serving.cancelling() == previous_cancellations + server_cancellations
     assert [message["type"] for message in messages] == [
         "websocket.accept",
         "websocket.close",
@@ -875,33 +886,40 @@ def test_custom_handlers_use_rejection_precedence_after_acceptance(policy: str) 
         }
 
 
-@pytest.mark.parametrize("closed", [False, True])
-def test_custom_handlers_preserve_unknown_failures_and_do_not_close_twice(
-    closed: bool,
-) -> None:
-    async def handler(websocket: WebSocket) -> None:
-        await websocket.accept()
-        if closed:
-            await websocket.close(1000, "done")
-            raise JobNotFound("already closed")
-        raise RuntimeError("unknown")
-
+def rejecting_job_app(handler) -> FastAPI:
     router = CanonWebSocketRouter(
         prefix="/jobs", context=open_job_session, rejects=(job_not_found,)
     )
     router.mount(create_job_service().endpoint("events"), handler=handler)
     app = FastAPI()
     app.include_router(router)
-    with TestClient(app) as client:
-        if closed:
-            with client.websocket_connect(f"/jobs/{KNOWN_JOB}/events") as websocket:
-                assert websocket.receive()["reason"] == "done"
-        else:
-            with (
-                pytest.raises(RuntimeError, match="unknown"),
-                client.websocket_connect(f"/jobs/{KNOWN_JOB}/events") as websocket,
-            ):
-                websocket.receive()
+    return app
+
+
+def test_custom_handlers_preserve_unknown_failures() -> None:
+    async def handler(websocket: WebSocket) -> None:
+        await websocket.accept()
+        raise RuntimeError("unknown")
+
+    with (
+        TestClient(rejecting_job_app(handler)) as client,
+        pytest.raises(RuntimeError, match="unknown"),
+        client.websocket_connect(f"/jobs/{KNOWN_JOB}/events") as websocket,
+    ):
+        websocket.receive()
+
+
+def test_custom_handlers_do_not_close_twice_after_known_failures() -> None:
+    async def handler(websocket: WebSocket) -> None:
+        await websocket.accept()
+        await websocket.close(1000, "done")
+        raise JobNotFound("already closed")
+
+    with (
+        TestClient(rejecting_job_app(handler)) as client,
+        client.websocket_connect(f"/jobs/{KNOWN_JOB}/events") as websocket,
+    ):
+        assert websocket.receive()["reason"] == "done"
 
 
 def test_custom_handlers_cancel_pending_work_and_release_the_connection_scope() -> None:
@@ -1059,12 +1077,10 @@ async def test_custom_handlers_release_the_scope_on_cancellation() -> None:
                 send,
             )
         )
-        try:
+        async with cancelling(serving):
             await asyncio.wait_for(started.wait(), timeout=5)
-        finally:
-            serving.cancel()
-            with pytest.raises(asyncio.CancelledError):
-                await serving
+        with pytest.raises(asyncio.CancelledError):
+            await serving
         assert calls == ["enter", "handler cleanup", "exit"]
 
 

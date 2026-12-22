@@ -1,0 +1,202 @@
+import json
+import re
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
+from itertools import chain
+from typing import Any
+
+from fastapi_canon.codegen.errors import UnsupportedContractError, located
+from fastapi_canon.codegen.http_contract import (
+    JSON_MEDIA,
+    REDIRECTS,
+    HttpContent,
+    HttpEndpoint,
+    HttpRequest,
+    http_endpoints,
+)
+from fastapi_canon.codegen.schema_emitter import property_name
+from fastapi_canon.errors import CanonError
+from fastapi_canon.sse.codegen import client_path, identifier
+
+from .layout import BODY_INDENT, Code, call
+from .schema import SchemaTypes
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Argument:
+    text: str
+    wrapped: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SdkOperation:
+    path: tuple[str, ...]
+    source: str
+    arguments: tuple[Argument, ...]
+    returns: str
+    body: tuple[str, ...]
+    imports: frozenset[str]
+    doc: str = ""
+    session: tuple[str, ...] | None = None
+
+
+def operation_doc(*parts: str | None, deprecated: bool = False) -> str:
+    lines = list(dict.fromkeys(part.strip() for part in parts if part and part.strip()))
+    if deprecated:
+        lines.append("@deprecated")
+    return "\n\n".join(lines)
+
+
+def http_operations(types: SchemaTypes) -> Iterator[SdkOperation]:
+    for endpoint in http_endpoints(types.document):
+        try:
+            yield _operation(types, endpoint)
+        except (CanonError, ValueError) as error:
+            raise located(
+                error, f"{endpoint.method.upper()} {endpoint.path}"
+            ) from error
+
+
+def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:
+    path, method, source = endpoint.path, endpoint.method, endpoint.source
+    request, parameters = endpoint.request, endpoint.parameters
+    if method == "trace":
+        raise UnsupportedContractError("Fetch does not support TRACE")
+    referenced = types.references
+    result_types, responses = _response_types(types, endpoint.responses)
+    inputs = []
+    required = False
+    for p in parameters:
+        required |= p.required
+        inputs.append(
+            f"{property_name(p.name)}{'' if p.required else '?'}: {types.expression(p.schema, use='input')}"
+        )
+    if request and method in {"get", "head"}:
+        raise UnsupportedContractError("Fetch cannot send a body with GET or HEAD")
+    media: list[str] = []
+    if request:
+        inputs.append(_body(types, request))
+        required |= request.required
+        media = [content.name for content in request.contents]
+    parts: dict[Any, Any] = {}
+    for location in ("query", "header"):
+        if values := {
+            p.name: Code(text=input_expression(p.name))
+            for p in parameters
+            if p.location == location
+        }:
+            parts[location] = values
+    if media:
+        parts["body"] = Code(text=input_expression("body"))
+        if len(media) > 1:
+            parts["contentType"] = media
+        elif JSON_MEDIA not in media:
+            parts["contentType"] = media[0]
+    accept = ", ".join(dict.fromkeys(chain.from_iterable(responses.values())))
+    if accept and accept != JSON_MEDIA:
+        parts["accept"] = accept
+    if REDIRECTS & responses.keys():
+        parts["redirect"] = "manual"
+    target = path_expression(path)
+    options = {Code(text="...options"): None, **parts} if parts else "options"
+    arguments = (input_argument(inputs, required=required),) if inputs else ()
+    result = " | ".join(dict.fromkeys(result_types)) or "never"
+    group, member = client_path(source, endpoint.tags)
+    imports = {"http", "path"} if target.startswith("path`") else {"http"}
+    if types.references != referenced:
+        imports.add("models")
+    return SdkOperation(
+        path=tuple(map(identifier, (*group, member))),
+        source="http:" + source,
+        arguments=(*arguments, Argument(text="options?: HttpOptions")),
+        returns=f"Promise<{result}>",
+        body=(call(f"return this.http.{method}", [target, options], BODY_INDENT),),
+        imports=frozenset(imports),
+        doc=operation_doc(
+            endpoint.summary,
+            endpoint.description,
+            f"HTTP {method.upper()} {path}",
+            deprecated=endpoint.deprecated,
+        ),
+    )
+
+
+def input_argument(fields: list[str], *, required: bool) -> Argument:
+    default = "" if required else " = {}"
+    return Argument(
+        text=f"input: {{ {'; '.join(fields)} }}{default}",
+        wrapped=("input: {", *(f"  {field};" for field in fields), "}" + default),
+    )
+
+
+def path_expression(path: str) -> str:
+    parts = re.split(r"\{([^{}]+)\}", path)
+    if len(parts) == 1:
+        return json.dumps(path)
+    text = "".join(_template_part(index, part) for index, part in enumerate(parts))
+    return f"path`{text}`"
+
+
+def input_expression(wire: str) -> str:
+    if re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", wire):
+        return "input." + wire
+    return f"input[{json.dumps(wire)}]"
+
+
+def _template_part(index: int, part: str) -> str:
+    if index % 2:
+        return "${" + input_expression(part) + "}"
+    return part.replace("`", "\\`").replace("${", "\\${")
+
+
+def _response_types(
+    types: SchemaTypes, responses: Mapping[str, tuple[HttpContent, ...]]
+) -> tuple[list[str], dict[str, list[str]]]:
+    variants = []
+    statuses: dict[str, list[str]] = {}
+    for status, contents in responses.items():
+        media: list[str] = []
+        if status in REDIRECTS:
+            variants.append("Response")
+        elif not contents:
+            variants.append("void")
+        else:
+            for content in contents:
+                if content.media in media:
+                    raise UnsupportedContractError(
+                        f"Ambiguous response media type: {content.name}"
+                    )
+                media.append(content.media)
+                if content.kind == "json":
+                    variants.append(types.expression(content.schema))
+                elif content.kind == "text":
+                    variants.append("string")
+                else:
+                    variants.append("Blob")
+        statuses[status] = media
+    return variants, statuses
+
+
+def _body(types: SchemaTypes, request: HttpRequest) -> str:
+    if not request.contents:
+        raise UnsupportedContractError("Empty requestBody.content")
+    shapes = [(content, _body_shape(types, content)) for content in request.contents]
+    if len(shapes) == 1:
+        shape = shapes[0][1]
+    else:
+        shape = " | ".join(
+            f"{{ contentType: {json.dumps(content.name)}; value: {value} }}"
+            for content, value in shapes
+        )
+    return f"body{'' if request.required else '?'}: {shape}"
+
+
+def _body_shape(types: SchemaTypes, content: HttpContent) -> str:
+    match content.kind:
+        case "multipart":
+            return types.expression(content.schema, use="form")
+        case "json" | "form":
+            return types.expression(content.schema, use="input")
+        case "text":
+            return "string"
+    return "Blob | ArrayBuffer | Uint8Array<ArrayBuffer>"

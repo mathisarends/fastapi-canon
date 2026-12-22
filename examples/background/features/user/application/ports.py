@@ -23,6 +23,6 @@ class UserEvents(Protocol):
         """Acknowledge one pending event on successful exit."""
 
 
-class Mailer(Protocol):
-    async def send(self, recipient: str, body: str, *, key: UUID) -> None:
+class SendMail(Protocol):
+    async def __call__(self, recipient: str, body: str, *, key: UUID) -> None:
         """Deliver a message once per key, including retries."""

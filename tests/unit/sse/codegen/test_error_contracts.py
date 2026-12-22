@@ -13,10 +13,13 @@ from examples.sse.agent_runs.generated_python import (
 )
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
-from fastapi_canon.sse.codegen.ir import build_ir
-from fastapi_canon.sse.codegen.openapi import ContractError, export_schema
-from fastapi_canon.sse.codegen.python import generate_python
-from fastapi_canon.sse.codegen.typescript import generate_typescript
+from fastapi_canon.sse.codegen import (
+    ContractError,
+    build_ir,
+    export_schema,
+    generate_python,
+    generate_typescript,
+)
 from fastapi_canon.sse.router import StreamRouter
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 from tests.unit.sse.codegen.helpers import event_document, load_package
@@ -43,10 +46,31 @@ VALIDATION = {
 }
 
 
+def validation_response(body, media_type):
+    content = body.encode() if isinstance(body, str) else json.dumps(body).encode()
+
+    def respond(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            422, content=content, headers={"Content-Type": media_type}
+        )
+
+    return httpx.MockTransport(respond)
+
+
+async def test_python_consumer_example_handles_validation_problems(capsys):
+    async with (
+        httpx.AsyncClient(
+            transport=validation_response(VALIDATION, "application/problem+json")
+        ) as http,
+        Client("http://example.test", http_client=http) as client,
+    ):
+        await consume_with_errors(client, "demo")
+    assert capsys.readouterr().out == "Invalid stream parameters ['Invalid']\n"
+
+
 @pytest.mark.parametrize(
     ("body", "media_type", "expected"),
     [
-        (VALIDATION, "application/problem+json", None),
         ({**VALIDATION, "errors": [{}]}, "application/problem+json", ProtocolError),
         ({**VALIDATION, "code": "other"}, "application/problem+json", ProtocolError),
         (
@@ -59,25 +83,15 @@ VALIDATION = {
         ([], "application/json", HttpError),
     ],
 )
-async def test_python_consumer_example_handles_validation_problems_only(
+async def test_python_consumer_example_reraises_other_failures(
     body, media_type, expected
 ):
-    content = body.encode() if isinstance(body, str) else json.dumps(body).encode()
-
-    def respond(_: httpx.Request) -> httpx.Response:
-        return httpx.Response(
-            422, content=content, headers={"Content-Type": media_type}
-        )
-
     async with (
-        httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http,
+        httpx.AsyncClient(transport=validation_response(body, media_type)) as http,
         Client("http://example.test", http_client=http) as client,
     ):
-        if expected is None:
+        with pytest.raises(expected):
             await consume_with_errors(client, "demo")
-        else:
-            with pytest.raises(expected):
-                await consume_with_errors(client, "demo")
 
 
 async def test_standalone_http_problem_preserves_details_and_supports_body_aliases(

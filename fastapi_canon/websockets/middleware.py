@@ -7,10 +7,10 @@ from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol
+from typing import Protocol
 
-from fastapi_canon.websockets.activity import NotifyActivity, activity_for
-from fastapi_canon.websockets.connection import (
+from .activity import NotifyActivity, activity_for
+from .connection import (
     Connection,
     Disconnect,
     Handshake,
@@ -18,15 +18,12 @@ from fastapi_canon.websockets.connection import (
     RpcRejection,
     RpcWebSocket,
 )
-from fastapi_canon.websockets.constants import LOGGER_NAME
-from fastapi_canon.websockets.envelopes import RpcRequestId
-from fastapi_canon.websockets.protocol import (
+from .constants import LOGGER_NAME
+from .envelopes import RpcRequestId
+from .protocol import (
     RpcMethodDefinition,
     RpcStreamDefinition,
 )
-
-if TYPE_CHECKING:
-    from fastapi_canon.websockets.definition import RpcAnyEndpoint
 
 logger: logging.Logger = logging.getLogger(LOGGER_NAME)
 
@@ -45,6 +42,12 @@ class RpcStreamEndpointInfo(RpcEndpointInfo, Protocol):
     @property
     def stream(self) -> RpcStreamDefinition:
         """Definition of the binary stream this endpoint serves."""
+
+
+class RpcServedEndpoint(RpcEndpointInfo, Protocol):
+    @property
+    def middleware(self) -> tuple[RpcMiddlewareLike, ...]:
+        """Middleware declared for this endpoint."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -204,28 +207,29 @@ async def middleware_scope(
         if scope.outcome is None:
             cancelled = isinstance(error, asyncio.CancelledError)
             duration_seconds = time.perf_counter() - started
-            if isinstance(scope, RpcRequestScope):
-                scope.outcome = RpcRequestOutcome(
-                    None, duration_seconds, error, cancelled
-                )
-            elif isinstance(scope, RpcStreamScope):
-                scope.outcome = RpcStreamOutcome(
-                    scope.connection.close_code,
-                    scope.connection.raw_close_code,
-                    duration_seconds,
-                    error,
-                    cancelled,
-                )
-            else:
-                scope.outcome = RpcConnectionOutcome(
-                    False,
-                    None,
-                    None,
-                    None,
-                    duration_seconds,
-                    error,
-                    cancelled,
-                )
+            match scope:
+                case RpcRequestScope():
+                    scope.outcome = RpcRequestOutcome(
+                        None, duration_seconds, error, cancelled
+                    )
+                case RpcStreamScope():
+                    scope.outcome = RpcStreamOutcome(
+                        scope.connection.close_code,
+                        scope.connection.raw_close_code,
+                        duration_seconds,
+                        error,
+                        cancelled,
+                    )
+                case RpcConnectionScope():
+                    scope.outcome = RpcConnectionOutcome(
+                        False,
+                        None,
+                        None,
+                        None,
+                        duration_seconds,
+                        error,
+                        cancelled,
+                    )
         interrupted: BaseException | None = None
         for manager in reversed(entered):
             try:
@@ -252,22 +256,17 @@ class ServingState:
         middleware: tuple[RpcMiddlewareLike, ...],
         *,
         activity: NotifyActivity | None,
-        error: BaseException | None = None,
-        disconnect_error: BaseException | None = None,
-        rejection: RpcRejection | None = None,
-        accepted_at: float | None = None,
-        cancelled: bool = False,
     ) -> None:
         self.scope = scope
         self.socket = socket
         self.middleware = middleware
         self.activity = activity
         self._started_at = time.perf_counter()
-        self.error = error
-        self.disconnect_error = disconnect_error
-        self.rejection = rejection
-        self.accepted_at = accepted_at
-        self.cancelled = cancelled
+        self.error: BaseException | None = None
+        self.disconnect_error: BaseException | None = None
+        self.rejection: RpcRejection | None = None
+        self.accepted_at: float | None = None
+        self.cancelled = False
 
     def record_error(self, error: BaseException) -> None:
         if isinstance(error, asyncio.CancelledError):
@@ -322,7 +321,7 @@ def record_rejection(rejection: RpcRejection) -> None:
 
 @asynccontextmanager
 async def serving_scope(
-    endpoint: RpcAnyEndpoint,
+    endpoint: RpcServedEndpoint,
     socket: RpcWebSocket,
     middleware: Sequence[RpcMiddlewareLike] = (),
     *,

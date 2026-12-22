@@ -6,7 +6,8 @@ from fastapi_canon import Inject, authenticated
 
 from app.application import CurrentUser
 from app.authentication.application import AuthenticationFailed, TokenVerifier
-from app.authentication.presentation.errors import authentication_required
+
+from .errors import authentication_required
 
 bearer = HTTPBearer(
     auto_error=False,

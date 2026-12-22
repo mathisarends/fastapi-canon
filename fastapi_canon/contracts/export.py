@@ -9,9 +9,10 @@ from fastapi.routing import APIRoute
 from fastapi_canon.composition import Bundle, Feature
 from fastapi_canon.composition.bundle import select_bundles
 from fastapi_canon.composition.installation import installed_contract_routes
+from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.integration import ContractExporter, attached_route
 from fastapi_canon.openapi import export_openapi
-from fastapi_canon.routing.traversal import iter_contract_routes
+from fastapi_canon.traversal import iter_contract_routes
 
 OPENAPI = "openapi"
 
@@ -24,7 +25,9 @@ class ContractSelection:
 
     def __post_init__(self) -> None:
         if self.features is None and self.paths is None and self.bundles is None:
-            raise ValueError("ContractSelection needs features, bundles or paths")
+            raise ConfigurationError(
+                "ContractSelection needs features, bundles or paths"
+            )
         object.__setattr__(self, "bundles", _bundle_selection(self.bundles))
         object.__setattr__(self, "features", _feature_selection(self.features))
         object.__setattr__(self, "paths", _path_selection(self.paths))
@@ -64,7 +67,9 @@ def export_contracts(
         or len(set(selected)) != len(selected)
         or any(not isinstance(kind, str) or not kind for kind in selected)
     ):
-        raise ValueError("kinds must contain unique, nonempty contract kind names")
+        raise ConfigurationError(
+            "kinds must contain unique, nonempty contract kind names"
+        )
     if selection is not None and not isinstance(selection, ContractSelection):
         raise TypeError("selection must be a ContractSelection")
     routes = _select_routes(app, selected, selection) if selection is not None else None
@@ -97,12 +102,14 @@ def route_exporters(
             continue
         previous = exporters.setdefault(exporter.kind, exporter)
         if previous is not exporter and type(previous) is not type(exporter):
-            raise ValueError(
+            raise ConfigurationError(
                 f"Contract kind {exporter.kind!r} is exported by both "
                 f"{type(previous).__name__} and {type(exporter).__name__}"
             )
         if exporter.kind == OPENAPI:
-            raise ValueError("Contract kind 'openapi' is reserved for HTTP routes")
+            raise ConfigurationError(
+                "Contract kind 'openapi' is reserved for HTTP routes"
+            )
     return exporters
 
 
@@ -118,7 +125,7 @@ def _bundle_selection(
     if not all(isinstance(item, (Bundle, str)) for item in bundles):
         raise TypeError("bundles must contain Bundle objects or names")
     if not bundles or len(set(bundles)) != len(bundles):
-        raise ValueError("bundles must contain unique Bundle objects or names")
+        raise ConfigurationError("bundles must contain unique Bundle objects or names")
     return bundles
 
 
@@ -131,7 +138,7 @@ def _feature_selection(values: Sequence[Feature] | None) -> tuple[Feature, ...] 
     if any(not isinstance(feature, Feature) for feature in features):
         raise TypeError("features must contain Feature objects, not names")
     if not features or len({id(feature) for feature in features}) != len(features):
-        raise ValueError("features must contain unique Feature objects")
+        raise ConfigurationError("features must contain unique Feature objects")
     return features
 
 
@@ -142,9 +149,11 @@ def _path_selection(values: Sequence[str] | None) -> tuple[str, ...] | None:
         raise TypeError("paths must be a tuple of path templates, not a string")
     paths = tuple(values)
     if any(not isinstance(path, str) or not path.startswith("/") for path in paths):
-        raise ValueError("paths must contain absolute registered path templates")
+        raise ConfigurationError(
+            "paths must contain absolute registered path templates"
+        )
     if not paths or len(set(paths)) != len(paths):
-        raise ValueError("paths must contain unique registered path templates")
+        raise ConfigurationError("paths must contain unique registered path templates")
     return paths
 
 
@@ -160,7 +169,7 @@ def _select_routes(
         if not any(feature is candidate for candidate in installed.features)
     ]
     if foreign:
-        raise ValueError(
+        raise ConfigurationError(
             "Feature objects are not installed in this application: "
             + ", ".join(foreign)
             + "; use the exact Feature instances passed to Composition"
@@ -186,7 +195,7 @@ def _select_routes(
             eligible.append((path, route))
     missing = set(selection.paths or ()) - {path for path, _ in eligible}
     if missing:
-        raise ValueError(
+        raise ConfigurationError(
             "No registered routes for selected contract kinds at: "
             + ", ".join(sorted(missing))
             + "; mounted HTTP applications keep separate OpenAPI documents"
@@ -198,7 +207,9 @@ def _select_routes(
         and (selection.paths is None or path in selection.paths)
     )
     if not chosen:
-        raise ValueError("Contract selection matches no documented registered routes")
+        raise ConfigurationError(
+            "Contract selection matches no documented registered routes"
+        )
     return chosen
 
 
@@ -251,13 +262,11 @@ def _select_openapi(
         components["schemas"] = dict(sorted(reachable.items()))
     elif "components" in document and not components:
         del document["components"]
-    operations = [
-        operation
-        for item in document["paths"].values()
-        for name, operation in item.items()
-        if name in http_methods
-    ]
-    used_tags = {tag for operation in operations for tag in operation.get("tags", ())}
+    used_tags: set[str] = set()
+    for item in document["paths"].values():
+        for name, operation in item.items():
+            if name in http_methods:
+                used_tags.update(operation.get("tags", ()))
     if "tags" in document:
         tags = [tag for tag in document["tags"] if tag.get("name") in used_tags]
         if tags:

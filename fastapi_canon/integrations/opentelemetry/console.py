@@ -2,11 +2,13 @@ import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from fastapi_canon.integrations.opentelemetry.declarations import (
+from fastapi_canon.errors import MissingDependencyError
+from fastapi_canon.service import Service
+
+from .declarations import (
     SdkProviders,
     ServiceSdk,
 )
-from fastapi_canon.service import Service
 
 
 def console() -> ServiceSdk:
@@ -20,7 +22,7 @@ def console() -> ServiceSdk:
                 SimpleSpanProcessor,
             )
         except ModuleNotFoundError as exc:
-            raise ModuleNotFoundError(
+            raise MissingDependencyError(
                 "console() requires the OpenTelemetry SDK; install opentelemetry-sdk",
                 name=exc.name,
             ) from exc

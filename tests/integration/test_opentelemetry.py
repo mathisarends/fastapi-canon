@@ -26,7 +26,7 @@ from fastapi_canon.integrations.opentelemetry import (
     Instrumentation,
     Telemetry,
 )
-from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
+from fastapi_canon.websockets import CanonWebSocketRouter
 from tests.fixtures.telemetry import SpanCapture
 
 
@@ -208,14 +208,35 @@ def test_trace_tree_attributes_parent_context_and_cleanup() -> None:
 
 
 @pytest.mark.parametrize(
-    ("fail", "status", "error", "port_status"),
+    ("fail", "status", "error", "span_status", "error_type", "port_event"),
     [
-        ("expected", 404, "missing", StatusCode.UNSET),
-        ("unexpected", 500, "internal_server_error", StatusCode.ERROR),
+        pytest.param(
+            "expected",
+            404,
+            "missing",
+            StatusCode.UNSET,
+            None,
+            "canon.port.expected_exception",
+            id="expected",
+        ),
+        pytest.param(
+            "unexpected",
+            500,
+            "internal_server_error",
+            StatusCode.ERROR,
+            "internal_server_error",
+            "exception",
+            id="unexpected",
+        ),
     ],
 )
 def test_expected_and_unexpected_failures(
-    fail: str, status: int, error: str, port_status: StatusCode
+    fail: str,
+    status: int,
+    error: str,
+    span_status: StatusCode,
+    error_type: str | None,
+    port_event: str,
 ) -> None:
     with SpanCapture() as capture:
         app = application(Telemetry(tracer_provider=capture.provider, logs=False))
@@ -226,21 +247,15 @@ def test_expected_and_unexpected_failures(
             server.attributes is not None
             and server.attributes["canon.problem.code"] == error
         )
-        assert server.status.status_code is (
-            StatusCode.ERROR if status == 500 else StatusCode.UNSET
-        )
-        assert ("error.type" in server.attributes) is (status >= 500)
-        if status >= 500:
-            assert server.attributes["error.type"] == error
+        assert server.status.status_code is span_status
+        assert server.attributes.get("error.type") == error_type
         for name in ("Service.run", "Repository.get"):
             port = capture.one(name)
-            assert port.status.status_code is port_status
+            assert port.status.status_code is span_status
             assert len(port.events) == 1
-            assert port.events[0].name == (
-                "canon.port.expected_exception" if fail == "expected" else "exception"
-            )
+            assert port.events[0].name == port_event
             assert port.attributes is not None
-            assert ("error.type" in port.attributes) is (fail != "expected")
+            assert ("error.type" in port.attributes) is (error_type is not None)
             assert "private" not in str(port.events)
 
 
@@ -561,46 +576,52 @@ def test_async_call_cancellation_propagates_without_error() -> None:
         assert span.status.status_code is StatusCode.UNSET and not span.events
 
 
-@pytest.mark.parametrize("exclude", [False, True])
-def test_async_call_metrics_only_and_request_exclusion(exclude: bool) -> None:
-    reader = InMemoryMetricReader()
-    meter = MeterProvider(metric_readers=[reader])
-    try:
-        with SpanCapture() as capture:
-            app = callable_application(
-                Telemetry(
-                    tracer_provider=capture.provider,
-                    meter_provider=meter,
-                    tracing=False,
-                    metrics=False,
-                    logs=False,
-                    port_metrics=True,
-                    exclude=lambda scope: exclude,
-                )
+def call_with_port_metrics(meter: MeterProvider, exclude: bool) -> None:
+    with SpanCapture() as capture:
+        app = callable_application(
+            Telemetry(
+                tracer_provider=capture.provider,
+                meter_provider=meter,
+                tracing=False,
+                metrics=False,
+                logs=False,
+                port_metrics=True,
+                exclude=lambda scope: exclude,
             )
-            with TestClient(app) as client:
-                assert client.get(f"/callable/{UUID(int=1)}").status_code == 200
-            assert not capture.spans
-            data = reader.get_metrics_data()
-            if exclude:
-                assert data is None
-            else:
-                assert data is not None
-                histogram = next(
-                    metric
-                    for resource in data.resource_metrics
-                    for scope in resource.scope_metrics
-                    for metric in scope.metrics
-                    if metric.name == "canon.port.duration"
-                )
-                assert isinstance(histogram.data, Histogram)
-                assert {
-                    point.attributes["code.function.name"]: point.count
-                    for point in histogram.data.data_points
-                    if point.attributes is not None
-                } == {"CallableService.__call__": 1, "Repository.get": 1}
-    finally:
-        meter.shutdown()
+        )
+        with TestClient(app) as client:
+            assert client.get(f"/callable/{UUID(int=1)}").status_code == 200
+        assert not capture.spans
+
+
+def test_async_call_records_port_metrics_only(
+    meter_reader: tuple[MeterProvider, InMemoryMetricReader],
+) -> None:
+    meter, reader = meter_reader
+    call_with_port_metrics(meter, exclude=False)
+    data = reader.get_metrics_data()
+    assert data is not None
+    histogram = next(
+        metric
+        for resource in data.resource_metrics
+        for scope in resource.scope_metrics
+        for metric in scope.metrics
+        if metric.name == "canon.port.duration"
+    )
+    assert isinstance(histogram.data, Histogram)
+    assert {
+        point.attributes["code.function.name"]: point.count
+        for point in histogram.data.data_points
+        if point.attributes is not None
+    } == {"CallableService.__call__": 1, "Repository.get": 1}
+
+
+def test_excluded_requests_record_no_port_metrics(
+    meter_reader: tuple[MeterProvider, InMemoryMetricReader],
+) -> None:
+    meter, reader = meter_reader
+    call_with_port_metrics(meter, exclude=True)
+    assert reader.get_metrics_data() is None
 
 
 def test_composition_guards() -> None:

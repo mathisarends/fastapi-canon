@@ -4,7 +4,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.infrastructure.database.models import DatabaseModel
+from .models import DatabaseModel
 
 
 class SqlRepository[ModelT: DatabaseModel, DomainT](ABC):

@@ -1,6 +1,6 @@
 from types import MappingProxyType
 
-from fastapi_canon.websockets.connection import (
+from .connection import (
     CLOSE_BY_CODE,
     REJECTION_CLOSES,
     RpcConnectionClose,

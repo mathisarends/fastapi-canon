@@ -6,10 +6,10 @@ from fastapi_canon.integrations import AppIntegrations
 from fastapi_canon.integrations.database import AlembicMigrations, Database
 from fastapi_canon.integrations.opentelemetry import Telemetry
 
-from app.authentication.feature import authentication
-from app.features.tasks.feature import tasks
-from app.presentation import health
-from app.settings import DatabaseSettings
+from .authentication.feature import authentication
+from .features.tasks.feature import tasks
+from .presentation import health
+from .settings import DatabaseSettings
 
 FEATURES = (authentication, tasks)
 

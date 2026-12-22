@@ -14,10 +14,11 @@ from opentelemetry.instrumentation.utils import (
 from opentelemetry.trace import Span, SpanContext, SpanKind, Status, StatusCode
 from starlette.types import ASGIApp, Lifespan, Receive, Scope, Send
 
-from fastapi_canon.error.handlers import install_problem_observer
+from fastapi_canon.error.delivery import install_problem_observer
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.opentelemetry.declarations import Telemetry
-from fastapi_canon.integrations.opentelemetry.ports import excluded
+
+from .declarations import Telemetry
+from .ports import excluded
 
 _CONFIGURATION_FIELDS = frozenset(
     {
@@ -134,9 +135,7 @@ class _RequestContext:
         if not http and not skip:
             factory = getattr(scope["app"].state, "canon_websocket_telemetry", None)
             if factory is not None:
-                from fastapi_canon.websockets.adapters.fastapi import (
-                    add_websocket_middleware,
-                )
+                from fastapi_canon.websockets.adapters import add_websocket_middleware
 
                 add_websocket_middleware(scope, factory())
         exclusion = excluded.set(skip)

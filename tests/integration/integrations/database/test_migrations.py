@@ -25,7 +25,11 @@ from sqlmodel import Field, SQLModel
 
 from fastapi_canon import Composition, Feature
 from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
-from fastapi_canon.integrations.database import AlembicMigrations, Database
+from fastapi_canon.integrations.database import (
+    AlembicMigrations,
+    Database,
+    MigrationError,
+)
 from fastapi_canon.integrations.database.database import installed_database
 
 
@@ -69,7 +73,7 @@ async def test_revision_upgrade_and_drift_check_preserve_existing_data(
     )
     async with asyncio.timeout(20), database.open_engine() as engine:
         await migrations.revision(engine, message="create items", autogenerate=True)
-        with pytest.raises(RuntimeError, match="pending"):
+        with pytest.raises(MigrationError, match="pending"):
             await migrations.require_current(engine)
         await migrations.upgrade(engine)
         await migrations.require_current(engine)
@@ -102,7 +106,7 @@ async def test_revision_upgrade_and_drift_check_preserve_existing_data(
             ) == (initial_revision,)
             if engine.dialect.name == "sqlite":
                 assert await connection.scalar(text("PRAGMA foreign_keys")) == 1
-        with pytest.raises(RuntimeError, match="pending"):
+        with pytest.raises(MigrationError, match="pending"):
             await migrations.require_current(engine)
         await migrations.upgrade(engine)
         await migrations.check(engine)
@@ -180,11 +184,11 @@ async def test_startup_checks_revisions_without_applying_migrations(
         await migrations.revision(engine, message="initial", autogenerate=True)
     app = Composition(integrations=AppIntegrations(database=database)).build(FastAPI())
     async with asyncio.timeout(10):
-        with pytest.raises(RuntimeError, match="pending"):
+        with pytest.raises(MigrationError, match="pending"):
             async with app.router.lifespan_context(app):
                 pytest.fail("Startup must reject pending migrations")
     async with asyncio.timeout(15), database.open_engine() as engine:
-        with pytest.raises(RuntimeError, match="pending"):
+        with pytest.raises(MigrationError, match="pending"):
             await migrations.require_current(engine)
         await migrations.upgrade(engine)
     ready = Composition(integrations=AppIntegrations(database=database)).build(
@@ -220,7 +224,7 @@ async def test_schema_qualified_drop_does_not_match_a_literal_dot(
     async with asyncio.timeout(10), Database(url="sqlite://").open_engine() as engine:
         async with engine.begin() as connection:
             await connection.execute(text('CREATE TABLE "sales.notes" (id integer)'))
-        with pytest.raises(RuntimeError, match=r'"sales[.]notes"'):
+        with pytest.raises(MigrationError, match=r'"sales[.]notes"'):
             await migrations.revision(
                 engine,
                 message="wrong schema",
@@ -251,7 +255,7 @@ async def test_schema_qualified_drop_requires_the_exact_table_name(
         Table("items", metadata, Column("id", Integer, primary_key=True))
         migrations = AlembicMigrations(directory=tmp_path, metadata=metadata)
         migrations.initialize()
-        with pytest.raises(RuntimeError, match=rf"{schema}[.]notes"):
+        with pytest.raises(MigrationError, match=rf"{schema}[.]notes"):
             await migrations.revision(
                 engine,
                 message="partial",
@@ -332,7 +336,7 @@ def test_init_preserves_existing_revision_files(
     migrations.initialize()
     revision = tmp_path / "migrations/versions/existing.py"
     revision.write_text("# application-owned\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="empty"):
+    with pytest.raises(MigrationError, match="empty"):
         migrations.initialize()
     assert revision.read_text(encoding="utf-8") == "# application-owned\n"
 
@@ -355,9 +359,9 @@ async def test_revision_head_does_not_hide_missing_application_schema(
                     else "ALTER TABLE items DROP COLUMN note"
                 )
             )
-        with pytest.raises(RuntimeError, match="schema is incomplete"):
+        with pytest.raises(MigrationError, match="schema is incomplete"):
             await migrations.require_current(engine)
-        with pytest.raises(RuntimeError, match="forward repair migration"):
+        with pytest.raises(MigrationError, match="forward repair migration"):
             await migrations.upgrade(engine)
 
 

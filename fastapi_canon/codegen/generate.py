@@ -12,14 +12,17 @@ from typing import Any
 from fastapi import FastAPI
 
 from fastapi_canon.cli.application import open_application
-from fastapi_canon.codegen.config import Configuration
-from fastapi_canon.codegen.generators import (
+from fastapi_canon.contracts import Contracts, ContractSelection, export_contracts
+from fastapi_canon.errors import ConfigurationError
+
+from .config import Configuration
+from .errors import GeneratedOutputError, GenerationError
+from .generators import (
     ApplicationGenerator,
     TargetConfig,
     contract_kinds,
     load_generator,
 )
-from fastapi_canon.contracts import Contracts, ContractSelection, export_contracts
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -174,7 +177,7 @@ def _bundle_contracts(
                 or snapshot.get("bundles") != names
                 or not isinstance(snapshot.get("documents"), dict)
             ):
-                raise ValueError(
+                raise GenerationError(
                     f"Run generate without --offline to export include-bundles for target {target.name}"
                 )
         else:
@@ -191,19 +194,21 @@ def _select_targets(
     config: Configuration, targets: tuple[str, ...], *, native: bool
 ) -> tuple[TargetConfig, ...]:
     if native and targets:
-        raise ValueError("Select either native targets or named targets, not both")
+        raise ConfigurationError(
+            "Select either native targets or named targets, not both"
+        )
     if native:
         selected = tuple(
             target for target in config.targets if target.generator != "external"
         )
         if not selected:
-            raise ValueError("Configuration has no native generation targets")
+            raise ConfigurationError("Configuration has no native generation targets")
         return selected
     selected = tuple(
         target for target in config.targets if not targets or target.name in targets
     )
     if not selected or set(targets) - {target.name for target in selected}:
-        raise ValueError("Unknown generation target")
+        raise ConfigurationError("Unknown generation target")
     return selected
 
 
@@ -212,7 +217,7 @@ def _render(
 ) -> tuple[Mapping[str, str], Callable[..., tuple[Path, ...]]]:
     generator = load_generator(target.generator)
     if generator.contract not in documents:
-        raise ValueError(
+        raise ConfigurationError(
             f"Target {target.name} needs a registered {generator.contract} contract"
         )
     if isinstance(generator, ApplicationGenerator):
@@ -275,7 +280,7 @@ def _regular(path: Path) -> None:
     if any(parent.is_symlink() for parent in (path, *path.parents)) or (
         path.exists() and not path.is_file()
     ):
-        raise ValueError(
+        raise GeneratedOutputError(
             f"Generated output must be a regular file without symlinks: {path}"
         )
 

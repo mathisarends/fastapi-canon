@@ -5,17 +5,18 @@ from typing import cast
 
 from fastapi import FastAPI
 
-from fastapi_canon.error.contracts import (
+from fastapi_canon.errors import ErrorConfigurationError
+
+from .contracts import (
     INSTALLED_REGISTRY_STATE_KEY,
     AnyError,
     ErrorCatalog,
 )
-from fastapi_canon.error.openapi import compile_problem_schema
-from fastapi_canon.error.problem import Problem
-from fastapi_canon.error.registry import ErrorRegistry
-from fastapi_canon.error.rendering import render_problem_payload
-from fastapi_canon.error.types import ProblemSchema
-from fastapi_canon.errors import ErrorConfigurationError
+from .problem import Problem
+from .registry import ErrorRegistry
+from .rendering import render_problem_payload
+from .schemas import compile_problem_schema
+from .types import ProblemSchema
 
 _current_registry: ContextVar[ErrorCatalog | None] = ContextVar(
     "canon_error_registry", default=None

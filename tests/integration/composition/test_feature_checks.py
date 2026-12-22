@@ -16,8 +16,7 @@ from fastapi_canon.diagnostics import CheckContext, CheckIssue
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Installer, Integration, IntegrationContext
 from fastapi_canon.integrations import AppIntegrations
-from fastapi_canon.websockets import WebSocket, WebSocketNamespace
-from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
+from fastapi_canon.websockets import CanonWebSocketRouter, WebSocket, WebSocketNamespace
 
 
 class MissingService:
@@ -453,7 +452,7 @@ def test_websocket_paths_are_checked_across_composition_boundaries(
         features.insert(0, Feature(name="one", routers=[first]))
     else:
         socket = WebSocket("/v1" + first_path, name="first")
-        features.insert(0, Feature(name="one", sockets=[socket]))
+        features.insert(0, Feature(name="one", routers=[socket]))
     factory_calls: list[str] = []
 
     def router_factory() -> Router:
@@ -502,7 +501,7 @@ def test_missing_rpc_method_bindings_fail_without_starting_resources(
         features=[
             Feature(
                 name="stores",
-                sockets=[socket],
+                routers=[socket],
                 providers=[LazyProvider(events)] if unrelated_provider else [],
             )
         ],

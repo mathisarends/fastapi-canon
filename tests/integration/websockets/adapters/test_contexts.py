@@ -10,9 +10,12 @@ from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketDenialResponse
 
 from fastapi_canon import Composition, Feature, Inject
-from fastapi_canon.websockets import RpcRejection, WebSocketNamespace
+from fastapi_canon.websockets import (
+    CanonWebSocketRouter,
+    RpcRejection,
+    WebSocketNamespace,
+)
 from fastapi_canon.websockets.adapters.dishka import Dishka
-from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 
 
 @dataclass
@@ -133,10 +136,7 @@ def test_hooks_share_values_and_close_resources_before_serving(transport: str) -
     assert events == expected * 2
 
 
-@pytest.mark.parametrize("failure", ["hook", "context", "cleanup"])
-def test_failed_preparation_cleans_up_without_di_fallback(failure: str) -> None:
-    events: list[str] = []
-
+def failing_preparation_app(failure: str, events: list[str]) -> FastAPI:
     class Resources(Provider):
         @provide(scope=Scope.REQUEST)
         async def resolver(self) -> AsyncIterator[Resolver]:
@@ -170,26 +170,36 @@ def test_failed_preparation_cleans_up_without_di_fallback(failure: str) -> None:
         rejections={Denied: RpcRejection.FORBIDDEN},
     )
     router.socket("/rpc", namespaces=(WebSocketNamespace("projects"),))
-    app = Composition(
+    return Composition(
         features=(
             Feature(name="projects", routers=(router,), providers=(Resources(),)),
         )
     ).build(FastAPI())
-    if failure == "cleanup":
-        with (
-            TestClient(app) as client,
-            pytest.raises(ExceptionGroup, match="Cleanup context errors"),
-            client.websocket_connect("/rpc"),
-        ):
-            pytest.fail("Failed cleanup must not accept a connection")
-    else:
-        with (
-            TestClient(app) as client,
-            pytest.raises(WebSocketDenialResponse) as denied,
-            client.websocket_connect("/rpc"),
-        ):
-            pytest.fail("Failed preparation must not accept a connection")
-        assert denied.value.status_code == 403
+
+
+@pytest.mark.parametrize("failure", ["hook", "context"])
+def test_failed_preparation_cleans_up_without_di_fallback(failure: str) -> None:
+    events: list[str] = []
+    app = failing_preparation_app(failure, events)
+    with (
+        TestClient(app) as client,
+        pytest.raises(WebSocketDenialResponse) as denied,
+        client.websocket_connect("/rpc"),
+    ):
+        pytest.fail("Failed preparation must not accept a connection")
+    assert denied.value.status_code == 403
+    assert events == ["open", "close"]
+
+
+def test_failed_cleanup_rejects_without_di_fallback() -> None:
+    events: list[str] = []
+    app = failing_preparation_app("cleanup", events)
+    with (
+        TestClient(app) as client,
+        pytest.raises(ExceptionGroup, match="Cleanup context errors"),
+        client.websocket_connect("/rpc"),
+    ):
+        pytest.fail("Failed cleanup must not accept a connection")
     assert events == ["open", "close"]
 
 

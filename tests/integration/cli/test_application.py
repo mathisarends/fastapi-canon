@@ -155,29 +155,56 @@ def test_installed_sse_cli_accepts_importable_module_names(tmp_path: Path) -> No
     assert document["info"]["title"] == "Local app"
 
 
-@pytest.mark.parametrize("kind", ["inspect", "check", "contracts", "generate", "sse"])
-@pytest.mark.parametrize("attribute", ["nested.app", "nested.factory"])
-def test_commands_load_instances_or_one_factory_without_runtime_execution(
-    application_module: Path, kind: str, attribute: str
-) -> None:
-    result = _run(application_module, kind, f"targets:{attribute}")
+def _run_loaded_target(
+    directory: Path, kind: str, attribute: str
+) -> subprocess.CompletedProcess[str]:
+    result = _run(directory, kind, f"targets:{attribute}")
     assert result.returncode == 0, result.stdout + result.stderr
     assert "private-runtime-value" not in result.stdout + result.stderr
-    if kind == "inspect":
-        report = json.loads(result.stdout)
-        assert report["operations"][0]["operation_id"] == "demo.ping"
-    elif kind == "check":
-        assert json.loads(result.stdout)["complete"]
-    elif kind == "contracts":
-        document = json.loads(
-            (application_module / "contracts/openapi.json").read_text()
-        )
-        assert document["paths"]["/ping"]["get"]["operationId"] == "demo.ping"
-    elif kind == "sse":
-        document = json.loads((application_module / "sse.json").read_text())
-        assert "paths" in document
-    else:
-        assert (application_module / "sdk/.fastapi-canon-sse.json").is_file()
+    return result
+
+
+@pytest.mark.parametrize("attribute", ["nested.app", "nested.factory"])
+def test_inspect_loads_instances_or_one_factory_without_runtime_execution(
+    application_module: Path, attribute: str
+) -> None:
+    result = _run_loaded_target(application_module, "inspect", attribute)
+    report = json.loads(result.stdout)
+    assert report["operations"][0]["operation_id"] == "demo.ping"
+
+
+@pytest.mark.parametrize("attribute", ["nested.app", "nested.factory"])
+def test_check_loads_instances_or_one_factory_without_runtime_execution(
+    application_module: Path, attribute: str
+) -> None:
+    result = _run_loaded_target(application_module, "check", attribute)
+    assert json.loads(result.stdout)["complete"]
+
+
+@pytest.mark.parametrize("attribute", ["nested.app", "nested.factory"])
+def test_contracts_load_instances_or_one_factory_without_runtime_execution(
+    application_module: Path, attribute: str
+) -> None:
+    _run_loaded_target(application_module, "contracts", attribute)
+    document = json.loads((application_module / "contracts/openapi.json").read_text())
+    assert document["paths"]["/ping"]["get"]["operationId"] == "demo.ping"
+
+
+@pytest.mark.parametrize("attribute", ["nested.app", "nested.factory"])
+def test_sse_export_loads_instances_or_one_factory_without_runtime_execution(
+    application_module: Path, attribute: str
+) -> None:
+    _run_loaded_target(application_module, "sse", attribute)
+    document = json.loads((application_module / "sse.json").read_text())
+    assert "paths" in document
+
+
+@pytest.mark.parametrize("attribute", ["nested.app", "nested.factory"])
+def test_generate_loads_instances_or_one_factory_without_runtime_execution(
+    application_module: Path, attribute: str
+) -> None:
+    _run_loaded_target(application_module, "generate", attribute)
+    assert (application_module / "sdk/.fastapi-canon-sse.json").is_file()
 
 
 def test_transport_export_rejects_a_factory_with_required_arguments(

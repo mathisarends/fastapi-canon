@@ -15,10 +15,10 @@ from fastapi_canon.integration import (
 if TYPE_CHECKING:
     from sqlalchemy import Table
 
-    from fastapi_canon.integrations.database import Database
-    from fastapi_canon.integrations.mcp.contracts import McpIntegration, Mount
-    from fastapi_canon.integrations.opentelemetry import Instrumentation, Telemetry
-    from fastapi_canon.integrations.webrtc.declarations import Session, WebRTC
+    from .database import Database
+    from .mcp.contracts import McpIntegration, Mount
+    from .opentelemetry import Instrumentation, Telemetry
+    from .webrtc.declarations import Session, WebRTC
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -35,7 +35,7 @@ class FeatureIntegrations(FeatureParts):
         object.__setattr__(self, "tables", tables)
         groups: list[IntegrationPart] = []
         if tables:
-            from fastapi_canon.integrations.database.database import TableGroup
+            from .database.database import TableGroup
 
             groups.append(TableGroup(tables))
         for name in ("instrumentation", "mcp", "webrtc", "custom"):
@@ -93,15 +93,15 @@ def _validate_parts(
             "FeatureIntegrations duplicates an earlier instance"
         )
     if parts.instrumentation:
-        from fastapi_canon.integrations.opentelemetry import Instrumentation
+        from .opentelemetry import Instrumentation
 
         _validate_entries(parts.instrumentation, Instrumentation, "instrumentation")
     if parts.mcp:
-        from fastapi_canon.integrations.mcp.contracts import Mount
+        from .mcp.contracts import Mount
 
         _validate_entries(parts.mcp, Mount, "mcp", expected="McpMount")
     if parts.webrtc:
-        from fastapi_canon.integrations.webrtc.declarations import Session
+        from .webrtc.declarations import Session
 
         _validate_entries(parts.webrtc, Session, "webrtc")
     for index, value in enumerate(parts.custom):
@@ -125,20 +125,20 @@ def _validate_entries(
 
 def _validate_options(options: AppIntegrations) -> None:
     if options.database is not None:
-        from fastapi_canon.integrations.database import Database
+        from .database import Database
 
         _require_option(options.database, Database, "database")
     if options.telemetry is not None:
-        from fastapi_canon.integrations.opentelemetry import Telemetry
+        from .opentelemetry import Telemetry
 
         _require_option(options.telemetry, Telemetry, "telemetry")
     if options.mcp is not None:
-        from fastapi_canon.integrations.mcp.contracts import McpIntegration
+        from .mcp.contracts import McpIntegration
 
         if not isinstance(options.mcp, McpIntegration):
             raise FeatureConfigurationError("mcp must be a Mcp instance")
     if options.webrtc is not None:
-        from fastapi_canon.integrations.webrtc import WebRTC
+        from .webrtc import WebRTC
 
         _require_option(options.webrtc, WebRTC, "webrtc")
 

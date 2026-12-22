@@ -138,7 +138,8 @@ for problem in operation.errors:
 ```
 
 Look up an operation by its endpoint function, or by ID with
-`operation_by_id("projects.get")`. `origin` names the place that declared a
+`operation_by_id("projects.get")`. Both raise `OperationLookupError` unless
+exactly one operation matches. `origin` names the place that declared a
 dependency or error, such as `router` or `operation.requires`.
 
 The snapshot covers the routes of your features. `description.service` holds

@@ -1,8 +1,9 @@
 from dishka import Provider, Scope, provide
 
 from app.authentication.application import TokenVerifier
-from app.authentication.infrastructure.settings import AuthenticationSettings
-from app.authentication.infrastructure.verifier import LocalTokenVerifier
+
+from .settings import AuthenticationSettings
+from .verifier import LocalTokenVerifier
 
 
 class AuthenticationProvider(Provider):

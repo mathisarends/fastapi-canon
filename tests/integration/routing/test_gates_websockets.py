@@ -209,7 +209,7 @@ def test_prepared_context_supplies_one_dishka_session_per_connection() -> None:
         return resource
 
     app = Composition(
-        features=[Feature(name="project", sockets=[socket], providers=[Resources])]
+        features=[Feature(name="project", routers=[socket], providers=[Resources])]
     ).build(FastAPI())
     with TestClient(app) as client:
         client.cookies.set("access", "alice")

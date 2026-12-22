@@ -20,7 +20,7 @@ from fastapi_canon.integrations.webrtc import (
     webrtc,
 )
 
-_EVENTS = TypeAdapter(PeerEvent)
+_EVENT_ADAPTER = TypeAdapter(PeerEvent)
 _CLAIM_TIMEOUT_SECONDS = 10
 app = FastAPI()
 
@@ -40,7 +40,7 @@ class TrackerPeer:
 
     async def events(self) -> AsyncIterator[PeerEvent]:
         async for message in self._source.iter_text():
-            yield _EVENTS.validate_json(message)
+            yield _EVENT_ADAPTER.validate_json(message)
 
 
 _waiting: dict[UUID, TrackerPeer] = {}

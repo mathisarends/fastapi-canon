@@ -12,19 +12,20 @@ from fastapi.sse import EventSourceResponse
 from starlette.routing import BaseRoute, WebSocketRoute
 
 from fastapi_canon.errors import ConfigurationError, ResponseConfigurationError
-from fastapi_canon.routing.gates import (
+from fastapi_canon.traversal import iter_contract_routes
+
+from .gates import (
     Requirements,
     admission_dependency,
     admission_requirements,
     gate_requirements,
 )
-from fastapi_canon.routing.http import APIRouteOptions as APIRouteOptions
-from fastapi_canon.routing.http import CanonRouter, RouteDependency
-from fastapi_canon.routing.http import IncludeRouterOptions as IncludeRouterOptions
-from fastapi_canon.routing.http import RouteOptions as RouteOptions
-from fastapi_canon.routing.http import RouterOptions as RouterOptions
-from fastapi_canon.routing.injected_route import InjectedRoute, inject_endpoint
-from fastapi_canon.routing.traversal import iter_contract_routes
+from .http import APIRouteOptions as APIRouteOptions
+from .http import CanonRouter, RouteDependency
+from .http import IncludeRouterOptions as IncludeRouterOptions
+from .http import RouteOptions as RouteOptions
+from .http import RouterOptions as RouterOptions
+from .injected_route import InjectedRoute, inject_endpoint
 
 if TYPE_CHECKING:
     from fastapi_canon.error import AnyError
@@ -148,7 +149,7 @@ class Router(CanonRouter):
             self.include_router(router, **options)
 
     def include_websocket(self, endpoint: WebSocket) -> None:
-        from fastapi_canon.websockets.adapters.mount import mount_websocket
+        from fastapi_canon.websockets.adapters import mount_websocket
 
         self._included_error_registries.extend(mount_websocket(self, endpoint))
 
@@ -166,42 +167,35 @@ class Router(CanonRouter):
         subprotocol: str | None = None,
         **options: Unpack[WebSocketOptions],
     ) -> Callable[[Stream], Stream]:
-        from fastapi_canon.websockets import WebSocketNamespace
-        from fastapi_canon.websockets.adapters.fastapi import (
+        from fastapi_canon.websockets.adapters import (
             CanonWebSocketRouter,
+            RouterMount,
+            mount_stream,
         )
-        from fastapi_canon.websockets.adapters.mount import mount_adapter
 
         gates = admission_requirements(
             requires, path=self.prefix + path, inherited=self.raises, raises=raises
         )
         connection = _connection_options(options, gates.raises)
+        mount = RouterMount(
+            path=path,
+            name=name,
+            dependencies=dependencies,
+            gates=gates.dependencies,
+            subprotocol=subprotocol,
+        )
 
         def decorate(stream: Stream) -> Stream:
-            namespace = WebSocketNamespace(self.namespace or "")
-            declare: Any = namespace.stream(
+            registries = mount_stream(
+                self,
+                CanonWebSocketRouter(prefix=self.prefix, **connection),
+                mount,
+                stream=stream,
                 content_type=content_type,
                 input_content_type=input_content_type,
                 summary=summary,
             )
-            declare(stream)
-            adapter = CanonWebSocketRouter(prefix=self.prefix, **connection)
-            adapter.stream(
-                path,
-                stream,
-                name=self._endpoint_name(path, name),
-                subprotocol=subprotocol,
-            )
-            self._included_error_registries.extend(
-                mount_adapter(
-                    self,
-                    adapter,
-                    path=path,
-                    dependencies=dependencies,
-                    gates=gates.dependencies,
-                    default_name=name is None,
-                )
-            )
+            self._included_error_registries.extend(registries)
             return stream
 
         return decorate
@@ -221,45 +215,36 @@ class Router(CanonRouter):
         subprotocol: str | None = None,
         **options: Unpack[WebSocketOptions],
     ) -> Callable[[Handler], Handler]:
-        from fastapi_canon.websockets import WebSocketNamespace
-        from fastapi_canon.websockets.adapters.fastapi import (
+        from fastapi_canon.websockets.adapters import (
             CanonWebSocketRouter,
+            RouterMount,
+            mount_socket,
         )
-        from fastapi_canon.websockets.adapters.mount import mount_adapter
-        from fastapi_canon.websockets.namespace import declare_socket
 
         gates = admission_requirements(
             requires, path=self.prefix + path, inherited=self.raises, raises=raises
         )
         connection = _connection_options(options, gates.raises)
+        mount = RouterMount(
+            path=path,
+            name=name,
+            dependencies=dependencies,
+            gates=gates.dependencies,
+            subprotocol=subprotocol,
+        )
 
         def decorate(handler: Handler) -> Handler:
-            namespace = WebSocketNamespace(self.namespace or "")
-            declare_socket(
-                namespace,
-                handler,
+            registries = mount_socket(
+                self,
+                CanonWebSocketRouter(prefix=self.prefix, **connection),
+                mount,
+                handler=handler,
                 protocol=protocol,
                 messages=messages,
                 closes=closes,
                 summary=summary,
             )
-            adapter = CanonWebSocketRouter(prefix=self.prefix, **connection)
-            adapter.socket(
-                path,
-                handler,
-                name=self._endpoint_name(path, name),
-                subprotocol=subprotocol,
-            )
-            self._included_error_registries.extend(
-                mount_adapter(
-                    self,
-                    adapter,
-                    path=path,
-                    dependencies=dependencies,
-                    gates=gates.dependencies,
-                    default_name=name is None,
-                )
-            )
+            self._included_error_registries.extend(registries)
             return handler
 
         return decorate
@@ -346,13 +331,6 @@ class Router(CanonRouter):
                 "Use @router.socket for gates or put native "
                 "handlers on a separate router."
             )
-
-    def _endpoint_name(self, path: str, name: str | None) -> str:
-        from fastapi_canon.websockets.definition import (
-            endpoint_name_for_path,
-        )
-
-        return name if name is not None else endpoint_name_for_path(self.prefix + path)
 
 
 def _connection_options(

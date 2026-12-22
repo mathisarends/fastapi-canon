@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from itertools import chain
 from typing import NamedTuple
 
-from fastapi_canon.websockets.codegen.ir import (
+from .ir import (
     ApiNode,
     BinaryStreamDecl,
     ClientIr,
@@ -92,9 +92,9 @@ def client_view(
     return ClientView(
         root_operations=routes.root_operations,
         root_notifications=events.root_events,
-        root_streams=tuple(_binary(root_streams)),
+        root_streams=_of_type(root_streams, BinaryStreamDecl),
         nodes=_merge_nodes(routes.nodes, events.nodes, _stream_tree(projected_streams)),
-        root_sockets=tuple(_socket_items(root_streams)),
+        root_sockets=_of_type(root_streams, SocketDecl),
     )
 
 
@@ -452,10 +452,12 @@ def _merge_nodes(
                 source_path=source_path,
                 operations=route.operations if route is not None else (),
                 notifications=event.events if event is not None else (),
-                streams=tuple(_binary(stream.streams)) if stream is not None else (),
-                sockets=tuple(_socket_items(stream.streams))
-                if stream is not None
-                else (),
+                streams=_of_type(
+                    stream.streams if stream is not None else (), BinaryStreamDecl
+                ),
+                sockets=_of_type(
+                    stream.streams if stream is not None else (), SocketDecl
+                ),
                 children=_merge_nodes(
                     route.children if route is not None else (),
                     event.children if event is not None else (),
@@ -474,17 +476,34 @@ class StreamViewNode:
     streams: tuple[BinaryStreamDecl | SocketDecl, ...]
     children: tuple[StreamViewNode, ...]
 
+    @classmethod
+    def from_tree(
+        cls,
+        segment: str,
+        value: dict[str, object],
+        parent: tuple[str, ...],
+    ) -> StreamViewNode:
+        children = value["children"]
+        streams = value["streams"]
+        source_path = value["source_path"]
+        assert isinstance(children, dict)
+        assert isinstance(streams, list)
+        assert isinstance(source_path, tuple)
+        path = (*parent, segment)
+        return cls(
+            segment,
+            path,
+            source_path,
+            tuple(streams),
+            tuple(
+                cls.from_tree(child_segment, child, path)
+                for child_segment, child in children.items()
+            ),
+        )
 
-def _binary(
-    items: Iterable[BinaryStreamDecl | SocketDecl],
-) -> Iterable[BinaryStreamDecl]:
-    return (item for item in items if isinstance(item, BinaryStreamDecl))
 
-
-def _socket_items(
-    items: Iterable[BinaryStreamDecl | SocketDecl],
-) -> Iterable[SocketDecl]:
-    return (item for item in items if isinstance(item, SocketDecl))
+def _of_type[T](items: Iterable[object], kind: type[T]) -> tuple[T, ...]:
+    return tuple(item for item in items if isinstance(item, kind))
 
 
 def _stream_tree(
@@ -511,30 +530,8 @@ def _stream_tree(
             children = node["children"]
             assert isinstance(children, dict)
             cursor = children
-    return tuple(_stream_node(segment, node, ()) for segment, node in tree.items())
-
-
-def _stream_node(
-    segment: str,
-    value: dict[str, object],
-    parent: tuple[str, ...],
-) -> StreamViewNode:
-    children = value["children"]
-    streams = value["streams"]
-    source_path = value["source_path"]
-    assert isinstance(children, dict)
-    assert isinstance(streams, list)
-    assert isinstance(source_path, tuple)
-    path = (*parent, segment)
-    return StreamViewNode(
-        segment,
-        path,
-        source_path,
-        tuple(streams),
-        tuple(
-            _stream_node(child_segment, child, path)
-            for child_segment, child in children.items()
-        ),
+    return tuple(
+        StreamViewNode.from_tree(segment, node, ()) for segment, node in tree.items()
     )
 
 

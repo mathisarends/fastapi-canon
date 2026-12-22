@@ -36,8 +36,7 @@ def test_export_mounted_viewer_without_opening_peer_or_issuing_credentials() -> 
     )
     bundle = Bundle(name="viewer", features=[cameras])
     child = Composition(
-        features=[sessions],
-        bundles=[bundle],
+        features=[bundle, sessions],
         prefix="/v1",
         integrations=AppIntegrations(
             webrtc=WebRTC(ice_servers=servers, connection_timeout_seconds=15)

@@ -8,8 +8,8 @@ from fastapi_canon.websockets import (
     WebSocketNamespace,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
-from fastapi_canon.websockets.schema import render_openrpc
-from fastapi_canon.websockets.schema.export import render_contract
+from fastapi_canon.websockets.openrpc import render_openrpc
+from fastapi_canon.websockets.schema import render_contract
 
 from tests.fixtures.websockets import CamelModel
 

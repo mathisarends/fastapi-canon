@@ -21,8 +21,9 @@ from fastapi_canon.error.types import OpenAPIResponses
 from fastapi_canon.error.validation import unique_instances
 from fastapi_canon.errors import ConfigurationError, ResponseConfigurationError
 from fastapi_canon.response import CanonResponse
-from fastapi_canon.routing.declarations import normalize_raises
-from fastapi_canon.routing.gates import Requirements, gate_requirements
+
+from .declarations import normalize_raises
+from .gates import Requirements, gate_requirements
 
 if TYPE_CHECKING:
     # smelt: ignore-next[architecture/forbidden-layer-dependency] -- TypeForm is only in typing from Python 3.15.

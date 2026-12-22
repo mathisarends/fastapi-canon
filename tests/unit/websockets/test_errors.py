@@ -492,10 +492,7 @@ async def test_rpc_accepts_subclasses_of_declared_rpc_errors() -> None:
     assert response.error.data.code == MissingChildError.code
 
 
-@pytest.mark.parametrize("notification", [False, True])
-async def test_failing_error_mapper_is_logged_and_contained(
-    caplog, notification
-) -> None:
+def failing_mapper_server():
     channel = WebSocketNamespace("tasks")
 
     @channel.method()
@@ -505,15 +502,23 @@ async def test_failing_error_mapper_is_logged_and_contained(
     def mapper(error: Exception) -> RpcError | None:
         raise RuntimeError("mapper failure")
 
-    request = {"jsonrpc": "2.0", "method": "tasks.read"}
-    if not notification:
-        request["id"] = 1
-    result = await channel.create_server(error_mapper=mapper).handle(request)
-    if notification:
-        assert result is None
-    else:
-        assert result.error.data.code == "internal_error"
-        assert result.error.message == "Internal error"
+    return channel.create_server(error_mapper=mapper)
+
+
+async def test_failing_error_mapper_is_logged_and_contained(caplog) -> None:
+    result = await failing_mapper_server().handle(
+        {"jsonrpc": "2.0", "id": 1, "method": "tasks.read"}
+    )
+    assert result.error.data.code == "internal_error"
+    assert result.error.message == "Internal error"
+    assert "RPC error mapper failed" in caplog.text
+
+
+async def test_failing_error_mapper_for_notification_is_logged(caplog) -> None:
+    result = await failing_mapper_server().handle(
+        {"jsonrpc": "2.0", "method": "tasks.read"}
+    )
+    assert result is None
     assert "RPC error mapper failed" in caplog.text
 
 

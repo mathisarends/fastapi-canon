@@ -4,31 +4,32 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
+from itertools import product
 from typing import Any, cast
 
 from pydantic import BaseModel, ValidationError
 
-from fastapi_canon.websockets.activity import (
+from .activity import (
     NotifyActivity,
     notify_activity,
 )
-from fastapi_canon.websockets.adapter import adapter
-from fastapi_canon.websockets.codec import RpcCodec
-from fastapi_canon.websockets.dispatch import handler_arguments
-from fastapi_canon.websockets.envelopes import (
+from .adapter import adapter
+from .codec import RpcCodec
+from .dispatch import handler_arguments
+from .envelopes import (
     RpcErrorData,
     RpcFailure,
     RpcNotification,
     RpcRequestEnvelope,
     RpcSuccess,
 )
-from fastapi_canon.websockets.errors import RpcError, RpcInvalidParamsError
-from fastapi_canon.websockets.middleware import (
+from .errors import RpcError, RpcInvalidParamsError
+from .middleware import (
     RpcRequestOutcome,
     RpcRequestScope,
 )
-from fastapi_canon.websockets.protocol import RpcSubscriptionDefinition
-from fastapi_canon.websockets.server import RpcResponse, RpcServer
+from .protocol import RpcSubscriptionDefinition
+from .server import RpcResponse, RpcServer
 
 logger: logging.Logger = logging.getLogger(__name__)
 
@@ -52,8 +53,7 @@ class SubscriptionSession:
         self._definitions = {item.name: item for item in definitions}
         self._methods = frozenset(
             f"{name}.{suffix}"
-            for name in self._definitions
-            for suffix in ("open", "cancel")
+            for name, suffix in product(self._definitions, ("open", "cancel"))
         )
         self._resolver = resolver
         self._send = send

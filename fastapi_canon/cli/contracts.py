@@ -5,9 +5,11 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from fastapi_canon.cli.application import open_application
-from fastapi_canon.codegen.generators import contract_kinds
+from fastapi_canon.codegen import contract_kinds
 from fastapi_canon.contracts import export_contracts
+from fastapi_canon.errors import ConfigurationError
+
+from .application import open_application
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -42,12 +44,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         with open_application(args.app, root=Path.cwd()) as app:
             contracts = export_contracts(app, kinds=kinds, base_url=args.base_url)
         if contracts.openapi is not None:
-            from fastapi_canon.sse.codegen.openapi import validate_contract
+            from fastapi_canon.sse.codegen import validate_contract
 
             validate_contract(contracts.openapi)
         missing = set(args.kind or ()) - contracts.documents.keys()
         if missing:
-            raise ValueError(
+            raise ConfigurationError(
                 "No registered endpoints for: " + ", ".join(sorted(missing))
             )
         outputs = {
@@ -64,9 +66,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 outputs[path] = ""
         for path in outputs:
             if any(parent.is_symlink() for parent in (path, *path.parents)):
-                raise ValueError(f"Contract output must not traverse symlinks: {path}")
+                raise ConfigurationError(
+                    f"Contract output must not traverse symlinks: {path}"
+                )
             if path.exists() and not path.is_file():
-                raise ValueError(f"Contract output is not a regular file: {path}")
+                raise ConfigurationError(
+                    f"Contract output is not a regular file: {path}"
+                )
         changed = False
         for path, content in outputs.items():
             previous = path.read_text(encoding="utf-8") if path.exists() else ""

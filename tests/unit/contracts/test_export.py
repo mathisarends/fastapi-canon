@@ -4,21 +4,22 @@ import pytest
 
 from fastapi_canon import Feature
 from fastapi_canon.contracts import ContractSelection
+from fastapi_canon.errors import ConfigurationError
 
 
 @pytest.mark.parametrize(
     ("values", "error", "message"),
     [
-        ({}, ValueError, "needs features, bundles or paths"),
-        ({"bundles": ()}, ValueError, "unique Bundle"),
-        ({"bundles": ("sales", "sales")}, ValueError, "unique Bundle"),
+        ({}, ConfigurationError, "needs features, bundles or paths"),
+        ({"bundles": ()}, ConfigurationError, "unique Bundle"),
+        ({"bundles": ("sales", "sales")}, ConfigurationError, "unique Bundle"),
         ({"bundles": "sales"}, TypeError, "tuple of Bundle"),
         ({"bundles": (42,)}, TypeError, "Bundle objects or names"),
-        ({"features": ()}, ValueError, "unique Feature"),
+        ({"features": ()}, ConfigurationError, "unique Feature"),
         ({"features": ("browser",)}, TypeError, "Feature objects, not names"),
-        ({"paths": ()}, ValueError, "unique registered"),
-        ({"paths": ("relative",)}, ValueError, "absolute registered"),
-        ({"paths": ("/rpc", "/rpc")}, ValueError, "unique registered"),
+        ({"paths": ()}, ConfigurationError, "unique registered"),
+        ({"paths": ("relative",)}, ConfigurationError, "absolute registered"),
+        ({"paths": ("/rpc", "/rpc")}, ConfigurationError, "unique registered"),
         ({"paths": "/rpc"}, TypeError, "tuple of path templates, not a string"),
     ],
 )
@@ -32,7 +33,7 @@ def test_selection_rejects_invalid_values(
 def test_selection_rejects_duplicate_feature_identity() -> None:
     feature = Feature(name="browser")
 
-    with pytest.raises(ValueError, match="unique Feature"):
+    with pytest.raises(ConfigurationError, match="unique Feature"):
         ContractSelection(features=(feature, feature))
 
 

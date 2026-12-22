@@ -1,6 +1,8 @@
 from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
+from .errors import DatabaseStateError, MigrationError, SchemaCleanupError
+
 if TYPE_CHECKING:
     from .database import Database
     from .locks import AcquireTransactionLock
@@ -10,6 +12,9 @@ __all__ = [
     "AcquireTransactionLock",
     "AlembicMigrations",
     "Database",
+    "DatabaseStateError",
+    "MigrationError",
+    "SchemaCleanupError",
     "run_alembic_environment",
 ]
 

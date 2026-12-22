@@ -1,9 +1,10 @@
+import importlib
 import json
+from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
-import httpx
 import pytest
-from fastapi_canon.sse.codegen.python import generate_python
+from fastapi_canon.sse.codegen import generate_python
 from pydantic import BaseModel, Field, create_model
 from tests.unit.sse.codegen.helpers import event_contract, load_package
 
@@ -21,26 +22,9 @@ class Done(BaseModel):
 type Event = Annotated[Started | Done, Field(discriminator="type")]
 
 
-@pytest.mark.parametrize("backend", ["httpx", "httpx2"])
-@pytest.mark.parametrize(
-    ("policy", "payloads", "expected"),
-    [
-        ("error", [{"type": "future"}], "error"),
-        ("ignore", [{"type": "future"}, {"type": "done", "count": 1}], "done"),
-        ("ignore", [{"type": "started"}], "error"),
-        ("ignore", [{"count": 1}], "error"),
-        ("ignore", [{"type": 5}], "error"),
-        ("ignore", ["broken-json"], "error"),
-    ],
-)
-async def test_unknown_policy_preserves_known_validation(
-    tmp_path, backend, policy, payloads, expected
-):
-    if backend == "httpx2":
-        import httpx2 as http
-    else:
-        http = httpx
-
+@asynccontextmanager
+async def event_stream(tmp_path, backend, policy, payloads):
+    http = importlib.import_module(backend)
     content = "".join(
         "data: " + (p if isinstance(p, str) else json.dumps(p)) + "\n\n"
         for p in payloads
@@ -60,15 +44,37 @@ async def test_unknown_policy_preserves_known_validation(
             ) as client,
             sdk.Client("http://example.test", http_client=client) as api,
         ):
-            events = api.streams.events(
-                options=sdk.RequestOptions(unknown_events=policy)
+            yield (
+                sdk,
+                api.streams.events(options=sdk.RequestOptions(unknown_events=policy)),
             )
-            if expected == "error":
-                with pytest.raises(sdk.StreamParseError):
-                    await anext(events)
-            else:
-                result = [event async for event in events]
-                assert len(result) == 1 and result[0].type == expected
+
+
+@pytest.mark.parametrize("backend", ["httpx", "httpx2"])
+@pytest.mark.parametrize(
+    ("policy", "payloads"),
+    [
+        ("error", [{"type": "future"}]),
+        ("ignore", [{"type": "started"}]),
+        ("ignore", [{"count": 1}]),
+        ("ignore", [{"type": 5}]),
+        ("ignore", ["broken-json"]),
+    ],
+)
+async def test_unknown_policy_preserves_known_validation(
+    tmp_path, backend, policy, payloads
+):
+    async with event_stream(tmp_path, backend, policy, payloads) as (sdk, events):
+        with pytest.raises(sdk.StreamParseError):
+            await anext(events)
+
+
+@pytest.mark.parametrize("backend", ["httpx", "httpx2"])
+async def test_ignore_policy_skips_unknown_event_types(tmp_path, backend):
+    payloads = [{"type": "future"}, {"type": "done", "count": 1}]
+    async with event_stream(tmp_path, backend, "ignore", payloads) as (_, events):
+        result = [event async for event in events]
+    assert [event.type for event in result] == ["done"]
 
 
 async def test_ignore_requires_a_discriminated_union(tmp_path):
@@ -133,7 +139,7 @@ async def test_ignore_reuses_policy_across_requests_and_keeps_nested_validation(
 
 
 def _typescript_policy(event: object) -> str | None:
-    from fastapi_canon.sse.codegen.typescript import generate_typescript
+    from fastapi_canon.sse.codegen import generate_typescript
 
     api = next(
         text

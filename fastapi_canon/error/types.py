@@ -29,6 +29,12 @@ ProblemSchema = TypedDict(
 )
 
 
+class ControlEventSchema(TypedDict):
+    type: str
+    properties: dict[str, JsonValue]
+    required: list[str]
+
+
 class DetailRenderer[ExceptionT: Exception](Protocol):
     """Render occurrence-specific human-readable detail."""
 

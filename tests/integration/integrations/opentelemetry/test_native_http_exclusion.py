@@ -134,12 +134,11 @@ async def scenario(
             HTTPX2ClientInstrumentor.uninstrument_client(outbound)  # type: ignore[arg-type]  # OTel annotates HTTPX clients
 
 
-@pytest.mark.parametrize("native_signals", [True, False])
-async def test_http_exclusion_suppresses_use_case_ports_and_httpx(
+async def request_with_http_exclusion(
     scenario: HttpScenario,
     telemetry: tuple[SpanCapture, MeterProvider, InMemoryMetricReader],
     native_signals: bool,
-) -> None:
+) -> list[str]:
     capture, meter, reader = telemetry
     calls: list[str] = []
 
@@ -171,26 +170,48 @@ async def test_http_exclusion_suppresses_use_case_ports_and_httpx(
         assert _histogram_counts(reader) == {}
         assert is_instrumentation_enabled()
         assert (await client.get("/included")).json() == "included"
+    return calls
 
+
+EXCLUSION_OBSERVATIONS = [
+    ("excluded", False),
+    ("excluded", False),
+    ("included", True),
+    ("included", True),
+]
+
+
+async def test_http_exclusion_suppresses_use_case_ports_and_httpx(
+    scenario: HttpScenario,
+    telemetry: tuple[SpanCapture, MeterProvider, InMemoryMetricReader],
+) -> None:
+    capture, _, reader = telemetry
+    calls = await request_with_http_exclusion(scenario, telemetry, native_signals=True)
     assert calls == ["/excluded", "/included"]
-    assert scenario.observations == [
-        ("excluded", False),
-        ("excluded", False),
-        ("included", True),
-        ("included", True),
-    ]
-    if native_signals:
-        capture.assert_tree(
-            "GET /{name}",
-            [
-                (
-                    "fastapi.endpoint",
-                    [("UseCase.__call__", [("Repository.get", ["GET"])])],
-                )
-            ],
-        )
-    else:
-        assert [span.name for span in capture.spans] == ["GET"]
+    assert scenario.observations == EXCLUSION_OBSERVATIONS
+    capture.assert_tree(
+        "GET /{name}",
+        [
+            (
+                "fastapi.endpoint",
+                [("UseCase.__call__", [("Repository.get", ["GET"])])],
+            )
+        ],
+    )
+    counts = _histogram_counts(reader)
+    assert counts["canon.port.duration"] == 2
+    assert any(counts.get(name) == 1 for name in _HTTP_CLIENT_METRICS)
+
+
+async def test_http_exclusion_without_native_signals_keeps_port_signals(
+    scenario: HttpScenario,
+    telemetry: tuple[SpanCapture, MeterProvider, InMemoryMetricReader],
+) -> None:
+    capture, _, reader = telemetry
+    calls = await request_with_http_exclusion(scenario, telemetry, native_signals=False)
+    assert calls == ["/excluded", "/included"]
+    assert scenario.observations == EXCLUSION_OBSERVATIONS
+    assert [span.name for span in capture.spans] == ["GET"]
     counts = _histogram_counts(reader)
     assert counts["canon.port.duration"] == 2
     assert any(counts.get(name) == 1 for name in _HTTP_CLIENT_METRICS)

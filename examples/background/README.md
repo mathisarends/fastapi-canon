@@ -11,7 +11,7 @@ Follow the [user feature](features/user/feature.py) through one delivery.
    request transaction.
 2. The [background handler](features/user/presentation/background.py) starts
    with FastAPI. It passes the committed event to
-   [SendWelcomeEmail](features/user/application/send_welcome_email.py).
+   [SendWelcomeEmail](features/user/application/welcome.py).
 3. The [application outbox](features/user/infrastructure/outbox.py) removes
    the row after the handler's scope closes successfully.
 

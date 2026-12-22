@@ -99,25 +99,31 @@ def test_migration_id_explains_replacement_and_links_upgrade_guide(
 
 
 @pytest.mark.parametrize("code", ["CAN999", "projects.W001"])
-@pytest.mark.parametrize("output_format", ["text", "json"])
-def test_unknown_or_application_codes_return_actionable_exit_two(
+def test_unknown_or_application_codes_return_actionable_json_exit_two(
     code: str,
-    output_format: str,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    assert canon_cli.main(["explain", code, "--format", output_format]) == 2
+    assert canon_cli.main(["explain", code, "--format", "json"]) == 2
     captured = capsys.readouterr()
-    if output_format == "json":
-        report = json.loads(captured.out)
-        assert report["schema_version"] == 1 and report["code"] == code
-        message = report["error"]
-        assert captured.err == ""
-    else:
-        message = captured.err
-        assert captured.out == ""
-    assert code in message
-    assert "fastapi-canon explain --help" in message
-    assert "hint supplied by their check" in message
+    report = json.loads(captured.out)
+    assert report["schema_version"] == 1 and report["code"] == code
+    assert captured.err == ""
+    assert code in report["error"]
+    assert "fastapi-canon explain --help" in report["error"]
+    assert "hint supplied by their check" in report["error"]
+
+
+@pytest.mark.parametrize("code", ["CAN999", "projects.W001"])
+def test_unknown_or_application_codes_return_actionable_text_exit_two(
+    code: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert canon_cli.main(["explain", code, "--format", "text"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert code in captured.err
+    assert "fastapi-canon explain --help" in captured.err
+    assert "hint supplied by their check" in captured.err
 
 
 def test_explanation_and_help_keep_optional_runtimes_and_apps_unimported() -> None:

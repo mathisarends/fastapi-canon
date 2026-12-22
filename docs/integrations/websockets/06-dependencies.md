@@ -122,7 +122,7 @@ Return plain data from it, not a session or another open resource.
 ## Reusable admission hooks
 
 To split a context function into reusable parts, import `CanonWebSocketRouter` from
-`fastapi_canon.websockets.adapters.fastapi` and pass `context=prepare` with
+`fastapi_canon.websockets` and pass `context=prepare` with
 `hooks=(load_project,)`. The return type of a hook is available to the context and
 to other hooks through `Inject[T]`.
 

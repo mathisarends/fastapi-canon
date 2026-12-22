@@ -14,15 +14,12 @@ import pytest
 import uvicorn
 from fastapi import FastAPI
 
-from fastapi_canon.websockets import WebSocketNamespace
-from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
+from fastapi_canon.websockets import CanonWebSocketRouter, WebSocketNamespace
 from fastapi_canon.websockets.codegen import (
+    PythonClientOptions,
+    TypeScriptClientOptions,
     generate_python_client,
     generate_typescript_client,
-)
-from fastapi_canon.websockets.codegen.python import PythonClientOptions
-from fastapi_canon.websockets.codegen.typescript import (
-    TypeScriptClientOptions,
 )
 from tests.fixtures.websockets import CamelModel
 
@@ -108,6 +105,14 @@ async def test_closing_stream_interrupts_a_pending_read_and_cleans_up(
         assert stopped.is_set()
 
 
+@asynccontextmanager
+async def closed_after(resource):
+    try:
+        yield resource
+    finally:
+        await resource.close()
+
+
 async def test_client_close_cancels_stream_without_closing_borrowed_transport(
     tmp_path: Path,
 ) -> None:
@@ -134,16 +139,16 @@ async def test_client_close_cancels_stream_without_closing_borrowed_transport(
         document = json.loads((tmp_path / "openrpc.json").read_text("utf-8"))
         transport = await sdk.WebSocketTransport.open(document["servers"][0]["url"])
         borrowed = sdk.StreamsClient.with_transports(transport, close_transport=False)
-        try:
-            async with borrowed.jobs.progress():
-                await started.wait()
-                await borrowed.close()
-                await stopped.wait()
-                assert await transport.request("jobs.ping") == "pong"
-                assert stopped.is_set()
-        finally:
+        async with (
+            closed_after(transport),
+            closed_after(borrowed),
+            borrowed.jobs.progress(),
+        ):
+            await started.wait()
             await borrowed.close()
-            await transport.close()
+            await stopped.wait()
+            assert await transport.request("jobs.ping") == "pong"
+            assert stopped.is_set()
 
 
 async def test_stream_overflow_reports_failure_and_keeps_diagnostics(

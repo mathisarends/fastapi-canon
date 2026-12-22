@@ -5,8 +5,10 @@ import pytest
 from fastapi import FastAPI
 
 from fastapi_canon import Bundle, Composition, Feature, Router, WebSocket
+from fastapi_canon.codegen import GenerationError
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
+from fastapi_canon.errors import ConfigurationError
 
 
 def create_app() -> FastAPI:
@@ -29,9 +31,9 @@ def create_app() -> FastAPI:
     sales = Bundle(name="sales", features=[Feature(name="orders", routers=[public])])
     admin = Bundle(
         name="admin",
-        features=[Feature(name="reports", routers=[internal], sockets=[channel])],
+        features=[Feature(name="reports", routers=[internal, channel])],
     )
-    return Composition(bundles=[sales, admin]).build(FastAPI())
+    return Composition(features=[sales, admin]).build(FastAPI())
 
 
 def test_each_sdk_uses_its_own_bundle_contract_online_and_offline(
@@ -54,7 +56,7 @@ def test_each_sdk_uses_its_own_bundle_contract_online_and_offline(
 
     (tmp_path / "contracts/bundles/web.json").unlink()
     assert generate(config, check=True)[0].status == "drift"
-    with pytest.raises(ValueError, match="without --offline"):
+    with pytest.raises(GenerationError, match="without --offline"):
         generate(config, offline=True)
 
 
@@ -64,7 +66,7 @@ def test_sdk_rejects_stale_or_unknown_bundle_selection(tmp_path: Path) -> None:
     path.write_text(
         path.read_text(encoding="utf-8").replace("sales", "unknown"), encoding="utf-8"
     )
-    with pytest.raises(ValueError, match="without --offline"):
+    with pytest.raises(GenerationError, match="without --offline"):
         generate(load_config(path), offline=True)
     with pytest.raises(ValueError, match="Unknown bundle 'unknown'"):
         generate(load_config(path))
@@ -78,7 +80,7 @@ def test_sdk_rejects_invalid_bundle_lists(tmp_path: Path, names: str) -> None:
     path.write_text(
         path.read_text(encoding="utf-8").replace('["sales"]', names), encoding="utf-8"
     )
-    with pytest.raises(ValueError, match="include-bundles"):
+    with pytest.raises(ConfigurationError, match="include-bundles"):
         load_config(path)
 
 

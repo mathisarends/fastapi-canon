@@ -1,5 +1,6 @@
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
+from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -312,9 +313,37 @@ async def test_service_scopes_use_fresh_sessions_and_commit_before_returning(
     assert sessions[0] is not sessions[1]
 
 
-@pytest.mark.parametrize("outcome", ["success", "error", "cancel", "commit-failure"])
+def contains_value_error(group: BaseException) -> bool:
+    return isinstance(group, ExceptionGroup) and group.subgroup(ValueError) is not None
+
+
+@pytest.mark.parametrize(
+    ("outcome", "finishing", "stored"),
+    [
+        pytest.param("success", nullcontext, ["success"], id="success"),
+        pytest.param(
+            "error",
+            lambda: pytest.raises(ValueError, match="failed"),
+            [],
+            id="error",
+        ),
+        pytest.param(
+            "cancel", lambda: pytest.raises(asyncio.CancelledError), [], id="cancel"
+        ),
+        pytest.param(
+            "commit-failure",
+            lambda: pytest.raises(ExceptionGroup, check=contains_value_error),
+            [],
+            id="commit-failure",
+        ),
+    ],
+)
 async def test_scoped_use_case_finishes_transaction_before_return(
-    database: Database, items: Table, outcome: str
+    database: Database,
+    items: Table,
+    outcome: str,
+    finishing: Callable[[], AbstractContextManager[object]],
+    stored: list[str],
 ) -> None:
     started = asyncio.Event()
     sessions: list[AsyncSession] = []
@@ -350,22 +379,13 @@ async def test_scoped_use_case_finishes_transaction_before_return(
         write = await app.state.dishka_container.get(Scoped[Write])
         task = asyncio.create_task(write(outcome))
         await started.wait()
-        if outcome == "success":
-            assert await task == outcome
-        elif outcome == "cancel":
+        if outcome == "cancel":
             task.cancel()
-            with pytest.raises(asyncio.CancelledError):
-                await task
-        elif outcome == "commit-failure":
-            with pytest.raises(ExceptionGroup) as failure:
-                await task
-            assert failure.value.subgroup(ValueError) is not None
-        else:
-            with pytest.raises(ValueError, match="failed"):
-                await task
+        with finishing():
+            await task
         async with database.open_engine() as engine, engine.connect() as connection:
             names = list((await connection.scalars(select(items.c.name))).all())
-        assert names == ([outcome] if outcome == "success" else [])
+        assert names == stored
         assert len(sessions) == 1
         with pytest.raises(InvalidRequestError, match="permanently closed"):
             await sessions[0].execute(text("SELECT 1"))

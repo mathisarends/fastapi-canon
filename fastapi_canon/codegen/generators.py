@@ -7,6 +7,8 @@ from importlib.metadata import EntryPoint, entry_points
 from pathlib import Path
 from typing import Any, Literal, Protocol, cast, runtime_checkable
 
+from fastapi_canon.errors import ConfigurationError
+
 GROUP = "fastapi_canon.generators"
 
 type ClientLanguage = Literal["python", "typescript"]
@@ -92,7 +94,7 @@ def load_generator(name: str) -> Generator:
     registered = _registered()
     if name not in registered:
         available = ", ".join(sorted(registered)) or "none"
-        raise ValueError(
+        raise ConfigurationError(
             f"Unknown generator {name!r}; installed generators: {available}. "
             "Install the extra or package that provides it."
         )

@@ -1,4 +1,8 @@
-class ConfigurationError(ValueError):
+class CanonError(Exception):
+    pass
+
+
+class ConfigurationError(CanonError, ValueError):
     pass
 
 
@@ -11,4 +15,16 @@ class FeatureConfigurationError(ErrorConfigurationError):
 
 
 class ResponseConfigurationError(ErrorConfigurationError):
+    pass
+
+
+class MissingDependencyError(CanonError, ModuleNotFoundError):
+    pass
+
+
+class CanonStateError(CanonError, RuntimeError):
+    pass
+
+
+class ContainerUnavailableError(CanonStateError):
     pass

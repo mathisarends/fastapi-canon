@@ -9,6 +9,7 @@ from fastapi_canon.diagnostics import (
     CheckResult,
     CompositionInfo,
     OperationInfo,
+    OperationLookupError,
 )
 
 
@@ -49,7 +50,7 @@ def test_report_warning_does_not_count_as_an_error() -> None:
 def test_operation_lookup_rejects_missing_or_ambiguous_ids(count: int) -> None:
     operation = OperationInfo("projects", "projects.get", "/projects", ("GET",))
     snapshot = CompositionInfo((), (operation,) * count)
-    with pytest.raises(LookupError, match=f"found {count}"):
+    with pytest.raises(OperationLookupError, match=f"found {count}"):
         snapshot.operation_by_id("projects.get")
 
 

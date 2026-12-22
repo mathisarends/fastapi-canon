@@ -8,12 +8,13 @@ from typing import TYPE_CHECKING, Any
 from weakref import WeakKeyDictionary
 
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.opentelemetry.declarations import Telemetry
+
+from .declarations import Telemetry
 
 if TYPE_CHECKING:
     from dishka import Provider
 
-    from fastapi_canon.integrations.opentelemetry.declarations import (
+    from .declarations import (
         ResourceInstrumentation,
     )
 

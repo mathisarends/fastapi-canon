@@ -7,7 +7,9 @@ from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from math import isfinite
 
-from fastapi_canon.websockets.connection import (
+from fastapi_canon.errors import ConfigurationError
+
+from .connection import (
     Connection,
     RpcConnectionClose,
     RpcRejection,
@@ -42,7 +44,7 @@ class RpcDrain:
             or not isfinite(timeout_seconds)
             or timeout_seconds < 0
         ):
-            raise ValueError("Drain timeout must be finite and nonnegative")
+            raise ConfigurationError("Drain timeout must be finite and nonnegative")
         if self._task is None:
             self._task = asyncio.create_task(self._drain(timeout_seconds))
             self._task.add_done_callback(_consume)

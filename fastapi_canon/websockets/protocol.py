@@ -6,7 +6,7 @@ from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterable
 from copy import deepcopy
 from dataclasses import dataclass
 from functools import partial
-from itertools import chain
+from itertools import chain, product
 from types import FunctionType, UnionType
 from typing import (
     Annotated,
@@ -19,26 +19,25 @@ from typing import (
     get_type_hints,
 )
 
-from fastapi import params as fastapi_params
 from pydantic import (
-    AliasChoices,
-    AliasPath,
     BaseModel,
     ConfigDict,
     PydanticSchemaGenerationError,
     TypeAdapter,
     create_model,
 )
-from pydantic.fields import FieldInfo
 
-from fastapi_canon.routing.gates import GateStep
-from fastapi_canon.websockets.access import RpcGate, rpc_gates
-from fastapi_canon.websockets.dependencies import (
+from fastapi_canon.routing import (
+    GateStep,
+)
+
+from .access import RpcGate, rpc_gates
+from .dependencies import (
     RpcInjectedParameter,
     RpcResolverScope,
     injected_parameter,
 )
-from fastapi_canon.websockets.errors import (
+from .errors import (
     ProtocolDefinitionError,
     RpcError,
     RpcErrorBinding,
@@ -46,35 +45,25 @@ from fastapi_canon.websockets.errors import (
     bind_contracts,
     contract_of,
 )
-from fastapi_canon.websockets.socket_messages import SocketMessages
-from fastapi_canon.websockets.sockets import (
+from .path_params import (
+    WebSocketPathParams,
+    is_model_type,
+    is_path_parameter,
+    pascal_case,
+    path_params_model,
+    resolve_alias,
+)
+from .socket_messages import SocketMessages
+from .sockets import (
     MessageType,
     Socket,
     SocketProtocol,
 )
-from fastapi_canon.websockets.streams import (
+from .streams import (
     BinaryInput,
     BinaryOutput,
     RpcStreamDirection,
 )
-
-
-class WebSocketPathParams(BaseModel):
-    """Signature-derived path fields resolved against the mounted WebSocket route."""
-
-    @classmethod
-    def missing_path_inputs(
-        cls, available: Iterable[str], *, local: bool = False
-    ) -> set[str]:
-        supplied = set(available)
-        missing: set[str] = set()
-        for name, field in cls.model_fields.items():
-            if local and _is_path_parameter(cls.__annotations__.get(name)):
-                continue
-            inputs = path_input_names(name, field)
-            if supplied.isdisjoint(inputs):
-                missing.update(inputs)
-        return missing
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,34 +172,12 @@ class RpcProtocol:
         version: int = 1,
     ) -> None:
         self._version = version
-        self._methods = _unique(
-            "method",
-            ((method.name, method) for method in methods),
-        )
-        self._subscriptions = _unique(
-            "subscription", ((item.name, item) for item in subscriptions)
-        )
-        self._streams = _unique("stream", ((item.name, item) for item in streams))
-        self._sockets = _unique("socket", ((item.name, item) for item in sockets))
-        operation_names = set(self._methods) | set(self._subscriptions)
-        for stream in self._subscriptions.values():
-            for suffix in ("open", "cancel"):
-                control = f"{stream.name}.{suffix}"
-                if control in operation_names:
-                    raise ProtocolDefinitionError(
-                        f"RPC stream control collides with an operation: {control}"
-                    )
-        for operation in chain[RpcMethodDefinition | RpcSubscriptionDefinition](
-            self.methods, self.subscriptions
-        ):
-            bind_contracts(
-                (
-                    contract
-                    for error in operation.raises
-                    if (contract := contract_of(error)) is not None
-                ),
-                owner=f"RPC operation {operation.name}",
-            )
+        self._methods = _unique("method", methods)
+        self._subscriptions = _unique("subscription", subscriptions)
+        self._streams = _unique("stream", streams)
+        self._sockets = _unique("socket", sockets)
+        self._check_stream_controls()
+        self._bind_operation_contracts()
 
     @property
     def version(self) -> int:
@@ -238,25 +205,27 @@ class RpcProtocol:
         except KeyError as error:
             raise RpcMethodNotFoundError(name) from error
 
+    def _check_stream_controls(self) -> None:
+        operation_names = set(self._methods) | set(self._subscriptions)
+        for stream, suffix in product(self._subscriptions.values(), ("open", "cancel")):
+            control = f"{stream.name}.{suffix}"
+            if control in operation_names:
+                raise ProtocolDefinitionError(
+                    f"RPC stream control collides with an operation: {control}"
+                )
 
-def path_input_names(name: str, field: FieldInfo) -> tuple[str, ...]:
-    match field.validation_alias:
-        case AliasChoices() as choices:
-            paths = choices.convert_to_aliases()
-        case AliasPath() as path:
-            paths = [path.path]
-        case str() as alias:
-            return (alias,)
-        case None:
-            return (name,)
-    flat = tuple(
-        path[0] for path in paths if len(path) == 1 and isinstance(path[0], str)
-    )
-    if not flat:
-        raise ProtocolDefinitionError(
-            f"URL path parameter {name!r} needs a flat validation alias"
-        )
-    return flat
+    def _bind_operation_contracts(self) -> None:
+        for operation in chain[RpcMethodDefinition | RpcSubscriptionDefinition](
+            self.methods, self.subscriptions
+        ):
+            bind_contracts(
+                (
+                    contract
+                    for error in operation.raises
+                    if (contract := contract_of(error)) is not None
+                ),
+                owner=f"RPC operation {operation.name}",
+            )
 
 
 def method_definition(
@@ -275,7 +244,7 @@ def method_definition(
     params_name: str | None = None,
     gates: tuple[GateStep, ...] = (),
 ) -> RpcMethodDefinition:
-    request_name = request_name or f"{_pascal_case(handler_name)}Request"
+    request_name = request_name or f"{pascal_case(handler_name)}Request"
     params_name = params_name if params_name is not None else name
     signature = _router_params_model(function, params_name, "method")
     params_parameter = signature.parameter
@@ -427,7 +396,7 @@ def stream_definition(
         direction=direction,
         input_content_type=resolved_input_content_type,
         path_parameters=tuple(parameter.name for parameter in path_parameters),
-        path_model=_path_model(function, hints, path_parameters),
+        path_model=path_params_model(function, hints, path_parameters),
     )
 
 
@@ -438,7 +407,7 @@ def stream_payload(function: FunctionType) -> Any:
         annotation
     ):
         raise ProtocolDefinitionError("RPC stream must return AsyncIterator[Payload]")
-    payload = _resolve_alias(get_args(annotation)[0])
+    payload = resolve_alias(get_args(annotation)[0])
     normalized = _stream_annotation(payload)
     if normalized is Any or (
         get_origin(normalized) in (Union, UnionType)
@@ -469,10 +438,10 @@ def socket_definition(
         )
     hints, injected, path_parameters = _split_parameters(function)
     socket_parameters = [
-        (p, _resolve_alias(p.dependency))
+        (p, resolve_alias(p.dependency))
         for p in injected
-        if _resolve_alias(p.dependency) is Socket
-        or get_origin(_resolve_alias(p.dependency)) is Socket
+        if resolve_alias(p.dependency) is Socket
+        or get_origin(resolve_alias(p.dependency)) is Socket
     ]
     if len(socket_parameters) > 1 or (not socket_parameters and not path_parameters):
         raise ProtocolDefinitionError(
@@ -519,7 +488,7 @@ def socket_definition(
             )
     if payload_types is not None:
         incoming, outgoing = payload_types
-        if _resolve_alias(incoming) is Any or _resolve_alias(outgoing) is Any:
+        if resolve_alias(incoming) is Any or resolve_alias(outgoing) is Any:
             raise ProtocolDefinitionError(
                 "Typed sockets need concrete incoming and outgoing annotations"
             )
@@ -545,19 +514,52 @@ def socket_definition(
         resolver_scope=resolver_scope,
         closes=closes,
         path_parameters=tuple(parameter.name for parameter in path_parameters),
-        path_model=_path_model(function, hints, path_parameters, kind="socket"),
+        path_model=path_params_model(function, hints, path_parameters, kind="socket"),
         protocol=protocol,
         message_contract=message_contract,
         message_parameter=message_parameter,
     )
 
 
+def check_path_model(
+    path_model: type[BaseModel] | None, variables: tuple[str, ...]
+) -> None:
+    if path_model is None:
+        return
+    if not isinstance(path_model, type) or not issubclass(path_model, BaseModel):
+        raise ProtocolDefinitionError("RPC socket path_model must be a Pydantic model")
+    if not issubclass(path_model, WebSocketPathParams) and set(
+        path_model.model_fields
+    ) != set(variables):
+        raise ProtocolDefinitionError(
+            f"RPC socket path_model fields must match path variables {variables!r}"
+        )
+
+
+def check_path_inputs(
+    path_model: type[BaseModel] | None,
+    variables: tuple[str, ...],
+    path: str,
+    *,
+    kind: str,
+) -> None:
+    if path_model is None or not issubclass(path_model, WebSocketPathParams):
+        return
+    missing = path_model.missing_path_inputs(variables, local=True)
+    if missing:
+        raise ProtocolDefinitionError(
+            f"RPC {kind} parameters "
+            f"{', '.join(sorted(missing))} are not path variables of {path!r}; "
+            "annotate dependencies as Inject[T]"
+        )
+
+
 def _router_params_model(function: Any, name: str, kind: str) -> _ParamsModel:
     hints, injected, parameters = _split_parameters(function)
-    path_parameters = [p for p in parameters if _is_path_parameter(hints[p.name])]
+    path_parameters = [p for p in parameters if is_path_parameter(hints[p.name])]
     wire_parameters = [p for p in parameters if p not in path_parameters]
     path_model = (
-        _path_model(function, hints, path_parameters, kind=f"RPC {kind}")
+        path_params_model(function, hints, path_parameters, kind=f"RPC {kind}")
         if path_parameters
         else None
     )
@@ -567,7 +569,7 @@ def _router_params_model(function: Any, name: str, kind: str) -> _ParamsModel:
     if len(wire_parameters) == 1:
         parameter = wire_parameters[0]
         annotation = hints[parameter.name]
-        if parameter.kind is inspect.Parameter.POSITIONAL_OR_KEYWORD and _is_model(
+        if parameter.kind is inspect.Parameter.POSITIONAL_OR_KEYWORD and is_model_type(
             annotation
         ):
             return _ParamsModel(
@@ -597,7 +599,7 @@ def _router_params_model(function: Any, name: str, kind: str) -> _ParamsModel:
         fields[parameter.name] = (hints[parameter.name], default)
     try:
         model = create_model(
-            f"{_pascal_case(name.replace('.', '_'))}Params",
+            f"{pascal_case(name.replace('.', '_'))}Params",
             __config__=ConfigDict(extra="forbid"),
             **fields,
         )
@@ -606,13 +608,6 @@ def _router_params_model(function: Any, name: str, kind: str) -> _ParamsModel:
             f"RPC {kind} {function.__qualname__} has unsupported params: {error}"
         ) from error
     return _ParamsModel(model, None, tuple(fields), injected, path_names, path_model)
-
-
-def _is_path_parameter(annotation: Any) -> bool:
-    annotation = _resolve_alias(annotation)
-    return get_origin(annotation) is Annotated and any(
-        isinstance(item, fastapi_params.Path) for item in annotation.__metadata__
-    )
 
 
 def _split_parameters(
@@ -671,75 +666,20 @@ def _stream_annotation(annotation: Any) -> Any:
             return annotation
 
 
-def _resolve_alias(annotation: Any) -> Any:
-    while isinstance(annotation, TypeAliasType):
-        annotation = annotation.__value__
-    return annotation
-
-
-def _path_model(
-    function: Any,
-    hints: dict[str, Any],
-    parameters: list[inspect.Parameter],
-    *,
-    kind: str = "binary stream",
-) -> type[BaseModel] | None:
-    if not parameters:
-        return None
-    fields: dict[str, Any] = {}
-    for parameter in parameters:
-        if parameter.kind not in (
-            inspect.Parameter.POSITIONAL_OR_KEYWORD,
-            inspect.Parameter.KEYWORD_ONLY,
-        ):
-            raise ProtocolDefinitionError(
-                f"RPC {kind} path parameter {parameter.name!r} must be passable by name"
-            )
-        annotation = hints[parameter.name]
-        if _is_model(annotation):
-            raise ProtocolDefinitionError(_path_type_message(parameter.name, kind))
-        default = (
-            ... if parameter.default is inspect.Parameter.empty else parameter.default
-        )
-        fields[parameter.name] = (annotation, default)
-    try:
-        return create_model(
-            f"{_pascal_case(function.__name__)}PathParams",
-            __base__=WebSocketPathParams,
-            **fields,
-        )
-    except PydanticSchemaGenerationError as error:
-        names = ", ".join(fields)
-        raise ProtocolDefinitionError(_path_type_message(names, kind)) from error
-
-
-def _path_type_message(name: str, kind: str) -> str:
-    kind = kind.removeprefix("RPC ")
-    return (
-        f"RPC {kind} parameter {name!r} is not a path variable type; "
-        "path variables are scalars such as str, int, UUID, or an Enum, and "
-        "dependencies use Inject[T]"
+def _unique[
+    DefinitionT: (
+        RpcMethodDefinition,
+        RpcSubscriptionDefinition,
+        RpcStreamDefinition,
+        RpcSocketDefinition,
     )
-
-
-def _unique[ValueT](
-    kind: str,
-    entries: Iterable[tuple[str, ValueT]],
-) -> dict[str, ValueT]:
-    unique: dict[str, ValueT] = {}
-    for name, value in entries:
-        if name in unique:
-            raise ProtocolDefinitionError(f"Duplicate RPC {kind}: {name}")
-        unique[name] = value
+](kind: str, definitions: Iterable[DefinitionT]) -> dict[str, DefinitionT]:
+    unique: dict[str, DefinitionT] = {}
+    for definition in definitions:
+        if definition.name in unique:
+            raise ProtocolDefinitionError(f"Duplicate RPC {kind}: {definition.name}")
+        unique[definition.name] = definition
     return unique
-
-
-def _is_model(annotation: Any) -> bool:
-    return isinstance(annotation, type) and issubclass(annotation, BaseModel)
-
-
-def _pascal_case(value: str) -> str:
-    return "".join(part.capitalize() for part in value.split("_"))
 
 
 class _ParamsModel(NamedTuple):

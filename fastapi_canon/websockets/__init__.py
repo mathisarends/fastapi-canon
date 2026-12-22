@@ -1,5 +1,6 @@
 from fastapi_canon._version import __version__
 
+from .adapters import CanonWebSocketRouter
 from .codec import RpcCodec
 from .connection import (
     Connection,
@@ -13,11 +14,11 @@ from .connection import (
     RpcRejection,
     RpcRejectionMapper,
     RpcRejections,
+    RpcStateError,
     RpcWebSocket,
 )
 from .constants import LOGGER_NAME
 from .contract import RpcContract, ServerVariable
-from .definition import RpcEndpoint, RpcSocketEndpoint, RpcStreamEndpoint
 from .dependencies import (
     RpcResolver,
     RpcResolverLike,
@@ -25,16 +26,20 @@ from .dependencies import (
     call_scope,
 )
 from .drain import RpcDrain
+from .endpoints import RpcEndpoint, RpcSocketEndpoint, RpcStreamEndpoint
 from .envelopes import RpcFailure, RpcNotification, RpcRequestId, RpcSuccess
 from .errors import (
     ProtocolDefinitionError,
+    RequestMetadataError,
     RpcError,
     RpcErrorBinding,
     RpcErrorCode,
     RpcErrorDeclaration,
+    RpcErrorMapper,
     RpcInternalError,
     RpcInvalidParamsError,
     RpcInvalidRequestError,
+    RpcLookupError,
     RpcMethodNotFoundError,
     RpcParseError,
     RpcRejectionDeclaration,
@@ -58,8 +63,9 @@ from .middleware import (
     RpcStreamScope,
 )
 from .namespace import WebSocket, WebSocketNamespace
+from .options import ServeOptions
 from .protocol import RpcProtocol
-from .server import RpcErrorMapper, RpcResponseMessage, RpcServer
+from .server import RpcResponseMessage, RpcServer
 from .sockets import (
     MessageType,
     Socket,
@@ -80,6 +86,7 @@ __all__ = [
     "LOGGER_NAME",
     "BinaryInput",
     "BinaryOutput",
+    "CanonWebSocketRouter",
     "Connection",
     "ConnectionExpiry",
     "Disconnect",
@@ -88,6 +95,7 @@ __all__ = [
     "MessageType",
     "Middleware",
     "ProtocolDefinitionError",
+    "RequestMetadataError",
     "RpcBeforeAccept",
     "RpcCodec",
     "RpcConnectionClose",
@@ -109,6 +117,7 @@ __all__ = [
     "RpcInternalError",
     "RpcInvalidParamsError",
     "RpcInvalidRequestError",
+    "RpcLookupError",
     "RpcMethodNotFoundError",
     "RpcMiddlewareLike",
     "RpcNotification",
@@ -132,6 +141,7 @@ __all__ = [
     "RpcServer",
     "RpcServerShuttingDownError",
     "RpcSocketEndpoint",
+    "RpcStateError",
     "RpcStreamClose",
     "RpcStreamDirection",
     "RpcStreamEndpoint",
@@ -141,6 +151,7 @@ __all__ = [
     "RpcSuccess",
     "RpcValidationIssue",
     "RpcWebSocket",
+    "ServeOptions",
     "ServerVariable",
     "Socket",
     "SocketMessage",

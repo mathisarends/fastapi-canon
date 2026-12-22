@@ -10,11 +10,13 @@ from typing import Any
 
 from fastapi import FastAPI
 
-from fastapi_canon.checks.configuration import load_applications
-from fastapi_canon.cli.application import load_reference, open_application
+from fastapi_canon.checks import load_applications
 from fastapi_canon.composition import Composition, check_app, inspect_app
 from fastapi_canon.composition.installation import close_installed_app
 from fastapi_canon.diagnostics import CheckReport, CompositionInfo
+from fastapi_canon.errors import ConfigurationError
+
+from .application import load_reference, open_application
 
 
 def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
@@ -134,7 +136,7 @@ def _check_configured(args: argparse.Namespace) -> int:
         applications = load_applications(args.configs)
         for item in applications:
             if item.composition is None:
-                raise ValueError(
+                raise ConfigurationError(
                     f"{item.path}: name the app in [checks.composition] or [codegen]"
                 )
     except (OSError, ValueError) as error:
@@ -204,7 +206,7 @@ def _run(
             if args.target is not None:
                 target = load_reference(args.target, root=root)
                 if not isinstance(target, Composition):
-                    raise ValueError("check target must be a Composition")
+                    raise ConfigurationError("check target must be a Composition")
             application = (
                 open_application(args.app, root=root, close_factory=close_installed_app)
                 if args.app
@@ -213,7 +215,7 @@ def _run(
             with application as app:
                 result = check_app(app) if target is None else target.check(app)
         else:
-            raise ValueError("Supply a composition target or --app module:app")
+            raise ConfigurationError("Supply a composition target or --app module:app")
     except (ImportError, AttributeError, ValueError, TypeError) as error:
         return _fail(args.format, str(error))
     if args.format == "json":

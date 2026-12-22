@@ -2,7 +2,7 @@ import keyword
 import re
 from collections.abc import Sequence
 
-from fastapi_canon.sse.codegen.openapi import ContractError
+from .openapi import ContractError
 
 _RESERVED = {
     "break",

@@ -5,12 +5,13 @@ from urllib.parse import unquote
 
 from fastapi import FastAPI
 
+from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.openapi import export_openapi
 
 type Document = dict[str, Any]
 
 
-class ContractError(ValueError):
+class ContractError(ConfigurationError):
     pass
 
 
@@ -128,18 +129,24 @@ def validate_contract(document: Document) -> None:
                 walk_schema(schema[keyword], f"{path}/{keyword}")
 
     def walk(node: Any, path: str) -> None:
-        if isinstance(node, dict):
-            if "$ref" in node:
-                resolve_ref(document, cast(Document, node))
-            for key, value in cast(Document, node).items():
-                if key in {"example", "examples", "default", "enum", "const"}:
-                    continue
-                if path == "$/components/schemas" or key in {"schema", "itemSchema"}:
-                    walk_schema(value, f"{path}/{key}")
-                else:
-                    walk(value, f"{path}/{key}")
-        elif isinstance(node, list):
-            for index, value in enumerate(cast(list[Any], node)):
-                walk(value, f"{path}/{index}")
+        match node:
+            case dict():
+                if "$ref" in node:
+                    resolve_ref(document, cast(Document, node))
+                for key, value in cast(Document, node).items():
+                    if key in {"example", "examples", "default", "enum", "const"}:
+                        continue
+                    if path == "$/components/schemas" or key in {
+                        "schema",
+                        "itemSchema",
+                    }:
+                        walk_schema(value, f"{path}/{key}")
+                    else:
+                        walk(value, f"{path}/{key}")
+            case list():
+                for index, value in enumerate(cast(list[Any], node)):
+                    walk(value, f"{path}/{index}")
+            case _:
+                pass
 
     walk(document, "$")

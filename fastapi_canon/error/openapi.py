@@ -1,16 +1,17 @@
 from __future__ import annotations
 
 import copy
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
 from fastapi import FastAPI
-from pydantic import ValidationError
 from starlette.routing import BaseRoute, Match, NoMatchFound
 from starlette.types import Receive, Scope, Send
 
-from fastapi_canon.error.contracts import (
+from fastapi_canon.errors import CanonStateError, ErrorConfigurationError
+
+from .contracts import (
     ERRORS_EXTENSION,
     HTTP_STATUSES_EXTENSION,
     INSTALLED_OPENAPI_STATE_KEY,
@@ -21,23 +22,30 @@ from fastapi_canon.error.contracts import (
     errors_by_identity,
     iter_operations,
 )
-from fastapi_canon.error.problem import Problem
-from fastapi_canon.error.types import (
-    CODE_PATTERN,
-    JsonValue,
-    OpenAPIResponse,
-    OpenAPIResponses,
-    ProblemSchema,
-    http_problem_title,
+from .responses import (
+    add_builtin_response,
+    compose_inherited_responses,
+    identify_problem_types,
+    replace_default_validation_response,
+    retain_success_content,
 )
-from fastapi_canon.errors import ErrorConfigurationError
+from .schemas import (
+    add_problem_component,
+    compile_error_schema,
+    compile_problem_schema,
+    generic_problem_schema,
+    http_component_name,
+    http_problem_schema,
+    internal_error_schema,
+    request_validation_schema,
+    rewrite_local_definitions,
+)
+from .streams import compile_stream_contract
+from .types import JsonValue
 
 if TYPE_CHECKING:
     from starlette.datastructures import URLPath
 
-    from fastapi_canon.response import CanonResponse
-
-_PROBLEM_MEDIA_TYPE = "application/problem+json"
 _MISSING = object()
 
 
@@ -56,7 +64,7 @@ class InheritedContract(BaseRoute):
         raise NoMatchFound(name, path_params)
 
     async def handle(self, scope: Scope, receive: Receive, send: Send) -> None:
-        raise RuntimeError("An inherited error contract is not an endpoint")
+        raise CanonStateError("An inherited error contract is not an endpoint")
 
 
 def inherited_contract(route: object) -> tuple[tuple[AnyError, ...], tuple[int, ...]]:
@@ -65,10 +73,11 @@ def inherited_contract(route: object) -> tuple[tuple[AnyError, ...], tuple[int, 
         for callback in getattr(route, "callbacks", None) or ()
         if isinstance(callback, InheritedContract)
     ]
-    errors = {id(error): error for marker in markers for error in marker.errors}
-    statuses = dict.fromkeys(
-        status for marker in markers for status in marker.http_statuses
-    )
+    errors: dict[int, AnyError] = {}
+    statuses: dict[int, None] = {}
+    for marker in markers:
+        errors.update((id(error), error) for error in marker.errors)
+        statuses.update(dict.fromkeys(marker.http_statuses))
     return tuple(errors.values()), tuple(statuses)
 
 
@@ -134,104 +143,6 @@ class _OpenAPIConfiguration:
     include_internal_error: bool
 
 
-def compile_responses(
-    registry: ErrorCatalog,
-    errors: Sequence[AnyError],
-    *,
-    http_statuses: Sequence[int] = (),
-    success: CanonResponse | None = None,
-) -> OpenAPIResponses:
-    grouped: dict[int, list[AnyError]] = {}
-    for error in errors:
-        if not registry.contains(error):
-            msg = f"error {error.code!r} does not belong to this registry"
-            raise ErrorConfigurationError(msg)
-        grouped.setdefault(error.status, []).append(error)
-
-    seen_http_statuses: set[int] = set()
-    for index, status in enumerate(http_statuses):
-        if (
-            not isinstance(status, int)
-            or isinstance(status, bool)
-            or not 400 <= status <= 599
-        ):
-            msg = f"http_statuses[{index}] must be between 400 and 599"
-            raise ErrorConfigurationError(msg)
-        if status in seen_http_statuses:
-            msg = f"http_statuses[{index}] duplicates status {status}"
-            raise ErrorConfigurationError(msg)
-        conflicting_error = next(
-            (
-                error
-                for error in grouped.get(status, ())
-                if error.code == f"http_{status}"
-            ),
-            None,
-        )
-        if conflicting_error is not None:
-            msg = (
-                f"generic HTTP status {status} conflicts with domain error code "
-                f"{conflicting_error.code!r}"
-            )
-            raise ErrorConfigurationError(msg)
-        seen_http_statuses.add(status)
-
-    statuses = dict.fromkeys((*grouped, *http_statuses))
-    result: OpenAPIResponses = {
-        status: _response_for_contracts(
-            grouped.get(status, ()),
-            http_status=status if status in seen_http_statuses else None,
-        )
-        for status in statuses
-    }
-    if success is not None:
-        if success.status in result:
-            msg = f"success response conflicts with error status {success.status}"
-            raise ErrorConfigurationError(msg)
-        return {**success.responses(), **result}
-    return result
-
-
-def compile_problem_schema(
-    registry: ErrorCatalog,
-    error: AnyError,
-    *,
-    include_status: bool,
-) -> ProblemSchema:
-    type_uri = registry.type_uri_for(error)
-    if type_uri is None:
-        msg = f"error {error.code!r} has no resolved problem type URI"
-        raise ErrorConfigurationError(msg)
-    schema = _problem_schema(
-        error.effective_schema_name,
-        type_uri=type_uri,
-        status=error.status if include_status else None,
-        code=error.code,
-    )
-    properties, required = schema["properties"], schema["required"]
-    if error.extensions_model is not None:
-        extension_schema = error.extensions_model.model_json_schema(
-            mode="serialization", by_alias=True
-        )
-        extension_properties = extension_schema.get("properties", {})
-        properties.update(extension_properties)
-        required.extend(extension_schema.get("required", []))
-        if "$defs" in extension_schema:
-            schema["$defs"] = copy.deepcopy(extension_schema["$defs"])
-    elif isinstance(error.extensions, Mapping):
-        for name, value in error.extensions.items():
-            properties[name] = _schema_for_static_value(value)
-            required.append(name)
-
-    if error.example is not None:
-        example = _thaw(error.example)
-        _validate_example(error, type_uri, example)
-        if not include_status:
-            example.pop("status", None)
-        schema["examples"] = [example]
-    return schema
-
-
 class _OpenAPIInstallation:
     def __init__(
         self,
@@ -243,7 +154,7 @@ class _OpenAPIInstallation:
 def _inherited_operations(
     app: FastAPI,
 ) -> dict[str, tuple[tuple[AnyError, ...], tuple[int, ...]]]:
-    from fastapi_canon.routing.traversal import iter_contract_routes
+    from fastapi_canon.traversal import iter_contract_routes
 
     result: dict[str, tuple[tuple[AnyError, ...], tuple[int, ...]]] = {}
     for path, route in iter_contract_routes(app.routes, include_mounts=False):
@@ -266,23 +177,23 @@ def _compile_document(
     result = copy.deepcopy(document)
     components = result.setdefault("components", {}).setdefault("schemas", {})
     if registry is not None:
-        _add_problem_component(components, "Problem", _generic_problem_schema())
+        add_problem_component(components, "Problem", generic_problem_schema())
 
         for error in registry.errors:
-            _add_problem_component(
+            add_problem_component(
                 components,
                 error.effective_schema_name,
-                _compile_error_schema(registry, error),
+                compile_error_schema(registry, error),
             )
 
     if include_validation_error:
         if registry is None:
             msg = "validation error normalization requires an error registry"
             raise ErrorConfigurationError(msg)
-        _add_problem_component(
+        add_problem_component(
             components,
             "RequestValidationProblem",
-            _request_validation_schema(registry),
+            request_validation_schema(registry),
         )
 
     if include_internal_error:
@@ -290,8 +201,8 @@ def _compile_document(
             raise ErrorConfigurationError(
                 "internal error normalization requires type_base"
             )
-        _add_problem_component(
-            components, "InternalServerProblem", _internal_error_schema(registry)
+        add_problem_component(
+            components, "InternalServerProblem", internal_error_schema(registry)
         )
 
     operation_ids: dict[str, str] = {}
@@ -333,13 +244,13 @@ def _compile_document(
                 error = lookup[identity]
                 name = error.effective_schema_name + "Embedded"
                 schema = compile_problem_schema(registry, error, include_status=False)
-                _add_problem_component(
-                    components, name, _rewrite_local_definitions(schema, name)
+                add_problem_component(
+                    components, name, rewrite_local_definitions(schema, name)
                 )
                 stream["problems"].append({"$ref": f"#/components/schemas/{name}"})
         responses = operation.setdefault("responses", {})
         if stream is not None:
-            _compile_stream_contract(stream, responses, components, registry=registry)
+            compile_stream_contract(stream, responses, components, registry=registry)
 
         _errors, http_statuses, _success = contracts_from_responses(
             path, responses, lookup
@@ -352,7 +263,7 @@ def _compile_document(
             if operation.get("callbacks") == {}:
                 del operation["callbacks"]
             shared, shared_statuses = inherited[path]
-            _compose_inherited_responses(
+            compose_inherited_responses(
                 path,
                 responses,
                 registry,
@@ -369,22 +280,22 @@ def _compile_document(
             )
             raise ErrorConfigurationError(msg)
         for status in http_statuses:
-            _add_problem_component(
-                components, _http_component_name(status), _http_problem_schema(status)
+            add_problem_component(
+                components, http_component_name(status), http_problem_schema(status)
             )
         for response in responses.values():
             if isinstance(response, dict):
                 if ERRORS_EXTENSION in response or HTTP_STATUSES_EXTENSION in response:
-                    _identify_problem_types(path, response, components)
+                    identify_problem_types(path, response, components)
                 response.pop(ERRORS_EXTENSION, None)
                 response.pop(HTTP_STATUSES_EXTENSION, None)
                 success_media_type = response.pop(SUCCESS_EXTENSION, _MISSING)
                 if success_media_type is not _MISSING:
-                    _retain_success_content(response, success_media_type)
+                    retain_success_content(response, success_media_type)
         if include_validation_error:
-            _replace_default_validation_response(responses)
+            replace_default_validation_response(responses)
             if "422" in responses:
-                _add_builtin_response(
+                add_builtin_response(
                     components,
                     responses,
                     422,
@@ -393,7 +304,7 @@ def _compile_document(
                     title="Request validation failed",
                 )
         if include_internal_error:
-            _add_builtin_response(
+            add_builtin_response(
                 components,
                 responses,
                 500,
@@ -403,499 +314,3 @@ def _compile_document(
             )
 
     return result
-
-
-def _compile_error_schema(
-    registry: ErrorCatalog,
-    error: AnyError,
-) -> ProblemSchema:
-    return cast(
-        ProblemSchema,
-        _rewrite_local_definitions(
-            compile_problem_schema(registry, error, include_status=True),
-            error.effective_schema_name,
-        ),
-    )
-
-
-def _compose_inherited_responses(
-    path: str,
-    responses: dict[str, Any],
-    registry: ErrorCatalog,
-    *,
-    shared: tuple[tuple[AnyError, ...], tuple[int, ...]],
-    local: tuple[tuple[AnyError, ...], tuple[int, ...]],
-) -> None:
-    errors = tuple({id(error): error for error in (*shared[0], *local[0])}.values())
-    generated = compile_responses(
-        registry, errors, http_statuses=tuple(dict.fromkeys((*shared[1], *local[1])))
-    )
-    for status in dict.fromkeys((*(error.status for error in shared[0]), *shared[1])):
-        key = str(status)
-        existing = responses.get(key)
-        if (
-            existing is not None
-            and ERRORS_EXTENSION not in existing
-            and HTTP_STATUSES_EXTENSION not in existing
-            and not (status == 422 and _is_default_validation_response(existing))
-        ):
-            msg = (
-                f"route {path!r} inherits response status {status} from an "
-                "including router, which conflicts with a FastAPI responses "
-                "declaration"
-            )
-            raise ErrorConfigurationError(msg)
-        responses[key] = generated[status]
-
-
-def _retain_success_content(response: dict[str, Any], media_type: object) -> None:
-    if media_type is None or media_type == "":
-        response.pop("content", None)
-        return
-    if not isinstance(media_type, str):
-        msg = "compiled success response contains invalid media type metadata"
-        raise ErrorConfigurationError(msg)
-    content = response.get("content")
-    if not isinstance(content, dict) or media_type not in content:
-        msg = f"compiled success response is missing media type {media_type!r}"
-        raise ErrorConfigurationError(msg)
-    response["content"] = {media_type: content[media_type]}
-
-
-def _response_for_contracts(
-    errors: Sequence[AnyError], *, http_status: int | None
-) -> OpenAPIResponse:
-    references = [
-        f"#/components/schemas/{error.effective_schema_name}" for error in errors
-    ]
-    titles = [error.title for error in errors]
-    codes = [error.code for error in errors]
-    if http_status is not None:
-        references.append(f"#/components/schemas/{_http_component_name(http_status)}")
-        titles.append(http_problem_title(http_status))
-        codes.append(f"http_{http_status}")
-
-    if len(references) == 1:
-        schema: dict[str, Any] = {"$ref": references[0]}
-        description = errors[0].description or errors[0].title if errors else titles[0]
-    else:
-        schema = {
-            "oneOf": [{"$ref": reference} for reference in references],
-            "discriminator": {
-                "propertyName": "code",
-                "mapping": {
-                    code: reference
-                    for code, reference in zip(codes, references, strict=True)
-                },
-            },
-        }
-        description = "Possible problems: " + ", ".join(titles)
-
-    response: OpenAPIResponse = {
-        "description": description,
-        "content": {_PROBLEM_MEDIA_TYPE: {"schema": schema}},
-    }
-    if errors:
-        response[ERRORS_EXTENSION] = [str(id(error)) for error in errors]
-    if http_status is not None:
-        response[HTTP_STATUSES_EXTENSION] = [http_status]
-    headers: dict[str, Any] = {}
-    for error in errors:
-        for name, definition in (error.openapi_headers or {}).items():
-            existing = next(
-                (known for known in headers if known.lower() == name.lower()), None
-            )
-            candidate = _thaw(definition)
-            if existing is not None and headers[existing] != candidate:
-                msg = f"conflicting OpenAPI header {name!r} for status {error.status}"
-                raise ErrorConfigurationError(msg)
-            headers[name] = candidate
-    if headers:
-        response["headers"] = headers
-    return response
-
-
-def _identify_problem_types(
-    path: str, response: dict[str, Any], components: dict[str, Any]
-) -> None:
-    schema = response["content"][_PROBLEM_MEDIA_TYPE]["schema"]
-    variants = schema.get("oneOf")
-    if not isinstance(variants, list):
-        return
-    mapping: dict[str, str] = {}
-    for variant in variants:
-        reference = variant["$ref"]
-        component = components[reference.removeprefix("#/components/schemas/")]
-        type_uri = component["properties"]["type"]["const"]
-        if type_uri in mapping:
-            raise ErrorConfigurationError(
-                f"route {path!r} has ambiguous problem type {type_uri!r}"
-            )
-        mapping[type_uri] = reference
-    schema["discriminator"] = {"propertyName": "type", "mapping": mapping}
-
-
-def _http_problem_schema(status: int) -> ProblemSchema:
-    return _problem_schema(
-        _http_component_name(status),
-        type_uri="about:blank",
-        status=status,
-        code=f"http_{status}",
-    )
-
-
-def _http_component_name(status: int) -> str:
-    return f"Http{status}Problem"
-
-
-def _merge_error_responses(
-    target: dict[str, Any], generated: Mapping[int | str, dict[str, Any]]
-) -> None:
-    for status, response in generated.items():
-        key = str(status)
-        existing = target.get(key)
-        if existing is None:
-            target[key] = response
-            continue
-        content = existing.setdefault("content", {})
-        if _PROBLEM_MEDIA_TYPE in content:
-            msg = f"manual response {key} already defines {_PROBLEM_MEDIA_TYPE!r}"
-            raise ErrorConfigurationError(msg)
-        content[_PROBLEM_MEDIA_TYPE] = response["content"][_PROBLEM_MEDIA_TYPE]
-        _merge_response_members(existing, response, key)
-
-
-def _merge_response_members(
-    existing: dict[str, Any], generated: dict[str, Any], status: str
-) -> None:
-    generated_headers = cast(dict[str, Any], generated.get("headers", {}))
-    existing_headers = existing.setdefault("headers", {}) if generated_headers else {}
-    for name, definition in generated_headers.items():
-        collision = next(
-            (known for known in existing_headers if known.lower() == name.lower()), None
-        )
-        if collision is not None and existing_headers[collision] != definition:
-            msg = f"manual response {status} conflicts on header {name!r}"
-            raise ErrorConfigurationError(msg)
-        existing_headers[name] = definition
-
-
-def _replace_default_validation_response(responses: dict[str, Any]) -> None:
-    response = responses.get("422")
-    if not isinstance(response, dict) or not _is_default_validation_response(response):
-        return
-    content = response["content"]
-    content.pop("application/json")
-    content[_PROBLEM_MEDIA_TYPE] = {
-        "schema": {"$ref": "#/components/schemas/RequestValidationProblem"}
-    }
-    response["description"] = "Request validation failed"
-
-
-def _is_default_validation_response(response: Any) -> bool:
-    if not isinstance(response, dict):
-        return False
-    content = response.get("content")
-    if not isinstance(content, dict):
-        return False
-    application_json = content.get("application/json")
-    if not isinstance(application_json, dict):
-        return False
-    schema = application_json.get("schema")
-    return schema == {"$ref": "#/components/schemas/HTTPValidationError"}
-
-
-def _request_validation_schema(registry: ErrorCatalog) -> ProblemSchema:
-    if registry.type_base is None:
-        msg = "type_base is required for the request validation schema"
-        raise ErrorConfigurationError(msg)
-    code = "request_validation_error"
-    schema = _problem_schema(
-        "RequestValidationProblem",
-        type_uri=f"{registry.type_base}/{code}",
-        status=422,
-        code=code,
-    )
-    schema["properties"]["errors"] = {
-        "type": "array",
-        "items": {
-            "type": "object",
-            "properties": {
-                "code": {"type": "string"},
-                "detail": {"type": "string"},
-                "pointer": {"type": "string"},
-                "parameter": {"type": "string"},
-                "in": {
-                    "type": "string",
-                    "enum": ["path", "query", "header", "cookie"],
-                },
-            },
-            "required": ["code", "detail"],
-            "additionalProperties": False,
-        },
-    }
-    schema["required"].append("errors")
-    return schema
-
-
-def _rewrite_local_definitions(value: Any, component: str) -> Any:
-    if isinstance(value, dict):
-        rewritten: dict[str, Any] = {}
-        for key, item in value.items():
-            if key == "$ref" and isinstance(item, str):
-                rewritten[key] = item.replace(
-                    "#/$defs/", f"#/components/schemas/{component}/$defs/"
-                )
-            else:
-                rewritten[key] = _rewrite_local_definitions(item, component)
-        return rewritten
-    if isinstance(value, list):
-        return [_rewrite_local_definitions(item, component) for item in value]
-    return value
-
-
-def _schema_for_static_value(value: JsonValue) -> dict[str, JsonValue]:
-    thawed = _thaw(value)
-    return {"const": thawed, "type": _json_type(thawed)}
-
-
-def _json_type(value: object) -> str:
-    match value:
-        case None:
-            return "null"
-        case bool():
-            return "boolean"
-        case int():
-            return "integer"
-        case float():
-            return "number"
-        case str():
-            return "string"
-        case list():
-            return "array"
-        case _:
-            return "object"
-
-
-def _validate_example(error: AnyError, type_uri: str, example: dict[str, Any]) -> None:
-    expected = {
-        "type": type_uri,
-        "status": error.status,
-        "code": error.code,
-    }
-    for name, value in expected.items():
-        if example.get(name) != value:
-            msg = f"example for error {error.code!r} has invalid {name!r}"
-            raise ErrorConfigurationError(msg)
-    if isinstance(error.extensions, Mapping):
-        for name, value in error.extensions.items():
-            if example.get(name) != _thaw(value):
-                msg = (
-                    f"example for error {error.code!r} has invalid extension "
-                    f"member {name!r}"
-                )
-                raise ErrorConfigurationError(msg)
-    try:
-        Problem.model_validate(example)
-        if error.extensions_model is not None:
-            extension_values = {
-                name: value
-                for name, value in example.items()
-                if name not in {"type", "title", "status", "code", "detail", "instance"}
-            }
-            error.extensions_model.model_validate(extension_values)
-    except ValidationError as validation_error:
-        msg = f"example for error {error.code!r} has invalid extension members"
-        raise ErrorConfigurationError(msg) from validation_error
-
-
-def _thaw(value: Any) -> Any:
-    if isinstance(value, Mapping):
-        return {key: _thaw(item) for key, item in value.items()}
-    if isinstance(value, tuple):
-        return [_thaw(item) for item in value]
-    return value
-
-
-def _compile_stream_contract(
-    profile: dict[str, Any],
-    responses: dict[str, Any],
-    components: dict[str, Any],
-    *,
-    registry: ErrorCatalog | None,
-) -> None:
-    base = registry.type_base if registry is not None else None
-    internal_type = (
-        f"{base}/internal_server_error"
-        if base
-        else "urn:fastapi-canon:internal_server_error"
-    )
-    internal = _problem_document(
-        "Problem",
-        {
-            "type": {
-                "type": "string",
-                "format": "uri-reference",
-                "const": internal_type,
-            },
-            "title": {"type": "string"},
-            "code": {
-                "type": "string",
-                "pattern": CODE_PATTERN.pattern,
-                "const": "internal_server_error",
-            },
-        },
-    )
-    name = "CanonInternalServerErrorEmbedded"
-    _add_problem_component(components, name, internal)
-    problems = [*profile["problems"], {"$ref": f"#/components/schemas/{name}"}]
-    for status, response in responses.items():
-        media = response.get("content", {}).get("text/event-stream")
-        if not str(status).startswith("2") or not isinstance(media, dict):
-            continue
-        business = copy.deepcopy(media.get("itemSchema"))
-        if not isinstance(business, dict):
-            raise ErrorConfigurationError(
-                "Canon streams require a typed SSE item schema"
-            )
-        profile["businessItemSchema"] = copy.deepcopy(business)
-        business.setdefault("properties", {}).setdefault("event", {}).update(
-            {"not": {"pattern": "^canon\\."}}
-        )
-        media["itemSchema"] = {
-            "oneOf": [
-                business,
-                _control_event("canon.problem", {"anyOf": problems}),
-                _control_event(
-                    "canon.complete", {"type": "object", "maxProperties": 0}
-                ),
-            ]
-        }
-
-
-def _control_event(event: str, data: dict[str, JsonValue]) -> dict[str, JsonValue]:
-    return {
-        "type": "object",
-        "properties": {
-            "event": {"type": "string", "const": event},
-            "data": {
-                "type": "string",
-                "contentMediaType": "application/json",
-                "contentSchema": data,
-            },
-        },
-        "required": ["event", "data"],
-    }
-
-
-def _add_problem_component(
-    components: dict[str, Any], name: str, schema: ProblemSchema
-) -> None:
-    schema = {**schema, "x-canon-problem": True}
-    existing = components.get(name)
-    if existing is not None and existing != schema:
-        msg = f"OpenAPI component {name!r} already exists with another schema"
-        raise ErrorConfigurationError(msg)
-    components[name] = schema
-
-
-def _add_builtin_response(
-    components: dict[str, Any],
-    responses: dict[str, Any],
-    status: int,
-    *,
-    code: str,
-    component: str,
-    title: str,
-) -> None:
-    reference = f"#/components/schemas/{component}"
-    response = responses.setdefault(str(status), {"description": title})
-    if "$ref" in response:
-        return
-    content = response.setdefault("content", {})
-    problem = content.setdefault(_PROBLEM_MEDIA_TYPE, {"schema": {"$ref": reference}})
-    schema = problem["schema"]
-    if schema == {"$ref": reference}:
-        return
-    discriminator = schema.get("discriminator", {})
-    mapping = discriminator.get("mapping", {})
-    if "$ref" in schema:
-        existing_reference = schema["$ref"]
-        existing_component = components.get(existing_reference.rsplit("/", 1)[-1], {})
-        existing_code = (
-            existing_component.get("properties", {}).get("code", {}).get("const")
-        )
-        if not isinstance(existing_code, str):
-            return
-        if existing_code == code:
-            raise ErrorConfigurationError(
-                f"problem code {code!r} conflicts with normalization"
-            )
-        problem["schema"] = {
-            "oneOf": [{"$ref": existing_reference}, {"$ref": reference}],
-            "discriminator": {
-                "propertyName": "code",
-                "mapping": {existing_code: existing_reference, code: reference},
-            },
-        }
-    elif "oneOf" in schema and mapping:
-        if code in mapping:
-            if mapping[code] != reference:
-                raise ErrorConfigurationError(
-                    f"problem code {code!r} conflicts with normalization"
-                )
-            return
-        property_name = discriminator["propertyName"]
-        identity = components[component]["properties"][property_name]["const"]
-        schema["oneOf"].append({"$ref": reference})
-        mapping[identity] = reference
-
-
-def _internal_error_schema(registry: ErrorCatalog) -> ProblemSchema:
-    code = "internal_server_error"
-    return _problem_schema(
-        "InternalServerProblem",
-        type_uri=f"{registry.type_base}/{code}",
-        status=500,
-        code=code,
-    )
-
-
-def _generic_problem_schema() -> ProblemSchema:
-    return _problem_document(
-        "Problem",
-        {
-            "type": {"type": "string", "format": "uri-reference"},
-            "title": {"type": "string"},
-            "status": {"type": "integer", "minimum": 100, "maximum": 599},
-            "code": {"type": "string", "pattern": CODE_PATTERN.pattern},
-        },
-    )
-
-
-def _problem_schema(
-    name: str, *, type_uri: str, status: int | None, code: str
-) -> ProblemSchema:
-    members: dict[str, JsonValue] = {
-        "type": {"type": "string", "format": "uri-reference", "const": type_uri},
-        "title": {"type": "string"},
-    }
-    if status is not None:
-        members["status"] = {"type": "integer", "const": status}
-    members["code"] = {"type": "string", "const": code}
-    return _problem_document(name, members)
-
-
-def _problem_document(name: str, members: dict[str, JsonValue]) -> ProblemSchema:
-    return {
-        "type": "object",
-        "title": name,
-        "description": "RFC 9457 Problem Details with a stable application code.",
-        "properties": {
-            **members,
-            "detail": {"type": "string"},
-            "instance": {"type": "string", "format": "uri-reference"},
-        },
-        "required": list(members),
-        "additionalProperties": True,
-    }

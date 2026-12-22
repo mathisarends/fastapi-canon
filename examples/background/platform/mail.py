@@ -2,11 +2,11 @@ from email.message import EmailMessage
 from uuid import UUID
 
 
-class LocalMailbox:
+class DeliverLocally:
     def __init__(self) -> None:
         self.messages: dict[UUID, EmailMessage] = {}
 
-    async def send(self, recipient: str, body: str, *, key: UUID) -> None:
+    async def __call__(self, recipient: str, body: str, *, key: UUID) -> None:
         message = EmailMessage()
         message["To"] = recipient
         message["Subject"] = "Welcome"

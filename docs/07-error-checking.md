@@ -181,7 +181,7 @@ These cases stay `CAN003`; the message names what to fix:
   async or generator factories.
 
 Measure the checker on your own runner with
-`uv run --locked python scripts/benchmark_error_contracts.py --output dist/checker-benchmark.json`.
+`uv run --locked python scripts/benchmark_errors.py --output dist/checker-benchmark.json`.
 
 ---
 

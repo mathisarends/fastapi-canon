@@ -311,19 +311,9 @@ def test_cli_warns_about_a_raw_get_with_no_documented_content(
     assert 'CanonResponse.binary("*/*", status=200)' in issue["hint"]
 
 
-@pytest.mark.parametrize(
-    ("target", "status", "events"),
-    [
-        ("create_app", 0, ["released", "finalized"]),
-        ("conflicting_app", 2, ["released", "finalized"]),
-        ("failing_app", 2, ["released", "finalized"]),
-        ("app", 0, []),
-        ("bare", 2, []),
-    ],
-)
-def test_cli_checks_installed_apps_and_releases_only_factory_resources(
-    tmp_path: Path, target: str, status: int, events: list[str]
-) -> None:
+def _check_owned_target(
+    tmp_path: Path, target: str
+) -> tuple[subprocess.CompletedProcess[str], Path]:
     (tmp_path / "owned.py").write_text(
         dedent("""
         import asyncio
@@ -407,20 +397,48 @@ def test_cli_checks_installed_apps_and_releases_only_factory_resources(
         text=True,
         timeout=30,
     )
+    return result, log
+
+
+@pytest.mark.parametrize(
+    ("target", "status", "complete", "events"),
+    [
+        pytest.param("create_app", 0, True, ["released", "finalized"], id="create_app"),
+        pytest.param(
+            "conflicting_app", 2, False, ["released", "finalized"], id="conflicting_app"
+        ),
+        pytest.param("app", 0, True, [], id="app"),
+    ],
+)
+def test_cli_checks_installed_apps_and_releases_only_factory_resources(
+    tmp_path: Path, target: str, status: int, complete: bool, events: list[str]
+) -> None:
+    result, log = _check_owned_target(tmp_path, target)
     assert result.returncode == status, result.stdout + result.stderr
     report = json.loads(result.stdout)
-    if target == "bare":
-        assert "Build a Composition" in report["error"]
-    elif target == "failing_app":
-        assert report == {
-            "error": "Cannot close app from factory 'owned:failing_app' (RuntimeError)"
-        }
-        assert result.stderr == ""
-    else:
-        assert report["schema_version"] == 1
-        assert report["complete"] == (status == 0)
-        assert report["has_errors"] == (status != 0)
+    assert report["schema_version"] == 1
+    assert report["complete"] is complete
+    assert report["has_errors"] is not complete
     assert log.read_text().splitlines() == events
+
+
+def test_cli_reports_factory_cleanup_failures_after_releasing_resources(
+    tmp_path: Path,
+) -> None:
+    result, log = _check_owned_target(tmp_path, "failing_app")
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert json.loads(result.stdout) == {
+        "error": "Cannot close app from factory 'owned:failing_app' (RuntimeError)"
+    }
+    assert result.stderr == ""
+    assert log.read_text().splitlines() == ["released", "finalized"]
+
+
+def test_cli_rejects_apps_without_a_composition(tmp_path: Path) -> None:
+    result, log = _check_owned_target(tmp_path, "bare")
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "Build a Composition" in json.loads(result.stdout)["error"]
+    assert log.read_text().splitlines() == []
 
 
 def test_cli_rejects_targets_without_an_installed_composition(
@@ -446,11 +464,9 @@ def test_cli_rejects_targets_without_an_installed_composition(
     assert "FastAPI application" in json.loads(result.stdout)["error"]
 
 
-@pytest.mark.parametrize("namespace", [None, "projects"])
-@pytest.mark.parametrize("output_format", ["text", "json"])
-def test_cli_reports_automatic_http_sse_id_collisions(
+def _check_collisions(
     tmp_path: Path, namespace: str | None, output_format: str
-) -> None:
+) -> subprocess.CompletedProcess[str]:
     (tmp_path / "collision.py").write_text(
         dedent(f"""
         from collections.abc import AsyncIterator
@@ -492,23 +508,45 @@ def test_cli_reports_automatic_http_sse_id_collisions(
         check=False,
     )
     assert result.returncode == 1, result.stdout + result.stderr
-    identity = "projects.events" if namespace is not None else "events"
-    if output_format == "json":
-        report = json.loads(result.stdout)
-        assert report["has_errors"] is True
-        (issue,) = report["issues"]
-        assert issue["code"] == "canon.routing.E002"
-        assert issue["message"] == f"Duplicate operation ID {identity!r}"
-        assert issue["feature_names"] == ["projects", "archive"]
-        assert issue["locations"] == ["GET /projects/current", "GET /v1/archive/events"]
-        assert "operation_id" in issue["hint"]
-    else:
-        assert (
-            f"canon.routing.E002: Duplicate operation ID {identity!r}" in result.stdout
-        )
-        assert "GET /projects/current" in result.stdout
-        assert "GET /v1/archive/events" in result.stdout
-        assert "operation_id" in result.stdout
+    return result
+
+
+@pytest.mark.parametrize(
+    ("namespace", "identity"),
+    [
+        pytest.param(None, "events", id="default-namespace"),
+        pytest.param("projects", "projects.events", id="router-namespace"),
+    ],
+)
+def test_cli_reports_automatic_http_sse_id_collisions_as_json(
+    tmp_path: Path, namespace: str | None, identity: str
+) -> None:
+    result = _check_collisions(tmp_path, namespace, "json")
+    report = json.loads(result.stdout)
+    assert report["has_errors"] is True
+    (issue,) = report["issues"]
+    assert issue["code"] == "canon.routing.E002"
+    assert issue["message"] == f"Duplicate operation ID {identity!r}"
+    assert issue["feature_names"] == ["projects", "archive"]
+    assert issue["locations"] == ["GET /projects/current", "GET /v1/archive/events"]
+    assert "operation_id" in issue["hint"]
+
+
+@pytest.mark.parametrize(
+    ("namespace", "identity"),
+    [
+        pytest.param(None, "events", id="default-namespace"),
+        pytest.param("projects", "projects.events", id="router-namespace"),
+    ],
+)
+def test_cli_reports_automatic_http_sse_id_collisions_as_text(
+    tmp_path: Path, namespace: str | None, identity: str
+) -> None:
+    result = _check_collisions(tmp_path, namespace, "text")
+    assert f"canon.routing.E002: Duplicate operation ID {identity!r}" in result.stdout
+    assert "GET /projects/current" in result.stdout
+    assert "GET /v1/archive/events" in result.stdout
+    assert "operation_id" in result.stdout
 
 
 def test_cli_checks_configured_applications_in_separate_processes(

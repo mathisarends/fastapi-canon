@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Annotated, Any, TypeAliasType, get_args, get_o
 from fastapi import Depends
 from starlette.requests import HTTPConnection
 
-from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.errors import ConfigurationError, ContainerUnavailableError
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,7 +174,7 @@ def injected_resolver(dependency: Any) -> Any:
             return await admission.resolve(dependency)
         container = getattr(connection.state, "dishka_container", None)
         if container is None:
-            raise RuntimeError(
+            raise ContainerUnavailableError(
                 "Inject[...] and FromDishka[...] need a Dishka request container. "
                 "Install the router with Composition(...).build(app), or call "
                 "dishka.integrations.fastapi.setup_dishka(container, app)."

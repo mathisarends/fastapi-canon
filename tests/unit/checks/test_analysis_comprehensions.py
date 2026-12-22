@@ -71,11 +71,20 @@ def analyze(
         "{require_item(item): item for item in item_ids}",
     ],
 )
-@pytest.mark.parametrize("mapping", ["none", "registered", "declared"])
+@pytest.mark.parametrize(
+    ("mapping", "expected_status", "codes"),
+    [
+        pytest.param("none", 1, ["CAN002"], id="none"),
+        pytest.param("registered", 1, ["CAN001"], id="registered"),
+        pytest.param("declared", 0, [], id="declared"),
+    ],
+)
 def test_eager_forms_keep_mapping_and_declaration_diagnostics(
     analyze: Callable[..., tuple[int, dict[str, Any]]],
     expression: str,
     mapping: str,
+    expected_status: int,
+    codes: list[str],
 ) -> None:
     status, report = analyze(
         f"""
@@ -87,14 +96,11 @@ def endpoint(item_ids: list[int]):
     )
     (operation,) = report["operations"]
     assert operation["complete"]
-    if mapping == "declared":
-        assert status == 0 and operation["diagnostics"] == []
-    else:
-        assert status == 1
-        (diagnostic,) = operation["diagnostics"]
-        assert diagnostic["code"] == ("CAN001" if mapping == "registered" else "CAN002")
-        assert diagnostic["trace"] == ["api.endpoint", "api.require_item"]
-        assert diagnostic["path"].endswith("api.py")
+    assert status == expected_status
+    assert [
+        (item["code"], item["trace"], item["path"].endswith("api.py"))
+        for item in operation["diagnostics"]
+    ] == [(code, ["api.endpoint", "api.require_item"], True) for code in codes]
 
 
 def test_iterable_filters_and_results_keep_independent_traces(

@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 import pytest
 from fastapi_canon import Inject
-from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
+from fastapi_canon.websockets import CanonWebSocketRouter
 
 
 @dataclass

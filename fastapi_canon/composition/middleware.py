@@ -9,13 +9,14 @@ from fastapi import FastAPI
 from starlette.middleware import Middleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from fastapi_canon.composition.lifespans import (
+from fastapi_canon.diagnostics import qualified_name
+from fastapi_canon.errors import FeatureConfigurationError
+
+from .lifespans import (
     ApplicationLifespan,
     callable_injection,
     read_signature,
 )
-from fastapi_canon.diagnostics import qualified_name
-from fastapi_canon.errors import FeatureConfigurationError
 
 
 def middleware_dependencies(declared: Middleware) -> tuple[tuple[str, Any], ...]:
@@ -34,14 +35,17 @@ def middleware_dependencies(declared: Middleware) -> tuple[tuple[str, Any], ...]
     return injection.dependencies
 
 
+class OuterMiddleware(Middleware):
+    pass
+
+
 def install_middleware(
-    app: FastAPI,
-    declared: tuple[Middleware, ...],
-    *,
-    outer: tuple[Middleware, ...],
+    app: FastAPI, declared: tuple[Middleware, ...]
 ) -> tuple[ApplicationLifespan, ...]:
     startup = _StartupFailure()
-    bound = tuple(_bind(app, entry, startup) for entry in declared)
+    inner = tuple(entry for entry in declared if not isinstance(entry, OuterMiddleware))
+    outer = tuple(entry for entry in declared if isinstance(entry, OuterMiddleware))
+    bound = tuple(_bind(app, entry, startup) for entry in inner)
     bound_outer = tuple(_bind(app, entry, startup) for entry in outer)
     app.user_middleware[:0] = bound
     if bound_outer:
@@ -49,7 +53,7 @@ def install_middleware(
     injected = any(
         entry is not original
         for entry, original in zip(
-            (*bound, *bound_outer), (*declared, *outer), strict=True
+            (*bound, *bound_outer), (*inner, *outer), strict=True
         )
     )
     return (startup,) if injected else ()

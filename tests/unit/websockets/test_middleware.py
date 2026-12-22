@@ -17,9 +17,10 @@ from fastapi_canon.websockets import (
     RpcRejection,
     RpcRequestScope,
     RpcStreamScope,
+    ServeOptions,
     WebSocketNamespace,
 )
-from fastapi_canon.websockets.adapters.fastapi import (
+from fastapi_canon.websockets.adapters import (
     CanonWebSocketRouter,
     serve_websocket,
 )
@@ -27,6 +28,7 @@ from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.testing import InMemorySocket, RpcTestClient
 from starlette.testclient import WebSocketDenialResponse
 
+from tests.fixtures.lifetimes import cancelling
 from tests.fixtures.websockets import router_for
 
 request_id: ContextVar[object] = ContextVar("test.request", default=None)
@@ -255,7 +257,9 @@ async def test_service_endpoint_and_serving_middleware_compose_once():
         rpc = RpcDefinition(middleware=[service])
         mounted = rpc.socket("/rpc", namespaces=[channel], middleware=[endpoint])
         socket = InMemorySocket("/rpc")
-        task = asyncio.create_task(mounted.serve(socket, middleware=[adapter]))
+        task = asyncio.create_task(
+            mounted.serve(socket, ServeOptions(middleware=[adapter]))
+        )
         await socket.client_send('{"jsonrpc":"2.0","id":1,"method":"demo.ping"}')
         assert "pong" in await socket.client_receive()
         await socket.client_disconnect()
@@ -290,8 +294,16 @@ async def test_notifications_invalid_json_and_invalid_batches_have_outcomes():
     assert all(scope.outcome.error is not None for scope in recorder.requests)
 
 
-@pytest.mark.parametrize("with_middleware", [False, True])
-async def test_request_cancellation_finishes_all_middleware(with_middleware):
+@pytest.mark.parametrize(
+    ("with_middleware", "cancelled_requests"),
+    [
+        pytest.param(False, [], id="without-middleware"),
+        pytest.param(True, [True], id="with-middleware"),
+    ],
+)
+async def test_request_cancellation_finishes_all_middleware(
+    with_middleware, cancelled_requests
+):
     async with asyncio.timeout(10):
         started = asyncio.Event()
         recorder = Recorder()
@@ -324,12 +336,30 @@ async def test_request_cancellation_finishes_all_middleware(with_middleware):
             await task
         assert len(finished) == 1
         assert isinstance(finished[0].error, asyncio.CancelledError)
-        if with_middleware:
-            assert recorder.requests[0].outcome.cancelled
+        assert [
+            scope.outcome.cancelled for scope in recorder.requests
+        ] == cancelled_requests
 
 
-@pytest.mark.parametrize("cancel", [False, True])
-async def test_stream_cleanup_and_cancellation(cancel):
+async def disconnect_peer(socket, task):
+    await socket.client_disconnect()
+    await task
+
+
+async def cancel_serving(socket, task):
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+
+@pytest.mark.parametrize(
+    ("end", "cancelled"),
+    [
+        pytest.param(disconnect_peer, False, id="disconnect"),
+        pytest.param(cancel_serving, True, id="cancel"),
+    ],
+)
+async def test_stream_cleanup_and_cancellation(end, cancelled):
     async with asyncio.timeout(10):
         recorder = Recorder()
         released = []
@@ -349,17 +379,11 @@ async def test_stream_cleanup_and_cancellation(cancel):
         socket = InMemorySocket("/media")
         task = asyncio.create_task(endpoint.serve(socket))
         assert await socket.client_receive() == b"one"
-        if cancel:
-            task.cancel()
-            with pytest.raises(asyncio.CancelledError):
-                await task
-        else:
-            await socket.client_disconnect()
-            await task
+        await end(socket, task)
         assert released == [True]
         assert recorder.frames == [("sent", 3)]
-        assert recorder.streams[0].outcome.cancelled is cancel
-        assert recorder.connections[0].outcome.cancelled is cancel
+        assert recorder.streams[0].outcome.cancelled is cancelled
+        assert recorder.connections[0].outcome.cancelled is cancelled
 
 
 async def test_handshake_rejection_is_observed():
@@ -522,7 +546,9 @@ async def test_stream_generator_and_di_cleanup_errors_are_observed():
         rpc = RpcDefinition(middleware=[recorder])
         endpoint = rpc.stream("/media", frames)
         socket = InMemorySocket("/media")
-        task = asyncio.create_task(endpoint.serve(socket, resolver=Resolver()))
+        task = asyncio.create_task(
+            endpoint.serve(socket, ServeOptions(resolver=Resolver()))
+        )
         assert await socket.client_receive() == b"one"
         await socket.client_disconnect()
         await task
@@ -531,47 +557,63 @@ async def test_stream_generator_and_di_cleanup_errors_are_observed():
         assert isinstance(recorder.connections[0].outcome.error, ValueError)
 
 
-@pytest.mark.parametrize("peer_disconnect", [False, True])
-def test_custom_handlers_report_accepted_connections_and_close_codes(peer_disconnect):
-    recorder = Recorder()
-    endpoint = RpcDefinition(middleware=[recorder]).socket(
+def custom_handler_app(middleware, handler):
+    endpoint = RpcDefinition(middleware=middleware).socket(
         "/rpc", namespaces=[WebSocketNamespace("demo")]
     )
-
-    async def handler(websocket: WebSocket) -> None:
-        await websocket.accept()
-        assert recorder.connections[0].connection is not None
-        await websocket.send_text("ready")
-        if peer_disconnect:
-            with pytest.raises(WebSocketDisconnect):
-                await websocket.receive_text()
-        else:
-            await websocket.close(4001, "custom close")
-
     router = CanonWebSocketRouter()
     router.mount(endpoint, handler=handler)
     web = FastAPI()
     web.include_router(router)
+    return web
+
+
+def test_custom_handlers_report_their_close_codes():
+    recorder = Recorder()
+
+    async def handler(websocket: WebSocket) -> None:
+        await websocket.accept()
+        assert recorder.connections[0].connection is not None
+        await websocket.close(4001, "custom close")
+
+    web = custom_handler_app([recorder], handler)
     with TestClient(web) as client, client.websocket_connect("/rpc") as socket:
-        assert socket.receive_text() == "ready"
-        if peer_disconnect:
-            socket.close(1001, "peer shutdown")
-        else:
-            assert socket.receive()["code"] == 4001
+        assert socket.receive()["code"] == 4001
     assert len(recorder.connections) == 1
     scope = recorder.connections[0]
     assert scope.connection.closed
     assert scope.outcome.accepted
     assert scope.outcome.error is None
     assert scope.outcome.accepted_duration_seconds > 0
-    assert scope.outcome.close_code is (
-        RpcConnectionClose.SHUTDOWN if peer_disconnect else RpcConnectionClose.OTHER
-    )
-    assert scope.outcome.raw_close_code == (1001 if peer_disconnect else 4001)
+    assert scope.outcome.close_code is RpcConnectionClose.OTHER
+    assert scope.outcome.raw_close_code == 4001
 
 
-@pytest.mark.parametrize("with_instrumentation", [False, True])
-def test_custom_handlers_support_activity_callbacks_on_middleware(with_instrumentation):
+def test_custom_handlers_report_peer_disconnects():
+    recorder = Recorder()
+
+    async def handler(websocket: WebSocket) -> None:
+        await websocket.accept()
+        assert recorder.connections[0].connection is not None
+        await websocket.send_text("ready")
+        with pytest.raises(WebSocketDisconnect):
+            await websocket.receive_text()
+
+    web = custom_handler_app([recorder], handler)
+    with TestClient(web) as client, client.websocket_connect("/rpc") as socket:
+        assert socket.receive_text() == "ready"
+        socket.close(1001, "peer shutdown")
+    assert len(recorder.connections) == 1
+    scope = recorder.connections[0]
+    assert scope.connection.closed
+    assert scope.outcome.accepted
+    assert scope.outcome.error is None
+    assert scope.outcome.accepted_duration_seconds > 0
+    assert scope.outcome.close_code is RpcConnectionClose.SHUTDOWN
+    assert scope.outcome.raw_close_code == 1001
+
+
+def test_custom_handlers_support_activity_callbacks_on_middleware():
     opened, closed = [], []
 
     class Instrumentation(Middleware):
@@ -585,142 +627,188 @@ def test_custom_handlers_support_activity_callbacks_on_middleware(with_instrumen
             finally:
                 closed.append(scope)
 
-    endpoint = RpcDefinition(
-        middleware=[Instrumentation()] if with_instrumentation else []
-    ).socket("/rpc", namespaces=[WebSocketNamespace("demo")])
-
     async def handler(websocket: WebSocket) -> None:
-        if not with_instrumentation:
-            scope = middleware_module.current_serving()
-            assert scope is None
-            assert websocket.send.__func__ is WebSocket.send
-            assert websocket.receive.__func__ is WebSocket.receive
         await websocket.accept()
         await websocket.close(4001, "custom close")
+
+    web = custom_handler_app([Instrumentation()], handler)
+    with TestClient(web) as client, client.websocket_connect("/rpc") as socket:
+        assert socket.receive()["code"] == 4001
+    assert len(opened) == len(closed) == 1
+    assert closed[0].connection is opened[0]
+    assert closed[0].outcome.close_code is RpcConnectionClose.OTHER
+    assert closed[0].outcome.raw_close_code == 4001
+    assert closed[0].outcome.duration_seconds >= 0
+
+
+def test_custom_handlers_without_middleware_keep_the_plain_websocket():
+    observed = []
+
+    async def handler(websocket: WebSocket) -> None:
+        observed.append(
+            (
+                middleware_module.current_serving(),
+                websocket.send.__func__,
+                websocket.receive.__func__,
+            )
+        )
+        await websocket.accept()
+        await websocket.close(4001, "custom close")
+
+    web = custom_handler_app([], handler)
+    with TestClient(web) as client, client.websocket_connect("/rpc") as socket:
+        assert socket.receive()["code"] == 4001
+    assert observed == [(None, WebSocket.send, WebSocket.receive)]
+
+
+def delegating_app(endpoint, delegated):
+    async def handler(websocket: WebSocket) -> None:
+        await serve_websocket(endpoint, websocket, ServeOptions(middleware=[delegated]))
 
     router = CanonWebSocketRouter()
     router.mount(endpoint, handler=handler)
     web = FastAPI()
     web.include_router(router)
-    with TestClient(web) as client, client.websocket_connect("/rpc") as socket:
-        assert socket.receive()["code"] == 4001
-    if with_instrumentation:
-        assert len(opened) == len(closed) == 1
-        assert closed[0].connection is opened[0]
-        assert closed[0].outcome.close_code is RpcConnectionClose.OTHER
-        assert closed[0].outcome.raw_close_code == 4001
-        assert closed[0].outcome.duration_seconds >= 0
-    else:
-        assert not opened and not closed
+    return web
 
 
-@pytest.mark.parametrize("stream", [False, True])
+def recorders_for(registered, delegated, order):
+    recorders = {name: Recorder(name, order) for name in {*registered, delegated}}
+    return [recorders[name] for name in registered], recorders[delegated], recorders
+
+
 @pytest.mark.parametrize(
-    "registered, shared", [(True, True), (True, False), (False, False)]
+    ("registered", "delegated_name", "expected_order"),
+    [
+        pytest.param(
+            ["configured"],
+            "configured",
+            ["enter:configured", "exit:configured"],
+            id="registered-shared",
+        ),
+        pytest.param(
+            ["configured"],
+            "delegated",
+            [
+                "enter:configured",
+                "enter:delegated",
+                "exit:delegated",
+                "exit:configured",
+            ],
+            id="registered-separate",
+        ),
+        pytest.param(
+            [],
+            "delegated",
+            ["enter:delegated", "exit:delegated"],
+            id="unregistered",
+        ),
+    ],
 )
-def test_custom_handlers_compose_delegated_middleware_once(stream, registered, shared):
+def test_custom_socket_handlers_compose_delegated_middleware_once(
+    registered, delegated_name, expected_order
+):
     order = []
-    configured = Recorder("configured", order)
-    delegated = configured if shared else Recorder("delegated", order)
+    configured, delegated, recorders = recorders_for(registered, delegated_name, order)
     channel = WebSocketNamespace("demo")
-    rpc = RpcDefinition(middleware=[configured] if registered else [])
 
     @channel.method()
     async def ping() -> str:
         return "pong"
 
+    endpoint = RpcDefinition(middleware=configured).socket("/rpc", namespaces=[channel])
+    web = delegating_app(endpoint, delegated)
+    with TestClient(web) as client, client.websocket_connect("/rpc") as socket:
+        socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "demo.ping"})
+        assert socket.receive_json()["result"] == "pong"
+    for recorder in recorders.values():
+        assert len(recorder.connections) == 1
+        assert recorder.connections[0].outcome.accepted
+        assert len(recorder.requests) == 1
+    assert order == expected_order
+
+
+@pytest.mark.parametrize(
+    ("registered", "delegated_name"),
+    [
+        pytest.param(["configured"], "configured", id="registered-shared"),
+        pytest.param(["configured"], "delegated", id="registered-separate"),
+        pytest.param([], "delegated", id="unregistered"),
+    ],
+)
+def test_custom_stream_handlers_compose_delegated_middleware_once(
+    registered, delegated_name
+):
+    configured, delegated, recorders = recorders_for(registered, delegated_name, [])
+    channel = WebSocketNamespace("demo")
+
     @channel.stream()
     async def frames() -> AsyncIterator[bytes]:
         yield b"frame"
 
-    endpoint = (
-        rpc.stream("/rpc", frames)
-        if stream
-        else rpc.socket("/rpc", namespaces=[channel])
-    )
-
-    async def handler(websocket: WebSocket) -> None:
-        await serve_websocket(endpoint, websocket, middleware=[delegated])
-
-    router = CanonWebSocketRouter()
-    router.mount(endpoint, handler=handler)
-    web = FastAPI()
-    web.include_router(router)
+    endpoint = RpcDefinition(middleware=configured).stream("/rpc", frames)
+    web = delegating_app(endpoint, delegated)
     with TestClient(web) as client, client.websocket_connect("/rpc") as socket:
-        if stream:
-            assert socket.receive_bytes() == b"frame"
-            assert socket.receive()["code"] == 1000
-        else:
-            socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "demo.ping"})
-            assert socket.receive_json()["result"] == "pong"
-    for recorder in (configured, delegated) if registered else (delegated,):
+        assert socket.receive_bytes() == b"frame"
+        assert socket.receive()["code"] == 1000
+    for recorder in recorders.values():
         assert len(recorder.connections) == 1
         assert recorder.connections[0].outcome.accepted
-        assert len(recorder.streams if stream else recorder.requests) == 1
-    if not stream:
-        names = ["configured"] if registered else []
-        if not shared:
-            names.append("delegated")
-        assert order == [f"enter:{name}" for name in names] + [
-            f"exit:{name}" for name in reversed(names)
-        ]
+        assert len(recorder.streams) == 1
 
 
-@pytest.mark.parametrize("cancel", [False, True])
-async def test_custom_handlers_report_cancellation_and_failed_acceptance(cancel):
+def accepting_handler(accepted):
+    async def handler(websocket: WebSocket) -> None:
+        await websocket.accept()
+        accepted.set()
+        await asyncio.Event().wait()
+
+    return handler
+
+
+def serve_asgi(web, send):
+    async def receive():
+        return {"type": "websocket.connect"}
+
+    scope = {"type": "websocket", "path": "/rpc", "query_string": b"", "headers": []}
+    return asyncio.create_task(web(scope, receive, send))
+
+
+async def discard(message):
+    return None
+
+
+async def test_custom_handlers_report_cancellation():
     async with asyncio.timeout(10):
         recorder = Recorder()
-        endpoint = RpcDefinition(middleware=[recorder]).socket(
-            "/rpc", namespaces=[WebSocketNamespace("demo")]
-        )
         accepted = asyncio.Event()
+        web = custom_handler_app([recorder], accepting_handler(accepted))
+        task = serve_asgi(web, discard)
+        async with cancelling(task):
+            await asyncio.wait_for(accepted.wait(), timeout=5)
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        outcome = recorder.connections[0].outcome
+        assert outcome.accepted
+        assert outcome.cancelled
+        assert outcome.close_code is RpcConnectionClose.SHUTDOWN
+        assert recorder.connections[0].connection.closed
+
+
+async def test_custom_handlers_report_failed_acceptance():
+    async with asyncio.timeout(10):
+        recorder = Recorder()
         failure = RuntimeError("accept failed")
 
-        async def handler(websocket: WebSocket) -> None:
-            await websocket.accept()
-            accepted.set()
-            await asyncio.Event().wait()
-
-        router = CanonWebSocketRouter()
-        router.mount(endpoint, handler=handler)
-        web = FastAPI()
-        web.include_router(router)
-
-        async def receive():
-            return {"type": "websocket.connect"}
-
         async def send(message):
-            if not cancel and message["type"] == "websocket.accept":
+            if message["type"] == "websocket.accept":
                 raise failure
 
-        task = asyncio.create_task(
-            web(
-                {
-                    "type": "websocket",
-                    "path": "/rpc",
-                    "query_string": b"",
-                    "headers": [],
-                },
-                receive,
-                send,
-            )
-        )
-        if cancel:
-            try:
-                await asyncio.wait_for(accepted.wait(), timeout=5)
-            finally:
-                task.cancel()
-            with pytest.raises(asyncio.CancelledError):
-                await task
-        else:
-            with pytest.raises(RuntimeError, match="accept failed"):
-                await task
+        web = custom_handler_app([recorder], accepting_handler(asyncio.Event()))
+        with pytest.raises(RuntimeError, match="accept failed"):
+            await serve_asgi(web, send)
         outcome = recorder.connections[0].outcome
-        assert outcome.accepted is cancel
-        assert outcome.cancelled is cancel
-        if cancel:
-            assert outcome.close_code is RpcConnectionClose.SHUTDOWN
-            assert recorder.connections[0].connection.closed
-        else:
-            assert outcome.error is failure
-            assert outcome.accepted_duration_seconds is None
+        assert not outcome.accepted
+        assert not outcome.cancelled
+        assert outcome.error is failure
+        assert outcome.accepted_duration_seconds is None

@@ -16,7 +16,11 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from fastapi_canon import Composition, Feature
 from fastapi_canon.integrations import AppIntegrations
-from fastapi_canon.integrations.database import AlembicMigrations, Database
+from fastapi_canon.integrations.database import (
+    AlembicMigrations,
+    Database,
+    MigrationError,
+)
 
 
 @pytest.mark.parametrize(
@@ -124,7 +128,7 @@ async def test_context_covers_migration_validation_and_failed_startup(
     database = Database(url=url, migrations=migrations, engine_context=context)
     app = Composition(integrations=AppIntegrations(database=database)).build(FastAPI())
     async with asyncio.timeout(10):
-        with pytest.raises(RuntimeError, match="pending"):
+        with pytest.raises(MigrationError, match="pending"):
             async with app.router.lifespan_context(app):
                 pytest.fail("Startup must reject pending migrations")
     assert calls[0] == "enter"
@@ -223,7 +227,7 @@ async def test_disabled_startup_check_preserves_lazy_connections_and_explicit_co
             assert calls == ["enter"]
             assert not filename.exists()
             await migrations.revision(engine, message="initial", autogenerate=True)
-            with pytest.raises(RuntimeError, match="pending"):
+            with pytest.raises(MigrationError, match="pending"):
                 await migrations.require_current(engine)
             await migrations.upgrade(engine)
             await migrations.require_current(engine)
@@ -255,7 +259,7 @@ async def test_failed_migration_check_prevents_feature_startup(
     ).build(FastAPI())
 
     async with asyncio.timeout(10):
-        with pytest.raises(RuntimeError, match="No migrations found"):
+        with pytest.raises(MigrationError, match="No migrations found"):
             async with app.router.lifespan_context(app):
                 pytest.fail("Startup must reject a missing migration history")
 
@@ -302,6 +306,6 @@ async def test_startup_validates_the_overridden_engine_once(tmp_path: Path) -> N
         .build(FastAPI())
     )
     async with asyncio.timeout(10):
-        with pytest.raises(RuntimeError, match="pending"):
+        with pytest.raises(MigrationError, match="pending"):
             async with overridden.router.lifespan_context(overridden):
                 pytest.fail("Startup must validate the effective engine")

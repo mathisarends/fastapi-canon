@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from fastapi_canon.cli import main
-from fastapi_canon.codegen.generators import Rendering, TargetConfig
+from fastapi_canon.codegen import Rendering, TargetConfig
 
 
 @pytest.mark.parametrize("constructor", [TargetConfig, Rendering])
@@ -416,9 +416,9 @@ client-name = "ProjectsClient"
 def _remove_rpc(root: Path) -> None:
     application = root / "application.py"
     source = application.read_text(encoding="utf-8")
-    mount = ", sockets=[projects]"
+    mount = ", projects]"
     assert mount in source
-    application.write_text(source.replace(mount, ""), encoding="utf-8")
+    application.write_text(source.replace(mount, "]"), encoding="utf-8")
 
 
 def _external_config(project: Path, name: str, script: str) -> None:

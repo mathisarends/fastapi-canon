@@ -11,11 +11,11 @@ from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 from starlette.responses import Response
-from starlette.types import ExceptionHandler
 
 from fastapi_canon import (
     CanonResponse,
     Composition,
+    ErrorHandler,
     ErrorOptions,
     Feature,
     Router,
@@ -37,25 +37,28 @@ def test_feature_copies_inputs_and_is_frozen() -> None:
         feature.routers = ()  # type: ignore[misc]  # Frozen value under test.
 
 
-def test_feature_copies_sockets_and_keeps_them_separate_from_http_routers() -> None:
+def test_feature_routers_keep_websockets_in_declared_order() -> None:
     socket = WebSocket("/ws")
-    sockets = [socket]
-    feature = Feature(name="tasks", sockets=sockets)
-    sockets.clear()
-    assert feature.sockets == (socket,)
-    assert feature.routers == ()
-    assert replace(feature, sockets=()).all_routers == ()
+    router = APIRouter()
+    routers: list[APIRouter | WebSocket] = [socket, router]
+    feature = Feature(name="tasks", routers=routers)
+    routers.clear()
+    assert feature.routers == (socket, router)
+    assert feature.all_routers[1] is router
+    assert replace(feature, routers=()).all_routers == ()
 
 
 def test_feature_rejects_repeated_sockets() -> None:
     socket = WebSocket("/ws")
-    with pytest.raises(FeatureConfigurationError, match=r"sockets\[1\] duplicates"):
-        Feature(name="tasks", sockets=[socket, socket])
+    with pytest.raises(FeatureConfigurationError, match=r"routers\[1\] duplicates"):
+        Feature(name="tasks", routers=[socket, socket])
 
 
-def test_feature_rejects_an_http_router_as_a_socket() -> None:
-    with pytest.raises(FeatureConfigurationError, match=r"sockets\[0\].*WebSocket"):
-        Feature(name="tasks", sockets=[APIRouter()])  # type: ignore[list-item]  # Invalid socket under test.
+def test_feature_rejects_other_router_objects() -> None:
+    with pytest.raises(
+        FeatureConfigurationError, match=r"routers\[1\].*APIRouter or WebSocket"
+    ):
+        Feature(name="tasks", routers=[APIRouter(), object()])  # type: ignore[list-item]  # Invalid router under test.
 
 
 @pytest.mark.parametrize("name", ["", "   ", "two\nlines"])
@@ -720,7 +723,7 @@ def test_feature_exception_handler_is_installed() -> None:
             Feature(
                 name="teapot",
                 routers=[router],
-                exception_handlers={TeapotError: handler},
+                errors=[ErrorHandler(error=TeapotError, handler=handler)],
             ),
         ),
     ).build(FastAPI())
@@ -733,18 +736,32 @@ def test_feature_exception_handler_is_installed() -> None:
 
 
 @pytest.mark.parametrize(
-    ("handlers", "message"),
+    ("error", "handler", "message"),
     [
-        ([object()], "must be a mapping"),
-        ({"Teapot": print}, "keys must be Exception subclasses"),
-        ({ValueError: "handler"}, "ValueError must be callable"),
+        ("Teapot", print, "Exception subclass"),
+        (ValueError, "handler", "ValueError must be callable"),
     ],
 )
-def test_feature_rejects_invalid_exception_handlers(
-    handlers: object, message: str
+def test_error_handler_rejects_invalid_declarations(
+    error: object, handler: object, message: str
 ) -> None:
     with pytest.raises(FeatureConfigurationError, match=message):
-        Feature(name="teapot", exception_handlers=handlers)  # type: ignore[arg-type]  # Invalid input is the subject.
+        ErrorHandler(error=error, handler=handler)  # type: ignore[arg-type]  # Invalid input is the subject.
+
+
+def test_feature_rejects_two_handlers_for_one_exception() -> None:
+    async def handler(request: Request, exception: Exception) -> Response:
+        del request, exception
+        return Response(status_code=400)
+
+    with pytest.raises(FeatureConfigurationError, match="two handlers for ValueError"):
+        Feature(
+            name="teapot",
+            errors=[
+                ErrorHandler(error=ValueError, handler=handler),
+                ErrorHandler(error=ValueError, handler=handler),
+            ],
+        )
 
 
 def test_feature_exception_handlers_are_read_only() -> None:
@@ -752,8 +769,8 @@ def test_feature_exception_handlers_are_read_only() -> None:
         del request, exception
         return Response(status_code=400)
 
-    handlers: dict[type[Exception], ExceptionHandler] = {ValueError: handler}
-    feature = Feature(name="teapot", exception_handlers=handlers)
+    handlers: list[ErrorHandler] = [ErrorHandler(error=ValueError, handler=handler)]
+    feature = Feature(name="teapot", errors=handlers)
     handlers.clear()
 
     assert dict(feature.exception_handlers) == {ValueError: handler}
@@ -766,8 +783,12 @@ def test_feature_with_exception_handlers_stays_hashable() -> None:
         del request, exception
         return Response(status_code=400)
 
-    first = Feature(name="teapot", exception_handlers={ValueError: handler})
-    second = Feature(name="teapot", exception_handlers={ValueError: handler})
+    first = Feature(
+        name="teapot", errors=[ErrorHandler(error=ValueError, handler=handler)]
+    )
+    second = Feature(
+        name="teapot", errors=[ErrorHandler(error=ValueError, handler=handler)]
+    )
 
     assert first == second
     assert hash(first) == hash(second)

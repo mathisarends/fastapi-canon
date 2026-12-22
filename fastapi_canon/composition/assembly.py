@@ -1,0 +1,143 @@
+from dataclasses import replace
+from functools import partial
+
+from dishka import AsyncContainer
+from fastapi import FastAPI
+from starlette.types import Lifespan
+
+from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.integration import Installer
+
+from .background import BackgroundOptions
+from .checks import prepare_composition, raise_check_errors
+from .configuration import CompositionConfig, background_plan, logging_context
+from .installation import (
+    INSTALLATION_STATE_KEY,
+    Installation,
+    IntegrationFinalizers,
+    include_feature_routes,
+    integration_contract_routes,
+    requested_installation,
+)
+from .lifespans import ApplicationLifespan, bind_lifespan, compose_lifespan
+from .middleware import install_middleware
+from .scopes import install_scopes
+
+
+def apply_composition(
+    app: FastAPI,
+    composition: CompositionConfig,
+    finalizers: IntegrationFinalizers,
+    *,
+    background: BackgroundOptions | None,
+) -> bool:
+    raw_app: object = app
+    if not isinstance(raw_app, FastAPI):
+        msg = "app must be a FastAPI instance"
+        raise FeatureConfigurationError(msg)
+    requested = requested_installation(composition, finalizers, background)
+    installed = getattr(app.state, INSTALLATION_STATE_KEY, None)
+    if installed is not None:
+        if not isinstance(installed, Installation) or installed != requested:
+            msg = "a different composition is already applied to this application"
+            raise FeatureConfigurationError(msg)
+        return False
+
+    prepared = prepare_composition(app, composition)
+    if prepared.missing_dependency is not None:
+        raise prepared.missing_dependency
+    raise_check_errors(prepared.report)
+    if prepared.description is None:
+        raise FeatureConfigurationError("Composition description is unavailable")
+    lifespans: tuple[ApplicationLifespan, ...] = tuple(
+        bind_lifespan(feature.lifespan, feature_name=feature.name)
+        for feature in composition.all_features
+        if feature.lifespan is not None
+    )
+    installed_routers = prepared.routers
+    registry = prepared.registry
+    if registry is None:
+        raise FeatureConfigurationError("Composed error catalog is unavailable")
+    container = prepared.container
+
+    integrations = _CollectLifespans()
+    integrations(app, container, prepared.installers, before_routes=True)
+    original_lifespan = app.router.lifespan_context
+    if container is not None:
+        install_scopes(app, container)
+    contract_routes = include_feature_routes(app, composition, installed_routers)
+    for exception, handler in prepared.handlers:
+        app.add_exception_handler(exception, handler)
+    registry.install(
+        app,
+        include_validation_error=composition.errors.include_validation_error,
+        include_http_exceptions=composition.errors.include_http_exceptions,
+        include_unhandled_error=composition.errors.include_unhandled_error,
+    )
+    integrations(app, container, prepared.installers, before_routes=False)
+    if prepared.installers:
+        contract_routes += integration_contract_routes(app, composition)
+    middleware_startup = install_middleware(app, composition.middleware)
+    background_lifespans: tuple[ApplicationLifespan, ...] = ()
+    if background is not None and any(
+        feature.background for feature in composition.all_features
+    ):
+        plan = background_plan(composition)
+        background_lifespans = (plan.lifespan(container, background),)
+    app.router.lifespan_context = compose_lifespan(
+        original_lifespan,
+        (
+            *middleware_startup,
+            *integrations.before_features,
+            *lifespans,
+            *integrations.after_features,
+            *(router.lifespan_context for router in installed_routers),
+            *background_lifespans,
+        ),
+        logging=partial(logging_context, composition.logging, composition.service),
+        close=partial(finalizers.close, container),
+    )
+
+    if composition.logging is not None or composition.request_logging:
+        from .request_logging import install_request_logging
+
+        requests = composition.logging.requests if composition.logging else None
+        install_request_logging(app, requests)
+
+    completed = replace(
+        requested,
+        container=container,
+        description=prepared.description,
+        contract_routes=contract_routes,
+    )
+    setattr(app.state, INSTALLATION_STATE_KEY, completed)
+    schema = prepared.schema
+    app.openapi_schema = (
+        dict(schema.document) if schema and schema.matches(app) else None
+    )
+    return True
+
+
+class _CollectLifespans:
+    def __init__(self) -> None:
+        self.before_features: list[Lifespan[FastAPI]] = []
+        self.after_features: list[Lifespan[FastAPI]] = []
+
+    def __call__(
+        self,
+        app: FastAPI,
+        container: AsyncContainer | None,
+        installers: tuple[Installer, ...],
+        *,
+        before_routes: bool,
+    ) -> None:
+        for installer in installers:
+            if installer.before_routes is not before_routes:
+                continue
+            lifespan = installer.install(app, container)
+            if lifespan is None:
+                continue
+            if installer.before_features:
+                self.before_features.append(lifespan)
+            else:
+                self.after_features.append(lifespan)

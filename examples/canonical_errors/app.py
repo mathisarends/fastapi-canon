@@ -76,7 +76,7 @@ async def cancel(project_id: int) -> None:
     require_project(project_id)
 
 
-feature = Feature(name="projects", routers=[router], sockets=[projects])
+feature = Feature(name="projects", routers=[router, projects])
 
 
 def create_app() -> FastAPI:

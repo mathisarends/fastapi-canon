@@ -13,12 +13,12 @@ from starlette.routing import Route
 
 from fastapi_canon import Bundle, Composition, Feature, export_contracts
 from fastapi_canon.contracts import ContractSelection
-from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 from fastapi_canon.websockets import (
+    CanonWebSocketRouter,
     ProtocolDefinitionError,
     WebSocketNamespace,
 )
-from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 
 
 @pytest.mark.parametrize(
@@ -156,21 +156,21 @@ def test_bundle_selection_tracks_the_installation_when_mounts_share_a_feature() 
     first = Bundle(name="tools", features=[feature])
     second = Bundle(name="tools", features=[feature])
     app = FastAPI()
-    app.mount("/v1", Composition(bundles=[first]).build(FastAPI()))
-    app.mount("/v2", Composition(bundles=[second]).build(FastAPI()))
+    app.mount("/v1", Composition(features=[first]).build(FastAPI()))
+    app.mount("/v2", Composition(features=[second]).build(FastAPI()))
     document = export_contracts(
         app, selection=ContractSelection(bundles=(first,))
     ).openrpc
     assert document is not None
     assert document["servers"][0]["url"] == "{baseUrl}/v1/rpc"
-    with pytest.raises(ValueError, match="Ambiguous bundle name"):
+    with pytest.raises(FeatureConfigurationError, match="Ambiguous bundle name"):
         export_contracts(app, selection=ContractSelection(bundles=("tools",)))
 
 
 def test_installation_identity_includes_bundle_ownership() -> None:
     feature = Feature(name="reports")
     bundle = Bundle(name="analytics", features=[feature])
-    app = Composition(bundles=[bundle]).build(FastAPI())
+    app = Composition(features=[bundle]).build(FastAPI())
     with pytest.raises(FeatureConfigurationError, match="different composition"):
         Composition(features=[feature]).build(app)
 
@@ -188,7 +188,7 @@ def test_bundle_and_feature_contracts_combine_before_path_filtering() -> None:
 
     sales = Bundle(name="sales", features=[Feature(name="store", routers=[router])])
     rpc = _rpc_feature("browser", "/rpc", endpoint="control")
-    app = Composition(bundles=[sales], features=[rpc]).build(FastAPI())
+    app = Composition(features=[sales, rpc]).build(FastAPI())
     selection = ContractSelection(
         bundles=(sales,), features=(rpc,), paths=("/orders", "/rpc")
     )
@@ -248,7 +248,7 @@ def test_uninstalled_feature_objects_are_rejected_even_with_the_same_name(
     app = Composition(features=(installed,)).build(FastAPI())
     foreign = Feature(name=name, routers=installed.routers)
 
-    with pytest.raises(ValueError, match="exact Feature instances"):
+    with pytest.raises(ConfigurationError, match="exact Feature instances"):
         export_contracts(
             app,
             kinds=("openrpc",),
@@ -262,7 +262,7 @@ def test_selection_rejects_unknown_paths_and_empty_intersections(path: str) -> N
     rpc = _rpc_feature("browser", "/rpc", endpoint="control")
     app = Composition(features=(http, rpc)).build(FastAPI())
 
-    with pytest.raises(ValueError, match=r"[Nn]o .*routes"):
+    with pytest.raises(ConfigurationError, match=r"[Nn]o .*routes"):
         export_contracts(
             app,
             kinds=("openrpc",),
@@ -280,7 +280,7 @@ def test_openapi_selection_retains_mounted_application_boundaries() -> None:
     parent = FastAPI()
     parent.mount("/backend", child)
 
-    with pytest.raises(ValueError, match="separate OpenAPI documents"):
+    with pytest.raises(ConfigurationError, match="separate OpenAPI documents"):
         export_contracts(
             parent,
             kinds=("openapi",),

@@ -11,7 +11,7 @@ from pydantic import (
     model_validator,
 )
 
-from fastapi_canon.error.types import (
+from .types import (
     CODE_PATTERN,
     JsonValue,
     is_absolute_uri,
@@ -20,9 +20,13 @@ from fastapi_canon.error.types import (
 
 
 class Problem(BaseModel):
-    """The stable Problem Details profile emitted by fastapi-canon."""
-
-    model_config: ClassVar[ConfigDict] = ConfigDict(extra="allow", frozen=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        extra="allow",
+        frozen=True,
+        json_schema_extra={
+            "description": "The stable Problem Details profile emitted by fastapi-canon."
+        },
+    )
 
     __pydantic_extra__: dict[str, Any] = Field(init=False)
 

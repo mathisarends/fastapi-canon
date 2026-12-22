@@ -1,8 +1,13 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import AsyncGenerator, Callable, Mapping
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
+from contextlib import (
+    AbstractAsyncContextManager,
+    AbstractContextManager,
+    AsyncExitStack,
+    asynccontextmanager,
+)
 from dataclasses import dataclass
 from inspect import (
     Parameter,
@@ -16,9 +21,13 @@ from inspect import (
 from typing import Any, get_type_hints
 
 from fastapi import FastAPI
+from starlette.types import Lifespan
 
-from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.routing.injection import injected_dependency
+from fastapi_canon.errors import ContainerUnavailableError, FeatureConfigurationError
+from fastapi_canon.openapi import validate_openapi_contracts
+from fastapi_canon.routing import (
+    injected_dependency,
+)
 
 type DeclaredLifespan = Callable[
     ..., AbstractAsyncContextManager[Mapping[str, Any] | None]
@@ -35,6 +44,38 @@ class ParameterInjection:
     app_parameter: Parameter | None
 
 
+def compose_lifespan(
+    original: Lifespan[FastAPI],
+    feature_lifespans: tuple[ApplicationLifespan, ...],
+    *,
+    logging: Callable[[], AbstractContextManager[None]],
+    close: Callable[[], Awaitable[None]],
+) -> Lifespan[FastAPI]:
+    @asynccontextmanager
+    # smelt: ignore-next[typing/untyped-dict-return] -- Starlette lifespan state
+    async def composed(app: FastAPI) -> AsyncGenerator[Mapping[str, Any], None]:
+        async with AsyncExitStack() as stack:
+            try:
+                stack.enter_context(logging())
+            finally:
+                stack.push_async_callback(close)
+            validate_openapi_contracts(app)
+            states: list[Mapping[str, object]] = []
+            original_state = await stack.enter_async_context(original(app))
+            if original_state is not None:
+                states.append(original_state)
+            for lifespan in feature_lifespans:
+                state = await stack.enter_async_context(lifespan(app))
+                if state is not None:
+                    states.append(state)
+            merged_state: dict[str, object] = {}
+            for state in states:
+                merged_state.update(state)
+            yield merged_state
+
+    return composed
+
+
 def bind_lifespan(
     lifespan: DeclaredLifespan, *, feature_name: str
 ) -> ApplicationLifespan:
@@ -47,7 +88,7 @@ def bind_lifespan(
     async def injected(app: FastAPI) -> AsyncGenerator[Mapping[str, Any] | None]:
         container = getattr(app.state, "dishka_container", None)
         if container is None:
-            raise RuntimeError(
+            raise ContainerUnavailableError(
                 f"Feature {feature_name!r} lifespan uses Inject[...] and needs a "
                 "Dishka container. Add providers to the Composition, or call "
                 "dishka.integrations.fastapi.setup_dishka(container, app)."

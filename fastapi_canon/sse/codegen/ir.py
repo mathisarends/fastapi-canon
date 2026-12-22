@@ -6,8 +6,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, cast
 
-from fastapi_canon.sse.codegen.names import client_path, identifier, slug
-from fastapi_canon.sse.codegen.openapi import (
+from .names import client_path, identifier, slug
+from .openapi import (
     ContractError,
     Document,
     ParameterKey,
@@ -32,8 +32,9 @@ _REF_METADATA = {
 }
 
 if TYPE_CHECKING:
-    from fastapi_canon.codegen.generators import ClientLanguage
-    from fastapi_canon.sse.codegen.diagnostics import (
+    from fastapi_canon.codegen import ClientLanguage
+
+    from .diagnostics import (
         GenerationDiagnostic,
     )
 
@@ -431,16 +432,18 @@ def build_ir(
     if include_operations is not None and (missing := set(include_operations) - ids):
         raise ContractError(f"Unknown SSE operation IDs: {', '.join(sorted(missing))}")
     security: Document = document.get("components", {}).get("securitySchemes", {})
+    resolved = {
+        name: resolve_ref(document, value) for name, value in sorted(security.items())
+    }
     schemes = tuple(
         SecurityScheme(name, scheme["type"], scheme.get("in"), scheme.get("name"))
-        for name, value in sorted(security.items())
-        for scheme in [resolve_ref(document, value)]
+        for name, scheme in resolved.items()
     )
-    from fastapi_canon.sse.codegen.diagnostics import (
+    from .diagnostics import (
         collect_diagnostics,
         emit_diagnostics,
     )
-    from fastapi_canon.sse.codegen.enums import with_enums
+    from .enums import with_enums
 
     contract = with_enums(Contract(tuple(operations), types.declarations(), schemes))
     if component_names is not None:

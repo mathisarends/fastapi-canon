@@ -8,31 +8,32 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import URL, select
 
-from examples.background.features.user.application.ports import Mailer
-from examples.background.features.user.feature import feature
-from examples.background.features.user.infrastructure.outbox import pending
-from examples.background.features.user.infrastructure.repository import users
-from examples.background.platform.mail import LocalMailbox
 from fastapi_canon import Composition, Feature
 from fastapi_canon.integrations import AppIntegrations
 from fastapi_canon.integrations.database import Database
+
+from .features.user.application.ports import SendMail
+from .features.user.feature import feature
+from .features.user.infrastructure.outbox import pending
+from .features.user.infrastructure.repository import users
+from .platform.mail import DeliverLocally
 
 _DELIVERY_TIMEOUT_SECONDS = 15
 _CHECK_INTERVAL_SECONDS = 0.05
 
 
 class MailProvider(Provider):
-    def __init__(self, mailbox: LocalMailbox) -> None:
+    def __init__(self, mailbox: DeliverLocally) -> None:
         super().__init__()
         self._mailbox = mailbox
 
     @provide(scope=Scope.APP)
-    def mailer(self) -> Mailer:
+    def send_mail(self) -> SendMail:
         return self._mailbox
 
 
 async def _main(directory: Path) -> None:
-    mailbox = LocalMailbox()
+    mailbox = DeliverLocally()
     mail = Feature(name="mail", providers=[MailProvider(mailbox)])
     database = Database(url=URL.create("sqlite", database=str(directory / "users.db")))
     composition = Composition(

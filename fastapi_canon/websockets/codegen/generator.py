@@ -3,7 +3,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from fastapi_canon.codegen.generators import Rendering, TargetConfig
+from fastapi_canon.codegen import Rendering, TargetConfig
 
 
 class WebSocketGenerator:
@@ -16,7 +16,7 @@ class WebSocketGenerator:
     def render(
         self, target: TargetConfig, document: dict[str, Any], contracts: Path
     ) -> Rendering:
-        from fastapi_canon.websockets.codegen import (
+        from . import (
             PythonClientOptions,
             TypeScriptClientOptions,
             render_python_client,

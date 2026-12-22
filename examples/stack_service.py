@@ -78,9 +78,7 @@ def create_app() -> FastAPI:
     ) -> IncrementResult:
         return IncrementResult(value=increment_counter())
 
-    feature = Feature(
-        name="counter", routers=[router], sockets=[ws], providers=[StackProvider]
-    )
+    feature = Feature(name="counter", routers=[router, ws], providers=[StackProvider])
     composition = Composition(features=(feature,))
     return composition.build(FastAPI(title="Canon stack example"))
 

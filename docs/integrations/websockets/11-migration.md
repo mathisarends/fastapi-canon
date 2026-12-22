@@ -25,7 +25,7 @@ Rename `RpcRouter` to `CanonWebSocketRouter` and `Telemetry.rpc_middleware()` to
 `Telemetry.websocket_middleware()`.
 
 ```python
-from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
+from fastapi_canon.websockets import CanonWebSocketRouter
 from fastapi_canon.websockets.adapters.dishka import Dishka
 
 rpc = CanonWebSocketRouter("/rpc", namespaces=[tasks], resolver=Dishka())
@@ -54,10 +54,10 @@ Update imports in application code, codegen sources, monkeypatch targets and
 configuration. There is no `rpckit` compatibility shim, but both distributions can
 be installed during the migration.
 
-The FastAPI classes live in the adapter module:
+The FastAPI classes live in the adapters package:
 
 ```python
-from fastapi_canon.websockets.adapters.fastapi import (
+from fastapi_canon.websockets.adapters import (
     CanonWebSocketRouter,
     FastApiSocket,
     serve_websocket,
@@ -73,7 +73,7 @@ Keep JSON-RPC envelopes, method names and binary framing unchanged. Follow the
 ### From pyrpckit 0.8 or earlier
 
 Also apply the predecessor's 0.9 to 0.11 changelog. `rpckit.fastapi` is now
-`fastapi_canon.websockets.adapters.fastapi`, and `rpckit.dishka` is now
+`fastapi_canon.websockets.adapters`, and `rpckit.dishka` is now
 `fastapi_canon.websockets.adapters.dishka`. Observers, hooks and custom transports
 need code changes.
 

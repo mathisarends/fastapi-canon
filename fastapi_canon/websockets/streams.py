@@ -4,11 +4,11 @@ from typing import Literal, Self, cast
 
 from pydantic import BaseModel, ConfigDict
 
-from fastapi_canon.websockets.activity import (
+from .activity import (
     NotifyActivity,
     notify_activity,
 )
-from fastapi_canon.websockets.connection import (
+from .connection import (
     Connection,
     Disconnect,
     RpcConnectionClose,
@@ -29,9 +29,16 @@ class RpcInputMessageType(StrEnum):
 
 
 class RpcInputEndMessage(BaseModel):
-    """The text message a client sends to end its input; output keeps flowing."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+        json_schema_extra={
+            "description": (
+                "The text message a client sends to end its input; "
+                "output keeps flowing."
+            )
+        },
+    )
 
     type: Literal[RpcInputMessageType.END]
 

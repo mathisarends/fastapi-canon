@@ -1,7 +1,7 @@
 from dataclasses import replace
 from typing import NamedTuple
 
-from fastapi_canon.sse.codegen.ir import (
+from .ir import (
     Contract,
     Declaration,
     EnumAlias,
@@ -16,8 +16,8 @@ from fastapi_canon.sse.codegen.ir import (
     Type,
     Union,
 )
-from fastapi_canon.sse.codegen.names import identifier, python_identifier
-from fastapi_canon.sse.codegen.openapi import ContractError
+from .names import identifier, python_identifier
+from .openapi import ContractError
 
 
 def with_enums(contract: Contract) -> Contract:

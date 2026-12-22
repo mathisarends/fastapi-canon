@@ -30,7 +30,7 @@ def _main() -> None:
         database = Path(directory) / "reference.db"
         os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{database.as_posix()}"
         if database_cli(["--database", "app.main:app", "upgrade", "head"]):
-            raise RuntimeError("Could not migrate the temporary reference database")
+            raise SystemExit("Could not migrate the temporary reference database")
         for index in range(args.rounds):
             for name in cases if index % 2 == 0 else reversed(cases):
                 result = subprocess.check_output(
@@ -70,7 +70,7 @@ def _worker(name: str, started: float) -> None:
                 await writer.drain()
                 response = await reader.read()
                 if not response.startswith(b"HTTP/1.1 200 ") or b'"ok"' not in response:
-                    raise RuntimeError(f"Unexpected health response: {response!r}")
+                    raise SystemExit(f"Unexpected health response: {response!r}")
                 print((perf_counter() - started) * 1000, process_time() * 1000)
             finally:
                 writer.close()

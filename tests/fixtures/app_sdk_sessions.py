@@ -11,15 +11,13 @@ class Chunk(BaseModel):
     data: str
 
 
-# Clients open one connection per terminal session for its operations.
 rpc = WebSocket("/rpc")
 terminal = rpc.namespace("terminal", connection="dedicated")
 tabs = terminal.namespace("tabs")
 
 
-@terminal.method()
+@terminal.method(summary="Echo input back to the session.")
 async def write(data: str) -> str:
-    """Echo input back to the session."""
     return data
 
 
@@ -54,6 +52,6 @@ async def history() -> list[str]:
     return ["ls"]
 
 
-app = Composition(
-    features=[Feature(name="terminal", routers=[router], sockets=[rpc])]
-).build(FastAPI(title="Terminal"))
+app = Composition(features=[Feature(name="terminal", routers=[router, rpc])]).build(
+    FastAPI(title="Terminal")
+)

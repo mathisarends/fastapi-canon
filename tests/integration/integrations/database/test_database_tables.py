@@ -23,9 +23,14 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.schema import DropSchema
 
 from fastapi_canon import Composition, Feature
-from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
-from fastapi_canon.integrations.database import AlembicMigrations, Database
+from fastapi_canon.integrations.database import (
+    AlembicMigrations,
+    Database,
+    MigrationError,
+    SchemaCleanupError,
+)
 
 
 class Schema(DeclarativeBase):
@@ -91,7 +96,7 @@ async def test_startup_requires_the_tables_of_every_installed_feature(
         features=[items, notes], integrations=AppIntegrations(database=database)
     ).build(FastAPI())
     async with asyncio.timeout(10):
-        with pytest.raises(RuntimeError, match="schema is incomplete"):
+        with pytest.raises(MigrationError, match="schema is incomplete"):
             async with incomplete.router.lifespan_context(incomplete):
                 pytest.fail("Startup must require the notes table")
     assert engines == []
@@ -232,7 +237,7 @@ async def test_overlapping_sqlite_requests_isolate_uncommitted_writes() -> None:
 
 
 def test_test_database_refuses_persistent_sqlite(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="SQLite"):
+    with pytest.raises(ConfigurationError, match="SQLite"):
         Database.for_test(url=f"sqlite:///{tmp_path / 'real.db'}")
 
 
@@ -326,7 +331,7 @@ async def test_postgres_teardown_reports_a_blocked_schema_drop(
         AsyncExitStack() as locks,
     ):
         database = Database.for_test(url=observer.url)
-        with pytest.raises(RuntimeError, match="Timed out dropping") as caught:
+        with pytest.raises(SchemaCleanupError, match="Timed out dropping") as caught:
             async with database.open_engine() as engine:
                 async with engine.begin() as connection:
                     schema = await connection.scalar(text("SELECT current_schema()"))

@@ -31,11 +31,11 @@ from fastapi_canon.errors import (
     ResponseConfigurationError,
 )
 from fastapi_canon.websockets import (
+    CanonWebSocketRouter,
     Connection,
     WebSocket,
     WebSocketNamespace,
 )
-from fastapi_canon.websockets.adapters.fastapi import CanonWebSocketRouter
 
 
 class Rename(BaseModel):
@@ -55,57 +55,81 @@ class Store:
         self.identifier = identifier
 
 
-@pytest.mark.parametrize("feature_first", [False, True])
-@pytest.mark.parametrize("transport", ["http", "sse", "rpc"])
-def test_feature_collects_errors_from_routes_declared_after_it(
-    feature_first: bool, transport: str
-) -> None:
-    missing = Error(
-        error=MissingProject, status=404, code="project_missing", title="Missing"
-    )
+MISSING_PROJECT = Error(
+    error=MissingProject, status=404, code="project_missing", title="Missing"
+)
+
+
+def projects_app(
+    feature_first: bool, declare: Callable[[Router], None]
+) -> tuple[Feature, FastAPI]:
     router = Router()
-    feature = Feature(name="projects", routers=[router]) if feature_first else None
+    early = Feature(name="projects", routers=[router]) if feature_first else None
+    declare(router)
+    feature = early or Feature(name="projects", routers=[router])
+    return feature, Composition(features=[feature]).build(FastAPI())
 
-    if transport == "http":
 
-        @router.get("/project", raises=[missing])
+@pytest.mark.parametrize("feature_first", [False, True])
+def test_feature_collects_errors_from_http_routes_declared_after_it(
+    feature_first: bool,
+) -> None:
+    def declare(router: Router) -> None:
+        @router.get("/project", raises=[MISSING_PROJECT])
         async def project() -> None:
             raise MissingProject("Private storage details")
 
-    elif transport == "sse":
+    feature, app = projects_app(feature_first, declare)
+    assert tuple(feature.error_registry or ()) == (MISSING_PROJECT,)
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = client.get("/project")
+    assert response.status_code == 404
+    assert response.json()["code"] == "project_missing"
+    assert "Private" not in response.text
 
-        @router.get("/project", response_class=EventSourceResponse, raises=[missing])
+
+@pytest.mark.parametrize("feature_first", [False, True])
+def test_feature_collects_errors_from_sse_routes_declared_after_it(
+    feature_first: bool,
+) -> None:
+    def declare(router: Router) -> None:
+        @router.get(
+            "/project", response_class=EventSourceResponse, raises=[MISSING_PROJECT]
+        )
         async def events() -> AsyncIterator[int]:
             raise MissingProject("Private stream details")
             yield 1  # pragma: no cover
 
-    else:
+    feature, app = projects_app(feature_first, declare)
+    assert tuple(feature.error_registry or ()) == (MISSING_PROJECT,)
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = client.get("/project")
+    payload = json.loads(response.text.split("data: ", 1)[1].splitlines()[0])
+    assert payload["code"] == "project_missing"
+    assert "Private" not in json.dumps(payload)
+
+
+@pytest.mark.parametrize("feature_first", [False, True])
+def test_feature_collects_errors_from_rpc_methods_declared_after_it(
+    feature_first: bool,
+) -> None:
+    def declare(router: Router) -> None:
         channel = WebSocket("/project")
 
-        @channel.method(raises=[missing])
+        @channel.method(raises=[MISSING_PROJECT])
         async def project() -> None:
             raise MissingProject("Private RPC details")
 
         router.include_websocket(channel)
 
-    if feature is None:
-        feature = Feature(name="projects", routers=[router])
-    assert tuple(feature.error_registry or ()) == (missing,)
-    composition = Composition(features=[feature])
-    app = composition.build(FastAPI())
-    with TestClient(app, raise_server_exceptions=False) as client:
-        if transport == "rpc":
-            with client.websocket_connect("/project") as socket:
-                socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "project"})
-                payload = socket.receive_json()["error"]["data"]["problem"]
-        else:
-            response = client.get("/project")
-            if transport == "http":
-                assert response.status_code == 404
-                payload = response.json()
-            else:
-                data = response.text.split("data: ", 1)[1].splitlines()[0]
-                payload = json.loads(data)
+    feature, app = projects_app(feature_first, declare)
+    assert tuple(feature.error_registry or ()) == (MISSING_PROJECT,)
+    with (
+        TestClient(app, raise_server_exceptions=False) as client,
+        client.websocket_connect("/project") as socket,
+    ):
+        socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "project"})
+        payload = socket.receive_json()["error"]["data"]["problem"]
     assert payload["code"] == "project_missing"
     assert "Private" not in json.dumps(payload)
 
@@ -1038,7 +1062,7 @@ async def test_default_and_explicit_namespaces_share_one_connection() -> None:
         return title
 
     app = Composition(
-        prefix="/api", features=[Feature(name="workspace", sockets=[socket])]
+        prefix="/api", features=[Feature(name="workspace", routers=[socket])]
     ).build(FastAPI())
 
     async with _connection(app, "/api/ws") as (incoming, outgoing):
@@ -1064,24 +1088,14 @@ async def test_default_and_explicit_namespaces_share_one_connection() -> None:
         }
 
 
-@pytest.mark.parametrize("transport", ["socket", "stream"])
-def test_dedicated_socket_receives_aliased_path_argument(transport: str) -> None:
+def test_dedicated_socket_receives_aliased_path_argument() -> None:
     router = Router()
 
-    if transport == "socket":
-
-        @router.socket("/echo")
-        async def echo(
-            message: str, project_id: Annotated[int, Path(alias="projectId")]
-        ) -> str:
-            return f"{project_id}:{message}"
-    else:
-
-        @router.stream("/echo", content_type="application/octet-stream")
-        async def frames(
-            project_id: Annotated[int, Path(alias="projectId")],
-        ) -> AsyncIterator[bytes]:
-            yield bytes([project_id])
+    @router.socket("/echo")
+    async def echo(
+        message: str, project_id: Annotated[int, Path(alias="projectId")]
+    ) -> str:
+        return f"{project_id}:{message}"
 
     app = FastAPI()
     app.include_router(router, prefix="/projects/{projectId}")
@@ -1090,11 +1104,27 @@ def test_dedicated_socket_receives_aliased_path_argument(transport: str) -> None
         TestClient(app) as client,
         client.websocket_connect("/projects/42/echo") as socket,
     ):
-        if transport == "socket":
-            socket.send_json("hello")
-            assert socket.receive_json() == "42:hello"
-        else:
-            assert socket.receive_bytes() == bytes([42])
+        socket.send_json("hello")
+        assert socket.receive_json() == "42:hello"
+
+
+def test_dedicated_stream_receives_aliased_path_argument() -> None:
+    router = Router()
+
+    @router.stream("/echo", content_type="application/octet-stream")
+    async def frames(
+        project_id: Annotated[int, Path(alias="projectId")],
+    ) -> AsyncIterator[bytes]:
+        yield bytes([project_id])
+
+    app = FastAPI()
+    app.include_router(router, prefix="/projects/{projectId}")
+    assert export_contracts(app, kinds=["openrpc"]).openrpc is not None
+    with (
+        TestClient(app) as client,
+        client.websocket_connect("/projects/42/echo") as socket,
+    ):
+        assert socket.receive_bytes() == bytes([42])
 
 
 def test_message_stream_distinguishes_omitted_params_from_an_empty_object() -> None:

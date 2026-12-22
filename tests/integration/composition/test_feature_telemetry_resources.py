@@ -112,9 +112,9 @@ async def test_resource_instrumentation_applies_to_the_effective_engine(
     assert recorded.instrumented == [expected]
 
 
-async def test_http_request_shares_configuration_exclusions_and_resource_lifetimes() -> (
-    None
-):
+async def test_http_request_shares_configuration_exclusions_and_resource_lifetimes(
+    meter_reader: tuple[MeterProvider, InMemoryMetricReader],
+) -> None:
     closed: list[str] = []
 
     class Dependencies(Provider):
@@ -141,68 +141,62 @@ async def test_http_request_shares_configuration_exclusions_and_resource_lifetim
     async def endpoint(name: str, service: FromDishka[Service]) -> int:
         return await service()
 
-    reader = InMemoryMetricReader()
-    meter = MeterProvider(metric_readers=[reader])
-    try:
-        with SpanCapture() as capture:
-            app = Composition(
-                features=(
-                    Feature(
-                        name="resources",
-                        providers=[Dependencies],
-                        routers=[router],
-                        integrations=FeatureIntegrations(
-                            instrumentation=[Instrumentation(port=Service)]
-                        ),
+    meter, reader = meter_reader
+    with SpanCapture() as capture:
+        app = Composition(
+            features=(
+                Feature(
+                    name="resources",
+                    providers=[Dependencies],
+                    routers=[router],
+                    integrations=FeatureIntegrations(
+                        instrumentation=[Instrumentation(port=Service)]
                     ),
                 ),
-                integrations=AppIntegrations(
-                    telemetry=Telemetry(
-                        tracer_provider=capture.provider,
-                        meter_provider=meter,
-                        port_metrics=True,
-                        logs=False,
-                        exclude=lambda scope: scope["path"] == "/excluded",
-                    )
-                ),
-            ).build(FastAPI())
-            async with (
-                asyncio.timeout(5),
-                app.router.lifespan_context(app),
-                httpx2.AsyncClient(
-                    transport=httpx2.ASGITransport(app=app), base_url="http://app.test"
-                ) as client,
-            ):
-                assert (await client.get("/excluded")).json() == 2
-                assert not capture.spans
-                assert (await client.get("/included")).json() == 2
-            assert sorted(closed) == ["client", "engine"]
-            capture.assert_tree(
-                "GET /{name}",
-                [("fastapi.endpoint", [("Service.__call__", ["DB query", "GET"])])],
-            )
-            data = reader.get_metrics_data()
-            assert data is not None
-            counts = {
-                metric.name: sum(point.count for point in metric.data.data_points)
-                for resource in data.resource_metrics
-                for scope in resource.scope_metrics
-                for metric in scope.metrics
-                if isinstance(metric.data, Histogram)
-            }
-            assert (
-                counts["canon.port.duration"]
-                == counts["db.client.operation.duration"]
-                == 1
-            )
-            assert (
-                counts.get(
-                    "http.client.duration", counts.get("http.client.request.duration")
+            ),
+            integrations=AppIntegrations(
+                telemetry=Telemetry(
+                    tracer_provider=capture.provider,
+                    meter_provider=meter,
+                    port_metrics=True,
+                    logs=False,
+                    exclude=lambda scope: scope["path"] == "/excluded",
                 )
-                == 1
+            ),
+        ).build(FastAPI())
+        async with (
+            asyncio.timeout(5),
+            app.router.lifespan_context(app),
+            httpx2.AsyncClient(
+                transport=httpx2.ASGITransport(app=app), base_url="http://app.test"
+            ) as client,
+        ):
+            assert (await client.get("/excluded")).json() == 2
+            assert not capture.spans
+            assert (await client.get("/included")).json() == 2
+        assert sorted(closed) == ["client", "engine"]
+        capture.assert_tree(
+            "GET /{name}",
+            [("fastapi.endpoint", [("Service.__call__", ["DB query", "GET"])])],
+        )
+        data = reader.get_metrics_data()
+        assert data is not None
+        counts = {
+            metric.name: sum(point.count for point in metric.data.data_points)
+            for resource in data.resource_metrics
+            for scope in resource.scope_metrics
+            for metric in scope.metrics
+            if isinstance(metric.data, Histogram)
+        }
+        assert (
+            counts["canon.port.duration"] == counts["db.client.operation.duration"] == 1
+        )
+        assert (
+            counts.get(
+                "http.client.duration", counts.get("http.client.request.duration")
             )
-    finally:
-        meter.shutdown()
+            == 1
+        )
 
 
 @pytest.mark.parametrize(

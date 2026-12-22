@@ -6,14 +6,15 @@ from examples.background.features.user.application.ports import (
     Users,
 )
 from examples.background.features.user.application.register import RegisterUser
-from examples.background.features.user.application.send_welcome_email import (
+from examples.background.features.user.application.welcome import (
     SendWelcomeEmail,
 )
-from examples.background.features.user.infrastructure.outbox import (
+
+from .outbox import (
     PendingUsers,
     RecordUserEvent,
 )
-from examples.background.features.user.infrastructure.repository import SqlUsers
+from .repository import SqlUsers
 
 
 class UserProvider(Provider):

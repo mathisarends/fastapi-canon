@@ -4,10 +4,10 @@ Adding the fiftieth feature to a FastAPI app should feel as straightforward
 as adding the first. You should be able to read a feature and see who can
 call it, what can fail and what a client will receive.
 
-Canon is opinionated. When teams keep solving the same problem, we want to
-give them one good way to solve it. Declaring an error once in Python should
-be enough for the server, the API contract and the generated clients to agree
-on what it means, whether it arrives over HTTP, SSE or a WebSocket.
+Canon is opinionated. When teams keep solving the same problem, we give them
+one good way to solve it. Declaring an error once in Python should be enough
+for the server, the API contract and the generated clients to agree on it,
+over HTTP, SSE or a WebSocket.
 
 ## What belongs where
 
@@ -30,10 +30,10 @@ to configure one.
 Start with a real use case. Then try to break the design with a different one.
 
 A chat streams tokens. An export reports progress. If the browser disconnects,
-the chat may stop generating while the export keeps running. Both clients
-need to distinguish completion, a reported failure and a lost connection.
-That distinction belongs in Canon's stream protocol. Whether to cancel the
-work belongs to the application.
+the chat may stop while the export keeps running. Both clients need to tell
+completion, a reported failure and a lost connection apart.
+That distinction belongs in Canon's stream protocol. Cancelling the work is
+the application's choice.
 
 ## Before adding a public API
 

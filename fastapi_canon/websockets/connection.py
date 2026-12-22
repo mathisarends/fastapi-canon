@@ -7,6 +7,12 @@ from time import time
 from types import MappingProxyType
 from typing import Any, Protocol, Self
 
+from fastapi_canon.errors import CanonError, ConfigurationError
+
+
+class RpcStateError(CanonError, RuntimeError):
+    pass
+
 
 class RpcRejection(StrEnum):
     UNAUTHORIZED = "unauthorized"
@@ -184,27 +190,36 @@ class Limits:
     request_timeout_seconds: float | None = None
 
     def __post_init__(self) -> None:
-        if self.request_timeout_seconds is not None and (
-            not isinstance(self.request_timeout_seconds, (int, float))
-            or isinstance(self.request_timeout_seconds, bool)
-            or not isfinite(self.request_timeout_seconds)
-            or self.request_timeout_seconds <= 0
-        ):
-            raise ValueError(
-                "request_timeout_seconds must be finite and positive or None"
-            )
-        if self.max_concurrency < 1 or self.max_queue_size < 1:
-            raise ValueError("RPC limits must be at least 1")
-        if self.max_message_bytes is not None and self.max_message_bytes < 1:
-            raise ValueError("max_message_bytes must be at least 1 or None")
-        if self.send_timeout_seconds is not None and self.send_timeout_seconds <= 0:
-            raise ValueError("send_timeout_seconds must be positive or None")
-        if self.max_batch_size < 0:
-            raise ValueError("max_batch_size must be at least 0")
-        if self.max_streams < 1:
-            raise ValueError("max_streams must be at least 1")
-        if self.max_pending_requests < 1:
-            raise ValueError("max_pending_requests must be at least 1")
+        _check_timeouts(self)
+        _check_sizes(self)
+
+
+def _check_timeouts(limits: Limits) -> None:
+    timeout = limits.request_timeout_seconds
+    if timeout is not None and (
+        not isinstance(timeout, (int, float))
+        or isinstance(timeout, bool)
+        or not isfinite(timeout)
+        or timeout <= 0
+    ):
+        raise ConfigurationError(
+            "request_timeout_seconds must be finite and positive or None"
+        )
+    if limits.send_timeout_seconds is not None and limits.send_timeout_seconds <= 0:
+        raise ConfigurationError("send_timeout_seconds must be positive or None")
+
+
+def _check_sizes(limits: Limits) -> None:
+    if limits.max_concurrency < 1 or limits.max_queue_size < 1:
+        raise ConfigurationError("RPC limits must be at least 1")
+    if limits.max_message_bytes is not None and limits.max_message_bytes < 1:
+        raise ConfigurationError("max_message_bytes must be at least 1 or None")
+    if limits.max_batch_size < 0:
+        raise ConfigurationError("max_batch_size must be at least 0")
+    if limits.max_streams < 1:
+        raise ConfigurationError("max_streams must be at least 1")
+    if limits.max_pending_requests < 1:
+        raise ConfigurationError("max_pending_requests must be at least 1")
 
 
 class Connection:
@@ -358,7 +373,7 @@ class Connection:
         self, close: RpcConnectionClose = RpcConnectionClose.NORMAL, *, reason: str = ""
     ) -> None:
         if not self._accepted:
-            raise RuntimeError(
+            raise RpcStateError(
                 "Connection.close() is only valid after the connection was accepted"
             )
         if self._on_close is not None:
@@ -393,7 +408,7 @@ def _validate_expiry(value: float) -> None:
         or not isinstance(value, (int, float))
         or not isfinite(value)
     ):
-        raise ValueError("Connection expiry must be a finite Unix timestamp")
+        raise ConfigurationError("Connection expiry must be a finite Unix timestamp")
 
 
 def _schedule_expiry(

@@ -4,18 +4,17 @@ from textwrap import dedent
 
 import pytest
 
-from fastapi_canon.checks.cli import (
-    main as check_errors_main,
-)
-from fastapi_canon.checks.contracts import (
+from fastapi_canon.checks import (
     ContractReport,
     analyze_error_contracts,
 )
+from fastapi_canon.checks import main as check_errors_main
 from fastapi_canon.checks.source import (
     SourceDefinition,
     SourceIndex,
     SymbolEnvironment,
 )
+from fastapi_canon.errors import ConfigurationError
 
 PRELUDE = """
 from fastapi_canon import Error, Feature
@@ -470,7 +469,7 @@ def test_duplicate_module_roots_rejected(tmp_path: Path) -> None:
         root = tmp_path / name
         root.mkdir()
         (root / "api.py").write_text("", encoding="utf-8")
-    with pytest.raises(ValueError, match="duplicate module"):
+    with pytest.raises(ConfigurationError, match="duplicate module"):
         analyze_error_contracts([tmp_path / "one", tmp_path / "two"])
 
 

@@ -8,16 +8,20 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import HTTPConnection
 
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.routing.gates import AuthenticationDependency, GateStep
-from fastapi_canon.routing.injection import IdentityScope
-from fastapi_canon.websockets.connection import Connection
-from fastapi_canon.websockets.dependencies import (
+from fastapi_canon.routing import (
+    AuthenticationDependency,
+    GateStep,
+    IdentityScope,
+)
+
+from .connection import Connection
+from .dependencies import (
     ContextResolver,
     RpcInjectedParameter,
     RpcResolver,
     injected_parameter,
 )
-from fastapi_canon.websockets.errors import ProtocolDefinitionError
+from .errors import ProtocolDefinitionError
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,6 +114,14 @@ async def authorize(
         if result is not True:
             raise gate.step.error.exception()
     return ContextResolver(resolver, values)
+
+
+def apply_value_expiry(
+    values: Mapping[type[Any], object], connection: Connection
+) -> None:
+    identities = values.get(IdentityScope)
+    if isinstance(identities, IdentityScope):
+        apply_identity_expiry(identities, connection)
 
 
 def apply_identity_expiry(scope: IdentityScope, connection: Connection) -> None:

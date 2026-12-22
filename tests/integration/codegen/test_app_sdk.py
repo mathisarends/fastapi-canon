@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -13,6 +14,12 @@ from starlette.websockets import WebSocket
 
 from examples.canonical_errors.app import create_app
 from examples.websockets.generated_clients.automation import app as automation
+from fastapi_canon.codegen import (
+    ClientNameError,
+    GeneratedOutputError,
+    GenerationError,
+    UnsupportedContractError,
+)
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
 from tests.fixtures.app_sdk_sessions import app as sessions
@@ -33,7 +40,7 @@ def test_sdk_preflight_preserves_existing_project(
     output.mkdir()
     existing = output / filename
     existing.write_text('{"scripts":{"dev":"vite"}}', encoding="utf-8")
-    with pytest.raises(ValueError, match="not owned") as failure:
+    with pytest.raises(GeneratedOutputError, match="not owned") as failure:
         generate(load_config(config))
     assert str(existing) in str(failure.value)
     assert existing.read_text(encoding="utf-8") == '{"scripts":{"dev":"vite"}}'
@@ -207,27 +214,30 @@ async def test_dedicated_channels_run_on_session_connections(tmp_path: Path) -> 
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("streams", [False, True])
+@pytest.mark.parametrize(
+    ("target", "app", "streams"),
+    [("app", sockets, "False"), ("mixed", mixed, "True")],
+)
 async def test_socket_only_sdk_opens_one_connection_per_call(
-    tmp_path: Path, streams: bool
+    tmp_path: Path, target: str, app: FastAPI, streams: str
 ) -> None:
     config = _project(tmp_path)
     config.write_text(
         config.read_text(encoding="utf-8").replace(
             "examples.canonical_errors.app:create_app",
-            "tests.fixtures.app_sdk_sockets:" + ("mixed" if streams else "app"),
+            f"tests.fixtures.app_sdk_sockets:{target}",
         ),
         encoding="utf-8",
     )
     generate(load_config(config))
     _build(tmp_path, "socket-consumer.ts")
-    async with asyncio.timeout(30), serve(mixed if streams else sockets) as base:
+    async with asyncio.timeout(30), serve(app) as base:
         runtime = await asyncio.to_thread(
             _node,
             tmp_path,
             "socket-only.mjs",
             base.replace("ws://", "http://"),
-            str(streams),
+            streams,
         )
         assert runtime.returncode == 0, runtime.stderr
 
@@ -236,7 +246,9 @@ def test_session_operations_stay_in_their_namespace(tmp_path: Path) -> None:
     config = _sessions_project(tmp_path)
     with config.open("a", encoding="utf-8") as file:
         file.write('"rpc:terminal.write" = "jobs.write"\n')
-    with pytest.raises(ValueError, match=r"must stay inside terminal.*jobs\.write"):
+    with pytest.raises(
+        ClientNameError, match=r"must stay inside terminal.*jobs\.write"
+    ):
         generate(load_config(config))
     assert not (tmp_path / "sdk").exists()
 
@@ -275,7 +287,9 @@ def test_models_shared_by_http_and_rpc_may_differ_in_annotations(
 
     project_id["type"] = "string"
     openapi.write_text(json.dumps(document), encoding="utf-8")
-    with pytest.raises(ValueError, match="Incompatible OpenRPC definition"):
+    with pytest.raises(
+        UnsupportedContractError, match="Incompatible OpenRPC definition"
+    ):
         generate(load_config(config), offline=True)
 
 
@@ -284,7 +298,7 @@ def test_rpc_model_alias_cannot_overwrite_internal_envelope(tmp_path: Path) -> N
         tmp_path, 'model-names = { ProjectsCancelParams = "ProjectsCancelRequest" }'
     )
     with pytest.raises(
-        ValueError,
+        ClientNameError,
         match=r"ProjectsCancelParams.*internal OpenRPC schema.*ProjectsCancelRequest",
     ):
         generate(load_config(config))
@@ -386,7 +400,7 @@ def test_invalid_http_contract_leaves_prior_output_intact(
     else:
         document["components"]["schemas"]["Echo"] = {"$ref": "elsewhere.json#/Echo"}
     path.write_text(json.dumps(document), encoding="utf-8")
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(GenerationError, match=message):
         generate(load_config(config), offline=True)
     assert {
         p: p.read_bytes() for p in (tmp_path / "sdk").rglob("*") if p.is_file()

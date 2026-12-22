@@ -3,37 +3,41 @@ from __future__ import annotations
 import inspect
 import re
 from collections import Counter
-from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from enum import Enum
 from math import isfinite
 from types import FunctionType
-from typing import Any, Literal, TypedDict, Unpack, overload
-
-from fastapi.params import Depends
+from typing import Any, Unpack, overload
 
 from fastapi_canon.error import Error, ErrorRegistry
-from fastapi_canon.routing.gates import GateStep, Requirements, gate_errors, gate_steps
-from fastapi_canon.websockets.connection import Limits, RpcRejections
-from fastapi_canon.websockets.dependencies import (
-    RpcResolverLike,
+from fastapi_canon.routing import (
+    GateStep,
+    Requirements,
+    gate_errors,
+    gate_steps,
+)
+
+from .dependencies import (
     RpcResolverScope,
     call_scope,
     resolver_with_context,
 )
-from fastapi_canon.websockets.drain import RpcDrain
-from fastapi_canon.websockets.errors import (
+from .errors import (
     ProtocolDefinitionError,
     RpcError,
     RpcErrorDeclaration,
-    RpcRejectionDeclaration,
     merge_error_declarations,
     rejecting_contracts,
 )
-from fastapi_canon.websockets.middleware import (
-    RpcMiddlewareLike,
+from .options import (
+    NamespaceConnection,
+    ServerOptions,
+    SocketDeclaration,
+    SocketDeclarationOptions,
+    check_option_names,
 )
-from fastapi_canon.websockets.protocol import (
+from .protocol import (
     RpcProtocol,
     RpcSocketDefinition,
     RpcStreamDefinition,
@@ -44,15 +48,12 @@ from fastapi_canon.websockets.protocol import (
     stream_payload,
     subscription_definition,
 )
-from fastapi_canon.websockets.server import (
-    RpcErrorMapper,
-    RpcServer,
-)
-from fastapi_canon.websockets.sockets import (
+from .server import RpcServer
+from .sockets import (
     MessageType,
     SocketProtocol,
 )
-from fastapi_canon.websockets.streams import (
+from .streams import (
     BinaryInput,
     BinaryOutput,
 )
@@ -63,7 +64,6 @@ class _TimeoutDefault(Enum):
 
 
 _INHERIT_TIMEOUT = _TimeoutDefault.INHERIT
-type _Connection = Literal["shared", "dedicated"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,25 +91,16 @@ class WebSocketNamespace:
         *,
         raises: Iterable[RpcErrorDeclaration] = (),
         resolver_scope: RpcResolverScope = call_scope,
-        connection: _Connection = "shared",
+        connection: NamespaceConnection = "shared",
     ) -> None:
-        if not isinstance(name, str):
-            raise ProtocolDefinitionError("RPC namespace must be a string")
-        if connection not in ("shared", "dedicated"):
-            raise ProtocolDefinitionError(
-                'WebSocket namespace connection must be "shared" or "dedicated"'
-            )
-        self._name = normalize_namespace(name)
-        if connection == "dedicated" and not self._name:
-            raise ProtocolDefinitionError("A dedicated connection needs a namespace")
+        self._name = _namespace_name(name, connection)
         self._connection = connection
         self.error_registry: ErrorRegistry | None = None
         self._raises: tuple[type[RpcError], ...] = ()
         self._raises = self.merge_raises(
             raises, owner=f"WebSocket namespace {self.name}"
         )
-        if not callable(resolver_scope):
-            raise ProtocolDefinitionError("RPC resolver scope must be callable")
+        _check_resolver_scope(resolver_scope)
         self._resolver_scope = resolver_scope
         self._routes: list[WebSocketMethod] = []
         self._subscriptions: list[RpcSubscriptionDefinition] = []
@@ -124,7 +115,7 @@ class WebSocketNamespace:
         return self._name
 
     @property
-    def connection(self) -> _Connection:
+    def connection(self) -> NamespaceConnection:
         return self._connection
 
     @property
@@ -344,7 +335,7 @@ class WebSocketNamespace:
         *,
         raises: Iterable[RpcErrorDeclaration] = (),
         resolver_scope: RpcResolverScope | None = None,
-        connection: _Connection = "shared",
+        connection: NamespaceConnection = "shared",
     ) -> WebSocketNamespace:
         self.ensure_mutable()
         local = _name(name, "child namespace name")
@@ -447,21 +438,16 @@ class WebSocketNamespace:
             )
         return self._protocol
 
-    def create_server(
-        self,
-        *,
-        context: object | Mapping[type[Any], object] | None = None,
-        resolver: RpcResolverLike | None = None,
-        error_mapper: RpcErrorMapper | None = None,
-        limits: Limits | None = None,
-        middleware: Sequence[RpcMiddlewareLike] = (),
-    ) -> RpcServer:
+    def create_server(self, **options: Unpack[ServerOptions]) -> RpcServer:
+        check_option_names(options, ServerOptions.__optional_keys__)
         return RpcServer.from_protocol(
             self.protocol,
-            resolver=resolver_with_context(resolver, context),
-            error_mapper=error_mapper,
-            limits=limits,
-            middleware=middleware,
+            resolver=resolver_with_context(
+                options.get("resolver"), options.get("context")
+            ),
+            error_mapper=options.get("error_mapper"),
+            limits=options.get("limits"),
+            middleware=options.get("middleware", ()),
         )
 
     def merge_raises(
@@ -539,21 +525,6 @@ class WebSocketNamespace:
             )
 
 
-class _SocketOptions(TypedDict, total=False):
-    raises: Iterable[RpcErrorDeclaration]
-    resolver_scope: RpcResolverScope
-    connection: _Connection
-    version: int
-    context: Callable[..., Awaitable[Any]] | None
-    rejects: Sequence[RpcRejectionDeclaration]
-    rejections: RpcRejections | None
-    middleware: Sequence[RpcMiddlewareLike]
-    limits: Limits | None
-    drain: RpcDrain | None
-    dependencies: Sequence[Depends]
-    requires: Requirements
-
-
 class WebSocket:
     def __init__(
         self,
@@ -564,7 +535,7 @@ class WebSocket:
         summary: str | None = None,
         subprotocol: str | None = None,
         namespaces: Sequence[WebSocketNamespace] = (),
-        **options: Unpack[_SocketOptions],
+        **options: Unpack[SocketDeclarationOptions],
     ) -> None:
         _validate_socket(path, options)
         connection = options.get("connection", "shared")
@@ -602,7 +573,7 @@ class WebSocket:
         *,
         raises: Iterable[RpcErrorDeclaration] = (),
         resolver_scope: RpcResolverScope | None = None,
-        connection: _Connection = "shared",
+        connection: NamespaceConnection = "shared",
     ) -> WebSocketNamespace:
         return self._namespaces[0].namespace(
             name, raises=raises, resolver_scope=resolver_scope, connection=connection
@@ -640,14 +611,13 @@ def endpoint_path_variables(path: str) -> tuple[str, ...]:
 def declare_socket(
     namespace: WebSocketNamespace,
     function: Any,
-    *,
-    name: str | None = None,
-    protocol: SocketProtocol | None = None,
-    messages: Iterable[MessageType] | None = None,
-    closes: Iterable[RpcRejectionDeclaration] = (),
-    summary: str | None = None,
+    **declaration: Unpack[SocketDeclaration],
 ) -> None:
     namespace.ensure_mutable()
+    name = declaration.get("name")
+    protocol = declaration.get("protocol")
+    messages = declaration.get("messages")
+    summary = declaration.get("summary")
     if protocol is not None and not isinstance(protocol, SocketProtocol):
         raise ProtocolDefinitionError("RPC socket protocol must be a SocketProtocol")
     if messages is None:
@@ -669,7 +639,9 @@ def declare_socket(
         function=function,
         messages=message_types,
         protocol=protocol,
-        closes=rejecting_contracts(closes, f"RPC socket {wire_name}"),
+        closes=rejecting_contracts(
+            declaration.get("closes", ()), f"RPC socket {wire_name}"
+        ),
         summary=summary if summary is not None else _docstring_summary(function),
         resolver_scope=namespace.resolver_scope,
     )
@@ -693,10 +665,28 @@ def request_name(wire_name: str) -> str:
     return "".join(part.capitalize() for part in wire_name.split(".")) + "Request"
 
 
-def _validate_socket(path: str, options: _SocketOptions) -> None:
+def _namespace_name(name: object, connection: object) -> str:
+    if not isinstance(name, str):
+        raise ProtocolDefinitionError("RPC namespace must be a string")
+    if connection not in ("shared", "dedicated"):
+        raise ProtocolDefinitionError(
+            'WebSocket namespace connection must be "shared" or "dedicated"'
+        )
+    normalized = normalize_namespace(name)
+    if connection == "dedicated" and not normalized:
+        raise ProtocolDefinitionError("A dedicated connection needs a namespace")
+    return normalized
+
+
+def _check_resolver_scope(resolver_scope: object) -> None:
+    if not callable(resolver_scope):
+        raise ProtocolDefinitionError("RPC resolver scope must be callable")
+
+
+def _validate_socket(path: str, options: SocketDeclarationOptions) -> None:
     if path != "":
         endpoint_path_variables(path)
-    unknown = options.keys() - _SocketOptions.__optional_keys__
+    unknown = options.keys() - SocketDeclarationOptions.__optional_keys__
     if unknown:
         raise TypeError(f"Unexpected WebSocket option {min(unknown)!r}")
 
@@ -741,11 +731,9 @@ def _namespace_names(namespace: WebSocketNamespace) -> set[str]:
 
 
 def _namespace_controls(namespace: WebSocketNamespace) -> set[str]:
-    controls = {
-        f"{stream.name}.{suffix}"
-        for stream in namespace.subscriptions
-        for suffix in ("open", "cancel")
-    }
+    controls: set[str] = set()
+    for stream in namespace.subscriptions:
+        controls.update((f"{stream.name}.open", f"{stream.name}.cancel"))
     for child in namespace.children:
         controls |= _namespace_controls(child)
     return controls
