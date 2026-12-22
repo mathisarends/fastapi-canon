@@ -19,11 +19,14 @@ export class Calculator {
   }
 
   /** Evaluate calc commands. */
-  session(): Promise<socketBinding_calc.CalcSession> {
+  session(options?: {
+    readonly signal?: AbortSignal;
+  }): Promise<socketBinding_calc.CalcSession> {
     return this.#rpc.openSocket(
       resolveSocketEndpoint(sockets.calculatorSession, this.#rpc.variables),
       (transport, endpoint) =>
         socketBinding_calc.openCalc(new Socket(transport, endpoint)),
+      options?.signal,
     );
   }
 }

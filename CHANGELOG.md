@@ -6,6 +6,18 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+- Regenerate the TypeScript app SDK for receive-only WebRTC viewers. Replace
+  custom signaling clients with the generated feature method. In exhaustive
+  auth handlers, handle the new `webrtc` transport with cookies or query tickets.
+  Supply declared query inputs alongside path arguments. Set `timeoutMs` to
+  override the exported setup timeout. When replacing legacy signaling,
+  migrate both peers, read `closed` as `{ code, reason }` and use `getStats()`
+  for application-specific first-frame and stall detection.
+
+- Regenerate contracts for applications with `@webrtc` routes. Include
+  `contracts/webrtc.json` in offline builds and move any hand-written file
+  at that path before running `fastapi-canon generate`. Refresh offline copies
+  for query inputs and setup timeouts. Give path and query inputs distinct names.
 - Import `WebSocketNamespace` and `WebSocketOptions` from `fastapi_canon`.
   Replace `WebSocketChannel(namespace="tasks")` with `WebSocketNamespace("tasks")`
   and `ChannelOptions` with `WebSocketOptions`. Rename `channels=` and `.channels`
@@ -40,6 +52,17 @@ All notable changes to `fastapi-canon` are documented in this file.
 - Canon masks `apikey` fields and query parameters by default.
 - `RequestLogging(exclude_success=...)` matches the request path when a response
   has no route template, such as a mounted health probe.
+
+- Regenerate Python and TypeScript clients for sockets and binary streams.
+  Remove placeholder RPC routes. Move host parameters to `connect()` and
+  set the app base URL once. Supply every path argument without a default
+  and pass raw values instead of percent-encoded strings.
+- Regenerate TypeScript socket clients. For typed JSON bindings, set
+  `accepts_typed_messages = True` and use the generated `BoundSockets` types.
+  To receive per-call options, declare the exported type with `options=` on
+  `SocketBinding` and accept the optional second argument in the opener.
+  Pass per-call cancellation in the options after the path inputs. An abort
+  also closes a live built-in socket or stream.
 
 ## 0.42.0 - 2026-12-21
 

@@ -15,7 +15,10 @@ from examples.canonical_errors.app import create_app
 from examples.websockets.generated_clients.automation import app as automation
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
+from tests.fixtures.app_sdk_bindings import app as rooms
 from tests.fixtures.app_sdk_sessions import app as sessions
+from tests.fixtures.app_sdk_sockets import app as sockets
+from tests.fixtures.app_sdk_sockets import mixed
 from tests.fixtures.server import serve
 
 _ROOT = Path(__file__).parents[3]
@@ -202,6 +205,67 @@ async def test_dedicated_channels_run_on_session_connections(tmp_path: Path) -> 
             _node, tmp_path, "sessions.mjs", base.replace("ws://", "http://")
         )
         assert runtime.returncode == 0, runtime.stderr
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("streams", [False, True])
+async def test_socket_only_sdk_opens_one_connection_per_call(
+    tmp_path: Path, streams: bool
+) -> None:
+    config = _project(tmp_path)
+    config.write_text(
+        config.read_text(encoding="utf-8").replace(
+            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.app_sdk_sockets:" + ("mixed" if streams else "app"),
+        ),
+        encoding="utf-8",
+    )
+    generate(load_config(config))
+    _build(tmp_path, "socket-consumer.ts")
+    async with asyncio.timeout(30), serve(mixed if streams else sockets) as base:
+        runtime = await asyncio.to_thread(
+            _node,
+            tmp_path,
+            "socket-only.mjs",
+            base.replace("ws://", "http://"),
+            str(streams),
+        )
+        assert runtime.returncode == 0, runtime.stderr
+
+
+@pytest.mark.asyncio
+async def test_typed_binding_works_in_app_sdk_and_offline(tmp_path: Path) -> None:
+    config = _project(tmp_path, 'bindings = ["room_binding:BINDING"]')
+    (tmp_path / "room_binding.py").write_text(
+        "from tests.fixtures.app_sdk_bindings import BINDING\n", encoding="utf-8"
+    )
+    config.write_text(
+        config.read_text(encoding="utf-8").replace(
+            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.app_sdk_bindings:app",
+        ),
+        encoding="utf-8",
+    )
+    generate(load_config(config))
+    assert (
+        generate(load_config(config), offline=True, check=True)[1].status == "current"
+    )
+    _build(tmp_path, "room-consumer.ts")
+    async with asyncio.timeout(30), serve(rooms) as base:
+        runtime = await asyncio.to_thread(
+            _node, tmp_path, "rooms.mjs", base.replace("ws://", "http://")
+        )
+    assert runtime.returncode == 0, runtime.stderr
+
+
+@pytest.mark.parametrize("bindings", ['"not-an-array"', '[""]', '["not-registered"]'])
+def test_invalid_app_bindings_fail_before_writing(
+    tmp_path: Path, bindings: str
+) -> None:
+    config = _project(tmp_path, f"bindings = {bindings}")
+    with pytest.raises(ValueError, match="binding"):
+        generate(load_config(config))
+    assert not (tmp_path / "sdk").exists()
 
 
 def test_session_operations_stay_in_their_namespace(tmp_path: Path) -> None:
@@ -406,6 +470,24 @@ def _project(root: Path, options: str = "") -> Path:
         encoding="utf-8",
     )
     return path
+
+
+def test_generated_viewer_paths_options_and_cancellation(tmp_path: Path) -> None:
+    config = _project(tmp_path)
+    config.write_text(
+        config.read_text(encoding="utf-8").replace(
+            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.app_sdk_webrtc:app",
+        ),
+        encoding="utf-8",
+    )
+    generate(load_config(config))
+    assert (
+        generate(load_config(config), offline=True, check=True)[1].status == "current"
+    )
+    _build(tmp_path, "viewer-consumer.ts")
+    runtime = _node(tmp_path, "viewer.mjs")
+    assert runtime.returncode == 0, runtime.stderr
 
 
 def _sessions_project(root: Path) -> Path:

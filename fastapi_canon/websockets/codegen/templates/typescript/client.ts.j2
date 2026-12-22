@@ -24,6 +24,10 @@ export class {{ client_name }} {
       | RpcTransport
       | Readonly<Record<ServerName, RpcTransport>>
       | RpcTransportSource,
+{% elif with_websocket %}    transport:
+      | RpcTransport
+      | RpcTransportSource
+      | Readonly<Record<string, RpcTransport>>,
 {% else %}    transport: RpcTransport | RpcTransportSource,
 {% endif %}    options?: {
       readonly closeTransport?: boolean | undefined;
@@ -70,8 +74,8 @@ export class {{ client_name }} {
     options: {
 {% for variable in variables %}      readonly {{ variable.name | property }}?: {{ variable | server_variable_type }} | undefined;
 {% endfor %}{% if servers | length == 1 %}      readonly url?: string | URL | undefined;
-{% endif %}      readonly servers?: EndpointOverrides | undefined;
-      readonly lazy?: boolean | undefined;
+{% endif %}{% if servers %}      readonly servers?: EndpointOverrides | undefined;
+{% endif %}      readonly lazy?: boolean | undefined;
       /** Cancels eager connection establishment. */
       readonly signal?: AbortSignal | undefined;
       readonly requestTimeoutMs?: number | null | undefined;
@@ -94,7 +98,7 @@ export class {{ client_name }} {
       readonly reconnectRandom?: (() => number) | undefined;
       readonly onStateChange?:
         | ((
-            server: ServerName,
+            server: {{ "ServerName" if servers else "string" }},
             state: RpcConnectionState,
             error?: unknown,
           ) => void)
@@ -115,7 +119,7 @@ export class {{ client_name }} {
 {% endfor %}    };
 {% else %}    const variables: Record<string, string | undefined> = {};
 {% endif %}
-{% if servers | length == 1 %}    const overrides: EndpointOverrides = { ...options.servers };
+{% if servers %}{% if servers | length == 1 %}    const overrides: EndpointOverrides = { ...options.servers };
     if (options.url !== undefined) {
       overrides[{{ servers[0].name | literal }}] ??= options.url;
     }
@@ -169,35 +173,39 @@ export class {{ client_name }} {
         options.signal?.removeEventListener("abort", abort);
       }
     }
-    return new {{ client_name }}(pool, {
+{% endif %}    return new {{ client_name }}({{ "pool" if servers else "{}" }}, {
       middleware: options.middleware,
       retryAttempts: options.retryAttempts,
       retryAttemptTimeoutMs: options.retryAttemptTimeoutMs,
       notificationQueueSize: options.notificationQueueSize,
       onOverflow: options.onOverflow,
-{% if binary_streams %}      streamOpener: async (endpoint) => {
+{% if binary_streams %}      streamOpener: async (endpoint, signal) => {
         const credentials = await resolveWebSocketCredentials(
           endpoint.url,
           endpoint.subprotocols,
           options.credentials,
+          signal,
         );
         return BinaryWebSocketStream.open(
           { ...endpoint, ...credentials },
           {
+            signal,
             socketFactory: options.streamSocketFactory,
             incomingQueueSize: options.streamQueueSize,
           },
         );
       },
-{% endif %}{% if sockets %}      socketOpener: async (endpoint) => {
+{% endif %}{% if sockets %}      socketOpener: async (endpoint, signal) => {
         const credentials = await resolveWebSocketCredentials(
           endpoint.url,
           endpoint.subprotocols,
           options.credentials,
+          signal,
         );
         return SocketConnectionStream.open(
           { ...endpoint, ...credentials },
           {
+            signal,
             socketFactory: options.socketConnectionFactory,
             incomingQueueSize: options.socketQueueSize,
           },

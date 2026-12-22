@@ -171,7 +171,7 @@ async function decoded(
   return kind === "text" ? await response.text() : await response.blob();
 }
 
-function queryString(query: Record<string, unknown>): string {
+export function queryString(query: Record<string, unknown>): string {
   const pairs: string[] = [];
   for (const [name, value] of Object.entries(query)) {
     if (value == null) continue;

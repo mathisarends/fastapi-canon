@@ -186,6 +186,7 @@ def _render_runtime(
             options,
             "connection",
             app_sdk=app_sdk,
+            dedicated_only=ir.dedicated_only,
         )
     return files
 
@@ -291,11 +292,16 @@ def _render_runtime_init(ir: ClientIr, options: PythonClientOptions) -> str:
 
 
 def _render_runtime_module(
-    options: PythonClientOptions, name: str, *, app_sdk: bool = False
+    options: PythonClientOptions,
+    name: str,
+    *,
+    app_sdk: bool = False,
+    dedicated_only: bool = False,
 ) -> str:
     body = render_template(
         f"python/runtime/{name}.py.j2",
         app_sdk=app_sdk,
+        dedicated_only=dedicated_only,
         app_package=options.package.rpartition(".")[0],
     ).rstrip()
     return _module(options, _Imports(), body)
@@ -637,11 +643,12 @@ def _render_client(
             )
         imports.add("collections.abc", "Awaitable", "Callable")
         imports.add(_runtime_module(options), "ClientConnection", "RpcTransportPool")
-        imports.add(
-            f"{options.package}.endpoints",
-            "Endpoint",
-            "resolve_endpoints",
-        )
+        if ir.servers:
+            imports.add(
+                f"{options.package}.endpoints",
+                "Endpoint",
+                "resolve_endpoints",
+            )
         imports.add(
             f"{options.package}.transport",
             "WebSocketFactory",
@@ -1131,7 +1138,7 @@ def _validate(
     if options.with_transport not in {None, "websocket"}:
         raise UnsupportedSchemaError("with_transport must be None or 'websocket'")
     if options.with_transport == "websocket":
-        if not ir.servers:
+        if not ir.servers and not ir.dedicated_only:
             raise UnsupportedSchemaError(
                 "with_transport='websocket' requires at least one OpenRPC server"
             )

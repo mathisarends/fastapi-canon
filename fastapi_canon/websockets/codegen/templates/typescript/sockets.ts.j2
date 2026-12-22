@@ -1,5 +1,11 @@
-{% if with_websocket %}import { RpcStreamClosed, RpcStreamFailed, RpcStreamRefused } from "./core";
-{% else %}import { RpcStreamClosed } from "./core";
+{% if with_websocket %}import {
+  RpcStreamClosed,
+  RpcStreamFailed,
+  RpcStreamRefused,
+  openConnection,
+  resolveEndpointUrl,
+} from "./core";
+{% else %}import { RpcStreamClosed, resolveEndpointUrl } from "./core";
 {% endif %}
 {{ "SocketName" | union_alias(sockets | map(attribute="name")) }}
 
@@ -33,6 +39,7 @@ export type SocketTransport = {
 
 export type SocketOpener = (
   endpoint: SocketEndpoint,
+  signal?: AbortSignal,
 ) => Promise<SocketTransport>;
 
 /** Sends and receives messages, optionally decoded as typed JSON. */
@@ -149,17 +156,9 @@ export function resolveSocketEndpoint(
   connected: SocketVariables = {},
   values: SocketVariables = {},
 ): SocketEndpoint {
-  let url = socket.url;
-  for (const [name, variable] of Object.entries(socket.variables ?? {})) {
-    const value = values[name] ?? connected[name] ?? variable.default;
-    if (variable.enum !== undefined && !variable.enum.includes(value)) {
-      throw new Error(`Invalid value for socket variable ${name}: ${value}`);
-    }
-    url = url.replaceAll(`{${name}}`, value);
-  }
   return {
     name: socket.name,
-    url,
+    url: resolveEndpointUrl(socket.url, socket.variables, connected, values),
     messageTypes: socket.messageTypes,
     subprotocols: socket.subprotocols,
     protocol: socket.protocol,
@@ -172,6 +171,7 @@ export type SocketConnectionFactory = (
 ) => SocketConnection;
 
 export type SocketConnectionOptions = {
+  readonly signal?: AbortSignal | undefined;
   readonly incomingQueueSize?: number | undefined;
   readonly socketFactory?: SocketConnectionFactory | undefined;
 };
@@ -249,10 +249,14 @@ export class SocketConnectionStream implements SocketTransport {
     if (!Number.isInteger(incomingQueueSize) || incomingQueueSize <= 0) {
       throw new Error("incomingQueueSize must be a positive integer");
     }
+    options.signal?.throwIfAborted();
     const socket = socketFactory(endpoint.url, endpoint.subprotocols);
-    socket.binaryType = "arraybuffer";
-    await waitForOpen(socket);
-    return new SocketConnectionStream(socket, endpoint, incomingQueueSize);
+    return openConnection(
+      socket,
+      options.signal,
+      () => new SocketConnectionStream(socket, endpoint, incomingQueueSize),
+      () => waitForOpen(socket),
+    );
   }
 
   receive(): Promise<SocketMessage> {

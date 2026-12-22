@@ -103,9 +103,11 @@ class PythonTransports:
         ir = rpc_ir(catalog.transport_document(document, rpc=True))
         if not (ir.operations or ir.notifications or ir.binary_streams or ir.sockets):
             return
-        if not ir.servers:
+        if not ir.servers and not ir.dedicated_only:
             raise ValueError("The app SDK needs a server in the OpenRPC contract")
         self.flags.add("rpc")
+        if ir.dedicated_only:
+            self.flags.add("dedicated_only")
         if any(v.name == "baseUrl" for v in connect_variables(ir)):
             self.flags.add("rpc_base")
         shared = frozenset(models.declarations.keys() & catalog.rpc_names().keys())

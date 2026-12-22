@@ -1,5 +1,5 @@
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from importlib import import_module
 from importlib.metadata import entry_points
 from pathlib import Path
@@ -31,6 +31,7 @@ class BindingContext:
     language: ClientLanguage
     protocols: tuple[SocketProtocolDecl, ...]
     contract: str | Path | None = None
+    sockets: tuple[SocketDecl, ...] = field(default=(), kw_only=True)
 
     def schemas(self) -> tuple[str, ...]:
         resolved = (
@@ -47,6 +48,7 @@ class SocketBinding:
     source: str
     open: str
     session: str
+    options: str | None = field(default=None, kw_only=True)
 
 
 @runtime_checkable
@@ -107,18 +109,27 @@ def bind_sockets(
             raise UnsupportedSchemaError(
                 f"Socket binding {name!r} matches no socket protocol in the contract"
             )
-        if any(
-            socket.protocol is not None
-            and socket.protocol.name == name
-            and socket.client_message is not None
+        matching = tuple(
+            socket
             for socket in sockets
+            if socket.protocol is not None and socket.protocol.name == name
+        )
+        typed = any(socket.client_message is not None for socket in matching)
+        if typed and not (
+            language == "typescript"
+            and getattr(binding, "accepts_typed_messages", False) is True
         ):
             raise UnsupportedSchemaError(
                 f"Socket binding {name!r} cannot wrap typed JSON sockets; "
-                "use their generated message API or an untyped external socket"
+                "use a TypeScript binding that accepts typed messages"
             )
-        result = binding.bind(BindingContext(language, tuple(declared[name]), contract))
+        context = BindingContext(
+            language, tuple(declared[name]), contract, sockets=matching
+        )
+        result = binding.bind(context)
         _validate(name, result)
+        if result.options is not None and language != "typescript":
+            raise UnsupportedSchemaError("Socket binding options require TypeScript")
         if result.module in modules:
             raise UnsupportedSchemaError(
                 f"Socket bindings share the module name {result.module!r}"
@@ -134,6 +145,10 @@ def _validate(protocol: str, binding: object) -> None:
             f"Socket binding {protocol!r} must return a SocketBinding"
         )
     names = (binding.module, binding.open, binding.session)
+    if binding.options is not None and not binding.options.isidentifier():
+        raise UnsupportedSchemaError(
+            "Socket binding options must name an exported type"
+        )
     if not all(name.isidentifier() for name in names):
         raise UnsupportedSchemaError(
             f"Socket binding {protocol!r} module, open, and session must be identifiers"

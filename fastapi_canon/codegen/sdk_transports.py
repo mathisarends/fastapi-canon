@@ -1,9 +1,17 @@
 from itertools import chain
+from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
-from fastapi_canon.codegen.http_contract import Argument, SdkOperation, operation_doc
-from fastapi_canon.codegen.schema_emitter import SharedModels
+from fastapi_canon.codegen.http_contract import (
+    Argument,
+    SdkOperation,
+    input_argument,
+    input_expression,
+    operation_doc,
+    path_expression,
+)
+from fastapi_canon.codegen.schema_emitter import SharedModels, property_name
 from fastapi_canon.codegen.typescript_layout import BODY_INDENT, Code, call
 from fastapi_canon.codegen.typescript_schema import SchemaTypes
 from fastapi_canon.sse.codegen.names import identifier
@@ -25,13 +33,62 @@ class Transports:
             self.files[f"src/runtime/{kind}/{path}"] = content
 
 
-def render_transports(documents: dict[str, Any], types: SchemaTypes) -> Transports:
+def render_transports(
+    documents: dict[str, Any],
+    types: SchemaTypes,
+    *,
+    bindings: list[str],
+    contract: Path,
+) -> Transports:
+    if not isinstance(bindings, list) or not all(
+        isinstance(name, str) and name.strip() for name in bindings
+    ):
+        raise ValueError("bindings must be a list of socket binding references")
+    if bindings and not documents.get("openrpc", {}).get("x-canon-sockets"):
+        raise ValueError("Cannot configure bindings without sockets")
     result = Transports()
     if _declares_event_stream(types):
         _sse(result, types)
     if "openrpc" in documents:
-        _rpc(result, documents["openrpc"], types)
+        _rpc(result, documents["openrpc"], types, bindings=bindings, contract=contract)
+    for session in documents.get("webrtc", {}).get("sessions", []):
+        if any(
+            session[kind] in {"sendonly", "sendrecv"} for kind in ("audio", "video")
+        ):
+            result.flags.add("webrtc")
+            result.operations.append(_viewer(session, types))
     return result
+
+
+def _viewer(session: dict[str, Any], types: SchemaTypes) -> SdkOperation:
+    feature, name, path = session["feature"], session["name"], session["path"]
+    inputs = [
+        f"{property_name(key)}: {types.expression(schema, use='input')}"
+        for key, schema in session["parameters"].items()
+    ]
+    required = bool(inputs)
+    query = session["query"]
+    for key, field in query.items():
+        required |= field["required"]
+        marker = "" if field["required"] else "?"
+        annotation = types.expression(field["schema"], use="input")
+        inputs.append(f"{property_name(key)}{marker}: {annotation}")
+    arguments = (input_argument(inputs, required=required),) if inputs else ()
+    target: dict[str, Any] = {
+        "path": Code(text=path_expression(path)),
+        "timeoutMs": session["connectionTimeoutMs"],
+    }
+    if query:
+        target["query"] = {key: Code(text=input_expression(key)) for key in query}
+    return SdkOperation(
+        path=(identifier(feature), identifier(name)),
+        source=f"webrtc:{feature}.{name}",
+        arguments=(*arguments, Argument(text="options?: ViewerOptions")),
+        returns="Promise<ViewerSession>",
+        body=(call("return Resource.view", ["this", "options", target], BODY_INDENT),),
+        imports=frozenset({"webrtc", "path"} if session["parameters"] else {"webrtc"}),
+        doc=operation_doc(f"Receive media from {path}. This viewer never sends media."),
+    )
 
 
 def _declares_event_stream(types: SchemaTypes) -> bool:
@@ -106,11 +163,19 @@ def _sse(result: Transports, types: SchemaTypes) -> None:
         )
 
 
-def _rpc(result: Transports, document: dict[str, Any], types: SchemaTypes) -> None:
+def _rpc(
+    result: Transports,
+    document: dict[str, Any],
+    types: SchemaTypes,
+    *,
+    bindings: list[str],
+    contract: Path,
+) -> None:
     from fastapi_canon.websockets.codegen import (
         TypeScriptClientOptions,
         build_ir,
     )
+    from fastapi_canon.websockets.codegen.bindings import load_binding
     from fastapi_canon.websockets.codegen.ir import (
         BinaryStreamDecl,
         NotificationDecl,
@@ -129,11 +194,16 @@ def _rpc(result: Transports, document: dict[str, Any], types: SchemaTypes) -> No
     ir = build_ir(document)
     if not (ir.operations or ir.notifications or ir.binary_streams or ir.sockets):
         return
-    if not ir.servers:
+    if not ir.servers and not ir.dedicated_only:
         raise ValueError("The app SDK needs a server in the OpenRPC contract")
     files = render_files(
         ir,
-        TypeScriptClientOptions(client_name="RpcClient", with_transport="websocket"),
+        TypeScriptClientOptions(
+            client_name="RpcClient",
+            with_transport="websocket",
+            bindings=tuple(load_binding(name) for name in bindings),
+            contract=contract,
+        ),
         shared_models=SharedModels(module=_MODELS, names=types.models.rpc_names()),
     )
     files["problem.ts"] = 'export * from "../problem.js";\n'
