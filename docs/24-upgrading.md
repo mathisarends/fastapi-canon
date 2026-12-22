@@ -18,38 +18,6 @@ from fastapi_canon.websockets.testing import RpcTestClient
 client = RpcTestClient(router, "/rpc", options=ServeOptions(resolver=resolver))
 ```
 
-## Update composition settings
-
-Move sockets into `routers=`, exception handlers into `errors=`, bundles into
-`features=` and full-stack middleware into `middleware=`.
-
-```python
-from starlette.middleware.cors import CORSMiddleware
-
-from fastapi_canon import (
-    Bundle,
-    Composition,
-    ErrorHandler,
-    Feature,
-    OuterMiddleware,
-)
-
-orders = Feature(
-    name="orders",
-    routers=[router, socket],
-    errors=[order_missing, ErrorHandler(error=Busy, handler=respond_busy)],
-)
-composition = Composition(
-    features=[Bundle(name="sales", features=[orders]), health],
-    middleware=[OuterMiddleware(CORSMiddleware, allow_origins=origins)],
-)
-```
-
-- Keep `for_test(bundles=[...], features=[...])` unchanged.
-- Put bundles before standalone features to preserve the installation order.
-- Replace `feature.sockets` with the `WebSocket` entries in `feature.routers`.
-- Read `composition.all_features` where you need features without bundles.
-
 ## Update exception handling
 
 Catch `RpcLookupError` from `fastapi_canon.websockets` instead of `KeyError` when
