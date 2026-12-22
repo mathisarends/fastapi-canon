@@ -10,6 +10,7 @@ from typing import (
     Any,
     ClassVar,
     Protocol,
+    Self,
     runtime_checkable,
 )
 
@@ -139,7 +140,7 @@ class Telemetry(Integration):
         object.__setattr__(self, "resources", _resources(self.resources))
 
     @classmethod
-    def disabled(cls) -> Telemetry:
+    def disabled(cls) -> Self:
         return cls(tracing=False, metrics=False, logs=False, port_spans=False)
 
     def provider(
