@@ -158,6 +158,17 @@ async function main(): Promise<void> {
   await aborted.close();
   assert(sockets.at(-1)!.closedByClient, "closing without end() aborts");
 
+  const controller = new AbortController();
+  const live = await client.voice.media(
+    { room: "live" },
+    { signal: controller.signal },
+  );
+  assert(text(await live.receive()) === "ready", "stream is open");
+  const waiting = rejection(live.receive());
+  controller.abort();
+  assert((await waiting) instanceof RpcStreamClosed, "abort releases pending reads");
+  assert(sockets.at(-1)!.closedByClient, "abort closes the live stream");
+
   {
     await using media = await client.voice.media();
     assert(media instanceof BinaryChannel, "duplex connection");

@@ -17,7 +17,7 @@ def open_application(
     root: Path,
     close_factory: Callable[[FastAPI], Coroutine[Any, Any, None]] | None = None,
 ) -> Iterator[FastAPI]:
-    with _application_path(root):
+    with application_path(root):
         value = _load_reference(reference)
         factory = callable(value) and not isinstance(value, FastAPI)
         if factory:
@@ -39,7 +39,7 @@ def open_application(
 
 
 def load_reference(reference: str, *, root: Path) -> Any:
-    with _application_path(root):
+    with application_path(root):
         return _load_reference(reference)
 
 
@@ -106,7 +106,7 @@ def _resolve_factory(value: Any, reference: str) -> Any:
 
 
 @contextmanager
-def _application_path(root: Path) -> Iterator[None]:
+def application_path(root: Path) -> Iterator[None]:
     previous = sys.path[:]
     sys.path.insert(0, str(root))
     try:

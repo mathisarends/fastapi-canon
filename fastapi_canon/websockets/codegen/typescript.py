@@ -262,13 +262,26 @@ class _Renderer:
         )
 
     def sockets(self) -> str:
-        return self.module(
-            self._template(
-                "sockets",
-                sockets=self._ir.sockets,
-                with_websocket=self.options.with_transport == "websocket",
-            )
+        body = self._template(
+            "sockets",
+            sockets=self._ir.sockets,
+            with_websocket=self.options.with_transport == "websocket",
         )
+        entries = []
+        for socket in self._ir.sockets:
+            if self._socket_binding(socket) is None or socket.client_message is None:
+                continue
+            assert socket.server_message is not None
+            incoming = _type(socket.server_message, _socket_model)
+            outgoing = _type(socket.client_message, _socket_model)
+            prefix = f"  {_property(socket.name)}: Socket<"
+            entry = f"{prefix}{incoming}, {outgoing}>;"
+            if len(entry) > _TS_WIDTH:
+                entry = f"{prefix}\n    {incoming},\n    {outgoing}\n  >;"
+            entries.append(entry)
+        if entries:
+            body += "\n\nexport type BoundSockets = {\n" + "\n".join(entries) + "\n};"
+        return self.module(body)
 
     def api(self, root_node: NamespaceViewNode) -> str:
         root = "../"
@@ -592,7 +605,15 @@ class _Renderer:
                 f"Socket<{_type(socket.server_message)}, "
                 f"{_type(socket.client_message)}>"
             )
-        return _socket_signature(socket, f"Promise<{session}>")
+        return _socket_signature(
+            socket, f"Promise<{session}>", options_type=self._socket_options(socket)
+        )
+
+    def _socket_options(self, socket: SocketDecl) -> str | None:
+        binding = self._socket_binding(socket)
+        if binding is None or binding.options is None:
+            return None
+        return f"socketBinding_{binding.module}.{binding.options}"
 
     def _socket_handle_connect(self, socket: SocketDecl) -> str:
         binding = self._socket_binding(socket)
@@ -615,10 +636,15 @@ class _Renderer:
                 "          transport,\n          endpoint,\n          true,\n        ),"
             )
         open_binding = f"socketBinding_{binding.module}.{binding.open}"
-        inline = f"      (transport, endpoint) => {open_binding}({create}),"
+        args = [create] if binding.options is None else [create, "options"]
+        invocation = f"{open_binding}({', '.join(args)}),"
+        inline = f"      (transport, endpoint) => {invocation}"
         if len(inline) <= _TS_WIDTH:
             return inline
-        return f"      (transport, endpoint) =>\n        {open_binding}({create}),"
+        if len(invocation) + 8 > _TS_WIDTH:
+            arguments = "".join(f"          {arg},\n" for arg in args)
+            invocation = f"{open_binding}(\n{arguments}        ),"
+        return f"      (transport, endpoint) =>\n        {invocation}"
 
     def _socket_binding(self, socket: SocketDecl) -> SocketBinding | None:
         if socket.protocol is None:
@@ -944,31 +970,45 @@ def _stream_connection(stream: BinaryStreamDecl) -> str:
     return "BinaryReceiver"
 
 
-def _socket_signature(stream: BinaryStreamDecl | SocketDecl, returns: str) -> str:
+def _socket_model(name: str) -> str:
+    return f'import("./models.js").{_schema_name(name)}'
+
+
+def _socket_signature(
+    stream: BinaryStreamDecl | SocketDecl,
+    returns: str,
+    *,
+    options_type: str | None = None,
+) -> str:
     name = typescript_identifier(stream.operation_name)
-    if not stream.call_variables:
-        return _socket_return_signature(f"  {name}()", returns)
-    marker = "" if any(v.required for v in stream.call_variables) else "?"
     fields = [
         f"readonly {_property(variable.name)}{'' if variable.required else '?'}: "
         f"{_server_variable_type(variable)}"
         for variable in stream.call_variables
     ]
-    inline = f"  {name}(options{marker}: {{ {'; '.join(fields)} }}): {returns} {{"
+    args = []
+    if fields:
+        marker = "" if any(v.required for v in stream.call_variables) else "?"
+        path = f"input{marker}: {{ {'; '.join(fields)} }}"
+        if len(path) + 5 > _TS_WIDTH:
+            body = "".join(f"      {field};\n" for field in fields)
+            path = f"input{marker}: {{\n{body}    }}"
+        args.append(path)
+    options = "{ readonly signal?: AbortSignal }"
+    if options_type:
+        options = f"{options_type} & {options}"
+    args.append(f"options?: {options}")
+    inline = f"  {name}({', '.join(args)}): {returns} {{"
     if len(inline) <= _TS_WIDTH:
         return inline
-    body = "".join(f"    {field};\n" for field in fields)
-    return _socket_return_signature(
-        f"  {name}(options{marker}: {{\n{body}  }})", returns
-    )
-
-
-def _socket_return_signature(prefix: str, returns: str) -> str:
-    inline = f"{prefix}: {returns} {{"
-    if len(inline.rsplit("\n", 1)[-1]) <= _TS_WIDTH:
-        return inline
-    inner = returns.removeprefix("Promise<").removesuffix(">")
-    return f"{prefix}: Promise<\n    {inner}\n  > {{"
+    if not fields and not options_type:
+        return (
+            f"  {name}(options?: {{\n"
+            "    readonly signal?: AbortSignal;\n"
+            f"  }}): {returns} {{"
+        )
+    params = "".join(f"    {arg},\n" for arg in args)
+    return f"  {name}(\n{params}  ): {returns} {{"
 
 
 def _enum_type_alias(name: str) -> str:
@@ -1042,7 +1082,7 @@ def _socket_endpoint(
         args = "".join(f"{indent}  {arg},\n" for arg in head)
         return f"{indent}{function}(\n{args}{indent}),"
     fields = [
-        f"{_property(variable.name)}: options?.{_property(variable.name)},"
+        f"{_property(variable.name)}: input?.{_property(variable.name)},"
         for variable in stream.call_variables
     ]
     hugged = f"{indent}{function}({', '.join(head)}, {{"

@@ -15,6 +15,7 @@ from examples.canonical_errors.app import create_app
 from examples.websockets.generated_clients.automation import app as automation
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
+from tests.fixtures.app_sdk_bindings import app as rooms
 from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.fixtures.app_sdk_sockets import app as sockets
 from tests.fixtures.app_sdk_sockets import mixed
@@ -230,6 +231,41 @@ async def test_socket_only_sdk_opens_one_connection_per_call(
             str(streams),
         )
         assert runtime.returncode == 0, runtime.stderr
+
+
+@pytest.mark.asyncio
+async def test_typed_binding_works_in_app_sdk_and_offline(tmp_path: Path) -> None:
+    config = _project(tmp_path, 'bindings = ["room_binding:BINDING"]')
+    (tmp_path / "room_binding.py").write_text(
+        "from tests.fixtures.app_sdk_bindings import BINDING\n", encoding="utf-8"
+    )
+    config.write_text(
+        config.read_text(encoding="utf-8").replace(
+            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.app_sdk_bindings:app",
+        ),
+        encoding="utf-8",
+    )
+    generate(load_config(config))
+    assert (
+        generate(load_config(config), offline=True, check=True)[1].status == "current"
+    )
+    _build(tmp_path, "room-consumer.ts")
+    async with asyncio.timeout(30), serve(rooms) as base:
+        runtime = await asyncio.to_thread(
+            _node, tmp_path, "rooms.mjs", base.replace("ws://", "http://")
+        )
+    assert runtime.returncode == 0, runtime.stderr
+
+
+@pytest.mark.parametrize("bindings", ['"not-an-array"', '[""]', '["not-registered"]'])
+def test_invalid_app_bindings_fail_before_writing(
+    tmp_path: Path, bindings: str
+) -> None:
+    config = _project(tmp_path, f"bindings = {bindings}")
+    with pytest.raises(ValueError, match="binding"):
+        generate(load_config(config))
+    assert not (tmp_path / "sdk").exists()
 
 
 def test_session_operations_stay_in_their_namespace(tmp_path: Path) -> None:

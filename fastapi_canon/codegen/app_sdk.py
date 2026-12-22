@@ -50,6 +50,7 @@ class AppSdkGenerator:
         "typescript": frozenset(
             {
                 "package-name",
+                "bindings",
                 "include-bundles",
                 "include-tags",
                 "include-operations",
@@ -92,7 +93,9 @@ class AppSdkGenerator:
 
             files = python_files(target, documents, catalog=models, names=names)
         else:
-            files = _typescript_files(target, documents, models=models, names=names)
+            files = _typescript_files(
+                target, documents, models=models, names=names, contracts=contracts
+            )
         names.validate()
         files[_MANIFEST] = _json(
             {"files": sorted([*files, _MANIFEST]), "operations": names.entries}
@@ -118,6 +121,7 @@ def _typescript_files(
     target: TargetConfig,
     documents: dict[str, Any],
     *,
+    contracts: Path,
     models: SdkModels,
     names: SdkOperations,
 ) -> dict[str, str]:
@@ -131,7 +135,12 @@ def _typescript_files(
     ):
         raise ValueError(f"Invalid SDK package-name: {package!r}")
     types = SchemaTypes(documents["openapi"], models)
-    transports = render_transports(documents, types)
+    transports = render_transports(
+        documents,
+        types,
+        bindings=target.options.get("bindings", []),
+        contract=contracts / "openrpc.json",
+    )
     operations = [*http_operations(types), *transports.operations]
     tree = _namespace(operations, names)
     env = template_environment("fastapi_canon.codegen", trim_blocks=True)

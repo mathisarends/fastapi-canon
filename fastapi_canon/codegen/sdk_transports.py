@@ -1,4 +1,5 @@
 from itertools import chain
+from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
@@ -32,12 +33,24 @@ class Transports:
             self.files[f"src/runtime/{kind}/{path}"] = content
 
 
-def render_transports(documents: dict[str, Any], types: SchemaTypes) -> Transports:
+def render_transports(
+    documents: dict[str, Any],
+    types: SchemaTypes,
+    *,
+    bindings: list[str],
+    contract: Path,
+) -> Transports:
+    if not isinstance(bindings, list) or not all(
+        isinstance(name, str) and name.strip() for name in bindings
+    ):
+        raise ValueError("bindings must be a list of socket binding references")
+    if bindings and not documents.get("openrpc", {}).get("x-canon-sockets"):
+        raise ValueError("Cannot configure bindings without sockets")
     result = Transports()
     if _declares_event_stream(types):
         _sse(result, types)
     if "openrpc" in documents:
-        _rpc(result, documents["openrpc"], types)
+        _rpc(result, documents["openrpc"], types, bindings=bindings, contract=contract)
     for session in documents.get("webrtc", {}).get("sessions", []):
         if any(
             session[kind] in {"sendonly", "sendrecv"} for kind in ("audio", "video")
@@ -150,11 +163,19 @@ def _sse(result: Transports, types: SchemaTypes) -> None:
         )
 
 
-def _rpc(result: Transports, document: dict[str, Any], types: SchemaTypes) -> None:
+def _rpc(
+    result: Transports,
+    document: dict[str, Any],
+    types: SchemaTypes,
+    *,
+    bindings: list[str],
+    contract: Path,
+) -> None:
     from fastapi_canon.websockets.codegen import (
         TypeScriptClientOptions,
         build_ir,
     )
+    from fastapi_canon.websockets.codegen.bindings import load_binding
     from fastapi_canon.websockets.codegen.ir import (
         BinaryStreamDecl,
         NotificationDecl,
@@ -177,7 +198,12 @@ def _rpc(result: Transports, document: dict[str, Any], types: SchemaTypes) -> No
         raise ValueError("The app SDK needs a server in the OpenRPC contract")
     files = render_files(
         ir,
-        TypeScriptClientOptions(client_name="RpcClient", with_transport="websocket"),
+        TypeScriptClientOptions(
+            client_name="RpcClient",
+            with_transport="websocket",
+            bindings=tuple(load_binding(name) for name in bindings),
+            contract=contract,
+        ),
         shared_models=SharedModels(module=_MODELS, names=types.models.rpc_names()),
     )
     files["problem.ts"] = 'export * from "../problem.js";\n'
