@@ -253,7 +253,7 @@ async def live(socket: Inject[Socket], user: Inject[CurrentUser]) -> None:
 socket = WebSocket("/rpc", default_namespace="projects")
 
 
-@socket.method(requires=open_project)
+@socket.method(requires=accessible_project)
 async def name(project_id: int, project: Inject[Project]) -> str:
     return project.name
 
