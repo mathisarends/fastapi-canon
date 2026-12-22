@@ -1,7 +1,6 @@
-from collections.abc import Awaitable, Callable, Iterator, Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
-from types import NoneType
-from typing import Any, Self, Unpack
+from typing import Self, Unpack
 
 from fastapi import APIRouter
 from fastapi.params import Depends
@@ -30,7 +29,7 @@ from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.options import MountOptions
 
 from .roots import attach_dependency_roots
-from .serving import context_type, endpoint_handler, observed_admission
+from .serving import endpoint_handler, observed_admission
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -41,7 +40,6 @@ class RouterMount:
     name: str | None = None
     subprotocol: str | None = None
     version: int = 1
-    context: Callable[..., Awaitable[Any]] | None = None
     middleware: Sequence[Middleware] = ()
     limits: Limits | None = None
 
@@ -68,10 +66,6 @@ class RouterMount:
             **options,
         )
 
-    @property
-    def context_class(self) -> type[Any]:
-        return NoneType if self.context is None else context_type(self.context)
-
     def endpoint_name(self, prefix: str) -> str:
         if self.name is not None:
             return self.name
@@ -93,7 +87,7 @@ def mount_endpoint(
     source_namespaces: tuple[WebSocketNamespace, ...] = (),
 ) -> RegistryContributions:
     endpoint.service.freeze()
-    handler = endpoint_handler(endpoint, mount.context)
+    handler = endpoint_handler(endpoint)
     registries = tuple(_error_registries(endpoint, mount.dependencies))
     setattr(handler, ENDPOINT_ATTRIBUTE, endpoint)
     handler.__dict__["__canon_admission__"] = observed_admission(endpoint)

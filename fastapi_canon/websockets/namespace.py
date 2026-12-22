@@ -493,7 +493,6 @@ class WebSocket:
         self.requires = options.get("requires", ())
         self.dependencies = tuple(options.get("dependencies", ()))
         self.version = options.get("version", 1)
-        self.context = options.get("context")
         self.middleware = tuple(options.get("middleware", ()))
         self.limits = options.get("limits")
         self.method = direct.method

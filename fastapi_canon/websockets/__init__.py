@@ -1,4 +1,4 @@
-from .connection import Connection, ConnectionClose, ConnectionExpiry, Limits
+from .connection import Connection, ConnectionClose, Limits
 from .drain import Drain
 from .middleware import (
     ConnectionOutcome,
@@ -17,7 +17,6 @@ __all__ = [
     "BinaryOutput",
     "Connection",
     "ConnectionClose",
-    "ConnectionExpiry",
     "ConnectionOutcome",
     "ConnectionScope",
     "Drain",

@@ -1,18 +1,18 @@
 import asyncio
 
 import pytest
-from fastapi import HTTPException, WebSocket
-from fastapi_canon import WebSocketNamespace
-from fastapi_canon.websockets import ConnectionExpiry
+from fastapi_canon import Error, WebSocketNamespace, authenticated
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 from pydantic import BaseModel
+from starlette.requests import HTTPConnection
 
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.conftest import document as document
 from tests.unit.websockets.codegen.python.test_client_connect import (
     client_module as client_module,
 )
+from tests.unit.websockets.test_connection_expiry import FUTURE, Login
 from tests.unit.websockets.test_connection_expiry import expiry_clock as expiry_clock
 
 
@@ -48,14 +48,18 @@ async def test_expiry_refreshes_python_headers_or_stops_on_denial(
     async def say(params: Params) -> dict[str, str]:
         return {"text": params.name}
 
-    async def authenticate(websocket: WebSocket) -> ConnectionExpiry:
-        headers_seen.append(websocket.headers["Authorization"])
+    @authenticated(
+        error=Error(error=PermissionError, status=401, code="login_required"),
+        expires_at=lambda login: FUTURE,
+    )
+    async def signed_in(connection: HTTPConnection) -> Login:
+        headers_seen.append(connection.headers["Authorization"])
         if reject_refresh and len(headers_seen) > 1:
-            raise HTTPException(401)
-        return ConnectionExpiry(1000 * len(headers_seen))
+            raise PermissionError
+        return Login()
 
     service = RpcDefinition()
-    service.socket("/rpc", namespaces=[channel], context=ConnectionExpiry)
+    service.socket("/rpc", namespaces=[channel])
     calls = 0
 
     async def headers():
@@ -64,7 +68,7 @@ async def test_expiry_refreshes_python_headers_or_stops_on_denial(
         return {"Authorization": f"Bearer credential-{calls}"}
 
     async with (
-        InMemorySocketFactory(app_for(service, context=authenticate)) as factory,
+        InMemorySocketFactory(app_for(service, requires=signed_in)) as factory,
         client_module.GreetingClient.connect(
             socket_factory=factory,
             headers=headers,

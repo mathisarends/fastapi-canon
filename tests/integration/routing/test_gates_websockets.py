@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import Annotated
 
 import pytest
-from dishka import Provider, Scope, from_context, provide
+from dishka import Provider, Scope, provide
 from fastapi import FastAPI, Path
 from fastapi.testclient import TestClient
 from starlette.requests import HTTPConnection
@@ -177,46 +177,6 @@ def test_mixed_router_shares_identity_and_releases_gate_resources_before_serving
         with client.websocket_connect("/projects/7/live") as socket:
             assert socket.receive_text() == "alice"
     assert lifecycle == ["enter", "exit", "enter", "exit", "enter", "exit", "serving"]
-
-
-def test_prepared_context_supplies_one_dishka_session_per_connection() -> None:
-    lifecycle: list[str] = []
-
-    @dataclass(frozen=True)
-    class Project:
-        key: str
-
-    class Resources(Provider):
-        project = from_context(Project, scope=Scope.SESSION)
-
-        @provide(scope=Scope.SESSION)
-        async def resource(self, project: Project) -> AsyncIterator[str]:
-            lifecycle.append("open")
-            try:
-                yield project.key
-            finally:
-                lifecycle.append("close")
-
-    async def prepare(project_id: int, account: Inject[Account]) -> Project:
-        return Project(f"{account.name}/{project_id}")
-
-    socket = WebSocket("/projects/{project_id}", requires=signed_in, context=prepare)
-
-    @socket.method()
-    async def current(resource: Inject[str]) -> str:
-        return resource
-
-    app = Composition(
-        features=[Feature(name="project", sockets=[socket], providers=[Resources])]
-    ).build(FastAPI())
-    with TestClient(app) as client:
-        client.cookies.set("access", "alice")
-        with client.websocket_connect("/projects/7") as socket:
-            for index in (1, 2):
-                socket.send_json({"jsonrpc": "2.0", "id": index, "method": "current"})
-                assert socket.receive_json()["result"] == "alice/7"
-            assert lifecycle == ["open"]
-    assert lifecycle == ["open", "close"]
 
 
 def test_rpc_gates_check_each_call_and_open_before_acknowledgement() -> None:

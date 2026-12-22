@@ -33,18 +33,20 @@ Running requests are cancelled.
 ## Report connection failures
 
 Declare failures with `raises=`, like on an HTTP route. Raise the domain exception in
-a gate, a dependency, the context function or the handler:
+a gate, a dependency or the handler:
 
 ```python
-from fastapi_canon import Error
+from fastapi_canon import Error, Inject, WebSocket, gate
 
 session_not_found = Error(error=SessionNotFound, status=404, code="session_not_found")
 
-session_events = WebSocket(
-    "/sessions/{session_id}/events",
-    context=open_session,
-    raises=[session_not_found],
-)
+
+@gate(raises=[session_not_found])
+async def open_session(session_id: str, sessions: Inject[Sessions]) -> Session:
+    return await sessions.open(session_id)
+
+
+session_events = WebSocket("/sessions/{session_id}/events", requires=open_session)
 ```
 
 The moment of the failure decides what the client receives:
@@ -174,7 +176,7 @@ check the expiry yourself for HTTP. The
 
 | Task | Use |
 | --- | --- |
-| Set a deadline without a gate | Return `ConnectionExpiry` from the mount's `context=` |
+| Set a deadline in a handler | `connection.expire_at(timestamp)` |
 | Extend the deadline | `connection.expire_at(timestamp)` after you verified the renewal |
 | Revoke access now | `connection.close(ConnectionClose.POLICY_VIOLATION, reason="credentials_revoked")` |
 

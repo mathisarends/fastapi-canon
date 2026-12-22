@@ -8,7 +8,15 @@ from dishka import Provider, Scope, from_context, provide
 from fastapi import FastAPI
 from fastapi import WebSocket as FastAPIWebSocket
 from fastapi.testclient import TestClient
-from fastapi_canon import Composition, Feature, Inject, Router, WebSocketNamespace
+from fastapi_canon import (
+    Composition,
+    Feature,
+    Gate,
+    Inject,
+    Router,
+    WebSocketNamespace,
+    gate,
+)
 from fastapi_canon.websockets import Socket
 from fastapi_canon.websockets.adapters.dishka import DishkaResolver
 from fastapi_canon.websockets.definition import RpcDefinition
@@ -128,21 +136,23 @@ def test_applications_sharing_a_router_use_their_own_container() -> None:
     assert names == ["first", "second"]
 
 
+@gate
 async def open_owner(owner_id: int, owners: Inject[Owners]) -> Owner:
     return Owner(owners.offset + owner_id)
 
 
+@gate
 async def open_owner_from_socket(
     websocket: FastAPIWebSocket, owners: Inject[Owners]
 ) -> Owner:
     return Owner(owners.offset + int(websocket.path_params["owner_id"]))
 
 
-@pytest.mark.parametrize("context", [open_owner, open_owner_from_socket])
-def test_context_functions_inject_services_and_the_websocket(context: Any) -> None:
+@pytest.mark.parametrize("requires", [open_owner, open_owner_from_socket])
+def test_gates_inject_services_and_the_websocket(requires: Gate) -> None:
     router = Router()
 
-    @router.stream("/owners/{owner_id}", context=context)
+    @router.stream("/owners/{owner_id}", requires=requires)
     async def frames(owner: Inject[Owner]) -> AsyncIterator[bytes]:
         yield str(owner.id).encode()
 
@@ -153,25 +163,26 @@ def test_context_functions_inject_services_and_the_websocket(context: Any) -> No
         assert websocket.receive_bytes() == b"107"
 
 
-def test_providers_receive_the_context_in_one_session_per_connection() -> None:
-    contexts: list[Owner] = []
+def test_providers_receive_the_gate_value_in_one_session_per_connection() -> None:
+    opened: list[Owner] = []
     streamed: list[Streamer] = []
     released: list[int] = []
 
+    @gate
     async def prepare(owner_id: int) -> Owner:
-        contexts.append(Owner(owner_id))
-        return contexts[-1]
+        opened.append(Owner(owner_id))
+        return opened[-1]
 
     router = Router()
 
-    @router.socket("/owners/{owner_id}", context=prepare)
+    @router.socket("/owners/{owner_id}", requires=prepare)
     async def handler(
         socket: Inject[Socket],
         owner: Inject[Owner],
         streamer: Inject[Streamer],
         other: Inject[Streamer],
     ) -> None:
-        assert streamer.owner is owner is contexts[-1]
+        assert streamer.owner is owner is opened[-1]
         assert other is streamer
         streamed.append(streamer)
         await socket.send(str(owner.id))

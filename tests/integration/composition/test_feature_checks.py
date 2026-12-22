@@ -11,7 +11,7 @@ from fastapi.routing import APIRoute
 from httpx import ASGITransport, AsyncClient
 from pydantic import BaseModel, ConfigDict
 
-from fastapi_canon import Composition, Feature, Inject, Router, WebSocket
+from fastapi_canon import Composition, Feature, Inject, Router, WebSocket, gate
 from fastapi_canon.diagnostics import CheckContext, CheckIssue, CheckReport
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Installer, Integration, IntegrationContext
@@ -545,19 +545,20 @@ def test_rpc_preflight_does_not_freeze_caller_owned_channels() -> None:
     assert issue.locations[0] == "WEBSOCKET /rpc (later)"
 
 
-def test_context_dependencies_do_not_supply_method_dependencies() -> None:
-    class Context:
+def test_gate_dependencies_do_not_supply_method_dependencies() -> None:
+    class Session:
         pass
 
     async def open_service() -> MissingService:
         return MissingService()
 
-    async def context(
+    @gate
+    async def open_session(
         service: Annotated[MissingService, Depends(open_service)],
-    ) -> Context:
-        return Context()
+    ) -> Session:
+        return Session()
 
-    channel = WebSocket("/rpc", context=context)
+    channel = WebSocket("/rpc", requires=open_session)
 
     @channel.method("read")
     async def read(store: Inject[MissingService]) -> str:

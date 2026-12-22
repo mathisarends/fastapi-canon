@@ -29,10 +29,11 @@ def attach_dependency_roots(
 def _dependency_roots(endpoint: RpcAnyEndpoint) -> _Roots:
     if not isinstance(endpoint, RpcEndpoint):
         return ((endpoint.name, None),)
-    available = frozenset(
-        item
-        for item in (Connection, endpoint.context, endpoint.path_model)
-        if item is not None
+    path_model = endpoint.path_model
+    available: frozenset[type[Any]] = (
+        frozenset({Connection})
+        if path_model is None
+        else frozenset({Connection, path_model})
     )
     return tuple(
         (operation.name, _operation_roots(operation, available))
@@ -40,7 +41,7 @@ def _dependency_roots(endpoint: RpcAnyEndpoint) -> _Roots:
     )
 
 
-def _operation_gates(endpoint: RpcEndpoint[Any]) -> dict[str, tuple[Depends, ...]]:
+def _operation_gates(endpoint: RpcEndpoint) -> dict[str, tuple[Depends, ...]]:
     return {
         operation.name: tuple(gate.step.dependency for gate in operation.gates)
         for operation in _operations(endpoint)
@@ -48,7 +49,7 @@ def _operation_gates(endpoint: RpcEndpoint[Any]) -> dict[str, tuple[Depends, ...
     }
 
 
-def _operations(endpoint: RpcEndpoint[Any]) -> tuple[_Operation, ...]:
+def _operations(endpoint: RpcEndpoint) -> tuple[_Operation, ...]:
     protocol = endpoint.protocol
     return (*protocol.methods, *protocol.subscriptions)
 

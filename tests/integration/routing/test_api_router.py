@@ -26,6 +26,7 @@ from fastapi_canon import (
     WebSocket,
     WebSocketNamespace,
     export_contracts,
+    gate,
 )
 from fastapi_canon.errors import (
     ConfigurationError,
@@ -185,18 +186,19 @@ def test_composed_channels_resolve_services_and_close_their_scopes(
     assert opened == closed == ([1, 2] if scope is Scope.REQUEST else [1])
 
 
-def test_rpc_preflight_accepts_context_values_without_providers() -> None:
+def test_rpc_preflight_accepts_gate_values_without_providers() -> None:
     events: list[str] = []
 
     async def open_store() -> Store:
         events.append("dependency")
         return Store(42)
 
-    async def context(store: Annotated[Store, Depends(open_store)]) -> Rename:
-        events.append("context")
+    @gate
+    async def prepare(store: Annotated[Store, Depends(open_store)]) -> Rename:
+        events.append("gate")
         return Rename(title=str(store.identifier))
 
-    channel = WebSocket("/session", context=context)
+    channel = WebSocket("/session", requires=prepare)
 
     @channel.method("read")
     async def read(data: Inject[Rename], connection: Inject[Connection]) -> str:
@@ -220,7 +222,7 @@ def test_rpc_preflight_accepts_context_values_without_providers() -> None:
             return str((await _receive(outgoing))["result"])
 
     assert asyncio.run(scenario()) == "42:/session"
-    assert events == ["dependency", "context"]
+    assert events == ["dependency", "gate"]
 
 
 def test_nested_routers_preserve_order_contracts_and_composition_prefix() -> None:

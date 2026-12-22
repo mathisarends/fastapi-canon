@@ -53,7 +53,7 @@ def request_session_close(
 
 
 def failure_close(
-    error: Exception, endpoint: RpcStreamEndpoint[Any] | RpcSocketEndpoint[Any]
+    error: Exception, endpoint: RpcStreamEndpoint | RpcSocketEndpoint
 ) -> tuple[ConnectionClose, str]:
     failures = leaf_exceptions(error)
     failure = next((e for e in failures if not isinstance(e, Disconnect)), None)
@@ -86,7 +86,7 @@ def is_input_end(frame: str) -> bool:
 
 class StreamSession:
     def __init__(
-        self, accepted: AcceptedConnection[RpcStreamEndpoint[Any]], limits: Limits
+        self, accepted: AcceptedConnection[RpcStreamEndpoint], limits: Limits
     ) -> None:
         self.accepted = accepted
         self.socket = accepted.socket
@@ -257,7 +257,7 @@ class StreamSession:
 
 class SocketSession:
     def __init__(
-        self, accepted: AcceptedConnection[RpcSocketEndpoint[Any]], limits: Limits
+        self, accepted: AcceptedConnection[RpcSocketEndpoint], limits: Limits
     ) -> None:
         self.accepted = accepted
         self.socket = accepted.socket

@@ -1,17 +1,14 @@
 import asyncio
-import inspect
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager, suppress
-from types import NoneType
-from typing import Annotated, Any, cast, get_type_hints
+from typing import cast
 
-from fastapi import Depends, WebSocket, WebSocketDisconnect
+from fastapi import WebSocket, WebSocketDisconnect
 from fastapi.websockets import WebSocketState
 from starlette.exceptions import HTTPException
 from starlette.types import Scope
 
 from fastapi_canon.error import installed_catalog, registry_scope
-from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.routing import (
     ADMISSION,
     admission_scope,
@@ -118,40 +115,13 @@ def observed_admission(
     return admit
 
 
-def endpoint_handler(
-    endpoint: RpcAnyEndpoint, context: Callable[..., Awaitable[Any]] | None
-) -> Callable[..., Awaitable[None]]:
-    async def respond(websocket: WebSocket, values: dict[type[Any], object]) -> None:
+def endpoint_handler(endpoint: RpcAnyEndpoint) -> Callable[..., Awaitable[None]]:
+    async def handler(websocket: WebSocket) -> None:
         await finish_admission(websocket)
-        options = await application_options(websocket, values)
+        options = await application_options(websocket)
         await serve_websocket(endpoint, websocket, options)
 
-    if context is None:
-
-        async def handler(websocket: WebSocket) -> None:
-            await respond(websocket, {})
-
-        return handler
-    provided = context_type(context)
-
-    async def handler_with_context(
-        websocket: WebSocket, value: Annotated[Any, Depends(context)]
-    ) -> None:
-        await respond(websocket, {provided: value})
-
-    return handler_with_context
-
-
-def context_type(function: Callable[..., Any]) -> type[Any]:
-    if not callable(function) or inspect.isclass(function):
-        raise ConfigurationError(f"context= expects a function, got {function!r}")
-    result = get_type_hints(function).get("return")
-    if result in (Any, object, NoneType) or not inspect.isclass(result):
-        raise ConfigurationError(
-            f"context= function {getattr(function, '__qualname__', function)!r} "
-            "needs a concrete class as its return annotation"
-        )
-    return result
+    return handler
 
 
 async def serve_websocket(

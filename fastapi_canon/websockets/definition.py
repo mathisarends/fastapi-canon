@@ -5,7 +5,7 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from itertools import chain
-from types import FunctionType, NoneType
+from types import FunctionType
 from typing import Any, Unpack, overload
 
 from fastapi_canon.routing import normalize_raises
@@ -71,20 +71,8 @@ class RpcDefinition:
         /,
         *,
         namespaces: Sequence[WebSocketNamespace],
-        context: type[None] = NoneType,
         **options: Unpack[RpcSocketOptions],
-    ) -> RpcEndpoint[None]: ...
-
-    @overload
-    def socket[ContextT](
-        self,
-        path: str,
-        /,
-        *,
-        namespaces: Sequence[WebSocketNamespace],
-        context: type[ContextT],
-        **options: Unpack[RpcSocketOptions],
-    ) -> RpcEndpoint[ContextT]: ...
+    ) -> RpcEndpoint: ...
 
     @overload
     def socket(
@@ -92,21 +80,8 @@ class RpcDefinition:
         path: str,
         handler: Callable[..., Any],
         /,
-        *,
-        context: type[None] = NoneType,
         **options: Unpack[EndpointOptions],
-    ) -> RpcSocketEndpoint[None]: ...
-
-    @overload
-    def socket[ContextT](
-        self,
-        path: str,
-        handler: Callable[..., Any],
-        /,
-        *,
-        context: type[ContextT],
-        **options: Unpack[EndpointOptions],
-    ) -> RpcSocketEndpoint[ContextT]: ...
+    ) -> RpcSocketEndpoint: ...
 
     def socket(
         self,
@@ -115,16 +90,15 @@ class RpcDefinition:
         /,
         *,
         namespaces: Sequence[WebSocketNamespace] | None = None,
-        context: type[Any] = NoneType,
         **options: Unpack[RpcSocketOptions],
-    ) -> RpcEndpoint[Any] | RpcSocketEndpoint[Any]:
+    ) -> RpcEndpoint | RpcSocketEndpoint:
         check_option_names(options, RpcSocketOptions.__optional_keys__)
         if handler is None:
             if namespaces is None:
                 raise ProtocolDefinitionError(
                     "rpc.socket() needs namespaces=... or a @router.socket() handler"
                 )
-            return self._rpc_socket(path, namespaces, context=context, options=options)
+            return self._rpc_socket(path, namespaces, options)
         if namespaces is not None:
             raise ProtocolDefinitionError(
                 "rpc.socket() accepts either namespaces=... or a socket handler"
@@ -134,71 +108,17 @@ class RpcDefinition:
                 "path_model only applies to JSON-RPC sockets mounted with "
                 "namespaces=..."
             )
-        return self._handler_socket(path, handler, context=context, options=options)
-
-    def _rpc_socket(
-        self,
-        path: str,
-        namespaces: Sequence[WebSocketNamespace],
-        *,
-        context: type[Any],
-        options: RpcSocketOptions,
-    ) -> RpcEndpoint[Any]:
-        variables = self._declare(path, options, context)
-        path_model = options.get("path_model")
-        check_path_model(path_model, variables)
-        self._check_namespaces(namespaces)
-        limits = options.get("limits")
-        endpoint = RpcEndpoint(
-            self,
-            _name_for(path, options),
-            path,
-            tuple(namespaces),
-            limits if limits is not None else self._limits,
-            options.get("subprotocol"),
-            options.get("summary"),
-            variables,
-            path_model,
-            None if context is NoneType else context,
-            self._endpoint_middleware(options),
-        )
-        self._endpoints.append(endpoint)
-        self._namespaces.update(namespaces)
-        return endpoint
-
-    @overload
-    def stream(
-        self,
-        path: str,
-        stream: Callable[..., Any],
-        /,
-        *,
-        context: type[None] = NoneType,
-        **options: Unpack[EndpointOptions],
-    ) -> RpcStreamEndpoint[None]: ...
-
-    @overload
-    def stream[ContextT](
-        self,
-        path: str,
-        stream: Callable[..., Any],
-        /,
-        *,
-        context: type[ContextT],
-        **options: Unpack[EndpointOptions],
-    ) -> RpcStreamEndpoint[ContextT]: ...
+        return self._handler_socket(path, handler, options)
 
     def stream(
         self,
         path: str,
         stream: Callable[..., Any],
         /,
-        *,
-        context: type[Any] = NoneType,
         **options: Unpack[EndpointOptions],
-    ) -> RpcStreamEndpoint[Any]:
+    ) -> RpcStreamEndpoint:
         check_option_names(options, EndpointOptions.__optional_keys__)
-        variables = self._declare(path, options, context)
+        variables = self._declare(path, options)
         marker = getattr(stream, "__canon_stream__", None)
         if not isinstance(stream, FunctionType) or marker is None:
             raise ProtocolDefinitionError(
@@ -224,7 +144,6 @@ class RpcDefinition:
             options.get("subprotocol"),
             options.get("summary"),
             variables,
-            None if context is NoneType else context,
             normalize_raises(options.get("raises", ()), parameter="raises"),
             self._endpoint_middleware(options),
         )
@@ -291,21 +210,46 @@ class RpcDefinition:
                 "RpcDefinition is frozen because its protocol was already materialized"
             )
 
+    def _rpc_socket(
+        self,
+        path: str,
+        namespaces: Sequence[WebSocketNamespace],
+        options: RpcSocketOptions,
+    ) -> RpcEndpoint:
+        variables = self._declare(path, options)
+        path_model = options.get("path_model")
+        check_path_model(path_model, variables)
+        self._check_namespaces(namespaces)
+        limits = options.get("limits")
+        endpoint = RpcEndpoint(
+            self,
+            _name_for(path, options),
+            path,
+            tuple(namespaces),
+            limits if limits is not None else self._limits,
+            options.get("subprotocol"),
+            options.get("summary"),
+            variables,
+            path_model,
+            self._endpoint_middleware(options),
+        )
+        self._endpoints.append(endpoint)
+        self._namespaces.update(namespaces)
+        return endpoint
+
     def _handler_socket(
         self,
         path: str,
         handler: Callable[..., Any],
-        *,
-        context: type[Any],
         options: EndpointOptions,
-    ) -> RpcSocketEndpoint[Any]:
+    ) -> RpcSocketEndpoint:
         self.ensure_mutable()
         marker = getattr(handler, "__canon_socket__", None)
         if not isinstance(handler, FunctionType) or marker is None:
             raise ProtocolDefinitionError(
                 "rpc.socket() expects a function decorated by @router.socket()"
             )
-        variables = self._declare(path, options, context)
+        variables = self._declare(path, options)
         if handler in self._mounted_sockets:
             raise ProtocolDefinitionError(
                 "An RPC socket handler can only be mounted once"
@@ -331,7 +275,6 @@ class RpcDefinition:
             options.get("subprotocol"),
             options.get("summary"),
             variables,
-            None if context is NoneType else context,
             normalize_raises(options.get("raises", ()), parameter="raises"),
             self._endpoint_middleware(options),
         )
@@ -340,21 +283,14 @@ class RpcDefinition:
         self._mounted_sockets.add(handler)
         return endpoint
 
-    def _declare(
-        self, path: str, options: EndpointOptions, context: object
-    ) -> tuple[str, ...]:
+    def _declare(self, path: str, options: EndpointOptions) -> tuple[str, ...]:
         self.ensure_mutable()
-        variables = _validate_endpoint(
+        return _validate_endpoint(
             self._endpoints,
             path,
             options.get("name"),
             subprotocol=options.get("subprotocol"),
         )
-        if context is not None and not isinstance(context, type):
-            raise ProtocolDefinitionError(
-                f"RPC endpoint context must be a class, got {context!r}"
-            )
-        return variables
 
     def _endpoint_middleware(self, options: EndpointOptions) -> tuple[Any, ...]:
         return (*self._middleware, *options.get("middleware", ()))

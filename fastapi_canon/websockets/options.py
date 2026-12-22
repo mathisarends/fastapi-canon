@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, TypedDict
 
@@ -56,16 +56,12 @@ class SocketDeclaration(TypedDict, total=False):
     summary: str | None
 
 
-class ConnectionOptions(DefinitionOptions, total=False):
-    context: Callable[..., Awaitable[Any]] | None
-
-
-class MountOptions(ConnectionOptions, total=False):
+class MountOptions(DefinitionOptions, total=False):
     name: str | None
     subprotocol: str | None
 
 
-class SocketDeclarationOptions(ConnectionOptions, total=False):
+class SocketDeclarationOptions(DefinitionOptions, total=False):
     raises: Sequence[AnyError]
     connection: NamespaceConnection
     dependencies: Sequence[Depends]

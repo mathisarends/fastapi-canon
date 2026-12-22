@@ -120,7 +120,7 @@ To inherit a router's prefix and gates, use
 if a method is missing.
 
 Set the endpoint name, subprotocol, summary and version on the socket.
-An async `context=` function can return a value to inject once per connection.
+A [gate](06-dependencies.md#dishka) in `requires=` can supply a value once per connection.
 
 ```python
 project = WebSocket(

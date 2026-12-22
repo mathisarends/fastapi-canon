@@ -58,9 +58,7 @@ class DishkaResolver:
             self._gate_values.update(values)
 
 
-async def application_options(
-    websocket: WebSocket, values: Mapping[type[Any], object]
-) -> ServeOptions:
+async def application_options(websocket: WebSocket) -> ServeOptions:
     container = getattr(websocket.app.state, "dishka_container", None)
     if container is None:
         raise ContainerUnavailableError(
@@ -72,6 +70,6 @@ async def application_options(
     drain = await container.get(Drain)
     return ServeOptions(
         resolver=DishkaResolver(container),
-        context={**values, **gates.values(), GateScope: gates},
+        context={**gates.values(), GateScope: gates},
         drain=drain,
     )

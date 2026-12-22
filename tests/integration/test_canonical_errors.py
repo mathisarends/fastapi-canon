@@ -24,6 +24,7 @@ from fastapi_canon import (
     WebSocket,
     WebSocketNamespace,
     export_contracts,
+    gate,
 )
 from fastapi_canon.error import ErrorRegistry
 from fastapi_canon.sse.codegen import build_ir as stream_ir
@@ -215,6 +216,7 @@ async def test_rpc_router_contributes_catalog_and_uses_composition_type_base() -
 
     system = WebSocketNamespace("system")
 
+    @gate
     async def session(tenant: str) -> str:
         return tenant
 
@@ -222,7 +224,7 @@ async def test_rpc_router_contributes_catalog_and_uses_composition_type_base() -
         "/ws/{tenant}",
         default_namespace="projects",
         namespaces=[system],
-        context=session,
+        requires=session,
     )
 
     @channel.method(raises=[project_missing])

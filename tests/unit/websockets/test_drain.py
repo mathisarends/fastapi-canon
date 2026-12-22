@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 import uvicorn
-from fastapi_canon import Inject, Router, WebSocketNamespace
+from fastapi_canon import Error, Inject, Router, WebSocketNamespace, authenticated
 from fastapi_canon.websockets import ConnectionClose, Drain, Middleware, Socket
 from fastapi_canon.websockets.connection import Disconnect
 from fastapi_canon.websockets.definition import RpcDefinition
@@ -293,14 +293,17 @@ async def test_drain_rechecks_handshake_after_authentication_race():
         class Login:
             pass
 
-        async def authenticate() -> Login:
+        @authenticated(
+            error=Error(error=PermissionError, status=401, code="login_required")
+        )
+        async def signed_in() -> Login:
             entered.set()
             await release.wait()
             return Login()
 
         service = RpcDefinition()
-        service.socket("/rpc", namespaces=[WebSocketNamespace("auth")], context=Login)
-        app = app_for(service, context=authenticate)
+        service.socket("/rpc", namespaces=[WebSocketNamespace("auth")])
+        app = app_for(service, requires=signed_in)
         drain = await drain_of(app)
         async with InMemorySocketFactory(app) as factory:
             opening = asyncio.create_task(factory("ws://test/rpc"))

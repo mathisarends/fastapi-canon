@@ -15,6 +15,7 @@ from fastapi_canon import (
     Inject,
     WebSocket,
     WebSocketNamespace,
+    gate,
 )
 from fastapi_canon.error import ErrorConfigurationError
 from fastapi_canon.websockets import Connection, ConnectionClose, Limits, Middleware
@@ -1161,15 +1162,11 @@ class Login:
 
 
 def session_app(**error):
-    async def authenticate() -> Login:
+    @gate(raises=[Error(error=SessionNotFound, **error)])
+    async def open_session() -> Login:
         raise SessionNotFound("internal lookup detail")
 
-    sessions = WebSocket(
-        "/rpc",
-        default_namespace="sessions",
-        context=authenticate,
-        raises=[Error(error=SessionNotFound, **error)],
-    )
+    sessions = WebSocket("/rpc", default_namespace="sessions", requires=open_session)
     feature = Feature(name="sessions", sockets=[sessions])
     return Composition(features=[feature]).build(FastAPI())
 
@@ -1178,7 +1175,7 @@ def session_app(**error):
     ("status", "close_code"),
     [(401, 1008), (404, 1008), (429, 1013), (503, 1013), (500, 1011)],
 )
-async def test_context_failures_refuse_the_handshake_with_declared_errors(
+async def test_gate_failures_refuse_the_handshake_with_declared_errors(
     status: int, close_code: int
 ) -> None:
     app = session_app(status=status, code="no_session", detail=str)

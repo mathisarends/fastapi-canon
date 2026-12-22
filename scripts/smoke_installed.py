@@ -67,6 +67,7 @@ def _main() -> None:
         Inject,
         Router,
         WebSocket,
+        gate,
     )
 
     routers = []
@@ -123,11 +124,12 @@ def _main() -> None:
         async for message in socket:
             await socket.send(SocketOutput(value=message.value + 1))
 
+    @gate
     async def connection_label() -> str:
         return "ready"
 
     @rpc.socket(
-        "/custom", name="custom", context=connection_label, middleware=[Middleware()]
+        "/custom", name="custom", requires=connection_label, middleware=[Middleware()]
     )
     async def custom(socket: Inject[Socket], label: Inject[str]) -> None:
         await socket.send(label)
