@@ -1,11 +1,10 @@
 from collections.abc import AsyncIterator
 from enum import StrEnum
-from typing import Literal, cast
+from typing import Literal
 
 import pytest
-from fastapi_canon import Inject
+from fastapi_canon import Error, Inject
 from fastapi_canon.websockets import (
-    RpcError,
     RpcProtocol,
     WebSocketNamespace,
 )
@@ -48,9 +47,13 @@ class GreetingForgotten(BaseModel):
 type GreetingUpdate = GreetingSaid | GreetingForgotten
 
 
-class UnknownGreetingError(RpcError):
-    rpc_code = -32001
-    message = "Unknown greeting"
+class UnknownGreetingError(Exception):
+    pass
+
+
+UNKNOWN_GREETING = Error(
+    error=UnknownGreetingError, status=404, code="unknown_greeting", detail=str
+)
 
 
 greeting_channel = WebSocketNamespace("greeting")
@@ -71,14 +74,14 @@ async def say(
 
 
 @greeting_channel.method(
-    "forget", raises=(UnknownGreetingError,), summary="Forget a greeted name."
+    "forget", raises=(UNKNOWN_GREETING,), summary="Forget a greeted name."
 )
 async def forget(
     params: ForgetParams,
     state: Inject[GreetingState],
 ) -> None:
     if params.name not in state.greeted:
-        raise UnknownGreetingError(message=f"Unknown greeting: {params.name}")
+        raise UnknownGreetingError(f"Unknown greeting: {params.name}")
     state.greeted.remove(params.name)
 
 
@@ -115,16 +118,3 @@ def protocol() -> RpcProtocol:
 @pytest.fixture
 def handler() -> GreetingState:
     return GreetingState()
-
-
-class TestResolver:
-    __test__ = False
-
-    def __init__(self, *values: object) -> None:
-        self.values = {type(value): value for value in values}
-
-    async def resolve[DependencyT](
-        self,
-        dependency: type[DependencyT],
-    ) -> DependencyT:
-        return cast(DependencyT, self.values[dependency])

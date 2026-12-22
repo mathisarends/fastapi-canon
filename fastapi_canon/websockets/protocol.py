@@ -27,6 +27,8 @@ from pydantic import (
     create_model,
 )
 
+from fastapi_canon.error import AnyError, ErrorRegistry
+from fastapi_canon.error.contracts import DEFAULT_TYPE_BASE
 from fastapi_canon.routing import (
     GateStep,
 )
@@ -34,16 +36,11 @@ from fastapi_canon.routing import (
 from .access import RpcGate, rpc_gates
 from .dependencies import (
     RpcInjectedParameter,
-    RpcResolverScope,
     injected_parameter,
 )
 from .errors import (
     ProtocolDefinitionError,
-    RpcError,
-    RpcErrorBinding,
     RpcMethodNotFoundError,
-    bind_contracts,
-    contract_of,
 )
 from .path_params import (
     WebSocketPathParams,
@@ -74,11 +71,10 @@ class RpcMethodDefinition:
     params: type[BaseModel] | None
     result: Any
     summary: str | None = None
-    raises: tuple[type[RpcError], ...] = ()
+    raises: tuple[AnyError, ...] = ()
     server: str | None = None
     function: FunctionType | None = None
     injected_parameters: tuple[RpcInjectedParameter, ...] = ()
-    resolver_scope: RpcResolverScope | None = None
     params_parameter: str | None = None
     params_origin: type[BaseModel] | None = None
     timeout_seconds: float | None = None
@@ -109,10 +105,9 @@ class RpcSubscriptionDefinition:
     injected_parameters: tuple[RpcInjectedParameter, ...]
     params_parameter: str | None
     params_origin: type[BaseModel] | None
-    resolver_scope: RpcResolverScope
     summary: str | None = None
     server: str | None = None
-    raises: tuple[type[RpcError], ...] = ()
+    raises: tuple[AnyError, ...] = ()
     params_fields: tuple[str, ...] = ()
     path_parameters: tuple[str, ...] = ()
     path_model: type[BaseModel] | None = None
@@ -128,7 +123,6 @@ class RpcStreamDefinition:
     content_type: str
     summary: str | None
     injected_parameters: tuple[RpcInjectedParameter, ...]
-    resolver_scope: RpcResolverScope
     server: str | None = None
     direction: RpcStreamDirection = RpcStreamDirection.SERVER_TO_CLIENT
     input_content_type: str | None = None
@@ -151,8 +145,6 @@ class RpcSocketDefinition:
     messages: tuple[MessageType, ...]
     summary: str | None
     injected_parameters: tuple[RpcInjectedParameter, ...]
-    resolver_scope: RpcResolverScope
-    closes: tuple[RpcErrorBinding[Any], ...] = ()
     server: str | None = None
     path_parameters: tuple[str, ...] = ()
     path_model: type[BaseModel] | None = None
@@ -177,7 +169,9 @@ class RpcProtocol:
         self._streams = _unique("stream", streams)
         self._sockets = _unique("socket", sockets)
         self._check_stream_controls()
-        self._bind_operation_contracts()
+        self._error_registry = ErrorRegistry(
+            errors=self._declared_errors(), type_base=DEFAULT_TYPE_BASE
+        )
 
     @property
     def version(self) -> int:
@@ -199,6 +193,10 @@ class RpcProtocol:
     def sockets(self) -> tuple[RpcSocketDefinition, ...]:
         return tuple(self._sockets.values())
 
+    @property
+    def error_registry(self) -> ErrorRegistry:
+        return self._error_registry
+
     def method(self, name: str) -> RpcMethodDefinition:
         try:
             return self._methods[name]
@@ -214,18 +212,15 @@ class RpcProtocol:
                     f"RPC stream control collides with an operation: {control}"
                 )
 
-    def _bind_operation_contracts(self) -> None:
-        for operation in chain[RpcMethodDefinition | RpcSubscriptionDefinition](
+    def _declared_errors(self) -> tuple[AnyError, ...]:
+        operations = chain[RpcMethodDefinition | RpcSubscriptionDefinition](
             self.methods, self.subscriptions
-        ):
-            bind_contracts(
-                (
-                    contract
-                    for error in operation.raises
-                    if (contract := contract_of(error)) is not None
-                ),
-                owner=f"RPC operation {operation.name}",
+        )
+        return tuple(
+            dict.fromkeys(
+                chain.from_iterable(operation.raises for operation in operations)
             )
+        )
 
 
 def method_definition(
@@ -234,9 +229,8 @@ def method_definition(
     function: Any,
     handler_name: str,
     summary: str | None,
-    raises: tuple[type[RpcError], ...],
+    raises: tuple[AnyError, ...],
     server: str | None,
-    resolver_scope: RpcResolverScope,
     timeout_seconds: float | None = None,
     has_timeout: bool = False,
     idempotent: bool = False,
@@ -262,7 +256,6 @@ def method_definition(
         server=server,
         function=function,
         injected_parameters=signature.injected,
-        resolver_scope=resolver_scope,
         params_parameter=params_parameter,
         params_origin=(
             get_type_hints(function, include_extras=True)[params_parameter]
@@ -282,8 +275,7 @@ def subscription_definition(
     name: str,
     function: FunctionType,
     summary: str | None,
-    resolver_scope: RpcResolverScope,
-    raises: tuple[type[RpcError], ...] = (),
+    raises: tuple[AnyError, ...] = (),
     gates: tuple[GateStep, ...] = (),
 ) -> RpcSubscriptionDefinition:
     if not inspect.isasyncgenfunction(function):
@@ -306,7 +298,6 @@ def subscription_definition(
         params_origin=(
             hints[params_parameter] if params_parameter is not None else None
         ),
-        resolver_scope=resolver_scope,
         summary=summary,
         raises=raises,
         params_fields=signature.fields,
@@ -323,7 +314,6 @@ def stream_definition(
     function: FunctionType,
     content_type: str,
     summary: str | None,
-    resolver_scope: RpcResolverScope,
     input_content_type: str | None = None,
 ) -> RpcStreamDefinition:
     qualname = function.__qualname__
@@ -392,7 +382,6 @@ def stream_definition(
         content_type=content_type,
         summary=summary,
         injected_parameters=injected,
-        resolver_scope=resolver_scope,
         direction=direction,
         input_content_type=resolved_input_content_type,
         path_parameters=tuple(parameter.name for parameter in path_parameters),
@@ -427,9 +416,7 @@ def socket_definition(
     function: FunctionType,
     messages: tuple[MessageType, ...],
     protocol: SocketProtocol | None,
-    closes: tuple[RpcErrorBinding[Any], ...],
     summary: str | None,
-    resolver_scope: RpcResolverScope,
 ) -> RpcSocketDefinition:
     qualname = function.__qualname__
     if not inspect.iscoroutinefunction(function):
@@ -511,8 +498,6 @@ def socket_definition(
         messages=messages,
         summary=summary,
         injected_parameters=injected,
-        resolver_scope=resolver_scope,
-        closes=closes,
         path_parameters=tuple(parameter.name for parameter in path_parameters),
         path_model=path_params_model(function, hints, path_parameters, kind="socket"),
         protocol=protocol,

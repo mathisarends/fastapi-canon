@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 import time
 from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator, Mapping
 from contextlib import AbstractAsyncContextManager, asynccontextmanager, suppress
@@ -9,6 +8,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
+from starlette.exceptions import HTTPException
 
 from .access import apply_value_expiry
 from .activity import NotifyActivity, notify_activity
@@ -18,31 +18,14 @@ from .connection import (
     ConnectionExpiry,
     Disconnect,
     RpcConnectionClose,
-    RpcReject,
-    RpcRejection,
-    RpcRejections,
     RpcWebSocket,
-    rejection_for,
 )
-from .constants import LOGGER_NAME
-from .dependencies import RpcResolver, as_resolver, connection_scope, context_values
+from .dependencies import EmptyResolver, RpcResolver, connection_scope
 from .drain import current_drain_session
 from .endpoints import RpcAnyEndpoint, RpcEndpoint
-from .middleware import current_serving, record_error, record_rejection
+from .middleware import RpcMiddlewareLike, current_serving
 from .options import ServeOptions
 from .path_params import WebSocketPathParams
-
-logger: logging.Logger = logging.getLogger(LOGGER_NAME)
-
-
-def map_rejection(
-    error: Exception, rejections: RpcRejections | None
-) -> RpcReject | None:
-    try:
-        return rejection_for(error, rejections)
-    except Exception:
-        logger.exception("RPC rejection mapper failed")
-        return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,7 +36,7 @@ class AcceptedConnection[EndpointT: RpcAnyEndpoint]:
     resolver: RpcResolver
     values: Mapping[type[Any], object]
     path: BaseModel | None
-    options: ServeOptions
+    middleware: tuple[RpcMiddlewareLike, ...]
     activity: NotifyActivity | None
 
     def scope(
@@ -81,11 +64,10 @@ async def accept_connection[EndpointT: RpcAnyEndpoint](
     options: ServeOptions,
     *,
     path_model: type[BaseModel] | None,
-    activity: NotifyActivity | None,
-) -> AcceptedConnection[EndpointT] | None:
+) -> AcceptedConnection[EndpointT]:
     endpoint.service.freeze()
-    resolver = as_resolver(options.resolver)
-    values: dict[type[Any], object] = dict(context_values(options.context))
+    resolver = EmptyResolver() if options.resolver is None else options.resolver
+    values = dict(options.context if options.context is not None else {})
     path_params = (
         socket.handshake.path_params or endpoint.match(socket.handshake.path) or {}
     )
@@ -98,28 +80,18 @@ async def accept_connection[EndpointT: RpcAnyEndpoint](
         endpoint.subprotocol is not None
         and endpoint.subprotocol not in socket.handshake.subprotocols
     ):
-        await _reject(
-            socket, RpcReject(RpcRejection.PROTOCOL_ERROR, "Unsupported subprotocol")
-        )
-        return None
+        raise HTTPException(400, "Unsupported subprotocol")
     values[Connection] = connection
     path = _parsed_path(path_model, path_params)
     if path_model is not None and path is None:
-        await _reject(
-            socket, RpcReject(RpcRejection.NOT_FOUND, "Invalid path variable")
-        )
-        return None
+        raise HTTPException(404, "Invalid path variable")
     if path_model is not None:
         values[path_model] = path
-    if not await _before_accept(socket, options, values):
-        return None
     expiry = values.get(ConnectionExpiry)
     if isinstance(expiry, ConnectionExpiry):
         connection.expire_at(expiry.expires_at)
     apply_value_expiry(values, connection)
-    if endpoint.service.drain.draining:
-        await _reject(socket, RpcReject(RpcRejection.UNAVAILABLE, "Server restarting"))
-        return None
+    endpoint.service.drain.ensure_open()
     await socket.accept(endpoint.subprotocol)
     connection.mark_accepted()
     if state is not None:
@@ -131,8 +103,8 @@ async def accept_connection[EndpointT: RpcAnyEndpoint](
         resolver,
         values,
         path,
-        options,
-        activity,
+        () if state is None else state.middleware,
+        None if state is None else state.activity,
     )
 
 
@@ -197,28 +169,3 @@ def _parsed_path(
         return path_model.model_validate(dict(path_params))
     except ValidationError:
         return None
-
-
-async def _before_accept(
-    socket: RpcWebSocket, options: ServeOptions, values: dict[type[Any], object]
-) -> bool:
-    if options.before_accept is None:
-        return True
-    try:
-        accepted_values = await options.before_accept(socket.handshake)
-    except Exception as error:
-        record_error(error)
-        rejected = map_rejection(error, options.rejections)
-        if rejected is None:
-            logger.exception("RPC before_accept hook failed")
-            rejected = RpcReject(RpcRejection.INTERNAL_ERROR, "Internal error")
-        await _reject(socket, rejected)
-        return False
-    if accepted_values is not None:
-        values.update(accepted_values)
-    return True
-
-
-async def _reject(socket: RpcWebSocket, rejected: RpcReject) -> None:
-    record_rejection(rejected.rejection)
-    await socket.reject(rejected.rejection, rejected.reason, headers=rejected.headers)

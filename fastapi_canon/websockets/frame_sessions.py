@@ -9,16 +9,16 @@ from typing import Any, Protocol
 from pydantic import ValidationError
 
 from .connection import (
-    REJECTION_CLOSES,
     Connection,
     Disconnect,
     Limits,
     RpcConnectionClose,
 )
 from .constants import LOGGER_NAME
+from .dependencies import call_scope
 from .endpoints import RpcSocketEndpoint, RpcStreamEndpoint
-from .errors import RpcError, bind_contracts, contract_for
-from .handshakes import AcceptedConnection, map_rejection
+from .errors import declared_close
+from .handshakes import AcceptedConnection
 from .middleware import record_error
 from .sockets import MessageType, Socket
 from .streams import BinaryInput, BinaryOutput, RpcInputEndMessage, RpcStreamClose
@@ -50,6 +50,21 @@ def request_session_close(
         session.close_value = (code, reason)
         session.connection.record_close(code, reason, raw_close_code)
         session.close_event.set()
+
+
+def failure_close(
+    error: Exception, endpoint: RpcStreamEndpoint[Any] | RpcSocketEndpoint[Any]
+) -> tuple[RpcConnectionClose, str]:
+    failures = leaf_exceptions(error)
+    failure = next((e for e in failures if not isinstance(e, Disconnect)), None)
+    if failure is None:
+        return RpcConnectionClose.NORMAL, ""
+    record_error(failure)
+    declared = declared_close(failure, endpoint.raises)
+    if declared is not None:
+        return declared
+    logger.error("WebSocket endpoint %s failed", endpoint.name, exc_info=failure)
+    return RpcConnectionClose.INTERNAL_ERROR, "Internal error"
 
 
 def leaf_exceptions(error: Exception) -> list[Exception]:
@@ -96,7 +111,7 @@ class StreamSession:
         try:
             async with (
                 self.accepted.scope(self._stream_values()) as scoped,
-                self.stream.resolver_scope(scoped) as stream_resolver,
+                call_scope(scoped) as stream_resolver,
             ):
                 self.arguments = {
                     p.name: await stream_resolver.resolve(p.dependency)
@@ -241,32 +256,8 @@ class StreamSession:
     def _close_stream_error(self, error: Exception) -> None:
         if isinstance(error, RpcStreamClose):
             self.request_close(error.close, error.reason)
-            return
-        record_error(error)
-        rejected = map_rejection(error, self.accepted.options.rejections)
-        if rejected is not None:
-            self.request_close(REJECTION_CLOSES[rejected.rejection], rejected.reason)
-            return
-        mapped = self._mapped_error(error)
-        if mapped is not None:
-            self.request_close(
-                RpcConnectionClose.POLICY_VIOLATION, f"{mapped.code}: {mapped.message}"
-            )
-            return
-        logger.error("RPC binary stream failed", exc_info=error)
-        self.request_close(RpcConnectionClose.INTERNAL_ERROR, "Internal error")
-
-    def _mapped_error(self, error: Exception) -> RpcError | None:
-        if isinstance(error, RpcError):
-            return error
-        error_mapper = self.accepted.options.error_mapper
-        if error_mapper is None:
-            return None
-        try:
-            return error_mapper(error)
-        except Exception:
-            logger.exception("RPC binary stream error mapper failed")
-            return None
+        else:
+            self.request_close(*failure_close(error, self.accepted.endpoint))
 
 
 class SocketSession:
@@ -278,7 +269,6 @@ class SocketSession:
         self.connection = accepted.connection
         self.limits = limits
         self.definition = accepted.endpoint.socket
-        self.closes = bind_contracts(self.definition.closes)
         self.close_event = asyncio.Event()
         self.close_value: tuple[RpcConnectionClose, str] = (
             RpcConnectionClose.NORMAL,
@@ -302,7 +292,7 @@ class SocketSession:
         try:
             async with (
                 self.accepted.scope({Socket: self._socket_handle}) as self.scoped,
-                self.definition.resolver_scope(self.scoped)
+                call_scope(self.scoped)
                 if self.definition.message_parameter is None
                 else nullcontext(self.scoped) as socket_resolver,
             ):
@@ -364,29 +354,10 @@ class SocketSession:
             self._close_failure(error)
 
     def _close_failure(self, error: Exception) -> None:
-        leaves = leaf_exceptions(error)
-        failure = next((e for e in leaves if not isinstance(e, Disconnect)), None)
-        if failure is None:
-            self.request_close(RpcConnectionClose.NORMAL, "")
-            return
-        record_error(failure)
-        rejected = None
-        binding = contract_for(failure, self.closes)
-        if binding is not None:
-            try:
-                rejected = binding.reject(failure)
-            except Exception:
-                logger.exception("RPC socket close binding failed")
-        if rejected is None:
-            rejected = map_rejection(failure, self.accepted.options.rejections)
-        if rejected is not None:
-            self.request_close(REJECTION_CLOSES[rejected.rejection], rejected.reason)
-            return
-        logger.error("RPC socket %s failed", self.definition.name, exc_info=failure)
-        self.request_close(RpcConnectionClose.INTERNAL_ERROR, "Internal error")
+        self.request_close(*failure_close(error, self.accepted.endpoint))
 
     async def _respond(self, message: object) -> None:
-        async with self.definition.resolver_scope(self.scoped) as message_resolver:
+        async with call_scope(self.scoped) as message_resolver:
             message_arguments = {
                 p.name: await message_resolver.resolve(p.dependency)
                 for p in self.definition.injected_parameters

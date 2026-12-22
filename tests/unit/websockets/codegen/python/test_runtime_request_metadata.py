@@ -20,6 +20,7 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from pydantic import TypeAdapter
 
+from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.conftest import document as document
 from tests.unit.websockets.codegen.python.test_client_connect import (
     client_module as client_module,
@@ -56,7 +57,7 @@ async def test_python_middleware_injects_active_trace_into_real_no_params_call(
     service.socket("/rpc", namespaces=[channel])
     runtime = importlib.import_module(f"{client_module.__name__}.internal")
     async with (
-        InMemorySocketFactory(service) as factory,
+        InMemorySocketFactory(app_for(service)) as factory,
         client_module.GreetingClient.connect(
             socket_factory=factory, lazy=True, middleware=[InjectMetadata()]
         ) as client,

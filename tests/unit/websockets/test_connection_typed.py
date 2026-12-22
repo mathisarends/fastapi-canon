@@ -2,7 +2,7 @@ import asyncio
 import json
 import subprocess
 import sys
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any, Literal
 
@@ -12,7 +12,6 @@ from fastapi_canon.websockets import (
     MessageType,
     ProtocolDefinitionError,
     RpcConnectionClose,
-    ServeOptions,
     Socket,
     SocketProtocol,
     WebSocketNamespace,
@@ -20,7 +19,8 @@ from fastapi_canon.websockets import (
 from fastapi_canon.websockets.definition import RpcDefinition
 from pydantic import BaseModel
 
-from tests.fixtures.websockets import socket_of
+from tests.fixtures.contracts import contract_of
+from tests.fixtures.websockets import app_for, provided, socket_of
 from tests.unit.websockets.test_sockets_typed import Ping, Pong
 from tests.unit.websockets.testing import RpcTestClient
 
@@ -50,7 +50,7 @@ def service() -> RpcDefinition:
 
 
 async def test_typed_connection_sends_unsolicited_events_and_multiple_replies() -> None:
-    async with RpcTestClient(service(), "/session") as client:
+    async with RpcTestClient(app_for(service()), "/session") as client:
         assert await client.next_message() == '{"type":"ready"}'
         for value in (4, 7):
             await client.send_message(json.dumps({"value": value}))
@@ -62,7 +62,7 @@ async def test_typed_connection_sends_unsolicited_events_and_multiple_replies() 
     "message", ["not JSON", '{"value":"secret"}', '{"value":1,"secret":true}', b"{}"]
 )
 async def test_typed_connection_rejects_invalid_incoming_messages(message) -> None:
-    async with RpcTestClient(service(), "/session") as client:
+    async with RpcTestClient(app_for(service()), "/session") as client:
         assert await client.next_message() == '{"type":"ready"}'
         await client.send_message(message)
         code, reason = await client.closed()
@@ -87,7 +87,7 @@ async def test_typed_connection_revalidates_mutated_output_and_releases_handler(
 
     app = RpcDefinition()
     app.socket("/invalid", invalid)
-    async with RpcTestClient(app, "/invalid") as client:
+    async with RpcTestClient(app_for(app), "/invalid") as client:
         assert await client.closed() == (
             RpcConnectionClose.INTERNAL_ERROR,
             "Invalid outgoing socket message",
@@ -103,15 +103,14 @@ async def test_typed_connection_keeps_one_scope_and_releases_it_on_disconnect() 
     class Offset:
         value = 10
 
-    @asynccontextmanager
-    async def scope(resolver):
+    async def connection_offset() -> AsyncIterator[Offset]:
         entered.append(True)
         try:
-            yield resolver
+            yield Offset()
         finally:
             released.set()
 
-    local = WebSocketNamespace("scoped", resolver_scope=scope)
+    local = WebSocketNamespace("scoped")
 
     @socket_of(local)
     async def scoped(
@@ -123,11 +122,10 @@ async def test_typed_connection_keeps_one_scope_and_releases_it_on_disconnect() 
         finally:
             cancelled.set()
 
-    app = RpcDefinition()
-    app.socket("/scoped/{multiplier}", scoped)
-    async with RpcTestClient(
-        app, "/scoped/3", options=ServeOptions(context=Offset())
-    ) as client:
+    service = RpcDefinition()
+    service.socket("/scoped/{multiplier}", scoped)
+    app = app_for(service, providers=[provided(connection_offset)])
+    async with RpcTestClient(app, "/scoped/3") as client:
         for value in (1, 2):
             await client.send_message(json.dumps({"value": value}))
             assert json.loads(await client.next_message())["value"] == value * 3 + 10
@@ -139,7 +137,7 @@ async def test_typed_connection_keeps_one_scope_and_releases_it_on_disconnect() 
 
 
 def test_typed_connection_exports_directional_schemas() -> None:
-    document = service().contract(title="Session", base_url="ws://h").to_openrpc()
+    document = contract_of(service(), title="Session").to_openrpc()
     endpoint = document["x-canon-sockets"][0]
     assert endpoint["messageTypes"] == ["text"]
     assert "codec" not in endpoint

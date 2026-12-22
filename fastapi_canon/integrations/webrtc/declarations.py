@@ -6,12 +6,13 @@ from dataclasses import dataclass
 from typing import ClassVar
 
 from dishka import AsyncContainer
-from fastapi import APIRouter, Depends, FastAPI, WebSocket
+from fastapi import APIRouter, FastAPI, WebSocket
 from fastapi.params import Depends as Dependency
 from pydantic import TypeAdapter
 from starlette.routing import WebSocketRoute, compile_path
 
 from fastapi_canon.error import AnyError, ErrorRegistry
+from fastapi_canon.error.contributions import RegistryContributions
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import (
     Installer,
@@ -23,18 +24,16 @@ from fastapi_canon.integration import (
 )
 from fastapi_canon.routing import (
     Requirements,
-    gate_requirements,
-    normalize_raises,
+    admission_requirements,
+    admission_scope,
+    finish_admission,
 )
 from fastapi_canon.traversal import iter_contract_routes
 
 from .admission import (
-    admission,
     check_session,
     credential_deadline,
-    finish_admission,
     resolver_after_gates,
-    router_admission,
 )
 from .contract import MountedSession
 from .peer import Peer
@@ -91,7 +90,7 @@ class Session(IntegrationRoute):
     path: str
     factory: _Factory
     dependencies: tuple[Dependency, ...]
-    errors: ErrorRegistry
+    error_registries: RegistryContributions
     offerer: Offerer
     audio: Direction
     video: Direction
@@ -113,9 +112,7 @@ def webrtc(
 ) -> Callable[[_Factory], Session]:
     if not path.startswith("/"):
         raise FeatureConfigurationError("A WebRTC session path must start with /")
-    gates = gate_requirements(requires, path=path)
-    declared = normalize_raises(raises, parameter="raises")
-    errors = ErrorRegistry(errors=(*gates.raises, *declared))
+    gates = admission_requirements(requires, path=path, inherited=(), raises=raises)
 
     def decorate(factory: _Factory) -> Session:
         if not inspect.isasyncgenfunction(factory):
@@ -126,7 +123,7 @@ def webrtc(
             path,
             factory,
             gates.dependencies,
-            errors,
+            (ErrorRegistry(errors=gates.raises),) if gates.raises else (),
             _OFFERER_ADAPTER.validate_python(offerer),
             _DIRECTION_ADAPTER.validate_python(audio),
             _DIRECTION_ADAPTER.validate_python(video),
@@ -156,6 +153,7 @@ def _mount(
     async def endpoint(socket: WebSocket) -> None:
         servers = await issue_servers(socket)
         await finish_admission(socket)
+        credential_deadline(socket)
         peer = await open_peer(socket)
         hello = Hello(
             offerer=part.offerer,
@@ -171,7 +169,7 @@ def _mount(
             expires_at=credential_deadline(socket),
         )
 
-    endpoint.__dict__["__canon_admission__"] = router_admission
+    endpoint.__dict__["__canon_admission__"] = admission_scope
     attach_route(
         endpoint,
         MountedSession(
@@ -187,12 +185,7 @@ def _mount(
         part.path,
         endpoint,
         name=part.factory.__name__,
-        dependencies=[
-            Depends(admission(ErrorRegistry(errors=()))),
-            *inherited,
-            Depends(admission(part.errors)),
-            *part.dependencies,
-        ],
+        dependencies=[part.dependencies[0], *inherited, *part.dependencies[1:]],
     )
 
 

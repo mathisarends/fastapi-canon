@@ -2,22 +2,24 @@ from decimal import Decimal
 
 import pytest
 from fastapi_canon.websockets import (
-    RpcInvalidParamsError,
-    RpcMethodNotFoundError,
     RpcProtocol,
     WebSocketNamespace,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.dispatch import RpcDispatcher
+from fastapi_canon.websockets.errors import (
+    RpcInvalidParamsError,
+    RpcMethodNotFoundError,
+)
 from fastapi_canon.websockets.testing import RpcTestClient
 from pydantic import BaseModel, Field
 
+from tests.fixtures.websockets import Services, app_for
 from tests.unit.websockets.conftest import (
     GreetingRpcMethod,
     GreetingState,
     SayParams,
     SayResult,
-    TestResolver,
 )
 
 
@@ -25,7 +27,7 @@ def _dispatcher(
     protocol: RpcProtocol,
     handler: GreetingState,
 ) -> RpcDispatcher:
-    return RpcDispatcher(protocol, resolver=TestResolver(handler))
+    return RpcDispatcher(protocol, resolver=Services(handler))
 
 
 def _request(name: str, params: dict[str, object]) -> dict[str, object]:
@@ -154,7 +156,7 @@ async def test_results_are_serialized_as_the_declared_model(
     service = RpcDefinition()
     service.socket("/catalog", namespaces=(channel,), name="catalog")
 
-    async with RpcTestClient(service, "/catalog") as client:
+    async with RpcTestClient(app_for(service), "/catalog") as client:
         result = await client.request("catalog.price")
 
     assert result == {"unitPrice": 12.5}

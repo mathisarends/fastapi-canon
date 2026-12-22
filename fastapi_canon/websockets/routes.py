@@ -81,8 +81,7 @@ class RegisteredRpcRoute(IntegrationRoute):
                         "canon.providers.E002",
                         f"RPC method {method!r} injects {qualified} without an "
                         "APP/SESSION/REQUEST binding",
-                        "Register the default-component service in a feature "
-                        "provider, or configure an explicit resolver that owns it.",
+                        "Register the default-component service in a feature provider.",
                         feature_names=(context.feature,),
                         locations=(f"WEBSOCKET {context.path} ({method})", qualified),
                     )

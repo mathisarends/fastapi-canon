@@ -62,9 +62,13 @@
       },
       "errors": [
         {
-          "code": -32001,
+          "code": -32000,
           "message": "Unknown greeting",
-          "x-canon-code": "unknown_greeting"
+          "x-canon-code": "unknown_greeting",
+          "x-canon-problem-schema": {
+            "$ref": "#/components/schemas/UnknownGreetingProblem"
+          },
+          "x-canon-problem-type": "urn:fastapi-canon:problem/unknown_greeting"
         }
       ]
     },
@@ -443,6 +447,39 @@
           "params"
         ],
         "description": "Publish a greeting change."
+      },
+      "UnknownGreetingProblem": {
+        "type": "object",
+        "title": "UnknownGreetingProblem",
+        "description": "RFC 9457 Problem Details with a stable application code.",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri-reference",
+            "const": "urn:fastapi-canon:problem/unknown_greeting"
+          },
+          "title": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "const": "unknown_greeting"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string",
+            "format": "uri-reference"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "code"
+        ],
+        "additionalProperties": true,
+        "x-canon-problem": true
       }
     }
   },

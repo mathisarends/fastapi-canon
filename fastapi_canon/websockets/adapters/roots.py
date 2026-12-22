@@ -1,87 +1,61 @@
 from typing import Any
 
 from fastapi_canon.websockets.connection import Connection
-from fastapi_canon.websockets.dependencies import call_scope
 from fastapi_canon.websockets.endpoints import RpcAnyEndpoint, RpcEndpoint
-from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.protocol import (
     RpcMethodDefinition,
     RpcSubscriptionDefinition,
 )
 from fastapi_canon.websockets.routes import RegisteredRpcRoute
 
-from .handlers import RouterHandlers, rpc_identities
-
 type _Roots = tuple[tuple[str, tuple[type[Any], ...] | None], ...]
+type _Operation = RpcMethodDefinition | RpcSubscriptionDefinition
 
 
-def registered_route(
-    endpoint: RpcAnyEndpoint, handlers: RouterHandlers, *, custom: bool
-) -> RegisteredRpcRoute:
+def registered_route(endpoint: RpcAnyEndpoint) -> RegisteredRpcRoute:
     return RegisteredRpcRoute(
-        lambda: _dependency_roots(endpoint, handlers, custom=custom),
-        rpc_identities(endpoint) if isinstance(endpoint, RpcEndpoint) else frozenset(),
+        lambda: _dependency_roots(endpoint),
+        _identities(endpoint) if isinstance(endpoint, RpcEndpoint) else frozenset(),
     )
 
 
-def _dependency_roots(
-    endpoint: RpcAnyEndpoint, handlers: RouterHandlers, *, custom: bool
-) -> _Roots:
+def _dependency_roots(endpoint: RpcAnyEndpoint) -> _Roots:
     if not isinstance(endpoint, RpcEndpoint):
         return ((endpoint.name, None),)
-    snapshot = WebSocketNamespace()
-    for namespace in endpoint.namespaces:
-        snapshot.include_namespace(namespace)
-    protocol = snapshot.freeze()
-    available = _available_types(endpoint, handlers)
-    external = custom or _external(endpoint, handlers)
-    operations: tuple[RpcMethodDefinition | RpcSubscriptionDefinition, ...] = (
-        *protocol.methods,
-        *protocol.subscriptions,
+    available = frozenset(
+        item
+        for item in (Connection, endpoint.context, endpoint.path_model)
+        if item is not None
     )
     return tuple(
-        (operation.name, _operation_roots(operation, available, external=external))
-        for operation in operations
+        (operation.name, _operation_roots(operation, available))
+        for operation in _operations(endpoint)
     )
 
 
-def _available_types(
-    endpoint: RpcEndpoint[Any], handlers: RouterHandlers
-) -> frozenset[type[Any]]:
-    context = handlers.context
-    available: set[type[Any]] = {Connection, *context.values}
-    if context.dependency is not None and endpoint.context is not None:
-        available.add(endpoint.context)
-    if endpoint.path_model is not None:
-        available.add(endpoint.path_model)
-    return frozenset(available)
+def _identities(endpoint: RpcEndpoint[Any]) -> frozenset[type]:
+    found: set[type] = set()
+    for operation in _operations(endpoint):
+        found.update(
+            gate.step.identity
+            for gate in operation.gates
+            if gate.step.identity is not None
+        )
+    return frozenset(found)
 
 
-def _external(endpoint: RpcEndpoint[Any], handlers: RouterHandlers) -> bool:
-    return (
-        handlers.resolution.external
-        or handlers.defaults.before_accept is not None
-        or endpoint.before_accept is not None
-    )
+def _operations(endpoint: RpcEndpoint[Any]) -> tuple[_Operation, ...]:
+    protocol = endpoint.protocol
+    return (*protocol.methods, *protocol.subscriptions)
 
 
 def _operation_roots(
-    operation: RpcMethodDefinition | RpcSubscriptionDefinition,
-    available: frozenset[type[Any]],
-    *,
-    external: bool,
-) -> tuple[type[Any], ...] | None:
+    operation: _Operation, available: frozenset[type[Any]]
+) -> tuple[type[Any], ...]:
     required = [parameter.dependency for parameter in operation.injected_parameters]
     supplied = set(available)
     for gate in operation.gates:
         required.extend(gate.dependencies)
         if gate.step.identity is not None:
             supplied.add(gate.step.identity)
-    dependencies = tuple(
-        dict.fromkeys(item for item in required if item not in supplied)
-    )
-    if dependencies and (
-        external or operation.resolver_scope not in (None, call_scope)
-    ):
-        return None
-    return dependencies
+    return tuple(dict.fromkeys(item for item in required if item not in supplied))

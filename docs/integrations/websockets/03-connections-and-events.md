@@ -30,11 +30,10 @@ async def sign_out(connection: Inject[Connection]) -> None:
 `NORMAL` and `SHUTDOWN` send queued responses first. Other codes close at once.
 Running requests are cancelled.
 
-## Map failures to rejections
+## Report connection failures
 
-Use `rejects=` when a context function can fail. It turns the exception into a
-rejected handshake. A declared `Error` with status 401, 403, 404 or 503 works for
-HTTP and WebSockets:
+Declare failures with `raises=`, like on an HTTP route. Raise the domain exception in
+a gate, a dependency, the context function or the handler:
 
 ```python
 from fastapi_canon import Error
@@ -43,41 +42,27 @@ session_not_found = Error(error=SessionNotFound, status=404, code="session_not_f
 
 session_events = WebSocket(
     "/sessions/{session_id}/events",
-    rejects=[session_not_found],
+    context=open_session,
+    raises=[session_not_found],
 )
 ```
 
-The title becomes the reason that the client sees. For other failures, bind an
-[`RpcErrorBinding`](07-errors.md#bind-domain-exceptions) with `rejection=`:
+The moment of the failure decides what the client receives:
 
-```python
-from fastapi_canon.websockets import RpcErrorBinding, RpcRejection
+| Failure | Client receives |
+| --- | --- |
+| Before acceptance | The HTTP status with [Problem Details](../../02-errors.md) |
+| RPC call or message stream | A [JSON-RPC error](07-errors.md) with the problem |
+| Socket or binary stream after acceptance | A close with `code` as the reason |
 
-session_expired = RpcErrorBinding(SessionExpired, rejection=RpcRejection.UNAUTHORIZED)
-```
+| Status | Close code |
+| --- | --- |
+| 429, 503 | 1013 |
+| Other server errors | 1011 |
+| Other client errors | 1008 |
 
-To decide in code, pass a function as `rejections=`. Return `None` to leave a failure
-to `rejects=`:
-
-```python
-from fastapi_canon.websockets import RpcReject, RpcRejection
-
-
-def reject(error: Exception) -> RpcReject | None:
-    if isinstance(error, TaskAccessDenied):
-        return RpcReject(RpcRejection.FORBIDDEN, "Access denied")
-    return None
-```
-
-The result depends on when the failure happens:
-
-| Failure | Result |
-|---|---|
-| `before_accept` hook, before the handshake | Handshake rejected (with the FastAPI adapter, an HTTP status such as 403 or 404) |
-| Binary stream handler, after the handshake | Close with 1008 (`UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`), 1002, 1013, or 1011 |
-| JSON-RPC method | Unaffected; methods answer with JSON-RPC errors |
-
-You can also raise `RpcReject` yourself.
+Undeclared exceptions are logged. They answer the handshake with 500 or close the
+connection with 1011.
 
 ## Instrument requests and connections
 
@@ -240,7 +225,7 @@ With `credentials`, the client stops after three failed attempts unless you set
 - With cookies, allow only exact Origins and set `Secure`, `HttpOnly` and
   `SameSite`. A cookie alone does not prove which site opened the connection.
 - Remove tickets from proxy and access logs. Never put a long-lived token in a URL.
-- Never put credentials in a close reason or rejection message.
+- Never put credentials in a close reason or error detail.
 - Redact the original exceptions of client errors before you log them.
 
 See the [OWASP WebSocket guidance](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html).

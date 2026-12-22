@@ -100,12 +100,8 @@ connection:
 ```python
 import asyncio
 
-from fastapi_canon import Inject, Router
-from fastapi_canon.websockets import (
-    RpcErrorBinding,
-    RpcRejection,
-    Socket,
-)
+from fastapi_canon import Error, Inject, Router
+from fastapi_canon.websockets import Socket
 
 
 class BrowserNotFound(Exception): ...
@@ -114,19 +110,13 @@ class BrowserNotFound(Exception): ...
 class CdpUnavailable(Exception): ...
 
 
-UNKNOWN_BROWSER = RpcErrorBinding(
-    BrowserNotFound, rejection=RpcRejection.NOT_FOUND, message="Unknown browser"
-)
-CDP_UNAVAILABLE = RpcErrorBinding(
-    CdpUnavailable,
-    rejection=RpcRejection.INTERNAL_ERROR,
-    message="Browser CDP unavailable",
-)
+browser_not_found = Error(error=BrowserNotFound, status=404, code="browser_not_found")
+cdp_unavailable = Error(error=CdpUnavailable, status=502, code="cdp_unavailable")
 
 router = Router(prefix="/browser", namespace="browser")
 
 
-@router.socket("/cdp", closes=(UNKNOWN_BROWSER, CDP_UNAVAILABLE))
+@router.socket("/cdp", raises=[browser_not_found, cdp_unavailable])
 async def cdp(socket: Inject[Socket], browsers: Inject[BrowserService]) -> None:
     async with browsers.connect_page_cdp() as upstream:
 
@@ -186,35 +176,18 @@ Failures before the handler runs reject the handshake. Later failures close the 
 |---|---|
 | The handler returns | 1000 |
 | `await socket.close(code, reason=...)` | the given code and reason |
-| An exception bound in `closes=` | the binding's rejection and message |
-| An exception mapped by `rejects=` or rejections | the mapped rejection |
+| An error in `raises=` | [the code for its status](03-connections-and-events.md#report-connection-failures), with `code` as the reason |
 | Any other exception | 1011 `Internal error` |
 
 Canon also unwraps exceptions from an `asyncio.TaskGroup`. Clients never see the text
-of an unmapped exception. To replace the generic reason, bind `Exception` itself:
-
-```python
-RpcErrorBinding(
-    Exception,
-    code="cdp_unavailable",
-    rejection=RpcRejection.INTERNAL_ERROR,
-    message="Browser CDP unavailable",
-)
-```
-
-| Rejection | Close code |
-| --- | --- |
-| `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND` | 1008 |
-| `PROTOCOL_ERROR` | 1002 |
-| `UNAVAILABLE` | 1013 |
-| `INTERNAL_ERROR` | 1011 |
+of an exception.
 
 On disconnect or shutdown, Canon cancels the handler. Use `async with` to release
 upstream connections.
 
 ## Test a socket
 
-Use [`RpcTestClient`](13-transports.md#test-the-application-router) with
+Use [`RpcTestClient`](13-transports.md#test-the-application) with
 `send_message()` and `next_message()`.
 
 ## Contract and generated clients

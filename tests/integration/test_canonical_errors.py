@@ -19,17 +19,17 @@ from fastapi_canon import (
     ErrorOptions,
     Feature,
     Inject,
+    Router,
     export_contracts,
 )
 from fastapi_canon.error import ErrorRegistry
 from fastapi_canon.sse.codegen import build_ir as stream_ir
 from fastapi_canon.sse.codegen import export_schema, generate_python
-from fastapi_canon.websockets import CanonWebSocketRouter, WebSocket, WebSocketNamespace
+from fastapi_canon.websockets import WebSocket, WebSocketNamespace
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     render_python_client,
 )
-from tests.fixtures.websockets import socket_of
 
 
 def test_empty_catalog_keeps_its_configured_internal_problem_identity() -> None:
@@ -210,7 +210,17 @@ async def test_rpc_router_contributes_catalog_and_uses_composition_type_base() -
 
     from tests.fixtures.server import serve
 
-    channel = WebSocketNamespace("projects")
+    system = WebSocketNamespace("system")
+
+    async def session(tenant: str) -> str:
+        return tenant
+
+    channel = WebSocket(
+        "/ws/{tenant}",
+        default_namespace="projects",
+        namespaces=[system],
+        context=session,
+    )
 
     @channel.method(raises=[project_missing])
     async def missing() -> None:
@@ -218,18 +228,12 @@ async def test_rpc_router_contributes_catalog_and_uses_composition_type_base() -
 
         raise ProjectMissing("secret")
 
-    system = WebSocketNamespace("system")
-
-    async def session(tenant: str) -> str:
-        return tenant
-
     @system.method()
     async def whoami(tenant: Inject[str]) -> str:
         return tenant
 
-    router = CanonWebSocketRouter(
-        "/ws/{tenant}", namespaces=[channel, system], context=session
-    )
+    router = Router()
+    router.include_websocket(channel)
     app = Composition(
         features=(Feature(name="projects", routers=[router]),),
         errors=ErrorOptions(type_base="urn:application:problems"),
@@ -252,9 +256,8 @@ async def test_rpc_router_contributes_catalog_and_uses_composition_type_base() -
         )
         problem = json.loads(await socket.recv())["error"]["data"]["problem"]
     assert problem["type"] == "urn:application:problems/project_missing"
-    document = router.contract(
-        title="Composed", base_url="wss://example.test", app=app
-    ).to_openrpc()
+    document = export_contracts(app, base_url="wss://example.test").openrpc
+    assert document is not None
     methods = {method["name"]: method for method in document["methods"]}
     assert set(methods) == {"projects.missing", "system.whoami"}
     assert (
@@ -265,36 +268,29 @@ async def test_rpc_router_contributes_catalog_and_uses_composition_type_base() -
 
 
 async def test_rpc_router_serves_all_endpoint_kinds_with_one_contract() -> None:
-    from fastapi import FastAPI, WebSocket
+    from fastapi import FastAPI
     from websockets.asyncio.client import connect
 
     from fastapi_canon.websockets import Socket
     from tests.fixtures.server import serve
 
-    channel = WebSocketNamespace("demo")
+    channel = WebSocket("/rpc", default_namespace="demo", version=2)
 
     @channel.method()
     async def ping() -> str:
         return "pong"
 
-    @channel.stream()
+    router = Router(prefix="/api", namespace="demo")
+    router.include_websocket(channel)
+
+    @router.stream("/frames", version=2)
     async def frames() -> AsyncIterator[bytes]:
         yield b"frame"
 
-    @socket_of(channel)
+    @router.socket("/echo", version=2)
     async def echo(socket: Inject[Socket]) -> None:
         await socket.send(await socket.receive())
 
-    async def custom(socket: WebSocket) -> None:
-        await socket.accept()
-        await socket.send_text("custom")
-        await socket.close()
-
-    router = CanonWebSocketRouter(version=2, prefix="/api")
-    router.socket("/rpc", namespaces=[channel])
-    router.stream("/frames", frames)
-    router.socket("/echo", echo)
-    router.socket("/custom", namespaces=[WebSocketNamespace("custom")], serve=custom)
     app = Composition(features=[Feature(name="demo", routers=[router])]).build(
         FastAPI()
     )
@@ -307,13 +303,17 @@ async def test_rpc_router_serves_all_endpoint_kinds_with_one_contract() -> None:
         async with connect(f"{base_url}/api/echo") as socket:
             await socket.send("echo")
             assert await socket.recv() == "echo"
-        async with connect(f"{base_url}/api/custom") as socket:
-            assert await socket.recv() == "custom"
-    document = router.contract(title="Demo", base_url="wss://example.test").to_openrpc()
+    document = export_contracts(app, base_url="wss://example.test").openrpc
+    assert document is not None
     assert document["info"]["version"] == "2.0.0"
-    assert {server["url"] for server in document["servers"]} == {
-        "wss://example.test/api/rpc",
-        "wss://example.test/api/custom",
+    urls = {
+        section: [item["url"] for item in document[section]]
+        for section in ("servers", "x-canon-binary-streams", "x-canon-sockets")
+    }
+    assert urls == {
+        "servers": ["wss://example.test/api/rpc"],
+        "x-canon-binary-streams": ["wss://example.test/api/frames"],
+        "x-canon-sockets": ["wss://example.test/api/echo"],
     }
 
 
@@ -321,7 +321,7 @@ def test_nested_public_extensions_keep_aliases_and_valid_contract_references() -
     from fastapi import FastAPI
     from pydantic import BaseModel, Field
 
-    from fastapi_canon import Error, Router
+    from fastapi_canon import Error
 
     class Retry(BaseModel):
         retry_after: int = Field(alias="retryAfter")

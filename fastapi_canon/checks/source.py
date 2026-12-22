@@ -229,12 +229,6 @@ _WEBSOCKETS = frozenset(
 _CONNECTIONS = frozenset(
     {"starlette.requests.HTTPConnection", "fastapi.requests.HTTPConnection"}
 )
-_RPC_ERRORS = frozenset(
-    {
-        "fastapi_canon.websockets.RpcError",
-        "fastapi_canon.websockets.errors.RpcError",
-    }
-)
 _FRAMEWORK_EXCEPTIONS = {
     "starlette.exceptions.HTTPException": "builtins.Exception",
     "fastapi.exceptions.HTTPException": "starlette.exceptions.HTTPException",
@@ -1089,11 +1083,6 @@ class SourceIndex:
 
     def websocket_exception(self, name: str) -> bool:
         return "starlette.exceptions.WebSocketException" in (self.mro(name) or [])
-
-    def rpc_error(self, name: str) -> bool:
-        return name in self._definitions and not _RPC_ERRORS.isdisjoint(
-            self.mro(name) or ()
-        )
 
     def _opaque(self, name: str) -> bool:
         return (

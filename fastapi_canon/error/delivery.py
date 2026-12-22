@@ -98,7 +98,11 @@ async def connection_response(
     ):
         await connection.send_denial_response(response)
     else:
-        await connection.close(
-            code=1011 if response.status_code >= 500 else 1008, reason=code[:123]
-        )
+        await connection.close(code=close_code(response.status_code), reason=code[:123])
     return None
+
+
+def close_code(status: int) -> int:
+    if status in (429, 503):
+        return 1013
+    return 1011 if status >= 500 else 1008

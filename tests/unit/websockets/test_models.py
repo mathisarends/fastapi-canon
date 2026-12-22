@@ -7,7 +7,7 @@ from fastapi_canon.websockets import (
 from fastapi_canon.websockets.openrpc import render_openrpc
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from tests.fixtures.websockets import CamelModel
+from tests.fixtures.websockets import CamelModel, server_for
 
 
 class NavigateParams(CamelModel):
@@ -78,7 +78,7 @@ async def test_server_accepts_camel_case_and_serializes_results_with_aliases() -
         async def resolve(self, dependency: type[Navigation]) -> Navigation:
             return handler
 
-    response = await navigation_app.create_server(resolver=Resolver()).handle(
+    response = await server_for(navigation_app, resolver=Resolver()).handle(
         {
             "jsonrpc": "2.0",
             "id": 1,
@@ -157,7 +157,7 @@ async def test_plain_pydantic_models_keep_declared_aliases_and_extra_policy(
     assert set(document["components"]["schemas"]["Child"]["properties"]) == {
         "child_name"
     }
-    server = channel.create_server()
+    server = server_for(channel)
     payload = PLAIN_PAYLOAD
     response = await server.handle(
         {"jsonrpc": "2.0", "id": 1, "method": "echo", "params": payload}

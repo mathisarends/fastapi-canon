@@ -13,6 +13,7 @@ from fastapi_canon.websockets.codegen import PythonClientOptions, generate_pytho
 from fastapi_canon.websockets.definition import RpcDefinition
 from pydantic import TypeAdapter
 
+from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.helpers import (
     closed_on_exit,
     imported_package,
@@ -432,7 +433,7 @@ async def test_abandoned_call_cancels_server_once_and_preserves_local_outcome(
 
         app = RpcDefinition()
         app.socket("/rpc", namespaces=[channel])
-        async with InMemorySocketFactory(app, configure=configure) as factory:
+        async with InMemorySocketFactory(app_for(app), configure=configure) as factory:
             transport = await websocket_runtime.WebSocketTransport.open(
                 "ws://test/rpc", socket_factory=factory, request_timeout=5
             )
@@ -562,7 +563,9 @@ async def test_late_response_from_a_served_endpoint_keeps_the_client_usable(
         def configure(socket, attempt):
             socket.server_to_client.hold()
 
-        async with InMemorySocketFactory(service, configure=configure) as factory:
+        async with InMemorySocketFactory(
+            app_for(service), configure=configure
+        ) as factory:
             transport = await websocket_runtime.WebSocketTransport.open(
                 "ws://test/rpc", socket_factory=factory, request_timeout=None
             )
@@ -833,7 +836,7 @@ async def test_served_close_preserves_code_in_requests_notifications_and_closed(
 
         app = RpcDefinition()
         app.socket("/rpc", namespaces=[channel])
-        async with InMemorySocketFactory(app) as factory:
+        async with InMemorySocketFactory(app_for(app)) as factory:
             transport = await websocket_runtime.WebSocketTransport.open(
                 "ws://test/rpc", socket_factory=factory, request_timeout=None
             )
@@ -872,7 +875,7 @@ async def test_simultaneous_interrupted_sends_keep_their_own_delivery_state(
             entered.put_nowait(message)
             await super().send(message)
 
-    async with InMemorySocketFactory(app) as factory:
+    async with InMemorySocketFactory(app_for(app)) as factory:
         socket = (await factory("ws://test/rpc")).server_socket
         socket.client_to_server.block()
         transport = websocket_runtime.WebSocketTransport(

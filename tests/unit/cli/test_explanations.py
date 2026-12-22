@@ -77,7 +77,7 @@ def test_text_explanations_keep_existing_code_names(
         ),
         (
             "CANON-029-WEBSOCKETS-FACADE",
-            "Import Inject from fastapi_canon.",
+            "Import Inject, WebSocket and WebSocketNamespace from fastapi_canon.",
             "upgrade-to-0290",
         ),
         (

@@ -5,7 +5,6 @@ import fastapi_canon.websockets.connection as connection_module
 import pytest
 from examples.websockets.authenticated import Login, Sessions, create_app
 from fastapi.testclient import TestClient
-from fastapi_canon.websockets import CanonWebSocketRouter
 from starlette.testclient import WebSocketDenialResponse
 from starlette.websockets import WebSocketDisconnect
 
@@ -53,11 +52,3 @@ def test_authenticated_calls_and_expiry(monkeypatch):
                 socket.receive_json()
             assert closed.value.code == 1008
             assert closed.value.reason == "credentials_expired"
-
-
-def test_router_requires_a_concrete_context_return_type():
-    async def context():
-        return object()
-
-    with pytest.raises(TypeError, match="needs a concrete class"):
-        CanonWebSocketRouter(context=context)

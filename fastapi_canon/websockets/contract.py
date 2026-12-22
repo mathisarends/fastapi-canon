@@ -4,16 +4,17 @@ import json
 import re
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, Self
+from typing import Any
 
-from fastapi_canon.error import AnyError, ErrorCatalog, registry_scope
+from fastapi_canon.error import AnyError, ErrorCatalog
+from fastapi_canon.error.delivery import close_code
 
 from .documents import (
     BinaryStreamDocument,
-    CloseDocument,
+    CloseDetails,
     ConnectionDetails,
     HandshakeError,
     ServerDocument,
@@ -29,18 +30,11 @@ from .endpoints import (
     RpcSocketEndpoint,
     RpcStreamEndpoint,
 )
-from .errors import (
-    ProtocolDefinitionError,
-    RpcErrorBinding,
-)
+from .errors import ProtocolDefinitionError
 from .path_params import WebSocketPathParams
 from .protocol import RpcProtocol
 from .sockets import SocketProtocol
 from .streams import RpcStreamDirection
-from .websocket import (
-    REJECTION_CLOSE_CODES,
-    close_reason,
-)
 
 ServerVariableName = str
 
@@ -75,31 +69,26 @@ class RpcContract:
     binary_streams: tuple[Mapping[str, Any], ...] = ()
     # smelt: ignore-next[typing/untyped-dict-field] -- public, callers may add keys
     sockets: tuple[Mapping[str, Any], ...] = ()
-    _error_registry: ErrorCatalog | None = field(
-        default=None, repr=False, compare=False
-    )
+    registry: ErrorCatalog | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if not self.title:
             raise ProtocolDefinitionError("RPC contract title cannot be empty")
         self._freeze_documents()
 
-    def with_error_catalog(self, catalog: ErrorCatalog | None) -> Self:
-        return replace(self, _error_registry=catalog)
-
     # smelt: ignore-next[typing/untyped-dict-return] -- public OpenRPC document
     def to_openrpc(self) -> dict[str, Any]:
         from .openrpc import render_openrpc
 
-        with registry_scope(self._error_registry):
-            return render_openrpc(
-                self.protocol,
-                title=self.title,
-                description=self.description,
-                servers=self.servers,
-                binary_streams=self.binary_streams,
-                sockets=self.sockets,
-            )
+        return render_openrpc(
+            self.protocol,
+            title=self.title,
+            description=self.description,
+            servers=self.servers,
+            binary_streams=self.binary_streams,
+            sockets=self.sockets,
+            registry=self.registry,
+        )
 
     def to_json(self) -> str:
         return json.dumps(self.to_openrpc(), indent=2, ensure_ascii=False) + "\n"
@@ -125,6 +114,7 @@ def contract_from_endpoints(
     description: str,
     handshakes: Mapping[str, tuple[AnyError, ...]] | None = None,
     variables: Mapping[ServerVariableName, ServerVariable] | None = None,
+    registry: ErrorCatalog | None = None,
 ) -> RpcContract:
     if (
         not isinstance(base_url, str)
@@ -198,6 +188,7 @@ def contract_from_endpoints(
         tuple(servers),
         tuple(streams),
         tuple(sockets),
+        registry,
     )
 
 
@@ -253,6 +244,7 @@ def _binary_stream(
         **content_types,
         "frameType": "binary",
         **_connection_details(summary, variables, endpoint.subprotocol),
+        **_closes(endpoint.raises),
     }
 
 
@@ -261,8 +253,6 @@ def _socket(
 ) -> SocketDocument:
     definition = endpoint.socket
     details: SocketDetails = {}
-    if definition.closes:
-        details["closes"] = [_close(binding) for binding in definition.closes]
     if definition.protocol is not None:
         details["x-canon-protocol"] = _socket_protocol(definition.protocol)
     summary = definition.summary or endpoint.summary
@@ -271,6 +261,7 @@ def _socket(
         "url": url,
         "messageTypes": [item.value for item in definition.messages],
         **_connection_details(summary, variables, endpoint.subprotocol),
+        **_closes(endpoint.raises),
         **details,
     }
 
@@ -288,15 +279,14 @@ def _connection_details(
     return details
 
 
-def _close(binding: RpcErrorBinding[Any]) -> CloseDocument:
-    assert binding.rejection is not None
-    document: CloseDocument = {
-        "code": REJECTION_CLOSE_CODES[binding.rejection],
-        "x-canon-code": binding.code,
+def _closes(raises: Sequence[AnyError]) -> CloseDetails:
+    if not raises:
+        return {}
+    return {
+        "closes": [
+            {"code": close_code(error.status), "reason": error.code} for error in raises
+        ]
     }
-    if (reason := binding.static_message) is not None:
-        document["reason"] = close_reason(reason)
-    return document
 
 
 def _socket_protocol(protocol: SocketProtocol) -> SocketProtocolDocument:

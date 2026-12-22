@@ -5,8 +5,7 @@
 1. Declare each endpoint with `WebSocket`. Replace `WebSocketChannel(namespace="tasks")`
    with `WebSocketNamespace("tasks")` and `ChannelOptions` with `WebSocketOptions`.
    Import all three from `fastapi_canon`.
-2. Change `channels=` and `.channels` to `namespaces=` and `.namespaces`, including
-   on low-level routers. Replace `.child()` with `.namespace()` and
+2. Change `channels=` and `.channels` to `namespaces=` and `.namespaces`. Replace `.child()` with `.namespace()` and
    `.include_channel()` with `.include_namespace()`. Read the group name from `.name`.
    See [reusable namespaces](01-services.md#namespaces).
 3. Re-export the contract. Update schema readers from `x-rpckit-*` to `x-canon-*`.
@@ -18,27 +17,24 @@
 5. Update [metrics and attributes](09-observability.md) from `rpckit.*` to
    `canon.websocket.*`. Set instrumentation scope filters to `fastapi_canon.websockets`.
 
-## Canon 0.13.0 server composition
+## Replace the standalone server API
 
-Replace the separate service, adapter factory and mounting objects with one router.
-Rename `RpcRouter` to `CanonWebSocketRouter` and `Telemetry.rpc_middleware()` to
-`Telemetry.websocket_middleware()`.
+Declare endpoints on a `WebSocket` or `Router`, and build the app with `Composition`:
 
 ```python
-from fastapi_canon.websockets import CanonWebSocketRouter
-from fastapi_canon.websockets.adapters.dishka import Dishka
+from fastapi import FastAPI
+from fastapi_canon import Composition, Feature, WebSocket, export_contracts
 
-rpc = CanonWebSocketRouter("/rpc", namespaces=[tasks], resolver=Dishka())
-feature = Feature(name="tasks", routers=[rpc], providers=[TaskProvider])
+tasks = WebSocket("/rpc", default_namespace="tasks")
+feature = Feature(name="tasks", sockets=[tasks], providers=[TaskProvider])
 app = Composition(features=[feature]).build(FastAPI())
-contract = rpc.contract(title="Tasks", base_url="wss://api.example.com", app=app)
+contract = export_contracts(app).openrpc
 ```
 
-For several endpoints, use the router's `socket()` and `stream()` methods. Set
-limits, middleware, rejections and the connection context on the router.
-
-`RpcService`, `RpcRoutes`, `create_router` and `dishka_router` are removed. In
-tests, pass the router to `RpcTestClient`. The wire contract stays the same.
+This replaces `RpcRouter`, `CanonWebSocketRouter`, `RpcService`, `RpcRoutes`,
+`create_router` and `dishka_router`. The
+[upgrade guide](../../24-upgrading.md#update-websocket-applications) lists the
+replacement for each option. In tests, pass the app to `RpcTestClient`.
 
 ## Migrate from pyrpckit or fastapi-rpckit
 
@@ -54,16 +50,6 @@ Update imports in application code, codegen sources, monkeypatch targets and
 configuration. There is no `rpckit` compatibility shim, but both distributions can
 be installed during the migration.
 
-The FastAPI classes live in the adapters package:
-
-```python
-from fastapi_canon.websockets.adapters import (
-    CanonWebSocketRouter,
-    FastApiSocket,
-    serve_websocket,
-)
-```
-
 With `Composition`, Dishka resolves services from the application's container. See
 the [workspace example](../../../examples/stack_service.py).
 
@@ -72,10 +58,9 @@ Keep JSON-RPC envelopes, method names and binary framing unchanged. Follow the
 
 ### From pyrpckit 0.8 or earlier
 
-Also apply the predecessor's 0.9 to 0.11 changelog. `rpckit.fastapi` is now
-`fastapi_canon.websockets.adapters`, and `rpckit.dishka` is now
-`fastapi_canon.websockets.adapters.dishka`. Observers, hooks and custom transports
-need code changes.
+Also apply the predecessor's 0.9 to 0.11 changelog. `Composition` replaces
+`rpckit.fastapi` and `rpckit.dishka`. Observers, hooks and custom transports need code
+changes.
 
 The [parity report](../../95-rpc-parity.md) records which applications were checked.
 

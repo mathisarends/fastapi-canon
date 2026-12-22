@@ -1,24 +1,38 @@
-import builtins
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, cast
 
 import pytest
-from fastapi import FastAPI, WebSocket
+from dishka import Provider, Scope, from_context, make_async_container, provide
+from fastapi import FastAPI
+from fastapi import WebSocket as FastAPIWebSocket
 from fastapi.testclient import TestClient
-from fastapi_canon import Inject
-from fastapi_canon.websockets import CanonWebSocketRouter, WebSocketNamespace
-from fastapi_canon.websockets.adapters.dishka import (
-    Dishka,
-    DishkaResolver,
-)
+from fastapi_canon import Composition, Feature, Inject, Router
+from fastapi_canon.websockets import Socket, WebSocketNamespace
+from fastapi_canon.websockets.adapters.dishka import DishkaResolver
 from fastapi_canon.websockets.definition import RpcDefinition
-from tests.fixtures.websockets import router_for
+from tests.fixtures.websockets import app_for
 
-dishka = pytest.importorskip("dishka")
-Scope = dishka.Scope
-setup_dishka = pytest.importorskip("dishka.integrations.fastapi").setup_dishka
+
+@dataclass(frozen=True)
+class Owner:
+    id: int
+
+
+@dataclass(frozen=True)
+class Streamer:
+    owner: Owner
+
+
+@dataclass(frozen=True)
+class Owners:
+    offset: int
+
+
+@dataclass(frozen=True)
+class Tenant:
+    name: str
 
 
 @dataclass(frozen=True)
@@ -71,250 +85,104 @@ async def test_dishka_resolver_maps_connection_and_call_scopes_to_containers() -
     assert session.calls == [{}]
 
 
-async def test_dishka_resolver_explains_a_broken_required_dependency(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    original_import = builtins.__import__
+def owners_app(router: Router, released: list[int] | None = None) -> FastAPI:
+    class Resources(Provider):
+        owner = from_context(Owner, scope=Scope.SESSION)
 
-    def missing_dishka(name: str, *args: Any, **kwargs: Any) -> Any:
-        if name == "dishka":
-            raise ImportError(name="dishka")
-        return original_import(name, *args, **kwargs)
-
-    monkeypatch.setattr(builtins, "__import__", missing_dishka)
-    resolver = DishkaResolver(Container({}))  # type: ignore[arg-type]  # Fake stands in for AsyncContainer.
-
-    with pytest.raises(
-        ModuleNotFoundError, match="requires a complete fastapi-canon installation"
-    ):
-        async with resolver.enter_connection({}):
-            pass
-
-
-async def test_dishka_resolver_rejects_a_non_app_container() -> None:
-    container = Container({})
-    container.scope = Scope.SESSION
-    resolver = DishkaResolver(container)  # type: ignore[arg-type]  # Fake stands in for AsyncContainer.
-
-    with pytest.raises(ValueError, match=r"needs the APP container.*SESSION"):
-        async with resolver.enter_connection({}):
-            pass
-
-
-def test_dishka_router_reads_the_app_container_at_connection_time() -> None:
-    expected = Service()
-    request = Container({Service: expected})
-    session = Container({})
-    session.child = request
-    root = Container({})
-    root.child = session
-
-    channel = WebSocketNamespace("demo")
-
-    @channel.method()
-    async def resolve(service: Inject[Service]) -> bool:
-        return service is expected
-
-    rpc = RpcDefinition()
-    rpc.socket("/rpc", namespaces=(channel,))
-    app = FastAPI()
-    app.state.dishka_container = root
-    app.include_router(router_for(rpc, resolver=Dishka()))
-
-    with (
-        TestClient(app) as client,
-        client.websocket_connect("/rpc") as websocket,
-    ):
-        websocket.send_json({"jsonrpc": "2.0", "id": 1, "method": "demo.resolve"})
-        assert websocket.receive_json()["result"] is True
-
-    assert root.calls[0]["scope"] is Scope.SESSION
-
-
-def test_dishka_exposes_the_context_to_dishka_providers() -> None:
-    @dataclass(frozen=True)
-    class Owner:
-        id: int
-
-    @dataclass(frozen=True)
-    class Streamer:
-        owner: Owner
-
-    class Provider(dishka.Provider):
-        owner = dishka.from_context(Owner, scope=Scope.SESSION)
-
-        @dishka.provide(scope=Scope.SESSION)
-        def streamer(self, owner: Owner) -> Streamer:
-            return Streamer(owner)
-
-    async def resolve_owner(owner_id: int) -> Owner:
-        return Owner(owner_id)
-
-    channel = WebSocketNamespace("demo")
-
-    @channel.method()
-    async def owner(streamer: Inject[Streamer]) -> int:
-        return streamer.owner.id
-
-    rpc = RpcDefinition()
-    endpoint = rpc.socket(
-        "/owners/{owner_id}/rpc", namespaces=(channel,), name="owners", context=Owner
-    )
-    router = CanonWebSocketRouter(
-        prefix="/owners", context=resolve_owner, resolver=Dishka()
-    )
-    router.mount(endpoint)
-    app = FastAPI()
-    app.state.dishka_container = dishka.make_async_container(Provider())
-    app.include_router(router)
-
-    with (
-        TestClient(app) as client,
-        client.websocket_connect("/owners/7/rpc") as websocket,
-    ):
-        websocket.send_json({"jsonrpc": "2.0", "id": 1, "method": "demo.owner"})
-        assert websocket.receive_json()["result"] == 7
-
-
-@pytest.mark.parametrize("transport_parameter", ["implicit", "explicit", "collision"])
-def test_dishka_injects_the_context_function(transport_parameter: str) -> None:
-    @dataclass(frozen=True)
-    class Owners:
-        prefix: str
-
-    @dataclass(frozen=True)
-    class Owner:
-        name: str
-
-    class Provider(dishka.Provider):
-        @dishka.provide(scope=Scope.APP)
+        @provide(scope=Scope.APP)
         def owners(self) -> Owners:
-            return Owners("owner")
+            return Owners(100)
 
-    channel = WebSocketNamespace("demo")
-
-    @channel.method()
-    async def owner(owner: Inject[Owner]) -> str:
-        return owner.name
-
-    rpc = RpcDefinition()
-    endpoint = rpc.socket(
-        "/owners/{owner_id}/rpc", namespaces=(channel,), name="owners", context=Owner
-    )
-
-    async def open_owner(owner_id: int, owners: dishka.FromDishka[Owners]) -> Owner:
-        return Owner(f"{owners.prefix}-{owner_id}")
-
-    if transport_parameter == "explicit":
-
-        async def open_owner(
-            owner_id: int, owners: dishka.FromDishka[Owners], websocket: WebSocket
-        ) -> Owner:
-            assert websocket.url.path == f"/owners/{owner_id}/rpc"
-            return Owner(f"{owners.prefix}-{owner_id}")
-
-    elif transport_parameter == "collision":
-
-        async def open_owner(
-            owner_id: int,
-            owners: dishka.FromDishka[Owners],
-            _canon_websockets_websocket: str = "context",
-        ) -> Owner:
-            assert _canon_websockets_websocket == "context"
-            return Owner(f"{owners.prefix}-{owner_id}")
-
-    router = CanonWebSocketRouter(
-        prefix="/owners", context=open_owner, resolver=Dishka()
-    )
-    router.mount(endpoint)
-
-    app = FastAPI()
-    app.include_router(router)
-    setup_dishka(dishka.make_async_container(Provider()), app)
-
-    with (
-        TestClient(app) as client,
-        client.websocket_connect("/owners/7/rpc") as websocket,
-    ):
-        websocket.send_json({"jsonrpc": "2.0", "id": 1, "method": "demo.owner"})
-        assert websocket.receive_json()["result"] == "owner-7"
-
-
-@pytest.mark.parametrize("explicit_injection", [False, True])
-def test_custom_handlers_resolve_context_and_providers_in_one_session(
-    explicit_injection: bool,
-) -> None:
-    @dataclass(frozen=True)
-    class Owner:
-        id: int
-
-    @dataclass(frozen=True)
-    class Streamer:
-        owner: Owner
-
-    @dataclass(frozen=True)
-    class Owners:
-        pass
-
-    released: list[int] = []
-    contexts: list[Owner] = []
-    streamed: list[Streamer] = []
-
-    class Provider(dishka.Provider):
-        owner = dishka.from_context(Owner, scope=Scope.SESSION)
-
-        @dishka.provide(scope=Scope.APP)
-        def owners(self) -> Owners:
-            return Owners()
-
-        @dishka.provide(scope=Scope.SESSION)
-        async def streamer(self, owner: Owner) -> AsyncGenerator[Streamer, None]:
+        @provide(scope=Scope.SESSION)
+        async def streamer(self, owner: Owner) -> AsyncIterator[Streamer]:
             try:
                 yield Streamer(owner)
             finally:
-                released.append(owner.id)
+                if released is not None:
+                    released.append(owner.id)
 
-    async def open_owner(owner_id: int, owners: dishka.FromDishka[Owners]) -> Owner:
-        owner = Owner(owner_id)
-        contexts.append(owner)
-        return owner
+    feature = Feature(name="owners", routers=[router], providers=[Resources()])
+    return Composition(features=[feature]).build(FastAPI())
 
-    async def handler(
-        websocket: WebSocket,
-        task: Inject[Owner],
-        lifecycle: Inject[Streamer],
-        other: Inject[Streamer],
-        owners: dishka.FromDishka[Owners],
-    ) -> None:
-        assert task is contexts[-1]
-        assert lifecycle.owner is task
-        assert other is lifecycle
-        streamed.append(lifecycle)
-        await websocket.accept()
-        await websocket.send_json(task.id)
-        await websocket.close()
 
-    if explicit_injection:
-        handler = dishka.integrations.fastapi.inject(handler)
+def test_connections_use_the_app_container_installed_at_connection_time() -> None:
+    channel = WebSocketNamespace("demo")
 
-    service = RpcDefinition()
-    endpoint = service.socket(
-        "/owners/{owner_id}/rpc",
-        namespaces=(WebSocketNamespace("demo"),),
-        context=Owner,
-    )
-    router = CanonWebSocketRouter(
-        prefix="/owners", context=open_owner, resolver=Dishka()
-    )
-    router.mount(endpoint, handler=handler)
-    app = FastAPI()
-    app.include_router(router)
-    setup_dishka(dishka.make_async_container(Provider()), app)
+    @channel.method()
+    async def name(tenant: Inject[Tenant]) -> str:
+        return tenant.name
 
+    rpc = RpcDefinition()
+    rpc.socket("/rpc", namespaces=(channel,))
+    app = app_for(rpc, Tenant("first"))
+    provider = Provider(scope=Scope.APP)
+    provider.provide(lambda: Tenant("second"), provides=Tenant)
+
+    names = []
     with TestClient(app) as client:
+        for container in (
+            app.state.dishka_container,
+            make_async_container(provider),
+        ):
+            app.state.dishka_container = container
+            with client.websocket_connect("/rpc") as websocket:
+                websocket.send_json({"jsonrpc": "2.0", "id": 1, "method": "demo.name"})
+                names.append(websocket.receive_json()["result"])
+    assert names == ["first", "second"]
+
+
+async def open_owner(owner_id: int, owners: Inject[Owners]) -> Owner:
+    return Owner(owners.offset + owner_id)
+
+
+async def open_owner_from_socket(
+    websocket: FastAPIWebSocket, owners: Inject[Owners]
+) -> Owner:
+    return Owner(owners.offset + int(websocket.path_params["owner_id"]))
+
+
+@pytest.mark.parametrize("context", [open_owner, open_owner_from_socket])
+def test_context_functions_inject_services_and_the_websocket(context: Any) -> None:
+    router = Router()
+
+    @router.stream("/owners/{owner_id}", context=context)
+    async def frames(owner: Inject[Owner]) -> AsyncIterator[bytes]:
+        yield str(owner.id).encode()
+
+    with (
+        TestClient(owners_app(router)) as client,
+        client.websocket_connect("/owners/7") as websocket,
+    ):
+        assert websocket.receive_bytes() == b"107"
+
+
+def test_providers_receive_the_context_in_one_session_per_connection() -> None:
+    contexts: list[Owner] = []
+    streamed: list[Streamer] = []
+    released: list[int] = []
+
+    async def prepare(owner_id: int) -> Owner:
+        contexts.append(Owner(owner_id))
+        return contexts[-1]
+
+    router = Router()
+
+    @router.socket("/owners/{owner_id}", context=prepare)
+    async def handler(
+        socket: Inject[Socket],
+        owner: Inject[Owner],
+        streamer: Inject[Streamer],
+        other: Inject[Streamer],
+    ) -> None:
+        assert streamer.owner is owner is contexts[-1]
+        assert other is streamer
+        streamed.append(streamer)
+        await socket.send(str(owner.id))
+
+    with TestClient(owners_app(router, released)) as client:
         for owner_id in (7, 8):
-            with client.websocket_connect(f"/owners/{owner_id}/rpc") as websocket:
-                assert websocket.receive_json() == owner_id
+            with client.websocket_connect(f"/owners/{owner_id}") as websocket:
+                assert websocket.receive_text() == str(owner_id)
                 assert websocket.receive()["code"] == 1000
     assert streamed[0] is not streamed[1]
     assert released == [7, 8]

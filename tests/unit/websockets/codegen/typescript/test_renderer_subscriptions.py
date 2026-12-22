@@ -5,8 +5,8 @@ from pathlib import Path
 from textwrap import dedent
 
 import pytest
+from fastapi_canon import Error
 from fastapi_canon.websockets import (
-    RpcErrorBinding,
     WebSocketNamespace,
 )
 from fastapi_canon.websockets.codegen import (
@@ -15,6 +15,7 @@ from fastapi_canon.websockets.codegen import (
 )
 from fastapi_canon.websockets.definition import RpcDefinition
 
+from tests.fixtures.contracts import contract_of
 from tests.fixtures.websockets import CamelModel
 
 
@@ -31,22 +32,30 @@ class SessionMissing(Exception):
         self.session_id = session_id
 
 
+def _failure(error: SessionMissing) -> SessionParams:
+    return SessionParams(session_id=error.session_id)
+
+
+SESSION_MISSING = Error(
+    error=SessionMissing, status=404, code="session_missing", extensions=_failure
+)
+
+
 def test_generated_typescript_subscription(tmp_path: Path) -> None:
     pnpm = shutil.which("pnpm.cmd") or shutil.which("pnpm")
     node = shutil.which("node.exe") or shutil.which("node")
     if pnpm is None or node is None:
         pytest.skip("Node.js and pnpm are required")
-    default = RpcErrorBinding(SessionMissing, code="session_unavailable")
-    channel = WebSocketNamespace("session", raises=[default])
+    channel = WebSocketNamespace("session")
 
-    @channel.stream(raises=[RpcErrorBinding(SessionMissing, details=SessionParams)])
+    @channel.stream(raises=[SESSION_MISSING])
     async def events(params: SessionParams) -> AsyncIterator[SessionEvent]:
         yield SessionEvent(value=params.session_id)
 
     service = RpcDefinition()
     service.socket("/rpc", namespaces=(channel,))
     generate_typescript_client(
-        service.contract(title="Session", base_url="ws://localhost").to_openrpc(),
+        contract_of(service, title="Session", base_url="ws://localhost").to_openrpc(),
         tmp_path / "generated",
         TypeScriptClientOptions(
             client_name="SessionClient", with_transport="websocket"
@@ -122,7 +131,12 @@ def test_generated_typescript_subscription(tmp_path: Path) -> None:
                       error: {
                         code: -32000, message: "Session missing",
                         data: {
-                          code: "session_missing", details: { sessionId: "abc" },
+                          problem: {
+                            type: "urn:fastapi-canon:problem/session_missing",
+                            title: "Session missing",
+                            code: "session_missing",
+                            sessionId: "abc",
+                          },
                         },
                       },
                     },
@@ -139,8 +153,8 @@ def test_generated_typescript_subscription(tmp_path: Path) -> None:
                 }
               } catch (error) {
                 if (!(error instanceof SessionMissingError)) throw error;
-                if (error.details.sessionId !== "abc") {
-                  throw new Error("wrong error details");
+                if (error.problem.sessionId !== "abc") {
+                  throw new Error("wrong problem");
                 }
                 caught = true;
               } finally {

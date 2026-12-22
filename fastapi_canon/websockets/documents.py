@@ -49,17 +49,20 @@ class ConnectionDetails(HandshakeDetails, total=False):
     subprotocols: list[str]
 
 
-class BinaryStreamDocument(StreamContentTypes, ConnectionDetails):
+class CloseDocument(TypedDict):
+    code: int
+    reason: str
+
+
+class CloseDetails(TypedDict, total=False):
+    closes: list[CloseDocument]
+
+
+class BinaryStreamDocument(StreamContentTypes, ConnectionDetails, CloseDetails):
     name: str
     url: str
     direction: str
     frameType: str
-
-
-CloseDocument = TypedDict(
-    "CloseDocument",
-    {"code": int, "x-canon-code": str, "reason": NotRequired[str]},
-)
 
 
 class SocketProtocolDocument(TypedDict):
@@ -71,12 +74,12 @@ class SocketProtocolDocument(TypedDict):
 
 SocketDetails = TypedDict(
     "SocketDetails",
-    {"closes": list[CloseDocument], "x-canon-protocol": SocketProtocolDocument},
+    {"x-canon-protocol": SocketProtocolDocument},
     total=False,
 )
 
 
-class SocketDocument(ConnectionDetails, SocketDetails):
+class SocketDocument(ConnectionDetails, CloseDetails, SocketDetails):
     name: str
     url: str
     messageTypes: list[str]
@@ -94,9 +97,8 @@ ErrorDocument = TypedDict(
         "code": int,
         "message": str,
         "x-canon-code": str,
-        "x-canon-problem-schema": NotRequired[SchemaReference],
-        "x-canon-problem-type": NotRequired[str | None],
-        "x-canon-details-schema": NotRequired[JsonObject],
+        "x-canon-problem-schema": SchemaReference,
+        "x-canon-problem-type": str | None,
     },
 )
 

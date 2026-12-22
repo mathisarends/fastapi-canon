@@ -1,3 +1,7 @@
+from .admission import (
+    admission_scope,
+    finish_admission,
+)
 from .binary_body import (
     BinaryBody,
 )
@@ -28,7 +32,6 @@ from .http import (
 )
 from .injection import (
     ADMISSION,
-    Admission,
     IdentityScope,
     Inject,
     ScopeFactory,
@@ -43,7 +46,6 @@ from .injection import (
 __all__ = [
     "ADMISSION",
     "APIRouteOptions",
-    "Admission",
     "AdmissionDependency",
     "AuthenticationDependency",
     "BinaryBody",
@@ -60,8 +62,10 @@ __all__ = [
     "ScopeFactory",
     "VerifiedIdentities",
     "admission_requirements",
+    "admission_scope",
     "authenticated",
     "bind_identities",
+    "finish_admission",
     "gate",
     "gate_errors",
     "gate_requirements",

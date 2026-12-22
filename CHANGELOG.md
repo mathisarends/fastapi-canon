@@ -28,9 +28,10 @@ All notable changes to `fastapi-canon` are documented in this file.
   `websockets.channel.RpcChannelMethod` with `websockets.namespace.WebSocketMethod`.
 - Re-export OpenRPC documents and regenerate Python and TypeScript clients.
   Update consumers of `x-rpckit-*` to `x-canon-*` for `sockets`, `binary-streams`,
-  `transport`, `protocol`, `code` and `details-schema`. Rename standalone
-  `rpcgen.toml` to `canon.toml` and update `--config` paths. Commit the new
-  `.canon-websockets-sdk.json` in place of `.rpcgen/manifest.json`.
+  `transport`, `protocol` and `code`. Read `x-canon-problem-schema` in place of
+  `x-rpckit-details-schema`. Rename standalone `rpcgen.toml` to `canon.toml` and
+  update `--config` paths. Commit the new `.canon-websockets-sdk.json` in place of
+  `.rpcgen/manifest.json`.
   See the [WebSocket migration guide](docs/integrations/websockets/11-migration.md).
 - Update metric and attribute filters from `rpckit.*` to `canon.websocket.*`.
   Select `fastapi_canon.websockets` instead of `rpckit` for tracer and meter scopes.
@@ -44,11 +45,24 @@ All notable changes to `fastapi-canon` are documented in this file.
   `SocketBinding` and accept the optional second argument in the opener.
   Pass per-call cancellation in the options after the path inputs. An abort
   also closes a live built-in socket or stream.
-- Catch `RpcLookupError` instead of `KeyError` when `CanonWebSocketRouter.endpoint()`
-  receives an unknown name. Import it from `fastapi_canon.websockets`.
-- Pass `ServeOptions(...)` to `serve()`, `serve_websocket()`, `RpcTestClient` and
-  `InMemorySocketFactory` in place of separate keywords such as `resolver=`.
-  Import it from `fastapi_canon.websockets`.
+- Declare WebSocket failures as [`Error`](docs/integrations/websockets/07-errors.md) in
+  `raises=`. Replace `RpcError` subclasses and `RpcErrorBinding`, and move
+  `rejects=`, `closes=`, `rejections=` and `error_mapper=` to `raises=`. Every status is
+  allowed. In clients, read `error.data.problem` in place of `error.data.code` and
+  `error.data.details`. The numeric code of declared errors is always `-32000`.
+  Built-in classes such as `RpcInternalError` are no longer exported.
+- Compare close reasons with the error's `code` instead of its title. Refused WebSocket
+  and WebRTC handshakes answer with the declared status and Problem Details.
+- Replace `CanonWebSocketRouter` with `WebSocket`, `@router.socket` and `@router.stream`
+  in a `Composition`. Move `before_accept=`, `hooks=`, `resolver=`, `serve=`,
+  `contract()` and `create_server()` to their
+  [replacements](docs/24-upgrading.md#update-websocket-applications). Serving RPC
+  without FastAPI is no longer supported.
+- Pass the composed app to `RpcTestClient`, `RpcTestStream` and `InMemorySocketFactory`
+  and drop their other server options. Expect `RpcTestHandshakeRejected` when you enter
+  a client whose handshake is refused.
+- In WebSocket middleware, read `scope.outcome.status` and `scope.outcome.code` in place
+  of `scope.outcome.rejection`.
 - Import `render_openrpc` and `OPENRPC_VERSION` from
   `fastapi_canon.websockets.openrpc` instead of `fastapi_canon.websockets.schema`.
 - Replace `schema=` on `CanonResponse.binary()` and `.stream()` with

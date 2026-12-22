@@ -5,7 +5,6 @@ from typing import Any
 import pytest
 from dishka import Provider, Scope, provide
 from fastapi import APIRouter, FastAPI
-from fastapi import WebSocket as FastAPIWebSocket
 from fastapi.testclient import TestClient
 
 from fastapi_canon import (
@@ -21,13 +20,11 @@ from fastapi_canon.contracts import ContractSelection
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.sse.canon import CanonStreamRouter
 from fastapi_canon.websockets import (
-    CanonWebSocketRouter,
     ProtocolDefinitionError,
     Socket,
     WebSocket,
     WebSocketNamespace,
 )
-from tests.fixtures.websockets import socket_of
 
 
 def test_export_resolves_generated_params_names_across_mounted_namespaces() -> None:
@@ -108,19 +105,18 @@ def test_export_resolves_generated_params_names_across_mounted_namespaces() -> N
 
 
 def test_export_matches_registered_http_sse_and_rpc_paths() -> None:
-    channel = WebSocketNamespace("control")
+    channel = WebSocket("/control", default_namespace="control", name="control")
 
     @channel.method()
     async def ping() -> str:
         return "pong"
 
-    @channel.stream(content_type="image/jpeg")
+    rpc = Router(namespace="control")
+    rpc.include_websocket(channel)
+
+    @rpc.stream("/frames", content_type="image/jpeg")
     async def frames() -> AsyncIterator[bytes]:
         yield b"frame"
-
-    rpc = CanonWebSocketRouter()
-    rpc.socket("/control", namespaces=[channel], name="control")
-    rpc.stream("/frames", frames)
 
     http = CanonStreamRouter()
 
@@ -173,11 +169,9 @@ def test_export_matches_registered_http_sse_and_rpc_paths() -> None:
         }
 
 
-def test_export_omits_unmounted_endpoints_and_keeps_service_contract_independent() -> (
-    None
-):
-    public = WebSocketNamespace("public")
-    private = WebSocketNamespace("private")
+def test_export_omits_websockets_that_are_not_installed() -> None:
+    public = WebSocket("/rpc", default_namespace="public")
+    private = WebSocket("/private", default_namespace="private")
 
     @public.method()
     async def ping() -> str:
@@ -187,41 +181,28 @@ def test_export_omits_unmounted_endpoints_and_keeps_service_contract_independent
     async def secret() -> str:
         return "private"
 
-    service = CanonWebSocketRouter()
-    selected = service.socket("/rpc", namespaces=[public], name="public")
-    service.socket("/private", namespaces=[private], name="private")
-    routes = CanonWebSocketRouter()
-    routes.mount(selected)
+    installed, omitted = Router(), Router()
+    installed.include_websocket(public)
+    omitted.include_websocket(private)
     app = FastAPI()
-    app.include_router(routes, prefix="/api")
+    app.include_router(installed, prefix="/api")
 
     document = export_contracts(app, kinds=["openrpc"]).openrpc
 
     assert document is not None
     assert [method["name"] for method in document["methods"]] == ["public.ping"]
-    assert document["servers"][0]["url"] == "{baseUrl}/api/rpc"
-    standalone = service.contract(
-        title="Service", base_url="ws://localhost"
-    ).to_openrpc()
-    assert {method["name"] for method in standalone["methods"]} == {
-        "public.ping",
-        "private.secret",
-    }
+    assert [server["url"] for server in document["servers"]] == ["{baseUrl}/api/rpc"]
 
 
-def test_export_reads_custom_handlers_and_mounted_subapplications() -> None:
-    channel = WebSocketNamespace("custom")
+def test_export_reads_mounted_subapplications() -> None:
+    channel = WebSocket("/rpc", default_namespace="custom", name="custom")
 
     @channel.method()
     async def ping() -> None:
         return None
 
-    async def handler(websocket: FastAPIWebSocket) -> None:
-        await websocket.accept()
-        await websocket.close()
-
-    routes = CanonWebSocketRouter()
-    routes.socket("/rpc", namespaces=[channel], name="custom", serve=handler)
+    routes = Router()
+    routes.include_websocket(channel)
     child = FastAPI()
     child.include_router(routes, prefix="/v1")
     app = FastAPI()
@@ -264,13 +245,14 @@ def test_export_disambiguates_default_rpc_names_using_mount_prefixes() -> None:
 
 
 def test_export_rejects_ambiguous_multiple_mounts_with_both_paths() -> None:
-    channel = WebSocketNamespace("jobs")
+    channel = WebSocket("/rpc", default_namespace="jobs", name="jobs")
 
     @channel.method()
     async def ping() -> None:
         return None
 
-    router = CanonWebSocketRouter("/rpc", namespaces=[channel])
+    router = Router()
+    router.include_websocket(channel)
     app = FastAPI()
     app.include_router(router, prefix="/v1")
     app.include_router(router, prefix="/v2")
@@ -308,19 +290,19 @@ def test_export_preserves_raw_sockets_and_composed_error_catalog(
         pass
 
     missing = Error(error=Missing, status=404, code="missing", title="Missing")
-    channel = WebSocketNamespace("browser")
+    channel = WebSocket("/control", default_namespace="browser", name="control")
 
     @channel.method(raises=[missing])
     async def open() -> None:
         raise Missing()
 
-    @socket_of(channel)
+    routes = Router(namespace="browser")
+    routes.include_websocket(channel)
+
+    @routes.socket("/frames")
     async def frames(socket: Inject[Socket]) -> None:
         await socket.close()
 
-    routes = CanonWebSocketRouter()
-    routes.socket("/control", namespaces=[channel], name="control")
-    routes.socket("/frames", frames)
     feature = Feature(name="browser", routers=[routes])
     app = Composition(
         features=[feature],

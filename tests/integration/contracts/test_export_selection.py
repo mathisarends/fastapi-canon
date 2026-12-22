@@ -11,14 +11,10 @@ from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 from starlette.routing import Route
 
-from fastapi_canon import Bundle, Composition, Feature, export_contracts
+from fastapi_canon import Bundle, Composition, Feature, Router, export_contracts
 from fastapi_canon.contracts import ContractSelection
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
-from fastapi_canon.websockets import (
-    CanonWebSocketRouter,
-    ProtocolDefinitionError,
-    WebSocketNamespace,
-)
+from fastapi_canon.websockets import ProtocolDefinitionError, WebSocket
 
 
 @pytest.mark.parametrize(
@@ -361,14 +357,16 @@ def test_openapi_selection_preserves_discriminator_mapping_schema_references() -
 
 
 def _rpc_feature(name: str, path: str, *, endpoint: str, version: int = 1) -> Feature:
-    channel = WebSocketNamespace("control")
+    channel = WebSocket(
+        path, default_namespace="control", name=endpoint, version=version
+    )
 
     @channel.method()
     async def ping() -> str:
         return "pong"
 
-    router = CanonWebSocketRouter(version=version)
-    router.socket(path, namespaces=(channel,), name=endpoint)
+    router = Router()
+    router.include_websocket(channel)
     return Feature(name=name, routers=(router,))
 
 

@@ -3,6 +3,7 @@ import json
 from fastapi_canon.websockets import RpcProtocol, WebSocketNamespace
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.openrpc import render_openrpc
+from tests.fixtures.contracts import contract_of
 from tests.unit.websockets.conftest import (
     GreetingRpcMethod,
 )
@@ -22,7 +23,9 @@ def test_contract_exports_cancellation_and_only_explicit_method_deadlines():
 
     app = RpcDefinition()
     app.socket("/rpc", namespaces=[channel])
-    document = app.contract(title="Deadlines", base_url="ws://localhost").to_openrpc()
+    document = contract_of(
+        app, title="Deadlines", base_url="ws://localhost"
+    ).to_openrpc()
     methods = {method["name"]: method for method in document["methods"]}
     assert "x-rpc-request-timeout" not in methods["deadlines.inherited"]
     assert methods["deadlines.unbounded"]["x-rpc-request-timeout"] is None
@@ -108,9 +111,13 @@ def test_openrpc_documents_the_declared_errors(protocol: RpcProtocol) -> None:
     assert "errors" not in say
     assert forget["errors"] == [
         {
-            "code": -32001,
+            "code": -32000,
             "message": "Unknown greeting",
             "x-canon-code": "unknown_greeting",
+            "x-canon-problem-schema": {
+                "$ref": "#/components/schemas/UnknownGreetingProblem"
+            },
+            "x-canon-problem-type": "urn:fastapi-canon:problem/unknown_greeting",
         }
     ]
 

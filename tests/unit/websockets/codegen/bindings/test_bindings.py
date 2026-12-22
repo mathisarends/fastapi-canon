@@ -9,7 +9,6 @@ from pathlib import Path
 from textwrap import dedent
 from types import ModuleType
 from typing import Any
-from urllib.parse import urlsplit
 
 import pytest
 from fastapi_canon import Inject
@@ -40,6 +39,7 @@ from fastapi_canon.websockets.codegen.ir import (
     UnsupportedSchemaError,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
+from tests.fixtures.contracts import contract_of
 from tests.fixtures.websockets import socket_of
 from tests.unit.websockets.codegen.helpers import forgotten_modules, imported_package
 from tests.unit.websockets.codegen.python.test_package_socket_roundtrip import (
@@ -140,7 +140,7 @@ BINDING = EchoBinding()
 
 @pytest.fixture(scope="module")
 def echo_document() -> dict[str, Any]:
-    return service.contract(title="Echo", base_url="ws://localhost").to_openrpc()
+    return contract_of(service, title="Echo", base_url="ws://localhost").to_openrpc()
 
 
 @pytest.fixture(scope="module")
@@ -171,7 +171,7 @@ def client_package(
 
 def _client(package: ModuleType) -> Any:
     async def opener(endpoint: Any) -> LoopbackSocket:
-        return LoopbackSocket(package, urlsplit(endpoint.url).path, service)
+        return await LoopbackSocket.open(package, endpoint.url, service)
 
     return package.EchoClient.with_transports(UnusedTransport(), socket_opener=opener)
 

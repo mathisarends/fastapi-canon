@@ -15,6 +15,7 @@ from .activity import (
 )
 from .adapter import adapter
 from .codec import RpcCodec
+from .dependencies import call_scope
 from .dispatch import handler_arguments
 from .envelopes import (
     RpcErrorData,
@@ -36,7 +37,7 @@ logger: logging.Logger = logging.getLogger(__name__)
 
 class RpcStreamLimitError(RpcError):
     code = "stream_limit"
-    message = "Too many message streams"
+    title = "Too many message streams"
 
 
 class SubscriptionSession:
@@ -184,7 +185,7 @@ class SubscriptionSession:
         self, definition: RpcSubscriptionDefinition, params: BaseModel | None
     ) -> RpcError | None:
         try:
-            async with definition.resolver_scope(self._resolver) as resolver:
+            async with call_scope(self._resolver) as resolver:
                 await handler_arguments(
                     definition, params, resolver, admission_only=True
                 )
@@ -221,7 +222,7 @@ class SubscriptionSession:
     ) -> None:
         generator = None
         try:
-            async with definition.resolver_scope(self._resolver) as resolver:
+            async with call_scope(self._resolver) as resolver:
                 arguments = await handler_arguments(definition, params, resolver)
                 generator = definition.function(**arguments)
                 async for payload in generator:
@@ -293,4 +294,4 @@ def _params(
             )
         return cast(BaseModel, validated)
     except ValidationError as error:
-        raise RpcInvalidParamsError.from_validation_error(error) from error
+        raise RpcInvalidParamsError(error) from error

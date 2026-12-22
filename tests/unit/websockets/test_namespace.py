@@ -2,9 +2,9 @@ from collections.abc import AsyncIterator
 from typing import Annotated, Any
 
 import pytest
+from fastapi_canon import Error
 from fastapi_canon.websockets import (
     ProtocolDefinitionError,
-    RpcError,
     RpcServer,
     WebSocket,
     WebSocketNamespace,
@@ -12,7 +12,8 @@ from fastapi_canon.websockets import (
 from fastapi_canon.websockets.definition import RpcDefinition
 from pydantic import Field
 
-from tests.fixtures.websockets import CamelModel
+from tests.fixtures.contracts import contract_of
+from tests.fixtures.websockets import CamelModel, server_for
 
 
 @pytest.mark.parametrize("path", ["relative", "/ws?token", "/{id}/{id}", "/{id}}"])
@@ -32,12 +33,8 @@ def test_an_endpoint_cannot_be_mounted_as_a_group() -> None:
         WebSocket("/second", namespaces=[first])
 
 
-class SharedError(RpcError):
-    pass
-
-
-class LocalError(RpcError):
-    pass
+SHARED_ERROR = Error(error=LookupError, status=404, code="shared")
+LOCAL_ERROR = Error(error=PermissionError, status=403, code="local")
 
 
 class Event(CamelModel):
@@ -74,17 +71,17 @@ def test_control_method_prefix_is_reserved():
 
 
 def test_group_defaults_and_bare_decorators() -> None:
-    group = WebSocketNamespace("control", raises=[SharedError])
+    group = WebSocketNamespace("control", raises=[SHARED_ERROR])
 
     @group.method
     async def ping() -> None: ...
 
-    @group.method(raises=[LocalError])
+    @group.method(raises=[LOCAL_ERROR])
     async def other() -> None: ...
 
     assert group.name == "control"
     assert group.routes[0].name == "control.ping"
-    assert group.routes[1].raises == (SharedError, LocalError)
+    assert group.routes[1].raises == (SHARED_ERROR, LOCAL_ERROR)
 
 
 def test_message_and_binary_stream_inference() -> None:
@@ -123,9 +120,9 @@ def test_string_stream_is_a_message_stream() -> None:
     assert group.streams == ()
 
 
-def test_child_groups_inherit_namespace_errors_and_scope() -> None:
-    root = WebSocketNamespace("voice", raises=(SharedError,))
-    turn = root.namespace("turn", raises=(LocalError,))
+def test_child_groups_inherit_namespace_errors() -> None:
+    root = WebSocketNamespace("voice", raises=(SHARED_ERROR,))
+    turn = root.namespace("turn", raises=(LOCAL_ERROR,))
 
     @root.stream()
     async def event() -> AsyncIterator[Event]:
@@ -137,9 +134,9 @@ def test_child_groups_inherit_namespace_errors_and_scope() -> None:
     protocol = root.freeze()
 
     assert turn.name == "voice.turn"
-    assert turn.raises == (SharedError, LocalError)
+    assert turn.raises == (SHARED_ERROR, LOCAL_ERROR)
     assert protocol.methods[0].name == "voice.turn.start"
-    assert protocol.methods[0].raises == (SharedError, LocalError)
+    assert protocol.methods[0].raises == (SHARED_ERROR, LOCAL_ERROR)
     assert protocol.subscriptions[0].name == "voice.event"
 
 
@@ -150,7 +147,7 @@ def test_namespace_name_preserves_dotted_paths() -> None:
 
 
 def test_dotted_names_are_relative_to_the_namespace() -> None:
-    group = WebSocketNamespace("browser.input", raises=[SharedError])
+    group = WebSocketNamespace("browser.input", raises=[SHARED_ERROR])
     nested = group.namespace("pointer.touch")
 
     @group.method("text.insert")
@@ -167,7 +164,7 @@ def test_dotted_names_are_relative_to_the_namespace() -> None:
     protocol = group.freeze()
 
     assert protocol.methods[0].name == "browser.input.text.insert"
-    assert protocol.methods[0].raises == (SharedError,)
+    assert protocol.methods[0].raises == (SHARED_ERROR,)
     assert protocol.methods[0].request_name == "InsertTextRequest"
     assert protocol.subscriptions[0].name == "browser.input.text.watch"
     assert protocol.streams[0].name == "browser.input.screen.frames"
@@ -222,7 +219,7 @@ def test_group_declarations_are_served_by_its_server() -> None:
 
     assert [route.name for route in group.routes] == ["room.join"]
     assert [item.name for item in group.subscriptions] == ["room.joined"]
-    assert isinstance(group.create_server(), RpcServer)
+    assert isinstance(server_for(group), RpcServer)
 
 
 def test_group_decorators_declare_server_operations() -> None:
@@ -372,7 +369,7 @@ def test_dedicated_groups_name_the_session_of_each_operation() -> None:
     app.include_namespace(terminal)
     definition = RpcDefinition()
     definition.socket("/rpc", namespaces=[app])
-    document = definition.contract(title="Sessions", base_url="ws://x").to_openrpc()
+    document = contract_of(definition, title="Sessions", base_url="ws://x").to_openrpc()
     entries = [
         *document["methods"],
         *document["x-rpc-streams"],

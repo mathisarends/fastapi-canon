@@ -10,8 +10,12 @@ import sys
 import time
 from pathlib import Path
 
-from fastapi_canon.websockets import CanonWebSocketRouter, WebSocketNamespace
-from fastapi_canon.websockets.testing import InMemorySocket
+from fastapi import FastAPI
+from fastapi_canon import Composition, Feature, WebSocket
+from fastapi_canon.websockets.testing import (
+    InMemoryClientSocket,
+    InMemorySocketFactory,
+)
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
@@ -50,7 +54,7 @@ class _Report(BaseModel):
     results: list[_RequestResult]
 
 
-bench = WebSocketNamespace("bench")
+bench = WebSocket("/rpc", default_namespace="bench")
 
 
 @bench.method()
@@ -68,8 +72,8 @@ async def items(params: Echo) -> list[Echo]:
     return [params] * 10
 
 
-service = CanonWebSocketRouter()
-service.socket("/rpc", namespaces=(bench,))
+composition = Composition(features=[Feature(name="bench", sockets=[bench])])
+app = composition.build(FastAPI())
 
 
 def _frame(request_id: int, method: str, length: int) -> str:
@@ -113,20 +117,20 @@ def _main() -> None:
 
 
 async def _pipelined(method: str, count: int, length: int, *, window: int) -> float:
-    socket, task = await _connection()
+    factory, socket = await _connection()
     frames = [_frame(index, method, length) for index in range(count)]
     try:
         started = time.perf_counter()
         sent = received = 0
         while received < count:
             while sent < count and sent - received < window:
-                await socket.client_send(frames[sent])
+                await socket.send(frames[sent])
                 sent += 1
-            await socket.client_receive()
+            await socket.recv()
             received += 1
         elapsed = time.perf_counter() - started
     finally:
-        await _close(socket, task)
+        await factory.close()
     return count / elapsed
 
 
@@ -158,9 +162,9 @@ async def _run(args: argparse.Namespace) -> _Report:
         python=sys.version,
         platform=platform.platform(),
         scope=(
-            "In-process runtime path over InMemorySocket: frame decode, envelope "
-            "and params validation, dispatch, result serialization and queueing. "
-            "Excludes network, ASGI server and WebSocket framing."
+            "In-process ASGI application over InMemorySocket: frame decode, "
+            "envelope and params validation, dispatch, result serialization and "
+            "queueing. Excludes network, ASGI server and WebSocket framing."
         ),
         window=args.window,
         repeat=args.repeat,
@@ -169,30 +173,23 @@ async def _run(args: argparse.Namespace) -> _Report:
 
 
 async def _sequential(method: str, count: int, length: int) -> float:
-    socket, task = await _connection()
+    factory, socket = await _connection()
     frames = [_frame(index, method, length) for index in range(count)]
     samples = []
     try:
         for frame in frames:
             started = time.perf_counter()
-            await socket.client_send(frame)
-            await socket.client_receive()
+            await socket.send(frame)
+            await socket.recv()
             samples.append(time.perf_counter() - started)
     finally:
-        await _close(socket, task)
+        await factory.close()
     return statistics.median(samples) * 1e6
 
 
-async def _connection():
-    socket = InMemorySocket("/rpc")
-    task = asyncio.create_task(service.serve(socket))
-    await asyncio.sleep(0)
-    return socket, task
-
-
-async def _close(socket: InMemorySocket, task: asyncio.Task) -> None:
-    await socket.client_disconnect()
-    await asyncio.gather(task, return_exceptions=True)
+async def _connection() -> tuple[InMemorySocketFactory, InMemoryClientSocket]:
+    factory = InMemorySocketFactory(app)
+    return factory, await factory("ws://bench/rpc")
 
 
 if __name__ == "__main__":

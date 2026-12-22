@@ -7,13 +7,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi import FastAPI
 from fastapi_canon import Error, Inject
 from fastapi_canon.error import ErrorRegistry
 from fastapi_canon.websockets import (
     BinaryInput,
     BinaryOutput,
-    RpcError,
     WebSocketNamespace,
 )
 from fastapi_canon.websockets.codegen import (
@@ -25,6 +23,7 @@ from fastapi_canon.websockets.codegen import (
 from fastapi_canon.websockets.codegen.writer import MANIFEST
 from fastapi_canon.websockets.definition import RpcDefinition
 
+from tests.fixtures.contracts import contract_of
 from tests.fixtures.websockets import CamelModel
 from tests.unit.websockets.codegen.conftest import PACKAGE
 
@@ -41,8 +40,20 @@ class _Tick(CamelModel):
     n: int
 
 
-class _MissingError(RpcError):
-    pass
+class _UnavailableError(Exception):
+    x = 7
+
+
+def _busy(error: _UnavailableError) -> _Params:
+    return _Params(x=error.x)
+
+
+_MISSING = Error(
+    error=LookupError, status=404, code="project_missing", title="Missing project"
+)
+_UNAVAILABLE = Error(
+    error=_UnavailableError, status=503, code="unavailable", extensions=_busy
+)
 
 
 def test_the_generated_package_has_one_module_per_concern(
@@ -207,7 +218,7 @@ def test_stably_named_remote_errors_get_their_own_module(
 ) -> None:
     errors = render_python_client(document, options)["errors.py"]
 
-    assert "class UnknownGreetingError(RpcRemoteError):" in errors
+    assert "class UnknownGreetingError(ProblemError[UnknownGreetingProblem]):" in errors
     assert 'code: ClassVar[str] = "unknown_greeting"' in errors
 
 
@@ -563,13 +574,20 @@ def test_generated_python_imports_preserve_error_dispatch(
                 assert sdk.TransportError is runtime.TransportError
                 assert sdk.TransportError is transport.TransportError
 
-                legacy = errors.error_from_response(
-                    -32000, "unavailable", "Busy", {{"x": 7}}
+                busy = errors.error_from_response(
+                    -32000,
+                    "",
+                    "Busy",
+                    problem={{
+                        "type": "urn:example:problems/unavailable",
+                        "title": "Busy",
+                        "code": "unavailable",
+                        "x": 7,
+                    }},
                 )
-                assert type(legacy) is sdk.UnavailableError
-                assert legacy.rpc_code == -32000
-                assert legacy.details.x == 7
-                assert legacy.message == "Busy"
+                assert type(busy) is sdk.UnavailableError
+                assert busy.problem.x == 7
+                assert busy.problem.title == "Busy"
 
                 fallback = errors.error_from_response(
                     -32042, "future", "Future", {{"raw": True}}
@@ -687,31 +705,23 @@ def _methods_only() -> WebSocketNamespace:
 
 def _error_document(*, with_errors: bool) -> dict[str, Any]:
     if with_errors:
-
-        class UnavailableError(RpcError):
-            details: _Params
-
-        missing = Error(
-            error=LookupError,
-            status=404,
-            code="project_missing",
-            title="Missing project",
-        )
-        channel = WebSocketNamespace("demo", raises=(UnavailableError, missing))
-        app = FastAPI()
-        ErrorRegistry(errors=[missing], type_base="urn:example:problems").install(app)
+        errors = (_UNAVAILABLE, _MISSING)
+        channel = WebSocketNamespace("demo", raises=errors)
 
         @channel.method
         async def echo(params: _Params) -> _Result:
             return _Result(x=params.x)
 
     else:
+        errors = ()
         channel = _methods_only()
-        app = None
     service = RpcDefinition()
     service.socket("/rpc", namespaces=[channel])
-    return service.contract(
-        title="Example", base_url="ws://localhost", app=app
+    return contract_of(
+        service,
+        title="Example",
+        base_url="ws://localhost",
+        registry=ErrorRegistry(errors=errors, type_base="urn:example:problems"),
     ).to_openrpc()
 
 
@@ -726,7 +736,7 @@ def _streams_only() -> WebSocketNamespace:
 
 
 def _methods_and_streams() -> WebSocketNamespace:
-    channel = WebSocketNamespace("demo", raises=(_MissingError,))
+    channel = WebSocketNamespace("demo", raises=(_MISSING,))
 
     @channel.method
     async def echo(params: _Params) -> _Result: ...
@@ -780,7 +790,7 @@ def test_generated_python_from_services_is_ruff_clean(
         local = stream.name.rsplit(".", 1)[-1]
         prefix = "/v1/{session_id}" if stream.path_parameters else "/v1"
         service.stream(f"{prefix}/{local}", stream.function)
-    contract = service.contract(title="Gateway", base_url="http://localhost")
+    contract = contract_of(service, title="Gateway", base_url="http://localhost")
 
     assert _assert_ruff_clean(
         contract.to_openrpc(),

@@ -8,20 +8,37 @@ For older releases, follow the linked guides for complete instructions.
 Follow the [WebSocket migration steps](integrations/websockets/11-migration.md#update-websocket-namespaces-and-clients)
 to update namespace declarations, regenerate clients and adjust telemetry filters.
 
-Pass server settings as one `ServeOptions` value to `serve()`, `serve_websocket()`,
-`RpcTestClient` and `InMemorySocketFactory`.
+Then remove `CanonWebSocketRouter` and the options that only it had:
 
-```python
-from fastapi_canon.websockets import ServeOptions
-from fastapi_canon.websockets.testing import RpcTestClient
+| Previous | Replacement |
+| --- | --- |
+| `CanonWebSocketRouter(path, namespaces=...)` | `WebSocket(path)` in `Feature(sockets=...)` or `router.include_websocket(socket)` |
+| `router.stream(...)` and `router.socket(...)` on it | [`@router.stream`](integrations/websockets/04-streams.md) and [`@router.socket`](integrations/websockets/05-sockets.md) on a Canon `Router` |
+| `RpcError` subclass, `RpcErrorBinding` | [`Error`](integrations/websockets/07-errors.md) with `extensions=` for typed fields |
+| `rejects=`, `closes=`, `rejections=`, `error_mapper=` | [`raises=`](integrations/websockets/03-connections-and-events.md#report-connection-failures) |
+| `raise RpcReject(...)` | Raise a domain exception that `raises=` declares |
+| `before_accept=` | A `yield` dependency in [`dependencies=`](integrations/websockets/01-services.md#capacity-across-connections) |
+| `hooks=` | [`Depends` in the context function](integrations/websockets/06-dependencies.md#split-a-context-function) |
+| `resolver=`, `Dishka()`, `serve_websocket()` | `Feature(providers=...)` and `Composition` |
+| `serve=` | `@router.socket` with `Inject[Socket]` |
+| `router.contract(...)` | [`export_contracts(app)`](22-contracts.md) |
+| `namespace.create_server(...)` | [`RpcTestClient(app, path)`](integrations/websockets/13-transports.md#test-the-application) |
 
-client = RpcTestClient(router, "/rpc", options=ServeOptions(resolver=resolver))
-```
+Then check clients, dashboards and tests:
+
+- Read `error.data.problem.code` and the problem's fields in place of `error.data.code`
+  and `error.data.details`. The numeric code of declared errors is always `-32000`.
+- Compare close reasons with `code` instead of the title.
+  Status 429 and 503 close with 1013, other server errors with 1011.
+- Expect the declared status and Problem Details from refused WebSocket and WebRTC
+  handshakes.
+- In context functions, use `Inject[T]` instead of `FromDishka[T]`. Handlers can inject
+  the context, but not the values of its dependencies.
+- In middleware, read `scope.outcome.status` and `.code` instead of `.rejection`.
+- Pass the composed app to the in-memory test clients. A refused handshake raises
+  `RpcTestHandshakeRejected` when you enter the client.
 
 ## Update exception handling
-
-Catch `RpcLookupError` from `fastapi_canon.websockets` instead of `KeyError` when
-`CanonWebSocketRouter.endpoint()` receives an unknown name.
 
 Existing `ValueError` and `RuntimeError` handlers keep working. To handle one kind
 of failure, catch its Canon exception. `fastapi_canon.errors.CanonError` covers
@@ -179,9 +196,8 @@ tasks = Feature(name="tasks", sockets=[socket])
   [`socket.namespace("tasks")`](04-websockets.md#share-a-socket-across-namespaces)
   for each group. For existing reusable groups import `WebSocketChannel` from
   `fastapi_canon.websockets` and pass `channels=[tasks, projects]` to `WebSocket`.
-- Move connection options to `WebSocket`. Use `rejects=` for handshake errors
-  and `raises=` for shared RPC errors. Keep the same path, namespace and
-  endpoint name to preserve generated clients.
+- Move connection options to `WebSocket`. Use `raises=` for shared errors. Keep the
+  same path, namespace and endpoint name to preserve generated clients.
 - If you also use FastAPI's connection type, import it as
   `from fastapi import WebSocket as FastAPIWebSocket`.
 
@@ -246,10 +262,9 @@ Native `@router.websocket` remains available on routers without gates.
 | --- | --- |
 | Authentication, permissions, Origin checks | [`requires=`](20-routers.md#protect-websocket-operations) on the router or mount |
 | Credential expiry via a context | [`@authenticated(error=..., expires_at=lambda login: login.expires_at)`](integrations/websockets/03-connections-and-events.md#authentication-and-credential-expiry) |
-| Shared connection settings | Pass [`context=`, `middleware=`, `limits=` or rejection declarations](20-routers.md#share-websocket-connection-options) to each mount. Included routers inherit gates only for access control. |
-| `hooks=`, `resolver=` | Use [Dishka providers and `Inject[T]`](integrations/websockets/06-dependencies.md) or keep custom preparation on `CanonWebSocketRouter` |
-| `before_accept=` | Use a gate for access or `CanonWebSocketRouter` for a custom handshake |
-| `strict_errors=`, `error_mapper=` | Remove the flag. Declare errors with `raises=` on methods and streams. A custom mapper on `CanonWebSocketRouter` must also respect declarations. |
+| Shared connection settings | Pass [`context=`, `middleware=` or `limits=`](20-routers.md#share-websocket-connection-options) to each mount. Included routers inherit gates only for access control. |
+| `strict_errors=` | Remove the flag. Declare errors with `raises=` on methods and streams. |
+| `hooks=`, `resolver=`, `before_accept=`, `error_mapper=` | See the [current replacements](#update-websocket-applications) |
 
 With structured access logging or OpenTelemetry enabled, Canon instruments
 WebSockets automatically. Remove duplicate telemetry setup on mounts.
@@ -296,8 +311,8 @@ Catch `ProtocolError` when a declared response fails schema validation.
   Remove the binding for its return type. Keep injecting that type with `Inject[T]`.
 - Replace `policy=` and `RouterPolicy` with `requires=`, `dependencies=` and
   `raises=` directly on `APIRouter`. Use `router_factory` for application defaults.
-- Move `WebSocketPolicy.rejects` and `.rejections` to individual mounts.
-  Use `requires=` and `raises=` for shared [access checks](20-routers.md#protect-websocket-operations).
+- Replace `WebSocketPolicy.rejects` and `.rejections` with `raises=` on each mount and
+  `requires=` for shared [access checks](20-routers.md#protect-websocket-operations).
 
 ## Upgrade to 0.38.0
 
@@ -367,19 +382,7 @@ For former events:
   `protocol.notifications` with `protocol.subscriptions`.
 
 Regenerate clients and upgrade them with the server. A parameterless stream
-can stay open for the entire session. For example, open `tasks.updated` once
-at startup and distribute its results to interested views.
-
-```python
-async with client.tasks.updated() as updates:
-    async for update in updates:
-        apply_update(update)
-```
-
-```typescript
-await using updates = await client.tasks.updated();
-for await (const update of updates) applyUpdate(update);
-```
+can stay open for the entire session.
 
 Each open creates an independent source. For shared state, close it when
 the last reader leaves and refresh the snapshot after reconnecting.

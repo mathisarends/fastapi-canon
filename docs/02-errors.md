@@ -103,8 +103,8 @@ Composition(
 | --- | --- |
 | HTTP route, or SSE before the first event | `application/problem+json` response |
 | SSE after the stream started | a terminal `canon.problem` event |
-| WebSocket handshake | HTTP rejection where supported, otherwise a WebSocket close |
-| Dedicated binary stream or socket after acceptance | WebSocket close code and reason |
+| WebSocket handshake | `application/problem+json` response where the server supports it, otherwise a close with `code` as the reason |
+| Dedicated binary stream or socket after acceptance | [WebSocket close](integrations/websockets/03-connections-and-events.md#report-connection-failures) with `code` as the reason |
 | RPC subscription rejected during open | JSON-RPC error before a stream ID is issued |
 | RPC method | JSON-RPC error with the problem in `error.data.problem` |
 | [MCP tool](12-mcp.md#errors) | tool error with `code`, `detail` and extensions as JSON |

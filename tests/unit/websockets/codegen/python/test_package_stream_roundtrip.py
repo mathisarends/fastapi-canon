@@ -3,7 +3,7 @@ import importlib
 import sys
 from collections.abc import Iterator
 from types import ModuleType
-from urllib.parse import urlsplit
+from typing import Self
 from uuid import UUID
 
 import pytest
@@ -14,17 +14,17 @@ from fastapi_canon.websockets import (
     Connection,
     Disconnect,
     RpcConnectionClose,
-    ServeOptions,
     WebSocketNamespace,
 )
 from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
 from fastapi_canon.websockets.definition import RpcDefinition
-from fastapi_canon.websockets.websocket import (
-    CLOSE_CODES,
-    REJECTION_CLOSE_CODES,
+from fastapi_canon.websockets.testing import (
+    InMemoryClientSocket,
+    InMemorySocketFactory,
 )
 
-from tests.unit.websockets.testing import InMemorySocket
+from tests.fixtures.contracts import contract_of
+from tests.fixtures.websockets import app_for
 
 PACKAGE = "media_client"
 
@@ -80,7 +80,9 @@ service.stream("/voice/{voice_session_id}/media", media)
 @pytest.fixture(scope="module")
 def client_package(tmp_path_factory: pytest.TempPathFactory) -> Iterator[ModuleType]:
     root = tmp_path_factory.mktemp("stream_client")
-    document = service.contract(title="Media", base_url="ws://localhost").to_openrpc()
+    document = contract_of(
+        service, title="Media", base_url="ws://localhost"
+    ).to_openrpc()
     generate_python_client(
         document,
         root / PACKAGE,
@@ -101,23 +103,27 @@ def client_package(tmp_path_factory: pytest.TempPathFactory) -> Iterator[ModuleT
 
 
 class LoopbackStream:
-    def __init__(self, package: ModuleType, path: str, recording: Recording) -> None:
+    def __init__(
+        self,
+        package: ModuleType,
+        factory: InMemorySocketFactory,
+        client: InMemoryClientSocket,
+    ) -> None:
         self._package = package
-        self.socket = InMemorySocket(path)
-        self.task = asyncio.create_task(
-            service.serve(self.socket, ServeOptions(context=recording))
-        )
+        self._factory = factory
+        self._client = client
+        self.socket = client.server_socket
+
+    @classmethod
+    async def open(cls, package: ModuleType, url: str, recording: Recording) -> Self:
+        factory = InMemorySocketFactory(app_for(service, recording))
+        return cls(package, factory, await factory(url))
 
     async def receive(self) -> bytes:
         try:
-            return await self.socket.client_receive()
+            return await self._client.recv()
         except Disconnect:
-            if self.socket.rejection is not None:
-                code = REJECTION_CLOSE_CODES[self.socket.rejection[0]]
-                reason = self.socket.rejection[1]
-            else:
-                close, reason = self.socket.closed or (RpcConnectionClose.NORMAL, "")
-                code = CLOSE_CODES[close]
+            code, reason = self._client.close_code, self._client.close_reason
             if code == 1000:
                 raise self._package.RpcStreamClosed("closed") from None
             failure = (
@@ -128,15 +134,14 @@ class LoopbackStream:
             raise failure(code, reason) from None
 
     async def send(self, frame: bytes) -> None:
-        await self.socket.client_send(frame)
+        await self._client.send(frame)
 
     async def end_input(self) -> None:
         end = self._package.BinaryInputEnd(type="end")
-        await self.socket.client_send(end.model_dump_json())
+        await self._client.send(end.model_dump_json())
 
     async def close(self) -> None:
-        await self.socket.client_disconnect()
-        await self.task
+        await self._factory.close()
 
 
 class UnusedTransport:
@@ -145,7 +150,7 @@ class UnusedTransport:
 
 def _client(package: ModuleType, recording: Recording, opened: list | None = None):
     async def opener(endpoint):
-        stream = LoopbackStream(package, urlsplit(endpoint.url).path, recording)
+        stream = await LoopbackStream.open(package, endpoint.url, recording)
         if opened is not None:
             opened.append((endpoint, stream))
         return stream

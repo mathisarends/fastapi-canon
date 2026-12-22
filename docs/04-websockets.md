@@ -110,7 +110,7 @@ waiting for another message.
 [hardening](integrations/websockets/10-hardening-overview.md) ·
 [migration](integrations/websockets/11-migration.md) ·
 [wire protocol](integrations/websockets/12-protocol.md) ·
-[transport adapters](integrations/websockets/13-transports.md)
+[deployment and testing](integrations/websockets/13-transports.md)
 
 ---
 

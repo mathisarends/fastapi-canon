@@ -43,9 +43,8 @@ older isolated install of a rebuilt development wheel with the same filename.
 ## Application migration boundary
 
 1. Replace the dependency and `rpckit` imports with `fastapi-canon` and
-   `fastapi_canon.websockets`. Use package-root FastAPI APIs and
-   `fastapi_canon.websockets.adapters.dishka` for Dishka integration. A mechanical
-   namespace replacement can leave references to removed modules.
+   `fastapi_canon.websockets`. Build the app with `Composition`, which sets up Dishka.
+   A mechanical namespace replacement can leave references to removed modules.
 2. Apply all intervening changelog migrations for request IDs, middleware,
    transports, sockets and removed server-to-client RPC. Use the single Canon version and migrate feature imports as documented
    in the [package migration guide](24-upgrading.md).

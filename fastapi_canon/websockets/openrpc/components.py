@@ -123,12 +123,6 @@ def _output_annotations(protocol: RpcProtocol) -> dict[str, Any]:
         _add_result_types(annotations, method.result)
     for subscription in protocol.subscriptions:
         _add_result_types(annotations, subscription.payload)
-    for operation in chain[RpcMethodDefinition | RpcSubscriptionDefinition](
-        protocol.methods, protocol.subscriptions
-    ):
-        for error in operation.raises:
-            if error.details_type is not None:
-                _add(annotations, error.details_type)
     return annotations
 
 

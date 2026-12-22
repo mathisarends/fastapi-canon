@@ -1,17 +1,16 @@
 import inspect
-from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from collections.abc import AsyncGenerator, Mapping
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, Protocol, TypeAliasType, cast, get_origin
 
+from fastapi_canon.errors import ContainerUnavailableError
 from fastapi_canon.routing import (
     IdentityScope,
     injected_dependency,
     is_scope_factory,
 )
 from fastapi_canon.routing import Inject as Inject
-
-from .errors import RpcLookupError
 
 
 class RpcResolver(Protocol):
@@ -22,14 +21,6 @@ class RpcResolver(Protocol):
         """Return an instance of the requested dependency."""
 
 
-class RpcResolverScope(Protocol):
-    def __call__(
-        self,
-        resolver: RpcResolver,
-    ) -> AbstractAsyncContextManager[RpcResolver]:
-        """Open a nested resolver scope for one RPC operation."""
-
-
 @dataclass(frozen=True, slots=True)
 class RpcInjectedParameter:
     name: str
@@ -38,21 +29,10 @@ class RpcInjectedParameter:
 
 class EmptyResolver(RpcResolver):
     async def resolve[DependencyT](self, dependency: type[DependencyT]) -> DependencyT:
-        raise RpcLookupError(
-            f"No RPC resolver is configured for dependency {dependency!r}"
+        raise ContainerUnavailableError(
+            f"Injecting {dependency!r} needs a container. "
+            "Build the application with Composition(...).build(app)."
         )
-
-
-type RpcResolverLike = RpcResolver | Callable[[type[Any]], Awaitable[Any] | Any]
-
-
-class FunctionResolver(RpcResolver):
-    def __init__(self, function: Callable[[type[Any]], Awaitable[Any] | Any]) -> None:
-        self._function = function
-
-    async def resolve[DependencyT](self, dependency: type[DependencyT]) -> DependencyT:
-        value = self._function(dependency)
-        return cast(DependencyT, await value if inspect.isawaitable(value) else value)
 
 
 class ContextResolver(RpcResolver):
@@ -86,25 +66,6 @@ class ContextResolver(RpcResolver):
             yield ContextResolver(resolver, self._values)
 
 
-def resolver_with_context(
-    resolver: RpcResolverLike | None,
-    context: object | Mapping[type[Any], object] | None,
-) -> RpcResolver:
-    resolved = as_resolver(resolver)
-    values = context_values(context)
-    return ContextResolver(resolved, values) if values else resolved
-
-
-def as_resolver(value: RpcResolverLike | None) -> RpcResolver:
-    if value is None:
-        return EmptyResolver()
-    if hasattr(value, "resolve"):
-        return cast(RpcResolver, value)
-    if callable(value):
-        return FunctionResolver(value)
-    raise TypeError("resolver must implement resolve() or be callable")
-
-
 @asynccontextmanager
 async def call_scope(resolver: RpcResolver) -> AsyncGenerator[RpcResolver, None]:
     enter_scope = getattr(resolver, "enter_scope", None)
@@ -117,20 +78,14 @@ async def call_scope(resolver: RpcResolver) -> AsyncGenerator[RpcResolver, None]
 
 @asynccontextmanager
 async def connection_scope(
-    resolver: RpcResolver,
-    context: object | Mapping[type[Any], object] | None = None,
+    resolver: RpcResolver, values: Mapping[type[Any], object]
 ) -> AsyncGenerator[RpcResolver, None]:
-    values = context_values(context)
     enter_connection = getattr(resolver, "enter_connection", None)
     if enter_connection is None:
-        yield ContextResolver(resolver, values) if values else resolver
+        yield ContextResolver(resolver, values)
         return
     async with enter_connection(values) as connection_resolver:
-        yield (
-            ContextResolver(connection_resolver, values)
-            if values
-            else connection_resolver
-        )
+        yield ContextResolver(connection_resolver, values)
 
 
 def injected_parameter(
@@ -155,13 +110,3 @@ def _concrete_dependency(dependency: Any) -> bool:
     while isinstance(dependency, TypeAliasType):
         dependency = dependency.__value__
     return get_origin(dependency) is Socket or is_scope_factory(dependency)
-
-
-def context_values(
-    context: object | Mapping[type[Any], object] | None,
-) -> dict[type[Any], object]:
-    if context is None:
-        return {}
-    if isinstance(context, Mapping):
-        return dict(context)
-    return {type(context): context}

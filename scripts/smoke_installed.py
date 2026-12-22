@@ -17,7 +17,6 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Depends, FastAPI, Header
-from fastapi import WebSocket as FastAPIWebSocket
 from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, ConfigDict
@@ -104,12 +103,7 @@ def _main() -> None:
 
     routers.append(streams)
     _cli("sse")
-    from fastapi_canon.websockets import (
-        CanonWebSocketRouter,
-        Middleware,
-        Socket,
-        WebSocketNamespace,
-    )
+    from fastapi_canon.websockets import Middleware, Socket
 
     endpoint = WebSocket("/rpc", default_namespace="health", name="rpc")
 
@@ -130,27 +124,16 @@ def _main() -> None:
         async for message in socket:
             await socket.send(SocketOutput(value=message.value + 1))
 
-    routers.append(rpc)
-    rpc_service = CanonWebSocketRouter()
-    rpc_service.socket(endpoint.path, namespaces=endpoint.namespaces)
-    rpc_service.socket("/messages", messages, name="messages")
-    rpc_service.socket("/session", session, name="session")
-
     async def connection_label() -> str:
         return "ready"
 
-    async def custom(socket: FastAPIWebSocket, label: Inject[str]) -> None:
-        await socket.accept()
-        await socket.send_text(label)
-        await socket.close()
+    @rpc.socket(
+        "/custom", name="custom", context=connection_label, middleware=[Middleware()]
+    )
+    async def custom(socket: Inject[Socket], label: Inject[str]) -> None:
+        await socket.send(label)
 
-    custom_rpc = CanonWebSocketRouter(
-        context=connection_label, middleware=[Middleware()]
-    )
-    custom_rpc.socket(
-        "/custom", namespaces=[WebSocketNamespace("custom")], serve=custom
-    )
-    routers.append(custom_rpc)
+    routers.append(rpc)
     _cli("websockets")
 
     app = Composition(
@@ -183,7 +166,7 @@ def _main() -> None:
     assert app.openapi()["openapi"]
     _authentication_gates()
     if importlib.util.find_spec("jinja2"):
-        _rpc_codegen(rpc_service)
+        _rpc_codegen(app)
     example = runpy.run_path(
         str(Path(__file__).resolve().parents[1] / "examples/stack_service.py")
     )
@@ -409,16 +392,18 @@ def _generation_pipeline() -> None:
         assert (root / "streams/.fastapi-canon-sse.json").is_file()
 
 
-def _rpc_codegen(rpc_service) -> None:
+def _rpc_codegen(app: FastAPI) -> None:
     from fastapi_canon.websockets.codegen import (
         PythonClientOptions,
         TypeScriptClientOptions,
         generate_python_client,
         generate_typescript_client,
     )
+    from fastapi_canon.websockets.schema import export_rpc_contract
     from fastapi_canon.websockets.testing import InMemorySocketFactory
 
-    document = rpc_service.contract(title="Health", base_url="ws://test").to_openrpc()
+    document = export_rpc_contract(app, base_url="ws://test")
+    assert document is not None
     with tempfile.TemporaryDirectory(prefix="canon-rpc-client-") as temporary:
         working = Path(temporary)
         python_options = PythonClientOptions(
@@ -441,7 +426,7 @@ def _rpc_codegen(rpc_service) -> None:
 
             async def consume() -> None:
                 async with (
-                    InMemorySocketFactory(rpc_service) as factory,
+                    InMemorySocketFactory(app) as factory,
                     generated.HealthClient.connect(
                         socket_factory=factory, socket_connection_factory=factory
                     ) as client,

@@ -1,23 +1,12 @@
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable
 from typing import Any, Unpack
 
-from fastapi.params import Depends
 from pydantic import BaseModel, create_model
 from pydantic.fields import FieldInfo
-from starlette.routing import WebSocketRoute
 
 from fastapi_canon.error.contributions import RegistryContributions
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.routing import (
-    CanonRouter,
-    admission_requirements,
-)
-from fastapi_canon.websockets.definition import endpoint_name_for_path
-from fastapi_canon.websockets.endpoints import (
-    DEFAULT_ENDPOINT_NAME_ATTRIBUTE,
-    SOURCE_NAMESPACE_ATTRIBUTE,
-)
+from fastapi_canon.routing import CanonRouter
 from fastapi_canon.websockets.namespace import (
     WebSocket,
     WebSocketNamespace,
@@ -30,21 +19,7 @@ from fastapi_canon.websockets.path_params import (
 )
 from fastapi_canon.websockets.protocol import RpcProtocol
 
-from .fastapi import CanonWebSocketRouter
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class RouterMount:
-    path: str
-    name: str | None
-    dependencies: Sequence[Depends]
-    gates: Sequence[Depends]
-    subprotocol: str | None
-
-    def endpoint_name(self, prefix: str) -> str:
-        if self.name is not None:
-            return self.name
-        return endpoint_name_for_path(prefix + self.path)
+from .registration import RouterMount, mount_endpoint
 
 
 def mount_websocket(router: CanonRouter, endpoint: WebSocket) -> RegistryContributions:
@@ -60,43 +35,37 @@ def mount_websocket(router: CanonRouter, endpoint: WebSocket) -> RegistryContrib
             "WebSocket accepts JSON-RPC methods and message streams; "
             "declare binary streams with @router.stream and sockets with @router.socket"
         )
-    gates = admission_requirements(
-        endpoint.requires, path=router.prefix + path, inherited=router.raises
-    )
-    adapter = CanonWebSocketRouter(
-        prefix=router.prefix,
+    mount = RouterMount.declare(
+        router,
+        path,
+        requires=endpoint.requires,
+        raises=endpoint.raises,
+        dependencies=endpoint.dependencies,
+        name=endpoint.name,
+        subprotocol=endpoint.subprotocol,
         version=endpoint.version,
         context=endpoint.context,
-        rejects=(*endpoint.rejects, *gates.raises),
-        rejections=endpoint.rejections,
         middleware=endpoint.middleware,
         limits=endpoint.limits,
         drain=endpoint.drain,
     )
-    mount = RouterMount(
-        path=path,
-        name=endpoint.name,
-        dependencies=endpoint.dependencies,
-        gates=gates.dependencies,
-        subprotocol=endpoint.subprotocol,
-    )
-    adapter.socket(
-        path,
+    mounted = mount.definition().socket(
+        router.prefix + path,
         namespaces=[snapshot],
+        context=mount.context_class,
         name=mount.endpoint_name(router.prefix),
         path_model=_websocket_path_model(protocol),
         subprotocol=mount.subprotocol,
         summary=endpoint.summary,
     )
-    return _mount_adapter(router, adapter, mount, source_namespaces=endpoint.namespaces)
+    return mount_endpoint(router, mounted, mount, source_namespaces=endpoint.namespaces)
 
 
 def mount_stream(
     router: CanonRouter,
-    adapter: CanonWebSocketRouter,
     mount: RouterMount,
-    *,
     stream: Callable[..., Any],
+    *,
     content_type: str | None,
     input_content_type: str | None,
     summary: str | None,
@@ -108,57 +77,33 @@ def mount_stream(
         summary=summary,
     )
     declare(stream)
-    adapter.stream(
-        mount.path,
+    endpoint = mount.definition().stream(
+        router.prefix + mount.path,
         stream,
+        context=mount.context_class,
         name=mount.endpoint_name(router.prefix),
         subprotocol=mount.subprotocol,
+        raises=mount.raises,
     )
-    return _mount_adapter(router, adapter, mount)
+    return mount_endpoint(router, endpoint, mount)
 
 
 def mount_socket(
     router: CanonRouter,
-    adapter: CanonWebSocketRouter,
     mount: RouterMount,
-    *,
     handler: Callable[..., Any],
     **declaration: Unpack[SocketDeclaration],
 ) -> RegistryContributions:
     declare_socket(WebSocketNamespace(router.namespace or ""), handler, **declaration)
-    adapter.socket(
-        mount.path,
+    endpoint = mount.definition().socket(
+        router.prefix + mount.path,
         handler,
+        context=mount.context_class,
         name=mount.endpoint_name(router.prefix),
         subprotocol=mount.subprotocol,
+        raises=mount.raises,
     )
-    return _mount_adapter(router, adapter, mount)
-
-
-def _mount_adapter(
-    router: CanonRouter,
-    adapter: CanonWebSocketRouter,
-    mount: RouterMount,
-    *,
-    source_namespaces: tuple[WebSocketNamespace, ...] = (),
-) -> RegistryContributions:
-    adapter.freeze()
-    route = adapter.routes[0]
-    if not isinstance(route, WebSocketRoute) or not hasattr(route, "dependencies"):
-        raise ConfigurationError("The namespace adapter did not produce a WebSocket")
-    if mount.name is None:
-        route.endpoint.__dict__[DEFAULT_ENDPOINT_NAME_ATTRIBUTE] = True
-    if source_namespaces:
-        route.endpoint.__dict__[SOURCE_NAMESPACE_ATTRIBUTE] = source_namespaces
-    router.add_api_websocket_route(
-        mount.path,
-        route.endpoint,
-        name=route.name,
-        dependencies=[*route.dependencies, *mount.gates, *mount.dependencies]
-        if mount.gates
-        else [*mount.dependencies, *route.dependencies],
-    )
-    return adapter.error_registries
+    return mount_endpoint(router, endpoint, mount)
 
 
 def _websocket_path_model(protocol: RpcProtocol) -> type[BaseModel] | None:

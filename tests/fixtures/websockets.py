@@ -1,36 +1,93 @@
-from collections.abc import Callable
-from typing import Any, Protocol
+from collections.abc import Awaitable, Callable, Sequence
+from typing import Any, cast
 
+from dishka import Provider, Scope
+from fastapi import APIRouter, FastAPI
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
+from fastapi_canon import Composition, Feature, Router
 from fastapi_canon.websockets import (
-    CanonWebSocketRouter,
+    Limits,
     RpcEndpoint,
-    RpcSocketEndpoint,
-    RpcStreamEndpoint,
+    RpcMiddlewareLike,
+    RpcServer,
     WebSocketNamespace,
 )
+from fastapi_canon.websockets.adapters import RouterMount, mount_endpoint
+from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.namespace import declare_socket
 
 
-class MountableDefinition(Protocol):
-    @property
-    def endpoints(
-        self,
-    ) -> tuple[RpcEndpoint[Any] | RpcStreamEndpoint[Any] | RpcSocketEndpoint[Any], ...]:
-        """Return the endpoints the definition declares."""
+class Services:
+    def __init__(self, *values: object) -> None:
+        self._values = {type(value): value for value in values}
 
-    def freeze(self) -> object:
-        """Materialize the definition before its endpoints are mounted."""
+    async def resolve[DependencyT](self, dependency: type[DependencyT]) -> DependencyT:
+        return cast(DependencyT, self._values[dependency])
 
 
-def router_for(definition: MountableDefinition, **options: Any) -> CanonWebSocketRouter:
-    router = CanonWebSocketRouter(**options)
-    definition.freeze()
+def router_for(
+    definition: RpcDefinition, *, context: Callable[..., Awaitable[Any]] | None = None
+) -> Router:
+    router = Router()
     for endpoint in definition.endpoints:
-        router.mount(endpoint)
+        mount = RouterMount.declare(
+            router,
+            endpoint.path,
+            requires=(),
+            raises=() if isinstance(endpoint, RpcEndpoint) else endpoint.raises,
+            dependencies=(),
+            name=endpoint.name,
+            context=context,
+        )
+        mount_endpoint(router, endpoint, mount)
     return router
+
+
+def app_with(
+    *routers: APIRouter,
+    services: Sequence[object] = (),
+    providers: Sequence[Provider] = (),
+) -> FastAPI:
+    provider = Provider(scope=Scope.APP)
+    for service in services:
+        provider.provide(_constant(service), provides=type(service))
+    feature = Feature(
+        name="websockets", routers=routers, providers=[provider, *providers]
+    )
+    return Composition(features=[feature]).build(FastAPI(title="WebSockets"))
+
+
+def app_for(
+    definition: RpcDefinition,
+    *services: object,
+    context: Callable[..., Awaitable[Any]] | None = None,
+    providers: Sequence[Provider] = (),
+) -> FastAPI:
+    router = router_for(definition, context=context)
+    return app_with(router, services=services, providers=providers)
+
+
+def provided(source: Callable[..., Any], *, scope: Scope = Scope.REQUEST) -> Provider:
+    provider = Provider(scope=scope)
+    provider.provide(source)
+    return provider
+
+
+def server_for(
+    namespace: WebSocketNamespace,
+    *services: object,
+    resolver: Any = None,
+    limits: Limits | None = None,
+    middleware: Sequence[RpcMiddlewareLike] = (),
+) -> RpcServer:
+    return RpcServer.from_protocol(
+        namespace.freeze(),
+        resolver=Services(*services) if resolver is None else resolver,
+        limits=limits,
+        middleware=middleware,
+    )
 
 
 class CamelModel(BaseModel):
@@ -51,3 +108,10 @@ def socket_of[Handler: Callable[..., Any]](
         return handler
 
     return decorate
+
+
+def _constant(value: object) -> Callable[[], object]:
+    def provide() -> object:
+        return value
+
+    return provide

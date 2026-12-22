@@ -9,29 +9,30 @@ from fastapi_canon import Error
 from fastapi_canon.websockets import (
     Limits,
     Middleware,
-    RpcError,
-    RpcErrorCode,
     RpcFailure,
     RpcServer,
     RpcSuccess,
     WebSocketNamespace,
 )
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.errors import (
+    RpcErrorCode,
+)
 from pydantic import BaseModel
 
 from tests.fixtures.lifetimes import cancelling
+from tests.fixtures.websockets import server_for
 from tests.unit.websockets.conftest import (
+    UNKNOWN_GREETING,
     GreetingRpcMethod,
     GreetingState,
     SayParams,
-    TestResolver,
     greeting_app,
 )
 from tests.unit.websockets.deadlines import ControlledDeadlines
 
 
 def _server(handler: GreetingState) -> RpcServer:
-    return greeting_app.create_server(resolver=TestResolver(handler))
+    return server_for(greeting_app, handler)
 
 
 @pytest.mark.parametrize("encoded", [False, True])
@@ -65,7 +66,8 @@ async def test_deadlines_include_semaphore_wait_and_method_none_disables_default
             await release.wait()
             return "ok"
 
-        server = channel.create_server(
+        server = server_for(
+            channel,
             limits=Limits(max_concurrency=1, request_timeout_seconds=10),
         )
 
@@ -102,7 +104,7 @@ async def test_deadline_cancels_dependency_resolution_and_exits_its_scope(monkey
 
     async with asyncio.timeout(10):
         from fastapi_canon import Inject
-        from fastapi_canon.websockets import RpcRequestTimeoutError
+        from fastapi_canon.websockets.errors import RpcRequestTimeoutError
 
         clock = ControlledDeadlines(monkeypatch)
         resolving = asyncio.Event()
@@ -126,7 +128,7 @@ async def test_deadline_cancels_dependency_resolution_and_exits_its_scope(monkey
         async def work(value: Inject[str]) -> str:
             pytest.fail("Dependency resolution must expire before the handler starts")
 
-        server = channel.create_server(resolver=Resolver())
+        server = server_for(channel, resolver=Resolver())
         task = asyncio.create_task(
             server.handle({"jsonrpc": "2.0", "method": "dependencies.work", "id": 1})
         )
@@ -152,7 +154,7 @@ async def test_cancelling_standalone_batch_preserves_outer_cancellation():
             finally:
                 finished.append(True)
 
-        server = channel.create_server()
+        server = server_for(channel)
         task = asyncio.create_task(
             server.handle(
                 [
@@ -197,7 +199,7 @@ async def test_deep_any_params_and_recursive_models_have_controlled_outcomes(cap
     nested = {}
     for _ in range(1000):
         nested = {"child": nested}
-    server = channel.create_server()
+    server = server_for(channel)
     accepted = await server.handle(
         {
             "jsonrpc": "2.0",
@@ -266,8 +268,9 @@ async def test_middleware_receives_request_outcome_and_duration(
 
     instrumentation = Instrumentation()
 
-    server = greeting_app.create_server(
-        resolver=TestResolver(handler),
+    server = server_for(
+        greeting_app,
+        handler,
         middleware=[instrumentation],
     )
     response = await server.handle(
@@ -340,24 +343,14 @@ async def test_a_declared_error_goes_on_the_wire_as_declared(
     )
 
     assert isinstance(response, RpcFailure)
-    assert response.error.code == -32001
-    assert response.error.message == "Unknown greeting: M"
-
-
-async def test_foreign_errors_are_translated_by_the_error_mapper() -> None:
-    server = broken_app.create_server(error_mapper=_broken_error)
-
-    response = await server.handle(
-        {"jsonrpc": "2.0", "id": 1, "method": "greeting.break"}
-    )
-
-    assert isinstance(response, RpcFailure)
-    assert response.error.code == -32004
-    assert response.error.message == "Mapped: boom"
+    assert response.error.code == RpcErrorCode.SERVER_ERROR
+    assert response.error.message == UNKNOWN_GREETING.title
+    assert response.error.data.problem.code == "unknown_greeting"
+    assert response.error.data.problem.detail == "Unknown greeting: M"
 
 
 async def test_unmapped_handler_failures_stay_internal(caplog) -> None:
-    server = broken_app.create_server()
+    server = server_for(broken_app)
     with caplog.at_level(logging.ERROR, logger="fastapi_canon.websockets"):
         response = await server.handle(
             {"jsonrpc": "2.0", "id": 1, "method": "greeting.break"}
@@ -366,7 +359,7 @@ async def test_unmapped_handler_failures_stay_internal(caplog) -> None:
     assert isinstance(response, RpcFailure)
     assert response.error.code == RpcErrorCode.INTERNAL_ERROR
     assert response.error.message == "Internal error"
-    assert "RPC method greeting.break failed" in caplog.text
+    assert "RPC operation greeting.break failed" in caplog.text
     assert "BreakageError: boom" in caplog.text
 
 
@@ -377,18 +370,6 @@ async def test_a_non_object_payload_fails_without_an_id(
 
     assert isinstance(response, RpcFailure)
     assert response.id is None
-
-
-def test_rpc_errors_carry_their_own_code(handler: GreetingState) -> None:
-    class BusyError(RpcError):
-        rpc_code = -32001
-
-    failure = _server(handler).failure(
-        3, BusyError(message="Busy"), declared=(BusyError,)
-    )
-
-    assert failure.id == 3
-    assert failure.error.code == -32001
 
 
 async def test_a_boolean_id_on_a_failed_request_is_not_echoed_back(
@@ -411,7 +392,7 @@ async def test_invalid_id_types_cannot_execute_handlers(request_id, encoded):
     async def work() -> None:
         pytest.fail("Invalid request IDs must be rejected before execution")
 
-    server = channel.create_server()
+    server = server_for(channel)
     message = {"jsonrpc": "2.0", "method": "strict.work", "id": request_id}
     if encoded:
         response = json.loads(await server.handle_json(json.dumps(message)))
@@ -432,7 +413,7 @@ async def test_a_validation_error_in_handler_is_internal(caplog) -> None:
         NestedParams.model_validate({"params": 1})
 
     with caplog.at_level(logging.ERROR, logger="fastapi_canon.websockets"):
-        response = await router.create_server().handle(
+        response = await server_for(router).handle(
             {
                 "jsonrpc": "2.0",
                 "id": 1,
@@ -454,7 +435,7 @@ async def test_invalid_handler_result_is_internal(caplog) -> None:
         return "abc"  # type: ignore[return-value]  # Invalid handler result under test.
 
     with caplog.at_level(logging.ERROR, logger="fastapi_canon.websockets"):
-        response = await channel.create_server().handle(
+        response = await server_for(channel).handle(
             {"jsonrpc": "2.0", "id": 1, "method": "result.broken"}
         )
 
@@ -473,7 +454,7 @@ async def test_matching_dict_handler_result_is_accepted() -> None:
     async def valid() -> Result:
         return {"value": 3}  # type: ignore[return-value]  # A plain dict validates as Result.
 
-    response = await channel.create_server().handle(
+    response = await server_for(channel).handle(
         {"jsonrpc": "2.0", "id": 1, "method": "result.valid"}
     )
 
@@ -498,7 +479,7 @@ async def test_batch_runs_concurrently_with_shared_limit() -> None:
         await release.wait()
         running -= 1
 
-    server = channel.create_server(limits=Limits(max_concurrency=2))
+    server = server_for(channel, limits=Limits(max_concurrency=2))
     batch = [
         {"jsonrpc": "2.0", "id": index, "method": "batch.wait"} for index in range(3)
     ]
@@ -511,7 +492,7 @@ async def test_batch_runs_concurrently_with_shared_limit() -> None:
 
 
 async def test_batch_size_limit_rejects_batch() -> None:
-    server = broken_app.create_server(limits=Limits(max_batch_size=0))
+    server = server_for(broken_app, limits=Limits(max_batch_size=0))
     response = await server.handle(
         [{"jsonrpc": "2.0", "id": 1, "method": "greeting.break"}]
     )
@@ -532,7 +513,7 @@ async def test_internal_failure_has_a_stable_rpc_payload(raises) -> None:
         raise RuntimeError("private")
 
     async with asyncio.timeout(5):
-        response = await channel.create_server().handle(
+        response = await server_for(channel).handle(
             {"jsonrpc": "2.0", "id": 1, "method": "fail"}
         )
     assert isinstance(response, RpcFailure)
@@ -543,61 +524,6 @@ async def test_internal_failure_has_a_stable_rpc_payload(raises) -> None:
     }
 
 
-async def test_undeclared_rpc_error_details_do_not_reach_the_client() -> None:
-    channel = WebSocketNamespace()
-
-    @channel.method()
-    async def fail() -> None:
-        raise MappedError(message="private")
-
-    response = await channel.create_server().handle(
-        {"jsonrpc": "2.0", "id": 1, "method": "fail"}
-    )
-    assert isinstance(response, RpcFailure)
-    assert response.error.code == RpcErrorCode.INTERNAL_ERROR
-    assert response.error.message == "Internal error"
-
-
-async def test_custom_error_mapper_only_exposes_declared_errors() -> None:
-    class DomainMissing(Exception):
-        pass
-
-    class MissingError(RpcError):
-        pass
-
-    channel = WebSocketNamespace("mapped")
-
-    @channel.method(raises=(MissingError,))
-    async def declared() -> None:
-        raise DomainMissing("gone")
-
-    @channel.method()
-    async def undeclared() -> None:
-        raise DomainMissing("gone")
-
-    def mapper(error: Exception) -> RpcError | None:
-        return (
-            MissingError(message=str(error))
-            if isinstance(error, DomainMissing)
-            else None
-        )
-
-    service = RpcDefinition(error_mapper=mapper)
-    endpoint = service.socket("/mapped", namespaces=(channel,))
-    server = endpoint.create_server()
-    declared_response = await server.handle(
-        {"jsonrpc": "2.0", "id": 1, "method": "mapped.declared"}
-    )
-    undeclared_response = await server.handle(
-        {"jsonrpc": "2.0", "id": 2, "method": "mapped.undeclared"}
-    )
-    assert isinstance(declared_response, RpcFailure)
-    assert declared_response.error.data.code == "missing"
-    assert declared_response.error.message == "gone"
-    assert isinstance(undeclared_response, RpcFailure)
-    assert undeclared_response.error.code == RpcErrorCode.INTERNAL_ERROR
-
-
 class BreakageError(Exception):
     pass
 
@@ -606,22 +532,14 @@ class BrokenParams(BaseModel):
     pass
 
 
-class MappedError(RpcError):
-    rpc_code = -32004
-
-
 broken_channel = WebSocketNamespace("greeting")
 
 
-@broken_channel.method("break", raises=[MappedError])
+@broken_channel.method(
+    "break", raises=[Error(error=LookupError, status=404, code="missing")]
+)
 async def fail(params: BrokenParams) -> None:
     raise BreakageError("boom")
 
 
 broken_app = broken_channel
-
-
-def _broken_error(error: Exception) -> RpcError | None:
-    if isinstance(error, BreakageError):
-        return MappedError(message=f"Mapped: {error}")
-    return None

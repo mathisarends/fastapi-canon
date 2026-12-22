@@ -26,7 +26,7 @@ from fastapi_canon.integrations.opentelemetry import (
     Instrumentation,
     Telemetry,
 )
-from fastapi_canon.websockets import CanonWebSocketRouter
+from fastapi_canon.websockets import WebSocket
 from tests.fixtures.telemetry import SpanCapture
 
 
@@ -703,13 +703,13 @@ def test_duplicate_instrumentation_is_rejected(
 
 
 def test_websocket_controllers_export_independent_traces_before_disconnect() -> None:
-    from fastapi_canon.websockets import (
-        WebSocketNamespace,
-    )
-
     with SpanCapture() as capture:
         options = Telemetry(tracer_provider=capture.provider)
-        channel = WebSocketNamespace("tasks")
+        channel = WebSocket(
+            "/rpc",
+            default_namespace="tasks",
+            middleware=(options.websocket_middleware(),),
+        )
         tracer = capture.provider.get_tracer("application")
 
         @channel.method("ping")
@@ -718,9 +718,8 @@ def test_websocket_controllers_export_independent_traces_before_disconnect() -> 
                 await asyncio.sleep(0)
             return "pong"
 
-        router = CanonWebSocketRouter(
-            "/rpc", namespaces=(channel,), middleware=(options.websocket_middleware(),)
-        )
+        router = Router()
+        router.include_websocket(channel)
         app = Composition(
             features=(Feature(name="websocket", routers=[router]),),
             integrations=AppIntegrations(telemetry=options),

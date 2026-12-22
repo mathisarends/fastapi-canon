@@ -16,7 +16,8 @@ from fastapi_canon import (
 )
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.routing.http import FastAPIRouterOptions
-from fastapi_canon.websockets import CanonWebSocketRouter, WebSocket
+from fastapi_canon.websockets import WebSocket
+from fastapi_canon.websockets.options import SocketDeclarationOptions
 
 
 def test_core_router_import_keeps_transports_lazy() -> None:
@@ -45,14 +46,13 @@ def test_invalid_endpoint_does_not_change_routes() -> None:
     assert router.routes == []
 
 
-def test_channel_options_expose_only_common_mount_settings() -> None:
-    low_level = {"resolver", "hooks", "before_accept", "error_mapper"}
-    accepted = _keywords(CanonWebSocketRouter.__init__) - {
-        "path",
-        "namespaces",
-        "prefix",
-    }
-    assert set(WebSocketOptions.__annotations__) == accepted - low_level
+def test_router_and_websocket_declarations_share_their_mount_options() -> None:
+    admission = {"raises", "dependencies", "requires"}
+    declared = set(SocketDeclarationOptions.__annotations__) - {"connection"}
+
+    assert set(WebSocketOptions.__annotations__) == declared - admission
+    for decorator in (Router.stream, Router.socket):
+        assert admission <= _keywords(decorator)
 
 
 def test_native_decorator_remains_available_without_router_options() -> None:

@@ -1,5 +1,6 @@
 import pytest
 from fastapi_canon import Error
+from fastapi_canon.errors import ErrorConfigurationError
 from fastapi_canon.websockets import (
     Limits,
     ProtocolDefinitionError,
@@ -8,16 +9,12 @@ from fastapi_canon.websockets import (
 from fastapi_canon.websockets.definition import RpcDefinition
 
 
-def test_endpoint_matching_and_static_priority() -> None:
-    dynamic = WebSocketNamespace("dynamic")
-    static = WebSocketNamespace("static")
-    service = RpcDefinition()
-    service.socket("/items/{item_id}", namespaces=(dynamic,), name="item")
-    expected = service.socket("/items/special", namespaces=(static,), name="special")
-    endpoint, values = service.match("/items/special")
-    assert endpoint is expected
-    assert values == {}
-    assert service.match("/items/a%20b")[1] == {"item_id": "a b"}
+def test_endpoints_match_and_decode_their_path() -> None:
+    endpoint = RpcDefinition().socket(
+        "/items/{item_id}", namespaces=(WebSocketNamespace("items"),)
+    )
+    assert endpoint.match("/items/a%20b") == {"item_id": "a b"}
+    assert endpoint.match("/items") is None
 
 
 @pytest.mark.parametrize("path", ["rpc", "/rpc/", "/a//b", "/rpc?q=1", "/rpc#x"])
@@ -63,16 +60,10 @@ def test_service_freezes_channels() -> None:
         service.socket("/other", namespaces=(WebSocketNamespace("other"),))
 
 
-def test_endpoints_inherit_and_override_serve_configuration() -> None:
-    def default_mapper(error: Exception):
-        return None
-
-    def endpoint_mapper(error: Exception):
-        return None
-
+def test_endpoints_inherit_and_override_limits() -> None:
     default_limits = Limits(max_concurrency=4)
     endpoint_limits = Limits(max_concurrency=2)
-    service = RpcDefinition(error_mapper=default_mapper, limits=default_limits)
+    service = RpcDefinition(limits=default_limits)
     inherited = service.socket(
         "/one", namespaces=(WebSocketNamespace("one"),), name="one"
     )
@@ -80,13 +71,10 @@ def test_endpoints_inherit_and_override_serve_configuration() -> None:
         "/two",
         namespaces=(WebSocketNamespace("two"),),
         name="two",
-        error_mapper=endpoint_mapper,
         limits=endpoint_limits,
     )
 
-    assert inherited.error_mapper is default_mapper
     assert inherited.limits is default_limits
-    assert overridden.error_mapper is endpoint_mapper
     assert overridden.limits is endpoint_limits
 
 
@@ -153,7 +141,5 @@ def test_distinct_error_declarations_cannot_share_a_code_across_channels() -> No
     service = RpcDefinition()
     service.socket("/rpc", namespaces=(rooms, users))
 
-    with pytest.raises(
-        ProtocolDefinitionError, match="Duplicate RPC error code: missing"
-    ):
+    with pytest.raises(ErrorConfigurationError, match=r"conflicting .*missing"):
         service.freeze()

@@ -3,18 +3,15 @@ from collections.abc import AsyncIterator
 from uuid import UUID
 
 import pytest
-from fastapi_canon import Inject
+from dishka import Scope
+from fastapi_canon import Error, Inject
 from fastapi_canon.websockets import (
-    Handshake,
     Limits,
     MessageType,
     Middleware,
     ProtocolDefinitionError,
     RpcConnectionClose,
-    RpcErrorBinding,
-    RpcRejection,
     RpcSocketEndpoint,
-    ServeOptions,
     Socket,
     SocketProtocol,
     WebSocketNamespace,
@@ -22,10 +19,11 @@ from fastapi_canon.websockets import (
 from fastapi_canon.websockets.definition import RpcDefinition
 from pydantic import BaseModel
 
-from tests.fixtures.websockets import socket_of
+from tests.fixtures.contracts import contract_of
+from tests.fixtures.websockets import app_for, provided, socket_of
 from tests.unit.websockets.testing import (
     RpcTestClient,
-    RpcTestConnectionClosed,
+    refused_handshake,
 )
 
 
@@ -37,14 +35,12 @@ class CdpUnavailable(Exception):
     pass
 
 
-BROWSER_NOT_FOUND = RpcErrorBinding(
-    BrowserNotFound, rejection=RpcRejection.NOT_FOUND, message="Unknown browser"
-)
-CDP_UNAVAILABLE = RpcErrorBinding(
-    CdpUnavailable,
-    rejection=RpcRejection.INTERNAL_ERROR,
-    message="Browser CDP unavailable",
-)
+BROWSER_NOT_FOUND = Error(error=BrowserNotFound, status=404, code="browser_not_found")
+CDP_UNAVAILABLE = Error(error=CdpUnavailable, status=502, code="cdp_unavailable")
+
+
+class Login:
+    pass
 
 
 class Upstream:
@@ -92,28 +88,24 @@ async def relay(socket: Socket, upstream: Upstream) -> None:
 browser = WebSocketNamespace("browser")
 
 
-@socket_of(
-    browser,
-    "cdp",
-    closes=(BROWSER_NOT_FOUND, CDP_UNAVAILABLE),
-    summary="Proxy the Chrome DevTools Protocol.",
-)
+@socket_of(browser, "cdp", summary="Proxy the Chrome DevTools Protocol.")
 async def cdp(socket: Inject[Socket], upstream: Inject[Upstream]) -> None:
     await relay(socket, upstream)
 
 
 def _service(**options) -> RpcDefinition:
     service = RpcDefinition()
-    service.socket("/browser/cdp", cdp, **options)
+    service.socket(
+        "/browser/cdp", cdp, raises=(BROWSER_NOT_FOUND, CDP_UNAVAILABLE), **options
+    )
     return service
 
 
 async def test_text_and_binary_messages_pass_through_unchanged() -> None:
     upstream = Upstream()
     payload = bytes(range(256))
-    async with RpcTestClient(
-        _service(), "/browser/cdp", options=ServeOptions(context=upstream)
-    ) as client:
+    app = app_for(_service(), upstream)
+    async with RpcTestClient(app, "/browser/cdp") as client:
         await client.send_message('{"id": 1, "method": "Page.enable"}')
         await client.send_message(payload)
         await client.send_message("")
@@ -130,56 +122,27 @@ async def test_text_and_binary_messages_pass_through_unchanged() -> None:
 @pytest.mark.parametrize(
     ("message", "close", "reason"),
     [
-        ("missing", RpcConnectionClose.POLICY_VIOLATION, "Unknown browser"),
-        ("fail", RpcConnectionClose.INTERNAL_ERROR, "Browser CDP unavailable"),
+        ("missing", RpcConnectionClose.POLICY_VIOLATION, "browser_not_found"),
+        ("fail", RpcConnectionClose.INTERNAL_ERROR, "cdp_unavailable"),
         ("crash", RpcConnectionClose.INTERNAL_ERROR, "Internal error"),
     ],
 )
-async def test_failures_close_with_declared_outcomes(
+async def test_failures_close_with_declared_errors(
     message: str, close: RpcConnectionClose, reason: str
 ) -> None:
     upstream = Upstream()
-    async with RpcTestClient(
-        _service(), "/browser/cdp", options=ServeOptions(context=upstream)
-    ) as client:
+    app = app_for(_service(), upstream)
+    async with RpcTestClient(app, "/browser/cdp") as client:
         await client.send_message(message)
         assert await client.closed() == (close, reason)
 
     assert upstream.released.is_set()
 
 
-async def test_a_catch_all_binding_configures_the_internal_error_reason() -> None:
-    channel = WebSocketNamespace("browser")
-
-    @socket_of(
-        channel,
-        "cdp",
-        closes=(
-            RpcErrorBinding(
-                Exception,
-                code="cdp_unavailable",
-                rejection=RpcRejection.INTERNAL_ERROR,
-                message="Browser CDP unavailable",
-            ),
-        ),
-    )
-    async def proxy(socket: Inject[Socket]) -> None:
-        raise RuntimeError("ws://user:secret@chromium")
-
-    service = RpcDefinition()
-    service.socket("/cdp", proxy)
-    async with RpcTestClient(service, "/cdp") as client:
-        assert await client.closed() == (
-            RpcConnectionClose.INTERNAL_ERROR,
-            "Browser CDP unavailable",
-        )
-
-
 async def test_disconnect_cancels_forwarding_and_releases_the_upstream() -> None:
     upstream = Upstream()
-    async with RpcTestClient(
-        _service(), "/browser/cdp", options=ServeOptions(context=upstream)
-    ) as client:
+    app = app_for(_service(), upstream)
+    async with RpcTestClient(app, "/browser/cdp") as client:
         await client.send_message("quiet")
         await upstream.opened.wait()
         await client.socket.client_disconnect(1001)
@@ -188,30 +151,42 @@ async def test_disconnect_cancels_forwarding_and_releases_the_upstream() -> None
 
 
 async def test_dependency_failures_after_acceptance_use_declared_closes() -> None:
-    def resolve(dependency: type) -> object:
+    def connect() -> Upstream:
         raise BrowserNotFound
 
-    async with RpcTestClient(
-        _service(), "/browser/cdp", options=ServeOptions(resolver=resolve)
-    ) as client:
+    app = app_for(_service(), providers=[provided(connect, scope=Scope.SESSION)])
+    async with RpcTestClient(app, "/browser/cdp") as client:
         assert client.socket.accepted
         assert await client.closed() == (
             RpcConnectionClose.POLICY_VIOLATION,
-            "Unknown browser",
+            "browser_not_found",
+        )
+
+
+async def test_errors_declared_by_another_socket_stay_internal() -> None:
+    @socket_of(WebSocketNamespace("other"), "undeclared")
+    async def undeclared(socket: Inject[Socket], upstream: Inject[Upstream]) -> None:
+        await relay(socket, upstream)
+
+    service = _service()
+    service.socket("/undeclared", undeclared)
+    async with RpcTestClient(app_for(service, Upstream()), "/undeclared") as client:
+        await client.send_message("missing")
+        assert await client.closed() == (
+            RpcConnectionClose.INTERNAL_ERROR,
+            "Internal error",
         )
 
 
 async def test_pre_acceptance_failures_reject_the_handshake() -> None:
-    async def authenticate(handshake: Handshake) -> None:
+    async def authenticate() -> Login:
         raise BrowserNotFound
 
-    service = _service(before_accept=authenticate, rejects=(BROWSER_NOT_FOUND,))
-    async with RpcTestClient(
-        service, "/browser/cdp", options=ServeOptions(context=Upstream())
-    ) as client:
-        await client.closed()
-        assert not client.socket.accepted
-        assert client.socket.rejection == (RpcRejection.NOT_FOUND, "Unknown browser")
+    app = app_for(_service(context=Login), Upstream(), context=authenticate)
+    refused = await refused_handshake(app, "/browser/cdp")
+    assert refused.status_code == 404
+    assert refused.close_code == 1008
+    assert refused.reason == refused.problem.code == "browser_not_found"
 
 
 async def test_handlers_close_with_explicit_codes() -> None:
@@ -228,7 +203,7 @@ async def test_handlers_close_with_explicit_codes() -> None:
 
     service = RpcDefinition()
     service.socket("/cdp", proxy)
-    async with RpcTestClient(service, "/cdp") as client:
+    async with RpcTestClient(app_for(service), "/cdp") as client:
         assert await client.closed() == (RpcConnectionClose.POLICY_VIOLATION, "Busy")
         assert cleaned.is_set()
 
@@ -248,7 +223,7 @@ async def test_undeclared_message_types_are_rejected() -> None:
 
     service = RpcDefinition()
     service.socket("/cdp", proxy)
-    async with RpcTestClient(service, "/cdp") as client:
+    async with RpcTestClient(app_for(service), "/cdp") as client:
         await client.send_message(b"binary")
         assert await client.closed() == (
             RpcConnectionClose.PROTOCOL_ERROR,
@@ -258,10 +233,8 @@ async def test_undeclared_message_types_are_rejected() -> None:
 
 
 async def test_messages_above_the_limit_close_the_socket() -> None:
-    service = _service(limits=Limits(max_message_bytes=4))
-    async with RpcTestClient(
-        service, "/browser/cdp", options=ServeOptions(context=Upstream())
-    ) as client:
+    app = app_for(_service(limits=Limits(max_message_bytes=4)), Upstream())
+    async with RpcTestClient(app, "/browser/cdp") as client:
         await client.send_message("too long")
         assert await client.closed() == (RpcConnectionClose.MESSAGE_TOO_BIG, "")
 
@@ -279,10 +252,8 @@ async def test_middleware_counts_messages_in_both_directions() -> None:
             self.received.append(size)
 
     counter = Counter()
-    service = _service(middleware=[counter])
-    async with RpcTestClient(
-        service, "/browser/cdp", options=ServeOptions(context=Upstream())
-    ) as client:
+    app = app_for(_service(middleware=[counter]), Upstream())
+    async with RpcTestClient(app, "/browser/cdp") as client:
         await client.send_message("äb")
         assert await client.next_message() == "äb"
         await client.send_message("done")
@@ -303,24 +274,19 @@ async def test_path_variables_are_validated_before_acceptance() -> None:
     service = RpcDefinition()
     service.socket("/browsers/{browser_id}/cdp", page)
     browser_id = UUID(int=1)
-    async with RpcTestClient(service, f"/browsers/{browser_id}/cdp") as client:
+    app = app_for(service)
+    async with RpcTestClient(app, f"/browsers/{browser_id}/cdp") as client:
         assert await client.closed() == (RpcConnectionClose.NORMAL, "")
-    async with RpcTestClient(service, "/browsers/nope/cdp") as client:
-        with pytest.raises(RpcTestConnectionClosed):
-            await client.next_message()
-        assert client.socket.rejection == (
-            RpcRejection.NOT_FOUND,
-            "Invalid path variable",
-        )
+    refused = await refused_handshake(app, "/browsers/nope/cdp")
+    assert refused.status_code == 404
+    assert refused.problem.detail == "Invalid path variable"
     assert seen == [browser_id]
 
 
 def test_contract_exports_sockets_outside_json_rpc_methods() -> None:
-    document = (
-        _service(subprotocol="cdp")
-        .contract(title="Browser", base_url="wss://{host}")
-        .to_openrpc()
-    )
+    document = contract_of(
+        _service(subprotocol="cdp"), title="Browser", base_url="wss://{host}"
+    ).to_openrpc()
 
     assert document["methods"] == []
     assert document["x-canon-sockets"] == [
@@ -332,16 +298,8 @@ def test_contract_exports_sockets_outside_json_rpc_methods() -> None:
             "variables": {"host": {"default": "{host}"}},
             "subprotocols": ["cdp"],
             "closes": [
-                {
-                    "code": 1008,
-                    "x-canon-code": "browser_not_found",
-                    "reason": "Unknown browser",
-                },
-                {
-                    "code": 1011,
-                    "x-canon-code": "cdp_unavailable",
-                    "reason": "Browser CDP unavailable",
-                },
+                {"code": 1008, "reason": "browser_not_found"},
+                {"code": 1011, "reason": "cdp_unavailable"},
             ],
         }
     ]
@@ -381,11 +339,6 @@ def test_socket_declarations_are_validated() -> None:
 
     with pytest.raises(ProtocolDefinitionError, match="MessageType"):
         socket_of(channel, messages=("json",))(proxy)
-
-    with pytest.raises(ProtocolDefinitionError, match="with a rejection"):
-
-        @socket_of(channel, closes=(RpcErrorBinding(BrowserNotFound),))
-        async def unbound(socket: Inject[Socket]) -> None: ...
 
 
 def test_socket_path_parameters_must_be_path_variables() -> None:
@@ -430,7 +383,7 @@ def test_service_sockets_take_channels_or_a_socket_handler() -> None:
         service.socket("/rpc")
     with pytest.raises(ProtocolDefinitionError, match="either namespaces"):
         service.socket("/shell", shell, namespaces=(WebSocketNamespace("other"),))
-    with pytest.raises(ProtocolDefinitionError, match="only apply to JSON-RPC"):
+    with pytest.raises(ProtocolDefinitionError, match="only applies to JSON-RPC"):
         service.socket("/shell", shell, path_model=BaseModel)
     with pytest.raises(ProtocolDefinitionError, match=r"@router\.socket\(\)"):
         service.socket("/shell", undecorated)
@@ -460,7 +413,7 @@ async def test_a_declared_protocol_is_exported_and_visible_to_the_handler() -> N
 
     service = RpcDefinition()
     service.socket("/browser/cdp", cdp)
-    document = service.contract(title="Browser", base_url="wss://h").to_openrpc()
+    document = contract_of(service, title="Browser", base_url="wss://h").to_openrpc()
 
     assert document["x-canon-sockets"][0]["x-canon-protocol"] == {
         "name": "cdp",
@@ -468,7 +421,7 @@ async def test_a_declared_protocol_is_exported_and_visible_to_the_handler() -> N
         "encoding": "json",
         "schemas": ["browser_protocol.json", "js_protocol.json"],
     }
-    async with RpcTestClient(service, "/browser/cdp") as client:
+    async with RpcTestClient(app_for(service), "/browser/cdp") as client:
         await client.send_message("not JSON")
         await client.send_message(bytes(range(256)))
         assert await client.next_message() == "not JSON"
@@ -478,7 +431,7 @@ async def test_a_declared_protocol_is_exported_and_visible_to_the_handler() -> N
 
 
 def test_sockets_without_a_protocol_export_no_protocol() -> None:
-    document = _service().contract(title="Browser", base_url="wss://h").to_openrpc()
+    document = contract_of(_service(), title="Browser", base_url="wss://h").to_openrpc()
 
     assert "x-canon-protocol" not in document["x-canon-sockets"][0]
 

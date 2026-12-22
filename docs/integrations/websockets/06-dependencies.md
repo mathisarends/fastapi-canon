@@ -23,56 +23,13 @@ async def create(title: str, store: Inject[TaskStore]) -> int:
 
 Clients only send `title`.
 
-## Context terms
+## Choose where a value comes from
 
-Canon uses "context" for several mechanisms:
-
-| Term | Declared with | When it runs | Supplies |
-| --- | --- | --- | --- |
-| Injected service | Dishka provider | When a handler asks for it | Services such as repositories |
-| Connection context | `WebSocket(..., context=async_function)` | Once per WebSocket, before acceptance | One typed value |
-| Adapter hook | `CanonWebSocketRouter(context=..., hooks=(...))` | With the connection context | Inputs for the context function |
-| Server values | `namespace.create_server(context=object)` | When you build the server | Known objects, for tests and small applications |
-
-Use `requires=` for access checks, not a context.
-
-## Pass known values as context
-
-For small applications and tests, pass an object or a type-to-value mapping to
-the namespace or endpoint server:
-
-```python
-store = TaskStore()
-server = tasks.create_server(context={TaskStore: store})
-response = await server.handle(
-    {
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "tasks.create",
-        "params": {"title": "Write docs"},
-    }
-)
-```
-
-Pass a single object to register it under its own type, or a mapping to register it
-under a base class or protocol. Server values win over a resolver.
-
-## Provide a resolver
-
-A resolver implements one async method:
-
-```python
-class Resolver:
-    async def resolve[T](self, dependency: type[T]) -> T: ...
-```
-
-Pass it as `resolver=` to `CanonWebSocketRouter` or `create_server()`. With
-`Composition`, you do not need one.
-
-## Resource scopes
-
-Each method call enters the resolver's optional `enter_scope()` context manager, and
-each connection its optional `enter_connection()`. Use them to clean up resources.
+| Value | Declare it with | When it runs |
+| --- | --- | --- |
+| A service, such as a repository | A Dishka provider | When a handler asks for it |
+| A value for the whole connection | `WebSocket(..., context=async_function)` | Once per WebSocket, before acceptance |
+| The signed-in user | [`requires=`](../../20-routers.md#protect-websocket-operations) | Before acceptance |
 
 ## Dishka
 
@@ -119,12 +76,28 @@ share them.
 `prepare` runs in a REQUEST scope that closes before the connection is accepted.
 Return plain data from it, not a session or another open resource.
 
-## Reusable admission hooks
+## Split a context function
 
-To split a context function into reusable parts, import `CanonWebSocketRouter` from
-`fastapi_canon.websockets` and pass `context=prepare` with
-`hooks=(load_project,)`. The return type of a hook is available to the context and
-to other hooks through `Inject[T]`.
+A context function takes FastAPI dependencies, so move shared parts into their own
+function:
+
+```python
+from typing import Annotated
+
+from fastapi import Depends
+
+
+async def load_project(project_id: int, store: Inject[ProjectStore]) -> ProjectRow:
+    return await store.get(project_id)
+
+
+async def prepare(row: Annotated[ProjectRow, Depends(load_project)]) -> Project:
+    return Project(row.key)
+```
+
+Handlers can inject the returned `Project`, but not `ProjectRow`. To run code around
+the whole connection, pass a `yield` dependency in
+[`dependencies=`](01-services.md#capacity-across-connections).
 
 ## Authenticated connections
 

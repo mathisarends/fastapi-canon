@@ -1,11 +1,11 @@
 import asyncio
 
 import pytest
+from fastapi import FastAPI
+from fastapi_canon import Composition, Error, Feature, WebSocket
 from fastapi_canon.websockets import (
     Disconnect,
     RpcConnectionClose,
-    RpcReject,
-    RpcRejection,
     WebSocketNamespace,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
@@ -17,6 +17,8 @@ from fastapi_canon.websockets.testing import (
     RpcTestStream,
     SocketFaults,
 )
+
+from tests.fixtures.websockets import app_for
 
 control_channel = WebSocketNamespace("control")
 
@@ -31,19 +33,19 @@ service.socket("/rooms", namespaces=(control_channel,), name="rooms")
 
 
 async def test_requests_reach_the_endpoint() -> None:
-    async with RpcTestClient(service, "/rooms") as client:
+    async with RpcTestClient(app_for(service), "/rooms") as client:
         assert await client.request("control.ping") is None
 
 
 async def test_notification_timeout() -> None:
-    async with RpcTestClient(service, "/rooms") as client:
+    async with RpcTestClient(app_for(service), "/rooms") as client:
         with pytest.raises(TimeoutError):
             await client.next_notification(timeout_seconds=0.01)
 
 
 def test_test_stream_requires_stream_endpoint() -> None:
     with pytest.raises(TypeError, match="not a binary stream"):
-        RpcTestStream(service, "/rooms")
+        RpcTestStream(app_for(service), "/rooms")
 
 
 def direction(socket, side):
@@ -226,7 +228,8 @@ async def test_factory_scripts_handshake_rejection_and_repeated_connections():
         configured.append(attempt)
         socket.server_to_client.hold()
 
-    async with InMemorySocketFactory(service, configure=configure) as factory:
+    app = app_for(service)
+    async with InMemorySocketFactory(app, configure=configure) as factory:
         factory.reject_next(status=401, reason="expired")
         factory.reject_next(close_code=1008, reason="policy")
         for expected in (401, 1008):
@@ -245,18 +248,29 @@ async def test_factory_scripts_handshake_rejection_and_repeated_connections():
     assert asyncio.all_tasks() == baseline
 
 
+class Login:
+    pass
+
+
+def control_app(authenticate, *, raises=()):
+    control = WebSocket(
+        "/rpc", namespaces=[control_channel], context=authenticate, raises=raises
+    )
+    feature = Feature(name="control", sockets=[control])
+    return Composition(features=[feature]).build(FastAPI())
+
+
 async def test_factory_cancellation_during_handshake_leaves_no_tasks():
     async with asyncio.timeout(10):
         baseline = asyncio.all_tasks()
         entered = asyncio.Event()
 
-        async def before_accept(handshake):
+        async def authenticate() -> Login:
             entered.set()
             await asyncio.Event().wait()
+            return Login()
 
-        app = RpcDefinition()
-        app.socket("/rpc", namespaces=[control_channel], before_accept=before_accept)
-        async with InMemorySocketFactory(app) as factory:
+        async with InMemorySocketFactory(control_app(authenticate)) as factory:
             connecting = asyncio.create_task(factory("ws://test/rpc"))
             await entered.wait()
             connecting.cancel()
@@ -266,13 +280,15 @@ async def test_factory_cancellation_during_handshake_leaves_no_tasks():
 
 
 async def test_factory_preserves_actual_server_handshake_rejections():
-    async def before_accept(handshake):
-        raise RpcReject(RpcRejection.FORBIDDEN, "not allowed")
+    async def authenticate() -> Login:
+        raise PermissionError("not allowed")
 
-    app = RpcDefinition()
-    app.socket("/rpc", namespaces=[control_channel], before_accept=before_accept)
+    denied = Error(error=PermissionError, status=403, code="access_denied", detail=str)
+    app = control_app(authenticate, raises=[denied])
     async with InMemorySocketFactory(app) as factory:
         with pytest.raises(RpcTestHandshakeRejected) as raised:
             await factory("ws://test/rpc")
+        assert raised.value.status_code == 403
         assert raised.value.close_code == 1008
-        assert raised.value.reason == "not allowed"
+        assert raised.value.reason == "access_denied"
+        assert raised.value.problem.detail == "not allowed"

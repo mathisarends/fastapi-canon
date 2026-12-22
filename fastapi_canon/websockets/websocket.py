@@ -2,7 +2,6 @@ from types import MappingProxyType
 
 from .connection import (
     CLOSE_BY_CODE,
-    REJECTION_CLOSES,
     RpcConnectionClose,
 )
 
@@ -10,10 +9,6 @@ CLOSE_CODES = MappingProxyType(
     {close: code for code, close in CLOSE_BY_CODE.items()}
     | {RpcConnectionClose.OTHER: 1008}
 )
-_REJECTION_CLOSE_CODES = {
-    rejection: CLOSE_CODES[close] for rejection, close in REJECTION_CLOSES.items()
-}
-REJECTION_CLOSE_CODES = MappingProxyType(_REJECTION_CLOSE_CODES)
 MAX_CLOSE_REASON_BYTES = 123
 
 

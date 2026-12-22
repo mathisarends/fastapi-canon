@@ -8,6 +8,7 @@ from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 from pydantic import BaseModel, TypeAdapter
 
+from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.helpers import closed_on_exit
 from tests.unit.websockets.codegen.python.test_client_connect import (
     client_module as client_module,
@@ -474,7 +475,7 @@ async def test_proactive_recovery_refreshes_headers_or_surfaces_permanent_reject
         header_calls += 1
         return {"Authorization": f"token {header_calls}"}
 
-    async with InMemorySocketFactory(service) as factory:
+    async with InMemorySocketFactory(app_for(service)) as factory:
         client = await client_module.GreetingClient.connect(
             socket_factory=factory,
             lazy=True,

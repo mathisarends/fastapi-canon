@@ -49,8 +49,12 @@ def registry_scope(registry: ErrorCatalog | None) -> Iterator[None]:
 
 
 def resolved_registry(fallback: ErrorCatalog) -> ErrorCatalog:
-    active = _current_registry.get()
+    active = active_registry()
     return active if active is not None else fallback
+
+
+def active_registry() -> ErrorCatalog | None:
+    return _current_registry.get()
 
 
 def problem_for(

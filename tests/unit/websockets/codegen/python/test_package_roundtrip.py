@@ -14,6 +14,7 @@ from fastapi_canon.websockets.codegen import (
 from fastapi_canon.websockets.openrpc import render_openrpc
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
+from tests.fixtures.websockets import server_for
 from tests.unit.websockets.conftest import GreetingState, greeting_app
 
 
@@ -21,7 +22,7 @@ class LoopbackTransport:
     def __init__(
         self,
         server: RpcServer,
-        remote_error: Callable[[int, str, str, Any], Exception],
+        remote_error: Callable[..., Exception],
     ) -> None:
         self._server = server
         self._remote_error = remote_error
@@ -52,9 +53,10 @@ class LoopbackTransport:
             data = rpc_error["data"]
             raise self._remote_error(
                 rpc_error["code"],
-                data["code"],
+                data.get("code", ""),
                 rpc_error["message"],
                 data.get("details"),
+                data.get("problem"),
             )
         return payload["result"]
 
@@ -75,9 +77,8 @@ def transport(
     handler: GreetingState,
     generated_client: ModuleType,
 ) -> LoopbackTransport:
-    from tests.unit.websockets.conftest import TestResolver
 
-    server = greeting_app.create_server(resolver=TestResolver(handler))
+    server = server_for(greeting_app, handler)
     errors = __import__("greeting_client.errors", fromlist=["error_from_response"])
     return LoopbackTransport(server, errors.error_from_response)
 
@@ -262,18 +263,19 @@ async def test_a_call_without_a_result_returns_none(
     assert handler.greeted == []
 
 
-async def test_a_server_failure_surfaces_as_a_remote_error(
+async def test_a_declared_failure_surfaces_as_a_typed_problem(
     generated_client: ModuleType,
     transport: LoopbackTransport,
 ) -> None:
     client = generated_client.GreetingClient(transport)
 
-    with pytest.raises(generated_client.RpcRemoteError) as error:
+    with pytest.raises(generated_client.UnknownGreetingError) as error:
         await client.greeting.forget(name="nobody")
 
-    assert error.value.rpc_code == -32001
-    assert error.value.code == "unknown_greeting"
-    assert error.value.message == "Unknown greeting: nobody"
+    assert isinstance(error.value, generated_client.ProblemError)
+    assert error.value.problem.code == "unknown_greeting"
+    assert error.value.problem.title == "Unknown greeting"
+    assert error.value.problem.detail == "Unknown greeting: nobody"
 
 
 async def test_notifications_are_parsed_into_typed_payloads(
