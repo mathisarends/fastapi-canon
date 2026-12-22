@@ -47,13 +47,13 @@ router = Router(namespace="projects")
 
 
 @gate(raises=[project_missing])
-async def open_project(project_id: int) -> Project:
+async def accessible_project(project_id: int) -> Project:
     if project_id == 0:
         raise ProjectMissing()
     return Project(id=project_id)
 
 
-@router.get("/projects/{project_id}", tags=["projects"], requires=open_project)
+@router.get("/projects/{project_id}", tags=["projects"], requires=accessible_project)
 async def get(project: Inject[Project]) -> Project:
     return project
 ```
@@ -81,7 +81,7 @@ class ProjectEvent(BaseModel):
     "/projects/{project_id}/events",
     tags=["projects"],
     response_class=EventSourceResponse,
-    requires=open_project,
+    requires=accessible_project,
     raises=[project_missing],
 )
 async def events(project: Inject[Project]) -> AsyncIterator[ProjectEvent]:
@@ -102,7 +102,7 @@ from fastapi_canon import WebSocket
 socket = WebSocket("/ws", default_namespace="projects")
 
 
-@socket.method(requires=open_project)
+@socket.method(requires=accessible_project)
 async def cancel(project_id: int, project: Inject[Project]) -> None:
     print(f"Cancelled project {project.id}")
 ```
