@@ -27,8 +27,8 @@ are specific to Canon:
 - Return and store named records instead of `dict[str, Any]`. Use
   `dict[str, JsonValue]` for JSON whose keys Canon does not own.
 - Dataclasses are `frozen` with `slots`. Live state belongs in ordinary classes.
-- Constructors take at most eight parameters. Parameters after the third are
-  keyword-only.
+- Constructors take at most eight parameters, or ten in `fastapi_canon.composition`
+  for `Feature` and `Composition`. Parameters after the third are keyword-only.
 - Raise a subclass of `CanonError` or `TypeError`. Bad configuration raises a
   `ConfigurationError`.
 - Import sibling modules relatively and everything else absolutely. Import other

@@ -19,7 +19,6 @@ from dishka import AsyncContainer, Scope
 from fastapi import FastAPI
 
 from fastapi_canon.errors import (
-    CanonStateError,
     ConfigurationError,
     FeatureConfigurationError,
 )
@@ -376,7 +375,7 @@ class _Pump:
                 if self._job.key is not None:
                     key = self._job.key(item)
                     if key in self._busy:
-                        raise CanonStateError(
+                        raise ConfigurationError(
                             f"{source.name} returned a key already in flight"
                         )
                     self._busy.add(key)

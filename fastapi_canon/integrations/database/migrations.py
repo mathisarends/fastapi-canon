@@ -12,7 +12,7 @@ from sqlalchemy import Connection, MetaData, Table, inspect
 from sqlalchemy.engine.reflection import ObjectKind, ObjectScope
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from fastapi_canon.errors import MissingDependencyError
+from fastapi_canon.errors import ConfigurationError, MissingDependencyError
 
 from .errors import MigrationError
 
@@ -40,7 +40,7 @@ class AlembicMigrations:
     def initialize(self) -> None:
         _require_alembic()
         if self.directory.exists() and any(self.directory.iterdir()):
-            raise MigrationError("Migration directory must be empty for db init")
+            raise ConfigurationError("Migration directory must be empty for db init")
         self.directory.mkdir(parents=True, exist_ok=True)
         (self.directory / "versions").mkdir(exist_ok=True)
         template = resources.files("alembic").joinpath(

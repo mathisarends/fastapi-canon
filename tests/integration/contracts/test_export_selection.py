@@ -156,8 +156,8 @@ def test_bundle_selection_tracks_the_installation_when_mounts_share_a_feature() 
     first = Bundle(name="tools", features=[feature])
     second = Bundle(name="tools", features=[feature])
     app = FastAPI()
-    app.mount("/v1", Composition(features=[first]).build(FastAPI()))
-    app.mount("/v2", Composition(features=[second]).build(FastAPI()))
+    app.mount("/v1", Composition(bundles=[first]).build(FastAPI()))
+    app.mount("/v2", Composition(bundles=[second]).build(FastAPI()))
     document = export_contracts(
         app, selection=ContractSelection(bundles=(first,))
     ).openrpc
@@ -170,7 +170,7 @@ def test_bundle_selection_tracks_the_installation_when_mounts_share_a_feature() 
 def test_installation_identity_includes_bundle_ownership() -> None:
     feature = Feature(name="reports")
     bundle = Bundle(name="analytics", features=[feature])
-    app = Composition(features=[bundle]).build(FastAPI())
+    app = Composition(bundles=[bundle]).build(FastAPI())
     with pytest.raises(FeatureConfigurationError, match="different composition"):
         Composition(features=[feature]).build(app)
 
@@ -188,7 +188,7 @@ def test_bundle_and_feature_contracts_combine_before_path_filtering() -> None:
 
     sales = Bundle(name="sales", features=[Feature(name="store", routers=[router])])
     rpc = _rpc_feature("browser", "/rpc", endpoint="control")
-    app = Composition(features=[sales, rpc]).build(FastAPI())
+    app = Composition(bundles=[sales], features=[rpc]).build(FastAPI())
     selection = ContractSelection(
         bundles=(sales,), features=(rpc,), paths=("/orders", "/rpc")
     )

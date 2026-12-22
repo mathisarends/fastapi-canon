@@ -41,5 +41,5 @@ async def latest_session() -> Opened:
 
 
 app = Composition(
-    features=[Feature(name="sessions", routers=[router, sessions])]
+    features=[Feature(name="sessions", routers=[router], sockets=[sessions])]
 ).build(FastAPI(title="Sessions"))

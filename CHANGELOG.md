@@ -44,20 +44,8 @@ All notable changes to `fastapi-canon` are documented in this file.
   `SocketBinding` and accept the optional second argument in the opener.
   Pass per-call cancellation in the options after the path inputs. An abort
   also closes a live built-in socket or stream.
-- Declare sockets, exception handlers, bundles and full-stack middleware in the
-  list they belong to. Follow the
-  [composition steps](docs/24-upgrading.md#update-composition-settings).
-
-  | Before | After |
-  | --- | --- |
-  | `Feature(routers=[r], sockets=[s])`, `feature.sockets` | `Feature(routers=[r, s])` |
-  | `Feature(exception_handlers={Busy: handle})` | `Feature(errors=[ErrorHandler(error=Busy, handler=handle)])` |
-  | `Composition(bundles=[sales], features=[health])` | `Composition(features=[sales, health])` |
-  | `Composition(outer_middleware=[Middleware(CORSMiddleware)])` | `Composition(middleware=[OuterMiddleware(CORSMiddleware)])` |
-
-- Catch the [new exception types](docs/24-upgrading.md#update-exception-handling).
-  Every Canon exception inherits from `CanonError`. Database state and migration
-  failures no longer inherit from `RuntimeError` or `ValueError`.
+- Catch `RpcLookupError` instead of `KeyError` when `CanonWebSocketRouter.endpoint()`
+  receives an unknown name. Import it from `fastapi_canon.websockets`.
 - Pass `ServeOptions(...)` to `serve()`, `serve_websocket()`, `RpcTestClient` and
   `InMemorySocketFactory` in place of separate keywords such as `resolver=`.
   Import it from `fastapi_canon.websockets`.
@@ -79,6 +67,9 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Added
 
+- Catch `fastapi_canon.errors.CanonError` for any Canon failure, or a
+  [narrower type](docs/24-upgrading.md#update-exception-handling) such as
+  `MigrationError`.
 - Background records carry `job_name` and `job_id` when `Logging` is active,
   including Canon's failure records.
 - Set `Logging(exclusive=True)` to detach other handlers while Canon logging is

@@ -20,13 +20,12 @@ from fastapi_canon.integration import FeatureParts, Integration
 
 from .background import Background
 from .errors import (
-    ErrorHandler,
     declared_errors,
-    error_handlers,
+    exception_handler_map,
     feature_error_registry,
 )
 from .lifespans import DeclaredLifespan, lifespan_injection
-from .sockets import mounted_router, websocket_type
+from .sockets import socket_router, websocket_type
 
 if TYPE_CHECKING:
     from fastapi_canon.websockets import WebSocket
@@ -35,15 +34,14 @@ if TYPE_CHECKING:
 @dataclass(frozen=True, slots=True, init=False)
 class Feature:
     name: str
-    routers: tuple[APIRouter | WebSocket, ...]
+    routers: tuple[APIRouter, ...]
+    sockets: tuple[WebSocket, ...]
     all_routers: tuple[APIRouter, ...] = field(init=False, repr=False, compare=False)
     background: tuple[Background, ...]
     providers: tuple[Provider | Callable[[], Provider], ...]
     integrations: FeatureParts
-    errors: tuple[AnyError | ErrorHandler, ...]
-    exception_handlers: Mapping[type[Exception], ExceptionHandler] = field(
-        init=False, repr=False, compare=False
-    )
+    errors: tuple[AnyError, ...]
+    exception_handlers: Mapping[type[Exception], ExceptionHandler]
     lifespan: DeclaredLifespan | None
     checks: tuple[FeatureCheck, ...]
 
@@ -51,22 +49,26 @@ class Feature:
         self,
         *,
         name: str,
-        routers: Sequence[APIRouter | WebSocket] = (),
+        routers: Sequence[APIRouter] = (),
+        sockets: Sequence[WebSocket] = (),
         background: Sequence[Background] = (),
         providers: Sequence[Provider | Callable[[], Provider]] = (),
         integrations: FeatureParts | None = None,
-        errors: Sequence[AnyError | ErrorHandler] = (),
+        errors: Sequence[AnyError] = (),
+        exception_handlers: Mapping[type[Exception], ExceptionHandler] | None = None,
         lifespan: DeclaredLifespan | None = None,
         checks: Sequence[FeatureCheck] = (),
     ) -> None:
         object.__setattr__(self, "checks", _normalize_checks(checks))
         feature_name = _validate_feature_name(name)
         owner = f"feature {feature_name!r}"
-        declared_routers = _declared_routers(routers, owner=owner)
-        all_routers = tuple(map(mounted_router, declared_routers))
+        declared_routers = unique_instances(routers, APIRouter, f"{owner} routers")
+        declared_sockets = _declared_sockets(sockets, owner=owner)
+        all_routers = (*declared_routers, *map(socket_router, declared_sockets))
         declared = declared_errors(errors, owner=owner)
         object.__setattr__(self, "name", feature_name)
         object.__setattr__(self, "routers", declared_routers)
+        object.__setattr__(self, "sockets", declared_sockets)
         object.__setattr__(self, "all_routers", all_routers)
         object.__setattr__(
             self,
@@ -82,7 +84,9 @@ class Feature:
             self, "integrations", _feature_integrations(integrations, owner=owner)
         )
         object.__setattr__(
-            self, "exception_handlers", error_handlers(declared, owner=owner)
+            self,
+            "exception_handlers",
+            exception_handler_map(exception_handlers, owner=owner),
         )
         object.__setattr__(self, "errors", declared)
         object.__setattr__(
@@ -143,13 +147,11 @@ def feature_for_test(
             return feature
         return replace(feature, integrations=FeatureParts(parts))
     registry = feature.error_registry
-    handlers = tuple(
-        error for error in feature.errors if isinstance(error, ErrorHandler)
-    )
     return Feature(
         name=feature.name,
         providers=feature.providers,
-        errors=(*(tuple(registry) if registry is not None else ()), *handlers),
+        errors=tuple(registry) if registry is not None else (),
+        exception_handlers=feature.exception_handlers,
     )
 
 
@@ -163,21 +165,12 @@ def _feature_integrations(value: object, *, owner: str) -> FeatureParts:
     return value
 
 
-def _declared_routers(
-    values: Sequence[APIRouter | WebSocket], *, owner: str
-) -> tuple[APIRouter | WebSocket, ...]:
-    parameter = f"{owner} routers"
-    if all(isinstance(value, APIRouter) for value in values):
-        return unique_instances(values, APIRouter, parameter)
-    accepted = (APIRouter, websocket_type())
-    declared: list[APIRouter | WebSocket] = []
-    for index, value in enumerate(values):
-        if not isinstance(value, accepted):
-            msg = f"{parameter}[{index}] must be an APIRouter or WebSocket instance"
-            raise FeatureConfigurationError(msg)
-        declared.append(value)
-    unique_instances(declared, object, parameter)
-    return tuple(declared)
+def _declared_sockets(
+    sockets: Sequence[WebSocket], *, owner: str
+) -> tuple[WebSocket, ...]:
+    if not sockets:
+        return ()
+    return unique_instances(sockets, websocket_type(), f"{owner} sockets")
 
 
 def _validate_lifespan(

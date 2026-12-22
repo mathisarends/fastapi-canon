@@ -35,17 +35,14 @@ def middleware_dependencies(declared: Middleware) -> tuple[tuple[str, Any], ...]
     return injection.dependencies
 
 
-class OuterMiddleware(Middleware):
-    pass
-
-
 def install_middleware(
-    app: FastAPI, declared: tuple[Middleware, ...]
+    app: FastAPI,
+    declared: tuple[Middleware, ...],
+    *,
+    outer: tuple[Middleware, ...],
 ) -> tuple[ApplicationLifespan, ...]:
     startup = _StartupFailure()
-    inner = tuple(entry for entry in declared if not isinstance(entry, OuterMiddleware))
-    outer = tuple(entry for entry in declared if isinstance(entry, OuterMiddleware))
-    bound = tuple(_bind(app, entry, startup) for entry in inner)
+    bound = tuple(_bind(app, entry, startup) for entry in declared)
     bound_outer = tuple(_bind(app, entry, startup) for entry in outer)
     app.user_middleware[:0] = bound
     if bound_outer:
@@ -53,7 +50,7 @@ def install_middleware(
     injected = any(
         entry is not original
         for entry, original in zip(
-            (*bound, *bound_outer), (*inner, *outer), strict=True
+            (*bound, *bound_outer), (*declared, *outer), strict=True
         )
     )
     return (startup,) if injected else ()

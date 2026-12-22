@@ -10,14 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 from starlette.types import Lifespan
 
-from fastapi_canon import (
-    Bundle,
-    Composition,
-    ErrorHandler,
-    Feature,
-    Inject,
-    Router,
-)
+from fastapi_canon import Bundle, Composition, Feature, Inject, Router
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import (
     Installer,
@@ -114,7 +107,7 @@ def test_bundle_selection_keeps_providers_and_runs_lifespans_in_installation_ord
     auth, audit, watchlist, worker = _production(events).features
     kernel = Bundle(name="kernel", features=[auth, worker])
     trading = Bundle(name="trading", features=[watchlist])
-    production = Composition(features=[kernel, trading, audit])
+    production = Composition(bundles=[kernel, trading], features=[audit])
     selected = production.for_test(bundles=[trading], features=[audit])
 
     with TestClient(selected.build(FastAPI())) as client:
@@ -200,7 +193,7 @@ def _production(events: list[str]) -> Composition:
                 name="auth",
                 routers=[auth_router],
                 providers=[AuthProvider],
-                errors=[ErrorHandler(error=NotSignedInError, handler=not_signed_in)],
+                exception_handlers={NotSignedInError: not_signed_in},
                 lifespan=_recording(events, "auth"),
             ),
             Feature(name="audit", lifespan=_recording(events, "audit")),

@@ -52,14 +52,17 @@ composition = Composition(
 
 ## Update exception handling
 
-Catch `fastapi_canon.errors.CanonError` for any Canon failure. `ConfigurationError`
-and its subclasses remain `ValueError`.
+Catch `RpcLookupError` from `fastapi_canon.websockets` instead of `KeyError` when
+`CanonWebSocketRouter.endpoint()` receives an unknown name.
 
-| Failure | Catch |
+Existing `ValueError` and `RuntimeError` handlers keep working. To handle one kind
+of failure, catch its Canon exception. `fastapi_canon.errors.CanonError` covers
+all of them.
+
+| Failure | Exception |
 | --- | --- |
-| Database used in the wrong state | `DatabaseStateError` from `fastapi_canon.integrations.database` |
-| Migration revision or schema check | `MigrationError` from the same module |
-| Schema cleanup after tests | `SchemaCleanupError` from the same module |
+| Migration revision or schema check | `MigrationError` from `fastapi_canon.integrations.database` |
+| Schema cleanup after tests | `SchemaCleanupError` from `fastapi_canon.integrations.database` |
 | Client generation | `GenerationError` from `fastapi_canon.codegen` |
 | Missing optional dependency | `MissingDependencyError` from `fastapi_canon.errors` |
 

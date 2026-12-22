@@ -30,7 +30,7 @@ async def profile() -> ProfileResult:
     return ProfileResult(name="Mathis")
 
 
-app = Composition(features=[Feature(name="service", routers=[session])]).build(
+app = Composition(features=[Feature(name="service", sockets=[session])]).build(
     FastAPI(title="Service")
 )
 

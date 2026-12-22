@@ -31,9 +31,9 @@ def create_app() -> FastAPI:
     sales = Bundle(name="sales", features=[Feature(name="orders", routers=[public])])
     admin = Bundle(
         name="admin",
-        features=[Feature(name="reports", routers=[internal, channel])],
+        features=[Feature(name="reports", routers=[internal], sockets=[channel])],
     )
-    return Composition(features=[sales, admin]).build(FastAPI())
+    return Composition(bundles=[sales, admin]).build(FastAPI())
 
 
 def test_each_sdk_uses_its_own_bundle_contract_online_and_offline(

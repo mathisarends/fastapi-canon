@@ -762,6 +762,6 @@ class _ASGIConnection:
                         rejection, self._body.decode("utf-8", errors="replace")
                     )
             case _:
-                raise RpcStateError(
+                raise ConfigurationError(
                     f"Unsupported ASGI WebSocket message: {message['type']}"
                 )

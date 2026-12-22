@@ -45,6 +45,8 @@ def create_app(services: Provider) -> FastAPI:
     async def remove(project_id: int, delete_project: Inject[DeleteProject]) -> bool:
         return await delete_project(project_id)
 
-    feature = Feature(name="projects", routers=[router, ws], providers=[services])
+    feature = Feature(
+        name="projects", routers=[router], sockets=[ws], providers=[services]
+    )
     composition = Composition(features=[feature])
     return composition.build(FastAPI())

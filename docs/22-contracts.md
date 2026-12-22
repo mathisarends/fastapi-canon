@@ -46,7 +46,7 @@ async def ping() -> str:
     return "pong"
 
 
-browser_tunnel = Feature(name="browser_tunnel", routers=[control])
+browser_tunnel = Feature(name="browser_tunnel", sockets=[control])
 app = Composition(features=(browser_tunnel,)).build(FastAPI())
 contracts = export_contracts(
     app,

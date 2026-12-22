@@ -73,7 +73,7 @@ def create_app() -> FastAPI:
     async def whoami(identity: Inject[RequestIdentity]) -> str:
         return identity.login.user
 
-    feature = Feature(name="account", routers=[ws], providers=[Dependencies])
+    feature = Feature(name="account", sockets=[ws], providers=[Dependencies])
     return Composition(features=(feature,)).build(FastAPI())
 
 

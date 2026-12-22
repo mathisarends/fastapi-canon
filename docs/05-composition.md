@@ -42,9 +42,9 @@ every declared error and validates the result before the app starts.
 `Inject[T]` works in routes, SSE streams, RPC methods and ordinary FastAPI
 dependencies, without `@inject`.
 
-Register [WebSockets](04-websockets.md) alongside routers with
-`Feature(routers=[router, socket])`. A router's prefix and gates apply only to
-sockets registered on that router.
+Register [WebSockets](04-websockets.md) with `Feature(sockets=[socket])`.
+A feature can serve sockets on their own or alongside HTTP routers. A router's
+prefix and gates apply only to sockets registered on that router.
 
 Register [background handlers](13-background.md) on a feature with
 `Feature(background=[background])`. They start with FastAPI.
@@ -60,17 +60,17 @@ from fastapi_canon import Bundle, Composition
 
 kernel = Bundle(name="kernel", features=[auth, users])
 sales = Bundle(name="sales", features=[orders, prices])
-composition = Composition(features=[kernel, sales, health])
+composition = Composition(bundles=[kernel, sales], features=[health])
 test_app = composition.for_test(bundles=[sales], features=[health]).build(FastAPI())
 ```
 
-Canon installs bundles and features in list order. Each bundle needs
+Canon installs bundles in order, then standalone features. Each bundle needs
 at least one feature. Bundle names must be unique. Feature names must be
 unique across the application. Bundles share the application's container
 and URL prefix.
 
 Read `composition.all_features` for the full installation order.
-`composition.features` keeps the bundles you passed.
+`composition.features` contains only standalone features.
 
 Select bundles and features by object or name in tests. You can also
 [export their contracts](22-contracts.md#export-an-installed-feature) or
@@ -197,9 +197,9 @@ composition = Composition(
 )
 ```
 
-Use `OuterMiddleware` in the same list for middleware that wraps FastAPI's full
-stack, such as CORS for [app-wide upload limits](08-file-transfers.md#limits).
-List middleware outermost first. Both kinds resolve `Inject[T]` constructor parameters from the
+Use `outer_middleware=` for middleware that wraps FastAPI's full stack, such as
+CORS for [app-wide upload limits](08-file-transfers.md#limits). List each group
+outermost first. Both groups resolve `Inject[T]` constructor parameters from the
 application container.
 
 ## Integrations

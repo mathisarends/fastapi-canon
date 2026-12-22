@@ -24,6 +24,7 @@ from sqlalchemy.schema import CreateSchema, DropSchema
 from sqlmodel import Field, SQLModel
 
 from fastapi_canon import Composition, Feature
+from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 from fastapi_canon.integrations.database import (
     AlembicMigrations,
@@ -336,7 +337,7 @@ def test_init_preserves_existing_revision_files(
     migrations.initialize()
     revision = tmp_path / "migrations/versions/existing.py"
     revision.write_text("# application-owned\n", encoding="utf-8")
-    with pytest.raises(MigrationError, match="empty"):
+    with pytest.raises(ConfigurationError, match="empty"):
         migrations.initialize()
     assert revision.read_text(encoding="utf-8") == "# application-owned\n"
 

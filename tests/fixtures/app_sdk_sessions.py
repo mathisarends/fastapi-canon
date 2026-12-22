@@ -52,6 +52,6 @@ async def history() -> list[str]:
     return ["ls"]
 
 
-app = Composition(features=[Feature(name="terminal", routers=[router, rpc])]).build(
-    FastAPI(title="Terminal")
-)
+app = Composition(
+    features=[Feature(name="terminal", routers=[router], sockets=[rpc])]
+).build(FastAPI(title="Terminal"))

@@ -259,10 +259,11 @@ async def test_failed_migration_check_prevents_feature_startup(
     ).build(FastAPI())
 
     async with asyncio.timeout(10):
-        with pytest.raises(MigrationError, match="No migrations found"):
+        with pytest.raises(MigrationError, match="No migrations found") as caught:
             async with app.router.lifespan_context(app):
                 pytest.fail("Startup must reject a missing migration history")
 
+    assert isinstance(caught.value, RuntimeError)
     assert started == []
 
 

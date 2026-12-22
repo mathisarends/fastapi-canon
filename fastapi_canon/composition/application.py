@@ -19,9 +19,8 @@ from .background import DEFAULT_GRACE_SECONDS, BackgroundOptions
 from .bundle import (
     Bundle,
     ProjectSelection,
-    bundles_of,
-    declared_features,
     flatten_features,
+    normalize_bundles,
     select_bundles,
     selected_feature_names,
 )
@@ -60,7 +59,8 @@ class Composition(CompositionConfig):
     def __init__(
         self,
         *,
-        features: Sequence[Feature | Bundle] = (),
+        bundles: Sequence[Bundle] = (),
+        features: Sequence[Feature] = (),
         errors: ErrorOptions | None = None,
         integrations: AppOptions | None = None,
         service: str | Service | None = None,
@@ -68,16 +68,18 @@ class Composition(CompositionConfig):
         request_logging: bool = False,
         overrides: Sequence[Provider | Callable[[], Provider]] = (),
         middleware: Sequence[Middleware] = (),
+        outer_middleware: Sequence[Middleware] = (),
         **routing: Unpack[_RootRouterOptions],
     ) -> None:
         object.__setattr__(self, "service", composition_service(service, logging))
         object.__setattr__(self, "logging", logging)
         validate_bool(request_logging, "request_logging")
         object.__setattr__(self, "request_logging", request_logging)
-        declared = declared_features(features)
-        all_features = flatten_features(declared)
-        object.__setattr__(self, "features", declared)
-        object.__setattr__(self, "bundles", bundles_of(declared))
+        groups = normalize_bundles(bundles)
+        standalone = tuple(features)
+        all_features = flatten_features(groups, standalone)
+        object.__setattr__(self, "bundles", groups)
+        object.__setattr__(self, "features", standalone)
         object.__setattr__(self, "all_features", all_features)
         object.__setattr__(
             self,
@@ -93,6 +95,11 @@ class Composition(CompositionConfig):
         )
         object.__setattr__(
             self, "middleware", unique_instances(middleware, Middleware, "middleware")
+        )
+        object.__setattr__(
+            self,
+            "outer_middleware",
+            unique_instances(outer_middleware, Middleware, "outer_middleware"),
         )
 
     def build(
@@ -150,10 +157,11 @@ class Composition(CompositionConfig):
             else app_integrations(integrations)
         )
         enabled = {type(integration) for integration in active.enabled}
-        project = ProjectSelection(selected, enabled)
+        projection = ProjectSelection(selected, enabled)
         return replace(
             self,
-            features=tuple(map(project, self.features)),
+            bundles=tuple(map(projection.bundle, self.bundles)),
+            features=tuple(map(projection.feature, self.features)),
             integrations=active,
         )
 

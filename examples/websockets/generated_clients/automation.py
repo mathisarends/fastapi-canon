@@ -165,7 +165,8 @@ app = Composition(
     features=[
         Feature(
             name="automation",
-            routers=[frames_router, cdp_router, tasks, tabs, screencast],
+            routers=[frames_router, cdp_router],
+            sockets=[tasks, tabs, screencast],
         ),
     ]
 ).build(FastAPI(title="Automation", description="Typed JSON-RPC API."))

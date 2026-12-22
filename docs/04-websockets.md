@@ -22,7 +22,7 @@ async def history(task_id: int, feed: Inject[TaskEvents]) -> AsyncIterator[TaskU
         yield update
 
 
-tasks = Feature(name="tasks", routers=[socket], providers=[TaskProvider])
+tasks = Feature(name="tasks", sockets=[socket], providers=[TaskProvider])
 ```
 
 `WebSocket` declares a server endpoint. Every client opens its own connection.

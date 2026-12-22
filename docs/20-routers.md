@@ -153,7 +153,7 @@ rejects `response_model=` and `response=`.
 Use `router.include_websocket(socket)` when the socket should inherit the
 router's prefix, dependencies and access gates. Register the router once
 with the feature. For an independent path, use
-[`Feature(routers=[socket])`](04-websockets.md).
+[`Feature(sockets=[socket])`](04-websockets.md).
 
 ```python
 from typing import Annotated

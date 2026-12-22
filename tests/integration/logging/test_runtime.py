@@ -239,7 +239,7 @@ def test_websocket_logging_and_telemetry_follow_the_application(
             return title
 
         app = Composition(
-            features=[Feature(name="tasks", routers=[tasks])],
+            features=[Feature(name="tasks", sockets=[tasks])],
             service="tasks",
             logging=Logging(),
             integrations=AppIntegrations(telemetry=telemetry),
@@ -292,7 +292,7 @@ def test_excluded_websocket_does_not_create_rpc_spans() -> None:
             exclude=lambda scope: scope["type"] == "websocket",
         )
         app = Composition(
-            features=[Feature(name="tasks", routers=[tasks])],
+            features=[Feature(name="tasks", sockets=[tasks])],
             integrations=AppIntegrations(telemetry=telemetry),
         ).build(FastAPI())
         with TestClient(app) as client, client.websocket_connect("/rpc") as socket:
@@ -536,7 +536,7 @@ async def test_websockets_do_not_inherit_context(
         return "pong"
 
     app = Composition(
-        features=[Feature(name="tasks", routers=[tasks])],
+        features=[Feature(name="tasks", sockets=[tasks])],
         service="tasks",
         logging=Logging(),
     ).build(FastAPI())

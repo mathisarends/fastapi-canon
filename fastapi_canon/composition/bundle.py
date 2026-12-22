@@ -23,38 +23,28 @@ class Bundle:
         object.__setattr__(self, "features", _bundle_features(name, features))
 
 
-def declared_features(
-    values: Sequence[Feature | Bundle],
-) -> tuple[Feature | Bundle, ...]:
-    raw: object = values
+def normalize_bundles(bundles: Sequence[Bundle]) -> tuple[Bundle, ...]:
+    raw: object = bundles
     if not isinstance(raw, Sequence) or isinstance(raw, str):
-        raise FeatureConfigurationError(
-            "features must be a sequence of Feature or Bundle objects"
-        )
-    declared: list[Feature | Bundle] = []
-    items: Sequence[object] = values
-    for index, value in enumerate(items):
-        if not isinstance(value, (Feature, Bundle)):
-            msg = f"features[{index}] must be a Feature or Bundle instance"
-            raise FeatureConfigurationError(msg)
-        declared.append(value)
-    _validate_bundles(bundles_of(declared))
-    return tuple(declared)
+        raise FeatureConfigurationError("bundles must be a sequence of Bundle objects")
+    result = unique_instances(bundles, Bundle, "bundles")
+    names: set[str] = set()
+    for bundle in result:
+        if bundle.name in names:
+            raise FeatureConfigurationError(
+                f"bundle name {bundle.name!r} is duplicated"
+            )
+        names.add(bundle.name)
+    return result
 
 
-def bundles_of(declared: Sequence[Feature | Bundle]) -> tuple[Bundle, ...]:
-    return tuple(item for item in declared if isinstance(item, Bundle))
-
-
-def flatten_features(declared: Sequence[Feature | Bundle]) -> tuple[Feature, ...]:
+def flatten_features(
+    bundles: Sequence[Bundle], features: Sequence[Feature]
+) -> tuple[Feature, ...]:
     members: list[Feature] = []
-    for item in declared:
-        match item:
-            case Bundle():
-                members.extend(item.features)
-            case Feature():
-                members.append(item)
-    result = unique_instances(members, Feature, "features")
+    for bundle in bundles:
+        members.extend(bundle.features)
+    result = unique_instances((*members, *features), Feature, "features")
     validate_unique_feature_names(result)
     return result
 
@@ -109,23 +99,18 @@ class ProjectSelection:
         self._selected = selected
         self._enabled = enabled
 
-    def __call__(self, item: Feature | Bundle) -> Feature | Bundle:
-        match item:
-            case Bundle():
-                members = tuple(map(self._feature, item.features))
-                if all(
-                    left is right
-                    for left, right in zip(members, item.features, strict=True)
-                ):
-                    return item
-                return Bundle(name=item.name, features=members)
-            case Feature():
-                return self._feature(item)
-
-    def _feature(self, feature: Feature) -> Feature:
+    def feature(self, feature: Feature) -> Feature:
         return feature_for_test(
             feature, selected=feature.name in self._selected, enabled=self._enabled
         )
+
+    def bundle(self, bundle: Bundle) -> Bundle:
+        members = tuple(map(self.feature, bundle.features))
+        if all(
+            left is right for left, right in zip(members, bundle.features, strict=True)
+        ):
+            return bundle
+        return Bundle(name=bundle.name, features=members)
 
 
 def _selected_bundle(installed: Sequence[Bundle], item: Bundle | str) -> Bundle:
@@ -143,17 +128,6 @@ def _selected_bundle(installed: Sequence[Bundle], item: Bundle | str) -> Bundle:
             raise FeatureConfigurationError(
                 "Select the exact Bundle instances passed to Composition"
             )
-
-
-def _validate_bundles(bundles: tuple[Bundle, ...]) -> None:
-    unique_instances(bundles, Bundle, "bundles")
-    names: set[str] = set()
-    for bundle in bundles:
-        if bundle.name in names:
-            raise FeatureConfigurationError(
-                f"bundle name {bundle.name!r} is duplicated"
-            )
-        names.add(bundle.name)
 
 
 def _validate_bundle_name(name: object) -> None:

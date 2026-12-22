@@ -15,7 +15,7 @@ from starlette.responses import Response
 from starlette.types import ASGIApp, Message, Receive, Send
 from starlette.types import Scope as ASGIScope
 
-from fastapi_canon import Composition, Feature, Inject, OuterMiddleware, Router
+from fastapi_canon import Composition, Feature, Inject, Router
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import AppIntegrations
 from fastapi_canon.integrations.opentelemetry import Telemetry
@@ -135,9 +135,11 @@ def test_declared_order_is_outermost_first_around_earlier_middleware() -> None:
         features=[_feature(RoutesProvider)],
         middleware=[
             Middleware(Recording, name="first", log=log),
-            OuterMiddleware(Recording, name="outer-first", log=log),
             Middleware(Recording, name="second", log=log),
-            OuterMiddleware(Recording, name="outer-second", log=log),
+        ],
+        outer_middleware=[
+            Middleware(Recording, name="outer-first", log=log),
+            Middleware(Recording, name="outer-second", log=log),
         ],
     )
     composition.build(app)
@@ -165,10 +167,8 @@ def test_outer_cors_applies_to_application_body_limit_problems() -> None:
         return body
 
     composed = Composition(
-        middleware=[
-            OuterMiddleware(
-                CORSMiddleware, allow_origins=[origin], allow_methods=["POST"]
-            ),
+        outer_middleware=[
+            Middleware(CORSMiddleware, allow_origins=[origin], allow_methods=["POST"]),
         ]
     ).build(app)
 
@@ -195,10 +195,10 @@ def test_outer_cors_applies_to_application_body_limit_problems() -> None:
 
 
 def test_outer_middleware_is_part_of_the_installed_composition() -> None:
-    entry = OuterMiddleware(Recording, name="outer", log=[])
-    composition = Composition(middleware=[entry])
+    entry = Middleware(Recording, name="outer", log=[])
+    composition = Composition(outer_middleware=[entry])
     app = composition.build(FastAPI())
-    changed = replace(composition, middleware=())
+    changed = replace(composition, outer_middleware=())
 
     assert [issue.code for issue in changed.check(app).issues] == [
         "canon.composition.E001"
@@ -223,14 +223,12 @@ def test_injected_service_is_shared_by_one_instance_without_lifespan() -> None:
     assert seen[0] is seen[1]
 
 
-@pytest.mark.parametrize("placement", [Middleware, OuterMiddleware])
-async def test_concurrent_first_calls_create_one_instance(
-    placement: type[Middleware],
-) -> None:
+@pytest.mark.parametrize("placement", ["middleware", "outer_middleware"])
+async def test_concurrent_first_calls_create_one_instance(placement: str) -> None:
     seen: list[Routes] = []
     app = Composition(
         features=[_feature(RoutesProvider)],
-        middleware=[placement(InjectedRecording, seen=seen)],
+        **{placement: [_declared(InjectedRecording, seen=seen)]},
     ).build(FastAPI())
 
     async def request() -> None:
@@ -289,13 +287,11 @@ def test_websocket_and_lifespan_scopes_pass_through() -> None:
     assert log == ["lifespan:outer", "websocket:outer"]
 
 
-@pytest.mark.parametrize("placement", [Middleware, OuterMiddleware])
-def test_missing_binding_is_a_preflight_issue_and_fails_build(
-    placement: type[Middleware],
-) -> None:
+@pytest.mark.parametrize("placement", ["middleware", "outer_middleware"])
+def test_missing_binding_is_a_preflight_issue_and_fails_build(placement: str) -> None:
     composition = Composition(
         features=[_feature(RoutesProvider)],
-        middleware=[placement(NeedsUnbound)],
+        **{placement: [_declared(NeedsUnbound)]},
     )
 
     report = composition.check(FastAPI())
@@ -322,10 +318,8 @@ def test_explicit_argument_for_an_injected_parameter_is_rejected() -> None:
         composition.build(FastAPI())
 
 
-@pytest.mark.parametrize("placement", [Middleware, OuterMiddleware])
-def test_startup_failure_unwinds_the_composed_lifespan(
-    placement: type[Middleware],
-) -> None:
+@pytest.mark.parametrize("placement", ["middleware", "outer_middleware"])
+def test_startup_failure_unwinds_the_composed_lifespan(placement: str) -> None:
     events: list[str] = []
 
     async def resource() -> AsyncIterator[Resource]:
@@ -345,7 +339,7 @@ def test_startup_failure_unwinds_the_composed_lifespan(
                 Telemetry.disabled(), shutdown=lambda: events.append("shutdown")
             )
         ),
-        middleware=[placement(NeedsBroken)],
+        **{placement: [_declared(NeedsBroken)]},
     ).build(FastAPI())
 
     with pytest.raises(RuntimeError, match="cannot create service"), TestClient(app):
@@ -365,11 +359,14 @@ def test_constructor_rejects_invalid_entries(entries: object) -> None:
 
 def test_override_and_replace_keep_declared_middleware() -> None:
     entry = Middleware(Recording, name="kept", log=[])
-    outer = OuterMiddleware(Recording, name="outer", log=[])
+    outer = Middleware(Recording, name="outer", log=[])
     composition = Composition(
         features=[_feature(RoutesProvider)],
-        middleware=[entry, outer],
+        middleware=[entry],
+        outer_middleware=[outer],
     ).override(RoutesProvider)
 
-    assert composition.middleware == (entry, outer)
-    assert replace(composition, request_logging=True).middleware == (entry, outer)
+    assert composition.middleware == (entry,)
+    assert composition.outer_middleware == (outer,)
+    assert replace(composition, request_logging=True).middleware == (entry,)
+    assert replace(composition, request_logging=True).outer_middleware == (outer,)

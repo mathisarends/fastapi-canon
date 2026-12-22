@@ -1,5 +1,4 @@
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass
 
 from fastapi import APIRouter
 from starlette.types import ExceptionHandler
@@ -14,60 +13,42 @@ from fastapi_canon.routing import (
 from fastapi_canon.traversal import iter_contract_routes
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ErrorHandler:
-    error: type[Exception]
-    handler: ExceptionHandler
-
-    def __post_init__(self) -> None:
-        error = _handled_exception(self.error)
-        if not callable(self.handler):
-            raise FeatureConfigurationError(
-                f"ErrorHandler handler for {error.__qualname__} must be callable"
-            )
-
-
-def declared_errors(
-    values: Sequence[AnyError | ErrorHandler], *, owner: str
-) -> tuple[AnyError | ErrorHandler, ...]:
-    raw_values: object = values
-    if isinstance(raw_values, str) or not isinstance(raw_values, Sequence):
-        raise FeatureConfigurationError(
-            f"{owner} errors must be a sequence of Error or ErrorHandler instances"
-        )
-    handlers = tuple(value for value in values if isinstance(value, ErrorHandler))
-    declarations = [value for value in values if not isinstance(value, ErrorHandler)]
+def declared_errors(errors: Sequence[AnyError], *, owner: str) -> tuple[AnyError, ...]:
     try:
-        errors = normalize_raises(declarations, parameter=f"{owner} errors")
+        return normalize_raises(errors, parameter=f"{owner} errors")
     except ErrorConfigurationError as error:
         raise FeatureConfigurationError(str(error)) from error
-    return (*errors, *handlers)
 
 
-def error_handlers(
-    values: Sequence[AnyError | ErrorHandler], *, owner: str
+def exception_handler_map(
+    handlers: Mapping[type[Exception], ExceptionHandler] | None, *, owner: str
 ) -> Mapping[type[Exception], ExceptionHandler]:
-    handlers: dict[type[Exception], ExceptionHandler] = {}
-    for value in values:
-        if not isinstance(value, ErrorHandler):
-            continue
-        if value.error in handlers:
+    raw_handlers: object = handlers
+    if raw_handlers is None:
+        return _HandlerMap({})
+    if not isinstance(raw_handlers, Mapping):
+        raise FeatureConfigurationError(
+            f"{owner} exception_handlers must be a mapping of "
+            "exception classes to handlers"
+        )
+    normalized: dict[type[Exception], ExceptionHandler] = {}
+    for key, handler in raw_handlers.items():
+        exception = _handled_exception(key, owner=owner)
+        if not callable(handler):
             raise FeatureConfigurationError(
-                f"{owner} errors define two handlers for {value.error.__qualname__}"
+                f"{owner} exception handler for "
+                f"{exception.__qualname__} must be callable"
             )
-        handlers[value.error] = value.handler
-    return _HandlerMap(handlers)
+        normalized[exception] = handler
+    return _HandlerMap(normalized)
 
 
 def feature_error_registry(
-    name: str,
-    routers: tuple[APIRouter, ...],
-    errors: Sequence[AnyError | ErrorHandler],
+    name: str, routers: tuple[APIRouter, ...], errors: tuple[AnyError, ...]
 ) -> ErrorRegistry | None:
-    declared = tuple(error for error in errors if not isinstance(error, ErrorHandler))
     registries: list[tuple[str, ErrorRegistry]] = []
-    if declared:
-        registries.append((name, ErrorRegistry(errors=declared)))
+    if errors:
+        registries.append((name, ErrorRegistry(errors=errors)))
     router_errors = collect_router_errors(routers, feature_name=name)
     if router_errors is not None:
         registries.append((name, router_errors))
@@ -135,12 +116,12 @@ def merge_errors(
         raise FeatureConfigurationError(msg) from error
 
 
-def _handled_exception(error: object) -> type[Exception]:
-    if not isinstance(error, type) or not issubclass(error, Exception):
+def _handled_exception(exception: object, *, owner: str) -> type[Exception]:
+    if not isinstance(exception, type) or not issubclass(exception, Exception):
         raise FeatureConfigurationError(
-            "ErrorHandler error must be an Exception subclass"
+            f"{owner} exception_handlers keys must be Exception subclasses"
         )
-    return error
+    return exception
 
 
 class _HandlerMap(Mapping[type[Exception], ExceptionHandler]):

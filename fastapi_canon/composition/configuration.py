@@ -20,8 +20,8 @@ from .feature import ErrorOptions, Feature
 
 @dataclass(frozen=True, slots=True, init=False)
 class CompositionConfig:
-    features: tuple[Feature | Bundle, ...]
-    bundles: tuple[Bundle, ...] = field(init=False, repr=False, compare=False)
+    bundles: tuple[Bundle, ...]
+    features: tuple[Feature, ...]
     all_features: tuple[Feature, ...] = field(init=False, repr=False)
     errors: ErrorOptions
     router_factory: Callable[[], APIRouter] | None
@@ -31,6 +31,7 @@ class CompositionConfig:
     request_logging: bool
     overrides: tuple[Provider | Callable[[], Provider], ...]
     middleware: tuple[Middleware, ...]
+    outer_middleware: tuple[Middleware, ...]
 
 
 def background_plan(composition: CompositionConfig) -> BackgroundPlan:

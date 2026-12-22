@@ -1062,7 +1062,7 @@ async def test_default_and_explicit_namespaces_share_one_connection() -> None:
         return title
 
     app = Composition(
-        prefix="/api", features=[Feature(name="workspace", routers=[socket])]
+        prefix="/api", features=[Feature(name="workspace", sockets=[socket])]
     ).build(FastAPI())
 
     async with _connection(app, "/api/ws") as (incoming, outgoing):

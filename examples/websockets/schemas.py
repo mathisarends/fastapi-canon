@@ -23,7 +23,7 @@ async def run(project_id: str, query: str, max_results: int = 10) -> SearchResul
     return SearchResult(items=[])
 
 
-app = Composition(features=[Feature(name="search", routers=[search])]).build(
+app = Composition(features=[Feature(name="search", sockets=[search])]).build(
     FastAPI(title="Search API")
 )
 

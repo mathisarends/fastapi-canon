@@ -11,7 +11,7 @@ async def count() -> int:
     return 3
 
 
-tasks = Feature(name="tasks", routers=[socket])
+tasks = Feature(name="tasks", sockets=[socket])
 ```
 
 Binary streams and sockets use `@router.stream()` and `@router.socket()`.

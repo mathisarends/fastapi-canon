@@ -103,7 +103,7 @@ The same `project_missing` error now covers HTTP, SSE and RPC.
 
 ```python
 app = Composition(
-    features=(Feature(name="projects", routers=[router, socket]),),
+    features=(Feature(name="projects", routers=[router], sockets=[socket]),),
     errors=ErrorOptions(type_base="https://api.example.com/problems"),
 ).build(FastAPI())
 ```

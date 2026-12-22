@@ -382,6 +382,10 @@ overrides:
       bases:
         pydantic.BaseModel: app.presentation.schema.Schema
         sqlmodel.SQLModel: app.infrastructure.database.models.DatabaseModel
+  composition-settings:
+    match: fastapi_canon.composition
+    rules:
+      complexity/excess-constructor-parameters: {severity: error, max: 10}
   generation-values:
     match: fastapi_canon.codegen
     style:

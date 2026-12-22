@@ -452,7 +452,7 @@ def test_websocket_paths_are_checked_across_composition_boundaries(
         features.insert(0, Feature(name="one", routers=[first]))
     else:
         socket = WebSocket("/v1" + first_path, name="first")
-        features.insert(0, Feature(name="one", routers=[socket]))
+        features.insert(0, Feature(name="one", sockets=[socket]))
     factory_calls: list[str] = []
 
     def router_factory() -> Router:
@@ -501,7 +501,7 @@ def test_missing_rpc_method_bindings_fail_without_starting_resources(
         features=[
             Feature(
                 name="stores",
-                routers=[socket],
+                sockets=[socket],
                 providers=[LazyProvider(events)] if unrelated_provider else [],
             )
         ],

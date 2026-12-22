@@ -18,11 +18,9 @@ def websocket_type() -> type[WebSocket]:
     return WebSocket
 
 
-def mounted_router(router: APIRouter | WebSocket) -> APIRouter:
-    if isinstance(router, APIRouter):
-        return router
+def socket_router(socket: WebSocket) -> APIRouter:
     from fastapi_canon.websockets.adapters import mount_websocket
 
-    mounted = CanonRouter()
-    mount_websocket(mounted, router)
-    return mounted
+    router = CanonRouter()
+    mount_websocket(router, socket)
+    return router

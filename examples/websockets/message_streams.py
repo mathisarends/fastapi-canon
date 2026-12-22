@@ -46,7 +46,7 @@ async def job_changes(events: Inject[JobEvents]) -> AsyncIterator[JobUpdate]:
 providers = Provider()
 providers.provide(JobEvents, scope=Scope.APP)
 app = Composition(
-    features=[Feature(name="jobs", routers=[jobs], providers=[providers])]
+    features=[Feature(name="jobs", sockets=[jobs], providers=[providers])]
 ).build(FastAPI(title="Jobs"))
 
 
