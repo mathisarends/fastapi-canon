@@ -14,12 +14,14 @@ from .gates import (
     Gate,
     GateStep,
     Requirements,
+    ValueDependency,
     admission_requirements,
     authenticated,
     gate,
     gate_errors,
     gate_requirements,
     gate_steps,
+    supplied_types,
 )
 from .http import (
     APIRouteOptions,
@@ -36,6 +38,7 @@ from .injection import (
     GateValues,
     Inject,
     ScopeFactory,
+    SessionGateValues,
     bind_gate_values,
     gate_scope,
     injected_dependency,
@@ -61,6 +64,8 @@ __all__ = [
     "RouteOptions",
     "RouterOptions",
     "ScopeFactory",
+    "SessionGateValues",
+    "ValueDependency",
     "admission_requirements",
     "admission_scope",
     "authenticated",
@@ -76,4 +81,5 @@ __all__ = [
     "is_scope_factory",
     "normalize_raises",
     "route_provenance",
+    "supplied_types",
 ]

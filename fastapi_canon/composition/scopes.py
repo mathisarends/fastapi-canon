@@ -8,26 +8,33 @@ from inspect import getattr_static, iscoroutinefunction
 from dishka import AsyncContainer, DependencyKey, Provider, Scope
 from dishka.dependency_source import Factory
 from dishka.entities.factory_type import FactoryType
-from dishka.integrations.starlette import ContainerMiddleware
-from fastapi import APIRouter, Depends, FastAPI, Request
+from fastapi import APIRouter, Depends, FastAPI, Request, WebSocket
 from starlette.requests import HTTPConnection
-from starlette.types import Receive, Send
+from starlette.types import ASGIApp, Receive, Send
 from starlette.types import Scope as ASGIScope
 
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.routing import (
     GateValues,
     ScopeFactory,
+    SessionGateValues,
     bind_gate_values,
     gate_scope,
 )
 
 
-def identity_provider(identities: frozenset[type]) -> Provider:
+def gate_value_provider(
+    supplied: frozenset[type], *, session: frozenset[type]
+) -> Provider:
     provider = Provider(scope=Scope.REQUEST)
     provider.from_context(GateValues)
-    for identity in identities:
-        provider.provide(_identity_factory(identity), provides=identity)
+    provider.from_context(SessionGateValues, scope=Scope.SESSION)
+    for value_type in supplied - session:
+        provider.provide(_request_value(value_type), provides=value_type)
+    for value_type in session:
+        provider.provide(
+            _session_value(value_type), provides=value_type, scope=Scope.SESSION
+        )
     return provider
 
 
@@ -45,8 +52,9 @@ class ServiceScope[ServiceT](ScopeFactory):
 
     @asynccontextmanager
     async def __call__(self) -> AsyncGenerator[ServiceT]:
+        values = self._gate_values
         context = (
-            {GateValues: self._identities} if self._identities is not None else None
+            None if values is None else {GateValues: values, SessionGateValues: values}
         )
         async with self._container(context=context, scope=Scope.REQUEST) as scoped:
             yield await scoped.get(self._service, component=self._component)
@@ -68,7 +76,7 @@ class Scoped[UseCaseT](ScopeFactory):
         *args: Parameters.args,
         **kwargs: Parameters.kwargs,
     ) -> ResultT:
-        scope = bind_gate_values(self._scope, self._identities)
+        scope = bind_gate_values(self._scope, self._gate_values)
         async with scope() as use_case:
             return await use_case(*args, **kwargs)
 
@@ -143,14 +151,6 @@ def scoped_factories(
     return factories
 
 
-class _SocketScopeMiddleware(ContainerMiddleware):
-    async def __call__(self, scope: ASGIScope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http":
-            await self.app(scope, receive, send)
-        else:
-            await super().__call__(scope, receive, send)
-
-
 def dependency_available(
     container: AsyncContainer | None, key: DependencyKey, through_scope: Scope
 ) -> bool:
@@ -197,6 +197,24 @@ def install_scopes(app: FastAPI, container: AsyncContainer) -> None:
     app.router.dependencies = [dependency, *dependencies]
 
 
+class _SocketScopeMiddleware:
+    def __init__(self, app: ASGIApp) -> None:
+        self._app = app
+
+    async def __call__(self, scope: ASGIScope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "websocket":
+            await self._app(scope, receive, send)
+            return
+        socket = WebSocket(scope, receive, send)
+        container: AsyncContainer = socket.app.state.dishka_container
+        async with container(
+            {WebSocket: socket, SessionGateValues: gate_scope(socket)},
+            scope=Scope.SESSION,
+        ) as session:
+            socket.state.dishka_container = session
+            await self._app(scope, receive, send)
+
+
 def _dependency_factory(
     container: AsyncContainer | None, key: DependencyKey, through_scope: Scope
 ) -> Factory | None:
@@ -225,11 +243,13 @@ async def _http_request_scope(
     if not isinstance(connection, Request):
         yield
         return
+    values = gate_scope(connection)
     async with connection.app.state.dishka_container(
         {
             Request: connection,
             HTTPConnection: connection,
-            GateValues: gate_scope(connection),
+            GateValues: values,
+            SessionGateValues: values,
         },
         scope=Scope.REQUEST,
     ) as container:
@@ -240,8 +260,15 @@ async def _http_request_scope(
             connection.state.dishka_container = connection.app.state.dishka_container
 
 
-def _identity_factory(identity: type) -> Callable[[GateValues], object]:
-    def resolve(scope: GateValues) -> object:
-        return scope.get(identity)
+def _request_value(value_type: type) -> Callable[[GateValues], object]:
+    def resolve(values: GateValues) -> object:
+        return values.get(value_type)
+
+    return resolve
+
+
+def _session_value(value_type: type) -> Callable[[SessionGateValues], object]:
+    def resolve(values: SessionGateValues) -> object:
+        return values.get(value_type)
 
     return resolve

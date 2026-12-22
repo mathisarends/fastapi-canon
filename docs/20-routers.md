@@ -253,9 +253,8 @@ async def live(socket: Inject[Socket], user: Inject[CurrentUser]) -> None:
 socket = WebSocket("/rpc", default_namespace="projects")
 
 
-@socket.method(requires=can_manage)
-async def name(project_id: int, store: Inject[ProjectStore]) -> str:
-    project = await store.get(project_id)
+@socket.method(requires=open_project)
+async def name(project_id: int, project: Inject[Project]) -> str:
     return project.name
 
 
@@ -268,11 +267,12 @@ async def changes(project_id: int) -> AsyncIterator[ProjectEvent]:
 router.include_websocket(socket)
 ```
 
-| Declaration | When Canon checks access |
-| --- | --- |
-| `WebSocket`, its parent router, `@router.socket` or `@router.stream` | Before accepting the WebSocket |
-| `socket.method` | On every call, after parameter validation |
-| `socket.stream` | On each open, before issuing a stream ID |
+| Gate on | Runs | Its value lives for |
+| --- | --- | --- |
+| HTTP or SSE route | Before the handler | One request, including the SSE generator |
+| `WebSocket`, its parent router, `@router.socket` or `@router.stream` | Before accepting the WebSocket | One connection |
+| `socket.method` | On every call, after parameter validation | One call |
+| `socket.stream` | On each open, before issuing a stream ID | One subscription |
 
 Denying a call or subscription leaves the connection open. Long-running handlers
 must recheck permissions that can change.
@@ -284,7 +284,9 @@ must recheck permissions that can change.
 - Take `HTTPConnection` from `starlette.requests` in a shared `@authenticated`
   function.
 - Return a value that stays usable after the request scope closes. Canon
-  authenticates once per connection and reuses it.
+  authenticates once per connection and reuses the identity.
+- Name the gate's arguments as in the method. Other gates run for every call, so
+  each call injects the value for its own arguments.
 
 Declare a gate's errors with `raises=`. A refused handshake answers with
 [Problem Details](02-errors.md#what-the-client-receives), like an HTTP route. Keep

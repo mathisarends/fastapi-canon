@@ -1,10 +1,11 @@
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import chain
 from typing import Any
 
 from dishka import DependencyKey, Scope
 from fastapi import FastAPI
+from fastapi.params import Depends
 from pydantic import JsonValue
 
 from fastapi_canon.diagnostics import CheckIssue, CheckResult, qualified_name
@@ -36,13 +37,15 @@ OPENRPC = OpenRpcExporter()
 
 
 class RegisteredRpcRoute(IntegrationRoute):
-    __slots__ = ("_roots", "identities")
+    __slots__ = ("_roots", "operation_gates")
 
     def __init__(
-        self, roots: Callable[[], DependencyRoots], identities: frozenset[type]
+        self,
+        roots: Callable[[], DependencyRoots],
+        operation_gates: Mapping[str, Sequence[Depends]],
     ) -> None:
         self._roots = roots
-        self.identities = identities
+        self.operation_gates = operation_gates
 
     @property
     def contract(self) -> OpenRpcExporter:

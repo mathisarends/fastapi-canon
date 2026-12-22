@@ -78,6 +78,9 @@ All notable changes to `fastapi-canon` are documented in this file.
   [`Router(include=..., raises=...)`](docs/24-upgrading.md#assemble-with-composition).
 - Import `Inject` from `fastapi_canon` in MCP tools instead of
   `fastapi_canon.integrations.mcp`.
+- Annotate every `@gate` function with `-> bool` or the class it returns. Other
+  annotations, or none, fail at startup. Keep one gate per returned class on an
+  operation, including `@authenticated`.
 - Import `render_openrpc` and `OPENRPC_VERSION` from
   `fastapi_canon.websockets.openrpc` instead of `fastapi_canon.websockets.schema`.
 - Replace `schema=` on `CanonResponse.binary()` and `.stream()` with
@@ -96,6 +99,9 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Added
 
+- Return a class from [`@gate`](docs/05-composition.md#access-gates) to supply the
+  checked value through `Inject[T]` on every transport. RPC gates supply a new value
+  for each call.
 - Catch `fastapi_canon.errors.CanonError` for any Canon failure, or a
   [narrower type](docs/24-upgrading.md#update-exception-handling) such as
   `MigrationError`.

@@ -7,6 +7,7 @@ from typing import Any, Protocol, TypeAliasType, cast, get_origin
 from fastapi_canon.errors import ContainerUnavailableError
 from fastapi_canon.routing import (
     GateScope,
+    GateValues,
     injected_dependency,
     is_scope_factory,
 )
@@ -53,9 +54,9 @@ class ContextResolver(RpcResolver):
         return self._values
 
     async def resolve[DependencyT](self, dependency: type[DependencyT]) -> DependencyT:
-        identities = self._values.get(GateScope)
-        if isinstance(identities, GateScope) and dependency in identities:
-            return cast(DependencyT, identities.get(dependency))
+        gates = self._values.get(GateScope)
+        if isinstance(gates, GateScope) and dependency in gates:
+            return cast(DependencyT, gates.get(dependency))
         if dependency in self._values:
             return cast(DependencyT, self._values[dependency])
         return await self._resolver.resolve(dependency)
@@ -64,6 +65,15 @@ class ContextResolver(RpcResolver):
     async def enter_scope(self) -> AsyncGenerator[RpcResolver, None]:
         async with call_scope(self._resolver) as resolver:
             yield ContextResolver(resolver, self._values)
+
+    def supply(self, values: GateValues) -> None:
+        supply_values(self._resolver, values)
+
+
+def supply_values(resolver: RpcResolver, values: GateValues) -> None:
+    supply = getattr(resolver, "supply", None)
+    if supply is not None:
+        supply(values)
 
 
 @asynccontextmanager

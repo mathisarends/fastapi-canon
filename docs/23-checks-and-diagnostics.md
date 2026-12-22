@@ -105,8 +105,8 @@ Canon checks that every `Inject[T]` in an endpoint, dependency or
 
 An SSE body runs after the HTTP request scope has closed. Inject a
 [`ServiceScope`](09-database.md#short-scopes-for-workers-and-streams) to open
-short REQUEST scopes inside the stream. The identity from `@authenticated`
-stays available.
+short REQUEST scopes inside the stream. Values from
+[gates](05-composition.md#access-gates) stay available.
 
 Custom route classes and containers you installed yourself are `skipped`.
 
@@ -115,7 +115,7 @@ Custom route classes and containers you installed yourself are `skipped`.
 Every service an RPC method, message stream or RPC gate injects needs an APP,
 SESSION or REQUEST binding. Register missing services in `Feature(providers=[...])`.
 
-Canon supplies `Connection`, path models and the mount's `context=` value itself.
+Canon supplies `Connection`, path models, gate values and the mount's `context=` value.
 Binary streams and sockets are `skipped`.
 
 ## Explain the installed HTTP composition

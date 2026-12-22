@@ -16,7 +16,7 @@ from .activity import (
 from .adapter import adapter
 from .codec import RpcCodec
 from .dependencies import call_scope
-from .dispatch import handler_arguments
+from .dispatch import AdmittedOperation, admit_operation
 from .envelopes import (
     RpcErrorData,
     RpcFailure,
@@ -140,13 +140,12 @@ class SubscriptionSession:
                 return
             self._pending_subscriptions += 1
             try:
-                if definition.gates:
-                    denied = await self._gate_error(definition, params)
-                    if denied is not None:
-                        await self._respond(
-                            request, RpcFailure.from_error(request.id, denied)
-                        )
-                        return
+                admitted = await self._admit(definition, params)
+                if isinstance(admitted, RpcError):
+                    await self._respond(
+                        request, RpcFailure.from_error(request.id, admitted)
+                    )
+                    return
                 subscription_id = str(self._next_id)
                 self._next_id += 1
                 await self._respond(
@@ -155,7 +154,7 @@ class SubscriptionSession:
                 )
             finally:
                 self._pending_subscriptions -= 1
-            task = asyncio.create_task(self._run(definition, subscription_id, params))
+            task = asyncio.create_task(self._run(admitted, subscription_id))
             self._tasks[subscription_id] = (definition.name, task)
             task.add_done_callback(lambda _: self._tasks.pop(subscription_id, None))
             return
@@ -181,14 +180,14 @@ class SubscriptionSession:
         await asyncio.gather(task, return_exceptions=True)
         await self._respond(request, RpcSuccess(id=request.id, result=None))
 
-    async def _gate_error(
+    async def _admit(
         self, definition: RpcSubscriptionDefinition, params: BaseModel | None
-    ) -> RpcError | None:
+    ) -> AdmittedOperation | RpcError:
         try:
+            if not definition.gates:
+                return await admit_operation(definition, params, self._resolver)
             async with call_scope(self._resolver) as resolver:
-                await handler_arguments(
-                    definition, params, resolver, admission_only=True
-                )
+                return await admit_operation(definition, params, resolver)
         except Exception as error:  # noqa: BLE001 -- gate and provider failures answer the open request
             mapped = self._server.map_error(
                 error, definition.name, declared=definition.raises
@@ -197,7 +196,6 @@ class SubscriptionSession:
             if scope is not None:
                 scope.outcome = RequestOutcome(None, 0.0, mapped)
             return mapped
-        return None
 
     async def _respond(self, request: RpcRequestEnvelope, response: Any) -> None:
         scope = self._request.get()
@@ -212,16 +210,13 @@ class SubscriptionSession:
             await self._send(self._codec.encode(response))
             self._responded.set(True)
 
-    async def _run(
-        self,
-        definition: RpcSubscriptionDefinition,
-        subscription_id: str,
-        params: BaseModel | None,
-    ) -> None:
+    async def _run(self, operation: AdmittedOperation, subscription_id: str) -> None:
+        definition = operation.definition
+        assert isinstance(definition, RpcSubscriptionDefinition)
         generator = None
         try:
             async with call_scope(self._resolver) as resolver:
-                arguments = await handler_arguments(definition, params, resolver)
+                arguments = await operation.arguments(resolver)
                 generator = definition.function(**arguments)
                 async for payload in generator:
                     value = adapter(definition.payload).validate_python(payload)

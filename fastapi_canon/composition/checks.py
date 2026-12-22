@@ -39,9 +39,10 @@ from .bindings import (
 )
 from .configuration import CompositionConfig, background_plan
 from .integration_routes import (
+    GateTypes,
     check_integration_routes,
+    gate_types,
     root_router,
-    verified_identities,
 )
 from .providers import (
     integration_parts,
@@ -149,7 +150,7 @@ class _CheckComposition:
         self.description: CompositionInfo | None = None
         self.installers: list[Installer] = []
         self.schema: ValidatedSchema | None = None
-        self.identities: frozenset[type] = frozenset()
+        self._gate_types = GateTypes()
         self._log = CheckLog(self.issues, self.checks)
 
     def __call__(self) -> Preparation:
@@ -368,13 +369,13 @@ class _CheckComposition:
         )
         if self._app is not None:
             routers = (self.app.router, *routers)
-        self.identities = verified_identities(
+        self._gate_types = gate_types(
             self.composition, routers, root_router(self.composition, self.routers)
         )
         container = prepare_container(
             self.composition,
             self.registry,
-            self.identities,
+            self._gate_types,
             routers=routers,
         )
         plan = background_plan(self.composition)
@@ -491,7 +492,7 @@ class _CheckComposition:
 
     @property
     def _availability(self) -> Availability:
-        return Availability(self.container, self.identities)
+        return Availability(self.container, self._gate_types.supplied)
 
     def _lifespan_dependencies(self) -> None:
         lifespans = tuple(
