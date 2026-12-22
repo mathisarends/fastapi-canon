@@ -111,7 +111,9 @@ All notable changes to `fastapi-canon` are documented in this file.
   has no route template, such as a mounted health probe.
 - SSE routes use the `route_class` and `responses=` of their router, as other
   operations do.
-- Canon's own checks run on Smelt 0.32.0. Applications need no changes.
+- `Database.for_test()` and `Telemetry.disabled()` are typed to return the subclass
+  they are called on.
+- Canon's own checks run on Smelt 0.33.0. Applications need no changes.
 
 ### Fixed
 

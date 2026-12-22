@@ -2,7 +2,7 @@
 
 [smelt.yml](../smelt.yml) extends the House Policy that ships with Smelt and adds
 Canon's layers, packages, document limits and test layout. The development
-lockfile pins `smelt-cli==0.32.0`.
+lockfile pins `smelt-cli==0.33.0`.
 
 ## Run the policy
 
@@ -88,8 +88,8 @@ and Smelt directives, `  # reason` after mypy and pylint directives.
 
 Pin the latest stable `smelt-cli` in the development group, refresh the lockfile
 and update the schema URL in the first line of `smelt.yml`. Review the
-[rule catalog](https://github.com/mathisarends/smelt/blob/v0.32.0/docs/rules/README.md)
-and the [upgrade guide](https://github.com/mathisarends/smelt/blob/v0.32.0/docs/upgrading.md),
+[rule catalog](https://github.com/mathisarends/smelt/blob/v0.33.0/docs/rules/README.md)
+and the [upgrade guide](https://github.com/mathisarends/smelt/blob/v0.33.0/docs/upgrading.md),
 then run the full policy. Remove settings that the House Policy now covers.
 
 The official Smelt skill for the pinned release is checked in under

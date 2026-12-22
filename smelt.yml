@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.32.0/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.33.0/smelt.schema.json
 version: 4
 extends: [pkg:house_policy/base.yml]
 project:
@@ -444,13 +444,7 @@ tests:
 rules:
   api/excess-package-import-paths: error
   api/missing-facade-export: error
-  modeling/duplicate-str-enum: error
-  modeling/mutually-exclusive-boolean-parameters: error
   modeling/prefer-domain-exception: error
-  layout/duplicate-module-prefix: error
-  layout/excess-module-name-parts: error
-  typing/duplicate-annotated-type: error
-  pydantic/mutable-field-in-frozen-model: error
   fastapi-canon/redundant-server-name: error
   fastapi-canon/redundant-channel-name: error
   docs/missing-document-budget: error
@@ -458,8 +452,8 @@ rules:
   tests/excess-patches: {severity: error, max: 1}
 ignore:
   - rule: layout/file-name-convention
-    paths: [pnpm-lock.yaml, fastapi_canon/skills/fastapi-canon/agents/openai.yaml]
-    reason: pnpm and the agent skill format require these exact filenames.
+    paths: [fastapi_canon/skills/fastapi-canon/agents/openai.yaml]
+    reason: The agent skill format requires this exact filename.
   - rule: layout/module-name-convention
     paths: [fastapi_canon/_version.py]
     reason: The version literal is the documented input to release.toml and the release tooling.

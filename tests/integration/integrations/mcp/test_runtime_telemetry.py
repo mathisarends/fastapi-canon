@@ -14,8 +14,8 @@ from fastapi_canon import Composition, Feature
 from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 from fastapi_canon.integrations.mcp import Mcp, McpMount, McpServer
 from fastapi_canon.integrations.opentelemetry import Instrumentation, Telemetry
+from tests.fixtures.mcp import connected
 from tests.fixtures.telemetry import SpanCapture
-from tests.integration.integrations.mcp.test_runtime import connected
 
 
 @dataclass(frozen=True)
