@@ -194,8 +194,8 @@ def test_release_validates_sources_without_importing_business_modules(
         encoding="utf-8",
     )
     result = release.validate_release(name, version, root=release_repo)
-    assert result["tag"] == f"{name}-v{version}"
-    assert len(result["commit"]) == 40
+    assert result.tag == f"{name}-v{version}"
+    assert len(result.commit) == 40
 
 
 @pytest.mark.parametrize(
@@ -261,7 +261,7 @@ def test_public_verify_plan(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         release, "_run", lambda command, **kwargs: commands.append(command)
     )
-    release.verify_published({"package": "fastapi-canon", "version": "0.6.0"})
+    release.verify_published(_report("0.6.0"))
     installs = [
         command for command in commands if command[:3] == ["uv", "pip", "install"]
     ]
@@ -344,7 +344,7 @@ def test_publication_accepts_final_changelog(release_repo: Path) -> None:
     report = release.validate_release(
         "fastapi-canon", _RELEASE_VERSION, root=release_repo, publish=True
     )
-    assert report["version"] == _RELEASE_VERSION
+    assert report.version == _RELEASE_VERSION
 
 
 def test_github_release_rejects_former_repository(
@@ -426,11 +426,7 @@ def test_publication_resume_classifies_only_matching_original_artifacts(
     monkeypatch: pytest.MonkeyPatch, published: dict[str, str] | None, expected: str
 ) -> None:
     monkeypatch.setattr(release, "_pypi", lambda name, version: published)
-    report = {
-        "package": "fastapi-rpckit",
-        "version": "0.1.0",
-        "artifacts": {"wheel.whl": "a", "source.tar.gz": "b"},
-    }
+    report = _report("0.1.0", {"wheel.whl": "a", "source.tar.gz": "b"})
     assert release.publication_state(report) == expected
 
 
@@ -441,13 +437,7 @@ def test_publication_resume_rejects_different_pypi_hashes(
         release, "_pypi", lambda name, version: {"wheel.whl": "unexpected"}
     )
     with pytest.raises(SystemExit, match="different artifact hashes"):
-        release.publication_state(
-            {
-                "package": "fastapi-rpckit",
-                "version": "0.1.0",
-                "artifacts": {"wheel.whl": "expected"},
-            }
-        )
+        release.publication_state(_report("0.1.0", {"wheel.whl": "expected"}))
 
 
 def test_release_workflow_keeps_dry_run_without_publish_permissions() -> None:
@@ -464,6 +454,18 @@ def test_artifact_validation_rejects_unrelated_uploads(tmp_path: Path) -> None:
     (tmp_path / "unrelated.whl").write_bytes(b"not a release")
     with pytest.raises(SystemExit, match="must contain only"):
         release.artifact_hashes("fastapi-canon", "0.2.0", tmp_path)
+
+
+def _report(version: str, artifacts: dict[str, str] | None = None) -> Any:
+    return release.ReleaseReport(
+        package="fastapi-canon",
+        version=version,
+        commit="0" * 40,
+        tag=f"fastapi-canon-v{version}",
+        pypi_url=f"https://pypi.org/project/fastapi-canon/{version}/",
+        checks=release.ReleaseChecks(metadata="passed"),
+        artifacts=artifacts or {},
+    )
 
 
 def _validate_with_cli(release_repo: Path, target_date: str, previous_date: str) -> str:

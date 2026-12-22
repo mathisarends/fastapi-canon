@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.31.0/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.32.0/smelt.schema.json
 version: 4
 extends: [pkg:house_policy/base.yml]
 project:
@@ -374,6 +374,7 @@ architecture:
 style:
   errors: {base: fastapi_canon.errors.CanonError, allow: [TypeError]}
   third_party_reexports: [fastapi, starlette, pydantic, dishka, httpx, opentelemetry]
+  discriminator_name: type
   forbidden_class_affixes: [Base, Abstract, Impl, Helper, Manager, Util, Utils, Mixin, Interface]
 overrides:
   reference-application:
@@ -442,9 +443,15 @@ tests:
 rules:
   api/excess-package-import-paths: error
   api/missing-facade-export: error
+  modeling/duplicate-str-enum: error
+  modeling/mutually-exclusive-boolean-parameters: error
   modeling/prefer-domain-exception: error
   layout/duplicate-module-prefix: error
   layout/excess-module-name-parts: error
+  typing/duplicate-annotated-type: error
+  pydantic/mutable-field-in-frozen-model: error
+  fastapi-canon/redundant-server-name: error
+  fastapi-canon/redundant-channel-name: error
   docs/missing-document-budget: error
   docs/excess-paragraph-words: {severity: error, max: 50}
   tests/excess-patches: {severity: error, max: 1}
@@ -462,7 +469,3 @@ ignore:
     paths: [fastapi_canon/error/types.py, fastapi_canon/websockets/documents.py,
       fastapi_canon/codegen/http_contract.py]
     reason: These modules own JSON Schema, OpenAPI and AsyncAPI document shapes with keys such as $ref.
-  - rule: pydantic/prefer-model
-    paths: [fastapi_canon/routing/http.py, fastapi_canon/sse/router.py, scripts/release.py,
-      scripts/benchmark_errors.py]
-    reason: Smelt bug, fix pending.
