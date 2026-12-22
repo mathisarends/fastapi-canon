@@ -3,7 +3,7 @@ import asyncio
 import pytest
 from structlog.contextvars import bind_contextvars, bound_contextvars, get_contextvars
 
-from fastapi_canon.composition.log_context import log_context
+from fastapi_canon.logging.context import log_context
 
 
 @pytest.mark.parametrize("failure", [RuntimeError, asyncio.CancelledError])

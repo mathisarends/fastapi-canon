@@ -6,8 +6,9 @@ from fastapi import FastAPI
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from fastapi_canon.composition.log_context import log_context
-from fastapi_canon.logging import RequestLogging
+from fastapi_canon.logging.config import RequestLogging
+from fastapi_canon.logging.context import log_context
+from fastapi_canon.logging.tracing import trace_fields
 
 logger = logging.getLogger("fastapi_canon.access")
 
@@ -23,20 +24,6 @@ def install_request_logging(
     app.build_middleware_stack = build_with_logging  # type: ignore[method-assign]  # Install the per-app lazy stack wrapper.
 
 
-def trace_fields() -> dict[str, str]:
-    try:
-        from opentelemetry import trace
-    except ImportError:
-        return {}
-    context = trace.get_current_span().get_span_context()
-    if not context.is_valid:
-        return {}
-    return {
-        "trace_id": f"{context.trace_id:032x}",
-        "span_id": f"{context.span_id:016x}",
-    }
-
-
 class _RequestLogging:
     def __init__(self, app: ASGIApp, options: RequestLogging | None) -> None:
         self._app = app
@@ -44,7 +31,7 @@ class _RequestLogging:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "websocket" and self._options is not None:
-            from fastapi_canon.composition.websocket_logging import WebSocketLogging
+            from fastapi_canon.logging.websockets import WebSocketLogging
             from fastapi_canon.websockets.adapters.fastapi import (
                 add_websocket_middleware,
             )
