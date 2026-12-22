@@ -50,7 +50,7 @@ class Project:
 
 
 @gate(requires=signed_in)
-async def open_project(project_id: int, account: Inject[Account]) -> Project:
+async def accessible_project(project_id: int, account: Inject[Account]) -> Project:
     return Project(f"{account.name}/{project_id}")
 
 
@@ -62,7 +62,7 @@ class Resources(Provider):
         return Feed(project.key)
 
 
-events = WebSocket("/projects/{project_id}", requires=open_project)
+events = WebSocket("/projects/{project_id}", requires=accessible_project)
 ```
 
 Add `Resources` to the feature's `providers`. Here `signed_in` supplies the
@@ -75,7 +75,7 @@ share them.
 | SESSION | One connection |
 | REQUEST | One call, or the preparation before acceptance |
 
-`open_project` runs in a REQUEST scope that closes before the connection is accepted.
+`accessible_project` runs in a REQUEST scope that closes before the connection is accepted.
 Return plain data from it, not a session or another open resource.
 
 To run code around the whole connection, pass a `yield` dependency in
