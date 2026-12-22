@@ -1,5 +1,5 @@
 import { ProblemError, TransportError, parseProblem } from "./problem";
-import type { RpcTransport as BaseRpcTransport } from {{ transport_module }};
+import type { RpcTransport as BaseRpcTransport } from "./transport";
 {% if binary_streams %}import type {
   BinaryInputTransport,
   BinaryStreamEndpoint,

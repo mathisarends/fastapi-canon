@@ -1,12 +1,11 @@
-{% if with_websocket %}import {
+import {
   RpcStreamClosed,
   RpcStreamFailed,
   RpcStreamRefused,
   openConnection,
   resolveEndpointUrl,
 } from "./core";
-{% else %}import { RpcStreamClosed, resolveEndpointUrl } from "./core";
-{% endif %}
+
 export type BinaryStreamDirection =
   "server-to-client" | "client-to-server" | "bidirectional";
 
@@ -231,7 +230,7 @@ export function resolveStreamEndpoint(
   };
 }
 
-{% if with_websocket %}export type BinaryWebSocketFactory = (
+export type BinaryWebSocketFactory = (
   url: string | URL,
   protocols?: readonly string[],
 ) => BinaryWebSocket;
@@ -435,4 +434,4 @@ function waitForOpen(socket: BinaryWebSocket): Promise<void> {
     );
   });
 }
-{% endif %}
+

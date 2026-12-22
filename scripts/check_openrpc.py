@@ -28,10 +28,8 @@ def _main() -> None:
         working = Path(temporary)
         python = working / "consumer_client"
         typescript = working / "typescript"
-        python_options = PythonClientOptions(
-            package="consumer_client", with_transport="websocket"
-        )
-        typescript_options = TypeScriptClientOptions(with_transport="websocket")
+        python_options = PythonClientOptions(package="consumer_client")
+        typescript_options = TypeScriptClientOptions()
         generate_python_client(document, python, python_options)
         generate_typescript_client(document, typescript, typescript_options)
         assert not generate_python_client(document, python, python_options, check=True)

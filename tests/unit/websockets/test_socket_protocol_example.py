@@ -22,8 +22,8 @@ function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
 }
 
-async function main(host: string): Promise<void> {
-  await using client = await CalculatorClient.connect({ host });
+async function main(baseUrl: string): Promise<void> {
+  await using client = await CalculatorClient.connect({ baseUrl });
   const operations = await client.calculator.operations();
   assert(operations.join() === "add,multiply", `operations ${operations}`);
 
@@ -39,12 +39,12 @@ async function main(host: string): Promise<void> {
   }
 }
 
-void main("__HOST__");
+void main("__BASE_URL__");
 """
 
 
 @pytest.fixture
-async def host() -> AsyncIterator[str]:
+async def base_url() -> AsyncIterator[str]:
     ready = asyncio.Event()
 
     class Server(uvicorn.Server):
@@ -59,7 +59,7 @@ async def host() -> AsyncIterator[str]:
         serving = asyncio.create_task(server.serve(sockets=[listener]))
         await asyncio.wait_for(ready.wait(), 10)
         try:
-            yield f"127.0.0.1:{port}"
+            yield f"ws://127.0.0.1:{port}"
         finally:
             server.should_exit = True
             await serving
@@ -78,11 +78,11 @@ def calc_client() -> Iterator[ModuleType]:
 
 
 async def test_the_python_binding_speaks_calc_over_a_real_socket(
-    host: str, calc_client: ModuleType
+    base_url: str, calc_client: ModuleType
 ) -> None:
     bound = importlib.import_module("calc_client.bindings.calc")
 
-    async with calc_client.CalculatorClient.connect(host=host) as client:
+    async with calc_client.CalculatorClient.connect(base_url=base_url) as client:
         assert await client.calculator.operations() == ["add", "multiply"]
         async with client.calculator.session() as calc:
             assert isinstance(calc, bound.CalcSession)
@@ -92,7 +92,7 @@ async def test_the_python_binding_speaks_calc_over_a_real_socket(
 
 
 async def test_the_typescript_binding_speaks_calc_over_a_real_socket(
-    host: str, tmp_path: Path
+    base_url: str, tmp_path: Path
 ) -> None:
     pnpm = shutil.which("pnpm.cmd") or shutil.which("pnpm")
     node = shutil.which("node.exe") or shutil.which("node")
@@ -100,7 +100,9 @@ async def test_the_typescript_binding_speaks_calc_over_a_real_socket(
         pytest.skip("Node.js and pnpm are required")
     shutil.copytree(EXAMPLE / "typescript", tmp_path / "generated")
     runner = tmp_path / "calc.test.ts"
-    runner.write_text(_RUNNER.replace("__HOST__", host), encoding="utf-8", newline="\n")
+    runner.write_text(
+        _RUNNER.replace("__BASE_URL__", base_url), encoding="utf-8", newline="\n"
+    )
     compiled = tmp_path / "compiled"
     type_check = subprocess.run(
         [

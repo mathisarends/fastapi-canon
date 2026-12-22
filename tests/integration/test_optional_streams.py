@@ -37,7 +37,7 @@ def test_core_runtime_and_cli_help_work_without_optional_tools() -> None:
         from fastapi_canon import WebSocket
         from fastapi_canon.websockets import Socket
         from fastapi_canon.cli import main
-        for args in (["--help"], ["sse", "--help"], ["websockets", "--help"]):
+        for args in (["--help"], ["contracts", "--help"], ["generate", "--help"]):
             try:
                 main(args)
             except SystemExit as result:

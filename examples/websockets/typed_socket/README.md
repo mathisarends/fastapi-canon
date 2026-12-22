@@ -17,7 +17,7 @@ message handler. Bare `Socket` remains transparent text/binary transport.
 
 ```console
 uv run --locked uvicorn examples.websockets.typed_socket.ping:app
-uv run --locked python -m fastapi_canon.websockets.codegen.cli generate --config examples/websockets/typed_socket/canon.toml
+uv run --locked fastapi-canon generate --config examples/websockets/typed_socket/fastapi-canon.toml
 ```
 
 Python:
@@ -25,7 +25,7 @@ Python:
 ```python
 from ping_client import Ping, TypedSocketClient
 
-async with TypedSocketClient.connect(host="localhost:8000") as client:
+async with TypedSocketClient.connect(base_url="ws://localhost:8000") as client:
     async with client.messages.ping() as socket:
         await socket.send(Ping(value=41))
         result = await socket.receive()
@@ -37,7 +37,9 @@ TypeScript:
 ```typescript
 import { TypedSocketClient } from "./typescript";
 
-await using client = await TypedSocketClient.connect({ host: "localhost:8000" });
+await using client = await TypedSocketClient.connect({
+  baseUrl: "ws://localhost:8000",
+});
 await using socket = await client.messages.ping();
 await socket.send({ type: "ping", value: 41 });
 const result = await socket.receive();

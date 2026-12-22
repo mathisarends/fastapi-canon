@@ -192,12 +192,11 @@ Use [`WebSocketTestClient`](13-transports.md#test-the-application) with
 
 ## Contract and generated clients
 
-Sockets and binary streams work without an RPC endpoint. Use
-`with_transport = "websocket"`. Configure the host once on `connect()` or
-set the app SDK's base URL. Pass required path arguments unescaped to each method.
+Sockets and binary streams work without an RPC endpoint. Set the base URL once on
+`connect()` or on the app SDK. Pass required path arguments unescaped to each method.
 
 ```python
-async with AutomationClient.connect(host="api.example.com") as client:
+async with AutomationClient.connect(base_url="wss://api.example.com") as client:
     async with client.browser.cdp() as socket:
         await socket.send('{"id": 1, "method": "Page.enable"}')
         async for message in socket:
@@ -205,7 +204,9 @@ async with AutomationClient.connect(host="api.example.com") as client:
 ```
 
 ```ts
-await using client = await AutomationClient.connect({ host: "api.example.com" });
+await using client = await AutomationClient.connect({
+  baseUrl: "wss://api.example.com",
+});
 await using socket = await client.browser.cdp();
 await socket.send(JSON.stringify({ id: 1, method: "Page.enable" }));
 for await (const message of socket) {

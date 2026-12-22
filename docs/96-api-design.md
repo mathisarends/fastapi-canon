@@ -1,7 +1,6 @@
 # 96. API design
 
-This page sets the design rules for the public API and lists what still breaks them.
-Remove a table once its changes are merged and keep the rules.
+Apply these rules to every change of the public API.
 
 ## Rules
 
@@ -46,15 +45,15 @@ scopes complete, and it owns one drain for all WebSocket connections.
 Import `WebSocket` and `WebSocketNamespace` from `fastapi_canon` only. JSON-RPC stays
 the wire format, but server code no longer names it.
 
-## The rest of the repository
-
-| Area | Second way | Change |
-| --- | --- | --- |
-| Client generation | `sse` and `websockets` commands with their own configuration beside `generate` | Keep `generate` and `contracts export`. Both formats stay available as targets. |
-
 `CanonResponse` keeps its prefix, because `Response` would hide FastAPI's class.
 
-## Carry it out
+## One client generator
 
-Apply the table before the next release, so applications migrate once. Add no
-aliases. List each change in the [upgrade guide](24-upgrading.md).
+`fastapi-canon generate` reads one configuration and writes every client. A new client
+format is a target of it, not another command. `contracts export` writes only the
+documents.
+
+## Change the API
+
+Replace a name without an alias and list the change in the
+[upgrade guide](24-upgrading.md).

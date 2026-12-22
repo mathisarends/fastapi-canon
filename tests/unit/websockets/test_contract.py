@@ -1,12 +1,8 @@
 from collections.abc import AsyncIterator
-from pathlib import Path
 
-import pytest
 from fastapi_canon import Error, WebSocketNamespace
-from fastapi_canon.websockets.contract import ServerVariable
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.openrpc import render_openrpc
-from fastapi_canon.websockets.schema import render_contract
 
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websockets import CamelModel
@@ -50,7 +46,6 @@ contract = contract_of(
     service,
     title="Control API",
     base_url="wss://api.example.com",
-    variables={"project_id": ServerVariable(default="demo")},
 )
 
 
@@ -72,40 +67,17 @@ def test_contract_derives_servers_and_streams() -> None:
     assert "resourceId" in document["components"]["schemas"][schema]["properties"]
 
 
-def test_render_contract_uses_service_contract() -> None:
-    text = render_contract(contract)
-    assert text == contract.to_json()
-    assert '"x-canon-code": "missing"' in text
-
-
-def test_contract_write_uses_canonical_json(tmp_path: Path) -> None:
-    path = tmp_path / "control.openrpc.json"
-    contract.write(path)
-    assert path.read_bytes() == contract.to_json().encode("utf-8")
-
-
 def test_http_base_url_is_converted_and_contract_renders_itself() -> None:
     http_contract = contract_of(
         service,
         title="Steuerung für Geräte",
         base_url="https://api.example.com",
-        variables={"project_id": ServerVariable(default="demo")},
     )
 
     document = http_contract.to_openrpc()
 
     assert document["info"]["title"] == "Steuerung für Geräte"
-    assert document["servers"][0]["url"].startswith("wss://")
+    server = document["servers"][0]
+    assert server["url"] == "wss://api.example.com/projects/{project_id}/rpc"
+    assert server["variables"] == {"project_id": {"default": "{project_id}"}}
     assert document["x-canon-binary-streams"][0]["name"] == "control.frames"
-    assert "Steuerung für Geräte" in render_contract(http_contract)
-    assert "\\u00fc" not in render_contract(http_contract)
-
-
-def test_unused_variable_is_rejected() -> None:
-    with pytest.raises(Exception, match="not present"):
-        contract_of(
-            service,
-            title="Control API",
-            base_url="wss://api.example.com",
-            variables={"unused": ServerVariable(default="x")},
-        )

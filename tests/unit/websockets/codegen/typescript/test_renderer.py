@@ -40,10 +40,12 @@ def test_the_generated_package_has_one_module_per_concern(
         "namespaces/greeting.ts",
         "namespaces/index.ts",
         "client.ts",
+        "endpoints.ts",
         "errors.ts",
         "index.ts",
         "routes.ts",
         "models.ts",
+        "transport.ts",
     }
     assert all(
         content.startswith(
@@ -123,37 +125,6 @@ def test_stably_named_remote_errors_get_their_own_module(
     assert 'static readonly code = "unknown_greeting"' in errors
 
 
-def test_transport_module_can_be_configured(document: dict[str, Any]) -> None:
-    configured = TypeScriptClientOptions(transport_module="@example/rpc")
-
-    files = render_typescript_client(document, configured)
-
-    assert (
-        'import type { RpcTransport as BaseRpcTransport } from "@example/rpc";'
-        in files["core.ts"]
-    )
-
-
-def test_api_root_and_names_are_shared_with_the_python_layout(
-    document: dict[str, Any],
-) -> None:
-    nested = deepcopy(document)
-    nested["methods"][0]["name"] = "browser.nav.navigate"
-    nested["methods"] = [nested["methods"][0]]
-    configured = TypeScriptClientOptions(
-        client_name="BrowserControlClient",
-        api_root="browser",
-        api_names={"nav": "navigation"},
-    )
-
-    files = render_typescript_client(nested, configured)
-
-    assert "namespaces/navigation.ts" in files
-    assert "export class Navigation" in files["namespaces/navigation.ts"]
-    assert "readonly navigation: Navigation;" in files["client.ts"]
-    assert 'method: "browser.nav.navigate"' in files["routes.ts"]
-
-
 def test_all_optional_params_default_to_an_empty_object(
     document: dict[str, Any],
 ) -> None:
@@ -221,7 +192,7 @@ def test_single_server_websocket_clients_accept_compact_url_overrides(
             },
         }
     ]
-    configured = TypeScriptClientOptions(with_transport="websocket")
+    configured = TypeScriptClientOptions()
 
     files = render_typescript_client(deployed, configured)
 
@@ -261,7 +232,7 @@ def test_binary_streams_generate_typed_media_clients(document: dict[str, Any]) -
             },
         }
     ]
-    configured = TypeScriptClientOptions(with_transport="websocket")
+    configured = TypeScriptClientOptions()
 
     files = render_typescript_client(deployed, configured)
     media = files["streams.ts"]
@@ -312,7 +283,7 @@ def test_writing_is_idempotent_and_check_does_not_write(
 ) -> None:
     output = tmp_path / "generated"
 
-    assert len(generate_typescript_client(document, output, options())) == 10
+    assert len(generate_typescript_client(document, output, options())) == 12
     assert generate_typescript_client(document, output, options()) == ()
     (output / "client.ts").write_text("stale\n", encoding="utf-8")
 
@@ -371,7 +342,6 @@ def test_generated_typescript_is_prettier_formatted(
     configured = TypeScriptClientOptions(
         client_name="GreetingClient",
         source="greeting.openrpc.json",
-        with_transport="websocket",
     )
     websocket_media = render_typescript_client(nested, configured)["streams.ts"]
     with (output / "media-websocket.ts").open(
@@ -430,7 +400,6 @@ def test_generated_typescript_passes_strict_type_checking(
         TypeScriptClientOptions(
             client_name="GreetingClient",
             source="greeting.openrpc.json",
-            with_transport="websocket",
         ),
     )
     consumer = tmp_path / "consumer.ts"
@@ -536,7 +505,7 @@ def test_sdk_error_types_do_not_require_upgrading_the_consumers_lib_target(
     generate_typescript_client(
         deployed,
         tmp_path / "generated",
-        TypeScriptClientOptions(with_transport="websocket"),
+        TypeScriptClientOptions(),
     )
     consumer = tmp_path / "consumer.ts"
     consumer.write_text(
@@ -613,7 +582,7 @@ def test_default_model_and_directional_aliases_compile_for_both_rpc_calls(
     generate_typescript_client(
         document,
         tmp_path / "sdk",
-        TypeScriptClientOptions(client_name="TasksClient", with_transport="websocket"),
+        TypeScriptClientOptions(client_name="TasksClient"),
     )
     consumer = tmp_path / "consumer.ts"
     consumer.write_text(

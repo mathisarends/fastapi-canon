@@ -1,0 +1,15 @@
+[codegen]
+version = 2
+app = "ping:app"
+
+[codegen.targets.python]
+generator = "websockets"
+language = "python"
+output = "python/ping_client"
+package = "ping_client"
+client-name = "TypedSocketClient"
+
+[codegen.targets.typescript]
+generator = "websockets"
+output = "typescript"
+client-name = "TypedSocketClient"

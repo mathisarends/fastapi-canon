@@ -49,17 +49,15 @@ app = RpcDefinition()
 app.socket("/union", union)
 
 
-@pytest.mark.parametrize("api_root", [None, "messages"])
 async def test_python_union_messages_round_trip(
     tmp_path: Path,
-    api_root: str | None,
 ) -> None:
     document = contract_of(app, title="Union", base_url="ws://h").to_openrpc()
     package_name = "union_client"
     generate_python_client(
         document,
         tmp_path / package_name,
-        PythonClientOptions(package=package_name, api_root=api_root),
+        PythonClientOptions(package=package_name),
     )
     with imported_package(tmp_path, package_name) as package:
 
@@ -69,8 +67,7 @@ async def test_python_union_messages_round_trip(
         client = package.UnionClient.with_transports(
             UnusedTransport(), socket_opener=opener
         )
-        namespace = client.messages if api_root is None else client
-        async with namespace.union() as socket:
+        async with client.messages.union() as socket:
             await socket.send(package.Ping(value=3))
             result = await socket.receive()
             assert isinstance(result, package.Ping)
@@ -134,17 +131,15 @@ def test_malformed_directional_contracts_are_rejected(messages) -> None:
         build_ir(document)
 
 
-@pytest.mark.parametrize("api_root", [None, "messages"])
 def test_union_clients_pass_target_formatting_and_types(
     tmp_path: Path,
-    api_root: str | None,
 ) -> None:
     document = contract_of(app, title="Union", base_url="ws://h").to_openrpc()
     python_root = tmp_path / "python_client"
     generate_python_client(
         document,
         python_root,
-        PythonClientOptions(package="python_client", api_root=api_root),
+        PythonClientOptions(package="python_client"),
     )
     for command in ("check", "format"):
         result = subprocess.run(
@@ -178,7 +173,7 @@ def test_union_clients_pass_target_formatting_and_types(
     generate_typescript_client(
         document,
         target,
-        TypeScriptClientOptions(api_root=api_root, with_transport="websocket"),
+        TypeScriptClientOptions(),
     )
     result = subprocess.run(
         [pnpm, "exec", "prettier", "--check", str(target)],

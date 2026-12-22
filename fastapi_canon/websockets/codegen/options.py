@@ -1,5 +1,4 @@
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from .bindings import ProtocolBinding
@@ -9,13 +8,7 @@ from .bindings import ProtocolBinding
 class PythonClientOptions:
     package: str
     client_name: str | None = None
-    base_model_name: str = "RpcModel"
-    api_root: str | None = None
-    api_names: Mapping[str, str] = field(default_factory=dict)
     source: str = "the OpenRPC document"
-    with_transport: str | None = None
-    extra_files: Mapping[str, str] = field(default_factory=dict)
-    extra_exports: Mapping[str, str] = field(default_factory=dict)
     bindings: tuple[ProtocolBinding, ...] = ()
     contract: str | Path | None = None
 
@@ -23,10 +16,6 @@ class PythonClientOptions:
 @dataclass(frozen=True, slots=True)
 class TypeScriptClientOptions:
     client_name: str | None = None
-    transport_module: str = "../transport"
-    api_root: str | None = None
-    api_names: Mapping[str, str] = field(default_factory=dict)
     source: str = "the OpenRPC document"
-    with_transport: str | None = None
     bindings: tuple[ProtocolBinding, ...] = ()
     contract: str | Path | None = None

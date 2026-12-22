@@ -101,58 +101,56 @@ def local_export_app(tmp_path: Path) -> Path:
     return project
 
 
-def test_installed_sse_cli_keeps_app_root_during_export(local_export_app: Path) -> None:
-    schema = local_export_app / "schema.json"
+def test_installed_export_keeps_app_root_available(local_export_app: Path) -> None:
     result = _run_installed_cli(
-        local_export_app, "sse", "schema", "--app", "app:app", "--output", schema.name
+        local_export_app,
+        "contracts",
+        "export",
+        "--app",
+        "app:app",
+        "--output-dir",
+        "contracts",
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    document = json.loads(schema.read_text(encoding="utf-8"))
-    assert document["components"]["schemas"]["Message"]["description"] == (
-        "Local message metadata"
-    )
-    client = ("--schema", schema.name, "--language", "python", "--output", "sdk")
-    result = _run_installed_cli(local_export_app, "sse", "generate", *client)
-    assert result.returncode == 0, result.stdout + result.stderr
-    result = _run_installed_cli(
-        local_export_app, "sse", "check", "--app", "app:app", *client
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert _message_description(local_export_app) == "Local message metadata"
 
 
-def test_installed_sse_sync_uses_configuration_root(local_export_app: Path) -> None:
+def test_installed_generate_uses_configuration_root(local_export_app: Path) -> None:
     config = local_export_app / "pyproject.toml"
     config.write_text(
-        '[tool.fastapi-canon.sse]\napp = "app:app"\nschema = "schema.json"\n',
+        '[tool.fastapi-canon.codegen]\nversion = 2\napp = "app:app"\n'
+        '[tool.fastapi-canon.codegen.targets.streams]\ngenerator = "sse"\n'
+        'language = "python"\noutput = "sdk"\n',
         encoding="utf-8",
     )
     working_directory = local_export_app.parent
     (working_directory / "app.py").write_text(
         "raise RuntimeError('Wrong application module')\n", encoding="utf-8"
     )
-    result = _run_installed_cli(
-        working_directory, "sse", "sync", "--config", str(config)
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    document = json.loads(
-        (local_export_app / "schema.json").read_text(encoding="utf-8")
-    )
-    assert document["components"]["schemas"]["Message"]["description"] == (
-        "Local message metadata"
-    )
+    command = ("generate", "--config", str(config))
+    written = _run_installed_cli(working_directory, *command)
+    assert written.returncode == 0, written.stdout + written.stderr
+    checked = _run_installed_cli(working_directory, *command, "--check")
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+    assert _message_description(local_export_app) == "Local message metadata"
 
 
-def test_installed_sse_cli_accepts_importable_module_names(tmp_path: Path) -> None:
+def test_installed_export_accepts_importable_module_names(tmp_path: Path) -> None:
     (tmp_path / "my-app.py").write_text(
         "from fastapi import FastAPI\napp = FastAPI(title='Local app')\n",
         encoding="utf-8",
     )
     result = _run_installed_cli(
-        tmp_path, "sse", "schema", "--app", "my-app:app", "--output", "schema.json"
+        tmp_path, "contracts", "export", "--app", "my-app:app", "--output-dir", "out"
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    document = json.loads((tmp_path / "schema.json").read_text(encoding="utf-8"))
+    document = json.loads((tmp_path / "out/openapi.json").read_text(encoding="utf-8"))
     assert document["info"]["title"] == "Local app"
+
+
+def _message_description(root: Path) -> str:
+    document = json.loads((root / "contracts/openapi.json").read_text("utf-8"))
+    return document["components"]["schemas"]["Message"]["description"]
 
 
 def _run_loaded_target(
@@ -191,29 +189,11 @@ def test_contracts_load_instances_or_one_factory_without_runtime_execution(
 
 
 @pytest.mark.parametrize("attribute", ["nested.app", "nested.factory"])
-def test_sse_export_loads_instances_or_one_factory_without_runtime_execution(
-    application_module: Path, attribute: str
-) -> None:
-    _run_loaded_target(application_module, "sse", attribute)
-    document = json.loads((application_module / "sse.json").read_text())
-    assert "paths" in document
-
-
-@pytest.mark.parametrize("attribute", ["nested.app", "nested.factory"])
 def test_generate_loads_instances_or_one_factory_without_runtime_execution(
     application_module: Path, attribute: str
 ) -> None:
     _run_loaded_target(application_module, "generate", attribute)
     assert (application_module / "sdk/.fastapi-canon-sse.json").is_file()
-
-
-def test_transport_export_rejects_a_factory_with_required_arguments(
-    application_module: Path,
-) -> None:
-    result = _run(application_module, "sse", "targets:required_factory")
-    assert result.returncode == 2
-    assert "zero-argument" in result.stderr
-    assert not (application_module / "sse.json").exists()
 
 
 @pytest.mark.parametrize(
@@ -230,6 +210,7 @@ def test_transport_export_rejects_a_factory_with_required_arguments(
         ("inspect", "eager:app", "import"),
         ("inspect", "targets:nested.missing", "attribute"),
         ("inspect", "targets:required_factory", "zero-argument"),
+        ("contracts", "targets:required_factory", "zero-argument"),
         ("inspect", "targets:async_factory", "synchronous"),
         ("inspect", "targets:generator_factory", "generator"),
         ("inspect", "targets:async_generator_factory", "generator"),
@@ -338,8 +319,6 @@ def _run(
             "--output-dir",
             "contracts",
         ]
-    elif kind == "sse":
-        arguments = ["sse", "schema", "--app", reference, "--output", "sse.json"]
     else:
         (directory / "fastapi-canon.toml").write_text(
             f'[codegen]\nversion = 2\napp = "{reference}"\n'

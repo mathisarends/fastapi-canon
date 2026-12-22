@@ -75,7 +75,7 @@
 {% endif %}{% if sockets %}            socket_opener=socket_opener,
 {% endif %}{% if dedicated %}            variables=variables,
 {% endif %}        )
-{% if with_websocket %}
+
     @classmethod
     def connect(
         cls,
@@ -105,9 +105,10 @@
         reconnect_should_retry: Callable[[Exception], bool] | None = None,
         reconnect_random: Callable[[], float] | None = None,
         on_state_change: (
-            Callable[[{{ "ServerName" if servers else "str" }}, RpcConnectionState, BaseException | None], None]
+            {% if servers %}Callable[[ServerName, RpcConnectionState, BaseException | None], None]
             | None
-        ) = None,
+{% else %}Callable[[str, RpcConnectionState, BaseException | None], None] | None
+{% endif %}        ) = None,
     ) -> ClientConnection[Self, {{ "ServerName" if servers else "str" }}]:
         """Open every declared server unless ``lazy=True`` is set."""
 
@@ -196,7 +197,7 @@
             pool=pool,
             eager=not lazy,
         )
-{% endif %}{% for route in operations %}
+{% for route in operations %}
 {{ operation(route) }}{% endfor %}{% for event in notifications %}
 {{ notification(event) }}{% endfor %}{% for item in streams %}
 {{ stream(item) }}{% endfor %}{% for item in root_sockets %}

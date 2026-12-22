@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
-from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
@@ -17,6 +15,7 @@ from .documents import (
     CloseDetails,
     ConnectionDetails,
     HandshakeError,
+    JsonObject,
     ServerDocument,
     SocketDetails,
     SocketDocument,
@@ -35,27 +34,6 @@ from .path_params import WebSocketPathParams
 from .protocol import RpcProtocol
 from .sockets import SocketProtocol
 from .streams import RpcStreamDirection
-
-ServerVariableName = str
-
-
-@dataclass(frozen=True, slots=True)
-class ServerVariable:
-    default: str
-    description: str | None = None
-    enum: tuple[str, ...] = ()
-
-    def __post_init__(self) -> None:
-        _check_variable(self.default, self.enum)
-
-    # smelt: ignore-next[typing/untyped-dict-return] -- public OpenRPC object
-    def document(self) -> dict[str, Any]:
-        value: dict[str, Any] = {"default": self.default}
-        if self.description is not None:
-            value["description"] = self.description
-        if self.enum:
-            value["enum"] = list(self.enum)
-        return value
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,13 +68,6 @@ class RpcContract:
             registry=self.registry,
         )
 
-    def to_json(self) -> str:
-        return json.dumps(self.to_openrpc(), indent=2, ensure_ascii=False) + "\n"
-
-    def write(self, path: str | Path) -> None:
-        target = Path(path)
-        target.write_text(self.to_json(), encoding="utf-8", newline="\n")
-
     def _freeze_documents(self) -> None:
         for name in ("servers", "binary_streams", "sockets"):
             frozen = tuple(
@@ -113,7 +84,6 @@ def contract_from_endpoints(
     base_url: str,
     description: str,
     handshakes: Mapping[str, tuple[AnyError, ...]] | None = None,
-    variables: Mapping[ServerVariableName, ServerVariable] | None = None,
     registry: ErrorCatalog | None = None,
 ) -> RpcContract:
     if (
@@ -129,8 +99,6 @@ def contract_from_endpoints(
     elif base_url.startswith("http://"):
         base_url = "ws://" + base_url.removeprefix("http://")
     base_url = base_url.rstrip("/")
-    supplied = dict(variables if variables is not None else {})
-    used: set[str] = set()
     servers: list[ServerDocument] = []
     streams: list[BinaryStreamDocument] = []
     sockets: list[SocketDocument] = []
@@ -154,10 +122,8 @@ def contract_from_endpoints(
                 )
         url = base_url + endpoint.path
         names = tuple(dict.fromkeys(re.findall(r"{([^{}]+)}", url)))
-        used.update(names)
-        documented = {
-            name: supplied.get(name, ServerVariable(default=f"{{{name}}}")).document()
-            for name in names
+        documented: dict[str, JsonObject] = {
+            name: {"default": f"{{{name}}}"} for name in names
         }
         document: ServerDocument | BinaryStreamDocument | SocketDocument
         match endpoint:
@@ -175,12 +141,6 @@ def contract_from_endpoints(
                 HandshakeError(status=error.status, code=error.code, title=error.title)
                 for error in handshakes[endpoint.path]
             ]
-    unused = set(supplied) - used
-    if unused:
-        raise ProtocolDefinitionError(
-            "RPC contract variables are not present in any endpoint URL: "
-            + ", ".join(sorted(unused))
-        )
     return RpcContract(
         protocol,
         title,
@@ -192,21 +152,8 @@ def contract_from_endpoints(
     )
 
 
-def _check_variable(default: object, enum: tuple[object, ...]) -> None:
-    if not isinstance(default, str):
-        raise ProtocolDefinitionError(
-            "OpenRPC server variable defaults must be strings"
-        )
-    if any(not isinstance(value, str) for value in enum):
-        raise ProtocolDefinitionError("OpenRPC server variable enums must be strings")
-    if enum and default not in enum:
-        raise ProtocolDefinitionError(
-            "OpenRPC server variable default must be one of its enum values"
-        )
-
-
 def _server(
-    endpoint: RpcEndpoint[Any], url: str, variables: dict[str, dict[str, Any]]
+    endpoint: RpcEndpoint[Any], url: str, variables: dict[str, JsonObject]
 ) -> ServerDocument:
     transport: TransportDocument = {
         "type": "websocket",
@@ -228,7 +175,7 @@ def _server(
 
 
 def _binary_stream(
-    endpoint: RpcStreamEndpoint[Any], url: str, variables: dict[str, dict[str, Any]]
+    endpoint: RpcStreamEndpoint[Any], url: str, variables: dict[str, JsonObject]
 ) -> BinaryStreamDocument:
     stream = endpoint.stream
     content_types: StreamContentTypes = {}
@@ -249,7 +196,7 @@ def _binary_stream(
 
 
 def _socket(
-    endpoint: RpcSocketEndpoint[Any], url: str, variables: dict[str, dict[str, Any]]
+    endpoint: RpcSocketEndpoint[Any], url: str, variables: dict[str, JsonObject]
 ) -> SocketDocument:
     definition = endpoint.socket
     details: SocketDetails = {}
@@ -267,7 +214,7 @@ def _socket(
 
 
 def _connection_details(
-    summary: str | None, variables: dict[str, dict[str, Any]], subprotocol: str | None
+    summary: str | None, variables: dict[str, JsonObject], subprotocol: str | None
 ) -> ConnectionDetails:
     details: ConnectionDetails = {}
     if summary:

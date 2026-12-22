@@ -5,38 +5,31 @@ This page covers the standalone SSE clients. Install `fastapi-canon[codegen]`.
 
 ## Export and generate
 
-Configure the schema and its clients in `pyproject.toml`, or in another TOML file
-that you pass with `--config`:
+Add a target for each client to `fastapi-canon.toml`:
 
 ```toml
-[tool.fastapi-canon.sse]
-app = "myapp.main:app"            # optional; omit for an externally supplied schema
-schema = "contracts/openapi.json"
+[codegen]
+version = 2
+app = "myapp.main:app"
 
-[[tool.fastapi-canon.sse.clients]]
-language = "typescript"
+[codegen.targets.web]
+generator = "sse"
 output = "web/src/generated"
 
-[[tool.fastapi-canon.sse.clients]]
+[codegen.targets.python]
+generator = "sse"
 language = "python"
 output = "sdk/generated"
-python-http-client = "httpx"      # optional, Python only
+python-http-client = "httpx"      # or "httpx2"
 ```
 
 ```sh
-uv run fastapi-canon sse sync                  # export the schema and write every client
-uv run fastapi-canon sse sync --check --diff   # check in CI without writing
+uv run fastapi-canon generate                  # export the contract and write every client
+uv run fastapi-canon generate --check --diff   # check in CI without writing
 ```
 
-Paths are relative to the configuration file. `app` also accepts a synchronous
-factory. Use a separate output directory for each client. The generator only
-removes files that it wrote itself.
-
-| Exit code | Meaning |
-| --- | --- |
-| 0 | Up to date |
-| 1 | Drift |
-| 2 | Invalid input, or a rejected diagnostic with `--strict` |
+See [client generation](../../06-codegen.md#run) for targets, offline runs and exit
+codes. The generator only removes files that it wrote itself.
 
 | Client | Needs |
 | --- | --- |
@@ -44,17 +37,10 @@ removes files that it wrote itself.
 | Python with HTTPX | Python 3.12+, `httpx>=0.28`, `pydantic>=2.11.2` |
 | Python with HTTPX2 | `httpx2>=2.13.1,<3` instead of `httpx` |
 
-### Run the steps separately
+### Use a contract from another service
 
-```sh
-uv run fastapi-canon sse schema --app myapp.main:app --output openapi.json
-uv run fastapi-canon sse generate --schema openapi.json --language python --output sdk/generated
-uv run fastapi-canon sse check --app myapp.main:app --schema openapi.json \
-  --language python --output sdk/generated
-```
-
-Pass the same options to `check` as to `generate`, including
-`--python-http-client httpx2`. Omit `--app` if another service owns the contract.
+Save the document as `contracts/openapi.json` next to the configuration and omit
+`app`. `generate` then reads the saved contract and imports no application.
 
 ### Method names
 
@@ -68,8 +54,8 @@ Pass the same options to `check` as to `generate`, including
 A few top-level groups, such as `client` and `runtime`, are reserved. Generation
 fails with the conflicting name.
 
-To generate only some streams, repeat `--include-operation OPERATION_ID` or set
-`include-operations = ["operation_id"]` on the client.
+To generate only some streams, set `include-operations = ["operation_id"]` on the
+target.
 
 The client documents each method with the operation's `summary` and `description`.
 Describe replay and retention there, because the generator cannot infer them.
@@ -143,13 +129,17 @@ validate every request.
 
 ## Source diagnostics and CI policy
 
-The generator warns about schema rules that a client does not enforce. Add
-`--strict` to fail on them, and record the ones you accept:
+The generator warns about schema rules that a client does not enforce. Set
+`strict` to fail on them, and record the ones you accept:
 
-```sh
-uv run fastapi-canon sse check --schema openapi.json --language python \
-  --output generated --diagnostics reports/python.json --strict \
-  --allow-diagnostics reviewed-python.json
+```toml
+[codegen.targets.python]
+generator = "sse"
+language = "python"
+output = "sdk/generated"
+strict = true
+diagnostics = "reports/python.json"
+allow-diagnostics = "reviewed-python.json"
 ```
 
 Copy the IDs from the report into the allowance file:
@@ -168,8 +158,7 @@ Copy the IDs from the report into the allowance file:
 A changed constraint gets a new ID and needs a new review. Stale entries and empty
 reasons fail. Keep one file per contract and language.
 
-`strict`, `diagnostics` and `allow-diagnostics` also work as client settings in
-TOML. The JSON report lists each diagnostic's `id`, `code`, `pointer`, `message`
+The JSON report lists each diagnostic's `id`, `code`, `pointer`, `message`
 and `accepted` status, along with the operation it affects.
 
 ## Keep your REST generator

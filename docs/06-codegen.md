@@ -34,7 +34,8 @@ Operations must match a selected tag and ID when both filters are set. Unknown
 tags and missing or excluded IDs fail generation. These filters leave RPC unchanged.
 
 For [typed socket sessions](integrations/websockets/05-sockets.md#configure-a-typescript-session),
-set `bindings = ["room_binding:BINDING"]` on the TypeScript target.
+set `bindings = ["room_binding:BINDING"]` on the TypeScript or a standalone
+`websockets` target.
 Keep the binding module next to the configuration or install a named binding.
 
 Set `include-bundles = ["sales"]` on an `app-sdk` target to select the
@@ -172,7 +173,8 @@ uv run fastapi-canon generate --offline
 uv run fastapi-canon generate --check --diff
 ```
 
-Commit clients with their contracts. `--offline` uses saved contracts.
+Commit clients with their contracts. `--offline` uses saved contracts, and so does a
+configuration without `app`.
 `--check --diff` writes nothing and exits with `0` for clean, `1` for drift
 or `2` for errors. Regeneration removes stale owned files and keeps handwritten files.
 

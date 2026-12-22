@@ -32,7 +32,7 @@ Client behavior is part of the generated code. After upgrading Canon, regenerate
 and deploy the clients too:
 
 ```bash
-uv run fastapi-canon websockets generate --config canon.toml
+uv run fastapi-canon generate
 ```
 
 ## Test failures

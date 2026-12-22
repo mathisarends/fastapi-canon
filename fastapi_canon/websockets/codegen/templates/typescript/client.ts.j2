@@ -24,11 +24,10 @@ export class {{ client_name }} {
       | RpcTransport
       | Readonly<Record<ServerName, RpcTransport>>
       | RpcTransportSource,
-{% elif with_websocket %}    transport:
+{% else %}    transport:
       | RpcTransport
       | RpcTransportSource
       | Readonly<Record<string, RpcTransport>>,
-{% else %}    transport: RpcTransport | RpcTransportSource,
 {% endif %}    options?: {
       readonly closeTransport?: boolean | undefined;
 
@@ -68,7 +67,7 @@ export class {{ client_name }} {
   ): {{ client_name }} {
     return new {{ client_name }}(transports, options);
   }
-{% if with_websocket %}
+
   /** Connect to every declared server, opening each socket on first use. */
   static async connect(
     options: {
@@ -214,7 +213,7 @@ export class {{ client_name }} {
 {% endif %}{% if binary_streams or sockets %}      variables: definedVariables(variables),
 {% endif %}    });
   }
-{% endif %}{% for route in operations %}
+{% for route in operations %}
 {{ operation(route, true) }}{% endfor %}{% for event in notifications %}
 {{ notification(event, true) }}{% endfor %}{% for item in streams %}
 {{ stream(item, true) }}{% endfor %}{% for item in root_sockets %}
@@ -227,7 +226,7 @@ export class {{ client_name }} {
     return this.close();
   }
 }
-{% if with_websocket and (binary_streams or sockets) %}
+{% if binary_streams or sockets %}
 function definedVariables(
   values: Readonly<Record<string, string | undefined>>,
 ): Readonly<Record<string, string>> {

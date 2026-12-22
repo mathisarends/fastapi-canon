@@ -63,7 +63,6 @@ def test_generated_client_connect_behavior_in_node(
         TypeScriptClientOptions(
             client_name="GreetingClient",
             source="greeting.openrpc.json",
-            with_transport="websocket",
         ),
     )
     runner = tmp_path / "connect.test.ts"

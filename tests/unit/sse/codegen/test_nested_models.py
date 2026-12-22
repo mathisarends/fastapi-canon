@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 
 import httpx
 import pytest
@@ -9,7 +8,6 @@ from fastapi_canon.sse.codegen import (
     export_schema,
     validate_contract,
 )
-from fastapi_canon.sse.codegen.cli import main
 from pydantic import TypeAdapter, ValidationError
 from tests.fixtures.sse.generated_python import Client
 from tests.fixtures.sse.generated_python.models import (
@@ -66,32 +64,6 @@ async def test_nested_python_models_and_parameters():
         TypeAdapter(FixtureEvent).validate_python(
             {**payload, "metadata": {**payload["metadata"], "limits": {"max": "bad"}}}
         )
-
-
-@pytest.mark.snapshot
-@pytest.mark.parametrize(
-    ("language", "directory"),
-    [("typescript", "generated"), ("python", "generated_python")],
-)
-def test_fixture_generation_is_current(language, directory):
-    document = export_schema(app)
-    snapshot = Path("tests/fixtures/sse/models.openapi.json")
-    assert json.loads(snapshot.read_text()) == document
-    assert (
-        main(
-            [
-                "check",
-                "--schema",
-                str(snapshot),
-                "--language",
-                language,
-                "--output",
-                f"tests/fixtures/sse/{directory}",
-                "--strict",
-            ]
-        )
-        == 0
-    )
 
 
 def test_refs_in_properties_named_like_schema_annotations_are_checked():

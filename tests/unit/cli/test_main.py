@@ -7,16 +7,14 @@ import pytest
 import fastapi_canon.cli as canon_cli
 
 
-@pytest.mark.parametrize(
-    "transport", ["sse", "websockets", "contracts", "generate", "skill", "explain"]
-)
+@pytest.mark.parametrize("command", ["contracts", "generate", "skill", "explain"])
 def test_subcommand_help_uses_the_fastapi_canon_command(
-    transport: str, capsys: pytest.CaptureFixture[str]
+    command: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     with pytest.raises(SystemExit) as exit_info:
-        canon_cli.main([transport, "--help"])
+        canon_cli.main([command, "--help"])
     assert exit_info.value.code == 0
-    assert f"fastapi-canon {transport}" in capsys.readouterr().out
+    assert f"fastapi-canon {command}" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("kind", ["errors", "composition"])
@@ -106,6 +104,7 @@ def test_generate_help_explains_selection_json_and_exit_policy(
     assert "text (default)" in text and "versioned json" in text
     assert "implies --check" in text
     assert "without importing application code" in text
+    assert "without codegen.app, saved contracts are read" in text
     assert "live sources import application code" in text
     assert "lifespan is never entered" in text
     assert "1 drift" in text and "2 invalid configuration" in text

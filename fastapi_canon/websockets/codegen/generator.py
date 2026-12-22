@@ -9,8 +9,8 @@ from fastapi_canon.codegen import Rendering, TargetConfig
 class WebSocketGenerator:
     contract = "openrpc"
     settings: Mapping[str, frozenset[str]] = {
-        "typescript": frozenset({"client-name"}),
-        "python": frozenset({"client-name", "package"}),
+        "typescript": frozenset({"client-name", "bindings"}),
+        "python": frozenset({"client-name", "package", "bindings"}),
     }
 
     def render(
@@ -23,9 +23,11 @@ class WebSocketGenerator:
             render_typescript_client,
             write_files,
         )
+        from .bindings import load_binding
 
         assert target.output is not None
         source = contracts / "openrpc.json"
+        bindings = tuple(map(load_binding, target.bindings))
         generated = (
             dict(
                 render_python_client(
@@ -33,9 +35,9 @@ class WebSocketGenerator:
                     PythonClientOptions(
                         package=target.package,
                         client_name=target.client_name,
-                        with_transport="websocket",
                         source=source.name,
                         contract=source,
+                        bindings=bindings,
                     ),
                 )
             )
@@ -45,9 +47,9 @@ class WebSocketGenerator:
                     document,
                     TypeScriptClientOptions(
                         client_name=target.client_name,
-                        with_transport="websocket",
                         source=source.name,
                         contract=source,
+                        bindings=bindings,
                     ),
                 )
             )

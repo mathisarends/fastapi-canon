@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi_canon.websockets.codegen.ir import ClientIr, UnsupportedSchemaError
+from fastapi_canon.websockets.codegen.ir import ClientIr
 from fastapi_canon.websockets.codegen.names import NamespaceViewNode
 from fastapi_canon.websockets.codegen.options import PythonClientOptions
 from fastapi_canon.websockets.codegen.templating import render_template
@@ -106,9 +106,8 @@ def render_package_init(
         imports.add(options.package, "endpoints")
         imports.add(f"{options.package}.endpoints", "Endpoint", "ServerName")
         exported.extend(["Endpoint", "ServerName", "endpoints"])
-    if options.with_transport == "websocket":
-        imports.add(f"{options.package}.transport", "WebSocketTransport")
-        exported.append("WebSocketTransport")
+    imports.add(f"{options.package}.transport", "WebSocketTransport")
+    exported.append("WebSocketTransport")
     if ir.binary_streams:
         imports.add(options.package, "streams")
         imports.add(
@@ -148,18 +147,12 @@ def render_package_init(
                 "streams",
             ]
         )
-        if options.with_transport == "websocket":
-            imports.add(f"{options.package}.streams", "BinaryWebSocketStream")
-            exported.append("BinaryWebSocketStream")
+        imports.add(f"{options.package}.streams", "BinaryWebSocketStream")
+        exported.append("BinaryWebSocketStream")
     if ir.sockets:
-        socket_exports = [
-            name
-            for name in SOCKET_EXPORTS
-            if options.with_transport == "websocket" or name != "SocketConnectionStream"
-        ]
         imports.add(options.package, "sockets")
-        imports.add(f"{options.package}.sockets", *socket_exports)
-        exported.extend([*socket_exports, "sockets"])
+        imports.add(f"{options.package}.sockets", *SOCKET_EXPORTS)
+        exported.extend([*SOCKET_EXPORTS, "sockets"])
         stream_errors = [
             name
             for name in (
@@ -172,17 +165,6 @@ def render_package_init(
         ]
         imports.add(runtime_module(options), *stream_errors)
         exported.extend(stream_errors)
-    for name, module in options.extra_exports.items():
-        if not name.isidentifier() or module + ".py" not in options.extra_files:
-            raise UnsupportedSchemaError(
-                f"Invalid extra export: {name!r} from {module!r}"
-            )
-        if name in exported:
-            raise UnsupportedSchemaError(
-                f"Extra export conflicts with generated name: {name}"
-            )
-        imports.add(f"{options.package}.{module}", name)
-        exported.append(name)
     body = render_template(
         "python/package_init.py.j2",
         filters={"literal": literal},

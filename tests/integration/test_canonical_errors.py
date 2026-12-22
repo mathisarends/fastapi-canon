@@ -547,9 +547,7 @@ def test_generated_python_rpc_error_uses_type_uri_and_preserves_extensions(
     files = dict(
         render_python_client(
             _example_openrpc(),
-            PythonClientOptions(
-                package="canonical_rpc_sdk", with_transport="websocket"
-            ),
+            PythonClientOptions(package="canonical_rpc_sdk"),
         )
     )
     payload = {
@@ -626,9 +624,7 @@ def test_generated_typescript_clients_execute_problem_and_stream_lifecycle(
         "rpc": dict(
             render_typescript_client(
                 _example_openrpc(),
-                TypeScriptClientOptions(
-                    client_name="ProjectsClient", with_transport="websocket"
-                ),
+                TypeScriptClientOptions(client_name="ProjectsClient"),
             )
         ),
     }

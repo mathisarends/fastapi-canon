@@ -6,54 +6,41 @@ This page covers the standalone WebSocket clients. Install
 
 ## Generate
 
-Put `canon.toml` next to your application:
+Add a target for each client to `fastapi-canon.toml`:
 
 ```toml
-version = 1
+[codegen]
+version = 2
+app = "my_api:app"
 
-[contract]
-source = "my_api:app"
-base_url = "wss://{host}"
-output = "schema/tasks.openrpc.json"
-
-[contract.variables]
-host = "api.example.com"
-
-[[clients]]
+[codegen.targets.python]
+generator = "websockets"
 language = "python"
 output = "src/tasks_client"
 package = "tasks_client"
-with_transport = "websocket"
+client-name = "TasksClient"
 
-[[clients]]
-language = "typescript"
+[codegen.targets.web]
+generator = "websockets"
 output = "frontend/src/tasks-client"
-with_transport = "websocket"
+client-name = "TasksClient"
 ```
 
 ```bash
-fastapi-canon websockets generate --config canon.toml
-fastapi-canon websockets generate --config canon.toml --check   # in CI
+uv run fastapi-canon generate
+uv run fastapi-canon generate --check   # in CI
 ```
 
-Each variable in `base_url` needs a default. Do not edit the generated files. To
-ship your own Python helpers in the package, list them in `extra_files` and
-`extra_exports`.
-
-To generate from an existing document:
-
-```bash
-fastapi-canon websockets generate schema/tasks.openrpc.json \
-  --language python --output src/tasks_client \
-  --package tasks_client --with-transport websocket
-```
+Do not edit the generated files. For a contract from another service, save it as
+`contracts/openrpc.json` next to the configuration and omit `app`. See
+[client generation](../../06-codegen.md#run) for targets, offline runs and exit codes.
 
 ## Connect and call
 
 ```python
 from tasks_client import TasksClient
 
-async with TasksClient.connect(host="api.example.com") as client:
+async with TasksClient.connect(base_url="wss://api.example.com") as client:
     task = await client.tasks.create(title="Write docs")
     async with client.tasks.updated() as updates:
         async for update in updates:
@@ -61,7 +48,9 @@ async with TasksClient.connect(host="api.example.com") as client:
 ```
 
 ```ts
-await using client = await TasksClient.connect({ host: "api.example.com" });
+await using client = await TasksClient.connect({
+  baseUrl: "wss://api.example.com",
+});
 const task = await client.tasks.create({ title: "Write docs" });
 ```
 
@@ -179,7 +168,7 @@ each on first use with `lazy=True`. Override the address of one server by name:
 from tasks_client import ServerName, TasksClient
 
 async with TasksClient.connect(
-    host="stage.example.com",
+    base_url="wss://stage.example.com",
     servers={ServerName.MEDIA: "wss://media.stage.example.com/rpc"},
 ) as client:
     ...
@@ -187,7 +176,7 @@ async with TasksClient.connect(
 
 ```ts
 const client = await TasksClient.connect({
-  host: "stage.example.com",
+  baseUrl: "wss://stage.example.com",
   servers: { media: "wss://media.stage.example.com/rpc" },
 });
 ```

@@ -5,11 +5,15 @@ client generators:
 
 | Fixture | Source app |
 | --- | --- |
-| `agent_runs.openapi.json` | `examples.sse.agent_runs:app` |
-| `models.openapi.json` | `tests.fixtures.sse.models_app:app` |
+| `examples/sse/agent_runs/contracts/openapi.json` | `examples.sse.agent_runs:app` |
+| `contracts/openapi.json` | `tests.fixtures.sse.models_app:app` |
 
-Run `uv run python scripts/sse/codegen.py` with the locked dependencies to regenerate
-these documents and their TypeScript/Python clients. `--check` detects drift.
+Regenerate each document and its clients with the `fastapi-canon.toml` next to it:
+
+```console
+uv run --frozen fastapi-canon generate --config tests/fixtures/sse/fastapi-canon.toml
+```
+
 Golden snapshot tests use the locked environment; dependency compatibility tests
 export fresh contracts and generate fresh clients for the versions under test.
 

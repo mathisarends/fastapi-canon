@@ -11,12 +11,12 @@ def test_generated_backends_and_differently_named_custom_factories_are_typed(
 ) -> None:
     source = (
         Path(__file__).parents[5]
-        / "examples/websockets/generated_clients/automation.openrpc.json"
+        / "examples/websockets/generated_clients/contracts/openrpc.json"
     )
     generate_python_client(
         json.loads(source.read_text("utf-8")),
         tmp_path / "factory_client",
-        PythonClientOptions(package="factory_client", with_transport="websocket"),
+        PythonClientOptions(package="factory_client"),
     )
     consumer = tmp_path / "factories.py"
     consumer.write_text(

@@ -19,7 +19,6 @@ from fastapi_canon.websockets.codegen.ir import (
     connect_variables,
 )
 from fastapi_canon.websockets.codegen.names import (
-    ClientView,
     NamespaceViewNode,
     client_view,
     pascal_case,
@@ -75,9 +74,9 @@ def render_files(
     *,
     shared_models: SharedModels | None = None,
 ) -> dict[str, str]:
-    view = client_view(ir, api_root=options.api_root, api_names=options.api_names)
+    view = client_view(ir)
     client_name = _client_name(ir, options)
-    validate(ir, view, options=options, client_name=client_name)
+    validate(ir, view, client_name=client_name)
     bound = bind_sockets(
         ir.sockets, options.bindings, "typescript", contract=options.contract
     )
@@ -103,11 +102,10 @@ def render_files(
         files["sockets.ts"] = renderer.sockets()
     for binding in bound.values():
         files[f"bindings/{binding.module}.ts"] = renderer.module(binding.source.strip())
-    if options.with_transport == "websocket":
-        files["transport.ts"] = renderer.transport()
-    if view.nodes:
+    files["transport.ts"] = renderer.transport()
+    if view.children:
         files["namespaces/index.ts"] = renderer.namespaces_index()
-        for node in view.nodes:
+        for node in view.children:
             files[api_file(node)] = renderer.api(node)
     return {path: esm_imports(content, path, files) for path, content in files.items()}
 
@@ -155,20 +153,20 @@ class _Renderer:
     def __init__(
         self,
         ir: ClientIr,
-        view: ClientView,
+        view: NamespaceViewNode,
         options: TypeScriptClientOptions,
         client_name: str,
         bound: Mapping[SocketProtocolName, SocketBinding],
     ) -> None:
         self._ir = ir
-        self.root_operations = view.root_operations
-        self.nodes = view.nodes
-        self.root_events = view.root_notifications
-        self.root_streams = view.root_streams
-        self.root_sockets = view.root_sockets
+        self._root_operations = view.operations
+        self._nodes = view.children
+        self._root_events = view.notifications
+        self._root_streams = view.streams
+        self._root_sockets = view.sockets
         self._bound = bound
-        self.options = options
-        self.client_name = client_name
+        self._options = options
+        self._client_name = client_name
 
     def models(self, shared_models: SharedModels | None) -> str:
         lines = []
@@ -186,7 +184,7 @@ class _Renderer:
         return self.module("\n".join(lines))
 
     def namespaces_index(self) -> str:
-        return self.module(self._template("namespace_index", nodes=self.nodes))
+        return self.module(self._template("namespace_index", nodes=self._nodes))
 
     def routes(self) -> str:
         model_names = route_models(self._ir.operations)
@@ -210,7 +208,6 @@ class _Renderer:
         body = render_template(
             "typescript/core.ts.j2",
             app_sdk=app_sdk,
-            transport_module=json.dumps(self._transport_module()),
             binary_streams=bool(self._ir.binary_streams),
             sockets=bool(self._ir.sockets),
         ).rstrip()
@@ -224,7 +221,6 @@ class _Renderer:
             self._template(
                 "streams",
                 streams=self._ir.binary_streams,
-                with_websocket=self.options.with_transport == "websocket",
             )
         )
 
@@ -232,7 +228,6 @@ class _Renderer:
         body = self._template(
             "sockets",
             sockets=self._ir.sockets,
-            with_websocket=self.options.with_transport == "websocket",
         )
         bound = [
             bound_socket(socket)
@@ -321,111 +316,105 @@ class _Renderer:
             "type RpcTransport",
             "type RpcTransportSource",
         ]
-        if any(event.subscription for event in self.root_events):
+        if any(event.subscription for event in self._root_events):
             core_imports.append("type RpcStream")
-        if self.root_operations:
+        if self._root_operations:
             core_imports.append("type RpcRequestOptions")
-        if self.options.with_transport == "websocket":
-            core_imports.insert(1, "RpcTransportPool")
+        core_imports.insert(1, "RpcTransportPool")
         imports = [value_import(core_imports, "./core")]
         if self._ir.binary_streams:
             stream_imports = ["type BinaryStreamOpener"]
-            if self.root_streams:
+            if self._root_streams:
                 stream_imports = [
-                    *stream_connections(self.root_streams),
+                    *stream_connections(self._root_streams),
                     "binaryStreams",
                     "resolveStreamEndpoint",
                     *stream_imports,
                 ]
-            if self.options.with_transport == "websocket":
-                stream_imports = [
-                    "BinaryWebSocketStream",
-                    *stream_imports,
-                    "type BinaryWebSocketFactory",
-                ]
+            stream_imports = [
+                "BinaryWebSocketStream",
+                *stream_imports,
+                "type BinaryWebSocketFactory",
+            ]
             imports.append(value_import(stream_imports, "./streams"))
         if self._ir.sockets:
             socket_imports = ["type SocketOpener"]
-            if self.root_sockets:
+            if self._root_sockets:
                 socket_imports = [
                     "Socket",
                     "sockets",
                     "resolveSocketEndpoint",
                     *socket_imports,
                 ]
-            if self.options.with_transport == "websocket":
-                socket_imports = [
-                    "SocketConnectionStream",
-                    *socket_imports,
-                    "type SocketConnectionFactory",
-                ]
+            socket_imports = [
+                "SocketConnectionStream",
+                *socket_imports,
+                "type SocketConnectionFactory",
+            ]
             imports.append(value_import(socket_imports, "./sockets"))
-            imports.extend(self._binding_imports(self.root_sockets, "./"))
+            imports.extend(self._binding_imports(self._root_sockets, "./"))
         route_imports = []
-        if self.root_operations:
+        if self._root_operations:
             route_imports.append("routes")
-        if self.root_events:
+        if self._root_events:
             route_imports.append("notifications")
         if route_imports:
             imports.append(value_import(route_imports, "./routes"))
-        models = route_models(self.root_operations)
-        for socket in self.root_sockets:
+        models = route_models(self._root_operations)
+        for socket in self._root_sockets:
             for message in (socket.client_message, socket.server_message):
                 if message is not None:
                     models.update(referenced_models(message))
         models.update(
             chain.from_iterable(
-                referenced_models(event.payload) for event in self.root_events
+                referenced_models(event.payload) for event in self._root_events
             )
         )
         models.update(
             schema_name(event.params_model)
-            for event in self.root_events
+            for event in self._root_events
             if event.params_model is not None
         )
         if models:
             imports.append(type_import(models, "./models"))
         if self._ir.servers:
             endpoint_imports = ["type ServerName"]
-            if self.options.with_transport == "websocket":
-                endpoint_imports = [
-                    "resolveEndpoints",
-                    "type EndpointOverrides",
-                    *endpoint_imports,
-                ]
+            endpoint_imports = [
+                "resolveEndpoints",
+                "type EndpointOverrides",
+                *endpoint_imports,
+            ]
             imports.append(value_import(endpoint_imports, "./endpoints"))
-        if self.options.with_transport == "websocket":
-            imports.extend(
-                [
-                    "import {",
-                    "  WebSocketTransport,",
-                    "  type WebSocketFactory,",
-                    "  type WebSocketCredentialsProvider,",
-                    *(
-                        ["  resolveWebSocketCredentials,"]
-                        if self._ir.binary_streams or self._ir.sockets
-                        else []
-                    ),
-                    '} from "./transport";',
-                ]
-            )
-        if self.nodes:
-            api_classes = [api_class_name(node.path) for node in self.nodes]
+        imports.extend(
+            [
+                "import {",
+                "  WebSocketTransport,",
+                "  type WebSocketFactory,",
+                "  type WebSocketCredentialsProvider,",
+                *(
+                    ["  resolveWebSocketCredentials,"]
+                    if self._ir.binary_streams or self._ir.sockets
+                    else []
+                ),
+                '} from "./transport";',
+            ]
+        )
+        if self._nodes:
+            api_classes = [api_class_name(node.path) for node in self._nodes]
             imports.append(value_import(api_classes, "./namespaces"))
         body = self._template(
             "client",
             imports=imports,
-            client_name=self.client_name,
+            client_name=self._client_name,
             servers=self._ir.servers,
             variables=connect_variables(self._ir),
-            nodes=self.nodes,
-            operations=self.root_operations,
-            notifications=self.root_events,
-            streams=self.root_streams,
+            nodes=self._nodes,
+            operations=self._root_operations,
+            notifications=self._root_events,
+            streams=self._root_streams,
             binary_streams=self._ir.binary_streams,
-            root_sockets=self.root_sockets,
+            root_sockets=self._root_sockets,
             sockets=self._ir.sockets,
-            with_websocket=self.options.with_transport == "websocket",
             heartbeat=self._ir.heartbeat,
             request_metadata=self._ir.request_metadata,
         )
@@ -462,10 +451,9 @@ class _Renderer:
     def index(self) -> str:
         body = self._template(
             "index",
-            client_name=self.client_name,
+            client_name=self._client_name,
             servers=self._ir.servers,
-            with_websocket=self.options.with_transport == "websocket",
-            nodes=self.nodes,
+            nodes=self._nodes,
             routes=bool(self._ir.operations),
             notifications=self._ir.notifications,
             binary_streams=self._ir.binary_streams,
@@ -479,7 +467,7 @@ class _Renderer:
             body = body.replace("\n\n\n", "\n\n")
         return render_template(
             "typescript/module.ts.j2",
-            source=self.options.source,
+            source=self._options.source,
             body=body,
         )
 
@@ -650,11 +638,6 @@ class _Renderer:
             + "".join(f"      {arg},\n" for arg in arguments)
             + "    );"
         )
-
-    def _transport_module(self) -> str:
-        if self.options.with_transport == "websocket":
-            return "./transport"
-        return self.options.transport_module
 
 
 def _client_name(ir: ClientIr, options: TypeScriptClientOptions) -> str:

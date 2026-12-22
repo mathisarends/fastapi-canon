@@ -48,7 +48,6 @@ def render_models(
         },
         declarations=declarations,
         models=models,
-        base_model_name=options.base_model_name,
     )
     body = collapse_blank_lines(body)
     return render_module(options, imports, body, future_annotations=True)
@@ -140,13 +139,11 @@ def render_streams(ir: ClientIr, options: PythonClientOptions) -> str:
         "RpcTransportError",
         "resolve_url_template",
     )
-    if options.with_transport == "websocket":
-        imports.add(runtime_module(options), "RpcStreamFailed", "RpcStreamRefused")
+    imports.add(runtime_module(options), "RpcStreamFailed", "RpcStreamRefused")
     body = render_template(
         "python/streams.py.j2",
         filters=template_filters(imports, options).mapping(),
         streams=ir.binary_streams,
-        with_websocket=options.with_transport == "websocket",
     )
     body = collapse_blank_lines(body)
     return render_module(options, imports, body)
@@ -173,8 +170,7 @@ def render_sockets(ir: ClientIr, options: PythonClientOptions) -> str:
         "RpcStreamsUnavailableError",
         "resolve_url_template",
     )
-    if options.with_transport == "websocket":
-        imports.add(runtime_module(options), "RpcStreamFailed", "RpcStreamRefused")
+    imports.add(runtime_module(options), "RpcStreamFailed", "RpcStreamRefused")
     typed = any(socket.client_message is not None for socket in ir.sockets)
     if typed:
         imports.add("typing", "Any", "Generic", "cast")
@@ -190,7 +186,6 @@ def render_sockets(ir: ClientIr, options: PythonClientOptions) -> str:
         filters=template_filters(imports, options).mapping(),
         sockets=ir.sockets,
         typed=typed,
-        with_websocket=options.with_transport == "websocket",
     )
     body = collapse_blank_lines(body)
     return render_module(options, imports, body)

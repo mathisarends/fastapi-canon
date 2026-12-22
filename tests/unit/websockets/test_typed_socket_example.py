@@ -17,7 +17,7 @@ EXAMPLE = Path(__file__).parents[3] / "examples/websockets" / "typed_socket"
 
 
 @pytest.fixture
-async def host() -> AsyncIterator[str]:
+async def base_url() -> AsyncIterator[str]:
     ready = asyncio.Event()
 
     class Server(uvicorn.Server):
@@ -32,7 +32,7 @@ async def host() -> AsyncIterator[str]:
         serving = asyncio.create_task(server.serve(sockets=[listener]))
         await asyncio.wait_for(ready.wait(), 10)
         try:
-            yield f"127.0.0.1:{port}"
+            yield f"ws://127.0.0.1:{port}"
         finally:
             server.should_exit = True
             await serving
@@ -51,9 +51,9 @@ def ping_client() -> Iterator[ModuleType]:
 
 
 async def test_python_typed_socket_round_trip(
-    host: str, ping_client: ModuleType
+    base_url: str, ping_client: ModuleType
 ) -> None:
-    async with ping_client.TypedSocketClient.connect(host=host) as client:
+    async with ping_client.TypedSocketClient.connect(base_url=base_url) as client:
         assert await client.messages.health()
         async with client.messages.ping() as socket:
             with pytest.raises(ValueError, match="outgoing"):
@@ -72,8 +72,8 @@ async def test_python_typed_socket_round_trip(
 RUNNER = """
 import { TypedSocketClient, RpcStreamFailed } from "./generated";
 
-async function main(host: string): Promise<void> {
-  await using client = await TypedSocketClient.connect({ host });
+async function main(baseUrl: string): Promise<void> {
+  await using client = await TypedSocketClient.connect({ baseUrl });
   if (!(await client.messages.health())) throw new Error("health failed");
   await using socket = await client.messages.ping();
   await socket.send({ type: "ping", value: 41 });
@@ -106,7 +106,7 @@ async function main(host: string): Promise<void> {
   }
 }
 
-void main("__HOST__");
+void main("__BASE_URL__");
 """
 
 
@@ -153,14 +153,16 @@ async def consume(client: TypedSocketClient) -> None:
     assert "Pong" in errors[0]["message"] and "Ping" in errors[0]["message"]
 
 
-async def test_typescript_typed_socket_round_trip(host: str, tmp_path: Path) -> None:
+async def test_typescript_typed_socket_round_trip(
+    base_url: str, tmp_path: Path
+) -> None:
     pnpm = shutil.which("pnpm.cmd") or shutil.which("pnpm")
     node = shutil.which("node")
     if pnpm is None or node is None:
         pytest.skip("Node.js and pnpm are required")
     shutil.copytree(EXAMPLE / "typescript", tmp_path / "generated")
     runner = tmp_path / "runner.ts"
-    runner.write_text(RUNNER.replace("__HOST__", host), encoding="utf-8")
+    runner.write_text(RUNNER.replace("__BASE_URL__", base_url), encoding="utf-8")
     compiled = tmp_path / "compiled"
     result = subprocess.run(
         [

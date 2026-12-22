@@ -54,9 +54,7 @@ def test_generated_typescript_subscription(tmp_path: Path) -> None:
     generate_typescript_client(
         contract_of(service, title="Session", base_url="ws://localhost").to_openrpc(),
         tmp_path / "generated",
-        TypeScriptClientOptions(
-            client_name="SessionClient", with_transport="websocket"
-        ),
+        TypeScriptClientOptions(client_name="SessionClient"),
     )
     formatted = subprocess.run(
         [

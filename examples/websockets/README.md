@@ -30,18 +30,17 @@ Each file is standalone and executable.
 - [`generated_clients`](generated_clients) contains inspectable Python and
   TypeScript clients generated from
   [`automation.py`](generated_clients/automation.py). That module declares
-  methods, a message stream, binary streams and a raw socket, and exports the
-  contract that becomes
-  [`automation.openrpc.json`](generated_clients/automation.openrpc.json). The
+  methods, a message stream, binary streams and a raw socket. Its contract is
+  [`contracts/openrpc.json`](generated_clients/contracts/openrpc.json). The
   binary streams generate
   [`streams.py`](generated_clients/python/automation_client/streams.py) and
   [`streams.ts`](generated_clients/typescript/streams.ts). Regenerate the
   contract and both clients from this directory's
-  [`canon.toml`](generated_clients/canon.toml):
+  [`fastapi-canon.toml`](generated_clients/fastapi-canon.toml):
 
   ```bash
-  uv run python -m fastapi_canon.websockets.codegen.cli generate \
-    --config examples/websockets/generated_clients/canon.toml
+  uv run fastapi-canon generate \
+    --config examples/websockets/generated_clients/fastapi-canon.toml
   ```
 - [`socket_protocol`](socket_protocol/README.md) declares a small CDP-shaped
   protocol on a socket and plugs typed Python and TypeScript clients for it

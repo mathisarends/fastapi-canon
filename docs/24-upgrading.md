@@ -64,6 +64,33 @@ scope and outcome types. These names change further:
 | `install_openapi_contracts(app)` | Remove the call |
 | `fastapi_canon.integrations.mcp.Inject` | `fastapi_canon.Inject` |
 
+## Move standalone clients to generate
+
+`fastapi-canon generate` replaces the `sse` and `websockets` commands. Move their
+settings to `fastapi-canon.toml` with one target per client. See the
+[SSE](integrations/sse/02-codegen.md#export-and-generate) and
+[WebSocket](integrations/websockets/08-clients.md#generate) examples.
+
+| Previous command | Replacement |
+| --- | --- |
+| `sse sync`, `sse generate`, `websockets generate` | `generate` |
+| `sse check`, `--check` | `generate --check` |
+| `sse schema`, `websockets schema` | [`contracts export`](22-contracts.md#cli) |
+
+| Previous setting | Replacement |
+| --- | --- |
+| `app` or `source` | `app` under `[codegen]`. Omit it to read saved contracts. |
+| `schema` or `[contract] output` | `contracts/openapi.json` and `contracts/openrpc.json` |
+| `[[clients]]` | `[codegen.targets.NAME]` with `generator = "sse"` or `"websockets"` |
+| `client_name` | `client-name`. Set it, because the default is `ApiClient`. |
+| `--include-operation` | `include-operations = [...]` |
+| `[contract]` keys `base_url`, `variables` and `servers` | `base_url` and `servers` on `connect()` |
+| `extra_files`, `extra_exports` | Your own module next to the client |
+| `with_transport`, `transport_module` | Remove. Every client includes the transport. |
+| `api_root`, `api_names` | Remove. Method names decide the namespaces. |
+
+Delete `rpcgen.toml` and the old contract file, then commit the regenerated clients.
+
 ## Update exception handling
 
 Existing `ValueError` and `RuntimeError` handlers keep working. To handle one
@@ -547,8 +574,8 @@ For routes, use [`EventSourceResponse`](03-streaming.md) or
 
 ## Commands
 
-Replace `canon` with `fastapi-canon` in scripts and CI. Move SSE settings to
-`[tool.fastapi-canon.sse]` and keep `rpcgen.toml` for standalone RPC clients.
+Replace `canon` with `fastapi-canon` in scripts and CI. Move SSE and RPC client
+settings to [targets of `generate`](#move-standalone-clients-to-generate).
 Register socket bindings under
 `fastapi_canon.integrations.websockets.socket_bindings`.
 Regenerate clients to update their manifests.

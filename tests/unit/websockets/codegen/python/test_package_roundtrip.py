@@ -15,6 +15,7 @@ from fastapi_canon.websockets.openrpc import render_openrpc
 from fastapi_canon.websockets.server import RpcServer
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
+from tests.fixtures.contracts import RPC_SERVER
 from tests.fixtures.rpc import server_for
 from tests.unit.websockets.conftest import GreetingState, greeting_app
 
@@ -129,7 +130,7 @@ async def test_generated_client_uses_validation_aliases_on_requests(
         return [review]
 
     protocol = channel.freeze()
-    document = render_openrpc(protocol, title="Aliases")
+    document = render_openrpc(protocol, title="Aliases", servers=(RPC_SERVER,))
     package = "alias_roundtrip_client"
     generate_python_client(
         document,
@@ -184,7 +185,7 @@ async def test_generated_rpc_preserves_open_models_and_aliased_union_tags(
     protocol = tasks.freeze()
     package = "open_models_client"
     generate_python_client(
-        render_openrpc(protocol, title="Tasks"),
+        render_openrpc(protocol, title="Tasks", servers=(RPC_SERVER,)),
         tmp_path / package,
         PythonClientOptions(package=package, client_name="TasksClient"),
     )
@@ -226,7 +227,7 @@ async def test_generated_request_envelope_keeps_a_same_named_params_model(
         return request.title
 
     protocol = channel.freeze()
-    document = render_openrpc(protocol, title="Tasks")
+    document = render_openrpc(protocol, title="Tasks", servers=(RPC_SERVER,))
     package = "request_collision_client"
     generate_python_client(
         document,

@@ -20,13 +20,12 @@ def render_runtime(
         "internal/transport.py": _render_runtime_module(options, "transport"),
         "internal/unset.py": _render_runtime_module(options, "unset"),
     }
-    if options.with_transport == "websocket":
-        files["internal/connection.py"] = _render_runtime_module(
-            options,
-            "connection",
-            app_sdk=app_sdk,
-            dedicated_only=ir.dedicated_only,
-        )
+    files["internal/connection.py"] = _render_runtime_module(
+        options,
+        "connection",
+        app_sdk=app_sdk,
+        dedicated_only=ir.dedicated_only,
+    )
     return files
 
 
@@ -48,9 +47,8 @@ def _render_runtime_init(ir: ClientIr, options: PythonClientOptions) -> str:
         "RpcTransportSource",
         "UnsetType",
     ]
-    if options.with_transport == "websocket":
-        imports.add(".connection", "ClientConnection", "RpcTransportPool")
-        exported.extend(["ClientConnection", "RpcTransportPool"])
+    imports.add(".connection", "ClientConnection", "RpcTransportPool")
+    exported.extend(["ClientConnection", "RpcTransportPool"])
     imports.add(
         ".problem",
         "Problem",

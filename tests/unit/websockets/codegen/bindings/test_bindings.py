@@ -27,7 +27,6 @@ from fastapi_canon.websockets.codegen.bindings import (
     bind_sockets,
     load_binding,
 )
-from fastapi_canon.websockets.codegen.cli import main
 from fastapi_canon.websockets.codegen.ir import (
     SocketDecl,
     SocketProtocolDecl,
@@ -35,6 +34,7 @@ from fastapi_canon.websockets.codegen.ir import (
 )
 from fastapi_canon.websockets.definition import RpcDefinition
 from tests.fixtures.contracts import contract_of
+from tests.fixtures.generation import run_generate, save_contract
 from tests.fixtures.rpc import socket_of
 from tests.unit.websockets.codegen.helpers import forgotten_modules, imported_package
 from tests.unit.websockets.codegen.python.test_package_socket_roundtrip import (
@@ -261,11 +261,9 @@ def _result(module: str = "m", open: str = "open_m", session: str = "M") -> Any:
     return SocketBinding(module, "", open, session)
 
 
-@pytest.mark.parametrize("api_root", [None, "echo"])
 async def test_python_bindings_can_export_identical_names(
     echo_document: dict[str, Any],
     tmp_path: Path,
-    api_root: str | None,
 ) -> None:
     deployed = json.loads(json.dumps(echo_document))
     deployed["x-canon-sockets"][1]["x-canon-protocol"] = {"name": "other"}
@@ -276,7 +274,6 @@ async def test_python_bindings_can_export_identical_names(
         PythonClientOptions(
             package=package_name,
             client_name="EchoClient",
-            api_root=api_root,
             bindings=(
                 EchoBinding(),
                 StaticBinding(
@@ -288,8 +285,7 @@ async def test_python_bindings_can_export_identical_names(
     )
     with imported_package(tmp_path, package_name) as package:
         client = _client(package)
-        namespace = client.echo if api_root is None else client
-        async with namespace.session() as first, namespace.raw() as second:
+        async with client.echo.session() as first, client.echo.raw() as second:
             assert type(first).__module__ == f"{package_name}.bindings.echo"
             assert type(second).__module__ == f"{package_name}.bindings.other"
             assert await first.call("hi") == "echo:hi"
@@ -363,10 +359,10 @@ def test_unloadable_bindings_are_reported(reference: str, message: str) -> None:
         load_binding(reference)
 
 
-def test_the_cli_loads_bindings_next_to_the_config(
+def test_generate_loads_bindings_next_to_the_config(
     echo_document: dict[str, Any], tmp_path: Path
 ) -> None:
-    (tmp_path / "echo.openrpc.json").write_text(json.dumps(echo_document), "utf-8")
+    save_contract(tmp_path, "openrpc", echo_document)
     (tmp_path / "local_echo_binding.py").write_text(
         dedent(
             f"""
@@ -389,47 +385,42 @@ def test_the_cli_loads_bindings_next_to_the_config(
         ),
         "utf-8",
     )
-    config = tmp_path / "canon.toml"
-    config.write_text(
-        "version = 1\n\n"
-        "[[clients]]\n"
-        'schema = "echo.openrpc.json"\n'
-        'language = "python"\n'
-        'output = "echo_client"\n'
-        'bindings = ["local_echo_binding:BINDING"]\n',
-        "utf-8",
-    )
+    sdk = {
+        "generator": "websockets",
+        "language": "python",
+        "output": "echo_client",
+        "package": "echo_client",
+        "bindings": ["local_echo_binding:BINDING"],
+    }
 
     with forgotten_modules("local_echo_binding"):
-        assert main(["generate", "--config", str(config)]) == 0
-        assert main(["generate", "--config", str(config), "--check"]) == 0
+        assert run_generate(tmp_path, {"sdk": sdk}) == 0
+        assert run_generate(tmp_path, {"sdk": sdk}, "--check") == 0
     namespace = (tmp_path / "echo_client" / "namespaces" / "echo.py").read_text()
     assert "AbstractAsyncContextManager[_socket_binding_echo.EchoSession]" in namespace
     assert (tmp_path / "echo_client" / "bindings" / "echo.py").exists()
     assert str(tmp_path) not in sys.path
 
 
-def test_the_cli_reports_unknown_bindings(
-    echo_document: dict[str, Any], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(
+    ("bindings", "message"),
+    [
+        (["not-registered"], "Unknown socket binding 'not-registered'"),
+        ("not-a-list", "bindings must be a list of socket binding references"),
+    ],
+)
+def test_generate_reports_unusable_bindings(
+    echo_document: dict[str, Any],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    bindings: object,
+    message: str,
 ) -> None:
-    schema = tmp_path / "echo.openrpc.json"
-    schema.write_text(json.dumps(echo_document), "utf-8")
-
-    code = main(
-        [
-            "generate",
-            str(schema),
-            "--language",
-            "typescript",
-            "--output",
-            str(tmp_path / "generated"),
-            "--binding",
-            "not-registered",
-        ]
-    )
-
-    assert code == 2
-    assert "Unknown socket binding 'not-registered'" in capsys.readouterr().err
+    save_contract(tmp_path, "openrpc", echo_document)
+    sdk = {"generator": "websockets", "output": "generated", "bindings": bindings}
+    assert run_generate(tmp_path, {"sdk": sdk}) == 2
+    assert message in capsys.readouterr().err
+    assert not (tmp_path / "generated").exists()
 
 
 _RUNNER = """
@@ -565,7 +556,6 @@ def test_bound_typescript_sockets_return_the_binding_session(
         output,
         TypeScriptClientOptions(
             client_name="EchoClient",
-            with_transport="websocket",
             bindings=(
                 EchoBinding(),
                 StaticBinding(
@@ -791,7 +781,6 @@ def test_typed_binding_preserves_message_direction_and_call_lifetime(
         tmp_path / "generated",
         TypeScriptClientOptions(
             client_name="ViewerClient",
-            with_transport="websocket",
             bindings=(
                 ViewerBinding(),
                 StaticBinding(

@@ -80,8 +80,6 @@ keep their meaning.
 | --- | --- |
 | `fastapi-canon contracts export` | Export registered application contracts |
 | `fastapi-canon generate` | Generate Python and TypeScript app SDKs, standalone clients or external targets |
-| `fastapi-canon sse` | Export and generate specialized stream clients |
-| `fastapi-canon websockets` | Export OpenRPC and generate RPC/socket clients |
 
 See [client generation](06-codegen.md) for configuration, drift checks and
 offline generation.
