@@ -443,9 +443,6 @@ ignore:
   - rule: layout/module-name-convention
     paths: [fastapi_canon/_version.py]
     reason: The version literal is the documented input to release.toml and the release tooling.
-  - rule: api/prefer-facade-import
-    paths: [examples/reference-service/src/app/features/tasks/infrastructure/repository.py]
-    reason: Concrete repository implementations import their owned ABC from its definition.
   - rule: layout/module-docstring-convention
     paths: [examples/database/migrations/versions/**]
     reason: Alembic shows each revision's module docstring as its message.
