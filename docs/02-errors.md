@@ -97,6 +97,26 @@ Composition(
 )
 ```
 
+### Custom exception handlers
+
+To answer an exception with your own response, add an `ErrorHandler`:
+
+```python
+from fastapi import Request, Response
+from fastapi_canon import ErrorHandler, Feature
+
+
+async def limited(request: Request, error: Exception) -> Response:
+    return Response(status_code=429, headers={"Retry-After": "30"})
+
+
+projects = Feature(
+    name="projects",
+    routers=[project],
+    errors=[project_missing, ErrorHandler(error=TooManyRequests, handler=limited)],
+)
+```
+
 ## What the client receives
 
 | Where it fails | What is sent |

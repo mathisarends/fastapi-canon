@@ -1,5 +1,6 @@
 # smelt: ignore-next[api/foreign-reexport] -- the composition layer assembles routers
-from ..routing.api_router import Router, WebSocketOptions
+from fastapi_canon.routing.api_router import Router, WebSocketOptions
+
 from .application import Composition
 from .background import Background, BackgroundOptions
 from .bundle import Bundle

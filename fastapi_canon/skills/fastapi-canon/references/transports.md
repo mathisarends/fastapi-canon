@@ -7,7 +7,7 @@
 - **WebSocket RPC** for calls and JSON subscriptions on one connection.
   Define `@socket.method()` and `@socket.stream()` on a Canon `WebSocket`
   before mounting it. Use `router.include_websocket(socket)` to inherit
-  prefix and gates, or register it directly via `Feature(sockets=[socket])`.
+  prefix and gates, or register it directly via `Feature(routers=[socket])`.
 - **Dedicated WebSocket** for binary streams (`@router.stream`) or independent
   send and receive loops (`@router.socket`).
 

@@ -8,6 +8,61 @@ For older releases, follow the linked guides for complete instructions.
 Follow the [WebSocket migration steps](integrations/websockets/11-migration.md#update-websocket-namespaces-and-clients)
 to update namespace declarations, regenerate clients and adjust telemetry filters.
 
+Pass server settings as one `ServeOptions` value to `serve()`, `serve_websocket()`,
+`RpcTestClient` and `InMemorySocketFactory`.
+
+```python
+from fastapi_canon.websockets import ServeOptions
+from fastapi_canon.websockets.testing import RpcTestClient
+
+client = RpcTestClient(router, "/rpc", options=ServeOptions(resolver=resolver))
+```
+
+## Update composition settings
+
+Move sockets into `routers=`, exception handlers into `errors=`, bundles into
+`features=` and full-stack middleware into `middleware=`.
+
+```python
+from starlette.middleware.cors import CORSMiddleware
+
+from fastapi_canon import (
+    Bundle,
+    Composition,
+    ErrorHandler,
+    Feature,
+    OuterMiddleware,
+)
+
+orders = Feature(
+    name="orders",
+    routers=[router, socket],
+    errors=[order_missing, ErrorHandler(error=Busy, handler=respond_busy)],
+)
+composition = Composition(
+    features=[Bundle(name="sales", features=[orders]), health],
+    middleware=[OuterMiddleware(CORSMiddleware, allow_origins=origins)],
+)
+```
+
+- Keep `for_test(bundles=[...], features=[...])` unchanged.
+- Put bundles before standalone features to preserve the installation order.
+- Replace `feature.sockets` with the `WebSocket` entries in `feature.routers`.
+- Read `composition.all_features` where you need features without bundles.
+
+## Update exception handling
+
+Catch `fastapi_canon.errors.CanonError` for any Canon failure. `ConfigurationError`
+and its subclasses remain `ValueError`.
+
+| Failure | Catch |
+| --- | --- |
+| Database used in the wrong state | `DatabaseStateError` from `fastapi_canon.integrations.database` |
+| Migration revision or schema check | `MigrationError` from the same module |
+| Schema cleanup after tests | `SchemaCleanupError` from the same module |
+| Client generation | `GenerationError` from `fastapi_canon.codegen` |
+| Missing optional dependency | `MissingDependencyError` from `fastapi_canon.errors` |
+
 ## Upgrade to 0.42.0
 
 ### Rename Canon routers

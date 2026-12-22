@@ -45,7 +45,7 @@ async def health() -> None:
     return None
 
 
-feature = Feature(name="tasks", sockets=[tasks])
+feature = Feature(name="tasks", routers=[tasks])
 app = Composition(features=(feature,)).build(FastAPI(title="Tasks"))
 contract = export_contracts(
     app, kinds=("openrpc",), base_url="wss://api.example.com"
@@ -113,7 +113,7 @@ Use `group.include_namespace(tasks)` to nest a copy under another group.
 
 ## Mount endpoints
 
-Pass the socket to `Feature(sockets=[socket])` after declaring the handlers.
+Pass the socket to `Feature(routers=[socket])` after declaring the handlers.
 To inherit a router's prefix and gates, use
 [`router.include_websocket(socket)`](../../20-routers.md#mount-a-websocket-on-a-router).
 [Inspect the mounts](../../23-checks-and-diagnostics.md#inspect-rpc-mounts)
@@ -160,7 +160,7 @@ turn = voice.namespace("voice.turn")
 async def start() -> None: ...  # voice.turn.start
 
 
-feature = Feature(name="voice", sockets=[voice])
+feature = Feature(name="voice", routers=[voice])
 ```
 
 For a single nested operation, put the dot in its name:
@@ -216,7 +216,7 @@ async def long_running() -> None:
     await finish_long_running_work()
 
 
-feature = Feature(name="tasks", sockets=[tasks])
+feature = Feature(name="tasks", routers=[tasks])
 ```
 
 The deadline includes waiting for a free slot, middleware and dependencies. On

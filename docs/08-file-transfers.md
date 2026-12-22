@@ -36,20 +36,19 @@ finish with them before the handler returns.
 Oversized bodies return a 413 problem with either a fixed or streamed request body.
 Too many files return a 400 problem.
 
-For an app-wide limit with a cross-origin frontend, declare CORS in
-`outer_middleware` so early 413 responses include CORS headers.
+For an app-wide limit with a cross-origin frontend, declare CORS as
+`OuterMiddleware` so early 413 responses include CORS headers.
 
 ```python
 from fastapi import FastAPI
-from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 
-from fastapi_canon import Composition, Feature
+from fastapi_canon import Composition, Feature, OuterMiddleware
 
 app = Composition(
     features=[Feature(name="files", routers=[router])],
-    outer_middleware=[
-        Middleware(
+    middleware=[
+        OuterMiddleware(
             CORSMiddleware,
             allow_origins=["https://app.example.com"],
             allow_methods=["POST", "PUT"],

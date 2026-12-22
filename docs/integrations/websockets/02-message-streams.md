@@ -24,7 +24,7 @@ async def progress(job_id: str) -> AsyncIterator[Progress]:
     yield Progress(percent=100)
 
 
-feature = Feature(name="jobs", sockets=[jobs])
+feature = Feature(name="jobs", routers=[jobs])
 ```
 
 Annotate the message type. `Any` is rejected. Streams support `Inject[T]`,

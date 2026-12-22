@@ -200,7 +200,7 @@ fastapi-canon inspect app.main:app --rpc
 ```
 
 This lists each WebSocket path with its methods. It also shows methods registered
-after `Feature(sockets=[socket])` or `router.include_websocket(socket)`.
+after `Feature(routers=[socket])` or `router.include_websocket(socket)`.
 Register those methods before mounting so clients can call them.
 
 ## Explain diagnostic codes

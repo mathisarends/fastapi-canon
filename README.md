@@ -130,9 +130,7 @@ catch drift. [Client generation guide →](https://github.com/mathisarends/fasta
 A feature bundles its routes and services. Canon assembles the app.
 
 ```python
-tasks = Feature(
-    name="tasks", routers=[router], sockets=[socket], providers=[TaskProvider]
-)
+tasks = Feature(name="tasks", routers=[router, socket], providers=[TaskProvider])
 app = Composition(features=[tasks]).build(FastAPI())
 ```
 
