@@ -623,3 +623,13 @@ def test_uuids_are_readable_and_unseparated_api_keys_are_masked(
     output = capsys.readouterr().out
     assert "hidden" not in output
     assert json.loads(output)["run_id"] == str(run_id)
+
+
+def test_bearer_tokens_are_masked_after_an_escaped_line_break(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    text = "failed\nBearer hidden"
+    with Logging().activate(service="cli"):
+        logger.info("call", error=repr(text), body=json.dumps({"detail": text}))
+    output = capsys.readouterr().out
+    assert "hidden" not in output and output.count("Bearer [REDACTED]") == 2

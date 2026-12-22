@@ -32,7 +32,7 @@ _SECRET_KEYS = frozenset(
         "credentials",
     }
 )
-_BEARER = re.compile(r"""\bBearer[ \t]+[^\s,;'"]+""", re.IGNORECASE)
+_BEARER = re.compile(r"""Bearer[ \t]+[^\s,;'"]+""", re.IGNORECASE)
 _QUERY = re.compile(r"""[?&]([^?&#=\s'"]+)=([^&#\s'"]*)""")
 
 

@@ -63,6 +63,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 - `RequestLogging(exclude_success=...)` matches the request path when a response
   has no route template, such as a mounted health probe.
 
+### Fixed
+
+- Canon masks bearer tokens that follow an escaped line break, for example in
+  JSON text or a `repr()`.
+
 ## 0.42.0 - 2026-12-21
 
 ### Breaking changes
