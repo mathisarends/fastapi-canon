@@ -2,7 +2,6 @@ import importlib
 import sys
 from collections.abc import Iterator
 from types import ModuleType
-from typing import Self
 
 import pytest
 from fastapi_canon import Error, Inject, WebSocketNamespace
@@ -13,16 +12,11 @@ from fastapi_canon.websockets import (
     SocketProtocol,
 )
 from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
-from fastapi_canon.websockets.connection import Disconnect
 from fastapi_canon.websockets.definition import RpcDefinition
-from fastapi_canon.websockets.testing import (
-    InMemoryClientSocket,
-    InMemorySocketFactory,
-)
 
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.rpc import socket_of
-from tests.fixtures.websockets import app_for
+from tests.unit.websockets.codegen.client_sockets import LoopbackSocket, UnusedTransport
 
 PACKAGE = "browser_client"
 
@@ -90,56 +84,9 @@ def client_package(tmp_path_factory: pytest.TempPathFactory) -> Iterator[ModuleT
             del sys.modules[name]
 
 
-class LoopbackSocket:
-    def __init__(
-        self,
-        package: ModuleType,
-        factory: InMemorySocketFactory,
-        client: InMemoryClientSocket,
-    ) -> None:
-        self._package = package
-        self._factory = factory
-        self._client = client
-        self.socket = client.server_socket
-
-    @classmethod
-    async def open(
-        cls, package: ModuleType, url: str, rpc: RpcDefinition = service
-    ) -> Self:
-        factory = InMemorySocketFactory(app_for(rpc))
-        return cls(package, factory, await factory(url))
-
-    async def receive(self) -> str | bytes:
-        try:
-            return await self._client.recv()
-        except Disconnect:
-            raise self._close_error() from None
-
-    def _close_error(self) -> Exception:
-        code, reason = self._client.close_code, self._client.close_reason
-        if code == 1000:
-            return self._package.RpcStreamClosed("closed")
-        failure = (
-            self._package.RpcStreamRefused
-            if code == 1008
-            else self._package.RpcStreamFailed
-        )
-        return failure(code, reason)
-
-    async def send(self, message: str | bytes) -> None:
-        await self._client.send(message)
-
-    async def close(self) -> None:
-        await self._factory.close()
-
-
-class UnusedTransport:
-    async def close(self) -> None: ...
-
-
 def _client(package: ModuleType, opened: list | None = None):
     async def opener(endpoint):
-        socket = await LoopbackSocket.open(package, endpoint.url)
+        socket = await LoopbackSocket.open(package, endpoint.url, service)
         if opened is not None:
             opened.append((endpoint, socket))
         return socket

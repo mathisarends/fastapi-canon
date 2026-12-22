@@ -4,31 +4,20 @@ import subprocess
 import sys
 from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
 import pytest
 from fastapi_canon import Error, Inject, WebSocketNamespace
 from fastapi_canon.websockets import ConnectionClose, MessageType, SocketProtocol
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
-from pydantic import BaseModel, ConfigDict, Field, field_serializer
+from pydantic import BaseModel, Field, field_serializer
 
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.rpc import socket_of
 from tests.fixtures.websockets import app_for, provided
 from tests.unit.websockets.testing import WebSocketTestClient
-
-
-class Ping(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    type: Literal["ping"] = "ping"
-    value: int = Field(ge=0)
-
-
-class Pong(BaseModel):
-    type: Literal["pong"] = "pong"
-    value: int
-
+from tests.unit.websockets.typed_messages import Ping, Pong
 
 channel = WebSocketNamespace("messages")
 

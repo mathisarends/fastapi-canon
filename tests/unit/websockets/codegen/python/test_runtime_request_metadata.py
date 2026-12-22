@@ -18,14 +18,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from pydantic import TypeAdapter
 
 from tests.fixtures.websockets import app_for
-from tests.unit.websockets.codegen.conftest import document as document
-from tests.unit.websockets.codegen.python.test_client_connect import (
-    client_module as client_module,
-)
-from tests.unit.websockets.codegen.python.test_runtime_reconnect import Transport
-from tests.unit.websockets.codegen.python.test_runtime_reconnect import (
-    pool_runtime as pool_runtime,
-)
+from tests.unit.websockets.codegen.transport_pool import Transport
 
 
 class InjectMetadata:

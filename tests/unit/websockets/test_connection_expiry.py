@@ -3,7 +3,6 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from time import time
 
-import fastapi_canon.websockets.connection as module
 import pytest
 from fastapi_canon import Error, Inject, WebSocketNamespace, authenticated
 from fastapi_canon.routing import GateScope
@@ -28,30 +27,6 @@ FUTURE = 4_000_000_000
 
 class Login:
     pass
-
-
-class Timer:
-    def __init__(self, timestamp, callback):
-        self.timestamp = timestamp
-        self.callback = callback
-        self.cancelled = False
-
-    def cancel(self):
-        self.cancelled = True
-
-
-@pytest.fixture
-def expiry_clock(monkeypatch):
-    timers = asyncio.Queue()
-
-    def schedule(timestamp, callback):
-        timer = Timer(timestamp, callback)
-        timers.put_nowait(timer)
-        return timer
-
-    # smelt: ignore-next[tests/private-access] -- fires expiry on demand
-    monkeypatch.setattr(module, "_schedule_expiry", schedule)
-    return timers
 
 
 def expiring_app(*, middleware=()):
