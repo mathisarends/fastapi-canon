@@ -55,6 +55,10 @@ All notable changes to `fastapi-canon` are documented in this file.
   `contract()` and `create_server()` to their
   [replacements](docs/24-upgrading.md#update-websocket-applications). Serving RPC
   without FastAPI is no longer supported.
+- Replace `context=` on `WebSocket`, `@router.socket`, `@router.stream` and in
+  `WebSocketOptions` with a gate that returns the value. Replace `ConnectionExpiry` with
+  `@authenticated(expires_at=...)` or `connection.expire_at(timestamp)`. Follow the
+  [replacements](docs/24-upgrading.md#update-websocket-applications).
 - Remove `drain=` from sockets and mounts. Inject the application's drain with
   [`Inject[Drain]`](docs/integrations/websockets/03-connections-and-events.md#draining-connections)
   and remove your own `RpcDrain` provider and shutdown code. A `Composition` now closes

@@ -308,8 +308,8 @@ projects = WebSocket("/session", default_namespace="projects", **shared)
 tasks = WebSocket("/tasks/session", default_namespace="tasks", **shared)
 ```
 
-Use [`context=`](integrations/websockets/06-dependencies.md) to prepare a typed value
-once per connection. See the [WebSocket guide](04-websockets.md) for limits and errors.
+A [gate on the mount](integrations/websockets/06-dependencies.md#dishka) prepares a typed
+value once per connection. See the [WebSocket guide](04-websockets.md) for limits and errors.
 
 ## Typed SSE in the same feature
 

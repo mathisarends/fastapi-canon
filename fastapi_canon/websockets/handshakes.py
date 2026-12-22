@@ -16,7 +16,6 @@ from .connection import (
     STARTUP_EXPIRED,
     Connection,
     ConnectionClose,
-    ConnectionExpiry,
     Disconnect,
     RpcWebSocket,
 )
@@ -88,9 +87,6 @@ async def accept_connection[EndpointT: RpcAnyEndpoint](
         raise HTTPException(404, "Invalid path variable")
     if path_model is not None:
         values[path_model] = path
-    expiry = values.get(ConnectionExpiry)
-    if isinstance(expiry, ConnectionExpiry):
-        connection.expire_at(expiry.expires_at)
     apply_value_expiry(values, connection)
     options.drain.ensure_open()
     await socket.accept(endpoint.subprotocol)

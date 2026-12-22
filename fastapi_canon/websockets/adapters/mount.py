@@ -44,14 +44,12 @@ def mount_websocket(router: HttpRouter, endpoint: WebSocket) -> RegistryContribu
         name=endpoint.name,
         subprotocol=endpoint.subprotocol,
         version=endpoint.version,
-        context=endpoint.context,
         middleware=endpoint.middleware,
         limits=endpoint.limits,
     )
     mounted = mount.definition().socket(
         router.prefix + path,
         namespaces=[snapshot],
-        context=mount.context_class,
         name=mount.endpoint_name(router.prefix),
         path_model=_websocket_path_model(protocol),
         subprotocol=mount.subprotocol,
@@ -79,7 +77,6 @@ def mount_stream(
     endpoint = mount.definition().stream(
         router.prefix + mount.path,
         stream,
-        context=mount.context_class,
         name=mount.endpoint_name(router.prefix),
         subprotocol=mount.subprotocol,
         raises=mount.raises,
@@ -97,7 +94,6 @@ def mount_socket(
     endpoint = mount.definition().socket(
         router.prefix + mount.path,
         handler,
-        context=mount.context_class,
         name=mount.endpoint_name(router.prefix),
         subprotocol=mount.subprotocol,
         raises=mount.raises,

@@ -1,7 +1,7 @@
 import asyncio
 import subprocess
 import sys
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
 from threading import Event
@@ -10,11 +10,19 @@ from uuid import UUID
 
 import pytest
 from dishka import Provider, Scope, provide
-from fastapi import Depends, FastAPI, Header, HTTPException, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, WebSocketDisconnect
 from fastapi import WebSocket as FastAPIWebSocket
 from fastapi.testclient import TestClient
-from fastapi_canon import Composition, Error, Feature, Inject, Router, WebSocket
-from fastapi_canon.errors import ConfigurationError
+from fastapi_canon import (
+    Composition,
+    Error,
+    Feature,
+    Inject,
+    Router,
+    WebSocket,
+    authenticated,
+    gate,
+)
 from fastapi_canon.websockets import (
     BinaryInput,
     BinaryOutput,
@@ -25,6 +33,7 @@ from fastapi_canon.websockets import (
 from fastapi_canon.websockets.adapters.serving import FastApiSocket
 from fastapi_canon.websockets.connection import Disconnect
 from pydantic import BaseModel
+from starlette.requests import HTTPConnection
 from starlette.testclient import WebSocketDenialResponse
 from tests.fixtures.lifetimes import cancelling
 from tests.fixtures.websockets import app_with, drain_of
@@ -68,6 +77,7 @@ async def get_actor() -> Actor:
     return Actor("ada")
 
 
+@gate
 async def open_job_session(
     job_id: UUID, actor: Annotated[Actor, Depends(get_actor)]
 ) -> JobSession:
@@ -99,7 +109,7 @@ def job_app(
     *, raises: Sequence[Error] = (JOB_NOT_FOUND,), released: list[bool] | None = None
 ) -> FastAPI:
     router = Router(prefix="/jobs/{job_id}", raises=raises)
-    events = WebSocket("/events", default_namespace="jobs", context=open_job_session)
+    events = WebSocket("/events", default_namespace="jobs", requires=open_job_session)
 
     @events.method()
     async def describe(session: Inject[JobSession]) -> str:
@@ -107,7 +117,7 @@ def job_app(
 
     router.include_websocket(events)
 
-    @router.stream("/output", context=open_job_session)
+    @router.stream("/output", requires=open_job_session)
     async def output(
         session: Inject[JobSession], source: Inject[JobOutput]
     ) -> AsyncIterator[bytes]:
@@ -119,12 +129,12 @@ def job_app(
             if released is not None:
                 released.append(True)
 
-    @router.stream("/broken", context=open_job_session)
+    @router.stream("/broken", requires=open_job_session)
     async def broken(session: Inject[JobSession]) -> AsyncIterator[bytes]:
         yield b"first"
         raise JobNotFound("Private job details")
 
-    @router.socket("/terminal", context=open_job_session)
+    @router.socket("/terminal", requires=open_job_session)
     async def terminal(socket: Inject[Socket], session: Inject[JobSession]) -> None:
         try:
             await socket.send(f"hello {session.actor.name}")
@@ -278,22 +288,22 @@ CHALLENGE = {"WWW-Authenticate": "Bearer"}
         (HTTPException(401, "Sign in", headers=CHALLENGE), "http_401"),
     ],
 )
-def test_context_denies_the_handshake_with_status_and_headers(
+def test_authentication_denies_the_handshake_with_status_and_headers(
     failure: Exception, code: str
 ) -> None:
-    async def authenticate(
-        authorization: Annotated[str | None, Header()] = None,
-    ) -> Actor:
-        if authorization == "Bearer secret":
-            return Actor("ada")
-        raise failure
-
     sign_in_required = Error(
         error=SignInRequired, status=401, code="sign_in_required", headers=CHALLENGE
     )
+
+    @authenticated(error=sign_in_required)
+    async def signed_in(connection: HTTPConnection) -> Actor:
+        if connection.headers.get("authorization") == "Bearer secret":
+            return Actor("ada")
+        raise failure
+
     router = Router()
 
-    @router.stream("/frames", context=authenticate, raises=[sign_in_required])
+    @router.stream("/frames", requires=signed_in)
     async def frames(actor: Inject[Actor]) -> AsyncIterator[bytes]:
         yield actor.name.encode()
 
@@ -438,7 +448,7 @@ def test_context_failures_deny_the_handshake_with_problem_details(path: str) -> 
     assert released == []
 
 
-def test_undeclared_context_failures_propagate() -> None:
+def test_undeclared_gate_failures_propagate() -> None:
     with (
         TestClient(job_app(raises=())) as client,
         pytest.raises(JobNotFound),
@@ -460,16 +470,17 @@ def test_accepted_streams_close_with_the_declared_error() -> None:
         }
 
 
-def test_context_values_are_injected_by_the_annotated_type() -> None:
+def test_gate_values_are_injected_by_the_annotated_type() -> None:
     class GuestJobSession(JobSession):
         pass
 
+    @gate
     async def open_guest_session(job_id: UUID) -> JobSession:
         return GuestJobSession(job_id, Actor("guest"))
 
     router = Router()
 
-    @router.stream("/jobs/{job_id}", context=open_guest_session)
+    @router.stream("/jobs/{job_id}", requires=open_guest_session)
     async def frames(session: Inject[JobSession]) -> AsyncIterator[bytes]:
         yield session.actor.name.encode()
 
@@ -480,11 +491,11 @@ def test_context_values_are_injected_by_the_annotated_type() -> None:
         assert websocket.receive_bytes() == b"guest"
 
 
-def test_context_runs_when_the_handler_does_not_inject_it() -> None:
+def test_gates_run_when_the_handler_does_not_inject_their_value() -> None:
     called: list[bool] = []
     router = Router(raises=[JOB_NOT_FOUND])
 
-    @router.socket("/jobs/{job_id}", context=open_job_session)
+    @router.socket("/jobs/{job_id}", requires=open_job_session)
     async def handler(socket: Inject[Socket]) -> None:
         called.append(True)
         await socket.close()
@@ -500,57 +511,7 @@ def test_context_runs_when_the_handler_does_not_inject_it() -> None:
     assert called == [True]
 
 
-async def untyped_context(job_id: UUID):
-    return Actor("ada")
-
-
-async def any_context(job_id: UUID) -> Any:
-    return Actor("ada")
-
-
-async def object_context(job_id: UUID) -> object:
-    return Actor("ada")
-
-
-async def empty_context(job_id: UUID) -> None:
-    return None
-
-
-async def generator_context(job_id: UUID) -> AsyncIterator[Actor]:
-    yield Actor("ada")
-
-
-@pytest.mark.parametrize(
-    "context",
-    [untyped_context, any_context, object_context, empty_context, generator_context],
-)
-@pytest.mark.parametrize("kind", ["rpc", "stream"])
-def test_context_functions_need_a_concrete_return_class(
-    kind: str, context: Callable[..., Awaitable[Any]]
-) -> None:
-    router = Router()
-
-    async def frames() -> AsyncIterator[bytes]:
-        yield b""
-
-    with pytest.raises(ConfigurationError, match="needs a concrete class") as failure:
-        if kind == "rpc":
-            router.include_websocket(WebSocket("/jobs/{job_id}", context=context))
-        else:
-            router.stream("/jobs/{job_id}", context=context)(frames)
-    assert context.__name__ in str(failure.value)
-    assert router.routes == []
-
-
-def test_context_expects_a_function() -> None:
-    router = Router()
-    channel = WebSocket("/jobs/{job_id}", context=JobSession)  # type: ignore[arg-type]  # Invalid argument under test.
-
-    with pytest.raises(ConfigurationError, match="context= expects a function"):
-        router.include_websocket(channel)
-
-
-@pytest.mark.parametrize("stage", ["dependency", "provider", "context"])
+@pytest.mark.parametrize("stage", ["dependency", "provider", "gate"])
 def test_failures_before_acceptance_release_request_resources(stage: str) -> None:
     calls: list[str] = []
 
@@ -570,13 +531,14 @@ def test_failures_before_acceptance_release_request_resources(stage: str) -> Non
         if stage == "dependency":
             raise JobNotFound
 
-    async def context(job_id: UUID, actor: Inject[Actor]) -> JobSession:
-        calls.append("context")
+    @gate
+    async def open_session(job_id: UUID, actor: Inject[Actor]) -> JobSession:
+        calls.append("gate")
         raise JobNotFound
 
-    router = Router(raises=[JOB_NOT_FOUND])
+    router = Router(raises=[JOB_NOT_FOUND], dependencies=[Depends(authorize)])
 
-    @router.socket("/jobs/{job_id}", context=context, dependencies=[Depends(authorize)])
+    @router.socket("/jobs/{job_id}", requires=open_session)
     async def handler(socket: Inject[Socket]) -> None:
         calls.append("handler")
 
@@ -591,7 +553,7 @@ def test_failures_before_acceptance_release_request_resources(stage: str) -> Non
         == {
             "dependency": ["dependency"],
             "provider": ["dependency", "enter", "exit"],
-            "context": ["dependency", "enter", "context", "exit"],
+            "gate": ["dependency", "enter", "gate", "exit"],
         }[stage]
     )
 

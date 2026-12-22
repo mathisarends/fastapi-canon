@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Protocol
 from urllib.parse import unquote
 
 from pydantic import BaseModel
@@ -33,7 +33,7 @@ class RpcService(Protocol):
 
 
 @dataclass(frozen=True, slots=True, eq=False)
-class RpcEndpoint[ContextT]:
+class RpcEndpoint:
     service: RpcService
     name: str
     path: str
@@ -43,7 +43,6 @@ class RpcEndpoint[ContextT]:
     summary: str | None
     path_variables: tuple[str, ...]
     path_model: type[BaseModel] | None = None
-    context: type[ContextT] | None = None
     middleware: tuple[Middleware, ...] = ()
     _protocol: RpcProtocol | None = field(default=None, init=False, repr=False)
 
@@ -74,7 +73,7 @@ class RpcEndpoint[ContextT]:
 
 
 @dataclass(frozen=True, slots=True, eq=False)
-class RpcStreamEndpoint[ContextT]:
+class RpcStreamEndpoint:
     service: RpcService
     name: str
     path: str
@@ -83,7 +82,6 @@ class RpcStreamEndpoint[ContextT]:
     subprotocol: str | None
     summary: str | None
     path_variables: tuple[str, ...]
-    context: type[ContextT] | None = None
     raises: tuple[AnyError, ...] = ()
     middleware: tuple[Middleware, ...] = ()
 
@@ -92,7 +90,7 @@ class RpcStreamEndpoint[ContextT]:
 
 
 @dataclass(frozen=True, slots=True, eq=False)
-class RpcSocketEndpoint[ContextT]:
+class RpcSocketEndpoint:
     service: RpcService
     name: str
     path: str
@@ -101,7 +99,6 @@ class RpcSocketEndpoint[ContextT]:
     subprotocol: str | None
     summary: str | None
     path_variables: tuple[str, ...]
-    context: type[ContextT] | None = None
     raises: tuple[AnyError, ...] = ()
     middleware: tuple[Middleware, ...] = ()
 
@@ -109,7 +106,7 @@ class RpcSocketEndpoint[ContextT]:
         return match_path(self.path, path)
 
 
-type RpcAnyEndpoint = RpcEndpoint[Any] | RpcStreamEndpoint[Any] | RpcSocketEndpoint[Any]
+type RpcAnyEndpoint = RpcEndpoint | RpcStreamEndpoint | RpcSocketEndpoint
 
 
 def match_path(template: str, path: str) -> dict[str, str] | None:

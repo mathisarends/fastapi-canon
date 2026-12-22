@@ -13,7 +13,6 @@ def test_facade_exports_only_names_that_handlers_and_middleware_use() -> None:
         "BinaryOutput",
         "Connection",
         "ConnectionClose",
-        "ConnectionExpiry",
         "ConnectionOutcome",
         "ConnectionScope",
         "Drain",

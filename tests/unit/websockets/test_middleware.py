@@ -10,7 +10,14 @@ import fastapi_canon.websockets.server as server_module
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from fastapi_canon import Composition, Error, Feature, WebSocket, WebSocketNamespace
+from fastapi_canon import (
+    Composition,
+    Error,
+    Feature,
+    WebSocket,
+    WebSocketNamespace,
+    gate,
+)
 from fastapi_canon.websockets import (
     ConnectionClose,
     ConnectionScope,
@@ -124,24 +131,27 @@ async def test_nested_uninstrumented_connection_restores_outer_scope():
     assert scope is None
 
 
-def refusing_app(path, authenticate, *, middleware=()):
+ACCESS_DENIED = Error(error=ValueError, status=403, code="access_denied")
+
+
+def refusing_app(path, requires, *, middleware=()):
     socket = WebSocket(
         path,
         default_namespace="demo",
         name="rpc",
-        context=authenticate,
+        requires=requires,
         middleware=middleware,
-        raises=[Error(error=ValueError, status=403, code="access_denied")],
     )
     feature = Feature(name="demo", sockets=[socket])
     return Composition(features=[feature]).build(FastAPI())
 
 
 async def test_uninstrumented_refusal_does_not_update_the_outer_scope():
-    async def authenticate() -> str:
+    @gate(raises=[ACCESS_DENIED])
+    async def allowed() -> bool:
         raise ValueError("Access denied")
 
-    web = refusing_app("/child", authenticate)
+    web = refusing_app("/child", allowed)
     messages = []
 
     async def receive():
@@ -431,11 +441,12 @@ async def test_middleware_failures_cannot_replace_a_response(caplog):
 def test_context_refusals_are_observed_once():
     recorder = Recorder()
 
-    async def authenticate() -> str:
+    @gate(raises=[ACCESS_DENIED])
+    async def allowed() -> bool:
         assert connection_name.get() == "rpc"
         raise ValueError("Access denied")
 
-    web = refusing_app("/rpc", authenticate, middleware=[recorder])
+    web = refusing_app("/rpc", allowed, middleware=[recorder])
     with (
         TestClient(web) as client,
         pytest.raises(WebSocketDenialResponse),

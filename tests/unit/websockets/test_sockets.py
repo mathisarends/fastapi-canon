@@ -4,7 +4,7 @@ from uuid import UUID
 
 import pytest
 from dishka import Scope
-from fastapi_canon import Error, Inject, WebSocketNamespace
+from fastapi_canon import Error, Inject, WebSocketNamespace, gate
 from fastapi_canon.websockets import (
     ConnectionClose,
     Limits,
@@ -181,10 +181,11 @@ async def test_errors_declared_by_another_socket_stay_internal() -> None:
 
 
 async def test_pre_acceptance_failures_reject_the_handshake() -> None:
-    async def authenticate() -> Login:
+    @gate
+    async def open_session() -> Login:
         raise BrowserNotFound
 
-    app = app_for(_service(context=Login), Upstream(), context=authenticate)
+    app = app_for(_service(), Upstream(), requires=open_session)
     refused = await refused_handshake(app, "/browser/cdp")
     assert refused.status_code == 404
     assert refused.close_code == 1008

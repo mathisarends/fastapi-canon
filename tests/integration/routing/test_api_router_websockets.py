@@ -1,10 +1,9 @@
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Annotated
 
 import pytest
-from fastapi import APIRouter, Depends, FastAPI, Header
+from fastapi import APIRouter, FastAPI
 from fastapi import WebSocket as FastAPIWebSocket
 from fastapi.testclient import TestClient
 from starlette.requests import HTTPConnection
@@ -41,9 +40,8 @@ UNAUTHORIZED = Error(error=Unauthorized, status=401, code="sign_in_required")
 UNKNOWN = Error(error=Unknown, status=404, code="unknown_user")
 
 
-async def authenticate(
-    token: Annotated[str | None, Header(alias="X-User")] = None,
-) -> User:
+def user_of(connection: HTTPConnection) -> User:
+    token = connection.headers.get("X-User")
     if token is None:
         raise Unauthorized("Sign in")
     if token == "unknown":
@@ -67,17 +65,16 @@ class Recorder(Middleware):
 
 @authenticated(error=UNAUTHORIZED)
 async def signed_in(connection: HTTPConnection) -> User:
-    return await authenticate(connection.headers.get("X-User"))
+    return user_of(connection)
 
 
 @pytest.mark.parametrize("kind", ["channel", "socket", "stream"])
-def test_context_admits_each_connection_before_accepting_it(kind: str) -> None:
+def test_gates_admit_each_connection_before_accepting_it(kind: str) -> None:
     events: list[str] = []
     router = Router(prefix="/me", namespace="me")
     endpoint = {
-        "context": authenticate,
+        "requires": signed_in,
         "middleware": [Recorder("first", events), Recorder("second", events)],
-        "raises": [UNAUTHORIZED],
     }
     if kind == "channel":
         session = WebSocket("/session", default_namespace="me", **endpoint)
@@ -129,16 +126,18 @@ def test_one_error_declaration_answers_http_and_rejects_the_handshake() -> None:
         code="sign_in_required",
         title="Sign in first",
     )
-    router = Router(
-        prefix="/me",
-        raises=[sign_in_required],
-    )
 
-    @router.get("/name", dependencies=[Depends(authenticate)])
+    @authenticated(error=sign_in_required)
+    async def login(connection: HTTPConnection) -> User:
+        return user_of(connection)
+
+    router = Router(prefix="/me", requires=login)
+
+    @router.get("/name")
     async def name() -> str:
         return "ada"
 
-    @router.stream("/session", context=authenticate)
+    @router.stream("/session")
     async def frames(user: Inject[User]) -> AsyncIterator[bytes]:
         yield user.name.encode()
 
@@ -164,9 +163,9 @@ def test_every_declared_status_denies_the_handshake_or_closes_the_connection(
     status: int, close_code: int
 ) -> None:
     failure = Error(error=Unknown, status=status, code="user_failure")
-    router = Router(raises=[failure])
+    router = Router(raises=[failure], requires=signed_in)
 
-    @router.stream("/session", context=authenticate)
+    @router.stream("/session")
     async def frames(user: Inject[User]) -> AsyncIterator[bytes]:
         yield user.name.encode()
         raise Unknown
@@ -187,7 +186,7 @@ def test_every_declared_status_denies_the_handshake_or_closes_the_connection(
 
 
 @pytest.mark.parametrize("native_wrapper", [False, True])
-def test_mount_context_is_preserved_through_router_inclusion(
+def test_mount_gates_are_preserved_through_router_inclusion(
     native_wrapper: bool,
 ) -> None:
     parent = Router()
@@ -195,9 +194,9 @@ def test_mount_context_is_preserved_through_router_inclusion(
 
     @child.stream(
         "/me",
-        context=authenticate,
+        requires=signed_in,
         middleware=[Middleware()],
-        raises=[UNAUTHORIZED, UNKNOWN],
+        raises=[UNKNOWN],
     )
     async def me(user: Inject[User]) -> AsyncIterator[bytes]:
         yield user.name.encode()

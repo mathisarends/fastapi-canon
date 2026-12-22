@@ -2,7 +2,14 @@ import asyncio
 
 import pytest
 from fastapi import FastAPI
-from fastapi_canon import Composition, Error, Feature, WebSocket, WebSocketNamespace
+from fastapi_canon import (
+    Composition,
+    Error,
+    Feature,
+    WebSocket,
+    WebSocketNamespace,
+    gate,
+)
 from fastapi_canon.websockets import ConnectionClose
 from fastapi_canon.websockets.connection import Disconnect
 from fastapi_canon.websockets.definition import RpcDefinition
@@ -249,10 +256,8 @@ class Login:
     pass
 
 
-def control_app(authenticate, *, raises=()):
-    control = WebSocket(
-        "/rpc", namespaces=[control_channel], context=authenticate, raises=raises
-    )
+def control_app(requires):
+    control = WebSocket("/rpc", namespaces=[control_channel], requires=requires)
     feature = Feature(name="control", sockets=[control])
     return Composition(features=[feature]).build(FastAPI())
 
@@ -262,12 +267,13 @@ async def test_factory_cancellation_during_handshake_leaves_no_tasks():
         baseline = asyncio.all_tasks()
         entered = asyncio.Event()
 
-        async def authenticate() -> Login:
+        @gate
+        async def open_session() -> Login:
             entered.set()
             await asyncio.Event().wait()
             return Login()
 
-        async with InMemorySocketFactory(control_app(authenticate)) as factory:
+        async with InMemorySocketFactory(control_app(open_session)) as factory:
             connecting = asyncio.create_task(factory("ws://test/rpc"))
             await entered.wait()
             connecting.cancel()
@@ -277,11 +283,13 @@ async def test_factory_cancellation_during_handshake_leaves_no_tasks():
 
 
 async def test_factory_preserves_actual_server_handshake_rejections():
-    async def authenticate() -> Login:
+    denied = Error(error=PermissionError, status=403, code="access_denied", detail=str)
+
+    @gate(raises=[denied])
+    async def allowed() -> bool:
         raise PermissionError("not allowed")
 
-    denied = Error(error=PermissionError, status=403, code="access_denied", detail=str)
-    app = control_app(authenticate, raises=[denied])
+    app = control_app(allowed)
     async with InMemorySocketFactory(app) as factory:
         with pytest.raises(HandshakeRejected) as raised:
             await factory("ws://test/rpc")

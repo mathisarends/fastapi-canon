@@ -18,7 +18,9 @@ Then replace:
 | `rejects=`, `closes=`, `rejections=`, `error_mapper=` | [`raises=`](integrations/websockets/03-connections-and-events.md#report-connection-failures) |
 | `raise RpcReject(...)` | Raise a domain exception that `raises=` declares |
 | `before_accept=` | A `yield` dependency in [`dependencies=`](integrations/websockets/01-services.md#capacity-across-connections) |
-| `hooks=` | [`Depends` in the context function](integrations/websockets/06-dependencies.md#split-a-context-function) |
+| `context=` | [A gate that returns the value](integrations/websockets/06-dependencies.md#dishka), in `requires=` |
+| `ConnectionExpiry` | [`@authenticated(expires_at=...)`](integrations/websockets/03-connections-and-events.md#authentication-and-credential-expiry), or `connection.expire_at(timestamp)` in a handler |
+| `hooks=` | `Depends` in a [gate](05-composition.md#access-gates) |
 | `resolver=`, `Dishka()`, `serve_websocket()` | `Feature(providers=...)` and `Composition` |
 | `serve=` | `@router.socket` with `Inject[Socket]` |
 | `drain=` | [`Inject[Drain]`](integrations/websockets/03-connections-and-events.md#draining-connections). Remove your shutdown drain. |
@@ -34,8 +36,9 @@ Then check clients, dashboards and tests:
   Status 429 and 503 close with 1013, other server errors with 1011.
 - Expect the declared status and Problem Details from refused WebSocket and WebRTC
   handshakes.
-- In context functions, use `Inject[T]` instead of `FromDishka[T]`. Handlers can inject
-  the context, but not the values of its dependencies.
+- Turn a context function into a gate with `@gate(raises=[...])`. Read headers, cookies
+  and query parameters from an `HTTPConnection` argument. Use `Inject[T]` instead of
+  `FromDishka[T]`. Handlers can inject the value, but not the values of its dependencies.
 - In middleware, read `scope.outcome.status` and `.code` instead of `.rejection`.
 - Pass the composed app to the in-memory test clients. A refused handshake raises
   `HandshakeRejected` when you enter the client.
@@ -314,7 +317,7 @@ Native `@router.websocket` remains available on routers without gates.
 | --- | --- |
 | Authentication, permissions, Origin checks | [`requires=`](20-routers.md#protect-websocket-operations) on the router or mount |
 | Credential expiry via a context | [`@authenticated(error=..., expires_at=lambda login: login.expires_at)`](integrations/websockets/03-connections-and-events.md#authentication-and-credential-expiry) |
-| Shared connection settings | Pass [`context=`, `middleware=` or `limits=`](20-routers.md#share-websocket-connection-options) to each mount. Included routers inherit gates only for access control. |
+| Shared connection settings | Pass [`middleware=` or `limits=`](20-routers.md#share-websocket-connection-options) to each mount. Included routers inherit gates only for access control. |
 | `strict_errors=` | Remove the flag. Declare errors with `raises=` on methods and streams. |
 | `hooks=`, `resolver=`, `before_accept=`, `error_mapper=` | See the [current replacements](#update-websocket-applications) |
 
@@ -323,7 +326,7 @@ WebSockets automatically. Remove duplicate telemetry setup on mounts.
 An explicit WebSocket telemetry middleware takes precedence.
 
 Drop the `Rpc` prefix from `RpcSocket`, `RpcSocketMessage`, `RpcSocketProtocol`,
-`RpcMessageType`, `RpcConnection`, `RpcConnectionExpiry`, `RpcLimits`,
+`RpcMessageType`, `RpcConnection`, `RpcLimits`,
 `RpcBinaryInput`, `RpcBinaryOutput` and `RpcMiddleware`.
 
 ### Error mappings

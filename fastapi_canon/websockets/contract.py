@@ -153,7 +153,7 @@ def contract_from_endpoints(
 
 
 def _server(
-    endpoint: RpcEndpoint[Any], url: str, variables: dict[str, JsonObject]
+    endpoint: RpcEndpoint, url: str, variables: dict[str, JsonObject]
 ) -> ServerDocument:
     transport: TransportDocument = {
         "type": "websocket",
@@ -175,7 +175,7 @@ def _server(
 
 
 def _binary_stream(
-    endpoint: RpcStreamEndpoint[Any], url: str, variables: dict[str, JsonObject]
+    endpoint: RpcStreamEndpoint, url: str, variables: dict[str, JsonObject]
 ) -> BinaryStreamDocument:
     stream = endpoint.stream
     content_types: StreamContentTypes = {}
@@ -196,7 +196,7 @@ def _binary_stream(
 
 
 def _socket(
-    endpoint: RpcSocketEndpoint[Any], url: str, variables: dict[str, JsonObject]
+    endpoint: RpcSocketEndpoint, url: str, variables: dict[str, JsonObject]
 ) -> SocketDocument:
     definition = endpoint.socket
     details: SocketDetails = {}

@@ -80,7 +80,7 @@ def request_envelope(item: object) -> RpcRequestEnvelope | None:
 
 class RpcSession:
     def __init__(
-        self, accepted: AcceptedConnection[RpcEndpoint[Any]], limits: Limits
+        self, accepted: AcceptedConnection[RpcEndpoint], limits: Limits
     ) -> None:
         self.accepted = accepted
         self.endpoint = accepted.endpoint

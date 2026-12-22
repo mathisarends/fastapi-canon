@@ -1,4 +1,4 @@
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Callable, Sequence
 from typing import Any, cast
 
 from dishka import Provider, Scope
@@ -6,7 +6,7 @@ from fastapi import APIRouter, FastAPI
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Composition, Feature, Gate, Router
 from fastapi_canon.websockets import Drain
 from fastapi_canon.websockets.adapters import RouterMount, mount_endpoint
 from fastapi_canon.websockets.definition import RpcDefinition
@@ -22,18 +22,17 @@ class Services:
 
 
 def router_for(
-    definition: RpcDefinition, *, context: Callable[..., Awaitable[Any]] | None = None
+    definition: RpcDefinition, *, requires: Gate | Sequence[Gate] = ()
 ) -> Router:
     router = Router()
     for endpoint in definition.endpoints:
         mount = RouterMount.declare(
             router,
             endpoint.path,
-            requires=(),
+            requires=requires,
             raises=() if isinstance(endpoint, RpcEndpoint) else endpoint.raises,
             dependencies=(),
             name=endpoint.name,
-            context=context,
         )
         mount_endpoint(router, endpoint, mount)
     return router
@@ -56,10 +55,10 @@ def app_with(
 def app_for(
     definition: RpcDefinition,
     *services: object,
-    context: Callable[..., Awaitable[Any]] | None = None,
+    requires: Gate | Sequence[Gate] = (),
     providers: Sequence[Provider] = (),
 ) -> FastAPI:
-    router = router_for(definition, context=context)
+    router = router_for(definition, requires=requires)
     return app_with(router, services=services, providers=providers)
 
 

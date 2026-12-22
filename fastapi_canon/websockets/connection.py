@@ -64,14 +64,6 @@ class Handshake:
     client: tuple[str, int] | None = None
 
 
-@dataclass(frozen=True, slots=True)
-class ConnectionExpiry:
-    expires_at: float
-
-    def __post_init__(self) -> None:
-        _validate_expiry(self.expires_at)
-
-
 class RpcWebSocket(Protocol):
     @property
     def handshake(self) -> Handshake:

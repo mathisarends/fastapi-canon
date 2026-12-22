@@ -1,7 +1,4 @@
-from __future__ import annotations
-
 from contextlib import nullcontext
-from typing import Any
 
 from .connection import RpcWebSocket
 from .endpoints import (
@@ -31,7 +28,7 @@ async def serve(
 
 
 async def _serve_rpc(
-    endpoint: RpcEndpoint[Any], socket: RpcWebSocket, options: ServeOptions
+    endpoint: RpcEndpoint, socket: RpcWebSocket, options: ServeOptions
 ) -> None:
     opened = await accept_connection(
         endpoint, socket, options, path_model=endpoint.path_model
@@ -43,7 +40,7 @@ async def _serve_rpc(
 
 
 async def _serve_stream(
-    endpoint: RpcStreamEndpoint[Any], socket: RpcWebSocket, options: ServeOptions
+    endpoint: RpcStreamEndpoint, socket: RpcWebSocket, options: ServeOptions
 ) -> None:
     opened = await accept_connection(
         endpoint, socket, options, path_model=endpoint.stream.path_model
@@ -60,7 +57,7 @@ async def _serve_stream(
 
 
 async def _serve_socket(
-    endpoint: RpcSocketEndpoint[Any], socket: RpcWebSocket, options: ServeOptions
+    endpoint: RpcSocketEndpoint, socket: RpcWebSocket, options: ServeOptions
 ) -> None:
     opened = await accept_connection(
         endpoint, socket, options, path_model=endpoint.socket.path_model

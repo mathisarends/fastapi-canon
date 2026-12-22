@@ -28,9 +28,9 @@ Clients only send `title`.
 | Value | Declare it with | When it runs |
 | --- | --- | --- |
 | A service, such as a repository | A Dishka provider | When a handler asks for it |
-| A value for the whole connection | `WebSocket(..., context=async_function)` | Once per WebSocket, before acceptance |
 | The signed-in user | [`requires=`](../../20-routers.md#protect-websocket-operations) | Before acceptance |
-| A checked resource, such as a project | [A gate that returns it](../../05-composition.md#access-gates) | Before acceptance, or before each call |
+| A value for the connection, such as a project | [A gate that returns it](../../05-composition.md#access-gates), on the `WebSocket` | Once per WebSocket, before acceptance |
+| A value for one call | The same gate on the method | Before each call |
 
 ## Dishka
 
@@ -41,7 +41,7 @@ several calls need it:
 from dataclasses import dataclass
 
 from dishka import Provider, Scope, from_context, provide
-from fastapi_canon import Inject, WebSocket
+from fastapi_canon import Inject, WebSocket, gate
 
 
 @dataclass(frozen=True)
@@ -49,7 +49,8 @@ class Project:
     key: str
 
 
-async def prepare(project_id: int, account: Inject[Account]) -> Project:
+@gate(requires=signed_in)
+async def accessible_project(project_id: int, account: Inject[Account]) -> Project:
     return Project(f"{account.name}/{project_id}")
 
 
@@ -61,7 +62,7 @@ class Resources(Provider):
         return Feed(project.key)
 
 
-events = WebSocket("/projects/{project_id}", requires=signed_in, context=prepare)
+events = WebSocket("/projects/{project_id}", requires=accessible_project)
 ```
 
 Add `Resources` to the feature's `providers`. Here `signed_in` supplies the
@@ -74,30 +75,10 @@ share them.
 | SESSION | One connection |
 | REQUEST | One call, or the preparation before acceptance |
 
-`prepare` runs in a REQUEST scope that closes before the connection is accepted.
+`accessible_project` runs in a REQUEST scope that closes before the connection is accepted.
 Return plain data from it, not a session or another open resource.
 
-## Split a context function
-
-A context function takes FastAPI dependencies, so move shared parts into their own
-function:
-
-```python
-from typing import Annotated
-
-from fastapi import Depends
-
-
-async def load_project(project_id: int, store: Inject[ProjectStore]) -> ProjectRow:
-    return await store.get(project_id)
-
-
-async def prepare(row: Annotated[ProjectRow, Depends(load_project)]) -> Project:
-    return Project(row.key)
-```
-
-Handlers can inject the returned `Project`, but not `ProjectRow`. To run code around
-the whole connection, pass a `yield` dependency in
+To run code around the whole connection, pass a `yield` dependency in
 [`dependencies=`](01-services.md#capacity-across-connections).
 
 ## Authenticated connections

@@ -1,7 +1,7 @@
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from typing import Annotated, Any
+from typing import Annotated
 
 import pytest
 from dishka import Provider, Scope, provide
@@ -16,6 +16,7 @@ from fastapi_canon import (
     Composition,
     Error,
     Feature,
+    Gate,
     Inject,
     Router,
     WebSocket,
@@ -108,6 +109,7 @@ def test_admission_runs_in_order_and_closes_resources_before_accepting(
         events.append("authorize")
         return Access(project_id)
 
+    @gate
     async def open_session(
         first: Annotated[Access, Depends(authorize)],
         second: Annotated[Access, Depends(authorize)],
@@ -115,18 +117,14 @@ def test_admission_runs_in_order_and_closes_resources_before_accepting(
     ) -> Session:
         assert first is second
         assert resource is resources[-1]
-        events.append("context")
+        events.append("session")
         return Session(first)
 
-    router = Router()
+    router = Router(dependencies=[Depends(audit)])
     path = "/projects/{project_id}"
-    options: dict[str, Any] = {
-        "requires": allowed,
-        "dependencies": [Depends(audit)],
-        "context": open_session,
-    }
+    requires = [allowed, open_session]
     if kind == "rpc":
-        channel = WebSocket(path, default_namespace="projects", **options)
+        channel = WebSocket(path, default_namespace="projects", requires=requires)
 
         @channel.method()
         async def identifier(session: Inject[Session]) -> int:
@@ -136,14 +134,14 @@ def test_admission_runs_in_order_and_closes_resources_before_accepting(
         router.include_websocket(channel)
     elif kind == "stream":
 
-        @router.stream(path, **options)
+        @router.stream(path, requires=requires)
         async def frames(session: Inject[Session]) -> AsyncIterator[bytes]:
             assert resources[-1].closed
             yield str(session.access.project_id).encode()
 
     else:
 
-        @router.socket(path, **options)
+        @router.socket(path, requires=requires)
         async def handler(socket: Inject[Socket], session: Inject[Session]) -> None:
             assert resources[-1].closed
             await socket.send(str(session.access.project_id))
@@ -171,12 +169,12 @@ def test_admission_runs_in_order_and_closes_resources_before_accepting(
     assert (
         events
         == [
+            "dependency",
             "authenticate",
             "gate",
-            "dependency",
             "open",
             "authorize",
-            "context",
+            "session",
             "close",
             "accept",
         ]
@@ -196,30 +194,24 @@ def failing_preparation_app(failure: str, events: list[str]) -> FastAPI:
                 if failure == "cleanup":
                     raise Denied("cleanup failed")
 
-        @provide(scope=Scope.APP)
-        def fallback(self) -> Session:
-            events.append("fallback")
-            return Session(Access(0))
-
     async def authorize(resource: Inject[Resource]) -> Access:
         if failure == "dependency":
             raise Denied("access denied")
         return Access(7)
 
+    @gate
     async def open_session(access: Annotated[Access, Depends(authorize)]) -> Session:
-        if failure == "context":
-            raise Denied("context failed")
+        if failure == "gate":
+            raise Denied("gate failed")
         return Session(access)
 
     return prepared_app(open_session, Resources(), events)
 
 
-def prepared_app(
-    context: Callable[..., Awaitable[Any]], provider: Provider, events: list[str]
-) -> FastAPI:
+def prepared_app(open_session: Gate, provider: Provider, events: list[str]) -> FastAPI:
     router = Router(raises=[DENIED])
 
-    @router.socket("/projects", context=context)
+    @router.socket("/projects", requires=open_session)
     async def handler(socket: Inject[Socket], session: Inject[Session]) -> None:
         events.append("handler")
 
@@ -227,8 +219,8 @@ def prepared_app(
     return Composition(features=[feature]).build(FastAPI())
 
 
-@pytest.mark.parametrize("failure", ["dependency", "context"])
-def test_failed_preparation_cleans_up_without_di_fallback(failure: str) -> None:
+@pytest.mark.parametrize("failure", ["dependency", "gate"])
+def test_failed_preparation_cleans_up_before_refusing(failure: str) -> None:
     events: list[str] = []
     app = failing_preparation_app(failure, events)
     with (
@@ -241,7 +233,7 @@ def test_failed_preparation_cleans_up_without_di_fallback(failure: str) -> None:
     assert events == ["open", "close"]
 
 
-def test_failed_cleanup_rejects_without_di_fallback() -> None:
+def test_failed_cleanup_rejects_the_connection() -> None:
     events: list[str] = []
     app = failing_preparation_app("cleanup", events)
     with (
@@ -266,6 +258,7 @@ async def test_cancelled_preparation_releases_request_resources() -> None:
             finally:
                 events.append("close")
 
+    @gate
     async def open_session(resource: Inject[Resource]) -> Session:
         entered.set()
         await asyncio.Future[None]()

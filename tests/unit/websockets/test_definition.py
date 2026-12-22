@@ -28,26 +28,6 @@ def test_channel_cannot_be_mounted_twice() -> None:
         service.socket("/two", namespaces=(channel,))
 
 
-def test_endpoints_record_their_declared_context() -> None:
-    class Session:
-        pass
-
-    service = RpcDefinition()
-    session = service.socket(
-        "/session", namespaces=(WebSocketNamespace("session"),), context=Session
-    )
-    plain = service.socket("/plain", namespaces=(WebSocketNamespace("plain"),))
-
-    assert session.context is Session
-    assert plain.context is None
-    with pytest.raises(ProtocolDefinitionError, match="context must be a class"):
-        service.socket(
-            "/invalid",
-            namespaces=(WebSocketNamespace("invalid"),),
-            context="Session",  # type: ignore[arg-type]  # String context under test.
-        )
-
-
 def test_service_freezes_channels() -> None:
     channel = WebSocketNamespace("control")
     service = RpcDefinition()

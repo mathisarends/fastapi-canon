@@ -9,7 +9,16 @@ from fastapi import Depends, FastAPI, HTTPException, WebSocketException
 from fastapi import WebSocket as FastAPIWebSocket
 from pydantic import BaseModel
 
-from fastapi_canon import Composition, Error, Feature, Inject, Router, WebSocket
+from fastapi_canon import (
+    Composition,
+    Error,
+    Feature,
+    Inject,
+    Router,
+    WebSocket,
+    authenticated,
+    gate,
+)
 from fastapi_canon.websockets.testing import (
     CallFailed,
     HandshakeRejected,
@@ -19,6 +28,10 @@ from tests.fixtures.websockets import app_with
 
 
 class Missing(Exception):
+    pass
+
+
+class SignInRequired(Exception):
     pass
 
 
@@ -59,6 +72,7 @@ async def test_composed_asgi_client_runs_auth_di_errors_and_cleanup(
     async def admitted() -> int:
         return 7
 
+    @authenticated(error=Error(error=SignInRequired, status=401, code="sign_in"))
     async def authenticate(
         socket: FastAPIWebSocket, admission: Annotated[int, Depends(admitted)]
     ) -> str:
@@ -67,7 +81,7 @@ async def test_composed_asgi_client_runs_auth_di_errors_and_cleanup(
         events.append(socket.query_params["client"])
         return f"owner-{admission}"
 
-    channel = WebSocket("/rpc", default_namespace="items", context=authenticate)
+    channel = WebSocket("/rpc", default_namespace="items", requires=authenticate)
 
     @channel.method(raises=[missing])
     async def read(params: ReadParams, resource: Inject[Resource]) -> str:
@@ -129,11 +143,12 @@ async def test_binary_stream_and_raw_socket_use_the_registered_routes() -> None:
 
 
 async def test_http_handshake_denial_keeps_the_production_status_and_body() -> None:
-    async def deny() -> str:
+    @gate
+    async def deny() -> bool:
         raise HTTPException(401, "sign in")
 
     router = Router()
-    router.include_websocket(WebSocket("/rpc", context=deny))
+    router.include_websocket(WebSocket("/rpc", requires=deny))
     app = app_with(router)
 
     async with asyncio.timeout(5), app.router.lifespan_context(app):
@@ -170,11 +185,12 @@ async def test_rpc_error_propagates_through_the_application_lifespan() -> None:
 
 
 async def test_asgi_application_failure_ends_the_handshake() -> None:
-    async def broken_context() -> str:
+    @gate
+    async def broken() -> bool:
         raise RuntimeError("broken admission")
 
     router = Router()
-    router.include_websocket(WebSocket("/rpc", context=broken_context))
+    router.include_websocket(WebSocket("/rpc", requires=broken))
     app = app_with(router)
     async with asyncio.timeout(5), app.router.lifespan_context(app):
         with pytest.raises(RuntimeError, match="broken admission"):

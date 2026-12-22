@@ -115,7 +115,7 @@ Custom route classes and containers you installed yourself are `skipped`.
 Every service an RPC method, message stream or RPC gate injects needs an APP,
 SESSION or REQUEST binding. Register missing services in `Feature(providers=[...])`.
 
-Canon supplies `Connection`, path models, gate values and the mount's `context=` value.
+Canon supplies `Connection`, path models and gate values.
 Binary streams and sockets are `skipped`.
 
 ## Explain the installed HTTP composition
