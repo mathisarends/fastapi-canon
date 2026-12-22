@@ -90,25 +90,27 @@ A stream ends with a completion event or a typed problem, so clients can tell
 Expose `tasks.complete` and `tasks.history` on one WebSocket at `/ws`.
 
 ```python
-from fastapi_canon import WebSocket
+from fastapi_canon import WebSocket, WebSocketNamespace
 
-socket = WebSocket("/ws", default_namespace="tasks")
+tasks = WebSocketNamespace("tasks")
 
 
-@socket.method(raises=[task_missing])
+@tasks.method(raises=[task_missing])
 async def complete(task_id: int, service: Inject[TaskService]) -> Task:
     return await service.complete(task_id)
 
 
-@socket.stream()
+@tasks.stream()
 async def history(task_id: int, feed: Inject[TaskEvents]) -> AsyncIterator[TaskUpdated]:
     async for update in feed.watch(task_id):
         yield update
+
+
+socket = WebSocket("/ws", namespaces=[tasks])
 ```
 
-Use `socket.namespace("projects")` to expose `projects.rename` alongside
-`tasks.complete` on the same connection. To authenticate the handshake,
-pass `requires=signed_in` to `WebSocket`. [WebSockets guide →](https://github.com/mathisarends/fastapi-canon/blob/main/docs/04-websockets.md)
+Add more namespaces to share the connection. To authenticate the
+handshake, pass `requires=signed_in` to `WebSocket`. [WebSockets guide →](https://github.com/mathisarends/fastapi-canon/blob/main/docs/04-websockets.md)
 
 ## Clients
 

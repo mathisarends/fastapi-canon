@@ -84,7 +84,7 @@ first, because they affect the most operations. Use `--format json` for tools.
 | --- | --- |
 | `@router.get(...)` and other HTTP methods | Endpoint and dependency failures against gate, router and operation `raises=`. |
 | `@router.get(..., response_class=EventSourceResponse)` | Dependency and stream body failures, including iterated service generators, against router and stream `raises=`. |
-| `@socket.method` on a `WebSocket` or its namespaces | Method failures against the socket, namespace and method `raises=`. |
+| `@tasks.method` on a `WebSocketNamespace` | Method failures against the socket, namespace and method `raises=`. |
 
 A single unconditional module-level mount passes the parent's `raises`,
 dependencies and `requires` to its children. Use `Router(include=[child])`
@@ -137,13 +137,12 @@ contribute the union of their errors.
 
 ### RPC namespaces
 
-Methods on `socket.namespace(...)` inherit the socket's `raises=` declarations.
-Nested groups created with `tasks.namespace("admin")` also inherit their parent's errors.
+Namespaces inherit the errors that every `WebSocket` listing them in `namespaces=`
+declares. Nested groups created with `tasks.namespace("admin")` also inherit their
+parent's errors. Errors on a parent `Router` do not cover methods.
 
-Namespaces passed in `namespaces=` or to `include_namespace()` inherit the errors that
-every endpoint including them declares. When the endpoint has `raises=`, create it at
-module level and pass a resolvable list or tuple. Other inclusions report `CAN003`.
-Errors on a parent `Router` do not cover methods.
+When the socket has `raises=`, pass a list or tuple of named namespaces. A list built at
+runtime reports `CAN003`.
 
 <a name="rpc-namespace-subclasses"></a>
 

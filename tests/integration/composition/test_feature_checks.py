@@ -11,7 +11,15 @@ from fastapi.routing import APIRoute
 from httpx import ASGITransport, AsyncClient
 from pydantic import BaseModel, ConfigDict
 
-from fastapi_canon import Composition, Feature, Inject, Router, WebSocket, gate
+from fastapi_canon import (
+    Composition,
+    Feature,
+    Inject,
+    Router,
+    WebSocket,
+    WebSocketNamespace,
+    gate,
+)
 from fastapi_canon.diagnostics import CheckContext, CheckIssue, CheckReport
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Installer, Integration, IntegrationContext
@@ -438,9 +446,9 @@ def test_websocket_paths_are_checked_across_composition_boundaries(
         async def raw(websocket: FastAPIWebSocket) -> None:
             await websocket.accept()
     elif existing:
-        first.include_websocket(WebSocket(first_path, name="first"))
+        first.include_websocket(WebSocket(first_path, namespaces=[], name="first"))
     second = Router()
-    second.include_websocket(WebSocket(second_path, name="second"))
+    second.include_websocket(WebSocket(second_path, namespaces=[], name="second"))
     parent = Router(prefix="/v1")
     parent.include_router(second)
     app = FastAPI()
@@ -450,7 +458,7 @@ def test_websocket_paths_are_checked_across_composition_boundaries(
     elif native:
         features.insert(0, Feature(name="one", routers=[first]))
     else:
-        socket = WebSocket("/v1" + first_path, name="first")
+        socket = WebSocket("/v1" + first_path, namespaces=[], name="first")
         features.insert(0, Feature(name="one", sockets=[socket]))
     factory_calls: list[str] = []
 
@@ -490,12 +498,13 @@ def test_missing_rpc_method_bindings_fail_without_starting_resources(
     unrelated_provider: bool,
 ) -> None:
     events: list[str] = []
-    socket = WebSocket("/v1/rpc", default_namespace="stores")
+    stores = WebSocketNamespace("stores")
 
-    @socket.method("read")
+    @stores.method("read")
     async def read(store: Inject[MissingService]) -> str:
         return "unreachable"
 
+    socket = WebSocket("/v1/rpc", namespaces=[stores])
     composition = Composition(
         features=[
             Feature(
@@ -527,10 +536,12 @@ def test_missing_rpc_method_bindings_fail_without_starting_resources(
 
 
 def test_rpc_preflight_does_not_freeze_caller_owned_channels() -> None:
-    channel = WebSocket("/rpc")
+    channel = WebSocketNamespace()
+
+    socket = WebSocket("/rpc", namespaces=[channel])
 
     def check() -> CheckReport:
-        feature = Feature(name="stores", sockets=[channel])
+        feature = Feature(name="stores", sockets=[socket])
         return Composition(features=[feature]).check(FastAPI())
 
     assert not check().has_errors
@@ -558,14 +569,15 @@ def test_gate_dependencies_do_not_supply_method_dependencies() -> None:
     ) -> Session:
         return Session()
 
-    channel = WebSocket("/rpc", requires=open_session)
+    channel = WebSocketNamespace()
 
     @channel.method("read")
     async def read(store: Inject[MissingService]) -> str:
         return "unreachable"
 
     router = Router()
-    router.include_websocket(channel)
+    socket = WebSocket("/rpc", namespaces=[channel], requires=open_session)
+    router.include_websocket(socket)
     composition = Composition(features=[Feature(name="stores", routers=[router])])
 
     [issue] = composition.check(FastAPI()).issues
@@ -585,14 +597,15 @@ def test_rpc_preflight_rejects_bindings_below_the_call_scope(scope: Scope) -> No
             created.append(value)
             return value
 
-    channel = WebSocket("/rpc")
+    channel = WebSocketNamespace()
 
     @channel.method("read")
     async def read(store: Inject[MissingService]) -> str:
         return "unreachable"
 
     router = Router()
-    router.include_websocket(channel)
+    socket = WebSocket("/rpc", namespaces=[channel])
+    router.include_websocket(socket)
     composition = Composition(
         features=[Feature(name="stores", routers=[router], providers=[TooDeep()])]
     )

@@ -1,7 +1,14 @@
 from typing import Literal
 
 from fastapi import FastAPI
-from fastapi_canon import Composition, Feature, Inject, Router, WebSocket
+from fastapi_canon import (
+    Composition,
+    Feature,
+    Inject,
+    Router,
+    WebSocket,
+    WebSocketNamespace,
+)
 from fastapi_canon.websockets import Socket
 from pydantic import BaseModel, ConfigDict
 
@@ -18,7 +25,7 @@ class Pong(BaseModel):
     value: int
 
 
-messages = WebSocket("/rpc", default_namespace="messages", name="rpc")
+messages = WebSocketNamespace("messages")
 type PingSocket = Socket[Ping, Pong]
 
 
@@ -28,7 +35,8 @@ async def health() -> bool:
 
 
 router = Router(namespace="messages")
-router.include_websocket(messages)
+messages_socket = WebSocket("/rpc", namespaces=[messages], name="rpc")
+router.include_websocket(messages_socket)
 
 
 @router.socket("/messages/ping", name="ping")

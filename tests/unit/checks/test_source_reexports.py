@@ -18,7 +18,7 @@ import fastapi_canon.cli as canon_cli
             "get('/', response_class=EventSourceResponse)",
             "yield 1\n    raise Missing()",
         ),
-        ("rpc", "WebSocket", "method()", "raise Missing()"),
+        ("rpc", "WebSocketNamespace", "method()", "raise Missing()"),
     ],
 )
 @pytest.mark.parametrize("contract", ["unmapped", "undeclared", "declared"])
@@ -45,7 +45,7 @@ def test_reexported_router_keeps_its_error_contract(
 from collections.abc import AsyncIterator
 from fastapi.sse import EventSourceResponse
 from fastapi_canon import Router, Error, Feature
-from fastapi_canon import WebSocket
+from fastapi_canon import WebSocketNamespace
 
 raise RuntimeError('Application source must not be imported')
 

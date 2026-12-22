@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from dishka import Provider, Scope
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from fastapi_canon import Composition, Feature, Inject, WebSocket
+from fastapi_canon import Composition, Feature, Inject, WebSocket, WebSocketNamespace
 from pydantic import BaseModel
 
 
@@ -16,7 +16,7 @@ class Greeter:
     salutation: str
 
 
-greeting = WebSocket("/rpc", default_namespace="greeting")
+greeting = WebSocketNamespace("greeting")
 
 
 @greeting.method()
@@ -26,8 +26,11 @@ async def say(name: str, greeter: Inject[Greeter]) -> Greeting:
 
 providers = Provider()
 providers.provide(lambda: Greeter("Hello"), provides=Greeter, scope=Scope.APP)
+greeting_socket = WebSocket("/rpc", namespaces=[greeting])
 app = Composition(
-    features=[Feature(name="greeting", sockets=[greeting], providers=[providers])]
+    features=[
+        Feature(name="greeting", sockets=[greeting_socket], providers=[providers])
+    ]
 ).build(FastAPI())
 
 

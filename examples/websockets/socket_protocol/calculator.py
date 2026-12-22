@@ -15,7 +15,14 @@ import json
 from collections.abc import Callable
 
 from fastapi import FastAPI
-from fastapi_canon import Composition, Feature, Inject, Router, WebSocket
+from fastapi_canon import (
+    Composition,
+    Feature,
+    Inject,
+    Router,
+    WebSocket,
+    WebSocketNamespace,
+)
 from fastapi_canon.websockets import MessageType, Socket, SocketProtocol
 
 CALC = SocketProtocol(name="calc", version="1")
@@ -25,7 +32,7 @@ OPERATIONS: dict[str, Callable[[float, float], float]] = {
     "multiply": lambda a, b: a * b,
 }
 
-calculator = WebSocket("/rpc", default_namespace="calculator", name="rpc")
+calculator = WebSocketNamespace("calculator")
 
 
 @calculator.method(summary="List the operations the calc protocol supports.")
@@ -34,7 +41,8 @@ async def operations() -> list[str]:
 
 
 router = Router(prefix="/calculator", namespace="calculator")
-router.include_websocket(calculator)
+calculator_socket = WebSocket("/rpc", namespaces=[calculator], name="rpc")
+router.include_websocket(calculator_socket)
 
 
 @router.socket(

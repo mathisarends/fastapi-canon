@@ -22,9 +22,13 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0430).
 - Import `WebSocketNamespace` and `WebSocketOptions` from `fastapi_canon`.
   Replace `WebSocketChannel(namespace="tasks")` with `WebSocketNamespace("tasks")`
   and `ChannelOptions` with `WebSocketOptions`. Rename `channels=` and `.channels`
-  to `namespaces=` and `.namespaces`, `.child()` to `.namespace()` and
-  `.include_channel()` to `.include_namespace()`. Read the qualified name via
-  `.name` (empty for anonymous groups).
+  to `namespaces=` and `.namespaces`, `.child()` to `.namespace()`. Read the
+  qualified name via `.name` (empty for anonymous groups).
+- Declare RPC handlers on a `WebSocketNamespace` and list it in the now required
+  `WebSocket(namespaces=[...])`. This replaces `default_namespace=`,
+  `@socket.method()`, `@socket.stream()`, `socket.namespace()`, `.include_channel()` and
+  `connection=` on the socket. Method names and clients stay the same. Follow the
+  [replacements](docs/24-upgrading.md#update-websocket-applications).
 - Re-export OpenRPC documents and regenerate Python and TypeScript clients.
   Update consumers of `x-rpckit-*` to `x-canon-*` for `sockets`, `binary-streams`,
   `transport`, `protocol` and `code`. Read `x-canon-problem-schema` in place of
@@ -65,10 +69,9 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0430).
   [`Router(dependencies=...)`](docs/integrations/websockets/01-services.md#capacity-across-connections)
   for setup and cleanup. Router dependencies run before the gates of a mount, so move
   those gates to `requires=` on the router.
-- Namespaces passed in `namespaces=` or to `include_namespace()` now inherit the
-  [errors](docs/integrations/websockets/07-errors.md#share-errors) in the `raises=` of
-  the socket or group. Regenerate contracts and clients, and handle the added error
-  codes. For `check errors --require-complete`, create these sockets at module level.
+- Namespaces passed in `namespaces=` now inherit the
+  [errors](docs/integrations/websockets/07-errors.md#share-errors) in the socket's
+  `raises=`. Regenerate contracts and clients, and handle the added error codes.
 - Remove `drain=` from sockets and mounts. Inject the application's drain with
   [`Inject[Drain]`](docs/integrations/websockets/03-connections-and-events.md#draining-connections)
   and remove your own `RpcDrain` provider and shutdown code. A `Composition` now closes

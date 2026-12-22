@@ -26,7 +26,11 @@ Then replace:
 
 | Previous | Replacement |
 | --- | --- |
-| `CanonWebSocketRouter(path, namespaces=...)` | `WebSocket(path)` in `Feature(sockets=...)` or `router.include_websocket(socket)` |
+| `CanonWebSocketRouter(path, namespaces=...)` | `WebSocket(path, namespaces=...)` in `Feature(sockets=...)` or `router.include_websocket(socket)` |
+| `WebSocket(path, default_namespace="tasks")`, `socket.namespace("tasks")` | [`tasks = WebSocketNamespace("tasks")`](integrations/websockets/01-services.md#namespaces) and `WebSocket(path, namespaces=[tasks])` |
+| `@socket.method()`, `@socket.stream()` | `@tasks.method()`, `@tasks.stream()`. Use `WebSocketNamespace()` for names without a prefix. |
+| `connection=` on `WebSocket` | `connection=` on `WebSocketNamespace` |
+| `group.include_namespace(tasks)` | `group.namespace("tasks")`, or the full name in `WebSocketNamespace("group.tasks")` |
 | `router.stream(...)` and `router.socket(...)` on it | [`@router.stream`](integrations/websockets/04-streams.md) and [`@router.socket`](integrations/websockets/05-sockets.md) on a Canon `Router` |
 | `RpcError` subclass, `RpcErrorBinding` | [`Error`](integrations/websockets/07-errors.md) with `extensions=` for typed fields |
 | `rejects=`, `closes=`, `rejections=`, `error_mapper=` | [`raises=`](integrations/websockets/03-connections-and-events.md#report-connection-failures) |
@@ -235,22 +239,23 @@ Close PostgreSQL transactions before [test teardown](09-database.md#isolated-tes
 
 ### WebSocket endpoints
 
-Move the path from `router.include_channel` to `WebSocket`. Replace the
-channel's `namespace=` with `default_namespace=` and keep the existing handler
-decorators. Register the socket after declaring its handlers.
+Move the path from `router.include_channel` to `WebSocket` and pass the group in
+`namespaces=`. Keep the existing handler decorators. Register the socket after
+declaring its handlers.
 
 ```python
-from fastapi_canon import Feature, WebSocket
+from fastapi_canon import Feature, WebSocket, WebSocketNamespace
 
-socket = WebSocket("/ws", default_namespace="tasks", requires=signed_in)
+tasks = WebSocketNamespace("tasks")
 
 
-@socket.method()
+@tasks.method()
 async def count() -> int:
     return 3
 
 
-tasks = Feature(name="tasks", sockets=[socket])
+socket = WebSocket("/ws", namespaces=[tasks], requires=signed_in)
+feature = Feature(name="tasks", sockets=[socket])
 ```
 
 - To keep a router's prefix and gates, replace `router.include_channel` with
@@ -259,13 +264,11 @@ tasks = Feature(name="tasks", sockets=[socket])
   `/{id}`.
 - For `CanonWebSocketRouter.socket`, pass the endpoint's channels with
   `router.socket(socket.path, channels=socket.channels)`.
-- Use `socket.namespace("projects")` alongside `default_namespace="tasks"`
-  for `projects.rename`. Use `socket.namespace("tasks.projects")` if the
-  existing name is `tasks.projects.rename`.
-- Replace `include_channels` with one `WebSocket("/ws")` and
-  [`socket.namespace("tasks")`](04-websockets.md#share-a-socket-across-namespaces)
-  for each group. For existing reusable groups import `WebSocketChannel` from
-  `fastapi_canon.websockets` and pass `channels=[tasks, projects]` to `WebSocket`.
+- Use `WebSocketNamespace("projects")` for `projects.rename` and
+  `WebSocketNamespace("tasks.projects")` if the existing name is
+  `tasks.projects.rename`.
+- Replace `include_channels` with one `WebSocket` that lists
+  [every group](04-websockets.md#share-a-socket-across-namespaces) in `namespaces=`.
 - Move connection options to `WebSocket`. Use `raises=` for shared errors. Keep the
   same path, namespace and endpoint name to preserve generated clients.
 - If you also use FastAPI's connection type, import it as

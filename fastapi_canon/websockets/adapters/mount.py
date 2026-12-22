@@ -10,6 +10,7 @@ from fastapi_canon.routing import HttpRouter
 from fastapi_canon.websockets.namespace import (
     WebSocket,
     WebSocketNamespace,
+    combine_namespaces,
     declare_socket,
 )
 from fastapi_canon.websockets.options import SocketDeclaration
@@ -26,9 +27,7 @@ def mount_websocket(router: HttpRouter, endpoint: WebSocket) -> RegistryContribu
     if not isinstance(endpoint, WebSocket):
         raise ConfigurationError("include_websocket expects a WebSocket")
     path = endpoint.path
-    snapshot = WebSocketNamespace(raises=endpoint.raises)
-    for namespace in endpoint.namespaces:
-        snapshot.include_namespace(namespace)
+    snapshot = combine_namespaces(endpoint.namespaces, raises=endpoint.raises)
     protocol = snapshot.freeze()
     if protocol.streams or protocol.sockets:
         raise ConfigurationError(

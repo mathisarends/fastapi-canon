@@ -135,12 +135,9 @@ ACCESS_DENIED = Error(error=ValueError, status=403, code="access_denied")
 
 
 def refusing_app(path, requires, *, middleware=()):
+    demo = WebSocketNamespace("demo")
     socket = WebSocket(
-        path,
-        default_namespace="demo",
-        name="rpc",
-        requires=requires,
-        middleware=middleware,
+        path, namespaces=[demo], name="rpc", requires=requires, middleware=middleware
     )
     feature = Feature(name="demo", sockets=[socket])
     return Composition(features=[feature]).build(FastAPI())

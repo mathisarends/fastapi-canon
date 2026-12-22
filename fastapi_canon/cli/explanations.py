@@ -74,7 +74,7 @@ _EXPLANATIONS = {
     "CANON-029-RPC-CHANNEL-ROUTING": _Explanation(
         "APIRouter.channel() and RpcChannel.socket() were removed.",
         "router.channel('/rpc', namespace='tasks')",
-        "Declare ws = WebSocket('/rpc', default_namespace='tasks') and its handlers, then call router.include_websocket(ws). Declare sockets with @router.socket() and use Annotated[T, Path()] in place of path_model=.",
+        "Declare handlers on tasks = WebSocketNamespace('tasks') and ws = WebSocket('/rpc', namespaces=[tasks]), then call router.include_websocket(ws). Declare sockets with @router.socket() and use Annotated[T, Path()] in place of path_model=.",
         _UPGRADE_029,
     ),
     "CANON-029-RPC-PATH-DECLARATIONS": _Explanation(

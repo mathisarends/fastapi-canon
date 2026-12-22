@@ -217,7 +217,7 @@ class CheckContracts:
         nested: set[int],
     ) -> _CheckOperation | None:
         self.source.reset_usage({function.module})
-        contract = self.source.websocket_contract(owner, function.module)
+        contract = self.source.namespace_contract(owner, function.module)
         if contract is None:
             return None
         declaration, namespaces = contract
@@ -252,64 +252,40 @@ class CheckContracts:
     def _socket_errors(
         self, namespaces: Sequence[tuple[str, ast.Call]], operation: _CheckOperation
     ) -> dict[str, str]:
-        module, root = namespaces[0]
-        if self.source.endpoint(root, module):
-            return {}
         for mount in self.source.unresolved_namespaces:
             if self._mounted_errors(mount, operation):
                 operation.report(
                     _Diagnostic(
                         "CAN003",
-                        "included namespaces could not be resolved; list module-level "
-                        "namespaces",
+                        "namespaces= could not be resolved; list the namespaces",
                         str(self.source.paths[mount.module]),
-                        mount.line,
+                        mount.socket.lineno,
                     )
                 )
-        return self._inherited_errors(namespaces, operation)
-
-    def _mounted_errors(
-        self,
-        mount: NamespaceMount,
-        operation: _CheckOperation,
-        *,
-        seen: frozenset[NamespaceMount] = frozenset(),
-    ) -> dict[str, str]:
-        touched = self.source.touched
-        contract = self.source.websocket_contract(mount.parent, mount.module)
-        layers = contract[1] if contract is not None else []
-        errors = self._inherited_errors(layers, operation, seen=seen)
-        for scope, layer in layers:
-            self._expanded(layer, operation)
-            errors.update(
-                self._errors(keyword_value(layer, "raises"), scope, operation)
-            )
-        if not errors:
-            self.source.reset_usage(set(touched))
-        return errors
-
-    def _inherited_errors(
-        self,
-        namespaces: Sequence[tuple[str, ast.Call]],
-        operation: _CheckOperation,
-        *,
-        seen: frozenset[NamespaceMount] = frozenset(),
-    ) -> dict[str, str]:
-        inherited = [
-            self._mounted_errors(mount, operation, seen=seen | {mount})
-            for mount in self.source.namespace_mounts(
-                [declaration for _, declaration in namespaces]
-            )
-            if mount not in seen
-        ]
-        if not inherited:
+        declarations = [declaration for _, declaration in namespaces]
+        mounts = self.source.namespace_mounts(declarations)
+        if not mounts:
             return {}
-        first, *others = inherited
+        first, *others = [self._mounted_errors(mount, operation) for mount in mounts]
         return {
             exception: error
             for exception, error in first.items()
             if all(exception in errors for errors in others)
         }
+
+    def _mounted_errors(
+        self, mount: NamespaceMount, operation: _CheckOperation
+    ) -> dict[str, str]:
+        touched = self.source.touched
+        self._expanded(mount.socket, operation)
+        errors = self._errors(
+            keyword_value(mount.socket, "raises"), mount.module, operation
+        )
+        if errors:
+            self.source.record_usage(frozenset({mount.module}))
+        else:
+            self.source.reset_usage(set(touched))
+        return errors
 
     def _operation(
         self,

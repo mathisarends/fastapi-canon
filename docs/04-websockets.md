@@ -6,28 +6,28 @@ Declare the path once. Each client that connects to `/ws` can call
 ```python
 from collections.abc import AsyncIterator
 
-from fastapi_canon import Feature, Inject, WebSocket
+from fastapi_canon import Feature, Inject, WebSocket, WebSocketNamespace
 
-socket = WebSocket("/ws", default_namespace="tasks")
+tasks = WebSocketNamespace("tasks")
 
 
-@socket.method(raises=[task_missing])
+@tasks.method(raises=[task_missing])
 async def complete(task_id: int, service: Inject[TaskService]) -> Task:
     return await service.complete(task_id)
 
 
-@socket.stream()
+@tasks.stream()
 async def history(task_id: int, feed: Inject[TaskEvents]) -> AsyncIterator[TaskUpdated]:
     async for update in feed.watch(task_id):
         yield update
 
 
-tasks = Feature(name="tasks", sockets=[socket], providers=[TaskProvider])
+socket = WebSocket("/ws", namespaces=[tasks])
+feature = Feature(name="tasks", sockets=[socket], providers=[TaskProvider])
 ```
 
-`WebSocket` declares a server endpoint. Every client opens its own connection.
-`default_namespace="tasks"` prefixes methods and streams declared directly
-on `socket`. The URL stays the same.
+`WebSocketNamespace("tasks")` holds the handlers and prefixes their names.
+`WebSocket` declares the server endpoint. Every client opens its own connection.
 
 ## RPC calls
 
@@ -51,12 +51,10 @@ async with client.tasks.history(task_id=1) as updates:
 
 ## Share a socket across namespaces
 
-Add a namespace to the socket above before registering the feature.
-`socket.namespace("projects")` uses the full name you give it, even when
-the socket has a default namespace.
+Declare another namespace, in the same or another module, and list both on the socket.
 
 ```python
-projects = socket.namespace("projects")
+projects = WebSocketNamespace("projects")
 
 
 @projects.method()
@@ -64,18 +62,13 @@ async def rename(
     project_id: int, title: str, service: Inject[ProjectService]
 ) -> Project:
     return await service.rename(project_id, title)
+
+
+socket = WebSocket("/ws", namespaces=[tasks, projects])
 ```
 
 Clients can call `tasks.complete`, open `tasks.history` and call `projects.rename`
 on one connection to `/ws`. All three share authentication and connection limits.
-
-To give each group its own decorator, omit `default_namespace`.
-
-```python
-socket = WebSocket("/ws")
-tasks = socket.namespace("tasks")
-projects = socket.namespace("projects")
-```
 
 For separate paths, declare two `WebSocket` objects and pass both to `sockets=`.
 
@@ -96,8 +89,8 @@ waiting for another message.
 
 | Need | Use | Guide |
 | --- | --- | --- |
-| One result per call | `@socket.method()` | [Methods](integrations/websockets/01-services.md) |
-| Finite or live JSON updates | `@socket.stream()` | [Message streams](integrations/websockets/02-message-streams.md) |
+| One result per call | `@tasks.method()` | [Methods](integrations/websockets/01-services.md) |
+| Finite or live JSON updates | `@tasks.stream()` | [Message streams](integrations/websockets/02-message-streams.md) |
 | Binary download, upload or duplex | `@router.stream(path)` | [Binary streams](integrations/websockets/04-streams.md) |
 | Independent send and receive loops | `@router.socket(path)` | [Sockets](integrations/websockets/05-sockets.md) |
 

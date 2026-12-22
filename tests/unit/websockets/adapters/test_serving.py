@@ -20,6 +20,7 @@ from fastapi_canon import (
     Inject,
     Router,
     WebSocket,
+    WebSocketNamespace,
     authenticated,
     gate,
 )
@@ -89,7 +90,7 @@ async def open_job_session(
 def echo_app(
     *, connections: list[Connection] | None = None, dependency: Any = None
 ) -> FastAPI:
-    channel = WebSocket("/rpc/{endpoint}", default_namespace="demo")
+    channel = WebSocketNamespace("demo")
 
     @channel.method()
     async def echo(params: EchoParams, connection: Inject[Connection]) -> EchoParams:
@@ -101,7 +102,8 @@ def echo_app(
         prefix="/api",
         dependencies=() if dependency is None else (Depends(dependency),),
     )
-    router.include_websocket(channel)
+    socket = WebSocket("/rpc/{endpoint}", namespaces=[channel])
+    router.include_websocket(socket)
     return app_with(router)
 
 
@@ -109,13 +111,14 @@ def job_app(
     *, raises: Sequence[Error] = (JOB_NOT_FOUND,), released: list[bool] | None = None
 ) -> FastAPI:
     router = Router(prefix="/jobs/{job_id}", raises=raises)
-    events = WebSocket("/events", default_namespace="jobs", requires=open_job_session)
+    events = WebSocketNamespace("jobs")
 
     @events.method()
     async def describe(session: Inject[JobSession]) -> str:
         return f"{session.actor.name}:{session.job_id}"
 
-    router.include_websocket(events)
+    endpoint = WebSocket("/events", namespaces=[events], requires=open_job_session)
+    router.include_websocket(endpoint)
 
     @router.stream("/output", requires=open_job_session)
     async def output(
@@ -324,7 +327,7 @@ def test_authentication_denies_the_handshake_with_status_and_headers(
 
 def socket_app() -> FastAPI:
     router = Router()
-    router.include_websocket(WebSocket("/rpc"))
+    router.include_websocket(WebSocket("/rpc", namespaces=[]))
     return app_with(router)
 
 

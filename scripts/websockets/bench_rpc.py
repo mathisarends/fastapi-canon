@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi_canon import Composition, Feature, WebSocket
+from fastapi_canon import Composition, Feature, WebSocket, WebSocketNamespace
 from fastapi_canon.websockets.testing import (
     InMemoryClientSocket,
     InMemorySocketFactory,
@@ -54,7 +54,7 @@ class _Report(BaseModel):
     results: list[_RequestResult]
 
 
-bench = WebSocket("/rpc", default_namespace="bench")
+bench = WebSocketNamespace("bench")
 
 
 @bench.method()
@@ -72,7 +72,8 @@ async def items(params: Echo) -> list[Echo]:
     return [params] * 10
 
 
-composition = Composition(features=[Feature(name="bench", sockets=[bench])])
+endpoint = WebSocket("/rpc", namespaces=[bench])
+composition = Composition(features=[Feature(name="bench", sockets=[endpoint])])
 app = composition.build(FastAPI())
 
 

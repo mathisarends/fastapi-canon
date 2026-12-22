@@ -17,6 +17,7 @@ from fastapi_canon import (
     Inject,
     Router,
     WebSocket,
+    WebSocketNamespace,
     authenticated,
 )
 from fastapi_canon.errors import ConfigurationError
@@ -77,12 +78,13 @@ def test_gates_admit_each_connection_before_accepting_it(kind: str) -> None:
         "middleware": [Recorder("first", events), Recorder("second", events)],
     }
     if kind == "channel":
-        session = WebSocket("/session", default_namespace="me", **endpoint)
+        me = WebSocketNamespace("me")
 
-        @session.method()
+        @me.method()
         async def name(user: Inject[User]) -> str:
             return user.name
 
+        session = WebSocket("/session", namespaces=[me], **endpoint)
         router.include_websocket(session)
 
     elif kind == "socket":

@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator
 import pytest
 from fastapi_canon import WebSocketNamespace
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
+from fastapi_canon.websockets.namespace import combine_namespaces
 
 
 def test_anonymous_groups_have_unprefixed_operations() -> None:
@@ -16,7 +17,7 @@ def test_anonymous_groups_have_unprefixed_operations() -> None:
     assert [method.name for method in group.freeze().methods] == ["rename"]
 
 
-def test_included_groups_keep_their_namespace_under_the_parent() -> None:
+def test_combined_namespaces_keep_their_names() -> None:
     projects = WebSocketNamespace("projects")
     tasks = projects.namespace("tasks")
 
@@ -28,29 +29,21 @@ def test_included_groups_keep_their_namespace_under_the_parent() -> None:
     async def create() -> None:
         return None
 
-    session = WebSocketNamespace()
-    session.include_namespace(projects)
-    workspace = WebSocketNamespace("workspace")
-    workspace.include_namespace(projects)
+    session = combine_namespaces([projects])
     assert [method.name for method in session.freeze().methods] == [
         "projects.rename",
         "projects.tasks.create",
     ]
-    assert [method.name for method in workspace.freeze().methods] == [
-        "workspace.projects.rename",
-        "workspace.projects.tasks.create",
-    ]
 
 
-def test_inclusion_snapshots_without_freezing_the_source() -> None:
+def test_combining_snapshots_without_freezing_the_source() -> None:
     source = WebSocketNamespace("tasks")
 
     @source.method("first")
     async def first() -> None:
         return None
 
-    session = WebSocketNamespace()
-    session.include_namespace(source)
+    session = combine_namespaces([source])
 
     @source.method("later")
     async def later() -> None:
@@ -63,18 +56,15 @@ def test_inclusion_snapshots_without_freezing_the_source() -> None:
     ]
 
 
-def test_duplicate_inclusion_fails_atomically() -> None:
+def test_a_namespace_cannot_be_listed_twice() -> None:
     source = WebSocketNamespace("tasks")
 
     @source.method("read")
     async def read() -> None:
         return None
 
-    session = WebSocketNamespace()
-    session.include_namespace(source)
     with pytest.raises(ProtocolDefinitionError, match="Duplicate RPC route"):
-        session.include_namespace(source)
-    assert [method.name for method in session.freeze().methods] == ["tasks.read"]
+        combine_namespaces([source, source])
 
 
 def test_operations_cannot_become_included_namespaces() -> None:
@@ -91,8 +81,7 @@ def test_operations_cannot_become_included_namespaces() -> None:
         return None
 
     with pytest.raises(ProtocolDefinitionError, match="operation namespace"):
-        session.include_namespace(source)
-    assert [method.name for method in session.freeze().methods] == ["tasks"]
+        combine_namespaces([session, source])
 
 
 def test_message_stream_names_and_controls_are_composed() -> None:
@@ -102,24 +91,19 @@ def test_message_stream_names_and_controls_are_composed() -> None:
     async def events() -> AsyncIterator[str]:
         yield "updated"
 
-    session = WebSocketNamespace()
-    session.include_namespace(source)
-
-    async def shadow() -> None:
-        return None
-
-    with pytest.raises(ProtocolDefinitionError, match="Duplicate RPC route"):
-        session.method("projects.events.open")(shadow)
+    session = combine_namespaces([source])
     assert [stream.name for stream in session.freeze().subscriptions] == [
         "projects.events"
     ]
 
+    controls = WebSocketNamespace()
 
-def test_groups_cannot_include_themselves() -> None:
-    group = WebSocketNamespace()
-    with pytest.raises(ProtocolDefinitionError, match="itself"):
-        group.include_namespace(group)
-    assert group.children == ()
+    @controls.method("projects.events.open")
+    async def shadow() -> None:
+        return None
+
+    with pytest.raises(ProtocolDefinitionError, match="operation namespace"):
+        combine_namespaces([source, controls])
 
 
 @pytest.mark.parametrize("namespace", [None, 4, "bad/name", "two..parts"])

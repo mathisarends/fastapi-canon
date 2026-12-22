@@ -565,17 +565,18 @@ async def test_excluded_connections_are_isolated(providers):
 
 def test_composed_apps_add_real_rpc_spans_and_clean_up(providers):
     tracer, meter, exporter, reader = providers
-    demo = WebSocket(
-        "/rpc",
-        default_namespace="demo",
-        middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)],
-    )
+    demo = WebSocketNamespace("demo")
 
     @demo.method()
     async def ping() -> str:
         return "pong"
 
-    feature = Feature(name="demo", sockets=[demo])
+    endpoint = WebSocket(
+        "/rpc",
+        namespaces=[demo],
+        middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)],
+    )
+    feature = Feature(name="demo", sockets=[endpoint])
     web = Composition(features=[feature]).build(FastAPI())
     with TestClient(web) as client, client.websocket_connect("/rpc") as socket:
         socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "demo.ping"})

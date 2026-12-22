@@ -26,37 +26,36 @@ from fastapi_canon.websockets.errors import ProtocolDefinitionError
 
 
 def test_export_resolves_generated_params_names_across_mounted_namespaces() -> None:
-    tasks = WebSocketNamespace("tasks")
-
-    @tasks.stream()
     async def watch(limit: int) -> AsyncIterator[int]:
         yield limit
 
     dotted = WebSocketNamespace("draft.team")
-    dotted.include_namespace(tasks)
+    dotted.namespace("tasks").stream()(watch)
 
     @dotted.method("tasks.rename")
     async def rename_title(title: str) -> str:
         return title
 
     underscored = WebSocketNamespace("draft_team")
-    underscored.include_namespace(tasks)
+    underscored.namespace("tasks").stream()(watch)
 
     @underscored.method("tasks.rename")
     async def rename_number(number: int) -> int:
         return number
 
-    published = WebSocket("/published", default_namespace="published")
+    published = WebSocketNamespace("published")
 
     @published.method()
     async def archive(force: bool) -> bool:
         return force
 
+    socket = WebSocket("/published", namespaces=[published])
+
     def export(first: WebSocketNamespace, second: WebSocketNamespace) -> dict[str, Any]:
         router = Router()
         router.include_websocket(WebSocket("/first", namespaces=[first]))
         router.include_websocket(WebSocket("/second", namespaces=[second]))
-        router.include_websocket(published)
+        router.include_websocket(socket)
         app = FastAPI()
         app.include_router(router)
         document = export_contracts(app).openrpc
@@ -103,14 +102,15 @@ def test_export_resolves_generated_params_names_across_mounted_namespaces() -> N
 
 
 def test_export_matches_registered_http_sse_and_rpc_paths() -> None:
-    channel = WebSocket("/control", default_namespace="control", name="control")
+    channel = WebSocketNamespace("control")
 
     @channel.method()
     async def ping() -> str:
         return "pong"
 
     rpc = Router(namespace="control")
-    rpc.include_websocket(channel)
+    endpoint = WebSocket("/control", namespaces=[channel], name="control")
+    rpc.include_websocket(endpoint)
 
     @rpc.stream("/frames", content_type="image/jpeg")
     async def frames() -> AsyncIterator[bytes]:
@@ -172,8 +172,8 @@ def test_export_matches_registered_http_sse_and_rpc_paths() -> None:
 
 
 def test_export_omits_websockets_that_are_not_installed() -> None:
-    public = WebSocket("/rpc", default_namespace="public")
-    private = WebSocket("/private", default_namespace="private")
+    public = WebSocketNamespace("public")
+    private = WebSocketNamespace("private")
 
     @public.method()
     async def ping() -> str:
@@ -184,8 +184,10 @@ def test_export_omits_websockets_that_are_not_installed() -> None:
         return "private"
 
     installed, omitted = Router(), Router()
-    installed.include_websocket(public)
-    omitted.include_websocket(private)
+    socket = WebSocket("/rpc", namespaces=[public])
+    installed.include_websocket(socket)
+    endpoint = WebSocket("/private", namespaces=[private])
+    omitted.include_websocket(endpoint)
     app = FastAPI()
     app.include_router(installed, prefix="/api")
 
@@ -197,14 +199,15 @@ def test_export_omits_websockets_that_are_not_installed() -> None:
 
 
 def test_export_reads_mounted_subapplications() -> None:
-    channel = WebSocket("/rpc", default_namespace="custom", name="custom")
+    channel = WebSocketNamespace("custom")
 
     @channel.method()
     async def ping() -> None:
         return None
 
     routes = Router()
-    routes.include_websocket(channel)
+    socket = WebSocket("/rpc", namespaces=[channel], name="custom")
+    routes.include_websocket(socket)
     child = FastAPI()
     child.include_router(routes, prefix="/v1")
     app = FastAPI()
@@ -224,14 +227,15 @@ def test_export_disambiguates_default_rpc_names_using_mount_prefixes() -> None:
         ("users", None),
         ("health", "probe"),
     ):
-        channel = WebSocket("/ws", default_namespace=namespace, name=explicit_name)
+        channel = WebSocketNamespace(namespace)
 
         @channel.method()
         async def ping() -> str:
             return "pong"
 
         router = Router()
-        router.include_websocket(channel)
+        socket = WebSocket("/ws", namespaces=[channel], name=explicit_name)
+        router.include_websocket(socket)
         app.include_router(router, prefix=f"/{namespace}")
 
     document = export_contracts(app, kinds=["openrpc"]).openrpc
@@ -247,14 +251,15 @@ def test_export_disambiguates_default_rpc_names_using_mount_prefixes() -> None:
 
 
 def test_export_rejects_ambiguous_multiple_mounts_with_both_paths() -> None:
-    channel = WebSocket("/rpc", default_namespace="jobs", name="jobs")
+    channel = WebSocketNamespace("jobs")
 
     @channel.method()
     async def ping() -> None:
         return None
 
     router = Router()
-    router.include_websocket(channel)
+    socket = WebSocket("/rpc", namespaces=[channel], name="jobs")
+    router.include_websocket(socket)
     app = FastAPI()
     app.include_router(router, prefix="/v1")
     app.include_router(router, prefix="/v2")
@@ -292,14 +297,15 @@ def test_export_preserves_raw_sockets_and_composed_error_catalog(
         pass
 
     missing = Error(error=Missing, status=404, code="missing", title="Missing")
-    channel = WebSocket("/control", default_namespace="browser", name="control")
+    channel = WebSocketNamespace("browser")
 
     @channel.method(raises=[missing])
     async def open() -> None:
         raise Missing()
 
     routes = Router(namespace="browser")
-    routes.include_websocket(channel)
+    endpoint = WebSocket("/control", namespaces=[channel], name="control")
+    routes.include_websocket(endpoint)
 
     @routes.socket("/frames")
     async def frames(socket: Inject[Socket]) -> None:

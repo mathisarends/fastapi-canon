@@ -97,14 +97,17 @@ silently closed connection.
 ## Step 3: a WebSocket method
 
 ```python
-from fastapi_canon import WebSocket
+from fastapi_canon import WebSocket, WebSocketNamespace
 
-socket = WebSocket("/ws", default_namespace="projects")
+projects = WebSocketNamespace("projects")
 
 
-@socket.method(requires=accessible_project)
+@projects.method(requires=accessible_project)
 async def cancel(project_id: int, project: Inject[Project]) -> None:
     print(f"Cancelled project {project.id}")
+
+
+socket = WebSocket("/ws", namespaces=[projects])
 ```
 
 The same gate and `project_missing` error now cover HTTP, SSE and RPC.

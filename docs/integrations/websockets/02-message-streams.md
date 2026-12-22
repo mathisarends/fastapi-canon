@@ -7,7 +7,7 @@ cancels it. Each open starts its own generator. For binary data, use a
 ```python
 from collections.abc import AsyncIterator
 
-from fastapi_canon import Feature, WebSocket
+from fastapi_canon import Feature, WebSocket, WebSocketNamespace
 from pydantic import BaseModel
 
 
@@ -15,7 +15,7 @@ class Progress(BaseModel):
     percent: int
 
 
-jobs = WebSocket("/rpc", default_namespace="jobs")
+jobs = WebSocketNamespace("jobs")
 
 
 @jobs.stream()
@@ -24,7 +24,8 @@ async def progress(job_id: str) -> AsyncIterator[Progress]:
     yield Progress(percent=100)
 
 
-feature = Feature(name="jobs", sockets=[jobs])
+socket = WebSocket("/rpc", namespaces=[jobs])
+feature = Feature(name="jobs", sockets=[socket])
 ```
 
 Annotate the message type. `Any` is rejected. Streams support `Inject[T]`,

@@ -2,7 +2,15 @@ import asyncio
 from collections.abc import AsyncIterator
 
 from fastapi import FastAPI
-from fastapi_canon import Composition, Error, Feature, Inject, Router, WebSocket
+from fastapi_canon import (
+    Composition,
+    Error,
+    Feature,
+    Inject,
+    Router,
+    WebSocket,
+    WebSocketNamespace,
+)
 from fastapi_canon.websockets import (
     BinaryInput,
     BinaryOutput,
@@ -44,17 +52,12 @@ BROWSER_NOT_FOUND = Error(
 )
 
 
-tasks = WebSocket("/automation/rpc", default_namespace="tasks", name="production")
+tasks = WebSocketNamespace("tasks")
 # Declared for the contract; clients without a binding get a generic socket.
 CDP = SocketProtocol(name="cdp", version="1.3")
 
-tabs = WebSocket("/browser/rpc", default_namespace="browser.tabs", name="browser")
-screencast = WebSocket(
-    "/browser/stream",
-    default_namespace="browser.screencast",
-    name="streaming",
-    subprotocol="fastapi_canon.integrations.websockets.jsonrpc",
-)
+tabs = WebSocketNamespace("browser.tabs")
+screencast = WebSocketNamespace("browser.screencast")
 
 _tasks: dict[str, Task] = {}
 _subscribers: set[asyncio.Queue[Task]] = set()
@@ -158,12 +161,20 @@ async def cdp(socket: Inject[Socket]) -> None:
         await socket.send(message)
 
 
+tasks_socket = WebSocket("/automation/rpc", namespaces=[tasks], name="production")
+tabs_socket = WebSocket("/browser/rpc", namespaces=[tabs], name="browser")
+screencast_socket = WebSocket(
+    "/browser/stream",
+    namespaces=[screencast],
+    name="streaming",
+    subprotocol="fastapi_canon.integrations.websockets.jsonrpc",
+)
 app = Composition(
     features=[
         Feature(
             name="automation",
             routers=[frames_router, cdp_router],
-            sockets=[tasks, tabs, screencast],
+            sockets=[tasks_socket, tabs_socket, screencast_socket],
         ),
     ]
 ).build(FastAPI(title="Automation", description="Typed JSON-RPC API."))

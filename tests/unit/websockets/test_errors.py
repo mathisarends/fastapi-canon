@@ -17,6 +17,7 @@ from fastapi_canon.websockets.errors import (
     RpcRequestTimeoutError,
     RpcServerShuttingDownError,
 )
+from fastapi_canon.websockets.namespace import combine_namespaces
 from pydantic import BaseModel, ValidationError
 
 from tests.fixtures.contracts import contract_of
@@ -302,16 +303,15 @@ async def test_errors_of_a_child_namespace_do_not_reach_its_parent() -> None:
     assert response.error.data.code == "internal_error"
 
 
-def test_an_included_namespace_inherits_the_errors_of_its_group() -> None:
-    session = WebSocketNamespace("session", raises=[TASK_LOCKED])
+def test_combined_namespaces_inherit_the_errors_of_the_socket() -> None:
     source = _nested_namespaces()
-    session.include_namespace(source)
+    session = combine_namespaces([source], raises=[TASK_LOCKED])
 
     errors = {method.name: method.raises for method in session.freeze().methods}
     assert errors == {
-        "session.tasks.read": (TASK_LOCKED, TASK_NOT_FOUND),
-        "session.tasks.admin.locked": (TASK_LOCKED, TASK_NOT_FOUND),
-        "session.tasks.admin.archived": (TASK_LOCKED, TASK_NOT_FOUND),
+        "tasks.read": (TASK_LOCKED, TASK_NOT_FOUND),
+        "tasks.admin.locked": (TASK_LOCKED, TASK_NOT_FOUND),
+        "tasks.admin.archived": (TASK_LOCKED, TASK_NOT_FOUND),
     }
     assert {method.raises for method in source.freeze().methods} == {
         (TASK_NOT_FOUND,),

@@ -16,16 +16,17 @@ from tests.fixtures.websockets import CamelModel
 @pytest.mark.parametrize("path", ["relative", "/ws?token", "/{id}/{id}", "/{id}}"])
 def test_endpoint_rejects_invalid_paths_at_declaration(path: str) -> None:
     with pytest.raises(ProtocolDefinitionError, match="path"):
-        WebSocket(path)
+        WebSocket(path, namespaces=[])
 
 
-def test_websocket_rejects_an_ambiguous_namespace_option() -> None:
-    with pytest.raises(TypeError, match="Unexpected WebSocket option 'namespace'"):
-        WebSocket("/ws", namespace="tasks")
+@pytest.mark.parametrize("option", ["namespace", "default_namespace", "connection"])
+def test_websocket_takes_namespaces_only_as_a_list(option: str) -> None:
+    with pytest.raises(TypeError, match=f"Unexpected WebSocket option '{option}'"):
+        WebSocket("/ws", namespaces=[], **{option: "tasks"})
 
 
 def test_an_endpoint_cannot_be_mounted_as_a_group() -> None:
-    first = WebSocket("/first")
+    first = WebSocket("/first", namespaces=[])
     with pytest.raises(ProtocolDefinitionError, match="WebSocketNamespace"):
         WebSocket("/second", namespaces=[first])
 
@@ -363,9 +364,8 @@ def test_dedicated_groups_name_the_session_of_each_operation() -> None:
     @app.method()
     async def status() -> None: ...
 
-    app.include_namespace(terminal)
     definition = RpcDefinition()
-    definition.socket("/rpc", namespaces=[app])
+    definition.socket("/rpc", namespaces=[app, terminal])
     document = contract_of(definition, title="Sessions", base_url="ws://x").to_openrpc()
     entries = [
         *document["methods"],
@@ -374,10 +374,10 @@ def test_dedicated_groups_name_the_session_of_each_operation() -> None:
     assert {entry["name"]: entry.get("x-rpc-session") for entry in entries} == {
         "app.status": None,
         "app.voice.speak": "app.voice",
-        "app.terminal.write": "app.terminal",
-        "app.terminal.tabs.count": "app.terminal",
-        "app.terminal.resized": "app.terminal",
-        "app.terminal.output": "app.terminal",
+        "terminal.write": "terminal",
+        "terminal.tabs.count": "terminal",
+        "terminal.resized": "terminal",
+        "terminal.output": "terminal",
     }
 
 
