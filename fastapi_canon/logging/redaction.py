@@ -4,6 +4,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Protocol
 from urllib.parse import unquote_plus
+from uuid import UUID
 
 from pydantic import SecretBytes, SecretStr
 from structlog.typing import EventDict, WrappedLogger
@@ -20,6 +21,7 @@ _SECRET_KEYS = frozenset(
         "client_secret",
         "token",
         "api_key",
+        "apikey",
         "x_api_key",
         "access_token",
         "refresh_token",
@@ -27,7 +29,7 @@ _SECRET_KEYS = frozenset(
         "credentials",
     }
 )
-_BEARER = re.compile(r"""\bBearer[ \t]+[^\s,;'"]+""", re.IGNORECASE)
+_BEARER = re.compile(r"""Bearer[ \t]+[^\s,;'"]+""", re.IGNORECASE)
 _QUERY = re.compile(r"""[?&]([^?&#=\s'"]+)=([^&#\s'"]*)""")
 
 
@@ -78,6 +80,8 @@ class MaskSecrets:
                 return _REDACTED
             case _ if id(value) in parents or len(parents) >= 32:
                 return _REDACTED
+            case UUID():
+                return str(value)
             case Mapping():
                 return self._mapping(value, (*parents, id(value)))
             case list() | tuple():

@@ -63,6 +63,13 @@ and its subclasses remain `ValueError`.
 | Client generation | `GenerationError` from `fastapi_canon.codegen` |
 | Missing optional dependency | `MissingDependencyError` from `fastapi_canon.errors` |
 
+## Update log context
+
+With `Logging`, requests, WebSocket connections and background jobs no longer
+inherit structlog context variables from the code that started them. Move constant
+values to `Logging(fields=...)` and bind request values in the application's
+middleware or dependencies. Accept `job_name` and `job_id` in background records.
+
 ## Upgrade to 0.42.0
 
 ### Rename Canon routers

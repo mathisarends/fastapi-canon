@@ -12,6 +12,7 @@ from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.service import Service, as_service
 
 type _Level = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+type _LoggerLevel = _Level | Literal["OFF"]
 type _Field = str | int | float | bool
 
 _RESERVED = frozenset(
@@ -77,14 +78,15 @@ class Logging:
     format: Literal["json", "console"] = "json"
     stream: Literal["stdout", "stderr"] = "stdout"
     dependencies: _Level = "WARNING"
-    overrides: Mapping[str, _Level] = field(default_factory=dict)
+    overrides: Mapping[str, _LoggerLevel] = field(default_factory=dict)
     requests: RequestLogging = field(default_factory=RequestLogging)
     redaction: Redaction = field(default_factory=Redaction)
     fields: Mapping[str, _Field] = field(default_factory=dict)
     include_extra: Sequence[str] = ()
+    exclusive: bool = False
 
     def __post_init__(self) -> None:
-        _validate_output(self.format, self.stream)
+        _validate_output(self.format, self.stream, exclusive=self.exclusive)
         _validate_sections(self.redaction, self.requests)
         object.__setattr__(self, "overrides", _levels(self))
         object.__setattr__(
@@ -108,6 +110,7 @@ class UvicornConfig(dict[str, object]):
         from .runtime import (
             OutputHandler,
             formatter_factory,
+            level_number,
         )
 
         level = config.overrides.get("uvicorn", config.level)
@@ -123,9 +126,13 @@ class UvicornConfig(dict[str, object]):
                 },
             },
             loggers={
-                "uvicorn": {"handlers": ["canon"], "level": level, "propagate": False},
+                "uvicorn": {
+                    "handlers": ["canon"],
+                    "level": level_number(level),
+                    "propagate": False,
+                },
                 "uvicorn.error": {
-                    "level": config.overrides.get("uvicorn.error", level),
+                    "level": level_number(config.overrides.get("uvicorn.error", level)),
                     "propagate": True,
                 },
                 "uvicorn.access": {"handlers": [], "propagate": False},
@@ -169,20 +176,26 @@ def _validate_sections(redaction: object, requests: object) -> None:
         raise FeatureConfigurationError("logging.requests must be RequestLogging")
 
 
-def _validate_output(output: str, stream: str) -> None:
+def _validate_output(output: str, stream: str, *, exclusive: object) -> None:
     if stream not in ("stdout", "stderr"):
         raise FeatureConfigurationError("logging.stream must be stdout or stderr")
     if output not in ("json", "console"):
         raise FeatureConfigurationError("logging.format must be json or console")
+    if not isinstance(exclusive, bool):
+        raise FeatureConfigurationError("logging.exclusive must be a bool")
 
 
-def _levels(config: Logging) -> Mapping[str, _Level]:
+def _levels(config: Logging) -> Mapping[str, _LoggerLevel]:
     if not isinstance(config.overrides, Mapping):
         raise FeatureConfigurationError("logging.overrides expects logger names")
     _names(tuple(config.overrides), "logging.overrides")
-    for level in (config.level, config.dependencies, *config.overrides.values()):
-        if level not in get_args(_Level.__value__):
+    levels = get_args(_Level.__value__)
+    for level in (config.level, config.dependencies):
+        if level not in levels:
             raise FeatureConfigurationError(f"Invalid logging level: {level!r}")
+    for override in config.overrides.values():
+        if override not in (*levels, "OFF"):
+            raise FeatureConfigurationError(f"Invalid logging level: {override!r}")
     return MappingProxyType(dict(config.overrides))
 
 
