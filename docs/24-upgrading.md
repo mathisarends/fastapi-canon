@@ -3,7 +3,21 @@
 Apply the steps between your installed and target versions, oldest first.
 For older releases, follow the linked guides for complete instructions.
 
-## Update WebSocket applications
+## Upgrade to 0.43.0
+
+Apply the [breaking changes](../CHANGELOG.md#0430---2026-12-22) for the transports
+you use. After updating the server and [client targets](#move-standalone-clients-to-generate),
+regenerate your clients from the application root.
+
+```console
+fastapi-canon generate --config fastapi-canon.toml
+```
+
+For [WebRTC viewers](11-webrtc.md#watch-from-typescript), include
+`contracts/webrtc.json` in offline builds and pass both path and query inputs
+to the generated TypeScript method.
+
+### Update WebSocket applications
 
 Follow the [WebSocket migration steps](integrations/websockets/11-migration.md#update-websocket-namespaces-and-clients)
 for namespaces, clients and telemetry filters.
@@ -59,7 +73,7 @@ scope and outcome types. These names change further:
 | `RpcTestError` | `CallFailed` |
 | `RpcTestConnectionClosed` | `SocketClosed` |
 
-## Assemble with Composition
+### Assemble with Composition
 
 | Previous | Replacement |
 | --- | --- |
@@ -68,7 +82,7 @@ scope and outcome types. These names change further:
 | `install_openapi_contracts(app)` | Remove the call |
 | `fastapi_canon.integrations.mcp.Inject` | `fastapi_canon.Inject` |
 
-## Move standalone clients to generate
+### Move standalone clients to generate
 
 `fastapi-canon generate` replaces the `sse` and `websockets` commands. Move their
 settings to `fastapi-canon.toml` with one target per client. See the
@@ -95,7 +109,7 @@ settings to `fastapi-canon.toml` with one target per client. See the
 
 Delete `rpcgen.toml` and the old contract file, then commit the regenerated clients.
 
-## Update exception handling
+### Update exception handling
 
 Existing `ValueError` and `RuntimeError` handlers keep working. To handle one
 failure, catch its exception. `fastapi_canon.errors.CanonError` covers all.
@@ -107,7 +121,7 @@ failure, catch its exception. `fastapi_canon.errors.CanonError` covers all.
 | Client generation | `GenerationError` from `fastapi_canon.codegen` |
 | Missing optional dependency | `MissingDependencyError` from `fastapi_canon.errors` |
 
-## Activate logging with functions
+### Activate logging with functions
 
 In workers, commands and Uvicorn startup, pass your `Logging` settings to
 `activate_logging` and `uvicorn_config`.
@@ -122,7 +136,7 @@ with activate_logging(logs, service="worker"):
 log_config = uvicorn_config(logs, service="api")
 ```
 
-## Update log context
+### Update log context
 
 With `Logging`, requests, WebSocket connections and background jobs no longer
 inherit structlog context variables from the code that started them. Move constant

@@ -2,9 +2,11 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## Unreleased
+## 0.43.0 - 2026-12-22
 
 ### Breaking changes
+
+See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0430).
 
 - Regenerate the TypeScript app SDK for receive-only WebRTC viewers. Replace
   custom signaling clients with the generated feature method. In exhaustive
@@ -13,7 +15,6 @@ All notable changes to `fastapi-canon` are documented in this file.
   override the exported setup timeout. When replacing legacy signaling,
   migrate both peers, read `closed` as `{ code, reason }` and use `getStats()`
   for application-specific first-frame and stall detection.
-
 - Regenerate contracts for applications with `@webrtc` routes. Include
   `contracts/webrtc.json` in offline builds and move any hand-written file
   at that path before running `fastapi-canon generate`. Refresh offline copies
