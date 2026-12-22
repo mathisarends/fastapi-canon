@@ -12,11 +12,7 @@ from pydantic import BaseModel, Field
 from fastapi_canon import Error, Inject
 from fastapi_canon.errors import ErrorConfigurationError
 from fastapi_canon.integrations.mcp import DeclaredToolError, McpServer
-from tests.integration.integrations.mcp.test_runtime import (
-    Service,
-    application,
-    connected,
-)
+from tests.fixtures.mcp import Service, application, connected
 
 
 class SymbolRejected(Exception):

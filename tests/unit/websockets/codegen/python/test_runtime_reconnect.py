@@ -1,5 +1,4 @@
 import asyncio
-import importlib
 from types import SimpleNamespace
 
 import pytest
@@ -10,62 +9,7 @@ from pydantic import BaseModel, TypeAdapter
 
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.helpers import closed_on_exit
-from tests.unit.websockets.codegen.python.test_client_connect import (
-    client_module as client_module,
-)
-
-
-@pytest.fixture
-def pool_runtime(client_module):
-    return importlib.import_module(f"{client_module.__name__}.internal")
-
-
-class Transport:
-    def __init__(self):
-        self.closed = asyncio.get_running_loop().create_future()
-
-    async def request(self, method, params=None, *, metadata=None):
-        return "ok"
-
-    async def notifications(self):
-        if False:
-            yield {}
-
-    async def close(self):
-        if not self.closed.done():
-            self.closed.set_result(None)
-
-
-class Clock:
-    def __init__(self, monkeypatch, runtime):
-        self.sleeps = asyncio.Queue()
-        self.timers = asyncio.Queue()
-        proxy = SimpleNamespace(**vars(asyncio))
-        proxy.sleep = self.sleep
-        proxy.timeout = self.timeout
-        for suffix in ("connection", "core"):
-            module = importlib.import_module(f"{runtime.__name__}.{suffix}")
-            monkeypatch.setattr(module, "asyncio", proxy)
-
-    async def sleep(self, delay):
-        release = asyncio.Event()
-        self.sleeps.put_nowait((delay, release))
-        await release.wait()
-
-    def timeout(self, delay):
-        waiting = asyncio.timeout(None)
-        if delay is not None:
-            self.timers.put_nowait((delay, waiting))
-        return waiting
-
-
-def pool(runtime, factory, **options):
-    return runtime.RpcTransportPool(
-        endpoints=[SimpleNamespace(server="a", url="ws://test", subprotocols=())],
-        transport_factory=factory,
-        request_timeout=None,
-        **options,
-    )
+from tests.unit.websockets.codegen.transport_pool import Clock, Transport, pool
 
 
 async def test_shared_connect_attempt_survives_one_waiter_cancellation(pool_runtime):

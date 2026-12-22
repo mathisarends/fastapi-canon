@@ -21,19 +21,12 @@ from pydantic import Field
 
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.rpc import socket_of
-from tests.unit.websockets.codegen.bindings.test_bindings import EchoBinding
-from tests.unit.websockets.codegen.bindings.test_bindings import (
-    session as raw_session,
-)
+from tests.unit.websockets.codegen.client_sockets import LoopbackSocket, UnusedTransport
+from tests.unit.websockets.codegen.echo_binding import EchoBinding
+from tests.unit.websockets.codegen.echo_binding import session as raw_session
 from tests.unit.websockets.codegen.helpers import imported_package
-from tests.unit.websockets.codegen.python.test_package_socket_roundtrip import (
-    LoopbackSocket,
-    UnusedTransport,
-)
-from tests.unit.websockets.test_connection_typed import (
-    session as typed_session,
-)
-from tests.unit.websockets.test_sockets_typed import Ping, Pong
+from tests.unit.websockets.typed_messages import Ping, Pong
+from tests.unit.websockets.typed_messages import session as typed_session
 
 channel = WebSocketNamespace("messages")
 

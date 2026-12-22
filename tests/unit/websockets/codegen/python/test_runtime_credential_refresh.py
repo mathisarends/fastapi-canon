@@ -8,12 +8,12 @@ from pydantic import BaseModel
 from starlette.requests import HTTPConnection
 
 from tests.fixtures.websockets import app_for
-from tests.unit.websockets.codegen.conftest import document as document
-from tests.unit.websockets.codegen.python.test_client_connect import (
-    client_module as client_module,
-)
-from tests.unit.websockets.test_connection_expiry import FUTURE, Login
-from tests.unit.websockets.test_connection_expiry import expiry_clock as expiry_clock
+
+FUTURE = 4_000_000_000
+
+
+class Login:
+    pass
 
 
 async def reconnects_with_fresh_headers(client_module, client, states):

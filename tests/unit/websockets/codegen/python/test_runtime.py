@@ -14,6 +14,7 @@ from fastapi_canon.websockets.definition import RpcDefinition
 from pydantic import TypeAdapter
 
 from tests.fixtures.websockets import app_for
+from tests.unit.websockets.codegen.client_sockets import ControlledSocket
 from tests.unit.websockets.codegen.helpers import (
     closed_on_exit,
     imported_package,
@@ -217,57 +218,6 @@ async def test_subscribing_after_the_pump_failed_reports_the_failure(
         await _drain(core.notifications("tasks.updated"))
     with pytest.raises(runtime.RpcTransportError):
         await _drain(core.notifications("tasks.updated"))
-
-
-@pytest.fixture(scope="module")
-def websocket_runtime(document, tmp_path_factory) -> Iterator[ModuleType]:
-    root = tmp_path_factory.mktemp("websocket_runtime")
-    package = "transport_runtime_client"
-    deployed = deepcopy(document)
-    deployed["servers"] = [
-        {
-            "name": "rpc",
-            "url": "ws://test",
-            "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
-        }
-    ]
-    generate_python_client(
-        deployed,
-        root / package,
-        PythonClientOptions(package=package),
-    )
-    sys.path.insert(0, str(root))
-    try:
-        yield importlib.import_module(package)
-    finally:
-        sys.path.remove(str(root))
-        for name in list(sys.modules):
-            if name == package or name.startswith(f"{package}."):
-                del sys.modules[name]
-
-
-class ControlledSocket:
-    def __init__(self) -> None:
-        self.inbox: asyncio.Queue[str] = asyncio.Queue()
-        self.sent: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
-        self.send_gate = asyncio.Event()
-        self.send_gate.set()
-        self.closed = False
-
-    async def send(self, message: str) -> None:
-        self.sent.put_nowait(json.loads(message))
-        await self.send_gate.wait()
-
-    async def recv(self) -> str:
-        return await self.inbox.get()
-
-    async def close(self) -> None:
-        self.closed = True
-
-    def reply(self, request_id: int, **payload: Any) -> None:
-        self.inbox.put_nowait(
-            json.dumps({"jsonrpc": "2.0", "id": request_id, **payload})
-        )
 
 
 async def time_out_slow_call(runtime, transport, socket):

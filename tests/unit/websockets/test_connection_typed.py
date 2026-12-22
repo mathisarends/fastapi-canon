@@ -4,7 +4,7 @@ import subprocess
 import sys
 from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 import pytest
 from fastapi_canon import Inject, WebSocketNamespace
@@ -16,31 +16,12 @@ from fastapi_canon.websockets import (
 )
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
-from pydantic import BaseModel
 
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.rpc import socket_of
 from tests.fixtures.websockets import app_for, provided
-from tests.unit.websockets.test_sockets_typed import Ping, Pong
 from tests.unit.websockets.testing import WebSocketTestClient
-
-
-class Ready(BaseModel):
-    type: Literal["ready"] = "ready"
-
-
-type Output = Pong | Ready
-type SessionSocket = Socket[Ping, Output]
-
-channel = WebSocketNamespace("sessions")
-
-
-@socket_of(channel)
-async def session(socket: Inject[SessionSocket]) -> None:
-    await socket.send(Ready())
-    async for message in socket:
-        await socket.send(Pong(value=message.value))
-        await socket.send(Pong(value=message.value + 1))
+from tests.unit.websockets.typed_messages import Ping, Pong, SessionSocket, session
 
 
 def service() -> RpcDefinition:

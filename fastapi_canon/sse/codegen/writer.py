@@ -5,7 +5,7 @@ import json
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 
 from fastapi_canon._version import __version__
 from fastapi_canon.codegen import write_generated_files
@@ -25,9 +25,7 @@ class GenerationMetadata:
     python_http_client: str | None
 
     @classmethod
-    def of(
-        cls, document: Mapping[str, Any], *, target: str, http_client: str
-    ) -> GenerationMetadata:
+    def of(cls, document: Mapping[str, Any], *, target: str, http_client: str) -> Self:
         encoded = json.dumps(
             document, sort_keys=True, separators=(",", ":"), ensure_ascii=False
         ).encode("utf-8")

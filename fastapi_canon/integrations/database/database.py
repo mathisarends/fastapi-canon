@@ -9,7 +9,7 @@ from contextlib import (
 )
 from dataclasses import dataclass
 from functools import partial
-from typing import Any, ClassVar, Protocol
+from typing import Any, ClassVar, Protocol, Self
 
 from anyio import CancelScope
 from dishka import AsyncContainer, Provider, Scope, provide
@@ -104,7 +104,7 @@ class Database(Integration):
         session_class: type[AsyncSession] = AsyncSession,
         sqlite_advisory_locks: SqliteLockPolicy = "error",
         flatten_schemas: bool = False,
-    ) -> Database:
+    ) -> Self:
         database = cls(
             url=url,
             session_class=session_class,

@@ -6,15 +6,8 @@ from typing import Any
 import pytest
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from tests.unit.websockets.codegen.conftest import document as document
 from tests.unit.websockets.codegen.helpers import cancelled_on_exit, released_on_exit
-from tests.unit.websockets.codegen.python.test_client_connect import (
-    client_module as client_module,
-)
-from tests.unit.websockets.codegen.python.test_runtime_reconnect import Clock, Transport
-from tests.unit.websockets.codegen.python.test_runtime_reconnect import (
-    pool_runtime as pool_runtime,
-)
+from tests.unit.websockets.codegen.transport_pool import Clock, Transport
 
 
 def recorder(events, calls, name, *, cleanup=None):
