@@ -251,8 +251,8 @@ def test_strict_sse_diagnostics_can_be_reviewed_before_any_generation(
     application.write_text(
         "from datetime import datetime\n"
         + application.read_text().replace(
-            "async def events(project_id: int)",
-            "async def events(project_id: int, since: datetime | None = None)",
+            "async def events(project: Inject[Project])",
+            "async def events(project: Inject[Project], since: datetime | None = None)",
         ),
         encoding="utf-8",
     )

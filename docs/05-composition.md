@@ -100,8 +100,7 @@ APP-scoped.
 ## Access gates
 
 Put credential extraction in `authentication/presentation/gates.py`.
-Register the authentication service with Dishka. Canon supplies the verified
-return value to gates, handlers and request-scoped services.
+Register the authentication service with Dishka.
 
 ```python
 from uuid import UUID
@@ -121,54 +120,48 @@ async def signed_in(
 
 
 @gate(requires=signed_in, raises=[errors.not_found, errors.access_denied])
-async def accessible_session(
+async def open_session(
     session_id: UUID,
     user: Inject[CurrentUser],
     sessions: Inject[SessionAccess],
-) -> bool:
-    await sessions.require_access(session_id, user.id)
-    return True
+) -> Session:
+    return await sessions.open(session_id, user.id)
 
 
-session = Router(prefix="/{session_id}", requires=accessible_session)
+router = Router(prefix="/{session_id}", requires=open_session)
 
 
-@session.post("/star")
-async def star(session_id: UUID, sessions: Inject[Sessions]) -> SessionResponse:
-    return await sessions.star(session_id)
-
-
-@session.post("/finish", raises=[errors.invalid_phase])
-async def finish(session_id: UUID, sessions: Inject[Sessions]) -> SessionResponse:
-    return await sessions.finish(session_id)
+@router.post("/star")
+async def star(session: Inject[Session], sessions: Inject[Sessions]) -> SessionResponse:
+    return await sessions.star(session)
 ```
 
-When the same user acts throughout a request, take `current_user: CurrentUser` in
-the service constructor and register the service at `Scope.REQUEST`. Keep
-the target session explicit. See the reference service's
-[task routes](../examples/reference-service/src/app/features/tasks/presentation/router.py)
-and [ownership checks](../examples/reference-service/src/app/features/tasks/application/service.py).
+The return annotation decides what `@gate` does:
 
-- Raise the declared 401 exception for invalid credentials. Return a standalone
-  value with a concrete class annotation. Remove any Dishka provider for that
-  identity. The same instance is available throughout the request, including
-  [SSE admission and the generator](23-checks-and-diagnostics.md#http-and-sse-endpoint-dependency-preflight).
-- Both operations inherit the 401 and the gate's 403 and 404 responses.
-  Only `finish` declares `invalid_phase`. Keep list and create routes on the
-  collection router outside this gate.
-- Only `True` grants access. For predicates that return `False`, set
-  `denied=errors.access_denied` to replace the default `forbidden` problem.
-  Use `raises=` for exceptions thrown by the check.
+| Annotation | Behavior |
+| --- | --- |
+| `bool` | Only `True` grants access. Set `denied=errors.access_denied` to replace the default `forbidden` problem. |
+| A concrete class | `Inject[T]` supplies the value to handlers, later gates and services. An exception from `raises=` denies access. |
+
+When the same user acts throughout a request, take `current_user: CurrentUser` in
+the service constructor and register the service at `Scope.REQUEST`. See the reference
+service's [task routes](../examples/reference-service/src/app/features/tasks/presentation/router.py).
+
+- Raise the declared 401 exception for invalid credentials.
+- Return plain data, not an open resource. The gate's REQUEST scope closes before a
+  stream or WebSocket starts. See [how long a value lives](20-routers.md#protect-websocket-operations).
+- Give each gate on an operation its own class, and remove Dishka providers for it.
+  A SESSION service reads the value with `from_context(Session, scope=Scope.SESSION)`.
+- Every route inherits the gates' 401, 403 and 404 responses. Keep list and create
+  routes on the collection router outside this gate.
 - Use `Router(requires=signed_in)` to protect all included operations.
   Operation gates add checks. All gates in `requires=[first, second]` must pass.
   Keep public routes on a separate router. Raw Starlette routes cannot run gates.
 - To end a WebSocket when a login expires, set
   `expires_at=lambda login: login.expires_at` on `@authenticated`.
   Return [Unix seconds](integrations/websockets/03-connections-and-events.md#authentication-and-credential-expiry).
-  Keep credential validation in the authenticator for HTTP and WebSockets.
 - For token renewal, use a separate authenticator on a public router.
-  See [Bearer authentication](../examples/reference-service/src/app/authentication/presentation/gates.py)
-  and [WebSocket gates](20-routers.md#protect-websocket-operations).
+  See [Bearer authentication](../examples/reference-service/src/app/authentication/presentation/gates.py).
 
 ## A shared prefix
 

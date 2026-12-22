@@ -17,7 +17,15 @@ finished version is the [Projects example](../examples/canonical_errors/README.m
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from fastapi_canon import Composition, Error, ErrorOptions, Feature, Router
+from fastapi_canon import (
+    Composition,
+    Error,
+    ErrorOptions,
+    Feature,
+    Inject,
+    Router,
+    gate,
+)
 
 
 class ProjectMissing(Exception):
@@ -38,16 +46,19 @@ project_missing = Error(
 router = Router(namespace="projects")
 
 
-def require_project(project_id: int) -> None:
+@gate(raises=[project_missing])
+async def open_project(project_id: int) -> Project:
     if project_id == 0:
         raise ProjectMissing()
-
-
-@router.get("/projects/{project_id}", tags=["projects"], raises=[project_missing])
-async def get(project_id: int) -> Project:
-    require_project(project_id)
     return Project(id=project_id)
+
+
+@router.get("/projects/{project_id}", tags=["projects"], requires=open_project)
+async def get(project: Inject[Project]) -> Project:
+    return project
 ```
+
+The [gate](05-composition.md#access-gates) runs first and hands the project to the handler.
 
 `GET /projects/0` returns a 404 `application/problem+json` response, and
 OpenAPI documents it. The exception stays plain Python.
@@ -59,7 +70,6 @@ Use an explicit `operation_id="projects.get"` to keep that ID when renaming it.
 ```python
 from collections.abc import AsyncIterator
 
-from fastapi import Depends
 from fastapi.sse import EventSourceResponse
 
 
@@ -71,16 +81,16 @@ class ProjectEvent(BaseModel):
     "/projects/{project_id}/events",
     tags=["projects"],
     response_class=EventSourceResponse,
-    dependencies=[Depends(require_project)],
+    requires=open_project,
     raises=[project_missing],
 )
-async def events(project_id: int) -> AsyncIterator[ProjectEvent]:
+async def events(project: Inject[Project]) -> AsyncIterator[ProjectEvent]:
     yield ProjectEvent(sequence=1)
-    if project_id == 2:
+    if project.id == 2:
         raise ProjectMissing()
 ```
 
-The dependency runs before the stream starts, so project `0` still gets an HTTP
+The gate runs before the stream starts, so project `0` still gets an HTTP
 404. Project `2` fails mid-stream: clients receive a typed problem instead of a
 silently closed connection.
 
@@ -92,12 +102,12 @@ from fastapi_canon import WebSocket
 socket = WebSocket("/ws", default_namespace="projects")
 
 
-@socket.method(raises=[project_missing])
-async def cancel(project_id: int) -> None:
-    require_project(project_id)
+@socket.method(requires=open_project)
+async def cancel(project_id: int, project: Inject[Project]) -> None:
+    print(f"Cancelled project {project.id}")
 ```
 
-The same `project_missing` error now covers HTTP, SSE and RPC.
+The same gate and `project_missing` error now cover HTTP, SSE and RPC.
 
 ## Step 4: compose and run
 

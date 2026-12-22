@@ -4,7 +4,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from fastapi import WebSocket
 from starlette.requests import HTTPConnection
 
-from .injection import ADMISSION, VerifiedIdentities, identity_scope
+from .injection import ADMISSION, GateValues, gate_scope
 
 
 @asynccontextmanager
@@ -35,7 +35,7 @@ async def _open_request_container(socket: WebSocket, stack: AsyncExitStack) -> N
             {
                 WebSocket: socket,
                 HTTPConnection: socket,
-                VerifiedIdentities: identity_scope(socket),
+                GateValues: gate_scope(socket),
             }
         )
     )

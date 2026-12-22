@@ -30,6 +30,7 @@ Clients only send `title`.
 | A service, such as a repository | A Dishka provider | When a handler asks for it |
 | A value for the whole connection | `WebSocket(..., context=async_function)` | Once per WebSocket, before acceptance |
 | The signed-in user | [`requires=`](../../20-routers.md#protect-websocket-operations) | Before acceptance |
+| A checked resource, such as a project | [A gate that returns it](../../05-composition.md#access-gates) | Before acceptance, or before each call |
 
 ## Dishka
 

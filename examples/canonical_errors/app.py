@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator
 
-from fastapi import Depends, FastAPI
+from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel
 
@@ -9,8 +9,10 @@ from fastapi_canon import (
     Error,
     ErrorOptions,
     Feature,
+    Inject,
     Router,
     WebSocket,
+    gate,
 )
 
 
@@ -43,37 +45,34 @@ router = Router(namespace="projects")
 projects = WebSocket("/ws", default_namespace="projects")
 
 
-def require_project(project_id: int) -> None:
+@gate(raises=[project_missing])
+async def open_project(project_id: int) -> Project:
     if project_id == 0:
         raise ProjectMissing("private database information")
-
-
-@router.get(
-    "/projects/{project_id}",
-    tags=["projects"],
-    raises=[project_missing],
-)
-async def get(project_id: int) -> Project:
-    require_project(project_id)
     return Project(id=project_id)
+
+
+@router.get("/projects/{project_id}", tags=["projects"], requires=open_project)
+async def get(project: Inject[Project]) -> Project:
+    return project
 
 
 @router.get(
     "/projects/{project_id}/events",
     response_class=EventSourceResponse,
     tags=["projects"],
+    requires=open_project,
     raises=[project_missing],
-    dependencies=[Depends(require_project)],
 )
-async def events(project_id: int) -> AsyncIterator[ProjectEvent]:
+async def events(project: Inject[Project]) -> AsyncIterator[ProjectEvent]:
     yield ProjectEvent(sequence=1)
-    if project_id == 2:
+    if project.id == 2:
         raise ProjectMissing("private database information")
 
 
-@projects.method(raises=[project_missing])
-async def cancel(project_id: int) -> None:
-    require_project(project_id)
+@projects.method(requires=open_project)
+async def cancel(project_id: int, project: Inject[Project]) -> None:
+    print(f"Cancelled project {project.id}")
 
 
 feature = Feature(name="projects", routers=[router], sockets=[projects])

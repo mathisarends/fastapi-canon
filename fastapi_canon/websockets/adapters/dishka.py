@@ -7,10 +7,11 @@ from fastapi import WebSocket
 
 from fastapi_canon.errors import ContainerUnavailableError
 from fastapi_canon.routing import (
-    IdentityScope,
-    VerifiedIdentities,
-    bind_identities,
-    identity_scope,
+    GateScope,
+    GateValues,
+    SessionGateValues,
+    bind_gate_values,
+    gate_scope,
 )
 from fastapi_canon.websockets.dependencies import RpcResolver
 from fastapi_canon.websockets.drain import Drain
@@ -19,39 +20,42 @@ from fastapi_canon.websockets.options import ServeOptions
 
 class DishkaResolver:
     def __init__(
-        self, container: AsyncContainer, identities: IdentityScope | None = None
+        self, container: AsyncContainer, gate_values: GateValues | None = None
     ) -> None:
         self._container = container
-        self._identities = identities
+        self._gate_values = gate_values
 
     async def resolve[DependencyT](self, dependency: type[DependencyT]) -> DependencyT:
         value = await self._container.get(dependency)
-        return bind_identities(value, self._identities)
+        return bind_gate_values(value, self._gate_values)
 
     @asynccontextmanager
     async def enter_connection(
         self,
         context: Mapping[type[Any], object],
     ) -> AsyncGenerator[RpcResolver, None]:
+        gates = context.get(GateScope)
+        gate_values = gates if isinstance(gates, GateScope) else None
+        supplied = {} if gate_values is None else {SessionGateValues: gate_values}
         async with self._container(
-            context=dict(context),
+            context={**context, **supplied},
             scope=Scope.SESSION,
         ) as session_container:
-            identities = context.get(IdentityScope)
-            yield DishkaResolver(
-                session_container,
-                identities if isinstance(identities, IdentityScope) else None,
-            )
+            yield DishkaResolver(session_container, gate_values)
 
     @asynccontextmanager
     async def enter_scope(self) -> AsyncGenerator[RpcResolver, None]:
-        child = (
-            self._container(context={VerifiedIdentities: self._identities})
-            if self._identities is not None
-            else self._container()
-        )
-        async with child as request_container:
-            yield DishkaResolver(request_container, self._identities)
+        if self._gate_values is None:
+            async with self._container() as request_container:
+                yield DishkaResolver(request_container)
+            return
+        values = GateValues(self._gate_values)
+        async with self._container(context={GateValues: values}) as request_container:
+            yield DishkaResolver(request_container, values)
+
+    def supply(self, values: GateValues) -> None:
+        if self._gate_values is not None:
+            self._gate_values.update(values)
 
 
 async def application_options(
@@ -64,10 +68,10 @@ async def application_options(
             "Declare its router or socket in a Feature and call "
             "Composition(features=[...]).build(app)."
         )
-    identities = identity_scope(websocket)
+    gates = gate_scope(websocket)
     drain = await container.get(Drain)
     return ServeOptions(
         resolver=DishkaResolver(container),
-        context={**values, **identities.values(), IdentityScope: identities},
+        context={**values, **gates.values(), GateScope: gates},
         drain=drain,
     )

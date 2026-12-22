@@ -246,6 +246,48 @@ async def read() -> None:
     assert findings(report) == [("rpc", "CAN001", "raises")]
 
 
+def test_gate_values_contribute_loading_failures_and_method_calls(
+    analyze: Callable[..., dict[str, Any]],
+) -> None:
+    report = analyze("""
+from fastapi_canon import WebSocket, gate
+
+class Archived(Exception):
+    pass
+
+class Project:
+    async def archive(self) -> None:
+        raise Archived()
+
+class Projects:
+    async def open(self, project_id: int) -> Project:
+        if project_id == 1:
+            raise Unmapped()
+        raise Missing()
+
+@gate(raises=[missing])
+async def open_project(project_id: int, projects: Inject[Projects]) -> Project:
+    return await projects.open(project_id)
+
+socket = WebSocket("/ws")
+
+@router.get("/projects/{project_id}", requires=open_project)
+async def archive(project: Inject[Project]) -> None:
+    await project.archive()
+
+@socket.method(requires=open_project)
+async def cancel(project_id: int, project: Inject[Project]) -> None:
+    await project.archive()
+""")
+    for operation in report["operations"]:
+        messages = [item["message"] for item in operation["diagnostics"]]
+        assert [message.split(":")[0] for message in messages] == [
+            "api.Archived",
+            "api.Unmapped",
+        ]
+    assert [item["transport"] for item in report["operations"]] == ["http", "rpc"]
+
+
 def test_rpc_child_methods_use_inherited_and_local_raises(
     analyze: Callable[..., dict[str, Any]],
 ) -> None:

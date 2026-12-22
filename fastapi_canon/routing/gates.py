@@ -1,8 +1,10 @@
 import inspect
-from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
+from functools import partial
 from math import isfinite
 from time import time
+from types import NoneType
 from typing import Annotated, Any, get_type_hints, overload
 
 from fastapi import Depends
@@ -13,18 +15,22 @@ from starlette.requests import HTTPConnection
 from starlette.routing import compile_path
 
 from fastapi_canon.error import AnyError, Error, ErrorConfigurationError
-from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 
 from .declarations import normalize_raises
-from .injection import identity_scope
+from .injection import gate_scope
 
-type _Predicate = Callable[..., bool | Awaitable[bool]]
+type _Check = Callable[..., object]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class AuthenticationDependency(Dependency):
-    identity: type
-    authenticate: Callable[..., object]
+class ValueDependency(Dependency):
+    value_type: type
+    source: _Check
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AuthenticationDependency(ValueDependency):
     expires_at: Callable[[Any], float] | None
 
 
@@ -42,14 +48,14 @@ class AdmissionDependency(Dependency):
 @dataclass(frozen=True, slots=True, eq=False)
 class GateStep:
     dependency: Dependency
-    error: AnyError
-    predicate: _Predicate | None = None
+    check: _Check
+    denied: AnyError | None = None
     raises: tuple[AnyError, ...] = ()
 
     @property
-    def identity(self) -> type | None:
-        if isinstance(self.dependency, AuthenticationDependency):
-            return self.dependency.identity
+    def value_type(self) -> type | None:
+        if isinstance(self.dependency, ValueDependency):
+            return self.dependency.value_type
         return None
 
 
@@ -97,41 +103,27 @@ def authenticated(
             or inspect.isasyncgenfunction(authenticate)
         ):
             raise ConfigurationError("@authenticated requires a sync or async function")
-        identity = get_type_hints(authenticate).get("return")
-        if not isinstance(identity, type) or identity in (
-            Any,
-            object,
-            type(None),
-            bool,
-        ):
+        identity = _concrete_class(_return_type(authenticate))
+        if identity is None:
             raise ConfigurationError(
                 f"@authenticated function {authenticate.__name__!r} must return a concrete identity class"
             )
 
-        async def require_identity(
-            connection: HTTPConnection,
-            value: Annotated[object, Depends(authenticate)],
-        ) -> None:
-            identity_scope(connection).bind(
-                identity, authenticate, value, expires_at=expiry
-            )
-
-        name = authenticate.__name__
-        require_identity.__name__ = require_identity.__qualname__ = name
         dependency = AuthenticationDependency(
-            dependency=require_identity,
-            identity=identity,
-            authenticate=authenticate,
+            dependency=_supplier(identity, authenticate, expires_at=expiry),
+            value_type=identity,
+            source=authenticate,
             expires_at=expiry,
         )
-        return Gate(name, (GateStep(dependency, error),))
+        step = GateStep(dependency, authenticate, raises=(error,))
+        return Gate(authenticate.__name__, (step,))
 
     return decorate
 
 
 @overload
 def gate(
-    predicate: _Predicate,
+    check: _Check,
     /,
     *,
     requires: Requirements = (),
@@ -146,40 +138,54 @@ def gate(
     requires: Requirements = (),
     denied: AnyError | None = None,
     raises: Sequence[AnyError] = (),
-) -> Callable[[_Predicate], Gate]: ...
+) -> Callable[[_Check], Gate]: ...
 
 
 def gate(
-    predicate: _Predicate | None = None,
+    check: _Check | None = None,
     /,
     *,
     requires: Requirements = (),
     denied: AnyError | None = None,
     raises: Sequence[AnyError] = (),
-) -> Gate | Callable[[_Predicate], Gate]:
+) -> Gate | Callable[[_Check], Gate]:
     prerequisites = gate_steps(requires)
     declared = normalize_raises(raises, parameter="raises")
     error = _FORBIDDEN if denied is None else denied
     _validate_error(error, status=403)
 
-    def decorate(check: _Predicate) -> Gate:
+    def decorate(function: _Check) -> Gate:
         if (
-            not callable(check)
-            or inspect.isgeneratorfunction(check)
-            or inspect.isasyncgenfunction(check)
+            not callable(function)
+            or inspect.isgeneratorfunction(function)
+            or inspect.isasyncgenfunction(function)
         ):
-            raise ConfigurationError("A gate requires a sync or async predicate")
+            raise ConfigurationError("A gate requires a sync or async function")
+        name = _name(function)
+        result = _return_type(function)
+        value_type = _concrete_class(result)
+        if result is bool:
+            enforce = Depends(_enforcer(function, error))
+            step = GateStep(enforce, function, error, raises=declared)
+        elif value_type is None:
+            raise ConfigurationError(
+                f"Gate {name!r} must be annotated to return bool or a concrete class"
+            )
+        elif denied is not None:
+            raise ConfigurationError(
+                f"Gate {name!r} returns {value_type.__name__}, so denied= has no "
+                "effect. Raise an exception declared in raises= to deny access."
+            )
+        else:
+            dependency = ValueDependency(
+                dependency=_supplier(value_type, function),
+                value_type=value_type,
+                source=function,
+            )
+            step = GateStep(dependency, function, raises=declared)
+        return Gate(name, _distinct_steps((*prerequisites, step)))
 
-        async def enforce(result: Annotated[object, Depends(check)]) -> None:
-            if result is not True:
-                raise error.exception()
-
-        name = getattr(check, "__name__", type(check).__name__)
-        enforce.__name__ = enforce.__qualname__ = f"gate_{name}"
-        step = GateStep(Depends(enforce), error, check, raises=declared)
-        return Gate(name, (*prerequisites, step))
-
-    return decorate if predicate is None else decorate(predicate)
+    return decorate if check is None else decorate(check)
 
 
 def admission_requirements(
@@ -205,10 +211,7 @@ def gate_requirements(requires: Requirements, *, path: str) -> GateRequirements:
     if not steps:
         return _EMPTY_REQUIREMENTS
     for step in steps:
-        if isinstance(step.dependency, AuthenticationDependency):
-            _validate_inputs(step.dependency.authenticate, path)
-        elif step.predicate is not None:
-            _validate_inputs(step.predicate, path)
+        _validate_inputs(step.check, path)
     dependencies = tuple(step.dependency for step in steps)
     return GateRequirements(dependencies=dependencies, raises=gate_errors(steps))
 
@@ -234,17 +237,36 @@ def gate_steps(requires: Requirements) -> tuple[GateStep, ...]:
         or not all(isinstance(item, Gate) for item in requires)
     ):
         raise ConfigurationError("requires expects a Gate or a sequence of gates")
-    steps: dict[GateStep, None] = {}
+    steps: list[GateStep] = []
     for item in requires:
-        steps.update(dict.fromkeys(item._steps))
-    return tuple(steps)
+        steps.extend(item._steps)
+    return _distinct_steps(steps)
 
 
 def gate_errors(steps: Sequence[GateStep]) -> tuple[AnyError, ...]:
     errors: dict[AnyError, None] = {}
     for step in steps:
-        errors.update(dict.fromkeys((step.error, *step.raises)))
+        denied = () if step.denied is None else (step.denied,)
+        errors.update(dict.fromkeys((*denied, *step.raises)))
     return tuple(errors)
+
+
+def supplied_types(
+    dependencies: Iterable[object], *, operation: str
+) -> frozenset[type]:
+    sources: dict[type, _Check] = {}
+    for dependency in dependencies:
+        if not isinstance(dependency, ValueDependency):
+            continue
+        value_type = dependency.value_type
+        source = sources.setdefault(value_type, dependency.source)
+        if source is not dependency.source:
+            raise FeatureConfigurationError(
+                f"Gates {_name(source)!r} and {_name(dependency.source)!r} both "
+                f"supply {value_type.__name__} to {operation}. "
+                "Keep one gate or return separate classes."
+            )
+    return frozenset(sources)
 
 
 class _ForbiddenError(Exception):
@@ -255,9 +277,53 @@ _EMPTY_REQUIREMENTS = GateRequirements((), ())
 _FORBIDDEN = Error(error=_ForbiddenError, status=403, code="forbidden")
 
 
-def _validate_error(error: AnyError, *, status: int) -> None:
-    if not isinstance(error, Error) or error.status != status:
-        raise ErrorConfigurationError(f"Expected an Error with status {status}")
+def _distinct_steps(steps: Sequence[GateStep]) -> tuple[GateStep, ...]:
+    dependencies = [step.dependency for step in steps]
+    supplied_types(dependencies, operation="the same operation")
+    return tuple(dict.fromkeys(steps))
+
+
+def _enforcer(check: _Check, denied: AnyError) -> Callable[..., Awaitable[None]]:
+    async def enforce(result: Annotated[object, Depends(check)]) -> None:
+        if result is not True:
+            raise denied.exception()
+
+    enforce.__name__ = enforce.__qualname__ = f"gate_{_name(check)}"
+    return enforce
+
+
+def _supplier(
+    value_type: type,
+    source: _Check,
+    *,
+    expires_at: Callable[[Any], float] | None = None,
+) -> Callable[..., Awaitable[None]]:
+    async def supply(
+        connection: HTTPConnection, value: Annotated[object, Depends(source)]
+    ) -> None:
+        gate_scope(connection).bind(value_type, source, value, expires_at=expires_at)
+
+    supply.__name__ = supply.__qualname__ = _name(source)
+    return supply
+
+
+def _return_type(function: _Check) -> object:
+    target: Any = function
+    while isinstance(target, partial):
+        target = target.func
+    if not inspect.isroutine(target):
+        target = type(target).__call__
+    return get_type_hints(target).get("return")
+
+
+def _concrete_class(annotation: object) -> type | None:
+    if (
+        not isinstance(annotation, type)
+        or annotation in (Any, object, NoneType, bool)
+        or getattr(annotation, "_is_protocol", False)
+    ):
+        return None
+    return annotation
 
 
 def _validate_inputs(check: Callable[..., object], path: str) -> None:
@@ -270,8 +336,16 @@ def _validate_inputs(check: Callable[..., object], path: str) -> None:
         *predicate.cookie_params,
     ]
     if fields:
-        name = getattr(check, "__name__", type(check).__name__)
         raise ConfigurationError(
-            f"Gate {name!r} on {path!r} cannot bind {fields[0].name!r}. "
+            f"Gate {_name(check)!r} on {path!r} cannot bind {fields[0].name!r}. "
             "Use a matching path parameter or an explicit dependency."
         )
+
+
+def _name(function: _Check) -> str:
+    return str(getattr(function, "__name__", type(function).__name__))
+
+
+def _validate_error(error: AnyError, *, status: int) -> None:
+    if not isinstance(error, Error) or error.status != status:
+        raise ErrorConfigurationError(f"Expected an Error with status {status}")

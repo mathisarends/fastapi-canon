@@ -8,11 +8,10 @@ SSE is part of the base install.
 ```python
 from collections.abc import AsyncIterator
 
-from fastapi import Depends
 from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel
 
-from fastapi_canon import Inject, Router
+from fastapi_canon import Inject, Router, gate
 
 router = Router(namespace="runs", prefix="/runs")
 
@@ -22,19 +21,15 @@ class RunEvent(BaseModel):
     message: str
 
 
-async def require_run(run_id: str, runs: Inject[RunService]) -> None:
-    await runs.require_existing(run_id)
+@gate(raises=[run_not_found])
+async def open_run(run_id: str, runs: Inject[RunService]) -> Run:
+    return await runs.get(run_id)
 
 
-@router.get(
-    "/{run_id}/events",
-    response_class=EventSourceResponse,
-    raises=[run_not_found],
-    dependencies=[Depends(require_run)],
-)
-async def events(run_id: str) -> AsyncIterator[RunEvent]:
-    yield RunEvent(run_id=run_id, message="Started")
-    yield RunEvent(run_id=run_id, message="Completed")
+@router.get("/{run_id}/events", response_class=EventSourceResponse, requires=open_run)
+async def events(run: Inject[Run]) -> AsyncIterator[RunEvent]:
+    yield RunEvent(run_id=run.id, message="Started")
+    yield RunEvent(run_id=run.id, message="Completed")
 ```
 
 For event IDs or custom event names, import `ServerSentEvent` from `fastapi.sse`,
@@ -48,11 +43,11 @@ tell "done" from "connection dropped".
 
 The generator body runs **after** the response has started. Anything that should
 fail with an HTTP status (authentication, missing resources) belongs in a
-dependency, like `require_run` above.
+[gate](05-composition.md#access-gates), like `open_run` above.
 
 | Fails in | Client sees |
 | --- | --- |
-| a dependency | HTTP problem response (401, 404, …) |
+| a gate or dependency | HTTP problem response (401, 404, …) |
 | the generator | `canon.problem` event, then the stream ends |
 | the network | a transport error |
 

@@ -9,6 +9,7 @@ from dishka import (
     AsyncContainer,
     DependencyKey,
     Provider,
+    Scope,
     make_async_container,
 )
 from dishka.exception_base import DishkaError
@@ -20,7 +21,8 @@ from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration, IntegrationError, ProviderContext
 
 from .configuration import CompositionConfig
-from .scopes import identity_provider, scoped_factories, scoped_providers
+from .integration_routes import GateTypes
+from .scopes import gate_value_provider, scoped_factories, scoped_providers
 from .sockets import drain_provider, serves_websockets, websockets_imported
 
 if TYPE_CHECKING:
@@ -30,7 +32,7 @@ if TYPE_CHECKING:
 def prepare_container(
     composition: CompositionConfig,
     errors: ErrorCatalog | None,
-    identities: frozenset[type] = frozenset(),
+    gates: GateTypes,
     *,
     routers: tuple[APIRouter, ...],
 ) -> AsyncContainer | None:
@@ -94,16 +96,37 @@ def prepare_container(
         reject_shadowed_bindings(integration, contributed, owners)
         providers = (*providers, *contributed)
     providers = (*providers, *scoped_providers(providers, owners.keys()))
-    if identities:
-        for identity in identities:
-            key = DependencyKey(identity, DEFAULT_COMPONENT)
-            if key in owners:
-                raise FeatureConfigurationError(
-                    f"{owners[key]} also binds authenticated identity {qualified_name(identity)}. "
-                    "Remove the provider for the identity returned by @authenticated."
-                )
-        providers = (*providers, identity_provider(identities))
+    if gates.supplied:
+        session = session_gate_types(gates, providers, owners)
+        providers = (*providers, gate_value_provider(gates.supplied, session=session))
     return make_container(providers)
+
+
+def session_gate_types(
+    gates: GateTypes,
+    providers: tuple[Provider, ...],
+    owners: dict[DependencyKey, str],
+) -> frozenset[type]:
+    session: set[type] = set()
+    for value_type in gates.supplied:
+        key = DependencyKey(value_type, DEFAULT_COMPONENT)
+        if key not in owners:
+            continue
+        name = qualified_name(value_type)
+        if not _declared_for_session(key, providers):
+            raise FeatureConfigurationError(
+                f"{owners[key]} also binds {name}, which a gate supplies. Remove the "
+                f"provider. For SESSION services, declare from_context({value_type.__name__}, "
+                "scope=Scope.SESSION) instead."
+            )
+        if value_type in gates.per_call:
+            raise FeatureConfigurationError(
+                f"{owners[key]} declares {name} at SESSION scope, but an RPC gate "
+                "supplies it for each call. Require the gate on the WebSocket, or build "
+                "on the value at REQUEST scope without from_context()."
+            )
+        session.add(value_type)
+    return frozenset(session)
 
 
 def integration_parts(
@@ -250,6 +273,19 @@ def make_container(providers: tuple[Provider, ...]) -> AsyncContainer | None:
     except DishkaError as error:
         msg = f"invalid Dishka provider graph: {error}"
         raise FeatureConfigurationError(msg) from error
+
+
+def _declared_for_session(key: DependencyKey, providers: tuple[Provider, ...]) -> bool:
+    bound = 0
+    declared = 0
+    for provider in providers:
+        bound += provided_keys(provider).count(key)
+        declared += sum(
+            variable.scope is Scope.SESSION
+            and variable.provides.with_component(provider.component) == key
+            for variable in provider.context_vars
+        )
+    return bound == declared
 
 
 @dataclass(frozen=True, slots=True)

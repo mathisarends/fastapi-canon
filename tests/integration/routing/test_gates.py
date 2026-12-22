@@ -237,9 +237,9 @@ def test_stream_admission_rejects_before_the_generator_runs() -> None:
 
 
 @pytest.mark.parametrize("decision", [None, 1, "yes"])
-def test_only_literal_true_grants_access(decision: object) -> None:
+def test_only_literal_true_grants_access(decision: Any) -> None:
     @gate
-    def allowed() -> Any:
+    def allowed() -> bool:
         return decision
 
     router = Router(requires=allowed)
@@ -405,7 +405,7 @@ def test_identity_cannot_also_have_a_provider() -> None:
     )
     report = composition.check(FastAPI())
     assert any(
-        "also binds authenticated identity" in issue.message for issue in report.issues
+        "Account, which a gate supplies" in issue.message for issue in report.issues
     )
 
 

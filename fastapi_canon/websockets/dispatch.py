@@ -1,10 +1,13 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, cast
 
 from pydantic import BaseModel, ValidationError
 from pydantic_core import InitErrorDetails
 
-from .access import authorize
+from fastapi_canon.routing import GateValues
+
+from .access import authorize, with_gate_values
 from .adapter import adapter
 from .connection import Connection
 from .dependencies import (
@@ -23,6 +26,8 @@ from .protocol import (
     RpcProtocol,
     RpcSubscriptionDefinition,
 )
+
+type _Operation = RpcMethodDefinition | RpcSubscriptionDefinition
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,26 +80,38 @@ class RpcDispatcher:
             raise ProtocolDefinitionError(f"RPC method {method.name} is not executable")
 
         async with call_scope(self._resolver) as resolver:
-            arguments = await handler_arguments(method, invocation.params, resolver)
+            operation = await admit_operation(method, invocation.params, resolver)
+            arguments = await operation.arguments(resolver)
             result = await function(**arguments)
             return adapter(method.result).validate_python(result, from_attributes=True)
 
 
-# smelt: ignore-next[typing/untyped-dict-return] -- keyword arguments of the handler
-async def handler_arguments(
-    definition: RpcMethodDefinition | RpcSubscriptionDefinition,
-    params: BaseModel | None,
-    resolver: RpcResolver,
-    *,
-    admission_only: bool = False,
-) -> dict[str, Any]:
-    arguments: dict[str, Any] = {}
+@dataclass(frozen=True, slots=True)
+class AdmittedOperation:
+    definition: _Operation
+    # smelt: ignore-next[typing/untyped-dict-field] -- validated handler arguments
+    inputs: Mapping[str, object]
+    gate_values: GateValues
+
+    # smelt: ignore-next[typing/untyped-dict-return] -- keyword arguments of the handler
+    async def arguments(self, resolver: RpcResolver) -> dict[str, Any]:
+        resolver = with_gate_values(resolver, self.gate_values)
+        arguments: dict[str, Any] = dict(self.inputs)
+        for parameter in self.definition.injected_parameters:
+            arguments[parameter.name] = await resolver.resolve(parameter.dependency)
+        return arguments
+
+
+async def admit_operation(
+    definition: _Operation, params: BaseModel | None, resolver: RpcResolver
+) -> AdmittedOperation:
+    inputs: dict[str, object] = {}
     if params is not None:
         if definition.params_parameter is not None:
-            arguments[definition.params_parameter] = params
+            inputs[definition.params_parameter] = params
         elif definition.params_fields:
             for name in definition.params_fields:
-                arguments[name] = getattr(params, name)
+                inputs[name] = getattr(params, name)
         else:
             raise ProtocolDefinitionError(
                 f"RPC operation {definition.name} has no params parameter"
@@ -108,15 +125,9 @@ async def handler_arguments(
                 f"RPC operation {definition.name} received invalid path values"
             ) from error
         for name in definition.path_parameters:
-            arguments[name] = getattr(values, name)
-    if definition.gates and (
-        admission_only or isinstance(definition, RpcMethodDefinition)
-    ):
-        resolver = await authorize(definition.gates, arguments, resolver)
-    if not admission_only:
-        for parameter in definition.injected_parameters:
-            arguments[parameter.name] = await resolver.resolve(parameter.dependency)
-    return arguments
+            inputs[name] = getattr(values, name)
+    gate_values = await authorize(definition.gates, inputs, resolver)
+    return AdmittedOperation(definition, inputs, gate_values)
 
 
 def _validated_params(

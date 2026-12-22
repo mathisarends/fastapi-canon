@@ -19,10 +19,9 @@ from fastapi_canon.diagnostics import (
 )
 from fastapi_canon.integration import CheckLog
 from fastapi_canon.routing import (
-    AuthenticationDependency,
-    RouteDependency,
     injected_resolver_dependency,
     route_provenance,
+    supplied_types,
 )
 from fastapi_canon.routing.injected_route import InjectedRoute, endpoint_dependencies
 
@@ -34,16 +33,16 @@ from .scopes import dependency_available
 
 class Availability:
     def __init__(
-        self, container: AsyncContainer | None, identities: frozenset[type]
+        self, container: AsyncContainer | None, gate_types: frozenset[type]
     ) -> None:
         self._container = container
-        self._identities = identities
+        self._gate_types = gate_types
 
     def __call__(
-        self, verified: frozenset[type], key: DependencyKey, through: Scope
+        self, supplied: frozenset[type], key: DependencyKey, through: Scope
     ) -> bool:
-        if key.component == DEFAULT_COMPONENT and key.type_hint in self._identities:
-            return key.type_hint in verified
+        if key.component == DEFAULT_COMPONENT and key.type_hint in self._gate_types:
+            return key.type_hint in supplied
         return dependency_available(self._container, key, through)
 
 
@@ -99,7 +98,8 @@ def check_http_dependencies(
             continue
         stream = bool(route.openapi_extra and "x-canon-stream" in route.openapi_extra)
         scope = Scope.APP if stream else Scope.REQUEST
-        resolvable = partial(available, verified_types(route.dependencies))
+        supplied = supplied_types(route.dependencies, operation=path)
+        resolvable = partial(available, supplied)
         missing = [key for key in dependencies if not resolvable(key, scope)] + [
             key
             for key in nested
@@ -207,11 +207,3 @@ def nested_injections(dependant: Dependant | None) -> tuple[DependencyKey, ...]:
             keys.append(DependencyKey(service, DEFAULT_COMPONENT))
         pending.extend(current.dependencies)
     return tuple(dict.fromkeys(keys))
-
-
-def verified_types(dependencies: Sequence[RouteDependency]) -> frozenset[type]:
-    return frozenset(
-        dependency.identity
-        for dependency in dependencies
-        if isinstance(dependency, AuthenticationDependency)
-    )

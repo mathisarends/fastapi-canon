@@ -1,9 +1,11 @@
-from typing import Any
+import inspect
+from functools import partial
+from typing import Any, Protocol
 
 import pytest
 from fastapi import FastAPI, Request, Response, WebSocket
 
-from fastapi_canon import Error, Router, authenticated, gate
+from fastapi_canon import Error, Gate, Router, authenticated, gate
 from fastapi_canon.errors import ConfigurationError
 
 
@@ -38,6 +40,44 @@ def test_authentication_requires_a_concrete_return_type() -> None:
         authenticated(error=Error(error=ValueError, status=401, code="invalid"))(
             optional
         )
+
+
+class Rule(Protocol):
+    name: str
+
+
+@pytest.mark.parametrize(
+    "result", [None, Any, object, str | None, list[str], Rule, inspect.Signature.empty]
+)
+def test_gate_requires_bool_or_a_concrete_return_type(result: Any) -> None:
+    def check() -> Any:
+        return True
+
+    if result is inspect.Signature.empty:
+        del check.__annotations__["return"]
+    else:
+        check.__annotations__["return"] = result
+    with pytest.raises(ConfigurationError, match="'check' must be annotated"):
+        gate(check)
+
+
+def test_gate_reads_the_return_type_of_callable_instances_and_partials() -> None:
+    class Allowed:
+        def __call__(self, allowed: bool) -> bool:
+            return allowed
+
+    for check in (Allowed(), partial(Allowed(), allowed=True)):
+        assert isinstance(gate(check), Gate)
+
+
+def test_gate_with_a_value_rejects_denied() -> None:
+    denied = Error(error=ValueError, status=403, code="denied")
+
+    def load() -> str:
+        return "value"
+
+    with pytest.raises(ConfigurationError, match="denied= has no effect"):
+        gate(denied=denied)(load)
 
 
 def test_missing_path_input_cannot_be_supplied_by_query() -> None:

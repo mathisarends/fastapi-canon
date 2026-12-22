@@ -1,6 +1,8 @@
 from collections.abc import Callable
 from typing import Any
 
+from fastapi.params import Depends
+
 from fastapi_canon.integration import attach_route
 from fastapi_canon.websockets.connection import Connection
 from fastapi_canon.websockets.endpoints import RpcAnyEndpoint, RpcEndpoint
@@ -19,7 +21,7 @@ def attach_dependency_roots(
 ) -> None:
     route = RegisteredRpcRoute(
         lambda: _dependency_roots(endpoint),
-        _identities(endpoint) if isinstance(endpoint, RpcEndpoint) else frozenset(),
+        _operation_gates(endpoint) if isinstance(endpoint, RpcEndpoint) else {},
     )
     attach_route(handler, route)
 
@@ -38,15 +40,12 @@ def _dependency_roots(endpoint: RpcAnyEndpoint) -> _Roots:
     )
 
 
-def _identities(endpoint: RpcEndpoint[Any]) -> frozenset[type]:
-    found: set[type] = set()
-    for operation in _operations(endpoint):
-        found.update(
-            gate.step.identity
-            for gate in operation.gates
-            if gate.step.identity is not None
-        )
-    return frozenset(found)
+def _operation_gates(endpoint: RpcEndpoint[Any]) -> dict[str, tuple[Depends, ...]]:
+    return {
+        operation.name: tuple(gate.step.dependency for gate in operation.gates)
+        for operation in _operations(endpoint)
+        if operation.gates
+    }
 
 
 def _operations(endpoint: RpcEndpoint[Any]) -> tuple[_Operation, ...]:
@@ -61,6 +60,6 @@ def _operation_roots(
     supplied = set(available)
     for gate in operation.gates:
         required.extend(gate.dependencies)
-        if gate.step.identity is not None:
-            supplied.add(gate.step.identity)
+        if gate.step.value_type is not None:
+            supplied.add(gate.step.value_type)
     return tuple(dict.fromkeys(item for item in required if item not in supplied))
