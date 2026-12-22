@@ -7,9 +7,10 @@ import statistics
 import subprocess
 import sys
 import tempfile
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from time import perf_counter
-from typing import TypedDict
 
 # smelt: ignore-next[api/forbidden-module-import] -- Timing phases.
 from fastapi_canon.checks import CheckContracts, SourceIndex
@@ -17,14 +18,14 @@ from fastapi_canon.checks import CheckContracts, SourceIndex
 _ROOT = Path(__file__).resolve().parents[1]
 
 
-# smelt: ignore-next[pydantic/prefer-model] -- written as JSON only
-class _Measurement(TypedDict):
+@dataclass(frozen=True, slots=True)
+class _Measurement:
     files: int
     operations: int
     contract_gaps: int
     incomplete_operations: int
     fingerprint: str
-    median_ms: dict[str, float]
+    median_ms: Mapping[str, float]
 
 
 def _main() -> None:
@@ -52,8 +53,8 @@ def _main() -> None:
         "routes_per_feature": args.routes_per_feature,
         "depth": args.depth,
         "scenarios": {
-            "reference": _measure(
-                _ROOT / "examples/reference-service/src", args.rounds, None
+            "reference": asdict(
+                _measure(_ROOT / "examples/reference-service/src", args.rounds, None)
             )
         },
     }
@@ -67,7 +68,9 @@ def _main() -> None:
             routes=args.routes_per_feature,
             depth=args.depth,
         )
-        results["scenarios"]["synthetic"] = _measure(root, args.rounds, args.profile)
+        results["scenarios"]["synthetic"] = asdict(
+            _measure(root, args.rounds, args.profile)
+        )
     if args.compare:
         before = json.loads(args.compare.read_text("utf-8"))
         for name, scenario in results["scenarios"].items():
@@ -185,16 +188,15 @@ def _measure(root: Path, rounds: int, profile: Path | None) -> _Measurement:
         profiler = cProfile.Profile()
         profiler.runcall(lambda: CheckContracts(SourceIndex.read([root]))())
         profiler.dump_stats(profile)
-    return {
-        "files": len(source.paths),
-        "operations": len(report.operations),
-        "contract_gaps": report.gaps,
-        "incomplete_operations": report.incomplete,
-        "fingerprint": fingerprints.pop(),
-        "median_ms": {
-            name: statistics.median(values) for name, values in samples.items()
-        },
-    }
+    median_ms = {name: statistics.median(values) for name, values in samples.items()}
+    return _Measurement(
+        files=len(source.paths),
+        operations=len(report.operations),
+        contract_gaps=report.gaps,
+        incomplete_operations=report.incomplete,
+        fingerprint=fingerprints.pop(),
+        median_ms=median_ms,
+    )
 
 
 if __name__ == "__main__":

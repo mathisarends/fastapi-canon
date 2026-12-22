@@ -12,7 +12,6 @@ from types import UnionType
 from typing import (
     Any,
     TypeAliasType,
-    TypedDict,
     Union,
     get_args,
     get_origin,
@@ -29,12 +28,6 @@ from fastapi_canon.errors import ConfigurationError
 
 _ASYNC = (AsyncIterator, AsyncIterable, AsyncGenerator)
 _SYNC = (Iterator, Iterable, Generator)
-
-
-# smelt: ignore-next[pydantic/prefer-model] -- FastAPI route options
-class _RouteIdentity(TypedDict, total=False):
-    operation_id: str
-    generate_unique_id_function: Callable[[APIRoute], str]
 
 
 class StreamRouter(APIRouter):
@@ -96,8 +89,7 @@ class StreamRouter(APIRouter):
             for method in selected:
                 route_options = dict(options)
                 if len(selected) > 1:
-                    identity = self._route_identity(options, method.lower())
-                    route_options.update(identity)
+                    self._suffix_operation_id(route_options, method.lower())
                 self.api_route(
                     path,
                     methods=[method],
@@ -108,20 +100,21 @@ class StreamRouter(APIRouter):
 
         return decorator
 
-    def _route_identity(self, options: dict[str, Any], suffix: str) -> _RouteIdentity:
+    def _suffix_operation_id(self, options: dict[str, Any], suffix: str) -> None:
         explicit = options.get("operation_id")
         if explicit is not None:
-            return {"operation_id": f"{explicit}_{suffix}"}
+            options["operation_id"] = f"{explicit}_{suffix}"
+            return
         generate = options.get(
             "generate_unique_id_function", self.generate_unique_id_function
         )
         if isinstance(generate, DefaultPlaceholder):
-            return {}
+            return
 
         def suffixed(route: APIRoute) -> str:
             return f"{generate(route)}_{suffix}"
 
-        return {"generate_unique_id_function": suffixed}
+        options["generate_unique_id_function"] = suffixed
 
 
 def validate_endpoint(endpoint: Callable[..., Any]) -> Any:
