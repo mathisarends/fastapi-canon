@@ -125,10 +125,11 @@ class RpcTransportPool[ServerT: str]:
             return RpcConnectionState.CLOSED
         if RpcConnectionState.RECONNECTING in self._states.values():
             return RpcConnectionState.RECONNECTING
-        if RpcConnectionState.CONNECTED in self._states.values():
+{% if dedicated_only %}        return RpcConnectionState.CONNECTED
+{% else %}        if RpcConnectionState.CONNECTED in self._states.values():
             return RpcConnectionState.CONNECTED
         return RpcConnectionState.CONNECTING
-
+{% endif %}
     @property
     def closed(self) -> asyncio.Future[BaseException | None]:
         if self._closed_future is None:

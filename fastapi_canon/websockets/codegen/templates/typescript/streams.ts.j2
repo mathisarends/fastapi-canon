@@ -1,5 +1,10 @@
-{% if with_websocket %}import { RpcStreamClosed, RpcStreamFailed, RpcStreamRefused } from "./core";
-{% else %}import { RpcStreamClosed } from "./core";
+{% if with_websocket %}import {
+  RpcStreamClosed,
+  RpcStreamFailed,
+  RpcStreamRefused,
+  resolveEndpointUrl,
+} from "./core";
+{% else %}import { RpcStreamClosed, resolveEndpointUrl } from "./core";
 {% endif %}
 export type BinaryStreamDirection =
   "server-to-client" | "client-to-server" | "bidirectional";
@@ -216,7 +221,7 @@ export function resolveStreamEndpoint(
 ): BinaryStreamEndpoint {
   return {
     name: stream.name,
-    url: resolveUrl(stream, connected, values),
+    url: resolveEndpointUrl(stream.url, stream.variables, connected, values),
     direction: stream.direction,
     contentType: stream.contentType,
     inputContentType: stream.inputContentType,
@@ -224,23 +229,6 @@ export function resolveStreamEndpoint(
   };
 }
 
-function resolveUrl(
-  stream: BinaryStreamInfo,
-  connected: StreamVariables,
-  values: StreamVariables,
-): string {
-  let url = stream.url;
-  for (const [name, variable] of Object.entries(stream.variables ?? {})) {
-    const value = values[name] ?? connected[name] ?? variable.default;
-    if (variable.enum !== undefined && !variable.enum.includes(value)) {
-      throw new Error(
-        `Invalid value for binary stream variable ${name}: ${value}`,
-      );
-    }
-    url = url.replaceAll(`{${name}}`, value);
-  }
-  return url;
-}
 {% if with_websocket %}export type BinaryWebSocketFactory = (
   url: string | URL,
   protocols?: readonly string[],

@@ -82,8 +82,8 @@
         *,
 {% for variable in variables %}        {{ variable.name | identifier }}: {{ variable | variable_annotation }} | None = None,
 {% endfor %}{% if servers | length == 1 %}        url: str | None = None,
-{% endif %}        servers: Mapping[ServerName, str | Endpoint] | None = None,
-        request_timeout: float | None = 30.0,
+{% endif %}{% if servers %}        servers: Mapping[ServerName, str | Endpoint] | None = None,
+{% endif %}        request_timeout: float | None = 30.0,
         notification_queue_size: int = 100,
         notification_overflow: str = "drop_oldest",
         on_overflow: RpcNotificationOverflowHandler | None = None,
@@ -105,10 +105,10 @@
         reconnect_should_retry: Callable[[Exception], bool] | None = None,
         reconnect_random: Callable[[], float] | None = None,
         on_state_change: (
-            Callable[[ServerName, RpcConnectionState, BaseException | None], None]
+            Callable[[{{ "ServerName" if servers else "str" }}, RpcConnectionState, BaseException | None], None]
             | None
         ) = None,
-    ) -> ClientConnection[Self, ServerName]:
+    ) -> ClientConnection[Self, {{ "ServerName" if servers else "str" }}]:
         """Open every declared server unless ``lazy=True`` is set."""
 
 {% if variables %}        variables: dict[str, str | None] = {
@@ -162,7 +162,8 @@
 {% endif %}
         pool = RpcTransportPool(
 {% if servers | length == 1 %}            endpoints=resolve_endpoints(variables, overrides),
-{% else %}            endpoints=resolve_endpoints(variables, servers),
+{% elif servers %}            endpoints=resolve_endpoints(variables, servers),
+{% else %}            endpoints=(),
 {% endif %}{% if app_sdk %}            auth=auth,
 {% endif %}            transport_factory=open_transport,
             request_timeout=request_timeout,

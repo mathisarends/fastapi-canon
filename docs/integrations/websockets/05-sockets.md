@@ -224,6 +224,10 @@ Use [`RpcTestClient`](13-transports.md#test-the-application-router) with
 
 ## Contract and generated clients
 
+Sockets and binary streams work without an RPC endpoint. Use
+`with_transport = "websocket"`. Configure the host once on `connect()` or
+set the app SDK's base URL. Pass required path arguments unescaped to each method.
+
 ```python
 async with AutomationClient.connect(host="api.example.com") as client:
     async with client.browser.cdp() as socket:
