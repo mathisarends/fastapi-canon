@@ -3,15 +3,14 @@ from collections.abc import AsyncIterator
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from fastapi_canon import Composition, Feature, Router, WebSocket
+from fastapi_canon import Composition, Feature, Router, WebSocket, WebSocketNamespace
 
 
 class Chunk(BaseModel):
     data: str
 
 
-rpc = WebSocket("/rpc")
-terminal = rpc.namespace("terminal", connection="dedicated")
+terminal = WebSocketNamespace("terminal", connection="dedicated")
 tabs = terminal.namespace("tabs")
 
 
@@ -30,7 +29,7 @@ async def count() -> int:
     return 1
 
 
-jobs = rpc.namespace("jobs")
+jobs = WebSocketNamespace("jobs")
 
 
 @jobs.method("list")
@@ -51,6 +50,7 @@ async def history() -> list[str]:
     return ["ls"]
 
 
+rpc = WebSocket("/rpc", namespaces=[terminal, jobs])
 app = Composition(
     features=[Feature(name="terminal", routers=[router], sockets=[rpc])]
 ).build(FastAPI(title="Terminal"))

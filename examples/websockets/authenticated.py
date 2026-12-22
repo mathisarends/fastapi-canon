@@ -9,6 +9,7 @@ from fastapi_canon import (
     Feature,
     Inject,
     WebSocket,
+    WebSocketNamespace,
     authenticated,
     gate,
 )
@@ -65,14 +66,13 @@ async def signed_in(connection: HTTPConnection, sessions: Inject[Sessions]) -> L
 
 
 def create_app() -> FastAPI:
-    ws = WebSocket(
-        "/rpc", default_namespace="account", requires=[trusted_origin, signed_in]
-    )
+    account = WebSocketNamespace("account")
 
-    @ws.method()
+    @account.method()
     async def whoami(identity: Inject[RequestIdentity]) -> str:
         return identity.login.user
 
+    ws = WebSocket("/rpc", namespaces=[account], requires=[trusted_origin, signed_in])
     feature = Feature(name="account", sockets=[ws], providers=[Dependencies])
     return Composition(features=(feature,)).build(FastAPI())
 

@@ -24,6 +24,7 @@ from fastapi_canon import (
     Feature,
     export_contracts,
     WebSocket,
+    WebSocketNamespace,
 )
 
 
@@ -32,7 +33,7 @@ class Task(BaseModel):
     title: str
 
 
-tasks = WebSocket("/rpc", default_namespace="tasks")
+tasks = WebSocketNamespace("tasks")
 
 
 @tasks.method()
@@ -45,7 +46,8 @@ async def health() -> None:
     return None
 
 
-feature = Feature(name="tasks", sockets=[tasks])
+socket = WebSocket("/rpc", namespaces=[tasks])
+feature = Feature(name="tasks", sockets=[socket])
 app = Composition(features=(feature,)).build(FastAPI(title="Tasks"))
 contract = export_contracts(
     app, kinds=("openrpc",), base_url="wss://api.example.com"
@@ -66,14 +68,12 @@ contract summary.
 
 ## Namespaces
 
-`default_namespace` prefixes the operations you register directly on the
-socket. Omit it for root-level names. `socket.namespace(...)` takes the full
-namespace and shares the same endpoint.
+A namespace holds the handlers and prefixes their names. List every namespace that
+shares an endpoint in `namespaces=`:
 
 ```python
-socket = WebSocket("/rpc")
-tasks = socket.namespace("tasks")
-admin = socket.namespace("internal.admin")
+tasks = WebSocketNamespace("tasks")
+admin = WebSocketNamespace("internal.admin")
 
 
 @tasks.method()
@@ -84,18 +84,24 @@ async def count() -> int:
 @admin.method()
 async def health() -> None:
     return None
+
+
+socket = WebSocket("/rpc", namespaces=[tasks, admin])
 ```
 
 The client can call `tasks.count` and `internal.admin.health` on `/rpc`.
 Names must be unique within an endpoint. An operation cannot also be the
 prefix of another one.
 
-To reuse a group on several endpoints, declare it separately and pass it in
-`namespaces=`. Use `WebSocketNamespace()` for unprefixed operations.
+Use `WebSocketNamespace()` for unprefixed operations. The same namespace can be listed
+on several endpoints. On each one it inherits the [errors](07-errors.md#share-errors)
+in the socket's `raises=`.
+
+### Nested namespaces
+
+Nest a group with `namespace()`. It inherits the errors of its parent:
 
 ```python
-from fastapi_canon import WebSocket, WebSocketNamespace
-
 tasks = WebSocketNamespace("tasks")
 admin = tasks.namespace("admin")
 
@@ -108,10 +114,13 @@ async def count() -> int:
 socket = WebSocket("/rpc", namespaces=[tasks])
 ```
 
-`admin.name` is `"tasks.admin"`. Clients call `tasks.admin.count` on `/rpc`.
-Use `group.include_namespace(tasks)` to nest a copy under another group.
-On each endpoint, the group inherits the [errors](07-errors.md#share-errors) in the
-socket's `raises=`.
+`admin.name` is `"tasks.admin"`. Clients call `tasks.admin.count` on `/rpc`. List only
+the parent on the socket. For a single nested operation, put the dot in its name:
+
+```python
+@tasks.method("settings.update")
+async def update_settings() -> None: ...  # tasks.settings.update
+```
 
 ## Mount endpoints
 
@@ -125,14 +134,15 @@ Set the endpoint name, subprotocol, summary and version on the socket.
 A [gate](06-dependencies.md#dishka) in `requires=` can supply a value once per connection.
 
 ```python
+tasks = WebSocketNamespace("tasks")
 project = WebSocket(
     "/projects/{project_id}/rpc",
+    namespaces=[tasks],
     name="project-rpc",
     subprotocol="rpc.v2",
     summary="Project control API.",
     version=2,
 )
-tasks = project.namespace("tasks")
 ```
 
 Read path variables with `Path()`. Canon validates them before accepting the
@@ -148,32 +158,6 @@ from fastapi import Path
 async def archive(task_id: int, project_id: Annotated[int, Path()]) -> None: ...
 ```
 
-### Nested namespaces
-
-Use a dotted name for a nested namespace. It inherits the socket's errors
-and resolver scope. Register the socket once.
-
-```python
-voice = WebSocket("/rpc", default_namespace="voice", raises=(ResourceNotFoundError,))
-turn = voice.namespace("voice.turn")
-
-
-@turn.method()
-async def start() -> None: ...  # voice.turn.start
-
-
-feature = Feature(name="voice", sockets=[voice])
-```
-
-For a single nested operation, put the dot in its name:
-
-```python
-@voice.method("settings.update")
-async def update_settings() -> None: ...  # voice.settings.update
-```
-
-A namespace can add its own errors with `raises=`.
-
 ## Dedicated connections
 
 Use `connection="dedicated"` on a namespace when its server state lives as long as
@@ -181,8 +165,8 @@ the connection, such as a terminal. Its operations, including its children's,
 then share one connection that the client opens per session:
 
 ```python
-socket = WebSocket("/rpc")
-terminal = socket.namespace("terminal", connection="dedicated")
+terminal = WebSocketNamespace("terminal", connection="dedicated")
+socket = WebSocket("/rpc", namespaces=[terminal])
 ```
 
 The [`app-sdk`](../../06-codegen.md#rpc-connections) offers these operations only
@@ -202,9 +186,7 @@ method. `None` disables it:
 ```python
 from fastapi_canon.websockets import Limits
 
-tasks = WebSocket(
-    "/rpc", default_namespace="tasks", limits=Limits(request_timeout_seconds=30.0)
-)
+tasks = WebSocketNamespace("tasks")
 
 
 @tasks.method(timeout_seconds=5.0)
@@ -217,7 +199,10 @@ async def long_running() -> None:
     await finish_long_running_work()
 
 
-feature = Feature(name="tasks", sockets=[tasks])
+socket = WebSocket(
+    "/rpc", namespaces=[tasks], limits=Limits(request_timeout_seconds=30.0)
+)
+feature = Feature(name="tasks", sockets=[socket])
 ```
 
 The deadline includes waiting for a free slot, middleware and dependencies. On
@@ -292,17 +277,18 @@ from fastapi import Depends
 from fastapi_canon import Router
 
 capacity = SharedCapacity(connections=200, requests=64)
-tasks = WebSocket(
-    "/rpc",
-    default_namespace="tasks",
-    middleware=[capacity],
-    limits=Limits(max_pending_requests=128),
-)
+tasks = WebSocketNamespace("tasks")
 
 router = Router(
     dependencies=[Depends(capacity.connection_slot)], raises=[capacity_reached]
 )
-router.include_websocket(tasks)
+socket = WebSocket(
+    "/rpc",
+    namespaces=[tasks],
+    middleware=[capacity],
+    limits=Limits(max_pending_requests=128),
+)
+router.include_websocket(socket)
 ```
 
 The slot stays taken until the connection ends. Above the limit, Canon answers the

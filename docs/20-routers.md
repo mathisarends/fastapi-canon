@@ -150,7 +150,7 @@ rejects `response_model=` and `response=`.
 
 ## Mount a WebSocket on a router
 
-Use `router.include_websocket(socket)` when the socket should inherit the
+Use `router.include_websocket(socket)` to inherit the
 router's prefix, dependencies and access gates. Register the router once
 with the feature. For an independent path, use
 [`Feature(sockets=[socket])`](04-websockets.md).
@@ -160,11 +160,10 @@ from typing import Annotated
 
 from fastapi import FastAPI, Path
 
-from fastapi_canon import Composition, Feature, Router, WebSocket
+from fastapi_canon import Composition, Feature, Router, WebSocket, WebSocketNamespace
 
-socket = WebSocket("/{project_id}/session")
-projects = socket.namespace("projects")
-tasks = socket.namespace("tasks")
+projects = WebSocketNamespace("projects")
+tasks = WebSocketNamespace("tasks")
 
 
 @projects.method()
@@ -178,6 +177,7 @@ async def create() -> str:
 
 
 router = Router(prefix="/projects")
+socket = WebSocket("/{project_id}/session", namespaces=[projects, tasks])
 router.include_websocket(socket)
 
 app = Composition(features=[Feature(name="projects", routers=[router])]).build(
@@ -196,12 +196,13 @@ One connection to `/projects/42/session` provides `projects.rename` and
 accepting the connection. Other arguments follow the
 [RPC parameter rules](integrations/websockets/01-services.md#define-a-method).
 
-To put the operations on separate paths, declare `projects` and `tasks`
-as independent sockets before adding their handlers.
+For separate paths, give each namespace its own socket.
 
 ```python
-projects = WebSocket("/{project_id}/session", default_namespace="projects")
-tasks = WebSocket("/{project_id}/tasks/session", default_namespace="tasks")
+projects = WebSocketNamespace("projects")
+socket = WebSocket("/{project_id}/session", namespaces=[projects])
+tasks = WebSocketNamespace("tasks")
+tasks_socket = WebSocket("/{project_id}/tasks/session", namespaces=[tasks])
 ```
 
 Each connection has its own limits, pending requests and message streams. Pass
@@ -250,20 +251,21 @@ async def live(socket: Inject[Socket], user: Inject[CurrentUser]) -> None:
     await socket.send(user.name)
 
 
-socket = WebSocket("/rpc", default_namespace="projects")
+projects = WebSocketNamespace("projects")
 
 
-@socket.method(requires=accessible_project)
+@projects.method(requires=accessible_project)
 async def name(project_id: int, project: Inject[Project]) -> str:
     return project.name
 
 
-@socket.stream(requires=can_manage)
+@projects.stream(requires=can_manage)
 async def changes(project_id: int) -> AsyncIterator[ProjectEvent]:
     async for event in project_events(project_id):
         yield event
 
 
+socket = WebSocket("/rpc", namespaces=[projects])
 router.include_websocket(socket)
 ```
 
@@ -300,12 +302,14 @@ Included routers inherit access checks, but each mount has its own transport
 settings. Share them with a `WebSocketOptions` dictionary:
 
 ```python
-from fastapi_canon import WebSocketOptions, WebSocket
+from fastapi_canon import WebSocketOptions, WebSocket, WebSocketNamespace
 from fastapi_canon.websockets import Limits
 
 shared: WebSocketOptions = {"limits": Limits(), "middleware": [audit]}
-projects = WebSocket("/session", default_namespace="projects", **shared)
-tasks = WebSocket("/tasks/session", default_namespace="tasks", **shared)
+projects = WebSocketNamespace("projects")
+socket = WebSocket("/session", namespaces=[projects], **shared)
+tasks = WebSocketNamespace("tasks")
+tasks_socket = WebSocket("/tasks/session", namespaces=[tasks], **shared)
 ```
 
 A [gate on the mount](integrations/websockets/06-dependencies.md#dishka) prepares a typed

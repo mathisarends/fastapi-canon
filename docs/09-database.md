@@ -175,11 +175,11 @@ class TaskProvider(Provider):
 
 
 router = Router(prefix="/tasks", requires=signed_in)
-socket = WebSocket("/rpc", default_namespace="tasks")
+tasks = WebSocketNamespace("tasks")
 
 
 @router.get("/recent", response_class=EventSourceResponse)
-@socket.stream()
+@tasks.stream()
 async def recent(
     tasks: Inject[ServiceScope[TaskService]],
 ) -> AsyncIterator[TaskResponse]:
@@ -189,6 +189,7 @@ async def recent(
         yield to_response(task)
 
 
+socket = WebSocket("/rpc", namespaces=[tasks])
 router.include_websocket(socket)
 ```
 
@@ -224,7 +225,7 @@ REQUEST-scoped `AsyncSession` into both.
 
 ```python
 @router.delete("/projects/{project_id}")
-@socket.method()
+@tasks.method()
 async def remove(project_id: int, delete_project: Inject[DeleteProject]) -> bool:
     return await delete_project(project_id)
 ```

@@ -48,7 +48,7 @@ def test_invalid_endpoint_does_not_change_routes() -> None:
 
 def test_router_and_websocket_declarations_share_their_mount_options() -> None:
     admission = {"raises", "requires"}
-    declared = set(SocketDeclarationOptions.__annotations__) - {"connection"}
+    declared = set(SocketDeclarationOptions.__annotations__)
 
     assert set(WebSocketOptions.__annotations__) == declared - admission
     for decorator in (Router.stream, Router.socket):
@@ -79,7 +79,7 @@ def test_adapter_options_are_rejected_before_registration(name: str) -> None:
     router = Router()
     options: dict[str, Any] = {name: None}
     with pytest.raises(TypeError, match=name):
-        router.include_websocket(WebSocket("/session", **options))
+        router.include_websocket(WebSocket("/session", namespaces=[], **options))
     assert router.routes == []
 
 

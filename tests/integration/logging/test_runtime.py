@@ -18,7 +18,14 @@ from pydantic import SecretBytes, SecretStr
 from starlette.responses import PlainTextResponse
 from structlog.contextvars import bind_contextvars, bound_contextvars, get_contextvars
 
-from fastapi_canon import Composition, Feature, Service, WebSocket, inspect_app
+from fastapi_canon import (
+    Composition,
+    Feature,
+    Service,
+    WebSocket,
+    WebSocketNamespace,
+    inspect_app,
+)
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration
 from fastapi_canon.integrations import AppIntegrations
@@ -227,19 +234,20 @@ def test_websocket_logging_and_telemetry_follow_the_application(
         telemetry = Telemetry(
             tracer_provider=capture.provider, metrics=False, logs=False
         )
-        tasks = WebSocket(
-            "/rpc",
-            default_namespace="tasks",
-            middleware=[telemetry.websocket_middleware()] if explicit else [],
-        )
+        tasks = WebSocketNamespace("tasks")
 
         @tasks.method()
         async def create(title: str) -> str:
             logger.info("task.created")
             return title
 
+        endpoint = WebSocket(
+            "/rpc",
+            namespaces=[tasks],
+            middleware=[telemetry.websocket_middleware()] if explicit else [],
+        )
         app = Composition(
-            features=[Feature(name="tasks", sockets=[tasks])],
+            features=[Feature(name="tasks", sockets=[endpoint])],
             service="tasks",
             logging=Logging(),
             integrations=AppIntegrations(telemetry=telemetry),
@@ -280,19 +288,20 @@ def test_websocket_logging_and_telemetry_follow_the_application(
 
 
 def test_excluded_websocket_does_not_create_rpc_spans() -> None:
-    tasks = WebSocket("/rpc", default_namespace="tasks")
+    tasks = WebSocketNamespace("tasks")
 
     @tasks.method()
     async def ping() -> str:
         return "pong"
 
+    endpoint = WebSocket("/rpc", namespaces=[tasks])
     with SpanCapture() as capture:
         telemetry = Telemetry(
             tracer_provider=capture.provider,
             exclude=lambda scope: scope["type"] == "websocket",
         )
         app = Composition(
-            features=[Feature(name="tasks", sockets=[tasks])],
+            features=[Feature(name="tasks", sockets=[endpoint])],
             integrations=AppIntegrations(telemetry=telemetry),
         ).build(FastAPI())
         with TestClient(app) as client, client.websocket_connect("/rpc") as socket:
@@ -528,15 +537,16 @@ async def test_requests_neither_inherit_nor_leak_context(
 async def test_websockets_do_not_inherit_context(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    tasks = WebSocket("/rpc", default_namespace="tasks")
+    tasks = WebSocketNamespace("tasks")
 
     @tasks.method()
     async def ping() -> str:
         logger.info("pinged")
         return "pong"
 
+    endpoint = WebSocket("/rpc", namespaces=[tasks])
     app = Composition(
-        features=[Feature(name="tasks", sockets=[tasks])],
+        features=[Feature(name="tasks", sockets=[endpoint])],
         service="tasks",
         logging=Logging(),
     ).build(FastAPI())

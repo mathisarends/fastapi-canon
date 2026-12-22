@@ -1034,11 +1034,7 @@ async def test_documented_shared_capacity_releases_worker_permits(end):
         capacity = Capacity(connections=2, requests=1)
         started = asyncio.Queue()
         release = asyncio.Event()
-        shared = WebSocket(
-            "/rpc",
-            default_namespace="shared",
-            middleware=[capacity],
-        )
+        shared = WebSocketNamespace("shared")
 
         @shared.method
         async def wait(params: Params) -> None:
@@ -1050,7 +1046,8 @@ async def test_documented_shared_capacity_releases_worker_permits(end):
             dependencies=[Depends(capacity.connection_slot)],
             raises=[namespace["capacity_reached"]],
         )
-        router.include_websocket(shared)
+        socket = WebSocket("/rpc", namespaces=[shared], middleware=[capacity])
+        router.include_websocket(socket)
         feature = Feature(name="shared", routers=[router])
         app = TrackedApp(Composition(features=[feature]).build(FastAPI()))
         async with InMemorySocketFactory(app) as factory, released(release):
@@ -1170,8 +1167,9 @@ def session_app(**error):
     async def open_session() -> Login:
         raise SessionNotFound("internal lookup detail")
 
-    sessions = WebSocket("/rpc", default_namespace="sessions", requires=open_session)
-    feature = Feature(name="sessions", sockets=[sessions])
+    sessions = WebSocketNamespace("sessions")
+    socket = WebSocket("/rpc", namespaces=[sessions], requires=open_session)
+    feature = Feature(name="sessions", sockets=[socket])
     return Composition(features=[feature]).build(FastAPI())
 
 
@@ -1254,7 +1252,7 @@ async def test_stream_failures_before_the_first_frame_use_declared_errors() -> N
 )
 def test_raises_takes_one_error_per_exception(raises, message) -> None:
     with pytest.raises(ErrorConfigurationError, match=message):
-        WebSocket("/rpc", raises=raises)
+        WebSocket("/rpc", namespaces=[], raises=raises)
 
 
 async def test_request_envelope_is_validated_once(monkeypatch) -> None:

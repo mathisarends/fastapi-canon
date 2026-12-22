@@ -4,15 +4,18 @@ Inject `Connection` in a method or stream to read connection metadata or to clos
 the connection.
 
 ```python
-from fastapi_canon import Inject, WebSocket
+from fastapi_canon import Inject, WebSocket, WebSocketNamespace
 from fastapi_canon.websockets import Connection
 
-tasks = WebSocket("/rpc", default_namespace="tasks")
+tasks = WebSocketNamespace("tasks")
 
 
 @tasks.method()
 async def connection_path(connection: Inject[Connection]) -> str:
     return connection.path
+
+
+socket = WebSocket("/rpc", namespaces=[tasks])
 ```
 
 It also has `headers`, `path_params`, `query_params`, `client`, `closed`,
@@ -46,7 +49,9 @@ async def open_session(session_id: str, sessions: Inject[Sessions]) -> Session:
     return await sessions.open(session_id)
 
 
-session_events = WebSocket("/sessions/{session_id}/events", requires=open_session)
+session_events = WebSocket(
+    "/sessions/{session_id}/events", namespaces=[tasks], requires=open_session
+)
 ```
 
 The moment of the failure decides what the client receives:
@@ -103,7 +108,8 @@ class GatewayMetrics(Middleware):
         logger.info("rpc connected endpoint=%s", connection.endpoint)
 
 
-tasks = WebSocket("/rpc", default_namespace="tasks", middleware=[GatewayMetrics()])
+tasks = WebSocketNamespace("tasks")
+socket = WebSocket("/rpc", namespaces=[tasks], middleware=[GatewayMetrics()])
 ```
 
 Errors in middleware are logged and do not affect the request. See

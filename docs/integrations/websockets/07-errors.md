@@ -4,7 +4,7 @@ Declare the failures that clients should handle. Canon answers a failed call wit
 JSON-RPC error that carries the [`Error`](../../02-errors.md) as a problem.
 
 ```python
-from fastapi_canon import Error, Inject, WebSocket
+from fastapi_canon import Error, Inject, WebSocket, WebSocketNamespace
 from pydantic import BaseModel
 
 
@@ -25,12 +25,15 @@ task_not_found = Error(
     error=TaskNotFound, status=404, code="task_not_found", extensions=task_ref
 )
 
-tasks = WebSocket("/rpc", default_namespace="tasks")
+tasks = WebSocketNamespace("tasks")
 
 
 @tasks.method(raises=[task_not_found])
 async def get(task_id: int, repository: Inject[TaskRepository]) -> Task:
     return await repository.get(task_id)
+
+
+socket = WebSocket("/rpc", namespaces=[tasks])
 ```
 
 The repository raises `TaskNotFound` and needs no Canon import. Message streams accept
@@ -42,11 +45,12 @@ Set `raises=` on the socket or a namespace for errors that all its methods and m
 streams share. Methods add their own:
 
 ```python
-tasks = WebSocket("/rpc", default_namespace="tasks", raises=[permission_denied])
+tasks = WebSocketNamespace("tasks")
+socket = WebSocket("/rpc", namespaces=[tasks], raises=[permission_denied])
 ```
 
-Namespaces inherit these errors, including those you pass in
-[`namespaces=`](01-services.md#namespaces). The most specific exception class wins.
+Every namespace of the socket inherits these errors. The most specific exception class
+wins.
 Use one `Error` per exception class; a second one fails at startup.
 
 Errors on a parent `Router` only cover the connection setup. Declare the errors of

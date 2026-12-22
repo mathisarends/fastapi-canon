@@ -237,9 +237,9 @@ from fastapi_canon import WebSocket, gate
 def admit() -> bool:
     return True
 
-socket = WebSocket("/ws", requires=admit)
+socket = WebSocket("/ws", namespaces=[channel], requires=admit)
 
-@socket.method()
+@channel.method()
 async def read() -> None:
     raise Missing()
 """)
@@ -250,7 +250,7 @@ def test_gate_values_contribute_loading_failures_and_method_calls(
     analyze: Callable[..., dict[str, Any]],
 ) -> None:
     report = analyze("""
-from fastapi_canon import WebSocket, gate
+from fastapi_canon import gate
 
 class Archived(Exception):
     pass
@@ -269,13 +269,11 @@ class Projects:
 async def accessible_project(project_id: int, projects: Inject[Projects]) -> Project:
     return await projects.open(project_id)
 
-socket = WebSocket("/ws")
-
 @router.get("/projects/{project_id}", requires=accessible_project)
 async def archive(project: Inject[Project]) -> None:
     await project.archive()
 
-@socket.method(requires=accessible_project)
+@channel.method(requires=accessible_project)
 async def cancel(project_id: int, project: Inject[Project]) -> None:
     await project.archive()
 """)
@@ -300,7 +298,7 @@ class ChildFailed(Exception):
 
 child_failed = Error(error=ChildFailed, status=409, code="child_failed")
 
-projects = WebSocket("/ws", default_namespace="projects", raises=[missing])
+projects = WebSocketNamespace("projects", raises=[missing])
 tasks = projects.namespace("tasks", raises=[child_failed])
 reviews = tasks.namespace("reviews")
 
@@ -320,7 +318,7 @@ async def local() -> int:
 async def unmapped() -> int:
     raise Unmapped()
 
-router.include_websocket(projects)
+router.include_websocket(WebSocket("/ws", namespaces=[projects]))
 """,
     )
 
@@ -360,13 +358,15 @@ async def approve() -> None:
             [],
         ),
         (
-            'team = WebSocketNamespace("team", raises=[missing])\n'
-            "team.include_namespace(channel)",
+            "def create(settings):\n"
+            '    return WebSocket("/a", namespaces=[channel], raises=[missing])',
             [],
         ),
         (
-            'team = WebSocketNamespace("team")\nteam.include_namespace(channel)\n'
-            'WebSocket("/a", namespaces=[team], raises=[missing])',
+            "def create(settings):\n"
+            '    own = WebSocketNamespace("own")\n'
+            "    groups = [own, channel]\n"
+            '    return WebSocket("/a", namespaces=groups, raises=[missing])',
             [],
         ),
         (
@@ -390,8 +390,8 @@ async def approve() -> None:
         "socket",
         "child",
         "variable",
-        "group",
-        "nested-group",
+        "function",
+        "function-variables",
         "every-socket",
         "one-of-two-sockets",
         "no-errors",
@@ -416,7 +416,7 @@ def test_included_namespaces_inherit_the_errors_of_every_mount(
             False,
         ),
         (
-            "def create():\n"
+            "def create(channel):\n"
             '    return WebSocket("/a", namespaces=[channel], raises=[missing])',
             False,
         ),
@@ -430,34 +430,29 @@ def test_included_namespaces_inherit_the_errors_of_every_mount(
             True,
         ),
     ],
-    ids=["unknown-children", "factory", "expanded-options", "no-errors"],
+    ids=["unknown-children", "parameter", "expanded-options", "no-errors"],
 )
 def test_unresolved_inclusions_are_incomplete_when_the_socket_declares_errors(
     analyze: Callable[..., dict[str, Any]], mounts: str, complete: bool
 ) -> None:
-    report = analyze(f"""{INCLUDED}
-direct = WebSocket("/direct")
-
-@direct.method
-async def ping() -> None:
-    return None
-
-{mounts}
-""")
-    approve, ping = report["operations"]
-    assert approve["complete"] is complete
-    assert ping["complete"]
+    report = analyze(f"{INCLUDED}\n{mounts}\n")
+    [operation] = report["operations"]
+    assert operation["complete"] is complete
 
 
-def test_groups_that_include_each_other_are_analyzed_once(
-    analyze: Callable[..., dict[str, Any]],
+def test_sockets_resolve_namespaces_of_other_modules(
+    analyze: Callable[..., dict[str, Any]], tmp_path: Path
 ) -> None:
-    report = analyze(f"""{INCLUDED}
-team = WebSocketNamespace("team", raises=[missing])
-team.include_namespace(channel)
-channel.include_namespace(team)
-""")
+    (tmp_path / "assembly.py").write_text(
+        "import api\n"
+        "from api import missing\n"
+        "from fastapi_canon import WebSocket\n"
+        'socket = WebSocket("/a", namespaces=[api.channel], raises=[missing])\n',
+        encoding="utf-8",
+    )
+    report = analyze(INCLUDED)
     assert findings(report) == []
+    assert report["incomplete_operations"] == 0
 
 
 def test_method_decorators_of_other_objects_are_ignored(

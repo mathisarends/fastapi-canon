@@ -220,12 +220,7 @@ async def test_rpc_router_contributes_catalog_and_uses_composition_type_base() -
     async def session(tenant: str) -> str:
         return tenant
 
-    channel = WebSocket(
-        "/ws/{tenant}",
-        default_namespace="projects",
-        namespaces=[system],
-        requires=session,
-    )
+    channel = WebSocketNamespace("projects")
 
     @channel.method(raises=[project_missing])
     async def missing() -> None:
@@ -238,7 +233,8 @@ async def test_rpc_router_contributes_catalog_and_uses_composition_type_base() -
         return tenant
 
     router = Router()
-    router.include_websocket(channel)
+    endpoint = WebSocket("/ws/{tenant}", namespaces=[channel, system], requires=session)
+    router.include_websocket(endpoint)
     app = Composition(
         features=(Feature(name="projects", routers=[router]),),
         errors=ErrorOptions(type_base="urn:application:problems"),
@@ -279,14 +275,15 @@ async def test_rpc_router_serves_all_endpoint_kinds_with_one_contract() -> None:
     from fastapi_canon.websockets import Socket
     from tests.fixtures.server import serve
 
-    channel = WebSocket("/rpc", default_namespace="demo", version=2)
+    channel = WebSocketNamespace("demo")
 
     @channel.method()
     async def ping() -> str:
         return "pong"
 
     router = Router(prefix="/api", namespace="demo")
-    router.include_websocket(channel)
+    endpoint = WebSocket("/rpc", namespaces=[channel], version=2)
+    router.include_websocket(endpoint)
 
     @router.stream("/frames", version=2)
     async def frames() -> AsyncIterator[bytes]:
@@ -348,14 +345,15 @@ def test_nested_public_extensions_keep_aliases_and_valid_contract_references() -
         extensions_model=PublicFields,
         extensions=public_fields,
     )
-    channel = WebSocket("/ws", default_namespace="items")
+    channel = WebSocketNamespace("items")
 
     @channel.method(raises=[error])
     async def missing() -> None:
         raise Missing("private")
 
     router = Router()
-    router.include_websocket(channel)
+    endpoint = WebSocket("/ws", namespaces=[channel])
+    router.include_websocket(endpoint)
     app = Composition(
         features=[Feature(name="items", routers=[router])],
         errors=ErrorOptions(type_base="urn:test:problems"),

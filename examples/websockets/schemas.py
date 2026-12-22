@@ -5,6 +5,7 @@ from fastapi_canon import (
     Composition,
     Feature,
     WebSocket,
+    WebSocketNamespace,
     export_contracts,
 )
 from pydantic import BaseModel
@@ -15,7 +16,7 @@ class SearchResult(BaseModel):
     next_page_token: str | None = None
 
 
-search = WebSocket("/rpc", default_namespace="search", version=3)
+search = WebSocketNamespace("search")
 
 
 @search.method()
@@ -23,7 +24,8 @@ async def run(project_id: str, query: str, max_results: int = 10) -> SearchResul
     return SearchResult(items=[])
 
 
-app = Composition(features=[Feature(name="search", sockets=[search])]).build(
+socket = WebSocket("/rpc", namespaces=[search], version=3)
+app = Composition(features=[Feature(name="search", sockets=[socket])]).build(
     FastAPI(title="Search API")
 )
 

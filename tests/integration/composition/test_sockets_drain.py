@@ -6,7 +6,14 @@ from dishka import Provider, Scope
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from fastapi_canon import Composition, Feature, Inject, Router, WebSocket
+from fastapi_canon import (
+    Composition,
+    Feature,
+    Inject,
+    Router,
+    WebSocket,
+    WebSocketNamespace,
+)
 from fastapi_canon.errors import ContainerUnavailableError, FeatureConfigurationError
 from fastapi_canon.websockets import Drain
 from fastapi_canon.websockets.testing import WebSocketTestClient
@@ -17,12 +24,13 @@ class Settings:
 
 
 def rpc_feature(path: str = "/rpc") -> Feature:
-    socket = WebSocket(path, default_namespace="system")
+    system = WebSocketNamespace("system")
 
-    @socket.method()
+    @system.method()
     async def ping() -> str:
         return "pong"
 
+    socket = WebSocket(path, namespaces=[system])
     return Feature(name=path.strip("/"), sockets=[socket])
 
 

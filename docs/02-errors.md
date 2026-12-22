@@ -61,10 +61,10 @@ Static `headers=` are documented in OpenAPI automatically.
 ## Declare where it can happen
 
 ```python
-from fastapi_canon import Router, WebSocket
+from fastapi_canon import Router, WebSocket, WebSocketNamespace
 
 project = Router(prefix="/projects/{project_id}", raises=[project_missing])
-projects = WebSocket("/ws", default_namespace="projects")
+projects = WebSocketNamespace("projects")
 
 
 @project.get("")
@@ -77,6 +77,9 @@ async def events(project_id: int) -> AsyncIterator[ProjectEvent]: ...
 
 @projects.method(raises=[project_missing])
 async def cancel(project_id: int) -> None: ...
+
+
+socket = WebSocket("/ws", namespaces=[projects])
 ```
 
 `raises=` registers the mapping and documents it in OpenAPI. Put a shared

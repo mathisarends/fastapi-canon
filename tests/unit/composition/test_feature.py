@@ -38,7 +38,7 @@ def test_feature_copies_inputs_and_is_frozen() -> None:
 
 
 def test_feature_copies_sockets_and_keeps_them_separate_from_http_routers() -> None:
-    socket = WebSocket("/ws")
+    socket = WebSocket("/ws", namespaces=[])
     sockets = [socket]
     feature = Feature(name="tasks", sockets=sockets)
     sockets.clear()
@@ -48,7 +48,7 @@ def test_feature_copies_sockets_and_keeps_them_separate_from_http_routers() -> N
 
 
 def test_feature_rejects_repeated_sockets() -> None:
-    socket = WebSocket("/ws")
+    socket = WebSocket("/ws", namespaces=[])
     with pytest.raises(FeatureConfigurationError, match=r"sockets\[1\] duplicates"):
         Feature(name="tasks", sockets=[socket, socket])
 

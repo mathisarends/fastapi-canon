@@ -5,8 +5,8 @@
   Check access and existence with `@gate` before streaming. Declared
   errors in the generator end the stream with `canon.problem`.
 - **WebSocket RPC** for calls and JSON subscriptions on one connection.
-  Define `@socket.method()` and `@socket.stream()` on a Canon `WebSocket`
-  before mounting it. Use `router.include_websocket(socket)` to inherit
+  Define `@tasks.method()` and `@tasks.stream()` on a `WebSocketNamespace`
+  and list it in `WebSocket(path, namespaces=[tasks])`. Use `router.include_websocket(socket)` to inherit
   prefix and gates, or register it directly via `Feature(sockets=[socket])`.
 - **Dedicated WebSocket** for binary streams (`@router.stream`) or independent
   send and receive loops (`@router.socket`).

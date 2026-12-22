@@ -4,7 +4,7 @@ Mark application services with `Inject[T]`. Canon resolves them by type and keep
 them out of the public contract.
 
 ```python
-from fastapi_canon import Inject, WebSocket
+from fastapi_canon import Inject, WebSocket, WebSocketNamespace
 
 
 class TaskStore:
@@ -12,13 +12,15 @@ class TaskStore:
         return 1
 
 
-socket = WebSocket("/rpc")
-tasks = socket.namespace("tasks")
+tasks = WebSocketNamespace("tasks")
 
 
 @tasks.method()
 async def create(title: str, store: Inject[TaskStore]) -> int:
     return await store.create(title)
+
+
+socket = WebSocket("/rpc", namespaces=[tasks])
 ```
 
 Clients only send `title`.
@@ -62,7 +64,9 @@ class Resources(Provider):
         return Feed(project.key)
 
 
-events = WebSocket("/projects/{project_id}", requires=accessible_project)
+events = WebSocket(
+    "/projects/{project_id}", namespaces=[tasks], requires=accessible_project
+)
 ```
 
 Add `Resources` to the feature's `providers`. Here `signed_in` supplies the

@@ -1,10 +1,9 @@
 import ast
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Container, Iterator
 
 type FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
 ROUTER_INCLUDES = frozenset({"include_router", "include_routers"})
-NAMESPACE_INCLUDE = "include_namespace"
 
 
 def mounts_router(node: ast.Call) -> bool:
@@ -15,10 +14,8 @@ def mounts_router(node: ast.Call) -> bool:
     )
 
 
-def mounts_namespace(node: ast.Call) -> bool:
-    return (
-        isinstance(node.func, ast.Attribute) and node.func.attr == NAMESPACE_INCLUDE
-    ) or any(item.arg == "namespaces" for item in node.keywords)
+def mounts_namespaces(node: ast.Call) -> bool:
+    return any(item.arg == "namespaces" for item in node.keywords)
 
 
 def has_parameters(args: ast.arguments) -> bool:
@@ -143,12 +140,12 @@ def union_members(node: ast.expr) -> list[ast.expr]:
     return [node]
 
 
-def walk_scopes(tree: ast.Module) -> Iterator[tuple[ast.AST, bool]]:
-    pending: deque[tuple[ast.AST, bool]] = deque([(tree, True)])
+def walk_scopes(tree: ast.Module) -> Iterator[tuple[ast.AST, ast.AST | None]]:
+    pending: deque[tuple[ast.AST, ast.AST | None]] = deque([(tree, None)])
     while pending:
-        node, module_scope = pending.popleft()
-        yield node, module_scope
-        child_scope = module_scope and not isinstance(
+        node, owner = pending.popleft()
+        yield node, owner
+        if owner is None and isinstance(
             node,
             ast.FunctionDef
             | ast.AsyncFunctionDef
@@ -158,8 +155,49 @@ def walk_scopes(tree: ast.Module) -> Iterator[tuple[ast.AST, bool]]:
             | ast.SetComp
             | ast.DictComp
             | ast.GeneratorExp,
-        )
-        pending.extend((child, child_scope) for child in ast.iter_child_nodes(node))
+        ):
+            owner = node
+        pending.extend((child, owner) for child in ast.iter_child_nodes(node))
+
+
+def local_bindings(owner: ast.AST) -> dict[str, list[ast.expr | None]]:
+    values: dict[int, ast.expr] = {}
+    bindings: dict[str, list[ast.expr | None]] = {}
+    for node in ast.walk(owner):
+        match node:
+            case ast.Assign():
+                values.update((id(target), node.value) for target in node.targets)
+            case ast.AnnAssign(value=ast.expr() as value):
+                values[id(node.target)] = value
+            case ast.Name(id=name, ctx=ast.Store()):
+                bindings.setdefault(name, []).append(values.get(id(node)))
+            case ast.arg(arg=name):
+                bindings.setdefault(name, []).append(None)
+            case (
+                ast.FunctionDef(name=name)
+                | ast.AsyncFunctionDef(name=name)
+                | ast.ClassDef(name=name)
+            ) if node is not owner:
+                bindings.setdefault(name, []).append(None)
+            case ast.alias():
+                imported = node.asname or node.name.partition(".")[0]
+                bindings.setdefault(imported, []).append(None)
+    return bindings
+
+
+def bound_value(
+    node: ast.expr | None, bindings: dict[str, list[ast.expr | None]]
+) -> ast.expr | None:
+    if isinstance(node, ast.Name) and node.id in bindings:
+        values = bindings[node.id]
+        return values[0] if len(values) == 1 else None
+    return node
+
+
+def uses_names(node: ast.expr, names: Container[str]) -> bool:
+    return any(
+        isinstance(item, ast.Name) and item.id in names for item in ast.walk(node)
+    )
 
 
 def is_super_call(node: ast.expr) -> bool:

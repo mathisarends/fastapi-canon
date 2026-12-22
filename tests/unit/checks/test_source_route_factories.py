@@ -11,7 +11,7 @@ import fastapi_canon.cli as canon_cli
 PRELUDE = """
 from fastapi.sse import EventSourceResponse
 from fastapi_canon import Router, Error, Feature
-from fastapi_canon import WebSocket
+from fastapi_canon import WebSocket, WebSocketNamespace
 raise RuntimeError('Source must never be imported')
 class Missing(Exception): pass
 def fail(): raise Missing()
@@ -180,15 +180,33 @@ def test_local_websocket_uses_factory_scope(
 ) -> None:
     status, report = analyze("""
 def factory():
-    channel = WebSocket("/ws", default_namespace="projects")
+    channel = WebSocketNamespace("projects")
     @channel.method
     async def endpoint(): fail()
-    return channel
+    socket = WebSocket("/ws", namespaces=[channel])
+    return socket
 """)
     (operation,) = report["operations"]
     assert status == 1 and operation["complete"] and operation["transport"] == "rpc"
     assert operation["function"] == "api.factory.<locals>.endpoint"
     assert [d["code"] for d in operation["diagnostics"]] == ["CAN002"]
+
+
+def test_a_factory_socket_shares_its_errors_with_its_namespaces(
+    analyze: Callable[[str], tuple[int, dict[str, Any]]],
+) -> None:
+    status, report = analyze("""
+missing = Error(error=Missing, status=404, code='missing')
+def factory():
+    channel = WebSocketNamespace("projects")
+    @channel.method
+    async def endpoint(): fail()
+    socket = WebSocket("/ws", namespaces=[channel], raises=[missing])
+    return socket
+""")
+    (operation,) = report["operations"]
+    assert status == 0 and operation["complete"]
+    assert operation["diagnostics"] == []
 
 
 def test_multiple_returned_routers_share_the_application_catalog(

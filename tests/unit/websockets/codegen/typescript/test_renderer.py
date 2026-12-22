@@ -555,7 +555,7 @@ def test_default_model_and_directional_aliases_compile_for_both_rpc_calls(
         model_config = ConfigDict(validate_by_name=True, validate_by_alias=False)
         limit: int = Field(alias="maxItems")
 
-    channel = WebSocket("/ws", default_namespace="tasks")
+    channel = WebSocketNamespace("tasks")
     default_page = Page(limit=10)
 
     class Counts(RootModel[dict[str, int]]):
@@ -574,7 +574,8 @@ def test_default_model_and_directional_aliases_compile_for_both_rpc_calls(
         yield page
 
     router = Router()
-    router.include_websocket(channel)
+    socket = WebSocket("/ws", namespaces=[channel])
+    router.include_websocket(socket)
     app = FastAPI()
     app.include_router(router)
     document = export_contracts(app, kinds=["openrpc"]).openrpc

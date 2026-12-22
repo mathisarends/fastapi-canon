@@ -316,38 +316,6 @@ class WebSocketNamespace:
         self._children.append(child)
         return child
 
-    def include_namespace(self, namespace: WebSocketNamespace) -> None:
-        self.ensure_mutable()
-        if not isinstance(namespace, WebSocketNamespace):
-            raise ProtocolDefinitionError(
-                "include_namespace expects a WebSocketNamespace"
-            )
-        if namespace is self:
-            raise ProtocolDefinitionError("A namespace cannot include itself")
-        snapshot = namespace.snapshot(
-            join_rpc_name(self.name, namespace.name), raises=self.raises
-        )
-        names = _namespace_names(self)
-        included = _namespace_names(snapshot)
-        duplicates = names.intersection(included)
-        if duplicates:
-            raise ProtocolDefinitionError(
-                f"Duplicate RPC route: {', '.join(sorted(duplicates))}"
-            )
-        combined = names | included
-        for name in combined:
-            segments = name.split(".")
-            if any(".".join(segments[:i]) in combined for i in range(1, len(segments))):
-                raise ProtocolDefinitionError(
-                    f"RPC name {name!r} conflicts with an operation namespace"
-                )
-        controls = _namespace_controls(self) | _namespace_controls(snapshot)
-        if overlap := controls.intersection(combined):
-            raise ProtocolDefinitionError(
-                f"RPC stream control collides with an operation: {sorted(overlap)[0]}"
-            )
-        self._children.append(snapshot)
-
     def freeze(self) -> RpcProtocol:
         if self._protocol is None:
             definitions = [
@@ -418,44 +386,23 @@ class WebSocketNamespace:
             raise ProtocolDefinitionError(f"Duplicate RPC route: {name}")
         self._names.add(name)
 
-    def snapshot(
-        self, namespace: str, *, raises: tuple[AnyError, ...]
-    ) -> WebSocketNamespace:
+    def snapshot(self, *, raises: tuple[AnyError, ...]) -> WebSocketNamespace:
         snapshot = WebSocketNamespace(
-            namespace, raises=raises, connection=self.connection
+            self.name, raises=raises, connection=self.connection
         )
         snapshot._raises = snapshot.merge_raises(self.raises)
-
-        def rename(name: str) -> str:
-            local = name[len(self.name) + 1 :] if self.name else name
-            return join_rpc_name(namespace, local)
-
         snapshot._routes = [
-            replace(
-                route,
-                name=rename(route.name),
-                raises=snapshot.merge_raises(route.raises),
-            )
+            replace(route, raises=snapshot.merge_raises(route.raises))
             for route in self.routes
         ]
         snapshot._subscriptions = [
-            replace(
-                stream,
-                name=rename(stream.name),
-                raises=snapshot.merge_raises(stream.raises),
-            )
+            replace(stream, raises=snapshot.merge_raises(stream.raises))
             for stream in self.subscriptions
         ]
-        snapshot._streams = [
-            replace(stream, name=rename(stream.name)) for stream in self.streams
-        ]
-        snapshot._sockets = [
-            replace(socket, name=rename(socket.name)) for socket in self.sockets
-        ]
-        snapshot._names = {rename(name) for name in self._names}
-        snapshot._children = [
-            child.snapshot(rename(child.name), raises=raises) for child in self.children
-        ]
+        snapshot._streams = list(self.streams)
+        snapshot._sockets = list(self.sockets)
+        snapshot._names = set(self._names)
+        snapshot._children = [child.snapshot(raises=raises) for child in self.children]
         return snapshot
 
     def validate_function(self, function: Any, kind: str, *, coroutine: bool) -> None:
@@ -481,46 +428,23 @@ class WebSocket:
         self,
         path: str,
         *,
-        default_namespace: str = "",
+        namespaces: Sequence[WebSocketNamespace],
         name: str | None = None,
         summary: str | None = None,
         subprotocol: str | None = None,
-        namespaces: Sequence[WebSocketNamespace] = (),
         **options: Unpack[SocketDeclarationOptions],
     ) -> None:
         _validate_socket(path, options)
-        connection = options.get("connection", "shared")
-        root = WebSocketNamespace(
-            raises=options.get("raises", ()),
-            connection=connection if default_namespace == "" else "shared",
-        )
-        direct = (
-            root
-            if default_namespace == ""
-            else root.namespace(default_namespace, connection=connection)
-        )
-        self._namespaces = _socket_namespaces(root, namespaces)
         self._path = path
+        self._namespaces = _socket_namespaces(namespaces)
         self.name = name
         self.summary = summary
         self.subprotocol = subprotocol
-        self.raises = root.raises
+        self.raises = WebSocketNamespace(raises=options.get("raises", ())).raises
         self.requires = options.get("requires", ())
         self.version = options.get("version", 1)
         self.middleware = tuple(options.get("middleware", ()))
         self.limits = options.get("limits")
-        self.method = direct.method
-        self.stream = direct.stream
-
-    def namespace(
-        self,
-        name: str,
-        /,
-        *,
-        raises: Sequence[AnyError] = (),
-        connection: NamespaceConnection = "shared",
-    ) -> WebSocketNamespace:
-        return self._namespaces[0].namespace(name, raises=raises, connection=connection)
 
     @property
     def path(self) -> str:
@@ -529,6 +453,29 @@ class WebSocket:
     @property
     def namespaces(self) -> tuple[WebSocketNamespace, ...]:
         return self._namespaces
+
+
+def combine_namespaces(
+    namespaces: Sequence[WebSocketNamespace], *, raises: Sequence[AnyError] = ()
+) -> WebSocketNamespace:
+    combined = WebSocketNamespace(raises=raises)
+    names: set[str] = set()
+    for namespace in namespaces:
+        snapshot = namespace.snapshot(raises=combined.raises)
+        included = _namespace_names(snapshot)
+        if duplicates := names.intersection(included):
+            raise ProtocolDefinitionError(
+                f"Duplicate RPC route: {', '.join(sorted(duplicates))}"
+            )
+        names |= included
+        combined._children.append(snapshot)
+    for name in names:
+        segments = name.split(".")
+        if any(".".join(segments[:i]) in names for i in range(1, len(segments))):
+            raise ProtocolDefinitionError(
+                f"RPC name {name!r} conflicts with an operation namespace"
+            )
+    return combined
 
 
 def endpoint_path_variables(path: str) -> tuple[str, ...]:
@@ -626,14 +573,14 @@ def _validate_socket(path: str, options: SocketDeclarationOptions) -> None:
 
 
 def _socket_namespaces(
-    root: WebSocketNamespace, namespaces: Sequence[WebSocketNamespace]
+    namespaces: Sequence[WebSocketNamespace],
 ) -> tuple[WebSocketNamespace, ...]:
     groups = tuple(namespaces)
     if any(not isinstance(namespace, WebSocketNamespace) for namespace in groups):
         raise ProtocolDefinitionError(
             "namespaces must contain WebSocketNamespace objects"
         )
-    return (root, *groups)
+    return groups
 
 
 def _validate_timeout(timeout_seconds: object) -> None:

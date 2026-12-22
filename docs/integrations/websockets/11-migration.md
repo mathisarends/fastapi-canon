@@ -6,7 +6,8 @@
    with `WebSocketNamespace("tasks")` and `ChannelOptions` with `WebSocketOptions`.
    Import all three from `fastapi_canon`.
 2. Change `channels=` and `.channels` to `namespaces=` and `.namespaces`. Replace `.child()` with `.namespace()` and
-   `.include_channel()` with `.include_namespace()`. Read the group name from `.name`.
+   `.include_channel()` with the full name in `WebSocketNamespace("group.tasks")`.
+   Read the group name from `.name`.
    See [reusable namespaces](01-services.md#namespaces).
 3. Re-export the contract. Update schema readers from `x-rpckit-*` to `x-canon-*`.
    For example, read `x-canon-sockets` even when `servers` is empty.
@@ -23,10 +24,17 @@ Declare endpoints on a `WebSocket` or `Router`, and build the app with `Composit
 
 ```python
 from fastapi import FastAPI
-from fastapi_canon import Composition, Feature, WebSocket, export_contracts
+from fastapi_canon import (
+    Composition,
+    Feature,
+    WebSocket,
+    WebSocketNamespace,
+    export_contracts,
+)
 
-tasks = WebSocket("/rpc", default_namespace="tasks")
-feature = Feature(name="tasks", sockets=[tasks], providers=[TaskProvider])
+tasks = WebSocketNamespace("tasks")
+socket = WebSocket("/rpc", namespaces=[tasks])
+feature = Feature(name="tasks", sockets=[socket], providers=[TaskProvider])
 app = Composition(features=[feature]).build(FastAPI())
 contract = export_contracts(app).openrpc
 ```

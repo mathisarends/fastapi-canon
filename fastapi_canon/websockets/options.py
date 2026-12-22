@@ -62,7 +62,6 @@ class MountOptions(DefinitionOptions, total=False):
 
 class SocketDeclarationOptions(DefinitionOptions, total=False):
     raises: Sequence[AnyError]
-    connection: NamespaceConnection
     requires: Requirements
 
 

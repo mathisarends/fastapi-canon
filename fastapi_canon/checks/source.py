@@ -13,19 +13,21 @@ from typing import Literal, NamedTuple, Self
 from fastapi_canon.errors import ConfigurationError
 
 from .syntax import (
-    NAMESPACE_INCLUDE,
     ROUTER_INCLUDES,
     FunctionNode,
     assigned_names,
+    bound_value,
     has_parameters,
     keyword_value,
-    mounts_namespace,
+    local_bindings,
+    mounts_namespaces,
     mounts_router,
     nested_statements,
     parameter_defaults,
     reference_positions,
     scope_nodes,
     union_members,
+    uses_names,
     walk_executed,
     walk_scopes,
 )
@@ -196,17 +198,19 @@ _ITERATORS = frozenset(
         ("Iterator", "AsyncIterator", "Generator", "AsyncGenerator"),
     )
 )
-_ENDPOINT_DECLARATIONS = frozenset(
+_SOCKET_DECLARATIONS = frozenset(
     {"fastapi_canon.WebSocket", "fastapi_canon.websockets.namespace.WebSocket"}
 )
-_WEBSOCKET_DECLARATIONS = _ENDPOINT_DECLARATIONS | {
-    "fastapi_canon.WebSocketNamespace",
-    "fastapi_canon.websockets.namespace.WebSocketNamespace",
-}
+_NAMESPACE_DECLARATIONS = frozenset(
+    {
+        "fastapi_canon.WebSocketNamespace",
+        "fastapi_canon.websockets.namespace.WebSocketNamespace",
+    }
+)
 _API_ROUTERS = frozenset(
     {"fastapi_canon.Router", "fastapi_canon.routing.api_router.Router"}
 )
-_ROUTER_DECLARATIONS = _WEBSOCKET_DECLARATIONS | _API_ROUTERS
+_ROUTER_DECLARATIONS = _SOCKET_DECLARATIONS | _NAMESPACE_DECLARATIONS | _API_ROUTERS
 _FACTORY_DECLARATIONS = _ROUTER_DECLARATIONS | {
     "fastapi_canon.Error",
     "fastapi_canon.error.Error",
@@ -316,12 +320,12 @@ class _MountCall(NamedTuple):
     module: str
     call: ast.Call
     unconditional: bool | None
+    owner: ast.AST | None
 
 
 class NamespaceMount(NamedTuple):
     module: str
-    line: int
-    parent: ast.expr
+    socket: ast.Call
 
 
 class _ScopeBody(NamedTuple):
@@ -434,9 +438,6 @@ class SourceIndex:
     def unresolved_namespaces(self) -> tuple[NamespaceMount, ...]:
         return tuple(dict.fromkeys(self._unresolved_namespaces))
 
-    def endpoint(self, declaration: ast.Call, module: str) -> bool:
-        return self.resolve(declaration.func, module) in _ENDPOINT_DECLARATIONS
-
     def referenced(self, module: str) -> bool:
         return module in self._references
 
@@ -507,7 +508,7 @@ class SourceIndex:
     def read(cls, roots: list[Path], references: Sequence[Path] = ()) -> Self:
         source = cls()
         calls: list[_MountCall] = []
-        namespaces: list[_MountCall] = []
+        sockets: list[_MountCall] = []
         for root, reference in [
             *((item, False) for item in roots),
             *((item, True) for item in references),
@@ -549,7 +550,7 @@ class SourceIndex:
                         for stmt in tree.body
                         if isinstance(stmt, ast.Expr | ast.Assign | ast.AnnAssign)
                     }
-                    for node, module_scope in walk_scopes(tree):
+                    for node, owner in walk_scopes(tree):
                         match node:
                             case ast.Call() if not reference:
                                 source._error_declarations.extend(
@@ -559,12 +560,14 @@ class SourceIndex:
                                 )
                                 if mounts_router(node):
                                     direct = (
-                                        node in unconditional if module_scope else None
+                                        node in unconditional if owner is None else None
                                     )
-                                    calls.append(_MountCall(module, node, direct))
-                                if mounts_namespace(node):
-                                    namespaces.append(
-                                        _MountCall(module, node, module_scope)
+                                    calls.append(
+                                        _MountCall(module, node, direct, owner)
+                                    )
+                                if mounts_namespaces(node):
+                                    sockets.append(
+                                        _MountCall(module, node, None, owner)
                                     )
                             case ast.FunctionDef() | ast.AsyncFunctionDef() if (
                                 id(node) not in indexed
@@ -576,11 +579,11 @@ class SourceIndex:
                                         node,
                                     )
                                 )
-        for module, call, direct in calls:
+        for module, call, direct, _ in calls:
             source._index_mount(call, module, unconditional=direct)
-        for module, call, resolvable in namespaces:
-            source._index_namespaces(call, module, resolvable=bool(resolvable))
         source._index_route_factories()
+        for module, call, _, owner in sockets:
+            source._index_socket(call, module, owner)
         return source
 
     def _index_mount(
@@ -652,27 +655,30 @@ class SourceIndex:
         if extends and unresolved:
             self._unresolved_mounts.append((module, call.lineno))
 
-    def _index_namespaces(
-        self, call: ast.Call, module: str, *, resolvable: bool
-    ) -> None:
-        children: Sequence[ast.expr | None]
-        included = keyword_value(call, "namespaces")
-        if isinstance(call.func, ast.Attribute) and call.func.attr == NAMESPACE_INCLUDE:
-            parent, scope = call.func.value, module
-            children = call.args or [keyword_value(call, "namespace")]
-        elif included is not None and self.websocket_contract(call, module) is not None:
-            parent = call
-            scope, sequence = self.value(included, module)
-            children = (
-                sequence.elts if isinstance(sequence, ast.List | ast.Tuple) else [None]
-            )
-        else:
+    def _index_socket(self, call: ast.Call, module: str, owner: ast.AST | None) -> None:
+        if (
+            self._websocket(self.resolve(call.func, module), _SOCKET_DECLARATIONS)
+            is None
+        ):
             return
-        mount = NamespaceMount(module, call.lineno, parent)
-        for child in children:
+        bindings = local_bindings(owner) if owner is not None else {}
+        if isinstance(owner, ast.FunctionDef):
+            factory = f"{module}.{owner.name}.<locals>"
+            if factory in self._paths:
+                module, bindings = factory, {}
+        mount = NamespaceMount(module, call)
+        included = bound_value(keyword_value(call, "namespaces"), bindings)
+        scope, sequence = (
+            self.value(included, module) if included is not None else (module, None)
+        )
+        children = (
+            sequence.elts if isinstance(sequence, ast.List | ast.Tuple) else [None]
+        )
+        for element in children:
+            child = bound_value(element, bindings)
             contract = (
-                self.websocket_contract(child, scope)
-                if resolvable and child is not None
+                self.namespace_contract(child, scope)
+                if child is not None and not uses_names(child, bindings)
                 else None
             )
             if contract is None:
@@ -803,7 +809,7 @@ class SourceIndex:
                 module, value = self.value(item, scope)
                 if not isinstance(value, ast.Call) or (
                     self.resolve(value.func, module) not in _ROUTER_DECLARATIONS
-                    and self.websocket_contract(value, module) is None
+                    and self.namespace_contract(value, module) is None
                 ):
                     valid_values = False
             if not valid_values:
@@ -851,7 +857,7 @@ class SourceIndex:
                 constructor = self.resolve(node.func, module)
                 declaration = (
                     constructor in _FACTORY_DECLARATIONS
-                    or self.websocket_contract(node, module) is not None
+                    or self.namespace_contract(node, module) is not None
                 )
                 arguments = [*node.args, *(item.value for item in node.keywords)]
                 return declaration and all(
@@ -998,7 +1004,7 @@ class SourceIndex:
                 return self._canonical(f"{resolved}.{member}", seen | {name})
         return _FRAMEWORK_ALIASES.get(name, name)
 
-    def websocket_contract(
+    def namespace_contract(
         self, node: ast.expr, module: str
     ) -> tuple[_WebSocketStatus, list[tuple[str, ast.Call]]] | None:
         scope, declaration = self.value(node, module)
@@ -1008,7 +1014,9 @@ class SourceIndex:
             visited.add(declaration)
             layers.append((scope, declaration))
             constructor = declaration.func
-            status = self._websocket(self.resolve(constructor, scope))
+            status = self._websocket(
+                self.resolve(constructor, scope), _NAMESPACE_DECLARATIONS
+            )
             if status is not None:
                 layers.reverse()
                 return status, layers
@@ -1020,13 +1028,15 @@ class SourceIndex:
             scope, declaration = self.value(constructor.value, scope)
         return None
 
-    def _websocket(self, name: str | None) -> _WebSocketStatus | None:
+    def _websocket(
+        self, name: str | None, declarations: frozenset[str]
+    ) -> _WebSocketStatus | None:
         pending = [name]
         seen: set[str] = set()
         recognized, supported = False, True
         while pending:
             current = pending.pop()
-            if current in _WEBSOCKET_DECLARATIONS:
+            if current in declarations:
                 recognized = True
                 continue
             if current is None or current in seen:
