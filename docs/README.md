@@ -49,4 +49,5 @@ deep dives, numbered in reading order. Runnable apps are in
 
 [90 Contributing](90-contributing.md) · [91 Architecture](91-architecture.md) ·
 [92 Guardrails](92-architecture-guardrails.md) · [93 Releases](93-releases.md) ·
-[94 Repository migration](94-repository-migration.md) · [95 RPC parity](95-rpc-parity.md)
+[94 Repository migration](94-repository-migration.md) · [95 RPC parity](95-rpc-parity.md) ·
+[96 API naming](96-api-naming.md)
