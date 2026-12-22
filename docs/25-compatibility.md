@@ -1,6 +1,6 @@
 # 25. Compatibility
 
-[Canon 0.42.0](https://pypi.org/project/fastapi-canon/0.42.0/) supports
+[Canon 0.43.0](https://pypi.org/project/fastapi-canon/0.43.0/) supports
 Python 3.12–3.15 and generates [Python and TypeScript app SDKs](06-codegen.md).
 See the [upgrade guide](24-upgrading.md) and
 [verified releases](93-releases.md#current-versions) for earlier versions.
@@ -27,7 +27,7 @@ support the full FastAPI range.
 
 ## Verification scope
 
-The 0.42.0 release passed Linux checks on Python 3.12–3.15, Windows checks on
+The 0.43.0 release passed Linux checks on Python 3.12–3.15, Windows checks on
 3.14 and 3.15, PostgreSQL, minimum and current dependency checks, and all 13
 public-index installations.
 
