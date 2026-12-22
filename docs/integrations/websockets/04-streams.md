@@ -112,7 +112,7 @@ cancels the handler and runs its `finally` blocks.
 | --- | --- |
 | The handler finished | 1000 |
 | Unexpected message, such as input on an output-only stream | 1002 |
-| `RpcReject` or a [mapped failure](03-connections-and-events.md#map-failures-to-rejections) | The mapped code |
+| An error in `raises=` | [The code for its status](03-connections-and-events.md#report-connection-failures) |
 | Frame over `Limits.max_message_bytes` | 1009 |
 | Any other exception | 1011 |
 

@@ -230,19 +230,15 @@ class OpenTelemetry(Middleware):
                     self._connection_span.reset(connection_token)
                     outcome = scope.outcome
                     if outcome is not None:
-                        error_type = (
-                            outcome.rejection.value
-                            if outcome.rejection is not None
-                            else _close_error(outcome.close_code)
-                        )
+                        error_type = outcome.code or _close_error(outcome.close_code)
                         self._finish(
                             span,
                             outcome.error,
                             outcome.cancelled,
                             error_type=error_type,
                         )
-                        if outcome.rejection is not None:
-                            outcome_name = outcome.rejection.value
+                        if outcome.code is not None:
+                            outcome_name = outcome.code
                         elif outcome.accepted:
                             outcome_name = "accepted"
                         else:

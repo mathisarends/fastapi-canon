@@ -92,11 +92,15 @@ class Feature:
         object.__setattr__(
             self, "lifespan", _validate_lifespan(lifespan, feature_name=feature_name)
         )
-        feature_error_registry(feature_name, all_routers, declared)
+        feature_error_registry(
+            feature_name, all_routers, declared, parts=self.integrations.parts
+        )
 
     @property
     def error_registry(self) -> ErrorRegistry | None:
-        return feature_error_registry(self.name, self.all_routers, self.errors)
+        return feature_error_registry(
+            self.name, self.all_routers, self.errors, parts=self.integrations.parts
+        )
 
 
 @dataclass(frozen=True, slots=True, init=False)

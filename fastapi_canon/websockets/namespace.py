@@ -3,39 +3,27 @@ from __future__ import annotations
 import inspect
 import re
 from collections import Counter
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from enum import Enum
 from math import isfinite
 from types import FunctionType
 from typing import Any, Unpack, overload
 
-from fastapi_canon.error import Error, ErrorRegistry
+from fastapi_canon.error import AnyError, ErrorRegistry
 from fastapi_canon.routing import (
     GateStep,
     Requirements,
     gate_errors,
     gate_steps,
+    normalize_raises,
 )
 
-from .dependencies import (
-    RpcResolverScope,
-    call_scope,
-    resolver_with_context,
-)
-from .errors import (
-    ProtocolDefinitionError,
-    RpcError,
-    RpcErrorDeclaration,
-    merge_error_declarations,
-    rejecting_contracts,
-)
+from .errors import ProtocolDefinitionError
 from .options import (
     NamespaceConnection,
-    ServerOptions,
     SocketDeclaration,
     SocketDeclarationOptions,
-    check_option_names,
 )
 from .protocol import (
     RpcProtocol,
@@ -48,7 +36,6 @@ from .protocol import (
     stream_payload,
     subscription_definition,
 )
-from .server import RpcServer
 from .sockets import (
     MessageType,
     SocketProtocol,
@@ -71,8 +58,7 @@ class WebSocketMethod:
     name: str
     function: FunctionType
     summary: str | None
-    raises: tuple[type[RpcError], ...]
-    resolver_scope: RpcResolverScope
+    raises: tuple[AnyError, ...]
     timeout_seconds: float | None = None
     _has_timeout: bool = False
     idempotent: bool = False
@@ -89,19 +75,14 @@ class WebSocketNamespace:
         self,
         name: str = "",
         *,
-        raises: Iterable[RpcErrorDeclaration] = (),
-        resolver_scope: RpcResolverScope = call_scope,
+        raises: Sequence[AnyError] = (),
         connection: NamespaceConnection = "shared",
     ) -> None:
         self._name = _namespace_name(name, connection)
         self._connection = connection
         self.error_registry: ErrorRegistry | None = None
-        self._raises: tuple[type[RpcError], ...] = ()
-        self._raises = self.merge_raises(
-            raises, owner=f"WebSocket namespace {self.name}"
-        )
-        _check_resolver_scope(resolver_scope)
-        self._resolver_scope = resolver_scope
+        self._raises: tuple[AnyError, ...] = ()
+        self._raises = self.merge_raises(raises)
         self._routes: list[WebSocketMethod] = []
         self._subscriptions: list[RpcSubscriptionDefinition] = []
         self._streams: list[RpcStreamDefinition] = []
@@ -119,12 +100,8 @@ class WebSocketNamespace:
         return self._connection
 
     @property
-    def raises(self) -> tuple[type[RpcError], ...]:
+    def raises(self) -> tuple[AnyError, ...]:
         return self._raises
-
-    @property
-    def resolver_scope(self) -> RpcResolverScope:
-        return self._resolver_scope
 
     @property
     def routes(self) -> tuple[WebSocketMethod, ...]:
@@ -160,7 +137,7 @@ class WebSocketNamespace:
         /,
         *,
         summary: str | None = None,
-        raises: Iterable[RpcErrorDeclaration] = (),
+        raises: Sequence[AnyError] = (),
         requires: Requirements = (),
         timeout_seconds: float | _TimeoutDefault | None = _INHERIT_TIMEOUT,
         idempotent: bool = False,
@@ -172,7 +149,7 @@ class WebSocketNamespace:
         /,
         *,
         summary: str | None = None,
-        raises: Iterable[RpcErrorDeclaration] = (),
+        raises: Sequence[AnyError] = (),
         requires: Requirements = (),
         timeout_seconds: float | _TimeoutDefault | None = _INHERIT_TIMEOUT,
         idempotent: bool = False,
@@ -197,10 +174,7 @@ class WebSocketNamespace:
         def decorate(function: FunctionType) -> FunctionType:
             namespace.validate_function(function, "method", coroutine=True)
             wire_name = join_rpc_name(namespace.name, local_name or function.__name__)
-            merged_raises = namespace.merge_raises(
-                raises,
-                owner=f"RPC method {wire_name}",
-            )
+            merged_raises = namespace.merge_raises(raises)
             namespace.reserve_name(wire_name)
             namespace._routes.append(
                 WebSocketMethod(
@@ -208,7 +182,6 @@ class WebSocketNamespace:
                     function,
                     summary or _docstring_summary(function),
                     merged_raises,
-                    namespace.resolver_scope,
                     timeout_seconds
                     if isinstance(timeout_seconds, (int, float))
                     else None,
@@ -234,7 +207,7 @@ class WebSocketNamespace:
         content_type: str | None = None,
         input_content_type: str | None = None,
         summary: str | None = None,
-        raises: Iterable[RpcErrorDeclaration] = (),
+        raises: Sequence[AnyError] = (),
         requires: Requirements = (),
     ) -> Callable[[Handler], Handler]: ...
 
@@ -246,7 +219,7 @@ class WebSocketNamespace:
         content_type: str | None = None,
         input_content_type: str | None = None,
         summary: str | None = None,
-        raises: Iterable[RpcErrorDeclaration] = (),
+        raises: Sequence[AnyError] = (),
         requires: Requirements = (),
     ) -> Any:
         namespace = self
@@ -283,15 +256,11 @@ class WebSocketNamespace:
                     raise ProtocolDefinitionError(
                         "Content types apply only to binary streams"
                     )
-                merged_raises = namespace.merge_raises(
-                    raises,
-                    owner=f"RPC stream {wire_name}",
-                )
+                merged_raises = namespace.merge_raises(raises)
                 message_stream = subscription_definition(
                     name=wire_name,
                     function=function,
                     summary=summary or _docstring_summary(function),
-                    resolver_scope=namespace.resolver_scope,
                     raises=merged_raises,
                     gates=gates,
                 )
@@ -311,7 +280,7 @@ class WebSocketNamespace:
                 )
             if raises:
                 raise ProtocolDefinitionError(
-                    "Binary stream errors use endpoint rejections, not raises"
+                    "Declare binary stream errors on @router.stream"
                 )
             definition = stream_definition(
                 name=wire_name,
@@ -319,7 +288,6 @@ class WebSocketNamespace:
                 content_type=content_type or "application/octet-stream",
                 input_content_type=input_content_type,
                 summary=summary or _docstring_summary(function),
-                resolver_scope=namespace.resolver_scope,
             )
             namespace.reserve_name(wire_name)
             namespace._streams.append(definition)
@@ -333,24 +301,18 @@ class WebSocketNamespace:
         name: str,
         /,
         *,
-        raises: Iterable[RpcErrorDeclaration] = (),
-        resolver_scope: RpcResolverScope | None = None,
+        raises: Sequence[AnyError] = (),
         connection: NamespaceConnection = "shared",
     ) -> WebSocketNamespace:
         self.ensure_mutable()
         local = _name(name, "child namespace name")
         child = WebSocketNamespace(
             join_rpc_name(self.name, local),
-            resolver_scope=resolver_scope
-            if resolver_scope is not None
-            else self.resolver_scope,
             connection=connection,
         )
         child.error_registry = self.error_registry
         child._raises = self.raises
-        child._raises = child.merge_raises(
-            raises, owner=f"WebSocket namespace {child.name}"
-        )
+        child._raises = child.merge_raises(raises)
         self._children.append(child)
         return child
 
@@ -395,7 +357,6 @@ class WebSocketNamespace:
                     raises=r.raises,
                     gates=r.gates,
                     server=None,
-                    resolver_scope=r.resolver_scope,
                     timeout_seconds=r.timeout_seconds,
                     has_timeout=r.has_timeout,
                     idempotent=r.idempotent,
@@ -438,35 +399,14 @@ class WebSocketNamespace:
             )
         return self._protocol
 
-    def create_server(self, **options: Unpack[ServerOptions]) -> RpcServer:
-        check_option_names(options, ServerOptions.__optional_keys__)
-        return RpcServer.from_protocol(
-            self.protocol,
-            resolver=resolver_with_context(
-                options.get("resolver"), options.get("context")
-            ),
-            error_mapper=options.get("error_mapper"),
-            limits=options.get("limits"),
-            middleware=options.get("middleware", ()),
-        )
-
-    def merge_raises(
-        self, raises: Iterable[RpcErrorDeclaration], *, owner: str
-    ) -> tuple[type[RpcError], ...]:
-        declarations = tuple(raises)
-        canonical = tuple(error for error in declarations if isinstance(error, Error))
-        registry = self.error_registry
-        if canonical:
-            registry = ErrorRegistry.merge(
-                *((registry,) if registry is not None else ()),
-                ErrorRegistry(errors=canonical),
-                type_base=registry.type_base if registry is not None else None,
+    def merge_raises(self, raises: Sequence[AnyError]) -> tuple[AnyError, ...]:
+        declared = normalize_raises(tuple(dict.fromkeys(raises)), parameter="raises")
+        if declared:
+            self.error_registry = ErrorRegistry.merge(
+                *(() if self.error_registry is None else (self.error_registry,)),
+                ErrorRegistry(errors=declared),
             )
-        result = merge_error_declarations(
-            self.raises, declarations, owner=owner, registry=registry
-        )
-        self.error_registry = registry
-        return result
+        return tuple(dict.fromkeys((*self.raises, *declared)))
 
     def reserve_name(self, name: str) -> None:
         included_controls: set[str] = set()
@@ -477,11 +417,7 @@ class WebSocketNamespace:
         self._names.add(name)
 
     def snapshot(self, namespace: str) -> WebSocketNamespace:
-        snapshot = WebSocketNamespace(
-            namespace,
-            resolver_scope=self.resolver_scope,
-            connection=self.connection,
-        )
+        snapshot = WebSocketNamespace(namespace, connection=self.connection)
         snapshot.error_registry = self.error_registry
         snapshot._raises = self.raises
 
@@ -521,7 +457,7 @@ class WebSocketNamespace:
         if self._protocol is not None:
             raise ProtocolDefinitionError(
                 f"WebSocketNamespace {self.name!r} is frozen because its protocol was "
-                "already materialized (directly or by RpcDefinition)"
+                "already materialized"
             )
 
 
@@ -541,7 +477,6 @@ class WebSocket:
         connection = options.get("connection", "shared")
         root = WebSocketNamespace(
             raises=options.get("raises", ()),
-            resolver_scope=options.get("resolver_scope", call_scope),
             connection=connection if default_namespace == "" else "shared",
         )
         direct = (
@@ -554,12 +489,11 @@ class WebSocket:
         self.name = name
         self.summary = summary
         self.subprotocol = subprotocol
+        self.raises = root.raises
         self.requires = options.get("requires", ())
         self.dependencies = tuple(options.get("dependencies", ()))
         self.version = options.get("version", 1)
         self.context = options.get("context")
-        self.rejects = tuple(options.get("rejects", ()))
-        self.rejections = options.get("rejections")
         self.middleware = tuple(options.get("middleware", ()))
         self.limits = options.get("limits")
         self.drain = options.get("drain")
@@ -571,13 +505,10 @@ class WebSocket:
         name: str,
         /,
         *,
-        raises: Iterable[RpcErrorDeclaration] = (),
-        resolver_scope: RpcResolverScope | None = None,
+        raises: Sequence[AnyError] = (),
         connection: NamespaceConnection = "shared",
     ) -> WebSocketNamespace:
-        return self._namespaces[0].namespace(
-            name, raises=raises, resolver_scope=resolver_scope, connection=connection
-        )
+        return self._namespaces[0].namespace(name, raises=raises, connection=connection)
 
     @property
     def path(self) -> str:
@@ -639,11 +570,7 @@ def declare_socket(
         function=function,
         messages=message_types,
         protocol=protocol,
-        closes=rejecting_contracts(
-            declaration.get("closes", ()), f"RPC socket {wire_name}"
-        ),
         summary=summary if summary is not None else _docstring_summary(function),
-        resolver_scope=namespace.resolver_scope,
     )
     namespace.reserve_name(wire_name)
     namespace._sockets.append(definition)
@@ -676,11 +603,6 @@ def _namespace_name(name: object, connection: object) -> str:
     if connection == "dedicated" and not normalized:
         raise ProtocolDefinitionError("A dedicated connection needs a namespace")
     return normalized
-
-
-def _check_resolver_scope(resolver_scope: object) -> None:
-    if not callable(resolver_scope):
-        raise ProtocolDefinitionError("RPC resolver scope must be callable")
 
 
 def _validate_socket(path: str, options: SocketDeclarationOptions) -> None:

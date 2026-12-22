@@ -27,6 +27,7 @@ from fastapi_canon.websockets import (
     WebSocket,
     WebSocketNamespace,
 )
+from tests.fixtures.websockets import server_for
 
 
 class LoginRequired(Exception):
@@ -336,7 +337,7 @@ async def test_standalone_rpc_rejection_uses_the_declared_error() -> None:
     async def read(project_id: int) -> int:
         return project_id
 
-    server = channel.create_server(context=Account("alice"))
+    server = server_for(channel, Account("alice"))
     result = await server.handle(
         {
             "jsonrpc": "2.0",

@@ -32,9 +32,8 @@ type _RequestKey = tuple[type[str] | type[int], str | int]
 
 
 class RpcPendingLimitError(RpcError):
-    _builtin = True
     code = "pending_limit"
-    message = "Too many pending requests"
+    title = "Too many pending requests"
 
 
 async def flush(
@@ -109,8 +108,7 @@ class RpcSession:
                 self.server = RpcServer.from_protocol(
                     self.accepted.endpoint.protocol,
                     resolver=self.scoped,
-                    error_mapper=self.accepted.options.error_mapper,
-                    middleware=self.accepted.options.middleware,
+                    middleware=self.accepted.middleware,
                     endpoint=self.accepted.endpoint,
                     connection=self.connection,
                     limits=self.limits,

@@ -10,17 +10,16 @@ from fastapi_canon.websockets import (
     ConnectionExpiry,
     Middleware,
     RpcConnectionClose,
-    ServeOptions,
     Socket,
     WebSocketNamespace,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
-from fastapi_canon.websockets.testing import (
-    InMemorySocket,
-)
+from fastapi_canon.websockets.options import ServeOptions
+from fastapi_canon.websockets.testing import InMemorySocket, InMemorySocketFactory
 
 from tests.fixtures.lifetimes import cancelling
-from tests.fixtures.websockets import socket_of
+from tests.fixtures.websockets import app_for, socket_of
+from tests.unit.websockets.tasks import TrackedApp, serve
 
 
 class Timer:
@@ -47,7 +46,7 @@ def expiry_clock(monkeypatch):
     return timers
 
 
-def expiring_service(timestamp, *, middleware=()):
+def expiring_app(timestamp, *, middleware=()):
     channel = WebSocketNamespace("expiry")
 
     @channel.method()
@@ -63,26 +62,21 @@ def expiring_service(timestamp, *, middleware=()):
     async def raw(socket: Inject[Socket]) -> None:
         await asyncio.Future()
 
-    async def authenticate(handshake):
-        return {ConnectionExpiry: ConnectionExpiry(timestamp)}
+    async def authenticate() -> ConnectionExpiry:
+        return ConnectionExpiry(timestamp)
 
     service = RpcDefinition(middleware=middleware)
-    service.socket("/rpc", namespaces=[channel], before_accept=authenticate)
-    service.stream("/binary", frames, before_accept=authenticate)
-    service.socket("/raw", raw, before_accept=authenticate)
-    return service
+    service.socket("/rpc", namespaces=[channel], context=ConnectionExpiry)
+    service.stream("/binary", frames, context=ConnectionExpiry)
+    service.socket("/raw", raw, context=ConnectionExpiry)
+    return TrackedApp(app_for(service, context=authenticate))
 
 
 @asynccontextmanager
-async def served(service, path):
-    socket = InMemorySocket(path)
-    serving = asyncio.create_task(service.serve(socket))
-    try:
-        await asyncio.wait_for(socket.wait_handshake(), 1)
-        yield socket.client, serving
-    finally:
-        await socket.client_disconnect()
-        await asyncio.wait_for(asyncio.gather(serving, return_exceptions=True), 1)
+async def served(app, path):
+    async with InMemorySocketFactory(app) as factory:
+        client = await asyncio.wait_for(factory(f"ws://test{path}"), 1)
+        yield client, app.tasks[0]
 
 
 @pytest.mark.parametrize("path", ["/rpc", "/binary", "/raw"])
@@ -101,8 +95,8 @@ async def test_expiry_closes_every_endpoint_with_exact_reason(path, expiry_clock
             finally:
                 closed.append(scope.connection)
 
-    service = expiring_service(1000, middleware=[Instrumentation()])
-    async with served(service, path) as (client, serving):
+    app = expiring_app(1000, middleware=[Instrumentation()])
+    async with served(app, path) as (client, serving):
         connection = await opened.get()
         timer = await expiry_clock.get()
         assert connection.expires_at == timer.timestamp == 1000
@@ -117,13 +111,11 @@ async def test_expiry_closes_every_endpoint_with_exact_reason(path, expiry_clock
 
 
 async def test_past_expiry_is_immediate_and_reported():
-    service = expiring_service(0)
-    socket = InMemorySocket("/rpc")
-    serving = asyncio.create_task(service.serve(socket))
-    await asyncio.wait_for(serving, 1)
-    assert socket.accepted
-    assert socket.client.close_code == 1008
-    assert socket.client.close_reason == "credentials_expired"
+    async with served(expiring_app(0), "/rpc") as (client, serving):
+        await asyncio.wait_for(serving, 1)
+        assert client.server_socket.accepted
+        assert client.close_code == 1008
+        assert client.close_reason == "credentials_expired"
 
 
 async def test_expiry_can_be_renewed_or_removed_and_disconnect_cancels_timer(
@@ -135,8 +127,8 @@ async def test_expiry_can_be_renewed_or_removed_and_disconnect_cancels_timer(
         async def connection_opened(self, connection):
             opened.put_nowait(connection)
 
-    service = expiring_service(1000, middleware=[Instrumentation()])
-    async with served(service, "/rpc") as (client, serving):
+    app = expiring_app(1000, middleware=[Instrumentation()])
+    async with served(app, "/rpc") as (client, serving):
         connection = await opened.get()
         first = await expiry_clock.get()
         connection.expire_at(2000)
@@ -157,8 +149,8 @@ async def test_expiry_waits_for_the_wall_clock_deadline():
     deadline = (
         time() + 0.2
     )  # smelt: ignore[tests/nondeterministic-data] -- tests the wall-clock deadline
-    service = expiring_service(deadline)
-    async with served(service, "/rpc") as (client, serving):
+    app = expiring_app(deadline)
+    async with served(app, "/rpc") as (client, serving):
         await asyncio.wait_for(serving, 5)
         # smelt: ignore-next[tests/nondeterministic-data] -- wall-clock deadline
         assert time() >= deadline - 0.05
@@ -223,17 +215,15 @@ async def test_expiry_interrupts_accepted_connection_initialization(
     async def raw(socket: Inject[Socket], dependency: Inject[Dependency]) -> None:
         raise AssertionError("Expired connection must not start a handler")
 
-    async def authenticate(handshake):
-        return {ConnectionExpiry: ConnectionExpiry(1000)}
-
     service = RpcDefinition(middleware=[Instrumentation()])
-    service.socket("/rpc", namespaces=[channel], before_accept=authenticate)
-    service.stream("/binary", frames, before_accept=authenticate)
-    service.socket("/raw", raw, before_accept=authenticate)
+    service.socket("/rpc", namespaces=[channel])
+    service.stream("/binary", frames)
+    service.socket("/raw", raw)
     socket = InMemorySocket(path)
-    serving = asyncio.create_task(
-        service.serve(socket, ServeOptions(resolver=Resolver()))
+    options = ServeOptions(
+        resolver=Resolver(), context={ConnectionExpiry: ConnectionExpiry(1000)}
     )
+    serving = asyncio.create_task(serve(service, socket, options))
     async with cancelling(serving):
         await asyncio.wait_for(entered.wait(), 1)
         (await expiry_clock.get()).callback()

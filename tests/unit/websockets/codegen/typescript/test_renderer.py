@@ -19,6 +19,8 @@ from fastapi_canon.websockets.codegen.writer import MANIFEST
 from fastapi_canon.websockets.definition import RpcDefinition
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
+from tests.fixtures.contracts import contract_of
+
 
 def options() -> TypeScriptClientOptions:
     return TypeScriptClientOptions(
@@ -115,7 +117,10 @@ def test_stably_named_remote_errors_get_their_own_module(
 ) -> None:
     errors = render_typescript_client(document, options())["errors.ts"]
 
-    assert "class UnknownGreetingError extends RpcRemoteError" in errors
+    assert (
+        "class UnknownGreetingError extends ProblemError<UnknownGreetingProblem>"
+        in errors
+    )
     assert 'static readonly code = "unknown_greeting"' in errors
 
 
@@ -507,7 +512,7 @@ def test_contracts_without_models_do_not_export_a_models_module() -> None:
 
     service = RpcDefinition()
     service.socket("/rpc", namespaces=[channel])
-    document = service.contract(title="Control", base_url="ws://localhost")
+    document = contract_of(service, title="Control", base_url="ws://localhost")
 
     files = render_typescript_client(document.to_openrpc(), options())
 

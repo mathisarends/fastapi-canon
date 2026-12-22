@@ -3,7 +3,6 @@ import importlib.util
 import fastapi_canon.websockets
 import pytest
 from fastapi_canon.websockets import (
-    RpcRejection,
     RpcServer,
     WebSocketNamespace,
 )
@@ -51,6 +50,35 @@ from fastapi_canon.websockets.definition import RpcDefinition
         "RpcObserverLike",
         "RpcResponseContext",
         "RpcConnectionContext",
+        "CanonWebSocketRouter",
+        "RpcBeforeAccept",
+        "RpcReject",
+        "RpcRejection",
+        "RpcRejectionDeclaration",
+        "RpcRejectionMapper",
+        "RpcRejections",
+        "RpcResolver",
+        "RpcResolverLike",
+        "RpcResolverScope",
+        "RpcErrorBinding",
+        "RpcErrorDeclaration",
+        "RpcErrorMapper",
+        "RpcLookupError",
+        "RequestMetadataError",
+        "RpcError",
+        "RpcErrorCode",
+        "RpcInternalError",
+        "RpcInvalidParamsError",
+        "RpcInvalidRequestError",
+        "RpcMethodNotFoundError",
+        "RpcParseError",
+        "RpcRequestCancelledError",
+        "RpcRequestTimeoutError",
+        "RpcServerShuttingDownError",
+        "RpcValidationIssue",
+        "ServeOptions",
+        "call_scope",
+        "error_message",
     ),
 )
 def test_removed_symbols_are_not_public(name: str) -> None:
@@ -67,16 +95,11 @@ def test_channel_has_no_legacy_decorator_aliases() -> None:
 
 
 def test_servers_are_created_by_an_app() -> None:
-    with pytest.raises(TypeError, match=r"WebSocketNamespace.create_server"):
+    with pytest.raises(TypeError, match="created by Canon"):
         RpcServer()
 
 
-def test_authentication_rejections_are_public() -> None:
-    assert RpcRejection.UNAUTHORIZED.value == "unauthorized"
-    assert RpcRejection.FORBIDDEN.value == "forbidden"
-
-
-@pytest.mark.parametrize("name", ["fastapi", "dishka", "opentelemetry"])
+@pytest.mark.parametrize("name", ["dishka", "opentelemetry"])
 def test_integrations_have_no_legacy_module_aliases(name: str) -> None:
     assert (
         importlib.util.find_spec(f"fastapi_canon.websockets.adapters.{name}")
@@ -101,11 +124,8 @@ def test_public_signature_types_are_exported() -> None:
         "Socket",
         "SocketMessage",
         "SocketProtocol",
-        "RpcResolverLike",
         "RpcResponseMessage",
         "RpcProtocol",
-        "RpcErrorBinding",
-        "RpcErrorDeclaration",
     ):
         assert name in fastapi_canon.websockets.__all__
 
@@ -121,6 +141,6 @@ def test_observer_registration_is_removed(factory):
         if factory == "service":
             RpcDefinition(observer=object())
         elif factory == "channel":
-            channel.create_server(observer=object())
+            WebSocketNamespace("test", observer=object())
         else:
             RpcDefinition().socket("/rpc", namespaces=[channel], observer=object())

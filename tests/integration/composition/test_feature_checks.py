@@ -1,22 +1,22 @@
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Annotated, Any
 
 import pytest
 from dishka import Provider, Scope, provide
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, Depends, FastAPI
 from fastapi import WebSocket as FastAPIWebSocket
 from fastapi.routing import APIRoute
 from httpx import ASGITransport, AsyncClient
 from pydantic import BaseModel, ConfigDict
 
 from fastapi_canon import Composition, Feature, Inject, Router
-from fastapi_canon.diagnostics import CheckContext, CheckIssue
+from fastapi_canon.diagnostics import CheckContext, CheckIssue, CheckReport
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Installer, Integration, IntegrationContext
 from fastapi_canon.integrations import AppIntegrations
-from fastapi_canon.websockets import CanonWebSocketRouter, WebSocket, WebSocketNamespace
+from fastapi_canon.websockets import WebSocket
 
 
 class MissingService:
@@ -528,42 +528,44 @@ def test_missing_rpc_method_bindings_fail_without_starting_resources(
 
 
 def test_rpc_preflight_does_not_freeze_caller_owned_channels() -> None:
-    channel = WebSocketNamespace()
-    router = CanonWebSocketRouter()
-    router.socket("/rpc", namespaces=[channel])
-    composition = Composition(features=[Feature(name="stores", routers=[router])])
-    app = FastAPI()
-    assert not composition.check(app).has_errors
+    channel = WebSocket("/rpc")
+
+    def check() -> CheckReport:
+        feature = Feature(name="stores", sockets=[channel])
+        return Composition(features=[feature]).check(FastAPI())
+
+    assert not check().has_errors
 
     @channel.method("later")
     async def later(store: Inject[MissingService]) -> str:
         return "unreachable"
 
-    [issue] = composition.check(app).issues
+    [issue] = check().issues
 
     assert issue.code == "canon.providers.E002"
     assert issue.locations[0] == "WEBSOCKET /rpc (later)"
 
 
-def test_unused_context_hooks_do_not_supply_method_dependencies() -> None:
+def test_context_dependencies_do_not_supply_method_dependencies() -> None:
     class Context:
         pass
 
-    async def unused() -> MissingService:
+    async def open_service() -> MissingService:
         return MissingService()
 
-    async def context() -> Context:
+    async def context(
+        service: Annotated[MissingService, Depends(open_service)],
+    ) -> Context:
         return Context()
 
-    channel = WebSocketNamespace()
+    channel = WebSocket("/rpc", context=context)
 
     @channel.method("read")
     async def read(store: Inject[MissingService]) -> str:
         return "unreachable"
 
-    router = CanonWebSocketRouter(
-        "/rpc", namespaces=[channel], context=context, hooks=(unused,)
-    )
+    router = Router()
+    router.include_websocket(channel)
     composition = Composition(features=[Feature(name="stores", routers=[router])])
 
     [issue] = composition.check(FastAPI()).issues

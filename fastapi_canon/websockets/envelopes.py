@@ -16,7 +16,7 @@ from pydantic import (
 from fastapi_canon.error import Problem
 
 from .adapter import adapter
-from .errors import RpcError
+from .errors import RpcError, RpcProblemError
 from .request_metadata import (
     validate_request_metadata,
 )
@@ -68,26 +68,6 @@ class RpcProblemPayload(RpcSchema):
 class RpcErrorPayload(RpcSchema):
     code: str
     details: Any = None
-    _details_annotation: Any = PrivateAttr(default=None)
-
-    @classmethod
-    def with_details_annotation(
-        cls,
-        code: str,
-        details: Any,
-        annotation: Any,
-    ) -> Self:
-        payload = cls(code=code, details=details)
-        payload._details_annotation = annotation
-        return payload
-
-    @field_serializer("details")
-    def _serialize_details(self, details: Any, info: Any) -> Any:
-        if details is None or self._details_annotation is None:
-            return details
-        return adapter(self._details_annotation).dump_python(
-            details, mode=info.mode, by_alias=True
-        )
 
 
 class RpcSuccess(RpcSchema):
@@ -126,14 +106,10 @@ class RpcFailure(RpcSchema):
     @classmethod
     def from_error(cls, request_id: RpcRequestId, error: RpcError) -> Self:
         payload: RpcErrorPayload | RpcProblemPayload
-        if error.problem is not None:
+        if isinstance(error, RpcProblemError):
             payload = RpcProblemPayload(problem=error.problem)
         else:
-            payload = RpcErrorPayload.with_details_annotation(
-                error.code,
-                error.details,
-                error.details_type,
-            )
+            payload = RpcErrorPayload(code=error.code, details=error.details)
         return cls(
             id=request_id,
             error=RpcErrorData(

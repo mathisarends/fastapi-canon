@@ -44,9 +44,15 @@ def exception_handler_map(
 
 
 def feature_error_registry(
-    name: str, routers: tuple[APIRouter, ...], errors: tuple[AnyError, ...]
+    name: str,
+    routers: tuple[APIRouter, ...],
+    errors: tuple[AnyError, ...],
+    *,
+    parts: Sequence[object],
 ) -> ErrorRegistry | None:
     registries: list[tuple[str, ErrorRegistry]] = []
+    for part in parts:
+        registries.extend((name, registry) for registry in error_registries(part))
     if errors:
         registries.append((name, ErrorRegistry(errors=errors)))
     router_errors = collect_router_errors(routers, feature_name=name)

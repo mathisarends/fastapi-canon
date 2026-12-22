@@ -30,8 +30,7 @@ The original request then fails after its cleanup:
 - Cancellation also reaches queued requests, even when the connection is busy.
 
 The generated clients send it for you after a
-[timeout or cancellation](08-clients.md#cancel-a-request). Custom transports built
-on `RpcServer.handle()` must track their own requests.
+[timeout or cancellation](08-clients.md#cancel-a-request).
 
 ## Heartbeat
 

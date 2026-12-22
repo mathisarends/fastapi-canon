@@ -10,6 +10,7 @@ from .connection import Connection
 from .dependencies import (
     EmptyResolver,
     RpcResolver,
+    call_scope,
 )
 from .envelopes import RpcRequestEnvelope
 from .errors import (
@@ -70,11 +71,10 @@ class RpcDispatcher:
     async def execute(self, invocation: RpcInvocation) -> Any:
         method = invocation.method
         function = method.function
-        resolver_scope = method.resolver_scope
-        if function is None or resolver_scope is None:
+        if function is None:
             raise ProtocolDefinitionError(f"RPC method {method.name} is not executable")
 
-        async with resolver_scope(self._resolver) as resolver:
+        async with call_scope(self._resolver) as resolver:
             arguments = await handler_arguments(method, invocation.params, resolver)
             result = await function(**arguments)
             return adapter(method.result).validate_python(result, from_attributes=True)
@@ -141,7 +141,7 @@ def _validated_params(
                 validated.model_dump(by_alias=False), by_name=True
             )
     except ValidationError as error:
-        raise RpcInvalidParamsError.from_validation_error(error) from error
+        raise RpcInvalidParamsError(error) from error
     return cast(BaseModel, validated)
 
 

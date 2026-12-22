@@ -9,6 +9,7 @@ from fastapi_canon.websockets import Disconnect, WebSocketNamespace
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 
+from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.helpers import all_cancelled_on_exit
 
 
@@ -441,7 +442,7 @@ async def test_typescript_abort_and_timeout_cancel_a_real_server(
         async with (
             all_cancelled_on_exit(relays),
             node_process(node, "--unhandled-rejections=strict", str(runner)) as process,
-            InMemorySocketFactory(service) as factory,
+            InMemorySocketFactory(app_for(service)) as factory,
             asyncio.timeout(10),
         ):
             socket = None

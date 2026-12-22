@@ -2,13 +2,11 @@ import asyncio
 from collections.abc import AsyncIterator
 
 from fastapi import FastAPI
-from fastapi_canon import Composition, Feature, Inject, Router
+from fastapi_canon import Composition, Error, Feature, Inject, Router
 from fastapi_canon.websockets import (
     BinaryInput,
     BinaryOutput,
     MessageType,
-    RpcErrorBinding,
-    RpcRejection,
     Socket,
     SocketProtocol,
     WebSocket,
@@ -39,11 +37,11 @@ class BrowserNotFoundError(Exception):
     pass
 
 
-BROWSER_NOT_FOUND = RpcErrorBinding(
-    BrowserNotFoundError,
+BROWSER_NOT_FOUND = Error(
+    error=BrowserNotFoundError,
+    status=404,
     code="browser_not_found",
-    rejection=RpcRejection.NOT_FOUND,
-    message="Unknown browser",
+    title="Unknown browser",
 )
 
 
@@ -152,7 +150,7 @@ cdp_router = Router(prefix="/browser", namespace="browser")
     "/cdp",
     protocol=CDP,
     messages=(MessageType.TEXT,),
-    closes=(BROWSER_NOT_FOUND,),
+    raises=(BROWSER_NOT_FOUND,),
     summary="Proxy the Chrome DevTools Protocol unchanged.",
     name="cdp",
 )

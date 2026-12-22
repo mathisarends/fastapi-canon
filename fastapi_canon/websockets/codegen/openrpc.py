@@ -41,6 +41,7 @@ from .ir import (
 )
 
 _LEGACY_PREFIX = "x-rpckit-"
+_LEGACY_NAMES = {"raw-sockets": "sockets", "details-schema": "problem-schema"}
 _EXTENSION_CONTAINERS = frozenset(
     {
         "methods",
@@ -138,7 +139,7 @@ def _reject_legacy_extensions(value: object) -> None:
             for key, entry in value.items():
                 if key.startswith(_LEGACY_PREFIX):
                     suffix = key.removeprefix(_LEGACY_PREFIX)
-                    replacement = "sockets" if suffix == "raw-sockets" else suffix
+                    replacement = _LEGACY_NAMES.get(suffix, suffix)
                     raise UnsupportedSchemaError(
                         f"{key} was renamed to x-canon-{replacement}. "
                         "Re-export the OpenRPC contract and regenerate clients."
@@ -201,15 +202,18 @@ def _error(error: Mapping[str, Any]) -> ErrorDecl:
     code = error.get("x-canon-code")
     if not isinstance(code, str) or not code:
         raise UnsupportedSchemaError("OpenRPC errors need a non-empty x-canon-code")
-    data_schema = error.get(
-        "x-canon-problem-schema", error.get("x-canon-details-schema")
-    )
+    problem_schema = error.get("x-canon-problem-schema")
+    problem_type = error.get("x-canon-problem-type")
+    if problem_schema is None or not isinstance(problem_type, str):
+        raise UnsupportedSchemaError(
+            f"OpenRPC error {code!r} carries no problem. Re-export the contract."
+        )
     return ErrorDecl(
         rpc_code=error["code"],
         code=code,
         message=error["message"],
-        details=None if data_schema is None else type_expression(data_schema),
-        problem_type=error.get("x-canon-problem-type"),
+        details=type_expression(problem_schema),
+        problem_type=problem_type,
     )
 
 
@@ -314,12 +318,10 @@ def _roots(
         for parameter in operation.params:
             roots.update(named_types(parameter.type))
         for error in operation.errors:
-            if error.data is not None:
-                roots.update(named_types(error.data))
+            roots.update(named_types(error.data))
     for notification in notifications:
         for error in notification.errors:
-            if error.details is not None:
-                roots.update(named_types(error.details))
+            roots.update(named_types(error.details))
         roots.update(named_types(notification.payload))
         roots.update(named_types(notification.message))
         if notification.params_model is not None:

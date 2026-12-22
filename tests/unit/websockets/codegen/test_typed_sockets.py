@@ -3,7 +3,6 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Annotated
-from urllib.parse import urlsplit
 
 import pytest
 from fastapi_canon.websockets import (
@@ -22,6 +21,7 @@ from fastapi_canon.websockets.codegen.bindings import bind_sockets
 from fastapi_canon.websockets.definition import RpcDefinition
 from pydantic import Field
 
+from tests.fixtures.contracts import contract_of
 from tests.fixtures.websockets import socket_of
 from tests.unit.websockets.codegen.bindings.test_bindings import EchoBinding
 from tests.unit.websockets.codegen.bindings.test_bindings import (
@@ -56,7 +56,7 @@ async def test_python_union_messages_round_trip(
     tmp_path: Path,
     api_root: str | None,
 ) -> None:
-    document = app.contract(title="Union", base_url="ws://h").to_openrpc()
+    document = contract_of(app, title="Union", base_url="ws://h").to_openrpc()
     package_name = "union_client"
     generate_python_client(
         document,
@@ -66,7 +66,7 @@ async def test_python_union_messages_round_trip(
     with imported_package(tmp_path, package_name) as package:
 
         async def opener(endpoint):
-            return LoopbackSocket(package, urlsplit(endpoint.url).path, app)
+            return await LoopbackSocket.open(package, endpoint.url, app)
 
         client = package.UnionClient.with_transports(
             UnusedTransport(), socket_opener=opener
@@ -85,7 +85,7 @@ async def test_raw_protocol_binding_and_typed_connection_share_a_client(
     mixed = RpcDefinition()
     mixed.socket("/typed", typed_session)
     mixed.socket("/echo", raw_session)
-    document = mixed.contract(title="Mixed", base_url="ws://h").to_openrpc()
+    document = contract_of(mixed, title="Mixed", base_url="ws://h").to_openrpc()
     package_name = "mixed_client"
     generate_python_client(
         document,
@@ -95,7 +95,7 @@ async def test_raw_protocol_binding_and_typed_connection_share_a_client(
     with imported_package(tmp_path, package_name) as package:
 
         async def opener(endpoint):
-            return LoopbackSocket(package, urlsplit(endpoint.url).path, mixed)
+            return await LoopbackSocket.open(package, endpoint.url, mixed)
 
         client = package.MixedClient.with_transports(
             UnusedTransport(), socket_opener=opener
@@ -116,7 +116,7 @@ def test_foreign_bindings_do_not_wrap_already_decoded_messages() -> None:
         def bind(self, context):
             raise AssertionError("Typed sockets must not invoke the binding")
 
-    document = app.contract(title="Union", base_url="ws://h").to_openrpc()
+    document = contract_of(app, title="Union", base_url="ws://h").to_openrpc()
     with pytest.raises(UnsupportedSchemaError, match="typed JSON"):
         bind_sockets(iter(build_ir(document).sockets), [Binding()], "python")
 
@@ -130,7 +130,7 @@ def test_foreign_bindings_do_not_wrap_already_decoded_messages() -> None:
     ],
 )
 def test_malformed_directional_contracts_are_rejected(messages) -> None:
-    document = app.contract(title="Union", base_url="ws://h").to_openrpc()
+    document = contract_of(app, title="Union", base_url="ws://h").to_openrpc()
     document["x-canon-sockets"][0]["messages"] = messages
     with pytest.raises(UnsupportedSchemaError, match="client/server"):
         build_ir(document)
@@ -141,7 +141,7 @@ def test_union_clients_pass_target_formatting_and_types(
     tmp_path: Path,
     api_root: str | None,
 ) -> None:
-    document = app.contract(title="Union", base_url="ws://h").to_openrpc()
+    document = contract_of(app, title="Union", base_url="ws://h").to_openrpc()
     python_root = tmp_path / "python_client"
     generate_python_client(
         document,

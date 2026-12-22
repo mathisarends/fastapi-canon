@@ -191,13 +191,12 @@ def admission_requirements(
 ) -> GateRequirements:
     gates = gate_requirements(requires, path=path)
     local = normalize_raises(raises, parameter="raises")
-    errors = (*inherited, *gates.raises, *local)
-    if not errors:
-        return gates
-    admission = admission_dependency(errors, prepare_gates=bool(gates.dependencies))
+    admission = admission_dependency(
+        tuple(dict.fromkeys((*inherited, *gates.raises, *local)))
+    )
     return GateRequirements(
         dependencies=(admission, *gates.dependencies),
-        raises=tuple(dict.fromkeys(errors)),
+        raises=admission.errors,
     )
 
 
@@ -214,18 +213,15 @@ def gate_requirements(requires: Requirements, *, path: str) -> GateRequirements:
     return GateRequirements(dependencies=dependencies, raises=gate_errors(steps))
 
 
-def admission_dependency(
-    errors: Sequence[AnyError], *, prepare_gates: bool = True
-) -> AdmissionDependency:
-    async def prepare(connection: HTTPConnection) -> AsyncGenerator[None]:
-        if not prepare_gates or not isinstance(connection, FastAPIWebSocket):
+def admission_dependency(errors: tuple[AnyError, ...]) -> AdmissionDependency:
+    async def admit(connection: HTTPConnection) -> AsyncGenerator[None]:
+        if not isinstance(connection, FastAPIWebSocket):
             yield
             return
-        admit = connection.scope["endpoint"].__canon_admission__
-        async with admit(connection, errors):
+        async with connection.scope["endpoint"].__canon_admission__(connection):
             yield
 
-    return AdmissionDependency(prepare, errors=tuple(errors))
+    return AdmissionDependency(admit, errors=errors)
 
 
 def gate_steps(requires: Requirements) -> tuple[GateStep, ...]:

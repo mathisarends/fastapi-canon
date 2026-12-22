@@ -205,9 +205,12 @@ factory must provide its own.
 
 ## Errors on the client
 
+A [declared error](07-errors.md#handle-errors-in-generated-clients) raises its own
+`ProblemError` class. All other failures share a base class:
+
 ```text
 RpcClientError
-  RpcRemoteError (declared and built-in server errors)
+  RpcRemoteError (built-in server errors)
   RpcResponseValidationError
   RpcNotificationValidationError (Python)
   RpcTransportError

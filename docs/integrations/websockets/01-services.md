@@ -239,54 +239,43 @@ connection. The default is 1024. Each item of a batch counts.
 
 ## Capacity across connections
 
-`Limits` applies to one connection. To bound a whole worker, share one middleware
-instance. It counts connections and limits parallel requests:
+`Limits` applies to one connection. To bound a whole worker, count its connections
+in a dependency with `yield` and its requests in one shared middleware instance:
 
 ```python
 import asyncio
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from contextvars import ContextVar
 
-from fastapi_canon.websockets import (
-    RpcConnectionScope,
-    Handshake,
-    Middleware,
-    RpcReject,
-    RpcRejection,
-    RpcRequestScope,
-)
+from fastapi_canon import Error
+from fastapi_canon.websockets import Middleware, RpcRequestScope
+
+
+class CapacityReached(Exception):
+    pass
+
+
+capacity_reached = Error(error=CapacityReached, status=503, code="capacity_reached")
 
 
 class SharedCapacity(Middleware):
     def __init__(self, *, connections: int, requests: int) -> None:
-        if connections < 1 or requests < 1:
-            raise ValueError("Capacity must be positive")
         self.active_connections = 0
         self.active_requests = 0
         self._connection_limit = connections
         self._requests = asyncio.Semaphore(requests)
-        self._admitted = ContextVar("connection_admitted", default=False)
 
-    @asynccontextmanager
-    async def connection(self, scope: RpcConnectionScope) -> AsyncGenerator[None, None]:
-        admitted = self.active_connections < self._connection_limit
-        if admitted:
-            self.active_connections += 1
-        token = self._admitted.set(admitted)
+    async def connection_slot(self) -> AsyncIterator[None]:
+        if self.active_connections >= self._connection_limit:
+            raise CapacityReached
+        self.active_connections += 1
         try:
             yield
         finally:
-            self._admitted.reset(token)
-            if admitted:
-                self.active_connections -= 1
-
-    async def before_accept(self, handshake: Handshake) -> None:
-        if not self._admitted.get():
-            raise RpcReject(RpcRejection.UNAVAILABLE, "Connection capacity reached")
+            self.active_connections -= 1
 
     @asynccontextmanager
-    async def request(self, scope: RpcRequestScope) -> AsyncGenerator[None, None]:
+    async def request(self, scope: RpcRequestScope) -> AsyncIterator[None]:
         async with self._requests:
             self.active_requests += 1
             try:
@@ -295,24 +284,25 @@ class SharedCapacity(Middleware):
                 self.active_requests -= 1
 ```
 
-Register that same instance as middleware and handshake hook:
+Use the same instance for both and declare the error:
 
 ```python
-from fastapi_canon.websockets import CanonWebSocketRouter
+from fastapi import Depends
 
 capacity = SharedCapacity(connections=200, requests=64)
-router = CanonWebSocketRouter(
-    tasks.path,
-    namespaces=tasks.namespaces,
+tasks = WebSocket(
+    "/rpc",
+    default_namespace="tasks",
+    raises=[capacity_reached],
+    dependencies=[Depends(capacity.connection_slot)],
     middleware=[capacity],
     limits=Limits(max_pending_requests=128),
-    before_accept=capacity.before_accept,
 )
 ```
 
-Both scopes release their permits in `finally`, so failures and disconnects cannot
-leak them. Each worker process counts separately. Streams and sockets need their
-own limits.
+The slot stays taken until the connection ends. Above the limit, Canon answers the
+handshake with status 503. Each worker process counts separately. Streams and
+sockets need their own limits.
 
 ## Idempotent methods
 

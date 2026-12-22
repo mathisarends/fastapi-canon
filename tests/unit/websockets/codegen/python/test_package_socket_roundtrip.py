@@ -1,31 +1,28 @@
-import asyncio
 import importlib
 import sys
 from collections.abc import Iterator
 from types import ModuleType
-from urllib.parse import urlsplit
+from typing import Self
 
 import pytest
-from fastapi_canon import Inject
+from fastapi_canon import Error, Inject
 from fastapi_canon.websockets import (
     Disconnect,
     MessageType,
     RpcConnectionClose,
-    RpcErrorBinding,
-    RpcRejection,
     Socket,
     SocketProtocol,
     WebSocketNamespace,
 )
 from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
 from fastapi_canon.websockets.definition import RpcDefinition
-from fastapi_canon.websockets.websocket import (
-    CLOSE_CODES,
-    REJECTION_CLOSE_CODES,
+from fastapi_canon.websockets.testing import (
+    InMemoryClientSocket,
+    InMemorySocketFactory,
 )
 
-from tests.fixtures.websockets import socket_of
-from tests.unit.websockets.testing import InMemorySocket
+from tests.fixtures.contracts import contract_of
+from tests.fixtures.websockets import app_for, socket_of
 
 PACKAGE = "browser_client"
 
@@ -34,19 +31,14 @@ class BrowserNotFound(Exception):
     pass
 
 
+BROWSER_NOT_FOUND = Error(error=BrowserNotFound, status=404, code="browser_not_found")
+
+
 browser = WebSocketNamespace("browser")
 tabs = browser.namespace("tabs")
 
 
-@socket_of(
-    browser,
-    "cdp",
-    closes=(
-        RpcErrorBinding(
-            BrowserNotFound, rejection=RpcRejection.NOT_FOUND, message="Unknown browser"
-        ),
-    ),
-)
+@socket_of(browser, "cdp")
 async def cdp(socket: Inject[Socket]) -> None:
     async for message in socket:
         if message == "done":
@@ -69,14 +61,16 @@ async def tab_cdp(tab_id: str, socket: Inject[Socket]) -> None:
 
 
 service = RpcDefinition()
-service.socket("/browser/cdp", cdp)
+service.socket("/browser/cdp", cdp, raises=(BROWSER_NOT_FOUND,))
 service.socket("/browser/tabs/{tab_id}/cdp", tab_cdp, name="tab-cdp")
 
 
 @pytest.fixture(scope="module")
 def client_package(tmp_path_factory: pytest.TempPathFactory) -> Iterator[ModuleType]:
     root = tmp_path_factory.mktemp("socket_client")
-    document = service.contract(title="Browser", base_url="ws://localhost").to_openrpc()
+    document = contract_of(
+        service, title="Browser", base_url="ws://localhost"
+    ).to_openrpc()
     generate_python_client(
         document,
         root / PACKAGE,
@@ -98,29 +92,31 @@ def client_package(tmp_path_factory: pytest.TempPathFactory) -> Iterator[ModuleT
 
 class LoopbackSocket:
     def __init__(
-        self, package: ModuleType, path: str, rpc: RpcDefinition = service
+        self,
+        package: ModuleType,
+        factory: InMemorySocketFactory,
+        client: InMemoryClientSocket,
     ) -> None:
         self._package = package
-        self.socket = InMemorySocket(path)
-        self.task = asyncio.create_task(rpc.serve(self.socket))
-        self._closed: Exception | None = None
+        self._factory = factory
+        self._client = client
+        self.socket = client.server_socket
+
+    @classmethod
+    async def open(
+        cls, package: ModuleType, url: str, rpc: RpcDefinition = service
+    ) -> Self:
+        factory = InMemorySocketFactory(app_for(rpc))
+        return cls(package, factory, await factory(url))
 
     async def receive(self) -> str | bytes:
-        if self._closed is not None:
-            raise self._closed
         try:
-            return await self.socket.client_receive()
+            return await self._client.recv()
         except Disconnect:
-            self._closed = self._close_error()
-            raise self._closed from None
+            raise self._close_error() from None
 
     def _close_error(self) -> Exception:
-        if self.socket.rejection is not None:
-            code = REJECTION_CLOSE_CODES[self.socket.rejection[0]]
-            reason = self.socket.rejection[1]
-        else:
-            close, reason = self.socket.closed or (RpcConnectionClose.NORMAL, "")
-            code = CLOSE_CODES[close]
+        code, reason = self._client.close_code, self._client.close_reason
         if code == 1000:
             return self._package.RpcStreamClosed("closed")
         failure = (
@@ -131,11 +127,10 @@ class LoopbackSocket:
         return failure(code, reason)
 
     async def send(self, message: str | bytes) -> None:
-        await self.socket.client_send(message)
+        await self._client.send(message)
 
     async def close(self) -> None:
-        await self.socket.client_disconnect()
-        await self.task
+        await self._factory.close()
 
 
 class UnusedTransport:
@@ -144,7 +139,7 @@ class UnusedTransport:
 
 def _client(package: ModuleType, opened: list | None = None):
     async def opener(endpoint):
-        socket = LoopbackSocket(package, urlsplit(endpoint.url).path)
+        socket = await LoopbackSocket.open(package, endpoint.url)
         if opened is not None:
             opened.append((endpoint, socket))
         return socket
@@ -182,7 +177,7 @@ async def test_mixed_messages_round_trip_until_a_normal_close(
 @pytest.mark.parametrize(
     ("message", "failure", "code", "reason"),
     [
-        ("missing", "RpcStreamRefused", 1008, "Unknown browser"),
+        ("missing", "RpcStreamRefused", 1008, "browser_not_found"),
         ("crash", "RpcStreamFailed", 1011, "Internal error"),
     ],
 )

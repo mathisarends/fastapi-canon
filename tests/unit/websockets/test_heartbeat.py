@@ -10,6 +10,8 @@ from fastapi_canon.websockets import (
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 
+from tests.fixtures.websockets import app_for
+
 
 async def test_ping_bypasses_saturated_handlers_and_observation():
     async with asyncio.timeout(10):
@@ -35,7 +37,7 @@ async def test_ping_bypasses_saturated_handlers_and_observation():
             middleware=[RequestRecorder()],
         )
         service.socket("/rpc", namespaces=[channel])
-        async with InMemorySocketFactory(service) as factory:
+        async with InMemorySocketFactory(app_for(service)) as factory:
             client = await factory("ws://test/rpc")
             await client.send(
                 json.dumps({"jsonrpc": "2.0", "id": 1, "method": "test.work"})

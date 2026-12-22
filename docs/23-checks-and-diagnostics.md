@@ -116,7 +116,7 @@ Every service an RPC method, message stream or RPC gate injects needs an APP,
 SESSION or REQUEST binding. Register missing services in `Feature(providers=[...])`.
 
 Canon supplies `Connection`, path models and the mount's `context=` value itself.
-Custom resolvers, binary streams and sockets are `skipped`.
+Binary streams and sockets are `skipped`.
 
 ## Explain the installed HTTP composition
 

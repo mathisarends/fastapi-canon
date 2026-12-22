@@ -793,15 +793,21 @@
       "closes": [
         {
           "code": 1008,
-          "x-canon-code": "browser_not_found",
-          "reason": "Unknown browser"
+          "reason": "browser_not_found"
         }
       ],
       "x-canon-protocol": {
         "name": "cdp",
         "version": "1.3",
         "encoding": "json"
-      }
+      },
+      "x-canon-handshake-errors": [
+        {
+          "status": 404,
+          "code": "browser_not_found",
+          "title": "Unknown browser"
+        }
+      ]
     }
   ]
 }

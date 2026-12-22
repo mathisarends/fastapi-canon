@@ -15,7 +15,6 @@ from .connection import (
     Disconnect,
     Handshake,
     RpcConnectionClose,
-    RpcRejection,
     RpcWebSocket,
 )
 from .constants import LOGGER_NAME
@@ -63,10 +62,11 @@ class RpcRequestContext:
 @dataclass(frozen=True, slots=True)
 class RpcConnectionOutcome:
     accepted: bool
-    rejection: RpcRejection | None
     close_code: RpcConnectionClose | None
     raw_close_code: int | None
     duration_seconds: float
+    status: int | None = None
+    code: str | None = None
     error: BaseException | None = None
     cancelled: bool = False
     accepted_duration_seconds: float | None = None
@@ -222,13 +222,12 @@ async def middleware_scope(
                     )
                 case RpcConnectionScope():
                     scope.outcome = RpcConnectionOutcome(
-                        False,
-                        None,
-                        None,
-                        None,
-                        duration_seconds,
-                        error,
-                        cancelled,
+                        accepted=False,
+                        close_code=None,
+                        raw_close_code=None,
+                        duration_seconds=duration_seconds,
+                        error=error,
+                        cancelled=cancelled,
                     )
         interrupted: BaseException | None = None
         for manager in reversed(entered):
@@ -263,8 +262,7 @@ class ServingState:
         self.activity = activity
         self._started_at = time.perf_counter()
         self.error: BaseException | None = None
-        self.disconnect_error: BaseException | None = None
-        self.rejection: RpcRejection | None = None
+        self.denial: tuple[int, str] | None = None
         self.accepted_at: float | None = None
         self.cancelled = False
 
@@ -272,21 +270,18 @@ class ServingState:
         if isinstance(error, asyncio.CancelledError):
             self.cancelled = True
         if (
-            error is not self.disconnect_error
-            and (self.error is None or isinstance(self.error, asyncio.CancelledError))
-            and not isinstance(error, Disconnect)
-        ):
+            self.error is None or isinstance(self.error, asyncio.CancelledError)
+        ) and not isinstance(error, Disconnect):
             self.error = error
-
-    def record_rejection(self, rejection: RpcRejection) -> None:
-        self.rejection = rejection
 
     def finish(self) -> None:
         connection = self.scope.connection
         finished = time.perf_counter()
+        status, code = (None, None) if self.denial is None else self.denial
         self.scope.outcome = RpcConnectionOutcome(
             accepted=self.accepted_at is not None,
-            rejection=self.rejection,
+            status=status,
+            code=code,
             close_code=None if connection is None else connection.close_code,
             raw_close_code=None if connection is None else connection.raw_close_code,
             duration_seconds=finished - self._started_at,
@@ -313,67 +308,35 @@ def record_error(error: BaseException) -> None:
         state.record_error(error)
 
 
-def record_rejection(rejection: RpcRejection) -> None:
-    state = _serving.get()
-    if state is not None:
-        state.record_rejection(rejection)
-
-
 @asynccontextmanager
 async def serving_scope(
     endpoint: RpcServedEndpoint,
     socket: RpcWebSocket,
-    middleware: Sequence[RpcMiddlewareLike] = (),
     *,
     defaults: Sequence[RpcMiddlewareLike] = (),
 ) -> AsyncGenerator[ServingState | None, None]:
-    active = _serving.get()
-    if (
-        active is not None
-        and active.socket is socket
-        and active.scope.endpoint is endpoint
-    ):
-        additional = tuple(
-            item
-            for item in middleware
-            if not any(item is configured for configured in active.middleware)
-        )
-        if not additional:
-            yield active
-            return
-        previous = active.middleware, active.activity
-        active.middleware = (*active.middleware, *additional)
-        active.activity = activity_for(active.middleware)
-        try:
-            async with _connection_middleware(active, additional):
-                yield active
-        finally:
-            active.middleware, active.activity = previous
-        return
-    local = (*middleware, *endpoint.middleware)
+    declared = endpoint.middleware
     automatic = (
         item
         for item in defaults
-        if not any(isinstance(explicit, type(item)) for explicit in local)
+        if not any(isinstance(explicit, type(item)) for explicit in declared)
     )
-    chain = (*local, *automatic)
-    if not chain:
-        token = _serving.set(None) if active is not None else None
-        try:
-            yield None
-        finally:
-            if token is not None:
-                _serving.reset(token)
-        return
-    state = ServingState(
-        RpcConnectionScope(endpoint, socket.handshake),
-        socket,
-        chain,
-        activity=activity_for(chain),
+    chain = (*declared, *automatic)
+    state = (
+        ServingState(
+            RpcConnectionScope(endpoint, socket.handshake),
+            socket,
+            chain,
+            activity=activity_for(chain),
+        )
+        if chain
+        else None
     )
     token = _serving.set(state)
     try:
-        async with _connection_middleware(state, chain):
+        async with (
+            nullcontext() if state is None else _connection_middleware(state, chain)
+        ):
             yield state
     finally:
         _serving.reset(token)

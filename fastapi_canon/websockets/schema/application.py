@@ -157,7 +157,7 @@ def application_rpc_contract(
         sockets=sockets,
         version=versions.pop(),
     )
-    contract = contract_from_endpoints(
+    return contract_from_endpoints(
         sorted(endpoints, key=lambda item: item.name),
         protocol,
         title=app.title,
@@ -165,5 +165,5 @@ def application_rpc_contract(
         description=app.description,
         base_url=base_url,
         variables=variables,
+        registry=installed_catalog(app),
     )
-    return contract.with_error_catalog(installed_catalog(app))

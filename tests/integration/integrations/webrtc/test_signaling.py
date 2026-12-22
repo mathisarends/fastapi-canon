@@ -293,7 +293,10 @@ async def test_declared_error_rejects_before_acceptance() -> None:
         with pytest.raises(InvalidStatus) as busy:
             await connect(f"{base}/view/busy")
         assert busy.value.response.status_code == 409
-        assert not busy.value.response.body
+        body = busy.value.response.body
+        assert body is not None
+        assert json.loads(body)["code"] == "busy"
+        assert b"private" not in body
 
 
 async def test_connected_viewer_cannot_outlive_its_credentials() -> None:

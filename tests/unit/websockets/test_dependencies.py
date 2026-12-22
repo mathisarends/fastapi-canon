@@ -5,6 +5,7 @@ from typing import Annotated, Any, cast
 
 import pytest
 from fastapi_canon import Inject
+from fastapi_canon.errors import ContainerUnavailableError
 from fastapi_canon.websockets.dependencies import (
     ContextResolver,
     EmptyResolver,
@@ -64,8 +65,8 @@ class ConnectionResolver(Resolver):
         yield self.connection
 
 
-async def test_empty_resolver_explains_that_no_dependency_is_configured() -> None:
-    with pytest.raises(LookupError, match="No RPC resolver"):
+async def test_empty_resolver_explains_how_to_provide_a_container() -> None:
+    with pytest.raises(ContainerUnavailableError, match=r"Value.*Composition"):
         await EmptyResolver().resolve(Value)
 
 
@@ -111,10 +112,6 @@ async def test_connection_scope_supports_context_and_connection_hooks() -> None:
     plain = Resolver({})
     direct = Value("direct")
 
-    async with connection_scope(plain) as entered:
-        assert entered is plain
-    async with connection_scope(plain, direct) as entered:
-        assert await entered.resolve(Value) is direct
     async with connection_scope(plain, {Value: direct}) as entered:
         assert await entered.resolve(Value) is direct
 

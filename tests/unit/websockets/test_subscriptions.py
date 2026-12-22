@@ -4,28 +4,27 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import pytest
+from fastapi_canon import Error
 from fastapi_canon.websockets import (
     Limits,
     Middleware,
-    RpcErrorBinding,
-    ServeOptions,
     WebSocketNamespace,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
-from fastapi_canon.websockets.testing import RpcTestClient
 
+from tests.fixtures.contracts import contract_of
 from tests.fixtures.lifetimes import cancelling, closed_after
-from tests.fixtures.websockets import CamelModel
+from tests.fixtures.websockets import CamelModel, app_for, server_for
 from tests.unit.websockets.deadlines import ControlledDeadlines
-from tests.unit.websockets.tasks import served
-from tests.unit.websockets.testing import InMemorySocket
+from tests.unit.websockets.tasks import serve, served
+from tests.unit.websockets.testing import InMemorySocket, RpcTestClient
 
 
 @pytest.mark.parametrize("interrupt", ["timeout", "cancel"])
 async def test_subscription_ack_is_not_followed_by_a_second_response(
     monkeypatch, interrupt
 ):
-    from fastapi_canon.websockets.dependencies import as_resolver
+    from fastapi_canon.websockets.dependencies import EmptyResolver
     from fastapi_canon.websockets.envelopes import RpcRequestEnvelope
     from fastapi_canon.websockets.server import (
         CLIENT_CANCEL,
@@ -55,11 +54,13 @@ async def test_subscription_ack_is_not_followed_by_a_second_response(
 
     session = SubscriptionSession(
         channel.protocol.subscriptions,
-        as_resolver(None),
+        EmptyResolver(),
         send,
         limit=1,
-        server=channel.create_server(
-            limits=Limits(request_timeout_seconds=5), middleware=[BlockingCleanup()]
+        server=server_for(
+            channel,
+            limits=Limits(request_timeout_seconds=5),
+            middleware=[BlockingCleanup()],
         ),
     )
     task = asyncio.create_task(
@@ -170,7 +171,13 @@ class SessionMissing(Exception):
         self.session_id = session_id
 
 
-SESSION_MISSING = RpcErrorBinding(SessionMissing, details=SessionParams)
+SESSION_MISSING = Error(
+    error=SessionMissing,
+    status=404,
+    code="session_missing",
+    extensions_model=SessionParams,
+    extensions=lambda error: SessionParams(session_id=error.session_id),
+)
 
 
 def session_service(raises):
@@ -190,7 +197,7 @@ def session_service(raises):
 
 
 async def stream_failure(service):
-    async with RpcTestClient(service, "/rpc") as client:
+    async with RpcTestClient(app_for(service), "/rpc") as client:
         response = await client.request("session.events.open", {"sessionId": "abc"})
         _, first = await client.next_notification(timeout_seconds=1)
         _, terminal = await client.next_notification(timeout_seconds=1)
@@ -200,31 +207,32 @@ async def stream_failure(service):
     return terminal["error"]
 
 
-async def test_declared_subscription_failures_use_scoped_bindings() -> None:
+async def test_declared_subscription_failures_carry_the_problem() -> None:
     service = session_service([SESSION_MISSING])
-    document = service.contract(
-        title="Sessions", base_url="ws://localhost"
-    ).to_openrpc()
+    document = contract_of(service, title="Sessions").to_openrpc()
     subscription = document["x-rpc-streams"][0]
-    assert subscription["errors"][0]["x-canon-details-schema"] == {
-        "$ref": "#/components/schemas/SessionParams"
-    }
+    assert subscription["errors"][0]["x-canon-code"] == "session_missing"
+    schema = document["components"]["schemas"]["SessionMissingProblem"]
+    assert "sessionId" in schema["properties"]
     error = await stream_failure(service)
-    assert error["data"]["code"] == "session_missing"
+    assert error["code"] == -32000
     assert error["message"] == "Session missing"
-    assert error["data"]["details"] == {"sessionId": "abc"}
+    problem = error["data"]["problem"]
+    assert problem["code"] == "session_missing"
+    assert problem["sessionId"] == "abc"
 
 
 async def test_undeclared_subscription_failures_are_internal_errors(caplog) -> None:
     service = session_service([])
-    document = service.contract(
-        title="Sessions", base_url="ws://localhost"
-    ).to_openrpc()
+    document = contract_of(service, title="Sessions").to_openrpc()
     assert "errors" not in document["x-rpc-streams"][0]
     error = await stream_failure(service)
     assert error["data"]["code"] == "internal_error"
     assert error["message"] == "Internal error"
-    assert "RPC method session.events failed" in caplog.text
+    assert (
+        "RPC operation session.events raised undeclared error session_missing"
+        in caplog.text
+    )
 
 
 async def test_subscription_params_notifications_and_cleanup() -> None:
@@ -243,7 +251,7 @@ async def test_subscription_params_notifications_and_cleanup() -> None:
         service = RpcDefinition()
         service.socket("/rpc", namespaces=(channel,))
         socket = InMemorySocket("/rpc")
-        task = asyncio.create_task(service.serve(socket))
+        task = asyncio.create_task(serve(service, socket))
         await asyncio.sleep(0)
         await socket.client_send(
             json.dumps(
@@ -310,16 +318,12 @@ async def test_stream_limit_and_contract() -> None:
             await asyncio.Future()
             yield SessionEvent(value=params.session_id)
 
-        service = RpcDefinition()
+        service = RpcDefinition(limits=Limits(max_streams=1))
         service.socket("/rpc", namespaces=(channel,))
-        document = service.contract(
-            title="Session", base_url="ws://localhost"
-        ).to_openrpc()
+        document = contract_of(service, title="Session").to_openrpc()
         assert document["x-rpc-streams"][0]["name"] == "session.events"
         socket = InMemorySocket("/rpc")
-        task = asyncio.create_task(
-            service.serve(socket, ServeOptions(limits=Limits(max_streams=1)))
-        )
+        task = asyncio.create_task(serve(service, socket))
         await asyncio.sleep(0)
         for request_id in (1, 2):
             await socket.client_send(
@@ -339,7 +343,7 @@ async def test_stream_limit_and_contract() -> None:
 
 
 def blocked_handshake_session(sending, release, responses):
-    from fastapi_canon.websockets.dependencies import as_resolver
+    from fastapi_canon.websockets.dependencies import EmptyResolver
     from fastapi_canon.websockets.subscriptions import SubscriptionSession
 
     channel = WebSocketNamespace("session")
@@ -357,10 +361,10 @@ def blocked_handshake_session(sending, release, responses):
 
     return SubscriptionSession(
         channel.protocol.subscriptions,
-        as_resolver(None),
+        EmptyResolver(),
         send,
         limit=1,
-        server=channel.create_server(),
+        server=server_for(channel),
     )
 
 
@@ -418,7 +422,7 @@ async def test_stream_cancel_is_idempotent_and_preserves_the_connection() -> Non
 
     service = RpcDefinition()
     service.socket("/rpc", namespaces=[channel])
-    async with asyncio.timeout(5), RpcTestClient(service, "/rpc") as client:
+    async with asyncio.timeout(5), RpcTestClient(app_for(service), "/rpc") as client:
         opened = await client.request("jobs.progress.open")
         await client.next_notification()
         assert await client.request("jobs.progress.cancel", opened) is None

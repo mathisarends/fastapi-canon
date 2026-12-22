@@ -15,10 +15,7 @@ from fastapi_canon import Composition, Error, Feature, Inject, Router, authentic
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.websockets import (
     Middleware,
-    ProtocolDefinitionError,
     RpcConnectionScope,
-    RpcErrorBinding,
-    RpcRejection,
     Socket,
     WebSocket,
 )
@@ -37,8 +34,8 @@ class Unknown(Exception):
     pass
 
 
-UNAUTHORIZED = RpcErrorBinding(Unauthorized, rejection=RpcRejection.UNAUTHORIZED)
-UNKNOWN = RpcErrorBinding(Unknown, rejection=RpcRejection.NOT_FOUND)
+UNAUTHORIZED = Error(error=Unauthorized, status=401, code="sign_in_required")
+UNKNOWN = Error(error=Unknown, status=404, code="unknown_user")
 
 
 async def authenticate(
@@ -65,7 +62,7 @@ class Recorder(Middleware):
             self.events.append(f"{self.label}:close")
 
 
-@authenticated(error=Error(error=Unauthorized, status=401, code="sign_in_required"))
+@authenticated(error=UNAUTHORIZED)
 async def signed_in(connection: HTTPConnection) -> User:
     return await authenticate(connection.headers.get("X-User"))
 
@@ -77,7 +74,7 @@ def test_context_admits_each_connection_before_accepting_it(kind: str) -> None:
     endpoint = {
         "context": authenticate,
         "middleware": [Recorder("first", events), Recorder("second", events)],
-        "rejects": [UNAUTHORIZED],
+        "raises": [UNAUTHORIZED],
     }
     if kind == "channel":
         session = WebSocket("/session", default_namespace="me", **endpoint)
@@ -153,18 +150,37 @@ def test_one_error_declaration_answers_http_and_rejects_the_handshake() -> None:
             pass
 
     assert (problem.status_code, problem.json()["code"]) == (401, "sign_in_required")
-    assert (denied.value.status_code, denied.value.text) == (401, "Sign in first")
+    assert denied.value.json() == problem.json()
+    assert denied.value.json()["title"] == "Sign in first"
 
 
-def test_error_status_without_a_rejection_is_refused_at_declaration() -> None:
-    conflict = Error(error=Unknown, status=409, code="user_conflict")
+@pytest.mark.parametrize(
+    ("status", "close_code"), [(409, 1008), (429, 1013), (500, 1011), (503, 1013)]
+)
+def test_every_declared_status_denies_the_handshake_or_closes_the_connection(
+    status: int, close_code: int
+) -> None:
+    failure = Error(error=Unknown, status=status, code="user_failure")
+    router = Router(raises=[failure])
 
-    with pytest.raises(ProtocolDefinitionError, match="status 409"):
-        Router(raises=[conflict]).stream("/session")(_frames)
+    @router.stream("/session", context=authenticate)
+    async def frames(user: Inject[User]) -> AsyncIterator[bytes]:
+        yield user.name.encode()
+        raise Unknown
 
-
-async def _frames() -> AsyncIterator[bytes]:
-    yield b""
+    app = Composition(features=[Feature(name="me", routers=[router])]).build(FastAPI())
+    with TestClient(app) as client:
+        with (
+            pytest.raises(WebSocketDenialResponse) as denied,
+            client.websocket_connect("/session", headers={"X-User": "unknown"}),
+        ):
+            pass
+        assert denied.value.status_code == status
+        assert denied.value.json()["code"] == "user_failure"
+        with client.websocket_connect("/session", headers={"X-User": "ada"}) as socket:
+            assert socket.receive_bytes() == b"ada"
+            closed = socket.receive()
+    assert (closed["code"], closed["reason"]) == (close_code, "user_failure")
 
 
 @pytest.mark.parametrize("native_wrapper", [False, True])
@@ -178,7 +194,7 @@ def test_mount_context_is_preserved_through_router_inclusion(
         "/me",
         context=authenticate,
         middleware=[Middleware()],
-        rejects=[UNAUTHORIZED, UNKNOWN],
+        raises=[UNAUTHORIZED, UNKNOWN],
     )
     async def me(user: Inject[User]) -> AsyncIterator[bytes]:
         yield user.name.encode()

@@ -142,10 +142,11 @@ def test_route_metadata_is_preserved(document: dict[str, Any]) -> None:
             "servers": [{"name": "secondary", "url": "wss://secondary"}],
             "errors": [
                 {
-                    "code": -32004,
+                    "code": -32000,
                     "message": "Missing",
                     "x-canon-code": "greeting_missing",
-                    "x-canon-details-schema": {
+                    "x-canon-problem-type": "urn:example:greeting_missing",
+                    "x-canon-problem-schema": {
                         "$ref": "#/components/schemas/MissingData"
                     },
                 }
@@ -167,6 +168,7 @@ def test_route_metadata_is_preserved(document: dict[str, Any]) -> None:
     assert route.server == "secondary"
     assert route.errors[0].code == "greeting_missing"
     assert route.errors[0].data == NamedType("MissingData")
+    assert route.errors[0].problem_type == "urn:example:greeting_missing"
 
 
 def test_contract_servers_are_lowered(document: dict[str, Any]) -> None:
@@ -277,7 +279,7 @@ def test_documents_with_client_methods_are_rejected(
         ({"x-canon-sockets": [{"x-rpckit-protocol": {}}]}, "x-canon-protocol"),
         (
             {"methods": [{"errors": [{"x-rpckit-details-schema": {}}]}]},
-            "x-canon-details-schema",
+            "x-canon-problem-schema",
         ),
         (
             {

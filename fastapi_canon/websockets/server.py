@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 import time
 from asyncio import timeout_at
 from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
@@ -9,9 +8,10 @@ from contextlib import asynccontextmanager, nullcontext
 from dataclasses import replace
 from typing import Any
 
+from fastapi_canon.error import AnyError
+
 from .codec import RpcCodec
 from .connection import Connection, Limits
-from .constants import LOGGER_NAME
 from .dependencies import RpcResolver
 from .dispatch import RpcDispatcher
 from .envelopes import (
@@ -22,15 +22,11 @@ from .envelopes import (
 )
 from .errors import (
     RpcError,
-    RpcErrorMapper,
-    RpcInternalError,
     RpcInvalidRequestError,
     RpcParseError,
     RpcRequestCancelledError,
     RpcRequestTimeoutError,
-    bind_contracts,
-    contract_for,
-    contract_of,
+    operation_error,
 )
 from .middleware import (
     RpcEndpointInfo,
@@ -51,14 +47,12 @@ from .request_metadata import (
 type RpcResponse = RpcSuccess | RpcFailure
 type RpcResponseMessage = RpcResponse | list[RpcResponse] | None
 
-logger: logging.Logger = logging.getLogger(LOGGER_NAME)
 CLIENT_CANCEL = object()
 
 
 class RpcServer:
     _protocol: RpcProtocol
     _dispatcher: RpcDispatcher
-    _error_mapper: RpcErrorMapper | None
     _middleware: tuple[RpcMiddlewareLike, ...]
     _endpoint: RpcEndpointInfo | None
     _connection: Connection | None
@@ -69,9 +63,7 @@ class RpcServer:
     _scope_methods: dict[str, RpcMethodDefinition]
 
     def __init__(self) -> None:
-        raise TypeError(
-            "RpcServer instances are created by WebSocketNamespace.create_server()"
-        )
+        raise TypeError("RpcServer instances are created by Canon")
 
     @classmethod
     def from_protocol(
@@ -79,7 +71,6 @@ class RpcServer:
         protocol: RpcProtocol,
         *,
         resolver: RpcResolver | None = None,
-        error_mapper: RpcErrorMapper | None = None,
         connection: Connection | None = None,
         limits: Limits | None = None,
         middleware: Sequence[RpcMiddlewareLike] = (),
@@ -88,7 +79,6 @@ class RpcServer:
         server = cls.__new__(cls)
         server._protocol = protocol
         server._dispatcher = RpcDispatcher(protocol, resolver=resolver)
-        server._error_mapper = error_mapper
         server._middleware = tuple(middleware)
         server._endpoint = endpoint
         server._connection = connection
@@ -224,7 +214,7 @@ class RpcServer:
         error: Exception,
         *,
         method: str | None = None,
-        declared: tuple[type[RpcError], ...] = (),
+        declared: tuple[AnyError, ...] = (),
     ) -> RpcFailure:
         rpc_error = self.map_error(error, method, declared=declared)
         return RpcFailure.from_error(request_id, rpc_error)
@@ -234,51 +224,14 @@ class RpcServer:
         error: Exception,
         method: str | None = None,
         *,
-        declared: tuple[type[RpcError], ...] = (),
+        declared: tuple[AnyError, ...] = (),
     ) -> RpcError:
-        mapped: RpcError | None
-        if isinstance(error, RpcError):
-            mapped = error
-        elif (
-            contract := contract_for(
-                error,
-                bind_contracts(
-                    contract
-                    for declared_error in declared
-                    if (contract := contract_of(declared_error)) is not None
-                ),
-            )
-        ) is not None:
-            try:
-                mapped = contract.to_error(error)
-            except Exception:
-                logger.exception(
-                    "RPC error binding %s failed for method %s", contract.code, method
-                )
-                return RpcInternalError()
-        else:
-            try:
-                mapped = (
-                    self._error_mapper(error)
-                    if self._error_mapper is not None
-                    else None
-                )
-                if mapped is not None and not isinstance(mapped, RpcError):
-                    raise TypeError("RPC error mapper must return RpcError or None")
-            except Exception:
-                logger.exception("RPC error mapper failed for method %s", method)
-                return RpcInternalError()
-        if mapped is not None:
-            if not mapped.is_builtin and not isinstance(mapped, declared):
-                logger.error(
-                    "RPC method %s raised undeclared error %s",
-                    method,
-                    type(mapped).__name__,
-                )
-                return RpcInternalError()
-            return mapped
-        logger.error("RPC method %s failed", method, exc_info=error)
-        return RpcInternalError()
+        return operation_error(
+            error,
+            method,
+            declared=declared,
+            registry=self._protocol.error_registry,
+        )
 
     def _request_timeout(self, raw_request: object) -> float | None:
         method = self._methods.get(_request_method(raw_request) or "")
@@ -387,7 +340,7 @@ class RpcServer:
         error: Exception,
         *,
         scope: RpcRequestScope | None = None,
-        declared: tuple[type[RpcError], ...] = (),
+        declared: tuple[AnyError, ...] = (),
     ) -> RpcFailure | None:
         mapped = self.map_error(
             error,

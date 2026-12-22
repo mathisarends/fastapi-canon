@@ -1,7 +1,13 @@
 import sys
 
 import pytest
-from fastapi_canon.websockets import RpcCodec, RpcParseError, RpcSuccess
+from fastapi_canon.websockets import (
+    RpcCodec,
+    RpcSuccess,
+)
+from fastapi_canon.websockets.errors import (
+    RpcParseError,
+)
 
 
 @pytest.mark.parametrize(

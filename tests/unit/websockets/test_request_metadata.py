@@ -11,6 +11,8 @@ from fastapi_canon.websockets.request_metadata import (
 )
 from pydantic import BaseModel, ValidationError
 
+from tests.fixtures.websockets import server_for
+
 
 @pytest.mark.parametrize(
     "metadata",
@@ -39,7 +41,7 @@ async def test_invalid_metadata_is_rejected_before_handler_or_scope_adoption(met
             observed.append(scope.metadata)
             yield
 
-    server = channel.create_server(middleware=[Observe()])
+    server = server_for(channel, middleware=[Observe()])
     result = await server.handle(
         {"jsonrpc": "2.0", "method": "demo.ping", "id": 1, "meta": metadata}
     )
@@ -67,7 +69,7 @@ async def test_metadata_is_immutable_independent_of_named_params_and_batch_membe
                 scope.metadata["traceparent"] = "changed"
             yield
 
-    server = channel.create_server(middleware=[Observe()])
+    server = server_for(channel, middleware=[Observe()])
     requests = [
         {
             "jsonrpc": "2.0",

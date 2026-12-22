@@ -13,6 +13,8 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
+from tests.fixtures.websockets import server_for
+
 
 async def test_typescript_middleware_wire_metadata_server_parent_and_controls(
     compiled_typescript_sdk, document
@@ -203,8 +205,8 @@ async def test_typescript_middleware_wire_metadata_server_parent_and_controls(
     async def greeted() -> dict[str, list[str]]:
         return {"names": []}
 
-    server = channel.create_server(
-        middleware=[OpenTelemetry(tracer_provider=provider, metrics=False)]
+    server = server_for(
+        channel, middleware=[OpenTelemetry(tracer_provider=provider, metrics=False)]
     )
     assert (await server.handle(request)).result == {"names": []}
     span = exporter.get_finished_spans()[0]

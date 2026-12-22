@@ -151,15 +151,15 @@ class ErrorDecl:
     rpc_code: int
     code: str
     message: str
-    details: TypeExpr | None = None
-    problem_type: str | None = None
+    details: TypeExpr
+    problem_type: str
 
     @property
     def name(self) -> str:
         return self.code
 
     @property
-    def data(self) -> TypeExpr | None:
+    def data(self) -> TypeExpr:
         return self.details
 
 

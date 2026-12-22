@@ -7,14 +7,11 @@ from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from math import isfinite
 
+from starlette.exceptions import HTTPException
+
 from fastapi_canon.errors import ConfigurationError
 
-from .connection import (
-    Connection,
-    RpcConnectionClose,
-    RpcRejection,
-    RpcWebSocket,
-)
+from .connection import Connection, RpcConnectionClose
 
 
 def current_drain_session() -> _DrainSession | None:
@@ -50,21 +47,20 @@ class RpcDrain:
             self._task.add_done_callback(_consume)
         await asyncio.shield(self._task)
 
-    @asynccontextmanager
-    async def session(
-        self, socket: RpcWebSocket
-    ) -> AsyncGenerator[_DrainSession | None, None]:
+    def ensure_open(self) -> None:
         if self.draining:
-            await socket.reject(RpcRejection.UNAVAILABLE, "Server restarting")
-            yield None
-            return
+            raise HTTPException(503, "Server restarting")
+
+    @asynccontextmanager
+    async def session(self) -> AsyncGenerator[None]:
+        self.ensure_open()
         task = asyncio.current_task()
         assert task is not None
         session = _DrainSession(task)
         self._sessions.add(session)
         token = _active_session.set(session)
         try:
-            yield session
+            yield
         finally:
             _active_session.reset(token)
             self._sessions.discard(session)

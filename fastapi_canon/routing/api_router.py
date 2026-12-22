@@ -17,7 +17,6 @@ from fastapi_canon.traversal import iter_contract_routes
 from .gates import (
     Requirements,
     admission_dependency,
-    admission_requirements,
     gate_requirements,
 )
 from .http import APIRouteOptions as APIRouteOptions
@@ -35,8 +34,6 @@ if TYPE_CHECKING:
         MessageType,
         RpcDrain,
         RpcMiddlewareLike,
-        RpcRejectionDeclaration,
-        RpcRejections,
         SocketProtocol,
         WebSocket,
     )
@@ -45,8 +42,6 @@ if TYPE_CHECKING:
 class WebSocketOptions(TypedDict, total=False):
     version: int
     context: Callable[..., Awaitable[Any]] | None
-    rejects: Sequence[RpcRejectionDeclaration]
-    rejections: RpcRejections | None
     middleware: Sequence[RpcMiddlewareLike]
     limits: Limits | None
     drain: RpcDrain | None
@@ -167,30 +162,24 @@ class Router(CanonRouter):
         subprotocol: str | None = None,
         **options: Unpack[WebSocketOptions],
     ) -> Callable[[Stream], Stream]:
-        from fastapi_canon.websockets.adapters import (
-            CanonWebSocketRouter,
-            RouterMount,
-            mount_stream,
-        )
+        from fastapi_canon.websockets.adapters import RouterMount, mount_stream
 
-        gates = admission_requirements(
-            requires, path=self.prefix + path, inherited=self.raises, raises=raises
-        )
-        connection = _connection_options(options, gates.raises)
-        mount = RouterMount(
-            path=path,
-            name=name,
+        mount = RouterMount.declare(
+            self,
+            path,
+            requires=requires,
+            raises=raises,
             dependencies=dependencies,
-            gates=gates.dependencies,
+            name=name,
             subprotocol=subprotocol,
+            **options,
         )
 
         def decorate(stream: Stream) -> Stream:
             registries = mount_stream(
                 self,
-                CanonWebSocketRouter(prefix=self.prefix, **connection),
                 mount,
-                stream=stream,
+                stream,
                 content_type=content_type,
                 input_content_type=input_content_type,
                 summary=summary,
@@ -206,7 +195,6 @@ class Router(CanonRouter):
         *,
         protocol: SocketProtocol | None = None,
         messages: Sequence[MessageType] | None = None,
-        closes: Sequence[RpcRejectionDeclaration] = (),
         summary: str | None = None,
         name: str | None = None,
         dependencies: Sequence[Depends] = (),
@@ -215,33 +203,26 @@ class Router(CanonRouter):
         subprotocol: str | None = None,
         **options: Unpack[WebSocketOptions],
     ) -> Callable[[Handler], Handler]:
-        from fastapi_canon.websockets.adapters import (
-            CanonWebSocketRouter,
-            RouterMount,
-            mount_socket,
-        )
+        from fastapi_canon.websockets.adapters import RouterMount, mount_socket
 
-        gates = admission_requirements(
-            requires, path=self.prefix + path, inherited=self.raises, raises=raises
-        )
-        connection = _connection_options(options, gates.raises)
-        mount = RouterMount(
-            path=path,
-            name=name,
+        mount = RouterMount.declare(
+            self,
+            path,
+            requires=requires,
+            raises=raises,
             dependencies=dependencies,
-            gates=gates.dependencies,
+            name=name,
             subprotocol=subprotocol,
+            **options,
         )
 
         def decorate(handler: Handler) -> Handler:
             registries = mount_socket(
                 self,
-                CanonWebSocketRouter(prefix=self.prefix, **connection),
                 mount,
-                handler=handler,
+                handler,
                 protocol=protocol,
                 messages=messages,
-                closes=closes,
                 summary=summary,
             )
             self._included_error_registries.extend(registries)
@@ -331,15 +312,6 @@ class Router(CanonRouter):
                 "Use @router.socket for gates or put native "
                 "handlers on a separate router."
             )
-
-
-def _connection_options(
-    options: WebSocketOptions, raises: Sequence[AnyError]
-) -> WebSocketOptions:
-    unknown = options.keys() - WebSocketOptions.__optional_keys__
-    if unknown:
-        raise TypeError(f"Unexpected WebSocket option {min(unknown)!r}")
-    return {**options, "rejects": (*options.get("rejects", ()), *raises)}
 
 
 def _websocket_path(path: str) -> str:

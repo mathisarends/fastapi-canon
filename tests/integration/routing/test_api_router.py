@@ -31,7 +31,6 @@ from fastapi_canon.errors import (
     ResponseConfigurationError,
 )
 from fastapi_canon.websockets import (
-    CanonWebSocketRouter,
     Connection,
     WebSocket,
     WebSocketNamespace,
@@ -183,77 +182,25 @@ def test_composed_channels_resolve_services_and_close_their_scopes(
     assert opened == closed == ([1, 2] if scope is Scope.REQUEST else [1])
 
 
-@pytest.mark.parametrize("include_provider", [False, True])
-def test_composed_channels_preserve_an_explicit_resolver(
-    include_provider: bool,
-) -> None:
-    class Stores(Provider):
-        @provide(scope=Scope.APP)
-        def store(self) -> Store:
-            return Store(1)
-
-    async def resolve(dependency: type[Any]) -> Store:
-        assert dependency is Store
-        return Store(42)
-
-    channel = WebSocketNamespace()
-
-    @channel.method("read")
-    async def read(store: Inject[Store]) -> int:
-        return store.identifier
-
-    router = CanonWebSocketRouter("/session", namespaces=[channel], resolver=resolve)
-    composition = Composition(
-        features=[
-            Feature(
-                name="stores",
-                routers=[router],
-                providers=[Stores()] if include_provider else [],
-            )
-        ]
-    )
-    app = FastAPI()
-    report = composition.check(app)
-    assert not report.has_errors
-    assert any(
-        check.name.startswith("rpc.method_dependencies:") and check.status == "skipped"
-        for check in report.checks
-    )
-    composition.build(app)
-
-    async def scenario() -> int:
-        async with (
-            app.router.lifespan_context(app),
-            _connection(app, "/session") as (incoming, outgoing),
-        ):
-            await _send(incoming, 1, "read")
-            return (await _receive(outgoing))["result"]
-
-    assert asyncio.run(scenario()) == 42
-
-
-def test_rpc_preflight_accepts_context_and_hook_values_without_providers() -> None:
+def test_rpc_preflight_accepts_context_values_without_providers() -> None:
     events: list[str] = []
 
-    async def store_hook() -> Store:
-        events.append("hook")
+    async def open_store() -> Store:
+        events.append("dependency")
         return Store(42)
 
-    async def context(store: Inject[Store]) -> Rename:
+    async def context(store: Annotated[Store, Depends(open_store)]) -> Rename:
         events.append("context")
         return Rename(title=str(store.identifier))
 
-    channel = WebSocketNamespace()
+    channel = WebSocket("/session", context=context)
 
     @channel.method("read")
-    async def read(
-        store: Inject[Store], data: Inject[Rename], connection: Inject[Connection]
-    ) -> str:
-        return f"{store.identifier}:{data.title}:{connection.path}"
+    async def read(data: Inject[Rename], connection: Inject[Connection]) -> str:
+        return f"{data.title}:{connection.path}"
 
-    router = CanonWebSocketRouter(
-        "/session", namespaces=[channel], context=context, hooks=(store_hook,)
-    )
+    router = Router()
+    router.include_websocket(channel)
     composition = Composition(features=[Feature(name="stores", routers=[router])])
     app = FastAPI()
     report = composition.check(app)
@@ -269,8 +216,8 @@ def test_rpc_preflight_accepts_context_and_hook_values_without_providers() -> No
             await _send(incoming, 1, "read")
             return str((await _receive(outgoing))["result"])
 
-    assert asyncio.run(scenario()) == "42:42:/session"
-    assert events == ["hook", "context"]
+    assert asyncio.run(scenario()) == "42:/session"
+    assert events == ["dependency", "context"]
 
 
 def test_nested_routers_preserve_order_contracts_and_composition_prefix() -> None:

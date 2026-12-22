@@ -285,11 +285,10 @@ must recheck permissions that can change.
   function.
 - Return a value that stays usable after the request scope closes. Canon
   authenticates once per connection and reuses it.
-- Without an HTTP connection, pass the identity with
-  `namespace.create_server(context=user)`.
 
-Declare a gate's errors with `raises=`. A handshake can answer with 401, 403, 404
-or 503. Keep native `@router.websocket` handlers on a separate router.
+Declare a gate's errors with `raises=`. A refused handshake answers with
+[Problem Details](02-errors.md#what-the-client-receives), like an HTTP route. Keep
+native `@router.websocket` handlers on a separate router.
 
 <a id="share-websocket-connection-policy"></a>
 
@@ -307,10 +306,8 @@ projects = WebSocket("/session", default_namespace="projects", **shared)
 tasks = WebSocket("/tasks/session", default_namespace="tasks", **shared)
 ```
 
-Use `context=` to prepare a typed value once per connection. Custom handshakes and
-resolvers need `CanonWebSocketRouter` from
-`fastapi_canon.websockets.adapters.fastapi`. See the
-[WebSocket guide](04-websockets.md) for limits and error mappings.
+Use [`context=`](integrations/websockets/06-dependencies.md) to prepare a typed value
+once per connection. See the [WebSocket guide](04-websockets.md) for limits and errors.
 
 ## Typed SSE in the same feature
 

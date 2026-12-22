@@ -12,7 +12,6 @@ from calc_client.internal import (
     parse_problem,
 )
 
-_ERROR_TYPES: dict[str, type[RpcRemoteError]] = {}
 _PROBLEM_TYPES: dict[str, tuple[type[ProblemError[Any]], TypeAdapter[Any]]] = {}
 
 
@@ -23,23 +22,14 @@ def error_from_response(
     details: Any = None,
     problem: Any = None,
 ) -> RpcRemoteError | ProblemError[Any]:
-    if problem is not None:
-        try:
-            parsed = parse_problem(problem, embedded=True)
-            binding = _PROBLEM_TYPES.get(parsed.type)
-            if binding is None:
-                return ProblemError(parsed)
-            problem_type, problem_adapter = binding
-            return problem_type(problem_adapter.validate_python(problem))
-        except ValidationError as exc:
-            raise ProtocolError("Invalid RPC problem") from exc
-    error_type = _ERROR_TYPES.get(code)
-    if error_type is None:
+    if problem is None:
         return RpcRemoteError(rpc_code, code, message, details)
-    adapter = getattr(error_type, "details_adapter", None)
-    if adapter is not None:
-        try:
-            details = adapter.validate_python(details)
-        except ValidationError:
-            return RpcRemoteError(rpc_code, code, message, details)
-    return error_type(rpc_code, code, message, details)
+    try:
+        parsed = parse_problem(problem, embedded=True)
+        binding = _PROBLEM_TYPES.get(parsed.type)
+        if binding is None:
+            return ProblemError(parsed)
+        problem_type, problem_adapter = binding
+        return problem_type(problem_adapter.validate_python(problem))
+    except ValidationError as exc:
+        raise ProtocolError("Invalid RPC problem") from exc

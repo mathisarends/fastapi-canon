@@ -18,6 +18,7 @@ from fastapi_canon.websockets.openrpc import render_openrpc
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 from pydantic import TypeAdapter
 
+from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.python.test_client_connect import (
     client_module as client_module,
 )
@@ -91,7 +92,7 @@ async def test_retry_after_execution_and_lost_response(
             socket.server_to_client.drop_after = 0
 
     async with (
-        InMemorySocketFactory(service, configure=configure) as factory,
+        InMemorySocketFactory(app_for(service), configure=configure) as factory,
         client_module.GreetingClient.connect(
             socket_factory=factory,
             reconnect=True,

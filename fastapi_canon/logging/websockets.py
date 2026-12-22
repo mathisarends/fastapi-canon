@@ -75,7 +75,7 @@ class WebSocketLogging(Middleware):
 
 
 def _status(outcome: RpcRequestOutcome | RpcConnectionOutcome) -> str:
-    if isinstance(outcome, RpcConnectionOutcome) and outcome.rejection is not None:
+    if isinstance(outcome, RpcConnectionOutcome) and outcome.status is not None:
         return "rejected"
     if outcome.cancelled:
         return "cancelled"

@@ -1,26 +1,17 @@
 import asyncio
-from collections.abc import Awaitable, Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from math import isfinite
 from time import time
 from types import MappingProxyType
-from typing import Any, Protocol, Self
+from typing import Protocol, Self
 
 from fastapi_canon.errors import CanonError, ConfigurationError
 
 
 class RpcStateError(CanonError, RuntimeError):
     pass
-
-
-class RpcRejection(StrEnum):
-    UNAUTHORIZED = "unauthorized"
-    FORBIDDEN = "forbidden"
-    NOT_FOUND = "not_found"
-    PROTOCOL_ERROR = "protocol_error"
-    UNAVAILABLE = "unavailable"
-    INTERNAL_ERROR = "internal_error"
 
 
 class RpcConnectionClose(StrEnum):
@@ -85,69 +76,6 @@ class ConnectionExpiry:
         _validate_expiry(self.expires_at)
 
 
-class RpcReject(Exception):
-    def __init__(
-        self,
-        rejection: RpcRejection,
-        reason: str = "",
-        *,
-        headers: Mapping[str, str] | None = None,
-    ) -> None:
-        self.rejection = rejection
-        self.reason = reason
-        self.headers = headers
-        super().__init__(reason)
-
-
-type RpcRejectionMapper = Callable[[Exception], RpcReject | None]
-type RpcRejections = Mapping[type[Exception], RpcRejection] | RpcRejectionMapper
-
-REJECTION_CLOSES = MappingProxyType(
-    {
-        RpcRejection.UNAUTHORIZED: RpcConnectionClose.POLICY_VIOLATION,
-        RpcRejection.FORBIDDEN: RpcConnectionClose.POLICY_VIOLATION,
-        RpcRejection.NOT_FOUND: RpcConnectionClose.POLICY_VIOLATION,
-        RpcRejection.PROTOCOL_ERROR: RpcConnectionClose.PROTOCOL_ERROR,
-        RpcRejection.UNAVAILABLE: RpcConnectionClose.TRY_AGAIN_LATER,
-        RpcRejection.INTERNAL_ERROR: RpcConnectionClose.INTERNAL_ERROR,
-    }
-)
-
-
-def rejection_for(
-    error: Exception, rejections: RpcRejections | None
-) -> RpcReject | None:
-    if isinstance(error, RpcReject):
-        return error
-    if rejections is None:
-        return None
-    if isinstance(rejections, Mapping):
-        return next(
-            (
-                RpcReject(rejection, str(error))
-                for exception, rejection in rejections.items()
-                if isinstance(error, exception)
-            ),
-            None,
-        )
-    return rejections(error)
-
-
-def chain_rejections(*levels: RpcRejections | None) -> RpcRejections | None:
-    present = [level for level in levels if level is not None]
-    if len(present) <= 1:
-        return present[0] if present else None
-
-    def reject(error: Exception) -> RpcReject | None:
-        for level in present:
-            rejected = rejection_for(error, level)
-            if rejected is not None:
-                return rejected
-        return None
-
-    return reject
-
-
 class RpcWebSocket(Protocol):
     @property
     def handshake(self) -> Handshake:
@@ -155,15 +83,6 @@ class RpcWebSocket(Protocol):
 
     async def accept(self, subprotocol: str | None = None) -> None:
         """Accept the connection, optionally selecting a subprotocol."""
-
-    async def reject(
-        self,
-        rejection: RpcRejection,
-        reason: str,
-        *,
-        headers: Mapping[str, str] | None = None,
-    ) -> None:
-        """Reject the handshake with an HTTP denial or a close."""
 
     async def receive(self) -> str | bytes:
         """Return the next text or binary message."""
@@ -416,11 +335,6 @@ def _schedule_expiry(
 ) -> asyncio.TimerHandle:
     loop = asyncio.get_running_loop()
     return loop.call_at(loop.time() + max(0.0, expires_at - time()), callback)
-
-
-type RpcBeforeAccept = Callable[
-    [Handshake], Awaitable[Mapping[type[Any], object] | None]
-]
 
 
 class _Headers(Mapping[str, str]):

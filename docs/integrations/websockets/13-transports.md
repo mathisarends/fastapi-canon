@@ -1,4 +1,4 @@
-# Deployment, testing and adapters
+# Deployment and testing
 
 ## Message size and transport buffering
 
@@ -60,62 +60,18 @@ async def prepare_stop():
 Wait for the response before you send the termination signal.
 `--timeout-graceful-shutdown` does not replace this step.
 
-## Mount a custom connection handler
-
-To handle the WebSocket yourself, use `serve=` on `CanonWebSocketRouter` from
-`fastapi_canon.websockets`. Injection, middleware and rejections
-still work:
-
-```python
-async def custom(websocket: WebSocket, job: Inject[Job]) -> None:
-    await websocket.accept()
-    await websocket.send_text(job.id)
-    await websocket.close()
-
-
-rpc = CanonWebSocketRouter(context=open_job)
-rpc.socket("/jobs/{job_id}/custom", namespaces=[job_events], serve=custom)
-```
-
-## Custom adapters
-
-To serve RPC without FastAPI, implement `RpcWebSocket` and pass it to `app.serve(socket)`:
-
-```python
-from fastapi_canon.websockets import Handshake
-
-
-class MySocket:
-    @property
-    def handshake(self) -> Handshake: ...
-
-    async def accept(self, subprotocol: str | None = None) -> None: ...
-    async def reject(self, rejection, reason: str) -> None: ...
-    async def receive(self) -> str | bytes: ...
-    async def send(self, message: str) -> None: ...
-    async def send_bytes(self, data: bytes) -> None: ...
-    async def close(self, close, reason: str) -> None: ...
-```
-
-`Handshake` carries the path, headers, query and path parameters, subprotocols and
-client address. Raise `Disconnect` from `receive()` or a send when the client is
-gone. Pass `root_path=` if a server in front already removed a URL prefix.
-
-To test a single call without a connection, use
-`namespace.create_server(...).handle(message)`.
-
 ## In-memory testing and directional faults
 
-### Test the application router
+### Test the application
 
-Pass your router or composed app to `RpcTestClient`. Calls run through the real
+Pass the composed app to `RpcTestClient`. Calls run through the real
 routes, including authentication, middleware and Dishka scopes:
 
 ```python
-from fastapi_canon import Router, WebSocket
+from fastapi import FastAPI
+from fastapi_canon import Composition, Feature, WebSocket
 from fastapi_canon.websockets.testing import RpcTestClient
 
-router = Router(prefix="/api")
 socket = WebSocket("/rpc", default_namespace="system")
 
 
@@ -124,18 +80,21 @@ async def ping() -> str:
     return "pong"
 
 
-router.include_websocket(socket)
+feature = Feature(name="system", sockets=[socket])
+app = Composition(features=[feature]).build(FastAPI())
 
 
 async def check_ping() -> None:
-    async with RpcTestClient(router, "/api/rpc") as rpc:
+    async with RpcTestClient(app, "/rpc") as rpc:
         assert await rpc.request("system.ping") == "pong"
 ```
+
+A refused handshake raises `RpcTestHandshakeRejected` with `status_code` and `problem`.
 
 Use `RpcTestStream` for binary streams. The test client also has `next_frame`,
 `send_frame`, `next_message` and `send_message`.
 
-For a composed app, start its lifespan around the client with
+To run startup and shutdown code, open the client inside
 `async with app.router.lifespan_context(app):`. These tests do not cover the network
 or a browser.
 

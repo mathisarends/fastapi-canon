@@ -187,33 +187,25 @@ async def find(service: Inject[Service]) -> int:
 
 
 @pytest.mark.parametrize(
-    ("raises", "raised", "expected"),
+    ("raises", "expected"),
     [
-        pytest.param("(Gone,)", "Gone()", [], id="declared"),
-        pytest.param("()", "Gone()", [("rpc", "CAN001", "raises")], id="undeclared"),
-        pytest.param("(Gone,)", "Expired()", [], id="declared-base"),
-        pytest.param("(RpcErrorBinding(Unmapped),)", "Unmapped()", [], id="binding"),
+        pytest.param("[missing]", [], id="declared-base"),
+        pytest.param("[]", [("rpc", "CAN001", "raises")], id="undeclared"),
     ],
 )
-def test_rpc_errors_are_their_own_contract(
+def test_rpc_method_declarations_cover_exception_subclasses(
     analyze: Callable[..., dict[str, Any]],
     raises: str,
-    raised: str,
     expected: list[tuple[str, str, str]],
 ) -> None:
     report = analyze(
         f"""
-from fastapi_canon.websockets import RpcError, RpcErrorBinding
-
-class Gone(RpcError):
-    code = "gone"
-
-class Expired(Gone):
-    code = "expired"
+class Archived(Missing):
+    pass
 
 @channel.method(raises={raises})
 async def find() -> int:
-    raise {raised}
+    raise Archived()
 """,
     )
 
@@ -260,13 +252,14 @@ def test_rpc_child_methods_use_inherited_and_local_raises(
     report = analyze(
         """
 from fastapi_canon import WebSocket
-from fastapi_canon.websockets import RpcError
 
-class ChildError(RpcError):
-    code = "child_error"
+class ChildFailed(Exception):
+    pass
+
+child_failed = Error(error=ChildFailed, status=409, code="child_failed")
 
 projects = WebSocket("/ws", default_namespace="projects", raises=[missing])
-tasks = projects.namespace("tasks", raises=[ChildError])
+tasks = projects.namespace("tasks", raises=[child_failed])
 reviews = tasks.namespace("reviews")
 
 @projects.method()
@@ -279,7 +272,7 @@ async def inherited() -> int:
 
 @reviews.method()
 async def local() -> int:
-    raise ChildError()
+    raise ChildFailed()
 
 @reviews.method()
 async def unmapped() -> int:

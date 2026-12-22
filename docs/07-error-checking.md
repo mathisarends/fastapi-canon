@@ -84,7 +84,7 @@ first, because they affect the most operations. Use `--format json` for tools.
 | --- | --- |
 | `@router.get(...)` and other HTTP methods | Endpoint and dependency failures against gate, router and operation `raises=`. |
 | `@router.get(..., response_class=EventSourceResponse)` | Dependency and stream body failures, including iterated service generators, against router and stream `raises=`. |
-| `@socket.method` on a `WebSocket` or its namespaces | Method failures against the socket, namespace and method `raises=`. An `RpcError` subclass or `RpcErrorBinding` there covers itself and its subclasses. |
+| `@socket.method` on a `WebSocket` or its namespaces | Method failures against the socket, namespace and method `raises=`. |
 
 A single unconditional module-level mount passes the parent's `raises`,
 dependencies and `requires` to its children. Use `Router(include=[child])`

@@ -1,9 +1,8 @@
 from collections.abc import Iterable, Mapping
 from copy import deepcopy
-from itertools import chain
 from typing import Any
 
-from fastapi_canon.error import resolved_registry
+from fastapi_canon.error import AnyError, ErrorCatalog
 from fastapi_canon.error.catalog import problem_schema
 from fastapi_canon.websockets.documents import (
     ContentDocument,
@@ -18,10 +17,8 @@ from fastapi_canon.websockets.documents import (
     SubscriptionReferences,
 )
 from fastapi_canon.websockets.errors import (
-    CanonBinding,
     ProtocolDefinitionError,
-    RpcError,
-    contract_of,
+    RpcErrorCode,
 )
 from fastapi_canon.websockets.protocol import (
     RpcMethodDefinition,
@@ -35,7 +32,6 @@ from fastapi_canon.websockets.request_metadata import (
 from .components import (
     SchemaKey,
     components,
-    type_name,
 )
 
 OPENRPC_VERSION = "1.4.1"
@@ -51,18 +47,15 @@ def render_openrpc(
     servers: Iterable[Server] = (),
     binary_streams: Iterable[Mapping[str, Any]] = (),
     sockets: Iterable[Mapping[str, Any]] = (),
+    registry: ErrorCatalog | None = None,
 ) -> JsonObject:
+    catalog = protocol.error_registry if registry is None else registry
     server_documents = tuple(dict(server) for server in servers)
     server_lookup = _server_lookup(server_documents)
     _validate_server_references(protocol, server_lookup)
     raw_schemas, params_names, raw_outputs, envelopes = components(protocol)
-    for operation in chain[RpcMethodDefinition | RpcSubscriptionDefinition](
-        protocol.methods, protocol.subscriptions
-    ):
-        for error in operation.raises:
-            binding = contract_of(error)
-            if isinstance(binding, CanonBinding):
-                _add_problem_schemas(raw_schemas, binding)
+    for error in protocol.error_registry:
+        _add_problem_schemas(raw_schemas, error, catalog)
     schemas = _rewrite_refs(raw_schemas)
     outputs: dict[SchemaKey, JsonObject] = _rewrite_refs(raw_outputs)
     document: dict[str, Any] = {
@@ -81,6 +74,7 @@ def render_openrpc(
                 params_name=params_names.get(method.name),
                 request_name=envelopes[("method", method.name)],
                 outputs=outputs,
+                registry=catalog,
             )
             for method in protocol.methods
         ],
@@ -101,7 +95,13 @@ def render_openrpc(
         },
         "x-rpc-notifications": [],
         "x-rpc-streams": [
-            _subscription(subscription, params_names, server_lookup, outputs=outputs)
+            _subscription(
+                subscription,
+                params_names,
+                server_lookup,
+                outputs=outputs,
+                registry=catalog,
+            )
             for subscription in protocol.subscriptions
         ],
         "x-rpc-notification-types": [],
@@ -123,9 +123,11 @@ def render_openrpc(
     return document
 
 
-def _add_problem_schemas(schemas: dict[str, JsonObject], binding: CanonBinding) -> None:
-    name = binding.definition.effective_schema_name
-    problem = problem_schema(resolved_registry(binding.registry), binding.definition)
+def _add_problem_schemas(
+    schemas: dict[str, JsonObject], error: AnyError, registry: ErrorCatalog
+) -> None:
+    name = error.effective_schema_name
+    problem = problem_schema(registry, error)
     problem.pop("$id", None)
     problem["x-canon-problem"] = True
     definitions = problem.pop("$defs", {})
@@ -152,6 +154,7 @@ def _method(
     params_name: str | None,
     request_name: str,
     outputs: Mapping[SchemaKey, JsonObject],
+    registry: ErrorCatalog,
 ) -> MethodDocument:
     options: MethodOptions = {}
     if method.params_default is not None:
@@ -168,7 +171,7 @@ def _method(
     if params_name is not None:
         references["x-rpc-params-schema"] = _ref(params_name)
     if method.raises:
-        references["errors"] = [_error(error, outputs) for error in method.raises]
+        references["errors"] = [_error(error, registry) for error in method.raises]
     if method.server is not None:
         references["servers"] = [servers[method.server]]
     return {
@@ -188,6 +191,7 @@ def _subscription(
     servers: Mapping[str, JsonObject],
     *,
     outputs: Mapping[SchemaKey, JsonObject],
+    registry: ErrorCatalog,
 ) -> SubscriptionDocument:
     options: SubscriptionOptions = {}
     if subscription.params_default is not None:
@@ -196,7 +200,9 @@ def _subscription(
         options["x-rpc-session"] = subscription.session
     references: SubscriptionReferences = {}
     if subscription.raises:
-        references["errors"] = [_error(error, outputs) for error in subscription.raises]
+        references["errors"] = [
+            _error(error, registry) for error in subscription.raises
+        ]
     if subscription.server is not None:
         references["servers"] = [servers[subscription.server]]
     if subscription.summary is not None:
@@ -218,25 +224,14 @@ def _subscription(
     }
 
 
-def _error(
-    error: type[RpcError], outputs: Mapping[SchemaKey, JsonObject]
-) -> ErrorDocument:
-    document: ErrorDocument = {
-        "code": int(error.rpc_code),
-        "message": error.message,
+def _error(error: AnyError, registry: ErrorCatalog) -> ErrorDocument:
+    return {
+        "code": int(RpcErrorCode.SERVER_ERROR),
+        "message": error.title,
         "x-canon-code": error.code,
+        "x-canon-problem-schema": _ref(error.effective_schema_name),
+        "x-canon-problem-type": registry.type_uri_for(error),
     }
-    binding = contract_of(error)
-    if isinstance(binding, CanonBinding):
-        document["x-canon-problem-schema"] = _ref(
-            binding.definition.effective_schema_name
-        )
-        document["x-canon-problem-type"] = resolved_registry(
-            binding.registry
-        ).type_uri_for(binding.definition)
-    if error.details_type is not None:
-        document["x-canon-details-schema"] = outputs[type_name(error.details_type)]
-    return document
 
 
 def _server_lookup(servers: Iterable[JsonObject]) -> dict[str, JsonObject]:

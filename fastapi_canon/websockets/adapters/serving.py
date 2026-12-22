@@ -1,53 +1,43 @@
 import asyncio
-import time
-from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
-from contextlib import asynccontextmanager, nullcontext, suppress
-from typing import cast
+import inspect
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager, suppress
+from types import NoneType
+from typing import Annotated, Any, cast, get_type_hints
 
-from fastapi import Response, WebSocket, WebSocketDisconnect
+from fastapi import Depends, WebSocket, WebSocketDisconnect
 from fastapi.websockets import WebSocketState
-from starlette.types import Message
+from starlette.exceptions import HTTPException
+from starlette.types import Scope
 
 from fastapi_canon.error import installed_catalog, registry_scope
-from fastapi_canon.websockets.activity import notify_activity
+from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.routing import (
+    ADMISSION,
+    IdentityScope,
+    admission_scope,
+    finish_admission,
+    identity_scope,
+)
 from fastapi_canon.websockets.connection import (
-    REJECTION_CLOSES,
-    Connection,
     Disconnect,
     Handshake,
     RpcConnectionClose,
-    RpcRejection,
-    RpcRejections,
 )
 from fastapi_canon.websockets.endpoints import RpcAnyEndpoint
-from fastapi_canon.websockets.handshakes import map_rejection
 from fastapi_canon.websockets.middleware import (
     RpcMiddlewareLike,
     ServingState,
-    current_serving,
-    record_error,
-    record_rejection,
     serving_scope,
 )
 from fastapi_canon.websockets.options import ServeOptions
-from fastapi_canon.websockets.websocket import (
-    CLOSE_CODES,
-    REJECTION_CLOSE_CODES,
-    close_reason,
-)
+from fastapi_canon.websockets.runtime import serve
+from fastapi_canon.websockets.websocket import CLOSE_CODES, close_reason
 
-OBSERVED_SOCKET_KEY = "fastapi_canon.websockets.observed_socket"
-SERVING_KEY = "fastapi_canon.websockets.serving"
-MIDDLEWARE_KEY = "fastapi_canon.websockets.middleware"
+from .dishka import connection_resolver
 
-_HTTP_STATUS = {
-    RpcRejection.UNAUTHORIZED: 401,
-    RpcRejection.FORBIDDEN: 403,
-    RpcRejection.NOT_FOUND: 404,
-    RpcRejection.PROTOCOL_ERROR: 400,
-    RpcRejection.UNAVAILABLE: 503,
-    RpcRejection.INTERNAL_ERROR: 500,
-}
+_SERVING_KEY = "fastapi_canon.websockets.serving"
+_MIDDLEWARE_KEY = "fastapi_canon.websockets.middleware"
 
 
 class FastApiSocket:
@@ -69,15 +59,6 @@ class FastApiSocket:
 
     async def accept(self, subprotocol: str | None = None) -> None:
         await self._websocket.accept(subprotocol=subprotocol)
-
-    async def reject(
-        self,
-        rejection: RpcRejection,
-        reason: str,
-        *,
-        headers: Mapping[str, str] | None = None,
-    ) -> None:
-        await reject_websocket(self._websocket, rejection, reason, headers=headers)
 
     async def receive(self) -> str | bytes:
         message = await self._websocket.receive()
@@ -106,40 +87,89 @@ class FastApiSocket:
         await self._websocket.close(CLOSE_CODES[close], close_reason(reason))
 
 
-async def reject_websocket(
-    websocket: WebSocket,
-    rejection: RpcRejection,
-    reason: str,
-    *,
-    headers: Mapping[str, str] | None = None,
-) -> None:
-    if "websocket.http.response" in websocket.scope.get("extensions", {}):
-        await websocket.send_denial_response(
-            Response(
-                reason,
-                status_code=_HTTP_STATUS[rejection],
-                media_type="text/plain",
-                headers=dict(headers if headers is not None else {}),
-            )
+def add_websocket_middleware(scope: Scope, middleware: RpcMiddlewareLike) -> None:
+    scope.setdefault(_MIDDLEWARE_KEY, []).insert(0, middleware)
+
+
+def observed_admission(
+    endpoint: RpcAnyEndpoint,
+) -> Callable[[WebSocket], AbstractAsyncContextManager[None]]:
+    @asynccontextmanager
+    async def admit(websocket: WebSocket) -> AsyncGenerator[None]:
+        if ADMISSION in websocket.scope:
+            yield
+            return
+        installed = websocket.scope.get(_MIDDLEWARE_KEY, ())
+        async with (
+            serving_scope(
+                endpoint, FastApiSocket(websocket), defaults=installed
+            ) as state,
+            admission_scope(websocket),
+        ):
+            websocket.scope[_SERVING_KEY] = state
+            try:
+                yield
+            except Exception as error:
+                if (
+                    state is not None
+                    and websocket.application_state is WebSocketState.CONNECTING
+                ):
+                    state.denial = _denial(websocket, error)
+                raise
+
+    return admit
+
+
+def endpoint_handler(
+    endpoint: RpcAnyEndpoint, context: Callable[..., Awaitable[Any]] | None
+) -> Callable[..., Awaitable[None]]:
+    async def respond(websocket: WebSocket, values: dict[type[Any], object]) -> None:
+        await finish_admission(websocket)
+        identities = identity_scope(websocket)
+        options = ServeOptions(
+            resolver=connection_resolver(websocket),
+            context={**values, **identities.values(), IdentityScope: identities},
         )
-    else:
-        await websocket.close(REJECTION_CLOSE_CODES[rejection], close_reason(reason))
+        await serve_websocket(endpoint, websocket, options)
+
+    if context is None:
+
+        async def handler(websocket: WebSocket) -> None:
+            await respond(websocket, {})
+
+        return handler
+    provided = context_type(context)
+
+    async def handler_with_context(
+        websocket: WebSocket, value: Annotated[Any, Depends(context)]
+    ) -> None:
+        await respond(websocket, {provided: value})
+
+    return handler_with_context
+
+
+def context_type(function: Callable[..., Any]) -> type[Any]:
+    if not callable(function) or inspect.isclass(function):
+        raise ConfigurationError(f"context= expects a function, got {function!r}")
+    result = get_type_hints(function).get("return")
+    if result in (Any, object, NoneType) or not inspect.isclass(result):
+        raise ConfigurationError(
+            f"context= function {getattr(function, '__qualname__', function)!r} "
+            "needs a concrete class as its return annotation"
+        )
+    return result
 
 
 async def serve_websocket(
     endpoint: RpcAnyEndpoint,
     websocket: WebSocket,
-    options: ServeOptions | None = None,
+    options: ServeOptions,
 ) -> None:
-    active = websocket.scope.get(SERVING_KEY)
-    socket = (
-        active.socket
-        if isinstance(active, ServingState) and active.scope.endpoint is endpoint
-        else FastApiSocket(websocket)
-    )
+    state: ServingState | None = websocket.scope[_SERVING_KEY]
+    socket = FastApiSocket(websocket) if state is None else state.socket
     catalog = installed_catalog(websocket.scope.get("app"))
     with registry_scope(catalog):
-        serving = asyncio.create_task(endpoint.serve(socket, options))
+        serving = asyncio.create_task(serve(endpoint, socket, options))
     task = asyncio.current_task()
     cancelling = task.cancelling() if task is not None else 0
     try:
@@ -156,155 +186,9 @@ async def serve_websocket(
         raise cancellation
 
 
-def reject_failures(
-    rejections: RpcRejections | None,
-) -> Callable[[WebSocket], AsyncGenerator[None, None]]:
-    async def reject(websocket: WebSocket) -> AsyncGenerator[None, None]:
-        try:
-            yield
-        except Exception as error:
-            state = current_serving()
-            if state is not None and websocket.scope.get(SERVING_KEY) is not state:
-                state = None
-            if state is not None:
-                record_error(error)
-            rejected = map_rejection(error, rejections)
-            if rejected is None:
-                raise
-            observe = websocket.scope.get(OBSERVED_SOCKET_KEY)
-            if observe is not None:
-                websocket = await observe()
-            await _close_rejected(websocket, state, rejected.rejection)
-            if websocket.application_state is WebSocketState.CONNECTING:
-                await reject_websocket(
-                    websocket,
-                    rejected.rejection,
-                    rejected.reason,
-                    headers=rejected.headers,
-                )
-            elif websocket.application_state is WebSocketState.CONNECTED:
-                await websocket.close(
-                    CLOSE_CODES[REJECTION_CLOSES[rejected.rejection]],
-                    close_reason(rejected.reason),
-                )
-
-    return reject
-
-
-async def _close_rejected(
-    websocket: WebSocket, state: ServingState | None, rejection: RpcRejection
-) -> None:
-    if state is None:
-        return
-    if websocket.application_state is WebSocketState.CONNECTING:
-        record_rejection(rejection)
-    elif (
-        websocket.application_state is WebSocketState.CONNECTED
-        and state.scope.connection is not None
-    ):
-        observed = state.scope.connection
-        observed.record_close(
-            REJECTION_CLOSES[rejection], observed.close_reason, observed.raw_close_code
-        )
-
-
-def middleware_dependency(
-    endpoint: RpcAnyEndpoint,
-    middleware: Sequence[RpcMiddlewareLike],
-    *,
-    custom: bool = False,
-) -> Callable[[WebSocket], AsyncGenerator[None, None]]:
-    async def dependency(websocket: WebSocket) -> AsyncGenerator[None, None]:
-        installed = websocket.scope.get(MIDDLEWARE_KEY, ())
-        if not (installed or middleware or endpoint.middleware):
-            yield
-            return
-        async with serving_scope(
-            endpoint, FastApiSocket(websocket), middleware, defaults=installed
-        ) as state:
-            if state is None:
-                yield
-                return
-            websocket.scope[SERVING_KEY] = state
-            try:
-                async with (
-                    _custom_connection(websocket, state) if custom else nullcontext()
-                ):
-                    yield
-            finally:
-                websocket.scope.pop(SERVING_KEY, None)
-
-    return dependency
-
-
-@asynccontextmanager
-async def _custom_connection(
-    websocket: WebSocket, state: ServingState
-) -> AsyncGenerator[None, None]:
-    original_send, original_receive = websocket.send, websocket.receive
-    connection: Connection | None = None
-
-    def disconnected(code: int, reason: str) -> None:
-        if connection is not None and not connection.closed:
-            close = Disconnect(code, reason)
-            connection.record_close(close.code, close.reason, close.raw_close_code)
-            connection.mark_closed()
-
-    async def opened() -> None:
-        nonlocal connection
-        connection = Connection.create(state.scope.endpoint.name, state.socket)
-        connection.mark_accepted()
-        state.scope.connection = connection
-        state.accepted_at = time.perf_counter()
-        await notify_activity(state.activity, "connection_opened", connection)
-
-    async def send(message: Message) -> None:
-        try:
-            await original_send(message)
-        except WebSocketDisconnect as error:
-            disconnected(error.code, error.reason)
-            raise
-        if message["type"] == "websocket.accept" and state.scope.connection is None:
-            await opened()
-        elif message["type"] == "websocket.close":
-            disconnected(message.get("code", 1000), message.get("reason") or "")
-
-    async def receive() -> Message:
-        message = await original_receive()
-        if message["type"] == "websocket.disconnect":
-            disconnected(message.get("code", 1000), message.get("reason") or "")
-        return message
-
-    async def observed_socket() -> WebSocket:
-        observed = WebSocket(websocket.scope, receive=receive, send=send)
-        observed.client_state = websocket.client_state
-        observed.application_state = websocket.application_state
-        state.socket = FastApiSocket(observed)
-        if (
-            websocket.application_state is WebSocketState.CONNECTED
-            and state.scope.connection is None
-        ):
-            await opened()
-        return observed
-
-    websocket.scope[OBSERVED_SOCKET_KEY] = observed_socket
-    try:
-        yield
-    except WebSocketDisconnect as error:
-        state.disconnect_error = error
-        if state.error is error:
-            state.error = None
-        disconnected(error.code, error.reason)
-        raise
-    except BaseException as error:
-        if connection is not None and not connection.closed:
-            connection.record_close(
-                RpcConnectionClose.SHUTDOWN
-                if isinstance(error, asyncio.CancelledError)
-                else RpcConnectionClose.INTERNAL_ERROR
-            )
-        raise
-    finally:
-        websocket.scope.pop(OBSERVED_SOCKET_KEY, None)
-        if connection is not None:
-            connection.mark_closed()
+def _denial(websocket: WebSocket, error: Exception) -> tuple[int, str] | None:
+    if isinstance(error, HTTPException):
+        return error.status_code, f"http_{error.status_code}"
+    catalog = installed_catalog(websocket.app)
+    declared = None if catalog is None else catalog.resolve(error)
+    return None if declared is None else (declared.status, declared.code)
