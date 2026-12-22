@@ -20,7 +20,6 @@ from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey, Scope
 from fastapi import FastAPI
 
 from fastapi_canon.composition.background_shutdown import BackgroundShutdown
-from fastapi_canon.composition.job_logging import job_context
 from fastapi_canon.composition.lifespans import (
     ApplicationLifespan,
     callable_injection,
@@ -28,6 +27,7 @@ from fastapi_canon.composition.lifespans import (
 )
 from fastapi_canon.composition.scopes import background_dependency_available
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.logging.jobs import job_context
 
 logger = logging.getLogger(__name__)
 

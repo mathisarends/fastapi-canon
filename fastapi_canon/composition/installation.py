@@ -236,7 +236,7 @@ def apply_composition(
     )
 
     if composition.logging is not None or composition.request_logging:
-        from fastapi_canon.composition.request_logging import install_request_logging
+        from fastapi_canon.logging.requests import install_request_logging
 
         requests = composition.logging.requests if composition.logging else None
         install_request_logging(app, requests)

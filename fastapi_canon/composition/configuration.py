@@ -41,4 +41,6 @@ def logging_context(
 ) -> AbstractContextManager[None]:
     if config is None or service is None:
         return nullcontext()
-    return config.activate(service=service)
+    from fastapi_canon.logging import activate_logging
+
+    return activate_logging(config, service=service)

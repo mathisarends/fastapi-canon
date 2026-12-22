@@ -1,16 +1,12 @@
-from __future__ import annotations
-
 import re
 from collections.abc import Mapping
-from typing import TYPE_CHECKING
 from urllib.parse import unquote_plus
 from uuid import UUID
 
 from pydantic import SecretBytes, SecretStr
 from structlog.typing import EventDict, WrappedLogger
 
-if TYPE_CHECKING:
-    from fastapi_canon.logging import Redaction
+from fastapi_canon.logging.config import Redaction
 
 _REDACTED = "[REDACTED]"
 _SECRET_KEYS = frozenset(

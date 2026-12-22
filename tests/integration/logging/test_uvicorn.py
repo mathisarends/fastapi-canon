@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from fastapi_canon import Composition, Service
-from fastapi_canon.logging import Logging, Redaction, UvicornConfig
+from fastapi_canon.logging import Logging, Redaction, UvicornConfig, uvicorn_config
 
 
 def test_uvicorn_worker_formats_lifecycle_once_and_hides_raw_paths(
@@ -25,7 +25,7 @@ def test_uvicorn_worker_formats_lifecycle_once_and_hides_raw_paths(
     parent = service.instance_id
     path = tmp_path / "server.log"
     with multiprocessing.get_context("spawn").Pool(1) as pool:
-        worker = pool.apply_async(_serve, (logs.uvicorn_config(service=service), path))
+        worker = pool.apply_async(_serve, (uvicorn_config(logs, service=service), path))
         worker.get(timeout=60)
     output = path.read_text(encoding="utf-8")
     assert "secret" not in output

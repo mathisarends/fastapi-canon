@@ -2,14 +2,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
-from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from math import isfinite
 from types import MappingProxyType
 from typing import Literal, get_args
 
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.service import Service, as_service
 
 type _Level = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 type _LoggerLevel = _Level | Literal["OFF"]
@@ -116,49 +114,6 @@ class Logging:
             _field_names(self.include_extra, "logging.include_extra"),
         )
         object.__setattr__(self, "fields", _static_fields(self.fields))
-
-    def activate(self, *, service: str | Service) -> AbstractContextManager[None]:
-        from fastapi_canon.composition.logging_runtime import configured_logging
-
-        return configured_logging(self, as_service(service))
-
-    def uvicorn_config(self, *, service: str | Service) -> UvicornConfig:
-        return UvicornConfig(self, as_service(service))
-
-
-class UvicornConfig(dict[str, object]):
-    def __init__(self, config: Logging, service: Service) -> None:
-        from fastapi_canon.composition.logging_runtime import (
-            OutputHandler,
-            formatter_factory,
-            level_number,
-        )
-
-        level = config.overrides.get("uvicorn", config.level)
-        super().__init__(
-            version=1,
-            disable_existing_loggers=False,
-            formatters={"canon": {"()": formatter_factory(config, service)}},
-            handlers={
-                "canon": {
-                    "()": OutputHandler,
-                    "formatter": "canon",
-                    "stream": f"ext://sys.{config.stream}",
-                },
-            },
-            loggers={
-                "uvicorn": {
-                    "handlers": ["canon"],
-                    "level": level_number(level),
-                    "propagate": False,
-                },
-                "uvicorn.error": {
-                    "level": level_number(config.overrides.get("uvicorn.error", level)),
-                    "propagate": True,
-                },
-                "uvicorn.access": {"handlers": [], "propagate": False},
-            },
-        )
 
 
 def _validate_output(output: str, stream: str) -> None:
