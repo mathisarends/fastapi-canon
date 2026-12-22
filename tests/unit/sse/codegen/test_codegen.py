@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 from examples.sse.agent_runs import app
+from fastapi_canon.codegen.cli import main
 from fastapi_canon.sse.codegen import (
     MANIFEST,
     ContractError,
@@ -13,28 +14,25 @@ from fastapi_canon.sse.codegen import (
     generate_typescript,
     write_files,
 )
-from fastapi_canon.sse.codegen.cli import main
+from tests.fixtures.generation import run_generate, save_contract
 
 
 @pytest.mark.parametrize(
     "target,backend", [("python", "httpx"), ("python", "httpx2"), ("typescript", None)]
 )
-def test_cli_upgrades_legacy_manifest_without_a_diagnostic_report(
-    tmp_path, target, backend
-):
-    schema, output = tmp_path / "schema.json", tmp_path / "sdk"
-    document = export_schema(app)
-    schema.write_text(json.dumps(document), encoding="utf-8")
+def test_generation_adds_provenance_to_an_older_manifest(tmp_path, target, backend):
+    save_contract(tmp_path, "openapi", export_schema(app))
+    output = tmp_path / "sdk"
     write_files(output, {"stale.txt": "old"})
     handwritten = output / "handwritten.txt"
     handwritten.write_text("keep", encoding="utf-8")
-    flags = ["--schema", str(schema), "--language", target, "--output", str(output)]
+    sdk = {"generator": "sse", "language": target, "output": "sdk"}
     if backend:
-        flags += ["--python-http-client", backend]
-    legacy = (output / MANIFEST).read_bytes()
-    assert main(["check", *flags]) == 1
-    assert (output / MANIFEST).read_bytes() == legacy
-    assert main(["generate", *flags]) == 0
+        sdk["python-http-client"] = backend
+    older = (output / MANIFEST).read_bytes()
+    assert run_generate(tmp_path, {"sdk": sdk}, "--check") == 1
+    assert (output / MANIFEST).read_bytes() == older
+    assert run_generate(tmp_path, {"sdk": sdk}) == 0
     manifest = json.loads((output / MANIFEST).read_bytes())
     assert manifest["generation"]["target"] == target
     assert manifest["generation"]["python_http_client"] == backend
@@ -45,11 +43,11 @@ def test_cli_upgrades_legacy_manifest_without_a_diagnostic_report(
     )
     assert not (output / "stale.txt").exists()
     assert handwritten.read_text() == "keep"
-    assert main(["check", *flags]) == 0
+    assert run_generate(tmp_path, {"sdk": sdk}, "--check") == 0
     manifest["generation"]["generator_version"] = "0.0.1"
     (output / MANIFEST).write_text(json.dumps(manifest), encoding="utf-8")
     stale = (output / MANIFEST).read_bytes()
-    assert main(["check", *flags]) == 1
+    assert run_generate(tmp_path, {"sdk": sdk}, "--check") == 1
     assert (output / MANIFEST).read_bytes() == stale
 
 
@@ -78,23 +76,16 @@ def test_ir_and_types_are_typed_and_streams_only():
     assert contract.security_schemes[0].kind == "http"
 
 
-def test_cli_export_generate_and_check(tmp_path):
-    schema = tmp_path / "schema.json"
-    output = tmp_path / "sdk"
-    args = ["schema", "--app", "examples.sse.agent_runs:app", "--output", str(schema)]
-    assert main([*args, "--check"]) == 1
-    assert not schema.exists()
-    assert main(args) == 0
-    assert main([*args, "--check"]) == 0
-    args = ["generate", "--schema", str(schema), "--output", str(output)]
-    assert main([*args, "--check"]) == 1
-    assert not output.exists()
-    assert main(args) == 0
-    assert main([*args, "--check"]) == 0
-    (output / "types.ts").write_text("stale")
-    assert main([*args, "--check"]) == 1
-    assert main(args) == 0
-    assert main([*args, "--check"]) == 0
+def test_included_operations_limit_the_generated_streams(tmp_path):
+    save_contract(tmp_path, "openapi", export_schema(app))
+    sdk = {"generator": "sse", "language": "python", "output": "sdk"}
+    selected = {**sdk, "include-operations": ["stream_run_events"]}
+    assert run_generate(tmp_path, {"sdk": selected}) == 0
+    client = (tmp_path / "sdk/agent_runs/api.py").read_text()
+    assert "stream_run_events" in client and "stream_prompt" not in client
+    assert run_generate(tmp_path, {"sdk": selected}, "--check") == 0
+    unknown = {**sdk, "include-operations": ["missing"]}
+    assert run_generate(tmp_path, {"sdk": unknown}, "--check") == 2
 
 
 def test_writer_removes_only_owned_files_and_checks_stale(tmp_path):
@@ -181,33 +172,27 @@ def test_generator_rejects_untyped_streams_and_name_collisions():
 
 
 @pytest.mark.snapshot
-def test_example_contract_snapshot():
-    snapshot = Path(__file__).parents[4] / "tests/fixtures/sse/agent_runs.openapi.json"
-    assert json.loads(snapshot.read_text(encoding="utf-8")) == export_schema(app)
+@pytest.mark.parametrize("project", ["examples/sse/agent_runs", "tests/fixtures/sse"])
+def test_committed_contracts_and_clients_are_current(project):
+    config = Path(__file__).parents[4] / project / "fastapi-canon.toml"
+    assert main(["--config", str(config), "--check"]) == 0
 
 
 @pytest.mark.parametrize("language", ["typescript", "python"])
-def test_check_command_detects_both_contract_and_client_drift(tmp_path, language):
-    schema = tmp_path / "openapi.json"
-    output = tmp_path / "sdk"
-    assert (
-        main(
-            ["schema", "--app", "examples.sse.agent_runs:app", "--output", str(schema)]
-        )
-        == 0
-    )
-    flags = ["--schema", str(schema), "--language", language, "--output", str(output)]
-    assert main(["generate", *flags]) == 0
-    check = ["check", "--app", "examples.sse.agent_runs:app", *flags]
-    assert main(check) == 0
-    model = output / ("types.ts" if language == "typescript" else "models.py")
+def test_check_detects_contract_and_client_drift_without_writing(tmp_path, language):
+    application = "examples.sse.agent_runs:app"
+    targets = {"sdk": {"generator": "sse", "language": language, "output": "sdk"}}
+    assert run_generate(tmp_path, targets, app=application) == 0
+    assert run_generate(tmp_path, targets, "--check", app=application) == 0
+    model = tmp_path / "sdk" / ("types.ts" if language == "typescript" else "models.py")
     model.write_text("stale")
-    assert main(check) == 1
+    assert run_generate(tmp_path, targets, "--check", app=application) == 1
     assert model.read_text() == "stale"
-    assert main(["generate", *flags]) == 0
-    document = json.loads(schema.read_text())
+    assert run_generate(tmp_path, targets, app=application) == 0
+    contract = tmp_path / "contracts/openapi.json"
+    document = json.loads(contract.read_text())
     document["info"]["title"] = "old title"
-    schema.write_text(json.dumps(document))
-    before = schema.read_bytes()
-    assert main(check) == 1
-    assert schema.read_bytes() == before
+    contract.write_text(json.dumps(document))
+    before = contract.read_bytes()
+    assert run_generate(tmp_path, targets, "--check", app=application) == 1
+    assert contract.read_bytes() == before

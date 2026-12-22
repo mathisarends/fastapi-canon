@@ -17,7 +17,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="fastapi-canon generate",
         description="Export contracts once and run specialized or external client generators.",
-        epilog="Live sources import application code; lifespan is never entered. Exit codes: 0 success; 1 drift; 2 invalid configuration or generator error. Check/diff never writes Canon-owned files. External check commands must be read-only.",
+        epilog="Live sources import application code; lifespan is never entered. Without codegen.app, saved contracts are read. Exit codes: 0 success; 1 drift; 2 invalid configuration or generator error. Check/diff never writes Canon-owned files. External check commands must be read-only.",
     )
     parser.add_argument(
         "--config",
@@ -58,6 +58,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     captured = io.StringIO()
+    offline = args.offline
     try:
         with redirect_stdout(captured), redirect_stderr(captured):
             path = args.config or (
@@ -66,11 +67,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 else Path("pyproject.toml")
             )
             config = load_config(path)
+            offline = offline or config.app is None
             results = generate(
                 config,
                 targets=tuple(args.target),
                 native=args.native,
-                offline=args.offline,
+                offline=offline,
                 check=args.check,
                 diff=args.diff,
             )
@@ -92,7 +94,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                         "status": "error",
                         "error": message,
                         "check": args.check or args.diff,
-                        "offline": args.offline,
+                        "offline": offline,
                         "diagnostics": captured.getvalue(),
                         "steps": [],
                     }
@@ -119,7 +121,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "schema_version": 2,
                     "status": status,
                     "check": args.check or args.diff,
-                    "offline": args.offline,
+                    "offline": offline,
                     "steps": [asdict(item) for item in results],
                     "diagnostics": captured.getvalue(),
                 },

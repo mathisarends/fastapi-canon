@@ -12,7 +12,7 @@ from fastapi_canon.sse.codegen import (
     generate_python,
     write_files,
 )
-from fastapi_canon.sse.codegen.cli import main
+from tests.fixtures.generation import run_generate, save_contract
 from tests.unit.sse.codegen.helpers import load_package
 
 
@@ -33,44 +33,21 @@ def test_httpx_remains_default_and_httpx2_is_explicit():
 @pytest.mark.parametrize(
     ("backend", "default_check_status"), [("httpx", 0), ("httpx2", 1)]
 )
-def test_cli_selects_backend_and_detects_backend_drift(
+def test_generate_selects_a_backend_and_detects_backend_drift(
     tmp_path, backend, default_check_status
 ):
-    schema = tmp_path / "openapi.json"
-    schema.write_text(json.dumps(export_schema(app)), encoding="utf-8")
-    args = [
-        "--schema",
-        str(schema),
-        "--language",
-        "python",
-        "--output",
-        str(tmp_path / "sdk"),
-    ]
-    selected = [*args, "--python-http-client", backend]
-    assert main(["generate", *selected]) == 0
-    assert main(["check", "--app", "examples.sse.agent_runs:app", *selected]) == 0
-    assert main(["check", *args]) == default_check_status
-    assert main(["generate", "--check", *selected]) == 0
+    save_contract(tmp_path, "openapi", export_schema(app))
+    default = {"generator": "sse", "language": "python", "output": "sdk"}
+    selected = {**default, "python-http-client": backend}
+    assert run_generate(tmp_path, {"sdk": selected}) == 0
+    assert run_generate(tmp_path, {"sdk": selected}, "--check") == 0
+    assert run_generate(tmp_path, {"sdk": default}, "--check") == default_check_status
 
 
 def test_typescript_rejects_python_backend_option(tmp_path, capsys):
-    assert (
-        main(
-            [
-                "generate",
-                "--language",
-                "typescript",
-                "--python-http-client",
-                "httpx2",
-                "--schema",
-                "missing.json",
-                "--output",
-                str(tmp_path / "sdk"),
-            ]
-        )
-        == 2
-    )
-    assert "requires --language python" in capsys.readouterr().err
+    sdk = {"generator": "sse", "output": "sdk", "python-http-client": "httpx2"}
+    assert run_generate(tmp_path, {"sdk": sdk}) == 2
+    assert "does not accept python-http-client" in capsys.readouterr().err
     assert not (tmp_path / "sdk").exists()
 
 

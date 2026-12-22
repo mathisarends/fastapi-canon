@@ -26,7 +26,7 @@ def typescript_files(
     transports = render_transports(
         documents,
         types,
-        bindings=target.options.get("bindings", []),
+        bindings=target.bindings,
         contract=contract,
     )
     operations = [*http_operations(types), *transports.operations]

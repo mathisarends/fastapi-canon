@@ -1,0 +1,15 @@
+[codegen]
+version = 2
+app = "examples.sse.agent_runs:app"
+
+[codegen.targets.typescript]
+generator = "sse"
+output = "generated"
+strict = true
+allow-diagnostics = "accepted-diagnostics.json"
+
+[codegen.targets.python]
+generator = "sse"
+language = "python"
+output = "generated_python"
+strict = true

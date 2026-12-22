@@ -50,7 +50,6 @@ def rpc_transport(
         ir,
         TypeScriptClientOptions(
             client_name="RpcClient",
-            with_transport="websocket",
             bindings=tuple(map(load_binding, bindings)),
             contract=contract,
         ),

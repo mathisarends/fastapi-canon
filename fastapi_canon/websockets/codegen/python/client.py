@@ -12,7 +12,6 @@ from fastapi_canon.websockets.codegen.ir import (
     connect_variables,
 )
 from fastapi_canon.websockets.codegen.names import (
-    ClientView,
     NamespaceViewNode,
     walk_namespaces_postorder,
 )
@@ -69,18 +68,18 @@ def render_api(
 
 def render_client(
     ir: ClientIr,
-    view: ClientView,
+    view: NamespaceViewNode,
     *,
     app_sdk: bool,
     options: PythonClientOptions,
     client_name: str,
     bound: Mapping[SocketProtocolName, SocketBinding],
 ) -> str:
-    nodes = view.nodes
-    root_operations = view.root_operations
-    root_events = view.root_notifications
-    root_streams = view.root_streams
-    root_sockets = view.root_sockets
+    nodes = view.children
+    root_operations = view.operations
+    root_events = view.notifications
+    root_streams = view.streams
+    root_sockets = view.sockets
     imports = Imports()
     imports.add_module("asyncio")
     imports.add("collections.abc", "Iterable", "Mapping")
@@ -105,48 +104,45 @@ def render_client(
                 "open_binary_stream",
                 "resolve_stream_endpoint",
             )
-        if options.with_transport == "websocket":
-            imports.add(
-                f"{options.package}.streams",
-                "BinaryStreamEndpoint",
-                "BinaryStreamTransport",
-                "BinaryWebSocketFactory",
-                "BinaryWebSocketStream",
-            )
+        imports.add(
+            f"{options.package}.streams",
+            "BinaryStreamEndpoint",
+            "BinaryStreamTransport",
+            "BinaryWebSocketFactory",
+            "BinaryWebSocketStream",
+        )
     if ir.sockets:
         imports.add(f"{options.package}.sockets", "SocketOpener")
         if root_sockets:
             _add_socket_imports(imports, options, root_sockets, bound=bound)
-        if options.with_transport == "websocket":
-            imports.add(
-                f"{options.package}.sockets",
-                "SocketEndpoint",
-                "SocketTransport",
-                "SocketConnectionFactory",
-                "SocketConnectionStream",
-            )
+        imports.add(
+            f"{options.package}.sockets",
+            "SocketEndpoint",
+            "SocketTransport",
+            "SocketConnectionFactory",
+            "SocketConnectionStream",
+        )
     if ir.servers:
         imports.add(f"{options.package}.endpoints", "ServerName")
-    if options.with_transport == "websocket":
-        if app_sdk:
-            imports.add(
-                options.package.rpartition(".")[0] + ".auth",
-                "AuthContext",
-                "AuthSession",
-            )
-        imports.add("collections.abc", "Awaitable", "Callable")
-        imports.add(runtime_module(options), "ClientConnection", "RpcTransportPool")
-        if ir.servers:
-            imports.add(
-                f"{options.package}.endpoints",
-                "Endpoint",
-                "resolve_endpoints",
-            )
+    if app_sdk:
         imports.add(
-            f"{options.package}.transport",
-            "WebSocketFactory",
-            "WebSocketTransport",
+            options.package.rpartition(".")[0] + ".auth",
+            "AuthContext",
+            "AuthSession",
         )
+    imports.add("collections.abc", "Awaitable", "Callable")
+    imports.add(runtime_module(options), "ClientConnection", "RpcTransportPool")
+    if ir.servers:
+        imports.add(
+            f"{options.package}.endpoints",
+            "Endpoint",
+            "resolve_endpoints",
+        )
+    imports.add(
+        f"{options.package}.transport",
+        "WebSocketFactory",
+        "WebSocketTransport",
+    )
     for node in nodes:
         imports.add(namespaces_module(options), api_class_name(node.path))
     for route in root_operations:
@@ -168,7 +164,6 @@ def render_client(
         root_sockets=root_sockets,
         sockets=ir.sockets,
         request_metadata=ir.request_metadata,
-        with_websocket=options.with_transport == "websocket",
     )
     return render_module(options, imports, body)
 

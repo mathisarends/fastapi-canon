@@ -123,7 +123,7 @@ async def test_binary_websocket_stream_sends_and_receives_raw_frames(
     generate_python_client(
         deployed,
         tmp_path / package,
-        PythonClientOptions(package=package, with_transport="websocket"),
+        PythonClientOptions(package=package),
     )
 
     class Socket:
@@ -234,7 +234,7 @@ def websocket_runtime(document, tmp_path_factory) -> Iterator[ModuleType]:
     generate_python_client(
         deployed,
         root / package,
-        PythonClientOptions(package=package, with_transport="websocket"),
+        PythonClientOptions(package=package),
     )
     sys.path.insert(0, str(root))
     try:

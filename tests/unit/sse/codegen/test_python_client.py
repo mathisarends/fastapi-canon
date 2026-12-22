@@ -18,7 +18,6 @@ from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
 from fastapi_canon import Composition, Feature, Router
 from fastapi_canon.sse.codegen import build_ir, export_schema, generate_python
-from fastapi_canon.sse.codegen.cli import main
 from pydantic import TypeAdapter
 from tests.unit.sse.codegen.helpers import load_models, load_package
 
@@ -413,54 +412,16 @@ async def test_python_stream_close_cancellation_and_validation():
             assert source.closed
 
 
-@pytest.mark.snapshot
-def test_python_codegen_cli_and_snapshot(tmp_path):
+def test_python_generation_is_deterministic():
     from examples.sse.agent_runs import app
 
     contract = build_ir(export_schema(app))
-    files = generate_python(contract)
-    assert files == generate_python(contract)
-    assert (
-        main(
-            [
-                "check",
-                "--schema",
-                "tests/fixtures/sse/agent_runs.openapi.json",
-                "--language",
-                "python",
-                "--output",
-                "examples/sse/agent_runs/generated_python",
-                "--strict",
-            ]
-        )
-        == 0
-    )
-    schema = tmp_path / "schema.json"
-    assert (
-        main(
-            ["schema", "--app", "examples.sse.agent_runs:app", "--output", str(schema)]
-        )
-        == 0
-    )
-    args = [
-        "generate",
-        "--schema",
-        str(schema),
-        "--language",
-        "python",
-        "--output",
-        str(tmp_path / "sdk"),
-    ]
-    assert main(args) == 0
-    assert main([*args, "--check"]) == 0
-    (tmp_path / "sdk/models.py").write_text("stale")
-    assert main([*args, "--check"]) == 1
-    assert (
-        TypeAdapter(RunEvent)
-        .validate_json('{"type":"token.delta","text":"typed"}')
-        .text
-        == "typed"
-    )
+    assert generate_python(contract) == generate_python(contract)
+
+
+def test_the_event_union_validates_into_the_tagged_model():
+    event = TypeAdapter(RunEvent).validate_json('{"type":"token.delta","text":"typed"}')
+    assert event.text == "typed"
 
 
 async def test_sdk_owned_client_bounds_connect_but_not_stream_idle_time():

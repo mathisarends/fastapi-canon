@@ -59,8 +59,7 @@ def _main() -> None:
     assert not ({"sqlalchemy", "alembic", "aiosqlite", "asyncpg"} & sys.modules.keys())
     app = FastAPI()
     if importlib.util.find_spec("jsonschema") and importlib.util.find_spec("jinja2"):
-        _offline_sse_codegen()
-        _generation_pipeline()
+        _generation_from_saved_contract()
     from fastapi_canon import (
         Composition,
         ErrorOptions,
@@ -73,6 +72,7 @@ def _main() -> None:
     routers = []
 
     _cli("generate")
+    _cli("contracts")
     if not (
         importlib.util.find_spec("jsonschema") and importlib.util.find_spec("jinja2")
     ):
@@ -102,7 +102,6 @@ def _main() -> None:
         yield Event()
 
     routers.append(streams)
-    _cli("sse")
     from fastapi_canon.websockets import Middleware, Socket
 
     endpoint = WebSocket("/rpc", default_namespace="health", name="rpc")
@@ -134,7 +133,6 @@ def _main() -> None:
         await socket.send(label)
 
     routers.append(rpc)
-    _cli("websockets")
 
     app = Composition(
         features=(Feature(name="installed", routers=routers),),
@@ -344,52 +342,28 @@ def _core_generation_diagnostics() -> None:
         assert not (root / "contracts").exists() and not (root / "sdk").exists()
 
 
-def _offline_sse_codegen() -> None:
+def _generation_from_saved_contract() -> None:
     contract = (
-        Path(__file__).resolve().parents[1] / "tests/fixtures/sse/models.openapi.json"
+        Path(__file__).resolve().parents[1]
+        / "tests/fixtures/sse/contracts/openapi.json"
     )
-    with tempfile.TemporaryDirectory(prefix="canon-offline-") as temporary:
-        for language in ("python", "typescript"):
-            command = [
-                sys.executable,
-                "-I",
-                "-m",
-                "fastapi_canon",
-                "sse",
-                "generate",
-                "--schema",
-                str(contract),
-                "--language",
-                language,
-                "--output",
-                str(Path(temporary) / language),
-            ]
-            subprocess.run(command, cwd=temporary, check=True, timeout=30)
-            subprocess.run([*command, "--check"], cwd=temporary, check=True, timeout=30)
-
-
-def _generation_pipeline() -> None:
-    document = {
-        "openapi": "3.2.0",
-        "info": {"title": "Health", "version": "1"},
-        "paths": {},
-    }
     with tempfile.TemporaryDirectory(prefix="canon-generation-") as temporary:
         root = Path(temporary)
-        contracts = root / "contracts"
-        contracts.mkdir()
-        (contracts / "openapi.json").write_text(json.dumps(document), encoding="utf-8")
+        (root / "contracts").mkdir()
+        shutil.copyfile(contract, root / "contracts/openapi.json")
         (root / "fastapi-canon.toml").write_text(
-            '[codegen]\nversion = 2\napp = "must_not_import:app"\n'
-            'contracts = "contracts"\n'
-            '[codegen.targets.streams]\ngenerator = "sse"\n'
-            'language = "python"\noutput = "streams"\n',
+            "[codegen]\nversion = 2\n"
+            '[codegen.targets.python]\ngenerator = "sse"\n'
+            'language = "python"\noutput = "python"\n'
+            '[codegen.targets.typescript]\ngenerator = "sse"\n'
+            'language = "typescript"\noutput = "typescript"\n',
             encoding="utf-8",
         )
-        command = [sys.executable, "-I", "-m", "fastapi_canon", "generate", "--offline"]
+        command = [sys.executable, "-I", "-m", "fastapi_canon", "generate"]
         subprocess.run(command, cwd=root, check=True, timeout=30)
         subprocess.run([*command, "--check"], cwd=root, check=True, timeout=30)
-        assert (root / "streams/.fastapi-canon-sse.json").is_file()
+        for language in ("python", "typescript"):
+            assert (root / language / ".fastapi-canon-sse.json").is_file()
 
 
 def _rpc_codegen(app: FastAPI) -> None:
@@ -409,9 +383,8 @@ def _rpc_codegen(app: FastAPI) -> None:
         python_options = PythonClientOptions(
             package="health_client",
             client_name="HealthClient",
-            with_transport="websocket",
         )
-        typescript_options = TypeScriptClientOptions(with_transport="websocket")
+        typescript_options = TypeScriptClientOptions()
         generate_python_client(document, working / "health_client", python_options)
         generate_typescript_client(document, working / "typescript", typescript_options)
         assert not generate_python_client(

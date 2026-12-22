@@ -175,7 +175,7 @@ generated clients raise `RpcStreamRefused`. To reject the handshake itself, use 
 Generated clients offer each stream next to the RPC methods:
 
 ```python
-async with MediaClient.connect(host="api.example.com") as client:
+async with MediaClient.connect(base_url="wss://api.example.com") as client:
     async with client.media.preview() as frames:
         async for frame in frames:
             render(frame)
@@ -187,7 +187,9 @@ Leaving the block closes the stream. To keep it open across calls, enter it on a
 In TypeScript:
 
 ```ts
-await using client = await MediaClient.connect({ host: "api.example.com" });
+await using client = await MediaClient.connect({
+  baseUrl: "wss://api.example.com",
+});
 await using frames = await client.media.preview();
 
 for await (const frame of frames) {

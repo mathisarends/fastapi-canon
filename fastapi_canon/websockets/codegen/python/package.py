@@ -1,5 +1,5 @@
 from fastapi_canon.websockets.codegen.bindings import bind_sockets
-from fastapi_canon.websockets.codegen.ir import ClientIr, UnsupportedSchemaError
+from fastapi_canon.websockets.codegen.ir import ClientIr
 from fastapi_canon.websockets.codegen.names import client_view, pascal_case
 from fastapi_canon.websockets.codegen.options import PythonClientOptions
 
@@ -14,7 +14,7 @@ from .modules import (
     render_sockets,
     render_streams,
 )
-from .naming import api_file, identifier
+from .naming import api_file
 from .runtime import render_runtime, render_websocket_transport
 from .validation import validate
 
@@ -25,14 +25,16 @@ def render_files(
     *,
     shared_models: frozenset[str] | None = None,
 ) -> dict[str, str]:
-    view = client_view(ir, api_root=options.api_root, api_names=options.api_names)
+    view = client_view(ir)
     client_name = _client_name(ir, options)
-    validate(ir, view, options=options, client_name=client_name)
+    validate(ir, view, client_name=client_name)
     bound = bind_sockets(
         ir.sockets, options.bindings, "python", contract=options.contract
     )
     files = {
-        "__init__.py": render_package_init(ir, options, client_name, nodes=view.nodes),
+        "__init__.py": render_package_init(
+            ir, options, client_name, nodes=view.children
+        ),
         **render_runtime(ir, options, app_sdk=shared_models is not None),
         "client.py": render_client(
             ir,
@@ -58,20 +60,11 @@ def render_files(
         files["sockets.py"] = render_sockets(ir, options)
     if bound:
         files.update(render_bindings(options, bound))
-    if options.with_transport == "websocket":
-        files["transport.py"] = render_websocket_transport(options)
-    if view.nodes:
-        files["namespaces/__init__.py"] = render_namespaces_init(view.nodes, options)
-        for node in view.nodes:
+    files["transport.py"] = render_websocket_transport(options)
+    if view.children:
+        files["namespaces/__init__.py"] = render_namespaces_init(view.children, options)
+        for node in view.children:
             files[api_file(node)] = render_api(node, ir, options, bound=bound)
-    for name, content in options.extra_files.items():
-        if name != identifier(name.removesuffix(".py")) + ".py":
-            raise UnsupportedSchemaError(f"Invalid extra Python file name: {name!r}")
-        if name in files:
-            raise UnsupportedSchemaError(
-                f"Extra file conflicts with generated file: {name}"
-            )
-        files[name] = content
     return files
 
 

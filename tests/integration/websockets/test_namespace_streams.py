@@ -216,9 +216,7 @@ async def test_typescript_stream_disposal_cleans_up_a_real_server(
         generate_typescript_client(
             document,
             output,
-            TypeScriptClientOptions(
-                client_name="StreamsClient", with_transport="websocket"
-            ),
+            TypeScriptClientOptions(client_name="StreamsClient"),
         )
         opening = "await StreamsClient.connect()"
         importing = 'import { StreamsClient } from "./typescript";'
@@ -302,7 +300,6 @@ async def _client(
                 PythonClientOptions(
                     package=package,
                     client_name="StreamsClient",
-                    with_transport="websocket",
                 ),
             )
             sys.path.insert(0, str(tmp_path))

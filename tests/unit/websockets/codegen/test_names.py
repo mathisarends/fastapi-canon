@@ -40,9 +40,7 @@ def test_typescript_connection_signal_cannot_collide_with_a_url_variable(
         }
     ]
     with pytest.raises(UnsupportedSchemaError, match="connect options"):
-        render_typescript_client(
-            deployed, TypeScriptClientOptions(with_transport="websocket")
-        )
+        render_typescript_client(deployed, TypeScriptClientOptions())
 
 
 def test_typescript_resolves_wire_server_names_and_preserves_public_helpers(
@@ -55,6 +53,7 @@ def test_typescript_resolves_wire_server_names_and_preserves_public_helpers(
             "name": name,
             "url": f"wss://example.test/{{project_id}}/{name}",
             "variables": {"project_id": {"default": "42"}},
+            "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         }
         for name in (
             "primary",
@@ -63,6 +62,8 @@ def test_typescript_resolves_wire_server_names_and_preserves_public_helpers(
             "rpc_projects_project_id_session",
         )
     ]
+    for route in (*deployed["methods"], *deployed["x-rpc-notifications"]):
+        route["servers"] = [{"name": "primary"}]
     files = render_typescript_client(deployed, TypeScriptClientOptions())
     endpoint_source = tmp_path / "endpoints.ts"
     endpoint_source.write_text(files["endpoints.ts"], encoding="utf-8")
@@ -121,27 +122,6 @@ def test_typescript_resolves_wire_server_names_and_preserves_public_helpers(
         "publicName": "project_session",
         "helperName": "project_session",
     }
-
-
-def test_api_aliases_cannot_merge_distinct_wire_paths(
-    document: dict[str, Any],
-) -> None:
-    collision = deepcopy(document)
-    first = collision["methods"][0]
-    second = deepcopy(first)
-    first["name"] = "browser.nav.tabs.open"
-    second["name"] = "browser.navigation.history.close"
-    collision["methods"] = [first, second]
-
-    with pytest.raises(UnsupportedSchemaError, match="both map to 'navigation'"):
-        render_python_client(
-            collision,
-            PythonClientOptions(
-                package="browser_client",
-                api_root="browser",
-                api_names={"nav": "navigation"},
-            ),
-        )
 
 
 @pytest.mark.parametrize("language", ["python", "typescript"])

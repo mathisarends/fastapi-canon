@@ -166,7 +166,6 @@ async def open_socket(
         )
     async with Socket(await opener(endpoint), endpoint) as socket:
         yield socket
-{% if with_websocket %}
 
 
 class SocketConnection(Protocol):
@@ -274,7 +273,6 @@ class SocketConnectionStream:
         reason = "" if close is None else close.reason
         failure = RpcStreamRefused if code == 1008 else RpcStreamFailed
         raise failure(code, reason) from error
-{% endif %}
 
 
 SOCKETS: Mapping[SocketName, SocketInfo] = {

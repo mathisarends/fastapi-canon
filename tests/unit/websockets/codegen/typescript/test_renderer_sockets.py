@@ -223,7 +223,6 @@ def test_generated_typescript_sockets_pass_messages_through(
         TypeScriptClientOptions(
             client_name="GreetingClient",
             source="greeting.openrpc.json",
-            with_transport="websocket",
         ),
     )
     runner = tmp_path / "raw.test.ts"
@@ -266,15 +265,12 @@ def test_generated_typescript_sockets_pass_messages_through(
     assert behavior.returncode == 0, behavior.stdout + behavior.stderr
 
 
-@pytest.mark.parametrize("with_transport", [None, "websocket"])
 def test_generated_typescript_sockets_are_prettier_formatted(
-    deployed: dict[str, Any], tmp_path: Path, with_transport: str | None
+    deployed: dict[str, Any], tmp_path: Path
 ) -> None:
     pnpm, _ = _tools()
     output = tmp_path / "generated"
-    generate_typescript_client(
-        deployed, output, TypeScriptClientOptions(with_transport=with_transport)
-    )
+    generate_typescript_client(deployed, output, TypeScriptClientOptions())
 
     formatting = subprocess.run(
         [pnpm, "exec", "prettier", "--check", str(output)],
@@ -290,9 +286,7 @@ def test_generated_typescript_sockets_are_prettier_formatted(
 def test_sockets_are_exported_without_binary_streams(
     deployed: dict[str, Any],
 ) -> None:
-    files = render_typescript_client(
-        deployed, TypeScriptClientOptions(with_transport="websocket")
-    )
+    files = render_typescript_client(deployed, TypeScriptClientOptions())
 
     assert "streams.ts" not in files
     assert "export class RpcStreamClosed" in files["core.ts"]

@@ -85,7 +85,7 @@ def _main() -> None:
 
         def run(*arguments, expected=0):
             result = subprocess.run(
-                [str(cli), "sse", *arguments],
+                [str(cli), "generate", *arguments],
                 cwd=working,
                 capture_output=True,
                 text=True,
@@ -94,41 +94,35 @@ def _main() -> None:
             assert result.returncode == expected, result.stdout + result.stderr
             return result
 
+        (working / "fastapi-canon.toml").write_text(
+            '[codegen]\nversion = 2\napp = "app:app"\n'
+            '[codegen.targets.typescript]\ngenerator = "sse"\noutput = "typescript"\n'
+            'diagnostics = "typescript-diagnostics.json"\n'
+            '[codegen.targets.python]\ngenerator = "sse"\nlanguage = "python"\n'
+            'output = "sdk"\ndiagnostics = "python-diagnostics.json"\nstrict = true\n'
+            f'python-http-client = "{args.http_client}"\n',
+            encoding="utf-8",
+        )
         run("--help")
         if args.core_only:
             assert importlib.util.find_spec("jinja2") is None
             assert importlib.util.find_spec("jsonschema") is None
             assert importlib.util.find_spec("httpx") is None
             assert importlib.util.find_spec("httpx2") is None
-            failed = run(
-                "schema", "--app", "app:app", "--output", "openapi.json", expected=2
-            )
+            failed = run(expected=2)
             assert "fastapi-canon[codegen]" in failed.stderr
             print("Installed core CLI reports the missing codegen extra clearly")
             return
         assert importlib.util.find_spec(args.http_client) is not None
         unselected = "httpx" if args.http_client == "httpx2" else "httpx2"
         assert importlib.util.find_spec(unselected) is None
-        run("schema", "--app", "app:app", "--output", "openapi.json")
-        assert json.loads((working / "openapi.json").read_text())["openapi"] == "3.2.0"
+        run()
+        contract = json.loads((working / "contracts/openapi.json").read_text())
+        assert contract["openapi"] == "3.2.0"
         for language, output, client_file in [
             ("typescript", "typescript", "client.ts"),
             ("python", "sdk", "client.py"),
         ]:
-            flags = [
-                "--schema",
-                "openapi.json",
-                "--language",
-                language,
-                "--output",
-                output,
-                "--diagnostics",
-                f"{language}-diagnostics.json",
-            ]
-            if language == "python":
-                flags += ["--python-http-client", args.http_client]
-                flags += ["--strict"]
-            run("generate", *flags)
             report = json.loads((working / f"{language}-diagnostics.json").read_text())
             assert report["version"] == 1
             assert report["generation"]["generator_version"] == args.expected_version
@@ -150,13 +144,13 @@ def _main() -> None:
             }
             if language == "python":
                 assert report["diagnostics"] == []
-            run("check", "--app", "app:app", *flags)
+            run("--check")
             target = working / output / client_file
             original = target.read_bytes()
             target.write_bytes(original + b"\n")
-            run("check", *flags, expected=1)
+            run("--check", expected=1)
             assert target.read_bytes() == original + b"\n"
-            run("generate", *flags)
+            run()
         consumer = """
 import asyncio
 import httpx

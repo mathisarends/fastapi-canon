@@ -102,7 +102,6 @@ def client_module(
         PythonClientOptions(
             package=PACKAGE,
             client_name="GreetingClient",
-            with_transport="websocket",
         ),
     )
     sys.path.insert(0, str(root))
@@ -336,9 +335,7 @@ async def test_single_server_http_url_is_converted(
     generate_python_client(
         deployed,
         tmp_path / package,
-        PythonClientOptions(
-            package=package, client_name="SingleClient", with_transport="websocket"
-        ),
+        PythonClientOptions(package=package, client_name="SingleClient"),
     )
     with imported_package(tmp_path, package) as module:
         network = FakeNetwork()

@@ -104,7 +104,7 @@ def test_generated_python_modules_only_import_generated_modules(
 
     files = render_python_client(
         plain,
-        PythonClientOptions(package="plain_client", with_transport="websocket"),
+        PythonClientOptions(package="plain_client"),
     )
     assert "__init__.py" in files
 
@@ -125,7 +125,7 @@ def test_generated_typescript_modules_only_import_generated_modules(
 
     files = render_typescript_client(
         plain,
-        TypeScriptClientOptions(client_name="PlainClient", with_transport="websocket"),
+        TypeScriptClientOptions(client_name="PlainClient"),
     )
     assert "index.ts" in files
 

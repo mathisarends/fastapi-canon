@@ -53,8 +53,6 @@ fastapi-canon = "fastapi_canon.cli:main"
 
 [project.entry-points."fastapi_canon.commands"]
 db = "fastapi_canon.integrations.database.cli:main"
-sse = "fastapi_canon.sse.codegen.cli:main"
-websockets = "fastapi_canon.websockets.codegen.cli:main"
 
 [project.entry-points."fastapi_canon.generators"]
 app-sdk = "fastapi_canon.codegen.app_sdk:GENERATOR"

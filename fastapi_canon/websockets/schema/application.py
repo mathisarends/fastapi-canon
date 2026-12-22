@@ -1,5 +1,5 @@
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import replace
 from itertools import chain
 from typing import Any
@@ -13,8 +13,6 @@ from fastapi_canon.routing import (
 from fastapi_canon.traversal import iter_contract_routes
 from fastapi_canon.websockets.contract import (
     RpcContract,
-    ServerVariable,
-    ServerVariableName,
     contract_from_endpoints,
 )
 from fastapi_canon.websockets.definition import endpoint_name_for_path
@@ -58,7 +56,6 @@ def application_rpc_contract(
     app: FastAPI,
     *,
     base_url: str = "{baseUrl}",
-    variables: Mapping[ServerVariableName, ServerVariable] | None = None,
     registered_routes: Sequence[tuple[str, Any]] | None = None,
 ) -> RpcContract | None:
     endpoints: list[RpcAnyEndpoint] = []
@@ -164,6 +161,5 @@ def application_rpc_contract(
         handshakes=handshakes,
         description=app.description,
         base_url=base_url,
-        variables=variables,
         registry=installed_catalog(app),
     )

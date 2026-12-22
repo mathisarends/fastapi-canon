@@ -73,9 +73,7 @@ async def test_generated_python_subscription_errors_are_typed(
                 service, title="Session", base_url="ws://localhost"
             ).to_openrpc(),
             tmp_path / package,
-            PythonClientOptions(
-                package=package, client_name="SessionClient", with_transport="websocket"
-            ),
+            PythonClientOptions(package=package, client_name="SessionClient"),
         )
         with imported_package(tmp_path, package) as module:
             async with (
@@ -116,7 +114,6 @@ async def test_generated_python_subscription_roundtrip(tmp_path: Path) -> None:
             PythonClientOptions(
                 package=package,
                 client_name="SessionClient",
-                with_transport="websocket",
             ),
         )
         with imported_package(tmp_path, package) as module:
@@ -147,7 +144,6 @@ async def test_subscription_resubscribes_after_reconnect(tmp_path: Path) -> None
         PythonClientOptions(
             package=package,
             client_name="SessionClient",
-            with_transport="websocket",
         ),
     )
 

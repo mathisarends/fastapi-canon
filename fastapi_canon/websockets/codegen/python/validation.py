@@ -11,7 +11,6 @@ from fastapi_canon.websockets.codegen.ir import (
     connect_variables,
 )
 from fastapi_canon.websockets.codegen.names import (
-    ClientView,
     NameBinding,
     NamespaceViewNode,
     assert_unique_names,
@@ -19,7 +18,6 @@ from fastapi_canon.websockets.codegen.names import (
     validate_namespace_names,
     walk_namespaces,
 )
-from fastapi_canon.websockets.codegen.options import PythonClientOptions
 
 from .naming import (
     api_class_name,
@@ -97,44 +95,39 @@ SOCKET_EXPORTS = (
 
 def validate(
     ir: ClientIr,
-    view: ClientView,
+    view: NamespaceViewNode,
     *,
-    options: PythonClientOptions,
     client_name: str,
 ) -> None:
-    nodes = view.nodes
-    if options.with_transport not in {None, "websocket"}:
-        raise UnsupportedSchemaError("with_transport must be None or 'websocket'")
-    if options.with_transport == "websocket":
-        if not ir.servers and not ir.dedicated_only:
-            raise UnsupportedSchemaError(
-                "with_transport='websocket' requires at least one OpenRPC server"
+    nodes = view.children
+    if not ir.servers and not ir.dedicated_only:
+        raise UnsupportedSchemaError(
+            "A WebSocket client requires at least one OpenRPC server"
+        )
+    invalid = [
+        server.name
+        for server in ir.servers
+        if server.transport is None or server.transport.type != "websocket"
+    ]
+    if invalid:
+        raise UnsupportedSchemaError(
+            "WebSocket generation requires websocket transport descriptors for: "
+            + ", ".join(invalid)
+        )
+    if len(ir.servers) > 1:
+        unassigned = [
+            item.rpc_name
+            for item in chain[RouteDecl | NotificationDecl](
+                ir.operations, ir.notifications
             )
-        invalid = [
-            server.name
-            for server in ir.servers
-            if server.transport is None or server.transport.type != "websocket"
+            if item.server is None
         ]
-        if invalid:
+        if unassigned:
             raise UnsupportedSchemaError(
-                "WebSocket generation requires websocket transport descriptors for: "
-                + ", ".join(invalid)
+                "Routes need a server when generating multiple WebSocket "
+                "connections: " + ", ".join(unassigned)
             )
-        if len(ir.servers) > 1:
-            unassigned = [
-                item.rpc_name
-                for item in chain[RouteDecl | NotificationDecl](
-                    ir.operations, ir.notifications
-                )
-                if item.server is None
-            ]
-            if unassigned:
-                raise UnsupportedSchemaError(
-                    "Routes need a server when generating multiple WebSocket "
-                    "connections: " + ", ".join(unassigned)
-                )
     _assert_class_name(client_name, "client_name")
-    _assert_class_name(options.base_model_name, "base_model_name")
     assert_unique_names(
         "schemas",
         (
@@ -172,25 +165,22 @@ def validate(
         NameBinding("<client.states>", "states"),
         NameBinding("<client.dropped_notifications>", "dropped_notifications"),
         NameBinding("<client.from_transport>", "from_transport"),
-        *(
-            NameBinding(node.source_path[-1], identifier(node.segment))
-            for node in nodes
-        ),
+        *(NameBinding(node.segment, identifier(node.segment)) for node in nodes),
         *(
             NameBinding(route.rpc_name, identifier(route.operation_name))
-            for route in view.root_operations
+            for route in view.operations
         ),
         *(
             NameBinding(event.rpc_name, identifier(event.operation_name))
-            for event in view.root_notifications
+            for event in view.notifications
         ),
         *(
             NameBinding(stream.rpc_name, identifier(stream.operation_name))
-            for stream in view.root_streams
+            for stream in view.streams
         ),
         *(
             NameBinding(socket.rpc_name, identifier(socket.operation_name))
-            for socket in view.root_sockets
+            for socket in view.sockets
         ),
     ]
     if ir.servers:
@@ -200,36 +190,35 @@ def validate(
                 NameBinding("<client.from_transport_map>", "from_transport_map"),
             ]
         )
-    if options.with_transport == "websocket":
-        client_members.append(NameBinding("<client.connect>", "connect"))
-        connect_options = [
-            *(NameBinding(option, option) for option in _CONNECT_OPTIONS),
-            *(
-                NameBinding(variable.name, identifier(variable.name))
-                for variable in connect_variables(ir)
-            ),
-        ]
-        if len(ir.servers) == 1:
-            connect_options.append(NameBinding("<connect.url>", "url"))
-        if ir.binary_streams:
-            connect_options.append(
-                NameBinding("<connect.stream_socket_factory>", "stream_socket_factory")
+    client_members.append(NameBinding("<client.connect>", "connect"))
+    connect_options = [
+        *(NameBinding(option, option) for option in _CONNECT_OPTIONS),
+        *(
+            NameBinding(variable.name, identifier(variable.name))
+            for variable in connect_variables(ir)
+        ),
+    ]
+    if len(ir.servers) == 1:
+        connect_options.append(NameBinding("<connect.url>", "url"))
+    if ir.binary_streams:
+        connect_options.append(
+            NameBinding("<connect.stream_socket_factory>", "stream_socket_factory")
+        )
+    if ir.sockets:
+        connect_options.append(
+            NameBinding(
+                "<connect.socket_connection_factory>", "socket_connection_factory"
             )
-        if ir.sockets:
-            connect_options.append(
-                NameBinding(
-                    "<connect.socket_connection_factory>", "socket_connection_factory"
-                )
-            )
-        assert_unique_names("connect options", connect_options)
+        )
+    assert_unique_names("connect options", connect_options)
     assert_unique_names("root client", client_members)
-    _assert_unique_package_exports(ir, options, nodes, client_name=client_name)
+    _assert_unique_package_exports(ir, nodes, client_name=client_name)
     validate_namespace_names(nodes, identifier)
     for node in nodes:
         assert_unique_names(
             f"Python namespace module {identifier(node.segment)!r}",
             (
-                NameBinding(".".join(item.source_path), api_class_name(item.path))
+                NameBinding(".".join(item.path), api_class_name(item.path))
                 for item in walk_namespaces((node,))
             ),
         )
@@ -260,7 +249,6 @@ def validate(
 
 def _assert_unique_package_exports(
     ir: ClientIr,
-    options: PythonClientOptions,
     nodes: tuple[NamespaceViewNode, ...],
     *,
     client_name: str,
@@ -272,8 +260,7 @@ def _assert_unique_package_exports(
             NameBinding("<endpoints>", name) for name in ("Endpoint", "ServerName")
         )
         exports.append(NameBinding("<endpoints>", "endpoints"))
-    if options.with_transport == "websocket":
-        exports.append(NameBinding("<transport>", "WebSocketTransport"))
+    exports.append(NameBinding("<transport>", "WebSocketTransport"))
     if ir.binary_streams:
         exports.extend(NameBinding("<streams>", name) for name in _STREAM_EXPORTS)
         exports.append(NameBinding("<streams>", "streams"))
@@ -292,8 +279,7 @@ def _assert_unique_package_exports(
         for declaration in ir.declarations
     )
     exports.extend(
-        NameBinding(".".join(node.source_path), api_class_name(node.path))
-        for node in nodes
+        NameBinding(".".join(node.path), api_class_name(node.path)) for node in nodes
     )
     exports.extend(
         NameBinding(code, f"{schema_name(code)}Error") for code in named_error_codes(ir)

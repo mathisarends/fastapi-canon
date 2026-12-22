@@ -37,6 +37,7 @@ from fastapi_canon import (
 from fastapi_canon.error import ErrorConfigurationError
 from starlette.types import Message, Receive, Send
 from starlette.types import Scope as ASGIScope
+from tests.fixtures.generation import run_generate
 
 AUTH = {"Authorization": "Bearer demo"}
 
@@ -492,39 +493,20 @@ GENERATED_PROBLEM_MODELS = (
 def export_and_generate(root: Path, language: str) -> str:
     pytest.importorskip("jinja2")
     from fastapi_canon.sse.codegen import export_schema
-    from fastapi_canon.sse.codegen.cli import main
 
     cached = copy.deepcopy(app.openapi())
     document = export_schema(app)
     assert document["openapi"] == "3.2.0"
     assert app.openapi() == cached
-    schema_path = root / "openapi.json"
-    output = root / "sdk"
-    assert (
-        main(
-            [
-                "schema",
-                "--app",
-                "examples.streams.app:app",
-                "--output",
-                str(schema_path),
-            ]
-        )
-        == 0
-    )
-    assert json.loads(schema_path.read_text()) == document
-    args = [
-        "--schema",
-        str(schema_path),
-        "--language",
-        language,
-        "--output",
-        str(output),
-    ]
-    assert main(["generate", *args]) == 0
-    assert main(["check", "--app", "examples.streams.app:app", *args]) == 0
+    targets = {"sdk": {"generator": "sse", "language": language, "output": "sdk"}}
+    application = "examples.streams.app:app"
+    assert run_generate(root, targets, app=application) == 0
+    assert json.loads((root / "contracts/openapi.json").read_text()) == document
+    assert run_generate(root, targets, "--check", app=application) == 0
     return "\n".join(
-        path.read_text(encoding="utf-8") for path in output.rglob("*") if path.is_file()
+        path.read_text(encoding="utf-8")
+        for path in (root / "sdk").rglob("*")
+        if path.is_file()
     )
 
 

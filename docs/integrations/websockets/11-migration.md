@@ -10,8 +10,8 @@
    See [reusable namespaces](01-services.md#namespaces).
 3. Re-export the contract. Update schema readers from `x-rpckit-*` to `x-canon-*`.
    For example, read `x-canon-sockets` even when `servers` is empty.
-4. Rename the standalone configuration to `canon.toml` and update CI paths.
-   Run [client generation](08-clients.md#generate) and commit the regenerated
+4. [Move the standalone configuration](../../24-upgrading.md#move-standalone-clients-to-generate)
+   to `fastapi-canon.toml`, run `fastapi-canon generate` and commit the regenerated
    files. The generator replaces `.rpcgen/manifest.json` with
    `.canon-websockets-sdk.json` in each output directory.
 5. Update [metrics and attributes](09-observability.md) from `rpckit.*` to
@@ -42,7 +42,7 @@ replacement for each option. In tests, pass the app to `WebSocketTestClient`.
 | --- | --- |
 | distribution `pyrpckit` or `fastapi-rpckit` | `fastapi-canon` |
 | Python import `rpckit` or `fastapi_rpckit` | `fastapi_canon.websockets` |
-| CLI `rpckit` or `fastapi-rpckit` | `fastapi-canon websockets` |
+| CLI `rpckit` or `fastapi-rpckit` | `fastapi-canon generate` |
 | optional `[fastapi]` extra | FastAPI is required; remove the extra |
 | logger `rpckit` | logger `fastapi_canon.websockets` |
 

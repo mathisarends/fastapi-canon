@@ -1,4 +1,3 @@
-import json
 from copy import deepcopy
 
 import pytest
@@ -8,7 +7,7 @@ from fastapi_canon.sse.codegen import (
     generate_python,
     generate_typescript,
 )
-from fastapi_canon.sse.codegen.cli import main
+from tests.fixtures.generation import run_generate, save_contract
 from tests.unit.sse.codegen.helpers import event_document, schema_contract
 
 
@@ -135,7 +134,7 @@ def test_semantic_ref_siblings_fail_explicitly(sibling, chained):
 
 
 @pytest.mark.parametrize("language", ["python", "typescript"])
-def test_ref_sibling_cli_errors_do_not_write_partial_output(tmp_path, capsys, language):
+def test_ref_sibling_errors_do_not_write_partial_output(tmp_path, capsys, language):
     document = event_document(str)
     document["components"] = {"schemas": {"Name": {"type": "string"}}}
     media = document["paths"]["/events"]["get"]["responses"]["200"]["content"]
@@ -143,25 +142,11 @@ def test_ref_sibling_cli_errors_do_not_write_partial_output(tmp_path, capsys, la
         "$ref": "#/components/schemas/Name",
         "enum": ["allowed"],
     }
-    schema = tmp_path / "openapi.json"
-    schema.write_text(json.dumps(document), encoding="utf-8")
-    output = tmp_path / "sdk"
-    assert (
-        main(
-            [
-                "generate",
-                "--schema",
-                str(schema),
-                "--language",
-                language,
-                "--output",
-                str(output),
-            ]
-        )
-        == 2
-    )
+    save_contract(tmp_path, "openapi", document)
+    sdk = {"generator": "sse", "language": language, "output": "sdk"}
+    assert run_generate(tmp_path, {"sdk": sdk}) == 2
     assert "alongside $ref" in capsys.readouterr().err
-    assert not output.exists()
+    assert not (tmp_path / "sdk").exists()
 
 
 @pytest.mark.parametrize("language", ["python", "typescript"])
@@ -179,22 +164,8 @@ def test_forbidden_required_undeclared_keys_fail_before_writing(
     media["text/event-stream"]["itemSchema"]["properties"]["data"]["contentSchema"] = (
         schema
     )
-    path = tmp_path / "openapi.json"
-    path.write_text(json.dumps(document), encoding="utf-8")
-    output = tmp_path / "sdk"
-    assert (
-        main(
-            [
-                "generate",
-                "--schema",
-                str(path),
-                "--language",
-                language,
-                "--output",
-                str(output),
-            ]
-        )
-        == 2
-    )
+    save_contract(tmp_path, "openapi", document)
+    sdk = {"generator": "sse", "language": language, "output": "sdk"}
+    assert run_generate(tmp_path, {"sdk": sdk}) == 2
     assert "additionalProperties" in capsys.readouterr().err
-    assert not output.exists()
+    assert not (tmp_path / "sdk").exists()

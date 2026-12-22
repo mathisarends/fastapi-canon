@@ -27,8 +27,7 @@ All notable changes to `fastapi-canon` are documented in this file.
 - Re-export OpenRPC documents and regenerate Python and TypeScript clients.
   Update consumers of `x-rpckit-*` to `x-canon-*` for `sockets`, `binary-streams`,
   `transport`, `protocol` and `code`. Read `x-canon-problem-schema` in place of
-  `x-rpckit-details-schema`. Rename standalone `rpcgen.toml` to `canon.toml` and
-  update `--config` paths. Commit the new `.canon-websockets-sdk.json` in place of
+  `x-rpckit-details-schema`. Commit the new `.canon-websockets-sdk.json` in place of
   `.rpcgen/manifest.json`.
   See the [WebSocket migration guide](docs/integrations/websockets/11-migration.md).
 - Update metric and attribute filters from `rpckit.*` to `canon.websocket.*`.
@@ -69,6 +68,11 @@ All notable changes to `fastapi-canon` are documented in this file.
   options. Entering a client whose handshake is refused raises `HandshakeRejected`.
 - In WebSocket middleware, read `scope.outcome.status` and `scope.outcome.code` in place
   of `scope.outcome.rejection`.
+- Generate every client with `fastapi-canon generate` and export contracts with
+  `contracts export`. The `sse` and `websockets` commands are gone, together with
+  `rpcgen.toml` and `[tool.fastapi-canon.sse]`. Move their settings to
+  [targets](docs/24-upgrading.md#move-standalone-clients-to-generate), pass
+  `base_url` to `connect()` in place of `host` and regenerate the clients.
 - Build every app with `Composition`. `ErrorRegistry` and `install_openapi_contracts`
   are internal. Declare errors with `Feature(errors=...)` or
   [`Router(include=..., raises=...)`](docs/24-upgrading.md#assemble-with-composition).

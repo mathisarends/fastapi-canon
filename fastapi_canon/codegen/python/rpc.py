@@ -72,7 +72,6 @@ def rpc_transport(
         PythonClientOptions(
             package=target.package + ".rpc",
             client_name="RpcClient",
-            with_transport="websocket",
         ),
         shared_models=shared,
     )

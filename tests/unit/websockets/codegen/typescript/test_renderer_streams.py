@@ -258,7 +258,6 @@ def test_generated_typescript_input_streams_follow_the_wire_protocol(
         TypeScriptClientOptions(
             client_name="GreetingClient",
             source="greeting.openrpc.json",
-            with_transport="websocket",
         ),
     )
     runner = tmp_path / "streams.test.ts"

@@ -3,7 +3,7 @@
   "generatorVersion": "0.42.0",
   "layoutVersion": 12,
   "language": "typescript",
-  "contractSha256": "4f0d11e906a4cca5279a9af33c4604b1e5573067495adc04bab6e01e4dd5919d",
+  "contractSha256": "7c5b92daa9620bdc6176db4fc59314de752d89e4cab4e10f6d7d2b528c57fd17",
   "files": [
     ".canon-websockets-sdk.json",
     "client.ts",

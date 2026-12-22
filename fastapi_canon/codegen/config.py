@@ -13,7 +13,7 @@ from .generators import HttpClient, TargetConfig, load_generator
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Configuration:
     path: Path
-    app: str
+    app: str | None
     contracts: Path
     targets: tuple[TargetConfig, ...]
 
@@ -33,7 +33,7 @@ def load_config(path: Path) -> Configuration:
             "Use codegen version = 2; version 1 domain SDK generation was removed. See docs/06-codegen.md for migration."
         )
     app = raw.get("app")
-    if not isinstance(app, str) or not app:
+    if app is not None and (not isinstance(app, str) or not app):
         raise ConfigurationError(
             "codegen.app must name an application or zero-argument factory"
         )
@@ -150,6 +150,13 @@ def _target(root: Path, name: str, value: object) -> TargetConfig:
         raise ConfigurationError(
             f"Target {name} python-http-client must be httpx or httpx2"
         )
+    bindings = value.get("bindings", [])
+    if not isinstance(bindings, list) or any(
+        not isinstance(item, str) or not item.strip() for item in bindings
+    ):
+        raise ConfigurationError(
+            f"Target {name} bindings must be a list of socket binding references"
+        )
     package = value.get("package", "api_client")
     client = value.get("client-name", "ApiClient")
     if (
@@ -180,6 +187,7 @@ def _target(root: Path, name: str, value: object) -> TargetConfig:
         diagnostics=diagnostics,
         allow_diagnostics=allow_diagnostics,
         include_operations=include_operations,
+        bindings=tuple(bindings),
         options=MappingProxyType(generator_options),
     )
 
@@ -196,6 +204,7 @@ _COMMON_KEYS = frozenset(
         "diagnostics",
         "allow-diagnostics",
         "include-operations",
+        "bindings",
     }
 )
 

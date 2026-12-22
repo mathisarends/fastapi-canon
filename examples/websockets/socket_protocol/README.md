@@ -17,20 +17,22 @@ that id, so several commands can be in flight at once.
 |---|---|
 | [`calculator.py`](calculator.py) | The service: a JSON-RPC method and a socket declared with `protocol=CALC`; exports the contract and a FastAPI app |
 | [`calc_binding.py`](calc_binding.py) | The binding: Python and TypeScript sources of `CalcSession`, selected by the protocol name |
-| [`canon.toml`](canon.toml) | Exports the contract and generates both clients with `bindings = ["calc_binding:BINDING"]` |
-| [`calculator.openrpc.json`](calculator.openrpc.json) | The contract; the socket carries `x-canon-protocol` |
+| [`fastapi-canon.toml`](fastapi-canon.toml) | Exports the contract and generates both clients with `bindings = ["calc_binding:BINDING"]` |
+| [`contracts/openrpc.json`](contracts/openrpc.json) | The contract; the socket carries `x-canon-protocol` |
 | [`python/calc_client`](python/calc_client) and [`typescript`](typescript) | Generated clients; `bindings/calc` holds the session |
 
 `calculator.session()` returns a `CalcSession` rather than a generic socket:
 
 ```python
-async with CalculatorClient.connect(host="localhost:8000") as client:
+async with CalculatorClient.connect(base_url="ws://localhost:8000") as client:
     async with client.calculator.session() as calc:
         total, product = await asyncio.gather(calc.add(2, 3), calc.multiply(4, 5))
 ```
 
 ```ts
-await using client = await CalculatorClient.connect({ host: "localhost:8000" });
+await using client = await CalculatorClient.connect({
+  baseUrl: "ws://localhost:8000",
+});
 await using calc = await client.calculator.session();
 const [total, product] = await Promise.all([calc.add(2, 3), calc.multiply(4, 5)]);
 ```
@@ -57,8 +59,8 @@ entry point to select it by name, for example `bindings = ["cdp"]`.
 
 ```bash
 uv run uvicorn examples.websockets.socket_protocol.calculator:app
-uv run python -m fastapi_canon.websockets.codegen.cli generate \
-  --config examples/websockets/socket_protocol/canon.toml
+uv run fastapi-canon generate \
+  --config examples/websockets/socket_protocol/fastapi-canon.toml
 ```
 
 [`tests/unit/websockets/test_socket_protocol_example.py`](../../../tests/unit/websockets/test_socket_protocol_example.py)

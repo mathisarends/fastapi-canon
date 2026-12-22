@@ -16,6 +16,7 @@ from fastapi_canon.websockets.openrpc import render_openrpc
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 from pydantic import TypeAdapter
 
+from tests.fixtures.contracts import RPC_SERVER
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.python.test_client_connect import (
     client_module as client_module,
@@ -37,7 +38,7 @@ def test_idempotency_round_trips_contract_and_both_generated_metadata(tmp_path):
     async def mutate() -> None:
         pass
 
-    document = render_openrpc(channel.protocol, title="Reads")
+    document = render_openrpc(channel.protocol, title="Reads", servers=(RPC_SERVER,))
     assert channel.protocol.method("reads.value").idempotent
     assert document["methods"][0]["x-rpc-idempotent"] is True
     assert "x-rpc-idempotent" not in document["methods"][1]

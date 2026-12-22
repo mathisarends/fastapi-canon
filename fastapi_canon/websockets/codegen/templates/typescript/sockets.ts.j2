@@ -1,12 +1,11 @@
-{% if with_websocket %}import {
+import {
   RpcStreamClosed,
   RpcStreamFailed,
   RpcStreamRefused,
   openConnection,
   resolveEndpointUrl,
 } from "./core";
-{% else %}import { RpcStreamClosed, resolveEndpointUrl } from "./core";
-{% endif %}
+
 {{ "SocketName" | union_alias(sockets | map(attribute="name")) }}
 
 export type SocketMessageType = "text" | "binary";
@@ -164,7 +163,7 @@ export function resolveSocketEndpoint(
     protocol: socket.protocol,
   };
 }
-{% if with_websocket %}
+
 export type SocketConnectionFactory = (
   url: string | URL,
   protocols?: readonly string[],
@@ -362,4 +361,4 @@ function waitForOpen(socket: SocketConnection): Promise<void> {
     socket.addEventListener("close", () => reject(new Error("Socket closed")));
   });
 }
-{% endif %}
+

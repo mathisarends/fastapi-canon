@@ -47,7 +47,8 @@ def generate(
     selected = _select_targets(config, targets, native=native)
     root = config.path.parent
     contracts: dict[Path, str] = {}
-    if offline:
+    reference = None if offline else config.app
+    if reference is None:
         filtered = _bundle_contracts(config, selected, contracts, app=None)
         filenames: set[str] = set()
         for target in selected:
@@ -65,7 +66,7 @@ def generate(
         with (
             redirect_stdout(io.StringIO()),
             redirect_stderr(io.StringIO()),
-            open_application(config.app, root=root) as app,
+            open_application(reference, root=root) as app,
         ):
             documents = dict(export_contracts(app).documents)
             filtered = _bundle_contracts(config, selected, contracts, app=app)
@@ -106,11 +107,7 @@ def generate(
         if target.generator != "external":
             source = filtered.get(target.name)
             inputs = dict(source.documents) if source is not None else documents
-            with (
-                application_path(root)
-                if target.options.get("bindings")
-                else nullcontext()
-            ):
+            with application_path(root) if target.bindings else nullcontext():
                 expected, writer = _render(target, inputs, config.contracts)
             assert target.output is not None
             for name in expected:
@@ -223,7 +220,8 @@ def _render(
     generator = load_generator(target.generator)
     if generator.contract not in documents:
         raise ConfigurationError(
-            f"Target {target.name} needs a registered {generator.contract} contract"
+            f"Target {target.name} needs a registered {generator.contract} contract "
+            f"or a saved {contracts / generator.contract}.json"
         )
     if isinstance(generator, ApplicationGenerator):
         rendering = generator.render_application(target, documents, contracts)

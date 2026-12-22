@@ -1,0 +1,15 @@
+[codegen]
+version = 2
+app = "automation:app"
+
+[codegen.targets.python]
+generator = "websockets"
+language = "python"
+output = "python/automation_client"
+package = "automation_client"
+client-name = "AutomationClient"
+
+[codegen.targets.typescript]
+generator = "websockets"
+output = "typescript"
+client-name = "AutomationClient"

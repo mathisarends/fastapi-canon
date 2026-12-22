@@ -19,7 +19,7 @@ from fastapi_canon.websockets.codegen import (
 from fastapi_canon.websockets.codegen.writer import MANIFEST
 from fastapi_canon.websockets.definition import RpcDefinition
 
-from tests.fixtures.contracts import contract_of
+from tests.fixtures.contracts import RPC_SERVER, contract_of
 from tests.fixtures.websockets import CamelModel
 from tests.unit.websockets.codegen.conftest import PACKAGE
 
@@ -61,6 +61,7 @@ def test_the_generated_package_has_one_module_per_concern(
     assert set(files) == {
         MANIFEST,
         "internal/__init__.py",
+        "internal/connection.py",
         "internal/core.py",
         "internal/errors.py",
         "internal/problem.py",
@@ -71,9 +72,11 @@ def test_the_generated_package_has_one_module_per_concern(
         "namespaces/__init__.py",
         "namespaces/greeting.py",
         "client.py",
+        "endpoints.py",
         "errors.py",
         "routes.py",
         "models.py",
+        "transport.py",
     }
 
 
@@ -111,7 +114,6 @@ def test_websocket_lifecycle_stays_out_of_the_public_client(
         package=options.package,
         client_name=options.client_name,
         source=options.source,
-        with_transport="websocket",
     )
 
     files = render_python_client(deployed, configured)
@@ -226,40 +228,6 @@ def test_client_name_defaults_to_the_contract_title(document: dict[str, Any]) ->
     assert "class GreetingClient:" in client
 
 
-def test_api_root_and_names_create_a_non_stuttering_tree(
-    document: dict[str, Any],
-) -> None:
-    nested = deepcopy(document)
-    nested["methods"][0]["name"] = "browser.nav.navigate"
-    nested["methods"] = [nested["methods"][0]]
-    options = PythonClientOptions(
-        package=PACKAGE,
-        client_name="BrowserControlClient",
-        api_root="browser",
-        api_names={"nav": "navigation"},
-    )
-
-    files = render_python_client(nested, options)
-
-    assert "namespaces/navigation.py" in files
-    assert "class Navigation:" in files["namespaces/navigation.py"]
-    assert "self.navigation = Navigation(self._rpc)" in files["client.py"]
-    assert 'method="browser.nav.navigate"' in files["routes.py"]
-
-
-def test_unknown_api_configuration_is_rejected(
-    document: dict[str, Any],
-    options: PythonClientOptions,
-) -> None:
-    configured = PythonClientOptions(
-        package=options.package,
-        api_root="missing",
-    )
-
-    with pytest.raises(UnsupportedSchemaError, match="api_root 'missing'"):
-        render_python_client(document, configured)
-
-
 def test_notifications_expose_payloads_in_domain_language(
     document: dict[str, Any],
     options: PythonClientOptions,
@@ -369,7 +337,7 @@ def test_servers_without_variables_do_not_import_variable_metadata(
     options: PythonClientOptions,
 ) -> None:
     deployed = deepcopy(document)
-    deployed["servers"] = [{"name": "local", "url": "ws://localhost/rpc"}]
+    deployed["servers"] = [{**RPC_SERVER, "name": "local"}]
 
     endpoints = render_python_client(deployed, options)["endpoints.py"]
 
@@ -407,7 +375,6 @@ def test_binary_streams_generate_typed_media_clients(
         package=options.package,
         client_name=options.client_name,
         source=options.source,
-        with_transport="websocket",
     )
 
     files = render_python_client(deployed, configured)
@@ -452,7 +419,7 @@ def test_writing_is_idempotent_and_check_does_not_write(
 ) -> None:
     output = tmp_path / PACKAGE
 
-    assert len(generate_python_client(document, output, options)) == 15
+    assert len(generate_python_client(document, output, options)) == 18
     assert generate_python_client(document, output, options) == ()
     (output / "client.py").write_text("stale\n", encoding="utf-8")
 
@@ -481,12 +448,11 @@ def test_generated_python_is_ruff_formatted(
 
 
 @pytest.mark.parametrize("with_errors", [False, True])
-@pytest.mark.parametrize("transport", [None, "websocket"])
 def test_generated_python_error_boundaries_are_smelt_clean(
-    with_errors: bool, transport: str | None, tmp_path: Path
+    with_errors: bool, tmp_path: Path
 ) -> None:
     output = tmp_path / "src" / PACKAGE
-    options = PythonClientOptions(package=PACKAGE, with_transport=transport)
+    options = PythonClientOptions(package=PACKAGE)
     document = _error_document(with_errors=with_errors)
     written = generate_python_client(document, output, options)
     assert output / "errors.py" in written
@@ -514,9 +480,7 @@ def test_generated_python_error_boundaries_are_smelt_clean(
             """),
         encoding="utf-8",
     )
-    targets = [str(output / "errors.py")]
-    if transport is not None:
-        targets.append(str(output / "transport.py"))
+    targets = [str(output / "errors.py"), str(output / "transport.py")]
 
     checked = subprocess.run(
         [
@@ -549,7 +513,7 @@ def test_generated_python_imports_preserve_error_dispatch(
     generate_python_client(
         _error_document(with_errors=True),
         tmp_path / PACKAGE,
-        PythonClientOptions(package=PACKAGE, with_transport="websocket"),
+        PythonClientOptions(package=PACKAGE),
     )
     imported = subprocess.run(
         [
@@ -773,10 +737,8 @@ def _all_stream_directions() -> WebSocketNamespace:
     "channel",
     [_methods_only, _streams_only, _methods_and_streams, _all_stream_directions],
 )
-@pytest.mark.parametrize("transport", [None, "websocket"])
 def test_generated_python_from_services_is_ruff_clean(
     channel: Callable[[], WebSocketNamespace],
-    transport: str | None,
     tmp_path: Path,
 ) -> None:
     service = RpcDefinition()
@@ -790,7 +752,7 @@ def test_generated_python_from_services_is_ruff_clean(
 
     assert _assert_ruff_clean(
         contract.to_openrpc(),
-        PythonClientOptions(package=PACKAGE, with_transport=transport),
+        PythonClientOptions(package=PACKAGE),
         tmp_path,
     )
 

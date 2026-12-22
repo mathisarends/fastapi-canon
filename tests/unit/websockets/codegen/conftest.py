@@ -79,9 +79,7 @@ def compiled_typescript_sdk(document, tmp_path_factory):
     generate_typescript_client(
         deployed,
         root / "generated",
-        TypeScriptClientOptions(
-            with_transport="websocket", client_name="GreetingClient"
-        ),
+        TypeScriptClientOptions(client_name="GreetingClient"),
     )
     (root / "types.ts").write_text(
         dedent("""

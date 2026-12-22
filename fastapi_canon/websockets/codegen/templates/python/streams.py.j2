@@ -217,7 +217,6 @@ async def open_binary_stream[StreamT: _ManagedBinaryStream](
         )
     async with stream_type(transport) as stream:
         yield stream
-{% if with_websocket %}
 
 
 class BinaryWebSocket(Protocol):
@@ -337,7 +336,6 @@ class BinaryWebSocketStream:
         reason = "" if close is None else close.reason
         failure = RpcStreamRefused if code == 1008 else RpcStreamFailed
         raise failure(code, reason) from error
-{% endif %}
 
 
 BINARY_STREAMS: Mapping[BinaryStreamName, BinaryStreamInfo] = {

@@ -10,6 +10,13 @@ from time import perf_counter
 _ROOT = Path(__file__).resolve().parents[1]
 _REFERENCE = _ROOT / "examples/reference-service"
 _TRANSPORTS = ("sse", "websockets")
+_CLIENT_PROJECTS = (
+    "examples/sse/agent_runs",
+    "examples/websockets/generated_clients",
+    "examples/websockets/socket_protocol",
+    "examples/websockets/typed_socket",
+    "tests/fixtures/sse",
+)
 
 
 def _main() -> None:
@@ -144,17 +151,16 @@ def _main() -> None:
             )
             runner(_REFERENCE, "-m", "pytest", "-q", *reference_reports)
         elif gate == "clients":
-            for name in ("generated_clients", "socket_protocol", "typed_socket"):
+            for project in _CLIENT_PROJECTS:
                 runner(
                     _ROOT,
                     "-m",
-                    "fastapi_canon.websockets.codegen.cli",
+                    "fastapi_canon",
                     "generate",
                     "--config",
-                    f"examples/websockets/{name}/canon.toml",
+                    f"{project}/fastapi-canon.toml",
                     "--check",
                 )
-            runner(_ROOT, "scripts/sse/codegen.py", "--check")
             runner(_ROOT, "-m", "ty", "check", "--python", sys.executable)
             for task in ("typecheck", "test:coverage"):
                 runner(_ROOT, _pnpm(), "run", task, python=False)

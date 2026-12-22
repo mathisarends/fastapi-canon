@@ -13,7 +13,7 @@ from fastapi_canon.sse.codegen import (
     export_schema,
     resolve_pointer,
 )
-from fastapi_canon.sse.codegen.cli import main
+from tests.fixtures.generation import run_generate, save_contract
 from tests.unit.sse.codegen.helpers import event_document
 
 
@@ -122,28 +122,22 @@ def test_duplicate_allowances_fail():
         accepted_diagnostics(found, {"allow": [allowance, allowance]})
 
 
-def test_cli_strict_reports_accepts_reviewed_limits_and_rejects_changed_constraints(
+def test_strict_reports_accepts_reviewed_limits_and_rejects_changed_constraints(
     tmp_path,
 ):
     document = diagnostic_document()
-    schema, report, allowances = [
-        tmp_path / name for name in ("openapi.json", "report.json", "allow.json")
-    ]
-    schema.write_text(json.dumps(document), encoding="utf-8")
+    report, allowances = tmp_path / "report.json", tmp_path / "allow.json"
+    save_contract(tmp_path, "openapi", document)
     output = tmp_path / "sdk"
-    flags = [
-        "--schema",
-        str(schema),
-        "--language",
-        "python",
-        "--output",
-        str(output),
-        "--strict",
-        "--diagnostics",
-        str(report),
-    ]
+    sdk = {
+        "generator": "sse",
+        "language": "python",
+        "output": "sdk",
+        "strict": True,
+        "diagnostics": "report.json",
+    }
     with pytest.warns(UserWarning):
-        assert main(["generate", *flags]) == 2
+        assert run_generate(tmp_path, {"sdk": sdk}) == 2
     assert not output.exists()
     diagnostics = json.loads(report.read_text())["diagnostics"]
     assert len(diagnostics) == 2 and not any(item["accepted"] for item in diagnostics)
@@ -161,16 +155,16 @@ def test_cli_strict_reports_accepts_reviewed_limits_and_rejects_changed_constrai
         ),
         encoding="utf-8",
     )
-    flags += ["--allow-diagnostics", str(allowances)]
-    assert main(["generate", *flags]) == 0
-    assert main(["check", *flags]) == 0
+    sdk["allow-diagnostics"] = "allow.json"
+    assert run_generate(tmp_path, {"sdk": sdk}) == 0
+    assert run_generate(tmp_path, {"sdk": sdk}, "--check") == 0
     assert all(
         item["accepted"] for item in json.loads(report.read_text())["diagnostics"]
     )
     original = (output / "models.py").read_bytes()
     document["paths"]["/events"]["get"]["parameters"][0]["schema"]["format"] = "email"
-    schema.write_text(json.dumps(document), encoding="utf-8")
-    assert main(["generate", *flags]) == 2
+    save_contract(tmp_path, "openapi", document)
+    assert run_generate(tmp_path, {"sdk": sdk}) == 2
     assert (output / "models.py").read_bytes() == original
     assert any(
         item["value"] == "email"
@@ -210,12 +204,17 @@ def canon_stream_document():
 def test_strict_generation_accepts_canon_problem_uris_without_allowances(
     tmp_path, language
 ):
-    schema, report = tmp_path / "openapi.json", tmp_path / "report.json"
-    schema.write_text(json.dumps(canon_stream_document()), encoding="utf-8")
-    flags = ["--schema", str(schema), "--language", language]
-    flags += ["--output", str(tmp_path / "sdk"), "--strict"]
-    assert main(["generate", *flags, "--diagnostics", str(report)]) == 0
-    assert json.loads(report.read_text())["diagnostics"] == []
+    save_contract(tmp_path, "openapi", canon_stream_document())
+    sdk = {
+        "generator": "sse",
+        "language": language,
+        "output": "sdk",
+        "strict": True,
+        "diagnostics": "report.json",
+    }
+    assert run_generate(tmp_path, {"sdk": sdk}) == 0
+    report = json.loads((tmp_path / "report.json").read_text())
+    assert report["diagnostics"] == []
 
 
 @pytest.mark.parametrize("language", ["python", "typescript"])
@@ -264,28 +263,6 @@ def test_invalid_or_stale_allowances_fail(allowances):
         accepted_diagnostics([], allowances)
 
 
-def test_diagnostic_report_cannot_overwrite_inputs_or_generated_files(tmp_path):
-    schema = tmp_path / "openapi.json"
-    original = json.dumps(event_document(str))
-    schema.write_text(original, encoding="utf-8")
-    for report in (schema, tmp_path / "sdk" / "models.py"):
-        assert (
-            main(
-                [
-                    "generate",
-                    "--schema",
-                    str(schema),
-                    "--output",
-                    str(tmp_path / "sdk"),
-                    "--diagnostics",
-                    str(report),
-                ]
-            )
-            == 2
-        )
-        assert schema.read_text() == original
-
-
 @pytest.mark.parametrize(
     "target,backend", [("python", "httpx"), ("python", "httpx2"), ("typescript", None)]
 )
@@ -295,22 +272,18 @@ def test_report_describes_actual_target_phases_and_stable_schema_content(
     from fastapi_canon import __version__
 
     document = event_document(str)
-    schema, report = tmp_path / "openapi.json", tmp_path / "report.json"
-    schema.write_text(json.dumps(document), encoding="utf-8")
-    flags = [
-        "--schema",
-        str(schema),
-        "--language",
-        target,
-        "--output",
-        str(tmp_path / "sdk"),
-        "--diagnostics",
-        str(report),
-        "--strict",
-    ]
+    report = tmp_path / "report.json"
+    schema = save_contract(tmp_path, "openapi", document)
+    sdk = {
+        "generator": "sse",
+        "language": target,
+        "output": "sdk",
+        "diagnostics": "report.json",
+        "strict": True,
+    }
     if backend:
-        flags += ["--python-http-client", backend]
-    assert main(["generate", *flags]) == 0
+        sdk["python-http-client"] = backend
+    assert run_generate(tmp_path, {"sdk": sdk}) == 0
     original = report.read_bytes()
     result = json.loads(original)
     generation = result["generation"]
@@ -344,18 +317,18 @@ def test_report_describes_actual_target_phases_and_stable_schema_content(
     schema.write_text(
         json.dumps(dict(reversed(list(document.items()))), indent=4), encoding="utf-8"
     )
-    assert main(["check", *flags]) == 0
+    assert run_generate(tmp_path, {"sdk": sdk}, "--check") == 0
     assert report.read_bytes() == original
     assert manifest_path.read_bytes() == manifest_bytes
     document["info"]["description"] = "Changed contract provenance"
-    schema.write_text(json.dumps(document), encoding="utf-8")
-    assert main(["check", *flags]) == 1
+    save_contract(tmp_path, "openapi", document)
+    assert run_generate(tmp_path, {"sdk": sdk}, "--check") == 1
     assert manifest_path.read_bytes() == manifest_bytes
     assert (
         json.loads(report.read_bytes())["generation"]["schema_sha256"]
         != generation["schema_sha256"]
     )
-    assert main(["generate", *flags]) == 0
+    assert run_generate(tmp_path, {"sdk": sdk}) == 0
     assert (
         json.loads(manifest_path.read_bytes())["generation"]
         == json.loads(report.read_bytes())["generation"]

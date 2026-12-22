@@ -5,7 +5,16 @@
     "version": "1.0.0",
     "description": "Typed JSON-RPC API."
   },
-  "servers": [],
+  "servers": [
+    {
+      "name": "rpc",
+      "url": "ws://test/rpc",
+      "x-canon-transport": {
+        "type": "websocket",
+        "messageEncoding": "json"
+      }
+    }
+  ],
   "methods": [
     {
       "name": "greeting.say",

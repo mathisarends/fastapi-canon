@@ -1,6 +1,6 @@
 """Typed ``calc`` clients plugged into Canon's WebSocket generators.
 
-``canon.toml`` lists ``calc_binding:BINDING``. The generators then emit each
+``fastapi-canon.toml`` lists ``calc_binding:BINDING``. The generators then emit each
 source below as ``bindings/calc`` of the client, and ``calculator.session()``
 returns a ``CalcSession`` instead of a generic socket.
 

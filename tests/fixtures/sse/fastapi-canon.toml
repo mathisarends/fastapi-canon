@@ -1,0 +1,14 @@
+[codegen]
+version = 2
+app = "tests.fixtures.sse.models_app:app"
+
+[codegen.targets.typescript]
+generator = "sse"
+output = "generated"
+strict = true
+
+[codegen.targets.python]
+generator = "sse"
+language = "python"
+output = "generated_python"
+strict = true

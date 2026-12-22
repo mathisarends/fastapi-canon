@@ -28,7 +28,7 @@ def test_transport_resilience_in_node(document: dict[str, Any], tmp_path: Path) 
     generate_typescript_client(
         deployed,
         tmp_path / "generated",
-        TypeScriptClientOptions(with_transport="websocket"),
+        TypeScriptClientOptions(),
     )
     runner = tmp_path / "transport.test.ts"
     runner.write_text(
