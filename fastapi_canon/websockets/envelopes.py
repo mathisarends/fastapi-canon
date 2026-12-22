@@ -36,8 +36,10 @@ class RpcRequestEnvelope(RpcSchema):
     jsonrpc: Literal["2.0"]
     id: StrictStr | StrictInt | None = None
     method: str
+    # smelt: ignore-next[pydantic/mutable-field-in-frozen-model] -- one call owns it
     # smelt: ignore-next[typing/untyped-dict-field] -- each RPC method owns its keys
     params: dict[str, Any] | list[Any] = Field(default_factory=dict)
+    # smelt: ignore-next[pydantic/mutable-field-in-frozen-model] -- a validated copy
     meta: dict[str, str] | None = None
 
     @field_validator("meta", mode="before")

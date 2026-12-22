@@ -113,7 +113,7 @@ All notable changes to `fastapi-canon` are documented in this file.
   operations do.
 - `Database.for_test()` and `Telemetry.disabled()` are typed to return the subclass
   they are called on.
-- Canon's own checks run on Smelt 0.32.0. Applications need no changes.
+- Canon's own checks run on Smelt 0.33.0. Applications need no changes.
 
 ### Fixed
 
