@@ -20,7 +20,6 @@ from fastapi_canon.routing import (
 )
 from fastapi_canon.websockets import (
     Limits,
-    RpcDrain,
     RpcMiddlewareLike,
     WebSocketNamespace,
 )
@@ -49,7 +48,6 @@ class RouterMount:
     context: Callable[..., Awaitable[Any]] | None = None
     middleware: Sequence[RpcMiddlewareLike] = ()
     limits: Limits | None = None
-    drain: RpcDrain | None = None
 
     @classmethod
     def declare(
@@ -88,7 +86,6 @@ class RouterMount:
             version=self.version,
             middleware=self.middleware,
             limits=self.limits,
-            drain=self.drain,
         )
 
 

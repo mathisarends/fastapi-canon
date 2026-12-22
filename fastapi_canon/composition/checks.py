@@ -371,7 +371,12 @@ class _CheckComposition:
         self.identities = verified_identities(
             self.composition, routers, root_router(self.composition, self.routers)
         )
-        container = prepare_container(self.composition, self.registry, self.identities)
+        container = prepare_container(
+            self.composition,
+            self.registry,
+            self.identities,
+            routers=routers,
+        )
         plan = background_plan(self.composition)
         plan.validate(container)
         if (

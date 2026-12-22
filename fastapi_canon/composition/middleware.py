@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI
 from starlette.middleware import Middleware
@@ -17,6 +17,9 @@ from .lifespans import (
     callable_injection,
     read_signature,
 )
+
+if TYPE_CHECKING:
+    from .configuration import CompositionConfig
 
 
 def middleware_dependencies(declared: Middleware) -> tuple[tuple[str, Any], ...]:
@@ -54,6 +57,15 @@ def install_middleware(
         )
     )
     return (startup,) if injected else ()
+
+
+def install_request_records(app: FastAPI, composition: CompositionConfig) -> None:
+    if composition.logging is None and not composition.request_logging:
+        return
+    from fastapi_canon.logging.requests import install_request_logging
+
+    requests = composition.logging.requests if composition.logging else None
+    install_request_logging(app, requests)
 
 
 def _wrap_middleware_stack(app: FastAPI, declared: tuple[Middleware, ...]) -> None:

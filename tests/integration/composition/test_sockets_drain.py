@@ -1,0 +1,134 @@
+import asyncio
+from collections.abc import AsyncIterator, Callable
+
+import pytest
+from dishka import Provider, Scope
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from fastapi_canon import Composition, Feature, Inject, Router, WebSocket
+from fastapi_canon.errors import ContainerUnavailableError, FeatureConfigurationError
+from fastapi_canon.websockets import RpcDrain
+from fastapi_canon.websockets.testing import RpcTestClient
+
+
+class Settings:
+    pass
+
+
+def rpc_feature(path: str = "/rpc") -> Feature:
+    socket = WebSocket(path, default_namespace="system")
+
+    @socket.method()
+    async def ping() -> str:
+        return "pong"
+
+    return Feature(name=path.strip("/"), sockets=[socket])
+
+
+def operations_feature() -> Feature:
+    router = Router()
+
+    @router.get("/connections")
+    async def connections(drain: Inject[RpcDrain]) -> int:
+        return drain.connection_count
+
+    @router.post("/drain")
+    async def stop(drain: Inject[RpcDrain]) -> None:
+        await drain.drain(timeout_seconds=0)
+
+    return Feature(name="operations", routers=[router])
+
+
+def provider_of(source: Callable[[], object], provides: type) -> Provider:
+    provider = Provider(scope=Scope.APP)
+    provider.provide(source, provides=provides)
+    return provider
+
+
+def test_an_endpoint_drains_the_connections_of_every_feature() -> None:
+    app = Composition(
+        features=[rpc_feature("/tasks"), rpc_feature("/chat"), operations_feature()]
+    ).build(FastAPI())
+    ping = {"jsonrpc": "2.0", "id": 1, "method": "system.ping"}
+    with (
+        TestClient(app) as client,
+        client.websocket_connect("/tasks") as tasks,
+        client.websocket_connect("/chat") as chat,
+    ):
+        for websocket in (tasks, chat):
+            websocket.send_json(ping)
+            assert websocket.receive_json()["result"] == "pong"
+        assert client.get("/connections").json() == 2
+        assert client.post("/drain").status_code == 200
+        closes = [websocket.receive() for websocket in (tasks, chat)]
+        assert client.get("/connections").json() == 0
+    assert [close["code"] for close in closes] == [1012, 1012]
+
+
+def test_each_application_owns_its_drain() -> None:
+    composition = Composition(features=[rpc_feature(), operations_feature()])
+    stopped, running = (composition.build(FastAPI()) for _ in range(2))
+
+    async def scenario() -> str:
+        drain = await stopped.state.dishka_container.get(RpcDrain)
+        await drain.drain(timeout_seconds=0)
+        async with RpcTestClient(running, "/rpc") as rpc:
+            return await rpc.request("system.ping")
+
+    assert asyncio.run(scenario()) == "pong"
+
+
+def test_for_test_keeps_the_drain_without_the_socket_feature() -> None:
+    settings = Feature(name="settings", providers=[provider_of(Settings, Settings)])
+    composition = Composition(features=[settings, rpc_feature(), operations_feature()])
+    app = composition.for_test(features=["operations"]).build(FastAPI())
+    with TestClient(app) as client:
+        assert client.get("/connections").json() == 0
+
+
+def test_a_feature_cannot_bind_a_second_drain() -> None:
+    feature = Feature(name="own", providers=[provider_of(RpcDrain, RpcDrain)])
+    composition = Composition(features=[feature, rpc_feature()])
+    with pytest.raises(FeatureConfigurationError, match="feature 'own' also binds"):
+        composition.build(FastAPI())
+
+
+def test_an_override_replaces_the_drain() -> None:
+    drain = RpcDrain()
+    composition = Composition(features=[rpc_feature(), operations_feature()])
+    app = composition.override(provider_of(lambda: drain, RpcDrain)).build(FastAPI())
+    with TestClient(app) as client, client.websocket_connect("/rpc"):
+        assert client.get("/connections").json() == 1
+        assert drain.connection_count == 1
+
+
+def test_a_socket_outside_a_composition_names_the_missing_step() -> None:
+    router = Router()
+
+    @router.stream("/frames")
+    async def frames() -> AsyncIterator[bytes]:
+        yield b"frame"
+
+    app = FastAPI()
+    app.include_router(router)
+    with (
+        TestClient(app) as client,
+        pytest.raises(ContainerUnavailableError, match="needs a Composition"),
+        client.websocket_connect("/frames"),
+    ):
+        pass
+
+
+def test_an_application_without_sockets_or_providers_has_no_container() -> None:
+    router = Router()
+
+    @router.get("/health")
+    async def health() -> str:
+        return "ok"
+
+    app = Composition(features=[Feature(name="health", routers=[router])]).build(
+        FastAPI()
+    )
+    assert TestClient(app).get("/health").json() == "ok"
+    assert not hasattr(app.state, "dishka_container")

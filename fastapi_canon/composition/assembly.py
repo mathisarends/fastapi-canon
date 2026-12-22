@@ -20,8 +20,9 @@ from .installation import (
     requested_installation,
 )
 from .lifespans import ApplicationLifespan, bind_lifespan, compose_lifespan
-from .middleware import install_middleware
+from .middleware import install_middleware, install_request_records
 from .scopes import install_scopes
+from .sockets import drain_lifespan, serves_websockets
 
 
 def apply_composition(
@@ -86,6 +87,9 @@ def apply_composition(
     ):
         plan = background_plan(composition)
         background_lifespans = (plan.lifespan(container, background),)
+    socket_lifespans: tuple[ApplicationLifespan, ...] = ()
+    if container is not None and serves_websockets((app.router,)):
+        socket_lifespans = (drain_lifespan(container),)
     app.router.lifespan_context = compose_lifespan(
         original_lifespan,
         (
@@ -95,17 +99,13 @@ def apply_composition(
             *integrations.after_features,
             *(router.lifespan_context for router in installed_routers),
             *background_lifespans,
+            *socket_lifespans,
         ),
         logging=partial(logging_context, composition.logging, composition.service),
         close=partial(finalizers.close, container),
     )
 
-    if composition.logging is not None or composition.request_logging:
-        from fastapi_canon.logging.requests import install_request_logging
-
-        requests = composition.logging.requests if composition.logging else None
-        install_request_logging(app, requests)
-
+    install_request_records(app, composition)
     completed = replace(
         requested,
         container=container,

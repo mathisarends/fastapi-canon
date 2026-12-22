@@ -21,7 +21,6 @@ from fastapi_canon.websockets import (
     Connection,
     Disconnect,
     RpcConnectionClose,
-    RpcDrain,
     Socket,
     WebSocket,
 )
@@ -29,7 +28,7 @@ from fastapi_canon.websockets.adapters.serving import FastApiSocket
 from pydantic import BaseModel
 from starlette.testclient import WebSocketDenialResponse
 from tests.fixtures.lifetimes import cancelling
-from tests.fixtures.websockets import app_with
+from tests.fixtures.websockets import app_with, drain_of
 
 KNOWN_JOB = UUID(int=1)
 UNKNOWN_JOB = UUID(int=2)
@@ -314,11 +313,10 @@ def test_context_denies_the_handshake_with_status_and_headers(
         assert websocket.receive_bytes() == b"ada"
 
 
-def draining_app() -> tuple[FastAPI, RpcDrain]:
-    drain = RpcDrain()
+def socket_app() -> FastAPI:
     router = Router()
-    router.include_websocket(WebSocket("/rpc", drain=drain))
-    return app_with(router), drain
+    router.include_websocket(WebSocket("/rpc"))
+    return app_with(router)
 
 
 async def run_after_cancellations(
@@ -337,9 +335,10 @@ async def run_after_cancellations(
 async def test_serving_propagates_server_cancellation(
     previous_cancellations: int,
 ) -> None:
-    app, drain = draining_app()
+    app = socket_app()
     connection = RawConnection("/rpc")
     async with asyncio.timeout(10), app.router.lifespan_context(app):
+        drain = await drain_of(app)
         serving = asyncio.create_task(
             run_after_cancellations(connection, app, previous_cancellations)
         )
@@ -360,9 +359,10 @@ async def test_serving_propagates_server_cancellation(
 async def test_draining_ends_serving_without_cancelling_the_caller(
     previous_cancellations: int,
 ) -> None:
-    app, drain = draining_app()
+    app = socket_app()
     connection = RawConnection("/rpc")
     async with asyncio.timeout(10), app.router.lifespan_context(app):
+        drain = await drain_of(app)
         serving = asyncio.create_task(
             run_after_cancellations(connection, app, previous_cancellations)
         )

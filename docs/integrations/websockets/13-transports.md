@@ -29,33 +29,19 @@ Uvicorn closes connections before it runs the lifespan shutdown. Trigger the
 a pre-stop request from your deployment:
 
 ```python
-from contextlib import asynccontextmanager
-
-from fastapi import FastAPI
-from fastapi_canon import Router, WebSocket
+from fastapi_canon import Inject, Router
 from fastapi_canon.websockets import RpcDrain
 
-drain = RpcDrain()
-router = Router()
-tasks = WebSocket("/rpc", default_namespace="tasks", drain=drain)
-router.include_websocket(tasks)
+router = Router(prefix="/internal")
 
 
-@asynccontextmanager
-async def lifespan(web):
-    yield
-    await drain.drain(timeout_seconds=0)  # Final cleanup if pre-stop already drained.
-
-
-web = FastAPI(lifespan=lifespan)
-web.include_router(router)
-
-
-@web.post("/internal/drain")  # Protect this with your deployment authentication.
-async def prepare_stop():
+@router.post("/drain")  # Protect this with your deployment authentication.
+async def prepare_stop(drain: Inject[RpcDrain]) -> None:
     await drain.drain(timeout_seconds=30)
-    return {"drained": True}
 ```
+
+Add the router to a `Feature`. The drain covers every WebSocket, `@router.socket`
+and `@router.stream` in the `Composition`.
 
 Wait for the response before you send the termination signal.
 `--timeout-graceful-shutdown` does not replace this step.

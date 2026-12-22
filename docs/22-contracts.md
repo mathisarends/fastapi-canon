@@ -101,15 +101,18 @@ whose last route is gone and leaves other files alone. The CLI needs
 ## Router colocation
 
 ```python
-from fastapi import APIRouter, FastAPI
+from fastapi import FastAPI
+from fastapi_canon import Composition, Feature, Router
 
-tunnel = APIRouter(prefix="/projects/{projectId}/browser-tunnel/sessions/{sessionId}")
+tunnel = Router(prefix="/projects/{projectId}/browser-tunnel/sessions/{sessionId}")
 tunnel.include_router(control_routes)
 tunnel.include_router(screencast_routes)
 tunnel.include_router(frames_routes)
 
-app = FastAPI(title="Backend Browser Tunnel")
-app.include_router(tunnel, prefix="/api/v1")
+app = Composition(
+    prefix="/api/v1",
+    features=[Feature(name="tunnel", routers=[tunnel])],
+).build(FastAPI(title="Backend Browser Tunnel"))
 ```
 
 The export contains the complete paths, including nested prefixes. `projectId` and

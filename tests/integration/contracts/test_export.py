@@ -131,8 +131,10 @@ def test_export_matches_registered_http_sse_and_rpc_paths() -> None:
     parent = APIRouter(prefix="/projects/{projectId}/sessions/{sessionId}")
     parent.include_router(rpc)
     parent.include_router(http)
-    app = FastAPI(title="Browser tunnel")
-    app.include_router(parent, prefix="/api/v1")
+    tunnel = Feature(name="tunnel", routers=[parent])
+    app = Composition(prefix="/api/v1", features=[tunnel]).build(
+        FastAPI(title="Browser tunnel")
+    )
     prefix = "/api/v1/projects/{projectId}/sessions/{sessionId}"
 
     contracts = export_contracts(app, base_url="https://api.example.test")

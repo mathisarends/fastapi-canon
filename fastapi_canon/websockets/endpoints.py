@@ -10,7 +10,6 @@ from pydantic import BaseModel
 from fastapi_canon.error import AnyError
 
 from .connection import Limits
-from .drain import RpcDrain
 from .middleware import RpcMiddlewareLike
 from .namespace import WebSocketNamespace
 from .protocol import RpcProtocol, RpcSocketDefinition, RpcStreamDefinition
@@ -28,10 +27,6 @@ class RpcService(Protocol):
     @property
     def protocol(self) -> RpcProtocol:
         """Frozen protocol of every mounted endpoint."""
-
-    @property
-    def drain(self) -> RpcDrain:
-        """Drain that tracks the service's connections."""
 
     def freeze(self) -> RpcProtocol:
         """Materialize and return the service protocol."""

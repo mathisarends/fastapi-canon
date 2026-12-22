@@ -9,6 +9,7 @@ from pydantic.alias_generators import to_camel
 from fastapi_canon import Composition, Feature, Router
 from fastapi_canon.websockets import (
     Limits,
+    RpcDrain,
     RpcEndpoint,
     RpcMiddlewareLike,
     RpcServer,
@@ -67,6 +68,10 @@ def app_for(
 ) -> FastAPI:
     router = router_for(definition, context=context)
     return app_with(router, services=services, providers=providers)
+
+
+async def drain_of(app: FastAPI) -> RpcDrain:
+    return await app.state.dishka_container.get(RpcDrain)
 
 
 def provided(source: Callable[..., Any], *, scope: Scope = Scope.REQUEST) -> Provider:
