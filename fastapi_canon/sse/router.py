@@ -31,6 +31,7 @@ _ASYNC = (AsyncIterator, AsyncIterable, AsyncGenerator)
 _SYNC = (Iterator, Iterable, Generator)
 
 
+# smelt: ignore-next[pydantic/prefer-model] -- FastAPI route options
 class _RouteIdentity(TypedDict, total=False):
     operation_id: str
     generate_unique_id_function: Callable[[APIRoute], str]

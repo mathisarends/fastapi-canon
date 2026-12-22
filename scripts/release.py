@@ -40,12 +40,14 @@ class Package:
     tag_prefix: str
 
 
+# smelt: ignore-next[pydantic/prefer-model] -- nested in release.json
 class ReleaseChecks(TypedDict, total=False):
     metadata: str
     ci: str
     artifacts: str
 
 
+# smelt: ignore-next[pydantic/prefer-model] -- jobs update release.json
 class ReleaseReport(TypedDict):
     package: str
     version: str

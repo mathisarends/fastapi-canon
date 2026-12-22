@@ -17,6 +17,7 @@ from fastapi_canon.checks import CheckContracts, SourceIndex
 _ROOT = Path(__file__).resolve().parents[1]
 
 
+# smelt: ignore-next[pydantic/prefer-model] -- written as JSON only
 class _Measurement(TypedDict):
     files: int
     operations: int
