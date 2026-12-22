@@ -11,7 +11,7 @@ Most protections are optional. Decide on each one before you deploy.
 | [Pending calls per connection](01-services.md#pending-work-per-connection) | 1024 | `Limits(max_pending_requests=...)` |
 | [Message size](13-transports.md#message-size-and-transport-buffering) | 1 MiB | `Limits(max_message_bytes=...)` and your ASGI server |
 | [Credential expiry](03-connections-and-events.md#authentication-and-credential-expiry) | None | `expires_at=` on `@authenticated` |
-| [Graceful shutdown](13-transports.md#drain-before-stopping-an-asgi-server) | Closes at shutdown | `Inject[RpcDrain]` before the server stops |
+| [Graceful shutdown](13-transports.md#drain-before-stopping-an-asgi-server) | Closes at shutdown | `Inject[Drain]` before the server stops |
 | [Remote baggage](09-observability.md#baggage) | Off | `OpenTelemetry(propagate_baggage=True)` |
 
 Limits apply to one connection. See

@@ -7,13 +7,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi_canon import Error, Inject
+from fastapi_canon import Error, Inject, WebSocketNamespace
 from fastapi_canon.error import ErrorRegistry
-from fastapi_canon.websockets import (
-    BinaryInput,
-    BinaryOutput,
-    WebSocketNamespace,
-)
+from fastapi_canon.websockets import BinaryInput, BinaryOutput
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     UnsupportedSchemaError,

@@ -20,12 +20,13 @@ from fastapi_canon import (
     Feature,
     Inject,
     Router,
+    WebSocket,
+    WebSocketNamespace,
     export_contracts,
 )
 from fastapi_canon.error import ErrorRegistry
 from fastapi_canon.sse.codegen import build_ir as stream_ir
 from fastapi_canon.sse.codegen import export_schema, generate_python
-from fastapi_canon.websockets import WebSocket, WebSocketNamespace
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     render_python_client,

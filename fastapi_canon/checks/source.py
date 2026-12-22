@@ -198,9 +198,7 @@ _WEBSOCKET_DECLARATIONS = frozenset(
     {
         "fastapi_canon.WebSocket",
         "fastapi_canon.WebSocketNamespace",
-        "fastapi_canon.websockets.WebSocket",
         "fastapi_canon.websockets.namespace.WebSocket",
-        "fastapi_canon.websockets.WebSocketNamespace",
         "fastapi_canon.websockets.namespace.WebSocketNamespace",
     }
 )

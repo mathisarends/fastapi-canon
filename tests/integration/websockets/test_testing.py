@@ -9,13 +9,11 @@ from fastapi import Depends, FastAPI, HTTPException, WebSocketException
 from fastapi import WebSocket as FastAPIWebSocket
 from pydantic import BaseModel
 
-from fastapi_canon import Composition, Error, Feature, Inject, Router
-from fastapi_canon.websockets import WebSocket
+from fastapi_canon import Composition, Error, Feature, Inject, Router, WebSocket
 from fastapi_canon.websockets.testing import (
-    RpcTestClient,
-    RpcTestError,
-    RpcTestHandshakeRejected,
-    RpcTestStream,
+    CallFailed,
+    HandshakeRejected,
+    WebSocketTestClient,
 )
 from tests.fixtures.websockets import app_with
 
@@ -93,18 +91,18 @@ async def test_composed_asgi_client_runs_auth_di_errors_and_cleanup(
         target.mount("/service", app)
     path = ("/service" if mounted else "") + "/api/rpc?client=integration"
     async with asyncio.timeout(5), app.router.lifespan_context(app):
-        async with RpcTestClient(
+        async with WebSocketTestClient(
             target, path, headers={"authorization": "Bearer test"}
         ) as client:
             assert await client.request("items.read") == "resolved"
             assert await client.request("items.role") == "owner-7"
-            with pytest.raises(RpcTestError) as failure:
+            with pytest.raises(CallFailed) as failure:
                 await client.request("items.read", {"fail": True})
             assert failure.value.problem is not None
             assert failure.value.problem.code == "missing"
         assert events == ["integration", "opened", "closed"]
-        with pytest.raises(RpcTestHandshakeRejected) as denied:
-            async with RpcTestClient(target, path):
+        with pytest.raises(HandshakeRejected) as denied:
+            async with WebSocketTestClient(target, path):
                 pytest.fail("The handshake was accepted")
         assert (denied.value.close_code, denied.value.reason) == (1008, "denied")
         assert events == ["integration", "opened", "closed"]
@@ -123,9 +121,9 @@ async def test_binary_stream_and_raw_socket_use_the_registered_routes() -> None:
 
     app = app_with(router)
     async with asyncio.timeout(5), app.router.lifespan_context(app):
-        async with RpcTestStream(app, "/api/7/frames") as stream:
+        async with WebSocketTestClient(app, "/api/7/frames") as stream:
             assert await stream.next_frame() == b"7"
-        async with RpcTestClient(app, "/api/echo") as socket:
+        async with WebSocketTestClient(app, "/api/echo") as socket:
             await socket.send_message('{"value":"echo"}')
             assert await socket.next_message() == '{"value":"echo"}'
 
@@ -139,8 +137,8 @@ async def test_http_handshake_denial_keeps_the_production_status_and_body() -> N
     app = app_with(router)
 
     async with asyncio.timeout(5), app.router.lifespan_context(app):
-        with pytest.raises(RpcTestHandshakeRejected) as denied:
-            async with RpcTestClient(app, "/rpc"):
+        with pytest.raises(HandshakeRejected) as denied:
+            async with WebSocketTestClient(app, "/rpc"):
                 pytest.fail("The handshake was accepted")
     assert denied.value.status_code == 401
     assert denied.value.reason == "http_401"
@@ -159,11 +157,11 @@ async def test_rpc_error_propagates_through_the_application_lifespan() -> None:
     router = Router()
     router.include_websocket(channel)
     app = app_with(router)
-    with pytest.raises(RpcTestError) as caught:
+    with pytest.raises(CallFailed) as caught:
         async with (
             asyncio.timeout(5),
             app.router.lifespan_context(app),
-            RpcTestClient(app, "/rpc") as client,
+            WebSocketTestClient(app, "/rpc") as client,
         ):
             await client.request("items.read")
     assert caught.value.code == "missing"
@@ -180,5 +178,5 @@ async def test_asgi_application_failure_ends_the_handshake() -> None:
     app = app_with(router)
     async with asyncio.timeout(5), app.router.lifespan_context(app):
         with pytest.raises(RuntimeError, match="broken admission"):
-            async with RpcTestClient(app, "/rpc"):
+            async with WebSocketTestClient(app, "/rpc"):
                 pytest.fail("The handshake was accepted")

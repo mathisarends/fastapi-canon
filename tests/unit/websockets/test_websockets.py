@@ -2,87 +2,35 @@ import importlib.util
 
 import fastapi_canon.websockets
 import pytest
-from fastapi_canon.websockets import (
-    RpcServer,
-    WebSocketNamespace,
-)
+from fastapi_canon import WebSocketNamespace
 from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.server import RpcServer
 
 
-@pytest.mark.parametrize(
-    "name",
-    (
-        "RpcChannel",
-        "WebSocketChannel",
-        "WebSocketPolicy",
-        "WebSocketOptions",
-        "RpcBinaryInput",
-        "RpcBinaryOutput",
-        "RpcConnection",
-        "RpcConnectionExpiry",
-        "RpcDisconnect",
-        "RpcHandshake",
-        "RpcLimits",
-        "RpcMessageType",
-        "RpcMiddleware",
-        "RpcSocket",
-        "RpcSocketMessage",
-        "RpcSocketProtocol",
-        "RpcEventOverflow",
-        "RpcEventErrorPolicy",
-        "RpcService",
-        "RpcRouter",
-        "RpcDefinition",
-        "RpcRoutes",
-        "create_router",
-        "RpcFeatureDefinition",
-        "RpcHandler",
-        "RpcNotificationDefinition",
-        "RpcApp",
-        "OpenRpcContract",
-        "OpenRpcServer",
-        "ConnectionRejected",
-        "feature",
-        "event",
-        "method",
-        "notification",
-        "RpcObserver",
-        "RpcObserverLike",
-        "RpcResponseContext",
-        "RpcConnectionContext",
-        "CanonWebSocketRouter",
-        "RpcBeforeAccept",
-        "RpcReject",
-        "RpcRejection",
-        "RpcRejectionDeclaration",
-        "RpcRejectionMapper",
-        "RpcRejections",
-        "RpcResolver",
-        "RpcResolverLike",
-        "RpcResolverScope",
-        "RpcErrorBinding",
-        "RpcErrorDeclaration",
-        "RpcErrorMapper",
-        "RpcLookupError",
-        "RequestMetadataError",
-        "RpcError",
-        "RpcErrorCode",
-        "RpcInternalError",
-        "RpcInvalidParamsError",
-        "RpcInvalidRequestError",
-        "RpcMethodNotFoundError",
-        "RpcParseError",
-        "RpcRequestCancelledError",
-        "RpcRequestTimeoutError",
-        "RpcServerShuttingDownError",
-        "RpcValidationIssue",
-        "ServeOptions",
-        "call_scope",
-        "error_message",
-    ),
-)
-def test_removed_symbols_are_not_public(name: str) -> None:
-    assert not hasattr(fastapi_canon.websockets, name)
+def test_facade_exports_only_names_that_handlers_and_middleware_use() -> None:
+    names = {
+        "BinaryInput",
+        "BinaryOutput",
+        "Connection",
+        "ConnectionClose",
+        "ConnectionExpiry",
+        "ConnectionOutcome",
+        "ConnectionScope",
+        "Drain",
+        "Limits",
+        "MessageType",
+        "Middleware",
+        "RequestOutcome",
+        "RequestScope",
+        "Socket",
+        "SocketMessage",
+        "SocketProtocol",
+        "StreamOutcome",
+        "StreamScope",
+    }
+    assert set(fastapi_canon.websockets.__all__) == names
+    exported = {name for name in vars(fastapi_canon.websockets) if name[0].isupper()}
+    assert exported == names
 
 
 def test_channel_has_no_legacy_decorator_aliases() -> None:
@@ -106,28 +54,6 @@ def test_integrations_have_no_legacy_module_aliases(name: str) -> None:
         is not None
     )
     assert importlib.util.find_spec(f"fastapi_canon.websockets.{name}") is None
-
-
-def test_public_signature_types_are_exported() -> None:
-    for name in (
-        "WebSocket",
-        "WebSocketNamespace",
-        "BinaryInput",
-        "BinaryOutput",
-        "Connection",
-        "ConnectionExpiry",
-        "Disconnect",
-        "Handshake",
-        "Limits",
-        "MessageType",
-        "Middleware",
-        "Socket",
-        "SocketMessage",
-        "SocketProtocol",
-        "RpcResponseMessage",
-        "RpcProtocol",
-    ):
-        assert name in fastapi_canon.websockets.__all__
 
 
 def test_observer_module_is_removed():

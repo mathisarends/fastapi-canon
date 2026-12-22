@@ -1,7 +1,8 @@
 from dataclasses import replace
 
 import pytest
-from fastapi_canon.websockets import Connection, Handshake
+from fastapi_canon.websockets import Connection
+from fastapi_canon.websockets.connection import Handshake
 from fastapi_canon.websockets.testing import InMemorySocket
 
 

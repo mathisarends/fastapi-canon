@@ -2,13 +2,10 @@ import logging
 from collections.abc import AsyncIterator
 
 import pytest
-from fastapi_canon import Error
+from fastapi_canon import Error, WebSocketNamespace
 from fastapi_canon.errors import ErrorConfigurationError
-from fastapi_canon.websockets import (
-    RpcFailure,
-    WebSocketNamespace,
-)
 from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.envelopes import RpcFailure
 from fastapi_canon.websockets.errors import (
     RpcErrorCode,
     RpcInternalError,
@@ -23,7 +20,7 @@ from fastapi_canon.websockets.errors import (
 from pydantic import BaseModel, ValidationError
 
 from tests.fixtures.contracts import contract_of
-from tests.fixtures.websockets import server_for
+from tests.fixtures.rpc import server_for
 
 
 class TaskRef(BaseModel):

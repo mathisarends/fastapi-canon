@@ -11,13 +11,8 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-from fastapi_canon import Inject
-from fastapi_canon.websockets import (
-    MessageType,
-    Socket,
-    SocketProtocol,
-    WebSocketNamespace,
-)
+from fastapi_canon import Inject, WebSocketNamespace
+from fastapi_canon.websockets import MessageType, Socket, SocketProtocol
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     TypeScriptClientOptions,
@@ -40,7 +35,7 @@ from fastapi_canon.websockets.codegen.ir import (
 )
 from fastapi_canon.websockets.definition import RpcDefinition
 from tests.fixtures.contracts import contract_of
-from tests.fixtures.websockets import socket_of
+from tests.fixtures.rpc import socket_of
 from tests.unit.websockets.codegen.helpers import forgotten_modules, imported_package
 from tests.unit.websockets.codegen.python.test_package_socket_roundtrip import (
     LoopbackSocket,

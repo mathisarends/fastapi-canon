@@ -400,7 +400,7 @@ async def test_abandoned_call_cancels_server_once_and_preserves_local_outcome(
     websocket_runtime, monkeypatch, abandon
 ):
     async with asyncio.timeout(10):
-        from fastapi_canon.websockets import WebSocketNamespace
+        from fastapi_canon import WebSocketNamespace
         from fastapi_canon.websockets.testing import InMemorySocketFactory
 
         before = asyncio.all_tasks()
@@ -540,7 +540,7 @@ async def test_late_response_from_a_served_endpoint_keeps_the_client_usable(
     websocket_runtime: ModuleType,
 ) -> None:
     async with asyncio.timeout(10):
-        from fastapi_canon.websockets import WebSocketNamespace
+        from fastapi_canon import WebSocketNamespace
         from fastapi_canon.websockets.testing import InMemorySocketFactory
 
         baseline = asyncio.all_tasks()
@@ -817,12 +817,8 @@ async def test_served_close_preserves_code_in_requests_notifications_and_closed(
     websocket_runtime,
 ):
     async with asyncio.timeout(10):
-        from fastapi_canon import Inject
-        from fastapi_canon.websockets import (
-            Connection,
-            RpcConnectionClose,
-            WebSocketNamespace,
-        )
+        from fastapi_canon import Inject, WebSocketNamespace
+        from fastapi_canon.websockets import Connection, ConnectionClose
         from fastapi_canon.websockets.testing import InMemorySocketFactory
 
         channel = WebSocketNamespace("disconnect")
@@ -830,7 +826,7 @@ async def test_served_close_preserves_code_in_requests_notifications_and_closed(
         @channel.method
         async def fail(connection: Inject[Connection]) -> None:
             await connection.close(
-                RpcConnectionClose.INTERNAL_ERROR, reason="server failure"
+                ConnectionClose.INTERNAL_ERROR, reason="server failure"
             )
             await asyncio.Event().wait()
 
@@ -857,10 +853,8 @@ async def test_served_close_preserves_code_in_requests_notifications_and_closed(
 async def test_simultaneous_interrupted_sends_keep_their_own_delivery_state(
     websocket_runtime,
 ):
-    from fastapi_canon.websockets import (
-        RpcConnectionClose,
-        WebSocketNamespace,
-    )
+    from fastapi_canon import WebSocketNamespace
+    from fastapi_canon.websockets import ConnectionClose
     from fastapi_canon.websockets.testing import (
         InMemoryClientSocket,
         InMemorySocketFactory,
@@ -886,7 +880,7 @@ async def test_simultaneous_interrupted_sends_keep_their_own_delivery_state(
         ]
         for _ in calls:
             await entered.get()
-        await socket.close(RpcConnectionClose.INTERNAL_ERROR, "interrupted")
+        await socket.close(ConnectionClose.INTERNAL_ERROR, "interrupted")
         outcomes = await asyncio.gather(*calls, return_exceptions=True)
         assert all(
             isinstance(e, websocket_runtime.RpcConnectionLostError) for e in outcomes

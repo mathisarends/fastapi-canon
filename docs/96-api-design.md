@@ -33,9 +33,9 @@ Clients branch on `code`. Titles and numeric JSON-RPC codes carry no decision.
 `Composition` is the only way to assemble an application. It keeps gates, errors and
 scopes complete, and it owns one drain for all WebSocket connections.
 
-## What stays
+## One small facade
 
-`fastapi_canon.websockets` shrinks to 18 names:
+`fastapi_canon.websockets` exports what handlers, settings and middleware use:
 
 - Handlers: `Socket`, `SocketMessage`, `BinaryInput`, `BinaryOutput`, `Connection`,
   `ConnectionClose` and `ConnectionExpiry`.
@@ -60,9 +60,5 @@ the wire format, but server code no longer names it.
 
 ## Carry it out
 
-Merge these steps before the next release, so applications migrate once:
-
-1. Shrink the facade and rename the remaining types.
-2. Apply the table for the rest of the repository.
-
-Add no aliases. List each step in the [upgrade guide](24-upgrading.md).
+Apply the table before the next release, so applications migrate once. Add no
+aliases. List each change in the [upgrade guide](24-upgrading.md).

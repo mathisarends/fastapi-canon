@@ -18,13 +18,13 @@ from fastapi_canon.routing import (
     finish_admission,
 )
 from fastapi_canon.websockets.connection import (
+    ConnectionClose,
     Disconnect,
     Handshake,
-    RpcConnectionClose,
 )
 from fastapi_canon.websockets.endpoints import RpcAnyEndpoint
 from fastapi_canon.websockets.middleware import (
-    RpcMiddlewareLike,
+    Middleware,
     ServingState,
     serving_scope,
 )
@@ -81,11 +81,11 @@ class FastApiSocket:
         except WebSocketDisconnect as error:
             raise Disconnect(error.code, error.reason or "") from error
 
-    async def close(self, close: RpcConnectionClose, reason: str) -> None:
+    async def close(self, close: ConnectionClose, reason: str) -> None:
         await self._websocket.close(CLOSE_CODES[close], close_reason(reason))
 
 
-def add_websocket_middleware(scope: Scope, middleware: RpcMiddlewareLike) -> None:
+def add_websocket_middleware(scope: Scope, middleware: Middleware) -> None:
     scope.setdefault(_MIDDLEWARE_KEY, []).insert(0, middleware)
 
 

@@ -51,7 +51,7 @@ def components(protocol: RpcProtocol) -> SchemaComponents:
     for model in params_models.values():
         _add(annotations, model)
     adapters.extend(
-        _SchemaInput(type_name(model), "validation", TypeAdapter(model))
+        _SchemaInput(model.__name__, "validation", TypeAdapter(model))
         for model in dict.fromkeys(params_models.values())
     )
     adapters.extend(
@@ -85,7 +85,7 @@ def components(protocol: RpcProtocol) -> SchemaComponents:
     roots, root = TypeAdapter.json_schemas(adapters, schema_generator=_RpcJsonSchema)
     definitions: dict[str, Any] = root.get("$defs", {})
     params_names = {
-        operation: roots[(type_name(model), "validation")]["$ref"].removeprefix(
+        operation: roots[(model.__name__, "validation")]["$ref"].removeprefix(
             "#/$defs/"
         )
         for operation, model in params_models.items()
@@ -105,15 +105,6 @@ def components(protocol: RpcProtocol) -> SchemaComponents:
                 key = (direction, socket.name)
                 definitions[envelopes[key]] = roots[(key, mode)]
     return SchemaComponents(definitions, params_names, outputs, envelopes)
-
-
-def type_name(annotation: Any) -> str:
-    name = getattr(annotation, "__name__", None)
-    if not isinstance(name, str):
-        raise ProtocolDefinitionError(
-            f"Protocol type has no stable schema name: {annotation!r}"
-        )
-    return name
 
 
 # smelt: ignore-next[typing/untyped-dict-return] -- Python annotations as values
@@ -140,12 +131,12 @@ def _params_models(
         if operation.params_fields:
             generated[operation.name] = operation.params
         else:
-            reserved_names.add(type_name(operation.params))
+            reserved_names.add(operation.params.__name__)
 
-    counts = Counter(type_name(model) for model in generated.values())
+    counts = Counter(model.__name__ for model in generated.values())
     used = reserved_names.union(counts)
     for operation_name, model in sorted(generated.items()):
-        name = type_name(model)
+        name = model.__name__
         if counts[name] == 1 and name not in reserved_names:
             continue
         candidate = _distinct_schema_name(name, operation_name, used)
@@ -165,7 +156,7 @@ def _add_result_types(annotations: dict[str, Any], annotation: Any) -> None:
 
 
 def _add(annotations: dict[str, Any], annotation: Any) -> None:
-    name = type_name(annotation)
+    name = annotation.__name__
     existing = annotations.get(name)
     if existing is not None and existing != annotation:
         raise ProtocolDefinitionError(f"Duplicate protocol schema name: {name}")

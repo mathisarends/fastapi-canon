@@ -16,18 +16,15 @@ from fastapi_canon import (
     Feature,
     Inject,
     Router,
+    WebSocket,
+    WebSocketNamespace,
     authenticated,
     export_contracts,
     gate,
 )
-from fastapi_canon.websockets import (
-    Connection,
-    ProtocolDefinitionError,
-    Socket,
-    WebSocket,
-    WebSocketNamespace,
-)
-from tests.fixtures.websockets import server_for
+from fastapi_canon.websockets import Connection, Socket
+from fastapi_canon.websockets.errors import ProtocolDefinitionError
+from tests.fixtures.rpc import server_for
 
 
 class LoginRequired(Exception):

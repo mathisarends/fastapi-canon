@@ -29,11 +29,11 @@ from .errors import (
     operation_error,
 )
 from .middleware import (
-    RpcEndpointInfo,
-    RpcMiddlewareLike,
-    RpcRequestContext,
-    RpcRequestOutcome,
-    RpcRequestScope,
+    EndpointInfo,
+    Middleware,
+    RequestContext,
+    RequestOutcome,
+    RequestScope,
     middleware_scope,
 )
 from .protocol import (
@@ -53,8 +53,8 @@ CLIENT_CANCEL = object()
 class RpcServer:
     _protocol: RpcProtocol
     _dispatcher: RpcDispatcher
-    _middleware: tuple[RpcMiddlewareLike, ...]
-    _endpoint: RpcEndpointInfo | None
+    _middleware: tuple[Middleware, ...]
+    _endpoint: EndpointInfo | None
     _connection: Connection | None
     _codec: RpcCodec
     _limits: Limits
@@ -73,8 +73,8 @@ class RpcServer:
         resolver: RpcResolver | None = None,
         connection: Connection | None = None,
         limits: Limits | None = None,
-        middleware: Sequence[RpcMiddlewareLike] = (),
-        endpoint: RpcEndpointInfo | None = None,
+        middleware: Sequence[Middleware] = (),
+        endpoint: EndpointInfo | None = None,
     ) -> RpcServer:
         server = cls.__new__(cls)
         server._protocol = protocol
@@ -138,7 +138,7 @@ class RpcServer:
         admitted_at: float | None = None,
         envelope: RpcRequestEnvelope | None = None,
     ) -> RpcResponse | None:
-        async def dispatch(scope: RpcRequestScope | None) -> RpcResponse | None:
+        async def dispatch(scope: RequestScope | None) -> RpcResponse | None:
             return await self._dispatch_request(
                 raw_request, scope=scope, envelope=envelope
             )
@@ -148,7 +148,7 @@ class RpcServer:
     async def run_bounded(
         self,
         raw_request: object,
-        operation: Callable[[RpcRequestScope | None], Awaitable[RpcResponse | None]],
+        operation: Callable[[RequestScope | None], Awaitable[RpcResponse | None]],
         *,
         admitted_at: float | None = None,
     ) -> RpcResponse | None:
@@ -175,7 +175,7 @@ class RpcServer:
         observed = False
         response: RpcResponse | None = None
 
-        def on_error(scope: RpcRequestScope, caught: BaseException) -> None:
+        def on_error(scope: RequestScope, caught: BaseException) -> None:
             nonlocal observed, response
             if (error := interruption(caught)) is not None:
                 response = self._failure_response(raw_request, error, scope=scope)
@@ -244,9 +244,9 @@ class RpcServer:
         self,
         raw_request: object,
         *,
-        on_error: Callable[[RpcRequestScope, BaseException], None] | None = None,
-    ) -> AsyncGenerator[RpcRequestScope, None]:
-        request = RpcRequestContext(
+        on_error: Callable[[RequestScope, BaseException], None] | None = None,
+    ) -> AsyncGenerator[RequestScope, None]:
+        request = RequestContext(
             raw_request=raw_request,
             method=_request_method(raw_request),
             request_id=_request_id(raw_request),
@@ -254,7 +254,7 @@ class RpcServer:
             connection=self._connection,
             metadata=observed_request_metadata(raw_request),
         )
-        scope = RpcRequestScope(
+        scope = RequestScope(
             request,
             self._endpoint,
             self._scope_methods.get(request.method or ""),
@@ -281,13 +281,13 @@ class RpcServer:
             finally:
                 previous = scope.outcome
                 outcome_error = caught if previous is None else previous.error or caught
-                scope.outcome = RpcRequestOutcome(
+                scope.outcome = RequestOutcome(
                     response=None if previous is None else previous.response,
                     duration_seconds=time.perf_counter() - started,
                     error=outcome_error,
                     cancelled=isinstance(caught, asyncio.CancelledError)
                     or (previous is not None and previous.cancelled),
-                    error_code=None if previous is None else previous.error_code,
+                    code=None if previous is None else previous.code,
                 )
 
     async def _handle_one(
@@ -305,7 +305,7 @@ class RpcServer:
         raw_request: object,
         *,
         failure: Exception | None = None,
-        scope: RpcRequestScope | None = None,
+        scope: RequestScope | None = None,
         envelope: RpcRequestEnvelope | None = None,
     ) -> RpcResponse | None:
         invocation = None
@@ -331,7 +331,7 @@ class RpcServer:
                 else None
             )
             if scope is not None:
-                scope.outcome = RpcRequestOutcome(response, 0.0)
+                scope.outcome = RequestOutcome(response, 0.0)
         return response
 
     def _failure_response(
@@ -339,7 +339,7 @@ class RpcServer:
         raw_request: object,
         error: Exception,
         *,
-        scope: RpcRequestScope | None = None,
+        scope: RequestScope | None = None,
         declared: tuple[AnyError, ...] = (),
     ) -> RpcFailure | None:
         mapped = self.map_error(
@@ -361,12 +361,12 @@ class RpcServer:
             )
         )
         if scope is not None:
-            scope.outcome = RpcRequestOutcome(
+            scope.outcome = RequestOutcome(
                 response,
                 0.0,
                 error,
                 cancelled=isinstance(error, RpcRequestCancelledError),
-                error_code=str(mapped.rpc_code),
+                code=mapped.code,
             )
         return response
 

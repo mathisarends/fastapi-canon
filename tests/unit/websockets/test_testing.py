@@ -2,20 +2,16 @@ import asyncio
 
 import pytest
 from fastapi import FastAPI
-from fastapi_canon import Composition, Error, Feature, WebSocket
-from fastapi_canon.websockets import (
-    Disconnect,
-    RpcConnectionClose,
-    WebSocketNamespace,
-)
+from fastapi_canon import Composition, Error, Feature, WebSocket, WebSocketNamespace
+from fastapi_canon.websockets import ConnectionClose
+from fastapi_canon.websockets.connection import Disconnect
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.testing import (
+    HandshakeRejected,
     InMemorySocket,
     InMemorySocketFactory,
-    RpcTestClient,
-    RpcTestHandshakeRejected,
-    RpcTestStream,
     SocketFaults,
+    WebSocketTestClient,
 )
 
 from tests.fixtures.websockets import app_for
@@ -33,19 +29,20 @@ service.socket("/rooms", namespaces=(control_channel,), name="rooms")
 
 
 async def test_requests_reach_the_endpoint() -> None:
-    async with RpcTestClient(app_for(service), "/rooms") as client:
+    async with WebSocketTestClient(app_for(service), "/rooms") as client:
         assert await client.request("control.ping") is None
 
 
 async def test_notification_timeout() -> None:
-    async with RpcTestClient(app_for(service), "/rooms") as client:
+    async with WebSocketTestClient(app_for(service), "/rooms") as client:
         with pytest.raises(TimeoutError):
             await client.next_notification(timeout_seconds=0.01)
 
 
-def test_test_stream_requires_stream_endpoint() -> None:
-    with pytest.raises(TypeError, match="not a binary stream"):
-        RpcTestStream(app_for(service), "/rooms")
+async def test_reading_a_frame_requires_a_stream_endpoint() -> None:
+    async with WebSocketTestClient(app_for(service), "/rooms") as client:
+        with pytest.raises(TypeError, match="only available for stream endpoints"):
+            await client.next_frame()
 
 
 def direction(socket, side):
@@ -57,7 +54,7 @@ def direction(socket, side):
 @pytest.mark.parametrize("side", ["client", "server"])
 @pytest.mark.parametrize(
     ("code", "expected_close"),
-    [(1006, RpcConnectionClose.OTHER), (1008, RpcConnectionClose.POLICY_VIOLATION)],
+    [(1006, ConnectionClose.OTHER), (1008, ConnectionClose.POLICY_VIOLATION)],
 )
 async def test_drop_after_frames_preserves_close_information(
     side, code, expected_close
@@ -212,10 +209,10 @@ async def test_fixed_and_per_frame_delay_use_the_injected_clock_and_cleanup(side
 
 async def test_server_close_code_and_reason_reach_the_client_adapter():
     socket = InMemorySocket("/rpc")
-    await socket.close(RpcConnectionClose.INTERNAL_ERROR, "server failure")
+    await socket.close(ConnectionClose.INTERNAL_ERROR, "server failure")
     with pytest.raises(Disconnect) as raised:
         await socket.client.recv()
-    assert raised.value.code == RpcConnectionClose.INTERNAL_ERROR
+    assert raised.value.code == ConnectionClose.INTERNAL_ERROR
     assert socket.client.close_code == 1011
     assert socket.client.close_reason == "server failure"
 
@@ -233,7 +230,7 @@ async def test_factory_scripts_handshake_rejection_and_repeated_connections():
         factory.reject_next(status=401, reason="expired")
         factory.reject_next(close_code=1008, reason="policy")
         for expected in (401, 1008):
-            with pytest.raises(RpcTestHandshakeRejected) as raised:
+            with pytest.raises(HandshakeRejected) as raised:
                 await factory("ws://test/rooms")
             assert (raised.value.status_code or raised.value.close_code) == expected
         for _ in range(2):
@@ -286,7 +283,7 @@ async def test_factory_preserves_actual_server_handshake_rejections():
     denied = Error(error=PermissionError, status=403, code="access_denied", detail=str)
     app = control_app(authenticate, raises=[denied])
     async with InMemorySocketFactory(app) as factory:
-        with pytest.raises(RpcTestHandshakeRejected) as raised:
+        with pytest.raises(HandshakeRejected) as raised:
             await factory("ws://test/rpc")
         assert raised.value.status_code == 403
         assert raised.value.close_code == 1008

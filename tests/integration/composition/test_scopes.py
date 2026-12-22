@@ -27,10 +27,10 @@ from fastapi_canon import (
     Router,
     Scoped,
     ServiceScope,
+    WebSocket,
     authenticated,
 )
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.websockets import WebSocket
 
 
 @dataclass

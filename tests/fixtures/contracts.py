@@ -1,7 +1,6 @@
 from typing import Any
 
-from fastapi_canon.websockets import RpcContract
-from fastapi_canon.websockets.contract import contract_from_endpoints
+from fastapi_canon.websockets.contract import RpcContract, contract_from_endpoints
 from fastapi_canon.websockets.definition import RpcDefinition
 
 

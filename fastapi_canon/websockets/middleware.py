@@ -12,9 +12,9 @@ from typing import Protocol
 from .activity import NotifyActivity, activity_for
 from .connection import (
     Connection,
+    ConnectionClose,
     Disconnect,
     Handshake,
-    RpcConnectionClose,
     RpcWebSocket,
 )
 from .constants import LOGGER_NAME
@@ -27,7 +27,7 @@ from .protocol import (
 logger: logging.Logger = logging.getLogger(LOGGER_NAME)
 
 
-class RpcEndpointInfo(Protocol):
+class EndpointInfo(Protocol):
     @property
     def name(self) -> str:
         """Endpoint name."""
@@ -37,20 +37,20 @@ class RpcEndpointInfo(Protocol):
         """WebSocket path the endpoint serves."""
 
 
-class RpcStreamEndpointInfo(RpcEndpointInfo, Protocol):
+class StreamEndpointInfo(EndpointInfo, Protocol):
     @property
     def stream(self) -> RpcStreamDefinition:
         """Definition of the binary stream this endpoint serves."""
 
 
-class RpcServedEndpoint(RpcEndpointInfo, Protocol):
+class ServedEndpoint(EndpointInfo, Protocol):
     @property
-    def middleware(self) -> tuple[RpcMiddlewareLike, ...]:
+    def middleware(self) -> tuple[Middleware, ...]:
         """Middleware declared for this endpoint."""
 
 
 @dataclass(frozen=True, slots=True)
-class RpcRequestContext:
+class RequestContext:
     raw_request: object
     method: str | None
     request_id: RpcRequestId
@@ -60,9 +60,9 @@ class RpcRequestContext:
 
 
 @dataclass(frozen=True, slots=True)
-class RpcConnectionOutcome:
+class ConnectionOutcome:
     accepted: bool
-    close_code: RpcConnectionClose | None
+    close_code: ConnectionClose | None
     raw_close_code: int | None
     duration_seconds: float
     status: int | None = None
@@ -73,31 +73,31 @@ class RpcConnectionOutcome:
 
 
 @dataclass(frozen=True, slots=True)
-class RpcRequestOutcome:
+class RequestOutcome:
     response: object | None
     duration_seconds: float
     error: BaseException | None = None
     cancelled: bool = False
-    error_code: str | None = None
+    code: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
-class RpcStreamOutcome:
-    close_code: RpcConnectionClose | None
+class StreamOutcome:
+    close_code: ConnectionClose | None
     raw_close_code: int | None
     duration_seconds: float
     error: BaseException | None = None
     cancelled: bool = False
 
 
-class RpcConnectionScope:
+class ConnectionScope:
     def __init__(
         self,
-        endpoint: RpcEndpointInfo,
+        endpoint: EndpointInfo,
         handshake: Handshake,
         connection: Connection | None = None,
         *,
-        outcome: RpcConnectionOutcome | None = None,
+        outcome: ConnectionOutcome | None = None,
     ) -> None:
         self.endpoint = endpoint
         self.handshake = handshake
@@ -105,14 +105,14 @@ class RpcConnectionScope:
         self.outcome = outcome
 
 
-class RpcRequestScope:
+class RequestScope:
     def __init__(
         self,
-        request: RpcRequestContext,
-        endpoint: RpcEndpointInfo | None = None,
+        request: RequestContext,
+        endpoint: EndpointInfo | None = None,
         method: RpcMethodDefinition | None = None,
         *,
-        outcome: RpcRequestOutcome | None = None,
+        outcome: RequestOutcome | None = None,
     ) -> None:
         self.request = request
         self.endpoint = endpoint
@@ -124,41 +124,26 @@ class RpcRequestScope:
         return self.request.metadata
 
 
-class RpcStreamScope:
+class StreamScope:
     def __init__(
         self,
-        endpoint: RpcStreamEndpointInfo,
+        endpoint: StreamEndpointInfo,
         connection: Connection,
-        outcome: RpcStreamOutcome | None = None,
+        outcome: StreamOutcome | None = None,
     ) -> None:
         self.endpoint = endpoint
         self.connection = connection
         self.outcome = outcome
 
 
-class RpcMiddlewareLike(Protocol):
-    def connection(
-        self, scope: RpcConnectionScope
-    ) -> AbstractAsyncContextManager[None]:
-        """Wrap one WebSocket connection."""
-
-    def request(self, scope: RpcRequestScope) -> AbstractAsyncContextManager[None]:
-        """Wrap one RPC request."""
-
-    def stream(self, scope: RpcStreamScope) -> AbstractAsyncContextManager[None]:
-        """Wrap one binary stream."""
-
-
 class Middleware:
-    def connection(
-        self, scope: RpcConnectionScope
-    ) -> AbstractAsyncContextManager[None]:
+    def connection(self, scope: ConnectionScope) -> AbstractAsyncContextManager[None]:
         return nullcontext()
 
-    def request(self, scope: RpcRequestScope) -> AbstractAsyncContextManager[None]:
+    def request(self, scope: RequestScope) -> AbstractAsyncContextManager[None]:
         return nullcontext()
 
-    def stream(self, scope: RpcStreamScope) -> AbstractAsyncContextManager[None]:
+    def stream(self, scope: StreamScope) -> AbstractAsyncContextManager[None]:
         return nullcontext()
 
     async def connection_opened(self, connection: Connection) -> None:
@@ -179,9 +164,9 @@ class Middleware:
 
 @asynccontextmanager
 async def middleware_scope(
-    middleware: Sequence[RpcMiddlewareLike],
+    middleware: Sequence[Middleware],
     kind: str,
-    scope: RpcConnectionScope | RpcRequestScope | RpcStreamScope,
+    scope: ConnectionScope | RequestScope | StreamScope,
     *,
     on_error: Callable[[BaseException], None] | None = None,
 ) -> AsyncGenerator[None, None]:
@@ -208,20 +193,20 @@ async def middleware_scope(
             cancelled = isinstance(error, asyncio.CancelledError)
             duration_seconds = time.perf_counter() - started
             match scope:
-                case RpcRequestScope():
-                    scope.outcome = RpcRequestOutcome(
+                case RequestScope():
+                    scope.outcome = RequestOutcome(
                         None, duration_seconds, error, cancelled
                     )
-                case RpcStreamScope():
-                    scope.outcome = RpcStreamOutcome(
+                case StreamScope():
+                    scope.outcome = StreamOutcome(
                         scope.connection.close_code,
                         scope.connection.raw_close_code,
                         duration_seconds,
                         error,
                         cancelled,
                     )
-                case RpcConnectionScope():
-                    scope.outcome = RpcConnectionOutcome(
+                case ConnectionScope():
+                    scope.outcome = ConnectionOutcome(
                         accepted=False,
                         close_code=None,
                         raw_close_code=None,
@@ -250,9 +235,9 @@ async def middleware_scope(
 class ServingState:
     def __init__(
         self,
-        scope: RpcConnectionScope,
+        scope: ConnectionScope,
         socket: RpcWebSocket,
-        middleware: tuple[RpcMiddlewareLike, ...],
+        middleware: tuple[Middleware, ...],
         *,
         activity: NotifyActivity | None,
     ) -> None:
@@ -278,7 +263,7 @@ class ServingState:
         connection = self.scope.connection
         finished = time.perf_counter()
         status, code = (None, None) if self.denial is None else self.denial
-        self.scope.outcome = RpcConnectionOutcome(
+        self.scope.outcome = ConnectionOutcome(
             accepted=self.accepted_at is not None,
             status=status,
             code=code,
@@ -310,10 +295,10 @@ def record_error(error: BaseException) -> None:
 
 @asynccontextmanager
 async def serving_scope(
-    endpoint: RpcServedEndpoint,
+    endpoint: ServedEndpoint,
     socket: RpcWebSocket,
     *,
-    defaults: Sequence[RpcMiddlewareLike] = (),
+    defaults: Sequence[Middleware] = (),
 ) -> AsyncGenerator[ServingState | None, None]:
     declared = endpoint.middleware
     automatic = (
@@ -324,7 +309,7 @@ async def serving_scope(
     chain = (*declared, *automatic)
     state = (
         ServingState(
-            RpcConnectionScope(endpoint, socket.handshake),
+            ConnectionScope(endpoint, socket.handshake),
             socket,
             chain,
             activity=activity_for(chain),
@@ -344,7 +329,7 @@ async def serving_scope(
 
 @asynccontextmanager
 async def stream_scope(
-    scope: RpcStreamScope, middleware: Sequence[RpcMiddlewareLike]
+    scope: StreamScope, middleware: Sequence[Middleware]
 ) -> AsyncGenerator[None, None]:
     started = time.perf_counter()
     async with middleware_scope(middleware, "stream", scope):
@@ -356,7 +341,7 @@ async def stream_scope(
         finally:
             state = _serving.get()
             outcome_error = None if state is None else state.error
-            scope.outcome = RpcStreamOutcome(
+            scope.outcome = StreamOutcome(
                 close_code=scope.connection.close_code,
                 raw_close_code=scope.connection.raw_close_code,
                 duration_seconds=time.perf_counter() - started,
@@ -367,7 +352,7 @@ async def stream_scope(
 
 @asynccontextmanager
 async def _connection_middleware(
-    state: ServingState, middleware: Sequence[RpcMiddlewareLike]
+    state: ServingState, middleware: Sequence[Middleware]
 ) -> AsyncGenerator[None, None]:
     async with middleware_scope(middleware, "connection", state.scope):
         try:

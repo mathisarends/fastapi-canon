@@ -13,8 +13,7 @@ from typing import Any
 import pytest
 import uvicorn
 
-from fastapi_canon import Router, export_contracts
-from fastapi_canon.websockets import WebSocket
+from fastapi_canon import Router, WebSocket, export_contracts
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     TypeScriptClientOptions,

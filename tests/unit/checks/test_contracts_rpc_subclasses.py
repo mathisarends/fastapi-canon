@@ -9,8 +9,7 @@ import pytest
 import fastapi_canon.cli as canon_cli
 
 PRELUDE = """
-from fastapi_canon import Router, Error
-from fastapi_canon.websockets import WebSocketNamespace
+from fastapi_canon import Error, Router, WebSocketNamespace
 
 raise RuntimeError('Source must never be imported')
 
@@ -152,7 +151,7 @@ def test_imported_rpc_subclass_uses_channel_and_method_contracts(
     analyze: Callable[[str], tuple[int, dict[str, Any]]], tmp_path: Path
 ) -> None:
     (tmp_path / "namespaces.py").write_text(
-        "from fastapi_canon.websockets import WebSocketNamespace as Base\n"
+        "from fastapi_canon import WebSocketNamespace as Base\n"
         "class ProjectChannel(Base): pass\n",
         encoding="utf-8",
     )
@@ -183,7 +182,7 @@ def test_uncertain_imported_base_prevents_a_complete_rpc_report(
     analyze: Callable[[str], tuple[int, dict[str, Any]]], tmp_path: Path, reexport: bool
 ) -> None:
     declaration = (
-        "from fastapi_canon.websockets import WebSocketNamespace\n"
+        "from fastapi_canon import WebSocketNamespace\n"
         "class ProjectChannel(WebSocketNamespace): pass\n"
     )
     if reexport:

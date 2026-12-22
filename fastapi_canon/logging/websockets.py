@@ -6,11 +6,11 @@ from uuid import uuid4
 from structlog.contextvars import bound_contextvars
 
 from fastapi_canon.websockets import (
+    ConnectionOutcome,
+    ConnectionScope,
     Middleware,
-    RpcConnectionOutcome,
-    RpcConnectionScope,
-    RpcRequestOutcome,
-    RpcRequestScope,
+    RequestOutcome,
+    RequestScope,
 )
 
 from .config import RequestLogging
@@ -23,7 +23,7 @@ class WebSocketLogging(Middleware):
         self._options = options
 
     @asynccontextmanager
-    async def connection(self, scope: RpcConnectionScope) -> AsyncGenerator[None]:
+    async def connection(self, scope: ConnectionScope) -> AsyncGenerator[None]:
         with bound_contextvars(connection_id=uuid4().hex):
             try:
                 yield
@@ -32,7 +32,7 @@ class WebSocketLogging(Middleware):
                     self._record(scope.endpoint.path, "WS", scope.outcome)
 
     @asynccontextmanager
-    async def request(self, scope: RpcRequestScope) -> AsyncGenerator[None]:
+    async def request(self, scope: RequestScope) -> AsyncGenerator[None]:
         with bound_contextvars(request_id=uuid4().hex):
             try:
                 yield
@@ -45,18 +45,18 @@ class WebSocketLogging(Middleware):
         self,
         route: str,
         method: str,
-        outcome: RpcRequestOutcome | RpcConnectionOutcome,
+        outcome: RequestOutcome | ConnectionOutcome,
     ) -> None:
         event = (
             "websocket.connection"
-            if isinstance(outcome, RpcConnectionOutcome)
+            if isinstance(outcome, ConnectionOutcome)
             else "rpc.request"
         )
         duration = outcome.duration_seconds * 1000
         status = _status(outcome)
         threshold = self._options.slow_ms
         slow = (
-            isinstance(outcome, RpcRequestOutcome)
+            isinstance(outcome, RequestOutcome)
             and threshold is not None
             and duration >= threshold
         )
@@ -74,13 +74,13 @@ class WebSocketLogging(Middleware):
         )
 
 
-def _status(outcome: RpcRequestOutcome | RpcConnectionOutcome) -> str:
-    if isinstance(outcome, RpcConnectionOutcome) and outcome.status is not None:
+def _status(outcome: RequestOutcome | ConnectionOutcome) -> str:
+    if isinstance(outcome, ConnectionOutcome) and outcome.status is not None:
         return "rejected"
     if outcome.cancelled:
         return "cancelled"
     if outcome.error is not None or (
-        isinstance(outcome, RpcRequestOutcome) and outcome.error_code is not None
+        isinstance(outcome, RequestOutcome) and outcome.code is not None
     ):
         return "error"
     return "ok"

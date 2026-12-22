@@ -6,7 +6,7 @@ For older releases, follow the linked guides for complete instructions.
 ## Update WebSocket applications
 
 Follow the [WebSocket migration steps](integrations/websockets/11-migration.md#update-websocket-namespaces-and-clients)
-to update namespace declarations, regenerate clients and adjust telemetry filters.
+for namespaces, clients and telemetry filters.
 
 Then replace:
 
@@ -21,10 +21,10 @@ Then replace:
 | `hooks=` | [`Depends` in the context function](integrations/websockets/06-dependencies.md#split-a-context-function) |
 | `resolver=`, `Dishka()`, `serve_websocket()` | `Feature(providers=...)` and `Composition` |
 | `serve=` | `@router.socket` with `Inject[Socket]` |
-| `drain=` | [`Inject[RpcDrain]`](integrations/websockets/03-connections-and-events.md#draining-connections). Remove your shutdown drain. |
+| `drain=` | [`Inject[Drain]`](integrations/websockets/03-connections-and-events.md#draining-connections). Remove your shutdown drain. |
 | `app.include_router(router)` with WebSockets | `Composition(features=[Feature(name="tasks", routers=[router])]).build(app)` |
 | `router.contract(...)` | [`export_contracts(app)`](22-contracts.md) |
-| `namespace.create_server(...)` | [`RpcTestClient(app, path)`](integrations/websockets/13-transports.md#test-the-application) |
+| `namespace.create_server(...)` | [`WebSocketTestClient(app, path)`](integrations/websockets/13-transports.md#test-the-application) |
 
 Then check clients, dashboards and tests:
 
@@ -38,7 +38,22 @@ Then check clients, dashboards and tests:
   the context, but not the values of its dependencies.
 - In middleware, read `scope.outcome.status` and `.code` instead of `.rejection`.
 - Pass the composed app to the in-memory test clients. A refused handshake raises
-  `RpcTestHandshakeRejected` when you enter the client.
+  `HandshakeRejected` when you enter the client.
+
+Import `WebSocket` and `WebSocketNamespace` from `fastapi_canon` only. In
+`fastapi_canon.websockets`, drop the `Rpc` prefix from `RpcConnectionClose` and the
+scope and outcome types. These names change further:
+
+| Previous name | New name |
+| --- | --- |
+| `RpcMiddlewareLike` | `Middleware` |
+| `RpcStateError` | `fastapi_canon.errors.CanonStateError` |
+| `raise RpcStreamClose(...)` | `await connection.close(code, reason=...)` |
+| `outcome.error_code` | `outcome.code` |
+| `RpcTestClient`, `RpcTestStream` | `WebSocketTestClient` |
+| `RpcTestHandshakeRejected` | `HandshakeRejected` |
+| `RpcTestError` | `CallFailed` |
+| `RpcTestConnectionClosed` | `SocketClosed` |
 
 ## Update exception handling
 
@@ -271,23 +286,9 @@ With structured access logging or OpenTelemetry enabled, Canon instruments
 WebSockets automatically. Remove duplicate telemetry setup on mounts.
 An explicit WebSocket telemetry middleware takes precedence.
 
-Drop the `Rpc` prefix from these imports and annotations in the WebSocket server API.
-Keep `WebSocketChannel`, `RpcError`, `RpcServer` and other RPC names unchanged.
-
-| Previous name | New name |
-| --- | --- |
-| `RpcSocket` | `Socket` |
-| `RpcSocketMessage` | `SocketMessage` |
-| `RpcSocketProtocol` | `SocketProtocol` |
-| `RpcMessageType` | `MessageType` |
-| `RpcConnection` | `Connection` |
-| `RpcConnectionExpiry` | `ConnectionExpiry` |
-| `RpcHandshake` | `Handshake` |
-| `RpcDisconnect` | `Disconnect` |
-| `RpcLimits` | `Limits` |
-| `RpcBinaryInput` | `BinaryInput` |
-| `RpcBinaryOutput` | `BinaryOutput` |
-| `RpcMiddleware` | `Middleware` |
+Drop the `Rpc` prefix from `RpcSocket`, `RpcSocketMessage`, `RpcSocketProtocol`,
+`RpcMessageType`, `RpcConnection`, `RpcConnectionExpiry`, `RpcLimits`,
+`RpcBinaryInput`, `RpcBinaryOutput` and `RpcMiddleware`.
 
 ### Error mappings
 

@@ -13,7 +13,7 @@ from fastapi_canon.routing import (
     identity_scope,
 )
 from fastapi_canon.websockets.dependencies import RpcResolver
-from fastapi_canon.websockets.drain import RpcDrain
+from fastapi_canon.websockets.drain import Drain
 from fastapi_canon.websockets.options import ServeOptions
 
 
@@ -65,7 +65,7 @@ async def application_options(
             "Composition(features=[...]).build(app)."
         )
     identities = identity_scope(websocket)
-    drain = await container.get(RpcDrain)
+    drain = await container.get(Drain)
     return ServeOptions(
         resolver=DishkaResolver(container),
         context={**values, **identities.values(), IdentityScope: identities},

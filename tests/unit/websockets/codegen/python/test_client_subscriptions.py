@@ -6,10 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi_canon import Error
-from fastapi_canon.websockets import (
-    WebSocketNamespace,
-)
+from fastapi_canon import Error, WebSocketNamespace
 from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory

@@ -19,12 +19,12 @@ It also has `headers`, `path_params`, `query_params`, `client`, `closed`,
 `close_code` and `close_reason`. Close the connection with a code and reason:
 
 ```python
-from fastapi_canon.websockets import Connection, RpcConnectionClose
+from fastapi_canon.websockets import Connection, ConnectionClose
 
 
 @tasks.method()
 async def sign_out(connection: Inject[Connection]) -> None:
-    await connection.close(RpcConnectionClose.NORMAL, reason="Signed out")
+    await connection.close(ConnectionClose.NORMAL, reason="Signed out")
 ```
 
 `NORMAL` and `SHUTDOWN` send queued responses first. Other codes close at once.
@@ -72,7 +72,7 @@ available when the block ends:
 ```python
 from contextlib import asynccontextmanager
 
-from fastapi_canon.websockets import Middleware, RpcSuccess
+from fastapi_canon.websockets import Middleware
 
 
 class GatewayMetrics(Middleware):
@@ -83,11 +83,11 @@ class GatewayMetrics(Middleware):
             yield
         finally:
             logger.info(
-                "rpc method=%s id=%s duration=%f success=%s",
+                "rpc method=%s id=%s duration=%f result=%s",
                 scope.request.method,
                 scope.request.request_id,
                 scope.outcome.duration_seconds,
-                isinstance(scope.outcome.response, RpcSuccess),
+                scope.outcome.code or "ok",
             )
 
     @asynccontextmanager
@@ -134,7 +134,7 @@ limits = Limits(
 ## Draining connections
 
 A `Composition` closes its WebSocket connections when the app shuts down. To let
-running calls finish, inject its `RpcDrain` with `Inject[RpcDrain]` and call
+running calls finish, inject its `Drain` with `Inject[Drain]` and call
 `await drain.drain(timeout_seconds=30)` before the server stops:
 
 1. New connections and new calls are rejected.
@@ -176,7 +176,7 @@ check the expiry yourself for HTTP. The
 | --- | --- |
 | Set a deadline without a gate | Return `ConnectionExpiry` from the mount's `context=` |
 | Extend the deadline | `connection.expire_at(timestamp)` after you verified the renewal |
-| Revoke access now | `connection.close(RpcConnectionClose.POLICY_VIOLATION, reason="credentials_revoked")` |
+| Revoke access now | `connection.close(ConnectionClose.POLICY_VIOLATION, reason="credentials_revoked")` |
 
 An expired connection closes with 1008 and the reason `credentials_expired`.
 Generated clients with `reconnect` then renew their credentials. They treat any

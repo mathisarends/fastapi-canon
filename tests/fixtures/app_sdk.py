@@ -4,8 +4,7 @@ from typing import Annotated, Literal
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
-from fastapi_canon import Composition, Feature, Router
-from fastapi_canon.websockets import WebSocket
+from fastapi_canon import Composition, Feature, Router, WebSocket
 
 
 class Opened(BaseModel):

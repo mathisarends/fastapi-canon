@@ -2,14 +2,13 @@ import asyncio
 from collections.abc import AsyncIterator
 
 from fastapi import FastAPI
-from fastapi_canon import Composition, Error, Feature, Inject, Router
+from fastapi_canon import Composition, Error, Feature, Inject, Router, WebSocket
 from fastapi_canon.websockets import (
     BinaryInput,
     BinaryOutput,
     MessageType,
     Socket,
     SocketProtocol,
-    WebSocket,
 )
 from pydantic import BaseModel
 

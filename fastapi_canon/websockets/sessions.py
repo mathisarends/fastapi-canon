@@ -10,7 +10,7 @@ from typing import Any, TypeGuard
 from pydantic import BaseModel, ValidationError
 
 from .admission import PendingCall, PendingRequests
-from .connection import Disconnect, Limits, RpcConnectionClose
+from .connection import ConnectionClose, Disconnect, Limits
 from .constants import LOGGER_NAME
 from .endpoints import RpcEndpoint
 from .envelopes import RpcFailure, RpcRequestEnvelope, RpcSuccess
@@ -88,8 +88,8 @@ class RpcSession:
         self.connection = accepted.connection
         self.limits = limits
         self.close_event = asyncio.Event()
-        self.close_value: tuple[RpcConnectionClose, str] = (
-            RpcConnectionClose.NORMAL,
+        self.close_value: tuple[ConnectionClose, str] = (
+            ConnectionClose.NORMAL,
             "",
         )
         self.client_closed = False
@@ -138,8 +138,8 @@ class RpcSession:
                     )
                     await self.subscriptions.close()
                     if self.close_value[0] in (
-                        RpcConnectionClose.NORMAL,
-                        RpcConnectionClose.SHUTDOWN,
+                        ConnectionClose.NORMAL,
+                        ConnectionClose.SHUTDOWN,
                     ):
                         await flush(
                             self._outgoing,
@@ -165,7 +165,7 @@ class RpcSession:
                     finally:
                         await self.subscriptions.close()
         except asyncio.CancelledError:
-            shutdown = self.connection.close_code or RpcConnectionClose.SHUTDOWN
+            shutdown = self.connection.close_code or ConnectionClose.SHUTDOWN
             self.close_value = (shutdown, self.connection.close_reason)
             self.connection.record_close(shutdown, self.connection.close_reason)
             if not self.client_closed:
@@ -186,7 +186,7 @@ class RpcSession:
             self.connection.mark_closed()
 
     def request_close(
-        self, code: RpcConnectionClose, reason: str, raw_close_code: int | None = None
+        self, code: ConnectionClose, reason: str, raw_close_code: int | None = None
     ) -> None:
         if not self.close_event.is_set():
             self.close_value = (code, reason)
@@ -210,18 +210,18 @@ class RpcSession:
         except TimeoutError as error:
             record_error(error)
             logger.warning("RPC client too slow: socket send blocked")
-            self.request_close(RpcConnectionClose.POLICY_VIOLATION, "Client too slow")
+            self.request_close(ConnectionClose.POLICY_VIOLATION, "Client too slow")
             await self._report_slow_consumer()
         except Exception as error:
             record_error(error)
             logger.exception("RPC writer failed")
-            self.request_close(RpcConnectionClose.INTERNAL_ERROR, "Internal error")
+            self.request_close(ConnectionClose.INTERNAL_ERROR, "Internal error")
 
     def _invocation_done(self, task: asyncio.Task[None]) -> None:
         self._tasks.discard(task)
         if not task.cancelled() and (error := task.exception()) is not None:
             record_error(error)
-            self.request_close(RpcConnectionClose.INTERNAL_ERROR, "Internal error")
+            self.request_close(ConnectionClose.INTERNAL_ERROR, "Internal error")
 
     def _call_done(
         self,
@@ -246,7 +246,7 @@ class RpcSession:
             self.request_close(error.code, error.reason, error.raw_close_code)
         except Exception as error:  # noqa: BLE001 -- adapter and request failures must close the connection
             record_error(error)
-            self.request_close(RpcConnectionClose.INTERNAL_ERROR, "Internal error")
+            self.request_close(ConnectionClose.INTERNAL_ERROR, "Internal error")
 
     async def _read_frame(self, frame: str | bytes) -> bool:
         size = len(frame if isinstance(frame, bytes) else frame.encode())
@@ -254,15 +254,13 @@ class RpcSession:
             self.limits.max_message_bytes is not None
             and size > self.limits.max_message_bytes
         ):
-            self.request_close(RpcConnectionClose.MESSAGE_TOO_BIG, "")
+            self.request_close(ConnectionClose.MESSAGE_TOO_BIG, "")
             return False
         if isinstance(frame, bytes):
             try:
                 frame = frame.decode()
             except UnicodeDecodeError:
-                self.request_close(
-                    RpcConnectionClose.PROTOCOL_ERROR, "Invalid RPC frame"
-                )
+                self.request_close(ConnectionClose.PROTOCOL_ERROR, "Invalid RPC frame")
                 return False
         try:
             message = self.codec.decode(frame)
@@ -327,7 +325,7 @@ class RpcSession:
 
     def _close_full_collectors(self) -> None:
         self.request_close(
-            RpcConnectionClose.POLICY_VIOLATION, "Too many response collectors"
+            ConnectionClose.POLICY_VIOLATION, "Too many response collectors"
         )
 
     def _schedule_call(self, item: Any, batch: bool) -> PendingCall | None:
@@ -346,7 +344,7 @@ class RpcSession:
             if reservation is not None:
                 self.pending.release(reservation)
             self.request_close(
-                RpcConnectionClose.PROTOCOL_ERROR,
+                ConnectionClose.PROTOCOL_ERROR,
                 "Duplicate in-flight request id",
             )
             return None
@@ -425,7 +423,7 @@ class RpcSession:
                 await self._outgoing.put(message)
         except TimeoutError:
             logger.warning("RPC client too slow: outgoing queue blocked")
-            self.request_close(RpcConnectionClose.POLICY_VIOLATION, "Client too slow")
+            self.request_close(ConnectionClose.POLICY_VIOLATION, "Client too slow")
             await self._report_slow_consumer()
 
     async def _report_slow_consumer(self) -> None:
@@ -489,4 +487,4 @@ class RpcSession:
             self._reader_task, *tuple(self._tasks), return_exceptions=True
         )
         await flush(self._outgoing, self._writer_task, None)
-        self.request_close(RpcConnectionClose.SERVICE_RESTART, "Server restarting")
+        self.request_close(ConnectionClose.SERVICE_RESTART, "Server restarting")

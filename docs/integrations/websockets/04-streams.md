@@ -159,7 +159,7 @@ async def media(
     async with owners.claim(voice_session_id) as claimed:
         if not claimed:
             await connection.close(
-                RpcConnectionClose.POLICY_VIOLATION,
+                ConnectionClose.POLICY_VIOLATION,
                 reason="Voice session already has a media owner",
             )
             return

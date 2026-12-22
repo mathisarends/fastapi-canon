@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from fastapi_canon.error import AnyError
 
 from .connection import Limits
-from .middleware import RpcMiddlewareLike
+from .middleware import Middleware
 from .namespace import WebSocketNamespace
 from .protocol import RpcProtocol, RpcSocketDefinition, RpcStreamDefinition
 
@@ -44,7 +44,7 @@ class RpcEndpoint[ContextT]:
     path_variables: tuple[str, ...]
     path_model: type[BaseModel] | None = None
     context: type[ContextT] | None = None
-    middleware: tuple[RpcMiddlewareLike, ...] = ()
+    middleware: tuple[Middleware, ...] = ()
     _protocol: RpcProtocol | None = field(default=None, init=False, repr=False)
 
     @property
@@ -85,7 +85,7 @@ class RpcStreamEndpoint[ContextT]:
     path_variables: tuple[str, ...]
     context: type[ContextT] | None = None
     raises: tuple[AnyError, ...] = ()
-    middleware: tuple[RpcMiddlewareLike, ...] = ()
+    middleware: tuple[Middleware, ...] = ()
 
     def match(self, path: str) -> dict[str, str] | None:
         return match_path(self.path, path)
@@ -103,7 +103,7 @@ class RpcSocketEndpoint[ContextT]:
     path_variables: tuple[str, ...]
     context: type[ContextT] | None = None
     raises: tuple[AnyError, ...] = ()
-    middleware: tuple[RpcMiddlewareLike, ...] = ()
+    middleware: tuple[Middleware, ...] = ()
 
     def match(self, path: str) -> dict[str, str] | None:
         return match_path(self.path, path)

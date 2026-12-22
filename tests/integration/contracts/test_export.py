@@ -14,17 +14,15 @@ from fastapi_canon import (
     Feature,
     Inject,
     Router,
+    WebSocket,
+    WebSocketNamespace,
     export_contracts,
 )
 from fastapi_canon.contracts import ContractSelection
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.sse.canon import CanonStreamRouter
-from fastapi_canon.websockets import (
-    ProtocolDefinitionError,
-    Socket,
-    WebSocket,
-    WebSocketNamespace,
-)
+from fastapi_canon.websockets import Socket
+from fastapi_canon.websockets.errors import ProtocolDefinitionError
 
 
 def test_export_resolves_generated_params_names_across_mounted_namespaces() -> None:

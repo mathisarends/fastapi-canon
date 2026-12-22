@@ -23,9 +23,7 @@ All notable changes to `fastapi-canon` are documented in this file.
   and `ChannelOptions` with `WebSocketOptions`. Rename `channels=` and `.channels`
   to `namespaces=` and `.namespaces`, `.child()` to `.namespace()` and
   `.include_channel()` to `.include_namespace()`. Read the qualified name via
-  `.name` (empty for anonymous groups). Use `RpcServer.from_protocol()` in place
-  of `RpcServer.from_channel()`. If you import route types directly, replace
-  `websockets.channel.RpcChannelMethod` with `websockets.namespace.WebSocketMethod`.
+  `.name` (empty for anonymous groups).
 - Re-export OpenRPC documents and regenerate Python and TypeScript clients.
   Update consumers of `x-rpckit-*` to `x-canon-*` for `sockets`, `binary-streams`,
   `transport`, `protocol` and `code`. Read `x-canon-problem-schema` in place of
@@ -58,13 +56,17 @@ All notable changes to `fastapi-canon` are documented in this file.
   `contract()` and `create_server()` to their
   [replacements](docs/24-upgrading.md#update-websocket-applications). Serving RPC
   without FastAPI is no longer supported.
-- Remove `drain=RpcDrain()` from sockets and mounts. Inject the application's drain with
-  [`Inject[RpcDrain]`](docs/integrations/websockets/03-connections-and-events.md#draining-connections)
+- Remove `drain=` from sockets and mounts. Inject the application's drain with
+  [`Inject[Drain]`](docs/integrations/websockets/03-connections-and-events.md#draining-connections)
   and remove your own `RpcDrain` provider and shutdown code. A `Composition` now closes
   open WebSockets when the app shuts down. WebSocket routes need a `Composition`.
-- Pass the composed app to `RpcTestClient`, `RpcTestStream` and `InMemorySocketFactory`
-  and drop their other server options. Expect `RpcTestHandshakeRejected` when you enter
-  a client whose handshake is refused.
+- `fastapi_canon.websockets` exports only what handlers, settings and middleware use.
+  Import `WebSocket` and `WebSocketNamespace` from `fastapi_canon`, drop the `Rpc` prefix
+  from the remaining names and read `scope.outcome.code` in place of `.error_code`.
+  Apply the [rename list](docs/24-upgrading.md#update-websocket-applications).
+- In tests, replace `RpcTestClient` and `RpcTestStream` with `WebSocketTestClient`. Pass
+  the composed app to it and to `InMemorySocketFactory`, and drop their other server
+  options. Entering a client whose handshake is refused raises `HandshakeRejected`.
 - In WebSocket middleware, read `scope.outcome.status` and `scope.outcome.code` in place
   of `scope.outcome.rejection`.
 - Import `render_openrpc` and `OPENRPC_VERSION` from

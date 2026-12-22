@@ -1,10 +1,8 @@
 from collections.abc import AsyncIterator
 
 import pytest
-from fastapi_canon.websockets import (
-    ProtocolDefinitionError,
-    WebSocketNamespace,
-)
+from fastapi_canon import WebSocketNamespace
+from fastapi_canon.websockets.errors import ProtocolDefinitionError
 
 
 def test_anonymous_groups_have_unprefixed_operations() -> None:

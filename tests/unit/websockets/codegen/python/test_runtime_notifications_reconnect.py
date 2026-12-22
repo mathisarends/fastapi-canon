@@ -3,13 +3,14 @@ import json
 from contextlib import aclosing
 
 import pytest
-from fastapi_canon import Inject
-from fastapi_canon.websockets import Socket, WebSocketNamespace
+from fastapi_canon import Inject, WebSocketNamespace
+from fastapi_canon.websockets import Socket
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 from pydantic import BaseModel, TypeAdapter
 
-from tests.fixtures.websockets import app_for, socket_of
+from tests.fixtures.rpc import socket_of
+from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.helpers import cancelled_on_exit, closed_on_exit
 from tests.unit.websockets.codegen.python.test_client_connect import (
     client_module as client_module,

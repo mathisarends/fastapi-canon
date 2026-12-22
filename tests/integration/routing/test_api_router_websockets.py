@@ -11,14 +11,17 @@ from starlette.requests import HTTPConnection
 from starlette.routing import WebSocketRoute
 from starlette.testclient import WebSocketDenialResponse, WebSocketTestSession
 
-from fastapi_canon import Composition, Error, Feature, Inject, Router, authenticated
-from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.websockets import (
-    Middleware,
-    RpcConnectionScope,
-    Socket,
+from fastapi_canon import (
+    Composition,
+    Error,
+    Feature,
+    Inject,
+    Router,
     WebSocket,
+    authenticated,
 )
+from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.websockets import ConnectionScope, Middleware, Socket
 
 
 @dataclass(frozen=True)
@@ -54,7 +57,7 @@ class Recorder(Middleware):
     events: list[str]
 
     @asynccontextmanager
-    async def connection(self, scope: RpcConnectionScope) -> AsyncGenerator[None]:
+    async def connection(self, scope: ConnectionScope) -> AsyncGenerator[None]:
         self.events.append(f"{self.label}:open")
         try:
             yield

@@ -1,26 +1,24 @@
 import pytest
 from fastapi_canon.websockets.testing import (
+    CallFailed,
+    HandshakeRejected,
     InMemorySocket,
-    RpcTestClient,
-    RpcTestConnectionClosed,
-    RpcTestError,
-    RpcTestHandshakeRejected,
-    RpcTestStream,
+    SocketClosed,
+    WebSocketTestClient,
 )
 
 __all__ = [
+    "CallFailed",
     "InMemorySocket",
-    "RpcTestClient",
-    "RpcTestConnectionClosed",
-    "RpcTestError",
-    "RpcTestStream",
+    "SocketClosed",
+    "WebSocketTestClient",
     "refused_handshake",
 ]
 
 
-async def refused_handshake(app, path, **options) -> RpcTestHandshakeRejected:
-    client = RpcTestClient(app, path, **options)
-    with pytest.raises(RpcTestHandshakeRejected) as refused:
+async def refused_handshake(app, path, **options) -> HandshakeRejected:
+    client = WebSocketTestClient(app, path, **options)
+    with pytest.raises(HandshakeRejected) as refused:
         async with client:
             pytest.fail("The handshake was accepted")
     assert not client.socket.accepted

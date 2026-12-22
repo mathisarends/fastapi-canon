@@ -4,25 +4,25 @@ from contextlib import asynccontextmanager
 from uuid import UUID
 
 import pytest
-from fastapi_canon import Error, Inject
+from fastapi_canon import Error, Inject, WebSocketNamespace
 from fastapi_canon.websockets import (
     BinaryInput,
     BinaryOutput,
     Connection,
+    ConnectionClose,
     Limits,
-    ProtocolDefinitionError,
-    RpcConnectionClose,
-    RpcInputEnded,
-    RpcStreamClose,
-    RpcStreamDirection,
-    WebSocketNamespace,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.errors import ProtocolDefinitionError
+from fastapi_canon.websockets.streams import (
+    RpcInputEnded,
+    RpcStreamDirection,
+)
 
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.testing import (
-    RpcTestClient,
+    WebSocketTestClient,
     refused_handshake,
 )
 
@@ -182,11 +182,11 @@ async def test_client_to_server_frames_arrive_in_order_until_end() -> None:
         target.completed = True
 
     app = app_for(_service(upload), recording)
-    async with RpcTestClient(app, "/stream") as client:
+    async with WebSocketTestClient(app, "/stream") as client:
         await client.send_frame(b"one")
         await client.send_frame(bytearray(b"two"))
         await client.end_input()
-        assert await client.closed() == (RpcConnectionClose.NORMAL, "")
+        assert await client.closed() == (ConnectionClose.NORMAL, "")
 
     assert recording.frames == [b"one", b"two"]
     assert recording.completed
@@ -201,13 +201,13 @@ async def test_bidirectional_output_continues_after_input_end() -> None:
         await output.send(b"got " + b",".join(received))
         await output.send(memoryview(b"done"))
 
-    async with RpcTestClient(app_for(_service(echo)), "/stream") as client:
+    async with WebSocketTestClient(app_for(_service(echo)), "/stream") as client:
         await client.send_frame(b"a")
         await client.send_frame(b"b")
         await client.end_input()
         assert await client.next_frame() == b"got a,b"
         assert await client.next_frame() == b"done"
-        assert await client.closed() == (RpcConnectionClose.NORMAL, "")
+        assert await client.closed() == (ConnectionClose.NORMAL, "")
 
 
 async def test_bidirectional_input_and_output_run_concurrently() -> None:
@@ -218,13 +218,13 @@ async def test_bidirectional_input_and_output_run_concurrently() -> None:
         async for frame in frames:
             await output.send(frame.upper())
 
-    async with RpcTestClient(app_for(_service(echo)), "/stream") as client:
+    async with WebSocketTestClient(app_for(_service(echo)), "/stream") as client:
         await client.send_frame(b"a")
         assert await client.next_frame() == b"A"
         await client.send_frame(b"b")
         assert await client.next_frame() == b"B"
         await client.end_input()
-        assert await client.closed() == (RpcConnectionClose.NORMAL, "")
+        assert await client.closed() == (ConnectionClose.NORMAL, "")
 
 
 async def test_push_based_output_without_input() -> None:
@@ -235,10 +235,10 @@ async def test_push_based_output_without_input() -> None:
         for value in (b"1", b"2"):
             await output.send(value)
 
-    async with RpcTestClient(app_for(_service(ticks)), "/stream") as client:
+    async with WebSocketTestClient(app_for(_service(ticks)), "/stream") as client:
         assert await client.next_frame() == b"1"
         assert await client.next_frame() == b"2"
-        assert await client.closed() == (RpcConnectionClose.NORMAL, "")
+        assert await client.closed() == (ConnectionClose.NORMAL, "")
         with pytest.raises(TypeError, match="send_frame"):
             await client.send_frame(b"x")
 
@@ -263,12 +263,12 @@ async def test_invalid_input_is_a_protocol_error(frames, expected) -> None:
             pass
         await asyncio.Event().wait()
 
-    async with RpcTestClient(app_for(_service(upload)), "/stream") as client:
+    async with WebSocketTestClient(app_for(_service(upload)), "/stream") as client:
         for frame in frames:
             await client.socket.client_send(frame)
         code, reason = await client.closed()
 
-    assert code is RpcConnectionClose.PROTOCOL_ERROR
+    assert code is ConnectionClose.PROTOCOL_ERROR
     assert reason.startswith(expected)
 
 
@@ -280,10 +280,10 @@ async def test_input_on_a_server_to_client_stream_is_a_protocol_error() -> None:
         await asyncio.Event().wait()
         yield b""
 
-    async with RpcTestClient(app_for(_service(frames)), "/stream") as client:
+    async with WebSocketTestClient(app_for(_service(frames)), "/stream") as client:
         await client.socket.client_send('{"type":"end"}')
         assert await client.closed() == (
-            RpcConnectionClose.PROTOCOL_ERROR,
+            ConnectionClose.PROTOCOL_ERROR,
             "Binary stream is server-to-client",
         )
 
@@ -297,12 +297,12 @@ async def test_oversized_input_frames_close_the_stream() -> None:
             pass
 
     app = app_for(_service(upload, limits=Limits(max_message_bytes=4)))
-    async with RpcTestClient(app, "/stream") as client:
+    async with WebSocketTestClient(app, "/stream") as client:
         await client.send_frame(b"12345")
-        assert await client.closed() == (RpcConnectionClose.MESSAGE_TOO_BIG, "")
+        assert await client.closed() == (ConnectionClose.MESSAGE_TOO_BIG, "")
 
 
-@pytest.mark.parametrize("code", [RpcConnectionClose.NORMAL, 1006])
+@pytest.mark.parametrize("code", [ConnectionClose.NORMAL, 1006])
 async def test_disconnect_before_end_aborts_the_handler(code) -> None:
     channel = WebSocketNamespace("uploads")
     recording = Recording()
@@ -317,7 +317,7 @@ async def test_disconnect_before_end_aborts_the_handler(code) -> None:
             target.released.set()
 
     app = app_for(_service(upload), recording)
-    async with RpcTestClient(app, "/stream") as client:
+    async with WebSocketTestClient(app, "/stream") as client:
         await client.send_frame(b"partial")
         await client.socket.client_disconnect(code)
         await client.closed()
@@ -338,7 +338,7 @@ async def test_reader_applies_backpressure_with_a_bounded_queue() -> None:
         received.extend([frame async for frame in frames])
 
     app = app_for(_service(upload, limits=Limits(max_queue_size=2)))
-    async with RpcTestClient(app, "/stream") as client:
+    async with WebSocketTestClient(app, "/stream") as client:
         for index in range(5):
             await client.send_frame(bytes([index]))
         await client.end_input()
@@ -346,7 +346,7 @@ async def test_reader_applies_backpressure_with_a_bounded_queue() -> None:
             await asyncio.sleep(0)
         assert client.socket._incoming.qsize() == 3
         gate.set()
-        assert await client.closed() == (RpcConnectionClose.NORMAL, "")
+        assert await client.closed() == (ConnectionClose.NORMAL, "")
 
     assert received == [bytes([index]) for index in range(5)]
 
@@ -362,7 +362,7 @@ async def test_path_variables_are_validated_and_typed() -> None:
 
     app = app_for(_service(media, path="/voice/{voice_session_id}/media"))
     session_id = UUID(int=1)
-    async with RpcTestClient(app, f"/voice/{session_id}/media") as client:
+    async with WebSocketTestClient(app, f"/voice/{session_id}/media") as client:
         assert await client.next_frame() == session_id.bytes
     assert seen == [session_id]
 
@@ -386,7 +386,7 @@ async def test_ownership_recipe_refuses_a_second_connection() -> None:
         async with owners.claim(voice_session_id) as claimed:
             if not claimed:
                 await connection.close(
-                    RpcConnectionClose.POLICY_VIOLATION,
+                    ConnectionClose.POLICY_VIOLATION,
                     reason="Voice session already has a media owner",
                 )
                 return
@@ -398,19 +398,19 @@ async def test_ownership_recipe_refuses_a_second_connection() -> None:
     )
     path = f"/voice/{UUID(int=1)}/media"
     async with (
-        RpcTestClient(app, path) as first,
-        RpcTestClient(app, path) as second,
+        WebSocketTestClient(app, path) as first,
+        WebSocketTestClient(app, path) as second,
     ):
         await first.send_frame(b"ping")
         assert await first.next_frame() == b"ping"
         assert await second.closed() == (
-            RpcConnectionClose.POLICY_VIOLATION,
+            ConnectionClose.POLICY_VIOLATION,
             "Voice session already has a media owner",
         )
         await first.send_frame(b"still")
         assert await first.next_frame() == b"still"
 
-    async with RpcTestClient(app, path) as third:
+    async with WebSocketTestClient(app, path) as third:
         await third.send_frame(b"free")
         assert await third.next_frame() == b"free"
 
@@ -423,10 +423,10 @@ async def test_handler_failures_close_with_internal_error() -> None:
         await frames.receive()
         raise RuntimeError("boom")
 
-    async with RpcTestClient(app_for(_service(upload)), "/stream") as client:
+    async with WebSocketTestClient(app_for(_service(upload)), "/stream") as client:
         await client.send_frame(b"x")
         assert await client.closed() == (
-            RpcConnectionClose.INTERNAL_ERROR,
+            ConnectionClose.INTERNAL_ERROR,
             "Internal error",
         )
 
@@ -435,13 +435,13 @@ async def test_stream_handler_can_request_a_close() -> None:
     channel = WebSocketNamespace("media")
 
     @channel.stream()
-    async def frames() -> AsyncIterator[bytes]:
-        raise RpcStreamClose(RpcConnectionClose.POLICY_VIOLATION, "Unavailable")
+    async def frames(connection: Inject[Connection]) -> AsyncIterator[bytes]:
+        await connection.close(ConnectionClose.POLICY_VIOLATION, reason="Unavailable")
         yield b"never"
 
-    async with RpcTestClient(app_for(_service(frames)), "/stream") as client:
+    async with WebSocketTestClient(app_for(_service(frames)), "/stream") as client:
         assert await client.closed() == (
-            RpcConnectionClose.POLICY_VIOLATION,
+            ConnectionClose.POLICY_VIOLATION,
             "Unavailable",
         )
 
@@ -455,22 +455,22 @@ class AccessRevoked(Exception):
     [
         pytest.param(
             [Error(error=AccessRevoked, status=403, code="access_revoked")],
-            (RpcConnectionClose.POLICY_VIOLATION, "access_revoked"),
+            (ConnectionClose.POLICY_VIOLATION, "access_revoked"),
             id="client-error",
         ),
         pytest.param(
             [Error(error=AccessRevoked, status=503, code="media_paused")],
-            (RpcConnectionClose.TRY_AGAIN_LATER, "media_paused"),
+            (ConnectionClose.TRY_AGAIN_LATER, "media_paused"),
             id="unavailable",
         ),
         pytest.param(
             [Error(error=AccessRevoked, status=500, code="media_failed")],
-            (RpcConnectionClose.INTERNAL_ERROR, "media_failed"),
+            (ConnectionClose.INTERNAL_ERROR, "media_failed"),
             id="server-error",
         ),
         pytest.param(
             [],
-            (RpcConnectionClose.INTERNAL_ERROR, "Internal error"),
+            (ConnectionClose.INTERNAL_ERROR, "Internal error"),
             id="undeclared",
         ),
     ],
@@ -484,7 +484,7 @@ async def test_stream_failures_close_with_declared_errors(raises, expected) -> N
         raise AccessRevoked("revoked")
 
     app = app_for(_service(frames, raises=raises))
-    async with RpcTestClient(app, "/stream") as client:
+    async with WebSocketTestClient(app, "/stream") as client:
         assert await client.next_frame() == b"first"
         assert await client.closed() == expected
 
@@ -503,8 +503,8 @@ async def test_output_after_close_raises_instead_of_hanging() -> None:
         except Exception as error:  # noqa: BLE001 -- records whatever the closed output raises
             errors.append(error)
 
-    async with RpcTestClient(app_for(_service(push)), "/stream") as client:
-        assert await client.closed() == (RpcConnectionClose.NORMAL, "")
+    async with WebSocketTestClient(app_for(_service(push)), "/stream") as client:
+        assert await client.closed() == (ConnectionClose.NORMAL, "")
 
     assert len(errors) == 1
 

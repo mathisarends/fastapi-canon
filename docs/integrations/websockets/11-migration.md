@@ -34,7 +34,7 @@ contract = export_contracts(app).openrpc
 This replaces `RpcRouter`, `CanonWebSocketRouter`, `RpcService`, `RpcRoutes`,
 `create_router` and `dishka_router`. The
 [upgrade guide](../../24-upgrading.md#update-websocket-applications) lists the
-replacement for each option. In tests, pass the app to `RpcTestClient`.
+replacement for each option. In tests, pass the app to `WebSocketTestClient`.
 
 ## Migrate from pyrpckit or fastapi-rpckit
 

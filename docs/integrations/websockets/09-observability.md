@@ -95,14 +95,14 @@ import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
-from fastapi_canon.websockets import Middleware, RpcStreamScope
+from fastapi_canon.websockets import Middleware, StreamScope
 
 logger = logging.getLogger(__name__)
 
 
 class StreamTiming(Middleware):
     @asynccontextmanager
-    async def stream(self, scope: RpcStreamScope) -> AsyncGenerator[None, None]:
+    async def stream(self, scope: StreamScope) -> AsyncGenerator[None, None]:
         try:
             yield
         finally:
@@ -125,7 +125,8 @@ class StreamTiming(Middleware):
 Four callbacks report live activity: `notification_sent`, `stream_frame_sent`,
 `stream_frame_received` and `slow_consumer_closed`.
 
-- Read `scope.outcome` after `yield`. It has the duration, result and error.
+- Read `scope.outcome` after `yield`. It has the duration, result and error. A failed
+  call has the error's `code`.
 - Keep state in local variables or in the scope, because calls run in parallel.
 - The first middleware in the list is the outermost.
 - Errors in middleware are logged. Middleware cannot change a response.

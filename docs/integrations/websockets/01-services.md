@@ -248,7 +248,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi_canon import Error
-from fastapi_canon.websockets import Middleware, RpcRequestScope
+from fastapi_canon.websockets import Middleware, RequestScope
 
 
 class CapacityReached(Exception):
@@ -275,7 +275,7 @@ class SharedCapacity(Middleware):
             self.active_connections -= 1
 
     @asynccontextmanager
-    async def request(self, scope: RpcRequestScope) -> AsyncIterator[None]:
+    async def request(self, scope: RequestScope) -> AsyncIterator[None]:
         async with self._requests:
             self.active_requests += 1
             try:

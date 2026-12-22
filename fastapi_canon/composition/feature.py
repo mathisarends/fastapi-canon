@@ -28,7 +28,7 @@ from .lifespans import DeclaredLifespan, lifespan_injection
 from .sockets import socket_router, websocket_type
 
 if TYPE_CHECKING:
-    from fastapi_canon.websockets import WebSocket
+    from fastapi_canon.websockets.namespace import WebSocket
 
 
 @dataclass(frozen=True, slots=True, init=False)

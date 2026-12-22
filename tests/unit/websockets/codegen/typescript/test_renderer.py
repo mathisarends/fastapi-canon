@@ -8,8 +8,7 @@ from typing import Any
 
 import pytest
 from fastapi import FastAPI
-from fastapi_canon import Router, export_contracts
-from fastapi_canon.websockets import WebSocket, WebSocketNamespace
+from fastapi_canon import Router, WebSocket, WebSocketNamespace, export_contracts
 from fastapi_canon.websockets.codegen import (
     TypeScriptClientOptions,
     generate_typescript_client,

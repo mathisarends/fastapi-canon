@@ -5,10 +5,8 @@ from pathlib import Path
 from typing import Annotated
 
 import pytest
-from fastapi_canon.websockets import (
-    SocketProtocol,
-    WebSocketNamespace,
-)
+from fastapi_canon import WebSocketNamespace
+from fastapi_canon.websockets import SocketProtocol
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     TypeScriptClientOptions,
@@ -22,7 +20,7 @@ from fastapi_canon.websockets.definition import RpcDefinition
 from pydantic import Field
 
 from tests.fixtures.contracts import contract_of
-from tests.fixtures.websockets import socket_of
+from tests.fixtures.rpc import socket_of
 from tests.unit.websockets.codegen.bindings.test_bindings import EchoBinding
 from tests.unit.websockets.codegen.bindings.test_bindings import (
     session as raw_session,

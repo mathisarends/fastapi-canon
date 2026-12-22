@@ -1,8 +1,8 @@
 from typing import Literal
 
 from fastapi import FastAPI
-from fastapi_canon import Composition, Feature, Inject, Router
-from fastapi_canon.websockets import Socket, WebSocket
+from fastapi_canon import Composition, Feature, Inject, Router, WebSocket
+from fastapi_canon.websockets import Socket
 from pydantic import BaseModel, ConfigDict
 
 

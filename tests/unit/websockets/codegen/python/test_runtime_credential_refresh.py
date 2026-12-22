@@ -2,10 +2,8 @@ import asyncio
 
 import pytest
 from fastapi import HTTPException, WebSocket
-from fastapi_canon.websockets import (
-    ConnectionExpiry,
-    WebSocketNamespace,
-)
+from fastapi_canon import WebSocketNamespace
+from fastapi_canon.websockets import ConnectionExpiry
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 from pydantic import BaseModel

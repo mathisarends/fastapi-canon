@@ -11,14 +11,14 @@ from starlette.exceptions import HTTPException
 
 from fastapi_canon.errors import ConfigurationError
 
-from .connection import Connection, RpcConnectionClose
+from .connection import Connection, ConnectionClose
 
 
 def current_drain_session() -> _DrainSession | None:
     return _active_session.get()
 
 
-class RpcDrain:
+class Drain:
     def __init__(self) -> None:
         self._sessions: set[_DrainSession] = set()
         self._task: asyncio.Task[None] | None = None
@@ -121,7 +121,7 @@ class _DrainSession:
     def stop(self) -> None:
         if self.connection is not None and self.connection.close_code is None:
             self.connection.record_close(
-                RpcConnectionClose.SERVICE_RESTART, "Server restarting"
+                ConnectionClose.SERVICE_RESTART, "Server restarting"
             )
         self.task.cancel()
 

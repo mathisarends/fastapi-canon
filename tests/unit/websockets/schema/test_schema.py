@@ -1,8 +1,9 @@
 import json
 
-from fastapi_canon.websockets import RpcProtocol, WebSocketNamespace
+from fastapi_canon import WebSocketNamespace
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.openrpc import render_openrpc
+from fastapi_canon.websockets.protocol import RpcProtocol
 from tests.fixtures.contracts import contract_of
 from tests.unit.websockets.conftest import (
     GreetingRpcMethod,

@@ -2,18 +2,15 @@ from collections.abc import AsyncIterator
 from typing import Annotated, Any
 
 import pytest
-from fastapi_canon import Error
-from fastapi_canon.websockets import (
-    ProtocolDefinitionError,
-    RpcServer,
-    WebSocket,
-    WebSocketNamespace,
-)
+from fastapi_canon import Error, WebSocket, WebSocketNamespace
 from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.errors import ProtocolDefinitionError
+from fastapi_canon.websockets.server import RpcServer
 from pydantic import Field
 
 from tests.fixtures.contracts import contract_of
-from tests.fixtures.websockets import CamelModel, server_for
+from tests.fixtures.rpc import server_for
+from tests.fixtures.websockets import CamelModel
 
 
 @pytest.mark.parametrize("path", ["relative", "/ws?token", "/{id}/{id}", "/{id}}"])

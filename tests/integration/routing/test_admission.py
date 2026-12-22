@@ -18,10 +18,11 @@ from fastapi_canon import (
     Feature,
     Inject,
     Router,
+    WebSocket,
     authenticated,
     gate,
 )
-from fastapi_canon.websockets import Socket, WebSocket
+from fastapi_canon.websockets import Socket
 
 
 @dataclass

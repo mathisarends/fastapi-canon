@@ -16,11 +16,11 @@ from fastapi_canon.traversal import iter_contract_routes
 from .lifespans import ApplicationLifespan
 
 if TYPE_CHECKING:
-    from fastapi_canon.websockets import WebSocket
+    from fastapi_canon.websockets.namespace import WebSocket
 
 
 def websocket_type() -> type[WebSocket]:
-    from fastapi_canon.websockets import WebSocket
+    from fastapi_canon.websockets.namespace import WebSocket
 
     return WebSocket
 
@@ -50,19 +50,19 @@ def websockets_imported() -> bool:
 
 
 def drain_provider() -> Provider:
-    from fastapi_canon.websockets import RpcDrain
+    from fastapi_canon.websockets import Drain
 
     provider = Provider(scope=Scope.APP)
-    provider.provide(RpcDrain)
+    provider.provide(Drain)
     return provider
 
 
 def drain_lifespan(container: AsyncContainer) -> ApplicationLifespan:
-    from fastapi_canon.websockets import RpcDrain
+    from fastapi_canon.websockets import Drain
 
     @asynccontextmanager
     async def drained(app: FastAPI) -> AsyncGenerator[None]:
-        drain = await container.get(RpcDrain)
+        drain = await container.get(Drain)
         yield
         await drain.drain(timeout_seconds=0)
 
