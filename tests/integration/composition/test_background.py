@@ -1,8 +1,10 @@
 import asyncio
+import json
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 import pytest
+import structlog
 from dishka import Provider, Scope, provide
 from fastapi import APIRouter, FastAPI
 
@@ -17,6 +19,9 @@ from fastapi_canon import (
     authenticated,
 )
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.logging import Logging
+
+logger = structlog.get_logger(__name__)
 
 
 async def test_background_tasks_start_after_features_and_stop_before_app_services() -> (
@@ -776,3 +781,88 @@ def test_invalid_reconciliation_delay(seconds: float) -> None:
     background = Background()
     with pytest.raises(ValueError, match="finite and positive"):
         background.every(seconds=seconds)
+
+
+async def test_each_claimed_item_logs_with_its_own_fields_until_it_settles(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    background = Background()
+    pending = [1, 2]
+    together = asyncio.Barrier(2)
+    drained = asyncio.Event()
+
+    async def source() -> AsyncGenerator[int | None]:
+        if not pending:
+            yield None
+            return
+        item = pending.pop(0)
+        try:
+            yield item
+        finally:
+            logger.info("run.settled", item=item)
+            if item == 1:
+                drained.set()
+
+    @background.consume(source, concurrency=2, poll_seconds=60)
+    async def execute(item: int) -> None:
+        structlog.contextvars.bind_contextvars(run_id=f"run-{item}")
+        await together.wait()
+        logger.info("run.started", item=item)
+        if item == 1:
+            raise RuntimeError("run failed")
+
+    composition = Composition(
+        service="jobs",
+        logging=Logging(),
+        features=[Feature(name="runs", background=[background])],
+    )
+    app = composition.build(FastAPI())
+    async with asyncio.timeout(3), app.router.lifespan_context(app):
+        await drained.wait()
+        await asyncio.sleep(0)
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    first = [record for record in records if record.get("run_id") == "run-1"]
+    second = [record for record in records if record.get("run_id") == "run-2"]
+    assert [record["event"] for record in first] == [
+        "run.started",
+        "run.settled",
+        f"Consumer {execute.__qualname__} failed",
+    ]
+    assert [record["event"] for record in second] == ["run.started", "run.settled"]
+    assert {record["job_name"] for record in records} == {execute.__qualname__}
+    (first_id,) = {record["job_id"] for record in first}
+    (second_id,) = {record["job_id"] for record in second}
+    assert first_id != second_id
+
+
+async def test_each_pass_logs_in_a_fresh_context_including_its_failure(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    background = Background()
+    finished = asyncio.Event()
+    passes: list[int] = []
+
+    @background.every(seconds=0.01)
+    async def reconcile() -> None:
+        passes.append(len(passes))
+        logger.info("pass.started")
+        if len(passes) == 1:
+            structlog.contextvars.bind_contextvars(stale=True)
+            raise RuntimeError("temporary failure")
+        finished.set()
+        await asyncio.Event().wait()
+
+    composition = Composition(
+        service="jobs",
+        logging=Logging(),
+        features=[Feature(name="leases", background=[background])],
+    )
+    async with asyncio.timeout(3), asyncio.TaskGroup() as group:
+        task = group.create_task(composition.run_background(grace_seconds=0))
+        await finished.wait()
+        task.cancel()
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    started, failed, restarted = [r for r in records if "job_id" in r]
+    assert failed["event"] == f"Periodic task {reconcile.__qualname__} failed"
+    assert started["job_id"] == failed["job_id"] != restarted["job_id"]
+    assert failed["stale"] is True and "stale" not in restarted

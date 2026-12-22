@@ -4,6 +4,7 @@ import re
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 from urllib.parse import unquote_plus
+from uuid import UUID
 
 from pydantic import SecretBytes, SecretStr
 from structlog.typing import EventDict, WrappedLogger
@@ -23,6 +24,7 @@ _SECRET_KEYS = frozenset(
         "client_secret",
         "token",
         "api_key",
+        "apikey",
         "x_api_key",
         "access_token",
         "refresh_token",
@@ -30,7 +32,7 @@ _SECRET_KEYS = frozenset(
         "credentials",
     }
 )
-_BEARER = re.compile(r"""\bBearer[ \t]+[^\s,;'"]+""", re.IGNORECASE)
+_BEARER = re.compile(r"""Bearer[ \t]+[^\s,;'"]+""", re.IGNORECASE)
 _QUERY = re.compile(r"""[?&]([^?&#=\s'"]+)=([^&#\s'"]*)""")
 
 
@@ -68,12 +70,16 @@ class MaskSecrets:
             or len(parents) >= 32
         ):
             return _REDACTED
-        if isinstance(value, Mapping):
-            return self._mapping(value, (*parents, id(value)))
-        if isinstance(value, (list, tuple)):
-            nested = (*parents, id(value))
-            return [self._value(item, nested) for item in value]
-        return self._text(repr(value))
+        nested = (*parents, id(value))
+        match value:
+            case UUID():
+                return str(value)
+            case Mapping():
+                return self._mapping(value, nested)
+            case list() | tuple():
+                return [self._value(item, nested) for item in value]
+            case _:
+                return self._text(repr(value))
 
     def _text(self, text: str) -> str:
         text = _BEARER.sub("Bearer " + _REDACTED, text)

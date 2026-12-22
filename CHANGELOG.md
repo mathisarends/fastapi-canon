@@ -34,7 +34,6 @@ All notable changes to `fastapi-canon` are documented in this file.
   See the [WebSocket migration guide](docs/integrations/websockets/11-migration.md).
 - Update metric and attribute filters from `rpckit.*` to `canon.websocket.*`.
   Select `fastapi_canon.websockets` instead of `rpckit` for tracer and meter scopes.
-
 - Regenerate Python and TypeScript clients for sockets and binary streams.
   Remove placeholder RPC routes. Move host parameters to `connect()` and
   set the app base URL once. Supply every path argument without a default
@@ -45,6 +44,29 @@ All notable changes to `fastapi-canon` are documented in this file.
   `SocketBinding` and accept the optional second argument in the opener.
   Pass per-call cancellation in the options after the path inputs. An abort
   also closes a live built-in socket or stream.
+- With `Logging`, requests, WebSocket connections and background jobs start with
+  an empty structlog context. Move values bound before startup to
+  `Logging(fields=...)`. Allow `job_name` and `job_id` in background records and
+  plain UUID strings in place of `UUID('...')`.
+  See the [upgrade guide](docs/24-upgrading.md#update-log-context).
+
+### Added
+
+- Background records carry `job_name` and `job_id` when `Logging` is active,
+  including Canon's failure records.
+- Set `Logging(exclusive=True)` to detach other handlers while Canon logging is
+  active, and `overrides={"aiohttp.access": "OFF"}` to silence a logger.
+
+### Changed
+
+- Canon masks `apikey` fields and query parameters by default.
+- `RequestLogging(exclude_success=...)` matches the request path when a response
+  has no route template, such as a mounted health probe.
+
+### Fixed
+
+- Canon masks bearer tokens that follow an escaped line break, for example in
+  JSON text or a `repr()`.
 
 ## 0.42.0 - 2026-12-21
 

@@ -20,6 +20,7 @@ from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey, Scope
 from fastapi import FastAPI
 
 from fastapi_canon.composition.background_shutdown import BackgroundShutdown
+from fastapi_canon.composition.job_logging import job_context
 from fastapi_canon.composition.lifespans import (
     ApplicationLifespan,
     callable_injection,
@@ -255,18 +256,34 @@ class _Job:
         self, container: AsyncContainer | None, shutdown: BackgroundShutdown
     ) -> None:
         while not shutdown.stopping:
-            try:
-                await self.run(container, shutdown)
-            except Exception:
-                with shutdown.task():
-                    logger.exception(
-                        "Background task %s failed and restarts", self.name
-                    )
-                    await asyncio.sleep(_RESTART_DELAY_SECONDS)
-            else:
-                return
+            with job_context(self.name):
+                try:
+                    await self._start(container, shutdown)
+                except Exception:
+                    with shutdown.task():
+                        logger.exception(
+                            "Background task %s failed and restarts", self.name
+                        )
+                        await asyncio.sleep(_RESTART_DELAY_SECONDS)
+                else:
+                    return
 
     async def run(
+        self, container: AsyncContainer | None, shutdown: BackgroundShutdown
+    ) -> None:
+        with job_context(self.name):
+            await self._start(container, shutdown)
+
+    async def invoke_scoped(
+        self, container: AsyncContainer | None, *args: object
+    ) -> None:
+        if container is None:
+            await self.handler.invoke(None, *args)
+        else:
+            async with container(scope=Scope.REQUEST) as scoped:
+                await self.handler.invoke(scoped, *args)
+
+    async def _start(
         self, container: AsyncContainer | None, shutdown: BackgroundShutdown
     ) -> None:
         with shutdown.task():
@@ -286,15 +303,6 @@ class _Job:
             for _ in range(self.concurrency):
                 group.create_task(consumer.run(self.source, self.delay_seconds))
 
-    async def invoke_scoped(
-        self, container: AsyncContainer | None, *args: object
-    ) -> None:
-        if container is None:
-            await self.handler.invoke(None, *args)
-        else:
-            async with container(scope=Scope.REQUEST) as scoped:
-                await self.handler.invoke(scoped, *args)
-
     async def _repeat(
         self,
         container: AsyncContainer | None,
@@ -305,11 +313,12 @@ class _Job:
         assert self.delay_seconds is not None
         while not shutdown.stopping:
             signal.clear()
-            try:
-                with shutdown.operation():
-                    await self.invoke_scoped(container)
-            except Exception:
-                logger.exception("Periodic task %s failed", self.name)
+            with job_context(self.name):
+                try:
+                    with shutdown.operation():
+                        await self.invoke_scoped(container)
+                except Exception:
+                    logger.exception("Periodic task %s failed", self.name)
             if not shutdown.stopping:
                 await _wait(signal, self.delay_seconds)
 
@@ -334,10 +343,11 @@ class _Pump:
     async def run(self, source: _Call, delay_seconds: float) -> None:
         with self._shutdown.task():
             while not self._shutdown.stopping:
-                try:
-                    await self._deliver(source, delay_seconds)
-                except Exception:
-                    logger.exception("Consumer %s failed", self._job.name)
+                with job_context(self._job.name):
+                    try:
+                        await self._deliver(source, delay_seconds)
+                    except Exception:
+                        logger.exception("Consumer %s failed", self._job.name)
                 await asyncio.sleep(0)
 
     async def _deliver(self, source: _Call, delay_seconds: float) -> None:
