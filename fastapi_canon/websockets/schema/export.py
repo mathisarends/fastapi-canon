@@ -13,18 +13,10 @@ from fastapi_canon.websockets.contract import (
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.namespace import WebSocket, WebSocketNamespace
 from fastapi_canon.websockets.openrpc import Server
-from fastapi_canon.websockets.protocol import RpcProtocol
 
 
 class ProtocolReferenceError(CanonError):
     pass
-
-
-def load_protocol(
-    reference: str,
-) -> RpcProtocol:
-    source = load_contract_source(reference)
-    return source.protocol
 
 
 def load_contract_source(

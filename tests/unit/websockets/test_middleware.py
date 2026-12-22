@@ -10,25 +10,25 @@ import fastapi_canon.websockets.server as server_module
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from fastapi_canon import Composition, Error, Feature, WebSocket
+from fastapi_canon import Composition, Error, Feature, WebSocket, WebSocketNamespace
 from fastapi_canon.websockets import (
+    ConnectionClose,
+    ConnectionScope,
     Middleware,
-    RpcConnectionClose,
-    RpcConnectionScope,
-    RpcRequestScope,
-    RpcStreamScope,
-    WebSocketNamespace,
+    RequestScope,
+    StreamScope,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.options import ServeOptions
 from starlette.testclient import WebSocketDenialResponse
 
 from tests.fixtures.lifetimes import cancelling
-from tests.fixtures.websockets import app_for, server_for
+from tests.fixtures.rpc import server_for
+from tests.fixtures.websockets import app_for
 from tests.unit.websockets.tasks import serve
 from tests.unit.websockets.testing import (
     InMemorySocket,
-    RpcTestClient,
+    WebSocketTestClient,
     refused_handshake,
 )
 
@@ -41,9 +41,9 @@ async def test_unregistered_middleware_allocates_no_operation_scopes(monkeypatch
         pytest.fail("Uninstrumented operations must not allocate middleware scopes")
 
     for module, names in (
-        (middleware_module, ("RpcConnectionScope", "RpcConnectionOutcome")),
-        (server_module, ("RpcRequestScope", "RpcRequestOutcome", "RpcRequestContext")),
-        (runtime_module, ("RpcStreamScope",)),
+        (middleware_module, ("ConnectionScope", "ConnectionOutcome")),
+        (server_module, ("RequestScope", "RequestOutcome", "RequestContext")),
+        (runtime_module, ("StreamScope",)),
     ):
         for name in names:
             monkeypatch.setattr(module, name, unexpected_scope)
@@ -77,7 +77,7 @@ async def test_unregistered_middleware_allocates_no_operation_scopes(monkeypatch
     rpc = RpcDefinition()
     rpc.socket("/rpc", namespaces=[channel])
     rpc.stream("/stream", frames)
-    async with RpcTestClient(app_for(rpc), "/rpc") as client:
+    async with WebSocketTestClient(app_for(rpc), "/rpc") as client:
         assert await client.request("demo.ping") == "pong"
         subscription = await client.request("demo.events.open")
         _, event = await client.next_notification(timeout_seconds=1)
@@ -85,7 +85,7 @@ async def test_unregistered_middleware_allocates_no_operation_scopes(monkeypatch
             "streamId": subscription["streamId"],
             "payload": "event",
         }
-    async with RpcTestClient(app_for(rpc), "/stream") as client:
+    async with WebSocketTestClient(app_for(rpc), "/stream") as client:
         assert await client.next_frame() == b"frame"
 
 
@@ -107,7 +107,7 @@ async def test_nested_uninstrumented_connection_restores_outer_scope():
     async def frames() -> AsyncIterator[bytes]:
         outer = middleware_module.current_serving()
         connection = outer.scope.connection
-        async with RpcTestClient(app_for(child_service), "/child") as client:
+        async with WebSocketTestClient(app_for(child_service), "/child") as client:
             assert await client.request("child.ping") == "pong"
         scope = middleware_module.current_serving()
         assert scope is outer
@@ -116,7 +116,7 @@ async def test_nested_uninstrumented_connection_restores_outer_scope():
 
     rpc = RpcDefinition(middleware=[recorder])
     rpc.stream("/parent", frames)
-    async with RpcTestClient(app_for(rpc), "/parent") as client:
+    async with WebSocketTestClient(app_for(rpc), "/parent") as client:
         assert await client.next_frame() == b"frame"
         await asyncio.wait_for(client.closed(), 1)
     assert recorder.connections[0].outcome.error is None
@@ -172,13 +172,13 @@ class Recorder(Middleware):
     def __init__(self, name="recorder", order=None):
         self.name = name
         self.order = [] if order is None else order
-        self.connections: list[RpcConnectionScope] = []
-        self.requests: list[RpcRequestScope] = []
-        self.streams: list[RpcStreamScope] = []
+        self.connections: list[ConnectionScope] = []
+        self.requests: list[RequestScope] = []
+        self.streams: list[StreamScope] = []
         self.frames: list[tuple[str, int]] = []
 
     @asynccontextmanager
-    async def connection(self, scope: RpcConnectionScope) -> AsyncGenerator[None, None]:
+    async def connection(self, scope: ConnectionScope) -> AsyncGenerator[None, None]:
         self.connections.append(scope)
         token = connection_name.set(scope.endpoint.name)
         try:
@@ -187,7 +187,7 @@ class Recorder(Middleware):
             connection_name.reset(token)
 
     @asynccontextmanager
-    async def request(self, scope: RpcRequestScope) -> AsyncGenerator[None, None]:
+    async def request(self, scope: RequestScope) -> AsyncGenerator[None, None]:
         self.requests.append(scope)
         self.order.append(f"enter:{self.name}")
         token = request_id.set(scope.request.request_id)
@@ -200,7 +200,7 @@ class Recorder(Middleware):
             request_id.reset(token)
 
     @asynccontextmanager
-    async def stream(self, scope: RpcStreamScope) -> AsyncGenerator[None, None]:
+    async def stream(self, scope: StreamScope) -> AsyncGenerator[None, None]:
         self.streams.append(scope)
         yield
 
@@ -290,7 +290,7 @@ async def test_notifications_invalid_json_and_invalid_batches_have_outcomes():
     assert len(recorder.requests) == 3
     assert recorder.requests[0].request.notification
     assert isinstance(recorder.requests[0].outcome.error, ValueError)
-    assert recorder.requests[0].outcome.error_code == "-32603"
+    assert recorder.requests[0].outcome.code == "internal_error"
     assert all(scope.outcome.error is not None for scope in recorder.requests)
 
 
@@ -408,7 +408,7 @@ async def test_handshake_rejection_is_observed():
 async def test_middleware_failures_cannot_replace_a_response(caplog):
     class Broken(Middleware):
         @asynccontextmanager
-        async def request(self, scope: RpcRequestScope) -> AsyncGenerator[None, None]:
+        async def request(self, scope: RequestScope) -> AsyncGenerator[None, None]:
             if scope.request.request_id == 1:
                 raise RuntimeError("enter failed")
             yield
@@ -464,11 +464,11 @@ def ping_app(recorder):
 
 @pytest.mark.parametrize(
     ("code", "close"),
-    [(1001, RpcConnectionClose.SHUTDOWN), (4001, RpcConnectionClose.OTHER)],
+    [(1001, ConnectionClose.SHUTDOWN), (4001, ConnectionClose.OTHER)],
 )
 async def test_connection_outcomes_report_the_peer_close_code(code, close):
     recorder = Recorder()
-    async with RpcTestClient(ping_app(recorder), "/rpc") as client:
+    async with WebSocketTestClient(ping_app(recorder), "/rpc") as client:
         assert await client.request("demo.ping") == "pong"
         await client.socket.client_disconnect(code, "peer closed")
     assert len(recorder.connections) == len(recorder.requests) == 1
@@ -500,7 +500,7 @@ async def test_structural_middleware_needs_no_observer_methods():
 
     rpc = RpcDefinition(middleware=[Structural()])
     rpc.socket("/rpc", namespaces=[channel])
-    async with RpcTestClient(app_for(rpc), "/rpc") as client:
+    async with WebSocketTestClient(app_for(rpc), "/rpc") as client:
         assert await client.request("demo.ping") == "pong"
 
 
@@ -509,7 +509,7 @@ async def test_partial_middleware_entry_cancellation_unwinds_entered_scopes():
 
     class Cancel(Middleware):
         @asynccontextmanager
-        async def request(self, scope: RpcRequestScope) -> AsyncGenerator[None, None]:
+        async def request(self, scope: RequestScope) -> AsyncGenerator[None, None]:
             raise asyncio.CancelledError()
             yield
 
@@ -590,7 +590,7 @@ async def test_connection_outcomes_report_cancellation():
         outcome = recorder.connections[0].outcome
         assert outcome.accepted
         assert outcome.cancelled
-        assert outcome.close_code is RpcConnectionClose.SHUTDOWN
+        assert outcome.close_code is ConnectionClose.SHUTDOWN
         assert recorder.connections[0].connection.closed
 
 

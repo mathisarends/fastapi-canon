@@ -26,8 +26,8 @@ from .envelopes import (
 )
 from .errors import RpcError, RpcInvalidParamsError
 from .middleware import (
-    RpcRequestOutcome,
-    RpcRequestScope,
+    RequestOutcome,
+    RequestScope,
 )
 from .protocol import RpcSubscriptionDefinition
 from .server import RpcResponse, RpcServer
@@ -65,7 +65,7 @@ class SubscriptionSession:
         self._tasks: dict[str, tuple[str, asyncio.Task[None]]] = {}
         self._pending_subscriptions = 0
         self._codec = RpcCodec()
-        self._request: ContextVar[RpcRequestScope | None] = ContextVar(
+        self._request: ContextVar[RequestScope | None] = ContextVar(
             "fastapi_canon.websockets.subscription.request", default=None
         )
         self._responded: ContextVar[bool] = ContextVar(
@@ -80,7 +80,7 @@ class SubscriptionSession:
     async def handle(
         self, request: RpcRequestEnvelope, *, admitted_at: float | None = None
     ) -> RpcResponse | None:
-        async def handshake(scope: RpcRequestScope | None) -> None:
+        async def handshake(scope: RequestScope | None) -> None:
             token = self._request.set(scope)
             try:
                 await self._handle(request)
@@ -135,7 +135,7 @@ class SubscriptionSession:
             except RpcError as error:
                 scope = self._request.get()
                 if scope is not None:
-                    scope.outcome = RpcRequestOutcome(None, 0.0, error)
+                    scope.outcome = RequestOutcome(None, 0.0, error)
                 await self._respond(request, RpcFailure.from_error(request.id, error))
                 return
             self._pending_subscriptions += 1
@@ -195,20 +195,18 @@ class SubscriptionSession:
             )
             scope = self._request.get()
             if scope is not None:
-                scope.outcome = RpcRequestOutcome(None, 0.0, mapped)
+                scope.outcome = RequestOutcome(None, 0.0, mapped)
             return mapped
         return None
 
     async def _respond(self, request: RpcRequestEnvelope, response: Any) -> None:
         scope = self._request.get()
         if scope is not None:
-            scope.outcome = RpcRequestOutcome(
+            scope.outcome = RequestOutcome(
                 response,
                 0.0,
                 error=None if scope.outcome is None else scope.outcome.error,
-                error_code=str(response.error.code)
-                if isinstance(response, RpcFailure)
-                else None,
+                code=response.code if isinstance(response, RpcFailure) else None,
             )
         if request.expects_response:
             await self._send(self._codec.encode(response))

@@ -4,25 +4,25 @@ from uuid import UUID
 
 import pytest
 from dishka import Scope
-from fastapi_canon import Error, Inject
+from fastapi_canon import Error, Inject, WebSocketNamespace
 from fastapi_canon.websockets import (
+    ConnectionClose,
     Limits,
     MessageType,
     Middleware,
-    ProtocolDefinitionError,
-    RpcConnectionClose,
-    RpcSocketEndpoint,
     Socket,
     SocketProtocol,
-    WebSocketNamespace,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.endpoints import RpcSocketEndpoint
+from fastapi_canon.websockets.errors import ProtocolDefinitionError
 from pydantic import BaseModel
 
 from tests.fixtures.contracts import contract_of
-from tests.fixtures.websockets import app_for, provided, socket_of
+from tests.fixtures.rpc import socket_of
+from tests.fixtures.websockets import app_for, provided
 from tests.unit.websockets.testing import (
-    RpcTestClient,
+    WebSocketTestClient,
     refused_handshake,
 )
 
@@ -105,7 +105,7 @@ async def test_text_and_binary_messages_pass_through_unchanged() -> None:
     upstream = Upstream()
     payload = bytes(range(256))
     app = app_for(_service(), upstream)
-    async with RpcTestClient(app, "/browser/cdp") as client:
+    async with WebSocketTestClient(app, "/browser/cdp") as client:
         await client.send_message('{"id": 1, "method": "Page.enable"}')
         await client.send_message(payload)
         await client.send_message("")
@@ -113,7 +113,7 @@ async def test_text_and_binary_messages_pass_through_unchanged() -> None:
         assert await client.next_message() == payload
         assert await client.next_message() == ""
         await client.send_message("done")
-        assert await client.closed() == (RpcConnectionClose.NORMAL, "")
+        assert await client.closed() == (ConnectionClose.NORMAL, "")
 
     assert upstream.forwarded[:3] == ['{"id": 1, "method": "Page.enable"}', payload, ""]
     assert upstream.released.is_set()
@@ -122,17 +122,17 @@ async def test_text_and_binary_messages_pass_through_unchanged() -> None:
 @pytest.mark.parametrize(
     ("message", "close", "reason"),
     [
-        ("missing", RpcConnectionClose.POLICY_VIOLATION, "browser_not_found"),
-        ("fail", RpcConnectionClose.INTERNAL_ERROR, "cdp_unavailable"),
-        ("crash", RpcConnectionClose.INTERNAL_ERROR, "Internal error"),
+        ("missing", ConnectionClose.POLICY_VIOLATION, "browser_not_found"),
+        ("fail", ConnectionClose.INTERNAL_ERROR, "cdp_unavailable"),
+        ("crash", ConnectionClose.INTERNAL_ERROR, "Internal error"),
     ],
 )
 async def test_failures_close_with_declared_errors(
-    message: str, close: RpcConnectionClose, reason: str
+    message: str, close: ConnectionClose, reason: str
 ) -> None:
     upstream = Upstream()
     app = app_for(_service(), upstream)
-    async with RpcTestClient(app, "/browser/cdp") as client:
+    async with WebSocketTestClient(app, "/browser/cdp") as client:
         await client.send_message(message)
         assert await client.closed() == (close, reason)
 
@@ -142,7 +142,7 @@ async def test_failures_close_with_declared_errors(
 async def test_disconnect_cancels_forwarding_and_releases_the_upstream() -> None:
     upstream = Upstream()
     app = app_for(_service(), upstream)
-    async with RpcTestClient(app, "/browser/cdp") as client:
+    async with WebSocketTestClient(app, "/browser/cdp") as client:
         await client.send_message("quiet")
         await upstream.opened.wait()
         await client.socket.client_disconnect(1001)
@@ -155,10 +155,10 @@ async def test_dependency_failures_after_acceptance_use_declared_closes() -> Non
         raise BrowserNotFound
 
     app = app_for(_service(), providers=[provided(connect, scope=Scope.SESSION)])
-    async with RpcTestClient(app, "/browser/cdp") as client:
+    async with WebSocketTestClient(app, "/browser/cdp") as client:
         assert client.socket.accepted
         assert await client.closed() == (
-            RpcConnectionClose.POLICY_VIOLATION,
+            ConnectionClose.POLICY_VIOLATION,
             "browser_not_found",
         )
 
@@ -170,10 +170,12 @@ async def test_errors_declared_by_another_socket_stay_internal() -> None:
 
     service = _service()
     service.socket("/undeclared", undeclared)
-    async with RpcTestClient(app_for(service, Upstream()), "/undeclared") as client:
+    async with WebSocketTestClient(
+        app_for(service, Upstream()), "/undeclared"
+    ) as client:
         await client.send_message("missing")
         assert await client.closed() == (
-            RpcConnectionClose.INTERNAL_ERROR,
+            ConnectionClose.INTERNAL_ERROR,
             "Internal error",
         )
 
@@ -196,15 +198,15 @@ async def test_handlers_close_with_explicit_codes() -> None:
     @socket_of(channel, "cdp")
     async def proxy(socket: Inject[Socket]) -> None:
         try:
-            await socket.close(RpcConnectionClose.POLICY_VIOLATION, reason="Busy")
+            await socket.close(ConnectionClose.POLICY_VIOLATION, reason="Busy")
             await asyncio.sleep(10)
         finally:
             cleaned.set()
 
     service = RpcDefinition()
     service.socket("/cdp", proxy)
-    async with RpcTestClient(app_for(service), "/cdp") as client:
-        assert await client.closed() == (RpcConnectionClose.POLICY_VIOLATION, "Busy")
+    async with WebSocketTestClient(app_for(service), "/cdp") as client:
+        assert await client.closed() == (ConnectionClose.POLICY_VIOLATION, "Busy")
         assert cleaned.is_set()
 
 
@@ -223,10 +225,10 @@ async def test_undeclared_message_types_are_rejected() -> None:
 
     service = RpcDefinition()
     service.socket("/cdp", proxy)
-    async with RpcTestClient(app_for(service), "/cdp") as client:
+    async with WebSocketTestClient(app_for(service), "/cdp") as client:
         await client.send_message(b"binary")
         assert await client.closed() == (
-            RpcConnectionClose.PROTOCOL_ERROR,
+            ConnectionClose.PROTOCOL_ERROR,
             "Unsupported binary message",
         )
     assert len(sent) == 1
@@ -234,9 +236,9 @@ async def test_undeclared_message_types_are_rejected() -> None:
 
 async def test_messages_above_the_limit_close_the_socket() -> None:
     app = app_for(_service(limits=Limits(max_message_bytes=4)), Upstream())
-    async with RpcTestClient(app, "/browser/cdp") as client:
+    async with WebSocketTestClient(app, "/browser/cdp") as client:
         await client.send_message("too long")
-        assert await client.closed() == (RpcConnectionClose.MESSAGE_TOO_BIG, "")
+        assert await client.closed() == (ConnectionClose.MESSAGE_TOO_BIG, "")
 
 
 async def test_middleware_counts_messages_in_both_directions() -> None:
@@ -253,7 +255,7 @@ async def test_middleware_counts_messages_in_both_directions() -> None:
 
     counter = Counter()
     app = app_for(_service(middleware=[counter]), Upstream())
-    async with RpcTestClient(app, "/browser/cdp") as client:
+    async with WebSocketTestClient(app, "/browser/cdp") as client:
         await client.send_message("äb")
         assert await client.next_message() == "äb"
         await client.send_message("done")
@@ -275,8 +277,8 @@ async def test_path_variables_are_validated_before_acceptance() -> None:
     service.socket("/browsers/{browser_id}/cdp", page)
     browser_id = UUID(int=1)
     app = app_for(service)
-    async with RpcTestClient(app, f"/browsers/{browser_id}/cdp") as client:
-        assert await client.closed() == (RpcConnectionClose.NORMAL, "")
+    async with WebSocketTestClient(app, f"/browsers/{browser_id}/cdp") as client:
+        assert await client.closed() == (ConnectionClose.NORMAL, "")
     refused = await refused_handshake(app, "/browsers/nope/cdp")
     assert refused.status_code == 404
     assert refused.problem.detail == "Invalid path variable"
@@ -421,12 +423,12 @@ async def test_a_declared_protocol_is_exported_and_visible_to_the_handler() -> N
         "encoding": "json",
         "schemas": ["browser_protocol.json", "js_protocol.json"],
     }
-    async with RpcTestClient(app_for(service), "/browser/cdp") as client:
+    async with WebSocketTestClient(app_for(service), "/browser/cdp") as client:
         await client.send_message("not JSON")
         await client.send_message(bytes(range(256)))
         assert await client.next_message() == "not JSON"
         assert await client.next_message() == bytes(range(256))
-        assert await client.closed() == (RpcConnectionClose.NORMAL, "")
+        assert await client.closed() == (ConnectionClose.NORMAL, "")
     assert seen == [CDP]
 
 

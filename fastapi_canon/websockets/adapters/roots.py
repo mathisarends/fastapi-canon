@@ -1,5 +1,7 @@
+from collections.abc import Callable
 from typing import Any
 
+from fastapi_canon.integration import attach_route
 from fastapi_canon.websockets.connection import Connection
 from fastapi_canon.websockets.endpoints import RpcAnyEndpoint, RpcEndpoint
 from fastapi_canon.websockets.protocol import (
@@ -12,11 +14,14 @@ type _Roots = tuple[tuple[str, tuple[type[Any], ...] | None], ...]
 type _Operation = RpcMethodDefinition | RpcSubscriptionDefinition
 
 
-def registered_route(endpoint: RpcAnyEndpoint) -> RegisteredRpcRoute:
-    return RegisteredRpcRoute(
+def attach_dependency_roots(
+    handler: Callable[..., Any], endpoint: RpcAnyEndpoint
+) -> None:
+    route = RegisteredRpcRoute(
         lambda: _dependency_roots(endpoint),
         _identities(endpoint) if isinstance(endpoint, RpcEndpoint) else frozenset(),
     )
+    attach_route(handler, route)
 
 
 def _dependency_roots(endpoint: RpcAnyEndpoint) -> _Roots:

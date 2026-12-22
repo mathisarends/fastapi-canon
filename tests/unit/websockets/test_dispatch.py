@@ -1,17 +1,15 @@
 from decimal import Decimal
 
 import pytest
-from fastapi_canon.websockets import (
-    RpcProtocol,
-    WebSocketNamespace,
-)
+from fastapi_canon import WebSocketNamespace
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.dispatch import RpcDispatcher
 from fastapi_canon.websockets.errors import (
     RpcInvalidParamsError,
     RpcMethodNotFoundError,
 )
-from fastapi_canon.websockets.testing import RpcTestClient
+from fastapi_canon.websockets.protocol import RpcProtocol
+from fastapi_canon.websockets.testing import WebSocketTestClient
 from pydantic import BaseModel, Field
 
 from tests.fixtures.websockets import Services, app_for
@@ -156,7 +154,7 @@ async def test_results_are_serialized_as_the_declared_model(
     service = RpcDefinition()
     service.socket("/catalog", namespaces=(channel,), name="catalog")
 
-    async with RpcTestClient(app_for(service), "/catalog") as client:
+    async with WebSocketTestClient(app_for(service), "/catalog") as client:
         result = await client.request("catalog.price")
 
     assert result == {"unitPrice": 12.5}

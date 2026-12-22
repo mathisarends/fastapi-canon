@@ -6,15 +6,12 @@ from contextlib import asynccontextmanager
 from copy import deepcopy
 
 import pytest
-from fastapi_canon.websockets import WebSocketNamespace
-from fastapi_canon.websockets.adapters.opentelemetry import (
-    OpenTelemetry,
-    trace_metadata,
-)
+from fastapi_canon import WebSocketNamespace
+from fastapi_canon.websockets.adapters.opentelemetry import OpenTelemetry
 from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory
-from opentelemetry import trace
+from opentelemetry import propagate, trace
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
@@ -34,7 +31,7 @@ from tests.unit.websockets.codegen.python.test_runtime_reconnect import (
 class InjectMetadata:
     @asynccontextmanager
     async def request(self, call):
-        call.metadata.update(trace_metadata())
+        propagate.inject(call.metadata)
         yield
 
 

@@ -15,14 +15,13 @@ from starlette.types import ASGIApp, Message, Scope
 
 from fastapi_canon.error import Problem
 from fastapi_canon.error.delivery import close_code
-from fastapi_canon.errors import CanonError, ConfigurationError
+from fastapi_canon.errors import CanonError, CanonStateError, ConfigurationError
 from fastapi_canon.traversal import iter_contract_routes
 
 from .connection import (
+    ConnectionClose,
     Disconnect,
     Handshake,
-    RpcConnectionClose,
-    RpcStateError,
 )
 from .endpoints import (
     ENDPOINT_ATTRIBUTE,
@@ -45,7 +44,7 @@ class SocketFaults:
         *,
         drop_after: int | None = None,
         drop_when: Callable[[str | bytes], bool] | None = None,
-        close_code: RpcConnectionClose | int = 1006,
+        close_code: ConnectionClose | int = 1006,
         reason: str = "",
         delay: float | Callable[[str | bytes], float] = 0,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
@@ -180,8 +179,8 @@ class InMemorySocket:
         self._outgoing: asyncio.Queue[Any] = asyncio.Queue()
         self.accepted = False
         self.subprotocol: str | None = None
-        self.denial: RpcTestHandshakeRejected | None = None
-        self.closed: tuple[RpcConnectionClose, str] | None = None
+        self.denial: HandshakeRejected | None = None
+        self.closed: tuple[ConnectionClose, str] | None = None
         self.disconnect_error: Disconnect | None = None
         self.client_to_server = _faults(client_to_server)
         self.server_to_client = _faults(server_to_client)
@@ -200,7 +199,7 @@ class InMemorySocket:
         self.subprotocol = subprotocol
         self._handshake_complete.set()
 
-    def deny(self, denial: RpcTestHandshakeRejected) -> None:
+    def deny(self, denial: HandshakeRejected) -> None:
         self.denial = denial
         self.disconnect(Disconnect(denial.close_code or 1006, denial.reason))
 
@@ -216,7 +215,7 @@ class InMemorySocket:
     async def send_bytes(self, data: bytes) -> None:
         await self.server_to_client.deliver(self, self._outgoing, data)
 
-    async def close(self, close: RpcConnectionClose, reason: str) -> None:
+    async def close(self, close: ConnectionClose, reason: str) -> None:
         if self.closed is None:
             self.closed = (close, reason)
         self.disconnect(Disconnect(close, reason))
@@ -229,7 +228,7 @@ class InMemorySocket:
 
     async def client_disconnect(
         self,
-        code: RpcConnectionClose | int = RpcConnectionClose.NORMAL,
+        code: ConnectionClose | int = ConnectionClose.NORMAL,
         reason: str = "",
     ) -> None:
         self.disconnect(Disconnect(code, reason))
@@ -287,7 +286,7 @@ class InMemoryClientSocket:
         await self.server_socket.client_disconnect()
 
 
-class RpcTestHandshakeRejected(CanonError):
+class HandshakeRejected(CanonError):
     def __init__(
         self,
         *,
@@ -316,7 +315,7 @@ class InMemorySocketFactory:
         self.attempts = 0
         self.sockets: list[InMemorySocket] = []
         self._tasks: list[asyncio.Task[None]] = []
-        self._rejections: deque[RpcTestHandshakeRejected] = deque()
+        self._rejections: deque[HandshakeRejected] = deque()
         self._closed = False
 
     async def __call__(
@@ -327,7 +326,7 @@ class InMemorySocketFactory:
         additional_headers: Mapping[str, str] | None = None,
     ) -> InMemoryClientSocket:
         if self._closed:
-            raise RpcStateError("The in-memory socket factory is closed")
+            raise CanonStateError("The in-memory socket factory is closed")
         self.attempts += 1
         if self._rejections:
             raise self._rejections.popleft()
@@ -360,9 +359,7 @@ class InMemorySocketFactory:
         if status is None and close_code is None:
             raise ConfigurationError("Provide a handshake status or close_code")
         self._rejections.append(
-            RpcTestHandshakeRejected(
-                status=status, close_code=close_code, reason=reason
-            )
+            HandshakeRejected(status=status, close_code=close_code, reason=reason)
         )
 
     async def close(self) -> None:
@@ -377,7 +374,7 @@ class InMemorySocketFactory:
                 raise outcome
 
 
-class RpcTestError(CanonError):
+class CallFailed(CanonError):
     def __init__(
         self,
         rpc_code: int,
@@ -395,7 +392,7 @@ class RpcTestError(CanonError):
         super().__init__(message)
 
 
-class RpcTestConnectionClosed(CanonError):
+class SocketClosed(CanonError):
     pass
 
 
@@ -406,7 +403,7 @@ class _Capabilities:
     input: bool
 
 
-class RpcTestClient:
+class WebSocketTestClient:
     def __init__(
         self,
         app: ASGIApp,
@@ -476,7 +473,7 @@ class RpcTestClient:
             problem = (
                 Problem.model_validate(data["problem"]) if "problem" in data else None
             )
-            raise RpcTestError(
+            raise CallFailed(
                 item["code"],
                 problem.code if problem is not None else data.get("code", ""),
                 item["message"],
@@ -516,7 +513,7 @@ class RpcTestClient:
         try:
             return await self.socket.client_receive()
         except Disconnect as error:
-            raise RpcTestConnectionClosed(self.socket.closed) from error
+            raise SocketClosed(self.socket.closed) from error
 
     async def send_message(self, message: str | bytes) -> None:
         if not self._socket:
@@ -529,7 +526,7 @@ class RpcTestClient:
         try:
             value = await self.socket.client_receive()
         except Disconnect as error:
-            raise RpcTestConnectionClosed(self.socket.closed) from error
+            raise SocketClosed(self.socket.closed) from error
         if not isinstance(value, bytes):
             raise TypeError("Expected a binary frame")
         return value
@@ -546,7 +543,7 @@ class RpcTestClient:
             RpcInputEndMessage(type=RpcInputMessageType.END).model_dump_json()
         )
 
-    async def closed(self) -> tuple[RpcConnectionClose, str] | None:
+    async def closed(self) -> tuple[ConnectionClose, str] | None:
         if self._task is not None:
             with suppress(asyncio.CancelledError):
                 await self._task
@@ -572,8 +569,8 @@ class RpcTestClient:
                     response.set_exception(error)
             await self._notifications.put(_CLOSED)
 
-    def _connection_closed(self) -> RpcTestConnectionClosed:
-        return RpcTestConnectionClosed(self.socket.closed)
+    def _connection_closed(self) -> SocketClosed:
+        return SocketClosed(self.socket.closed)
 
 
 def _capabilities(endpoint: RpcAnyEndpoint | None) -> _Capabilities:
@@ -585,18 +582,6 @@ def _capabilities(endpoint: RpcAnyEndpoint | None) -> _Capabilities:
                 socket=False, stream=True, input=endpoint.stream.has_input
             )
     return _Capabilities(socket=False, stream=False, input=False)
-
-
-class RpcTestStream(RpcTestClient):
-    def __init__(
-        self,
-        app: ASGIApp,
-        path: str,
-        **kwargs: Any,
-    ) -> None:
-        super().__init__(app, path, **kwargs)
-        if not self._stream:
-            raise TypeError(f"{path!r} is not a binary stream endpoint")
 
 
 def _endpoint_at(app: ASGIApp, path: str) -> RpcAnyEndpoint | None:
@@ -616,7 +601,7 @@ async def _serve(app: ASGIApp, socket: InMemorySocket) -> None:
     finally:
         if socket.disconnect_error is None:
             await socket.close(
-                RpcConnectionClose.INTERNAL_ERROR,
+                ConnectionClose.INTERNAL_ERROR,
                 "ASGI application ended without closing the connection",
             )
 
@@ -703,9 +688,7 @@ class _ASGIConnection:
                     self.socket.closed = (error.code, error.reason)
                     self.socket.disconnect(error)
                 else:
-                    self.socket.deny(
-                        RpcTestHandshakeRejected(close_code=code, reason=reason)
-                    )
+                    self.socket.deny(HandshakeRejected(close_code=code, reason=reason))
             case "websocket.http.response.start":
                 self._status = message["status"]
             case "websocket.http.response.body":
@@ -717,13 +700,13 @@ class _ASGIConnection:
                     f"Unsupported ASGI WebSocket message: {message['type']}"
                 )
 
-    def _denial(self) -> RpcTestHandshakeRejected:
+    def _denial(self) -> HandshakeRejected:
         status = 500 if self._status is None else self._status
         try:
             problem = Problem.model_validate_json(bytes(self._body))
         except ValidationError:
             problem = None
-        return RpcTestHandshakeRejected(
+        return HandshakeRejected(
             status=status,
             close_code=close_code(status),
             reason=self._body.decode("utf-8", errors="replace")

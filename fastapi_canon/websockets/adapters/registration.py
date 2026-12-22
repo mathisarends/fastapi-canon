@@ -11,18 +11,13 @@ from fastapi_canon.error.contributions import (
     RegistryContributions,
     attach_error_registries,
 )
-from fastapi_canon.integration import attach_route
 from fastapi_canon.routing import (
     AdmissionDependency,
     CanonRouter,
     Requirements,
     admission_requirements,
 )
-from fastapi_canon.websockets import (
-    Limits,
-    RpcMiddlewareLike,
-    WebSocketNamespace,
-)
+from fastapi_canon.websockets import Limits, Middleware
 from fastapi_canon.websockets.definition import RpcDefinition, endpoint_name_for_path
 from fastapi_canon.websockets.endpoints import (
     DEFAULT_ENDPOINT_NAME_ATTRIBUTE,
@@ -31,9 +26,10 @@ from fastapi_canon.websockets.endpoints import (
     RpcAnyEndpoint,
     RpcEndpoint,
 )
+from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.options import MountOptions
 
-from .roots import registered_route
+from .roots import attach_dependency_roots
 from .serving import context_type, endpoint_handler, observed_admission
 
 
@@ -46,7 +42,7 @@ class RouterMount:
     subprotocol: str | None = None
     version: int = 1
     context: Callable[..., Awaitable[Any]] | None = None
-    middleware: Sequence[RpcMiddlewareLike] = ()
+    middleware: Sequence[Middleware] = ()
     limits: Limits | None = None
 
     @classmethod
@@ -105,7 +101,7 @@ def mount_endpoint(
         handler.__dict__[DEFAULT_ENDPOINT_NAME_ATTRIBUTE] = True
     if source_namespaces:
         handler.__dict__[SOURCE_NAMESPACE_ATTRIBUTE] = source_namespaces
-    attach_route(handler, registered_route(endpoint))
+    attach_dependency_roots(handler, endpoint)
     attach_error_registries(handler, registries)
     router.add_api_websocket_route(
         mount.path, handler, name=endpoint.name, dependencies=mount.dependencies

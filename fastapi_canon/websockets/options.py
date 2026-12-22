@@ -4,7 +4,7 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, TypedDict
 
-from .drain import RpcDrain
+from .drain import Drain
 
 if TYPE_CHECKING:
     from fastapi.params import Depends
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
     from .connection import Limits
     from .dependencies import RpcResolver
-    from .middleware import RpcMiddlewareLike
+    from .middleware import Middleware
     from .sockets import MessageType, SocketProtocol
 
 type NamespaceConnection = Literal["shared", "dedicated"]
@@ -27,18 +27,18 @@ type NamespaceConnection = Literal["shared", "dedicated"]
 class ServeOptions:
     resolver: RpcResolver | None = None
     context: Mapping[type[Any], object] | None = None
-    drain: RpcDrain = field(default_factory=RpcDrain)
+    drain: Drain = field(default_factory=Drain)
 
 
 class DefinitionOptions(TypedDict, total=False):
     version: int
-    middleware: Sequence[RpcMiddlewareLike]
+    middleware: Sequence[Middleware]
     limits: Limits | None
 
 
 class EndpointOptions(TypedDict, total=False):
     name: str | None
-    middleware: Sequence[RpcMiddlewareLike]
+    middleware: Sequence[Middleware]
     limits: Limits | None
     subprotocol: str | None
     summary: str | None

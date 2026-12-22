@@ -8,8 +8,8 @@ from fastapi.testclient import TestClient
 
 from fastapi_canon import Composition, Feature, Inject, Router, WebSocket
 from fastapi_canon.errors import ContainerUnavailableError, FeatureConfigurationError
-from fastapi_canon.websockets import RpcDrain
-from fastapi_canon.websockets.testing import RpcTestClient
+from fastapi_canon.websockets import Drain
+from fastapi_canon.websockets.testing import WebSocketTestClient
 
 
 class Settings:
@@ -30,11 +30,11 @@ def operations_feature() -> Feature:
     router = Router()
 
     @router.get("/connections")
-    async def connections(drain: Inject[RpcDrain]) -> int:
+    async def connections(drain: Inject[Drain]) -> int:
         return drain.connection_count
 
     @router.post("/drain")
-    async def stop(drain: Inject[RpcDrain]) -> None:
+    async def stop(drain: Inject[Drain]) -> None:
         await drain.drain(timeout_seconds=0)
 
     return Feature(name="operations", routers=[router])
@@ -71,9 +71,9 @@ def test_each_application_owns_its_drain() -> None:
     stopped, running = (composition.build(FastAPI()) for _ in range(2))
 
     async def scenario() -> str:
-        drain = await stopped.state.dishka_container.get(RpcDrain)
+        drain = await stopped.state.dishka_container.get(Drain)
         await drain.drain(timeout_seconds=0)
-        async with RpcTestClient(running, "/rpc") as rpc:
+        async with WebSocketTestClient(running, "/rpc") as rpc:
             return await rpc.request("system.ping")
 
     assert asyncio.run(scenario()) == "pong"
@@ -88,16 +88,16 @@ def test_for_test_keeps_the_drain_without_the_socket_feature() -> None:
 
 
 def test_a_feature_cannot_bind_a_second_drain() -> None:
-    feature = Feature(name="own", providers=[provider_of(RpcDrain, RpcDrain)])
+    feature = Feature(name="own", providers=[provider_of(Drain, Drain)])
     composition = Composition(features=[feature, rpc_feature()])
     with pytest.raises(FeatureConfigurationError, match="feature 'own' also binds"):
         composition.build(FastAPI())
 
 
 def test_an_override_replaces_the_drain() -> None:
-    drain = RpcDrain()
+    drain = Drain()
     composition = Composition(features=[rpc_feature(), operations_feature()])
-    app = composition.override(provider_of(lambda: drain, RpcDrain)).build(FastAPI())
+    app = composition.override(provider_of(lambda: drain, Drain)).build(FastAPI())
     with TestClient(app) as client, client.websocket_connect("/rpc"):
         assert client.get("/connections").json() == 1
         assert drain.connection_count == 1

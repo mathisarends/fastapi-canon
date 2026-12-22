@@ -30,13 +30,13 @@ a pre-stop request from your deployment:
 
 ```python
 from fastapi_canon import Inject, Router
-from fastapi_canon.websockets import RpcDrain
+from fastapi_canon.websockets import Drain
 
 router = Router(prefix="/internal")
 
 
 @router.post("/drain")  # Protect this with your deployment authentication.
-async def prepare_stop(drain: Inject[RpcDrain]) -> None:
+async def prepare_stop(drain: Inject[Drain]) -> None:
     await drain.drain(timeout_seconds=30)
 ```
 
@@ -50,13 +50,13 @@ Wait for the response before you send the termination signal.
 
 ### Test the application
 
-Pass the composed app to `RpcTestClient`. Calls run through the real
+Pass the composed app to `WebSocketTestClient`. Calls run through the real
 routes, including authentication, middleware and Dishka scopes:
 
 ```python
 from fastapi import FastAPI
 from fastapi_canon import Composition, Feature, WebSocket
-from fastapi_canon.websockets.testing import RpcTestClient
+from fastapi_canon.websockets.testing import WebSocketTestClient
 
 socket = WebSocket("/rpc", default_namespace="system")
 
@@ -71,14 +71,14 @@ app = Composition(features=[feature]).build(FastAPI())
 
 
 async def check_ping() -> None:
-    async with RpcTestClient(app, "/rpc") as rpc:
+    async with WebSocketTestClient(app, "/rpc") as rpc:
         assert await rpc.request("system.ping") == "pong"
 ```
 
-A refused handshake raises `RpcTestHandshakeRejected` with `status_code` and `problem`.
+A refused handshake raises `HandshakeRejected` with `status_code` and `problem`.
 
-Use `RpcTestStream` for binary streams. The test client also has `next_frame`,
-`send_frame`, `next_message` and `send_message`.
+Test binary streams with `next_frame()` and `send_frame()`, and sockets with
+`next_message()` and `send_message()`.
 
 To run startup and shutdown code, open the client inside
 `async with app.router.lifespan_context(app):`. These tests do not cover the network
@@ -114,7 +114,7 @@ socket.server_to_client.hold()
 ```python
 from fastapi_canon.websockets.testing import (
     InMemorySocketFactory,
-    RpcTestHandshakeRejected,
+    HandshakeRejected,
 )
 
 
@@ -126,7 +126,7 @@ async with InMemorySocketFactory(app, configure=configure) as factory:
     factory.reject_next(status=503, reason="temporary outage")
     try:
         await factory("ws://test/rpc")
-    except RpcTestHandshakeRejected as error:
+    except HandshakeRejected as error:
         assert error.status_code == 503
 
     async with TasksClient.connect(socket_factory=factory) as client:

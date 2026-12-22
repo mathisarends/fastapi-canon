@@ -2,11 +2,9 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
-from fastapi_canon.websockets import (
-    ProtocolDefinitionError,
-    RpcServer,
-    WebSocketNamespace,
-)
+from fastapi_canon import WebSocketNamespace
+from fastapi_canon.websockets.errors import ProtocolDefinitionError
+from fastapi_canon.websockets.server import RpcServer
 from pydantic import BaseModel
 
 

@@ -7,16 +7,15 @@ from typing import Self
 from uuid import UUID
 
 import pytest
-from fastapi_canon import Inject
+from fastapi_canon import Inject, WebSocketNamespace
 from fastapi_canon.websockets import (
     BinaryInput,
     BinaryOutput,
     Connection,
-    Disconnect,
-    RpcConnectionClose,
-    WebSocketNamespace,
+    ConnectionClose,
 )
 from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
+from fastapi_canon.websockets.connection import Disconnect
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.testing import (
     InMemoryClientSocket,
@@ -63,7 +62,7 @@ async def media(
 ) -> None:
     if voice_session_id.int == 0:
         await connection.close(
-            RpcConnectionClose.POLICY_VIOLATION, reason="Session has an owner"
+            ConnectionClose.POLICY_VIOLATION, reason="Session has an owner"
         )
         return
     await output.send(b"ready")
@@ -176,7 +175,7 @@ async def test_sink_sends_frames_and_ends_on_normal_exit(
     assert endpoint.input_content_type == "audio/pcm"
     assert recording.frames == [b"one", b"two"]
     assert recording.completed
-    assert stream.socket.closed == (RpcConnectionClose.NORMAL, "")
+    assert stream.socket.closed == (ConnectionClose.NORMAL, "")
 
 
 async def test_sink_end_reports_server_failures(client_package: ModuleType) -> None:

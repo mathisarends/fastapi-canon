@@ -20,7 +20,7 @@ from fastapi_canon.error.catalog import (
 from fastapi_canon.error.delivery import close_code
 from fastapi_canon.errors import CanonError
 
-from .connection import CLOSE_BY_CODE, RpcConnectionClose
+from .connection import CLOSE_BY_CODE, ConnectionClose
 from .constants import LOGGER_NAME
 
 logger: logging.Logger = logging.getLogger(LOGGER_NAME)
@@ -65,7 +65,7 @@ class RpcInvalidParams(BaseModel):
 
 
 class RpcError(CanonError):
-    code: ClassVar[str] = "internal_error"
+    code: str = "internal_error"
     title: ClassVar[str] = "Internal error"
     rpc_code: ClassVar[RpcErrorCode] = RpcErrorCode.SERVER_ERROR
 
@@ -80,6 +80,7 @@ class RpcError(CanonError):
 class RpcProblemError(RpcError):
     def __init__(self, error: AnyError, problem: Problem) -> None:
         self.problem = problem
+        self.code = problem.code
         super().__init__(message=error.title)
 
 
@@ -175,7 +176,7 @@ def operation_error(
 
 def declared_close(
     error: Exception, declared: tuple[AnyError, ...]
-) -> tuple[RpcConnectionClose, str] | None:
+) -> tuple[ConnectionClose, str] | None:
     catalog = active_registry()
     definition = None if catalog is None else catalog.resolve(error)
     if definition is None or definition not in declared:

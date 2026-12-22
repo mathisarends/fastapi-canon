@@ -3,8 +3,7 @@ from collections.abc import AsyncIterator
 from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
 
-from fastapi_canon import Composition, Feature, Router, export_contracts
-from fastapi_canon.websockets import WebSocket
+from fastapi_canon import Composition, Feature, Router, WebSocket, export_contracts
 
 
 def test_one_router_exports_http_sse_and_rpc_with_effective_paths() -> None:

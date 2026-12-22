@@ -7,14 +7,10 @@ from time import time
 from types import MappingProxyType
 from typing import Protocol, Self
 
-from fastapi_canon.errors import CanonError, ConfigurationError
+from fastapi_canon.errors import CanonStateError, ConfigurationError
 
 
-class RpcStateError(CanonError, RuntimeError):
-    pass
-
-
-class RpcConnectionClose(StrEnum):
+class ConnectionClose(StrEnum):
     NORMAL = "normal"
     SHUTDOWN = "shutdown"
     SERVICE_RESTART = "service_restart"
@@ -28,14 +24,14 @@ class RpcConnectionClose(StrEnum):
 
 CLOSE_BY_CODE = MappingProxyType(
     {
-        1000: RpcConnectionClose.NORMAL,
-        1001: RpcConnectionClose.SHUTDOWN,
-        1012: RpcConnectionClose.SERVICE_RESTART,
-        1002: RpcConnectionClose.PROTOCOL_ERROR,
-        1008: RpcConnectionClose.POLICY_VIOLATION,
-        1009: RpcConnectionClose.MESSAGE_TOO_BIG,
-        1011: RpcConnectionClose.INTERNAL_ERROR,
-        1013: RpcConnectionClose.TRY_AGAIN_LATER,
+        1000: ConnectionClose.NORMAL,
+        1001: ConnectionClose.SHUTDOWN,
+        1012: ConnectionClose.SERVICE_RESTART,
+        1002: ConnectionClose.PROTOCOL_ERROR,
+        1008: ConnectionClose.POLICY_VIOLATION,
+        1009: ConnectionClose.MESSAGE_TOO_BIG,
+        1011: ConnectionClose.INTERNAL_ERROR,
+        1013: ConnectionClose.TRY_AGAIN_LATER,
     }
 )
 
@@ -43,14 +39,14 @@ CLOSE_BY_CODE = MappingProxyType(
 class Disconnect(Exception):
     def __init__(
         self,
-        close: RpcConnectionClose | int = RpcConnectionClose.NORMAL,
+        close: ConnectionClose | int = ConnectionClose.NORMAL,
         reason: str = "",
     ) -> None:
-        if isinstance(close, RpcConnectionClose):
+        if isinstance(close, ConnectionClose):
             self.code = close
             self.raw_close_code = None
         else:
-            self.code = CLOSE_BY_CODE.get(close, RpcConnectionClose.OTHER)
+            self.code = CLOSE_BY_CODE.get(close, ConnectionClose.OTHER)
             self.raw_close_code = close
         self.reason = reason
         super().__init__(reason)
@@ -93,7 +89,7 @@ class RpcWebSocket(Protocol):
     async def send_bytes(self, data: bytes) -> None:
         """Send a binary message."""
 
-    async def close(self, close: RpcConnectionClose, reason: str) -> None:
+    async def close(self, close: ConnectionClose, reason: str) -> None:
         """Close the connection with this code and reason."""
 
 
@@ -162,10 +158,10 @@ class Connection:
     _path_params: Mapping[str, str]
     _accepted: bool
     _closed: bool
-    _close_code: RpcConnectionClose | None
+    _close_code: ConnectionClose | None
     _close_reason: str
     _raw_close_code: int | None
-    _on_close: Callable[[RpcConnectionClose, str, int | None], None] | None
+    _on_close: Callable[[ConnectionClose, str, int | None], None] | None
     _expires_at: float | None
     _expiry_timer: asyncio.TimerHandle | None
     _startup_task: asyncio.Task[object] | None
@@ -232,7 +228,7 @@ class Connection:
         return self._closed
 
     @property
-    def close_code(self) -> RpcConnectionClose | None:
+    def close_code(self) -> ConnectionClose | None:
         return self._close_code
 
     @property
@@ -259,7 +255,7 @@ class Connection:
 
     def record_close(
         self,
-        code: RpcConnectionClose,
+        code: ConnectionClose,
         reason: str = "",
         raw_close_code: int | None = None,
     ) -> None:
@@ -275,11 +271,11 @@ class Connection:
         self._startup_task = task
 
     def set_close_handler(
-        self, callback: Callable[[RpcConnectionClose, str, int | None], None]
+        self, callback: Callable[[ConnectionClose, str, int | None], None]
     ) -> None:
         self._on_close = callback
         if self._close_reason == "credentials_expired":
-            callback(RpcConnectionClose.POLICY_VIOLATION, "credentials_expired", None)
+            callback(ConnectionClose.POLICY_VIOLATION, "credentials_expired", None)
 
     def mark_closed(self) -> None:
         self._closed = True
@@ -289,10 +285,10 @@ class Connection:
             self._expiry_timer = None
 
     async def close(
-        self, close: RpcConnectionClose = RpcConnectionClose.NORMAL, *, reason: str = ""
+        self, close: ConnectionClose = ConnectionClose.NORMAL, *, reason: str = ""
     ) -> None:
         if not self._accepted:
-            raise RpcStateError(
+            raise CanonStateError(
                 "Connection.close() is only valid after the connection was accepted"
             )
         if self._on_close is not None:
@@ -311,10 +307,10 @@ class Connection:
             return
         if self._on_close is not None:
             self._on_close(
-                RpcConnectionClose.POLICY_VIOLATION, "credentials_expired", None
+                ConnectionClose.POLICY_VIOLATION, "credentials_expired", None
             )
         else:
-            self._close_code = RpcConnectionClose.POLICY_VIOLATION
+            self._close_code = ConnectionClose.POLICY_VIOLATION
             self._close_reason = "credentials_expired"
         if self._startup_task is not None:
             self._startup_task.cancel(STARTUP_EXPIRED)

@@ -4,20 +4,17 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import pytest
-from fastapi_canon import Error
-from fastapi_canon.websockets import (
-    Limits,
-    Middleware,
-    WebSocketNamespace,
-)
+from fastapi_canon import Error, WebSocketNamespace
+from fastapi_canon.websockets import Limits, Middleware
 from fastapi_canon.websockets.definition import RpcDefinition
 
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.lifetimes import cancelling, closed_after
-from tests.fixtures.websockets import CamelModel, app_for, server_for
+from tests.fixtures.rpc import server_for
+from tests.fixtures.websockets import CamelModel, app_for
 from tests.unit.websockets.deadlines import ControlledDeadlines
 from tests.unit.websockets.tasks import serve, served
-from tests.unit.websockets.testing import InMemorySocket, RpcTestClient
+from tests.unit.websockets.testing import InMemorySocket, WebSocketTestClient
 
 
 @pytest.mark.parametrize("interrupt", ["timeout", "cancel"])
@@ -197,7 +194,7 @@ def session_service(raises):
 
 
 async def stream_failure(service):
-    async with RpcTestClient(app_for(service), "/rpc") as client:
+    async with WebSocketTestClient(app_for(service), "/rpc") as client:
         response = await client.request("session.events.open", {"sessionId": "abc"})
         _, first = await client.next_notification(timeout_seconds=1)
         _, terminal = await client.next_notification(timeout_seconds=1)
@@ -422,7 +419,10 @@ async def test_stream_cancel_is_idempotent_and_preserves_the_connection() -> Non
 
     service = RpcDefinition()
     service.socket("/rpc", namespaces=[channel])
-    async with asyncio.timeout(5), RpcTestClient(app_for(service), "/rpc") as client:
+    async with (
+        asyncio.timeout(5),
+        WebSocketTestClient(app_for(service), "/rpc") as client,
+    ):
         opened = await client.request("jobs.progress.open")
         await client.next_notification()
         assert await client.request("jobs.progress.cancel", opened) is None

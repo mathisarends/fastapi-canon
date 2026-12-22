@@ -5,7 +5,6 @@ from pathlib import Path
 import pytest
 
 import fastapi_canon.cli as canon_cli
-from fastapi_canon import __version__
 
 
 @pytest.mark.parametrize(
@@ -18,13 +17,6 @@ def test_subcommand_help_uses_the_fastapi_canon_command(
         canon_cli.main([transport, "--help"])
     assert exit_info.value.code == 0
     assert f"fastapi-canon {transport}" in capsys.readouterr().out
-
-
-def test_version_is_shared_by_all_features() -> None:
-    from fastapi_canon import __version__ as sse_version
-    from fastapi_canon.websockets import __version__ as websockets_version
-
-    assert sse_version == websockets_version == __version__
 
 
 @pytest.mark.parametrize("kind", ["errors", "composition"])

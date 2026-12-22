@@ -15,15 +15,15 @@ from .activity import NotifyActivity, notify_activity
 from .connection import (
     STARTUP_EXPIRED,
     Connection,
+    ConnectionClose,
     ConnectionExpiry,
     Disconnect,
-    RpcConnectionClose,
     RpcWebSocket,
 )
 from .dependencies import EmptyResolver, RpcResolver, connection_scope
-from .drain import RpcDrain, current_drain_session
+from .drain import Drain, current_drain_session
 from .endpoints import RpcAnyEndpoint, RpcEndpoint
-from .middleware import RpcMiddlewareLike, current_serving
+from .middleware import Middleware, current_serving
 from .options import ServeOptions
 from .path_params import WebSocketPathParams
 
@@ -36,8 +36,8 @@ class AcceptedConnection[EndpointT: RpcAnyEndpoint]:
     resolver: RpcResolver
     values: Mapping[type[Any], object]
     path: BaseModel | None
-    drain: RpcDrain
-    middleware: tuple[RpcMiddlewareLike, ...]
+    drain: Drain
+    middleware: tuple[Middleware, ...]
     activity: NotifyActivity | None
 
     def scope(
@@ -128,15 +128,15 @@ async def accepted(
             or task.cancelling() != cancelling + 1
         ):
             if not connection.closed and connection.close_code is None:
-                connection.record_close(RpcConnectionClose.SHUTDOWN)
+                connection.record_close(ConnectionClose.SHUTDOWN)
             raise
         task.uncancel()
     except BaseException as error:
         if not connection.closed and connection.close_code is None:
             connection.record_close(
-                RpcConnectionClose.SHUTDOWN
+                ConnectionClose.SHUTDOWN
                 if isinstance(error, asyncio.CancelledError)
-                else RpcConnectionClose.INTERNAL_ERROR
+                else ConnectionClose.INTERNAL_ERROR
             )
         raise
     finally:
@@ -144,7 +144,7 @@ async def accepted(
         if not connection.closed:
             with suppress(Disconnect):
                 await socket.close(
-                    connection.close_code or RpcConnectionClose.NORMAL,
+                    connection.close_code or ConnectionClose.NORMAL,
                     connection.close_reason,
                 )
             connection.mark_closed()

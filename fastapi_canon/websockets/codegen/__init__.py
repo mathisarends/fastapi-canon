@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from fastapi_canon.websockets import __version__
+from fastapi_canon._version import __version__
 
 from .ir import ClientIr, UnsupportedSchemaError
 from .openrpc import build_ir

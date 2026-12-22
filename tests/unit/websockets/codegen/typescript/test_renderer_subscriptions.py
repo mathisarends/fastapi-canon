@@ -5,10 +5,7 @@ from pathlib import Path
 from textwrap import dedent
 
 import pytest
-from fastapi_canon import Error
-from fastapi_canon.websockets import (
-    WebSocketNamespace,
-)
+from fastapi_canon import Error, WebSocketNamespace
 from fastapi_canon.websockets.codegen import (
     TypeScriptClientOptions,
     generate_typescript_client,

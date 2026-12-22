@@ -15,13 +15,8 @@ import json
 from collections.abc import Callable
 
 from fastapi import FastAPI
-from fastapi_canon import Composition, Feature, Inject, Router
-from fastapi_canon.websockets import (
-    MessageType,
-    Socket,
-    SocketProtocol,
-    WebSocket,
-)
+from fastapi_canon import Composition, Feature, Inject, Router, WebSocket
+from fastapi_canon.websockets import MessageType, Socket, SocketProtocol
 
 CALC = SocketProtocol(name="calc", version="1")
 

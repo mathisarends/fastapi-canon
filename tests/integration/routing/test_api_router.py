@@ -23,6 +23,8 @@ from fastapi_canon import (
     Feature,
     Inject,
     Router,
+    WebSocket,
+    WebSocketNamespace,
     export_contracts,
 )
 from fastapi_canon.errors import (
@@ -30,11 +32,7 @@ from fastapi_canon.errors import (
     FeatureConfigurationError,
     ResponseConfigurationError,
 )
-from fastapi_canon.websockets import (
-    Connection,
-    WebSocket,
-    WebSocketNamespace,
-)
+from fastapi_canon.websockets import Connection
 
 
 class Rename(BaseModel):

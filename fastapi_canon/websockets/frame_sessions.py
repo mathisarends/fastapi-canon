@@ -10,9 +10,9 @@ from pydantic import ValidationError
 
 from .connection import (
     Connection,
+    ConnectionClose,
     Disconnect,
     Limits,
-    RpcConnectionClose,
 )
 from .constants import LOGGER_NAME
 from .dependencies import call_scope
@@ -21,7 +21,7 @@ from .errors import declared_close
 from .handshakes import AcceptedConnection
 from .middleware import record_error
 from .sockets import MessageType, Socket
-from .streams import BinaryInput, BinaryOutput, RpcInputEndMessage, RpcStreamClose
+from .streams import BinaryInput, BinaryOutput, RpcInputEndMessage
 
 logger: logging.Logger = logging.getLogger(LOGGER_NAME)
 
@@ -30,22 +30,22 @@ class ClosableSession(Protocol):
     """A stream or socket session whose close the server or the peer can request."""
 
     close_event: asyncio.Event
-    close_value: tuple[RpcConnectionClose, str]
+    close_value: tuple[ConnectionClose, str]
     client_closed: bool
     connection: Connection
 
 
 def request_session_close(
     session: ClosableSession,
-    code: RpcConnectionClose,
+    code: ConnectionClose,
     reason: str,
     *,
     raw_close_code: int | None,
 ) -> None:
     if not session.close_event.is_set() or (
         not session.client_closed
-        and session.close_value[0] == RpcConnectionClose.NORMAL
-        and (code != RpcConnectionClose.NORMAL)
+        and session.close_value[0] == ConnectionClose.NORMAL
+        and (code != ConnectionClose.NORMAL)
     ):
         session.close_value = (code, reason)
         session.connection.record_close(code, reason, raw_close_code)
@@ -54,17 +54,17 @@ def request_session_close(
 
 def failure_close(
     error: Exception, endpoint: RpcStreamEndpoint[Any] | RpcSocketEndpoint[Any]
-) -> tuple[RpcConnectionClose, str]:
+) -> tuple[ConnectionClose, str]:
     failures = leaf_exceptions(error)
     failure = next((e for e in failures if not isinstance(e, Disconnect)), None)
     if failure is None:
-        return RpcConnectionClose.NORMAL, ""
+        return ConnectionClose.NORMAL, ""
     record_error(failure)
     declared = declared_close(failure, endpoint.raises)
     if declared is not None:
         return declared
     logger.error("WebSocket endpoint %s failed", endpoint.name, exc_info=failure)
-    return RpcConnectionClose.INTERNAL_ERROR, "Internal error"
+    return ConnectionClose.INTERNAL_ERROR, "Internal error"
 
 
 def leaf_exceptions(error: Exception) -> list[Exception]:
@@ -94,8 +94,8 @@ class StreamSession:
         self.limits = limits
         self.stream = accepted.endpoint.stream
         self.close_event = asyncio.Event()
-        self.close_value: tuple[RpcConnectionClose, str] = (
-            RpcConnectionClose.NORMAL,
+        self.close_value: tuple[ConnectionClose, str] = (
+            ConnectionClose.NORMAL,
             "",
         )
         self.client_closed = False
@@ -135,21 +135,21 @@ class StreamSession:
                         try:
                             await self.generator.aclose()
                         except Exception as error:  # noqa: BLE001 -- generator cleanup must not skip the remaining session cleanup
-                            self._close_stream_error(error)
+                            self._close_failure(error)
                         self.generator = None
         except asyncio.CancelledError:
-            shutdown = self.connection.close_code or RpcConnectionClose.SHUTDOWN
+            shutdown = self.connection.close_code or ConnectionClose.SHUTDOWN
             self.close_value = (shutdown, self.connection.close_reason)
             self.connection.record_close(shutdown, self.connection.close_reason)
             raise
         except Exception as error:  # noqa: BLE001 -- binary stream task failures become a connection close
-            self._close_stream_error(error)
+            self._close_failure(error)
         finally:
             if self.generator is not None:
                 try:
                     await self.generator.aclose()
                 except Exception as error:  # noqa: BLE001 -- generator cleanup must still close the socket
-                    self._close_stream_error(error)
+                    self._close_failure(error)
             if not self.client_closed:
                 with suppress(Disconnect):
                     await self.socket.close(*self.close_value)
@@ -160,7 +160,7 @@ class StreamSession:
         self.request_close(error.code, error.reason, error.raw_close_code)
 
     def request_close(
-        self, code: RpcConnectionClose, reason: str, raw_close_code: int | None = None
+        self, code: ConnectionClose, reason: str, raw_close_code: int | None = None
     ) -> None:
         request_session_close(self, code, reason, raw_close_code=raw_close_code)
 
@@ -183,33 +183,31 @@ class StreamSession:
                 if not isinstance(frame, bytes | bytearray | memoryview):
                     record_error(TypeError("Binary stream yielded a non-bytes value"))
                     logger.error("Binary stream yielded a non-bytes value")
-                    self.request_close(
-                        RpcConnectionClose.INTERNAL_ERROR, "Internal error"
-                    )
+                    self.request_close(ConnectionClose.INTERNAL_ERROR, "Internal error")
                     return
                 data = bytes(frame)
                 await self.socket.send_bytes(data)
                 await self.accepted.notify(
                     "stream_frame_sent", self.connection, len(data)
                 )
-            self.request_close(RpcConnectionClose.NORMAL, "")
+            self.request_close(ConnectionClose.NORMAL, "")
         except asyncio.CancelledError:
             raise
         except Disconnect as error:
             self.client_disconnected(error)
         except Exception as error:  # noqa: BLE001 -- output failures follow the binary stream close policy
-            self._close_stream_error(error)
+            self._close_failure(error)
 
     async def _handle(self) -> None:
         try:
             await self.stream.function(**self.arguments)
-            self.request_close(RpcConnectionClose.NORMAL, "")
+            self.request_close(ConnectionClose.NORMAL, "")
         except asyncio.CancelledError:
             raise
         except Disconnect as error:
             self.client_disconnected(error)
         except Exception as error:  # noqa: BLE001 -- user stream handlers follow the configured close policy
-            self._close_stream_error(error)
+            self._close_failure(error)
 
     async def _read(self) -> None:
         input_ended = False
@@ -218,7 +216,7 @@ class StreamSession:
                 frame = await self.socket.receive()
                 if self._binary_input is None:
                     self.request_close(
-                        RpcConnectionClose.PROTOCOL_ERROR,
+                        ConnectionClose.PROTOCOL_ERROR,
                         "Binary stream is server-to-client",
                     )
                     return
@@ -227,12 +225,12 @@ class StreamSession:
                     self.limits.max_message_bytes is not None
                     and size > self.limits.max_message_bytes
                 ):
-                    self.request_close(RpcConnectionClose.MESSAGE_TOO_BIG, "")
+                    self.request_close(ConnectionClose.MESSAGE_TOO_BIG, "")
                     return
                 if isinstance(frame, str):
                     if input_ended or not is_input_end(frame):
                         self.request_close(
-                            RpcConnectionClose.PROTOCOL_ERROR,
+                            ConnectionClose.PROTOCOL_ERROR,
                             "Unexpected text frame on a binary stream",
                         )
                         return
@@ -240,7 +238,7 @@ class StreamSession:
                     await self._binary_input.end_input()
                 elif input_ended:
                     self.request_close(
-                        RpcConnectionClose.PROTOCOL_ERROR, "Binary input after end"
+                        ConnectionClose.PROTOCOL_ERROR, "Binary input after end"
                     )
                     return
                 else:
@@ -251,13 +249,10 @@ class StreamSession:
         except Disconnect as error:
             self.client_disconnected(error)
         except Exception as error:  # noqa: BLE001 -- input failures follow the binary stream close policy
-            self._close_stream_error(error)
+            self._close_failure(error)
 
-    def _close_stream_error(self, error: Exception) -> None:
-        if isinstance(error, RpcStreamClose):
-            self.request_close(error.close, error.reason)
-        else:
-            self.request_close(*failure_close(error, self.accepted.endpoint))
+    def _close_failure(self, error: Exception) -> None:
+        self.request_close(*failure_close(error, self.accepted.endpoint))
 
 
 class SocketSession:
@@ -270,8 +265,8 @@ class SocketSession:
         self.limits = limits
         self.definition = accepted.endpoint.socket
         self.close_event = asyncio.Event()
-        self.close_value: tuple[RpcConnectionClose, str] = (
-            RpcConnectionClose.NORMAL,
+        self.close_value: tuple[ConnectionClose, str] = (
+            ConnectionClose.NORMAL,
             "",
         )
         self.client_closed = False
@@ -318,7 +313,7 @@ class SocketSession:
                         task.cancel()
                     await asyncio.gather(*tasks, return_exceptions=True)
         except asyncio.CancelledError:
-            shutdown = self.connection.close_code or RpcConnectionClose.SHUTDOWN
+            shutdown = self.connection.close_code or ConnectionClose.SHUTDOWN
             self.close_value = (shutdown, self.connection.close_reason)
             self.connection.record_close(shutdown, self.connection.close_reason)
             raise
@@ -336,7 +331,7 @@ class SocketSession:
             self.request_close(error.code, error.reason, error.raw_close_code)
 
     def request_close(
-        self, code: RpcConnectionClose, reason: str, raw_close_code: int | None = None
+        self, code: ConnectionClose, reason: str, raw_close_code: int | None = None
     ) -> None:
         request_session_close(self, code, reason, raw_close_code=raw_close_code)
 
@@ -347,7 +342,7 @@ class SocketSession:
             else:
                 async for frame in self._socket_handle:
                     await self._respond(frame)
-            self.request_close(RpcConnectionClose.NORMAL, "")
+            self.request_close(ConnectionClose.NORMAL, "")
         except asyncio.CancelledError:
             raise
         except Exception as error:  # noqa: BLE001 -- user socket handlers follow the declared close bindings
@@ -377,14 +372,14 @@ class SocketSession:
                     self.limits.max_message_bytes is not None
                     and size > self.limits.max_message_bytes
                 ):
-                    self.request_close(RpcConnectionClose.MESSAGE_TOO_BIG, "")
+                    self.request_close(ConnectionClose.MESSAGE_TOO_BIG, "")
                     return
                 message_type = (
                     MessageType.TEXT if isinstance(message, str) else MessageType.BINARY
                 )
                 if message_type not in self.definition.messages:
                     self.request_close(
-                        RpcConnectionClose.PROTOCOL_ERROR,
+                        ConnectionClose.PROTOCOL_ERROR,
                         f"Unsupported {message_type} message",
                     )
                     return
@@ -398,4 +393,4 @@ class SocketSession:
         except Exception as error:
             record_error(error)
             logger.exception("RPC socket reader failed")
-            self.request_close(RpcConnectionClose.INTERNAL_ERROR, "Internal error")
+            self.request_close(ConnectionClose.INTERNAL_ERROR, "Internal error")

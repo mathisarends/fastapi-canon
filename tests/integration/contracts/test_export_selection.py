@@ -11,10 +11,17 @@ from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 from starlette.routing import Route
 
-from fastapi_canon import Bundle, Composition, Feature, Router, export_contracts
+from fastapi_canon import (
+    Bundle,
+    Composition,
+    Feature,
+    Router,
+    WebSocket,
+    export_contracts,
+)
 from fastapi_canon.contracts import ContractSelection
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
-from fastapi_canon.websockets import ProtocolDefinitionError, WebSocket
+from fastapi_canon.websockets.errors import ProtocolDefinitionError
 
 
 @pytest.mark.parametrize(

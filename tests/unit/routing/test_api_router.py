@@ -12,11 +12,11 @@ from fastapi_canon import (
     IncludeRouterOptions,
     RouteOptions,
     Router,
+    WebSocket,
     WebSocketOptions,
 )
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.routing.http import FastAPIRouterOptions
-from fastapi_canon.websockets import WebSocket
 from fastapi_canon.websockets.options import SocketDeclarationOptions
 
 

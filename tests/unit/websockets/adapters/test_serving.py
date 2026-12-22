@@ -13,18 +13,17 @@ from dishka import Provider, Scope, provide
 from fastapi import Depends, FastAPI, Header, HTTPException, WebSocketDisconnect
 from fastapi import WebSocket as FastAPIWebSocket
 from fastapi.testclient import TestClient
-from fastapi_canon import Composition, Error, Feature, Inject, Router
+from fastapi_canon import Composition, Error, Feature, Inject, Router, WebSocket
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.websockets import (
     BinaryInput,
     BinaryOutput,
     Connection,
-    Disconnect,
-    RpcConnectionClose,
+    ConnectionClose,
     Socket,
-    WebSocket,
 )
 from fastapi_canon.websockets.adapters.serving import FastApiSocket
+from fastapi_canon.websockets.connection import Disconnect
 from pydantic import BaseModel
 from starlette.testclient import WebSocketDenialResponse
 from tests.fixtures.lifetimes import cancelling
@@ -606,7 +605,7 @@ async def test_declared_failures_do_not_close_a_closed_socket_again(
     @router.socket("/terminal")
     async def terminal(socket: Inject[Socket]) -> None:
         if closed_by == "handler":
-            await socket.close(RpcConnectionClose.TRY_AGAIN_LATER, reason="done")
+            await socket.close(ConnectionClose.TRY_AGAIN_LATER, reason="done")
         else:
             async for _ in socket:
                 pytest.fail("The client sent no message")

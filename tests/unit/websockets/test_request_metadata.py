@@ -2,7 +2,8 @@ import asyncio
 from contextlib import asynccontextmanager
 
 import pytest
-from fastapi_canon.websockets import Middleware, WebSocketNamespace
+from fastapi_canon import WebSocketNamespace
+from fastapi_canon.websockets import Middleware
 from fastapi_canon.websockets.codegen import build_ir
 from fastapi_canon.websockets.envelopes import RpcRequestEnvelope
 from fastapi_canon.websockets.request_metadata import (
@@ -11,7 +12,7 @@ from fastapi_canon.websockets.request_metadata import (
 )
 from pydantic import BaseModel, ValidationError
 
-from tests.fixtures.websockets import server_for
+from tests.fixtures.rpc import server_for
 
 
 @pytest.mark.parametrize(

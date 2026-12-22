@@ -187,7 +187,7 @@ upstream connections.
 
 ## Test a socket
 
-Use [`RpcTestClient`](13-transports.md#test-the-application) with
+Use [`WebSocketTestClient`](13-transports.md#test-the-application) with
 `send_message()` and `next_message()`.
 
 ## Contract and generated clients

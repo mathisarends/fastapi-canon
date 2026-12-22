@@ -2,12 +2,12 @@ from types import MappingProxyType
 
 from .connection import (
     CLOSE_BY_CODE,
-    RpcConnectionClose,
+    ConnectionClose,
 )
 
 CLOSE_CODES = MappingProxyType(
     {close: code for code, close in CLOSE_BY_CODE.items()}
-    | {RpcConnectionClose.OTHER: 1008}
+    | {ConnectionClose.OTHER: 1008}
 )
 MAX_CLOSE_REASON_BYTES = 123
 

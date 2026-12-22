@@ -8,8 +8,8 @@ from dishka import Provider, Scope, from_context, provide
 from fastapi import FastAPI
 from fastapi import WebSocket as FastAPIWebSocket
 from fastapi.testclient import TestClient
-from fastapi_canon import Composition, Feature, Inject, Router
-from fastapi_canon.websockets import Socket, WebSocketNamespace
+from fastapi_canon import Composition, Feature, Inject, Router, WebSocketNamespace
+from fastapi_canon.websockets import Socket
 from fastapi_canon.websockets.adapters.dishka import DishkaResolver
 from fastapi_canon.websockets.definition import RpcDefinition
 from tests.fixtures.websockets import app_with, router_for

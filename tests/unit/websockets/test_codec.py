@@ -1,10 +1,8 @@
 import sys
 
 import pytest
-from fastapi_canon.websockets import (
-    RpcCodec,
-    RpcSuccess,
-)
+from fastapi_canon.websockets.codec import RpcCodec
+from fastapi_canon.websockets.envelopes import RpcSuccess
 from fastapi_canon.websockets.errors import (
     RpcParseError,
 )

@@ -30,38 +30,28 @@ except ImportError as error:
 
 from fastapi_canon.websockets.connection import (
     Connection,
-    RpcConnectionClose,
+    ConnectionClose,
 )
+from fastapi_canon.websockets.envelopes import RpcFailure
 from fastapi_canon.websockets.middleware import (
+    ConnectionScope,
     Middleware,
-    RpcConnectionScope,
-    RpcRequestScope,
-    RpcStreamScope,
+    RequestScope,
+    StreamScope,
     current_serving,
 )
-from fastapi_canon.websockets.request_metadata import (
-    validate_request_metadata,
-)
 
-type RpcTelemetryExclude = Callable[[RpcConnectionScope | RpcRequestScope], bool]
+type TelemetryExclude = Callable[[ConnectionScope | RequestScope], bool]
 type _Attributes = dict[str, str | bool]
 
 _REGULAR_CLOSES = (
     None,
-    RpcConnectionClose.NORMAL,
-    RpcConnectionClose.SHUTDOWN,
-    RpcConnectionClose.SERVICE_RESTART,
+    ConnectionClose.NORMAL,
+    ConnectionClose.SHUTDOWN,
+    ConnectionClose.SERVICE_RESTART,
 )
 _TRACE_CONTEXT = TraceContextTextMapPropagator()
 _BAGGAGE = W3CBaggagePropagator()
-
-
-def trace_metadata(*, include_baggage: bool = False) -> dict[str, str]:
-    carrier: dict[str, str] = {}
-    _TRACE_CONTEXT.inject(carrier)
-    if include_baggage:
-        _BAGGAGE.inject(carrier)
-    return validate_request_metadata(carrier)
 
 
 def _remote_context(
@@ -94,7 +84,7 @@ class OpenTelemetry(Middleware):
         record_exceptions: bool = False,
         tracer_provider: TracerProvider | None = None,
         meter_provider: MeterProvider | None = None,
-        exclude: RpcTelemetryExclude | None = None,
+        exclude: TelemetryExclude | None = None,
     ) -> None:
         self._tracing = tracing
         self._metrics = metrics
@@ -199,7 +189,7 @@ class OpenTelemetry(Middleware):
                 span.record_exception(error)
 
     @asynccontextmanager
-    async def connection(self, scope: RpcConnectionScope) -> AsyncGenerator[None, None]:
+    async def connection(self, scope: ConnectionScope) -> AsyncGenerator[None, None]:
         excluded = self._exclude is not None and self._exclude(scope)
         exclusion = self._excluded.set(excluded)
         attached = None
@@ -262,7 +252,7 @@ class OpenTelemetry(Middleware):
             self._excluded.reset(exclusion)
 
     @asynccontextmanager
-    async def request(self, scope: RpcRequestScope) -> AsyncGenerator[None, None]:
+    async def request(self, scope: RequestScope) -> AsyncGenerator[None, None]:
         if self._excluded.get() or (self._exclude is not None and self._exclude(scope)):
             yield
             return
@@ -302,15 +292,15 @@ class OpenTelemetry(Middleware):
                         span,
                         outcome.error,
                         outcome.cancelled,
-                        error_type=outcome.error_code,
+                        error_type=outcome.code,
                     )
-                    if span is not None and outcome.error_code is not None:
+                    if span is not None and isinstance(outcome.response, RpcFailure):
                         span.set_attribute(
-                            "rpc.response.status_code", outcome.error_code
+                            "rpc.response.status_code", str(outcome.response.error.code)
                         )
                     if outcome.cancelled:
                         outcome_name = "cancelled"
-                    elif outcome.error is not None or outcome.error_code is not None:
+                    elif outcome.error is not None or outcome.code is not None:
                         outcome_name = "error"
                     else:
                         outcome_name = "success"
@@ -323,7 +313,7 @@ class OpenTelemetry(Middleware):
                         self._request_duration.record(outcome.duration_seconds, result)
 
     @asynccontextmanager
-    async def stream(self, scope: RpcStreamScope) -> AsyncGenerator[None, None]:
+    async def stream(self, scope: StreamScope) -> AsyncGenerator[None, None]:
         if self._excluded.get():
             yield
             return
@@ -386,7 +376,7 @@ class OpenTelemetry(Middleware):
             self._bytes.add(size, attributes)
 
 
-def _stream_attributes(scope: RpcStreamScope) -> _Attributes:
+def _stream_attributes(scope: StreamScope) -> _Attributes:
     return {
         **_endpoint_attributes(scope),
         "canon.websocket.stream": scope.endpoint.stream.name,
@@ -395,7 +385,7 @@ def _stream_attributes(scope: RpcStreamScope) -> _Attributes:
 
 
 def _endpoint_attributes(
-    scope: RpcConnectionScope | RpcRequestScope | RpcStreamScope,
+    scope: ConnectionScope | RequestScope | StreamScope,
 ) -> _Attributes:
     endpoint = scope.endpoint
     if endpoint is None:
@@ -406,12 +396,12 @@ def _endpoint_attributes(
     }
 
 
-def _close_error(close: RpcConnectionClose | None) -> str | None:
+def _close_error(close: ConnectionClose | None) -> str | None:
     return None if close in _REGULAR_CLOSES else close.value
 
 
 def _close_attributes(
-    attributes: _Attributes, close: RpcConnectionClose | None
+    attributes: _Attributes, close: ConnectionClose | None
 ) -> _Attributes:
     return {
         **attributes,

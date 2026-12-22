@@ -5,22 +5,17 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 import pytest
-from fastapi_canon import Error
-from fastapi_canon.websockets import (
-    Limits,
-    Middleware,
-    RpcFailure,
-    RpcServer,
-    RpcSuccess,
-    WebSocketNamespace,
-)
+from fastapi_canon import Error, WebSocketNamespace
+from fastapi_canon.websockets import Limits, Middleware
+from fastapi_canon.websockets.envelopes import RpcFailure, RpcSuccess
 from fastapi_canon.websockets.errors import (
     RpcErrorCode,
 )
+from fastapi_canon.websockets.server import RpcServer
 from pydantic import BaseModel
 
 from tests.fixtures.lifetimes import cancelling
-from tests.fixtures.websockets import server_for
+from tests.fixtures.rpc import server_for
 from tests.unit.websockets.conftest import (
     UNKNOWN_GREETING,
     GreetingRpcMethod,

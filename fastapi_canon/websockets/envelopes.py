@@ -103,6 +103,11 @@ class RpcFailure(RpcSchema):
     id: RpcRequestId
     error: RpcErrorData
 
+    @property
+    def code(self) -> str:
+        data = self.error.data
+        return data.problem.code if isinstance(data, RpcProblemPayload) else data.code
+
     @classmethod
     def from_error(cls, request_id: RpcRequestId, error: RpcError) -> Self:
         payload: RpcErrorPayload | RpcProblemPayload

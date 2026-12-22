@@ -66,8 +66,9 @@ def test_cli_inspect_rpc_reports_methods_for_each_mounted_snapshot(
     (tmp_path / "rpc_app.py").write_text(
         dedent("""
         from fastapi import FastAPI
-        from fastapi_canon import Router, Composition, Feature
-        from fastapi_canon.websockets import WebSocketNamespace, WebSocket
+        from fastapi_canon import (
+            Composition, Feature, Router, WebSocket, WebSocketNamespace
+        )
 
         channel = WebSocketNamespace("projects")
         tasks = WebSocketNamespace("tasks")

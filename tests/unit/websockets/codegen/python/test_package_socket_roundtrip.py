@@ -5,16 +5,15 @@ from types import ModuleType
 from typing import Self
 
 import pytest
-from fastapi_canon import Error, Inject
+from fastapi_canon import Error, Inject, WebSocketNamespace
 from fastapi_canon.websockets import (
-    Disconnect,
+    ConnectionClose,
     MessageType,
-    RpcConnectionClose,
     Socket,
     SocketProtocol,
-    WebSocketNamespace,
 )
 from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
+from fastapi_canon.websockets.connection import Disconnect
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.testing import (
     InMemoryClientSocket,
@@ -22,7 +21,8 @@ from fastapi_canon.websockets.testing import (
 )
 
 from tests.fixtures.contracts import contract_of
-from tests.fixtures.websockets import app_for, socket_of
+from tests.fixtures.rpc import socket_of
+from tests.fixtures.websockets import app_for
 
 PACKAGE = "browser_client"
 
@@ -171,7 +171,7 @@ async def test_mixed_messages_round_trip_until_a_normal_close(
     assert endpoint.url == "ws://localhost/browser/cdp"
     assert endpoint.message_types == ("text", "binary")
     assert endpoint.protocol is None
-    assert loopback.socket.closed == (RpcConnectionClose.NORMAL, "")
+    assert loopback.socket.closed == (ConnectionClose.NORMAL, "")
 
 
 @pytest.mark.parametrize(

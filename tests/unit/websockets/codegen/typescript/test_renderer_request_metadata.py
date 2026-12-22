@@ -3,7 +3,7 @@ import subprocess
 from copy import deepcopy
 from textwrap import dedent
 
-from fastapi_canon.websockets import WebSocketNamespace
+from fastapi_canon import WebSocketNamespace
 from fastapi_canon.websockets.adapters.opentelemetry import OpenTelemetry
 from fastapi_canon.websockets.codegen import (
     TypeScriptClientOptions,
@@ -13,7 +13,7 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from tests.fixtures.websockets import server_for
+from tests.fixtures.rpc import server_for
 
 
 async def test_typescript_middleware_wire_metadata_server_parent_and_controls(

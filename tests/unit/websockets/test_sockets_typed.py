@@ -7,20 +7,16 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import pytest
-from fastapi_canon import Error, Inject
-from fastapi_canon.websockets import (
-    MessageType,
-    ProtocolDefinitionError,
-    RpcConnectionClose,
-    SocketProtocol,
-    WebSocketNamespace,
-)
+from fastapi_canon import Error, Inject, WebSocketNamespace
+from fastapi_canon.websockets import ConnectionClose, MessageType, SocketProtocol
 from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.errors import ProtocolDefinitionError
 from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
 from tests.fixtures.contracts import contract_of
-from tests.fixtures.websockets import app_for, provided, socket_of
-from tests.unit.websockets.testing import RpcTestClient
+from tests.fixtures.rpc import socket_of
+from tests.fixtures.websockets import app_for, provided
+from tests.unit.websockets.testing import WebSocketTestClient
 
 
 class Ping(BaseModel):
@@ -50,7 +46,7 @@ def service() -> RpcDefinition:
 
 
 async def test_typed_messages_are_validated_and_serialized() -> None:
-    async with RpcTestClient(app_for(service()), "/ping") as client:
+    async with WebSocketTestClient(app_for(service()), "/ping") as client:
         await client.send_message('{"type":"ping","value":3}')
         assert await client.next_message() == '{"type":"pong","value":4}'
 
@@ -87,7 +83,7 @@ async def test_message_calls_are_sequential_with_paths_and_invocation_scopes() -
     service = RpcDefinition()
     service.socket("/messages/{multiplier}", handle)
     app = app_for(service, providers=[provided(invocation_offset)])
-    async with RpcTestClient(app, "/messages/3") as client:
+    async with WebSocketTestClient(app, "/messages/3") as client:
         await client.send_message('{"value":1}')
         await asyncio.wait_for(started.wait(), 1)
         await client.send_message('{"value":2}')
@@ -96,7 +92,7 @@ async def test_message_calls_are_sequential_with_paths_and_invocation_scopes() -
         assert json.loads(await client.next_message())["value"] == 13
         assert json.loads(await client.next_message())["value"] == 16
         await client.send_message('{"value":"bad"}')
-        assert (await client.closed())[0] == RpcConnectionClose.PROTOCOL_ERROR
+        assert (await client.closed())[0] == ConnectionClose.PROTOCOL_ERROR
     assert calls == [1, 2]
     assert entered == released == [0, 1]
 
@@ -122,7 +118,7 @@ async def test_disconnect_cancels_a_message_call_and_releases_its_scope() -> Non
     service = RpcDefinition()
     service.socket("/cancel", handle)
     app = app_for(service, providers=[provided(offset)])
-    async with RpcTestClient(app, "/cancel") as client:
+    async with WebSocketTestClient(app, "/cancel") as client:
         await client.send_message('{"value":1}')
         await asyncio.wait_for(started.wait(), 1)
         await client.socket.client_disconnect(1001)
@@ -146,9 +142,9 @@ async def test_message_handler_exceptions_close_with_declared_errors() -> None:
         handle,
         raises=[Error(error=Denied, status=403, code="denied", title="Denied")],
     )
-    async with RpcTestClient(app_for(service), "/denied") as client:
+    async with WebSocketTestClient(app_for(service), "/denied") as client:
         await client.send_message('{"value":1}')
-        assert await client.closed() == (RpcConnectionClose.POLICY_VIOLATION, "denied")
+        assert await client.closed() == (ConnectionClose.POLICY_VIOLATION, "denied")
 
 
 async def test_invalid_queued_input_cancels_an_active_invocation_and_its_scope() -> (
@@ -174,12 +170,12 @@ async def test_invalid_queued_input_cancels_an_active_invocation_and_its_scope()
     service = RpcDefinition()
     service.socket("/invalid", handle)
     app = app_for(service, providers=[provided(offset)])
-    async with RpcTestClient(app, "/invalid") as client:
+    async with WebSocketTestClient(app, "/invalid") as client:
         await client.send_message('{"value":1}')
         await asyncio.wait_for(started.wait(), 1)
         await client.send_message('{"value":"secret"}')
         assert await client.closed() == (
-            RpcConnectionClose.PROTOCOL_ERROR,
+            ConnectionClose.PROTOCOL_ERROR,
             "Invalid incoming socket message",
         )
         await asyncio.wait_for(released.wait(), 1)
@@ -194,7 +190,7 @@ async def test_none_response_is_json_null() -> None:
 
     app = RpcDefinition()
     app.socket("/null", handle)
-    async with RpcTestClient(app_for(app), "/null") as client:
+    async with WebSocketTestClient(app_for(app), "/null") as client:
         await client.send_message('{"value":1}')
         assert await client.next_message() == "null"
 
@@ -211,10 +207,10 @@ async def test_none_response_is_json_null() -> None:
     ],
 )
 async def test_invalid_messages_close_without_reaching_the_handler(message) -> None:
-    async with RpcTestClient(app_for(service()), "/ping") as client:
+    async with WebSocketTestClient(app_for(service()), "/ping") as client:
         await client.send_message(message)
         code, reason = await client.closed()
-        assert code == RpcConnectionClose.PROTOCOL_ERROR
+        assert code == ConnectionClose.PROTOCOL_ERROR
         assert "secret" not in reason
 
 
@@ -229,10 +225,10 @@ async def test_invalid_outgoing_models_cannot_bypass_validation() -> None:
 
     app = RpcDefinition()
     app.socket("/broken", invalid)
-    async with RpcTestClient(app_for(app), "/broken") as client:
+    async with WebSocketTestClient(app_for(app), "/broken") as client:
         await client.send_message('{"value":1}')
         assert await client.closed() == (
-            RpcConnectionClose.INTERNAL_ERROR,
+            ConnectionClose.INTERNAL_ERROR,
             "Invalid outgoing socket message",
         )
         assert client.socket.accepted
@@ -263,7 +259,7 @@ async def test_discriminated_unions_are_preserved() -> None:
 
     app = RpcDefinition()
     app.socket("/union", handle)
-    async with RpcTestClient(app_for(app), "/union") as client:
+    async with WebSocketTestClient(app_for(app), "/union") as client:
         await client.send_message('{"type":"pong","value":4}')
         assert await client.next_message() == '{"type":"pong","value":5}'
     assert isinstance(received[0], Pong)
@@ -293,7 +289,7 @@ async def test_serialization_aliases_and_serializers_define_the_output() -> None
         ]
         == "string"
     )
-    async with RpcTestClient(app_for(app), "/aliases") as client:
+    async with WebSocketTestClient(app_for(app), "/aliases") as client:
         await client.send_message('{"value":1}')
         assert await client.next_message() == '{"wireValue":"3"}'
 

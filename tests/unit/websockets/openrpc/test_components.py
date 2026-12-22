@@ -1,16 +1,8 @@
 import pytest
-from fastapi_canon.websockets import (
-    ProtocolDefinitionError,
-    WebSocketNamespace,
-)
+from fastapi_canon import WebSocketNamespace
+from fastapi_canon.websockets.errors import ProtocolDefinitionError
 from fastapi_canon.websockets.openrpc import render_openrpc
-from fastapi_canon.websockets.openrpc.components import type_name
 from pydantic import AliasPath, BaseModel, Field, create_model
-
-
-def test_type_name_requires_an_annotation_with_a_stable_name() -> None:
-    with pytest.raises(ProtocolDefinitionError, match="no stable schema name"):
-        type_name(42)
 
 
 def test_rendering_rejects_two_distinct_types_sharing_a_schema_name() -> None:

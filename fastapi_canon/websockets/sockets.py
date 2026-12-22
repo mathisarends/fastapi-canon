@@ -15,9 +15,9 @@ from .activity import (
 )
 from .connection import (
     Connection,
+    ConnectionClose,
     Disconnect,
     Limits,
-    RpcConnectionClose,
     RpcWebSocket,
 )
 from .errors import ProtocolDefinitionError
@@ -110,7 +110,7 @@ class Socket(Generic[_IncomingT, _OutgoingT]):
     _activity: NotifyActivity | None
     _send_timeout_seconds: float | None
     _queue: asyncio.Queue[_IncomingT]
-    _request_close: Callable[[RpcConnectionClose, str], None]
+    _request_close: Callable[[ConnectionClose, str], None]
     _disconnected: Callable[[Disconnect], None]
     _lock: asyncio.Lock
 
@@ -128,7 +128,7 @@ class Socket(Generic[_IncomingT, _OutgoingT]):
         message_contract: SocketMessages | None,
         limits: Limits,
         activity: NotifyActivity | None,
-        request_close: Callable[[RpcConnectionClose, str], None],
+        request_close: Callable[[ConnectionClose, str], None],
         disconnected: Callable[[Disconnect], None],
     ) -> Self:
         self = cls.__new__(cls)
@@ -169,7 +169,7 @@ class Socket(Generic[_IncomingT, _OutgoingT]):
     async def receive(self) -> _IncomingT:
         if self.closed and self._queue.empty():
             raise Disconnect(
-                self._connection.close_code or RpcConnectionClose.NORMAL,
+                self._connection.close_code or ConnectionClose.NORMAL,
                 self._connection.close_reason,
             )
         return await self._queue.get()
@@ -181,10 +181,10 @@ class Socket(Generic[_IncomingT, _OutgoingT]):
                 frame = self._message_contract.send(message)
             except (ValidationError, PydanticSerializationError):
                 self._request_close(
-                    RpcConnectionClose.INTERNAL_ERROR, "Invalid outgoing socket message"
+                    ConnectionClose.INTERNAL_ERROR, "Invalid outgoing socket message"
                 )
                 raise Disconnect(
-                    RpcConnectionClose.INTERNAL_ERROR, "Invalid outgoing socket message"
+                    ConnectionClose.INTERNAL_ERROR, "Invalid outgoing socket message"
                 ) from None
         match frame:
             case str():
@@ -211,14 +211,12 @@ class Socket(Generic[_IncomingT, _OutgoingT]):
                 self._disconnected(error)
                 raise
             except TimeoutError:
-                self._request_close(
-                    RpcConnectionClose.POLICY_VIOLATION, "Client too slow"
-                )
+                self._request_close(ConnectionClose.POLICY_VIOLATION, "Client too slow")
                 await notify_activity(
                     self._activity, "slow_consumer_closed", self._connection
                 )
                 raise Disconnect(
-                    RpcConnectionClose.POLICY_VIOLATION, "Client too slow"
+                    ConnectionClose.POLICY_VIOLATION, "Client too slow"
                 ) from None
         await notify_activity(
             self._activity, "stream_frame_sent", self._connection, size
@@ -226,7 +224,7 @@ class Socket(Generic[_IncomingT, _OutgoingT]):
 
     async def close(
         self,
-        close: RpcConnectionClose = RpcConnectionClose.NORMAL,
+        close: ConnectionClose = ConnectionClose.NORMAL,
         *,
         reason: str = "",
     ) -> None:
@@ -239,7 +237,7 @@ class Socket(Generic[_IncomingT, _OutgoingT]):
                 value = self._message_contract.receive(message)
             except ValidationError:
                 self._request_close(
-                    RpcConnectionClose.PROTOCOL_ERROR, "Invalid incoming socket message"
+                    ConnectionClose.PROTOCOL_ERROR, "Invalid incoming socket message"
                 )
                 return False
         await self._queue.put(cast(_IncomingT, value))

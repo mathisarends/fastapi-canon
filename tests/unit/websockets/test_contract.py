@@ -2,11 +2,8 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 
 import pytest
-from fastapi_canon import Error
-from fastapi_canon.websockets import (
-    ServerVariable,
-    WebSocketNamespace,
-)
+from fastapi_canon import Error, WebSocketNamespace
+from fastapi_canon.websockets.contract import ServerVariable
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.openrpc import render_openrpc
 from fastapi_canon.websockets.schema import render_contract

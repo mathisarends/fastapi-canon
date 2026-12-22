@@ -5,20 +5,20 @@ from time import time
 
 import fastapi_canon.websockets.connection as module
 import pytest
-from fastapi_canon import Inject
+from fastapi_canon import Inject, WebSocketNamespace
 from fastapi_canon.websockets import (
+    ConnectionClose,
     ConnectionExpiry,
     Middleware,
-    RpcConnectionClose,
     Socket,
-    WebSocketNamespace,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.options import ServeOptions
 from fastapi_canon.websockets.testing import InMemorySocket, InMemorySocketFactory
 
 from tests.fixtures.lifetimes import cancelling
-from tests.fixtures.websockets import app_for, socket_of
+from tests.fixtures.rpc import socket_of
+from tests.fixtures.websockets import app_for
 from tests.unit.websockets.tasks import TrackedApp, serve
 
 
@@ -104,7 +104,7 @@ async def test_expiry_closes_every_endpoint_with_exact_reason(path, expiry_clock
         await asyncio.wait_for(serving, 1)
         assert client.close_code == 1008
         assert client.close_reason == "credentials_expired"
-        assert closed[0].close_code == RpcConnectionClose.POLICY_VIOLATION
+        assert closed[0].close_code == ConnectionClose.POLICY_VIOLATION
         assert closed[0].close_reason == "credentials_expired"
         assert connection._expiry_timer is None
     assert not asyncio.all_tasks() - before

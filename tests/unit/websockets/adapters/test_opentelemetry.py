@@ -6,15 +6,21 @@ from collections.abc import AsyncIterator
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from fastapi_canon import Composition, Feature, Inject, WebSocket
+from fastapi_canon import (
+    Composition,
+    Error,
+    Feature,
+    Inject,
+    WebSocket,
+    WebSocketNamespace,
+)
 from fastapi_canon.websockets import (
     BinaryInput,
     BinaryOutput,
+    ConnectionClose,
     Limits,
-    RpcConnectionClose,
-    RpcRequestScope,
+    RequestScope,
     Socket,
-    WebSocketNamespace,
 )
 from fastapi_canon.websockets.adapters.opentelemetry import OpenTelemetry
 from fastapi_canon.websockets.definition import RpcDefinition
@@ -26,12 +32,13 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.sdk.trace.sampling import ALWAYS_OFF
 from opentelemetry.trace import SpanKind, StatusCode
-from tests.fixtures.websockets import app_for, server_for, socket_of
+from tests.fixtures.rpc import server_for, socket_of
+from tests.fixtures.websockets import app_for
 from tests.unit.websockets.tasks import serve, served
 from tests.unit.websockets.testing import (
+    CallFailed,
     InMemorySocket,
-    RpcTestClient,
-    RpcTestError,
+    WebSocketTestClient,
     refused_handshake,
 )
 
@@ -223,7 +230,7 @@ async def test_remote_handshake_baggage_requires_opt_in(providers, include_bagga
         ]
     )
     service.socket("/rpc", namespaces=[channel])
-    async with RpcTestClient(
+    async with WebSocketTestClient(
         app_for(service), "/rpc", headers={"baggage": "tenant=private"}
     ) as client:
         result = await client.request("trace.baggage_value")
@@ -298,7 +305,7 @@ async def test_stream_tracing_and_metrics_are_live_and_parent_child(providers):
 
     rpc = RpcDefinition(middleware=[instrumentation])
     rpc.stream("/sessions/{session_id}/media", frames)
-    async with RpcTestClient(app_for(rpc), "/sessions/secret/media") as client:
+    async with WebSocketTestClient(app_for(rpc), "/sessions/secret/media") as client:
         assert await client.next_frame() == b"one"
         assert total(reader, "canon.websocket.stream.frames") == 1
         assert total(reader, "canon.websocket.stream.bytes") == 3
@@ -331,7 +338,7 @@ async def test_duplex_counts_empty_messages_and_excludes_input_end(providers):
         middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)]
     )
     rpc.stream("/voice", echo)
-    async with RpcTestClient(app_for(rpc), "/voice") as client:
+    async with WebSocketTestClient(app_for(rpc), "/voice") as client:
         for frame in (b"", b"abc"):
             await client.send_frame(frame)
             assert await client.next_frame() == frame
@@ -359,6 +366,31 @@ async def test_duplex_counts_empty_messages_and_excludes_input_end(providers):
     assert len(exporter.get_finished_spans()) == 1
 
 
+async def test_declared_error_is_reported_by_its_code(providers):
+    tracer, meter, exporter, reader = providers
+    channel = WebSocketNamespace("tasks")
+
+    class TaskMissing(Exception):
+        pass
+
+    @channel.method(
+        raises=[Error(error=TaskMissing, status=404, code="task_not_found")]
+    )
+    async def rename() -> None:
+        raise TaskMissing
+
+    server = server_for(
+        channel,
+        middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)],
+    )
+    await server.handle({"jsonrpc": "2.0", "id": 1, "method": "tasks.rename"})
+    (span,) = exporter.get_finished_spans()
+    assert span.attributes["error.type"] == "task_not_found"
+    assert span.attributes["rpc.response.status_code"] == "-32000"
+    failed = {"canon.websocket.outcome": "error"}
+    assert total(reader, "canon.websocket.rpc.calls", **failed) == 1
+
+
 @pytest.mark.parametrize("record_exceptions", [False, True])
 async def test_stream_failures_preserve_original_exception(
     providers, record_exceptions
@@ -381,7 +413,7 @@ async def test_stream_failures_preserve_original_exception(
         ]
     )
     rpc.stream("/broken", broken)
-    async with RpcTestClient(app_for(rpc), "/broken") as client:
+    async with WebSocketTestClient(app_for(rpc), "/broken") as client:
         assert await client.next_frame() == b"first"
         await client.closed()
     (span,) = exporter.get_finished_spans()
@@ -443,13 +475,13 @@ async def test_handshake_is_linked_without_parenting_calls_or_recording_unknown_
     rpc.socket("/rpc", namespaces=[channel])
     trace_id = "12345678901234567890123456789012"
     parent_id = "1234567890123456"
-    async with RpcTestClient(
+    async with WebSocketTestClient(
         app_for(rpc),
         "/rpc",
         headers={"TraceParent": f"00-{trace_id}-{parent_id}-01"},
     ) as client:
         assert await client.request("demo.ping") == "pong"
-        with pytest.raises(RpcTestError):
+        with pytest.raises(CallFailed):
             await client.request("attacker-controlled-private-name")
     calls = exporter.get_finished_spans()
     assert len(calls) == 2
@@ -520,8 +552,8 @@ async def test_excluded_connections_are_isolated(providers):
     rpc.stream("/included", other_frames)
     app = app_for(rpc)
     async with (
-        RpcTestClient(app, "/excluded") as excluded,
-        RpcTestClient(app, "/included") as included,
+        WebSocketTestClient(app, "/excluded") as excluded,
+        WebSocketTestClient(app, "/included") as included,
     ):
         assert await excluded.next_frame() == b"one"
         assert await included.next_frame() == b"two"
@@ -571,7 +603,6 @@ class Block:
 sys.meta_path.insert(0, Block())
 import fastapi_canon.websockets
 import fastapi_canon.websockets.adapters
-from tests.fixtures.websockets import server_for
 
 assert fastapi_canon.websockets.Middleware
 try:
@@ -621,11 +652,11 @@ async def test_subscription_control_calls_are_instrumented(providers):
         middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)]
     )
     rpc.socket("/rpc", namespaces=[channel])
-    async with RpcTestClient(app_for(rpc), "/rpc") as client:
+    async with WebSocketTestClient(app_for(rpc), "/rpc") as client:
         subscription = await client.request("updates.values.open")
         await client.next_notification()
         await client.request("updates.values.cancel", subscription)
-        with pytest.raises(RpcTestError):
+        with pytest.raises(CallFailed):
             await client.request("updates.values.cancel", {"streamId": 1})
     assert [span.name for span in exporter.get_finished_spans()] == [
         "updates.values.open",
@@ -655,12 +686,12 @@ async def test_request_exclusion_and_optional_connection_span(providers):
         meter_provider=meter,
         connection_spans=True,
         exclude=lambda scope: (
-            isinstance(scope, RpcRequestScope) and scope.request.request_id == 1
+            isinstance(scope, RequestScope) and scope.request.request_id == 1
         ),
     )
     rpc = RpcDefinition(middleware=[instrumentation])
     rpc.socket("/rpc", namespaces=[channel])
-    async with RpcTestClient(app_for(rpc), "/rpc") as client:
+    async with WebSocketTestClient(app_for(rpc), "/rpc") as client:
         assert await client.request("demo.ping") == "pong"
         assert await client.request("demo.ping") == "pong"
     spans = {span.name: span for span in exporter.get_finished_spans()}
@@ -699,9 +730,9 @@ async def test_failed_sends_and_invalid_input_are_not_counted(providers, failed_
     assert total(reader, "canon.websocket.streams.active") == 0
     assert total(reader, "canon.websocket.connections.active") == 0
     assert socket.closed[0] is (
-        RpcConnectionClose.INTERNAL_ERROR
+        ConnectionClose.INTERNAL_ERROR
         if failed_send
-        else RpcConnectionClose.PROTOCOL_ERROR
+        else ConnectionClose.PROTOCOL_ERROR
     )
     (span,) = exporter.get_finished_spans()
     assert span.status.status_code is StatusCode.ERROR

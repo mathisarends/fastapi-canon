@@ -19,14 +19,13 @@ from opentelemetry.trace import SpanKind, StatusCode
 from starlette.types import Scope as ASGIScope
 
 import fastapi_canon.integrations.opentelemetry as telemetry_api
-from fastapi_canon import Composition, Error, ErrorOptions, Feature, Router
+from fastapi_canon import Composition, Error, ErrorOptions, Feature, Router, WebSocket
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 from fastapi_canon.integrations.opentelemetry import (
     Instrumentation,
     Telemetry,
 )
-from fastapi_canon.websockets import WebSocket
 from tests.fixtures.telemetry import SpanCapture
 
 

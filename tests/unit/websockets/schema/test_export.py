@@ -2,12 +2,11 @@ import json
 
 import pytest
 from fastapi import FastAPI
-from fastapi_canon import Router
-from fastapi_canon.websockets import ServerVariable, WebSocket
-from fastapi_canon.websockets.schema.export import (
+from fastapi_canon import Router, WebSocket
+from fastapi_canon.websockets.contract import ServerVariable
+from fastapi_canon.websockets.schema import (
     ProtocolReferenceError,
     load_contract_source,
-    load_protocol,
     render_contract,
 )
 from tests.unit.websockets.test_contract import contract
@@ -31,7 +30,6 @@ app.include_router(router)
 
 def test_contract_reference_resolves() -> None:
     assert load_contract_source(REFERENCE) is contract
-    assert load_protocol(REFERENCE) is contract.protocol
 
 
 def test_application_reference_exports_its_mounted_endpoints() -> None:

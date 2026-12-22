@@ -11,7 +11,6 @@ from .activity import (
 from .connection import (
     Connection,
     Disconnect,
-    RpcConnectionClose,
     RpcWebSocket,
 )
 
@@ -45,13 +44,6 @@ class RpcInputEndMessage(BaseModel):
 
 class RpcInputEnded(Exception):
     pass
-
-
-class RpcStreamClose(Exception):
-    def __init__(self, close: RpcConnectionClose, reason: str = "") -> None:
-        self.close = close
-        self.reason = reason
-        super().__init__(reason)
 
 
 class BinaryInput:

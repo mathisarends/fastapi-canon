@@ -8,33 +8,22 @@ from types import SimpleNamespace
 import httpx
 import pytest
 import uvicorn
-from fastapi_canon import Inject, Router
-from fastapi_canon.websockets import (
-    Disconnect,
-    Middleware,
-    RpcConnectionClose,
-    RpcDrain,
-    Socket,
-    WebSocketNamespace,
-)
+from fastapi_canon import Inject, Router, WebSocketNamespace
+from fastapi_canon.websockets import ConnectionClose, Drain, Middleware, Socket
+from fastapi_canon.websockets.connection import Disconnect
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.options import ServeOptions
 from fastapi_canon.websockets.testing import (
+    HandshakeRejected,
     InMemorySocket,
     InMemorySocketFactory,
-    RpcTestHandshakeRejected,
 )
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
 from tests.fixtures.lifetimes import cancelling, uvicorn_running
-from tests.fixtures.websockets import (
-    app_for,
-    app_with,
-    drain_of,
-    router_for,
-    socket_of,
-)
+from tests.fixtures.rpc import socket_of
+from tests.fixtures.websockets import app_for, app_with, drain_of, router_for
 from tests.unit.websockets.tasks import disconnected, released, serve
 
 
@@ -94,7 +83,7 @@ async def test_drain_delivers_response_rejects_new_work_and_reports_restart():
             response = json.loads(await client.recv())
             assert response["id"] == 2
             assert response["error"]["data"]["code"] == "server_shutting_down"
-            with pytest.raises(RpcTestHandshakeRejected) as denied:
+            with pytest.raises(HandshakeRejected) as denied:
                 await factory("ws://test/rpc")
             assert denied.value.status_code == 503
             assert denied.value.close_code == 1013
@@ -110,9 +99,9 @@ async def test_drain_delivers_response_rejects_new_work_and_reports_restart():
             assert client.close_code == 1012
             assert drain.connection_count == 0
             await drain.drain(timeout_seconds=0)
-        assert observed[0].close_code == RpcConnectionClose.SERVICE_RESTART
+        assert observed[0].close_code == ConnectionClose.SERVICE_RESTART
         accepted = next(scope for scope in scopes if scope.connection is not None)
-        assert accepted.connection.close_code == RpcConnectionClose.SERVICE_RESTART
+        assert accepted.connection.close_code == ConnectionClose.SERVICE_RESTART
         assert not asyncio.all_tasks() - before
 
 
@@ -319,7 +308,7 @@ async def test_drain_rechecks_handshake_after_authentication_race():
             draining = asyncio.create_task(drain.drain(timeout_seconds=2))
             await asyncio.sleep(0)
             release.set()
-            with pytest.raises(RpcTestHandshakeRejected) as denied:
+            with pytest.raises(HandshakeRejected) as denied:
                 await opening
             await draining
             assert denied.value.status_code == 503
@@ -412,7 +401,7 @@ async def test_drain_endpoint_finishes_calls_before_uvicorn_stops():
         operations = Router()
 
         @operations.post("/drain")
-        async def stop(drain: Inject[RpcDrain]) -> dict[str, bool]:
+        async def stop(drain: Inject[Drain]) -> dict[str, bool]:
             await drain.drain(timeout_seconds=2)
             return {"drained": True}
 
@@ -493,4 +482,4 @@ async def test_restarted_application_accepts_connections_again():
 @pytest.mark.parametrize("timeout", [-1, float("inf"), float("nan"), True])
 async def test_drain_rejects_invalid_timeout(timeout):
     with pytest.raises(ValueError, match="timeout"):
-        await RpcDrain().drain(timeout_seconds=timeout)
+        await Drain().drain(timeout_seconds=timeout)

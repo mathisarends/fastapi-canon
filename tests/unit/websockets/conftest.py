@@ -3,11 +3,8 @@ from enum import StrEnum
 from typing import Literal
 
 import pytest
-from fastapi_canon import Error, Inject
-from fastapi_canon.websockets import (
-    RpcProtocol,
-    WebSocketNamespace,
-)
+from fastapi_canon import Error, Inject, WebSocketNamespace
+from fastapi_canon.websockets.protocol import RpcProtocol
 from pydantic import BaseModel
 
 

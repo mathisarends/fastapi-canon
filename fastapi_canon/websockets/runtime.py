@@ -12,7 +12,7 @@ from .endpoints import (
 )
 from .frame_sessions import SocketSession, StreamSession
 from .handshakes import accept_connection, accepted
-from .middleware import RpcStreamScope, stream_scope
+from .middleware import StreamScope, stream_scope
 from .options import ServeOptions
 from .sessions import RpcSession
 
@@ -51,7 +51,7 @@ async def _serve_stream(
     async with accepted(socket, opened.connection):
         await opened.notify("connection_opened", opened.connection)
         async with (
-            stream_scope(RpcStreamScope(endpoint, opened.connection), opened.middleware)
+            stream_scope(StreamScope(endpoint, opened.connection), opened.middleware)
             if opened.middleware
             else nullcontext()
         ):

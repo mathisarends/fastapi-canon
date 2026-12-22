@@ -2,10 +2,7 @@ import asyncio
 from types import SimpleNamespace
 
 import pytest
-from fastapi_canon.websockets import (
-    ProtocolDefinitionError,
-    WebSocketNamespace,
-)
+from fastapi_canon import WebSocketNamespace
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     TypeScriptClientOptions,
@@ -14,6 +11,7 @@ from fastapi_canon.websockets.codegen import (
     generate_typescript_client,
 )
 from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.errors import ProtocolDefinitionError
 from fastapi_canon.websockets.openrpc import render_openrpc
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 from pydantic import TypeAdapter

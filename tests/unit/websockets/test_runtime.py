@@ -8,19 +8,20 @@ from uuid import UUID
 
 import pytest
 from fastapi import Depends, FastAPI
-from fastapi_canon import Composition, Error, Feature, Inject, WebSocket
-from fastapi_canon.error import ErrorConfigurationError
-from fastapi_canon.websockets import (
-    Connection,
-    Disconnect,
-    Limits,
-    Middleware,
-    ProtocolDefinitionError,
-    RpcConnectionClose,
+from fastapi_canon import (
+    Composition,
+    Error,
+    Feature,
+    Inject,
+    WebSocket,
     WebSocketNamespace,
 )
+from fastapi_canon.error import ErrorConfigurationError
+from fastapi_canon.websockets import Connection, ConnectionClose, Limits, Middleware
+from fastapi_canon.websockets.connection import Disconnect
 from fastapi_canon.websockets.definition import RpcDefinition
 from fastapi_canon.websockets.errors import (
+    ProtocolDefinitionError,
     RpcErrorCode,
     RpcInvalidParamsError,
     RpcRequestCancelledError,
@@ -28,8 +29,8 @@ from fastapi_canon.websockets.errors import (
 )
 from fastapi_canon.websockets.options import ServeOptions
 from fastapi_canon.websockets.testing import (
+    HandshakeRejected,
     InMemorySocketFactory,
-    RpcTestHandshakeRejected,
 )
 
 from tests.fixtures.websockets import CamelModel, app_for
@@ -37,7 +38,7 @@ from tests.unit.websockets.deadlines import ControlledDeadlines
 from tests.unit.websockets.tasks import TrackedApp, blocked_writes, released, serve
 from tests.unit.websockets.testing import (
     InMemorySocket,
-    RpcTestClient,
+    WebSocketTestClient,
     refused_handshake,
 )
 
@@ -327,7 +328,7 @@ async def test_duplicate_in_flight_id_closes_and_stops_the_original():
             await socket.client_send(json.dumps(deadline_request(1)))
             await serving
             assert socket.closed == (
-                RpcConnectionClose.PROTOCOL_ERROR,
+                ConnectionClose.PROTOCOL_ERROR,
                 "Duplicate in-flight request id",
             )
             assert stopped.is_set()
@@ -342,7 +343,7 @@ async def test_duplicate_ids_in_one_batch_close_the_connection():
             )
             await serving
             assert socket.closed == (
-                RpcConnectionClose.PROTOCOL_ERROR,
+                ConnectionClose.PROTOCOL_ERROR,
                 "Duplicate in-flight request id",
             )
 
@@ -581,16 +582,16 @@ async def test_request_and_connection_context() -> None:
     instrumentation.closed.clear()
     instrumentation.opened.clear()
     instrumentation.started.clear()
-    async with RpcTestClient(
+    async with WebSocketTestClient(
         app_for(service), "/rpc", headers={"Authorization": "x"}
     ) as client:
         assert await client.request("demo.echo", {"value": "yes"}) == {"value": "yes"}
     assert connections[0].headers["authorization"] == "x"
     assert connections[0].closed
-    assert connections[0].close_code == RpcConnectionClose.NORMAL
+    assert connections[0].close_code == ConnectionClose.NORMAL
     assert connections[0].close_reason == ""
     assert instrumentation.closed[0].connection is connections[0]
-    assert instrumentation.closed[0].outcome.close_code == RpcConnectionClose.NORMAL
+    assert instrumentation.closed[0].outcome.close_code == ConnectionClose.NORMAL
     assert instrumentation.closed[0].outcome.duration_seconds >= 0
     assert instrumentation.opened == connections
     assert instrumentation.started[0].connection is connections[0]
@@ -599,11 +600,11 @@ async def test_request_and_connection_context() -> None:
 async def test_client_close_information_is_exposed_on_the_connection() -> None:
     connections.clear()
     instrumentation.closed.clear()
-    async with RpcTestClient(app_for(service), "/rpc") as client:
+    async with WebSocketTestClient(app_for(service), "/rpc") as client:
         await client.request("demo.echo", {"value": "yes"})
         await client.socket.client_disconnect(1001, "Going away")
 
-    assert connections[0].close_code == RpcConnectionClose.SHUTDOWN
+    assert connections[0].close_code == ConnectionClose.SHUTDOWN
     assert connections[0].raw_close_code == 1001
     assert connections[0].close_reason == "Going away"
     assert instrumentation.closed[0].connection.close_reason == "Going away"
@@ -627,9 +628,12 @@ async def test_binary_stream() -> None:
     stream_metrics = StreamMetrics()
     rpc = RpcDefinition(middleware=[stream_metrics])
     rpc.stream("/frames", frames)
-    async with asyncio.timeout(10), RpcTestClient(app_for(rpc), "/frames") as client:
+    async with (
+        asyncio.timeout(10),
+        WebSocketTestClient(app_for(rpc), "/frames") as client,
+    ):
         assert await client.next_frame() == b"one"
-        assert await client.closed() == (RpcConnectionClose.NORMAL, "")
+        assert await client.closed() == (ConnectionClose.NORMAL, "")
     assert stream_metrics.sent == [3]
 
 
@@ -659,7 +663,7 @@ async def test_socket_path_model_is_validated_and_injected() -> None:
     value = "bc1560c4-68c2-471f-b2f7-2ef3e6cc87bd"
 
     app = app_for(rpc)
-    async with RpcTestClient(app, f"/rooms/{value}") as client:
+    async with WebSocketTestClient(app, f"/rooms/{value}") as client:
         assert await client.request("room.get") == value
 
     refused = await refused_handshake(app, "/rooms/invalid")
@@ -678,7 +682,7 @@ def test_socket_path_model_fields_must_match_template() -> None:
 
 def test_unknown_peer_close_code_is_preserved_separately() -> None:
     error = Disconnect(4321, "custom")
-    assert error.code == RpcConnectionClose.OTHER
+    assert error.code == ConnectionClose.OTHER
     assert error.raw_close_code == 4321
 
 
@@ -1064,7 +1068,7 @@ async def test_documented_shared_capacity_releases_worker_permits(end):
             assert capacity.active_connections == 2
             assert capacity.active_requests == 1
             assert started.empty()
-            with pytest.raises(RpcTestHandshakeRejected) as refused:
+            with pytest.raises(HandshakeRejected) as refused:
                 await factory("ws://test/rpc")
             assert refused.value.status_code == 503
             assert refused.value.reason == "capacity_reached"
@@ -1095,10 +1099,9 @@ async def test_writer_failure_closes_connection_and_finishes_middleware() -> Non
     )
     await asyncio.wait_for(task, 1)
 
-    assert socket.closed == (RpcConnectionClose.INTERNAL_ERROR, "Internal error")
+    assert socket.closed == (ConnectionClose.INTERNAL_ERROR, "Internal error")
     assert (
-        instrumentation.closed[-1].outcome.close_code
-        == RpcConnectionClose.INTERNAL_ERROR
+        instrumentation.closed[-1].outcome.close_code == ConnectionClose.INTERNAL_ERROR
     )
 
 
@@ -1124,7 +1127,7 @@ async def test_slow_socket_send_closes_with_policy_violation() -> None:
     )
     await asyncio.wait_for(task, 1)
 
-    assert socket.closed == (RpcConnectionClose.POLICY_VIOLATION, "Client too slow")
+    assert socket.closed == (ConnectionClose.POLICY_VIOLATION, "Client too slow")
     assert len(instrumentation.slow) == 1
     assert instrumentation.slow[0] is instrumentation.closed[-1].connection
 
@@ -1132,17 +1135,17 @@ async def test_slow_socket_send_closes_with_policy_violation() -> None:
 @pytest.mark.parametrize(
     ("frame", "expected"),
     [
-        (b"\xff", (RpcConnectionClose.PROTOCOL_ERROR, "Invalid RPC frame")),
-        ("12345", (RpcConnectionClose.MESSAGE_TOO_BIG, "")),
-        ("ééé", (RpcConnectionClose.MESSAGE_TOO_BIG, "")),
-        (b"12345", (RpcConnectionClose.MESSAGE_TOO_BIG, "")),
+        (b"\xff", (ConnectionClose.PROTOCOL_ERROR, "Invalid RPC frame")),
+        ("12345", (ConnectionClose.MESSAGE_TOO_BIG, "")),
+        ("ééé", (ConnectionClose.MESSAGE_TOO_BIG, "")),
+        (b"12345", (ConnectionClose.MESSAGE_TOO_BIG, "")),
     ],
 )
 async def test_invalid_or_oversized_rpc_frames_close_the_connection(
-    frame: str | bytes, expected: tuple[RpcConnectionClose, str]
+    frame: str | bytes, expected: tuple[ConnectionClose, str]
 ) -> None:
     app = app_for(demo_service(limits=Limits(max_message_bytes=4)))
-    async with RpcTestClient(app, "/rpc") as client:
+    async with WebSocketTestClient(app, "/rpc") as client:
         await client.socket.client_send(frame)
         await client.closed()
 
@@ -1207,7 +1210,7 @@ async def test_cancelling_a_connection_closes_it_as_shutdown() -> None:
         with pytest.raises(asyncio.CancelledError):
             await task
 
-        assert socket.closed == (RpcConnectionClose.SHUTDOWN, "")
+        assert socket.closed == (ConnectionClose.SHUTDOWN, "")
 
 
 async def test_stream_failures_before_the_first_frame_use_declared_errors() -> None:
@@ -1225,11 +1228,11 @@ async def test_stream_failures_before_the_first_frame_use_declared_errors() -> N
         raises=[Error(error=SessionNotFound, status=503, code="session_missing")],
     )
 
-    async with RpcTestClient(app_for(rpc), "/audio") as client:
+    async with WebSocketTestClient(app_for(rpc), "/audio") as client:
         await asyncio.wait_for(client.closed(), 1)
 
     assert client.socket.closed == (
-        RpcConnectionClose.TRY_AGAIN_LATER,
+        ConnectionClose.TRY_AGAIN_LATER,
         "session_missing",
     )
 
@@ -1264,7 +1267,7 @@ async def test_request_envelope_is_validated_once(monkeypatch) -> None:
         return original(value, *args, **kwargs)
 
     monkeypatch.setattr(RpcRequestEnvelope, "model_validate", counted)
-    async with RpcTestClient(app_for(service), "/rpc") as client:
+    async with WebSocketTestClient(app_for(service), "/rpc") as client:
         assert await client.request("demo.echo", {"value": "x"}) == {"value": "x"}
 
     assert len(calls) == 1
