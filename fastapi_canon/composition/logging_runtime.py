@@ -13,7 +13,7 @@ import structlog
 from structlog.stdlib import ProcessorFormatter
 from structlog.typing import EventDict, Processor, WrappedLogger
 
-from fastapi_canon.composition.job_logging import JobLogging, activated_job_logging
+from fastapi_canon.composition.job_logging import activated_job_logging
 from fastapi_canon.composition.log_context import log_context
 from fastapi_canon.composition.redaction import MaskSecrets
 from fastapi_canon.composition.request_logging import trace_fields
@@ -110,8 +110,7 @@ def _install(config: Logging, service: Service, stack: ExitStack) -> None:
     access = logging.getLogger("uvicorn.access")
     access.addFilter(_server_access)
     stack.callback(access.removeFilter, _server_access)
-    jobs = JobLogging(isolate=log_context, bind=structlog.contextvars.bind_contextvars)
-    stack.enter_context(activated_job_logging(jobs))
+    stack.enter_context(activated_job_logging(log_context))
     if structlog.is_configured():
         stack.callback(structlog.configure, **structlog.get_config())
     else:

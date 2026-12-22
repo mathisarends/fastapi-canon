@@ -1,6 +1,6 @@
 import asyncio
 import json
-from collections.abc import AsyncGenerator, Mapping
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 import pytest
@@ -803,14 +803,9 @@ async def test_each_claimed_item_logs_with_its_own_fields_until_it_settles(
             if item == 1:
                 drained.set()
 
-    @background.consume(
-        source,
-        concurrency=2,
-        poll_seconds=60,
-        log_fields=lambda item: {"run_id": f"run-{item}"},
-    )
+    @background.consume(source, concurrency=2, poll_seconds=60)
     async def execute(item: int) -> None:
-        structlog.contextvars.bind_contextvars(step=item)
+        structlog.contextvars.bind_contextvars(run_id=f"run-{item}")
         await together.wait()
         logger.info("run.started", item=item)
         if item == 1:
@@ -834,8 +829,6 @@ async def test_each_claimed_item_logs_with_its_own_fields_until_it_settles(
         f"Consumer {execute.__qualname__} failed",
     ]
     assert [record["event"] for record in second] == ["run.started", "run.settled"]
-    assert {record["step"] for record in first} == {1}
-    assert {record["step"] for record in second} == {2}
     assert {record["job_name"] for record in records} == {execute.__qualname__}
     (first_id,) = {record["job_id"] for record in first}
     (second_id,) = {record["job_id"] for record in second}
@@ -873,84 +866,3 @@ async def test_each_pass_logs_in_a_fresh_context_including_its_failure(
     assert failed["event"] == f"Periodic task {reconcile.__qualname__} failed"
     assert started["job_id"] == failed["job_id"] != restarted["job_id"]
     assert failed["stale"] is True and "stale" not in restarted
-
-
-async def test_event_handlers_share_the_fields_of_their_event(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    pending = ["created"]
-    handled = asyncio.Event()
-
-    async def source() -> str | None:
-        return pending.pop() if pending else None
-
-    background = Background(source=source, poll_seconds=60)
-
-    @background.on(str)
-    async def welcome(event: str) -> None:
-        logger.info("welcome.sent")
-
-    @background.on(str, log_fields=lambda event: {"event_type": event})
-    async def index(event: str) -> None:
-        logger.info("user.indexed")
-        handled.set()
-
-    composition = Composition(
-        service="jobs",
-        logging=Logging(),
-        features=[Feature(name="users", background=[background])],
-    )
-    app = composition.build(FastAPI())
-    async with asyncio.timeout(3), app.router.lifespan_context(app):
-        await handled.wait()
-    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-    assert [(record["event"], record["event_type"]) for record in records] == [
-        ("welcome.sent", "created"),
-        ("user.indexed", "created"),
-    ]
-
-
-async def test_failing_log_fields_are_reported_and_keep_the_item(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    background = Background()
-    pending = [1]
-    handled = asyncio.Event()
-
-    async def source() -> int | None:
-        return pending.pop() if pending else None
-
-    def fields(item: int) -> Mapping[str, object]:
-        raise LookupError("no fields")
-
-    @background.consume(source, poll_seconds=60, log_fields=fields)
-    async def handle(item: int) -> None:
-        handled.set()
-
-    composition = Composition(
-        service="jobs",
-        logging=Logging(),
-        features=[Feature(name="jobs", background=[background])],
-    )
-    app = composition.build(FastAPI())
-    async with asyncio.timeout(3), app.router.lifespan_context(app):
-        await handled.wait()
-    (record,) = map(json.loads, capsys.readouterr().out.splitlines())
-    assert record["event"] == f"Log fields for {handle.__qualname__} failed"
-    assert "LookupError: no fields" in record["exception"]
-
-
-def test_log_fields_must_be_synchronous() -> None:
-    background = Background()
-
-    async def source() -> int | None:
-        return None
-
-    async def fields(item: int) -> Mapping[str, object]:
-        return {"item": item}
-
-    with pytest.raises(TypeError, match="log_fields"):
-
-        @background.consume(source, log_fields=fields)  # type: ignore[arg-type]  # Exercise runtime validation.
-        async def handle(item: int) -> None:
-            pytest.fail("Registration must fail")

@@ -20,11 +20,7 @@ from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey, Scope
 from fastapi import FastAPI
 
 from fastapi_canon.composition.background_shutdown import BackgroundShutdown
-from fastapi_canon.composition.job_logging import (
-    LogFields,
-    bind_job_fields,
-    job_context,
-)
+from fastapi_canon.composition.job_logging import job_context
 from fastapi_canon.composition.lifespans import (
     ApplicationLifespan,
     callable_injection,
@@ -79,8 +75,6 @@ class Background:
     def on[T, **P](
         self,
         event_type: type[T],
-        *,
-        log_fields: LogFields[T] | None = None,
     ) -> Callable[[_Consumer[T, P]], _Consumer[T, P]]:
         if self._source is None:
             raise FeatureConfigurationError(
@@ -94,7 +88,7 @@ class Background:
             raise TypeError("Background.on() requires an event class")
 
         def register(handler: _Consumer[T, P]) -> _Consumer[T, P]:
-            call = _Call(handler, positional=True, log_fields=log_fields)
+            call = _Call(handler, positional=True)
             self._handlers.setdefault(event_type, []).append(call)
             return handler
 
@@ -127,7 +121,6 @@ class Background:
         concurrency: int = 1,
         poll_seconds: float = 1.0,
         wakeup: _Wakeup | None = None,
-        log_fields: LogFields[T] | None = None,
     ) -> Callable[[_Consumer[T, P]], _Consumer[T, P]]:
         capacity = _concurrency(concurrency)
         if key is not None and _call_kind(key) != "sync":
@@ -137,7 +130,7 @@ class Background:
         signal = _signal(wakeup)
 
         def register(handler: _Consumer[T, P]) -> _Consumer[T, P]:
-            call = _Call(handler, positional=True, log_fields=log_fields)
+            call = _Call(handler, positional=True)
             self._jobs.append(_Job(call, delay, signal, claim, key, capacity))
             return handler
 
@@ -227,10 +220,6 @@ class _EventHandlers:
             for call in calls:
                 call.validate(container, scope)
 
-    def bind_log_fields(self, item: object) -> None:
-        for call in self._handlers.get(type(item), ()):
-            call.bind_log_fields(item)
-
     async def invoke(self, container: AsyncContainer | None, *args: object) -> None:
         (event,) = args
         calls = self._handlers.get(type(event))
@@ -284,9 +273,6 @@ class _Job:
     ) -> None:
         with job_context(self.name):
             await self._start(container, shutdown)
-
-    def bind_log_fields(self, item: object) -> None:
-        self.handler.bind_log_fields(item)
 
     async def invoke_scoped(
         self, container: AsyncContainer | None, *args: object
@@ -376,7 +362,6 @@ class _Pump:
                 if item is None:
                     return
                 release.enter_context(self._shutdown.operation())
-                self._job.bind_log_fields(item)
                 if self._job.key is not None:
                     key = self._job.key(item)
                     if key in self._busy:
@@ -407,11 +392,7 @@ class _Call:
         *,
         positional: bool = False,
         role: Literal["source", "handler", "wakeup"] = "handler",
-        log_fields: LogFields[Any] | None = None,
     ) -> None:
-        if log_fields is not None and _call_kind(log_fields) != "sync":
-            raise TypeError("log_fields must be a synchronous callable")
-        self._log_fields = log_fields
         self.name = getattr(target, "__qualname__", type(target).__qualname__)
         self._label = f"Background {role} {self.name}"
         kind = _call_kind(target)
@@ -440,10 +421,6 @@ class _Call:
                     "Check the provider and its dependencies. Background handlers have no request context."
                 )
                 raise FeatureConfigurationError(msg)
-
-    def bind_log_fields(self, item: object) -> None:
-        if self._log_fields is not None:
-            bind_job_fields(item, self._log_fields, handler=self.name)
 
     async def invoke(self, container: AsyncContainer | None, *args: object) -> Any:
         services = {}

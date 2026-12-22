@@ -135,10 +135,10 @@ queue.
 
 ## Failures and shutdown
 
-Periodic and consumer errors are logged and their loops continue. Use
-[`log_fields=`](10-observability.md#correlate-background-jobs) to find the
-records of one item. An embedded listener restarts after one second on failure.
-In a separate process a failed listener cancels its siblings and raises so a
+Periodic and consumer errors are logged with a
+[`job_id`](10-observability.md#correlate-background-jobs) and their loops
+continue. An embedded listener restarts after one second on failure. In a
+separate process a failed listener cancels its siblings and raises so a
 supervisor can restart the process.
 
 All background groups started together share one shutdown

@@ -30,8 +30,8 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Added
 
-- Pass `log_fields=` to `Background.consume()` or `.on()` to add an item's IDs to
-  every record of its job, including failures.
+- Background records carry `job_name` and `job_id` when `Logging` is active,
+  including Canon's failure records.
 - Set `Logging(exclusive=True)` to detach other handlers while Canon logging is
   active, and `overrides={"aiohttp.access": "OFF"}` to silence a logger.
 

@@ -67,18 +67,18 @@ app = Composition(service="tasks", logging=logs).build(FastAPI())
 ## Correlate background jobs
 
 With `Logging`, every periodic pass, claimed item, event and listener start gets a
-fresh context with `job_name` and `job_id`. Add your own IDs where you register the handler.
+fresh context with `job_name` and `job_id`. Log a business ID once to find all jobs
+that handled it, including retries.
 
 ```python
-@background.consume(claim_run, log_fields=lambda run: {"run_id": run.id})
+@background.consume(claim_run)
 async def execute(run: Run, execute_run: Inject[ExecuteRun]) -> None:
+    logger.info("run.started", run_id=run.id)
     await execute_run(run)
 ```
 
-Each record written while the item is handled carries `run_id`, from any service
-and in Canon's own failure record. `.on(Event, log_fields=...)` works the same way.
-Return `job_id` to replace the generated one. If `log_fields` fails, Canon logs
-the error and runs the handler.
+To put the ID on every later record of the job, including Canon's failure record,
+call `structlog.contextvars.bind_contextvars(run_id=run.id)` in the handler instead.
 
 ## Identify a deployment
 
