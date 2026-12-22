@@ -31,7 +31,6 @@ def router_for(
             endpoint.path,
             requires=requires,
             raises=() if isinstance(endpoint, RpcEndpoint) else endpoint.raises,
-            dependencies=(),
             name=endpoint.name,
         )
         mount_endpoint(router, endpoint, mount)

@@ -17,7 +17,8 @@ Then replace:
 | `RpcError` subclass, `RpcErrorBinding` | [`Error`](integrations/websockets/07-errors.md) with `extensions=` for typed fields |
 | `rejects=`, `closes=`, `rejections=`, `error_mapper=` | [`raises=`](integrations/websockets/03-connections-and-events.md#report-connection-failures) |
 | `raise RpcReject(...)` | Raise a domain exception that `raises=` declares |
-| `before_accept=` | A `yield` dependency in [`dependencies=`](integrations/websockets/01-services.md#capacity-across-connections) |
+| `before_accept=` | A [gate](05-composition.md#access-gates) in `requires=`, or a `yield` dependency in [`Router(dependencies=...)`](integrations/websockets/01-services.md#capacity-across-connections) |
+| `dependencies=` on `WebSocket`, `@router.socket` and `@router.stream` | `requires=` for checks. [`Router(dependencies=...)`](integrations/websockets/01-services.md#capacity-across-connections) for setup and cleanup, with the mount's gates moved to `Router(requires=...)`. |
 | `context=` | [A gate that returns the value](integrations/websockets/06-dependencies.md#dishka), in `requires=` |
 | `ConnectionExpiry` | [`@authenticated(expires_at=...)`](integrations/websockets/03-connections-and-events.md#authentication-and-credential-expiry), or `connection.expire_at(timestamp)` in a handler |
 | `hooks=` | `Depends` in a [gate](05-composition.md#access-gates) |

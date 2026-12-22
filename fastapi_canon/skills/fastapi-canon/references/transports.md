@@ -2,7 +2,7 @@
 
 - **SSE** for typed HTTP updates. Set `response_class=EventSourceResponse`
   from `fastapi.sse` and annotate the generator with `AsyncIterator[T]`.
-  Check access and existence in dependencies before streaming. Declared
+  Check access and existence with `@gate` before streaming. Declared
   errors in the generator end the stream with `canon.problem`.
 - **WebSocket RPC** for calls and JSON subscriptions on one connection.
   Define `@socket.method()` and `@socket.stream()` on a Canon `WebSocket`

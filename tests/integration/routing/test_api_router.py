@@ -464,16 +464,16 @@ def test_disconnect_closes_an_active_message_stream() -> None:
     assert cleaned.is_set()
 
 
-def test_router_and_mount_dependencies_run_once_before_accept() -> None:
+def test_nested_router_dependencies_run_once_before_accept() -> None:
     calls: list[str] = []
 
     async def authorize(project_id: str) -> None:
         calls.append(project_id)
 
+    sessions = Router(dependencies=[Depends(authorize)])
+    sessions.include_websocket(WebSocket("/{project_id}/session"))
     router = Router(prefix="/projects", dependencies=[Depends(authorize)])
-    router.include_websocket(
-        WebSocket("/{project_id}/session", dependencies=[Depends(authorize)]),
-    )
+    router.include_router(sessions)
     app = composed(router)
 
     async def scenario() -> tuple[str, ...]:

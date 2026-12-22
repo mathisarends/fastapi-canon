@@ -40,7 +40,6 @@ def mount_websocket(router: HttpRouter, endpoint: WebSocket) -> RegistryContribu
         path,
         requires=endpoint.requires,
         raises=endpoint.raises,
-        dependencies=endpoint.dependencies,
         name=endpoint.name,
         subprotocol=endpoint.subprotocol,
         version=endpoint.version,

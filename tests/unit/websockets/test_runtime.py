@@ -13,6 +13,7 @@ from fastapi_canon import (
     Error,
     Feature,
     Inject,
+    Router,
     WebSocket,
     WebSocketNamespace,
     gate,
@@ -1036,8 +1037,6 @@ async def test_documented_shared_capacity_releases_worker_permits(end):
         shared = WebSocket(
             "/rpc",
             default_namespace="shared",
-            raises=[namespace["capacity_reached"]],
-            dependencies=[Depends(capacity.connection_slot)],
             middleware=[capacity],
         )
 
@@ -1047,7 +1046,12 @@ async def test_documented_shared_capacity_releases_worker_permits(end):
             await release.wait()
             raise RpcInvalidParamsError(message="controlled failure")
 
-        feature = Feature(name="shared", sockets=[shared])
+        router = Router(
+            dependencies=[Depends(capacity.connection_slot)],
+            raises=[namespace["capacity_reached"]],
+        )
+        router.include_websocket(shared)
+        feature = Feature(name="shared", routers=[router])
         app = TrackedApp(Composition(features=[feature]).build(FastAPI()))
         async with InMemorySocketFactory(app) as factory, released(release):
             for i in (1, 2):

@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Any, Literal, TypedDict
 from .drain import Drain
 
 if TYPE_CHECKING:
-    from fastapi.params import Depends
     from pydantic import BaseModel
 
     from fastapi_canon.error import AnyError
@@ -64,7 +63,6 @@ class MountOptions(DefinitionOptions, total=False):
 class SocketDeclarationOptions(DefinitionOptions, total=False):
     raises: Sequence[AnyError]
     connection: NamespaceConnection
-    dependencies: Sequence[Depends]
     requires: Requirements
 
 

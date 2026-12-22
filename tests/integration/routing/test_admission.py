@@ -182,6 +182,41 @@ def test_admission_runs_in_order_and_closes_resources_before_accepting(
     )
 
 
+def test_router_gates_refuse_before_router_dependencies_run() -> None:
+    events: list[str] = []
+
+    @authenticated(error=Error(error=Denied, status=401, code="sign_in"))
+    async def signed_in(connection: HTTPConnection) -> User:
+        if "x-token" not in connection.headers:
+            raise Denied
+        return User(connection.headers["x-token"])
+
+    async def slot() -> AsyncIterator[None]:
+        events.append("take")
+        yield
+        events.append("release")
+
+    router = Router(requires=signed_in, dependencies=[Depends(slot)])
+
+    @router.socket("/live")
+    async def live(socket: Inject[Socket]) -> None:
+        events.append("handler")
+
+    feature = Feature(name="live", routers=[router])
+    app = Composition(features=[feature]).build(FastAPI())
+    with TestClient(app) as client:
+        with (
+            pytest.raises(WebSocketDenialResponse) as denied,
+            client.websocket_connect("/live"),
+        ):
+            pytest.fail("The handshake was accepted")
+        assert denied.value.status_code == 401
+        assert events == []
+        with client.websocket_connect("/live", headers={"X-Token": "ada"}) as socket:
+            assert socket.receive()["code"] == 1000
+    assert events == ["take", "handler", "release"]
+
+
 def failing_preparation_app(failure: str, events: list[str]) -> FastAPI:
     class Resources(Provider):
         @provide(scope=Scope.REQUEST)

@@ -78,8 +78,8 @@ share them.
 `accessible_project` runs in a REQUEST scope that closes before the connection is accepted.
 Return plain data from it, not a session or another open resource.
 
-To run code around the whole connection, pass a `yield` dependency in
-[`dependencies=`](01-services.md#capacity-across-connections).
+To run code around the whole connection, pass a `yield` dependency to
+[`Router(dependencies=...)`](01-services.md#capacity-across-connections).
 
 ## Authenticated connections
 

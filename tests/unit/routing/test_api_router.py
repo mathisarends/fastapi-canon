@@ -47,12 +47,13 @@ def test_invalid_endpoint_does_not_change_routes() -> None:
 
 
 def test_router_and_websocket_declarations_share_their_mount_options() -> None:
-    admission = {"raises", "dependencies", "requires"}
+    admission = {"raises", "requires"}
     declared = set(SocketDeclarationOptions.__annotations__) - {"connection"}
 
     assert set(WebSocketOptions.__annotations__) == declared - admission
     for decorator in (Router.stream, Router.socket):
         assert admission <= _keywords(decorator)
+        assert "dependencies" not in _keywords(decorator)
 
 
 def test_native_decorator_remains_available_without_router_options() -> None:
@@ -63,7 +64,16 @@ def test_native_decorator_remains_available_without_router_options() -> None:
 
 @pytest.mark.parametrize(
     "name",
-    ["path", "strict_errors", "resolver", "hooks", "before_accept", "error_mapper"],
+    [
+        "path",
+        "strict_errors",
+        "resolver",
+        "hooks",
+        "before_accept",
+        "error_mapper",
+        "context",
+        "dependencies",
+    ],
 )
 def test_adapter_options_are_rejected_before_registration(name: str) -> None:
     router = Router()
