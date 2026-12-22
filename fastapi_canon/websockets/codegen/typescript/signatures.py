@@ -88,31 +88,57 @@ def stream_connection(stream: BinaryStreamDecl) -> str:
     return "BinaryReceiver"
 
 
-def socket_signature(stream: BinaryStreamDecl | SocketDecl, returns: str) -> str:
+def socket_signature(
+    stream: BinaryStreamDecl | SocketDecl,
+    returns: str,
+    *,
+    options_type: str | None = None,
+) -> str:
     name = typescript_identifier(stream.operation_name)
-    if not stream.call_variables:
-        return _socket_return_signature(f"  {name}()", returns)
-    marker = "" if any(v.required for v in stream.call_variables) else "?"
     fields = [
         f"readonly {property_key(variable.name)}{'' if variable.required else '?'}: "
         f"{server_variable_type(variable)}"
         for variable in stream.call_variables
     ]
-    inline = f"  {name}(options{marker}: {{ {'; '.join(fields)} }}): {returns} {{"
+    args = []
+    if fields:
+        marker = "" if any(v.required for v in stream.call_variables) else "?"
+        path = f"input{marker}: {{ {'; '.join(fields)} }}"
+        if len(path) + 5 > TS_WIDTH:
+            body = "".join(f"      {field};\n" for field in fields)
+            path = f"input{marker}: {{\n{body}    }}"
+        args.append(path)
+    options = "{ readonly signal?: AbortSignal }"
+    if options_type:
+        options = f"{options_type} & {options}"
+    args.append(f"options?: {options}")
+    inline = f"  {name}({', '.join(args)}): {returns} {{"
     if len(inline) <= TS_WIDTH:
         return inline
-    body = "".join(f"    {field};\n" for field in fields)
-    return _socket_return_signature(
-        f"  {name}(options{marker}: {{\n{body}  }})", returns
-    )
+    if not fields and not options_type:
+        return (
+            f"  {name}(options?: {{\n"
+            "    readonly signal?: AbortSignal;\n"
+            f"  }}): {returns} {{"
+        )
+    params = "".join(f"    {arg},\n" for arg in args)
+    return f"  {name}(\n{params}  ): {returns} {{"
 
 
-def _socket_return_signature(prefix: str, returns: str) -> str:
-    inline = f"{prefix}: {returns} {{"
-    if len(inline.rsplit("\n", 1)[-1]) <= TS_WIDTH:
+def bound_socket(socket: SocketDecl) -> str:
+    assert socket.server_message is not None
+    assert socket.client_message is not None
+    incoming = ts_type(socket.server_message, _socket_model)
+    outgoing = ts_type(socket.client_message, _socket_model)
+    prefix = f"  {property_key(socket.name)}: Socket<"
+    inline = f"{prefix}{incoming}, {outgoing}>;"
+    if len(inline) <= TS_WIDTH:
         return inline
-    inner = returns.removeprefix("Promise<").removesuffix(">")
-    return f"{prefix}: Promise<\n    {inner}\n  > {{"
+    return f"{prefix}\n    {incoming},\n    {outgoing}\n  >;"
+
+
+def _socket_model(name: str) -> str:
+    return f'import("./models.js").{schema_name(name)}'
 
 
 def ts_type(
@@ -169,7 +195,7 @@ def _socket_endpoint(
         args = "".join(f"{indent}  {arg},\n" for arg in head)
         return f"{indent}{function}(\n{args}{indent}),"
     fields = [
-        f"{property_key(variable.name)}: options?.{property_key(variable.name)},"
+        f"{property_key(variable.name)}: input?.{property_key(variable.name)},"
         for variable in stream.call_variables
     ]
     hugged = f"{indent}{function}({', '.join(head)}, {{"

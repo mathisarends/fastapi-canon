@@ -60,6 +60,7 @@ echo = WebSocketNamespace("echo")
 )
 async def session(socket: Inject[Socket]) -> None:
     async for message in socket:
+        assert isinstance(message, str)
         await socket.send(f"echo:{message}")
 
 
@@ -312,6 +313,14 @@ async def test_python_bindings_can_export_identical_names(
         ([StaticBinding("a", _result(module="not-valid"))], "must be identifiers"),
         ([StaticBinding("a", _result(open="M"))], "open and session must differ"),
         (
+            [StaticBinding("a", SocketBinding("m", "", "open", "M", options="a.b"))],
+            "must name an exported type",
+        ),
+        (
+            [StaticBinding("a", SocketBinding("m", "", "open", "M", options="Local"))],
+            "options require TypeScript",
+        ),
+        (
             [StaticBinding("a", _result()), StaticBinding("b", _result())],
             "share the module name 'm'",
         ),
@@ -535,7 +544,7 @@ def _tools() -> tuple[str, str]:
 def test_bound_typescript_sockets_return_the_binding_session(
     echo_document: dict[str, Any], tmp_path: Path
 ) -> None:
-    pnpm, node = _tools()
+    pnpm, _ = _tools()
     output = tmp_path / "generated"
     deployed = {
         **echo_document,
@@ -583,10 +592,229 @@ def test_bound_typescript_sockets_return_the_binding_session(
     assert formatting.returncode == 0, formatting.stdout + formatting.stderr
     namespace = (output / "namespaces" / "echo.ts").read_text("utf-8")
     assert 'import * as socketBinding_echo from "../bindings/echo.js";' in namespace
-    assert "session(): Promise<socketBinding_echo.EchoSession>" in namespace
+    assert "Promise<socketBinding_echo.EchoSession>" in namespace
 
+    _run_typescript(tmp_path, _RUNNER)
+
+
+class ViewerBinding:
+    protocol = "viewer"
+    accepts_typed_messages = True
+
+    def bind(self, context: BindingContext) -> SocketBinding:
+        (socket,) = context.sockets
+        assert socket.name == "rooms.watch"
+        return SocketBinding("viewer", _VIEWER, "watch", "Viewer", options="Options")
+
+
+_VIEWER = """
+import type { BoundSockets } from "../sockets";
+
+type Signals = BoundSockets["rooms.watch"];
+export interface Viewer {
+  socket: Signals;
+  room: string;
+}
+
+export type Options = {
+  onGreeting?: (room: string) => void;
+};
+
+export async function watch(
+  socket: Signals,
+  options?: Options,
+): Promise<Viewer> {
+  const { room } = await socket.receive();
+  options?.onGreeting?.(room);
+  await socket.send({ reply: room });
+  if (false) {
+    // @ts-expect-error A greeting is not a client reply.
+    await socket.send({ room });
+  }
+  return { socket, room };
+}
+"""
+
+_TERMINAL = """
+import type { Socket } from "../sockets";
+
+export type Options = { onText?: (text: string) => void };
+export type Terminal = Socket;
+
+export async function open(socket: Socket, options?: Options): Promise<Terminal> {
+  const text = await socket.receive();
+  if (typeof text === "string") options?.onText?.(text);
+  return socket;
+}
+"""
+
+_VIEWER_RUNNER = """
+import { ViewerClient } from "./generated";
+
+type Listener = (event: {data?: string}) => void;
+const opened: Connection[] = [];
+class Connection {
+  readyState = 0;
+  binaryType = "blob";
+  closes = 0;
+  sent: string[] = [];
+  listeners = new Map<string, Listener[]>();
+
+  constructor(readonly url: string) {
+    opened.push(this);
+    if (!url.endsWith("/opening")) {
+      queueMicrotask(() => {
+        this.readyState = 1;
+        this.emit("open");
+        if (!url.endsWith("/pending")) {
+          this.emit("message", JSON.stringify({room: url.split("/").pop()}));
+        }
+      });
+    }
+  }
+
+  emit(key: string, data?: string) {
+    this.listeners.get(key)?.forEach(listener => listener({data}));
+  }
+  addEventListener(key: string, listener: Listener) {
+    const listeners = this.listeners.get(key) ?? [];
+    listeners.push(listener);
+    this.listeners.set(key, listeners);
+  }
+  send(data: string) { this.sent.push(data); }
+  close() {
+    this.closes++;
+    this.emit("close");
+  }
+}
+
+async function main() {
+  const client = await ViewerClient.connect({
+    baseUrl: "wss://service.example/api",
+    socketConnectionFactory: (url) => new Connection(String(url)) as never,
+  });
+  const calls: string[] = [];
+  const [a, b] = await Promise.all(["a", "b"].map(room =>
+    client.rooms.watch({room}, {onGreeting: value => calls.push(room + value)})
+  ));
+  if (calls.sort().join(",") !== "aa,bb") throw new Error("Callbacks leaked");
+  for (const [i, viewer] of [a, b].entries()) {
+    if (opened[i].sent[0] !== JSON.stringify({reply: viewer.room}))
+      throw new Error("Wrong encoding");
+    await viewer.socket.close();
+  }
+  if (false) {
+    // @ts-expect-error Options come from the binding.
+    await client.rooms.watch({room:"a"}, {onGreeting: 123});
+  }
+  for (const room of ["opening", "pending"]) {
+    const abort = new AbortController();
+    const pending = client.rooms.watch({room}, {signal: abort.signal});
+    await new Promise(resolve => setTimeout(resolve, 0));
+    abort.abort();
+    const error = await pending.catch(reason => reason);
+    if (error !== abort.signal.reason || opened.at(-1)?.closes !== 1)
+      throw new Error("Abort must release exactly one socket");
+  }
+  const failed = await client.rooms.watch({room:"failed"}, {
+    onGreeting: () => { throw new Error("setup failed"); }
+  }).catch(e => e);
+  if (failed.message !== "setup failed" || opened.at(-1)?.closes !== 1)
+    throw new Error("Failed setup leaked its socket");
+  const stopped = AbortSignal.abort();
+  const reason = await client.rooms.watch({room:"never"}, {signal: stopped})
+    .catch(e => e);
+  if (reason !== stopped.reason || opened.length !== 5)
+    throw new Error("Already aborted call opened a socket");
+  let text = "";
+  const terminal = await client.terminal({onText: line => { text = line; }});
+  if (opened.at(-1)?.url !== "wss://service.example/api/terminal")
+    throw new Error("Terminal must use the configured base URL");
+  if (text !== '{"room":"terminal"}')
+    throw new Error("Raw terminal data must remain text");
+  await terminal.close();
+  await client.close();
+
+  let released = 0;
+  const custom = new ViewerClient({}, {
+    socketOpener: async () => ({
+      receive: async () => "late",
+      send: async () => {},
+      close: async () => { released++; },
+    }),
+  });
+  const cancel = new AbortController();
+  const late = custom.terminal({signal: cancel.signal});
+  cancel.abort();
+  const failure = await late.catch(reason => reason);
+  if (failure !== cancel.signal.reason || released !== 1)
+    throw new Error("Late transport leaked after cancellation");
+  await custom.close();
+}
+void main();
+"""
+
+
+def test_typed_binding_preserves_message_direction_and_call_lifetime(
+    tmp_path: Path,
+) -> None:
+    def message(key: str) -> dict[str, Any]:
+        return {
+            "type": "object",
+            "properties": {key: {"type": "string"}},
+            "required": [key],
+            "additionalProperties": False,
+        }
+
+    document = {
+        "components": {
+            "schemas": {"Hello": message("room"), "Reply": message("reply")}
+        },
+        "x-canon-sockets": [
+            {
+                "name": "rooms.watch",
+                "url": "ws://localhost/{room}",
+                "variables": {"room": {"default": "{room}"}},
+                "messageTypes": ["text"],
+                "x-canon-protocol": {"name": "viewer"},
+                "messages": {
+                    "client": {"$ref": "#/components/schemas/Reply"},
+                    "server": {"$ref": "#/components/schemas/Hello"},
+                },
+            },
+            {
+                "name": "terminal",
+                "url": "{baseUrl}/terminal",
+                "variables": {"baseUrl": {"default": "ws://localhost"}},
+                "messageTypes": ["text"],
+                "x-canon-protocol": {"name": "terminal"},
+            },
+        ],
+    }
+    generate_typescript_client(
+        document,
+        tmp_path / "generated",
+        TypeScriptClientOptions(
+            client_name="ViewerClient",
+            with_transport="websocket",
+            bindings=(
+                ViewerBinding(),
+                StaticBinding(
+                    "terminal",
+                    SocketBinding(
+                        "terminal", _TERMINAL, "open", "Terminal", options="Options"
+                    ),
+                ),
+            ),
+        ),
+    )
+    _run_typescript(tmp_path, _VIEWER_RUNNER)
+
+
+def _run_typescript(tmp_path: Path, source: str) -> None:
+    pnpm, node = _tools()
     runner = tmp_path / "bound.test.ts"
-    runner.write_text(dedent(_RUNNER), encoding="utf-8", newline="\n")
+    runner.write_text(dedent(source), encoding="utf-8", newline="\n")
     compiled = tmp_path / "compiled"
     type_check = subprocess.run(
         [

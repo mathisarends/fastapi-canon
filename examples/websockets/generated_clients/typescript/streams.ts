@@ -6,6 +6,7 @@ import {
   RpcStreamClosed,
   RpcStreamFailed,
   RpcStreamRefused,
+  openConnection,
   resolveEndpointUrl,
 } from "./core.js";
 
@@ -46,6 +47,7 @@ export type BinaryInputTransport = BinaryStreamTransport & {
 
 export type BinaryStreamOpener = (
   endpoint: BinaryStreamEndpoint,
+  signal?: AbortSignal,
 ) => Promise<BinaryStreamTransport>;
 
 /** Raised when the server did not close a completed upload in time. */
@@ -261,6 +263,7 @@ export type BinaryWebSocketFactory = (
 ) => BinaryWebSocket;
 
 export type BinaryWebSocketOptions = {
+  readonly signal?: AbortSignal | undefined;
   readonly incomingQueueSize?: number | undefined;
   readonly socketFactory?: BinaryWebSocketFactory | undefined;
 };
@@ -334,10 +337,14 @@ export class BinaryWebSocketStream implements BinaryStreamTransport {
     if (!Number.isInteger(incomingQueueSize) || incomingQueueSize <= 0) {
       throw new Error("incomingQueueSize must be a positive integer");
     }
+    options.signal?.throwIfAborted();
     const socket = socketFactory(endpoint.url, endpoint.subprotocols);
-    socket.binaryType = "arraybuffer";
-    await waitForOpen(socket);
-    return new BinaryWebSocketStream(socket, endpoint, incomingQueueSize);
+    return openConnection(
+      socket,
+      options.signal,
+      () => new BinaryWebSocketStream(socket, endpoint, incomingQueueSize),
+      () => waitForOpen(socket),
+    );
   }
 
   receive(): Promise<ArrayBuffer> {

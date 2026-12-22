@@ -20,6 +20,7 @@
     return {{ rpc }}.openStream(
 {{ item | stream_endpoint(rpc) }}
       (transport) => new {{ item | stream_connection }}(transport),
+      options?.signal,
     );
   }
 {% endmacro %}
@@ -29,6 +30,7 @@
     return {{ rpc }}.openSocket(
 {{ item | socket_handle_endpoint(rpc) }}
 {{ item | socket_handle_connect }}
+      options?.signal,
     );
   }
 {% endmacro %}

@@ -1,0 +1,23 @@
+from collections.abc import Set
+from importlib.resources import files as resource_files
+
+from fastapi_canon.codegen.problems import problem_runtime
+from fastapi_canon.codegen.templating import template_environment
+
+
+def runtime_files(flags: Set[str]) -> dict[str, str]:
+    env = template_environment("fastapi_canon.codegen", trim_blocks=True)
+    files = {
+        "src/context.ts": env.get_template("app-context.ts.j2").render(flags=flags),
+        "src/runtime/auth.ts": env.get_template("app-auth.ts.j2").render(flags=flags),
+        "src/runtime/http-errors.ts": resource_files("fastapi_canon.sse.codegen")
+        .joinpath("templates/errors.ts")
+        .read_text(encoding="utf-8"),
+        "src/runtime/http.ts": env.get_template("app-http.ts").render(),
+        "src/runtime/problem.ts": problem_runtime("typescript"),
+    }
+    if "webrtc" in flags:
+        files["src/runtime/webrtc.ts"] = env.get_template("app-webrtc.ts").render()
+    if "notifications" in flags:
+        files["src/runtime/observe.ts"] = env.get_template("app-observe.ts").render()
+    return files

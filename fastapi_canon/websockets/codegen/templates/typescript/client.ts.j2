@@ -179,29 +179,33 @@ export class {{ client_name }} {
       retryAttemptTimeoutMs: options.retryAttemptTimeoutMs,
       notificationQueueSize: options.notificationQueueSize,
       onOverflow: options.onOverflow,
-{% if binary_streams %}      streamOpener: async (endpoint) => {
+{% if binary_streams %}      streamOpener: async (endpoint, signal) => {
         const credentials = await resolveWebSocketCredentials(
           endpoint.url,
           endpoint.subprotocols,
           options.credentials,
+          signal,
         );
         return BinaryWebSocketStream.open(
           { ...endpoint, ...credentials },
           {
+            signal,
             socketFactory: options.streamSocketFactory,
             incomingQueueSize: options.streamQueueSize,
           },
         );
       },
-{% endif %}{% if sockets %}      socketOpener: async (endpoint) => {
+{% endif %}{% if sockets %}      socketOpener: async (endpoint, signal) => {
         const credentials = await resolveWebSocketCredentials(
           endpoint.url,
           endpoint.subprotocols,
           options.credentials,
+          signal,
         );
         return SocketConnectionStream.open(
           { ...endpoint, ...credentials },
           {
+            signal,
             socketFactory: options.socketConnectionFactory,
             incomingQueueSize: options.socketQueueSize,
           },

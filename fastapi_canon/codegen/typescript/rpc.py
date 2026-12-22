@@ -1,4 +1,5 @@
 from itertools import chain
+from pathlib import Path
 from typing import Any
 
 from fastapi_canon.codegen.errors import UnsupportedContractError
@@ -11,12 +12,18 @@ from .transports import MODELS, SIGNAL, Transports, include_runtime
 
 
 def rpc_transport(
-    result: Transports, document: dict[str, Any], types: SchemaTypes
+    result: Transports,
+    document: dict[str, Any],
+    types: SchemaTypes,
+    *,
+    bindings: tuple[str, ...],
+    contract: Path,
 ) -> None:
     from fastapi_canon.websockets.codegen import (
         TypeScriptClientOptions,
         build_ir,
     )
+    from fastapi_canon.websockets.codegen.bindings import load_binding
     from fastapi_canon.websockets.codegen.ir import (
         BinaryStreamDecl,
         NotificationDecl,
@@ -41,7 +48,12 @@ def rpc_transport(
         )
     files = render_files(
         ir,
-        TypeScriptClientOptions(client_name="RpcClient", with_transport="websocket"),
+        TypeScriptClientOptions(
+            client_name="RpcClient",
+            with_transport="websocket",
+            bindings=tuple(map(load_binding, bindings)),
+            contract=contract,
+        ),
         shared_models=SharedModels(module=MODELS, names=types.models.rpc_names()),
     )
     files["problem.ts"] = 'export * from "../problem.js";\n'

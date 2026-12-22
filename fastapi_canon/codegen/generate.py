@@ -4,14 +4,14 @@ import json
 import shutil
 import subprocess
 from collections.abc import Callable, Mapping
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import nullcontext, redirect_stderr, redirect_stdout
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
 
-from fastapi_canon.cli.application import open_application
+from fastapi_canon.cli.application import application_path, open_application
 from fastapi_canon.contracts import Contracts, ContractSelection, export_contracts
 from fastapi_canon.errors import ConfigurationError
 
@@ -106,7 +106,12 @@ def generate(
         if target.generator != "external":
             source = filtered.get(target.name)
             inputs = dict(source.documents) if source is not None else documents
-            expected, writer = _render(target, inputs, config.contracts)
+            with (
+                application_path(root)
+                if target.options.get("bindings")
+                else nullcontext()
+            ):
+                expected, writer = _render(target, inputs, config.contracts)
             assert target.output is not None
             for name in expected:
                 _regular(target.output / name)

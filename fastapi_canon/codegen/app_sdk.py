@@ -18,6 +18,7 @@ class AppSdkGenerator:
         "typescript": frozenset(
             {
                 "package-name",
+                "bindings",
                 "include-bundles",
                 "include-tags",
                 "include-operations",
@@ -63,8 +64,9 @@ class AppSdkGenerator:
             from .typescript import typescript_files
 
             files = typescript_files(
-                target.options.get("package-name", "app-client"),
+                target,
                 documents,
+                contract=contracts / "openrpc.json",
                 models=models,
                 names=names,
             )

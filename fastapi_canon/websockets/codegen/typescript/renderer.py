@@ -40,6 +40,7 @@ from .naming import (
     typescript_identifier,
 )
 from .signatures import (
+    bound_socket,
     is_discriminator,
     is_null,
     method_signature,
@@ -228,13 +229,20 @@ class _Renderer:
         )
 
     def sockets(self) -> str:
-        return self.module(
-            self._template(
-                "sockets",
-                sockets=self._ir.sockets,
-                with_websocket=self.options.with_transport == "websocket",
-            )
+        body = self._template(
+            "sockets",
+            sockets=self._ir.sockets,
+            with_websocket=self.options.with_transport == "websocket",
         )
+        bound = [
+            bound_socket(socket)
+            for socket in self._ir.sockets
+            if self._socket_binding(socket) is not None
+            and socket.client_message is not None
+        ]
+        if bound:
+            body += "\n\nexport type BoundSockets = {\n" + "\n".join(bound) + "\n};"
+        return self.module(body)
 
     def api(self, root_node: NamespaceViewNode) -> str:
         root = "../"
@@ -560,7 +568,12 @@ class _Renderer:
                 f"Socket<{ts_type(socket.server_message)}, "
                 f"{ts_type(socket.client_message)}>"
             )
-        return socket_signature(socket, f"Promise<{session}>")
+        options = (
+            None
+            if binding is None or binding.options is None
+            else f"socketBinding_{binding.module}.{binding.options}"
+        )
+        return socket_signature(socket, f"Promise<{session}>", options_type=options)
 
     def _socket_handle_connect(self, socket: SocketDecl) -> str:
         binding = self._socket_binding(socket)
@@ -583,10 +596,15 @@ class _Renderer:
                 "          transport,\n          endpoint,\n          true,\n        ),"
             )
         open_binding = f"socketBinding_{binding.module}.{binding.open}"
-        inline = f"      (transport, endpoint) => {open_binding}({create}),"
+        args = [create] if binding.options is None else [create, "options"]
+        invocation = f"{open_binding}({', '.join(args)}),"
+        inline = f"      (transport, endpoint) => {invocation}"
         if len(inline) <= TS_WIDTH:
             return inline
-        return f"      (transport, endpoint) =>\n        {open_binding}({create}),"
+        if len(invocation) + 8 > TS_WIDTH:
+            arguments = "".join(f"          {arg},\n" for arg in args)
+            invocation = f"{open_binding}(\n{arguments}        ),"
+        return f"      (transport, endpoint) =>\n        {invocation}"
 
     def _socket_binding(self, socket: SocketDecl) -> SocketBinding | None:
         if socket.protocol is None:
