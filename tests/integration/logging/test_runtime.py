@@ -14,13 +14,14 @@ import pytest
 import structlog
 from fastapi import FastAPI, Response
 from fastapi.testclient import TestClient
-from pydantic import SecretBytes, SecretStr
+from pydantic import BaseModel, SecretBytes, SecretStr
 from starlette.responses import PlainTextResponse
 from structlog.contextvars import bind_contextvars, bound_contextvars, get_contextvars
 
 from fastapi_canon import (
     Composition,
     Feature,
+    Router,
     Service,
     WebSocket,
     WebSocketNamespace,
@@ -35,6 +36,7 @@ from fastapi_canon.logging import (
     RequestLogging,
     activate_logging,
 )
+from fastapi_canon.websockets.adapters.opentelemetry import OpenTelemetry
 from tests.fixtures.telemetry import SpanCapture
 
 logger = structlog.get_logger(__name__)
@@ -286,6 +288,71 @@ def test_websocket_logging_and_telemetry_follow_the_application(
             == request["trace_id"]
             == f"{span.context.trace_id:032x}"
         )
+
+
+class Ping(BaseModel):
+    value: int
+
+
+def test_websocket_routes_carry_the_composition_prefix(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    tasks = WebSocketNamespace("tasks")
+
+    @tasks.method()
+    async def ping() -> str:
+        return "pong"
+
+    with SpanCapture() as capture:
+        tracing = OpenTelemetry(
+            tracer_provider=capture.provider, metrics=False, connection_spans=True
+        )
+        router = Router(prefix="/media", namespace="media")
+        router.include_websocket(
+            WebSocket("/ws/{tenant}", namespaces=[tasks], middleware=[tracing])
+        )
+
+        @router.stream(
+            "/frames", content_type="application/octet-stream", middleware=[tracing]
+        )
+        async def frames() -> AsyncIterator[bytes]:
+            yield b"frame"
+
+        @router.socket("/echo", middleware=[tracing])
+        async def echo(message: Ping) -> Ping:
+            return message
+
+        app = Composition(
+            prefix="/api/v1",
+            features=[Feature(name="media", routers=[router])],
+            service="media",
+            logging=Logging(),
+        ).build(FastAPI())
+        with TestClient(app) as client:
+            with client.websocket_connect("/api/v1/media/ws/acme") as socket:
+                socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "tasks.ping"})
+                assert socket.receive_json()["result"] == "pong"
+            with client.websocket_connect("/api/v1/media/frames") as socket:
+                assert socket.receive_bytes() == b"frame"
+            with client.websocket_connect("/api/v1/media/echo") as socket:
+                socket.send_json({"value": 1})
+                assert socket.receive_json() == {"value": 1}
+        routes = {
+            "/api/v1/media/ws/{tenant}",
+            "/api/v1/media/frames",
+            "/api/v1/media/echo",
+        }
+        records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+        assert {
+            record["route"]
+            for record in records
+            if record["event"].startswith("websocket.")
+        } == routes
+        spans = capture.spans
+        assert {span.attributes["canon.websocket.route"] for span in spans} == routes
+        assert {span.name for span in spans if span.name.startswith("WS ")} == {
+            f"WS {route}" for route in routes
+        }
 
 
 def test_excluded_websocket_does_not_create_websocket_spans() -> None:
