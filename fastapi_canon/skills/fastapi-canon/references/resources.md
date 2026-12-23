@@ -1,7 +1,7 @@
 # Choose a transaction boundary
 
 Import `Database` from `fastapi_canon.integrations.database`. Pair
-`FeatureIntegrations(tables=[ProjectRow])` with `AppIntegrations(database=Database(url=...))`.
+`Feature(tables=[ProjectRow])` with `Composition(database=Database(url=...))`.
 Inject `AsyncSession` into repositories. The request commits on success and
 rolls back when an exception escapes.
 

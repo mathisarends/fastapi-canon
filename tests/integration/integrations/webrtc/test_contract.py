@@ -7,7 +7,6 @@ from fastapi import FastAPI, Query
 
 from fastapi_canon import Bundle, Composition, Feature, export_contracts
 from fastapi_canon.contracts import ContractSelection
-from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 from fastapi_canon.integrations.webrtc import IceServer, Peer, WebRTC, webrtc
 
 
@@ -30,18 +29,14 @@ def test_export_mounted_viewer_without_opening_peer_or_issuing_credentials() -> 
     def servers() -> list[IceServer]:
         raise AssertionError("Export requested credentials")
 
-    cameras = Feature(name="cameras", integrations=FeatureIntegrations(webrtc=[watch]))
-    sessions = Feature(
-        name="sessions", integrations=FeatureIntegrations(webrtc=[video])
-    )
+    cameras = Feature(name="cameras", webrtc=[watch])
+    sessions = Feature(name="sessions", webrtc=[video])
     bundle = Bundle(name="viewer", features=[cameras])
     child = Composition(
         features=[sessions],
         bundles=[bundle],
         prefix="/v1",
-        integrations=AppIntegrations(
-            webrtc=WebRTC(ice_servers=servers, connection_timeout_seconds=15)
-        ),
+        webrtc=WebRTC(ice_servers=servers, connection_timeout_seconds=15),
     ).build(FastAPI())
     app = FastAPI()
     app.mount("/api", child)
@@ -93,7 +88,7 @@ def test_query_alias_cannot_hide_a_viewer_path_argument() -> None:
         for peer in tuple[Peer, ...]():
             yield peer
 
-    feature = Feature(name="live", integrations=FeatureIntegrations(webrtc=[watch]))
+    feature = Feature(name="live", webrtc=[watch])
     app = Composition(features=[feature]).build(FastAPI())
     with pytest.raises(ValueError, match="room"):
         export_contracts(app)

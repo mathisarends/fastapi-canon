@@ -39,7 +39,7 @@ def check_integration_routes(
     root = root_router(composition, routers)
     inherited = root.dependencies if root is not None else ()
     enabled: dict[object, Integration] = {
-        type(item): item for item in composition.integrations.enabled
+        type(item): item for item in composition.all_integrations
     }
     for owner, path, mounted in entries:
         dependencies = getattr(mounted, "dependencies", ())
@@ -90,7 +90,7 @@ def gate_types(
     per_call: set[type] = set()
     inherited = root.dependencies if root is not None else ()
     for feature in composition.all_features:
-        for part in feature.integrations.parts:
+        for part in feature.all_integrations:
             if isinstance(part, IntegrationRoute):
                 dependencies = (*inherited, *getattr(part, "dependencies", ()))
                 path = getattr(part, "path", feature.name)
@@ -149,7 +149,7 @@ def _attached_entries(
     for feature in composition.all_features:
         entries.extend(
             _AttachedEntry(feature.name, getattr(part, "path", ""), part)
-            for part in feature.integrations.parts
+            for part in feature.all_integrations
             if isinstance(part, IntegrationRoute)
         )
     return entries

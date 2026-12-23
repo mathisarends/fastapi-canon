@@ -4,7 +4,6 @@ from typing import Annotated, Literal
 from fastapi import FastAPI, Query
 
 from fastapi_canon import Composition, Feature
-from fastapi_canon.integrations import FeatureIntegrations
 from fastapi_canon.integrations.webrtc import Peer, webrtc
 
 
@@ -33,9 +32,7 @@ async def listen() -> AsyncIterator[Peer]:
 app = Composition(
     prefix="/api/v1",
     features=[
-        Feature(name="sessions", integrations=FeatureIntegrations(webrtc=[video])),
-        Feature(
-            name="cameras", integrations=FeatureIntegrations(webrtc=[watch, listen])
-        ),
+        Feature(name="sessions", webrtc=[video]),
+        Feature(name="cameras", webrtc=[watch, listen]),
     ],
 ).build(FastAPI())

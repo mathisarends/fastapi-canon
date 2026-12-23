@@ -17,7 +17,6 @@ from starlette.types import Scope as ASGIScope
 
 from fastapi_canon import Composition, Feature, Inject, Router
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations import AppIntegrations
 from fastapi_canon.integrations.opentelemetry import Telemetry
 
 
@@ -334,10 +333,8 @@ def test_startup_failure_unwinds_the_composed_lifespan(placement: str) -> None:
     provider.provide(broken)
     app = Composition(
         features=[_feature(provider)],
-        integrations=AppIntegrations(
-            telemetry=replace(
-                Telemetry.disabled(), shutdown=lambda: events.append("shutdown")
-            )
+        telemetry=replace(
+            Telemetry.disabled(), shutdown=lambda: events.append("shutdown")
         ),
         **{placement: [_declared(NeedsBroken)]},
     ).build(FastAPI())

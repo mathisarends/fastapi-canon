@@ -1,5 +1,4 @@
 from fastapi_canon import Feature
-from fastapi_canon.integrations import FeatureIntegrations
 
 from .infrastructure.di import UserProvider
 from .infrastructure.outbox import pending
@@ -12,5 +11,5 @@ feature = Feature(
     routers=[router],
     background=[background],
     providers=[UserProvider],
-    integrations=FeatureIntegrations(tables=[users, pending]),
+    tables=[users, pending],
 )

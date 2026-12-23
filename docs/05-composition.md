@@ -197,40 +197,39 @@ application container.
 
 ## Integrations
 
-Declare what each feature contributes in `FeatureIntegrations`. Configure shared
-services once in `AppIntegrations`.
-
 ```python
-from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 from fastapi_canon.integrations.mcp import Mcp, McpMount
-from fastapi_canon.integrations.opentelemetry import Instrumentation, Telemetry
+from fastapi_canon.integrations.opentelemetry import Telemetry
 
 projects = Feature(
     name="projects",
     routers=[router],
-    integrations=FeatureIntegrations(
-        mcp=[McpMount(server=projects_mcp, namespace="projects")],
-        instrumentation=[Instrumentation(port=ProjectRepository)],
-    ),
+    mcp=[McpMount(server=projects_mcp, namespace="projects")],
+    instrumentation=[ProjectRepository],
 )
 app = Composition(
     features=[projects],
-    integrations=AppIntegrations(mcp=Mcp(path="/mcp"), telemetry=Telemetry()),
+    mcp=Mcp(path="/mcp"),
+    telemetry=Telemetry(),
 ).build(FastAPI())
 ```
 
-[Database](09-database.md), [telemetry](10-observability.md) and [MCP](12-mcp.md)
-require explicit configuration. A missing integration fails at build time.
-[WebRTC](11-webrtc.md) supplies defaults when a feature contributes an endpoint.
+| Integration | On `Feature` | On `Composition` |
+| --- | --- | --- |
+| [Database](09-database.md) | `tables=` | `database=` |
+| [Telemetry](10-observability.md) | `instrumentation=` | `telemetry=` |
+| [MCP](12-mcp.md) | `mcp=` | `mcp=` |
+| [WebRTC](11-webrtc.md) | `webrtc=` | `webrtc=`, optional |
+| Your own | `integrations=[part]` | `integrations=[service]` |
 
-Use `FeatureIntegrations(custom=[part])` and `AppIntegrations(custom=[service])`
-for your own integrations. If your `Integration` takes no arguments, set
-`auto_enable: ClassVar[bool] = True` on the class to let Canon create a
-default instance when a feature contributes a part. All features share
-that instance. An explicit configuration takes precedence.
+Missing `Composition` settings fail at build time.
+
+If your `Integration` subclass takes no arguments, set
+`auto_enable: ClassVar[bool] = True` to let Canon create one shared instance
+when a feature needs it. Explicit configuration takes precedence.
 
 If it adds routes, apply the `prefix` and `dependencies` of
-`context.root_router` to keep them behind the shared gates.
+`context.root_router` to keep the shared gates.
 
 ## Overriding providers in tests
 
@@ -250,16 +249,17 @@ Rebinding an existing dependency in this phase fails preflight.
 ```python
 app = composition.for_test(
     features=["watchlist"],
-    integrations=AppIntegrations(
-        database=test_database, telemetry=Telemetry.disabled()
-    ),
+    database=Database.for_test(),
+    telemetry=None,
 ).build(FastAPI())
 ```
 
 Named features contribute their routes, lifespans, checks and parts for enabled
 integrations. Every feature contributes its providers, errors and exception
-handlers. Omit `integrations=` to inherit settings, pass `AppIntegrations(...)` to
-replace them, or use `AppIntegrations()` to disable all integrations.
+handlers.
+
+Integrations you omit keep their settings, including the production database.
+Pass a value to replace one or `None` to disable it. Use `[]` for your own.
 
 Unknown names fail immediately and missing providers fail at build.
 Combine it with `.override(...)`; the original composition stays unchanged.

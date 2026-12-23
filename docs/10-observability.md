@@ -171,27 +171,25 @@ messages. Each reload or worker process gets its own instance ID.
 Install `fastapi-canon[otel]` and add `Telemetry` to your composition.
 
 ```python
-from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 from fastapi_canon.integrations.opentelemetry import Instrumentation, Telemetry, console
 
 tasks = Feature(
     name="tasks",
     routers=[router],
     providers=[TaskProvider],
-    integrations=FeatureIntegrations(
-        instrumentation=[
-            Instrumentation(port=TaskRepository),
-            Instrumentation(port=TaskService, expected=[TaskNotFound]),
-        ],
-    ),
+    instrumentation=[
+        TaskRepository,
+        Instrumentation(TaskService, expected=[TaskNotFound]),
+    ],
 )
 app = Composition(
     service="tasks",
     features=[tasks],
-    integrations=AppIntegrations(telemetry=Telemetry(sdk=console())),
+    telemetry=Telemetry(sdk=console()),
 ).build(FastAPI())
 ```
 
+List a class to instrument it. Wrap it in `Instrumentation` to set options.
 Every public `async` method of an instrumented port gets a span, nested under
 FastAPI's HTTP span. Declared errors below 500 and `expected=` exceptions are not
 recorded as failures.

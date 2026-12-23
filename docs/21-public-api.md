@@ -50,7 +50,7 @@ scope.
 | Telemetry declarations | `fastapi_canon.integrations.opentelemetry.Telemetry`, `Instrumentation`, `ResourceInstrumentation`, `SdkProviders`, `SdkFactory`, `console` | [Telemetry](10-observability.md) |
 | HTTP client and engine instrumentation | `HttpxClients`, `instrument_httpx` in `.opentelemetry.httpx`; `SqlAlchemyEngines`, `instrument_sqlalchemy` in `.opentelemetry.sqlalchemy` | [Resources](10-observability.md#useful-options) |
 | MCP features | `fastapi_canon.integrations.mcp.McpServer`, `McpMount`, `McpScope`, `Mcp`, `DeclaredToolError` | [MCP](12-mcp.md) |
-| Integration settings | `AppIntegrations` and `FeatureIntegrations` from `fastapi_canon.integrations` | [Integrations](05-composition.md#integrations) |
+| Integration settings | `tables=`, `instrumentation=`, `mcp=`, `webrtc=` on `Feature`; `database=`, `telemetry=`, `mcp=`, `webrtc=` on `Composition` | [Integrations](05-composition.md#integrations) |
 | Custom integrations | `fastapi_canon.integration.Integration`, `IntegrationPart`, `IntegrationContext`, `Installer`, `IntegrationError`, `IntegrationRoute`, `RouteContext`, `ContractExporter`, `attach_route` | [Integrations](05-composition.md#integrations) |
 | Generator extensions | `fastapi_canon.codegen.generators.Generator`, `TargetConfig`, `Rendering` | [Generator registration](22-contracts.md#client-generation) |
 
@@ -62,7 +62,6 @@ a leading underscore, and may change in any release. Run the source checker with
 
 ```python
 from fastapi_canon import Composition, Feature, Inject, Router, WebSocket
-from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 from fastapi_canon.integrations.opentelemetry import Instrumentation, Telemetry
 from fastapi_canon.websockets import Socket
 ```

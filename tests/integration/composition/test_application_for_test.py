@@ -18,7 +18,6 @@ from fastapi_canon.integration import (
     IntegrationContext,
     ProviderContext,
 )
-from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 
 
 class NotSignedInError(Exception):
@@ -125,28 +124,29 @@ def test_for_test_rejects_an_unknown_feature() -> None:
     ("feature", "integrations", "expected"),
     [
         pytest.param("time", None, (200, ["clock.start", "clock.stop"]), id="selected"),
-        pytest.param("time", AppIntegrations(), (404, []), id="disabled-integration"),
+        pytest.param("time", [], (404, []), id="disabled-integration"),
         pytest.param("other", None, (404, []), id="unselected"),
     ],
 )
 def test_for_test_mounts_only_selected_parts_of_enabled_integrations(
     feature: str,
-    integrations: AppIntegrations | None,
+    integrations: list[Integration] | None,
     expected: tuple[int, list[str]],
 ) -> None:
     events: list[str] = []
     production = Composition(
         features=[
-            Feature(
-                name="time", integrations=FeatureIntegrations(custom=[ClockMount()])
-            ),
+            Feature(name="time", integrations=[ClockMount()]),
             Feature(name="other"),
         ],
-        integrations=AppIntegrations(custom=[Clocks(events)]),
+        integrations=[Clocks(events)],
     )
-    app = production.for_test(features=[feature], integrations=integrations).build(
-        FastAPI()
+    selected = (
+        production.for_test(features=[feature])
+        if integrations is None
+        else production.for_test(features=[feature], integrations=integrations)
     )
+    app = selected.build(FastAPI())
     with TestClient(app) as client:
         status = client.get("/clock").status_code
 
@@ -162,13 +162,11 @@ def test_for_test_reports_a_dependency_of_an_omitted_integration_at_build() -> N
 
     production = Composition(
         features=[Feature(name="time", routers=[router])],
-        integrations=AppIntegrations(custom=[Clocks([])]),
+        integrations=[Clocks([])],
     )
 
     with pytest.raises(FeatureConfigurationError, match="Clock"):
-        production.for_test(features=["time"], integrations=AppIntegrations()).build(
-            FastAPI()
-        )
+        production.for_test(features=["time"], integrations=[]).build(FastAPI())
 
 
 def _production(events: list[str]) -> Composition:

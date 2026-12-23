@@ -52,7 +52,6 @@ def _observation_check(*, enabled: bool) -> None:
     from dishka import FromDishka, Provider, Scope, provide
     from dishka.integrations.fastapi import inject
     from fastapi_canon import Composition, Feature, Router
-    from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
     from fastapi_canon.integrations.opentelemetry import Instrumentation, Telemetry
 
     global_provider = None
@@ -82,14 +81,10 @@ def _observation_check(*, enabled: bool) -> None:
                 name="observed",
                 providers=[Dependencies],
                 routers=[router],
-                integrations=FeatureIntegrations(
-                    instrumentation=[Instrumentation(port=Ping)]
-                ),
+                instrumentation=[Instrumentation(port=Ping)],
             ),
         ),
-        integrations=AppIntegrations(
-            telemetry=Telemetry() if enabled else Telemetry.disabled()
-        ),
+        telemetry=Telemetry() if enabled else Telemetry.disabled(),
     ).build(FastAPI())
     with TestClient(app) as client:
         assert client.get("/observed").json() == "pong"

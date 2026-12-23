@@ -9,7 +9,6 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import URL, select
 
 from fastapi_canon import Composition, Feature
-from fastapi_canon.integrations import AppIntegrations
 from fastapi_canon.integrations.database import Database
 
 from .features.user.application.ports import SendMail
@@ -36,9 +35,7 @@ async def _main(directory: Path) -> None:
     mailbox = DeliverLocally()
     mail = Feature(name="mail", providers=[MailProvider(mailbox)])
     database = Database(url=URL.create("sqlite", database=str(directory / "users.db")))
-    composition = Composition(
-        features=[mail, feature], integrations=AppIntegrations(database=database)
-    )
+    composition = Composition(features=[mail, feature], database=database)
     app = composition.build(FastAPI())
 
     async with database.open_engine() as engine:

@@ -3,6 +3,37 @@
 Apply the steps between your installed and target versions, oldest first.
 For older releases, follow the linked guides for complete instructions.
 
+## Update integration settings
+
+Pass settings directly to `Feature` and `Composition`.
+
+```python
+tasks = Feature(
+    name="tasks",
+    tables=[TaskRow],
+    instrumentation=[TaskRepository],
+)
+app = Composition(features=[tasks], database=database, telemetry=Telemetry())
+```
+
+| Previous | Replacement |
+| --- | --- |
+| `integrations=FeatureIntegrations(tables=[Row])` | `tables=[Row]`, likewise `instrumentation=`, `mcp=` and `webrtc=` |
+| `integrations=AppIntegrations(database=db)` | `database=db`, likewise `telemetry=`, `mcp=` and `webrtc=` |
+| `custom=[item]` in either class | `integrations=[item]` |
+| `feature.integrations.parts` | `feature.all_integrations` |
+| `composition.integrations.enabled` | `composition.all_integrations` |
+
+`for_test()` now replaces only the integrations you pass and inherits the rest.
+Pass `None` for each integration your previous `AppIntegrations(...)` left out,
+so tests don't connect to the production database.
+
+```python
+composition.for_test(features=["tasks"], database=None, telemetry=Telemetry.disabled())
+```
+
+Pass `integrations=[]` to disable your own.
+
 ## Upgrade to 0.43.0
 
 Apply the [breaking changes](../CHANGELOG.md#0430---2026-12-22) for the transports
@@ -164,26 +195,18 @@ router = Router(prefix="/projects", include=[legacy])
 
 ### Integration settings
 
-Import `FeatureIntegrations` and `AppIntegrations` from `fastapi_canon.integrations`.
-Replace lists passed to `integrations=` with the corresponding
-[settings](05-composition.md#integrations).
+Replace lists passed to `integrations=` with
+[direct settings](#update-integration-settings).
 
-| Previous entry | Feature setting | Application setting |
+| Previous entry | On `Feature` | On `Composition` |
 | --- | --- | --- |
 | `Tables(Order, Line)` | `tables=[Order, Line]` | `database=db` |
-| `instrument(Service, expected=errors)` | `instrumentation=[Instrumentation(port=Service, expected=errors)]` | `telemetry=Telemetry()` |
+| `instrument(Service, expected=errors)` | `instrumentation=[Instrumentation(Service, expected=errors)]` | `telemetry=Telemetry()` |
 | `McpMount(...)` | `mcp=[mount]` | `mcp=Mcp()` |
 | `@webrtc` session | `webrtc=[session]` | `webrtc=WebRTC(...)` for custom settings |
-| Custom integration | `custom=[part]` | `custom=[integration]` |
 
-Import `Instrumentation` from `fastapi_canon.integrations.opentelemetry`.
-Split grouped ports into one declaration per port, keeping `expected=` and
-`component=` on each. Use `spec.port` wherever you read `spec.ports` and iterate
-over the declarations as needed.
-
-In `for_test()`, omit `integrations=` to inherit settings or pass
-`AppIntegrations()` to disable them all. Read `feature.integrations.parts` and
-`composition.integrations.enabled` when iterating over registrations.
+Split grouped ports into one entry per port, keeping `expected=` and `component=`
+on each. Read `spec.port` in place of `spec.ports`.
 
 ## Upgrade to 0.41.0
 

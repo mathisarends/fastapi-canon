@@ -19,7 +19,6 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from fastapi_canon import Composition, Feature, Router
-from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 from fastapi_canon.integrations.database import Database
 from fastapi_canon.integrations.opentelemetry import (
     Instrumentation,
@@ -99,9 +98,7 @@ async def test_resource_instrumentation_applies_to_the_effective_engine(
             metrics=False,
             logs=False,
         )
-        composition = Composition(
-            integrations=AppIntegrations(telemetry=telemetry, database=database)
-        )
+        composition = Composition(telemetry=telemetry, database=database)
         if override:
             composition = composition.override(OverrideEngine)
         app = composition.build(FastAPI())
@@ -149,19 +146,15 @@ async def test_http_request_shares_configuration_exclusions_and_resource_lifetim
                     name="resources",
                     providers=[Dependencies],
                     routers=[router],
-                    integrations=FeatureIntegrations(
-                        instrumentation=[Instrumentation(port=Service)]
-                    ),
+                    instrumentation=[Instrumentation(port=Service)],
                 ),
             ),
-            integrations=AppIntegrations(
-                telemetry=Telemetry(
-                    tracer_provider=capture.provider,
-                    meter_provider=meter,
-                    port_metrics=True,
-                    logs=False,
-                    exclude=lambda scope: scope["path"] == "/excluded",
-                )
+            telemetry=Telemetry(
+                tracer_provider=capture.provider,
+                meter_provider=meter,
+                port_metrics=True,
+                logs=False,
+                exclude=lambda scope: scope["path"] == "/excluded",
             ),
         ).build(FastAPI())
         async with (
@@ -224,13 +217,11 @@ async def test_resource_selection_and_manual_instrumentation(
     with SpanCapture() as capture:
         app = Composition(
             features=[Feature(name="resources", providers=[Dependencies])],
-            integrations=AppIntegrations(
-                telemetry=Telemetry(
-                    tracer_provider=capture.provider,
-                    metrics=False,
-                    logs=False,
-                    resources=resources,
-                )
+            telemetry=Telemetry(
+                tracer_provider=capture.provider,
+                metrics=False,
+                logs=False,
+                resources=resources,
             ),
         ).build(FastAPI())
         async with asyncio.timeout(5), app.router.lifespan_context(app):

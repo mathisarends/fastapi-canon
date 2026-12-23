@@ -7,7 +7,6 @@ add `sqlmodel` for SQLModel sessions.
 ## Configuration and ownership
 
 ```python
-from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 from fastapi_canon.integrations.database import AlembicMigrations, Database
 
 database = Database(
@@ -19,11 +18,9 @@ orders = Feature(
     name="orders",
     routers=[router],
     providers=[OrderProvider],
-    integrations=FeatureIntegrations(tables=[OrderRow, OrderLineRow]),
+    tables=[OrderRow, OrderLineRow],
 )
-app = Composition(
-    features=[orders], integrations=AppIntegrations(database=database)
-).build(FastAPI())
+app = Composition(features=[orders], database=database).build(FastAPI())
 ```
 
 Pass mapped classes or SQLAlchemy `Table` objects to `tables=`.
@@ -49,9 +46,7 @@ database = Database(
     schema_features=[accounts, orders, payments],
     migrations=AlembicMigrations(directory="migrations"),
 )
-worker = Composition(
-    features=[payments], integrations=AppIntegrations(database=database)
-)
+worker = Composition(features=[payments], database=database)
 ```
 
 Only table declarations come from `schema_features`. Every runtime table must
@@ -68,7 +63,7 @@ referenced tables. For a manually maintained schema, use
 ```python
 app = composition.for_test(
     features=["accounts", "orders"],
-    integrations=AppIntegrations(database=Database.for_test()),
+    database=Database.for_test(),
 ).build(FastAPI())
 
 with TestClient(app) as client:

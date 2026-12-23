@@ -18,7 +18,12 @@ from fastapi import APIRouter
 from fastapi_canon.diagnostics import qualified_name
 from fastapi_canon.error import ErrorCatalog
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import Integration, IntegrationError, ProviderContext
+from fastapi_canon.integration import (
+    Integration,
+    IntegrationError,
+    ProviderContext,
+    integration_kind,
+)
 
 from .configuration import CompositionConfig
 from .integration_routes import GateTypes
@@ -51,7 +56,7 @@ def prepare_container(
                 provided_keys(item.provider), f"feature {item.feature_name!r}"
             )
         )
-    for integration in composition.integrations.enabled:
+    for integration in composition.all_integrations:
         contributed = tuple(
             integration.providers(
                 ProviderContext(
@@ -82,7 +87,7 @@ def prepare_container(
                 dict.fromkeys(provided_keys(provider), "composition override")
             )
         providers = (*providers, *overrides)
-    for integration in composition.integrations.enabled:
+    for integration in composition.all_integrations:
         contributed = tuple(
             integration.final_providers(
                 ProviderContext(
@@ -132,12 +137,13 @@ def session_gate_types(
 def integration_parts(
     composition: CompositionConfig, integration: Integration
 ) -> tuple[tuple[str, object], ...]:
+    kind = integration_kind(type(integration))
     parts: list[tuple[str, object]] = []
     for feature in composition.all_features:
         parts.extend(
             (feature.name, part)
-            for part in feature.integrations.parts
-            if part.integration is type(integration)
+            for part in feature.all_integrations
+            if integration_kind(part.integration) is kind
         )
     return tuple(parts)
 

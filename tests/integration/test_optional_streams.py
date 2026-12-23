@@ -21,15 +21,14 @@ def test_core_runtime_and_cli_help_work_without_optional_tools() -> None:
         sys.meta_path.insert(0, NoOptionalTools())
         from fastapi_canon import Router, Composition, Feature
         from http import HTTPMethod
-        from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 
         router = Router()
         @router.api_route("/health", methods=[HTTPMethod.GET])
         async def health() -> dict[str, str]:
             return {"status": "ok"}
 
-        feature = Feature(name="health", routers=[router], integrations=FeatureIntegrations())
-        app = Composition(features=[feature], integrations=AppIntegrations()).build(FastAPI())
+        feature = Feature(name="health", routers=[router])
+        app = Composition(features=[feature]).build(FastAPI())
         with TestClient(app) as client:
             assert client.get("/health").json() == {"status": "ok"}
         assert "/health" in app.openapi()["paths"]

@@ -92,7 +92,6 @@ def _mcp_check(selected: set[str]) -> None:
     import httpx2
     from dishka import Provider, Scope, provide
     from fastapi_canon import Composition, Feature, Inject
-    from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
     from fastapi_canon.integrations.mcp import McpMount, McpServer
     from fastmcp import Client
     from fastmcp.client.transports import StreamableHttpTransport
@@ -123,13 +122,9 @@ def _mcp_check(selected: set[str]) -> None:
     feature = Feature(
         name="installed-mcp",
         providers=[Services],
-        integrations=FeatureIntegrations(
-            mcp=[McpMount(server=server, namespace="smoke")]
-        ),
+        mcp=[McpMount(server=server, namespace="smoke")],
     )
-    app = Composition(
-        features=[feature], integrations=AppIntegrations(mcp=options)
-    ).build(FastAPI())
+    app = Composition(features=[feature], mcp=options).build(FastAPI())
 
     def factory(**kwargs: object) -> httpx2.AsyncClient:
         return httpx2.AsyncClient(transport=StreamingASGITransport(app), **kwargs)
@@ -172,7 +167,6 @@ def _database_check(selected: set[str]) -> None:
     async def exercise() -> None:
         from dishka import Scope
         from fastapi_canon import Composition
-        from fastapi_canon.integrations import AppIntegrations
         from fastapi_canon.integrations.database import AlembicMigrations
         from sqlalchemy import Column, MetaData, String, Table, insert, select
 
@@ -194,9 +188,7 @@ def _database_check(selected: set[str]) -> None:
             async with database.open_engine() as engine:
                 await migrations.revision(engine, message="initial", autogenerate=True)
                 await migrations.upgrade(engine)
-            app = Composition(integrations=AppIntegrations(database=database)).build(
-                FastAPI()
-            )
+            app = Composition(database=database).build(FastAPI())
             async with app.router.lifespan_context(app):
                 async with app.state.dishka_container(scope=Scope.REQUEST) as scope:
                     session = await scope.get(AsyncSession)

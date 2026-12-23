@@ -14,7 +14,6 @@ from starlette.types import Receive, Send
 from starlette.types import Scope as AsgiScope
 
 from fastapi_canon import Composition, Feature
-from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 from fastapi_canon.integrations.mcp import Mcp, McpMount
 
 
@@ -53,14 +52,10 @@ def application(
     feature = Feature(
         name="portfolio",
         providers=[lambda: Services(events, identifier_prefix=f"{path}:")],
-        integrations=FeatureIntegrations(
-            mcp=[McpMount(server=server, namespace="portfolio")]
-        ),
+        mcp=[McpMount(server=server, namespace="portfolio")],
     )
     options = Mcp(path=path, **settings)
-    return Composition(
-        features=[feature], integrations=AppIntegrations(mcp=options)
-    ).build(FastAPI(title="Maximus"))
+    return Composition(features=[feature], mcp=options).build(FastAPI(title="Maximus"))
 
 
 @asynccontextmanager

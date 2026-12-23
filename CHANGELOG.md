@@ -2,6 +2,30 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Breaking changes
+
+See the [upgrade guide](docs/24-upgrading.md#update-integration-settings).
+
+- Pass integration settings directly. Replace
+  `Feature(integrations=FeatureIntegrations(tables=[OrderRow]))` with
+  `Feature(tables=[OrderRow])` and
+  `Composition(integrations=AppIntegrations(database=db))` with
+  `Composition(database=db)`. The other settings keep their names. Rename
+  `custom=[...]` to `integrations=[...]`.
+- Review `for_test()` calls. Integrations you omit are now inherited, including
+  the database. Pass `None` to disable one.
+- Read `feature.all_integrations` and `composition.all_integrations` in place of
+  `feature.integrations.parts` and `composition.integrations.enabled`.
+- Expect invalid or repeated `tables=` entries to fail in `build()` or `check()`
+  instead of when you create the feature.
+
+### Changed
+
+- List a class in `instrumentation=[TaskRepository]` to instrument it with
+  default options. `Instrumentation` accepts the class as its first argument.
+
 ## 0.43.0 - 2026-12-22
 
 ### Breaking changes

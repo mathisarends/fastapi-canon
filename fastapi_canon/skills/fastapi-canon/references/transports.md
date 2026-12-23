@@ -13,7 +13,7 @@
 
 Use [short scopes](resources.md) for database work between messages.
 
-For WebRTC signaling, register an `@webrtc` peer generator in `FeatureIntegrations`.
+For WebRTC signaling, register an `@webrtc` peer generator in `Feature(webrtc=[...])`.
 For MCP tools, mount a feature's `McpServer` with `McpMount` and enable
-`AppIntegrations(mcp=Mcp())`. Use `Inject` from `fastapi_canon.integrations.mcp`
+`Composition(mcp=Mcp())`. Use `Inject` from `fastapi_canon.integrations.mcp`
 in tools.

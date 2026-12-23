@@ -41,14 +41,69 @@ class IntegrationPart(Protocol):
     integration: ClassVar[type[Integration]]
 
 
-@dataclass(frozen=True, slots=True)
-class FeatureParts:
-    parts: tuple[IntegrationPart, ...] = ()
+class BuiltinIntegration(Integration):
+    __slots__ = ()
+
+
+class DatabaseIntegration(BuiltinIntegration):
+    __slots__ = ()
+
+
+class TelemetryIntegration(BuiltinIntegration):
+    __slots__ = ()
+
+
+class McpIntegration(BuiltinIntegration):
+    __slots__ = ()
+
+
+class WebRtcIntegration(BuiltinIntegration):
+    __slots__ = ()
+
+
+class TelemetryPart:
+    __slots__ = ()
+    integration: ClassVar[type[Integration]] = TelemetryIntegration
+
+
+class McpPart:
+    __slots__ = ()
+    integration: ClassVar[type[Integration]] = McpIntegration
+
+
+class WebRtcPart:
+    __slots__ = ()
+    integration: ClassVar[type[Integration]] = WebRtcIntegration
+
+
+class SqlTable(Protocol):
+    """A SQLAlchemy ``Table`` declared by a feature."""
+
+    @property
+    def key(self) -> str:
+        """Name of the table, qualified by its schema."""
+
+    @property
+    def metadata(self) -> Any:
+        """SQLAlchemy metadata that owns the table."""
 
 
 @dataclass(frozen=True, slots=True)
-class AppOptions:
-    enabled: tuple[Integration, ...] = ()
+class DeclaredTables:
+    integration: ClassVar[type[Integration]] = DatabaseIntegration
+    models: tuple[type | SqlTable, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class DeclaredPort(TelemetryPart):
+    port: type[Any]
+
+
+def integration_kind(integration: type[Integration]) -> type[Integration]:
+    for kind in integration.__mro__:
+        if BuiltinIntegration in kind.__bases__:
+            return kind
+    return integration
 
 
 class DeclaredError(Protocol):

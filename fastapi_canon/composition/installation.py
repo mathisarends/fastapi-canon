@@ -102,7 +102,7 @@ def pending_finalizers(
     ):
         return IntegrationFinalizers(ExitStack())
     with ExitStack() as stack:
-        for integration in composition.integrations.enabled:
+        for integration in composition.all_integrations:
             finalizer = integration.finalizer()
             if finalizer is not None:
                 stack.callback(finalizer)
@@ -182,7 +182,7 @@ def requested_installation(
     return Installation(
         background=background,
         integration_ids=tuple(
-            id(integration) for integration in composition.integrations.enabled
+            id(integration) for integration in composition.all_integrations
         ),
         service=composition.service,
         logging=composition.logging,

@@ -28,7 +28,6 @@ from fastapi_canon import (
 )
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration
-from fastapi_canon.integrations import AppIntegrations
 from fastapi_canon.integrations.opentelemetry import Telemetry
 from fastapi_canon.logging import (
     Logging,
@@ -173,10 +172,8 @@ async def test_concurrent_events_and_access_records_share_request_and_trace(
         composition = Composition(
             service="playlists",
             logging=Logging(),
-            integrations=AppIntegrations(
-                telemetry=Telemetry(
-                    tracer_provider=capture.provider, metrics=False, logs=False
-                )
+            telemetry=Telemetry(
+                tracer_provider=capture.provider, metrics=False, logs=False
             ),
         )
         composition.build(app)
@@ -250,7 +247,7 @@ def test_websocket_logging_and_telemetry_follow_the_application(
             features=[Feature(name="tasks", sockets=[endpoint])],
             service="tasks",
             logging=Logging(),
-            integrations=AppIntegrations(telemetry=telemetry),
+            telemetry=telemetry,
         ).build(FastAPI())
         with (
             TestClient(app) as client,
@@ -302,7 +299,7 @@ def test_excluded_websocket_does_not_create_rpc_spans() -> None:
         )
         app = Composition(
             features=[Feature(name="tasks", sockets=[endpoint])],
-            integrations=AppIntegrations(telemetry=telemetry),
+            telemetry=telemetry,
         ).build(FastAPI())
         with TestClient(app) as client, client.websocket_connect("/rpc") as socket:
             socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "tasks.ping"})
@@ -410,7 +407,7 @@ def test_logging_lifetime_is_shared_and_reversible(
         other = Composition(
             service="other",
             logging=Logging(),
-            integrations=AppIntegrations(custom=[Cleanup()]),
+            integrations=[Cleanup()],
         )
         assert other.check(app).has_errors
         conflicting = other.build(FastAPI())

@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass, replace
-from typing import TypedDict, Unpack
+from dataclasses import dataclass, fields, replace
+from typing import Unpack
 
 from dishka import AsyncContainer, Provider
 from fastapi import APIRouter, FastAPI
@@ -11,7 +11,6 @@ from starlette.middleware import Middleware
 
 from fastapi_canon.diagnostics import CheckReport
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import AppOptions
 from fastapi_canon.logging import Logging
 from fastapi_canon.service import Service
 
@@ -26,10 +25,9 @@ from .bundle import (
 )
 from .configuration import (
     CompositionConfig,
-    app_integrations,
     composition_service,
-    default_integrations,
     error_options,
+    requested_integrations,
     root_factory,
 )
 from .feature import (
@@ -47,9 +45,15 @@ from .runtime import (
     run_use_case,
     standalone_container,
 )
+from .settings import (
+    AppSettings,
+    app_services,
+    enabled_kinds,
+    isolated_settings,
+)
 
 
-class _RootRouterOptions(TypedDict, total=False):
+class _CompositionOptions(AppSettings, total=False):
     prefix: str
     router_factory: Callable[[], APIRouter] | None
 
@@ -62,15 +66,16 @@ class Composition(CompositionConfig):
         bundles: Sequence[Bundle] = (),
         features: Sequence[Feature] = (),
         errors: ErrorOptions | None = None,
-        integrations: AppOptions | None = None,
         service: str | Service | None = None,
         logging: Logging | None = None,
         request_logging: bool = False,
         overrides: Sequence[Provider | Callable[[], Provider]] = (),
         middleware: Sequence[Middleware] = (),
         outer_middleware: Sequence[Middleware] = (),
-        **routing: Unpack[_RootRouterOptions],
+        **options: Unpack[_CompositionOptions],
     ) -> None:
+        prefix = options.pop("prefix", "")
+        router_factory = options.pop("router_factory", None)
         object.__setattr__(self, "service", composition_service(service, logging))
         object.__setattr__(self, "logging", logging)
         validate_bool(request_logging, "request_logging")
@@ -81,13 +86,15 @@ class Composition(CompositionConfig):
         object.__setattr__(self, "bundles", groups)
         object.__setattr__(self, "features", standalone)
         object.__setattr__(self, "all_features", all_features)
+        services = app_services(options, requested=requested_integrations(all_features))
+        for item in fields(services):
+            object.__setattr__(self, item.name, getattr(services, item.name))
+        object.__setattr__(self, "errors", error_options(errors))
         object.__setattr__(
             self,
-            "integrations",
-            default_integrations(app_integrations(integrations), all_features),
+            "router_factory",
+            root_factory(prefix=prefix, router_factory=router_factory),
         )
-        object.__setattr__(self, "errors", error_options(errors))
-        object.__setattr__(self, "router_factory", root_factory(**routing))
         object.__setattr__(
             self,
             "overrides",
@@ -138,7 +145,7 @@ class Composition(CompositionConfig):
         *,
         bundles: Sequence[Bundle | str] = (),
         features: Sequence[Feature | str] = (),
-        integrations: AppOptions | None = None,
+        **settings: Unpack[AppSettings],
     ) -> Composition:
         raw_features: object = features
         if not isinstance(raw_features, Sequence) or isinstance(raw_features, str):
@@ -151,18 +158,25 @@ class Composition(CompositionConfig):
                 "for_test expects at least one feature or bundle"
             )
         selected = selected_feature_names(self.all_features, groups, features)
-        active = (
-            self.integrations
-            if integrations is None
-            else app_integrations(integrations)
-        )
-        enabled = {type(integration) for integration in active.enabled}
+        inherited: AppSettings = {
+            "database": self.database,
+            "telemetry": self.telemetry,
+            "mcp": self.mcp,
+            "webrtc": self.webrtc,
+            "integrations": self.integrations,
+        }
+        services = app_services(isolated_settings(settings, inherited=inherited))
+        enabled = enabled_kinds(services.all_integrations)
         projection = ProjectSelection(selected, enabled)
         return replace(
             self,
             bundles=tuple(map(projection.bundle, self.bundles)),
             features=tuple(map(projection.feature, self.features)),
-            integrations=active,
+            database=services.database,
+            telemetry=services.telemetry,
+            mcp=services.mcp,
+            webrtc=services.webrtc,
+            integrations=services.integrations,
         )
 
     def container(self) -> AbstractAsyncContextManager[AsyncContainer]:

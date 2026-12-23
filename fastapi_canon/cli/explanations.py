@@ -145,8 +145,8 @@ _EXPLANATIONS = {
     ),
     "canon.integrations.E001": _Explanation(
         "A feature contributes a part to an integration that the composition does not enable.",
-        "FeatureIntegrations(mcp=[McpMount(server=server, namespace='tools')]) requires Mcp in AppIntegrations.",
-        "Enable the owning integration explicitly, for example Composition(integrations=AppIntegrations(mcp=Mcp(path='/mcp'))), or remove the part from the feature.",
+        "Feature(name='tools', mcp=[McpMount(server=server, namespace='tools')]) requires Composition(mcp=Mcp()).",
+        "Enable the owning integration explicitly, for example Composition(mcp=Mcp(path='/mcp')), or remove the part from the feature.",
         _DOCS + "05-composition.md#integrations",
     ),
     "canon.integrations.E002": _Explanation(

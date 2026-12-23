@@ -6,7 +6,6 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fastapi_canon import Composition, Feature, Inject, Router
-from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 
 from .config import database
 from .schema import ItemRow
@@ -60,9 +59,9 @@ composition = Composition(
             name="items",
             routers=[router],
             providers=[ItemProvider],
-            integrations=FeatureIntegrations(tables=[ItemRow]),
+            tables=[ItemRow],
         )
     ],
-    integrations=AppIntegrations(database=database),
+    database=database,
 )
 app = composition.build(FastAPI())

@@ -9,7 +9,6 @@ from fastapi.responses import FileResponse
 from pydantic import TypeAdapter
 
 from fastapi_canon import Composition, Feature, gate
-from fastapi_canon.integrations import FeatureIntegrations
 from fastapi_canon.integrations.webrtc import (
     Answer,
     IceCandidate,
@@ -88,7 +87,7 @@ async def page() -> FileResponse:
     return FileResponse(Path(__file__).with_name("index.html"))
 
 
-trackers = Feature(name="trackers", integrations=FeatureIntegrations(webrtc=[watch]))
+trackers = Feature(name="trackers", webrtc=[watch])
 composition = Composition(features=[trackers])
 composition.build(app)
 

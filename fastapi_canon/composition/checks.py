@@ -37,7 +37,11 @@ from .bindings import (
     check_lifespan_dependencies,
     check_middleware_dependencies,
 )
-from .configuration import CompositionConfig, background_plan
+from .configuration import (
+    CompositionConfig,
+    background_plan,
+    require_enabled_integrations,
+)
 from .integration_routes import (
     GateTypes,
     check_integration_routes,
@@ -103,17 +107,7 @@ def validate_runtime_options(
         raise FeatureConfigurationError(
             "install features before generating or caching OpenAPI"
         )
-    enabled = {type(integration) for integration in composition.integrations.enabled}
-    for feature in composition.all_features:
-        for part in feature.integrations.parts:
-            if part.integration not in enabled:
-                name = part.integration.__name__
-                raise IntegrationError(
-                    "canon.integrations.E001",
-                    f"Feature {feature.name!r} gives {type(part).__name__} to the "
-                    f"{name} integration, but the composition does not enable it",
-                    f"Configure {name} in Composition(integrations=AppIntegrations(...)).",
-                )
+    require_enabled_integrations(composition)
 
 
 def raise_check_errors(report: CheckReport) -> None:
@@ -183,7 +177,7 @@ class _CheckComposition:
                     hint="Check the integration options and the routes and services it depends on.",
                     enabled=lambda: not self._missing_dependencies,
                 )
-                for integration in self.composition.integrations.enabled
+                for integration in self.composition.all_integrations
             ),
             _CheckStep(
                 "http.description",
@@ -308,7 +302,7 @@ class _CheckComposition:
             "providers": tuple(
                 f.name
                 for f in self.composition.all_features
-                if f.providers or f.integrations.parts
+                if f.providers or f.all_integrations
             ),
             "handlers": tuple(
                 f.name for f in self.composition.all_features if f.exception_handlers
