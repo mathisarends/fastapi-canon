@@ -23,7 +23,7 @@ from fastapi_canon import (
     WebSocket,
     WebSocketNamespace,
 )
-from fastapi_canon.websockets import MessageType, Socket, SocketProtocol
+from fastapi_canon.websockets import SocketProtocol, TextSocket
 
 CALC = SocketProtocol(name="calc", version="1")
 
@@ -48,11 +48,10 @@ router.include_websocket(calculator_socket)
 @router.socket(
     "/session",
     protocol=CALC,
-    messages=(MessageType.TEXT,),
     summary="Evaluate calc commands.",
     name="session",
 )
-async def session(socket: Inject[Socket]) -> None:
+async def session(socket: Inject[TextSocket]) -> None:
     async for message in socket:
         command = json.loads(message)
         operation = OPERATIONS.get(command["method"])

@@ -14,9 +14,8 @@ from fastapi_canon import (
 from fastapi_canon.websockets import (
     BinaryInput,
     BinaryOutput,
-    MessageType,
-    Socket,
     SocketProtocol,
+    TextSocket,
 )
 from pydantic import BaseModel
 
@@ -151,12 +150,11 @@ cdp_router = Router(prefix="/browser", namespace="browser")
 @cdp_router.socket(
     "/cdp",
     protocol=CDP,
-    messages=(MessageType.TEXT,),
     raises=(BROWSER_NOT_FOUND,),
     summary="Proxy the Chrome DevTools Protocol unchanged.",
     name="cdp",
 )
-async def cdp(socket: Inject[Socket]) -> None:
+async def cdp(socket: Inject[TextSocket]) -> None:
     async for message in socket:
         await socket.send(message)
 

@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from .connection import Limits
     from .dependencies import DependencyResolver
     from .middleware import Middleware
-    from .sockets import MessageType, SocketProtocol
+    from .sockets import SocketProtocol
 
 type NamespaceConnection = Literal["shared", "dedicated"]
 
@@ -51,7 +51,6 @@ class SocketOptions(EndpointOptions, total=False):
 class SocketDeclaration(TypedDict, total=False):
     name: str | None
     protocol: SocketProtocol | None
-    messages: Iterable[MessageType] | None
     summary: str | None
 
 

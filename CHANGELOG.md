@@ -74,6 +74,14 @@ All notable changes to `fastapi-canon` are documented in this file.
   before later gates run, and the problem lists only that gate's errors.
 - In tests, expect the query string in `handshake.path` of sockets opened through
   `InMemorySocketFactory`.
+- Remove `messages=` from `@router.socket`. Inject `TextSocket` in place of
+  `messages=(MessageType.TEXT,)` and `BinarySocket` in place of
+  `messages=(MessageType.BINARY,)`. `fastapi_canon.websockets` no longer exports
+  `MessageType`.
+- Re-export contracts and regenerate clients. A stream that yields a `type` alias
+  now refers to a schema of that name instead of an inline union. Generated clients
+  export the alias and type text-only and binary-only sockets as `str` or `bytes`
+  (`string` or `ArrayBuffer`).
 
 ### Added
 
@@ -116,6 +124,9 @@ All notable changes to `fastapi-canon` are documented in this file.
 - Declare `Header()`, `Cookie()` and `Query()` parameters directly on gates.
 - Pass `raises=` to `@authenticated` to document and map failures besides the 401.
 - Pass query inputs to binary streams and sockets in generated clients.
+- `TextSocket` and `BinarySocket` type the messages of an
+  [untyped socket](docs/integrations/websockets/05-sockets.md#accept-one-message-type)
+  as `str` or `bytes`.
 
 ### Changed
 

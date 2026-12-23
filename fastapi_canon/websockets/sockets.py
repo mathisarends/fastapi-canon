@@ -242,3 +242,11 @@ class Socket(Generic[_IncomingT, _OutgoingT]):
                 return False
         await self._queue.put(cast(_IncomingT, value))
         return True
+
+
+class TextSocket(Socket[str, str]):
+    __slots__ = ()
+
+
+class BinarySocket(Socket[bytes, bytes | bytearray | memoryview]):
+    __slots__ = ()

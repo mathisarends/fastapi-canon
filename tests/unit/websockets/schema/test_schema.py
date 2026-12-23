@@ -68,7 +68,8 @@ def test_openrpc_describes_the_typed_change_stream(protocol: ServiceProtocol) ->
     assert stream["name"] == "greeting.changed"
     assert stream["open"] == "greeting.changed.open"
     assert stream["cancel"] == "greeting.changed.cancel"
-    assert stream["payload"] == {
+    assert stream["payload"] == {"$ref": "#/components/schemas/GreetingUpdate"}
+    assert document["components"]["schemas"]["GreetingUpdate"] == {
         "anyOf": [
             {"$ref": "#/components/schemas/GreetingSaid"},
             {"$ref": "#/components/schemas/GreetingForgotten"},

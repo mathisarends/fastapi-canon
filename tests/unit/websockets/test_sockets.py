@@ -6,12 +6,13 @@ import pytest
 from dishka import Scope
 from fastapi_canon import Error, Inject, WebSocketNamespace, gate
 from fastapi_canon.websockets import (
+    BinarySocket,
     ConnectionClose,
     Limits,
-    MessageType,
     Middleware,
     Socket,
     SocketProtocol,
+    TextSocket,
 )
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.endpoints import SocketEndpoint
@@ -211,28 +212,64 @@ async def test_handlers_close_with_explicit_codes() -> None:
         assert cleaned.is_set()
 
 
-async def test_undeclared_message_types_are_rejected() -> None:
+async def test_text_sockets_exchange_only_text() -> None:
     channel = WebSocketNamespace("browser")
-    sent: list[Exception] = []
+    handles: list[object] = []
+    rejected: list[TypeError] = []
 
-    @socket_of(channel, "cdp", messages=(MessageType.TEXT,))
-    async def proxy(socket: Inject[Socket]) -> None:
+    @socket_of(channel, "cdp")
+    async def proxy(socket: Inject[TextSocket]) -> None:
+        handles.append(socket)
         try:
-            await socket.send(b"binary")
+            await socket.send(b"binary")  # type: ignore[arg-type]  # Rejected at runtime.
         except TypeError as error:
-            sent.append(error)
-        async for _ in socket:
-            pass
+            rejected.append(error)
+        async for message in socket:
+            await socket.send(message + "!")
 
     service = ServiceDefinition()
     service.socket("/cdp", proxy)
+    assert contract_of(service).sockets[0]["messageTypes"] == ["text"]
     async with WebSocketTestClient(app_for(service), "/cdp") as client:
+        await client.send_message("page")
+        assert await client.next_message() == "page!"
         await client.send_message(b"binary")
         assert await client.closed() == (
             ConnectionClose.PROTOCOL_ERROR,
             "Unsupported binary message",
         )
-    assert len(sent) == 1
+    assert isinstance(handles[0], TextSocket)
+    assert len(rejected) == 1
+
+
+async def test_binary_sockets_exchange_only_bytes() -> None:
+    channel = WebSocketNamespace("display")
+    handles: list[object] = []
+    rejected: list[TypeError] = []
+
+    @socket_of(channel, "rfb")
+    async def relay(socket: Inject[BinarySocket]) -> None:
+        handles.append(socket)
+        try:
+            await socket.send("text")  # type: ignore[arg-type]  # Rejected at runtime.
+        except TypeError as error:
+            rejected.append(error)
+        async for frame in socket:
+            await socket.send(frame + b"!")
+
+    service = ServiceDefinition()
+    service.socket("/rfb", relay)
+    assert contract_of(service).sockets[0]["messageTypes"] == ["binary"]
+    async with WebSocketTestClient(app_for(service), "/rfb") as client:
+        await client.send_message(b"frame")
+        assert await client.next_message() == b"frame!"
+        await client.send_message("text")
+        assert await client.closed() == (
+            ConnectionClose.PROTOCOL_ERROR,
+            "Unsupported text message",
+        )
+    assert isinstance(handles[0], BinarySocket)
+    assert len(rejected) == 1
 
 
 async def test_messages_above_the_limit_close_the_socket() -> None:
@@ -330,18 +367,6 @@ def test_sockets_must_be_coroutines_returning_none() -> None:
         @socket_of(channel)
         async def returning(socket: Inject[Socket]) -> bytes:
             return b""
-
-
-def test_socket_declarations_are_validated() -> None:
-    channel = WebSocketNamespace("browser")
-
-    async def proxy(socket: Inject[Socket]) -> None: ...
-
-    with pytest.raises(ProtocolDefinitionError, match="at least one"):
-        socket_of(channel, messages=())(proxy)
-
-    with pytest.raises(ProtocolDefinitionError, match="MessageType"):
-        socket_of(channel, messages=("json",))(proxy)
 
 
 def test_socket_path_parameters_must_be_path_variables() -> None:

@@ -271,7 +271,8 @@ class SocketSession:
         )
         self.client_closed = False
         self.connection.set_close_handler(self.request_close)
-        self._socket_handle = Socket.create(
+        socket_type = self.definition.socket_type
+        self._socket_handle = socket_type.create(
             self.socket,
             self.connection,
             self.definition.messages,

@@ -16,7 +16,7 @@ from .http import HttpRouter, IncludeRouterOptions, RouteDependency
 
 if TYPE_CHECKING:
     from fastapi_canon.error import AnyError
-    from fastapi_canon.websockets import Limits, MessageType, Middleware, SocketProtocol
+    from fastapi_canon.websockets import Limits, Middleware, SocketProtocol
     from fastapi_canon.websockets.namespace import WebSocket
 
 
@@ -132,7 +132,6 @@ class WebSocketRouter(HttpRouter):
         path: str,
         *,
         protocol: SocketProtocol | None = None,
-        messages: Sequence[MessageType] | None = None,
         summary: str | None = None,
         name: str | None = None,
         requires: Requirements = (),
@@ -158,7 +157,6 @@ class WebSocketRouter(HttpRouter):
                 mount,
                 handler,
                 protocol=protocol,
-                messages=messages,
                 summary=summary,
             )
             self._included_error_registries.extend(registries)

@@ -52,9 +52,11 @@ from .path_params import (
 )
 from .socket_messages import SocketMessages
 from .sockets import (
+    BinarySocket,
     MessageType,
     Socket,
     SocketProtocol,
+    TextSocket,
 )
 from .streams import (
     BinaryInput,
@@ -151,6 +153,7 @@ class SocketDefinition:
     protocol: SocketProtocol | None = None
     message_contract: SocketMessages | None = None
     message_parameter: str | None = None
+    socket_type: type[Socket[Any, Any]] = Socket
 
 
 class ServiceProtocol:
@@ -396,7 +399,7 @@ def stream_payload(function: FunctionType) -> Any:
         raise ProtocolDefinitionError(
             "WebSocket stream must return AsyncIterator[Payload]"
         )
-    payload = resolve_alias(get_args(annotation)[0])
+    payload = get_args(annotation)[0]
     normalized = _stream_annotation(payload)
     if normalized is Any or (
         get_origin(normalized) in (Union, UnionType)
@@ -414,7 +417,6 @@ def socket_definition(
     *,
     name: str,
     function: FunctionType,
-    messages: tuple[MessageType, ...],
     protocol: SocketProtocol | None,
     summary: str | None,
 ) -> SocketDefinition:
@@ -425,8 +427,7 @@ def socket_definition(
     socket_parameters = [
         (p, resolve_alias(p.dependency))
         for p in injected
-        if resolve_alias(p.dependency) is Socket
-        or get_origin(resolve_alias(p.dependency)) is Socket
+        if _is_socket(resolve_alias(p.dependency))
     ]
     if len(socket_parameters) > 1 or (not socket_parameters and not path_parameters):
         raise ProtocolDefinitionError(
@@ -436,6 +437,8 @@ def socket_definition(
     message_contract = None
     message_parameter = None
     payload_types = None
+    messages: tuple[MessageType, ...] = (MessageType.TEXT,)
+    socket_type: type[Socket[Any, Any]] = Socket
     result = hints.get("return")
     if not socket_parameters:
         parameter, *path_parameters = path_parameters
@@ -466,6 +469,9 @@ def socket_definition(
                     "Typed sockets must inject Socket[Incoming, Outgoing]"
                 )
             payload_types = arguments
+        else:
+            socket_type = annotation
+            messages = _SOCKET_MESSAGES[annotation]
         injected = tuple(_socket_injection(p, socket_parameter) for p in injected)
         if result is not None and result is not type(None):
             raise ProtocolDefinitionError(
@@ -477,8 +483,6 @@ def socket_definition(
             raise ProtocolDefinitionError(
                 "Typed sockets need concrete incoming and outgoing annotations"
             )
-        if MessageType.TEXT not in messages:
-            raise ProtocolDefinitionError("Typed sockets require text messages")
         if protocol is not None and protocol.encoding != "json":
             raise ProtocolDefinitionError("Typed sockets require JSON encoding")
         try:
@@ -489,7 +493,6 @@ def socket_definition(
             raise ProtocolDefinitionError(
                 "Invalid typed socket message types"
             ) from error
-        messages = (MessageType.TEXT,)
     return SocketDefinition(
         name=name,
         function=function,
@@ -501,6 +504,7 @@ def socket_definition(
         protocol=protocol,
         message_contract=message_contract,
         message_parameter=message_parameter,
+        socket_type=socket_type,
     )
 
 
@@ -682,6 +686,19 @@ class _SplitParameters(NamedTuple):
     hints: dict[str, Any]
     injected: tuple[InjectedParameter, ...]
     wire: list[inspect.Parameter]
+
+
+_SOCKET_MESSAGES: dict[type[Socket[Any, Any]], tuple[MessageType, ...]] = {
+    Socket: (MessageType.TEXT, MessageType.BINARY),
+    TextSocket: (MessageType.TEXT,),
+    BinarySocket: (MessageType.BINARY,),
+}
+
+
+def _is_socket(dependency: Any) -> bool:
+    if isinstance(dependency, type):
+        return dependency in _SOCKET_MESSAGES
+    return get_origin(dependency) is Socket
 
 
 def _socket_injection(

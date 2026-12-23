@@ -3,6 +3,7 @@ import subprocess
 from collections.abc import AsyncIterator
 from pathlib import Path
 from textwrap import dedent
+from typing import Literal
 
 import pytest
 from fastapi_canon import Error, WebSocketNamespace
@@ -264,6 +265,122 @@ def test_generated_typescript_subscription(tmp_path: Path) -> None:
     assert checked.returncode == 0, checked.stdout + checked.stderr
     behavior = subprocess.run(
         [node, str(compiled / "subscription.test.js")],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+    )
+    assert behavior.returncode == 0, behavior.stdout + behavior.stderr
+
+
+class Snapshot(CamelModel):
+    type: Literal["snapshot"] = "snapshot"
+
+
+class LampChanged(CamelModel):
+    type: Literal["lamp.changed"] = "lamp.changed"
+    lamp_id: str
+
+
+type HomeEvent = Snapshot | LampChanged
+
+
+def test_generated_typescript_streams_keep_the_name_of_a_union(tmp_path: Path) -> None:
+    pnpm = shutil.which("pnpm.cmd") or shutil.which("pnpm")
+    node = shutil.which("node.exe") or shutil.which("node")
+    if pnpm is None or node is None:
+        pytest.skip("Node.js and pnpm are required")
+    channel = WebSocketNamespace("home")
+
+    @channel.stream()
+    async def watch() -> AsyncIterator[HomeEvent]:
+        yield Snapshot()
+
+    service = ServiceDefinition()
+    service.socket("/ws", namespaces=(channel,))
+    generate_typescript_client(
+        contract_of(service, title="Home", base_url="ws://localhost").to_openrpc(),
+        tmp_path / "generated",
+        TypeScriptClientOptions(client_name="HomeClient"),
+    )
+    runner = tmp_path / "union.test.ts"
+    runner.write_text(
+        dedent(
+            """
+            import {
+              HomeClient,
+              type HomeEvent,
+              type WebSocketStream,
+            } from "./generated";
+
+            let notify: ((value: unknown) => void) | undefined;
+            const transport = {
+              async request(method: string): Promise<unknown> {
+                if (method !== "home.watch.open") return null;
+                setTimeout(() => notify?.({
+                  method: "home.watch",
+                  params: {
+                    streamId: "1",
+                    payload: { type: "lamp.changed", lampId: "desk" },
+                  },
+                }), 0);
+                return { streamId: "1" };
+              },
+              async *notifications(): AsyncIterable<unknown> {
+                while (true) yield await new Promise<unknown>((resolve) => {
+                  notify = resolve;
+                });
+              },
+              async close(): Promise<void> {},
+            };
+
+            function lamp(event: HomeEvent): string {
+              return event.type === "lamp.changed" ? event.lampId : "";
+            }
+
+            async function main(): Promise<void> {
+              const client = HomeClient.withTransports(transport);
+              const live: WebSocketStream<HomeEvent> = await client.home.watch();
+              for await (const event of live) {
+                if (lamp(event) !== "desk") throw new Error("wrong payload");
+                break;
+              }
+              await client.close();
+            }
+            void main();
+            """
+        ),
+        encoding="utf-8",
+        newline="\n",
+    )
+    compiled = tmp_path / "compiled"
+    checked = subprocess.run(
+        [
+            pnpm,
+            "exec",
+            "tsc",
+            "--strict",
+            "--target",
+            "ES2022",
+            "--module",
+            "Node16",
+            "--moduleResolution",
+            "Node16",
+            "--lib",
+            "ES2022,DOM,ESNext.Disposable",
+            "--skipLibCheck",
+            "--outDir",
+            str(compiled),
+            str(runner),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+    )
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+    behavior = subprocess.run(
+        [node, str(compiled / "union.test.js")],
         capture_output=True,
         text=True,
         check=False,

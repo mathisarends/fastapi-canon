@@ -7,8 +7,9 @@ Use `@router.socket(path)` for message-based WebSockets.
 | `async def ping(message: Ping) -> Pong` | [One typed reply per message](#typed-json-messages) |
 | `socket: Inject[Socket[Ping, Pong]]` | [A typed connection](#typed-connections) that sends at any time |
 | `socket: Inject[Socket]` | [Untouched text and binary](#declare-and-mount-an-untyped-socket), for example to proxy CDP |
+| `socket: Inject[TextSocket]` or `Inject[BinarySocket]` | [Untouched messages of one type](#accept-one-message-type) |
 
-To move only bytes, use a [binary stream](04-streams.md). `@router.socket` accepts
+For media and uploads, use a [binary stream](04-streams.md). `@router.socket` accepts
 the connection options of `WebSocket`.
 
 ## Typed JSON messages
@@ -133,15 +134,38 @@ async def cdp(socket: Inject[Socket], browsers: Inject[BrowserService]) -> None:
 
 Parameters without `Inject[...]` are
 [path variables](04-streams.md#path-variables). Read
-[query inputs](04-streams.md#query-inputs) in a gate. Restrict the accepted messages with
-`messages=(MessageType.TEXT,)`. Others close the socket with 1002.
+[query inputs](04-streams.md#query-inputs) in a gate.
+
+## Accept one message type
+
+Inject `TextSocket` or `BinarySocket`. Messages are `str` or `bytes` in both
+directions, and the other type closes the socket with 1002.
+
+```python
+from fastapi_canon.websockets import BinarySocket, TextSocket
+
+
+@router.socket("/cdp")
+async def cdp(socket: Inject[TextSocket], browser: Inject[Browser]) -> None:
+    async for message in socket:  # str
+        await browser.send(message)
+
+
+@router.socket("/rfb")
+async def rfb(socket: Inject[BinarySocket], display: Inject[Display]) -> None:
+    async for frame in socket:  # bytes
+        await display.write(frame)
+```
+
+Generated clients type these sockets the same way: `str` or `bytes` in Python,
+`string` or `ArrayBuffer` in TypeScript.
 
 ## Declare the protocol
 
 Use `protocol=` for metadata only. It leaves messages unchanged.
 
 ```python
-from fastapi_canon.websockets import MessageType, SocketProtocol
+from fastapi_canon.websockets import SocketProtocol, TextSocket
 
 CDP = SocketProtocol(
     name="cdp",
@@ -153,8 +177,8 @@ CDP = SocketProtocol(
 )
 
 
-@router.socket("/cdp", protocol=CDP, messages=(MessageType.TEXT,))
-async def cdp(socket: Inject[Socket], browsers: Inject[BrowserService]) -> None: ...
+@router.socket("/cdp", protocol=CDP)
+async def cdp(socket: Inject[TextSocket], browsers: Inject[BrowserService]) -> None: ...
 ```
 
 | Field | Meaning |

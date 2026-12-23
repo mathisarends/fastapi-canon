@@ -85,7 +85,7 @@ class SocketTransport(Protocol):
 type SocketOpener = Callable[[SocketEndpoint], Awaitable[SocketTransport]]
 
 
-{% if typed %}_IncomingT = TypeVar("_IncomingT", default=SocketMessage)
+{% if generic %}_IncomingT = TypeVar("_IncomingT", default=SocketMessage)
 _OutgoingT = TypeVar("_OutgoingT", default=str | bytes | bytearray | memoryview)
 
 
@@ -97,7 +97,9 @@ class Socket(Generic[_IncomingT, _OutgoingT]):
         self._transport = transport
         self.endpoint = endpoint
 
-{% if typed %}    async def receive(self) -> _IncomingT:
+{% if not typed and generic %}    async def receive(self) -> _IncomingT:
+        return cast(_IncomingT, await self._transport.receive())
+{% elif typed %}    async def receive(self) -> _IncomingT:
         message = await self._transport.receive()
         adapter = _RECEIVE_ADAPTERS.get(self.endpoint.name)
         if adapter is None:
@@ -115,13 +117,13 @@ class Socket(Generic[_IncomingT, _OutgoingT]):
     def __aiter__(self) -> Self:
         return self
 
-    async def __anext__(self) -> {{ "_IncomingT" if typed else "SocketMessage" }}:
+    async def __anext__(self) -> {{ "_IncomingT" if generic else "SocketMessage" }}:
         try:
             return await self.receive()
         except WebSocketStreamClosed:
             raise StopAsyncIteration from None
 
-    async def send(self, message: {{ "_OutgoingT" if typed else "str | bytes | bytearray | memoryview" }}) -> None:
+    async def send(self, message: {{ "_OutgoingT" if generic else "str | bytes | bytearray | memoryview" }}) -> None:
         """Send one message, encoding typed payloads as JSON text."""
 {% if typed %}        adapter = _SEND_ADAPTERS.get(self.endpoint.name)
         if adapter is not None:
@@ -132,8 +134,8 @@ class Socket(Generic[_IncomingT, _OutgoingT]):
                 raise ValueError("Invalid outgoing socket message") from None
             await self._transport.send(encoded.decode())
             return
-{% endif %}{% if typed %}        frame: Any = message
-{% endif %}{% set frame = "frame" if typed else "message" %}        if isinstance({{ frame }}, str):
+{% endif %}{% if generic %}        frame: Any = message
+{% endif %}{% set frame = "frame" if generic else "message" %}        if isinstance({{ frame }}, str):
             message_type: SocketMessageType = "text"
         elif isinstance({{ frame }}, bytes | bytearray | memoryview):
             message_type = "binary"
@@ -160,7 +162,7 @@ class Socket(Generic[_IncomingT, _OutgoingT]):
 @asynccontextmanager
 async def open_socket(
     endpoint: SocketEndpoint, opener: SocketOpener | None
-) -> AsyncGenerator[{{ "Socket[Any, Any]" if typed else "Socket" }}, None]:
+) -> AsyncGenerator[{{ "Socket[Any, Any]" if generic else "Socket" }}, None]:
     """Open a socket for one ``async with`` block and close it when it ends."""
     if opener is None:
         raise WebSocketStreamsUnavailableError(

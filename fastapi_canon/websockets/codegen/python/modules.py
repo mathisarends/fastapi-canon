@@ -13,7 +13,7 @@ from fastapi_canon.websockets.codegen.options import PythonClientOptions
 from fastapi_canon.websockets.codegen.templating import render_template
 
 from .annotations import field_line
-from .filters import template_filters
+from .filters import UNTYPED_SOCKETS, template_filters
 from .naming import model_names, schema_name
 from .source import Imports, collapse_blank_lines, render_module, runtime_module
 
@@ -176,9 +176,13 @@ def render_sockets(ir: ClientIr, options: PythonClientOptions) -> str:
         runtime_module(options), "WebSocketStreamFailed", "WebSocketStreamRefused"
     )
     typed = any(socket.client_message is not None for socket in ir.sockets)
-    if typed:
+    generic = typed or any(
+        socket.message_types in UNTYPED_SOCKETS for socket in ir.sockets
+    )
+    if generic:
         imports.add("typing", "Any", "Generic", "cast")
         imports.add("typing_extensions", "TypeVar")
+    if typed:
         imports.add("pydantic", "TypeAdapter", "ValidationError")
         imports.add("pydantic_core", "PydanticSerializationError")
         for socket in ir.sockets:
@@ -190,6 +194,7 @@ def render_sockets(ir: ClientIr, options: PythonClientOptions) -> str:
         filters=template_filters(imports, options).mapping(),
         sockets=ir.sockets,
         typed=typed,
+        generic=generic,
     )
     body = collapse_blank_lines(body)
     return render_module(options, imports, body)
