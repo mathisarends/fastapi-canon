@@ -3,13 +3,14 @@ import json
 from collections.abc import AsyncIterator
 from contextlib import aclosing
 from pathlib import Path
-from typing import Any, Literal, get_args, get_type_hints
+from typing import Annotated, Any, Literal, get_args, get_type_hints
 
 import pytest
 from fastapi_canon import Error, WebSocketNamespace
 from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory
+from pydantic import Field
 
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websockets import CamelModel, app_for
@@ -99,7 +100,7 @@ class LampChanged(CamelModel):
     lamp_id: str
 
 
-type HomeEvent = Snapshot | LampChanged
+type HomeEvent = Annotated[Snapshot | LampChanged, Field(discriminator="type")]
 
 
 async def test_generated_python_streams_keep_the_name_of_a_union(
@@ -134,6 +135,7 @@ async def test_generated_python_streams_keep_the_name_of_a_union(
                     second = await asyncio.wait_for(anext(stream), 1)
                 assert isinstance(first, module.Snapshot)
                 assert isinstance(second, module.LampChanged)
+                assert second.type is module.HomeEventType.LAMP_CHANGED
 
 
 async def test_generated_python_subscription_roundtrip(tmp_path: Path) -> None:

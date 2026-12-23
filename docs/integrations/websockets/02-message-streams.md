@@ -55,11 +55,17 @@ Declare the union with `type`. The contract and the generated clients export it
 under that name.
 
 ```python
-type JobEvent = Annotated[Progress | Finished, Field(discriminator="type")]
+class Finished(BaseModel):
+    result: str
+
+
+type JobEvent = Progress | Finished
 
 
 @jobs.stream()
-async def events(job_id: str) -> AsyncIterator[JobEvent]: ...
+async def events(job_id: str) -> AsyncIterator[JobEvent]:
+    yield Progress(percent=100)
+    yield Finished(result="report.pdf")
 ```
 
 ```typescript

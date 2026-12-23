@@ -76,12 +76,16 @@ All notable changes to `fastapi-canon` are documented in this file.
   `InMemorySocketFactory`.
 - Remove `messages=` from `@router.socket`. Inject `TextSocket` in place of
   `messages=(MessageType.TEXT,)` and `BinarySocket` in place of
-  `messages=(MessageType.BINARY,)`. `fastapi_canon.websockets` no longer exports
-  `MessageType`.
-- Re-export contracts and regenerate clients. A stream that yields a `type` alias
-  now refers to a schema of that name instead of an inline union. Generated clients
-  export the alias and type text-only and binary-only sockets as `str` or `bytes`
-  (`string` or `ArrayBuffer`).
+  `messages=(MessageType.BINARY,)`. `MessageType` and `Socket.messages` are gone.
+- Re-export contracts and regenerate clients. A stream that yields a `type` alias of
+  a union or of a container such as `list[Model]` now refers to a schema of that
+  name, and generated clients export it.
+- In Python clients, compare the tag of such a union discriminated by `type` with
+  its generated enum. Replace `event.type == "lamp.changed"` with
+  `event.type == HomeEventType.LAMP_CHANGED`.
+- Generated clients type text-only and binary-only sockets by their message type. In
+  Python, annotate them as `Socket[str, str]` or
+  `Socket[bytes, bytes | bytearray | memoryview]` instead of `Socket`.
 
 ### Added
 

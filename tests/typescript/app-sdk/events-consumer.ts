@@ -1,6 +1,4 @@
-import { createClient, type Closed, type Opened } from "@example/api";
-
-type SessionEvent = Opened | Closed;
+import { createClient, type Opened, type SessionEvent } from "@example/api";
 
 export async function latest(api: ReturnType<typeof createClient>) {
   const session: Opened = await api.sessions.latest();

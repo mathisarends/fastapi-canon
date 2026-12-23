@@ -17,6 +17,7 @@ class LampChanged(BaseModel):
 
 
 type HomeEvent = Annotated[Snapshot | LampChanged, Field(discriminator="type")]
+type Latest = Snapshot
 
 
 def test_named_unions_keep_their_name_in_the_contract() -> None:
@@ -44,6 +45,21 @@ def test_named_unions_keep_their_name_in_the_contract() -> None:
         {"$ref": "#/components/schemas/Snapshot"},
         {"$ref": "#/components/schemas/LampChanged"},
     ]
+
+
+def test_an_alias_of_one_model_refers_to_the_model() -> None:
+    home = WebSocketNamespace("home")
+
+    @home.stream()
+    async def latest() -> AsyncIterator[Latest]:
+        yield Snapshot()
+
+    document = render_openrpc(home.protocol, title="Home")
+
+    assert document["x-canon-streams"][0]["payload"] == {
+        "$ref": "#/components/schemas/Snapshot"
+    }
+    assert "Latest" not in document["components"]["schemas"]
 
 
 def test_rendering_rejects_two_distinct_unions_sharing_a_name() -> None:

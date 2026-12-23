@@ -410,7 +410,9 @@ def stream_payload(function: FunctionType) -> Any:
         raise ProtocolDefinitionError(
             "Stream payload must unambiguously declare bytes or serializable messages"
         )
-    return bytes if normalized is bytes else payload
+    if normalized is bytes:
+        return bytes
+    return resolve_alias(payload) if isinstance(normalized, type) else payload
 
 
 def socket_definition(

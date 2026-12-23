@@ -260,7 +260,6 @@ def _input_value(name: str) -> str:
     return f"input?.{name}" if key == name else f"input?.[{key}]"
 
 
-
 _UNTYPED_SOCKETS: dict[tuple[str, ...], str] = {
     ("text",): "Socket<string, string>",
     ("binary",): "Socket<ArrayBuffer, ArrayBuffer | ArrayBufferView>",

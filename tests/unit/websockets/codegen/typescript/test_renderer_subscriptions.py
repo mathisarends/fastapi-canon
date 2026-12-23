@@ -3,7 +3,7 @@ import subprocess
 from collections.abc import AsyncIterator
 from pathlib import Path
 from textwrap import dedent
-from typing import Literal
+from typing import Annotated, Literal
 
 import pytest
 from fastapi_canon import Error, WebSocketNamespace
@@ -12,6 +12,7 @@ from fastapi_canon.websockets.codegen import (
     generate_typescript_client,
 )
 from fastapi_canon.websockets.definition import ServiceDefinition
+from pydantic import Field
 
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websockets import CamelModel
@@ -282,7 +283,7 @@ class LampChanged(CamelModel):
     lamp_id: str
 
 
-type HomeEvent = Snapshot | LampChanged
+type HomeEvent = Annotated[Snapshot | LampChanged, Field(discriminator="type")]
 
 
 def test_generated_typescript_streams_keep_the_name_of_a_union(tmp_path: Path) -> None:

@@ -146,10 +146,6 @@ class Socket(Generic[_IncomingT, _OutgoingT]):
         return self
 
     @property
-    def messages(self) -> tuple[MessageType, ...]:
-        return self._messages
-
-    @property
     def protocol(self) -> SocketProtocol | None:
         return self._protocol
 
