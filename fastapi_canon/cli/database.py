@@ -3,8 +3,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from fastapi_canon.checks import load_applications
-from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.checks import load_database_target
 from fastapi_canon.integrations.database.commands import add_operations, run_operation
 
 from .application import application_path
@@ -32,21 +31,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             if Path("fastapi-canon.toml").exists()
             else Path("pyproject.toml")
         )
-        root = path.resolve().parent
-        target = _configured_target(path) if args.database is None else args.database
-        with application_path(root):
-            run_operation(target, args, root=root)
+        target = load_database_target(path) if args.database is None else args.database
+        with application_path(path.resolve().parent):
+            run_operation(target, args)
     except Exception as error:  # noqa: BLE001 -- application loading and database drivers fail independently
         print(f"Database command failed: {error}", file=sys.stderr)
         return 2
     return 0
-
-
-def _configured_target(path: Path) -> str:
-    (application,) = load_applications([path])
-    if application.database is None:
-        raise ConfigurationError(
-            f"{application.path}: name the app or Database in [database] target, "
-            "or pass --database"
-        )
-    return application.database

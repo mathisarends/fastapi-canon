@@ -164,6 +164,7 @@ class Database(DatabaseIntegration):
             _tables(parts),
             declared=self._declared,
             metadata=migrations.metadata if migrations is not None else None,
+            dialect=self._url.get_dialect()(),
         )
         if (
             migrations is not None

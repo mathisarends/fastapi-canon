@@ -3,9 +3,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import importlib
-from dataclasses import replace
-from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NoReturn
 
 from fastapi_canon.errors import ConfigurationError
 
@@ -15,9 +13,26 @@ if TYPE_CHECKING:
 
 
 def run_migrations(target: str, *arguments: str) -> None:
-    parser = argparse.ArgumentParser(prog="run_migrations")
+    _reject_running_loop()
+    parser = _ArgumentParser(prog="run_migrations")
     add_operations(parser)
-    run_operation(target, parser.parse_args(arguments), root=Path.cwd())
+    run_operation(target, parser.parse_args(arguments))
+
+
+def _reject_running_loop() -> None:
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    raise ConfigurationError(
+        "run_migrations is synchronous. In async code, await a method of "
+        "installed_database(app).migrations, such as upgrade(engine)"
+    )
+
+
+class _ArgumentParser(argparse.ArgumentParser):
+    def error(self, message: str) -> NoReturn:
+        raise ConfigurationError(f"{self.prog}: {message}")
 
 
 def add_operations(parser: argparse.ArgumentParser) -> None:
@@ -59,20 +74,18 @@ def add_operations(parser: argparse.ArgumentParser) -> None:
     commands.add_parser("check", help="Check revisions and model/schema drift")
 
 
-def run_operation(target: str, args: argparse.Namespace, *, root: Path) -> None:
+def run_operation(target: str, args: argparse.Namespace) -> None:
     if target.count(":") != 1:
         raise ConfigurationError("Database target must be module:attribute")
     installed = _resolve(target)
     if args.operation == "tables":
         _print_tables(installed.schema)
         return
-    if installed.migrations is None:
+    migrations = installed.migrations
+    if migrations is None:
         raise ConfigurationError(
             "Target must declare a Database with AlembicMigrations"
         )
-    migrations = replace(
-        installed.migrations, directory=root / installed.migrations.directory
-    )
     if args.operation == "init":
         migrations.initialize()
         return

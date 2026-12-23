@@ -36,7 +36,7 @@ class AlembicMigrations:
     def __init__(
         self, *, directory: str | Path, metadata: MetaData | None = None
     ) -> None:
-        object.__setattr__(self, "directory", Path(directory))
+        object.__setattr__(self, "directory", Path(directory).resolve())
         object.__setattr__(self, "metadata", metadata)
 
     def with_metadata(self, metadata: MetaData) -> AlembicMigrations:
@@ -120,7 +120,8 @@ class AlembicMigrations:
         from alembic.runtime.migration import MigrationContext
         from alembic.script import ScriptDirectory
 
-        expected = set(ScriptDirectory.from_config(self._config()).get_heads())
+        scripts = ScriptDirectory.from_config(self._config())
+        expected = set(scripts.get_heads())
         if not expected:
             raise MigrationError("No migrations found; create an initial revision")
         async with engine.connect() as connection:
@@ -128,10 +129,17 @@ class AlembicMigrations:
                 lambda sync: set(MigrationContext.configure(sync).get_current_heads())
             )
             if actual != expected:
+                unknown = actual - {item.revision for item in scripts.walk_revisions()}
                 raise MigrationError(
                     f"Database is at {_revisions(actual)}, head is "
-                    f"{_revisions(expected)}; run fastapi-canon db upgrade head "
-                    "before starting the application"
+                    f"{_revisions(expected)}. "
+                    + (
+                        f"This code does not know {_revisions(unknown)}; deploy a "
+                        "version that contains it"
+                        if unknown
+                        else "Migrations are pending; run fastapi-canon db upgrade "
+                        "head before starting the application"
+                    )
                 )
             await connection.run_sync(_require_schema, self._require_metadata())
 

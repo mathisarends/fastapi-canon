@@ -5,7 +5,7 @@ from .errors import DatabaseStateError, MigrationError, SchemaCleanupError
 
 if TYPE_CHECKING:
     from .commands import run_migrations
-    from .database import Database, installed_database
+    from .database import Database, InstalledDatabase, installed_database
     from .locks import AcquireTransactionLock
     from .migrations import AlembicMigrations, run_alembic_environment
 
@@ -14,6 +14,7 @@ __all__ = [
     "AlembicMigrations",
     "Database",
     "DatabaseStateError",
+    "InstalledDatabase",
     "MigrationError",
     "SchemaCleanupError",
     "installed_database",
@@ -23,7 +24,7 @@ __all__ = [
 
 
 def __getattr__(name: str) -> Any:
-    if name in {"Database", "installed_database"}:
+    if name in {"Database", "InstalledDatabase", "installed_database"}:
         return getattr(import_module(f"{__name__}.database"), name)
     if name == "run_migrations":
         return import_module(f"{__name__}.commands").run_migrations

@@ -43,7 +43,7 @@ If a worker installs only some features, declare all table owners once.
 database = Database(
     url=settings.database_url,
     schema_features=[accounts, orders, payments],
-    migrations=AlembicMigrations(directory="migrations"),
+    migrations=migrations,
 )
 worker = Composition(features=[payments], database=database)
 ```
@@ -240,8 +240,9 @@ For multiple readers, implement atomic claims and recovery in your store.
 target = "app.main:create_app"
 ```
 
-Put this in `fastapi-canon.toml`, or under `[tool.fastapi-canon.database]` in
-`pyproject.toml`. A relative `directory=` resolves beside that file.
+Use `fastapi-canon.toml`, or `[tool.fastapi-canon.database]` in
+`pyproject.toml`. Declare `directory=` from `Path(__file__)`. A relative path
+is fixed against the working directory at declaration.
 
 ```console
 fastapi-canon db init
@@ -250,18 +251,18 @@ fastapi-canon db upgrade head
 fastapi-canon db check
 ```
 
-Run `upgrade` once per deployment, before the workers start. An image without
+Run `upgrade` once per deployment, before workers start. An image without
 the configuration names the target.
 
 ```console
 fastapi-canon db --database app.main:create_app upgrade head
 ```
 
-From Python, call `run_migrations("app.main:create_app", "upgrade", "head")`.
+From synchronous code, call
+`run_migrations("app.main:create_app", "upgrade", "head")`.
 
-`fastapi-canon db tables` lists table owners and foreign keys offline.
-Autogeneration that would drop a table or column lists the names and writes no
-revision. Pass each name to allow it.
+`fastapi-canon db tables` lists owners and foreign keys offline. Autogeneration
+refuses to drop a table or column until you pass its name.
 
 ```console
 fastapi-canon db revision --autogenerate -m "remove notes" --allow-drop-table sales.notes --allow-drop-column users.nickname
@@ -281,10 +282,12 @@ for table in Base.metadata.tables.values():
     table.to_metadata(full)
 full.tables["users"].append_column(Column("nickname", String(80)))
 
-migrations = AlembicMigrations(directory="migrations", metadata=full)
+migrations = AlembicMigrations(
+    directory=Path(__file__).parent / "migrations", metadata=full
+)
 ```
 
-`metadata` must contain every feature table and column.
+`metadata` may only add to the feature tables.
 
 ### Test migrations
 

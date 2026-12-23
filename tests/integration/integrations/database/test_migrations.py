@@ -194,6 +194,46 @@ async def test_startup_checks_revisions_without_applying_migrations(
         assert ready.state.dishka_container is not None
 
 
+async def test_startup_finds_a_relative_directory_after_the_working_directory_changed(
+    tmp_path: Path, metadata: MetaData, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(tmp_path)
+    migrations = AlembicMigrations(directory="migrations", metadata=metadata)
+    database = Database(
+        url=f"sqlite:///{tmp_path / 'startup.db'}", migrations=migrations
+    )
+    migrations.initialize()
+    async with asyncio.timeout(15), database.open_engine() as engine:
+        await migrations.revision(engine, message="initial", autogenerate=True)
+        await migrations.upgrade(engine)
+    app = Composition(database=database).build(FastAPI())
+    monkeypatch.chdir(elsewhere)
+
+    async with asyncio.timeout(10), app.router.lifespan_context(app):
+        assert migrations.directory == tmp_path / "migrations"
+
+
+async def test_database_ahead_of_the_code_does_not_suggest_an_upgrade(
+    tmp_path: Path,
+) -> None:
+    deployed = AlembicMigrations(directory=tmp_path / "new", metadata=MetaData())
+    previous = AlembicMigrations(directory=tmp_path / "old", metadata=MetaData())
+    async with asyncio.timeout(15), Database(url="sqlite://").open_engine() as engine:
+        for migrations in (deployed, previous):
+            migrations.initialize()
+            await migrations.revision(engine, message="initial", rev_id="0001")
+        await deployed.revision(engine, message="next", rev_id="0002")
+        await deployed.upgrade(engine)
+
+        with pytest.raises(MigrationError, match="does not know 0002") as raised:
+            await previous.require_current(engine)
+
+    assert "Database is at 0002, head is 0001" in str(raised.value)
+    assert "db upgrade" not in str(raised.value)
+
+
 async def test_migration_metadata_keeps_a_column_the_feature_table_retired(
     database: Database, tmp_path: Path
 ) -> None:

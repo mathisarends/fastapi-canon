@@ -57,7 +57,7 @@ def test_partial_runtime_cannot_accidentally_generate_a_drop(
         "    table = Table(name, MetaData(), Column('id', Integer, primary_key=True))\n"
         "    return Feature(name=name, tables=[table])\n"
         "items, notes, users = feature('items'), feature('notes'), feature('users')\n"
-        "migrations = AlembicMigrations(directory='migrations')\n"
+        f"migrations = AlembicMigrations(directory={str(tmp_path / 'migrations')!r})\n"
         f"url = {'sqlite:///' + str(tmp_path / 'shared.db')!r}\n"
         "full = Database(url=url, migrations=migrations, schema_features=[items, notes, users])\n"
         "worker = Composition(features=[items], database=full).build(FastAPI())\n"
@@ -139,7 +139,7 @@ def test_installed_command_keeps_the_working_directory(tmp_path: Path) -> None:
         f"database = Database(url={'sqlite:///' + str(tmp_path / 'cli.db')!r}, "
         "check_migrations_on_startup=False, "
         "engine_context=engine_context, "
-        "migrations=AlembicMigrations(directory='migrations', metadata=metadata))\n",
+        "migrations=AlembicMigrations(directory=Path(__file__).parent / 'migrations', metadata=metadata))\n",
         encoding="utf-8",
     )
 
@@ -238,12 +238,58 @@ def test_shared_configuration_names_the_target_and_ordered_revisions(
     assert "Database is at 0001, head is 0002" in pending.stderr
 
 
+def test_unrelated_settings_and_a_retired_column_do_not_block_the_command(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    configuration = tmp_path / "fastapi-canon.toml"
+    configuration.write_text(
+        'name = 1\n[database]\ntarget = "contracted:before"\n'
+        '[checks.errors]\nroots = ["src"]\nreference-roots = ["tests"]\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "contracted.py").write_text(
+        "from sqlalchemy import Column, Integer, MetaData, String, Table\n"
+        "from fastapi_canon.integrations.database import AlembicMigrations, Database\n"
+        "def database(*columns):\n"
+        "    metadata = MetaData()\n"
+        "    Table('users', metadata, Column('id', Integer, primary_key=True), *columns)\n"
+        f"    return Database(url={'sqlite:///' + str(tmp_path / 'users.db')!r},\n"
+        f"        migrations=AlembicMigrations(directory={str(tmp_path / 'migrations')!r},\n"
+        "            metadata=metadata))\n"
+        "before = database(Column('nickname', String(80)))\n"
+        "after = database()\n",
+        encoding="utf-8",
+    )
+
+    def run(*arguments: str) -> int:
+        return main(["--config", str(configuration), *arguments])
+
+    drop = (
+        "--database",
+        "contracted:after",
+        "revision",
+        "--autogenerate",
+        "-m",
+        "drop nickname",
+    )
+    assert run("init") == 0
+    assert run("revision", "--autogenerate", "-m", "initial") == 0
+    assert run("upgrade") == 0
+    assert run(*drop) == 2
+    assert "--allow-drop-column" in capsys.readouterr().err
+    assert run(*drop, "--allow-drop-column", "users.nickname") == 0
+    assert run("--database", "contracted:after", "upgrade") == 0
+    with closing(sqlite3.connect(tmp_path / "users.db")) as connection:
+        columns = connection.execute("PRAGMA table_info(users)").fetchall()
+    assert [column[1] for column in columns] == ["id"]
+
+
 @pytest.mark.parametrize(
     ("configuration", "message"),
     [
         pytest.param("", "[database] target", id="missing-target"),
         pytest.param(
-            "[database]\ntarget = 3\n", "nonempty string", id="invalid-target"
+            "[database]\ntarget = 3\n", "[database] target", id="invalid-target"
         ),
         pytest.param(
             '[database]\ntarget = "app:database"\nurl = "sqlite://"\n',
