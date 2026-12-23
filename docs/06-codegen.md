@@ -250,9 +250,9 @@ package = "browser_client.kernel"
 client-name = "KernelClient"
 ```
 
-Python targets of different configurations may share an `output` when one package
-contains the other, here `browser_client` and `browser_client.kernel`. Each package
-keeps its own `.canon-app-sdk.json`.
+Python targets of different configurations may share an `output` when their packages
+differ, side by side or nested like `browser_client` and `browser_client.kernel`. Each
+package keeps its own `.canon-app-sdk.json`.
 
 For a client without the app's sockets, set `include-bundles` to the bundles it needs.
 

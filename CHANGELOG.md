@@ -115,13 +115,12 @@ All notable changes to `fastapi-canon` are documented in this file.
   `websockets` targets, rename the model in your app.
 - In `app-sdk` targets, use `operation-names` to rename operations that collide with a
   socket's new `<name>_url` or `<name>Url` method.
-- Re-export contracts and regenerate clients. `openapi.json` is OpenAPI 3.1.0 unless a
-  response declares `itemSchema`, as SSE and JSON Lines streams do. It also drops
-  FastAPI's unused `HTTPValidationError` and `ValidationError` schemas.
-- Set `app.openapi_version = "3.2.0"` if you add other OpenAPI 3.2 fields by hand.
-  `contracts export` and the SSE generator reject them in a 3.1 document.
 - Regenerate Python app SDKs. `.canon-app-sdk.json` moved from the output directory
   into the package.
+- Re-export contracts and regenerate clients. `openapi.json` is OpenAPI 3.1.0 unless
+  the document uses a 3.2 field, such as the `itemSchema` of SSE and JSON Lines
+  streams. It also drops FastAPI's unused `HTTPValidationError` and `ValidationError`
+  schemas.
 
 ### Added
 

@@ -22,9 +22,9 @@ openrpc = contracts.openrpc
 A document is `None` when the app has no such routes. `contracts.documents` maps
 every exported kind to its JSON document.
 
-`openapi.json` keeps the app's OpenAPI version, which is 3.1.0 by default. A response
-with `itemSchema`, as SSE and JSON Lines streams declare, raises it to 3.2.0. Before
-you add other 3.2 fields by hand, set `app.openapi_version = "3.2.0"`.
+`openapi.json` is OpenAPI 3.1.0 while the document uses only 3.1 fields. A 3.2 field
+makes it 3.2.0, for example the `itemSchema` of an SSE or JSON Lines stream or a
+tag `summary`.
 
 | Option | Use |
 | --- | --- |
