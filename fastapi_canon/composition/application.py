@@ -3,14 +3,19 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, fields, replace
-from typing import Unpack
 
 from dishka import AsyncContainer, Provider
 from fastapi import APIRouter, FastAPI
 from starlette.middleware import Middleware
 
 from fastapi_canon.diagnostics import CheckReport
-from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.integration import (
+    DatabaseIntegration,
+    Integration,
+    McpIntegration,
+    TelemetryIntegration,
+    WebRtcIntegration,
+)
 from fastapi_canon.logging import Logging
 from fastapi_canon.service import Service
 
@@ -33,6 +38,7 @@ from .configuration import (
 from .feature import (
     ErrorOptions,
     Feature,
+    extend_overrides,
     unique_instances,
     unique_provider_sources,
     validate_bool,
@@ -45,21 +51,12 @@ from .runtime import (
     run_use_case,
     standalone_container,
 )
-from .settings import (
-    AppSettings,
-    app_services,
-    enabled_kinds,
-    isolated_settings,
-)
-
-
-class _CompositionOptions(AppSettings, total=False):
-    prefix: str
-    router_factory: Callable[[], APIRouter] | None
+from .settings import AppSettings, Inherit, app_services, enabled_kinds
 
 
 @dataclass(frozen=True, slots=True, init=False)
 class Composition(CompositionConfig):
+    # smelt: ignore-next[complexity/excess-constructor-parameters] -- keep integration defaults visible to callers
     def __init__(
         self,
         *,
@@ -72,10 +69,14 @@ class Composition(CompositionConfig):
         overrides: Sequence[Provider | Callable[[], Provider]] = (),
         middleware: Sequence[Middleware] = (),
         outer_middleware: Sequence[Middleware] = (),
-        **options: Unpack[_CompositionOptions],
+        prefix: str = "",
+        router_factory: Callable[[], APIRouter] | None = None,
+        database: DatabaseIntegration | None = None,
+        telemetry: TelemetryIntegration | None = None,
+        mcp: McpIntegration | None = None,
+        webrtc: WebRtcIntegration | None = None,
+        integrations: Sequence[Integration] = (),
     ) -> None:
-        prefix = options.pop("prefix", "")
-        router_factory = options.pop("router_factory", None)
         object.__setattr__(self, "service", composition_service(service, logging))
         object.__setattr__(self, "logging", logging)
         validate_bool(request_logging, "request_logging")
@@ -86,7 +87,16 @@ class Composition(CompositionConfig):
         object.__setattr__(self, "bundles", groups)
         object.__setattr__(self, "features", standalone)
         object.__setattr__(self, "all_features", all_features)
-        services = app_services(options, requested=requested_integrations(all_features))
+        settings = AppSettings(
+            database=database,
+            telemetry=telemetry,
+            mcp=mcp,
+            webrtc=webrtc,
+            integrations=integrations,
+        )
+        services = app_services(
+            settings, requested=requested_integrations(all_features)
+        )
         for item in fields(services):
             object.__setattr__(self, item.name, getattr(services, item.name))
         object.__setattr__(self, "errors", error_options(errors))
@@ -129,11 +139,7 @@ class Composition(CompositionConfig):
         await run_background_jobs(self, grace_seconds)
 
     def override(self, *providers: Provider | Callable[[], Provider]) -> Composition:
-        if not providers:
-            raise FeatureConfigurationError("override expects at least one provider")
-        overrides = unique_provider_sources(
-            (*self.overrides, *providers), owner="Composition overrides"
-        )
+        overrides = extend_overrides(self.overrides, providers)
         copy = object.__new__(Composition)
         for name in Composition.__dataclass_fields__:
             object.__setattr__(copy, name, getattr(self, name))
@@ -145,27 +151,24 @@ class Composition(CompositionConfig):
         *,
         bundles: Sequence[Bundle | str] = (),
         features: Sequence[Feature | str] = (),
-        **settings: Unpack[AppSettings],
+        database: DatabaseIntegration | Inherit | None = Inherit.DEFAULT,
+        telemetry: TelemetryIntegration | Inherit | None = Inherit.DEFAULT,
+        mcp: McpIntegration | Inherit | None = Inherit.DEFAULT,
+        webrtc: WebRtcIntegration | Inherit | None = Inherit.DEFAULT,
+        integrations: Sequence[Integration] | Inherit = Inherit.DEFAULT,
     ) -> Composition:
-        raw_features: object = features
-        if not isinstance(raw_features, Sequence) or isinstance(raw_features, str):
-            raise FeatureConfigurationError(
-                "for_test features must be a sequence of features or names"
-            )
         groups = select_bundles(self.bundles, bundles)
-        if not features and not groups:
-            raise FeatureConfigurationError(
-                "for_test expects at least one feature or bundle"
-            )
         selected = selected_feature_names(self.all_features, groups, features)
-        inherited: AppSettings = {
-            "database": self.database,
-            "telemetry": self.telemetry,
-            "mcp": self.mcp,
-            "webrtc": self.webrtc,
-            "integrations": self.integrations,
-        }
-        services = app_services(isolated_settings(settings, inherited=inherited))
+        settings = AppSettings(
+            database=self.database if database is Inherit.DEFAULT else database,
+            telemetry=self.telemetry if telemetry is Inherit.DEFAULT else telemetry,
+            mcp=self.mcp if mcp is Inherit.DEFAULT else mcp,
+            webrtc=self.webrtc if webrtc is Inherit.DEFAULT else webrtc,
+            integrations=self.integrations
+            if integrations is Inherit.DEFAULT
+            else integrations,
+        )
+        services = app_services(settings)
         enabled = enabled_kinds(services.all_integrations)
         projection = ProjectSelection(selected, enabled)
         return replace(

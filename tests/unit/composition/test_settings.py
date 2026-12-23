@@ -193,9 +193,9 @@ def test_for_test_rejects_unknown_settings(name: str) -> None:
 
 def test_constructors_reject_unknown_settings() -> None:
     options: dict[str, Any] = {"table": []}
-    with pytest.raises(TypeError, match=r"Feature\(\) got .*'table'"):
+    with pytest.raises(TypeError, match="unexpected keyword argument 'table'"):
         Feature(name="orders", **options)
-    with pytest.raises(TypeError, match=r"Composition\(\) got .*'table'"):
+    with pytest.raises(TypeError, match="unexpected keyword argument 'table'"):
         Composition(**options)
 
 

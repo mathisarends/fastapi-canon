@@ -70,6 +70,14 @@ def selected_feature_names(
     bundles: set[Bundle],
     requested: Sequence[Feature | str],
 ) -> set[str]:
+    if not isinstance(requested, Sequence) or isinstance(requested, str):
+        raise FeatureConfigurationError(
+            "for_test features must be a sequence of features or names"
+        )
+    if not requested and not bundles:
+        raise FeatureConfigurationError(
+            "for_test expects at least one feature or bundle"
+        )
     known = {feature.name: feature for feature in features}
     selected: set[str] = set()
     for bundle in bundles:
