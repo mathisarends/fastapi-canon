@@ -29,7 +29,6 @@ from fastapi_canon import (
     WebSocketNamespace,
 )
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 from fastapi_canon.integrations.opentelemetry import (
     Instrumentation,
     Telemetry,
@@ -106,15 +105,13 @@ def callable_application(options: Telemetry) -> FastAPI:
                 errors=[
                     Error(error=Missing, status=404, code="missing", title="Missing")
                 ],
-                integrations=FeatureIntegrations(
-                    instrumentation=[
-                        Instrumentation(port=Repository, expected=(Missing,)),
-                        Instrumentation(port=CallableService, expected=(Missing,)),
-                    ]
-                ),
+                instrumentation=[
+                    Instrumentation(port=Repository, expected=(Missing,)),
+                    Instrumentation(port=CallableService, expected=(Missing,)),
+                ],
             ),
         ),
-        integrations=AppIntegrations(telemetry=options),
+        telemetry=options,
         errors=ErrorOptions(type_base="https://example.test/problems"),
     ).build(FastAPI())
 
@@ -150,18 +147,14 @@ def application(options: Telemetry, *, expected: bool = True) -> FastAPI:
         name="items",
         providers=[Dependencies],
         routers=[router],
-        integrations=FeatureIntegrations(
-            instrumentation=[
-                Instrumentation(
-                    port=Repository, expected=[Missing] if expected else []
-                ),
-                Instrumentation(port=Service, expected=[Missing] if expected else []),
-            ]
-        ),
+        instrumentation=[
+            Instrumentation(port=Repository, expected=[Missing] if expected else []),
+            Instrumentation(port=Service, expected=[Missing] if expected else []),
+        ],
     )
     composition = Composition(
         features=(feature,),
-        integrations=AppIntegrations(telemetry=options),
+        telemetry=options,
         errors=ErrorOptions(type_base="https://example.test/problems"),
     )
     app = composition.build(FastAPI())
@@ -359,8 +352,7 @@ def test_disabled_metadata_keeps_original_instances() -> None:
 def test_instrumentation_requires_a_named_port() -> None:
     with pytest.raises(TypeError, match="port"):
         Instrumentation()  # type: ignore[call-arg]  # Missing port under test.
-    with pytest.raises(TypeError, match="positional"):
-        Instrumentation(Repository)  # type: ignore[call-arg]  # Positional port under test.
+    assert Instrumentation(Repository) == Instrumentation(port=Repository)
 
 
 def test_combined_groups_keep_expected_failures_independent() -> None:
@@ -371,19 +363,15 @@ def test_combined_groups_keep_expected_failures_independent() -> None:
     feature = Feature(
         name="items",
         providers=[Dependencies],
-        integrations=FeatureIntegrations(
-            instrumentation=[
-                Instrumentation(port=Repository, expected=(Missing,)),
-                Instrumentation(port=Service),
-            ]
-        ),
+        instrumentation=[
+            Instrumentation(port=Repository, expected=(Missing,)),
+            Instrumentation(port=Service),
+        ],
     )
     with SpanCapture() as capture:
         app = Composition(
             features=(feature,),
-            integrations=AppIntegrations(
-                telemetry=Telemetry(tracer_provider=capture.provider)
-            ),
+            telemetry=Telemetry(tracer_provider=capture.provider),
         ).build(FastAPI())
 
         async def run() -> None:
@@ -416,16 +404,12 @@ def test_declared_client_errors_are_expected_without_explicit_types(
         name="items",
         providers=[Dependencies],
         errors=[Error(error=Missing, status=status, code="missing", title="Missing")],
-        integrations=FeatureIntegrations(
-            instrumentation=[Instrumentation(port=Repository)]
-        ),
+        instrumentation=[Instrumentation(port=Repository)],
     )
     with SpanCapture() as capture:
         app = Composition(
             features=(feature,),
-            integrations=AppIntegrations(
-                telemetry=Telemetry(tracer_provider=capture.provider)
-            ),
+            telemetry=Telemetry(tracer_provider=capture.provider),
         ).build(FastAPI())
 
         async def run() -> None:
@@ -445,15 +429,13 @@ def test_declared_client_errors_are_expected_without_explicit_types(
 def test_instrumentation_is_immutable_and_copied_by_feature() -> None:
     expected: list[type[Exception]] = [Missing]
     declaration = Instrumentation(port=Repository, expected=expected, component="named")
-    feature = Feature(
-        name="items", integrations=FeatureIntegrations(instrumentation=[declaration])
-    )
+    feature = Feature(name="items", instrumentation=[declaration])
     expected.clear()
 
     assert declaration.port is Repository
     assert declaration.expected == (Missing,)
     assert declaration.component == "named"
-    assert feature.integrations.parts == (declaration,)
+    assert feature.all_integrations == (declaration,)
     with pytest.raises(FrozenInstanceError):
         declaration.component = "other"  # type: ignore[misc]  # Frozen declaration under test.
     assert not hasattr(telemetry_api, "observe")
@@ -466,27 +448,21 @@ def test_feature_reuse_keeps_providers_and_app_telemetry_isolated() -> None:
     feature = Feature(
         name="items",
         providers=[provider],
-        integrations=FeatureIntegrations(
-            instrumentation=[Instrumentation(port=Repository)]
-        ),
+        instrumentation=[Instrumentation(port=Repository)],
     )
 
     with SpanCapture() as first, SpanCapture() as second:
         first_app = Composition(
             features=(feature,),
-            integrations=AppIntegrations(
-                telemetry=Telemetry(tracer_provider=first.provider)
-            ),
+            telemetry=Telemetry(tracer_provider=first.provider),
         ).build(FastAPI())
         second_app = Composition(
             features=(feature,),
-            integrations=AppIntegrations(
-                telemetry=Telemetry(tracer_provider=second.provider)
-            ),
+            telemetry=Telemetry(tracer_provider=second.provider),
         ).build(FastAPI())
         disabled = Composition(
             features=(feature,),
-            integrations=AppIntegrations(telemetry=Telemetry.disabled()),
+            telemetry=Telemetry.disabled(),
         ).build(FastAPI())
 
         async def resolve() -> None:
@@ -634,15 +610,15 @@ def test_excluded_requests_record_no_port_metrics(
 def test_composition_guards() -> None:
     app = FastAPI()
     first = Telemetry()
-    Composition(integrations=AppIntegrations(telemetry=first)).build(app)
+    Composition(telemetry=first).build(app)
     with pytest.raises(FeatureConfigurationError, match="different composition"):
-        Composition(integrations=AppIntegrations(telemetry=Telemetry())).build(app)
+        Composition(telemetry=Telemetry()).build(app)
     started = FastAPI()
     with (
         TestClient(started),
         pytest.raises(FeatureConfigurationError, match="before the app starts"),
     ):
-        Composition(integrations=AppIntegrations(telemetry=first)).build(started)
+        Composition(telemetry=first).build(started)
 
 
 def test_invalid_instrumentation() -> None:
@@ -658,9 +634,9 @@ def test_invalid_instrumentation() -> None:
         Instrumentation(port=Repository, expected=[str])  # type: ignore[list-item]  # Invalid entry under test.
     with pytest.raises(FeatureConfigurationError, match="component must be a string"):
         Instrumentation(port=Repository, component=None)  # type: ignore[arg-type]  # Invalid argument under test.
-    with pytest.raises(FeatureConfigurationError, match="FeatureIntegrations"):
-        Feature(name="invalid", integrations=[Repository])  # type: ignore[arg-type]  # Invalid entry under test.
-    with pytest.raises(FeatureConfigurationError, match="FeatureIntegrations"):
+    with pytest.raises(FeatureConfigurationError, match="integration part"):
+        Feature(name="invalid", integrations=[Repository])  # type: ignore[list-item]  # Invalid entry under test.
+    with pytest.raises(FeatureConfigurationError, match="must be a sequence"):
         Feature(name="invalid", integrations=Instrumentation(port=Repository))  # type: ignore[arg-type]  # Invalid argument under test.
     with pytest.raises(FeatureConfigurationError, match="ResourceInstrumentation"):
         Telemetry(resources=[object()])  # type: ignore[list-item]  # Invalid entry under test.
@@ -675,27 +651,21 @@ def test_duplicate_instrumentation_is_rejected(
         (
             Feature(
                 name="first",
-                integrations=FeatureIntegrations(
-                    instrumentation=[Instrumentation(port=Repository)]
-                ),
+                instrumentation=[Instrumentation(port=Repository)],
             ),
             Feature(
                 name="second",
-                integrations=FeatureIntegrations(
-                    instrumentation=[Instrumentation(port=Repository)]
-                ),
+                instrumentation=[Instrumentation(port=Repository)],
             ),
         )
         if across_features
         else (
             Feature(
                 name="duplicate",
-                integrations=FeatureIntegrations(
-                    instrumentation=[
-                        Instrumentation(port=Repository),
-                        Instrumentation(port=Repository, expected=[Missing]),
-                    ]
-                ),
+                instrumentation=[
+                    Instrumentation(port=Repository),
+                    Instrumentation(port=Repository, expected=[Missing]),
+                ],
             ),
         )
     )
@@ -704,7 +674,7 @@ def test_duplicate_instrumentation_is_rejected(
     with pytest.raises(FeatureConfigurationError, match=message):
         Composition(
             features=features,
-            integrations=AppIntegrations(telemetry=Telemetry() if enabled else None),
+            telemetry=Telemetry() if enabled else None,
         ).build(app)
     assert not app.user_middleware
 
@@ -728,7 +698,7 @@ def test_websocket_controllers_export_independent_traces_before_disconnect() -> 
         router.include_websocket(socket)
         app = Composition(
             features=(Feature(name="websocket", routers=[router]),),
-            integrations=AppIntegrations(telemetry=options),
+            telemetry=options,
         ).build(FastAPI())
         with TestClient(app) as client, client.websocket_connect("/rpc") as websocket:
             websocket.send_json({"jsonrpc": "2.0", "id": 1, "method": "tasks.ping"})
@@ -796,14 +766,10 @@ def test_provider_scopes_caching_and_original_cleanup() -> None:
                 Feature(
                     name="app",
                     providers=[Dependencies],
-                    integrations=FeatureIntegrations(
-                        instrumentation=[Instrumentation(port=Repository)]
-                    ),
+                    instrumentation=[Instrumentation(port=Repository)],
                 ),
             ),
-            integrations=AppIntegrations(
-                telemetry=Telemetry(tracer_provider=capture.provider)
-            ),
+            telemetry=Telemetry(tracer_provider=capture.provider),
         ).build(FastAPI())
 
         async def resolve() -> None:
@@ -891,7 +857,6 @@ def test_globals_set_in_lifespan_are_resolved_lazily() -> None:
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
         from fastapi_canon import Composition, Feature
-        from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
         from fastapi_canon.integrations.opentelemetry import Telemetry
         from tests.fixtures.telemetry import SpanCapture
         from opentelemetry import trace
@@ -905,7 +870,7 @@ def test_globals_set_in_lifespan_are_resolved_lazily() -> None:
             @app.get("/health")
             async def health():
                 return {"status": "ok"}
-            Composition(integrations=AppIntegrations(telemetry=Telemetry())).build(app)
+            Composition(telemetry=Telemetry()).build(app)
             with TestClient(app) as client:
                 assert client.get("/health").status_code == 200
             capture.one("GET /health")
@@ -922,9 +887,7 @@ def test_globals_set_in_lifespan_are_resolved_lazily() -> None:
 
 def test_native_auto_export_is_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FASTAPI_OTEL_AUTO_CONFIGURE", "true")
-    app = Composition(integrations=AppIntegrations(telemetry=Telemetry())).build(
-        FastAPI()
-    )
+    app = Composition(telemetry=Telemetry()).build(FastAPI())
     assert app._telemetry["auto_configure"] is False
 
 
@@ -938,23 +901,17 @@ def test_named_components_keep_feature_ownership() -> None:
                 Feature(
                     name="default",
                     providers=[Dependencies],
-                    integrations=FeatureIntegrations(
-                        instrumentation=[Instrumentation(port=Repository)]
-                    ),
+                    instrumentation=[Instrumentation(port=Repository)],
                 ),
                 Feature(
                     name="named",
                     providers=[lambda: Dependencies(component="named")],
-                    integrations=FeatureIntegrations(
-                        instrumentation=[
-                            Instrumentation(port=Repository, component="named")
-                        ]
-                    ),
+                    instrumentation=[
+                        Instrumentation(port=Repository, component="named")
+                    ],
                 ),
             ),
-            integrations=AppIntegrations(
-                telemetry=Telemetry(tracer_provider=capture.provider)
-            ),
+            telemetry=Telemetry(tracer_provider=capture.provider),
         ).build(FastAPI())
 
         async def resolve() -> None:
@@ -977,7 +934,6 @@ def test_declarations_and_disabled_composition_import_no_otel_runtime() -> None:
         from dishka import Provider, Scope, provide
         from fastapi import FastAPI
         from fastapi_canon import Composition, Feature
-        from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
         import sys
         from importlib.abc import MetaPathFinder
         class BlockOtel(MetaPathFinder):
@@ -994,17 +950,17 @@ def test_declarations_and_disabled_composition_import_no_otel_runtime() -> None:
         class Dependencies(Provider):
             port = provide(Port, scope=Scope.REQUEST)
         unenabled = Composition(features=(Feature(
-            name="test", providers=[Dependencies], integrations=FeatureIntegrations(instrumentation=[Instrumentation(port=Port)])
+            name="test", providers=[Dependencies], instrumentation=[Instrumentation(port=Port)]
         ),)).check(FastAPI())
         assert [issue.code for issue in unenabled.issues] == ["canon.integrations.E001"]
         Composition(
             features=(Feature(
-                name="test", providers=[Dependencies], integrations=FeatureIntegrations(instrumentation=[Instrumentation(port=Port)])
+                name="test", providers=[Dependencies], instrumentation=[Instrumentation(port=Port)]
             ),),
-            integrations=AppIntegrations(telemetry=Telemetry.disabled()),
+            telemetry=Telemetry.disabled(),
         ).build(FastAPI())
         assert not any(name.startswith("opentelemetry") for name in sys.modules)
-        composition = Composition(integrations=AppIntegrations(telemetry=Telemetry()))
+        composition = Composition(telemetry=Telemetry())
         report = composition.check(FastAPI())
         assert report.has_errors
         assert report.issues[0].code == "canon.integrations.E002"

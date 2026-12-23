@@ -10,7 +10,6 @@ from dishka import Provider, Scope, provide
 from fastapi import FastAPI
 
 from fastapi_canon import Composition, Feature, Inject
-from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 from fastapi_canon.integrations.mcp import Mcp, McpMount, McpServer
 
 
@@ -38,14 +37,12 @@ async def get_portfolio(
 portfolio_feature = Feature(
     name="portfolio",
     providers=[PortfolioProvider],
-    integrations=FeatureIntegrations(
-        mcp=[McpMount(server=portfolio_mcp, namespace="portfolio")],
-    ),
+    mcp=[McpMount(server=portfolio_mcp, namespace="portfolio")],
 )
 
 app = Composition(
     features=[portfolio_feature],
-    integrations=AppIntegrations(mcp=Mcp()),
+    mcp=Mcp(),
 ).build(FastAPI(title="Maximus"))
 ```
 

@@ -23,8 +23,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.schema import DropSchema
 
 from fastapi_canon import Composition, Feature
-from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
-from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
+from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.integrations.database import (
     AlembicMigrations,
     Database,
@@ -80,21 +79,19 @@ async def test_startup_requires_the_tables_of_every_installed_feature(
         engines.append(await app.state.dishka_container.get(AsyncEngine))
         yield
 
-    items = Feature(name="items", integrations=FeatureIntegrations(tables=[Item]))
+    items = Feature(name="items", tables=[Item])
     notes = Feature(
         name="notes",
         lifespan=use_engine,
-        integrations=FeatureIntegrations(tables=[Schema.metadata.tables["notes"]]),
+        tables=[Schema.metadata.tables["notes"]],
     )
 
-    ready = Composition(
-        features=[items], integrations=AppIntegrations(database=database)
-    ).build(FastAPI())
+    ready = Composition(features=[items], database=database).build(FastAPI())
     async with asyncio.timeout(10), ready.router.lifespan_context(ready):
         assert ready.state.dishka_container is not None
-    incomplete = Composition(
-        features=[items, notes], integrations=AppIntegrations(database=database)
-    ).build(FastAPI())
+    incomplete = Composition(features=[items, notes], database=database).build(
+        FastAPI()
+    )
     async with asyncio.timeout(10):
         with pytest.raises(MigrationError, match="schema is incomplete"):
             async with incomplete.router.lifespan_context(incomplete):
@@ -105,14 +102,14 @@ async def test_startup_requires_the_tables_of_every_installed_feature(
 @pytest.mark.parametrize(
     ("metadata", "second", "message"),
     [
-        (None, FeatureIntegrations(tables=[Item]), "'items' and 'copies'"),
-        (Schema.metadata, FeatureIntegrations(tables=[Note]), "declares metadata="),
-        (None, FeatureIntegrations(tables=[Tag]), "naming conventions"),
+        (None, Item, "'items' and 'copies'"),
+        (Schema.metadata, Note, "declares metadata="),
+        (None, Tag, "naming conventions"),
     ],
     ids=["duplicate-table", "explicit-metadata", "naming-conventions"],
 )
 def test_conflicting_table_declarations_fail_the_composition_check(
-    tmp_path: Path, metadata: MetaData | None, second: FeatureIntegrations, message: str
+    tmp_path: Path, metadata: MetaData | None, second: type, message: str
 ) -> None:
     database = Database(
         url="sqlite://",
@@ -120,10 +117,10 @@ def test_conflicting_table_declarations_fail_the_composition_check(
     )
     composition = Composition(
         features=[
-            Feature(name="items", integrations=FeatureIntegrations(tables=[Item])),
-            Feature(name="copies", integrations=second),
+            Feature(name="items", tables=[Item]),
+            Feature(name="copies", tables=[second]),
         ],
-        integrations=AppIntegrations(database=database),
+        database=database,
     )
 
     report = composition.check(FastAPI())
@@ -132,18 +129,13 @@ def test_conflicting_table_declarations_fail_the_composition_check(
     assert message in report.issues[0].message
 
 
-def test_tables_accept_only_mapped_classes_and_tables() -> None:
-    with pytest.raises(FeatureConfigurationError, match="mapped classes or Table"):
-        FeatureIntegrations(tables=[Schema])
-
-
 def test_ownership_is_checked_without_migrations() -> None:
     composition = Composition(
         features=[
-            Feature(name="items", integrations=FeatureIntegrations(tables=[Item])),
-            Feature(name="copies", integrations=FeatureIntegrations(tables=[Item])),
+            Feature(name="items", tables=[Item]),
+            Feature(name="copies", tables=[Item]),
         ],
-        integrations=AppIntegrations(database=Database(url="sqlite://")),
+        database=Database(url="sqlite://"),
     )
     report = composition.check(FastAPI())
     assert [issue.code for issue in report.issues] == ["canon.database.E001"]
@@ -156,10 +148,8 @@ def test_preflight_names_foreign_keys_missing_from_composed_tables(target: str) 
     Table("users", source, Column("id", Integer, primary_key=True))
     jobs = Table("jobs", source, Column("owner", Integer, ForeignKey(target)))
     composition = Composition(
-        features=[
-            Feature(name="worker", integrations=FeatureIntegrations(tables=[jobs]))
-        ],
-        integrations=AppIntegrations(database=Database(url="sqlite://")),
+        features=[Feature(name="worker", tables=[jobs])],
+        database=Database(url="sqlite://"),
     )
     report = composition.check(FastAPI())
     assert [issue.code for issue in report.issues] == ["canon.database.E001"]
@@ -169,13 +159,11 @@ def test_preflight_names_foreign_keys_missing_from_composed_tables(target: str) 
 
 
 def test_runtime_tables_cannot_be_omitted_from_the_declared_schema() -> None:
-    items = Feature(name="items", integrations=FeatureIntegrations(tables=[Item]))
-    notes = Feature(name="notes", integrations=FeatureIntegrations(tables=[Note]))
+    items = Feature(name="items", tables=[Item])
+    notes = Feature(name="notes", tables=[Note])
     composition = Composition(
         features=[notes],
-        integrations=AppIntegrations(
-            database=Database(url="sqlite://", schema_features=[items])
-        ),
+        database=Database(url="sqlite://", schema_features=[items]),
     )
     report = composition.check(FastAPI())
     assert [issue.code for issue in report.issues] == ["canon.database.E001"]
@@ -186,13 +174,11 @@ def test_runtime_tables_cannot_be_omitted_from_the_declared_schema() -> None:
 async def test_selected_tables_are_fresh_for_each_test_app() -> None:
     composition = Composition(
         features=[
-            Feature(name="items", integrations=FeatureIntegrations(tables=[Item])),
-            Feature(name="notes", integrations=FeatureIntegrations(tables=[Note])),
+            Feature(name="items", tables=[Item]),
+            Feature(name="notes", tables=[Note]),
         ],
-        integrations=AppIntegrations(database=Database(url="sqlite://")),
-    ).for_test(
-        features=["notes"], integrations=AppIntegrations(database=Database.for_test())
-    )
+        database=Database(url="sqlite://"),
+    ).for_test(features=["notes"], database=Database.for_test())
     first = composition.build(FastAPI())
     second = composition.build(FastAPI())
     async with (
@@ -218,10 +204,8 @@ async def test_selected_tables_are_fresh_for_each_test_app() -> None:
 
 async def test_overlapping_sqlite_requests_isolate_uncommitted_writes() -> None:
     composition = Composition(
-        features=[
-            Feature(name="items", integrations=FeatureIntegrations(tables=[Item]))
-        ],
-        integrations=AppIntegrations(database=Database.for_test()),
+        features=[Feature(name="items", tables=[Item])],
+        database=Database.for_test(),
     )
     async with asyncio.timeout(10), composition.container() as container:
         async with container(scope=Scope.REQUEST) as writer:
@@ -244,10 +228,8 @@ def test_test_database_refuses_persistent_sqlite(tmp_path: Path) -> None:
 def test_test_database_rejects_tables_outside_its_schema() -> None:
     shared = Table("items", MetaData(schema="public"), Column("id", Integer))
     composition = Composition(
-        features=[
-            Feature(name="items", integrations=FeatureIntegrations(tables=[shared]))
-        ],
-        integrations=AppIntegrations(database=Database.for_test()),
+        features=[Feature(name="items", tables=[shared])],
+        database=Database.for_test(),
     )
     report = composition.check(FastAPI())
     assert [issue.code for issue in report.issues] == ["canon.database.E001"]
@@ -270,10 +252,8 @@ async def test_fresh_schema_reuses_existing_postgres_objects(
                 column = Column("number", Integer, Sequence("numbers", schema=schema))
         items = Table("items", MetaData(), column)
         composition = Composition(
-            features=[
-                Feature(name="items", integrations=FeatureIntegrations(tables=[items]))
-            ],
-            integrations=AppIntegrations(database=Database.for_test(url=owner.url)),
+            features=[Feature(name="items", tables=[items])],
+            database=Database.for_test(url=owner.url),
         )
         async with composition.container() as container:
             engine = await container.get(AsyncEngine)
@@ -301,12 +281,12 @@ async def test_postgres_test_schema_is_removed_on_exit(
     async with asyncio.timeout(15), postgres_database.open_engine() as observer:
         feature = Feature(
             name="items",
-            integrations=FeatureIntegrations(tables=[Item]),
+            tables=[Item],
             lifespan=use_schema,
         )
         app = Composition(
             features=[feature],
-            integrations=AppIntegrations(database=Database.for_test(url=observer.url)),
+            database=Database.for_test(url=observer.url),
         ).build(FastAPI())
         with (
             pytest.raises(RuntimeError, match="feature startup failed")

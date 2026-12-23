@@ -9,7 +9,7 @@ from contextlib import (
 )
 from dataclasses import dataclass
 from functools import partial
-from typing import Any, ClassVar, Protocol, Self
+from typing import Any, Protocol, Self
 
 from anyio import CancelScope
 from dishka import AsyncContainer, Provider, Scope, provide
@@ -31,10 +31,11 @@ from sqlalchemy.ext.asyncio import (
 
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 from fastapi_canon.integration import (
-    FeatureParts,
+    DatabaseIntegration,
+    DeclaredTables,
     Installer,
-    Integration,
     IntegrationContext,
+    IntegrationPart,
     Parts,
     ProviderContext,
 )
@@ -62,11 +63,11 @@ class SchemaFeature(Protocol):
         """Feature name that owns the declared tables."""
 
     @property
-    def integrations(self) -> FeatureParts:
-        """Integration parts, including table groups."""
+    def all_integrations(self) -> Sequence[IntegrationPart]:
+        """Integration parts, including declared tables."""
 
 
-class Database(Integration):
+class Database(DatabaseIntegration):
     def __init__(
         self,
         *,
@@ -151,7 +152,7 @@ class Database(Integration):
         installed = self.resolve(context.parts)
         return Installer(partial(self._install, installed), before_features=True)
 
-    def resolve(self, parts: Parts[TableGroup]) -> InstalledDatabase:
+    def resolve(self, parts: Parts[DeclaredTables]) -> InstalledDatabase:
         migrations = self._migrations
         schema = compose_schema(
             _tables(parts),
@@ -214,15 +215,6 @@ class Database(Integration):
             yield
 
         return check_revisions
-
-
-@dataclass(frozen=True, slots=True, init=False)
-class TableGroup:
-    integration: ClassVar[type[Integration]] = Database
-    tables: tuple[Table, ...]
-
-    def __init__(self, models: Sequence[type | Table]) -> None:
-        object.__setattr__(self, "tables", _unique_tables(models))
 
 
 @dataclass(frozen=True, slots=True)
@@ -317,7 +309,7 @@ def _declared_tables(
 ) -> Parts[Table] | None:
     if features is None:
         return None
-    parts: list[tuple[str, TableGroup]] = []
+    parts: list[tuple[str, DeclaredTables]] = []
     names: set[str] = set()
     for feature in features:
         if feature.name in names:
@@ -326,24 +318,28 @@ def _declared_tables(
         names.add(feature.name)
         parts.extend(
             (feature.name, part)
-            for part in feature.integrations.parts
-            if isinstance(part, TableGroup)
+            for part in feature.all_integrations
+            if isinstance(part, DeclaredTables)
         )
     return _tables(tuple(parts))
 
 
-def _tables(parts: Parts[TableGroup]) -> Parts[Table]:
+def _tables(parts: Parts[DeclaredTables]) -> Parts[Table]:
     tables: list[tuple[str, Table]] = []
     for feature, part in parts:
-        tables.extend((feature, table) for table in part.tables)
+        tables.extend(
+            (feature, table) for table in _unique_tables(feature, part.models)
+        )
     return tuple(tables)
 
 
-def _unique_tables(models: Sequence[type | Table]) -> tuple[Table, ...]:
-    tables = tuple(_table(item) for item in models)
+def _unique_tables(feature: str, models: Sequence[object]) -> tuple[Table, ...]:
+    tables = tuple(_table(feature, item) for item in models)
     keys = {table.key for table in tables}
     if len(keys) != len(tables):
-        raise FeatureConfigurationError("tables must name each table once")
+        raise FeatureConfigurationError(
+            f"feature {feature!r} tables must name each table once"
+        )
     return tables
 
 
@@ -375,13 +371,14 @@ def _validate_engine_options(url: URL, options: Mapping[str, Any] | None) -> Non
         )
 
 
-def _table(model: object) -> Table:
+def _table(feature: str, model: object) -> Table:
     if isinstance(model, Table):
         return model
     table = getattr(inspect(model, raiseerr=False), "local_table", None)
     if not isinstance(table, Table):
         raise FeatureConfigurationError(
-            f"tables expects mapped classes or Table objects, got {model!r}"
+            f"feature {feature!r} tables expects mapped classes or Table objects, "
+            f"got {model!r}"
         )
     return table
 

@@ -6,7 +6,6 @@ from fastapi import FastAPI
 
 from fastapi_canon import Composition, Feature, Router, Service
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations import AppIntegrations
 from fastapi_canon.integrations.opentelemetry import Telemetry, console
 
 
@@ -23,7 +22,7 @@ async def test_console_prints_spans_under_the_service_name(
     app = Composition(
         service=service,
         features=[Feature(name="orders", routers=[router])],
-        integrations=AppIntegrations(telemetry=Telemetry(sdk=console())),
+        telemetry=Telemetry(sdk=console()),
     ).build(FastAPI())
 
     async with app.router.lifespan_context(app):
@@ -50,6 +49,4 @@ async def test_console_prints_spans_under_the_service_name(
 
 def test_console_requires_a_service() -> None:
     with pytest.raises(FeatureConfigurationError, match="service"):
-        Composition(
-            integrations=AppIntegrations(telemetry=Telemetry(sdk=console()))
-        ).build(FastAPI())
+        Composition(telemetry=Telemetry(sdk=console())).build(FastAPI())

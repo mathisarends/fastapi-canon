@@ -8,7 +8,6 @@ from functools import partial
 from typing import (
     TYPE_CHECKING,
     Any,
-    ClassVar,
     Protocol,
     Self,
     runtime_checkable,
@@ -18,12 +17,14 @@ from starlette.types import Scope as ASGIScope
 
 from fastapi_canon.errors import FeatureConfigurationError, MissingDependencyError
 from fastapi_canon.integration import (
+    DeclaredPort,
     ErrorLookup,
     Installer,
-    Integration,
     IntegrationContext,
     Parts,
     ProviderContext,
+    TelemetryIntegration,
+    TelemetryPart,
 )
 from fastapi_canon.service import Service
 
@@ -60,16 +61,15 @@ class ResourceInstrumentation(Protocol):
 
 
 @dataclass(frozen=True, slots=True, init=False)
-class Instrumentation:
-    integration: ClassVar[type[Integration]]
+class Instrumentation(TelemetryPart):
     port: type[Any]
     expected: tuple[type[Exception], ...]
     component: str
 
     def __init__(
         self,
-        *,
         port: type[Any],
+        *,
         expected: Sequence[type[Exception]] = (),
         component: str = "",
     ) -> None:
@@ -118,7 +118,7 @@ class ServiceSdk:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class Telemetry(Integration):
+class Telemetry(TelemetryIntegration):
     exclude: Callable[[ASGIScope], bool] | None = None
     operation_spans: bool = True
     port_spans: bool = True
@@ -265,14 +265,12 @@ class Telemetry(Integration):
         return resource_providers(providers, adapters)
 
 
-Instrumentation.integration = Telemetry
-
-
 def instrumentation_providers(
-    registrations: Parts[Instrumentation],
+    parts: Parts[Instrumentation | DeclaredPort],
     options: Telemetry,
     errors: ErrorLookup | None = None,
 ) -> tuple[Provider, ...]:
+    registrations = tuple((feature, _instrumentation(part)) for feature, part in parts)
     seen: dict[tuple[str, type[Any]], str] = {}
     for feature, spec in registrations:
         port = spec.port
@@ -302,6 +300,10 @@ def instrumented_methods(
         for name, method in inspect.getmembers(port, inspect.iscoroutinefunction)
         if name == "__call__" or not name.startswith("_")
     )
+
+
+def _instrumentation(part: Instrumentation | DeclaredPort) -> Instrumentation:
+    return Instrumentation(part.port) if isinstance(part, DeclaredPort) else part
 
 
 def _resources(

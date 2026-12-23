@@ -24,7 +24,6 @@ from fastapi_canon import (
     authenticated,
     gate,
 )
-from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 from fastapi_canon.integrations.webrtc import (
     Answer,
     ConnectionState,
@@ -120,10 +119,10 @@ async def test_viewer_admission_trickle_and_disconnect() -> None:
             Feature(
                 name="tracker",
                 providers=[Services],
-                integrations=FeatureIntegrations(webrtc=[watch]),
+                webrtc=[watch],
             )
         ],
-        integrations=AppIntegrations(webrtc=WebRTC(ice_servers=servers)),
+        webrtc=WebRTC(ice_servers=servers),
     ).build(FastAPI())
 
     async with asyncio.timeout(10), serve(app) as base:
@@ -190,7 +189,7 @@ async def test_browser_offer_and_peer_shutdown(
     async def talk() -> AsyncIterator[Peer]:
         yield viewer
 
-    feature = Feature(name="talk", integrations=FeatureIntegrations(webrtc=[talk]))
+    feature = Feature(name="talk", webrtc=[talk])
     app = Composition(features=[feature]).build(FastAPI())
     async with (
         asyncio.timeout(10),
@@ -237,12 +236,8 @@ async def test_invalid_signal_or_timeout_releases_viewer(
             released.set()
 
     app = Composition(
-        features=[
-            Feature(name="tracker", integrations=FeatureIntegrations(webrtc=[watch]))
-        ],
-        integrations=AppIntegrations(
-            webrtc=WebRTC(connection_timeout_seconds=0.1 if frame is None else 5)
-        ),
+        features=[Feature(name="tracker", webrtc=[watch])],
+        webrtc=WebRTC(connection_timeout_seconds=0.1 if frame is None else 5),
     ).build(FastAPI())
     async with (
         asyncio.timeout(10),
@@ -265,7 +260,7 @@ async def test_trickle_stops_at_end_of_candidates() -> None:
     async def watch() -> AsyncIterator[Peer]:
         yield viewer
 
-    feature = Feature(name="tracker", integrations=FeatureIntegrations(webrtc=[watch]))
+    feature = Feature(name="tracker", webrtc=[watch])
     app = Composition(features=[feature]).build(FastAPI())
     async with (
         asyncio.timeout(10),
@@ -287,7 +282,7 @@ async def test_declared_error_rejects_before_acceptance() -> None:
             raise Denied("private tracker URL")
         yield Viewer()
 
-    feature = Feature(name="tracker", integrations=FeatureIntegrations(webrtc=[watch]))
+    feature = Feature(name="tracker", webrtc=[watch])
     app = Composition(features=[feature]).build(FastAPI())
     async with asyncio.timeout(10), serve(app) as base:
         with pytest.raises(InvalidStatus) as busy:
@@ -315,7 +310,7 @@ async def test_connected_viewer_cannot_outlive_its_credentials() -> None:
         viewer.outgoing.put_nowait(Offer(sdp=f"tracker-{user.tracker_id}"))
         yield viewer
 
-    feature = Feature(name="tracker", integrations=FeatureIntegrations(webrtc=[watch]))
+    feature = Feature(name="tracker", webrtc=[watch])
     app = Composition(features=[feature]).build(FastAPI())
     async with (
         asyncio.timeout(10),
@@ -364,7 +359,7 @@ async def test_root_router_protects_and_prefixes_signaling() -> None:
             Feature(
                 name="tracker",
                 providers=[Access],
-                integrations=FeatureIntegrations(webrtc=[watch]),
+                webrtc=[watch],
             )
         ],
     ).build(FastAPI())
@@ -406,10 +401,8 @@ async def test_malformed_gate_input_rejects_before_credentials_and_subscription(
         yield Viewer()
 
     app = Composition(
-        features=[
-            Feature(name="tracker", integrations=FeatureIntegrations(webrtc=[watch]))
-        ],
-        integrations=AppIntegrations(webrtc=WebRTC(ice_servers=servers)),
+        features=[Feature(name="tracker", webrtc=[watch])],
+        webrtc=WebRTC(ice_servers=servers),
     ).build(FastAPI())
     async with asyncio.timeout(10), serve(app) as base:
         with pytest.raises(InvalidStatus) as rejected:
@@ -437,11 +430,7 @@ def test_generator_cannot_reuse_a_released_request_service() -> None:
 
     app = FastAPI()
     setup_dishka(make_async_container(Access()), app)
-    Composition(
-        features=[
-            Feature(name="tracker", integrations=FeatureIntegrations(webrtc=[watch]))
-        ]
-    ).build(app)
+    Composition(features=[Feature(name="tracker", webrtc=[watch])]).build(app)
     with (
         TestClient(app) as client,
         pytest.raises(NoFactoryError),
@@ -459,10 +448,8 @@ def test_invalid_ice_servers_do_not_expose_credentials() -> None:
         yield Viewer()
 
     app = Composition(
-        features=[
-            Feature(name="tracker", integrations=FeatureIntegrations(webrtc=[watch]))
-        ],
-        integrations=AppIntegrations(webrtc=WebRTC(ice_servers=servers)),  # type: ignore[arg-type]  # An application can return untyped dictionaries.
+        features=[Feature(name="tracker", webrtc=[watch])],
+        webrtc=WebRTC(ice_servers=servers),  # type: ignore[arg-type]  # An application can return untyped dictionaries.
     ).build(FastAPI())
     with (
         TestClient(app) as client,
@@ -482,7 +469,7 @@ def test_engine_timeout_is_reported_as_a_peer_failure() -> None:
     async def watch() -> AsyncIterator[Peer]:
         yield UnreachableEngine()
 
-    feature = Feature(name="tracker", integrations=FeatureIntegrations(webrtc=[watch]))
+    feature = Feature(name="tracker", webrtc=[watch])
     app = Composition(features=[feature]).build(FastAPI())
     with (
         TestClient(app) as client,
@@ -517,7 +504,7 @@ async def test_browser_leaving_during_a_peer_call_ends_the_session_normally() ->
             raise
         completed.put_nowait(True)
 
-    feature = Feature(name="tracker", integrations=FeatureIntegrations(webrtc=[watch]))
+    feature = Feature(name="tracker", webrtc=[watch])
     app = Composition(features=[feature]).build(FastAPI())
     async with asyncio.timeout(10), serve(app) as base:
         async with connect(f"{base}/watch") as client:
@@ -549,7 +536,7 @@ def test_root_dependencies_can_use_request_services() -> None:
             Feature(
                 name="tracker",
                 providers=[Access],
-                integrations=FeatureIntegrations(webrtc=[watch]),
+                webrtc=[watch],
             )
         ],
     ).build(FastAPI())
@@ -568,7 +555,7 @@ def test_client_can_leave_repeatedly_without_cancellation_errors() -> None:
         finally:
             released.append(attempt)
 
-    feature = Feature(name="tracker", integrations=FeatureIntegrations(webrtc=[watch]))
+    feature = Feature(name="tracker", webrtc=[watch])
     app = Composition(features=[feature]).build(FastAPI())
     attempts = list(range(30))
     with TestClient(app) as client:

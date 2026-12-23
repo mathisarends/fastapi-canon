@@ -4,7 +4,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
-from .contracts import McpIntegration, Mount
+from fastapi_canon.integration import McpIntegration, McpPart
+
 from .validation import (
     extension_items,
     icon_items,
@@ -74,7 +75,7 @@ class McpOptions(McpIntegration):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class MountOptions(Mount):
+class MountOptions(McpPart):
     server: FastMCP
     namespace: str
 

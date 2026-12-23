@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, replace
 from inspect import iscoroutinefunction
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Unpack
 
 from dishka import (
     Provider,
@@ -16,7 +16,19 @@ from fastapi_canon.diagnostics import (
 )
 from fastapi_canon.error import AnyError, ErrorRegistry
 from fastapi_canon.errors import ErrorConfigurationError, FeatureConfigurationError
-from fastapi_canon.integration import FeatureParts, Integration
+from fastapi_canon.integration import (
+    DatabaseIntegration,
+    Integration,
+    IntegrationPart,
+    McpIntegration,
+    McpPart,
+    SqlTable,
+    TelemetryIntegration,
+    TelemetryPart,
+    WebRtcIntegration,
+    WebRtcPart,
+    integration_kind,
+)
 
 from .background import Background
 from .errors import (
@@ -25,6 +37,7 @@ from .errors import (
     feature_error_registry,
 )
 from .lifespans import DeclaredLifespan, lifespan_injection
+from .settings import FeatureSettings, feature_contributions
 from .sockets import socket_router, websocket_type
 
 if TYPE_CHECKING:
@@ -39,7 +52,14 @@ class Feature:
     all_routers: tuple[APIRouter, ...] = field(init=False, repr=False, compare=False)
     background: tuple[Background, ...]
     providers: tuple[Provider | Callable[[], Provider], ...]
-    integrations: FeatureParts
+    tables: tuple[type | SqlTable, ...]
+    instrumentation: tuple[type | TelemetryPart, ...]
+    mcp: tuple[McpPart, ...]
+    webrtc: tuple[WebRtcPart, ...]
+    integrations: tuple[IntegrationPart, ...]
+    all_integrations: tuple[IntegrationPart, ...] = field(
+        init=False, repr=False, compare=False
+    )
     errors: tuple[AnyError, ...]
     exception_handlers: Mapping[type[Exception], ExceptionHandler]
     lifespan: DeclaredLifespan | None
@@ -53,11 +73,11 @@ class Feature:
         sockets: Sequence[WebSocket] = (),
         background: Sequence[Background] = (),
         providers: Sequence[Provider | Callable[[], Provider]] = (),
-        integrations: FeatureParts | None = None,
         errors: Sequence[AnyError] = (),
         exception_handlers: Mapping[type[Exception], ExceptionHandler] | None = None,
         lifespan: DeclaredLifespan | None = None,
         checks: Sequence[FeatureCheck] = (),
+        **settings: Unpack[FeatureSettings],
     ) -> None:
         object.__setattr__(self, "checks", _normalize_checks(checks))
         feature_name = _validate_feature_name(name)
@@ -80,9 +100,9 @@ class Feature:
             "providers",
             unique_provider_sources(providers, owner=f"{owner} providers"),
         )
-        object.__setattr__(
-            self, "integrations", _feature_integrations(integrations, owner=owner)
-        )
+        contributions = feature_contributions(settings, owner=owner)
+        for item in fields(contributions):
+            object.__setattr__(self, item.name, getattr(contributions, item.name))
         object.__setattr__(
             self,
             "exception_handlers",
@@ -93,13 +113,13 @@ class Feature:
             self, "lifespan", _validate_lifespan(lifespan, feature_name=feature_name)
         )
         feature_error_registry(
-            feature_name, all_routers, declared, parts=self.integrations.parts
+            feature_name, all_routers, declared, parts=self.all_integrations
         )
 
     @property
     def error_registry(self) -> ErrorRegistry | None:
         return feature_error_registry(
-            self.name, self.all_routers, self.errors, parts=self.integrations.parts
+            self.name, self.all_routers, self.errors, parts=self.all_integrations
         )
 
 
@@ -141,15 +161,27 @@ class ErrorOptions:
 
 
 def feature_for_test(
-    feature: Feature, *, selected: bool, enabled: set[type[Integration]]
+    feature: Feature, *, selected: bool, enabled: frozenset[type[Integration]]
 ) -> Feature:
     if selected:
-        parts = tuple(
-            part for part in feature.integrations.parts if part.integration in enabled
-        )
-        if parts == feature.integrations.parts:
+        kinds = {
+            integration_kind(part.integration) for part in feature.all_integrations
+        }
+        if kinds <= enabled:
             return feature
-        return replace(feature, integrations=FeatureParts(parts))
+        integrations = tuple(
+            part for part in feature.integrations if part.integration in enabled
+        )
+        return replace(
+            feature,
+            tables=feature.tables if DatabaseIntegration in enabled else (),
+            instrumentation=(
+                feature.instrumentation if TelemetryIntegration in enabled else ()
+            ),
+            mcp=feature.mcp if McpIntegration in enabled else (),
+            webrtc=feature.webrtc if WebRtcIntegration in enabled else (),
+            integrations=integrations,
+        )
     registry = feature.error_registry
     return Feature(
         name=feature.name,
@@ -157,16 +189,6 @@ def feature_for_test(
         errors=tuple(registry) if registry is not None else (),
         exception_handlers=feature.exception_handlers,
     )
-
-
-def _feature_integrations(value: object, *, owner: str) -> FeatureParts:
-    if value is None:
-        return FeatureParts()
-    if not isinstance(value, FeatureParts):
-        raise FeatureConfigurationError(
-            f"{owner} integrations must be FeatureIntegrations"
-        )
-    return value
 
 
 def _declared_sockets(

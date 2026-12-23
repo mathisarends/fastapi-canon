@@ -6,7 +6,7 @@ providers, `Router` declarations, and typed error registries. `Composition`
 owns the Dishka container and its shutdown; the application has no local Feature
 implementation or second container/lifespan manager.
 
-The [tasks feature](src/app/features/tasks/feature.py) declares `FeatureIntegrations(tables=[TaskModel])`.
+The [tasks feature](src/app/features/tasks/feature.py) declares `tables=[TaskModel]`.
 Canon's [Database](../../docs/09-database.md) provides the request transaction
 and checks the Alembic revision at startup.
 
@@ -70,9 +70,8 @@ versioned feature routes and the public `/health` endpoint.
 ## Local telemetry demo
 
 The normal application has no exporter. Its tasks feature declares
-`Instrumentation(port=TaskRepository)` and
-`Instrumentation(port=TaskService, expected=[TaskNotFound])` in
-`FeatureIntegrations(instrumentation=...)`. The application uses
+`TaskRepository` and `Instrumentation(TaskService, expected=[TaskNotFound])`
+in `instrumentation=`. The application uses
 `Telemetry.disabled()` by default, so Composition adds the Dishka decorators
 only when telemetry records.
 

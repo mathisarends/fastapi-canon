@@ -20,6 +20,8 @@ from fastapi_canon.integration import (
     IntegrationContext,
     IntegrationRoute,
     RouteContext,
+    WebRtcIntegration,
+    WebRtcPart,
     attach_route,
 )
 from fastapi_canon.routing import (
@@ -53,7 +55,7 @@ _OFFERER_ADAPTER = TypeAdapter(Offerer)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class WebRTC(Integration):
+class WebRTC(WebRtcIntegration):
     auto_enable: ClassVar[bool] = True
     ice_servers: _Servers | _Source = ()
     connection_timeout_seconds: float = 10
@@ -85,7 +87,7 @@ class WebRTC(Integration):
 
 
 @dataclass(frozen=True, slots=True)
-class Session(IntegrationRoute):
+class Session(IntegrationRoute, WebRtcPart):
     integration: ClassVar[type[Integration]] = WebRTC
     path: str
     factory: _Factory

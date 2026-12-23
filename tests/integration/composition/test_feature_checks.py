@@ -23,7 +23,6 @@ from fastapi_canon import (
 from fastapi_canon.diagnostics import CheckContext, CheckIssue, CheckReport
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Installer, Integration, IntegrationContext
-from fastapi_canon.integrations import AppIntegrations
 
 
 class MissingService:
@@ -83,7 +82,7 @@ def test_installer_routes_are_in_the_final_document() -> None:
 
             return Installer(install)
 
-    app = Composition(integrations=AppIntegrations(custom=[Status()])).build(FastAPI())
+    app = Composition(integrations=[Status()]).build(FastAPI())
     assert "/status" in app.openapi()["paths"]
 
 

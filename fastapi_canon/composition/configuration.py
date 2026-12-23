@@ -8,7 +8,15 @@ from fastapi import APIRouter
 from starlette.middleware import Middleware
 
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import AppOptions, Integration
+from fastapi_canon.integration import (
+    DatabaseIntegration,
+    Integration,
+    IntegrationError,
+    McpIntegration,
+    TelemetryIntegration,
+    WebRtcIntegration,
+    integration_kind,
+)
 from fastapi_canon.logging import Logging
 from fastapi_canon.routing.api_router import Router
 from fastapi_canon.service import Service, as_service
@@ -16,6 +24,7 @@ from fastapi_canon.service import Service, as_service
 from .background import Background, BackgroundPlan
 from .bundle import Bundle
 from .feature import ErrorOptions, Feature
+from .settings import contribution_name, enabled_kinds, missing_integration_hint
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -25,7 +34,12 @@ class CompositionConfig:
     all_features: tuple[Feature, ...] = field(init=False, repr=False)
     errors: ErrorOptions
     router_factory: Callable[[], APIRouter] | None
-    integrations: AppOptions
+    database: DatabaseIntegration | None
+    telemetry: TelemetryIntegration | None
+    mcp: McpIntegration | None
+    webrtc: WebRtcIntegration | None
+    integrations: tuple[Integration, ...]
+    all_integrations: tuple[Integration, ...] = field(init=False, repr=False)
     service: Service | None
     logging: Logging | None
     request_logging: bool
@@ -75,29 +89,28 @@ def error_options(value: ErrorOptions | None) -> ErrorOptions:
     return raw_value
 
 
-def app_integrations(value: object) -> AppOptions:
-    if value is None:
-        return AppOptions()
-    if not isinstance(value, AppOptions):
-        raise FeatureConfigurationError("integrations must be AppIntegrations")
-    return value
-
-
-def default_integrations(
-    integrations: AppOptions, features: Sequence[Feature]
-) -> AppOptions:
-    enabled = {type(item) for item in integrations.enabled}
-    requested: dict[type[Integration], None] = {}
+def requested_integrations(
+    features: Sequence[Feature],
+) -> tuple[type[Integration], ...]:
+    requested: list[type[Integration]] = []
     for feature in features:
-        requested.update(
-            dict.fromkeys(part.integration for part in feature.integrations.parts)
-        )
-    defaults = tuple(
-        kind() for kind in requested if kind.auto_enable and kind not in enabled
-    )
-    if not defaults:
-        return integrations
-    return AppOptions((*integrations.enabled, *defaults))
+        requested.extend(part.integration for part in feature.all_integrations)
+    return tuple(requested)
+
+
+def require_enabled_integrations(composition: CompositionConfig) -> None:
+    enabled = enabled_kinds(composition.all_integrations)
+    for feature in composition.all_features:
+        for part in feature.all_integrations:
+            kind = part.integration
+            if integration_kind(kind) in enabled:
+                continue
+            raise IntegrationError(
+                "canon.integrations.E001",
+                f"Feature {feature.name!r} declares {contribution_name(part)}, but "
+                "the composition does not enable its integration",
+                missing_integration_hint(kind),
+            )
 
 
 def root_factory(

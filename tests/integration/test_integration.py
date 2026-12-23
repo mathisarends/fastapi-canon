@@ -20,7 +20,6 @@ from fastapi_canon.integration import (
     RouteContext,
     attach_route,
 )
-from fastapi_canon.integrations import AppIntegrations, FeatureIntegrations
 
 
 class Names(tuple[str, ...]):
@@ -68,15 +67,13 @@ class Greeting:
 def test_enabled_integration_receives_feature_parts_providers_and_installer() -> None:
     app = Composition(
         features=[
-            Feature(
-                name="first", integrations=FeatureIntegrations(custom=[Greeting("ada")])
-            ),
+            Feature(name="first", integrations=[Greeting("ada")]),
             Feature(
                 name="second",
-                integrations=FeatureIntegrations(custom=[Greeting("grace")]),
+                integrations=[Greeting("grace")],
             ),
         ],
-        integrations=AppIntegrations(custom=[Greetings()]),
+        integrations=[Greetings()],
     ).build(FastAPI())
 
     with TestClient(app) as client:
@@ -100,7 +97,7 @@ def _shadowing_feature() -> Feature:
             [
                 Feature(
                     name="first",
-                    integrations=FeatureIntegrations(custom=[Greeting("ada")]),
+                    integrations=[Greeting("ada")],
                 )
             ],
             [],
@@ -114,9 +111,7 @@ def test_integration_failures_are_reported_before_installation(
     features: list[Feature], integrations: list[Integration], code: str
 ) -> None:
     app = FastAPI()
-    composition = Composition(
-        features=features, integrations=AppIntegrations(custom=integrations)
-    )
+    composition = Composition(features=features, integrations=integrations)
 
     report = composition.check(app)
 
@@ -128,9 +123,7 @@ def test_integration_failures_are_reported_before_installation(
 
 def test_an_integration_type_is_enabled_once() -> None:
     with pytest.raises(FeatureConfigurationError, match="enables Greetings again"):
-        Composition(
-            integrations=AppIntegrations(custom=[Greetings(), Greetings(path="/other")])
-        )
+        Composition(integrations=[Greetings(), Greetings(path="/other")])
 
 
 @dataclass(frozen=True, slots=True)

@@ -95,7 +95,9 @@ def selected_feature_names(
 
 
 class ProjectSelection:
-    def __init__(self, selected: set[str], enabled: set[type[Integration]]) -> None:
+    def __init__(
+        self, selected: set[str], enabled: frozenset[type[Integration]]
+    ) -> None:
         self._selected = selected
         self._enabled = enabled
 
