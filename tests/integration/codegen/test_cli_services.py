@@ -15,12 +15,12 @@ _CONFIGS = (
 
 
 @pytest.fixture
-def repository(tmp_path: Path) -> Path:
+def repository(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
     _service(
         tmp_path / "kernel",
         target="browser",
         resource="checkpoints",
-        package="browser_client.checkpoints",
+        package=getattr(request, "param", "browser_client.checkpoints"),
         client="CheckpointsClient",
     )
     _service(
@@ -35,7 +35,17 @@ def repository(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def test_two_services_generate_into_one_python_package(repository: Path) -> None:
+@pytest.mark.parametrize(
+    ("repository", "package"),
+    [
+        pytest.param(
+            "browser_client.checkpoints", "browser_client.checkpoints", id="nested"
+        ),
+        pytest.param("kernel_client", "kernel_client", id="sibling"),
+    ],
+    indirect=["repository"],
+)
+def test_two_services_share_one_python_output(repository: Path, package: str) -> None:
     checked = _generate(repository, "--check", *_CONFIGS)
 
     assert checked.returncode == 0, checked.stdout + checked.stderr
@@ -55,7 +65,7 @@ def test_two_services_generate_into_one_python_package(repository: Path) -> None
             sys.executable,
             "-c",
             "from browser_client import BrowserClient\n"
-            "from browser_client.checkpoints import CheckpointsClient\n"
+            f"from {package} import CheckpointsClient\n"
             "print(BrowserClient.__module__, CheckpointsClient.__module__)",
         ],
         cwd=repository / "generated",
@@ -66,7 +76,7 @@ def test_two_services_generate_into_one_python_package(repository: Path) -> None
     )
     assert imported.stdout.split() == [
         "browser_client.client",
-        "browser_client.checkpoints.client",
+        f"{package}.client",
     ], imported.stderr
 
 

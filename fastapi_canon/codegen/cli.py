@@ -167,7 +167,7 @@ def _generate_each(args: argparse.Namespace) -> int:
             text=True,
             check=False,
         )
-        status = max(status, result.returncode)
+        status = max(status, result.returncode if result.returncode in (0, 1) else 2)
         print(result.stderr, file=sys.stderr, end="")
         if args.format == "text":
             print(f"== {path.as_posix()}")

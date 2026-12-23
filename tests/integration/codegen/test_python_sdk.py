@@ -663,6 +663,26 @@ def test_python_sdk_adopts_the_manifest_next_to_its_package(tmp_path: Path) -> N
     assert generate(config, offline=True, check=True)[1].status == "current"
 
 
+@pytest.mark.parametrize("package", ["other_client", "transfer_client/nested"])
+def test_python_sdk_leaves_the_manifest_of_another_package(
+    tmp_path: Path, package: str
+) -> None:
+    config = load_config(_project(tmp_path))
+    foreign = tmp_path / "clients" / package / "__init__.py"
+    foreign.parent.mkdir(parents=True)
+    foreign.write_text("", encoding="utf-8")
+    previous = tmp_path / "clients/.canon-app-sdk.json"
+    owned = json.dumps({"files": [".canon-app-sdk.json", f"{package}/__init__.py"]})
+    previous.write_text(owned, encoding="utf-8")
+
+    generate(config)
+
+    assert foreign.is_file()
+    assert previous.read_text(encoding="utf-8") == owned
+    assert (tmp_path / "clients/transfer_client/.canon-app-sdk.json").is_file()
+    assert generate(config, offline=True, check=True)[1].status == "current"
+
+
 def test_websocket_enum_default_is_a_member_even_when_declared_later(
     tmp_path: Path,
 ) -> None:
