@@ -806,6 +806,29 @@ def endpoint():
     assert "api.missing" in report.operations[0].diagnostics[0].message
 
 
+def test_authentication_declares_further_failures_for_its_routes(
+    tmp_path: Path,
+) -> None:
+    report = analyze(
+        tmp_path,
+        PRELUDE
+        + """
+from fastapi_canon import authenticated
+class Account: pass
+class LoginRequired(Exception): pass
+login = Error(error=LoginRequired, status=401, code="login_required")
+@authenticated(error=login, raises=[missing])
+async def signed_in() -> Account:
+    raise Missing()
+secured = Router(requires=signed_in)
+@secured.get('/')
+def endpoint(): return True
+""",
+    )
+    assert len(report.operations) == 1
+    assert codes(report) == []
+
+
 def test_nested_gates_declare_predicate_failures_for_http_and_websocket(
     tmp_path: Path,
 ) -> None:

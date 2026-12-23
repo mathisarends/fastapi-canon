@@ -103,20 +103,21 @@ Put credential extraction in `authentication/presentation/gates.py`.
 Register the authentication service with Dishka.
 
 ```python
+from typing import Annotated
 from uuid import UUID
 
-from starlette.requests import HTTPConnection
+from fastapi import Header
 from fastapi_canon import Inject, Router, authenticated, gate
 
 from app.features.sessions.presentation import errors
 
 
-@authenticated(error=login_required)
+@authenticated(error=login_required, raises=[login_unavailable])
 async def signed_in(
-    connection: HTTPConnection,
+    authorization: Annotated[str, Header()],
     auth: Inject[AuthenticationService],
 ) -> CurrentUser:
-    return await auth.authenticate(extract_token(connection))
+    return await auth.authenticate(authorization)
 
 
 @gate(requires=signed_in, raises=[errors.not_found, errors.access_denied])
@@ -147,15 +148,16 @@ When the same user acts throughout a request, take `current_user: CurrentUser` i
 the service constructor and register the service at `Scope.REQUEST`. See the reference
 service's [task routes](../examples/reference-service/src/app/features/tasks/presentation/router.py).
 
-- Raise the declared 401 exception for invalid credentials.
+- Raise the 401 exception for invalid credentials. List other failures in `raises=`.
+- Read inputs with `Header()`, `Cookie()`, `Query()` or a path variable.
+  On namespace methods, authenticate with an `HTTPConnection`.
 - Return plain data, not an open resource. The gate's REQUEST scope closes before a
   stream or WebSocket starts. See [how long a value lives](20-routers.md#protect-websocket-operations).
 - Give each gate on an operation its own class, and remove Dishka providers for it.
   A SESSION service reads the value with `from_context(Session, scope=Scope.SESSION)`.
-- Every route inherits the gates' 401, 403 and 404 responses. Keep list and create
-  routes on the collection router outside this gate.
-- Use `Router(requires=signed_in)` to protect all included operations.
-  Operation gates add checks. All gates in `requires=[first, second]` must pass.
+- Keep list and create routes on the collection router outside this gate.
+- Use `Router(requires=signed_in)` to protect all operations.
+  All router and operation gates must pass.
   Keep public routes on a separate router. Raw Starlette routes cannot run gates.
 - To end a WebSocket when a login expires, set
   `expires_at=lambda login: login.expires_at` on `@authenticated`.
@@ -165,8 +167,7 @@ service's [task routes](../examples/reference-service/src/app/features/tasks/pre
 
 ## A shared prefix
 
-Set `prefix=` once for all features. Import each
-feature by name to keep the application modules easy to identify.
+Set `prefix=` once for all features.
 
 ```python
 from app.projects.feature import projects

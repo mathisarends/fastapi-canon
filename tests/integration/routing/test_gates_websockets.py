@@ -63,6 +63,69 @@ def owner(user: Inject[Account]) -> bool:
     return user.name == "alice"
 
 
+class LoginUnavailable(Exception):
+    pass
+
+
+login_unavailable = Error(error=LoginUnavailable, status=503, code="login_unavailable")
+
+
+@authenticated(
+    error=Error(error=LoginRequired, status=401, code="login_required"),
+    raises=[login_unavailable],
+)
+async def configured(connection: HTTPConnection) -> Account:
+    if "outage" in connection.query_params:
+        raise LoginUnavailable
+    return Account("alice")
+
+
+def test_authentication_declares_its_further_failures_on_every_transport() -> None:
+    channel = WebSocketNamespace()
+
+    @channel.method(requires=configured)
+    async def me(user: Inject[Account]) -> str:
+        return user.name
+
+    public = Router()
+    public.include_websocket(WebSocket("/calls", namespaces=[channel]))
+    private = Router(requires=configured)
+
+    @private.get("/me")
+    async def read(user: Inject[Account]) -> str:
+        return user.name
+
+    @private.socket("/live")
+    async def live(socket: Inject[Socket]) -> None:
+        await socket.send("ready")
+
+    app = Composition(
+        features=[Feature(name="accounts", routers=[public, private])]
+    ).build(FastAPI())
+    with TestClient(app) as client:
+        assert client.get("/me?outage=1").json()["code"] == "login_unavailable"
+        with (
+            pytest.raises(WebSocketDenialResponse) as denied,
+            client.websocket_connect("/live?outage=1"),
+        ):
+            pytest.fail("The handshake was accepted")
+        assert denied.value.status_code == 503
+        with client.websocket_connect("/calls?outage=1") as socket:
+            socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "me"})
+            problem = socket.receive_json()["error"]["data"]["problem"]
+            assert problem["code"] == "login_unavailable"
+    assert {"401", "503"} <= set(app.openapi()["paths"]["/me"]["get"]["responses"])
+    document = export_contracts(app, kinds=["openrpc"]).documents["openrpc"]
+    assert [item["x-canon-code"] for item in document["methods"][0]["errors"]] == [
+        "login_required",
+        "login_unavailable",
+    ]
+    assert [
+        item["code"]
+        for item in document["x-canon-sockets"][0]["x-canon-handshake-errors"]
+    ] == ["login_required", "login_unavailable"]
+
+
 @pytest.mark.parametrize(
     ("kind", "section"),
     [
