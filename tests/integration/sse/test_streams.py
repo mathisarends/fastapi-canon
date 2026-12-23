@@ -412,8 +412,11 @@ def test_compilation_preserves_entire_native_sse_contract() -> None:
         for status in ("401", "403", "404", "422"):
             assert set(responses[status]["content"]) == {"application/problem+json"}
     assert "RunCompleted" in schema["components"]["schemas"]
+    replaced = {"HTTPValidationError", "ValidationError"}
     for name, definition in application.openapi()["components"]["schemas"].items():
-        assert schema["components"]["schemas"][name] == definition
+        if name not in replaced:
+            assert schema["components"]["schemas"][name] == definition
+    assert not replaced & set(schema["components"]["schemas"])
     assert "RunNotFoundProblem" in schema["components"]["schemas"]
     assert "x-fastapi-canon" not in json.dumps(schema)
 
