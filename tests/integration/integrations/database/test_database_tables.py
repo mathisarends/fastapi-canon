@@ -48,6 +48,17 @@ class Note(Schema):
     text: Mapped[str] = mapped_column(String(80), primary_key=True)
 
 
+ITEMS_ONLY = MetaData()
+Schema.metadata.tables["items"].to_metadata(ITEMS_ONLY)
+NOTES_WITHOUT_TEXT = MetaData()
+Schema.metadata.tables["items"].to_metadata(NOTES_WITHOUT_TEXT)
+Table("notes", NOTES_WITHOUT_TEXT, Column("id", Integer, primary_key=True))
+
+CONVENTIONAL_SCHEMA = MetaData(naming_convention={"pk": "pk_%(table_name)s"})
+for table in Schema.metadata.tables.values():
+    table.to_metadata(CONVENTIONAL_SCHEMA)
+
+
 class Conventional(DeclarativeBase):
     metadata = MetaData(naming_convention={"pk": "pk_%(table_name)s"})
 
@@ -103,10 +114,18 @@ async def test_startup_requires_the_tables_of_every_installed_feature(
     ("metadata", "second", "message"),
     [
         (None, Item, "'items' and 'copies'"),
-        (Schema.metadata, Note, "declares metadata="),
+        (ITEMS_ONLY, Note, "table notes, missing from AlembicMigrations"),
+        (NOTES_WITHOUT_TEXT, Note, "column notes.text, missing from AlembicMigrations"),
         (None, Tag, "naming conventions"),
+        (CONVENTIONAL_SCHEMA, Note, "naming conventions"),
     ],
-    ids=["duplicate-table", "explicit-metadata", "naming-conventions"],
+    ids=[
+        "duplicate-table",
+        "table-outside-migration-metadata",
+        "column-outside-migration-metadata",
+        "naming-conventions",
+        "migration-metadata-naming-convention",
+    ],
 )
 def test_conflicting_table_declarations_fail_the_composition_check(
     tmp_path: Path, metadata: MetaData | None, second: type, message: str

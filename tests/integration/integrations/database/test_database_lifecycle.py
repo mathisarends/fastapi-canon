@@ -127,7 +127,7 @@ async def test_context_covers_migration_validation_and_failed_startup(
     database = Database(url=url, migrations=migrations, engine_context=context)
     app = Composition(database=database).build(FastAPI())
     async with asyncio.timeout(10):
-        with pytest.raises(MigrationError, match="pending"):
+        with pytest.raises(MigrationError, match="head is"):
             async with app.router.lifespan_context(app):
                 pytest.fail("Startup must reject pending migrations")
     assert calls[0] == "enter"
@@ -222,7 +222,7 @@ async def test_disabled_startup_check_preserves_lazy_connections_and_explicit_co
             assert calls == ["enter"]
             assert not filename.exists()
             await migrations.revision(engine, message="initial", autogenerate=True)
-            with pytest.raises(MigrationError, match="pending"):
+            with pytest.raises(MigrationError, match="head is"):
                 await migrations.require_current(engine)
             await migrations.upgrade(engine)
             await migrations.require_current(engine)
@@ -296,6 +296,6 @@ async def test_startup_validates_the_overridden_engine_once(tmp_path: Path) -> N
 
     overridden = Composition(database=database).override(EmptyDatabase).build(FastAPI())
     async with asyncio.timeout(10):
-        with pytest.raises(MigrationError, match="pending"):
+        with pytest.raises(MigrationError, match="head is"):
             async with overridden.router.lifespan_context(overridden):
                 pytest.fail("Startup must validate the effective engine")

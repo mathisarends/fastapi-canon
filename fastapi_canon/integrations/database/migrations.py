@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterator
 from dataclasses import dataclass
 from functools import partial
 from importlib import resources
@@ -19,7 +19,12 @@ from .errors import MigrationError
 if TYPE_CHECKING:
     from alembic.autogenerate.api import AutogenContext
     from alembic.config import Config
-    from alembic.operations.ops import MigrationScript, OpContainer
+    from alembic.operations.ops import (
+        DropColumnOp,
+        DropTableOp,
+        MigrationScript,
+        OpContainer,
+    )
     from alembic.runtime.environment import IncludeNameFn
 
 
@@ -31,7 +36,7 @@ class AlembicMigrations:
     def __init__(
         self, *, directory: str | Path, metadata: MetaData | None = None
     ) -> None:
-        object.__setattr__(self, "directory", Path(directory).resolve())
+        object.__setattr__(self, "directory", Path(directory))
         object.__setattr__(self, "metadata", metadata)
 
     def with_metadata(self, metadata: MetaData) -> AlembicMigrations:
@@ -79,25 +84,29 @@ class AlembicMigrations:
         message: str,
         autogenerate: bool = False,
         allow_drop_tables: Collection[str] = (),
+        allow_drop_columns: Collection[str] = (),
+        rev_id: str | None = None,
     ) -> None:
         from alembic import command
 
-        if isinstance(allow_drop_tables, str):
+        if isinstance(allow_drop_tables, str) or isinstance(allow_drop_columns, str):
             raise TypeError(
-                "Pass allow_drop_tables as a collection of table names, e.g. ['notes']"
+                "Pass allow_drop_tables and allow_drop_columns as collections of "
+                "names, e.g. ['notes'] and ['users.nickname']"
             )
-        allowed = frozenset(allow_drop_tables)
+        guard = partial(
+            _reject_drops,
+            tables=frozenset(allow_drop_tables),
+            columns=frozenset(allow_drop_columns),
+        )
         await self._run(
             engine,
             lambda config: command.revision(
                 config,
                 message=message,
                 autogenerate=autogenerate,
-                process_revision_directives=(
-                    partial(_reject_table_drops, allowed=allowed)
-                    if autogenerate
-                    else None
-                ),
+                rev_id=rev_id,
+                process_revision_directives=guard if autogenerate else None,
             ),
         )
 
@@ -120,8 +129,9 @@ class AlembicMigrations:
             )
             if actual != expected:
                 raise MigrationError(
-                    "Database migrations are pending or incompatible; "
-                    "run fastapi-canon db upgrade head before starting the application"
+                    f"Database is at {_revisions(actual)}, head is "
+                    f"{_revisions(expected)}; run fastapi-canon db upgrade head "
+                    "before starting the application"
                 )
             await connection.run_sync(_require_schema, self._require_metadata())
 
@@ -197,40 +207,63 @@ def _render_item(kind: str, item: object, context: AutogenContext) -> Literal[Fa
     return False
 
 
-def _reject_table_drops(
+def _revisions(revisions: set[str]) -> str:
+    return ", ".join(sorted(revisions)) or "base"
+
+
+def _reject_drops(
     context: object,
     revision: object,
     directives: list[MigrationScript],
     *,
-    allowed: frozenset[str],
+    tables: frozenset[str],
+    columns: frozenset[str],
 ) -> None:
     del context, revision
-    drops: set[str] = set()
+    from alembic.operations.ops import DropColumnOp
+
+    dropped_tables: set[str] = set()
+    dropped_columns: set[str] = set()
     for script in directives:
         for upgrade in script.upgrade_ops_list:
-            drops.update(_dropped_tables(upgrade))
-    unapproved = drops - allowed
-    if unapproved:
+            for operation in _drops(upgrade):
+                table = _qualified(operation.schema, operation.table_name)
+                match operation:
+                    case DropColumnOp(column_name=column):
+                        dropped_columns.add(f"{table}.{_identifier(column)}")
+                    case _:
+                        dropped_tables.add(table)
+    if dropped_tables - tables:
         raise MigrationError(
             "Autogenerate would drop unapproved tables: "
-            + ", ".join(sorted(unapproved))
+            + ", ".join(sorted(dropped_tables - tables))
             + ". Check schema_features or pass --allow-drop-table TABLE for each "
             "intentional removal (Python: allow_drop_tables=[...])."
         )
+    if dropped_columns - columns:
+        raise MigrationError(
+            "Autogenerate would drop unapproved columns: "
+            + ", ".join(sorted(dropped_columns - columns))
+            + ". Keep them in AlembicMigrations(metadata=...) or pass "
+            "--allow-drop-column TABLE.COLUMN for each intentional removal "
+            "(Python: allow_drop_columns=[...])."
+        )
 
 
-def _dropped_tables(container: OpContainer) -> set[str]:
-    from alembic.operations.ops import DropTableOp, OpContainer
+def _drops(container: OpContainer) -> Iterator[DropTableOp | DropColumnOp]:
+    from alembic.operations.ops import DropColumnOp, DropTableOp, OpContainer
 
-    tables: set[str] = set()
     for operation in container.ops:
         match operation:
-            case DropTableOp(table_name=table_name, schema=schema):
-                name = _identifier(table_name)
-                tables.add(f"{_identifier(schema)}.{name}" if schema else name)
+            case DropTableOp() | DropColumnOp():
+                yield operation
             case OpContainer():
-                tables.update(_dropped_tables(operation))
-    return tables
+                yield from _drops(operation)
+
+
+def _qualified(schema: str | None, table_name: str) -> str:
+    name = _identifier(table_name)
+    return f"{_identifier(schema)}.{name}" if schema else name
 
 
 def _identifier(name: str) -> str:

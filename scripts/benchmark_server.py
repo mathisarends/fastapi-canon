@@ -11,7 +11,7 @@ def _main() -> None:
     from pathlib import Path
     from typing import NamedTuple
 
-    from fastapi_canon.integrations.database.cli import main as database_cli
+    from fastapi_canon.integrations.database import run_migrations
 
     class Sample(NamedTuple):
         elapsed: float
@@ -29,8 +29,7 @@ def _main() -> None:
     with tempfile.TemporaryDirectory() as directory:
         database = Path(directory) / "reference.db"
         os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{database.as_posix()}"
-        if database_cli(["--database", "app.main:app", "upgrade", "head"]):
-            raise SystemExit("Could not migrate the temporary reference database")
+        run_migrations("app.main:app", "upgrade", "head")
         for index in range(args.rounds):
             for name in cases if index % 2 == 0 else reversed(cases):
                 result = subprocess.check_output(

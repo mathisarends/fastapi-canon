@@ -10,8 +10,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from fastapi_canon import Composition, Feature
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.integrations.database import Database
-from fastapi_canon.integrations.database.database import installed_database
+from fastapi_canon.integrations.database import Database, installed_database
 
 
 class Schema(DeclarativeBase):

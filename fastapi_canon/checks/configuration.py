@@ -31,6 +31,7 @@ class ApplicationConfig:
     path: Path
     errors: ErrorCheckConfig | None
     composition: CompositionCheckConfig | None
+    database: str | None
 
 
 def load_applications(paths: Sequence[Path]) -> tuple[ApplicationConfig, ...]:
@@ -84,9 +85,15 @@ def _load(path: Path) -> ApplicationConfig:
         raise ConfigurationError(
             f"{path}: checks.composition.fail-on must be error or warning"
         )
+    database = raw.get("database", {})
+    _keys(database, {"target"}, owner="database", path=path)
+    target = database.get("target")
+    if target is not None and (not isinstance(target, str) or not target):
+        raise ConfigurationError(f"{path}: database.target must be a nonempty string")
     return ApplicationConfig(
         name=name,
         path=path,
+        database=target,
         errors=None if errors is None else _errors(errors, path),
         composition=None
         if app is None

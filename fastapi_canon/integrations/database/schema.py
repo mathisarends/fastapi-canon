@@ -24,13 +24,6 @@ def compose_schema(
         tables = declared
     if not tables:
         return DatabaseSchema(metadata, {}) if metadata is not None else None
-    if metadata is not None:
-        raise IntegrationError(
-            "canon.database.E001",
-            "AlembicMigrations declares metadata=, but features "
-            f"{', '.join(repr(feature) for feature, _ in tables)} contribute tables",
-            "Remove metadata= or omit tables= from the features.",
-        )
     convention = tables[0][1].metadata.naming_convention
     composed = MetaData(naming_convention=convention)
     owners: dict[str, str] = {}
@@ -68,7 +61,41 @@ def compose_schema(
                     "Check the target column and include its owning feature "
                     "in the composition or Database(schema_features=...).",
                 ) from error
-    return DatabaseSchema(composed, owners)
+    if metadata is None:
+        return DatabaseSchema(composed, owners)
+    _check_migrated(composed, owners, metadata)
+    return DatabaseSchema(metadata, owners)
+
+
+def _check_migrated(
+    composed: MetaData, owners: Mapping[str, str], metadata: MetaData
+) -> None:
+    if metadata.naming_convention != composed.naming_convention:
+        raise IntegrationError(
+            "canon.database.E001",
+            "AlembicMigrations(metadata=...) and the feature tables use different "
+            "SQLAlchemy naming conventions",
+            "Create metadata= with the naming_convention of the feature tables.",
+        )
+    for key, table in composed.tables.items():
+        migrated = metadata.tables.get(key)
+        if migrated is None:
+            missing = [f"table {key}"]
+        else:
+            names = {column.name for column in migrated.columns}
+            missing = [
+                f"column {key}.{column.name}"
+                for column in table.columns
+                if column.name not in names
+            ]
+        if missing:
+            raise IntegrationError(
+                "canon.database.E001",
+                f"Feature {owners[key]!r} contributes {', '.join(missing)}, "
+                "missing from AlembicMigrations(metadata=...)",
+                "Declare the full schema in metadata=, or remove metadata= to "
+                "migrate the feature tables only.",
+            )
 
 
 def _check_membership(runtime: Parts[Table], declared: Parts[Table]) -> None:
