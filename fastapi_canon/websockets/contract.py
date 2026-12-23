@@ -131,6 +131,7 @@ def contract_from_endpoints(
         document: ServerDocument | BinaryStreamDocument | SocketDocument
         match endpoint:
             case MethodEndpoint():
+                _reject_required(endpoint.path, inputs)
                 document = _server(endpoint, url, documented)
                 servers.append(document)
             case StreamEndpoint():
@@ -186,6 +187,16 @@ def _query(
             f"Query input {repeated[0]!r} is also a URL variable of {path!r}"
         )
     return dict(inputs)
+
+
+def _reject_required(path: str, inputs: Mapping[str, QueryDocument]) -> None:
+    for name, item in inputs.items():
+        if item["required"]:
+            raise ProtocolDefinitionError(
+                f"WebSocket {path!r} requires query input {name!r}, which generated "
+                "clients cannot send. Give it a default, or set "
+                "include_in_schema=False on Query() and add it when connecting."
+            )
 
 
 def _binary_stream(

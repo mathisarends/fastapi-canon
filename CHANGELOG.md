@@ -67,6 +67,13 @@ All notable changes to `fastapi-canon` are documented in this file.
   `include_in_schema=False` on `Query()` to leave them out.
 - Give query inputs with the same name on one stream, socket or WebRTC session the same
   type and default. Export rejects conflicting declarations.
+- Give required query inputs on a JSON-RPC `WebSocket` a default, or set
+  `include_in_schema=False` and add them when connecting. Export now rejects them because
+  generated clients cannot send them.
+- List the authentication gate first in `requires=`. An invalid gate input now answers 422
+  before later gates run, and the problem lists only that gate's errors.
+- In tests, expect the query string in `handshake.path` of sockets opened through
+  `InMemorySocketFactory`.
 
 ### Added
 

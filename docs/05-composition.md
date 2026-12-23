@@ -100,13 +100,12 @@ APP-scoped.
 ## Access gates
 
 Put credential extraction in `authentication/presentation/gates.py`.
-Register the authentication service with Dishka.
+Register its service with Dishka.
 
 ```python
-from typing import Annotated
 from uuid import UUID
 
-from fastapi import Header
+from starlette.requests import HTTPConnection
 from fastapi_canon import Inject, Router, authenticated, gate
 
 from app.features.sessions.presentation import errors
@@ -114,10 +113,10 @@ from app.features.sessions.presentation import errors
 
 @authenticated(error=login_required, raises=[login_unavailable])
 async def signed_in(
-    authorization: Annotated[str, Header()],
+    connection: HTTPConnection,
     auth: Inject[AuthenticationService],
 ) -> CurrentUser:
-    return await auth.authenticate(authorization)
+    return await auth.authenticate(extract_token(connection))
 
 
 @gate(requires=signed_in, raises=[errors.not_found, errors.access_denied])
@@ -144,26 +143,35 @@ The return annotation decides what `@gate` does:
 | `bool` | Only `True` grants access. Set `denied=errors.access_denied` to replace the default `forbidden` problem. |
 | A concrete class | `Inject[T]` supplies the value to handlers, later gates and services. An exception from `raises=` denies access. |
 
+Other gates can read `Header()`, `Cookie()` or `Query()`:
+
+```python
+@gate(requires=signed_in)
+def supported(x_client_version: Annotated[int, Header()]) -> bool:
+    return x_client_version >= 3
+```
+
+A missing or invalid input answers 422 before its gate runs, or closes a handshake
+with 1008. List the authentication gate first.
+
 When the same user acts throughout a request, take `current_user: CurrentUser` in
-the service constructor and register the service at `Scope.REQUEST`. See the reference
-service's [task routes](../examples/reference-service/src/app/features/tasks/presentation/router.py).
+the service constructor and register the service at `Scope.REQUEST`. See the
+[task routes](../examples/reference-service/src/app/features/tasks/presentation/router.py).
 
 - Raise the 401 exception for invalid credentials. List other failures in `raises=`.
-- Read inputs with `Header()`, `Cookie()`, `Query()` or a path variable.
-  On namespace methods, authenticate with an `HTTPConnection`.
 - Return plain data, not an open resource. The gate's REQUEST scope closes before a
   stream or WebSocket starts. See [how long a value lives](20-routers.md#protect-websocket-operations).
 - Give each gate on an operation its own class, and remove Dishka providers for it.
   A SESSION service reads the value with `from_context(Session, scope=Scope.SESSION)`.
-- Keep list and create routes on the collection router outside this gate.
-- Use `Router(requires=signed_in)` to protect all operations.
+- Keep list and create routes outside this gate.
+- `Router(requires=signed_in)` protects all operations.
   All router and operation gates must pass.
-  Keep public routes on a separate router. Raw Starlette routes cannot run gates.
+  Use a separate router for public routes. Raw Starlette routes cannot run gates.
 - To end a WebSocket when a login expires, set
   `expires_at=lambda login: login.expires_at` on `@authenticated`.
   Return [Unix seconds](integrations/websockets/03-connections-and-events.md#authentication-and-credential-expiry).
-- For token renewal, use a separate authenticator on a public router.
-  See [Bearer authentication](../examples/reference-service/src/app/authentication/presentation/gates.py).
+- To renew tokens, follow
+  [Bearer authentication](../examples/reference-service/src/app/authentication/presentation/gates.py).
 
 ## A shared prefix
 

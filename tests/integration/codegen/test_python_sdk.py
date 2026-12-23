@@ -485,9 +485,13 @@ async def test_mixed_dedicated_transports_without_websocket(tmp_path: Path) -> N
         assert await frames.receive() == b"a?#b"
         assert await frames.receive() == b"jpeg"
         async with api.screen.snapshots(
-            room="lobby", mode="png", frame_tag=["a&b", "c"]
+            room="lobby", mode="png", frame_tag=["a&b", "c"], max_width=80, class_="old"
         ) as tagged:
-            assert [frame async for frame in tagged] == [b"lobby", b"png,a&b,c"]
+            assert [frame async for frame in tagged] == [
+                b"lobby",
+                b"png,a&b,c",
+                b"80,old",
+            ]
 
 
 @pytest.mark.asyncio

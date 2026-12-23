@@ -12,6 +12,7 @@ from fastapi_canon import (
     Composition,
     Error,
     Feature,
+    Gate,
     Inject,
     Router,
     authenticated,
@@ -165,6 +166,27 @@ def test_handshake_gate_reads_declared_header_and_query(kind: str) -> None:
             ):
                 pytest.fail("The handshake was accepted")
             assert rejected.value.code == 1008
+
+
+@pytest.mark.parametrize(
+    ("order", "status", "code"),
+    [
+        ([device, project], 401, "login_required"),
+        ([project, device], 422, "request_validation_error"),
+    ],
+)
+def test_gate_inputs_are_validated_in_requires_order(
+    order: list[Gate], status: int, code: str
+) -> None:
+    router = Router()
+
+    @router.get("/projects/{project_id}", requires=order)
+    async def read() -> None:
+        pass
+
+    with TestClient(_app(router)) as client:
+        response = client.get("/projects/seven", headers={"authorization": "other"})
+    assert (response.status_code, response.json()["code"]) == (status, code)
 
 
 def test_an_overridden_dependency_replaces_its_gate_inputs() -> None:

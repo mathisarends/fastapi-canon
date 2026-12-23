@@ -49,20 +49,25 @@ class ImageMode(StrEnum):
 class Snapshot:
     mode: ImageMode
     tags: list[str]
+    width: int
+    kind: str
 
 
 @gate
 def snapshot(
     mode: Annotated[ImageMode, Query()] = ImageMode.JPEG,
     tags: Annotated[list[str] | None, Query(alias="frameTag")] = None,
+    width: Annotated[int, Query(alias="max-width")] = 640,
+    kind: Annotated[str, Query(alias="class")] = "live",
 ) -> Snapshot:
-    return Snapshot(mode, tags or [])
+    return Snapshot(mode, tags or [], width, kind)
 
 
 @stream.stream("/snapshots/{room}", requires=snapshot)
 async def snapshots(room: str, snapshot: Inject[Snapshot]) -> AsyncIterator[bytes]:
     yield room.encode()
     yield ",".join((snapshot.mode, *snapshot.tags)).encode()
+    yield f"{snapshot.width},{snapshot.kind}".encode()
 
 
 screen = Feature(name="screen", routers=[stream])

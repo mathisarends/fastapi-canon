@@ -53,9 +53,12 @@ if (process.argv[3] === "True") {
     room: "lobby",
     mode: "png",
     frameTag: ["a&b", "c"],
+    "max-width": 80,
+    class: "old",
   });
   await tagged.receive();
   assert.equal(new TextDecoder().decode(await tagged.receive()), "png,a&b,c");
+  assert.equal(new TextDecoder().decode(await tagged.receive()), "80,old");
   await tagged.close();
 }
 await api.close();

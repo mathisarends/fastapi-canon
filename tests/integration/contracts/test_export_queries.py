@@ -5,9 +5,20 @@ from typing import Annotated, Any
 import pytest
 from fastapi import Depends, FastAPI, Query
 
-from fastapi_canon import Composition, Feature, Inject, Router, export_contracts, gate
+from fastapi_canon import (
+    Composition,
+    Feature,
+    Gate,
+    Inject,
+    Router,
+    WebSocket,
+    WebSocketNamespace,
+    export_contracts,
+    gate,
+)
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.websockets import Socket
+from fastapi_canon.websockets.errors import ProtocolDefinitionError
 
 
 class Mode(StrEnum):
@@ -76,6 +87,36 @@ def test_export_rejects_one_query_name_with_two_declarations() -> None:
 
     with pytest.raises(ConfigurationError, match="Ambiguous query input 'tenant'"):
         _openrpc(router)
+
+
+def test_export_rejects_a_required_query_that_method_clients_cannot_send() -> None:
+    @gate
+    def admitted(ticket: Annotated[str, Query()]) -> bool:
+        return bool(ticket)
+
+    with pytest.raises(ProtocolDefinitionError, match="requires query input 'ticket'"):
+        _openrpc(_calls(supported, admitted))
+
+
+def test_export_accepts_a_required_query_kept_out_of_the_schema() -> None:
+    @gate
+    def admitted(ticket: Annotated[str, Query(include_in_schema=False)]) -> bool:
+        return bool(ticket)
+
+    (server,) = _openrpc(_calls(supported, admitted))["servers"]
+    assert server["url"] == "{baseUrl}/calls"
+
+
+def _calls(*gates: Gate) -> Router:
+    calls = WebSocketNamespace("calls")
+
+    @calls.method()
+    async def ping() -> str:
+        return "pong"
+
+    router = Router()
+    router.include_websocket(WebSocket("/calls", namespaces=[calls], requires=gates))
+    return router
 
 
 def _openrpc(router: Router) -> dict[str, Any]:
