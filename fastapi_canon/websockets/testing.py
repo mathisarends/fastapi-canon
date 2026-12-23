@@ -318,6 +318,7 @@ class InMemorySocketFactory:
         self._rejections: deque[HandshakeRejected] = deque()
         self._closed = False
 
+    # smelt: ignore-next[typing/redundant-optional-collection] -- clients pass None
     async def __call__(
         self,
         url: str,
