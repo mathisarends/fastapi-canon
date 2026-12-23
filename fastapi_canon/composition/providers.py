@@ -26,7 +26,7 @@ from fastapi_canon.integration import (
 )
 from fastapi_canon.routing import GateResult
 
-from .configuration import CompositionConfig, gate_results, provider_overrides
+from .configuration import CompositionConfig, provider_overrides
 from .integration_routes import GateTypes
 from .scopes import gate_value_provider, scoped_factories, scoped_providers
 from .sockets import drain_provider, serves_websockets, websockets_imported
@@ -74,7 +74,6 @@ def prepare_container(
         drain = drain_provider()
         reject_bound_drain(drain, owners)
         providers = (*providers, drain)
-    reject_unmatched_gates(gates, gate_results(composition.overrides))
     override_sources = provider_overrides(composition.overrides)
     if override_sources:
         materialized_overrides = materialize_providers(
@@ -200,25 +199,10 @@ def reject_duplicate_contributions(
 def materialize_providers(
     sources: tuple[tuple[str, Provider | Callable[[], Provider]], ...],
 ) -> tuple[MaterializedProvider, ...]:
-    result: list[MaterializedProvider] = []
-    for feature_name, source in sources:
-        if isinstance(source, Provider):
-            provider = source
-        else:
-            try:
-                candidate: object = source()
-            except Exception as error:
-                msg = f"provider factory from feature {feature_name!r} failed"
-                raise FeatureConfigurationError(msg) from error
-            if not isinstance(candidate, Provider):
-                msg = (
-                    f"provider factory from feature {feature_name!r} returned "
-                    f"{type(candidate).__name__}, expected Provider"
-                )
-                raise FeatureConfigurationError(msg)
-            provider = candidate
-        result.append(MaterializedProvider(feature_name, provider))
-    return tuple(result)
+    return tuple(
+        MaterializedProvider(feature_name, _provider(feature_name, source))
+        for feature_name, source in sources
+    )
 
 
 def reject_duplicate_materialized_providers(
@@ -285,14 +269,6 @@ def reject_unmatched_overrides(
                 raise FeatureConfigurationError(msg)
 
 
-def reject_unmatched_gates(gates: GateTypes, results: tuple[GateResult, ...]) -> None:
-    for result in results:
-        if result.step.dependency not in gates.dependencies:
-            raise FeatureConfigurationError(
-                f"override replaces gate {result.name!r}, which no operation requires"
-            )
-
-
 def provided_keys(provider: Provider) -> tuple[DependencyKey, ...]:
     keys = (
         *(factory.provides for factory in provider.factories),
@@ -335,3 +311,26 @@ class MaterializedProvider:
 class PreparedContainer:
     container: AsyncContainer | None
     uninstrumented_ports: Mapping[str, tuple[str, ...]] | None
+
+
+def _provider(feature_name: str, source: Provider | Callable[[], Provider]) -> Provider:
+    match source:
+        case Provider():
+            return source
+        case GateResult():
+            raise FeatureConfigurationError(
+                f"feature {feature_name!r} lists a result of gate {source.name!r} "
+                "in providers=. Pass it to composition.override(...) instead."
+            )
+    try:
+        candidate: object = source()
+    except Exception as error:
+        msg = f"provider factory from feature {feature_name!r} failed"
+        raise FeatureConfigurationError(msg) from error
+    if not isinstance(candidate, Provider):
+        msg = (
+            f"provider factory from feature {feature_name!r} returned "
+            f"{type(candidate).__name__}, expected Provider"
+        )
+        raise FeatureConfigurationError(msg)
+    return candidate

@@ -17,7 +17,11 @@ from fastapi_canon import (
     Scoped,
     authenticated,
 )
-from fastapi_canon.errors import ConfigurationError, ContainerUnavailableError
+from fastapi_canon.errors import (
+    CanonStateError,
+    ConfigurationError,
+    ContainerUnavailableError,
+)
 from fastapi_canon.testing import Services, running
 
 
@@ -92,8 +96,10 @@ async def list_orders(orders: Inject[Orders]) -> list[str]:
 @asynccontextmanager
 async def ticking(clock: Inject[Clock]) -> AsyncIterator[None]:
     clock.events.append("started")
-    yield
-    clock.events.append("stopped")
+    try:
+        yield
+    finally:
+        clock.events.append("stopped")
 
 
 composition = Composition(
@@ -141,6 +147,26 @@ async def test_running_enters_the_lifespan_and_closes_it(app: FastAPI) -> None:
         clock = await services.get(Clock)
         assert clock.events == ["started"]
     assert clock.events == ["started", "stopped"]
+
+
+async def test_a_failing_body_still_stops_the_app(app: FastAPI) -> None:
+    with pytest.raises(RuntimeError, match="body failed"):
+        async with running(app) as services:
+            clock = await services.get(Clock)
+            raise RuntimeError("body failed")
+    assert clock.events == ["started", "stopped"]
+    async with running(app) as services:
+        assert (await services.get(Clock)).events == ["started"]
+
+
+async def test_an_app_cannot_run_twice_at_once(app: FastAPI) -> None:
+    async with running(app) as services:
+        clock = await services.get(Clock)
+        with pytest.raises(CanonStateError, match="already running"):
+            async with running(app):
+                pytest.fail("The second block must not start")
+        assert await services.get(Clock) is clock
+        assert clock.events == ["started"]
 
 
 async def test_each_request_scope_builds_its_own_services(services: Services) -> None:

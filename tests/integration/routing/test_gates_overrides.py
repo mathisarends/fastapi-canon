@@ -85,6 +85,18 @@ def _composition(*, socket_gate: Gate | tuple[Gate, ...] = ()) -> Composition:
     return Composition(features=[feature])
 
 
+def _with_health(composition: Composition) -> Composition:
+    router = Router()
+
+    @router.get("/health")
+    async def health() -> str:
+        return "ok"
+
+    return Composition(
+        features=[*composition.features, Feature(name="health", routers=[router])]
+    )
+
+
 ADA = Identity("ada")
 
 
@@ -140,6 +152,30 @@ def test_a_gate_result_survives_feature_selection() -> None:
         assert client.get("/me").json() == "ada"
 
 
+@pytest.mark.parametrize("override_first", [True, False])
+def test_a_selection_without_the_gate_still_builds(override_first: bool) -> None:
+    composition = _with_health(_composition())
+    result = signed_in.returning(ADA)
+    if override_first:
+        selected = composition.override(result).for_test(features=["health"])
+    else:
+        selected = composition.for_test(features=["health"]).override(result)
+    with TestClient(selected.build(FastAPI())) as client:
+        assert client.get("/health").json() == "ok"
+
+
+def test_a_selection_still_rejects_an_unused_gate() -> None:
+    selected = _with_health(_composition()).for_test(features=["health"])
+    with pytest.raises(FeatureConfigurationError, match="'unused', which no operation"):
+        selected.override(unused.returning(True)).build(FastAPI())
+
+
+async def test_a_gate_of_the_root_router_can_be_replaced_without_an_app() -> None:
+    composition = Composition(router_factory=lambda: Router(requires=signed_in))
+    async with composition.override(signed_in.returning(ADA)).container() as container:
+        assert container.registry is not None
+
+
 def test_a_result_must_match_the_gate() -> None:
     with pytest.raises(
         ConfigurationError, match=r"'signed_in' must return .* Identity"
@@ -151,5 +187,23 @@ def test_a_result_must_match_the_gate() -> None:
 
 def test_an_override_of_an_unused_gate_is_rejected() -> None:
     composition = _composition().override(unused.returning(True))
-    with pytest.raises(FeatureConfigurationError, match="'unused', which no operation"):
+    with pytest.raises(FeatureConfigurationError) as failure:
         composition.build(FastAPI())
+    assert "'unused', which no operation requires" in str(failure.value)
+    assert "Hint: Override a gate that a router" in str(failure.value)
+
+
+def test_a_gate_without_a_result_is_not_an_override() -> None:
+    with pytest.raises(
+        FeatureConfigurationError, match=r"signed_in\.returning\(value\)"
+    ):
+        _composition().override(signed_in)  # type: ignore[arg-type]  # Invalid argument under test.
+
+
+def test_a_gate_result_is_not_a_provider() -> None:
+    feature = Feature(
+        name="rooms",
+        providers=[signed_in.returning(ADA)],  # type: ignore[list-item]  # Invalid argument under test.
+    )
+    with pytest.raises(FeatureConfigurationError, match=r"composition\.override"):
+        Composition(features=[feature]).build(FastAPI())

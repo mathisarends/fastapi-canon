@@ -48,6 +48,7 @@ from .integration_routes import (
     GateTypes,
     check_integration_routes,
     gate_types,
+    reject_unmatched_gates,
     root_router,
 )
 from .providers import (
@@ -373,6 +374,7 @@ class _CheckComposition:
         self._gate_types = gate_types(
             self.composition, routers, root_router(self.composition, self.routers)
         )
+        reject_unmatched_gates(self.composition, routers)
         prepared = prepare_container(
             self.composition,
             self.registry,

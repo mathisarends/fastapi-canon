@@ -36,12 +36,12 @@ from .configuration import (
     extend_overrides,
     requested_integrations,
     root_factory,
+    unique_overrides,
 )
 from .feature import (
     ErrorOptions,
     Feature,
     unique_instances,
-    unique_provider_sources,
     validate_bool,
 )
 from .runtime import (
@@ -109,11 +109,12 @@ class Composition(CompositionConfig):
         object.__setattr__(
             self,
             "overrides",
-            unique_provider_sources(overrides, owner="Composition overrides"),
+            unique_overrides(overrides),
         )
         object.__setattr__(
             self, "middleware", unique_instances(middleware, Middleware, "middleware")
         )
+        object.__setattr__(self, "declared", None)
         object.__setattr__(
             self,
             "outer_middleware",
@@ -172,7 +173,7 @@ class Composition(CompositionConfig):
         services = app_services(settings)
         enabled = enabled_kinds(services.all_integrations)
         projection = ProjectSelection(selected, enabled)
-        return replace(
+        selection = replace(
             self,
             bundles=tuple(map(projection.bundle, self.bundles)),
             features=tuple(map(projection.feature, self.features)),
@@ -182,6 +183,10 @@ class Composition(CompositionConfig):
             webrtc=services.webrtc,
             integrations=services.integrations,
         )
+        object.__setattr__(
+            selection, "declared", self if self.declared is None else self.declared
+        )
+        return selection
 
     def container(self) -> AbstractAsyncContextManager[AsyncContainer]:
         return standalone_container(self)

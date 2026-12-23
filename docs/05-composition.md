@@ -65,15 +65,16 @@ test_app = composition.for_test(bundles=[sales], features=[health]).build(FastAP
 ```
 
 Canon installs bundles in order, then standalone features. Each bundle needs
-at least one feature. Bundle and feature names must be unique.
-Bundles share the application's container and URL prefix.
+at least one feature. Bundle names must be unique. Feature names must be
+unique across the application. Bundles share the application's container
+and URL prefix.
 
-`composition.all_features` lists the full installation order,
-`composition.features` only standalone features.
+Read `composition.all_features` for the full installation order.
+`composition.features` contains only standalone features.
 
-Select them by object or name in [tests](#testing),
-[contract exports](22-contracts.md#export-an-installed-feature) and
-[SDKs](06-codegen.md#configure).
+Select bundles and features by object or name in tests. You can also
+[export their contracts](22-contracts.md#export-an-installed-feature) or
+[generate an SDK](06-codegen.md#configure) for them.
 
 ## Feature lifespans
 
@@ -232,40 +233,8 @@ If it adds routes, apply the `prefix` and `dependencies` of
 
 ## Testing
 
-Export `Composition` next to `app` for tests.
-
-```python
-from fastapi_canon.testing import running
-
-
-async def test_lists_orders() -> None:
-    ada = CurrentUser(id=1)
-    selected = composition.for_test(features=["orders"], database=Database.for_test())
-    app = selected.override(signed_in.returning(ada)).build(FastAPI())
-    async with running(app) as services:
-        async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://test"
-        ) as client:
-            assert (await client.get("/orders")).json() == []
-
-        repository = await services.get(OrderRepository)
-        async with services.request(ada) as request:
-            orders = await request.get(Orders)
-```
-
-`running(app)` runs startup and shutdown. `get()` resolves APP services.
-`request(...)` opens a REQUEST scope with gate values for `Inject[T]`.
-
-`for_test` installs only the named features' routes, lifespans, checks and
-integration parts. Every feature keeps its providers, errors and exception
-handlers.
-
-Omitted integrations keep their settings, including the production database.
-Pass a replacement, `None` to disable one or `[]` for your own.
-
-`override` replaces a gate's result. Given a provider, it replaces bindings of
-features or an integration's `providers()`. Wrap one with a Dishka decorator in
-`final_providers()`; rebinding there fails preflight.
+Select features, replace providers and gate results, and run the app as shown in
+[Testing](14-testing.md).
 
 ## Outside the app
 

@@ -73,12 +73,12 @@ All notable changes to `fastapi-canon` are documented in this file.
 - Read `uninstrumented_ports` of each feature in `inspect_app(app)` or
   `fastapi-canon inspect` to find your provided classes with `async` methods that have
   no instrumentation. It is `None` without `telemetry=`.
-- Wrap a test in `async with running(app) as services:` from `fastapi_canon.testing`
-  to [run the app and resolve its services](docs/05-composition.md#testing).
-  `services.request(identity)` opens a REQUEST scope with the values of your gates.
 - Replace what a gate returns with `composition.override(signed_in.returning(user))`.
 - Read a message stream in tests with
   [`WebSocketTestClient.stream()`](docs/integrations/websockets/13-transports.md#test-the-application).
+- Wrap a test in `async with running(app) as services:` from `fastapi_canon.testing`
+  to [run the app and resolve its services](docs/14-testing.md).
+  `services.request(identity)` opens a REQUEST scope with the values of your gates.
 
 ### Changed
 

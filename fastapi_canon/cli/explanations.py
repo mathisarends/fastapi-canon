@@ -218,7 +218,7 @@ _EXPLANATIONS = {
     ),
     "canon.providers.E001": _Explanation(
         "Provider sources, instrumentation declarations or the prepared Dishka dependency graph are invalid.",
-        "A registered Service constructor needs a Port that no provider binds, or a provider factory returns a non-Provider value.",
+        "A registered Service constructor needs a Port that no provider binds, or a provider factory returns a non-Provider value. An override may also replace a gate that no operation requires.",
         "Inspect the named feature/provider and missing-binding path; supply valid Provider sources and scope-compatible graph bindings. Preflight does not resolve runtime services.",
         _CHECKS,
     ),

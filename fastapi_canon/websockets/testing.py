@@ -403,7 +403,7 @@ class StreamCompleted(CanonError):
 
 class MessageStream:
     def __init__(self, name: str) -> None:
-        self.name = name
+        self._name = name
         self._messages: asyncio.Queue[Any] = asyncio.Queue()
 
     def __aiter__(self) -> Self:
@@ -426,9 +426,9 @@ class MessageStream:
         self._messages.put_nowait(message)
         if "error" in message:
             raise _call_failed(message["error"])
-        raise StreamCompleted(f"Message stream {self.name!r} completed")
+        raise StreamCompleted(f"Message stream {self._name!r} completed")
 
-    def deliver(self, message: Mapping[str, Any] | SocketClosed) -> None:
+    def _deliver(self, message: Mapping[str, Any] | SocketClosed) -> None:
         self._messages.put_nowait(message)
 
 
@@ -616,14 +616,14 @@ class WebSocketTestClient:
                 if not response.done():
                     response.set_exception(error)
             for stream in self._streams.values():
-                stream.deliver(error)
+                stream._deliver(error)
             await self._notifications.put(_CLOSED)
 
     def _notify(self, method: str, params: Any) -> None:
         stream_id = params.get("streamId") if isinstance(params, dict) else None
         stream = None if stream_id is None else self._streams.get(stream_id)
-        if stream is not None and stream.name == method:
-            stream.deliver(params)
+        if stream is not None and stream._name == method:
+            stream._deliver(params)
         else:
             self._notifications.put_nowait((method, params))
 
