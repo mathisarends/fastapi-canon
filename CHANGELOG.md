@@ -115,6 +115,13 @@ All notable changes to `fastapi-canon` are documented in this file.
   `websockets` targets, rename the model in your app.
 - In `app-sdk` targets, use `operation-names` to rename operations that collide with a
   socket's new `<name>_url` or `<name>Url` method.
+- Re-export contracts and regenerate clients. `openapi.json` is OpenAPI 3.1.0 unless a
+  response declares `itemSchema`, as SSE and JSON Lines streams do. It also drops
+  FastAPI's unused `HTTPValidationError` and `ValidationError` schemas.
+- Set `app.openapi_version = "3.2.0"` if you add other OpenAPI 3.2 fields by hand.
+  `contracts export` and the SSE generator reject them in a 3.1 document.
+- Regenerate Python app SDKs. `.canon-app-sdk.json` moved from the output directory
+  into the package.
 
 ### Added
 
@@ -174,6 +181,9 @@ Regenerate your clients to use these additions.
   `onCredentialsExpired` to keep the original 401.
 - `ClientError` as the base of all error classes in generated clients, including
   `ViewerError` and `WebSocketStreamTimeout`.
+- `fastapi-canon generate` accepts `--config` several times for
+  [several services](docs/06-codegen.md#several-services-in-one-repository). Python
+  app SDKs of different configurations can share an output directory.
 
 ### Changed
 
@@ -197,6 +207,8 @@ Regenerate your clients to use these additions.
   such as `WebSocketConnectError`, instead of "The client was closed".
 - TypeScript HTTP calls throw `TransportError` instead of a plain `TypeError` when a
   response body breaks off. Regenerate your clients.
+- Exported OpenAPI documents no longer define `HTTPValidationError` and
+  `ValidationError` once Canon has replaced every response that referenced them.
 
 ## 0.44.0 - 2026-12-23
 
