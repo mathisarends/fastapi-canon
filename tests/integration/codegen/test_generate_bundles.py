@@ -36,7 +36,7 @@ def create_app() -> FastAPI:
         return "pong"
 
     sales = Bundle(name="sales", features=[Feature(name="orders", routers=[public])])
-    socket = WebSocket("/rpc", namespaces=[channel], name="audit")
+    socket = WebSocket("/ws", namespaces=[channel], name="audit")
     admin = Bundle(
         name="admin",
         features=[Feature(name="reports", routers=[internal], sockets=[socket])],
@@ -55,7 +55,7 @@ def test_each_sdk_uses_its_own_bundle_contract_online_and_offline(
     assert web["operations"] == {
         "http:orders.list": {"client": "orders.list", "route": "GET /orders"}
     }
-    assert set(admin["operations"]) == {"http:reports.get", "rpc:audit.ping"}
+    assert set(admin["operations"]) == {"http:reports.get", "websocket:audit.ping"}
     full = json.loads((tmp_path / "contracts/openapi.json").read_bytes())
     assert set(full["paths"]) == {"/orders", "/reports"}
     assert all(

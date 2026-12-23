@@ -17,13 +17,13 @@ from fastapi_canon.websockets.documents import (
     SubscriptionReferences,
 )
 from fastapi_canon.websockets.errors import (
+    CallErrorCode,
     ProtocolDefinitionError,
-    RpcErrorCode,
 )
 from fastapi_canon.websockets.protocol import (
-    RpcMethodDefinition,
-    RpcProtocol,
-    RpcSubscriptionDefinition,
+    MethodDefinition,
+    ServiceProtocol,
+    SubscriptionDefinition,
 )
 from fastapi_canon.websockets.request_metadata import (
     REQUEST_METADATA_CAPABILITY,
@@ -40,7 +40,7 @@ type Server = Mapping[str, Any]
 
 
 def render_openrpc(
-    protocol: RpcProtocol,
+    protocol: ServiceProtocol,
     *,
     title: str,
     description: str = "Typed JSON-RPC API.",
@@ -79,10 +79,10 @@ def render_openrpc(
             for method in protocol.methods
         ],
         "components": {"schemas": schemas},
-        "x-rpc-protocol-version": protocol.version,
-        "x-rpc-heartbeat": {"method": "$/ping", "params": {}, "result": None},
-        "x-rpc-request-metadata": deepcopy(REQUEST_METADATA_CAPABILITY),
-        "x-rpc-request-cancellation": {
+        "x-canon-protocol-version": protocol.version,
+        "x-canon-heartbeat": {"method": "$/ping", "params": {}, "result": None},
+        "x-canon-request-metadata": deepcopy(REQUEST_METADATA_CAPABILITY),
+        "x-canon-request-cancellation": {
             "method": "$/cancelRequest",
             "notification": True,
             "params": {
@@ -93,8 +93,8 @@ def render_openrpc(
             },
             "error": {"code": -32800, "x-canon-code": "request_cancelled"},
         },
-        "x-rpc-notifications": [],
-        "x-rpc-streams": [
+        "x-canon-notifications": [],
+        "x-canon-streams": [
             _subscription(
                 subscription,
                 params_names,
@@ -104,7 +104,7 @@ def render_openrpc(
             )
             for subscription in protocol.subscriptions
         ],
-        "x-rpc-notification-types": [],
+        "x-canon-notification-types": [],
     }
     streams = [dict(stream) for stream in binary_streams]
     if streams:
@@ -147,7 +147,7 @@ def _add_problem_schemas(
 
 
 def _method(
-    method: RpcMethodDefinition,
+    method: MethodDefinition,
     components: dict[str, Any],
     servers: Mapping[str, JsonObject],
     *,
@@ -158,18 +158,18 @@ def _method(
 ) -> MethodDocument:
     options: MethodOptions = {}
     if method.params_default is not None:
-        options["x-rpc-params-optional"] = True
+        options["x-canon-params-optional"] = True
     if method.idempotent:
-        options["x-rpc-idempotent"] = True
+        options["x-canon-idempotent"] = True
     if method.has_timeout:
-        options["x-rpc-request-timeout"] = method.timeout_seconds
+        options["x-canon-request-timeout"] = method.timeout_seconds
     if method.session is not None:
-        options["x-rpc-session"] = method.session
+        options["x-canon-session"] = method.session
     if method.summary is not None:
         options["summary"] = method.summary
     references: MethodReferences = {}
     if params_name is not None:
-        references["x-rpc-params-schema"] = _ref(params_name)
+        references["x-canon-params-schema"] = _ref(params_name)
     if method.raises:
         references["errors"] = [_error(error, registry) for error in method.raises]
     if method.server is not None:
@@ -180,13 +180,13 @@ def _method(
         "paramStructure": "by-name",
         "params": _params(params_name, components),
         "result": {"name": "result", "schema": outputs[("method", method.name)]},
-        "x-rpc-request-schema": _ref(request_name),
+        "x-canon-request-schema": _ref(request_name),
         **references,
     }
 
 
 def _subscription(
-    subscription: RpcSubscriptionDefinition,
+    subscription: SubscriptionDefinition,
     params_names: Mapping[str, str],
     servers: Mapping[str, JsonObject],
     *,
@@ -195,9 +195,9 @@ def _subscription(
 ) -> SubscriptionDocument:
     options: SubscriptionOptions = {}
     if subscription.params_default is not None:
-        options["x-rpc-params-optional"] = True
+        options["x-canon-params-optional"] = True
     if subscription.session is not None:
-        options["x-rpc-session"] = subscription.session
+        options["x-canon-session"] = subscription.session
     references: SubscriptionReferences = {}
     if subscription.raises:
         references["errors"] = [
@@ -226,7 +226,7 @@ def _subscription(
 
 def _error(error: AnyError, registry: ErrorCatalog) -> ErrorDocument:
     return {
-        "code": int(RpcErrorCode.SERVER_ERROR),
+        "code": int(CallErrorCode.SERVER_ERROR),
         "message": error.title,
         "x-canon-code": error.code,
         "x-canon-problem-schema": _ref(error.effective_schema_name),
@@ -247,7 +247,7 @@ def _server_lookup(servers: Iterable[JsonObject]) -> dict[str, JsonObject]:
 
 
 def _validate_server_references(
-    protocol: RpcProtocol,
+    protocol: ServiceProtocol,
     servers: Mapping[str, JsonObject],
 ) -> None:
     references = [
@@ -266,7 +266,7 @@ def _validate_server_references(
             f"{kind} {name!r} -> {server!r}" for kind, name, server in missing
         )
         raise ProtocolDefinitionError(
-            f"RPC routes reference undeclared OpenRPC servers: {details}"
+            f"WebSocket routes reference undeclared OpenRPC servers: {details}"
         )
 
 

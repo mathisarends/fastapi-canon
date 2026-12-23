@@ -68,7 +68,7 @@ class ObservedAccepts:
         await self.app(scope, receive, observe)
 
 
-@pytest.mark.parametrize("kind", ["rpc", "stream", "socket"])
+@pytest.mark.parametrize("kind", ["websocket", "stream", "socket"])
 def test_admission_runs_in_order_and_closes_resources_before_accepting(
     kind: str,
 ) -> None:
@@ -124,7 +124,7 @@ def test_admission_runs_in_order_and_closes_resources_before_accepting(
     router = Router(dependencies=[Depends(audit)])
     path = "/projects/{project_id}"
     requires = [allowed, open_session]
-    if kind == "rpc":
+    if kind == "websocket":
         channel = WebSocketNamespace("projects")
 
         @channel.method()
@@ -156,7 +156,7 @@ def test_admission_runs_in_order_and_closes_resources_before_accepting(
             with client.websocket_connect(
                 f"/projects/{project_id}", headers={"X-Token": "allowed"}
             ) as socket:
-                if kind == "rpc":
+                if kind == "websocket":
                     socket.send_json(
                         {"jsonrpc": "2.0", "id": 1, "method": "projects.identifier"}
                     )

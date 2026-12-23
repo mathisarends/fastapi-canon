@@ -105,10 +105,10 @@ ErrorDocument = TypedDict(
 MethodOptions = TypedDict(
     "MethodOptions",
     {
-        "x-rpc-params-optional": bool,
-        "x-rpc-idempotent": bool,
-        "x-rpc-request-timeout": float | None,
-        "x-rpc-session": str,
+        "x-canon-params-optional": bool,
+        "x-canon-idempotent": bool,
+        "x-canon-request-timeout": float | None,
+        "x-canon-session": str,
         "summary": str,
     },
     total=False,
@@ -117,14 +117,16 @@ MethodOptions = TypedDict(
 MethodReferences = TypedDict(
     "MethodReferences",
     {
-        "x-rpc-params-schema": SchemaReference,
+        "x-canon-params-schema": SchemaReference,
         "errors": list[ErrorDocument],
         "servers": list[JsonObject],
     },
     total=False,
 )
 
-_MethodRequest = TypedDict("_MethodRequest", {"x-rpc-request-schema": SchemaReference})
+_MethodRequest = TypedDict(
+    "_MethodRequest", {"x-canon-request-schema": SchemaReference}
+)
 
 
 class MethodDocument(MethodOptions, MethodReferences, _MethodRequest):
@@ -136,7 +138,7 @@ class MethodDocument(MethodOptions, MethodReferences, _MethodRequest):
 
 SubscriptionOptions = TypedDict(
     "SubscriptionOptions",
-    {"x-rpc-params-optional": bool, "x-rpc-session": str},
+    {"x-canon-params-optional": bool, "x-canon-session": str},
     total=False,
 )
 

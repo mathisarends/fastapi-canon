@@ -417,15 +417,15 @@ def test_http_path_check_runs_after_installation() -> None:
 @pytest.mark.parametrize(
     ("native", "first_path", "second_path"),
     [
-        (False, "/rpc", "/rpc"),
-        (False, "/{item_id}/rpc", "/{other_id}/rpc"),
-        (True, "/rpc", "/rpc"),
-        (True, "/{item_id}/rpc", "/{other_id}/rpc"),
-        (True, "/{item_id:str}/rpc", "/{other_id}/rpc"),
+        (False, "/ws", "/ws"),
+        (False, "/{item_id}/ws", "/{other_id}/ws"),
+        (True, "/ws", "/ws"),
+        (True, "/{item_id}/ws", "/{other_id}/ws"),
+        (True, "/{item_id:str}/ws", "/{other_id}/ws"),
     ],
     ids=[
-        "rpc-literal",
-        "rpc-parameters",
+        "websocket-literal",
+        "websocket-parameters",
         "native-literal",
         "native-parameters",
         "native-default-converter",
@@ -493,7 +493,7 @@ def test_websocket_paths_are_checked_across_composition_boundaries(
 @pytest.mark.parametrize(
     "unrelated_provider", [False, True], ids=["no-container", "unrelated-graph"]
 )
-def test_missing_rpc_method_bindings_fail_without_starting_resources(
+def test_missing_websocket_method_bindings_fail_without_starting_resources(
     unrelated_provider: bool,
 ) -> None:
     events: list[str] = []
@@ -503,7 +503,7 @@ def test_missing_rpc_method_bindings_fail_without_starting_resources(
     async def read(store: Inject[MissingService]) -> str:
         return "unreachable"
 
-    socket = WebSocket("/v1/rpc", namespaces=[stores])
+    socket = WebSocket("/v1/ws", namespaces=[stores])
     composition = Composition(
         features=[
             Feature(
@@ -523,7 +523,7 @@ def test_missing_rpc_method_bindings_fail_without_starting_resources(
     assert issue.code == "canon.providers.E002"
     assert issue.feature_names == ("stores",)
     service = f"{MissingService.__module__}.{MissingService.__qualname__}"
-    assert issue.locations == ("WEBSOCKET /api/v1/rpc (stores.read)", service)
+    assert issue.locations == ("WEBSOCKET /api/v1/ws (stores.read)", service)
     assert service in issue.message
     with pytest.raises(FeatureConfigurationError, match=r"canon\.providers\.E002"):
         composition.build(app)
@@ -534,10 +534,10 @@ def test_missing_rpc_method_bindings_fail_without_starting_resources(
     assert not hasattr(app.state, "dishka_container")
 
 
-def test_rpc_preflight_does_not_freeze_caller_owned_channels() -> None:
+def test_websocket_preflight_does_not_freeze_caller_owned_channels() -> None:
     channel = WebSocketNamespace()
 
-    socket = WebSocket("/rpc", namespaces=[channel])
+    socket = WebSocket("/ws", namespaces=[channel])
 
     def check() -> CheckReport:
         feature = Feature(name="stores", sockets=[socket])
@@ -552,7 +552,7 @@ def test_rpc_preflight_does_not_freeze_caller_owned_channels() -> None:
     [issue] = check().issues
 
     assert issue.code == "canon.providers.E002"
-    assert issue.locations[0] == "WEBSOCKET /rpc (later)"
+    assert issue.locations[0] == "WEBSOCKET /ws (later)"
 
 
 def test_gate_dependencies_do_not_supply_method_dependencies() -> None:
@@ -575,7 +575,7 @@ def test_gate_dependencies_do_not_supply_method_dependencies() -> None:
         return "unreachable"
 
     router = Router()
-    socket = WebSocket("/rpc", namespaces=[channel], requires=open_session)
+    socket = WebSocket("/ws", namespaces=[channel], requires=open_session)
     router.include_websocket(socket)
     composition = Composition(features=[Feature(name="stores", routers=[router])])
 
@@ -586,7 +586,9 @@ def test_gate_dependencies_do_not_supply_method_dependencies() -> None:
 
 
 @pytest.mark.parametrize("scope", [Scope.ACTION, Scope.STEP])
-def test_rpc_preflight_rejects_bindings_below_the_call_scope(scope: Scope) -> None:
+def test_websocket_preflight_rejects_bindings_below_the_call_scope(
+    scope: Scope,
+) -> None:
     created: list[MissingService] = []
 
     class TooDeep(Provider):
@@ -603,7 +605,7 @@ def test_rpc_preflight_rejects_bindings_below_the_call_scope(scope: Scope) -> No
         return "unreachable"
 
     router = Router()
-    socket = WebSocket("/rpc", namespaces=[channel])
+    socket = WebSocket("/ws", namespaces=[channel])
     router.include_websocket(socket)
     composition = Composition(
         features=[Feature(name="stores", routers=[router], providers=[TooDeep()])]

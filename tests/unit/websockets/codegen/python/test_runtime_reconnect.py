@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi_canon import WebSocketNamespace
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 from pydantic import BaseModel, TypeAdapter
 
@@ -49,7 +49,9 @@ async def stay_connecting(runtime, source, transport, clock):
 
 async def enter_backoff(runtime, source, transport, clock):
     await source.get("a")
-    transport.closed.set_result(runtime.RpcConnectionLostError(sent=False, code=1012))
+    transport.closed.set_result(
+        runtime.WebSocketConnectionLostError(sent=False, code=1012)
+    )
     await clock.sleeps.get()
 
 
@@ -77,7 +79,7 @@ async def test_close_interrupts_connect_or_backoff_without_later_state_changes(
                 return transport
             entered.set()
             if phase == "backoff":
-                raise pool_runtime.RpcConnectError("unavailable")
+                raise pool_runtime.WebSocketConnectError("unavailable")
             try:
                 await asyncio.Future()
             finally:
@@ -93,7 +95,7 @@ async def test_close_interrupts_connect_or_backoff_without_later_state_changes(
         waiting = asyncio.create_task(source.get("a"))
         await entered.wait()
         await source.close()
-        with pytest.raises(pool_runtime.RpcConnectionLostError):
+        with pytest.raises(pool_runtime.WebSocketConnectionLostError):
             await waiting
         assert source.state == "closed" and await source.closed is None
         assert states[-1][1] == "closed"
@@ -118,7 +120,7 @@ async def test_full_jitter_caps_delay_and_exhaustion_preserves_last_error(
         calls += 1
         if calls == 1:
             return transport
-        error = pool_runtime.RpcConnectError(f"attempt {calls}")
+        error = pool_runtime.WebSocketConnectError(f"attempt {calls}")
         errors.append(error)
         raise error
 
@@ -134,7 +136,7 @@ async def test_full_jitter_caps_delay_and_exhaustion_preserves_last_error(
     )
     await source.get("a")
     transport.closed.set_result(
-        pool_runtime.RpcConnectionLostError(sent=False, code=1001)
+        pool_runtime.WebSocketConnectionLostError(sent=False, code=1001)
     )
     for expected in (0.125, 0.25, 0.25):
         delay, release = await asyncio.wait_for(clock.sleeps.get(), 1)
@@ -144,7 +146,7 @@ async def test_full_jitter_caps_delay_and_exhaustion_preserves_last_error(
     last = await asyncio.wait_for(source.closed, 1)
     assert last is errors[-1]
     assert calls == 5
-    with pytest.raises(pool_runtime.RpcConnectError) as raised:
+    with pytest.raises(pool_runtime.WebSocketConnectError) as raised:
         await source.get("a")
     assert raised.value is last
     assert [s[1] for s in states] == [
@@ -159,7 +161,7 @@ async def test_full_jitter_caps_delay_and_exhaustion_preserves_last_error(
 
 @pytest.mark.parametrize("permanent", [True, False])
 async def test_initial_failure_is_terminal_and_never_retried(pool_runtime, permanent):
-    error = pool_runtime.RpcConnectError("initial failure", permanent=permanent)
+    error = pool_runtime.WebSocketConnectError("initial failure", permanent=permanent)
     calls = 0
 
     async def factory(*args, **kwargs):
@@ -168,7 +170,7 @@ async def test_initial_failure_is_terminal_and_never_retried(pool_runtime, perma
         raise error
 
     source = pool(pool_runtime, factory, reconnect=True)
-    with pytest.raises(pool_runtime.RpcConnectError) as raised:
+    with pytest.raises(pool_runtime.WebSocketConnectError) as raised:
         await source.get("a")
     assert raised.value is error
     assert await source.closed is error
@@ -177,7 +179,9 @@ async def test_initial_failure_is_terminal_and_never_retried(pool_runtime, perma
 
 
 async def test_eager_failure_interrupts_other_openers(pool_runtime):
-    error = pool_runtime.RpcConnectError("unauthorized", permanent=True, status=401)
+    error = pool_runtime.WebSocketConnectError(
+        "unauthorized", permanent=True, status=401
+    )
     both, exited = asyncio.Event(), asyncio.Event()
 
     async def factory(url, **kwargs):
@@ -190,7 +194,7 @@ async def test_eager_failure_interrupts_other_openers(pool_runtime):
         finally:
             exited.set()
 
-    source = pool_runtime.RpcTransportPool(
+    source = pool_runtime.WebSocketTransportPool(
         endpoints=[
             SimpleNamespace(server=name, url=name, subprotocols=())
             for name in ("a", "b")
@@ -198,7 +202,7 @@ async def test_eager_failure_interrupts_other_openers(pool_runtime):
         transport_factory=factory,
         request_timeout=None,
     )
-    with pytest.raises(pool_runtime.RpcConnectError) as raised:
+    with pytest.raises(pool_runtime.WebSocketConnectError) as raised:
         await asyncio.wait_for(source.open_all(), 1)
     assert raised.value is error and await source.closed is error
     assert exited.is_set() and not source._connecting
@@ -215,7 +219,9 @@ async def test_classifier_override_and_callback_failures_preserve_cleanup(
         nonlocal calls
         calls += 1
         if calls == 2:
-            raise pool_runtime.RpcConnectError("temporary credentials", permanent=True)
+            raise pool_runtime.WebSocketConnectError(
+                "temporary credentials", permanent=True
+            )
         return transport if calls == 1 else Transport()
 
     def broken_callback(*args):
@@ -231,7 +237,7 @@ async def test_classifier_override_and_callback_failures_preserve_cleanup(
     )
     await source.get("a")
     transport.closed.set_result(
-        pool_runtime.RpcConnectionLostError(
+        pool_runtime.WebSocketConnectionLostError(
             sent=False, code=1008, reason="credential_expired"
         )
     )
@@ -242,7 +248,7 @@ async def test_classifier_override_and_callback_failures_preserve_cleanup(
     assert source.state == "connected" and not source.closed.done()
     await source.close()
     assert await source.closed is None and not source._connecting
-    assert "RPC state callback failed" in caplog.text
+    assert "WebSocket state callback failed" in caplog.text
 
 
 async def test_zero_reconnect_budget_stops_without_an_attempt(pool_runtime):
@@ -256,7 +262,7 @@ async def test_zero_reconnect_budget_stops_without_an_attempt(pool_runtime):
 
     source = pool(pool_runtime, factory, reconnect=True, reconnect_max_attempts=0)
     await source.get("a")
-    error = pool_runtime.RpcConnectionLostError(sent=False, code=1001)
+    error = pool_runtime.WebSocketConnectionLostError(sent=False, code=1001)
     transport.closed.set_result(error)
     assert await source.closed is error and calls == 1
     await source.close()
@@ -270,7 +276,7 @@ async def test_borrowed_source_stays_open_while_local_client_closed_resolves(
 
     source = pool(pool_runtime, factory)
     await source.get("a")
-    core = pool_runtime.RpcClientCore(source, close_transport=False)
+    core = pool_runtime.WebSocketClientCore(source, close_transport=False)
     closed = core.closed
     await core.close()
     assert await closed is None
@@ -287,7 +293,7 @@ async def test_terminal_server_does_not_replace_other_server_transport(pool_runt
         calls.append(url)
         return transports[url]
 
-    source = pool_runtime.RpcTransportPool(
+    source = pool_runtime.WebSocketTransportPool(
         endpoints=[
             SimpleNamespace(server=name, url=name, subprotocols=())
             for name in transports
@@ -297,7 +303,7 @@ async def test_terminal_server_does_not_replace_other_server_transport(pool_runt
         request_timeout=None,
     )
     await source.open_all()
-    error = pool_runtime.RpcConnectionLostError(
+    error = pool_runtime.WebSocketConnectionLostError(
         sent=False, code=1008, reason="forbidden"
     )
     transports["a"].closed.set_result(error)
@@ -331,13 +337,13 @@ async def test_request_deadline_bounds_shared_connection_wait_and_wire_work(
             await release.wait()
             return SlowTransport()
 
-        source = pool_runtime.RpcTransportPool(
+        source = pool_runtime.WebSocketTransportPool(
             endpoints=[SimpleNamespace(server="a", url="a", subprotocols=())],
             transport_factory=factory,
             request_timeout=5,
         )
-        core = pool_runtime.RpcClientCore(source)
-        route = pool_runtime.RpcRouteInfo(
+        core = pool_runtime.WebSocketClientCore(source)
+        route = pool_runtime.WebSocketRouteInfo(
             method="work", server="a", result_adapter=TypeAdapter(str)
         )
         task = asyncio.create_task(core.request(route))
@@ -348,7 +354,7 @@ async def test_request_deadline_bounds_shared_connection_wait_and_wire_work(
         release.set()
         await sent.wait()
         total.reschedule(asyncio.get_running_loop().time())
-        with pytest.raises(pool_runtime.RpcRequestTimeoutError):
+        with pytest.raises(pool_runtime.WebSocketRequestTimeoutError):
             await task
         assert cancelled.is_set()
         with pytest.raises(RuntimeError, match="finished"):
@@ -373,7 +379,7 @@ async def recovers_with_fresh_headers(client_module, client, factory, states):
 
 async def closes_on_permanent_rejection(client_module, client, factory, states):
     error = await asyncio.wait_for(client.closed, 1)
-    assert isinstance(error, client_module.RpcConnectError)
+    assert isinstance(error, client_module.WebSocketConnectError)
     assert error.permanent and error.status == 401
     assert (await states.get())[1] == "closed"
     assert client.state == "closed"
@@ -409,8 +415,8 @@ async def test_proactive_recovery_refreshes_headers_or_surfaces_permanent_reject
     async def say(params: Params) -> dict[str, str]:
         return {"text": params.name}
 
-    service = RpcDefinition()
-    service.socket("/rpc", namespaces=[channel])
+    service = ServiceDefinition()
+    service.socket("/ws", namespaces=[channel])
     states = asyncio.Queue()
     header_calls = 0
 

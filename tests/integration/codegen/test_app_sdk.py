@@ -69,7 +69,7 @@ def test_sdk_maps_selected_operations_to_public_methods(
             "client": "records.find",
             "route": "GET /projects/{project_id}",
         },
-        "rpc:projects.cancel": {"client": "projects.cancel"},
+        "websocket:projects.cancel": {"client": "projects.cancel"},
     }
 
 
@@ -161,7 +161,7 @@ async def test_application_sdk_combines_live_transports_and_owns_their_lifetime(
     handwritten.write_text("keep", encoding="utf-8")
     assert generate(load_config(config), offline=True, check=True)[1].status == "drift"
     generate(load_config(config), offline=True)
-    assert not (tmp_path / "sdk/src/runtime/rpc").exists()
+    assert not (tmp_path / "sdk/src/runtime/websocket").exists()
     assert handwritten.read_text(encoding="utf-8") == "keep"
 
 
@@ -195,17 +195,17 @@ async def test_dedicated_channels_run_on_session_connections(tmp_path: Path) -> 
     terminal = " ".join((features / "terminal.d.ts").read_text().split())
     jobs = " ".join((features / "jobs.d.ts").read_text().split())
     assert (
-        "write(params: M.TerminalInput, options?: RpcRequestOptions): Promise<string>;"
+        "write(params: M.TerminalInput, options?: WebSocketRequestOptions): Promise<string>;"
         in terminal
     )
     assert (
-        "output(options?: { readonly signal?: AbortSignal; }): Promise<RpcStream<M.TerminalIOFrame>>;"
+        "output(options?: { readonly signal?: AbortSignal; }): Promise<WebSocketStream<M.TerminalIOFrame>>;"
         in terminal
     )
-    assert "list(options?: RpcRequestOptions): Promise<string[]>;" in jobs
+    assert "list(options?: WebSocketRequestOptions): Promise<string[]>;" in jobs
     assert (
         "updates(params?: M.JobsUpdatesParams, options?: { readonly signal?: AbortSignal; }): "
-        "Promise<RpcStream<M.TerminalIOFrame>>;" in jobs
+        "Promise<WebSocketStream<M.TerminalIOFrame>>;" in jobs
     )
     async with asyncio.timeout(30), serve(sessions) as base:
         runtime = await asyncio.to_thread(
@@ -281,7 +281,7 @@ def test_invalid_app_bindings_fail_before_writing(
 def test_session_operations_stay_in_their_namespace(tmp_path: Path) -> None:
     config = _sessions_project(tmp_path)
     with config.open("a", encoding="utf-8") as file:
-        file.write('"rpc:terminal.write" = "jobs.write"\n')
+        file.write('"websocket:terminal.write" = "jobs.write"\n')
     with pytest.raises(
         ClientNameError, match=r"must stay inside terminal.*jobs\.write"
     ):
@@ -298,20 +298,20 @@ def test_discriminated_members_require_their_tag(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     generate(load_config(config))
-    rpc = json.loads((tmp_path / "contracts/openrpc.json").read_bytes())
-    assert rpc["components"]["schemas"]["Opened"]["required"] == ["id"]
+    websocket = json.loads((tmp_path / "contracts/openrpc.json").read_bytes())
+    assert websocket["components"]["schemas"]["Opened"]["required"] == ["id"]
     _build(tmp_path, "events-consumer.ts")
 
 
-def test_models_shared_by_http_and_rpc_may_differ_in_annotations(
+def test_models_shared_by_http_and_websocket_may_differ_in_annotations(
     tmp_path: Path,
 ) -> None:
     config = _project(tmp_path)
     generate(load_config(config))
     openapi = tmp_path / "contracts/openapi.json"
     document = json.loads(openapi.read_bytes())
-    rpc = json.loads((tmp_path / "contracts/openrpc.json").read_bytes())
-    shared = rpc["components"]["schemas"]["ProjectsCancelParams"]
+    websocket = json.loads((tmp_path / "contracts/openrpc.json").read_bytes())
+    shared = websocket["components"]["schemas"]["ProjectsCancelParams"]
     project_id = {**shared["properties"]["project_id"], "default": None}
     document["components"]["schemas"]["ProjectsCancelParams"] = {
         **shared,
@@ -329,7 +329,9 @@ def test_models_shared_by_http_and_rpc_may_differ_in_annotations(
         generate(load_config(config), offline=True)
 
 
-def test_rpc_model_alias_cannot_overwrite_internal_envelope(tmp_path: Path) -> None:
+def test_websocket_model_alias_cannot_overwrite_internal_envelope(
+    tmp_path: Path,
+) -> None:
     config = _project(
         tmp_path, 'model-names = { ProjectsCancelParams = "ProjectsCancelRequest" }'
     )

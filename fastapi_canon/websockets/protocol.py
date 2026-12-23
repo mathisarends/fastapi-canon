@@ -33,14 +33,14 @@ from fastapi_canon.routing import (
     GateStep,
 )
 
-from .access import RpcGate, rpc_gates
+from .access import CallGate, call_gates
 from .dependencies import (
-    RpcInjectedParameter,
+    InjectedParameter,
     injected_parameter,
 )
 from .errors import (
+    MethodNotFoundError,
     ProtocolDefinitionError,
-    RpcMethodNotFoundError,
 )
 from .path_params import (
     WebSocketPathParams,
@@ -59,12 +59,12 @@ from .sockets import (
 from .streams import (
     BinaryInput,
     BinaryOutput,
-    RpcStreamDirection,
+    StreamDirection,
 )
 
 
 @dataclass(frozen=True, slots=True)
-class RpcMethodDefinition:
+class MethodDefinition:
     name: str
     handler_name: str
     request_name: str
@@ -74,7 +74,7 @@ class RpcMethodDefinition:
     raises: tuple[AnyError, ...] = ()
     server: str | None = None
     function: FunctionType | None = None
-    injected_parameters: tuple[RpcInjectedParameter, ...] = ()
+    injected_parameters: tuple[InjectedParameter, ...] = ()
     params_parameter: str | None = None
     params_origin: type[BaseModel] | None = None
     timeout_seconds: float | None = None
@@ -85,7 +85,7 @@ class RpcMethodDefinition:
     path_model: type[BaseModel] | None = None
     params_default: Callable[[], Any] | None = None
     session: str | None = None
-    gates: tuple[RpcGate, ...] = ()
+    gates: tuple[CallGate, ...] = ()
 
     def __post_init__(self) -> None:
         if type(self.idempotent) is not bool:
@@ -97,12 +97,12 @@ class RpcMethodDefinition:
 
 
 @dataclass(frozen=True, slots=True)
-class RpcSubscriptionDefinition:
+class SubscriptionDefinition:
     name: str
     params: type[BaseModel] | None
     payload: Any
     function: FunctionType
-    injected_parameters: tuple[RpcInjectedParameter, ...]
+    injected_parameters: tuple[InjectedParameter, ...]
     params_parameter: str | None
     params_origin: type[BaseModel] | None
     summary: str | None = None
@@ -113,25 +113,25 @@ class RpcSubscriptionDefinition:
     path_model: type[BaseModel] | None = None
     params_default: Callable[[], Any] | None = None
     session: str | None = None
-    gates: tuple[RpcGate, ...] = ()
+    gates: tuple[CallGate, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
-class RpcStreamDefinition:
+class StreamDefinition:
     name: str
     function: FunctionType
     content_type: str
     summary: str | None
-    injected_parameters: tuple[RpcInjectedParameter, ...]
+    injected_parameters: tuple[InjectedParameter, ...]
     server: str | None = None
-    direction: RpcStreamDirection = RpcStreamDirection.SERVER_TO_CLIENT
+    direction: StreamDirection = StreamDirection.SERVER_TO_CLIENT
     input_content_type: str | None = None
     path_parameters: tuple[str, ...] = ()
     path_model: type[BaseModel] | None = None
 
     @property
     def has_input(self) -> bool:
-        return self.direction is not RpcStreamDirection.SERVER_TO_CLIENT
+        return self.direction is not StreamDirection.SERVER_TO_CLIENT
 
     @property
     def is_generator(self) -> bool:
@@ -139,12 +139,12 @@ class RpcStreamDefinition:
 
 
 @dataclass(frozen=True, slots=True)
-class RpcSocketDefinition:
+class SocketDefinition:
     name: str
     function: FunctionType
     messages: tuple[MessageType, ...]
     summary: str | None
-    injected_parameters: tuple[RpcInjectedParameter, ...]
+    injected_parameters: tuple[InjectedParameter, ...]
     server: str | None = None
     path_parameters: tuple[str, ...] = ()
     path_model: type[BaseModel] | None = None
@@ -153,14 +153,14 @@ class RpcSocketDefinition:
     message_parameter: str | None = None
 
 
-class RpcProtocol:
+class ServiceProtocol:
     def __init__(
         self,
         *,
-        methods: Iterable[RpcMethodDefinition] = (),
-        subscriptions: Iterable[RpcSubscriptionDefinition] = (),
-        streams: Iterable[RpcStreamDefinition] = (),
-        sockets: Iterable[RpcSocketDefinition] = (),
+        methods: Iterable[MethodDefinition] = (),
+        subscriptions: Iterable[SubscriptionDefinition] = (),
+        streams: Iterable[StreamDefinition] = (),
+        sockets: Iterable[SocketDefinition] = (),
         version: int = 1,
     ) -> None:
         self._version = version
@@ -178,30 +178,30 @@ class RpcProtocol:
         return self._version
 
     @property
-    def methods(self) -> tuple[RpcMethodDefinition, ...]:
+    def methods(self) -> tuple[MethodDefinition, ...]:
         return tuple(self._methods.values())
 
     @property
-    def subscriptions(self) -> tuple[RpcSubscriptionDefinition, ...]:
+    def subscriptions(self) -> tuple[SubscriptionDefinition, ...]:
         return tuple(self._subscriptions.values())
 
     @property
-    def streams(self) -> tuple[RpcStreamDefinition, ...]:
+    def streams(self) -> tuple[StreamDefinition, ...]:
         return tuple(self._streams.values())
 
     @property
-    def sockets(self) -> tuple[RpcSocketDefinition, ...]:
+    def sockets(self) -> tuple[SocketDefinition, ...]:
         return tuple(self._sockets.values())
 
     @property
     def error_registry(self) -> ErrorRegistry:
         return self._error_registry
 
-    def method(self, name: str) -> RpcMethodDefinition:
+    def method(self, name: str) -> MethodDefinition:
         try:
             return self._methods[name]
         except KeyError as error:
-            raise RpcMethodNotFoundError(name) from error
+            raise MethodNotFoundError(name) from error
 
     def _check_stream_controls(self) -> None:
         operation_names = set(self._methods) | set(self._subscriptions)
@@ -209,11 +209,11 @@ class RpcProtocol:
             control = f"{stream.name}.{suffix}"
             if control in operation_names:
                 raise ProtocolDefinitionError(
-                    f"RPC stream control collides with an operation: {control}"
+                    f"WebSocket stream control collides with an operation: {control}"
                 )
 
     def _declared_errors(self) -> tuple[AnyError, ...]:
-        operations = chain[RpcMethodDefinition | RpcSubscriptionDefinition](
+        operations = chain[MethodDefinition | SubscriptionDefinition](
             self.methods, self.subscriptions
         )
         return tuple(
@@ -237,12 +237,12 @@ def method_definition(
     request_name: str | None = None,
     params_name: str | None = None,
     gates: tuple[GateStep, ...] = (),
-) -> RpcMethodDefinition:
+) -> MethodDefinition:
     request_name = request_name or f"{pascal_case(handler_name)}Request"
     params_name = params_name if params_name is not None else name
     signature = _router_params_model(function, params_name, "method")
     params_parameter = signature.parameter
-    return RpcMethodDefinition(
+    return MethodDefinition(
         timeout_seconds=timeout_seconds,
         _has_timeout=has_timeout,
         idempotent=idempotent,
@@ -266,7 +266,7 @@ def method_definition(
         params_default=signature.default,
         path_parameters=signature.path_parameters,
         path_model=signature.path_model,
-        gates=rpc_gates(gates, function, operation=name),
+        gates=call_gates(gates, function, operation=name),
     )
 
 
@@ -277,10 +277,10 @@ def subscription_definition(
     summary: str | None,
     raises: tuple[AnyError, ...] = (),
     gates: tuple[GateStep, ...] = (),
-) -> RpcSubscriptionDefinition:
+) -> SubscriptionDefinition:
     if not inspect.isasyncgenfunction(function):
         raise ProtocolDefinitionError(
-            f"RPC message stream {function.__qualname__} must be an async generator"
+            f"Message stream {function.__qualname__} must be an async generator"
         )
     hints = get_type_hints(function, include_extras=True)
     payload = stream_payload(function)
@@ -288,7 +288,7 @@ def subscription_definition(
     adapter.json_schema()
     signature = _router_params_model(function, name, "message stream")
     params_parameter = signature.parameter
-    return RpcSubscriptionDefinition(
+    return SubscriptionDefinition(
         name=name,
         params=signature.model,
         payload=payload,
@@ -304,7 +304,7 @@ def subscription_definition(
         params_default=signature.default,
         path_parameters=signature.path_parameters,
         path_model=signature.path_model,
-        gates=rpc_gates(gates, function, operation=name),
+        gates=call_gates(gates, function, operation=name),
     )
 
 
@@ -315,15 +315,14 @@ def stream_definition(
     content_type: str,
     summary: str | None,
     input_content_type: str | None = None,
-) -> RpcStreamDefinition:
+) -> StreamDefinition:
     qualname = function.__qualname__
     hints, injected, path_parameters = _split_parameters(function)
     counts = Counter(parameter.dependency for parameter in injected)
     for dependency in (BinaryInput, BinaryOutput):
         if counts[dependency] > 1:
             raise ProtocolDefinitionError(
-                f"RPC binary stream {qualname} injects {dependency.__name__} "
-                "more than once"
+                f"Binary stream {qualname} injects {dependency.__name__} more than once"
             )
     has_input = BinaryInput in counts
     has_output = BinaryOutput in counts
@@ -331,43 +330,42 @@ def stream_definition(
     if inspect.isasyncgenfunction(function):
         if stream_payload(function) is not bytes:
             raise ProtocolDefinitionError(
-                f"RPC binary stream {qualname} must yield bytes and be annotated "
+                f"Binary stream {qualname} must yield bytes and be annotated "
                 "as AsyncIterator[bytes]"
             )
         if has_input or has_output:
             raise ProtocolDefinitionError(
-                f"RPC binary stream {qualname} is an async generator and cannot "
+                f"Binary stream {qualname} is an async generator and cannot "
                 "inject BinaryInput or BinaryOutput; write an async "
                 "function that injects them and calls `await output.send(frame)` "
                 "instead of yielding"
             )
-        direction = RpcStreamDirection.SERVER_TO_CLIENT
+        direction = StreamDirection.SERVER_TO_CLIENT
     elif inspect.iscoroutinefunction(function):
         if not (has_input or has_output):
             raise ProtocolDefinitionError(
-                f"RPC binary stream {qualname} must be an async generator "
+                f"Binary stream {qualname} must be an async generator "
                 "yielding bytes or an async function that injects "
                 "BinaryInput and/or BinaryOutput"
             )
         if result is not None and result is not type(None):
             raise ProtocolDefinitionError(
-                f"RPC binary stream {qualname} must return None; send output "
+                f"Binary stream {qualname} must return None; send output "
                 "frames through BinaryOutput"
             )
         if has_input and has_output:
-            direction = RpcStreamDirection.BIDIRECTIONAL
+            direction = StreamDirection.BIDIRECTIONAL
         elif has_input:
-            direction = RpcStreamDirection.CLIENT_TO_SERVER
+            direction = StreamDirection.CLIENT_TO_SERVER
         else:
-            direction = RpcStreamDirection.SERVER_TO_CLIENT
+            direction = StreamDirection.SERVER_TO_CLIENT
     else:
         raise ProtocolDefinitionError(
-            f"RPC binary stream {qualname} must be an async generator or an "
-            "async function"
+            f"Binary stream {qualname} must be an async generator or an async function"
         )
     if input_content_type is not None and not has_input:
         raise ProtocolDefinitionError(
-            f"RPC binary stream {qualname} declares input_content_type but does "
+            f"Binary stream {qualname} declares input_content_type but does "
             "not inject BinaryInput"
         )
     if not has_input:
@@ -376,7 +374,7 @@ def stream_definition(
         resolved_input_content_type = input_content_type
     else:
         resolved_input_content_type = content_type
-    return RpcStreamDefinition(
+    return StreamDefinition(
         name=name,
         function=function,
         content_type=content_type,
@@ -395,7 +393,9 @@ def stream_payload(function: FunctionType) -> Any:
     if get_origin(annotation) not in (AsyncIterator, AsyncGenerator) or not get_args(
         annotation
     ):
-        raise ProtocolDefinitionError("RPC stream must return AsyncIterator[Payload]")
+        raise ProtocolDefinitionError(
+            "WebSocket stream must return AsyncIterator[Payload]"
+        )
     payload = resolve_alias(get_args(annotation)[0])
     normalized = _stream_annotation(payload)
     if normalized is Any or (
@@ -417,12 +417,10 @@ def socket_definition(
     messages: tuple[MessageType, ...],
     protocol: SocketProtocol | None,
     summary: str | None,
-) -> RpcSocketDefinition:
+) -> SocketDefinition:
     qualname = function.__qualname__
     if not inspect.iscoroutinefunction(function):
-        raise ProtocolDefinitionError(
-            f"RPC socket {qualname} must be an async function"
-        )
+        raise ProtocolDefinitionError(f"WebSocket {qualname} must be an async function")
     hints, injected, path_parameters = _split_parameters(function)
     socket_parameters = [
         (p, resolve_alias(p.dependency))
@@ -432,7 +430,7 @@ def socket_definition(
     ]
     if len(socket_parameters) > 1 or (not socket_parameters and not path_parameters):
         raise ProtocolDefinitionError(
-            f"RPC socket {qualname} must inject Socket exactly once "
+            f"WebSocket {qualname} must inject Socket exactly once "
             "or accept a typed message parameter"
         )
     message_contract = None
@@ -471,7 +469,7 @@ def socket_definition(
         injected = tuple(_socket_injection(p, socket_parameter) for p in injected)
         if result is not None and result is not type(None):
             raise ProtocolDefinitionError(
-                f"RPC socket {qualname} must return None; send messages through Socket"
+                f"WebSocket {qualname} must return None; send messages through Socket"
             )
     if payload_types is not None:
         incoming, outgoing = payload_types
@@ -492,7 +490,7 @@ def socket_definition(
                 "Invalid typed socket message types"
             ) from error
         messages = (MessageType.TEXT,)
-    return RpcSocketDefinition(
+    return SocketDefinition(
         name=name,
         function=function,
         messages=messages,
@@ -512,12 +510,12 @@ def check_path_model(
     if path_model is None:
         return
     if not isinstance(path_model, type) or not issubclass(path_model, BaseModel):
-        raise ProtocolDefinitionError("RPC socket path_model must be a Pydantic model")
+        raise ProtocolDefinitionError("WebSocket path_model must be a Pydantic model")
     if not issubclass(path_model, WebSocketPathParams) and set(
         path_model.model_fields
     ) != set(variables):
         raise ProtocolDefinitionError(
-            f"RPC socket path_model fields must match path variables {variables!r}"
+            f"WebSocket path_model fields must match path variables {variables!r}"
         )
 
 
@@ -533,7 +531,7 @@ def check_path_inputs(
     missing = path_model.missing_path_inputs(variables, local=True)
     if missing:
         raise ProtocolDefinitionError(
-            f"RPC {kind} parameters "
+            f"WebSocket {kind} parameters "
             f"{', '.join(sorted(missing))} are not path variables of {path!r}; "
             "annotate dependencies as Inject[T]"
         )
@@ -544,7 +542,7 @@ def _router_params_model(function: Any, name: str, kind: str) -> _ParamsModel:
     path_parameters = [p for p in parameters if is_path_parameter(hints[p.name])]
     wire_parameters = [p for p in parameters if p not in path_parameters]
     path_model = (
-        path_params_model(function, hints, path_parameters, kind=f"RPC {kind}")
+        path_params_model(function, hints, path_parameters, kind=f"WebSocket {kind}")
         if path_parameters
         else None
     )
@@ -575,8 +573,8 @@ def _router_params_model(function: Any, name: str, kind: str) -> _ParamsModel:
             inspect.Parameter.KEYWORD_ONLY,
         ):
             raise ProtocolDefinitionError(
-                f"RPC {kind} {function.__qualname__} parameter {parameter.name!r} "
-                "must be passable by name"
+                f"WebSocket {kind} {function.__qualname__} parameter "
+                f"{parameter.name!r} must be passable by name"
             )
         default = (
             ... if parameter.default is inspect.Parameter.empty else parameter.default
@@ -590,7 +588,7 @@ def _router_params_model(function: Any, name: str, kind: str) -> _ParamsModel:
         )
     except (PydanticSchemaGenerationError, NameError, TypeError) as error:
         raise ProtocolDefinitionError(
-            f"RPC {kind} {function.__qualname__} has unsupported params: {error}"
+            f"WebSocket {kind} {function.__qualname__} has unsupported params: {error}"
         ) from error
     return _ParamsModel(model, None, tuple(fields), injected, path_names, path_model)
 
@@ -600,13 +598,13 @@ def _split_parameters(
 ) -> _SplitParameters:
     parameters = tuple(inspect.signature(function).parameters.values())
     hints = get_type_hints(function, include_extras=True)
-    injected: list[RpcInjectedParameter] = []
+    injected: list[InjectedParameter] = []
     wire_parameters: list[inspect.Parameter] = []
     for parameter in parameters:
         annotation = hints.get(parameter.name)
         if annotation is None:
             raise ProtocolDefinitionError(
-                f"RPC handler {function.__qualname__} parameter "
+                f"WebSocket handler {function.__qualname__} parameter "
                 f"{parameter.name!r} needs an annotation"
             )
         try:
@@ -622,11 +620,11 @@ def _split_parameters(
             inspect.Parameter.VAR_KEYWORD,
         ):
             raise ProtocolDefinitionError(
-                f"Injected RPC parameter {parameter.name!r} must be passable by name"
+                f"Injected parameter {parameter.name!r} must be passable by name"
             )
         if parameter.default is not inspect.Parameter.empty:
             raise ProtocolDefinitionError(
-                f"Injected RPC parameter {parameter.name!r} cannot have a default"
+                f"Injected parameter {parameter.name!r} cannot have a default"
             )
         injected.append(dependency)
     return _SplitParameters(hints, tuple(injected), wire_parameters)
@@ -636,7 +634,7 @@ def _result_annotation(function: Any) -> Any:
     result = get_type_hints(function, include_extras=True).get("return")
     if result is None:
         raise ProtocolDefinitionError(
-            f"RPC handler {function.__qualname__} needs a return annotation"
+            f"WebSocket handler {function.__qualname__} needs a return annotation"
         )
     return result
 
@@ -653,16 +651,18 @@ def _stream_annotation(annotation: Any) -> Any:
 
 def _unique[
     DefinitionT: (
-        RpcMethodDefinition,
-        RpcSubscriptionDefinition,
-        RpcStreamDefinition,
-        RpcSocketDefinition,
+        MethodDefinition,
+        SubscriptionDefinition,
+        StreamDefinition,
+        SocketDefinition,
     )
 ](kind: str, definitions: Iterable[DefinitionT]) -> dict[str, DefinitionT]:
     unique: dict[str, DefinitionT] = {}
     for definition in definitions:
         if definition.name in unique:
-            raise ProtocolDefinitionError(f"Duplicate RPC {kind}: {definition.name}")
+            raise ProtocolDefinitionError(
+                f"Duplicate WebSocket {kind}: {definition.name}"
+            )
         unique[definition.name] = definition
     return unique
 
@@ -671,7 +671,7 @@ class _ParamsModel(NamedTuple):
     model: type[BaseModel] | None
     parameter: str | None
     fields: tuple[str, ...]
-    injected: tuple[RpcInjectedParameter, ...]
+    injected: tuple[InjectedParameter, ...]
     path_parameters: tuple[str, ...]
     path_model: type[BaseModel] | None
     default: Callable[[], Any] | None = None
@@ -680,13 +680,13 @@ class _ParamsModel(NamedTuple):
 class _SplitParameters(NamedTuple):
     # smelt: ignore-next[typing/untyped-dict-field] -- get_type_hints result
     hints: dict[str, Any]
-    injected: tuple[RpcInjectedParameter, ...]
+    injected: tuple[InjectedParameter, ...]
     wire: list[inspect.Parameter]
 
 
 def _socket_injection(
-    parameter: RpcInjectedParameter, socket_parameter: RpcInjectedParameter
-) -> RpcInjectedParameter:
+    parameter: InjectedParameter, socket_parameter: InjectedParameter
+) -> InjectedParameter:
     if parameter is socket_parameter:
-        return RpcInjectedParameter(parameter.name, Socket)
+        return InjectedParameter(parameter.name, Socket)
     return parameter

@@ -31,7 +31,7 @@ async def profile() -> ProfileResult:
     return ProfileResult(name="Mathis")
 
 
-session = WebSocket("/rpc", namespaces=[system, account], version=2)
+session = WebSocket("/ws", namespaces=[system, account], version=2)
 app = Composition(features=[Feature(name="service", sockets=[session])]).build(
     FastAPI(title="Service")
 )

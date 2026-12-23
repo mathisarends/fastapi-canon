@@ -95,7 +95,7 @@
               ]
             },
             "type": "object",
-            "x-rpc-max-bytes": 4096
+            "x-canon-max-bytes": 4096
           },
           "method": {
             "const": "projects.cancel",
@@ -153,7 +153,7 @@
       },
       "servers": [
         {
-          "name": "rpc_ws",
+          "name": "websocket_ws",
           "url": "{baseUrl}/ws",
           "variables": {
             "baseUrl": {
@@ -167,10 +167,10 @@
           }
         }
       ],
-      "x-rpc-params-schema": {
+      "x-canon-params-schema": {
         "$ref": "#/components/schemas/ProjectsCancelParams"
       },
-      "x-rpc-request-schema": {
+      "x-canon-request-schema": {
         "$ref": "#/components/schemas/ProjectsCancelRequest"
       }
     }
@@ -178,7 +178,7 @@
   "openrpc": "1.4.1",
   "servers": [
     {
-      "name": "rpc_ws",
+      "name": "websocket_ws",
       "url": "{baseUrl}/ws",
       "variables": {
         "baseUrl": {
@@ -193,15 +193,15 @@
     }
   ],
   "x-canon-application": true,
-  "x-rpc-heartbeat": {
+  "x-canon-heartbeat": {
     "method": "$/ping",
     "params": {},
     "result": null
   },
-  "x-rpc-notification-types": [],
-  "x-rpc-notifications": [],
-  "x-rpc-protocol-version": 1,
-  "x-rpc-request-cancellation": {
+  "x-canon-notification-types": [],
+  "x-canon-notifications": [],
+  "x-canon-protocol-version": 1,
+  "x-canon-request-cancellation": {
     "error": {
       "code": -32800,
       "x-canon-code": "request_cancelled"
@@ -224,7 +224,7 @@
       "type": "object"
     }
   },
-  "x-rpc-request-metadata": {
+  "x-canon-request-metadata": {
     "allowedKeys": [
       "traceparent",
       "tracestate",
@@ -235,5 +235,5 @@
     "member": "meta",
     "version": 1
   },
-  "x-rpc-streams": []
+  "x-canon-streams": []
 }

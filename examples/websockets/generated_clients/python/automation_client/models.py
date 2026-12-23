@@ -6,45 +6,45 @@ from __future__ import annotations
 from pydantic import BaseModel, ConfigDict
 
 
-class RpcModel(BaseModel):
+class WireModel(BaseModel):
     model_config = ConfigDict(validate_by_name=True)
 
 
-class BrowserScreencastStartParams(RpcModel):
+class BrowserScreencastStartParams(WireModel):
     model_config = ConfigDict(extra="forbid")
     quality: int = 80
 
 
-class BrowserTabsOpenParams(RpcModel):
+class BrowserTabsOpenParams(WireModel):
     model_config = ConfigDict(extra="forbid")
     url: str
 
 
-class Tab(RpcModel):
+class Tab(WireModel):
     id: str
     url: str
 
 
-class Task(RpcModel):
+class Task(WireModel):
     done: bool = False
     id: str
     title: str
 
 
-class TaskList(RpcModel):
+class TaskList(WireModel):
     tasks: list[Task]
 
 
-class TaskUpdated(RpcModel):
+class TaskUpdated(WireModel):
     task: Task
 
 
-class TasksCreateParams(RpcModel):
+class TasksCreateParams(WireModel):
     model_config = ConfigDict(extra="forbid")
     title: str
 
 
-class TasksDeleteParams(RpcModel):
+class TasksDeleteParams(WireModel):
     model_config = ConfigDict(extra="forbid")
     task_id: str
 

@@ -2,27 +2,27 @@ import pytest
 from fastapi_canon import Error, WebSocketNamespace
 from fastapi_canon.errors import ErrorConfigurationError
 from fastapi_canon.websockets import Limits
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 
 
 def test_endpoints_match_and_decode_their_path() -> None:
-    endpoint = RpcDefinition().socket(
+    endpoint = ServiceDefinition().socket(
         "/items/{item_id}", namespaces=(WebSocketNamespace("items"),)
     )
     assert endpoint.match("/items/a%20b") == {"item_id": "a b"}
     assert endpoint.match("/items") is None
 
 
-@pytest.mark.parametrize("path", ["rpc", "/rpc/", "/a//b", "/rpc?q=1", "/rpc#x"])
+@pytest.mark.parametrize("path", ["websocket", "/ws/", "/a//b", "/ws?q=1", "/ws#x"])
 def test_invalid_paths(path: str) -> None:
     with pytest.raises(ProtocolDefinitionError):
-        RpcDefinition().socket(path, namespaces=(WebSocketNamespace("channel"),))
+        ServiceDefinition().socket(path, namespaces=(WebSocketNamespace("channel"),))
 
 
 def test_channel_cannot_be_mounted_twice() -> None:
     channel = WebSocketNamespace("control")
-    service = RpcDefinition()
+    service = ServiceDefinition()
     service.socket("/one", namespaces=(channel,))
     with pytest.raises(ProtocolDefinitionError, match="only be mounted once"):
         service.socket("/two", namespaces=(channel,))
@@ -30,8 +30,8 @@ def test_channel_cannot_be_mounted_twice() -> None:
 
 def test_service_freezes_channels() -> None:
     channel = WebSocketNamespace("control")
-    service = RpcDefinition()
-    service.socket("/rpc", namespaces=(channel,))
+    service = ServiceDefinition()
+    service.socket("/ws", namespaces=(channel,))
     service.freeze()
     with pytest.raises(ProtocolDefinitionError, match="frozen"):
         service.socket("/other", namespaces=(WebSocketNamespace("other"),))
@@ -40,7 +40,7 @@ def test_service_freezes_channels() -> None:
 def test_endpoints_inherit_and_override_limits() -> None:
     default_limits = Limits(max_concurrency=4)
     endpoint_limits = Limits(max_concurrency=2)
-    service = RpcDefinition(limits=default_limits)
+    service = ServiceDefinition(limits=default_limits)
     inherited = service.socket(
         "/one", namespaces=(WebSocketNamespace("one"),), name="one"
     )
@@ -62,8 +62,8 @@ def test_mounting_a_root_channel_includes_its_children() -> None:
     @turn.method()
     async def start() -> None: ...
 
-    service = RpcDefinition()
-    service.socket("/rpc", namespaces=(root,))
+    service = ServiceDefinition()
+    service.socket("/ws", namespaces=(root,))
 
     assert service.protocol.methods[0].name == "voice.turn.start"
 
@@ -78,10 +78,10 @@ def test_method_names_collide_across_channels() -> None:
     @second.method("play")
     async def play_again() -> None: ...
 
-    service = RpcDefinition()
-    service.socket("/rpc", namespaces=(first, second))
+    service = ServiceDefinition()
+    service.socket("/ws", namespaces=(first, second))
 
-    with pytest.raises(ProtocolDefinitionError, match="Duplicate RPC name"):
+    with pytest.raises(ProtocolDefinitionError, match="Duplicate WebSocket name"):
         service.freeze()
 
 
@@ -96,8 +96,8 @@ def test_overlapping_raises_preserve_per_method_errors() -> None:
     @rooms.method(raises=[missing, locked])
     async def update() -> None: ...
 
-    service = RpcDefinition()
-    service.socket("/rpc", namespaces=(rooms,))
+    service = ServiceDefinition()
+    service.socket("/ws", namespaces=(rooms,))
 
     assert {
         method.name: [error.code for error in method.raises]
@@ -115,8 +115,8 @@ def test_distinct_error_declarations_cannot_share_a_code_across_channels() -> No
     @users.method(raises=[Error(error=KeyError, status=404, code="missing")])
     async def read_user() -> None: ...
 
-    service = RpcDefinition()
-    service.socket("/rpc", namespaces=(rooms, users))
+    service = ServiceDefinition()
+    service.socket("/ws", namespaces=(rooms, users))
 
     with pytest.raises(ErrorConfigurationError, match=r"conflicting .*missing"):
         service.freeze()

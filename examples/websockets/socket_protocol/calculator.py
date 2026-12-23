@@ -41,7 +41,7 @@ async def operations() -> list[str]:
 
 
 router = Router(prefix="/calculator", namespace="calculator")
-calculator_socket = WebSocket("/rpc", namespaces=[calculator], name="rpc")
+calculator_socket = WebSocket("/ws", namespaces=[calculator], name="websocket")
 router.include_websocket(calculator_socket)
 
 

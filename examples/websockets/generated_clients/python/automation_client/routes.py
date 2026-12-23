@@ -5,7 +5,7 @@ from typing import Any
 
 from pydantic import TypeAdapter
 
-from automation_client.internal import RpcNotificationInfo, RpcRouteInfo
+from automation_client.internal import WebSocketNotificationInfo, WebSocketRouteInfo
 from automation_client.models import (
     BrowserScreencastStartParams,
     BrowserTabsOpenParams,
@@ -17,15 +17,15 @@ from automation_client.models import (
     TaskUpdated,
 )
 
-BROWSER_TABS_OPEN: RpcRouteInfo[BrowserTabsOpenParams, Tab] = RpcRouteInfo(
+BROWSER_TABS_OPEN: WebSocketRouteInfo[BrowserTabsOpenParams, Tab] = WebSocketRouteInfo(
     method="browser.tabs.open",
     result_adapter=TypeAdapter(Tab),
     params_adapter=TypeAdapter(BrowserTabsOpenParams),
     server="browser",
 )
 
-BROWSER_SCREENCAST_START: RpcRouteInfo[BrowserScreencastStartParams, None] = (
-    RpcRouteInfo(
+BROWSER_SCREENCAST_START: WebSocketRouteInfo[BrowserScreencastStartParams, None] = (
+    WebSocketRouteInfo(
         method="browser.screencast.start",
         result_adapter=TypeAdapter(None),
         params_adapter=TypeAdapter(BrowserScreencastStartParams),
@@ -33,28 +33,28 @@ BROWSER_SCREENCAST_START: RpcRouteInfo[BrowserScreencastStartParams, None] = (
     )
 )
 
-TASKS_LIST: RpcRouteInfo[None, TaskList] = RpcRouteInfo(
+TASKS_LIST: WebSocketRouteInfo[None, TaskList] = WebSocketRouteInfo(
     method="tasks.list",
     result_adapter=TypeAdapter(TaskList),
     params_adapter=TypeAdapter(None),
     server="production",
 )
 
-TASKS_CREATE: RpcRouteInfo[TasksCreateParams, Task] = RpcRouteInfo(
+TASKS_CREATE: WebSocketRouteInfo[TasksCreateParams, Task] = WebSocketRouteInfo(
     method="tasks.create",
     result_adapter=TypeAdapter(Task),
     params_adapter=TypeAdapter(TasksCreateParams),
     server="production",
 )
 
-TASKS_DELETE: RpcRouteInfo[TasksDeleteParams, bool] = RpcRouteInfo(
+TASKS_DELETE: WebSocketRouteInfo[TasksDeleteParams, bool] = WebSocketRouteInfo(
     method="tasks.delete",
     result_adapter=TypeAdapter(bool),
     params_adapter=TypeAdapter(TasksDeleteParams),
     server="production",
 )
 
-TASKS_UPDATED: RpcNotificationInfo[TaskUpdated] = RpcNotificationInfo(
+TASKS_UPDATED: WebSocketNotificationInfo[TaskUpdated] = WebSocketNotificationInfo(
     method="tasks.updated",
     message_adapter=TypeAdapter(Any),
     payload_adapter=TypeAdapter(TaskUpdated),

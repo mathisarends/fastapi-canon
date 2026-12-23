@@ -59,10 +59,10 @@ def test_typescript_resolves_wire_server_names_and_preserves_public_helpers(
             "primary",
             "project_session",
             "task-session",
-            "rpc_projects_project_id_session",
+            "websocket_projects_project_id_session",
         )
     ]
-    for route in (*deployed["methods"], *deployed["x-rpc-notifications"]):
+    for route in (*deployed["methods"], *deployed["x-canon-notifications"]):
         route["servers"] = [{"name": "primary"}]
     files = render_typescript_client(deployed, TypeScriptClientOptions())
     endpoint_source = tmp_path / "endpoints.ts"
@@ -117,7 +117,7 @@ def test_typescript_resolves_wire_server_names_and_preserves_public_helpers(
             "primary": "wss://example.test/42/primary",
             "project_session": "wss://example.test/42/project_session",
             "task-session": "wss://example.test/42/task-session",
-            "rpc_projects_project_id_session": "wss://example.test/42/rpc_projects_project_id_session",
+            "websocket_projects_project_id_session": "wss://example.test/42/websocket_projects_project_id_session",
         },
         "publicName": "project_session",
         "helperName": "project_session",
@@ -152,11 +152,11 @@ def test_root_operations_cannot_shadow_client_lifecycle(
 @pytest.mark.parametrize(
     "name",
     [
-        "RpcConnectError",
-        "RpcConnectionLostError",
-        "RpcRequestTimeoutError",
-        "RpcConnectionState",
-        "RpcNotificationOverflowHandler",
+        "WebSocketConnectError",
+        "WebSocketConnectionLostError",
+        "WebSocketRequestTimeoutError",
+        "WebSocketConnectionState",
+        "WebSocketNotificationOverflowHandler",
     ],
 )
 def test_sdk_error_names_cannot_be_shadowed_by_models(language, name):

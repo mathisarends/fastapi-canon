@@ -6,7 +6,7 @@ from fastapi_canon.codegen.operations import SdkOperations
 
 from .operations import SdkOperation
 
-_RESOURCE_MEMBERS = frozenset({"http", "signal", "sse", "rpc"})
+_RESOURCE_MEMBERS = frozenset({"http", "signal", "sse", "websocket"})
 _SESSION_MEMBERS = frozenset({"state", "closed", "close"})
 type Namespace = dict[str, SdkOperation | SessionNamespace | Namespace]
 

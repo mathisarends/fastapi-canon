@@ -1,6 +1,6 @@
 # Contract and clients
 
-For one client with HTTP, SSE and RPC, use the [app SDK](../../06-codegen.md).
+For one client with HTTP, SSE and WebSockets, use the [app SDK](../../06-codegen.md).
 This page covers the standalone WebSocket clients. Install
 `fastapi-canon[codegen]`.
 
@@ -169,7 +169,7 @@ from tasks_client import ServerName, TasksClient
 
 async with TasksClient.connect(
     base_url="wss://stage.example.com",
-    servers={ServerName.MEDIA: "wss://media.stage.example.com/rpc"},
+    servers={ServerName.MEDIA: "wss://media.stage.example.com/ws"},
 ) as client:
     ...
 ```
@@ -177,7 +177,7 @@ async with TasksClient.connect(
 ```ts
 const client = await TasksClient.connect({
   baseUrl: "wss://stage.example.com",
-  servers: { media: "wss://media.stage.example.com/rpc" },
+  servers: { media: "wss://media.stage.example.com/ws" },
 });
 ```
 
@@ -198,29 +198,29 @@ A [declared error](07-errors.md#handle-errors-in-generated-clients) raises its o
 `ProblemError` class. All other failures share a base class:
 
 ```text
-RpcClientError
-  RpcRemoteError (built-in server errors)
-  RpcResponseValidationError
-  RpcNotificationValidationError (Python)
-  RpcTransportError
-    RpcRequestTimeoutError
-    RpcConnectionLostError
-    RpcConnectError
+WebSocketClientError
+  WebSocketRemoteError (built-in server errors)
+  WebSocketResponseValidationError
+  WebSocketNotificationValidationError (Python)
+  WebSocketTransportError
+    WebSocketRequestTimeoutError
+    WebSocketConnectionLostError
+    WebSocketConnectError
 ```
 
 ```python
-from tasks_client import RpcConnectionLostError, RpcRequestTimeoutError
+from tasks_client import WebSocketConnectionLostError, WebSocketRequestTimeoutError
 
 try:
     await client.tasks.create(title="Write docs")
-except RpcRequestTimeoutError as error:
+except WebSocketRequestTimeoutError as error:
     print(f"{error.method} exceeded its {error.timeout}s timeout")
-except RpcConnectionLostError as error:
+except WebSocketConnectionLostError as error:
     print(f"Connection lost: {error.code}; may be sent: {error.sent}")
 ```
 
 `sent=False` means that the call never left the client. With `sent=True`, the
-server may have executed it. `RpcConnectError.permanent` tells you whether
+server may have executed it. `WebSocketConnectError.permanent` tells you whether
 connecting again can help.
 
 ## Client middleware and per-attempt outcomes
@@ -243,7 +243,7 @@ class Metrics:
 
 ```typescript
 const metrics = {
-  async request(call: RpcClientCall, next: () => Promise<unknown>) {
+  async request(call: WebSocketClientCall, next: () => Promise<unknown>) {
     try {
       await next();
     } finally {

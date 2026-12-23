@@ -46,7 +46,7 @@ async def job_changes(events: Inject[JobEvents]) -> AsyncIterator[JobUpdate]:
 
 providers = Provider()
 providers.provide(JobEvents, scope=Scope.APP)
-socket = WebSocket("/rpc", namespaces=[jobs])
+socket = WebSocket("/ws", namespaces=[jobs])
 app = Composition(
     features=[Feature(name="jobs", sockets=[socket], providers=[providers])]
 ).build(FastAPI(title="Jobs"))
@@ -55,7 +55,7 @@ app = Composition(
 def main() -> None:
     contract = export_contracts(app, kinds=("openrpc",)).openrpc
     assert contract is not None
-    for stream in contract["x-rpc-streams"]:
+    for stream in contract["x-canon-streams"]:
         print(f"Stream: {stream['name']}")
 
 

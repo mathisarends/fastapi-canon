@@ -1,4 +1,4 @@
-/** Each consumer owns one cancellable subscription to the shared RPC connection. */
+/** Each consumer owns one cancellable subscription to the shared WebSocket connection. */
 export function observe<T>(
   open: () => Promise<AsyncIterable<T>>,
   signal: AbortSignal,

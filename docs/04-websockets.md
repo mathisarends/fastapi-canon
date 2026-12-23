@@ -29,7 +29,7 @@ feature = Feature(name="tasks", sockets=[socket], providers=[TaskProvider])
 `WebSocketNamespace("tasks")` holds the handlers and prefixes their names.
 `WebSocket` declares the server endpoint. Every client opens its own connection.
 
-## RPC calls
+## WebSocket calls
 
 Use `method()` for one result. Named parameters form the request, a single
 Pydantic model is the whole request and `Inject[T]` resolves services.

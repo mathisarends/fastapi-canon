@@ -6,11 +6,11 @@ from typing import Literal
 import fastapi_canon.websockets.connection as connection_module
 import pytest
 from fastapi_canon import Error, Inject, WebSocketNamespace
-from fastapi_canon.websockets.protocol import RpcProtocol
+from fastapi_canon.websockets.protocol import ServiceProtocol
 from pydantic import BaseModel
 
 
-class GreetingRpcMethod(StrEnum):
+class GreetingMethod(StrEnum):
     SAY = "greeting.say"
     FORGET = "greeting.forget"
     GREETED = "greeting.greeted"
@@ -110,7 +110,7 @@ greeting_app = greeting_channel
 
 
 @pytest.fixture
-def protocol() -> RpcProtocol:
+def protocol() -> ServiceProtocol:
     return greeting_protocol
 
 

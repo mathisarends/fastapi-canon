@@ -55,7 +55,7 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
     )
     if inspect:
         parser.add_argument(
-            "--rpc",
+            "--websockets",
             action="store_true",
             help="List mounted JSON-RPC methods, including methods registered on the source namespace after each mount",
         )
@@ -90,8 +90,8 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
             "one application each, checked in its own process when repeated; not combined with a target or --app",
         )
     args = parser.parse_args(arguments)
-    if inspect and args.rpc:
-        return _inspect_rpc(args)
+    if inspect and args.websockets:
+        return _inspect_websocket(args)
     if not inspect and args.configs:
         if args.target is not None or args.app:
             return _fail(
@@ -101,14 +101,14 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
     return _run(args, inspect=inspect, root=Path.cwd())
 
 
-def _inspect_rpc(args: argparse.Namespace) -> int:
-    from fastapi_canon.websockets.routes import inspect_rpc_mounts
+def _inspect_websocket(args: argparse.Namespace) -> int:
+    from fastapi_canon.websockets.routes import inspect_websocket_mounts
 
     try:
         with open_application(
             args.target, root=Path.cwd(), close_factory=close_installed_app
         ) as app:
-            mounts = inspect_rpc_mounts(app)
+            mounts = inspect_websocket_mounts(app)
     except (ImportError, AttributeError, ValueError, TypeError) as error:
         return _fail(args.format, str(error))
     if args.format == "json":
@@ -116,7 +116,7 @@ def _inspect_rpc(args: argparse.Namespace) -> int:
             json.dumps(
                 {
                     "schema_version": 1,
-                    "rpc_mounts": [asdict(mount) for mount in mounts],
+                    "websocket_mounts": [asdict(mount) for mount in mounts],
                 },
                 indent=2,
             )

@@ -15,13 +15,13 @@ from .connection import (
     ConnectionClose,
     Disconnect,
     Handshake,
-    RpcWebSocket,
+    WebSocketConnection,
 )
 from .constants import LOGGER_NAME
-from .envelopes import RpcRequestId
+from .envelopes import RequestId
 from .protocol import (
-    RpcMethodDefinition,
-    RpcStreamDefinition,
+    MethodDefinition,
+    StreamDefinition,
 )
 
 logger: logging.Logger = logging.getLogger(LOGGER_NAME)
@@ -39,7 +39,7 @@ class EndpointInfo(Protocol):
 
 class StreamEndpointInfo(EndpointInfo, Protocol):
     @property
-    def stream(self) -> RpcStreamDefinition:
+    def stream(self) -> StreamDefinition:
         """Definition of the binary stream this endpoint serves."""
 
 
@@ -53,7 +53,7 @@ class ServedEndpoint(EndpointInfo, Protocol):
 class RequestContext:
     raw_request: object
     method: str | None
-    request_id: RpcRequestId
+    request_id: RequestId
     notification: bool
     connection: Connection | None = None
     metadata: Mapping[str, str] | None = None
@@ -110,7 +110,7 @@ class RequestScope:
         self,
         request: RequestContext,
         endpoint: EndpointInfo | None = None,
-        method: RpcMethodDefinition | None = None,
+        method: MethodDefinition | None = None,
         *,
         outcome: RequestOutcome | None = None,
     ) -> None:
@@ -179,7 +179,7 @@ async def middleware_scope(
                 manager = getattr(item, kind)(scope)
                 await manager.__aenter__()
             except Exception:
-                logger.exception("RPC middleware %s enter failed", kind)
+                logger.exception("WebSocket middleware %s enter failed", kind)
             else:
                 entered.append(manager)
         yield
@@ -223,7 +223,7 @@ async def middleware_scope(
                     None if error is None else error.__traceback__,
                 )
             except Exception:
-                logger.exception("RPC middleware %s exit failed", kind)
+                logger.exception("WebSocket middleware %s exit failed", kind)
             except BaseException as caught:  # noqa: BLE001 -- defer cancellation until every entered scope is cleaned up
                 interrupted = caught
                 if error is None and on_error is not None:
@@ -236,7 +236,7 @@ class ServingState:
     def __init__(
         self,
         scope: ConnectionScope,
-        socket: RpcWebSocket,
+        socket: WebSocketConnection,
         middleware: tuple[Middleware, ...],
         *,
         activity: NotifyActivity | None,
@@ -296,7 +296,7 @@ def record_error(error: BaseException) -> None:
 @asynccontextmanager
 async def serving_scope(
     endpoint: ServedEndpoint,
-    socket: RpcWebSocket,
+    socket: WebSocketConnection,
     *,
     defaults: Sequence[Middleware] = (),
 ) -> AsyncGenerator[ServingState | None, None]:

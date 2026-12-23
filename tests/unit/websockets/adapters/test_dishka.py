@@ -19,7 +19,7 @@ from fastapi_canon import (
 )
 from fastapi_canon.websockets import Socket
 from fastapi_canon.websockets.adapters.dishka import DishkaResolver
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 from tests.fixtures.websockets import app_with, router_for
 
 
@@ -120,16 +120,16 @@ def test_applications_sharing_a_router_use_their_own_container() -> None:
     async def name(tenant: Inject[Tenant]) -> str:
         return tenant.name
 
-    rpc = RpcDefinition()
-    rpc.socket("/rpc", namespaces=(channel,))
-    router = router_for(rpc)
+    mounted_service = ServiceDefinition()
+    mounted_service.socket("/ws", namespaces=(channel,))
+    router = router_for(mounted_service)
 
     names = []
     for tenant in (Tenant("first"), Tenant("second")):
         app = app_with(router, services=[tenant])
         with (
             TestClient(app) as client,
-            client.websocket_connect("/rpc") as websocket,
+            client.websocket_connect("/ws") as websocket,
         ):
             websocket.send_json({"jsonrpc": "2.0", "id": 1, "method": "demo.name"})
             names.append(websocket.receive_json()["result"])

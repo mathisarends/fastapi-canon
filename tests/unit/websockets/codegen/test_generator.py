@@ -31,8 +31,8 @@ def project(document: dict[str, Any], tmp_path: Path) -> Path:
             **document,
             "servers": [
                 {
-                    "name": "rpc",
-                    "url": "{baseUrl}/rpc",
+                    "name": "websocket",
+                    "url": "{baseUrl}/ws",
                     "variables": {"baseUrl": {"default": "{baseUrl}"}},
                     "x-canon-transport": {
                         "type": "websocket",

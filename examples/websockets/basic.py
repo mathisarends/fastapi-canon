@@ -26,7 +26,7 @@ async def say(name: str, greeter: Inject[Greeter]) -> Greeting:
 
 providers = Provider()
 providers.provide(lambda: Greeter("Hello"), provides=Greeter, scope=Scope.APP)
-greeting_socket = WebSocket("/rpc", namespaces=[greeting])
+greeting_socket = WebSocket("/ws", namespaces=[greeting])
 app = Composition(
     features=[
         Feature(name="greeting", sockets=[greeting_socket], providers=[providers])
@@ -35,7 +35,7 @@ app = Composition(
 
 
 def main() -> None:
-    with TestClient(app) as client, client.websocket_connect("/rpc") as socket:
+    with TestClient(app) as client, client.websocket_connect("/ws") as socket:
         socket.send_json(
             {
                 "jsonrpc": "2.0",

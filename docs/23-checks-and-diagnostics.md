@@ -67,7 +67,7 @@ check was skipped or incomplete.
 | `canon.handlers.E001` | Exception handlers conflict. |
 | `canon.errors.E001` | Error catalogs are incompatible. |
 | `canon.providers.E001` | Provider sources or the Dishka graph are invalid. |
-| `canon.providers.E002` | An RPC operation injects a service without a binding. |
+| `canon.providers.E002` | A WebSocket operation injects a service without a binding. |
 | `canon.providers.E003` | An HTTP or SSE endpoint injects a service that is unavailable in its scope. |
 | `canon.providers.E005` | A feature lifespan injects a service without an APP binding. |
 | `canon.providers.E006` | An integration binds a dependency that is already supplied. |
@@ -110,9 +110,9 @@ short REQUEST scopes inside the stream. Values from
 
 Custom route classes and containers you installed yourself are `skipped`.
 
-## RPC method dependency preflight
+## WebSocket method dependency preflight
 
-Every service an RPC method, message stream or RPC gate injects needs an APP,
+Every service a WebSocket method, message stream or WebSocket gate injects needs an APP,
 SESSION or REQUEST binding. Register missing services in `Feature(providers=[...])`.
 
 Canon supplies `Connection`, path models and gate values.
@@ -193,10 +193,10 @@ contract export.
 Exit codes are 0 for success, 1 for findings and 2 for an invalid target or an
 incomplete report.
 
-### Inspect RPC mounts
+### Inspect WebSocket mounts
 
 ```console
-fastapi-canon inspect app.main:app --rpc
+fastapi-canon inspect app.main:app --websockets
 ```
 
 This lists each WebSocket path with its methods. It also shows methods registered

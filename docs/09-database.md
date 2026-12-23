@@ -184,7 +184,7 @@ async def recent(
         yield to_response(task)
 
 
-socket = WebSocket("/rpc", namespaces=[tasks])
+socket = WebSocket("/ws", namespaces=[tasks])
 router.include_websocket(socket)
 ```
 
@@ -225,7 +225,7 @@ async def remove(project_id: int, delete_project: Inject[DeleteProject]) -> bool
     return await delete_project(project_id)
 ```
 
-Canon resolves the service for each HTTP request or WebSocket RPC. Your
+Canon resolves the service for each HTTP request or WebSocket call. Your
 application owns the connection, schema, event format and delivery policy.
 Canon requires no particular database, outbox table or worker.
 

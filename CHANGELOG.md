@@ -25,6 +25,14 @@ See the [upgrade guide](docs/24-upgrading.md#update-integration-settings).
   Rename fields that hold no secret, for example `design_token` to `design_name`.
 - Read Pydantic models and dataclasses in log fields as JSON objects instead of
   their `repr` string. Pass `repr(value)` to keep a string.
+- Re-export contracts and regenerate Python and TypeScript clients, then
+  [replace the RPC names](docs/integrations/websockets/11-migration.md#replace-rpc-names). Generated
+  `Rpc*` types are now `WebSocket*`, `rpc` options and packages are `websocket`
+  and OpenRPC extensions use `x-canon-*` instead of `x-rpc-*`. Generation rejects
+  contracts with `x-rpc-*`.
+- Update tools that use `inspect --rpc`, the `rpc.request` log event or the
+  `canon.websocket.rpc.*` metrics to the
+  [new names](docs/integrations/websockets/11-migration.md#replace-rpc-names).
 
 ### Added
 

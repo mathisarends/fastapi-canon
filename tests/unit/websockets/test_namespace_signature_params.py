@@ -4,7 +4,7 @@ from typing import Any
 import pytest
 from fastapi_canon import WebSocketNamespace
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
-from fastapi_canon.websockets.server import RpcServer
+from fastapi_canon.websockets.server import WebSocketServer
 from pydantic import BaseModel
 
 
@@ -23,7 +23,7 @@ async def test_named_parameters_are_the_params_object() -> None:
     async def say(name: str, times: int = 1) -> str:
         return " ".join([f"Hello, {name}"] * times)
 
-    server = RpcServer.from_protocol(group.freeze())
+    server = WebSocketServer.from_protocol(group.freeze())
     assert (await server.handle(_request("greeting.say", {"name": "Ada"}))).result == (
         "Hello, Ada"
     )
@@ -49,7 +49,7 @@ async def test_a_single_model_parameter_is_the_whole_params_object() -> None:
     async def wrap(greeting: Greeting, loud: bool = False) -> str:
         return greeting.text.upper() if loud else greeting.text
 
-    server = RpcServer.from_protocol(group.freeze())
+    server = WebSocketServer.from_protocol(group.freeze())
     echoed = await server.handle(_request("greeting.echo", {"text": "hi"}))
     assert echoed.result == Greeting(text="hi")
     wrapped = await server.handle(

@@ -73,7 +73,7 @@ def compiled_typescript_sdk(document, tmp_path_factory):
     deployed = deepcopy(document)
     deployed["servers"] = [
         {
-            "name": "rpc",
+            "name": "websocket",
             "url": "ws://test",
             "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         }
@@ -85,8 +85,8 @@ def compiled_typescript_sdk(document, tmp_path_factory):
     )
     (root / "types.ts").write_text(
         dedent("""
-        import { GreetingClient, type RpcRequestOptions } from "./generated";
-        import { RpcClientCore, defineRoute } from "./generated/core";
+        import { GreetingClient, type WebSocketRequestOptions } from "./generated";
+        import { WebSocketClientCore, defineRoute } from "./generated/core";
         const oldTransport = {
           async request(_method: string, _params?: object): Promise<unknown> {
             return {};
@@ -95,12 +95,14 @@ def compiled_typescript_sdk(document, tmp_path_factory):
           async close() {},
         };
         const client = new GreetingClient(oldTransport);
-        const options: RpcRequestOptions = { signal: new AbortController().signal };
+        const options: WebSocketRequestOptions = {
+          signal: new AbortController().signal,
+        };
         void client.greeting.say({ name: "Ada" }, options);
         void client.greeting.greeted(options);
         void client.greeting.say({ name: "Ada" });
         void client.greeting.greeted();
-        const core = new RpcClientCore(oldTransport);
+        const core = new WebSocketClientCore(oldTransport);
         void core.request(
           defineRoute<undefined, string>({ method: "ping" }),
           undefined,
@@ -148,11 +150,11 @@ def client_module(
     deployed = deepcopy(document)
     deployed["methods"] = [deployed["methods"][0]]
     deployed["methods"][0]["servers"] = [{"name": "primary"}]
-    deployed["x-rpc-notifications"] = []
+    deployed["x-canon-notifications"] = []
     deployed["servers"] = [
         {
             "name": "primary",
-            "url": "wss://{host}/rpc",
+            "url": "wss://{host}/ws",
             "variables": {"host": {"default": "api.example.com"}},
             "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         },

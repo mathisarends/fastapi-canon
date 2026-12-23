@@ -26,10 +26,10 @@ from .options import (
     SocketDeclarationOptions,
 )
 from .protocol import (
-    RpcProtocol,
-    RpcSocketDefinition,
-    RpcStreamDefinition,
-    RpcSubscriptionDefinition,
+    ServiceProtocol,
+    SocketDefinition,
+    StreamDefinition,
+    SubscriptionDefinition,
     method_definition,
     socket_definition,
     stream_definition,
@@ -84,12 +84,12 @@ class WebSocketNamespace:
         self._raises: tuple[AnyError, ...] = ()
         self._raises = self.merge_raises(raises)
         self._routes: list[WebSocketMethod] = []
-        self._subscriptions: list[RpcSubscriptionDefinition] = []
-        self._streams: list[RpcStreamDefinition] = []
-        self._sockets: list[RpcSocketDefinition] = []
+        self._subscriptions: list[SubscriptionDefinition] = []
+        self._streams: list[StreamDefinition] = []
+        self._sockets: list[SocketDefinition] = []
         self._children: list[WebSocketNamespace] = []
         self._names: set[str] = set()
-        self._protocol: RpcProtocol | None = None
+        self._protocol: ServiceProtocol | None = None
 
     @property
     def name(self) -> str:
@@ -108,15 +108,15 @@ class WebSocketNamespace:
         return tuple(self._routes)
 
     @property
-    def subscriptions(self) -> tuple[RpcSubscriptionDefinition, ...]:
+    def subscriptions(self) -> tuple[SubscriptionDefinition, ...]:
         return tuple(self._subscriptions)
 
     @property
-    def streams(self) -> tuple[RpcStreamDefinition, ...]:
+    def streams(self) -> tuple[StreamDefinition, ...]:
         return tuple(self._streams)
 
     @property
-    def sockets(self) -> tuple[RpcSocketDefinition, ...]:
+    def sockets(self) -> tuple[SocketDefinition, ...]:
         return tuple(self._sockets)
 
     @property
@@ -124,7 +124,7 @@ class WebSocketNamespace:
         return tuple(self._children)
 
     @property
-    def protocol(self) -> RpcProtocol:
+    def protocol(self) -> ServiceProtocol:
         return self.freeze()
 
     @overload
@@ -165,7 +165,7 @@ class WebSocketNamespace:
             return self.method(requires=requires, raises=raises)(name)
         if name is not None and not isinstance(name, str):
             raise ProtocolDefinitionError(
-                "RPC method decorator expects a function or name"
+                "WebSocket method decorator expects a function or name"
             )
         local_name = None if name is None else _name(name, "method name")
         gates = gate_steps(requires)
@@ -173,7 +173,7 @@ class WebSocketNamespace:
 
         def decorate(function: FunctionType) -> FunctionType:
             namespace.validate_function(function, "method", coroutine=True)
-            wire_name = join_rpc_name(namespace.name, local_name or function.__name__)
+            wire_name = join_wire_name(namespace.name, local_name or function.__name__)
             merged_raises = namespace.merge_raises(raises)
             namespace.reserve_name(wire_name)
             namespace._routes.append(
@@ -228,17 +228,19 @@ class WebSocketNamespace:
             return self.stream(requires=requires, raises=raises)(name)
         if name is not None and not isinstance(name, str):
             raise ProtocolDefinitionError(
-                "RPC stream decorator expects a function or name"
+                "WebSocket stream decorator expects a function or name"
             )
         if content_type is not None and (
             not isinstance(content_type, str) or not content_type
         ):
-            raise ProtocolDefinitionError("RPC stream content_type cannot be empty")
+            raise ProtocolDefinitionError(
+                "WebSocket stream content_type cannot be empty"
+            )
         if input_content_type is not None and (
             not isinstance(input_content_type, str) or not input_content_type
         ):
             raise ProtocolDefinitionError(
-                "RPC stream input_content_type cannot be empty"
+                "WebSocket stream input_content_type cannot be empty"
             )
 
         gates = gate_steps(requires)
@@ -247,7 +249,7 @@ class WebSocketNamespace:
         def decorate(function: FunctionType) -> FunctionType:
             namespace.validate_function(function, "stream", coroutine=False)
             local = _name(name or function.__name__, "stream name")
-            wire_name = join_rpc_name(namespace.name, local)
+            wire_name = join_wire_name(namespace.name, local)
             if (
                 inspect.isasyncgenfunction(function)
                 and stream_payload(function) is not bytes
@@ -307,7 +309,7 @@ class WebSocketNamespace:
         self.ensure_mutable()
         local = _name(name, "child namespace name")
         child = WebSocketNamespace(
-            join_rpc_name(self.name, local),
+            join_wire_name(self.name, local),
             connection=connection,
         )
         child.error_registry = self.error_registry
@@ -316,7 +318,7 @@ class WebSocketNamespace:
         self._children.append(child)
         return child
 
-    def freeze(self) -> RpcProtocol:
+    def freeze(self) -> ServiceProtocol:
         if self._protocol is None:
             definitions = [
                 method_definition(
@@ -361,7 +363,7 @@ class WebSocketNamespace:
                 session = self.name
                 definitions = [replace(d, session=session) for d in definitions]
                 subscriptions = [replace(s, session=session) for s in subscriptions]
-            self._protocol = RpcProtocol(
+            self._protocol = ServiceProtocol(
                 methods=definitions,
                 subscriptions=subscriptions,
                 streams=streams,
@@ -383,7 +385,7 @@ class WebSocketNamespace:
         for child in self.children:
             included_controls |= _namespace_controls(child)
         if name in _namespace_names(self) or name in included_controls:
-            raise ProtocolDefinitionError(f"Duplicate RPC route: {name}")
+            raise ProtocolDefinitionError(f"Duplicate WebSocket route: {name}")
         self._names.add(name)
 
     def snapshot(self, *, raises: tuple[AnyError, ...]) -> WebSocketNamespace:
@@ -408,11 +410,11 @@ class WebSocketNamespace:
     def validate_function(self, function: Any, kind: str, *, coroutine: bool) -> None:
         if not isinstance(function, FunctionType) or not _is_free_function(function):
             raise ProtocolDefinitionError(
-                f"RPC {kind} must decorate a free function, got {function!r}"
+                f"WebSocket {kind} must decorate a free function, got {function!r}"
             )
         if coroutine and not inspect.iscoroutinefunction(function):
             raise ProtocolDefinitionError(
-                f"RPC method {function.__qualname__} must be async"
+                f"WebSocket method {function.__qualname__} must be async"
             )
 
     def ensure_mutable(self) -> None:
@@ -465,7 +467,7 @@ def combine_namespaces(
         included = _namespace_names(snapshot)
         if duplicates := names.intersection(included):
             raise ProtocolDefinitionError(
-                f"Duplicate RPC route: {', '.join(sorted(duplicates))}"
+                f"Duplicate WebSocket route: {', '.join(sorted(duplicates))}"
             )
         names |= included
         combined._children.append(snapshot)
@@ -473,7 +475,7 @@ def combine_namespaces(
         segments = name.split(".")
         if any(".".join(segments[:i]) in names for i in range(1, len(segments))):
             raise ProtocolDefinitionError(
-                f"RPC name {name!r} conflicts with an operation namespace"
+                f"WebSocket name {name!r} conflicts with an operation namespace"
             )
     return combined
 
@@ -485,7 +487,7 @@ def endpoint_path_variables(path: str) -> tuple[str, ...]:
         or (path != "/" and path.endswith("/"))
         or any(token in path for token in ("?", "#", "//"))
     ):
-        raise ProtocolDefinitionError(f"Invalid RPC endpoint path: {path!r}")
+        raise ProtocolDefinitionError(f"Invalid WebSocket endpoint path: {path!r}")
     variables = tuple(re.findall(r"{([^{}]+)}", path))
     literal = re.sub(r"{[^{}]+}", "", path)
     if (
@@ -494,7 +496,7 @@ def endpoint_path_variables(path: str) -> tuple[str, ...]:
         or "{" in literal
         or "}" in literal
     ):
-        raise ProtocolDefinitionError(f"Invalid RPC path variables: {path!r}")
+        raise ProtocolDefinitionError(f"Invalid WebSocket path variables: {path!r}")
     return variables
 
 
@@ -509,21 +511,21 @@ def declare_socket(
     messages = declaration.get("messages")
     summary = declaration.get("summary")
     if protocol is not None and not isinstance(protocol, SocketProtocol):
-        raise ProtocolDefinitionError("RPC socket protocol must be a SocketProtocol")
+        raise ProtocolDefinitionError("WebSocket protocol must be a SocketProtocol")
     if messages is None:
         messages = tuple(MessageType)
     try:
         declared = frozenset(MessageType(item) for item in messages)
     except ValueError as error:
         raise ProtocolDefinitionError(
-            "RPC socket messages must be MessageType values"
+            "WebSocket messages must be MessageType values"
         ) from error
     if not declared:
-        raise ProtocolDefinitionError("RPC socket needs at least one message type")
+        raise ProtocolDefinitionError("WebSocket needs at least one message type")
     message_types = tuple(item for item in MessageType if item in declared)
     namespace.validate_function(function, "socket", coroutine=False)
     local = _name(name if name is not None else function.__name__, "socket name")
-    wire_name = join_rpc_name(namespace.name, local)
+    wire_name = join_wire_name(namespace.name, local)
     definition = socket_definition(
         name=wire_name,
         function=function,
@@ -536,7 +538,7 @@ def declare_socket(
     function.__dict__["__canon_socket__"] = namespace, local
 
 
-def join_rpc_name(*parts: str) -> str:
+def join_wire_name(*parts: str) -> str:
     return ".".join(part for part in parts if part)
 
 
@@ -553,7 +555,7 @@ def request_name(wire_name: str) -> str:
 
 def _namespace_name(name: object, connection: object) -> str:
     if not isinstance(name, str):
-        raise ProtocolDefinitionError("RPC namespace must be a string")
+        raise ProtocolDefinitionError("WebSocket namespace must be a string")
     if connection not in ("shared", "dedicated"):
         raise ProtocolDefinitionError(
             'WebSocket namespace connection must be "shared" or "dedicated"'
@@ -600,7 +602,7 @@ def _name(value: object, kind: str) -> str:
         re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", segment) is None
         for segment in value.split(".")
     ):
-        raise ProtocolDefinitionError(f"Invalid RPC {kind}: {value!r}")
+        raise ProtocolDefinitionError(f"Invalid WebSocket {kind}: {value!r}")
     return value
 
 

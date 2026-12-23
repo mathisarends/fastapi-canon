@@ -110,7 +110,7 @@ async def cancel(project_id: int, project: Inject[Project]) -> None:
 socket = WebSocket("/ws", namespaces=[projects])
 ```
 
-The same gate and `project_missing` error now cover HTTP, SSE and RPC.
+The same gate and `project_missing` error now cover HTTP, SSE and WebSockets.
 
 ## Step 4: compose and run
 

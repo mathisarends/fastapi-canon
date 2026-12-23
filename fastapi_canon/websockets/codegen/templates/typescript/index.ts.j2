@@ -8,26 +8,26 @@ export type { Problem } from "./problem";
 export { {{ client_name }} } from "./client";
 {% if nodes %}export * from "./namespaces";
 {% endif %}export {
-  RpcStream,
-  RpcClientError,
-  RpcConnectError,
-  RpcConnectionLostError,
-  RpcRemoteError,
-  RpcRequestTimeoutError,
-  RpcResponseValidationError,
-  RpcTransportError,
+  WebSocketStream,
+  WebSocketClientError,
+  WebSocketConnectError,
+  WebSocketConnectionLostError,
+  WebSocketRemoteError,
+  WebSocketRequestTimeoutError,
+  WebSocketResponseValidationError,
+  WebSocketTransportError,
 } from "./core";
 export type {
   JsonValue,
-  RpcClientCore,
-  RpcClientMiddleware,
-  RpcClientCall,
-  RpcClientCallOutcome,
-  RpcConnectionState,
-  RpcNotificationOverflowHandler,
-  RpcRouteInfo,
-  RpcRequestOptions,
-  RpcTransport,
+  WebSocketClientCore,
+  WebSocketClientMiddleware,
+  WebSocketClientCall,
+  WebSocketClientCallOutcome,
+  WebSocketConnectionState,
+  WebSocketNotificationOverflowHandler,
+  WebSocketRouteInfo,
+  WebSocketRequestOptions,
+  ClientTransport,
 } from "./core";
 export * from "./errors";
 {% if routes or notifications %}export {{ "{ routes, notifications }" if routes and notifications else "{ routes }" if routes else "{ notifications }" }} from "./routes";
@@ -41,16 +41,16 @@ export type {
   WebSocketOptions,
 } from "./transport";
 {% if binary_streams or sockets %}export {
-  RpcStreamClosed,
-  RpcStreamFailed,
-  RpcStreamRefused,
-  RpcStreamsUnavailableError,
+  WebSocketStreamClosed,
+  WebSocketStreamFailed,
+  WebSocketStreamRefused,
+  WebSocketStreamsUnavailableError,
 } from "./core";
 {% endif %}{% if binary_streams %}export {
   BinaryChannel,
   BinaryReceiver,
   BinarySender,
-  RpcStreamTimeout,
+  WebSocketStreamTimeout,
   binaryStreams,
   resolveStreamEndpoint,
 } from "./streams";

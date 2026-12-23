@@ -8,13 +8,13 @@ from typing import Self
 from ping_client.endpoints import Endpoint, ServerName, resolve_endpoints
 from ping_client.internal import (
     ClientConnection,
-    RpcClientCore,
-    RpcClientMiddleware,
-    RpcConnectionState,
-    RpcNotificationOverflowHandler,
-    RpcTransport,
-    RpcTransportPool,
-    RpcTransportSource,
+    ClientTransport,
+    WebSocketClientCore,
+    WebSocketClientMiddleware,
+    WebSocketConnectionState,
+    WebSocketNotificationOverflowHandler,
+    WebSocketTransportPool,
+    WebSocketTransportSource,
 )
 from ping_client.namespaces import Messages
 from ping_client.sockets import (
@@ -31,19 +31,21 @@ class TypedSocketClient:
     def __init__(
         self,
         transport: (
-            RpcTransport | Mapping[ServerName, RpcTransport] | RpcTransportSource
+            ClientTransport
+            | Mapping[ServerName, ClientTransport]
+            | WebSocketTransportSource
         ),
         *,
         close_transport: bool = True,
-        middleware: Iterable[RpcClientMiddleware] = (),
+        middleware: Iterable[WebSocketClientMiddleware] = (),
         notification_queue_size: int = 100,
-        on_overflow: RpcNotificationOverflowHandler | None = None,
+        on_overflow: WebSocketNotificationOverflowHandler | None = None,
         retry_attempts: int = 0,
         retry_attempt_timeout: float | None = None,
         socket_opener: SocketOpener | None = None,
         variables: Mapping[str, str] | None = None,
     ) -> None:
-        self._rpc = RpcClientCore(
+        self._core = WebSocketClientCore(
             transport,
             close_transport=close_transport,
             middleware=middleware,
@@ -55,33 +57,33 @@ class TypedSocketClient:
             socket_opener=socket_opener,
             variables=variables,
         )
-        self.messages = Messages(self._rpc)
+        self.messages = Messages(self._core)
 
     @property
     def closed(self) -> asyncio.Future[BaseException | None]:
-        return self._rpc.closed
+        return self._core.closed
 
     @property
-    def state(self) -> RpcConnectionState:
-        return self._rpc.state
+    def state(self) -> WebSocketConnectionState:
+        return self._core.state
 
     @property
-    def states(self) -> Mapping[str, RpcConnectionState]:
-        return self._rpc.states
+    def states(self) -> Mapping[str, WebSocketConnectionState]:
+        return self._core.states
 
     @property
     def dropped_notifications(self) -> int:
-        return self._rpc.dropped_notifications
+        return self._core.dropped_notifications
 
     @classmethod
     def with_transports(
         cls,
-        transports: RpcTransport | Mapping[ServerName, RpcTransport],
+        transports: ClientTransport | Mapping[ServerName, ClientTransport],
         *,
         close_transport: bool = True,
-        middleware: Iterable[RpcClientMiddleware] = (),
+        middleware: Iterable[WebSocketClientMiddleware] = (),
         notification_queue_size: int = 100,
-        on_overflow: RpcNotificationOverflowHandler | None = None,
+        on_overflow: WebSocketNotificationOverflowHandler | None = None,
         retry_attempts: int = 0,
         retry_attempt_timeout: float | None = None,
         socket_opener: SocketOpener | None = None,
@@ -110,7 +112,7 @@ class TypedSocketClient:
         request_timeout: float | None = 30.0,
         notification_queue_size: int = 100,
         notification_overflow: str = "drop_oldest",
-        on_overflow: RpcNotificationOverflowHandler | None = None,
+        on_overflow: WebSocketNotificationOverflowHandler | None = None,
         retry_attempts: int = 0,
         retry_attempt_timeout: float | None = None,
         headers: (
@@ -118,7 +120,7 @@ class TypedSocketClient:
         ) = None,
         socket_factory: WebSocketFactory | None = None,
         socket_connection_factory: SocketConnectionFactory | None = None,
-        middleware: Iterable[RpcClientMiddleware] = (),
+        middleware: Iterable[WebSocketClientMiddleware] = (),
         lazy: bool = False,
         reconnect: bool = False,
         reconnect_initial_delay: float = 0.25,
@@ -127,7 +129,7 @@ class TypedSocketClient:
         reconnect_should_retry: Callable[[Exception], bool] | None = None,
         reconnect_random: Callable[[], float] | None = None,
         on_state_change: (
-            Callable[[ServerName, RpcConnectionState, BaseException | None], None]
+            Callable[[ServerName, WebSocketConnectionState, BaseException | None], None]
             | None
         ) = None,
     ) -> ClientConnection[Self, ServerName]:
@@ -138,7 +140,7 @@ class TypedSocketClient:
         }
         overrides = dict(servers or {})
         if url is not None:
-            overrides.setdefault(ServerName.RPC, url)
+            overrides.setdefault(ServerName.WEBSOCKET, url)
 
         async def resolve_headers() -> Mapping[str, str] | None:
             if headers is None or isinstance(headers, Mapping):
@@ -152,7 +154,7 @@ class TypedSocketClient:
             request_timeout: float | None,
             notification_queue_size: int,
             notification_overflow: str,
-        ) -> RpcTransport:
+        ) -> ClientTransport:
             return await WebSocketTransport.open(
                 endpoint_url,
                 subprotocols=subprotocols,
@@ -171,7 +173,7 @@ class TypedSocketClient:
                 socket_factory=socket_connection_factory,
             )
 
-        pool = RpcTransportPool(
+        pool = WebSocketTransportPool(
             endpoints=resolve_endpoints(variables, overrides),
             transport_factory=open_transport,
             request_timeout=request_timeout,
@@ -205,7 +207,7 @@ class TypedSocketClient:
         )
 
     async def close(self) -> None:
-        await self._rpc.close()
+        await self._core.close()
 
     async def __aenter__(self) -> Self:
         return self

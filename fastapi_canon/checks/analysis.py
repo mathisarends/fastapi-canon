@@ -2063,16 +2063,16 @@ class ContractAnalyzer:
 HTTP_ROUTE_METHODS = frozenset(
     {"get", "post", "put", "patch", "delete", "head", "options", "trace", "api_route"}
 )
-RPC_METHOD = "method"
+WEBSOCKET_METHOD = "method"
 
 
 def _operation_decorator(decorator: ast.expr) -> bool:
     if isinstance(decorator, ast.Attribute):
-        return decorator.attr == RPC_METHOD
+        return decorator.attr == WEBSOCKET_METHOD
     return (
         isinstance(decorator, ast.Call)
         and isinstance(decorator.func, ast.Attribute)
-        and decorator.func.attr in {*HTTP_ROUTE_METHODS, RPC_METHOD}
+        and decorator.func.attr in {*HTTP_ROUTE_METHODS, WEBSOCKET_METHOD}
     )
 
 

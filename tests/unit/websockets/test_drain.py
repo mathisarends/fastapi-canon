@@ -11,7 +11,7 @@ import uvicorn
 from fastapi_canon import Error, Inject, Router, WebSocketNamespace, authenticated
 from fastapi_canon.websockets import ConnectionClose, Drain, Middleware, Socket
 from fastapi_canon.websockets.connection import Disconnect
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.options import ServeOptions
 from fastapi_canon.websockets.testing import (
     HandshakeRejected,
@@ -22,7 +22,7 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
 from tests.fixtures.lifetimes import cancelling, uvicorn_running
-from tests.fixtures.rpc import socket_of
+from tests.fixtures.websocket_calls import socket_of
 from tests.fixtures.websockets import app_for, app_with, drain_of, router_for
 from tests.unit.websockets.tasks import disconnected, released, serve
 
@@ -44,8 +44,8 @@ def slow_service(*, middleware=()):
         finally:
             cancelled.set()
 
-    service = RpcDefinition(middleware=middleware)
-    service.socket("/rpc", namespaces=[channel])
+    service = ServiceDefinition(middleware=middleware)
+    service.socket("/ws", namespaces=[channel])
     return service, entered, release, cancelled
 
 
@@ -73,7 +73,7 @@ async def test_drain_delivers_response_rejects_new_work_and_reports_restart():
         app = app_for(service)
         drain = await drain_of(app)
         async with InMemorySocketFactory(app) as factory:
-            client = await factory("ws://test/rpc")
+            client = await factory("ws://test/ws")
             await client.send(request(1))
             await entered.wait()
             draining = asyncio.create_task(drain.drain(timeout_seconds=2))
@@ -84,7 +84,7 @@ async def test_drain_delivers_response_rejects_new_work_and_reports_restart():
             assert response["id"] == 2
             assert response["error"]["data"]["code"] == "server_shutting_down"
             with pytest.raises(HandshakeRejected) as denied:
-                await factory("ws://test/rpc")
+                await factory("ws://test/ws")
             assert denied.value.status_code == 503
             assert denied.value.close_code == 1013
             release.set()
@@ -131,7 +131,7 @@ async def test_controlled_grace_expiry_cancels_stuck_work_and_cleans_sessions(
         app = app_for(service)
         drain = await drain_of(app)
         async with InMemorySocketFactory(app) as factory:
-            client = await factory("ws://test/rpc")
+            client = await factory("ws://test/ws")
             await client.send(request(1))
             await entered.wait()
             first = asyncio.create_task(drain.drain(timeout_seconds=10))
@@ -159,8 +159,8 @@ async def test_drain_flushes_queued_response_before_closing():
         async def quick() -> int:
             return 42
 
-        service = RpcDefinition()
-        service.socket("/rpc", namespaces=[channel])
+        service = ServiceDefinition()
+        service.socket("/ws", namespaces=[channel])
 
         def configure(socket, _):
             original = socket.send
@@ -175,7 +175,7 @@ async def test_drain_flushes_queued_response_before_closing():
         app = app_for(service)
         drain = await drain_of(app)
         async with InMemorySocketFactory(app, configure=configure) as factory:
-            client = await factory("ws://test/rpc")
+            client = await factory("ws://test/ws")
             await client.send(request(1, "work.quick"))
             await send_started.wait()
             draining = asyncio.create_task(drain.drain(timeout_seconds=2))
@@ -207,9 +207,9 @@ async def test_shutdown_cleans_subscription_while_another_request_is_stuck(drain
         working.set()
         await asyncio.Future()
 
-    service = RpcDefinition()
-    service.socket("/rpc", namespaces=[channel])
-    socket = InMemorySocket("/rpc")
+    service = ServiceDefinition()
+    service.socket("/ws", namespaces=[channel])
+    socket = InMemorySocket("/ws")
     options = ServeOptions()
     serving = asyncio.create_task(serve(service, socket, options))
     async with cancelling(serving), disconnected(socket):
@@ -243,8 +243,8 @@ async def test_blocked_flush_is_cancelled_at_grace_expiry(monkeypatch):
         async def quick() -> int:
             return 42
 
-        service = RpcDefinition()
-        service.socket("/rpc", namespaces=[channel])
+        service = ServiceDefinition()
+        service.socket("/ws", namespaces=[channel])
         proxy = SimpleNamespace(**vars(asyncio))
         real_wait = asyncio.wait
         calls = 0
@@ -274,7 +274,7 @@ async def test_blocked_flush_is_cancelled_at_grace_expiry(monkeypatch):
         app = app_for(service)
         drain = await drain_of(app)
         async with InMemorySocketFactory(app, configure=configure) as factory:
-            client = await factory("ws://test/rpc")
+            client = await factory("ws://test/ws")
             await client.send(request(1, "work.quick"))
             await send_started.wait()
             draining = asyncio.create_task(drain.drain(timeout_seconds=2))
@@ -301,12 +301,12 @@ async def test_drain_rechecks_handshake_after_authentication_race():
             await release.wait()
             return Login()
 
-        service = RpcDefinition()
-        service.socket("/rpc", namespaces=[WebSocketNamespace("auth")])
+        service = ServiceDefinition()
+        service.socket("/ws", namespaces=[WebSocketNamespace("auth")])
         app = app_for(service, requires=signed_in)
         drain = await drain_of(app)
         async with InMemorySocketFactory(app) as factory:
-            opening = asyncio.create_task(factory("ws://test/rpc"))
+            opening = asyncio.create_task(factory("ws://test/ws"))
             await entered.wait()
             draining = asyncio.create_task(drain.drain(timeout_seconds=2))
             await asyncio.sleep(0)
@@ -325,7 +325,7 @@ async def test_disconnect_during_drain_preserves_peer_close_cause():
         app = app_for(service)
         drain = await drain_of(app)
         async with InMemorySocketFactory(app) as factory:
-            client = await factory("ws://test/rpc")
+            client = await factory("ws://test/ws")
             await client.send(request(1))
             await entered.wait()
             draining = asyncio.create_task(drain.drain(timeout_seconds=2))
@@ -363,7 +363,7 @@ async def test_long_lived_streams_close_with_restart_at_grace_expiry(kind, monke
             finally:
                 cancelled.set()
 
-        service = RpcDefinition()
+        service = ServiceDefinition()
         if kind == "binary":
             service.stream("/stream", frames)
         else:
@@ -430,7 +430,7 @@ async def test_drain_endpoint_finishes_calls_before_uvicorn_stops():
                 await asyncio.wait_for(ready.wait(), 5)
                 drain = await drain_of(app)
                 async with (
-                    connect(f"ws://127.0.0.1:{port}/rpc") as client,
+                    connect(f"ws://127.0.0.1:{port}/ws") as client,
                     httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}") as http,
                 ):
                     await client.send(request(1))
@@ -439,7 +439,7 @@ async def test_drain_endpoint_finishes_calls_before_uvicorn_stops():
                     while not drain.draining:
                         await asyncio.sleep(0)
                     with pytest.raises(InvalidStatus) as denied:
-                        await connect(f"ws://127.0.0.1:{port}/rpc")
+                        await connect(f"ws://127.0.0.1:{port}/ws")
                     assert denied.value.response.status_code == 503
                     release.set()
                     assert json.loads(await client.recv())["result"] == 42
@@ -456,7 +456,7 @@ async def test_application_shutdown_closes_open_connections_for_restart():
         app = app_for(service)
         async with InMemorySocketFactory(app) as factory:
             async with app.router.lifespan_context(app):
-                client = await factory("ws://test/rpc")
+                client = await factory("ws://test/ws")
                 await client.send(request(1))
                 await entered.wait()
             assert cancelled.is_set()
@@ -475,7 +475,7 @@ async def test_restarted_application_accepts_connections_again():
             InMemorySocketFactory(app) as factory,
             released(release),
         ):
-            client = await factory("ws://test/rpc")
+            client = await factory("ws://test/ws")
             await client.send(request(1))
             await entered.wait()
             release.set()

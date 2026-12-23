@@ -5,9 +5,9 @@ from typing import Any
 from fastapi_canon.errors import CanonStateError
 
 from .envelopes import (
-    RpcFailure,
-    RpcRequestEnvelope,
-    RpcSuccess,
+    CallFailure,
+    CallSuccess,
+    RequestEnvelope,
 )
 
 
@@ -21,7 +21,7 @@ class PendingCall:
         batch: bool,
         admitted_at: float,
         shutting_down: bool = False,
-        envelope: RpcRequestEnvelope | None = None,
+        envelope: RequestEnvelope | None = None,
     ) -> None:
         self.message = message
         self.reservation = reservation
@@ -30,12 +30,12 @@ class PendingCall:
         self.admitted_at = admitted_at
         self.shutting_down = shutting_down
         self.envelope = envelope
-        self._task: asyncio.Task[RpcSuccess | RpcFailure | None] | None = None
+        self._task: asyncio.Task[CallSuccess | CallFailure | None] | None = None
         self._started = False
         self._cancel_requested = False
 
     @property
-    def task(self) -> asyncio.Task[RpcSuccess | RpcFailure | None]:
+    def task(self) -> asyncio.Task[CallSuccess | CallFailure | None]:
         if self._task is None:
             raise CanonStateError("Pending call has not been scheduled")
         return self._task
@@ -49,7 +49,7 @@ class PendingCall:
         return self._cancel_requested
 
     def schedule(
-        self, operation: Coroutine[Any, Any, RpcSuccess | RpcFailure | None]
+        self, operation: Coroutine[Any, Any, CallSuccess | CallFailure | None]
     ) -> None:
         self._task = asyncio.create_task(operation)
 

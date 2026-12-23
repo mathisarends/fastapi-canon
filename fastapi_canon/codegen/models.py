@@ -23,8 +23,8 @@ _RESERVED = frozenset(
         "ProblemError",
         "ProtocolError",
         "TransportError",
-        "RpcClientError",
-        "RpcConnectOptions",
+        "WebSocketClientError",
+        "WebSocketConnectOptions",
         "createClient",
         "problemFrom",
         "problemCodes",
@@ -84,21 +84,21 @@ class SdkModels:
         self, documents: Mapping[str, Any], aliases: Mapping[str, str]
     ) -> None:
         http = documents["openapi"].get("components", {}).get("schemas", {})
-        rpc = _client_models(documents.get("openrpc", {}))
+        websocket = _client_models(documents.get("openrpc", {}))
         self.schemas: dict[str, Any] = dict(http)
         self.embedded: dict[str, str] = {}
-        self._merge_rpc(http, rpc)
+        self._merge_websocket(http, websocket)
         self.names = _model_names(self.schemas, aliases)
         self.reserved = set(_RESERVED).union(self.names.values())
 
     def transport_document(
-        self, document: dict[str, Any], *, rpc: bool = False
+        self, document: dict[str, Any], *, websocket: bool = False
     ) -> dict[str, JsonValue]:
         schemas = document.get("components", {}).get("schemas", {})
         exported = {
-            raw: self.names[self.rpc[raw] if rpc else raw]
+            raw: self.names[self.websocket[raw] if websocket else raw]
             for raw in schemas
-            if not rpc or raw in self.rpc
+            if not websocket or raw in self.websocket
         }
         internal = schemas.keys() - exported.keys()
         for raw, name in exported.items():
@@ -118,32 +118,36 @@ class SdkModels:
         }
         return localized
 
-    def rpc_names(self) -> dict[str, str]:
-        return {(name := self.names[shared]): name for shared in self.rpc.values()}
+    def websocket_names(self) -> dict[str, str]:
+        return {
+            (name := self.names[shared]): name for shared in self.websocket.values()
+        }
 
-    def _merge_rpc(self, http: Mapping[str, Any], rpc: Mapping[str, Any]) -> None:
+    def _merge_websocket(
+        self, http: Mapping[str, Any], websocket: Mapping[str, Any]
+    ) -> None:
         for name, schema in http.items():
             base = name.removesuffix("Embedded")
             if base != name and base in http and _embedded_problem(http[base], schema):
                 self.embedded[name] = base
-        self.rpc = {name: name for name in rpc}
-        for name in http.keys() & rpc.keys():
-            if not _same_shape(http[name], rpc[name]) and _embedded_problem(
-                http[name], rpc[name]
+        self.websocket = {name: name for name in websocket}
+        for name in http.keys() & websocket.keys():
+            if not _same_shape(http[name], websocket[name]) and _embedded_problem(
+                http[name], websocket[name]
             ):
                 variant = name + "Embedded"
-                if variant in rpc or (
+                if variant in websocket or (
                     variant in http and self.embedded.get(variant) != name
                 ):
                     raise ClientNameError(
-                        f"Embedded RPC problem model collides at {variant}"
+                        f"Embedded WebSocket problem model collides at {variant}"
                     )
-                self.rpc[name] = variant
+                self.websocket[name] = variant
                 self.embedded[variant] = name
-        for name, schema in rpc.items():
+        for name, schema in websocket.items():
             self._add(
-                self.rpc[name],
-                _references(schema, "#/components/schemas/", self.rpc),
+                self.websocket[name],
+                _references(schema, "#/components/schemas/", self.websocket),
                 "OpenRPC",
             )
 
@@ -201,11 +205,11 @@ def _client_models(document: Mapping[str, Any]) -> dict[str, JsonValue]:
     return {name: schema for name, schema in schemas.items() if name in declared}
 
 
-def _embedded_problem(http: Any, rpc: Any) -> bool:
+def _embedded_problem(http: Any, websocket: Any) -> bool:
     if (
         not isinstance(http, dict)
         or not http.get("x-canon-problem")
-        or not isinstance(rpc, dict)
+        or not isinstance(websocket, dict)
     ):
         return False
     properties = dict(http.get("properties", {}))
@@ -217,7 +221,7 @@ def _embedded_problem(http: Any, rpc: Any) -> bool:
             "properties": properties,
             "required": [key for key in http.get("required", []) if key != "status"],
         },
-        rpc,
+        websocket,
     )
 
 

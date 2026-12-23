@@ -17,13 +17,16 @@ from fastapi_canon.routing import (
     admission_requirements,
 )
 from fastapi_canon.websockets import Limits, Middleware
-from fastapi_canon.websockets.definition import RpcDefinition, endpoint_name_for_path
+from fastapi_canon.websockets.definition import (
+    ServiceDefinition,
+    endpoint_name_for_path,
+)
 from fastapi_canon.websockets.endpoints import (
     DEFAULT_ENDPOINT_NAME_ATTRIBUTE,
     ENDPOINT_ATTRIBUTE,
     SOURCE_NAMESPACE_ATTRIBUTE,
-    RpcAnyEndpoint,
-    RpcEndpoint,
+    AnyEndpoint,
+    MethodEndpoint,
 )
 from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.options import MountOptions
@@ -70,8 +73,8 @@ class RouterMount:
             return self.name
         return endpoint_name_for_path(prefix + self.path)
 
-    def definition(self) -> RpcDefinition:
-        return RpcDefinition(
+    def definition(self) -> ServiceDefinition:
+        return ServiceDefinition(
             version=self.version,
             middleware=self.middleware,
             limits=self.limits,
@@ -80,7 +83,7 @@ class RouterMount:
 
 def mount_endpoint(
     router: APIRouter,
-    endpoint: RpcAnyEndpoint,
+    endpoint: AnyEndpoint,
     mount: RouterMount,
     *,
     source_namespaces: tuple[WebSocketNamespace, ...] = (),
@@ -103,12 +106,12 @@ def mount_endpoint(
 
 
 def _error_registries(
-    endpoint: RpcAnyEndpoint, dependencies: Sequence[Depends]
+    endpoint: AnyEndpoint, dependencies: Sequence[Depends]
 ) -> Iterator[ErrorRegistry]:
     for dependency in dependencies:
         if isinstance(dependency, AdmissionDependency) and dependency.errors:
             yield ErrorRegistry(errors=dependency.errors)
-    pending = list(endpoint.namespaces) if isinstance(endpoint, RpcEndpoint) else []
+    pending = list(endpoint.namespaces) if isinstance(endpoint, MethodEndpoint) else []
     while pending:
         namespace = pending.pop(0)
         if namespace.error_registry is not None:

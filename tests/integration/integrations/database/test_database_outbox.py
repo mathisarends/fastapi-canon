@@ -77,8 +77,10 @@ async def test_http_cleanup_remains_pending_until_acknowledged(
             assert empty is None
 
 
-async def test_rpc_commits_cleanup_before_disconnect(tmp_path: Path) -> None:
-    database = Database(url=URL.create("sqlite", database=str(tmp_path / "rpc.db")))
+async def test_websocket_commits_cleanup_before_disconnect(tmp_path: Path) -> None:
+    database = Database(
+        url=URL.create("sqlite", database=str(tmp_path / "websocket.db"))
+    )
     async with asyncio.timeout(10), database.open_engine() as engine:
         async with engine.begin() as connection:
             await connection.run_sync(metadata.create_all)
@@ -87,7 +89,7 @@ async def test_rpc_commits_cleanup_before_disconnect(tmp_path: Path) -> None:
             )
         sessions = async_sessionmaker(engine)
         app = create_app(ProjectServices(sessions))
-        with TestClient(app) as client, client.websocket_connect("/rpc") as socket:
+        with TestClient(app) as client, client.websocket_connect("/ws") as socket:
             socket.send_json(
                 {
                     "jsonrpc": "2.0",

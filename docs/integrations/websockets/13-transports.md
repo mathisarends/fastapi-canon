@@ -66,14 +66,14 @@ async def ping() -> str:
     return "pong"
 
 
-socket = WebSocket("/rpc", namespaces=[system])
+socket = WebSocket("/ws", namespaces=[system])
 feature = Feature(name="system", sockets=[socket])
 app = Composition(features=[feature]).build(FastAPI())
 
 
 async def check_ping() -> None:
-    async with WebSocketTestClient(app, "/rpc") as rpc:
-        assert await rpc.request("system.ping") == "pong"
+    async with WebSocketTestClient(app, "/ws") as websocket:
+        assert await websocket.request("system.ping") == "pong"
 ```
 
 A refused handshake raises `HandshakeRejected` with `status_code` and `problem`.
@@ -93,7 +93,7 @@ or a browser.
 from fastapi_canon.websockets.testing import InMemorySocket, SocketFaults
 
 socket = InMemorySocket(
-    "/rpc",
+    "/ws",
     client_to_server=SocketFaults(drop_after=2, close_code=1011, reason="test drop"),
 )
 socket.server_to_client.hold()
@@ -126,7 +126,7 @@ def configure(socket, attempt):
 async with InMemorySocketFactory(app, configure=configure) as factory:
     factory.reject_next(status=503, reason="temporary outage")
     try:
-        await factory("ws://test/rpc")
+        await factory("ws://test/ws")
     except HandshakeRejected as error:
         assert error.status_code == 503
 
@@ -142,7 +142,7 @@ connections.
 ## Measure request throughput
 
 ```console
-uv run --locked python scripts/websockets/bench_rpc.py
+uv run --locked python scripts/websockets/bench_calls.py
 uv run --locked python scripts/websockets/bench_sockets.py
 ```
 

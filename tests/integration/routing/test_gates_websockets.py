@@ -24,7 +24,7 @@ from fastapi_canon import (
 )
 from fastapi_canon.websockets import Connection, Socket
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
-from tests.fixtures.rpc import server_for
+from tests.fixtures.websocket_calls import server_for
 
 
 class LoginRequired(Exception):
@@ -180,7 +180,7 @@ def test_mixed_router_shares_identity_and_releases_gate_resources_before_serving
     assert lifecycle == ["enter", "exit", "enter", "exit", "enter", "exit", "serving"]
 
 
-def test_rpc_gates_check_each_call_and_open_before_acknowledgement() -> None:
+def test_call_gates_check_each_call_and_open_before_acknowledgement() -> None:
     invoked: list[int] = []
     router = Router(requires=signed_in)
     channel = WebSocketNamespace("projects")
@@ -195,18 +195,18 @@ def test_rpc_gates_check_each_call_and_open_before_acknowledgement() -> None:
         invoked.append(project_id)
         yield project_id
 
-    endpoint = WebSocket("/rpc", namespaces=[channel])
+    endpoint = WebSocket("/ws", namespaces=[channel])
     router.include_websocket(endpoint)
     app = _app(router)
     with TestClient(app) as client:
         with (
             pytest.raises(WebSocketDenialResponse) as denied,
-            client.websocket_connect("/rpc"),
+            client.websocket_connect("/ws"),
         ):
             pytest.fail("The handshake was accepted")
         assert denied.value.status_code == 401
         with client.websocket_connect(
-            "/rpc", headers={"cookie": "access=alice"}
+            "/ws", headers={"cookie": "access=alice"}
         ) as socket:
             for index, (method, project_id, code) in enumerate(
                 (
@@ -240,7 +240,7 @@ def test_rpc_gates_check_each_call_and_open_before_acknowledgement() -> None:
                     }
     assert invoked == [7, 7]
     document = export_contracts(app, kinds=["openrpc"]).documents["openrpc"]
-    for operation in (document["methods"][0], document["x-rpc-streams"][0]):
+    for operation in (document["methods"][0], document["x-canon-streams"][0]):
         assert {item["x-canon-code"] for item in operation["errors"]} == {
             "login_required",
             "forbidden",
@@ -248,7 +248,7 @@ def test_rpc_gates_check_each_call_and_open_before_acknowledgement() -> None:
         }
 
 
-def test_rpc_gate_uses_validated_path_and_rejects_spoofed_parameters() -> None:
+def test_websocket_gate_uses_validated_path_and_rejects_spoofed_parameters() -> None:
     router = Router(requires=signed_in)
     channel = WebSocketNamespace()
 
@@ -271,7 +271,7 @@ def test_rpc_gate_uses_validated_path_and_rejects_spoofed_parameters() -> None:
         assert socket.receive_json()["error"]["data"]["problem"]["code"] == "forbidden"
 
 
-def test_rpc_preflight_sees_injections_used_only_for_stream_admission() -> None:
+def test_websocket_preflight_sees_injections_used_only_for_stream_admission() -> None:
     channel = WebSocketNamespace()
 
     @gate
@@ -283,7 +283,7 @@ def test_rpc_preflight_sees_injections_used_only_for_stream_admission() -> None:
         yield project_id
 
     router = Router()
-    socket = WebSocket("/rpc", namespaces=[channel])
+    socket = WebSocket("/ws", namespaces=[channel])
     router.include_websocket(socket)
     composition = Composition(features=[Feature(name="projects", routers=[router])])
     [issue] = composition.check(FastAPI()).issues
@@ -291,7 +291,7 @@ def test_rpc_preflight_sees_injections_used_only_for_stream_admission() -> None:
     assert "Account" in issue.message
 
 
-async def test_standalone_rpc_rejection_uses_the_declared_error() -> None:
+async def test_standalone_websocket_rejection_uses_the_declared_error() -> None:
     channel = WebSocketNamespace()
 
     @channel.method(requires=owner)
@@ -311,7 +311,7 @@ async def test_standalone_rpc_rejection_uses_the_declared_error() -> None:
     assert result.model_dump()["error"]["data"]["problem"]["code"] == "project_missing"
 
 
-def test_missing_rpc_gate_argument_is_a_configuration_error() -> None:
+def test_missing_websocket_gate_argument_is_a_configuration_error() -> None:
     channel = WebSocketNamespace()
 
     @channel.method(requires=owner)
@@ -341,7 +341,7 @@ def test_socket_raises_maps_failure_after_accept_to_close() -> None:
 
 
 @pytest.mark.parametrize("at_handshake", [True, False])
-def test_rpc_service_and_stream_reuse_one_authenticated_account(
+def test_websocket_service_and_stream_reuse_one_authenticated_account(
     at_handshake: bool,
 ) -> None:
     logins: list[Account] = []
@@ -386,14 +386,14 @@ def test_rpc_service_and_stream_reuse_one_authenticated_account(
         yield user.name
 
     router = Router(requires=login if at_handshake else ())
-    endpoint = WebSocket("/rpc", namespaces=[channel])
+    endpoint = WebSocket("/ws", namespaces=[channel])
     router.include_websocket(endpoint)
     app = Composition(
         features=[Feature(name="test", routers=[router], providers=[services])]
     ).build(FastAPI())
     with TestClient(app) as client:
         with client.websocket_connect(
-            "/rpc", headers={"cookie": "access=alice"}
+            "/ws", headers={"cookie": "access=alice"}
         ) as socket:
             socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "me"})
             assert socket.receive_json()["result"] == "alice"
@@ -403,7 +403,7 @@ def test_rpc_service_and_stream_reuse_one_authenticated_account(
         assert len(logins) == 1
 
 
-def test_public_socket_denies_unauthenticated_rpc_calls_before_dispatch() -> None:
+def test_public_socket_denies_unauthenticated_websocket_calls_before_dispatch() -> None:
     channel = WebSocketNamespace()
 
     @channel.method(requires=signed_in)
@@ -411,9 +411,9 @@ def test_public_socket_denies_unauthenticated_rpc_calls_before_dispatch() -> Non
         return user.name
 
     router = Router()
-    endpoint = WebSocket("/rpc", namespaces=[channel])
+    endpoint = WebSocket("/ws", namespaces=[channel])
     router.include_websocket(endpoint)
-    with TestClient(_app(router)) as client, client.websocket_connect("/rpc") as socket:
+    with TestClient(_app(router)) as client, client.websocket_connect("/ws") as socket:
         socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "me"})
         assert (
             socket.receive_json()["error"]["data"]["problem"]["code"]
@@ -424,7 +424,7 @@ def test_public_socket_denies_unauthenticated_rpc_calls_before_dispatch() -> Non
 @pytest.mark.parametrize(
     "first,second", [(4102444800, 4070908800), (4070908800, 4102444800)]
 )
-def test_lazy_rpc_login_keeps_the_earliest_connection_deadline(
+def test_lazy_websocket_login_keeps_the_earliest_connection_deadline(
     first: int, second: int
 ) -> None:
     error = Error(error=LoginRequired, status=401, code="login_required")
@@ -449,9 +449,9 @@ def test_lazy_rpc_login_keeps_the_earliest_connection_deadline(
         yield connection.expires_at
 
     router = Router()
-    endpoint = WebSocket("/rpc", namespaces=[channel])
+    endpoint = WebSocket("/ws", namespaces=[channel])
     router.include_websocket(endpoint)
-    with TestClient(_app(router)) as client, client.websocket_connect("/rpc") as socket:
+    with TestClient(_app(router)) as client, client.websocket_connect("/ws") as socket:
         socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "deadline"})
         assert socket.receive_json()["result"] == first
         socket.send_json({"jsonrpc": "2.0", "id": 2, "method": "events.open"})

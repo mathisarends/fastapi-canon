@@ -4,7 +4,7 @@ import { createClient } from "@example/api";
 const sockets = [];
 const api = createClient({
   baseUrl: process.argv[2],
-  rpc: {
+  websocket: {
     socketFactory: (url, protocols) => {
       const socket = new WebSocket(url, protocols);
       sockets.push(socket);

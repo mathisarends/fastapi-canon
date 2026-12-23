@@ -40,8 +40,12 @@ from .ir import (
     type_expression,
 )
 
-_LEGACY_PREFIX = "x-rpckit-"
-_LEGACY_NAMES = {"raw-sockets": "sockets", "details-schema": "problem-schema"}
+_LEGACY_PREFIXES = ("x-rpckit-", "x-rpc-")
+_LEGACY_NAMES = {
+    "raw-sockets": "sockets",
+    "details-schema": "problem-schema",
+    "subscriptions": "streams",
+}
 _EXTENSION_CONTAINERS = frozenset(
     {
         "methods",
@@ -50,19 +54,20 @@ _EXTENSION_CONTAINERS = frozenset(
         "error",
         "closes",
         "x-canon-sockets",
-        "x-rpc-streams",
-        "x-rpc-notifications",
-        "x-rpc-request-cancellation",
+        "x-canon-streams",
+        "x-canon-notifications",
+        "x-canon-request-cancellation",
     }
 )
 
 
 def build_ir(document: dict[str, Any]) -> ClientIr:
-    _reject_legacy_extensions(document)
-    if "x-rpc-subscriptions" in document:
+    if "x-rpc-client-methods" in document:
         raise UnsupportedSchemaError(
-            "Legacy x-rpc-subscriptions contracts must be regenerated as x-rpc-streams"
+            "x-rpc-client-methods is no longer supported: every method is "
+            "implemented by the server"
         )
+    _reject_legacy_extensions(document)
     schemas: dict[str, Any] = document.get("components", {}).get("schemas", {})
     methods: list[_MethodInput] = document.get("methods", [])
     discriminator_enums, discriminator_fields = discriminator_declarations(schemas)
@@ -89,11 +94,6 @@ def build_ir(document: dict[str, Any]) -> ClientIr:
         (socket for socket in sockets if socket.path),
     )
     notifications = _notifications(document, schemas)
-    if "x-rpc-client-methods" in document:
-        raise UnsupportedSchemaError(
-            "x-rpc-client-methods is no longer supported: every RPC method is "
-            "implemented by the server"
-        )
     validate_server_references(routes, notifications, servers)
     declarations = (
         *discriminator_enums,
@@ -107,15 +107,15 @@ def build_ir(document: dict[str, Any]) -> ClientIr:
         if message is not None
     ]
     return ClientIr(
-        title=info.get("title", "RPC"),
+        title=info.get("title", "WebSocket"),
         version=str(info.get("version", "0.0.0")),
-        protocol_version=document.get("x-rpc-protocol-version"),
-        heartbeat=document.get("x-rpc-heartbeat")
+        protocol_version=document.get("x-canon-protocol-version"),
+        heartbeat=document.get("x-canon-heartbeat")
         == {"method": "$/ping", "params": {}, "result": None},
-        request_metadata=document.get("x-rpc-request-metadata")
+        request_metadata=document.get("x-canon-request-metadata")
         == REQUEST_METADATA_CAPABILITY
-        and type(document["x-rpc-request-metadata"].get("version")) is int
-        and type(document["x-rpc-request-metadata"].get("maxBytes")) is int,
+        and type(document["x-canon-request-metadata"].get("version")) is int
+        and type(document["x-canon-request-metadata"].get("maxBytes")) is int,
         servers=servers,
         declarations=reachable_declarations(
             declarations,
@@ -137,8 +137,8 @@ def _reject_legacy_extensions(value: object) -> None:
                 _reject_legacy_extensions(entry)
         case dict():
             for key, entry in value.items():
-                if key.startswith(_LEGACY_PREFIX):
-                    suffix = key.removeprefix(_LEGACY_PREFIX)
+                if key.startswith(_LEGACY_PREFIXES):
+                    suffix = key.split("-", 2)[2]
                     replacement = _LEGACY_NAMES.get(suffix, suffix)
                     raise UnsupportedSchemaError(
                         f"{key} was renamed to x-canon-{replacement}. "
@@ -155,15 +155,15 @@ class _MethodInput(MethodDocument):
 
 
 def _route(method: _MethodInput, schemas: dict[str, Any]) -> RouteDecl:
-    if "x-rpc-request-schema" not in method:
+    if "x-canon-request-schema" not in method:
         raise UnsupportedSchemaError(
-            f"Method {method['name']} carries no x-rpc-request-schema; "
+            f"Method {method['name']} carries no x-canon-request-schema; "
             "the document was not rendered by fastapi_canon.websockets"
         )
     *path, operation_name = method["name"].split(".")
-    params_schema = method.get("x-rpc-params-schema")
+    params_schema = method.get("x-canon-params-schema")
     return RouteDecl(
-        rpc_name=method["name"],
+        wire_name=method["name"],
         operation_name=operation_name,
         path=tuple(path),
         method_member=member_name(method["name"]),
@@ -181,8 +181,8 @@ def _route(method: _MethodInput, schemas: dict[str, Any]) -> RouteDecl:
         errors=tuple(_error(error) for error in method.get("errors", ())),
         server=server_reference(method, owner=f"Method {method['name']!r}"),
         deprecated=bool(method.get("deprecated", False)),
-        params_optional=method.get("x-rpc-params-optional") is True,
-        idempotent=method.get("x-rpc-idempotent") is True,
+        params_optional=method.get("x-canon-params-optional") is True,
+        idempotent=method.get("x-canon-idempotent") is True,
         session=_session(method, owner=f"Method {method['name']!r}"),
     )
 
@@ -209,7 +209,7 @@ def _error(error: Mapping[str, Any]) -> ErrorDecl:
             f"OpenRPC error {code!r} carries no problem. Re-export the contract."
         )
     return ErrorDecl(
-        rpc_code=error["code"],
+        numeric_code=error["code"],
         code=code,
         message=error["message"],
         details=type_expression(problem_schema),
@@ -221,17 +221,17 @@ def _notifications(
     document: dict[str, Any], schemas: dict[str, Any]
 ) -> tuple[NotificationDecl, ...]:
     declarations: list[NotificationDecl] = []
-    for notification in document.get("x-rpc-notifications", ()):
+    for notification in document.get("x-canon-notifications", ()):
         *path, operation_name = notification["name"].split(".")
         summary = notification.get("summary", "")
-        overflow = notification.get("x-rpc-event-overflow")
+        overflow = notification.get("x-canon-event-overflow")
         if overflow == "latest":
             summary = f"{summary} Only the latest pending update is retained.".strip()
         elif overflow == "drop_oldest":
             summary = f"{summary} Older pending updates may be dropped.".strip()
         declarations.append(
             NotificationDecl(
-                rpc_name=notification["name"],
+                wire_name=notification["name"],
                 operation_name=operation_name,
                 path=tuple(path),
                 payload=type_expression(notification["payload"]),
@@ -247,7 +247,7 @@ def _notifications(
                 ),
             )
         )
-    for subscription in document.get("x-rpc-streams", ()):
+    for subscription in document.get("x-canon-streams", ()):
         *path, operation_name = subscription["name"].split(".")
         params_schema = subscription.get("params")
         params_model = None if params_schema is None else ref_name(params_schema)
@@ -261,7 +261,7 @@ def _notifications(
         )
         declarations.append(
             NotificationDecl(
-                rpc_name=subscription["name"],
+                wire_name=subscription["name"],
                 operation_name=operation_name,
                 path=tuple(path),
                 payload=type_expression(subscription["payload"]),
@@ -275,7 +275,7 @@ def _notifications(
                 session=_session(
                     subscription, owner=f"Stream {subscription['name']!r}"
                 ),
-                params_optional=subscription.get("x-rpc-params-optional") is True,
+                params_optional=subscription.get("x-canon-params-optional") is True,
                 errors=tuple(_error(error) for error in subscription.get("errors", ())),
                 params_model=params_model,
                 accepts_extra_params=(
@@ -294,12 +294,12 @@ def _notifications(
 
 
 def _session(operation: Mapping[str, Any], *, owner: str) -> str | None:
-    session = operation.get("x-rpc-session")
+    session = operation.get("x-canon-session")
     if session is not None and (
         not isinstance(session, str) or not operation["name"].startswith(session + ".")
     ):
         raise UnsupportedSchemaError(
-            f"{owner} needs an x-rpc-session naming one of its namespaces"
+            f"{owner} needs an x-canon-session naming one of its namespaces"
         )
     return session
 

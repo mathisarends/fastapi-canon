@@ -78,17 +78,17 @@ def test_export_resolves_generated_params_names_across_mounted_namespaces() -> N
         ("draft_team.tasks.rename", "number", "integer"),
     ):
         method = methods[name]
-        params = method["x-rpc-params-schema"]
+        params = method["x-canon-params-schema"]
         schema = schemas[params["$ref"].rsplit("/", 1)[1]]
-        request = schemas[method["x-rpc-request-schema"]["$ref"].rsplit("/", 1)[1]]
+        request = schemas[method["x-canon-request-schema"]["$ref"].rsplit("/", 1)[1]]
         assert schema["required"] == [field]
         assert schema["properties"][field]["type"] == field_type
         assert request["properties"]["method"]["const"] == name
         assert request["properties"]["params"] == params
-    assert methods["published.archive"]["x-rpc-params-schema"] == {
+    assert methods["published.archive"]["x-canon-params-schema"] == {
         "$ref": "#/components/schemas/PublishedArchiveParams"
     }
-    streams = document["x-rpc-streams"]
+    streams = document["x-canon-streams"]
     assert {stream["name"] for stream in streams} == {
         "draft.team.tasks.watch",
         "draft_team.tasks.watch",
@@ -101,18 +101,18 @@ def test_export_resolves_generated_params_names_across_mounted_namespaces() -> N
     )
 
 
-def test_export_matches_registered_http_sse_and_rpc_paths() -> None:
+def test_export_matches_registered_http_sse_and_websocket_paths() -> None:
     channel = WebSocketNamespace("control")
 
     @channel.method()
     async def ping() -> str:
         return "pong"
 
-    rpc = Router(namespace="control")
+    websocket = Router(namespace="control")
     endpoint = WebSocket("/control", namespaces=[channel], name="control")
-    rpc.include_websocket(endpoint)
+    websocket.include_websocket(endpoint)
 
-    @rpc.stream("/frames", content_type="image/jpeg")
+    @websocket.stream("/frames", content_type="image/jpeg")
     async def frames() -> AsyncIterator[bytes]:
         yield b"frame"
 
@@ -129,7 +129,7 @@ def test_export_matches_registered_http_sse_and_rpc_paths() -> None:
         yield "ready"
 
     parent = APIRouter(prefix="/projects/{projectId}/sessions/{sessionId}")
-    parent.include_router(rpc)
+    parent.include_router(websocket)
     parent.include_router(http)
     tunnel = Feature(name="tunnel", routers=[parent])
     app = Composition(prefix="/api/v1", features=[tunnel]).build(
@@ -184,7 +184,7 @@ def test_export_omits_websockets_that_are_not_installed() -> None:
         return "private"
 
     installed, omitted = Router(), Router()
-    socket = WebSocket("/rpc", namespaces=[public])
+    socket = WebSocket("/ws", namespaces=[public])
     installed.include_websocket(socket)
     endpoint = WebSocket("/private", namespaces=[private])
     omitted.include_websocket(endpoint)
@@ -195,7 +195,7 @@ def test_export_omits_websockets_that_are_not_installed() -> None:
 
     assert document is not None
     assert [method["name"] for method in document["methods"]] == ["public.ping"]
-    assert [server["url"] for server in document["servers"]] == ["{baseUrl}/api/rpc"]
+    assert [server["url"] for server in document["servers"]] == ["{baseUrl}/api/ws"]
 
 
 def test_export_reads_mounted_subapplications() -> None:
@@ -206,7 +206,7 @@ def test_export_reads_mounted_subapplications() -> None:
         return None
 
     routes = Router()
-    socket = WebSocket("/rpc", namespaces=[channel], name="custom")
+    socket = WebSocket("/ws", namespaces=[channel], name="custom")
     routes.include_websocket(socket)
     child = FastAPI()
     child.include_router(routes, prefix="/v1")
@@ -216,10 +216,10 @@ def test_export_reads_mounted_subapplications() -> None:
     document = export_contracts(app, kinds=["openrpc"]).openrpc
 
     assert document is not None
-    assert document["servers"][0]["url"] == "{baseUrl}/backend/v1/rpc"
+    assert document["servers"][0]["url"] == "{baseUrl}/backend/v1/ws"
 
 
-def test_export_disambiguates_default_rpc_names_using_mount_prefixes() -> None:
+def test_export_disambiguates_default_websocket_names_using_mount_prefixes() -> None:
     app = FastAPI()
 
     for namespace, explicit_name in (
@@ -244,8 +244,8 @@ def test_export_disambiguates_default_rpc_names_using_mount_prefixes() -> None:
         method["name"]: (method["servers"][0]["name"], method["servers"][0]["url"])
         for method in document["methods"]
     } == {
-        "tasks.ping": ("rpc_tasks_ws", "{baseUrl}/tasks/ws"),
-        "users.ping": ("rpc_users_ws", "{baseUrl}/users/ws"),
+        "tasks.ping": ("websocket_tasks_ws", "{baseUrl}/tasks/ws"),
+        "users.ping": ("websocket_users_ws", "{baseUrl}/users/ws"),
         "health.ping": ("probe", "{baseUrl}/health/ws"),
     }
 
@@ -258,13 +258,13 @@ def test_export_rejects_ambiguous_multiple_mounts_with_both_paths() -> None:
         return None
 
     router = Router()
-    socket = WebSocket("/rpc", namespaces=[channel], name="jobs")
+    socket = WebSocket("/ws", namespaces=[channel], name="jobs")
     router.include_websocket(socket)
     app = FastAPI()
     app.include_router(router, prefix="/v1")
     app.include_router(router, prefix="/v2")
 
-    with pytest.raises(ProtocolDefinitionError, match="'/v1/rpc' and '/v2/rpc'"):
+    with pytest.raises(ProtocolDefinitionError, match="'/v1/ws' and '/v2/ws'"):
         export_contracts(app, kinds=["openrpc"])
 
 

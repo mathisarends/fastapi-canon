@@ -78,18 +78,18 @@ async def _failure(app: FastAPI, path: str, method: str) -> str:
 async def test_included_namespaces_answer_with_the_errors_of_the_socket(
     tasks: WebSocketNamespace, method: str
 ) -> None:
-    app = _mount(WebSocket("/rpc", namespaces=[tasks], raises=[MISSING]))
-    assert await _failure(app, "/rpc", method) == "missing"
+    app = _mount(WebSocket("/ws", namespaces=[tasks], raises=[MISSING]))
+    assert await _failure(app, "/ws", method) == "missing"
 
 
 async def test_included_streams_end_with_the_errors_of_the_socket(
     tasks: WebSocketNamespace,
 ) -> None:
-    app = _mount(WebSocket("/rpc", namespaces=[tasks], raises=[MISSING]))
+    app = _mount(WebSocket("/ws", namespaces=[tasks], raises=[MISSING]))
     async with (
         asyncio.timeout(5),
         app.router.lifespan_context(app),
-        WebSocketTestClient(app, "/rpc") as client,
+        WebSocketTestClient(app, "/ws") as client,
     ):
         await client.request("tasks.events.open")
         _, ended = await client.next_notification()
@@ -99,9 +99,9 @@ async def test_included_streams_end_with_the_errors_of_the_socket(
 def test_the_contract_lists_the_errors_of_the_socket_for_included_namespaces(
     tasks: WebSocketNamespace,
 ) -> None:
-    app = _mount(WebSocket("/rpc", namespaces=[tasks], raises=[MISSING]))
+    app = _mount(WebSocket("/ws", namespaces=[tasks], raises=[MISSING]))
     document = export_contracts(app, kinds=["openrpc"]).documents["openrpc"]
-    operations = [*document["methods"], *document["x-rpc-streams"]]
+    operations = [*document["methods"], *document["x-canon-streams"]]
     assert {
         operation["name"]: [error["x-canon-code"] for error in operation["errors"]]
         for operation in operations
@@ -128,8 +128,8 @@ async def test_router_errors_do_not_reach_the_methods_of_a_socket(
     tasks: WebSocketNamespace,
 ) -> None:
     router = Router(raises=[MISSING])
-    router.include_websocket(WebSocket("/rpc", namespaces=[tasks]))
-    assert await _failure(_compose(router), "/rpc", "tasks.read") == "internal_error"
+    router.include_websocket(WebSocket("/ws", namespaces=[tasks]))
+    assert await _failure(_compose(router), "/ws", "tasks.read") == "internal_error"
 
 
 @pytest.mark.parametrize("declared_on", ["namespace", "method"])
@@ -145,4 +145,4 @@ def test_a_second_error_for_an_exception_of_the_socket_is_rejected(
     async def read() -> None: ...
 
     with pytest.raises(ErrorConfigurationError, match=r"Missing.*missing.*gone"):
-        _mount(WebSocket("/rpc", namespaces=[namespace], raises=[MISSING]))
+        _mount(WebSocket("/ws", namespaces=[namespace], raises=[MISSING]))

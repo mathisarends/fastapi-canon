@@ -22,7 +22,7 @@ def test_nested_apis_share_top_level_namespace_modules(
     first["name"] = "tasks.list"
     second["name"] = "tasks.status.set"
     nested["methods"] = [first, second]
-    nested["x-rpc-notifications"] = []
+    nested["x-canon-notifications"] = []
 
     python_files = render_python_client(
         nested,
@@ -39,7 +39,7 @@ def test_nested_apis_share_top_level_namespace_modules(
     }
     assert "class TasksStatus:" in python_files["namespaces/tasks.py"]
     assert "class Tasks:" in python_files["namespaces/tasks.py"]
-    assert "self.status = TasksStatus(rpc)" in python_files["namespaces/tasks.py"]
+    assert "self.status = TasksStatus(core)" in python_files["namespaces/tasks.py"]
     assert "from .tasks import Tasks" in python_files["namespaces/__init__.py"]
     assert "from task_client.namespaces import Tasks" in python_files["client.py"]
     assert "task_client.namespaces.tasks.status" not in "".join(python_files.values())
@@ -50,7 +50,8 @@ def test_nested_apis_share_top_level_namespace_modules(
     assert "export class TasksStatus" in typescript_files["namespaces/tasks.ts"]
     assert "export class Tasks" in typescript_files["namespaces/tasks.ts"]
     assert (
-        "this.status = new TasksStatus(rpc);" in typescript_files["namespaces/tasks.ts"]
+        "this.status = new TasksStatus(core);"
+        in typescript_files["namespaces/tasks.ts"]
     )
     assert 'from "../core.js"' in typescript_files["namespaces/tasks.ts"]
     assert 'from "./status"' not in typescript_files["namespaces/tasks.ts"]
@@ -63,7 +64,7 @@ def _without_named_errors(document: dict[str, Any]) -> dict[str, Any]:
     plain["servers"] = [
         {
             "name": "control",
-            "url": "wss://api.example.com/rpc",
+            "url": "wss://api.example.com/ws",
             "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         }
     ]
@@ -149,7 +150,7 @@ def test_a_stream_that_shadows_a_namespace_is_rejected(
     clashing = deepcopy(document)
     clashing["methods"][0]["name"] = "browser.screencast.start"
     clashing["methods"] = [clashing["methods"][0]]
-    clashing["x-rpc-notifications"] = []
+    clashing["x-canon-notifications"] = []
     clashing["x-canon-binary-streams"] = [
         {
             "name": "browser.screencast",

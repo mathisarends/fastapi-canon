@@ -7,7 +7,7 @@ from textwrap import dedent
 
 from fastapi_canon import WebSocketNamespace
 from fastapi_canon.websockets.connection import Disconnect
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 
 from tests.fixtures.websockets import app_for
@@ -38,11 +38,13 @@ def test_abort_timeout_response_and_disconnect_races(compiled_typescript_sdk):
         const assert = require("node:assert/strict");
         const {
           WebSocketTransport,
-          RpcRequestTimeoutError,
-          RpcConnectionLostError,
+          WebSocketRequestTimeoutError,
+          WebSocketConnectionLostError,
           GreetingClient,
         } = require("./compiled/generated");
-        const { RpcClientCore, defineRoute } = require("./compiled/generated/core");
+        const {
+          WebSocketClientCore, defineRoute,
+        } = require("./compiled/generated/core");
         const timers = new Map();
         let nextTimer = 1;
         globalThis.setTimeout = (callback) => {
@@ -130,10 +132,10 @@ def test_abort_timeout_response_and_disconnect_races(compiled_typescript_sdk):
             staleTimer(); // Simulate a timer callback already dequeued before cleanup.
             if (ending === "abort") assert.equal(outcome, reason);
             if (ending === "timeout")
-              assert.ok(outcome instanceof RpcRequestTimeoutError);
+              assert.ok(outcome instanceof WebSocketRequestTimeoutError);
             if (ending === "response") assert.equal(outcome, "result");
             if (ending === "disconnect" || ending === "close")
-              assert.ok(outcome instanceof RpcConnectionLostError);
+              assert.ok(outcome instanceof WebSocketConnectionLostError);
             const controls = socket.sent.filter(
               (frame) => frame.method === "$/cancelRequest",
             );
@@ -224,7 +226,7 @@ def test_abort_timeout_response_and_disconnect_races(compiled_typescript_sdk):
             .request("work", undefined, { signal: original.signal })
             .catch((e) => e);
           await old.transport.close();
-          assert.ok((await lost) instanceof RpcConnectionLostError);
+          assert.ok((await lost) instanceof WebSocketConnectionLostError);
           const replacement = await open();
           const reused = replacement.transport.request("work");
           original.controller.abort();
@@ -265,7 +267,7 @@ def test_abort_timeout_response_and_disconnect_races(compiled_typescript_sdk):
               },
               async close() {},
             };
-            const core = new RpcClientCore(source, {
+            const core = new WebSocketClientCore(source, {
               middleware:
                 phase === "middleware"
                   ? [
@@ -322,7 +324,7 @@ async def test_typescript_abort_and_timeout_cancel_a_real_server(
             const readline = require("node:readline");
             const {
               WebSocketTransport,
-              RpcRequestTimeoutError,
+              WebSocketRequestTimeoutError,
             } = require("./compiled/generated");
             const input = readline.createInterface({ input: process.stdin });
             let socket, entered, stopped;
@@ -375,7 +377,7 @@ async def test_typescript_abort_and_timeout_cancel_a_real_server(
                 const cancelled = new Promise((resolve) => {
                   stopped = resolve;
                 });
-                const transport = await WebSocketTransport.open("ws://test/rpc", {
+                const transport = await WebSocketTransport.open("ws://test/ws", {
                   socketFactory: () => socket,
                 });
                 const controller = new AbortController();
@@ -389,7 +391,7 @@ async def test_typescript_abort_and_timeout_cancel_a_real_server(
                 else [...timers.values()][0]();
                 const failure = await pending;
                 if (ending === "abort") assert.equal(failure, "user cancelled");
-                else assert.ok(failure instanceof RpcRequestTimeoutError);
+                else assert.ok(failure instanceof WebSocketRequestTimeoutError);
                 await cancelled;
                 assert.equal(await transport.request("cancellation.ping"), "pong");
                 assert.equal(timers.size, 0);
@@ -424,8 +426,8 @@ async def test_typescript_abort_and_timeout_cancel_a_real_server(
         async def ping() -> str:
             return "pong"
 
-        service = RpcDefinition()
-        service.socket("/rpc", namespaces=[channel])
+        service = ServiceDefinition()
+        service.socket("/ws", namespaces=[channel])
         before = asyncio.all_tasks()
         relays: list[asyncio.Task[None]] = []
 
@@ -452,7 +454,7 @@ async def test_typescript_abort_and_timeout_cancel_a_real_server(
                 if message["kind"] == "open":
                     entered.clear()
                     stopped.clear()
-                    socket = await factory("ws://test/rpc")
+                    socket = await factory("ws://test/ws")
                     relays.append(asyncio.create_task(relay(socket)))
                 elif message["kind"] == "close":
                     await socket.close()

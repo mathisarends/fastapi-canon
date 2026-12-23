@@ -13,7 +13,7 @@ from fastapi_canon import (
 )
 
 
-def test_one_router_exports_http_sse_and_rpc_with_effective_paths() -> None:
+def test_one_router_exports_http_sse_and_websocket_with_effective_paths() -> None:
     called: list[str] = []
     router = Router(prefix="/projects")
 
@@ -36,11 +36,11 @@ def test_one_router_exports_http_sse_and_rpc_with_effective_paths() -> None:
 
     @projects.method("rename")
     async def rename() -> None:
-        called.append("rpc")
+        called.append("websocket")
 
     @tasks.method("create")
     async def create() -> None:
-        called.append("rpc")
+        called.append("websocket")
 
     session = WebSocket("/{project_id}/session", namespaces=[projects, tasks])
     router.include_websocket(session)
@@ -95,8 +95,8 @@ def test_multiple_channel_endpoints_with_the_same_suffix_export_separately() -> 
         "{baseUrl}/projects/{project_id}/tasks/session",
     }
     assert {server["name"] for server in contract["servers"]} == {
-        "rpc_projects_project_id_session",
-        "rpc_projects_project_id_tasks_session",
+        "websocket_projects_project_id_session",
+        "websocket_projects_project_id_tasks_session",
     }
     assert {method["name"] for method in contract["methods"]} == {
         "projects.rename",

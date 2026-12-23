@@ -30,7 +30,7 @@ from fastapi_canon.websockets.codegen.ir import (
     SocketProtocolDecl,
     UnsupportedSchemaError,
 )
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.generation import run_generate, save_contract
 from tests.unit.websockets.codegen.client_sockets import LoopbackSocket, UnusedTransport
@@ -45,7 +45,7 @@ from tests.unit.websockets.codegen.helpers import forgotten_modules, imported_pa
 
 PACKAGE = "echo_client"
 
-service = RpcDefinition()
+service = ServiceDefinition()
 service.socket("/echo/session", session)
 service.socket("/echo/raw", raw)
 
@@ -347,7 +347,7 @@ _RUNNER = """
 import { EchoClient, Socket } from "./generated";
 import { EchoSession } from "./generated/bindings/echo";
 import { EchoSession as OtherSession } from "./generated/bindings/other";
-import { RpcClientCore } from "./generated/core";
+import { WebSocketClientCore } from "./generated/core";
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -399,7 +399,7 @@ async function main(): Promise<void> {
     for (const closeFails of [false, true]) {
       const failure = new Error("binding initialization failed");
       let closes = 0;
-      const rpc = new RpcClientCore(
+      const core = new WebSocketClientCore(
         {
           request: async () => undefined,
           notifications: async function* () {},
@@ -425,7 +425,7 @@ async function main(): Promise<void> {
         : () => { throw failure; };
       let caught: unknown;
       try {
-        await rpc.openSocket(endpoint, initialize);
+        await core.openSocket(endpoint, initialize);
       } catch (error) {
         caught = error;
       }
@@ -466,7 +466,7 @@ def test_bound_typescript_sockets_return_the_binding_session(
         "servers": [
             {
                 "name": "primary",
-                "url": "ws://localhost/rpc",
+                "url": "ws://localhost/ws",
                 "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
             }
         ],

@@ -1,12 +1,12 @@
 import json
 
 from fastapi_canon import WebSocketNamespace
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.openrpc import render_openrpc
-from fastapi_canon.websockets.protocol import RpcProtocol
+from fastapi_canon.websockets.protocol import ServiceProtocol
 from tests.fixtures.contracts import contract_of
 from tests.unit.websockets.conftest import (
-    GreetingRpcMethod,
+    GreetingMethod,
 )
 
 
@@ -22,16 +22,16 @@ def test_contract_exports_cancellation_and_only_explicit_method_deadlines():
     @channel.method(timeout_seconds=5)
     async def bounded() -> None: ...
 
-    app = RpcDefinition()
-    app.socket("/rpc", namespaces=[channel])
+    app = ServiceDefinition()
+    app.socket("/ws", namespaces=[channel])
     document = contract_of(
         app, title="Deadlines", base_url="ws://localhost"
     ).to_openrpc()
     methods = {method["name"]: method for method in document["methods"]}
-    assert "x-rpc-request-timeout" not in methods["deadlines.inherited"]
-    assert methods["deadlines.unbounded"]["x-rpc-request-timeout"] is None
-    assert methods["deadlines.bounded"]["x-rpc-request-timeout"] == 5
-    control = document["x-rpc-request-cancellation"]
+    assert "x-canon-request-timeout" not in methods["deadlines.inherited"]
+    assert methods["deadlines.unbounded"]["x-canon-request-timeout"] is None
+    assert methods["deadlines.bounded"]["x-canon-request-timeout"] == 5
+    control = document["x-canon-request-cancellation"]
     assert control["method"] == "$/cancelRequest"
     assert control["notification"] is True
     assert control["params"]["properties"]["id"]["type"] == ["integer", "string"]
@@ -39,18 +39,18 @@ def test_contract_exports_cancellation_and_only_explicit_method_deadlines():
 
 
 def test_openrpc_request_components_pin_the_method_name(
-    protocol: RpcProtocol,
+    protocol: ServiceProtocol,
 ) -> None:
     document = render_openrpc(protocol, title="Greeting Protocol")
     request = document["components"]["schemas"]["SayRequest"]
 
-    assert request["properties"]["method"]["const"] == GreetingRpcMethod.SAY
+    assert request["properties"]["method"]["const"] == GreetingMethod.SAY
     assert request["properties"]["params"] == {"$ref": "#/components/schemas/SayParams"}
     assert request["required"] == ["jsonrpc", "method", "params"]
 
 
 def test_params_are_optional_when_the_model_has_no_required_fields(
-    protocol: RpcProtocol,
+    protocol: ServiceProtocol,
 ) -> None:
     document = render_openrpc(protocol, title="Greeting Protocol")
     schemas = document["components"]["schemas"]
@@ -59,12 +59,12 @@ def test_params_are_optional_when_the_model_has_no_required_fields(
     assert "params" in schemas["SayRequest"]["required"]
 
 
-def test_openrpc_describes_the_typed_change_stream(protocol: RpcProtocol) -> None:
+def test_openrpc_describes_the_typed_change_stream(protocol: ServiceProtocol) -> None:
     document = render_openrpc(protocol, title="Greeting Protocol")
 
-    assert document["x-rpc-protocol-version"] == protocol.version
-    assert document["x-rpc-notifications"] == []
-    (stream,) = document["x-rpc-streams"]
+    assert document["x-canon-protocol-version"] == protocol.version
+    assert document["x-canon-notifications"] == []
+    (stream,) = document["x-canon-streams"]
     assert stream["name"] == "greeting.changed"
     assert stream["open"] == "greeting.changed.open"
     assert stream["cancel"] == "greeting.changed.cancel"
@@ -76,12 +76,10 @@ def test_openrpc_describes_the_typed_change_stream(protocol: RpcProtocol) -> Non
     }
 
 
-def test_openrpc_describes_methods_by_name(protocol: RpcProtocol) -> None:
+def test_openrpc_describes_methods_by_name(protocol: ServiceProtocol) -> None:
     document = render_openrpc(protocol, title="Greeting")
     say = next(
-        method
-        for method in document["methods"]
-        if method["name"] == GreetingRpcMethod.SAY
+        method for method in document["methods"] if method["name"] == GreetingMethod.SAY
     )
 
     assert say["summary"] == "Greet someone by name."
@@ -96,17 +94,15 @@ def test_openrpc_describes_methods_by_name(protocol: RpcProtocol) -> None:
     assert say["result"]["schema"] == {"$ref": "#/components/schemas/SayResult"}
 
 
-def test_openrpc_documents_the_declared_errors(protocol: RpcProtocol) -> None:
+def test_openrpc_documents_the_declared_errors(protocol: ServiceProtocol) -> None:
     document = render_openrpc(protocol, title="Greeting")
     say = next(
-        method
-        for method in document["methods"]
-        if method["name"] == GreetingRpcMethod.SAY
+        method for method in document["methods"] if method["name"] == GreetingMethod.SAY
     )
     forget = next(
         method
         for method in document["methods"]
-        if method["name"] == GreetingRpcMethod.FORGET
+        if method["name"] == GreetingMethod.FORGET
     )
 
     assert "errors" not in say
@@ -123,46 +119,44 @@ def test_openrpc_documents_the_declared_errors(protocol: RpcProtocol) -> None:
     ]
 
 
-def test_openrpc_does_not_add_tags(protocol: RpcProtocol) -> None:
+def test_openrpc_does_not_add_tags(protocol: ServiceProtocol) -> None:
     document = render_openrpc(protocol, title="Greeting")
     say = next(
-        method
-        for method in document["methods"]
-        if method["name"] == GreetingRpcMethod.SAY
+        method for method in document["methods"] if method["name"] == GreetingMethod.SAY
     )
 
     assert "tags" not in say
 
 
 def test_openrpc_takes_a_missing_summary_from_the_docstring(
-    protocol: RpcProtocol,
+    protocol: ServiceProtocol,
 ) -> None:
     document = render_openrpc(protocol, title="Greeting")
     forget = next(
         method
         for method in document["methods"]
-        if method["name"] == GreetingRpcMethod.FORGET
+        if method["name"] == GreetingMethod.FORGET
     )
 
     assert forget["summary"] == "Forget a greeted name."
 
 
 def test_openrpc_rewrites_every_reference_into_components(
-    protocol: RpcProtocol,
+    protocol: ServiceProtocol,
 ) -> None:
     document = render_openrpc(
         protocol,
         title="Greeting",
-        servers=({"name": "local", "url": "ws://127.0.0.1:8000/rpc"},),
+        servers=({"name": "local", "url": "ws://127.0.0.1:8000/ws"},),
     )
 
     assert "#/$defs/" not in json.dumps(document)
-    assert document["servers"] == [{"name": "local", "url": "ws://127.0.0.1:8000/rpc"}]
+    assert document["servers"] == [{"name": "local", "url": "ws://127.0.0.1:8000/ws"}]
     assert "SayParams" in document["components"]["schemas"]
 
 
 def test_a_request_without_params_accepts_an_omitted_or_empty_member(
-    protocol: RpcProtocol,
+    protocol: ServiceProtocol,
 ) -> None:
     document = render_openrpc(protocol, title="Greeting Protocol")
     request = document["components"]["schemas"]["ClearRequest"]
@@ -175,22 +169,22 @@ def test_a_request_without_params_accepts_an_omitted_or_empty_member(
 
 
 def test_openrpc_describes_a_method_without_params_as_taking_none(
-    protocol: RpcProtocol,
+    protocol: ServiceProtocol,
 ) -> None:
     document = render_openrpc(protocol, title="Greeting")
-    greeted = _method(document, GreetingRpcMethod.GREETED)
+    greeted = _method(document, GreetingMethod.GREETED)
 
     assert greeted["params"] == []
-    assert "x-rpc-params-schema" not in greeted
+    assert "x-canon-params-schema" not in greeted
     assert greeted["result"]["schema"] == {"$ref": "#/components/schemas/GreetedResult"}
 
 
 def test_openrpc_still_names_the_request_schema_of_a_method_without_params(
-    protocol: RpcProtocol,
+    protocol: ServiceProtocol,
 ) -> None:
     document = render_openrpc(protocol, title="Greeting")
 
-    assert _method(document, GreetingRpcMethod.CLEAR)["x-rpc-request-schema"] == {
+    assert _method(document, GreetingMethod.CLEAR)["x-canon-request-schema"] == {
         "$ref": "#/components/schemas/ClearRequest"
     }
 

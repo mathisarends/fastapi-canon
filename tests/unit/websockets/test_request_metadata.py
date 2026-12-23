@@ -5,14 +5,14 @@ import pytest
 from fastapi_canon import WebSocketNamespace
 from fastapi_canon.websockets import Middleware
 from fastapi_canon.websockets.codegen import build_ir
-from fastapi_canon.websockets.envelopes import RpcRequestEnvelope
+from fastapi_canon.websockets.envelopes import RequestEnvelope
 from fastapi_canon.websockets.request_metadata import (
     REQUEST_METADATA_CAPABILITY,
     validate_request_metadata,
 )
 from pydantic import BaseModel, ValidationError
 
-from tests.fixtures.rpc import server_for
+from tests.fixtures.websocket_calls import server_for
 
 
 @pytest.mark.parametrize(
@@ -97,11 +97,11 @@ def test_metadata_wire_schema_and_exact_capability_negotiation():
     from fastapi_canon.websockets.openrpc import render_openrpc
 
     document = render_openrpc(channel.protocol, title="Demo")
-    assert document["x-rpc-request-metadata"] == REQUEST_METADATA_CAPABILITY
+    assert document["x-canon-request-metadata"] == REQUEST_METADATA_CAPABILITY
     assert build_ir(document).request_metadata
-    document["x-rpc-request-metadata"]["allowedKeys"].append("other")
+    document["x-canon-request-metadata"]["allowedKeys"].append("other")
     assert (
-        render_openrpc(channel.protocol, title="Demo")["x-rpc-request-metadata"]
+        render_openrpc(channel.protocol, title="Demo")["x-canon-request-metadata"]
         == REQUEST_METADATA_CAPABILITY
     )
     schema = next(
@@ -110,11 +110,11 @@ def test_metadata_wire_schema_and_exact_capability_negotiation():
         if item.get("properties", {}).get("method", {}).get("const") == "demo.ping"
     )
     assert "meta" in schema["properties"] and "meta" not in schema["required"]
-    document.pop("x-rpc-request-metadata")
+    document.pop("x-canon-request-metadata")
     assert not build_ir(document).request_metadata
-    document["x-rpc-request-metadata"] = {**REQUEST_METADATA_CAPABILITY, "version": 2}
+    document["x-canon-request-metadata"] = {**REQUEST_METADATA_CAPABILITY, "version": 2}
     assert not build_ir(document).request_metadata
-    document["x-rpc-request-metadata"] = {
+    document["x-canon-request-metadata"] = {
         **REQUEST_METADATA_CAPABILITY,
         "version": True,
     }
@@ -125,11 +125,11 @@ def test_metadata_bound_counts_compact_utf8_and_envelope_keeps_params_separate()
     assert validate_request_metadata({"baggage": "x" * 4082})
     with pytest.raises(ValueError):
         validate_request_metadata({"baggage": "x" * 4083})
-    envelope = RpcRequestEnvelope.model_validate(
+    envelope = RequestEnvelope.model_validate(
         {"jsonrpc": "2.0", "method": "ping", "id": 1, "meta": {}}
     )
     assert envelope.params == {} and envelope.meta == {}
     with pytest.raises(ValidationError):
-        RpcRequestEnvelope.model_validate(
+        RequestEnvelope.model_validate(
             {"jsonrpc": "2.0", "method": "ping", "meta": None}
         )

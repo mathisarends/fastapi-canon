@@ -9,15 +9,15 @@ def test_middleware_public_types_are_strictly_checked(compiled_typescript_sdk):
     consumer = root / "middleware_types.ts"
     consumer.write_text(
         dedent("""
-        import {GreetingClient, type RpcClientMiddleware,
-          type RpcClientCall, type RpcClientCallOutcome,
-          RpcResponseValidationError} from "./generated";
+        import {GreetingClient, type WebSocketClientMiddleware,
+          type WebSocketClientCall, type WebSocketClientCallOutcome,
+          WebSocketResponseValidationError} from "./generated";
         // @ts-expect-error obsolete hook types are not exported
-        import type { RpcClientHook } from "./generated";
+        import type { WebSocketClientHook } from "./generated";
         // @ts-expect-error connection loss has one current error type
-        import { RpcConnectionClosed } from "./generated";
-        const middleware: RpcClientMiddleware = {
-          async request(call: RpcClientCall, next: () => Promise<unknown>) {
+        import { WebSocketConnectionClosed } from "./generated";
+        const middleware: WebSocketClientMiddleware = {
+          async request(call: WebSocketClientCall, next: () => Promise<unknown>) {
             const id: string = call.callId;
             const attempt: number = call.attempt;
             call.metadata.traceparent = id;
@@ -25,7 +25,7 @@ def test_middleware_public_types_are_strictly_checked(compiled_typescript_sdk):
             call.metadata.baggage = 42;
             call.params = {name: id + attempt};
             try {await next();} finally {
-              const outcome: RpcClientCallOutcome | undefined = call.outcome;
+              const outcome: WebSocketClientCallOutcome | undefined = call.outcome;
               const duration: number | undefined = call.duration;
               if (outcome && "error" in outcome) void outcome.error;
               void duration;
@@ -37,7 +37,7 @@ def test_middleware_public_types_are_strictly_checked(compiled_typescript_sdk):
         void GreetingClient.connect({hooks: []});
         // @ts-expect-error lifecycle state replaces onDisconnect
         void GreetingClient.connect({onDisconnect: () => {}});
-        void new RpcResponseValidationError("work");
+        void new WebSocketResponseValidationError("work");
     """),
         encoding="utf-8",
     )
@@ -72,9 +72,9 @@ def test_client_middleware_outcomes_retry_abort_and_cleanup(compiled_typescript_
     runner.write_text(
         dedent("""
         const assert = require("node:assert/strict");
-        const {RpcClientCore, defineRoute, defineNotification,
-          RpcRemoteError, RpcConnectionLostError, RpcConnectError,
-          RpcResponseValidationError, RpcTransportError}
+        const {WebSocketClientCore, defineRoute, defineNotification,
+          WebSocketRemoteError, WebSocketConnectionLostError, WebSocketConnectError,
+          WebSocketResponseValidationError, WebSocketTransportError}
           = require("./compiled/generated/core");
         const timers = new Map(); let serial = 0;
         globalThis.setTimeout = (callback, delay) => {
@@ -106,10 +106,10 @@ def test_client_middleware_outcomes_retry_abort_and_cleanup(compiled_typescript_
             "acquisition", "serialization"]) {
             const calls = [], events = [];
             const failure = mode === "remote"
-              ? new RpcRemoteError(-32000, "domain", "Domain failure")
-              : mode === "acquisition" ? new RpcConnectError("Denied", true)
-              : new RpcConnectionLostError(true);
-            const rpc = new RpcClientCore(source(async () => {
+              ? new WebSocketRemoteError(-32000, "domain", "Domain failure")
+              : mode === "acquisition" ? new WebSocketConnectError("Denied", true)
+              : new WebSocketConnectionLostError(true);
+            const core = new WebSocketClientCore(source(async () => {
               if (mode === "remote" || mode === "transport") throw failure;
               return "ok";
             }, mode === "acquisition" ? failure : undefined), {
@@ -122,7 +122,7 @@ def test_client_middleware_outcomes_retry_abort_and_cleanup(compiled_typescript_
                 return value;
               }});
             const params = {}; if (mode === "serialization") params.big = 1n;
-            const result = await rpc.request(route, params).catch(e => e);
+            const result = await core.request(route, params).catch(e => e);
             assert.deepEqual(events, ["outer:enter", "inner:enter",
               "inner:exit", "outer:exit"]);
             assert.equal(calls[0], calls[1]);
@@ -133,57 +133,57 @@ def test_client_middleware_outcomes_retry_abort_and_cleanup(compiled_typescript_
             else {
               assert.equal(calls[0].outcome.error, result);
               if (mode === "validation")
-                assert(result instanceof RpcResponseValidationError);
+                assert(result instanceof WebSocketResponseValidationError);
               else if (mode === "serialization")
-                assert(result instanceof RpcTransportError);
+                assert(result instanceof WebSocketTransportError);
               else assert.equal(result, failure);
             }
-            await rpc.close(); assert.equal(timers.size, 0);
+            await core.close(); assert.equal(timers.size, 0);
           }
           {
             const calls = [], events = [];
-            const rpc = new RpcClientCore(source(async () => "wire"), {
+            const core = new WebSocketClientCore(source(async () => "wire"), {
               middleware: [record("results", events, calls)]
             });
-            const result = await rpc.request(defineRoute({method: "converted",
+            const result = await core.request(defineRoute({method: "converted",
               validateResult: raw => ({validated: raw})}));
             assert.equal(calls[0].outcome.result, result);
             assert.deepEqual(result, {validated: "wire"});
-            await rpc.close();
+            await core.close();
           }
           let sent = 0; const calls = [], events = [];
-          const rpc = new RpcClientCore(source(async () => {
-            if (++sent === 1) throw new RpcConnectionLostError(false);
+          const core = new WebSocketClientCore(source(async () => {
+            if (++sent === 1) throw new WebSocketConnectionLostError(false);
             return "ok";
           }), {retryAttempts: 1, middleware: [record("metrics", events, calls)],
           });
-          const task = rpc.request(defineRoute({method: "work"}));
+          const task = core.request(defineRoute({method: "work"}));
           await settle(); const timer = [...timers][0];
           assert.equal(timer[1].delay, 0);
           timers.delete(timer[0]); timer[1].callback();
           assert.equal(await task, "ok");
           assert.deepEqual(calls.map(c => c.attempt), [1, 2]);
           assert.equal(calls[0].callId, calls[1].callId);
-          await rpc.close(); assert.equal(timers.size, 0);
+          await core.close(); assert.equal(timers.size, 0);
 
           for (const failed of [true, false]) {
             const calls = [], events = [];
-            const original = new RpcConnectionLostError(true);
-            const cleanup = new RpcConnectionLostError(false);
+            const original = new WebSocketConnectionLostError(true);
+            const cleanup = new WebSocketConnectionLostError(false);
             let sends = 0;
-            const rpc = new RpcClientCore(source(async () => {
+            const core = new WebSocketClientCore(source(async () => {
               sends++; if (failed) throw original; return "ok";
             }), {retryAttempts: 3, middleware: [record("outer", events, calls),
               record("inner", events, calls, cleanup)]});
-            const result = await rpc.request(defineRoute({method: "work"}))
+            const result = await core.request(defineRoute({method: "work"}))
               .catch(e => e);
             assert.equal(result, failed ? original : cleanup);
             assert.equal(calls[0].outcome.error, result); assert.equal(sends, 1);
-            await rpc.close(); assert.equal(timers.size, 0);
+            await core.close(); assert.equal(timers.size, 0);
           }
           const cancelCalls = [], cancelEvents = [], controller = new AbortController();
           const reason = new Error("caller abort");
-          const cancelled = new RpcClientCore({get: () => new Promise(() => {}),
+          const cancelled = new WebSocketClientCore({get: () => new Promise(() => {}),
             async close() {}}, {
               middleware: [record("metrics", cancelEvents, cancelCalls)]});
           const pending = cancelled.request(defineRoute({method: "work"}),
@@ -210,7 +210,7 @@ def test_client_middleware_outcomes_retry_abort_and_cleanup(compiled_typescript_
               signal?.addEventListener("abort", () => resolve({done: true}),
                 {once: true});});}, return: async () => ({done: true}),
           };}};}, async close() {}};
-          const subscribed = new RpcClientCore(transport, {
+          const subscribed = new WebSocketClientCore(transport, {
             middleware: [record("metrics", controlEvents, controls)]});
           const stream = await subscribed.openMessageStream(
             defineNotification({method: "updates"}));

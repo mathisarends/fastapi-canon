@@ -12,7 +12,7 @@ from fastapi_canon.routing import (
 )
 from fastapi_canon.traversal import iter_contract_routes
 from fastapi_canon.websockets.contract import (
-    RpcContract,
+    WebSocketContract,
     contract_from_endpoints,
 )
 from fastapi_canon.websockets.definition import endpoint_name_for_path
@@ -20,29 +20,29 @@ from fastapi_canon.websockets.documents import JsonObject
 from fastapi_canon.websockets.endpoints import (
     DEFAULT_ENDPOINT_NAME_ATTRIBUTE,
     ENDPOINT_ATTRIBUTE,
-    RpcAnyEndpoint,
-    RpcEndpoint,
-    RpcSocketEndpoint,
-    RpcStreamEndpoint,
+    AnyEndpoint,
+    MethodEndpoint,
+    SocketEndpoint,
+    StreamEndpoint,
 )
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 from fastapi_canon.websockets.namespace import request_name
 from fastapi_canon.websockets.protocol import (
-    RpcMethodDefinition,
-    RpcProtocol,
-    RpcSocketDefinition,
-    RpcStreamDefinition,
-    RpcSubscriptionDefinition,
+    MethodDefinition,
+    ServiceProtocol,
+    SocketDefinition,
+    StreamDefinition,
+    SubscriptionDefinition,
 )
 
 
-def export_rpc_contract(
+def export_websocket_contract(
     app: FastAPI,
     *,
     base_url: str = "{baseUrl}",
     registered_routes: Sequence[tuple[str, Any]] | None = None,
 ) -> JsonObject | None:
-    contract = application_rpc_contract(
+    contract = application_websocket_contract(
         app, base_url=base_url, registered_routes=registered_routes
     )
     if contract is None:
@@ -52,13 +52,13 @@ def export_rpc_contract(
     return document
 
 
-def application_rpc_contract(
+def application_websocket_contract(
     app: FastAPI,
     *,
     base_url: str = "{baseUrl}",
     registered_routes: Sequence[tuple[str, Any]] | None = None,
-) -> RpcContract | None:
-    endpoints: list[RpcAnyEndpoint] = []
+) -> WebSocketContract | None:
+    endpoints: list[AnyEndpoint] = []
     paths: dict[str, str] = {}
     versions: set[int] = set()
     routes = (
@@ -66,7 +66,7 @@ def application_rpc_contract(
         if registered_routes is None
         else registered_routes
     )
-    mounted: list[tuple[RpcAnyEndpoint, bool]] = []
+    mounted: list[tuple[AnyEndpoint, bool]] = []
     handshakes: dict[str, tuple[AnyError, ...]] = {}
     for path, route in routes:
         handler = getattr(route, "endpoint", None)
@@ -89,7 +89,7 @@ def application_rpc_contract(
             name = endpoint_name_for_path(path)
         if name in paths:
             raise ProtocolDefinitionError(
-                f"Ambiguous RPC endpoint {name!r}: "
+                f"Ambiguous WebSocket endpoint {name!r}: "
                 f"{paths[name]!r} and {path!r}; use unique endpoint names"
             )
         paths[name] = path
@@ -101,16 +101,16 @@ def application_rpc_contract(
         return None
     if len(versions) != 1:
         raise ProtocolDefinitionError(
-            "Mounted RPC endpoints use different protocol versions"
+            "Mounted WebSocket endpoints use different protocol versions"
         )
 
-    methods: list[RpcMethodDefinition] = []
-    subscriptions: list[RpcSubscriptionDefinition] = []
+    methods: list[MethodDefinition] = []
+    subscriptions: list[SubscriptionDefinition] = []
     streams = []
     sockets = []
     for endpoint in sorted(endpoints, key=lambda item: item.name):
         match endpoint:
-            case RpcEndpoint():
+            case MethodEndpoint():
                 for namespace in endpoint.namespaces:
                     protocol = namespace.freeze()
                     methods.extend(
@@ -125,29 +125,26 @@ def application_rpc_contract(
                         replace(item, server=endpoint.name)
                         for item in protocol.subscriptions
                     )
-            case RpcStreamEndpoint():
+            case StreamEndpoint():
                 streams.append(replace(endpoint.stream, server=endpoint.name))
-            case RpcSocketEndpoint():
+            case SocketEndpoint():
                 sockets.append(replace(endpoint.socket, server=endpoint.name))
     names: set[str] = set()
     for operation in chain[
-        RpcMethodDefinition
-        | RpcSubscriptionDefinition
-        | RpcStreamDefinition
-        | RpcSocketDefinition
+        MethodDefinition | SubscriptionDefinition | StreamDefinition | SocketDefinition
     ](methods, subscriptions, streams, sockets):
         if operation.name in names:
             raise ProtocolDefinitionError(
-                f"Duplicate mounted RPC operation {operation.name!r}"
+                f"Duplicate mounted WebSocket operation {operation.name!r}"
             )
         names.add(operation.name)
     for name in names:
         parts = name.split(".")
         if any(".".join(parts[:index]) in names for index in range(1, len(parts))):
             raise ProtocolDefinitionError(
-                f"RPC operation {name!r} conflicts with a namespace"
+                f"WebSocket operation {name!r} conflicts with a namespace"
             )
-    protocol = RpcProtocol(
+    protocol = ServiceProtocol(
         methods=methods,
         subscriptions=subscriptions,
         streams=streams,

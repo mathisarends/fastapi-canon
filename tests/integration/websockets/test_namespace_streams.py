@@ -43,7 +43,7 @@ async def test_context_opens_before_first_value_and_closes_its_generator(
             stopped.set()
 
     router = Router()
-    socket = WebSocket("/rpc", namespaces=[channel])
+    socket = WebSocket("/ws", namespaces=[channel])
     router.include_websocket(socket)
     async with asyncio.timeout(5), _client(tmp_path, router) as client:
         async with client.jobs.progress(value=1):
@@ -63,7 +63,7 @@ async def test_message_and_binary_streams_share_context_iteration(
         yield (params.value + 1)
 
     router = Router(namespace="results")
-    socket = WebSocket("/rpc", namespaces=[channel])
+    socket = WebSocket("/ws", namespaces=[channel])
     router.include_websocket(socket)
 
     @router.stream("/frames", content_type="application/octet-stream")
@@ -93,7 +93,7 @@ async def test_closing_stream_interrupts_a_pending_read_and_cleans_up(
             stopped.set()
 
     router = Router()
-    socket = WebSocket("/rpc", namespaces=[channel])
+    socket = WebSocket("/ws", namespaces=[channel])
     router.include_websocket(socket)
     async with asyncio.timeout(5), _client(tmp_path, router) as client:
         async with client.jobs.progress() as stream:
@@ -135,7 +135,7 @@ async def test_client_close_cancels_stream_without_closing_borrowed_transport(
             stopped.set()
 
     router = Router()
-    socket = WebSocket("/rpc", namespaces=[channel])
+    socket = WebSocket("/ws", namespaces=[channel])
     router.include_websocket(socket)
     async with asyncio.timeout(5), _client(tmp_path, router):
         sdk = importlib.import_module("stream_integration_client")
@@ -175,7 +175,7 @@ async def test_stream_overflow_reports_failure_and_keeps_diagnostics(
         overflow.set()
 
     router = Router()
-    socket = WebSocket("/rpc", namespaces=[channel])
+    socket = WebSocket("/ws", namespaces=[channel])
     router.include_websocket(socket)
     options = {"notification_queue_size": 1, "on_overflow": record}
     async with (
@@ -183,7 +183,7 @@ async def test_stream_overflow_reports_failure_and_keeps_diagnostics(
         _client(tmp_path, router, options=options) as client,
     ):
         sdk = importlib.import_module("stream_integration_client")
-        with pytest.raises(sdk.RpcTransportError, match="overflow"):
+        with pytest.raises(sdk.WebSocketTransportError, match="overflow"):
             async with client.jobs.progress() as stream:
                 await overflow.wait()
                 async for _value in stream:
@@ -214,7 +214,7 @@ async def test_typescript_stream_disposal_cleans_up_a_real_server(
             stopped.set()
 
     router = Router()
-    socket = WebSocket("/rpc", namespaces=[channel])
+    socket = WebSocket("/ws", namespaces=[channel])
     router.include_websocket(socket)
     async with asyncio.timeout(20), _client(tmp_path, router):
         document = json.loads((tmp_path / "openrpc.json").read_text("utf-8"))

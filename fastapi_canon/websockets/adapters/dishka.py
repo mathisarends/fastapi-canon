@@ -13,7 +13,7 @@ from fastapi_canon.routing import (
     bind_gate_values,
     gate_scope,
 )
-from fastapi_canon.websockets.dependencies import RpcResolver
+from fastapi_canon.websockets.dependencies import DependencyResolver
 from fastapi_canon.websockets.drain import Drain
 from fastapi_canon.websockets.options import ServeOptions
 
@@ -33,7 +33,7 @@ class DishkaResolver:
     async def enter_connection(
         self,
         context: Mapping[type[Any], object],
-    ) -> AsyncGenerator[RpcResolver, None]:
+    ) -> AsyncGenerator[DependencyResolver, None]:
         gates = context.get(GateScope)
         gate_values = gates if isinstance(gates, GateScope) else None
         supplied = {} if gate_values is None else {SessionGateValues: gate_values}
@@ -44,7 +44,7 @@ class DishkaResolver:
             yield DishkaResolver(session_container, gate_values)
 
     @asynccontextmanager
-    async def enter_scope(self) -> AsyncGenerator[RpcResolver, None]:
+    async def enter_scope(self) -> AsyncGenerator[DependencyResolver, None]:
         if self._gate_values is None:
             async with self._container() as request_container:
                 yield DishkaResolver(request_container)

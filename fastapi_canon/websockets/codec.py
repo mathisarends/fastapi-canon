@@ -3,15 +3,15 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from .errors import RpcParseError
+from .errors import ParseError
 
 
-class RpcCodec:
+class MessageCodec:
     def decode(self, message: str | bytes | bytearray) -> object:
         try:
             return json.loads(message)
         except (ValueError, RecursionError) as error:
-            raise RpcParseError() from error
+            raise ParseError() from error
 
     def encode[ModelT: BaseModel](self, message: ModelT | list[ModelT]) -> str:
         if isinstance(message, list):

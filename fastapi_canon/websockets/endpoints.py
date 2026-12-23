@@ -12,29 +12,29 @@ from fastapi_canon.error import AnyError
 from .connection import Limits
 from .middleware import Middleware
 from .namespace import WebSocketNamespace
-from .protocol import RpcProtocol, RpcSocketDefinition, RpcStreamDefinition
+from .protocol import ServiceProtocol, SocketDefinition, StreamDefinition
 
-ENDPOINT_ATTRIBUTE = "__canon_rpc_endpoint__"
-DEFAULT_ENDPOINT_NAME_ATTRIBUTE = "__canon_rpc_default_endpoint_name__"
+ENDPOINT_ATTRIBUTE = "__canon_endpoint__"
+DEFAULT_ENDPOINT_NAME_ATTRIBUTE = "__canon_default_endpoint_name__"
 SOURCE_NAMESPACE_ATTRIBUTE = "__canon_source_namespaces__"
 
 
-class RpcService(Protocol):
+class EndpointService(Protocol):
     @property
     def version(self) -> int:
         """Protocol version the service publishes."""
 
     @property
-    def protocol(self) -> RpcProtocol:
+    def protocol(self) -> ServiceProtocol:
         """Frozen protocol of every mounted endpoint."""
 
-    def freeze(self) -> RpcProtocol:
+    def freeze(self) -> ServiceProtocol:
         """Materialize and return the service protocol."""
 
 
 @dataclass(frozen=True, slots=True, eq=False)
-class RpcEndpoint:
-    service: RpcService
+class MethodEndpoint:
+    service: EndpointService
     name: str
     path: str
     namespaces: tuple[WebSocketNamespace, ...]
@@ -44,10 +44,10 @@ class RpcEndpoint:
     path_variables: tuple[str, ...]
     path_model: type[BaseModel] | None = None
     middleware: tuple[Middleware, ...] = ()
-    _protocol: RpcProtocol | None = field(default=None, init=False, repr=False)
+    _protocol: ServiceProtocol | None = field(default=None, init=False, repr=False)
 
     @property
-    def protocol(self) -> RpcProtocol:
+    def protocol(self) -> ServiceProtocol:
         if self._protocol is not None:
             return self._protocol
         self.service.freeze()
@@ -60,7 +60,7 @@ class RpcEndpoint:
             for subscription in service_protocol.subscriptions
             if subscription.server == self.name
         )
-        protocol = RpcProtocol(
+        protocol = ServiceProtocol(
             methods=methods,
             subscriptions=subscriptions,
             version=self.service.version,
@@ -73,11 +73,11 @@ class RpcEndpoint:
 
 
 @dataclass(frozen=True, slots=True, eq=False)
-class RpcStreamEndpoint:
-    service: RpcService
+class StreamEndpoint:
+    service: EndpointService
     name: str
     path: str
-    stream: RpcStreamDefinition
+    stream: StreamDefinition
     limits: Limits
     subprotocol: str | None
     summary: str | None
@@ -90,11 +90,11 @@ class RpcStreamEndpoint:
 
 
 @dataclass(frozen=True, slots=True, eq=False)
-class RpcSocketEndpoint:
-    service: RpcService
+class SocketEndpoint:
+    service: EndpointService
     name: str
     path: str
-    socket: RpcSocketDefinition
+    socket: SocketDefinition
     limits: Limits
     subprotocol: str | None
     summary: str | None
@@ -106,7 +106,7 @@ class RpcSocketEndpoint:
         return match_path(self.path, path)
 
 
-type RpcAnyEndpoint = RpcEndpoint | RpcStreamEndpoint | RpcSocketEndpoint
+type AnyEndpoint = MethodEndpoint | StreamEndpoint | SocketEndpoint
 
 
 def match_path(template: str, path: str) -> dict[str, str] | None:

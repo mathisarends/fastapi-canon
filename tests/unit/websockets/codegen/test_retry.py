@@ -10,13 +10,13 @@ from fastapi_canon.websockets.codegen import (
     generate_python_client,
     generate_typescript_client,
 )
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 from fastapi_canon.websockets.openrpc import render_openrpc
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 from pydantic import TypeAdapter
 
-from tests.fixtures.contracts import RPC_SERVER
+from tests.fixtures.contracts import WEBSOCKET_SERVER
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.transport_pool import Clock, Transport
 
@@ -32,10 +32,12 @@ def test_idempotency_round_trips_contract_and_both_generated_metadata(tmp_path):
     async def mutate() -> None:
         pass
 
-    document = render_openrpc(channel.protocol, title="Reads", servers=(RPC_SERVER,))
+    document = render_openrpc(
+        channel.protocol, title="Reads", servers=(WEBSOCKET_SERVER,)
+    )
     assert channel.protocol.method("reads.value").idempotent
-    assert document["methods"][0]["x-rpc-idempotent"] is True
-    assert "x-rpc-idempotent" not in document["methods"][1]
+    assert document["methods"][0]["x-canon-idempotent"] is True
+    assert "x-canon-idempotent" not in document["methods"][1]
     ir = build_ir(document)
     assert [route.idempotent for route in ir.operations] == [True, False]
     generate_python_client(
@@ -51,12 +53,12 @@ def test_idempotency_round_trips_contract_and_both_generated_metadata(tmp_path):
 
 
 async def retries_the_lost_response(client_module, client, route):
-    assert await client._rpc.request(route) == 42
+    assert await client._core.request(route) == 42
 
 
 async def reports_the_lost_response(client_module, client, route):
-    with pytest.raises(client_module.RpcConnectionLostError) as raised:
-        await client._rpc.request(route)
+    with pytest.raises(client_module.WebSocketConnectionLostError) as raised:
+        await client._core.request(route)
     assert raised.value.sent
 
 
@@ -77,8 +79,8 @@ async def test_retry_after_execution_and_lost_response(
         executions += 1
         return 42
 
-    service = RpcDefinition()
-    service.socket("/rpc", namespaces=[channel])
+    service = ServiceDefinition()
+    service.socket("/ws", namespaces=[channel])
 
     def configure(socket, attempt):
         if attempt == 1:
@@ -94,7 +96,7 @@ async def test_retry_after_execution_and_lost_response(
             lazy=True,
         ) as client,
     ):
-        route = pool_runtime.RpcRouteInfo(
+        route = pool_runtime.WebSocketRouteInfo(
             method="reads.value",
             server="primary",
             result_adapter=TypeAdapter(int),
@@ -109,7 +111,7 @@ async def succeeds_after_retry(runtime, core, route, error):
 
 
 async def surfaces_the_original_error(runtime, core, route, error):
-    with pytest.raises(runtime.RpcConnectionLostError) as raised:
+    with pytest.raises(runtime.WebSocketConnectionLostError) as raised:
         await core.request(route)
     assert raised.value is error
 
@@ -126,7 +128,7 @@ async def test_delivery_certainty_and_default_disabled(
     pool_runtime, sent, idempotent, retries, requests
 ):
     count = 0
-    error = pool_runtime.RpcConnectionLostError(sent=sent)
+    error = pool_runtime.WebSocketConnectionLostError(sent=sent)
 
     class Flaky(Transport):
         async def request(self, method, params=None, *, metadata=None):
@@ -142,16 +144,16 @@ async def test_delivery_certainty_and_default_disabled(
         close=transport.close,
         retry_delay=lambda _: 0,
     )
-    core = pool_runtime.RpcClientCore(source, retry_attempts=1)
-    route = pool_runtime.RpcRouteInfo(
+    core = pool_runtime.WebSocketClientCore(source, retry_attempts=1)
+    route = pool_runtime.WebSocketRouteInfo(
         method="work", result_adapter=TypeAdapter(str), idempotent=idempotent
     )
     await requests(pool_runtime, core, route, error)
     assert count == 1 + retries
     await core.close()
     count = 0
-    disabled = pool_runtime.RpcClientCore(source)
-    with pytest.raises(pool_runtime.RpcConnectionLostError):
+    disabled = pool_runtime.WebSocketClientCore(source)
+    with pytest.raises(pool_runtime.WebSocketConnectionLostError):
         await disabled.request(route)
     assert count == 1
     await disabled.close()
@@ -159,7 +161,7 @@ async def test_delivery_certainty_and_default_disabled(
 
 async def expire_deadline(runtime, core, task, total):
     total.reschedule(asyncio.get_running_loop().time())
-    with pytest.raises(runtime.RpcRequestTimeoutError):
+    with pytest.raises(runtime.WebSocketRequestTimeoutError):
         await task
 
 
@@ -171,7 +173,7 @@ async def cancel_retry(runtime, core, task, total):
 
 async def close_client(runtime, core, task, total):
     await core.close()
-    with pytest.raises(runtime.RpcConnectionLostError):
+    with pytest.raises(runtime.WebSocketConnectionLostError):
         await task
 
 
@@ -193,7 +195,7 @@ async def test_retry_backoff_stays_within_logical_deadline_and_cleans_up(
             async def request(self, method, params=None, *, metadata=None):
                 nonlocal calls
                 calls += 1
-                raise pool_runtime.RpcConnectionLostError(sent=False)
+                raise pool_runtime.WebSocketConnectionLostError(sent=False)
 
         transport = Flaky()
 
@@ -207,8 +209,8 @@ async def test_retry_backoff_stays_within_logical_deadline_and_cleans_up(
         source = SimpleNamespace(
             get=acquire, close=transport.close, request_timeout=5, retry_delay=delay
         )
-        core = pool_runtime.RpcClientCore(source, retry_attempts=3)
-        route = pool_runtime.RpcRouteInfo(
+        core = pool_runtime.WebSocketClientCore(source, retry_attempts=3)
+        route = pool_runtime.WebSocketRouteInfo(
             method="work", result_adapter=TypeAdapter(str)
         )
         task = asyncio.create_task(core.request(route))
@@ -248,10 +250,10 @@ async def test_per_attempt_timeout_can_retry_without_resetting_total_budget(
             request_timeout=5,
             retry_delay=lambda _: 0,
         )
-        core = pool_runtime.RpcClientCore(
+        core = pool_runtime.WebSocketClientCore(
             source, retry_attempts=1, retry_attempt_timeout=1
         )
-        route = pool_runtime.RpcRouteInfo(
+        route = pool_runtime.WebSocketRouteInfo(
             method="read", result_adapter=TypeAdapter(str), idempotent=True
         )
         task = asyncio.create_task(core.request(route))

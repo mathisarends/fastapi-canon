@@ -25,13 +25,13 @@ from .connection import (
 )
 from .endpoints import (
     ENDPOINT_ATTRIBUTE,
-    RpcAnyEndpoint,
-    RpcSocketEndpoint,
-    RpcStreamEndpoint,
+    AnyEndpoint,
+    SocketEndpoint,
+    StreamEndpoint,
 )
 from .streams import (
-    RpcInputEndMessage,
-    RpcInputMessageType,
+    InputEndMessage,
+    InputMessageType,
 )
 from .websocket import CLOSE_CODES
 
@@ -377,14 +377,14 @@ class InMemorySocketFactory:
 class CallFailed(CanonError):
     def __init__(
         self,
-        rpc_code: int,
+        numeric_code: int,
         code: str,
         message: str,
         *,
         details: Any = None,
         problem: Problem | None = None,
     ) -> None:
-        self.rpc_code = rpc_code
+        self.numeric_code = numeric_code
         self.code = code
         self.message = message
         self.details = details
@@ -540,7 +540,7 @@ class WebSocketTestClient:
         if not self._input:
             raise TypeError("end_input() is only available for streams with input")
         await self.socket.client_send(
-            RpcInputEndMessage(type=RpcInputMessageType.END).model_dump_json()
+            InputEndMessage(type=InputMessageType.END).model_dump_json()
         )
 
     async def closed(self) -> tuple[ConnectionClose, str] | None:
@@ -573,20 +573,20 @@ class WebSocketTestClient:
         return SocketClosed(self.socket.closed)
 
 
-def _capabilities(endpoint: RpcAnyEndpoint | None) -> _Capabilities:
+def _capabilities(endpoint: AnyEndpoint | None) -> _Capabilities:
     match endpoint:
-        case RpcSocketEndpoint():
+        case SocketEndpoint():
             return _Capabilities(socket=True, stream=True, input=False)
-        case RpcStreamEndpoint():
+        case StreamEndpoint():
             return _Capabilities(
                 socket=False, stream=True, input=endpoint.stream.has_input
             )
     return _Capabilities(socket=False, stream=False, input=False)
 
 
-def _endpoint_at(app: ASGIApp, path: str) -> RpcAnyEndpoint | None:
+def _endpoint_at(app: ASGIApp, path: str) -> AnyEndpoint | None:
     for effective_path, route in iter_contract_routes(getattr(app, "routes", ())):
-        endpoint: RpcAnyEndpoint | None = getattr(
+        endpoint: AnyEndpoint | None = getattr(
             getattr(route, "endpoint", None), ENDPOINT_ATTRIBUTE, None
         )
         if endpoint is not None and compile_path(effective_path)[0].fullmatch(path):

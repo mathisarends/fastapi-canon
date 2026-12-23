@@ -44,40 +44,40 @@ def render_package_init(
     imports = Imports(relative_to=options.package)
     imports.add(
         runtime_module(options),
-        "RpcStream",
-        "RpcClientError",
-        "RpcClientMiddleware",
-        "RpcTransport",
-        "RpcConnectionState",
-        "RpcNotificationOverflowHandler",
-        "RpcClientCall",
-        "RpcClientCallOutcome",
-        "RpcConnectError",
-        "RpcConnectionLostError",
-        "RpcNotificationValidationError",
-        "RpcRemoteError",
-        "RpcRequestTimeoutError",
-        "RpcResponseValidationError",
-        "RpcTransportError",
+        "WebSocketStream",
+        "WebSocketClientError",
+        "WebSocketClientMiddleware",
+        "ClientTransport",
+        "WebSocketConnectionState",
+        "WebSocketNotificationOverflowHandler",
+        "WebSocketClientCall",
+        "WebSocketClientCallOutcome",
+        "WebSocketConnectError",
+        "WebSocketConnectionLostError",
+        "WebSocketNotificationValidationError",
+        "WebSocketRemoteError",
+        "WebSocketRequestTimeoutError",
+        "WebSocketResponseValidationError",
+        "WebSocketTransportError",
     )
     imports.add(f"{options.package}.client", client_name)
     exported = [
         client_name,
-        "RpcClientMiddleware",
-        "RpcTransport",
-        "RpcStream",
-        "RpcClientError",
-        "RpcConnectionState",
-        "RpcNotificationOverflowHandler",
-        "RpcClientCall",
-        "RpcClientCallOutcome",
-        "RpcConnectError",
-        "RpcConnectionLostError",
-        "RpcNotificationValidationError",
-        "RpcRemoteError",
-        "RpcRequestTimeoutError",
-        "RpcResponseValidationError",
-        "RpcTransportError",
+        "WebSocketClientMiddleware",
+        "ClientTransport",
+        "WebSocketStream",
+        "WebSocketClientError",
+        "WebSocketConnectionState",
+        "WebSocketNotificationOverflowHandler",
+        "WebSocketClientCall",
+        "WebSocketClientCallOutcome",
+        "WebSocketConnectError",
+        "WebSocketConnectionLostError",
+        "WebSocketNotificationValidationError",
+        "WebSocketRemoteError",
+        "WebSocketRequestTimeoutError",
+        "WebSocketResponseValidationError",
+        "WebSocketTransportError",
     ]
     imports.add(
         runtime_module(options),
@@ -124,10 +124,10 @@ def render_package_init(
         )
         imports.add(
             runtime_module(options),
-            "RpcStreamClosed",
-            "RpcStreamFailed",
-            "RpcStreamRefused",
-            "RpcStreamsUnavailableError",
+            "WebSocketStreamClosed",
+            "WebSocketStreamFailed",
+            "WebSocketStreamRefused",
+            "WebSocketStreamsUnavailableError",
         )
         exported.extend(
             [
@@ -140,10 +140,10 @@ def render_package_init(
                 "BinaryStreamName",
                 "BinaryStreamOpener",
                 "BinaryStreamTransport",
-                "RpcStreamClosed",
-                "RpcStreamFailed",
-                "RpcStreamRefused",
-                "RpcStreamsUnavailableError",
+                "WebSocketStreamClosed",
+                "WebSocketStreamFailed",
+                "WebSocketStreamRefused",
+                "WebSocketStreamsUnavailableError",
                 "streams",
             ]
         )
@@ -156,10 +156,10 @@ def render_package_init(
         stream_errors = [
             name
             for name in (
-                "RpcStreamClosed",
-                "RpcStreamFailed",
-                "RpcStreamRefused",
-                "RpcStreamsUnavailableError",
+                "WebSocketStreamClosed",
+                "WebSocketStreamFailed",
+                "WebSocketStreamRefused",
+                "WebSocketStreamsUnavailableError",
             )
             if name not in exported
         ]

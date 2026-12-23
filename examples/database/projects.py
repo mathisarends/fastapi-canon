@@ -52,7 +52,7 @@ def create_app(services: Provider) -> FastAPI:
     async def remove(project_id: int, delete_project: Inject[DeleteProject]) -> bool:
         return await delete_project(project_id)
 
-    ws = WebSocket("/rpc", namespaces=[projects])
+    ws = WebSocket("/ws", namespaces=[projects])
     feature = Feature(
         name="projects", routers=[router], sockets=[ws], providers=[services]
     )

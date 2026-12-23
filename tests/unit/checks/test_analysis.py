@@ -806,7 +806,7 @@ def endpoint():
     assert "api.missing" in report.operations[0].diagnostics[0].message
 
 
-def test_nested_gates_declare_predicate_failures_for_http_and_rpc(
+def test_nested_gates_declare_predicate_failures_for_http_and_websocket(
     tmp_path: Path,
 ) -> None:
     report = analyze(

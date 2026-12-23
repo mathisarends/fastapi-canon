@@ -192,7 +192,7 @@ Use [`WebSocketTestClient`](13-transports.md#test-the-application) with
 
 ## Contract and generated clients
 
-Sockets and binary streams work without an RPC endpoint. Set the base URL once on
+Sockets and binary streams work without a method namespace. Set the base URL once on
 `connect()` or on the app SDK. Pass required path arguments unescaped to each method.
 
 ```python
@@ -215,7 +215,7 @@ for await (const message of socket) {
 ```
 
 Leaving the block closes the socket. The loop ends when the server closes normally.
-Other closes raise `RpcStreamRefused` (1008) or `RpcStreamFailed` with `code` and
+Other closes raise `WebSocketStreamRefused` (1008) or `WebSocketStreamFailed` with `code` and
 `reason`. Sockets do not reconnect.
 
 ## Typed protocol clients

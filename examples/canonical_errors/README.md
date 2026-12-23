@@ -1,7 +1,7 @@
 # Projects API
 
 Try the [quickstart](../../docs/01-quickstart.md) with HTTP, SSE and WebSocket
-RPC. Start the server from the repository root.
+WebSockets. Start the server from the repository root.
 
 ```console
 uv run --frozen uvicorn examples.canonical_errors.app:app --reload
@@ -22,7 +22,7 @@ Project 0 fails before streaming. Project 2 emits one event and then raises
 
 ## Replace a version-1 SDK consumer
 
-The same configuration also generates standalone SSE and RPC clients.
+The same configuration also generates standalone SSE and WebSocket clients.
 From the repository root, run the Python consumer or compile the browser example.
 
 ```console
@@ -32,7 +32,7 @@ pnpm exec tsc -p examples/canonical_errors/tsconfig.json
 
 [consumer.py](consumer.py) borrows an HTTPX2 pool and closes the stream on early
 exit. [consumer.ts](consumer.ts) reads problems across clients with `problemOf`.
-Supply your own `refreshSession` and close each `openProjectsRpc` connection
+Supply your own `refreshSession` and close each `openProjectsWebSocket` connection
 in `finally`. Enable `shared: true` only when reconnection is safe. Replace the
 connection when the signed-in user changes.
 

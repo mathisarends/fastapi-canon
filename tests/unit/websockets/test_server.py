@@ -7,18 +7,18 @@ from typing import Any
 import pytest
 from fastapi_canon import Error, WebSocketNamespace
 from fastapi_canon.websockets import Limits, Middleware
-from fastapi_canon.websockets.envelopes import RpcFailure, RpcSuccess
+from fastapi_canon.websockets.envelopes import CallFailure, CallSuccess
 from fastapi_canon.websockets.errors import (
-    RpcErrorCode,
+    CallErrorCode,
 )
-from fastapi_canon.websockets.server import RpcServer
+from fastapi_canon.websockets.server import WebSocketServer
 from pydantic import BaseModel
 
 from tests.fixtures.lifetimes import cancelling
-from tests.fixtures.rpc import server_for
+from tests.fixtures.websocket_calls import server_for
 from tests.unit.websockets.conftest import (
     UNKNOWN_GREETING,
-    GreetingRpcMethod,
+    GreetingMethod,
     GreetingState,
     SayParams,
     greeting_app,
@@ -26,7 +26,7 @@ from tests.unit.websockets.conftest import (
 from tests.unit.websockets.deadlines import ControlledDeadlines
 
 
-def _server(handler: GreetingState) -> RpcServer:
+def _server(handler: GreetingState) -> WebSocketServer:
     return server_for(greeting_app, handler)
 
 
@@ -84,7 +84,7 @@ async def test_deadlines_include_semaphore_wait_and_method_none_disables_default
             clock.expire(second)
             response = await asyncio.wait_for(waiting, 1)
             assert response["error"]["data"]["code"] == "request_timeout"
-            assert response["error"]["code"] == RpcErrorCode.SERVER_ERROR
+            assert response["error"]["code"] == CallErrorCode.SERVER_ERROR
             assert not queued_ran
             clock.expire(first)
             assert (await running)["error"]["data"]["code"] == "request_timeout"
@@ -99,7 +99,7 @@ async def test_deadline_cancels_dependency_resolution_and_exits_its_scope(monkey
 
     async with asyncio.timeout(10):
         from fastapi_canon import Inject
-        from fastapi_canon.websockets.errors import RpcRequestTimeoutError
+        from fastapi_canon.websockets.errors import RequestTimeoutError
 
         clock = ControlledDeadlines(monkeypatch)
         resolving = asyncio.Event()
@@ -131,7 +131,7 @@ async def test_deadline_cancels_dependency_resolution_and_exits_its_scope(monkey
         await resolving.wait()
         clock.expire(waiting)
         response = await asyncio.wait_for(task, 1)
-        assert response.error.data.code == RpcRequestTimeoutError.code
+        assert response.error.data.code == RequestTimeoutError.code
         assert exited.is_set()
 
 
@@ -206,8 +206,8 @@ async def test_deep_any_params_and_recursive_models_have_controlled_outcomes(cap
     rejected = await server.handle(
         {"jsonrpc": "2.0", "id": 2, "method": "deep.recursive", "params": nested}
     )
-    assert isinstance(accepted, RpcSuccess)
-    assert rejected.error.code == RpcErrorCode.INVALID_PARAMS
+    assert isinstance(accepted, CallSuccess)
+    assert rejected.error.code == CallErrorCode.INVALID_PARAMS
     assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
 
 
@@ -221,9 +221,9 @@ async def test_deep_any_params_and_recursive_models_have_controlled_outcomes(cap
 )
 async def test_positional_params_are_invalid_params(handler, params) -> None:
     response = await _server(handler).handle(
-        {"jsonrpc": "2.0", "id": 7, "method": GreetingRpcMethod.SAY, "params": params}
+        {"jsonrpc": "2.0", "id": 7, "method": GreetingMethod.SAY, "params": params}
     )
-    assert response.error.code == RpcErrorCode.INVALID_PARAMS
+    assert response.error.code == CallErrorCode.INVALID_PARAMS
     assert response.id == 7
 
 
@@ -234,12 +234,12 @@ async def test_a_request_is_answered_with_its_result(
         {
             "jsonrpc": "2.0",
             "id": 7,
-            "method": GreetingRpcMethod.SAY,
+            "method": GreetingMethod.SAY,
             "params": {"name": "M"},
         }
     )
 
-    assert isinstance(response, RpcSuccess)
+    assert isinstance(response, CallSuccess)
     assert response.id == 7
     assert response.result is not None
     assert response.result.text == "Hello, M!"
@@ -272,12 +272,12 @@ async def test_middleware_receives_request_outcome_and_duration(
         {
             "jsonrpc": "2.0",
             "id": 7,
-            "method": GreetingRpcMethod.SAY,
+            "method": GreetingMethod.SAY,
             "params": {"name": "M"},
         }
     )
 
-    assert instrumentation.requests[0].method == GreetingRpcMethod.SAY
+    assert instrumentation.requests[0].method == GreetingMethod.SAY
     assert instrumentation.requests[0].request_id == 7
     assert instrumentation.requests[0].notification is False
     assert instrumentation.responses[0].request is instrumentation.requests[0]
@@ -289,7 +289,7 @@ async def test_a_notification_is_served_without_a_response(
     handler: GreetingState,
 ) -> None:
     response = await _server(handler).handle(
-        {"jsonrpc": "2.0", "method": GreetingRpcMethod.SAY, "params": {"name": "M"}}
+        {"jsonrpc": "2.0", "method": GreetingMethod.SAY, "params": {"name": "M"}}
     )
 
     assert response is None
@@ -301,18 +301,18 @@ async def test_an_unknown_method_becomes_a_failure(handler: GreetingState) -> No
         {"jsonrpc": "2.0", "id": 1, "method": "greeting.unknown", "params": {}}
     )
 
-    assert isinstance(response, RpcFailure)
+    assert isinstance(response, CallFailure)
     assert response.id == 1
-    assert response.error.code == RpcErrorCode.METHOD_NOT_FOUND
+    assert response.error.code == CallErrorCode.METHOD_NOT_FOUND
 
 
 async def test_invalid_params_become_a_failure(handler: GreetingState) -> None:
     response = await _server(handler).handle(
-        {"jsonrpc": "2.0", "id": 1, "method": GreetingRpcMethod.SAY, "params": {}}
+        {"jsonrpc": "2.0", "id": 1, "method": GreetingMethod.SAY, "params": {}}
     )
 
-    assert isinstance(response, RpcFailure)
-    assert response.error.code == RpcErrorCode.INVALID_PARAMS
+    assert isinstance(response, CallFailure)
+    assert response.error.code == CallErrorCode.INVALID_PARAMS
     assert "params.name" in response.error.message
 
 
@@ -321,8 +321,8 @@ async def test_a_malformed_envelope_becomes_an_invalid_request(
 ) -> None:
     response = await _server(handler).handle({"id": 1, "method": "x"})
 
-    assert isinstance(response, RpcFailure)
-    assert response.error.code == RpcErrorCode.INVALID_REQUEST
+    assert isinstance(response, CallFailure)
+    assert response.error.code == CallErrorCode.INVALID_REQUEST
 
 
 async def test_a_declared_error_goes_on_the_wire_as_declared(
@@ -332,13 +332,13 @@ async def test_a_declared_error_goes_on_the_wire_as_declared(
         {
             "jsonrpc": "2.0",
             "id": 1,
-            "method": GreetingRpcMethod.FORGET,
+            "method": GreetingMethod.FORGET,
             "params": {"name": "M"},
         }
     )
 
-    assert isinstance(response, RpcFailure)
-    assert response.error.code == RpcErrorCode.SERVER_ERROR
+    assert isinstance(response, CallFailure)
+    assert response.error.code == CallErrorCode.SERVER_ERROR
     assert response.error.message == UNKNOWN_GREETING.title
     assert response.error.data.problem.code == "unknown_greeting"
     assert response.error.data.problem.detail == "Unknown greeting: M"
@@ -351,10 +351,10 @@ async def test_unmapped_handler_failures_stay_internal(caplog) -> None:
             {"jsonrpc": "2.0", "id": 1, "method": "greeting.break"}
         )
 
-    assert isinstance(response, RpcFailure)
-    assert response.error.code == RpcErrorCode.INTERNAL_ERROR
+    assert isinstance(response, CallFailure)
+    assert response.error.code == CallErrorCode.INTERNAL_ERROR
     assert response.error.message == "Internal error"
-    assert "RPC operation greeting.break failed" in caplog.text
+    assert "WebSocket operation greeting.break failed" in caplog.text
     assert "BreakageError: boom" in caplog.text
 
 
@@ -363,7 +363,7 @@ async def test_a_non_object_payload_fails_without_an_id(
 ) -> None:
     response = await _server(handler).handle("nonsense")
 
-    assert isinstance(response, RpcFailure)
+    assert isinstance(response, CallFailure)
     assert response.id is None
 
 
@@ -374,7 +374,7 @@ async def test_a_boolean_id_on_a_failed_request_is_not_echoed_back(
         {"jsonrpc": "2.0", "id": True, "method": "greeting.unknown", "params": {}}
     )
 
-    assert isinstance(response, RpcFailure)
+    assert isinstance(response, CallFailure)
     assert response.id is None
 
 
@@ -417,8 +417,8 @@ async def test_a_validation_error_in_handler_is_internal(caplog) -> None:
             }
         )
 
-    assert isinstance(response, RpcFailure)
-    assert response.error.code == RpcErrorCode.INTERNAL_ERROR
+    assert isinstance(response, CallFailure)
+    assert response.error.code == CallErrorCode.INTERNAL_ERROR
     assert "ValidationError" in caplog.text
 
 
@@ -434,8 +434,8 @@ async def test_invalid_handler_result_is_internal(caplog) -> None:
             {"jsonrpc": "2.0", "id": 1, "method": "result.broken"}
         )
 
-    assert isinstance(response, RpcFailure)
-    assert response.error.code == RpcErrorCode.INTERNAL_ERROR
+    assert isinstance(response, CallFailure)
+    assert response.error.code == CallErrorCode.INTERNAL_ERROR
     assert "ValidationError" in caplog.text
 
 
@@ -453,7 +453,7 @@ async def test_matching_dict_handler_result_is_accepted() -> None:
         {"jsonrpc": "2.0", "id": 1, "method": "result.valid"}
     )
 
-    assert isinstance(response, RpcSuccess)
+    assert isinstance(response, CallSuccess)
     assert response.result.value == 3
 
 
@@ -491,8 +491,8 @@ async def test_batch_size_limit_rejects_batch() -> None:
     response = await server.handle(
         [{"jsonrpc": "2.0", "id": 1, "method": "greeting.break"}]
     )
-    assert isinstance(response, RpcFailure)
-    assert response.error.code == RpcErrorCode.INVALID_REQUEST
+    assert isinstance(response, CallFailure)
+    assert response.error.code == CallErrorCode.INVALID_REQUEST
 
 
 @pytest.mark.parametrize(
@@ -500,7 +500,7 @@ async def test_batch_size_limit_rejects_batch() -> None:
     [(), (Error(error=LookupError, status=404, code="missing"),)],
     ids=["plain", "unrelated-canon-error"],
 )
-async def test_internal_failure_has_a_stable_rpc_payload(raises) -> None:
+async def test_internal_failure_has_a_stable_websocket_payload(raises) -> None:
     channel = WebSocketNamespace()
 
     @channel.method(raises=raises)
@@ -511,7 +511,7 @@ async def test_internal_failure_has_a_stable_rpc_payload(raises) -> None:
         response = await server_for(channel).handle(
             {"jsonrpc": "2.0", "id": 1, "method": "fail"}
         )
-    assert isinstance(response, RpcFailure)
+    assert isinstance(response, CallFailure)
     assert response.error.model_dump(mode="json") == {
         "code": -32603,
         "message": "Internal error",

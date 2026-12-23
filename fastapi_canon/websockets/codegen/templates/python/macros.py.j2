@@ -15,18 +15,18 @@
 
 {% macro operation(route) %}{% set names = route.params | map(attribute="name") | map("identifier") | list %}{% set receiver = "_self" if "self" in names or route.accepts_extra_params else "self" %}    async def {{ route.operation_name | identifier }}({{ param_signature(route, receiver) }}) -> {{ route.result | annotation }}:
 {% set description = route.summary or route.description %}{% if description %}        """{{ description | docstring }}"""
-{% endif %}{{ params_body(route, names) }}        {{ "await" if route.result | null_type else "return await" }} {{ receiver }}._rpc.request(
+{% endif %}{{ params_body(route, names) }}        {{ "await" if route.result | null_type else "return await" }} {{ receiver }}._core.request(
             {{ route.method_member }},
 {% if route.params_model is not none %}            params=params,
 {% endif %}        )
 {% endmacro %}
 
-{% macro notification(event) %}{% if event.subscription %}{% set names = event.params | map(attribute="name") | map("identifier") | list %}{% set receiver = "_self" if "self" in names or event.accepts_extra_params else "self" %}    def {{ event.operation_name | identifier }}({{ param_signature(event, receiver) }}) -> RpcStream[{{ event.payload | annotation }}]:
+{% macro notification(event) %}{% if event.subscription %}{% set names = event.params | map(attribute="name") | map("identifier") | list %}{% set receiver = "_self" if "self" in names or event.accepts_extra_params else "self" %}    def {{ event.operation_name | identifier }}({{ param_signature(event, receiver) }}) -> WebSocketStream[{{ event.payload | annotation }}]:
 {% if event.summary %}        """{{ event.summary | docstring }}"""
-{% endif %}{{ params_body(event, names) }}        return {{ receiver }}._rpc.open_message_stream({{ event.rpc_name | constant }}{% if event.params_model is not none %}, params=params{% endif %})
+{% endif %}{{ params_body(event, names) }}        return {{ receiver }}._core.open_message_stream({{ event.wire_name | constant }}{% if event.params_model is not none %}, params=params{% endif %})
 {% else %}    def {{ event.operation_name | identifier }}(self) -> AsyncIterator[{{ event.payload | annotation }}]:
 {% if event.summary %}        """{{ event.summary | docstring }}"""
-{% endif %}        return self._rpc.subscribe({{ event.rpc_name | constant }})
+{% endif %}        return self._core.subscribe({{ event.wire_name | constant }})
 {% endif %}{% endmacro %}
 
 {% macro stream(item) %}{% set inline_signature = "    def " ~ (item.operation_name | identifier) ~ "(self) -> AbstractAsyncContextManager[" ~ (item | stream_connection) ~ "]:" %}{% if not item.call_variables and inline_signature | length <= 88 %}{{ inline_signature }}
@@ -39,12 +39,12 @@
 {% endif %}        return open_binary_stream(
             resolve_stream_endpoint(
                 BINARY_STREAMS[BinaryStreamName.{{ item.name | constant }}],
-                self._rpc.variables,
+                self._core.variables,
 {% if item.call_variables %}                {
 {% for variable in item.call_variables %}                    {{ variable.name | literal }}: {{ variable.name | identifier }},
 {% endfor %}                },
 {% endif %}            ),
-            self._rpc.stream_opener,
+            self._core.stream_opener,
             {{ item | stream_connection }},
         )
 {% endmacro %}
@@ -64,22 +64,22 @@
             open_socket(
                 resolve_socket_endpoint(
                     SOCKETS[SocketName.{{ item.name | constant }}],
-                    self._rpc.variables,
+                    self._core.variables,
 {% if item.call_variables %}                    {
 {% for variable in item.call_variables %}                        {{ variable.name | literal }}: {{ variable.name | identifier }},
 {% endfor %}                    },
 {% endif %}                ),
-                self._rpc.socket_opener,
+                self._core.socket_opener,
             )
         )
 {% else %}        return open_socket(
             resolve_socket_endpoint(
                 SOCKETS[SocketName.{{ item.name | constant }}],
-                self._rpc.variables,
+                self._core.variables,
 {% if item.call_variables %}                {
 {% for variable in item.call_variables %}                    {{ variable.name | literal }}: {{ variable.name | identifier }},
 {% endfor %}                },
 {% endif %}            ),
-            self._rpc.socket_opener,
+            self._core.socket_opener,
         )
 {% endif %}{% endmacro %}

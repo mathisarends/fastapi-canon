@@ -41,7 +41,7 @@ have no HTTP request or authenticated identity. Pass business IDs in the job.
 
 ## Consume an outbox
 
-An HTTP request or WebSocket RPC can save a user and record `UserCreated`
+An HTTP request or WebSocket call can save a user and record `UserCreated`
 [in one transaction](09-database.md#transactional-outbox). The application
 supplies a source that reads committed events.
 

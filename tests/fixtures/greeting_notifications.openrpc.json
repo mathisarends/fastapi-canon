@@ -7,8 +7,8 @@
   },
   "servers": [
     {
-      "name": "rpc",
-      "url": "ws://test/rpc",
+      "name": "websocket",
+      "url": "ws://test/ws",
       "x-canon-transport": {
         "type": "websocket",
         "messageEncoding": "json"
@@ -36,10 +36,10 @@
           "$ref": "#/components/schemas/SayResult"
         }
       },
-      "x-rpc-request-schema": {
+      "x-canon-request-schema": {
         "$ref": "#/components/schemas/SayRequest"
       },
-      "x-rpc-params-schema": {
+      "x-canon-params-schema": {
         "$ref": "#/components/schemas/SayParams"
       }
     },
@@ -63,10 +63,10 @@
           "type": "null"
         }
       },
-      "x-rpc-request-schema": {
+      "x-canon-request-schema": {
         "$ref": "#/components/schemas/ForgetRequest"
       },
-      "x-rpc-params-schema": {
+      "x-canon-params-schema": {
         "$ref": "#/components/schemas/ForgetParams"
       },
       "errors": [
@@ -92,7 +92,7 @@
           "$ref": "#/components/schemas/GreetedResult"
         }
       },
-      "x-rpc-request-schema": {
+      "x-canon-request-schema": {
         "$ref": "#/components/schemas/GreetedNamesRequest"
       }
     },
@@ -107,7 +107,7 @@
           "type": "null"
         }
       },
-      "x-rpc-request-schema": {
+      "x-canon-request-schema": {
         "$ref": "#/components/schemas/ClearRequest"
       }
     }
@@ -261,7 +261,7 @@
               ]
             },
             "maxProperties": 3,
-            "x-rpc-max-bytes": 4096
+            "x-canon-max-bytes": 4096
           }
         },
         "required": [
@@ -315,7 +315,7 @@
               ]
             },
             "maxProperties": 3,
-            "x-rpc-max-bytes": 4096
+            "x-canon-max-bytes": 4096
           }
         },
         "required": [
@@ -370,7 +370,7 @@
               ]
             },
             "maxProperties": 3,
-            "x-rpc-max-bytes": 4096
+            "x-canon-max-bytes": 4096
           }
         },
         "required": [
@@ -424,7 +424,7 @@
               ]
             },
             "maxProperties": 3,
-            "x-rpc-max-bytes": 4096
+            "x-canon-max-bytes": 4096
           }
         },
         "required": [
@@ -492,13 +492,13 @@
       }
     }
   },
-  "x-rpc-protocol-version": 1,
-  "x-rpc-heartbeat": {
+  "x-canon-protocol-version": 1,
+  "x-canon-heartbeat": {
     "method": "$/ping",
     "params": {},
     "result": null
   },
-  "x-rpc-request-metadata": {
+  "x-canon-request-metadata": {
     "version": 1,
     "location": "envelope",
     "member": "meta",
@@ -509,7 +509,7 @@
       "baggage"
     ]
   },
-  "x-rpc-request-cancellation": {
+  "x-canon-request-cancellation": {
     "method": "$/cancelRequest",
     "notification": true,
     "params": {
@@ -532,7 +532,7 @@
       "x-canon-code": "request_cancelled"
     }
   },
-  "x-rpc-notifications": [
+  "x-canon-notifications": [
     {
       "name": "greeting.changed",
       "payload": {
@@ -544,8 +544,8 @@
       "summary": "Publish a greeting change."
     }
   ],
-  "x-rpc-streams": [],
-  "x-rpc-notification-types": [
+  "x-canon-streams": [],
+  "x-canon-notification-types": [
     {
       "name": "greeting.said",
       "payload": {

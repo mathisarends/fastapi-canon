@@ -61,7 +61,7 @@ def validate(
         )
     if len(ir.servers) > 1:
         unassigned = [
-            item.rpc_name
+            item.wire_name
             for item in chain[RouteDecl | NotificationDecl](
                 ir.operations, ir.notifications
             )
@@ -109,19 +109,19 @@ def validate(
             for node in nodes
         ),
         *(
-            NameBinding(route.rpc_name, typescript_identifier(route.operation_name))
+            NameBinding(route.wire_name, typescript_identifier(route.operation_name))
             for route in view.operations
         ),
         *(
-            NameBinding(event.rpc_name, typescript_identifier(event.operation_name))
+            NameBinding(event.wire_name, typescript_identifier(event.operation_name))
             for event in view.notifications
         ),
         *(
-            NameBinding(stream.rpc_name, typescript_identifier(stream.operation_name))
+            NameBinding(stream.wire_name, typescript_identifier(stream.operation_name))
             for stream in view.streams
         ),
         *(
-            NameBinding(socket.rpc_name, typescript_identifier(socket.operation_name))
+            NameBinding(socket.wire_name, typescript_identifier(socket.operation_name))
             for socket in view.sockets
         ),
     ]
@@ -203,22 +203,22 @@ _RUNTIME_NAMES = frozenset(
         "TransportError",
         "WebSocketCredentials",
         "WebSocketCredentialsProvider",
-        "RpcClientCore",
-        "RpcStream",
-        "RpcClientCall",
-        "RpcClientCallOutcome",
-        "RpcClientMiddleware",
-        "RpcResponseValidationError",
-        "RpcConnectionState",
-        "RpcNotificationOverflowHandler",
-        "RpcClientError",
-        "RpcConnectError",
-        "RpcConnectionLostError",
-        "RpcRemoteError",
-        "RpcRequestTimeoutError",
-        "RpcRequestOptions",
-        "RpcRouteInfo",
-        "RpcTransport",
-        "RpcTransportError",
+        "WebSocketClientCore",
+        "WebSocketStream",
+        "WebSocketClientCall",
+        "WebSocketClientCallOutcome",
+        "WebSocketClientMiddleware",
+        "WebSocketResponseValidationError",
+        "WebSocketConnectionState",
+        "WebSocketNotificationOverflowHandler",
+        "WebSocketClientError",
+        "WebSocketConnectError",
+        "WebSocketConnectionLostError",
+        "WebSocketRemoteError",
+        "WebSocketRequestTimeoutError",
+        "WebSocketRequestOptions",
+        "WebSocketRouteInfo",
+        "ClientTransport",
+        "WebSocketTransportError",
     }
 )

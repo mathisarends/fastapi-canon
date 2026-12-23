@@ -11,7 +11,7 @@ from .schema import SchemaTypes
 from .transports import MODELS, SIGNAL, Transports, include_runtime
 
 
-def rpc_transport(
+def websocket_transport(
     result: Transports,
     document: dict[str, Any],
     types: SchemaTypes,
@@ -33,12 +33,12 @@ def rpc_transport(
         named_types,
     )
     from fastapi_canon.websockets.codegen.typescript import (
+        call_signature,
         render_files,
-        rpc_method_signature,
         typescript_identifier,
     )
 
-    document = types.models.transport_document(document, rpc=True)
+    document = types.models.transport_document(document, websocket=True)
     ir = build_ir(document)
     if not (ir.operations or ir.notifications or ir.binary_streams or ir.sockets):
         return
@@ -49,16 +49,16 @@ def rpc_transport(
     files = render_files(
         ir,
         TypeScriptClientOptions(
-            client_name="RpcClient",
+            client_name="WebSocketClient",
             bindings=tuple(map(load_binding, bindings)),
             contract=contract,
         ),
-        shared_models=SharedModels(module=MODELS, names=types.models.rpc_names()),
+        shared_models=SharedModels(module=MODELS, names=types.models.websocket_names()),
     )
     files["problem.ts"] = 'export * from "../problem.js";\n'
-    include_runtime(result, "rpc", files)
+    include_runtime(result, "websocket", files)
     if any(v.name == "baseUrl" for v in connect_variables(ir)):
-        result.flags.add("rpcBase")
+        result.flags.add("websocketBase")
     if ir.sockets:
         result.flags.add("sockets")
     if ir.binary_streams:
@@ -72,12 +72,12 @@ def rpc_transport(
         if isinstance(op, RouteDecl) or (
             isinstance(op, NotificationDecl) and op.subscription
         ):
-            signature = rpc_method_signature(op, model_name=lambda name: f"M.{name}")
+            signature = call_signature(op, model_name=lambda name: f"M.{name}")
             if isinstance(op, RouteDecl):
-                imports.add("RpcRequestOptions")
+                imports.add("WebSocketRequestOptions")
                 payload = op.result
             else:
-                imports.add("RpcStream")
+                imports.add("WebSocketStream")
                 payload = op.payload
             if signature.params is not None or named_types(payload):
                 imports.add("models")
@@ -85,13 +85,15 @@ def rpc_transport(
             returns = signature.returns
             passed = ", ".join(signature.arguments)
         else:
-            imports.add("rpc")
-            method = "RpcClient" + "".join(f'["{part}"]' for part in path)
+            imports.add("websocket")
+            method = "WebSocketClient" + "".join(f'["{part}"]' for part in path)
             returns = f"ReturnType<{method}>"
             arguments = (Argument(text=f"...args: Parameters<{method}>"),)
             passed = "...args"
         body = call(
-            "return this.rpc().then", [f"(c) => c.{member}({passed})"], BODY_INDENT
+            "return this.websocket().then",
+            [f"(c) => c.{member}({passed})"],
+            BODY_INDENT,
         )
         if isinstance(op, NotificationDecl) and not op.subscription:
             result.flags.add("notifications")
@@ -99,14 +101,14 @@ def rpc_transport(
             arguments = (Argument(text="options?: { signal?: AbortSignal }"),)
             body = call(
                 "return observe",
-                [f"() => this.rpc().then((c) => c.{member}())", SIGNAL],
+                [f"() => this.websocket().then((c) => c.{member}())", SIGNAL],
                 BODY_INDENT,
             )
         session = op.session if isinstance(op, RouteDecl | NotificationDecl) else None
         result.operations.append(
             SdkOperation(
-                path=path if len(path) > 1 else ("rpc", *path),
-                source="rpc:" + op.rpc_name,
+                path=path if len(path) > 1 else ("websocket", *path),
+                source="websocket:" + op.wire_name,
                 session=None
                 if session is None
                 else tuple(map(typescript_identifier, session.split("."))),
@@ -117,7 +119,7 @@ def rpc_transport(
                 doc=operation_doc(
                     op.summary,
                     "" if isinstance(op, NotificationDecl) else op.description,
-                    f"RPC {op.rpc_name}",
+                    f"WebSocket {op.wire_name}",
                 ),
             )
         )

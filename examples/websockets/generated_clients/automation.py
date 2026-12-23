@@ -161,8 +161,8 @@ async def cdp(socket: Inject[Socket]) -> None:
         await socket.send(message)
 
 
-tasks_socket = WebSocket("/automation/rpc", namespaces=[tasks], name="production")
-tabs_socket = WebSocket("/browser/rpc", namespaces=[tabs], name="browser")
+tasks_socket = WebSocket("/automation/ws", namespaces=[tasks], name="production")
+tabs_socket = WebSocket("/browser/ws", namespaces=[tabs], name="browser")
 screencast_socket = WebSocket(
     "/browser/stream",
     namespaces=[screencast],

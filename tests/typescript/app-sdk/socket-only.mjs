@@ -5,9 +5,9 @@ const baseUrl = process.argv[2];
 const opened = [];
 const api = createClient({
   baseUrl,
-  rpc: {
+  websocket: {
     socketFactory() {
-      throw new Error("Unexpected RPC connection");
+      throw new Error("Unexpected WebSocket connection");
     },
     socketConnectionFactory(url, protocols) {
       opened.push([String(url), protocols]);

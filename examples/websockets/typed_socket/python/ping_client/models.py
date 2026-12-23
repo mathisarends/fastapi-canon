@@ -8,17 +8,17 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 
-class RpcModel(BaseModel):
+class WireModel(BaseModel):
     model_config = ConfigDict(validate_by_name=True)
 
 
-class Ping(RpcModel):
+class Ping(WireModel):
     model_config = ConfigDict(extra="forbid")
     type: Literal["ping"] = "ping"
     value: int
 
 
-class Pong(RpcModel):
+class Pong(WireModel):
     model_config = ConfigDict(extra="forbid")
     type: Literal["pong"] = "pong"
     value: int

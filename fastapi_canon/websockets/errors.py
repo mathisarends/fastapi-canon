@@ -26,7 +26,7 @@ from .constants import LOGGER_NAME
 logger: logging.Logger = logging.getLogger(LOGGER_NAME)
 
 
-class RpcErrorCode(IntEnum):
+class CallErrorCode(IntEnum):
     PARSE_ERROR = -32700
     INVALID_REQUEST = -32600
     METHOD_NOT_FOUND = -32601
@@ -44,7 +44,7 @@ class RequestMetadataError(CanonError, ValueError):
     pass
 
 
-class RpcValidationIssue(BaseModel):
+class ValidationIssue(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     loc: list[str | int]
@@ -52,22 +52,22 @@ class RpcValidationIssue(BaseModel):
     type: str
 
 
-class RpcMethodNotFound(BaseModel):
+class MethodNotFoundDetails(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     method: str
 
 
-class RpcInvalidParams(BaseModel):
+class InvalidParamsDetails(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    issues: list[RpcValidationIssue]
+    issues: list[ValidationIssue]
 
 
-class RpcError(CanonError):
+class CallError(CanonError):
     code: str = "internal_error"
     title: ClassVar[str] = "Internal error"
-    rpc_code: ClassVar[RpcErrorCode] = RpcErrorCode.SERVER_ERROR
+    numeric_code: ClassVar[CallErrorCode] = CallErrorCode.SERVER_ERROR
 
     def __init__(
         self, details: BaseModel | None = None, *, message: str | None = None
@@ -77,39 +77,39 @@ class RpcError(CanonError):
         super().__init__(self.message)
 
 
-class RpcProblemError(RpcError):
+class CallProblemError(CallError):
     def __init__(self, error: AnyError, problem: Problem) -> None:
         self.problem = problem
         self.code = problem.code
         super().__init__(message=error.title)
 
 
-class RpcParseError(RpcError):
+class ParseError(CallError):
     code = "parse_error"
     title = "Parse error"
-    rpc_code = RpcErrorCode.PARSE_ERROR
+    numeric_code = CallErrorCode.PARSE_ERROR
 
 
-class RpcInvalidRequestError(RpcError):
+class InvalidRequestError(CallError):
     code = "invalid_request"
     title = "Invalid request"
-    rpc_code = RpcErrorCode.INVALID_REQUEST
+    numeric_code = CallErrorCode.INVALID_REQUEST
 
 
-class RpcMethodNotFoundError(RpcError):
+class MethodNotFoundError(CallError):
     code = "method_not_found"
     title = "Method not found"
-    rpc_code = RpcErrorCode.METHOD_NOT_FOUND
+    numeric_code = CallErrorCode.METHOD_NOT_FOUND
 
     def __init__(self, name: str) -> None:
-        super().__init__(RpcMethodNotFound(method=name))
+        super().__init__(MethodNotFoundDetails(method=name))
         self.name = name
 
 
-class RpcInvalidParamsError(RpcError):
+class InvalidParamsError(CallError):
     code = "invalid_params"
     title = "Invalid params"
-    rpc_code = RpcErrorCode.INVALID_PARAMS
+    numeric_code = CallErrorCode.INVALID_PARAMS
 
     def __init__(
         self,
@@ -119,27 +119,27 @@ class RpcInvalidParamsError(RpcError):
     ) -> None:
         issues = [] if error is None else _validation_issues(error)
         super().__init__(
-            RpcInvalidParams(issues=issues),
+            InvalidParamsDetails(issues=issues),
             message=_issue_message(issues) if message is None else message,
         )
 
 
-class RpcInternalError(RpcError):
-    rpc_code = RpcErrorCode.INTERNAL_ERROR
+class InternalError(CallError):
+    numeric_code = CallErrorCode.INTERNAL_ERROR
 
 
-class RpcRequestTimeoutError(RpcError):
+class RequestTimeoutError(CallError):
     code = "request_timeout"
     title = "Request timeout"
 
 
-class RpcRequestCancelledError(RpcError):
+class RequestCancelledError(CallError):
     code = "request_cancelled"
     title = "Request cancelled"
-    rpc_code = RpcErrorCode.REQUEST_CANCELLED
+    numeric_code = CallErrorCode.REQUEST_CANCELLED
 
 
-class RpcServerShuttingDownError(RpcError):
+class ServerShuttingDownError(CallError):
     code = "server_shutting_down"
     title = "Server shutting down"
 
@@ -150,28 +150,32 @@ def operation_error(
     *,
     declared: tuple[AnyError, ...],
     registry: ErrorCatalog,
-) -> RpcError:
-    if isinstance(error, RpcError):
+) -> CallError:
+    if isinstance(error, CallError):
         return error
     catalog = resolved_registry(registry)
     definition = catalog.resolve(error)
     if definition is None:
-        logger.error("RPC operation %s failed", operation, exc_info=error)
-        return RpcInternalError()
+        logger.error("WebSocket operation %s failed", operation, exc_info=error)
+        return InternalError()
     if definition not in declared:
         logger.error(
-            "RPC operation %s raised undeclared error %s", operation, definition.code
+            "WebSocket operation %s raised undeclared error %s",
+            operation,
+            definition.code,
         )
-        return RpcInternalError()
+        return InternalError()
     try:
         problem = problem_for(catalog, error)
     except Exception:
         logger.exception(
-            "RPC error %s failed to render for operation %s", definition.code, operation
+            "WebSocket error %s failed to render for operation %s",
+            definition.code,
+            operation,
         )
-        return RpcInternalError()
+        return InternalError()
     assert problem is not None
-    return RpcProblemError(definition, problem)
+    return CallProblemError(definition, problem)
 
 
 def declared_close(
@@ -184,7 +188,7 @@ def declared_close(
     return CLOSE_BY_CODE[close_code(definition.status)], definition.code
 
 
-def _issue_message(issues: list[RpcValidationIssue]) -> str | None:
+def _issue_message(issues: list[ValidationIssue]) -> str | None:
     if not issues:
         return None
     first = issues[0]
@@ -192,9 +196,9 @@ def _issue_message(issues: list[RpcValidationIssue]) -> str | None:
     return f"Invalid params at {location}: {first.message}"
 
 
-def _validation_issues(error: ValidationError) -> list[RpcValidationIssue]:
+def _validation_issues(error: ValidationError) -> list[ValidationIssue]:
     return [
-        RpcValidationIssue(
+        ValidationIssue(
             loc=list(issue["loc"]), message=issue["msg"], type=issue["type"]
         )
         for issue in error.errors(include_url=False)

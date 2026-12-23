@@ -55,7 +55,7 @@ def analyze(
         ("raises=[missing]", "Other", "", "CAN002"),
     ],
 )
-def test_rpc_subclass_operations_cannot_hide_behind_a_complete_http_operation(
+def test_websocket_subclass_operations_cannot_hide_behind_a_complete_http_operation(
     analyze: Callable[[str], tuple[int, dict[str, Any]]],
     declaration: str,
     exception: str,
@@ -77,11 +77,11 @@ class Other(Exception): pass
 @channel.method
 def find(): raise {exception}()
 ''')
-    health, rpc = report["operations"]
+    health, websocket = report["operations"]
     assert health["function"] == "api.health" and health["complete"]
-    assert rpc["function"] == "api.find" and rpc["transport"] == "rpc"
-    assert rpc["complete"] and report["incomplete_operations"] == 0
-    assert [item["code"] for item in rpc["diagnostics"]] == (
+    assert websocket["function"] == "api.find" and websocket["transport"] == "websocket"
+    assert websocket["complete"] and report["incomplete_operations"] == 0
+    assert [item["code"] for item in websocket["diagnostics"]] == (
         [expected] if expected else []
     )
     assert status == int(expected is not None)
@@ -129,7 +129,7 @@ def find(): raise {exception}()
         ),
     ],
 )
-def test_customized_rpc_subclasses_remain_visible_and_incomplete(
+def test_customized_websocket_subclasses_remain_visible_and_incomplete(
     analyze: Callable[[str], tuple[int, dict[str, Any]]], classes: str
 ) -> None:
     status, report = analyze(f"""
@@ -138,16 +138,16 @@ channel = ProjectChannel('projects', raises=[missing])
 @channel.method(raises=[missing])
 def find(): raise Missing()
 """)
-    health, rpc = report["operations"]
+    health, websocket = report["operations"]
     assert health["complete"]
     assert status == 1 and report["incomplete_operations"] == 1
-    assert not rpc["complete"] and rpc["transport"] == "rpc"
-    assert [item["code"] for item in rpc["diagnostics"]] == ["CAN003"]
-    assert "subclass" in rpc["diagnostics"][0]["message"]
+    assert not websocket["complete"] and websocket["transport"] == "websocket"
+    assert [item["code"] for item in websocket["diagnostics"]] == ["CAN003"]
+    assert "subclass" in websocket["diagnostics"][0]["message"]
     assert report["contract_gaps"] == 0
 
 
-def test_imported_rpc_subclass_uses_channel_and_method_contracts(
+def test_imported_websocket_subclass_uses_channel_and_method_contracts(
     analyze: Callable[[str], tuple[int, dict[str, Any]]], tmp_path: Path
 ) -> None:
     (tmp_path / "namespaces.py").write_text(
@@ -165,7 +165,7 @@ def find(): raise Missing()
     assert report["operations"][1]["complete"]
 
 
-def test_rpc_subclass_method_contract_covers_its_error(
+def test_websocket_subclass_method_contract_covers_its_error(
     analyze: Callable[[str], tuple[int, dict[str, Any]]],
 ) -> None:
     status, report = analyze("""
@@ -178,7 +178,7 @@ def find(): raise Missing()
 
 
 @pytest.mark.parametrize("reexport", [False, True])
-def test_uncertain_imported_base_prevents_a_complete_rpc_report(
+def test_uncertain_imported_base_prevents_a_complete_websocket_report(
     analyze: Callable[[str], tuple[int, dict[str, Any]]], tmp_path: Path, reexport: bool
 ) -> None:
     declaration = (
@@ -199,14 +199,14 @@ channel = ChildChannel('projects')
 @channel.method
 def find(): raise Missing()
 """)
-    rpc = report["operations"][1]
-    assert status == 1 and not rpc["complete"]
+    websocket = report["operations"][1]
+    assert status == 1 and not websocket["complete"]
     assert report["contract_gaps"] == 0
-    assert "CAN003" in [item["code"] for item in rpc["diagnostics"]]
+    assert "CAN003" in [item["code"] for item in websocket["diagnostics"]]
 
 
 @pytest.mark.parametrize("customized", [False, True])
-def test_rpc_subclasses_inside_supported_local_factories(
+def test_websocket_subclasses_inside_supported_local_factories(
     analyze: Callable[[str], tuple[int, dict[str, Any]]], customized: bool
 ) -> None:
     body = "def __init__(self, name, **kwargs): pass" if customized else "pass"
@@ -219,13 +219,16 @@ def create_channel():
     def find(): raise Missing()
     return channel
 """)
-    rpc = report["operations"][1]
-    assert rpc["function"] == "api.create_channel.<locals>.find"
-    assert rpc["transport"] == "rpc" and rpc["complete"] is not customized
+    websocket = report["operations"][1]
+    assert websocket["function"] == "api.create_channel.<locals>.find"
+    assert (
+        websocket["transport"] == "websocket"
+        and websocket["complete"] is not customized
+    )
     assert status == int(customized)
 
 
-def test_unrelated_method_decorators_still_do_not_count_as_rpc(
+def test_unrelated_method_decorators_still_do_not_count_as_websocket(
     analyze: Callable[[str], tuple[int, dict[str, Any]]],
 ) -> None:
     status, report = analyze("""

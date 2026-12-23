@@ -36,7 +36,7 @@
               ]
             },
             "type": "object",
-            "x-rpc-max-bytes": 4096
+            "x-canon-max-bytes": 4096
           },
           "method": {
             "const": "messages.health",
@@ -126,8 +126,8 @@
       },
       "servers": [
         {
-          "name": "rpc",
-          "url": "{baseUrl}/rpc",
+          "name": "websocket",
+          "url": "{baseUrl}/ws",
           "variables": {
             "baseUrl": {
               "default": "{baseUrl}"
@@ -140,7 +140,7 @@
           }
         }
       ],
-      "x-rpc-request-schema": {
+      "x-canon-request-schema": {
         "$ref": "#/components/schemas/MessagesHealthRequest"
       }
     }
@@ -148,8 +148,8 @@
   "openrpc": "1.4.1",
   "servers": [
     {
-      "name": "rpc",
-      "url": "{baseUrl}/rpc",
+      "name": "websocket",
+      "url": "{baseUrl}/ws",
       "variables": {
         "baseUrl": {
           "default": "{baseUrl}"
@@ -163,6 +163,48 @@
     }
   ],
   "x-canon-application": true,
+  "x-canon-heartbeat": {
+    "method": "$/ping",
+    "params": {},
+    "result": null
+  },
+  "x-canon-notification-types": [],
+  "x-canon-notifications": [],
+  "x-canon-protocol-version": 1,
+  "x-canon-request-cancellation": {
+    "error": {
+      "code": -32800,
+      "x-canon-code": "request_cancelled"
+    },
+    "method": "$/cancelRequest",
+    "notification": true,
+    "params": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    }
+  },
+  "x-canon-request-metadata": {
+    "allowedKeys": [
+      "traceparent",
+      "tracestate",
+      "baggage"
+    ],
+    "location": "envelope",
+    "maxBytes": 4096,
+    "member": "meta",
+    "version": 1
+  },
   "x-canon-sockets": [
     {
       "messageTypes": [
@@ -205,47 +247,5 @@
       }
     }
   ],
-  "x-rpc-heartbeat": {
-    "method": "$/ping",
-    "params": {},
-    "result": null
-  },
-  "x-rpc-notification-types": [],
-  "x-rpc-notifications": [],
-  "x-rpc-protocol-version": 1,
-  "x-rpc-request-cancellation": {
-    "error": {
-      "code": -32800,
-      "x-canon-code": "request_cancelled"
-    },
-    "method": "$/cancelRequest",
-    "notification": true,
-    "params": {
-      "additionalProperties": false,
-      "properties": {
-        "id": {
-          "type": [
-            "integer",
-            "string"
-          ]
-        }
-      },
-      "required": [
-        "id"
-      ],
-      "type": "object"
-    }
-  },
-  "x-rpc-request-metadata": {
-    "allowedKeys": [
-      "traceparent",
-      "tracestate",
-      "baggage"
-    ],
-    "location": "envelope",
-    "maxBytes": 4096,
-    "member": "meta",
-    "version": 1
-  },
-  "x-rpc-streams": []
+  "x-canon-streams": []
 }

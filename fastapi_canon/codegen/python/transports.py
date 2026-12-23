@@ -39,7 +39,7 @@ class PythonTransports:
         self.files: dict[str, str] = {}
         self.methods: list[PythonMethod] = []
         self.flags: set[str] = set()
-        self.rpc_exports: dict[str, str] = {}
+        self.websocket_exports: dict[str, str] = {}
 
 
 def stream_transport(

@@ -9,8 +9,8 @@ def test_retry_delivery_deadlines_cancellation_and_ids(compiled_typescript_sdk):
         dedent("""
         const assert = require("node:assert/strict");
         const {
-          RpcClientCore, defineRoute, RpcConnectionLostError,
-          RpcRequestTimeoutError, RpcConnectError, RpcRemoteError,
+          WebSocketClientCore, defineRoute, WebSocketConnectionLostError,
+          WebSocketRequestTimeoutError, WebSocketConnectError, WebSocketRemoteError,
         } = require("./compiled/generated/core");
         const {WebSocketTransport} = require("./compiled/generated");
         const timers = new Map(); let serial = 0;
@@ -37,56 +37,57 @@ def test_retry_delivery_deadlines_cancellation_and_ids(compiled_typescript_sdk):
           for (const sent of [false, true]) {
             for (const idempotent of [false, true]) {
               let calls = 0;
-              const error = new RpcConnectionLostError(sent);
-              const rpc = new RpcClientCore(source(async () => {
+              const error = new WebSocketConnectionLostError(sent);
+              const core = new WebSocketClientCore(source(async () => {
                 if (++calls === 1) throw error; return 42;
               }), {retryAttempts: 1});
-              const task = rpc.request(defineRoute({method: "work", idempotent}))
+              const task = core.request(defineRoute({method: "work", idempotent}))
                 .catch(e => e);
               await settle();
               const retries = !sent || idempotent;
               if (retries) fire(0);
               assert.equal(await task, retries ? 42 : error);
               assert.equal(calls, retries ? 2 : 1);
-              assert.equal(timers.size, 0); await rpc.close();
+              assert.equal(timers.size, 0); await core.close();
             }
           }
-          for (const failure of [new RpcConnectError("denied", true),
-            new RpcRemoteError(-32000, "domain", "Domain failure"),
-            new Error("validation"), new RpcRequestTimeoutError("write", 1)]) {
+          for (const failure of [new WebSocketConnectError("denied", true),
+            new WebSocketRemoteError(-32000, "domain", "Domain failure"),
+            new Error("validation"), new WebSocketRequestTimeoutError("write", 1)]) {
             let calls = 0;
-            const rpc = new RpcClientCore(source(async () => {
+            const core = new WebSocketClientCore(source(async () => {
               calls++; throw failure;
             }), {retryAttempts: 5});
-            assert.equal(await rpc.request(defineRoute({method: "write"}))
+            assert.equal(await core.request(defineRoute({method: "write"}))
               .catch(e => e), failure);
-            assert.equal(calls, 1); await rpc.close();
+            assert.equal(calls, 1); await core.close();
           }
-          const disabled = new RpcClientCore(source(async () => {
-            throw new RpcConnectionLostError(false);
+          const disabled = new WebSocketClientCore(source(async () => {
+            throw new WebSocketConnectionLostError(false);
           }));
           assert(await disabled.request(defineRoute({method: "work"}))
-            .catch(e => e) instanceof RpcConnectionLostError);
+            .catch(e => e) instanceof WebSocketConnectionLostError);
           assert.equal(timers.size, 0); await disabled.close();
 
           for (const finish of ["deadline", "abort", "close"]) {
             let calls = 0;
-            const rpc = new RpcClientCore(source(async () => {
-              calls++; throw new RpcConnectionLostError(false);
+            const core = new WebSocketClientCore(source(async () => {
+              calls++; throw new WebSocketConnectionLostError(false);
             }, 100), {retryAttempts: 5});
             const controller = new AbortController(), reason = new Error("cancel");
-            const task = rpc.request(defineRoute({method: "work"}),
+            const task = core.request(defineRoute({method: "work"}),
               undefined, {signal: controller.signal}).catch(e => e);
             await settle(); assert([...timers.values()].some(t => t.delay === 0));
             if (finish === "deadline") fire(100);
             else if (finish === "abort") controller.abort(reason);
-            else await rpc.close();
+            else await core.close();
             const error = await task;
-            if (finish === "deadline") assert(error instanceof RpcRequestTimeoutError);
+            if (finish === "deadline")
+              assert(error instanceof WebSocketRequestTimeoutError);
             else if (finish === "abort") assert.equal(error, reason);
-            else assert(error instanceof RpcConnectionLostError);
+            else assert(error instanceof WebSocketConnectionLostError);
             await settle(); assert.equal(calls, 1); assert.equal(timers.size, 0);
-            await rpc.close();
+            await core.close();
           }
 
           class Socket {
@@ -105,16 +106,16 @@ def test_retry_delivery_deadlines_cancellation_and_ids(compiled_typescript_sdk):
           const transport = await WebSocketTransport.open("ws://test", {
             socketFactory: () => socket, requestTimeoutMs: null,
           });
-          const rpc = new RpcClientCore({get: async () => transport,
+          const core = new WebSocketClientCore({get: async () => transport,
             close: () => transport.close(), retryDelay: () => 0,
             requestTimeoutMs: 100}, {retryAttempts: 1, retryAttemptTimeoutMs: 10});
-          const task = rpc.request(defineRoute({method: "read", idempotent: true}));
+          const task = core.request(defineRoute({method: "read", idempotent: true}));
           await settle(); fire(10); await settle(); fire(0);
           assert.equal(await task, 42);
           assert.deepEqual(socket.frames.filter(f => f.method === "read")
             .map(f => f.id), [1, 2]);
           assert(socket.frames.some(f => f.method === "$/cancelRequest"));
-          assert.equal(timers.size, 0); await rpc.close();
+          assert.equal(timers.size, 0); await core.close();
           console.log("retry complete");
         }
         main().catch(e => {console.error(e); process.exitCode = 1;});

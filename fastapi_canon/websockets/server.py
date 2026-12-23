@@ -10,22 +10,22 @@ from typing import Any
 
 from fastapi_canon.error import AnyError
 
-from .codec import RpcCodec
+from .codec import MessageCodec
 from .connection import Connection, Limits
-from .dependencies import RpcResolver
-from .dispatch import RpcDispatcher
+from .dependencies import DependencyResolver
+from .dispatch import Dispatcher
 from .envelopes import (
-    RpcFailure,
-    RpcRequestEnvelope,
-    RpcRequestId,
-    RpcSuccess,
+    CallFailure,
+    CallSuccess,
+    RequestEnvelope,
+    RequestId,
 )
 from .errors import (
-    RpcError,
-    RpcInvalidRequestError,
-    RpcParseError,
-    RpcRequestCancelledError,
-    RpcRequestTimeoutError,
+    CallError,
+    InvalidRequestError,
+    ParseError,
+    RequestCancelledError,
+    RequestTimeoutError,
     operation_error,
 )
 from .middleware import (
@@ -37,52 +37,52 @@ from .middleware import (
     middleware_scope,
 )
 from .protocol import (
-    RpcMethodDefinition,
-    RpcProtocol,
+    MethodDefinition,
+    ServiceProtocol,
 )
 from .request_metadata import (
     observed_request_metadata,
 )
 
-type RpcResponse = RpcSuccess | RpcFailure
-type RpcResponseMessage = RpcResponse | list[RpcResponse] | None
+type CallResponse = CallSuccess | CallFailure
+type ResponseMessage = CallResponse | list[CallResponse] | None
 
 CLIENT_CANCEL = object()
 
 
-class RpcServer:
-    _protocol: RpcProtocol
-    _dispatcher: RpcDispatcher
+class WebSocketServer:
+    _protocol: ServiceProtocol
+    _dispatcher: Dispatcher
     _middleware: tuple[Middleware, ...]
     _endpoint: EndpointInfo | None
     _connection: Connection | None
-    _codec: RpcCodec
+    _codec: MessageCodec
     _limits: Limits
     _semaphore: asyncio.Semaphore
-    _methods: dict[str, RpcMethodDefinition]
-    _scope_methods: dict[str, RpcMethodDefinition]
+    _methods: dict[str, MethodDefinition]
+    _scope_methods: dict[str, MethodDefinition]
 
     def __init__(self) -> None:
-        raise TypeError("RpcServer instances are created by Canon")
+        raise TypeError("WebSocketServer instances are created by Canon")
 
     @classmethod
     def from_protocol(
         cls,
-        protocol: RpcProtocol,
+        protocol: ServiceProtocol,
         *,
-        resolver: RpcResolver | None = None,
+        resolver: DependencyResolver | None = None,
         connection: Connection | None = None,
         limits: Limits | None = None,
         middleware: Sequence[Middleware] = (),
         endpoint: EndpointInfo | None = None,
-    ) -> RpcServer:
+    ) -> WebSocketServer:
         server = cls.__new__(cls)
         server._protocol = protocol
-        server._dispatcher = RpcDispatcher(protocol, resolver=resolver)
+        server._dispatcher = Dispatcher(protocol, resolver=resolver)
         server._middleware = tuple(middleware)
         server._endpoint = endpoint
         server._connection = connection
-        server._codec = RpcCodec()
+        server._codec = MessageCodec()
         server._limits = limits if limits is not None else Limits()
         server._semaphore = asyncio.Semaphore(server._limits.max_concurrency)
         server._methods = {method.name: method for method in protocol.methods}
@@ -94,7 +94,7 @@ class RpcServer:
         for subscription in protocol.subscriptions if server._middleware else ():
             for suffix in ("open", "cancel"):
                 name = f"{subscription.name}.{suffix}"
-                server._scope_methods[name] = RpcMethodDefinition(
+                server._scope_methods[name] = MethodDefinition(
                     name=name,
                     handler_name=name,
                     request_name=name,
@@ -105,27 +105,27 @@ class RpcServer:
         return server
 
     @property
-    def protocol(self) -> RpcProtocol:
+    def protocol(self) -> ServiceProtocol:
         return self._protocol
 
     @property
-    def codec(self) -> RpcCodec:
+    def codec(self) -> MessageCodec:
         return self._codec
 
     async def handle_json(self, message: str | bytes | bytearray) -> str | None:
         try:
             request = self._codec.decode(message)
-        except RpcParseError as error:
+        except ParseError as error:
             failure_response = await self.handle_failure(message, error)
             assert failure_response is not None
             return self._codec.encode(failure_response)
         response = await self.handle(request)
         return None if response is None else self._codec.encode(response)
 
-    async def handle(self, raw_request: object) -> RpcResponseMessage:
+    async def handle(self, raw_request: object) -> ResponseMessage:
         if isinstance(raw_request, list):
             if not raw_request or len(raw_request) > self._limits.max_batch_size:
-                return await self.handle_failure(raw_request, RpcInvalidRequestError())
+                return await self.handle_failure(raw_request, InvalidRequestError())
             handling = [self.handle_one_bounded(item) for item in raw_request]
             responses = await asyncio.gather(*handling)
             return [response for response in responses if response is not None] or None
@@ -136,9 +136,9 @@ class RpcServer:
         raw_request: object,
         *,
         admitted_at: float | None = None,
-        envelope: RpcRequestEnvelope | None = None,
-    ) -> RpcResponse | None:
-        async def dispatch(scope: RequestScope | None) -> RpcResponse | None:
+        envelope: RequestEnvelope | None = None,
+    ) -> CallResponse | None:
+        async def dispatch(scope: RequestScope | None) -> CallResponse | None:
             return await self._dispatch_request(
                 raw_request, scope=scope, envelope=envelope
             )
@@ -148,10 +148,10 @@ class RpcServer:
     async def run_bounded(
         self,
         raw_request: object,
-        operation: Callable[[RequestScope | None], Awaitable[RpcResponse | None]],
+        operation: Callable[[RequestScope | None], Awaitable[CallResponse | None]],
         *,
         admitted_at: float | None = None,
-    ) -> RpcResponse | None:
+    ) -> CallResponse | None:
         timeout = self._request_timeout(raw_request)
         started = (
             asyncio.get_running_loop().time() if admitted_at is None else admitted_at
@@ -159,21 +159,21 @@ class RpcServer:
         deadline = None if timeout is None else started + timeout
         waiting = timeout_at(deadline) if deadline is not None else None
 
-        def interruption(error: BaseException) -> RpcError | None:
+        def interruption(error: BaseException) -> CallError | None:
             if not isinstance(error, asyncio.CancelledError):
                 return None
             if waiting is not None and waiting.expired():
-                return RpcRequestTimeoutError()
+                return RequestTimeoutError()
             if (
                 error.args
                 and error.args[0] is CLIENT_CANCEL
                 and (self._connection is None or self._connection.close_code is None)
             ):
-                return RpcRequestCancelledError()
+                return RequestCancelledError()
             return None
 
         observed = False
-        response: RpcResponse | None = None
+        response: CallResponse | None = None
 
         def on_error(scope: RequestScope, caught: BaseException) -> None:
             nonlocal observed, response
@@ -181,7 +181,7 @@ class RpcServer:
                 response = self._failure_response(raw_request, error, scope=scope)
                 observed = True
 
-        failure: RpcError | None
+        failure: CallError | None
         try:
             async with (
                 waiting if waiting is not None else nullcontext(),
@@ -196,7 +196,7 @@ class RpcServer:
         except TimeoutError:
             if waiting is None or not waiting.expired():
                 raise
-            failure = RpcRequestTimeoutError()
+            failure = RequestTimeoutError()
         except asyncio.CancelledError as cancelled:
             failure = interruption(cancelled)
             if failure is None:
@@ -205,19 +205,19 @@ class RpcServer:
 
     async def handle_failure(
         self, raw_request: object, error: Exception
-    ) -> RpcResponse | None:
+    ) -> CallResponse | None:
         return await self._handle_one(raw_request, failure=error)
 
     def failure(
         self,
-        request_id: RpcRequestId,
+        request_id: RequestId,
         error: Exception,
         *,
         method: str | None = None,
         declared: tuple[AnyError, ...] = (),
-    ) -> RpcFailure:
-        rpc_error = self.map_error(error, method, declared=declared)
-        return RpcFailure.from_error(request_id, rpc_error)
+    ) -> CallFailure:
+        websocket_error = self.map_error(error, method, declared=declared)
+        return CallFailure.from_error(request_id, websocket_error)
 
     def map_error(
         self,
@@ -225,7 +225,7 @@ class RpcServer:
         method: str | None = None,
         *,
         declared: tuple[AnyError, ...] = (),
-    ) -> RpcError:
+    ) -> CallError:
         return operation_error(
             error,
             method,
@@ -292,7 +292,7 @@ class RpcServer:
 
     async def _handle_one(
         self, raw_request: object, *, failure: Exception | None = None
-    ) -> RpcResponse | None:
+    ) -> CallResponse | None:
         if not self._middleware:
             return await self._dispatch_request(raw_request, failure=failure)
         async with self._request_scope(raw_request) as scope:
@@ -306,16 +306,16 @@ class RpcServer:
         *,
         failure: Exception | None = None,
         scope: RequestScope | None = None,
-        envelope: RpcRequestEnvelope | None = None,
-    ) -> RpcResponse | None:
+        envelope: RequestEnvelope | None = None,
+    ) -> CallResponse | None:
         invocation = None
-        response: RpcResponse | None = None
+        response: CallResponse | None = None
         try:
             if failure is not None:
                 raise failure
             invocation = self._dispatcher.parse_request(raw_request, envelope=envelope)
             result = await self._dispatcher.execute(invocation)
-        except Exception as error:  # noqa: BLE001 -- parsing and user handler failures become RPC error responses
+        except Exception as error:  # noqa: BLE001 -- parsing and user handler failures become WebSocket error responses
             return self._failure_response(
                 raw_request,
                 error,
@@ -324,7 +324,7 @@ class RpcServer:
             )
         else:
             response = (
-                RpcSuccess.with_result_annotation(
+                CallSuccess.with_result_annotation(
                     invocation.request.id, result, invocation.method.result
                 )
                 if invocation.request.expects_response
@@ -341,7 +341,7 @@ class RpcServer:
         *,
         scope: RequestScope | None = None,
         declared: tuple[AnyError, ...] = (),
-    ) -> RpcFailure | None:
+    ) -> CallFailure | None:
         mapped = self.map_error(
             error,
             _request_method(raw_request) if scope is None else scope.request.method,
@@ -355,7 +355,7 @@ class RpcServer:
         response = (
             None
             if notification
-            else RpcFailure.from_error(
+            else CallFailure.from_error(
                 _request_id(raw_request) if scope is None else scope.request.request_id,
                 mapped,
             )
@@ -365,13 +365,13 @@ class RpcServer:
                 response,
                 0.0,
                 error,
-                cancelled=isinstance(error, RpcRequestCancelledError),
+                cancelled=isinstance(error, RequestCancelledError),
                 code=mapped.code,
             )
         return response
 
 
-def _request_id(raw_request: object) -> RpcRequestId:
+def _request_id(raw_request: object) -> RequestId:
     if not isinstance(raw_request, dict):
         return None
     request_id = raw_request.get("id")

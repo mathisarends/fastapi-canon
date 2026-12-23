@@ -134,7 +134,7 @@ def test_http_and_sse_share_the_opened_project_with_gates_and_services() -> None
     assert "403" not in responses
 
 
-@pytest.mark.parametrize("kind", ["socket", "stream", "rpc"])
+@pytest.mark.parametrize("kind", ["socket", "stream", "websocket"])
 def test_connections_open_the_project_once_before_acceptance(kind: str) -> None:
     router = Router(prefix="/projects/{project_id}", requires=accessible_project)
     if kind == "socket":
@@ -188,7 +188,7 @@ def test_connections_open_the_project_once_before_acceptance(kind: str) -> None:
         assert projects.opened == [100, 7]
 
 
-def test_rpc_calls_on_one_connection_receive_their_own_project() -> None:
+def test_websocket_calls_on_one_connection_receive_their_own_project() -> None:
     channel = WebSocketNamespace()
 
     @channel.method(requires=small)
@@ -208,10 +208,10 @@ def test_rpc_calls_on_one_connection_receive_their_own_project() -> None:
         assert service.project is project
         yield await service()
 
-    endpoint = WebSocket("/rpc", namespaces=[channel])
+    endpoint = WebSocket("/ws", namespaces=[channel])
     app = _app(Router(), endpoint)
     with _client(app) as client:
-        with client.websocket_connect("/rpc") as socket:
+        with client.websocket_connect("/ws") as socket:
             for project_id in (7, 8):
                 reply = _call(socket, project_id, "rename", project_id=project_id)
                 assert reply["result"] == [f"ada/{project_id}"] * 2
@@ -309,15 +309,15 @@ def test_startup_reports_operations_without_the_gate() -> None:
     async def current(project: Inject[Project]) -> int:
         return project.id
 
-    socket = WebSocket("/rpc", namespaces=[channel])
+    socket = WebSocket("/ws", namespaces=[channel])
     report = _composition(router, socket).check(FastAPI())
     assert [(issue.code, issue.locations[0]) for issue in report.issues] == [
-        ("canon.providers.E002", "WEBSOCKET /rpc (current)"),
+        ("canon.providers.E002", "WEBSOCKET /ws (current)"),
         ("canon.providers.E003", "GET /latest"),
     ]
 
 
-@pytest.mark.parametrize("transport", ["http", "rpc"])
+@pytest.mark.parametrize("transport", ["http", "websocket"])
 def test_two_gates_cannot_supply_one_type_to_an_operation(transport: str) -> None:
     router = Router(prefix="/projects/{project_id}", requires=accessible_project)
     if transport == "http":
@@ -398,10 +398,10 @@ def test_a_wrong_value_never_reaches_a_method() -> None:
     async def read(project: Inject[Project]) -> str:
         pytest.fail("The handler ran without a project")
 
-    endpoint = WebSocket("/rpc", namespaces=[channel])
+    endpoint = WebSocket("/ws", namespaces=[channel])
     with (
         _client(_app(Router(), endpoint, providers=())) as client,
-        client.websocket_connect("/rpc") as socket,
+        client.websocket_connect("/ws") as socket,
     ):
         assert _call(socket, 1, "read")["error"]["code"] == -32603
 

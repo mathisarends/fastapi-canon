@@ -1,4 +1,4 @@
-import { RpcRemoteError } from "./core";
+import { WebSocketRemoteError } from "./core";
 import { ProblemError, parseProblem } from "./problem";
 import type { Problem } from "./problem";
 {% if model_import %}{{ model_import }}
@@ -14,14 +14,14 @@ const problemTypes: Readonly<
 {% endfor %}};{% else %}{};{% endif %}
 
 export function errorFromResponse(
-  rpcCode: number,
+  numericCode: number,
   code: string,
   message: string,
   details?: unknown,
   problem?: unknown,
-): RpcRemoteError | ProblemError {
+): WebSocketRemoteError | ProblemError {
   if (problem === undefined) {
-    return new RpcRemoteError(rpcCode, code, message, details);
+    return new WebSocketRemoteError(numericCode, code, message, details);
   }
   const parsed = parseProblem(problem, true);
   const ErrorType = problemTypes[parsed.type] ?? ProblemError<Problem>;

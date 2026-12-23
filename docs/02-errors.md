@@ -108,8 +108,8 @@ Composition(
 | SSE after the stream started | a terminal `canon.problem` event |
 | WebSocket handshake | `application/problem+json` response where the server supports it, otherwise a close with `code` as the reason |
 | Dedicated binary stream or socket after acceptance | [WebSocket close](integrations/websockets/03-connections-and-events.md#report-connection-failures) with `code` as the reason |
-| RPC subscription rejected during open | JSON-RPC error before a stream ID is issued |
-| RPC method | JSON-RPC error with the problem in `error.data.problem` |
+| Message stream rejected during open | JSON-RPC error before a stream ID is issued |
+| WebSocket method | JSON-RPC error with the problem in `error.data.problem` |
 | [MCP tool](12-mcp.md#errors) | tool error with `code`, `detail` and extensions as JSON |
 
 [Generated clients](06-codegen.md#errors-in-clients) raise `ProblemError`.

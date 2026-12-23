@@ -10,7 +10,7 @@ from fastapi_canon.websockets.codegen import (
     TypeScriptClientOptions,
     generate_typescript_client,
 )
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websockets import CamelModel
@@ -49,8 +49,8 @@ def test_generated_typescript_subscription(tmp_path: Path) -> None:
     async def events(params: SessionParams) -> AsyncIterator[SessionEvent]:
         yield SessionEvent(value=params.session_id)
 
-    service = RpcDefinition()
-    service.socket("/rpc", namespaces=(channel,))
+    service = ServiceDefinition()
+    service.socket("/ws", namespaces=(channel,))
     generate_typescript_client(
         contract_of(service, title="Session", base_url="ws://localhost").to_openrpc(),
         tmp_path / "generated",

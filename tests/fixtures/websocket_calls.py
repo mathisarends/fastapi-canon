@@ -4,7 +4,7 @@ from typing import Any
 from fastapi_canon import WebSocketNamespace
 from fastapi_canon.websockets import Limits, Middleware
 from fastapi_canon.websockets.namespace import declare_socket
-from fastapi_canon.websockets.server import RpcServer
+from fastapi_canon.websockets.server import WebSocketServer
 from tests.fixtures.websockets import Services
 
 
@@ -14,8 +14,8 @@ def server_for(
     resolver: Any = None,
     limits: Limits | None = None,
     middleware: Sequence[Middleware] = (),
-) -> RpcServer:
-    return RpcServer.from_protocol(
+) -> WebSocketServer:
+    return WebSocketServer.from_protocol(
         namespace.freeze(),
         resolver=Services(*services) if resolver is None else resolver,
         limits=limits,

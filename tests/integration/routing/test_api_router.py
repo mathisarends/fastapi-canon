@@ -113,7 +113,7 @@ def test_feature_collects_errors_from_sse_routes_declared_after_it(
 
 
 @pytest.mark.parametrize("feature_first", [False, True])
-def test_feature_collects_errors_from_rpc_methods_declared_after_it(
+def test_feature_collects_errors_from_websocket_methods_declared_after_it(
     feature_first: bool,
 ) -> None:
     def declare(router: Router) -> None:
@@ -121,7 +121,7 @@ def test_feature_collects_errors_from_rpc_methods_declared_after_it(
 
         @channel.method(raises=[MISSING_PROJECT])
         async def project() -> None:
-            raise MissingProject("Private RPC details")
+            raise MissingProject("Private WebSocket details")
 
         socket = WebSocket("/project", namespaces=[channel])
         router.include_websocket(socket)
@@ -188,7 +188,7 @@ def test_composed_channels_resolve_services_and_close_their_scopes(
     assert opened == closed == ([1, 2] if scope is Scope.REQUEST else [1])
 
 
-def test_rpc_preflight_accepts_gate_values_without_providers() -> None:
+def test_websocket_preflight_accepts_gate_values_without_providers() -> None:
     events: list[str] = []
 
     async def open_store() -> Store:
@@ -711,7 +711,7 @@ def test_separate_websocket_urls_and_shared_http_urls_remain_reachable() -> None
 
     @channel.method("read")
     async def read() -> str:
-        return "rpc"
+        return "websocket"
 
     socket = WebSocket("/one", namespaces=[channel])
     first.include_websocket(socket)
@@ -734,7 +734,7 @@ def test_separate_websocket_urls_and_shared_http_urls_remain_reachable() -> None
         async with asyncio.timeout(5), app.router.lifespan_context(app):
             async with _connection(app, "/one") as (incoming, outgoing):
                 await _send(incoming, 1, "read")
-                assert (await _receive(outgoing))["result"] == "rpc"
+                assert (await _receive(outgoing))["result"] == "websocket"
             async with _connection(app, "/two") as (_, outgoing):
                 assert (await outgoing.get())["text"] == "native"
             async with AsyncClient(
@@ -871,11 +871,11 @@ async def test_channel_reads_aliased_path_parameters_from_the_mounted_url(
         return project_key + 1
 
     router = Router()
-    socket = WebSocket("/rpc", namespaces=[channel])
+    socket = WebSocket("/ws", namespaces=[channel])
     router.include_websocket(socket)
     app = composed(router, prefix="/projects/{projectId}")
 
-    async with _connection(app, "/projects/42/rpc") as (incoming, outgoing):
+    async with _connection(app, "/projects/42/ws") as (incoming, outgoing):
         await _send(incoming, 1, "projects.read")
         await _send(incoming, 2, "projects.count")
         first = await _receive(outgoing)
@@ -887,7 +887,7 @@ async def test_channel_reads_aliased_path_parameters_from_the_mounted_url(
 
     document = export_contracts(app, kinds=["openrpc"]).openrpc
     assert document is not None
-    assert document["servers"][0]["url"].endswith("/projects/{projectId}/rpc")
+    assert document["servers"][0]["url"].endswith("/projects/{projectId}/ws")
 
 
 def test_channel_rejects_nested_alias_for_a_url_path_parameter() -> None:
@@ -898,12 +898,12 @@ def test_channel_rejects_nested_alias_for_a_url_path_parameter() -> None:
     async def read(project_id: Annotated[int, parameter]) -> int:
         return project_id
 
-    socket = WebSocket("/projects/{project}/rpc", namespaces=[channel])
+    socket = WebSocket("/projects/{project}/ws", namespaces=[channel])
     with pytest.raises(ConfigurationError, match=r"project_id.*flat"):
         Router().include_websocket(socket)
 
 
-def test_export_rejects_rpc_path_parameters_missing_from_the_mount() -> None:
+def test_export_rejects_websocket_path_parameters_missing_from_the_mount() -> None:
     channel = WebSocketNamespace("projects")
 
     @channel.method()
@@ -953,7 +953,7 @@ def test_channel_rejects_conflicting_path_validation_aliases(
         return project_id
 
     router = Router()
-    socket = WebSocket("/{project_id}/rpc", namespaces=[channel])
+    socket = WebSocket("/{project_id}/ws", namespaces=[channel])
     with pytest.raises(
         ConfigurationError,
         match=r"projects\.read and projects\.write declare path parameter "
@@ -975,7 +975,7 @@ def test_channel_rejects_conflicting_path_constraints() -> None:
         return project_id
 
     router = Router()
-    socket = WebSocket("/{project_id}/rpc", namespaces=[channel])
+    socket = WebSocket("/{project_id}/ws", namespaces=[channel])
     with pytest.raises(ConfigurationError, match="different constraints"):
         router.include_websocket(socket)
     assert router.routes == []
@@ -993,7 +993,7 @@ def test_channel_rejects_conflicting_constraints_for_a_shared_alias() -> None:
         return project_key
 
     router = Router()
-    socket = WebSocket("/{projectId}/rpc", namespaces=[channel])
+    socket = WebSocket("/{projectId}/ws", namespaces=[channel])
     with pytest.raises(
         ConfigurationError, match="'projectId' with different constraints"
     ):

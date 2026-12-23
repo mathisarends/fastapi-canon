@@ -46,7 +46,7 @@ async def health() -> None:
     return None
 
 
-socket = WebSocket("/rpc", namespaces=[tasks])
+socket = WebSocket("/ws", namespaces=[tasks])
 feature = Feature(name="tasks", sockets=[socket])
 app = Composition(features=(feature,)).build(FastAPI(title="Tasks"))
 contract = export_contracts(
@@ -86,10 +86,10 @@ async def health() -> None:
     return None
 
 
-socket = WebSocket("/rpc", namespaces=[tasks, admin])
+socket = WebSocket("/ws", namespaces=[tasks, admin])
 ```
 
-The client can call `tasks.count` and `internal.admin.health` on `/rpc`.
+The client can call `tasks.count` and `internal.admin.health` on `/ws`.
 Names must be unique within an endpoint. An operation cannot also be the
 prefix of another one.
 
@@ -111,10 +111,10 @@ async def count() -> int:
     return 3
 
 
-socket = WebSocket("/rpc", namespaces=[tasks])
+socket = WebSocket("/ws", namespaces=[tasks])
 ```
 
-`admin.name` is `"tasks.admin"`. Clients call `tasks.admin.count` on `/rpc`. List only
+`admin.name` is `"tasks.admin"`. Clients call `tasks.admin.count` on `/ws`. List only
 the parent on the socket. For a single nested operation, put the dot in its name:
 
 ```python
@@ -127,7 +127,7 @@ async def update_settings() -> None: ...  # tasks.settings.update
 Pass the socket to `Feature(sockets=[socket])` after declaring the handlers.
 To inherit a router's prefix and gates, use
 [`router.include_websocket(socket)`](../../20-routers.md#mount-a-websocket-on-a-router).
-[Inspect the mounts](../../23-checks-and-diagnostics.md#inspect-rpc-mounts)
+[Inspect the mounts](../../23-checks-and-diagnostics.md#inspect-websocket-mounts)
 if a method is missing.
 
 Set the endpoint name, subprotocol, summary and version on the socket.
@@ -136,10 +136,10 @@ A [gate](06-dependencies.md#dishka) in `requires=` can supply a value once per c
 ```python
 tasks = WebSocketNamespace("tasks")
 project = WebSocket(
-    "/projects/{project_id}/rpc",
+    "/projects/{project_id}/ws",
     namespaces=[tasks],
-    name="project-rpc",
-    subprotocol="rpc.v2",
+    name="project",
+    subprotocol="ws.v2",
     summary="Project control API.",
     version=2,
 )
@@ -166,10 +166,10 @@ then share one connection that the client opens per session:
 
 ```python
 terminal = WebSocketNamespace("terminal", connection="dedicated")
-socket = WebSocket("/rpc", namespaces=[terminal])
+socket = WebSocket("/ws", namespaces=[terminal])
 ```
 
-The [`app-sdk`](../../06-codegen.md#rpc-connections) offers these operations only
+The [`app-sdk`](../../06-codegen.md#websocket-connections) offers these operations only
 on a session from `api.terminal.connect()`. With the standalone clients, open a
 separate client for each session.
 
@@ -200,7 +200,7 @@ async def long_running() -> None:
 
 
 socket = WebSocket(
-    "/rpc", namespaces=[tasks], limits=Limits(request_timeout_seconds=30.0)
+    "/ws", namespaces=[tasks], limits=Limits(request_timeout_seconds=30.0)
 )
 feature = Feature(name="tasks", sockets=[socket])
 ```
@@ -283,7 +283,7 @@ router = Router(
     dependencies=[Depends(capacity.connection_slot)], raises=[capacity_reached]
 )
 socket = WebSocket(
-    "/rpc",
+    "/ws",
     namespaces=[tasks],
     middleware=[capacity],
     limits=Limits(max_pending_requests=128),
@@ -293,7 +293,7 @@ router.include_websocket(socket)
 
 The slot stays taken until the connection ends. Above the limit, Canon answers the
 handshake with status 503. Each worker process counts separately. The request limit
-only counts RPC calls.
+only counts method calls.
 
 - Put the [authentication gate](../../20-routers.md#protect-websocket-operations) in
   `requires=` on the same router. Refused clients then take no slot.

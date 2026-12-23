@@ -20,13 +20,13 @@ from .http import Http
 {% if "sse" in flags %}
 from .sse import Client as StreamClient
 {% endif %}
-{% if "rpc" in flags %}
+{% if "websocket" in flags %}
 {% if "dedicated_only" in flags %}
-from .rpc import RpcClient
+from .websocket import WebSocketClient
 {% else %}
-from .rpc import RpcClient, ServerName
+from .websocket import WebSocketClient, ServerName
 {% endif %}
-from .rpc.internal import ClientConnection
+from .websocket.internal import ClientConnection
 {% endif %}
 {% for feature, name in features.items() %}
 from .features.{{ feature }} import {{ name }}
@@ -37,19 +37,19 @@ class Context:
     def __init__(
         self, base_url: str, headers: Mapping[str, str] | None, http_client: httpx.AsyncClient | None,
         auth: ClientAuth | None,
-{% if "rpc" in flags %}
-        rpc_headers: Mapping[str, str] | None,
+{% if "websocket" in flags %}
+        websocket_headers: Mapping[str, str] | None,
 {% endif %}
     ) -> None:
         self.http = Http(base_url, headers, http_client, auth)
-{% if "rpc" in flags %}
-        self._rpc_headers = rpc_headers
-{% if "rpc_base" in flags %}
+{% if "websocket" in flags %}
+        self._websocket_headers = websocket_headers
+{% if "websocket_base" in flags %}
         self._socket_url = base_url.rstrip("/").replace("https://", "wss://", 1).replace("http://", "ws://", 1)
 {% endif %}
-        self.rpc = self._connect(lazy=True).lazy_client()
+        self.websocket = self._connect(lazy=True).lazy_client()
 {% if "sessions" in flags %}
-        self._sessions: set[RpcClient] = set()
+        self._sessions: set[WebSocketClient] = set()
 {% endif %}
 {% endif %}
 {% if "sse" in flags %}
@@ -73,34 +73,34 @@ class Context:
 
         return events
 {% endif %}
-{% if "rpc" in flags %}
+{% if "websocket" in flags %}
 
-    def _connect(self, *, lazy: bool) -> ClientConnection[RpcClient, {{ "str" if "dedicated_only" in flags else "ServerName" }}]:
-        return RpcClient.connect(
-{% if "rpc_base" in flags %}
+    def _connect(self, *, lazy: bool) -> ClientConnection[WebSocketClient, {{ "str" if "dedicated_only" in flags else "ServerName" }}]:
+        return WebSocketClient.connect(
+{% if "websocket_base" in flags %}
             base_url=self._socket_url,
 {% endif %}
-            headers=self._rpc_headers, lazy=lazy, auth=self.http.auth,
+            headers=self._websocket_headers, lazy=lazy, auth=self.http.auth,
         )
 {% endif %}
 {% if "sessions" in flags %}
 
     @asynccontextmanager
-    async def session(self) -> AsyncIterator[RpcClient]:
+    async def session(self) -> AsyncIterator[WebSocketClient]:
         if self.http.closed:
             raise RuntimeError("The client is closed")
-        async with self._connect(lazy=False) as rpc:
+        async with self._connect(lazy=False) as websocket:
             if self.http.closed:
                 raise RuntimeError("The client is closed")
-            self._sessions.add(rpc)
+            self._sessions.add(websocket)
             try:
-                yield rpc
+                yield websocket
             finally:
-                self._sessions.discard(rpc)
+                self._sessions.discard(websocket)
 {% endif %}
 
     async def close(self) -> None:
-{% if "rpc" in flags %}
+{% if "websocket" in flags %}
         try:
             await self.http.close()
         finally:
@@ -108,7 +108,7 @@ class Context:
             for session in tuple(self._sessions):
                 await session.close()
 {% endif %}
-            await self.rpc.close()
+            await self.websocket.close()
 {% else %}
         await self.http.close()
 {% endif %}
@@ -122,11 +122,11 @@ class {{ target.client_name }}:
         headers: Mapping[str, str] | None = None,
         http_client: httpx.AsyncClient | None = None,
         auth: ClientAuth | None = None,
-{% if "rpc" in flags %}
-        rpc_headers: Mapping[str, str] | None = None,
+{% if "websocket" in flags %}
+        websocket_headers: Mapping[str, str] | None = None,
 {% endif %}
     ) -> None:
-        self._ctx = Context(base_url, headers, http_client, auth{% if "rpc" in flags %}, rpc_headers{% endif %})
+        self._ctx = Context(base_url, headers, http_client, auth{% if "websocket" in flags %}, websocket_headers{% endif %})
 {% for feature, name in features.items() %}
         self.{{ feature }} = {{ name }}(self._ctx)
 {% endfor %}
