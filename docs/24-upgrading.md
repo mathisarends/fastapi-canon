@@ -1,11 +1,12 @@
 # 24. Upgrading
 
-Apply the steps between your installed and target versions, oldest first.
-Older releases link to their guides.
+Apply upgrades oldest first.
 
-## Update integration settings
+## Upgrade to 0.44.0
 
-Pass settings directly:
+Review [log and WebSocket changes](../CHANGELOG.md#0440---2026-12-23).
+
+### Update integration settings
 
 ```python
 tasks = Feature(
@@ -24,9 +25,7 @@ app = Composition(features=[tasks], database=database, telemetry=Telemetry())
 | `feature.integrations.parts` | `feature.all_integrations` |
 | `composition.integrations.enabled` | `composition.all_integrations` |
 
-`for_test()` now replaces only the integrations you pass and inherits the rest.
-Pass `None` for each integration you previously left out,
-so tests avoid the production database.
+`for_test()` inherits omitted integrations. Disable the production database explicitly.
 
 ```python
 composition.for_test(features=["tasks"], database=None, telemetry=Telemetry.disabled())
@@ -34,9 +33,9 @@ composition.for_test(features=["tasks"], database=None, telemetry=Telemetry.disa
 
 Pass `integrations=[]` to disable your own.
 
-## Replace RPC names
+### Replace RPC names
 
-Apply the [new names](integrations/websockets/11-migration.md#replace-rpc-names).
+Regenerate contracts and clients, then [rename RPC symbols](integrations/websockets/11-migration.md#replace-rpc-names).
 
 ## Upgrade to 0.43.0
 

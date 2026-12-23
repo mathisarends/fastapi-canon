@@ -2,11 +2,11 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## Unreleased
+## 0.44.0 - 2026-12-23
 
 ### Breaking changes
 
-See the [upgrade guide](docs/24-upgrading.md#update-integration-settings).
+See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0440).
 
 - Pass integration settings directly. Replace
   `Feature(integrations=FeatureIntegrations(tables=[OrderRow]))` with
