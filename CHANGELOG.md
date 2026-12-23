@@ -121,6 +121,8 @@ All notable changes to `fastapi-canon` are documented in this file.
   the document uses a 3.2 field, such as the `itemSchema` of SSE and JSON Lines
   streams. It also drops FastAPI's unused `HTTPValidationError` and `ValidationError`
   schemas.
+- `IceServer` omits an unset `username` and `credential` instead of sending `null`.
+  If your own messages contain it, read both as optional and regenerate their clients.
 
 ### Added
 

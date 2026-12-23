@@ -3,17 +3,20 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from contextlib import suppress
-from typing import Literal, Self
+from typing import Any, Literal, Self
 
 from fastapi import WebSocket, WebSocketDisconnect, WebSocketException
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    SerializerFunctionWrapHandler,
     TypeAdapter,
     ValidationError,
+    model_serializer,
     model_validator,
 )
+from pydantic.json_schema import SkipJsonSchema
 from starlette.websockets import WebSocketState
 
 from .peer import (
@@ -36,11 +39,25 @@ type Offerer = Literal["peer", "browser"]
 type Direction = Literal["inactive", "sendonly", "recvonly", "sendrecv"]
 
 
+def _without_default(schema: dict[str, Any]) -> None:
+    schema.pop("default", None)
+
+
 class IceServer(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
     urls: str | tuple[str, ...] = Field(min_length=1)
-    username: str | None = None
-    credential: str | None = Field(default=None, repr=False)
+    username: str | SkipJsonSchema[None] = Field(
+        default=None, json_schema_extra=_without_default
+    )
+    credential: str | SkipJsonSchema[None] = Field(
+        default=None, repr=False, json_schema_extra=_without_default
+    )
+
+    @model_serializer(mode="wrap")
+    def _omit_unset(self, handler: SerializerFunctionWrapHandler):  # type: ignore[no-untyped-def]  # A return annotation would replace the JSON Schema.
+        return {
+            name: value for name, value in handler(self).items() if value is not None
+        }
 
     @model_validator(mode="after")
     def validate_servers(self) -> Self:

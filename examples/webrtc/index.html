@@ -124,8 +124,9 @@
       }
 
       listen(source, async (data) => {
-        if (signaling) return apply(tracker, source, JSON.parse(data));
-        signaling = new WebSocket(data);
+        const message = JSON.parse(data);
+        if (signaling) return apply(tracker, source, message);
+        signaling = new WebSocket(message);
         listen(signaling, async (json) => {
           const message = JSON.parse(json);
           if (message.type !== "session")
