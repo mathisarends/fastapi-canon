@@ -16,10 +16,11 @@ _PERCENT_ESCAPE = re.compile("%[0-9A-F]{2}")
 
 
 class MaskKnownSecrets:
-    def __init__(self, secrets: Sequence[SecretStr | SecretBytes]) -> None:
+    def __init__(self, secrets: Sequence[SecretStr | SecretBytes | None]) -> None:
         variants: set[str] = set()
         for secret in secrets:
-            variants.update(_variants(secret.get_secret_value()))
+            if secret is not None:
+                variants.update(_variants(secret.get_secret_value()))
         self._variants = sorted(variants, key=len, reverse=True)
         self._shortest = min(map(len, variants), default=sys.maxsize)
 
@@ -33,16 +34,20 @@ class MaskKnownSecrets:
 
 
 def checked_secrets(
-    secrets: Sequence[SecretStr | SecretBytes],
-) -> tuple[SecretStr | SecretBytes, ...]:
+    secrets: Sequence[SecretStr | SecretBytes | None],
+) -> tuple[SecretStr | SecretBytes | None, ...]:
     if not isinstance(secrets, (list, tuple)) or any(
-        not isinstance(secret, (SecretStr, SecretBytes)) for secret in secrets
+        secret is not None and not isinstance(secret, (SecretStr, SecretBytes))
+        for secret in secrets
     ):
         raise FeatureConfigurationError(
-            "redaction.secrets expects SecretStr or SecretBytes values"
+            "redaction.secrets expects SecretStr, SecretBytes or None values"
         )
     for index, secret in enumerate(secrets):
-        if len(secret.get_secret_value().strip()) < _SHORTEST_SECRET:
+        if (
+            secret is not None
+            and len(secret.get_secret_value().strip()) < _SHORTEST_SECRET
+        ):
             raise FeatureConfigurationError(
                 f"redaction.secrets[{index}] is shorter than {_SHORTEST_SECRET} "
                 "characters and would mask ordinary text"

@@ -41,6 +41,7 @@ class FeatureSource(NamedTuple):
     name: str
     routers: tuple[APIRouter, ...]
     providers: tuple[str, ...]
+    uninstrumented_ports: tuple[str, ...] = ()
 
 
 def describe_composition(
@@ -53,7 +54,7 @@ def describe_composition(
     mounts: tuple[MountInfo, ...] = (),
 ) -> CompositionInfo:
     sources: list[_SourceRoute] = []
-    for name, contributions, _ in features:
+    for name, contributions, *_ in features:
         for router in contributions:
             sources.extend(
                 _SourceRoute(name, router, route) for route in http_routes(router)
@@ -122,8 +123,9 @@ def describe_composition(
                 tuple(op for op in operations if op.feature_name == name),
                 providers,
                 tuple(op for op in sockets if op.feature_name == name),
+                uninstrumented_ports,
             )
-            for name, _, providers in features
+            for name, _, providers, uninstrumented_ports in features
         ),
         operations=tuple(operations),
         endpoints=tuple(

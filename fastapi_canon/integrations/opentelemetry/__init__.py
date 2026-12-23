@@ -1,4 +1,4 @@
-from .console import console
+from .console import console, service_resource
 from .declarations import (
     Instrumentation,
     ResourceInstrumentation,
@@ -14,4 +14,5 @@ __all__ = [
     "SdkProviders",
     "Telemetry",
     "console",
+    "service_resource",
 ]

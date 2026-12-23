@@ -45,6 +45,8 @@ All notable changes to `fastapi-canon` are documented in this file.
 - If you build an `IntegrationContext` yourself, pass `available=` and `log=`, or copy the
   one you receive with `dataclasses.replace()`. Both are required. Forward `mounts` when
   you wrap an `Installer`, and `check_route()` when you wrap an `Integration`.
+- Give a `Telemetry(sdk=...)` factory no parameter or the `Service` as its only one.
+  Other required parameters now fail when you declare `Telemetry`.
 
 ### Added
 
@@ -63,6 +65,13 @@ All notable changes to `fastapi-canon` are documented in this file.
   WebSocket operations and MCP mounts with their authentication state.
 - Composition checks warn when an `Error` maps a broad built-in exception, when root
   gates do not cover the MCP mount and when a message stream keeps a database session open.
+- Pass optional secrets to `Redaction(secrets=[...])` directly. `None` is skipped.
+- Let a [custom SDK factory](docs/10-observability.md#tracing) take the composition's
+  `Service` and pass `service_resource(service)` to its providers, so spans and logs
+  share one identity.
+- Read `uninstrumented_ports` of each feature in `inspect_app(app)` or
+  `fastapi-canon inspect` to find provided classes with `async` methods that have no
+  instrumentation.
 
 ### Changed
 

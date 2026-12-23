@@ -44,9 +44,16 @@ class FeatureInfo:
     operations: tuple[OperationInfo, ...]
     providers: tuple[str, ...]
     websocket_operations: tuple[OperationInfo, ...] = ()
+    uninstrumented_ports: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        _freeze_sequences(self, "operations", "providers", "websocket_operations")
+        _freeze_sequences(
+            self,
+            "operations",
+            "providers",
+            "websocket_operations",
+            "uninstrumented_ports",
+        )
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from copy import copy
 from dataclasses import dataclass
 from functools import cached_property, partial
@@ -149,6 +149,7 @@ class _CheckComposition:
         self.installers: list[Installer] = []
         self.schema: ValidatedSchema | None = None
         self._gate_types = GateTypes()
+        self._uninstrumented_ports: Mapping[str, tuple[str, ...]] = {}
         self._log = CheckLog(self.issues, self.checks)
 
     def __call__(self) -> Preparation:
@@ -372,12 +373,14 @@ class _CheckComposition:
         self._gate_types = gate_types(
             self.composition, routers, root_router(self.composition, self.routers)
         )
-        container = prepare_container(
+        prepared = prepare_container(
             self.composition,
             self.registry,
             self._gate_types,
             routers=routers,
         )
+        container = prepared.container
+        self._uninstrumented_ports = prepared.uninstrumented_ports
         plan = background_plan(self.composition)
         plan.validate(container)
         if (
@@ -465,6 +468,7 @@ class _CheckComposition:
             mounts=tuple(
                 chain.from_iterable(installer.mounts for installer in self.installers)
             ),
+            uninstrumented_ports=self._uninstrumented_ports,
         )
 
     def _operation_ids(self) -> None:

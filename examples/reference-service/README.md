@@ -70,8 +70,7 @@ versioned feature routes and the public `/health` endpoint.
 ## Local telemetry demo
 
 The normal application has no exporter. Its tasks feature declares
-`TaskRepository` and `Instrumentation(TaskService, expected=[TaskNotFound])`
-in `instrumentation=`. The application uses
+`TaskRepository` and `TaskService` in `instrumentation=`. The application uses
 `Telemetry.disabled()` by default, so Composition adds the Dishka decorators
 only when telemetry records.
 

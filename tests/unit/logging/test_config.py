@@ -76,6 +76,13 @@ def test_rejected_secrets_are_named_by_position_only(secret: object) -> None:
     assert "plain-text" not in str(error.value) and "hunter2" not in str(error.value)
 
 
+def test_short_secret_is_named_by_its_position_among_unset_ones() -> None:
+    with pytest.raises(
+        FeatureConfigurationError, match=r"redaction\.secrets\[1\] is shorter than 8"
+    ):
+        Redaction(secrets=[None, SecretStr("hunter2")])
+
+
 def test_secrets_stay_hidden_in_settings() -> None:
     logs = Logging(redaction=Redaction(secrets=[SecretStr("known-value")]))
     assert "known-value" not in repr(logs)

@@ -215,6 +215,13 @@ def test_known_secrets_are_masked_in_every_encoding(
     assert mask(f"sent <{encode(secret)}> to x", redaction) == f"sent <{MASK}> to x"
 
 
+def test_unset_secrets_are_skipped() -> None:
+    redaction = Redaction(secrets=[None, SecretStr("long-enough-secret")])
+    assert (
+        mask("sent long-enough-secret and None", redaction) == f"sent {MASK} and None"
+    )
+
+
 def test_known_secrets_are_masked_in_keys_numbers_and_binary_values() -> None:
     redaction = Redaction(
         secrets=[

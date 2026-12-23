@@ -166,12 +166,16 @@ def describe_features(
     *,
     validation_router: APIRouter,
     registry: ErrorCatalog | None,
+    uninstrumented_ports: Mapping[str, tuple[str, ...]],
     mounts: tuple[MountInfo, ...] = (),
 ) -> CompositionInfo:
     return describe_composition(
         tuple(
             FeatureSource(
-                f.name, f.all_routers, tuple(qualified_name(p) for p in f.providers)
+                f.name,
+                f.all_routers,
+                tuple(qualified_name(p) for p in f.providers),
+                uninstrumented_ports.get(f.name, ()),
             )
             for f in composition.all_features
         ),

@@ -1,21 +1,44 @@
+from __future__ import annotations
+
 import sys
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
+from typing import TYPE_CHECKING
 
 from fastapi_canon.errors import MissingDependencyError
 from fastapi_canon.service import Service
 
-from .declarations import (
-    SdkProviders,
-    ServiceSdk,
-)
+from .declarations import SdkProviders
+
+if TYPE_CHECKING:
+    from opentelemetry.sdk.resources import Resource
 
 
-def console() -> ServiceSdk:
+def service_resource(service: Service) -> Resource:
+    try:
+        from opentelemetry.sdk.resources import SERVICE_NAME, Resource
+    except ModuleNotFoundError as exc:
+        raise MissingDependencyError(
+            "service_resource() requires the OpenTelemetry SDK; "
+            "install opentelemetry-sdk",
+            name=exc.name,
+        ) from exc
+
+    attributes = {
+        SERVICE_NAME: service.name,
+        "service.instance.id": service.instance_id,
+    }
+    if service.version is not None:
+        attributes["service.version"] = service.version
+    if service.environment is not None:
+        attributes["deployment.environment.name"] = service.environment
+    return Resource.create(attributes)
+
+
+def console() -> Callable[[Service], AbstractContextManager[SdkProviders]]:
     @contextmanager
     def sdk(service: Service) -> Iterator[SdkProviders]:
         try:
-            from opentelemetry.sdk.resources import SERVICE_NAME, Resource
             from opentelemetry.sdk.trace import TracerProvider
             from opentelemetry.sdk.trace.export import (
                 ConsoleSpanExporter,
@@ -27,15 +50,7 @@ def console() -> ServiceSdk:
                 name=exc.name,
             ) from exc
 
-        attributes = {
-            SERVICE_NAME: service.name,
-            "service.instance.id": service.instance_id,
-        }
-        if service.version is not None:
-            attributes["service.version"] = service.version
-        if service.environment is not None:
-            attributes["deployment.environment.name"] = service.environment
-        provider = TracerProvider(resource=Resource.create(attributes))
+        provider = TracerProvider(resource=service_resource(service))
         try:
             provider.add_span_processor(
                 SimpleSpanProcessor(ConsoleSpanExporter(out=sys.stdout))
@@ -44,4 +59,4 @@ def console() -> ServiceSdk:
         finally:
             provider.shutdown()
 
-    return ServiceSdk(sdk)
+    return sdk

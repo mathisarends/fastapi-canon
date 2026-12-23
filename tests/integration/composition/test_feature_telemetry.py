@@ -1,11 +1,13 @@
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import contextmanager
+from typing import Any
 
 import pytest
-from dishka import Provider, Scope, make_async_container, provide
+from dishka import AnyOf, Provider, Scope, make_async_container, provide
 from fastapi import FastAPI
 
-from fastapi_canon import Composition, Feature
+from fastapi_canon import Composition, Feature, inspect_app
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations.opentelemetry import Telemetry
 from tests.fixtures.telemetry import SpanCapture
@@ -97,3 +99,86 @@ def test_composition_rejects_a_second_telemetry_binding() -> None:
             ),
             telemetry=Telemetry.disabled(),
         ).build(FastAPI())
+
+
+class Orders:
+    async def place(self) -> None:
+        pass
+
+
+class Quotes:
+    async def latest(self) -> None:
+        pass
+
+
+class MarketQuotes(Quotes):
+    pass
+
+
+class Clock:
+    def now(self) -> int:
+        return 0
+
+
+def _trading(**options: Any) -> tuple[Feature, Feature]:
+    ports = Provider(scope=Scope.APP)
+    ports.provide_all(Orders, Quotes, Clock)
+    billing = Provider(scope=Scope.APP, component="billing")
+    billing.provide(Orders)
+    return (
+        Feature(name="trading", providers=[ports], **options),
+        Feature(name="billing", providers=[billing]),
+    )
+
+
+def test_inspect_lists_provided_async_ports_without_instrumentation() -> None:
+    app = Composition(
+        features=_trading(instrumentation=[Orders]), telemetry=Telemetry.disabled()
+    ).build(FastAPI())
+
+    trading, billing = inspect_app(app).features
+
+    assert trading.uninstrumented_ports == (f"{__name__}.Quotes",)
+    assert billing.uninstrumented_ports == (f"{__name__}.Orders",)
+
+
+def test_inspect_lists_no_ports_without_telemetry() -> None:
+    app = Composition(features=_trading()).build(FastAPI())
+
+    assert [feature.uninstrumented_ports for feature in inspect_app(app).features] == [
+        (),
+        (),
+    ]
+
+
+def test_inspect_skips_the_source_of_an_instrumented_alias() -> None:
+    ports = Provider(scope=Scope.APP)
+    ports.provide(MarketQuotes, provides=AnyOf[MarketQuotes, Quotes])
+    feature = Feature(name="trading", providers=[ports], instrumentation=[Quotes])
+    app = Composition(features=[feature], telemetry=Telemetry()).build(FastAPI())
+
+    assert inspect_app(app).features[0].uninstrumented_ports == ()
+
+
+class QuoteResources:
+    def accepts(self, provided: type[Any]) -> bool:
+        return provided is Quotes
+
+    @contextmanager
+    def instrument(self, resource: Any, telemetry: Telemetry) -> Iterator[None]:
+        yield
+
+
+@pytest.mark.parametrize("recording", [True, False], ids=["recording", "disabled"])
+def test_inspect_skips_resources_that_telemetry_instruments(recording: bool) -> None:
+    telemetry = Telemetry(
+        tracing=recording,
+        metrics=recording,
+        logs=False,
+        resources=[QuoteResources()],
+    )
+    app = Composition(features=_trading(), telemetry=telemetry).build(FastAPI())
+
+    trading, _ = inspect_app(app).features
+
+    assert trading.uninstrumented_ports == (f"{__name__}.Orders",)

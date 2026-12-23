@@ -58,6 +58,11 @@ class DatabaseIntegration(BuiltinIntegration):
 class TelemetryIntegration(BuiltinIntegration):
     __slots__ = ()
 
+    def uninstrumented_ports(
+        self, parts: Parts[Any], providers: Parts[Provider]
+    ) -> Parts[type[Any]]:
+        return ()
+
 
 class McpIntegration(BuiltinIntegration):
     __slots__ = ()
