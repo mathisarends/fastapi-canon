@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from functools import partial
+from typing import NamedTuple
 
 from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey, Scope
 from dishka.integrations.base import is_dishka_injected
@@ -13,6 +14,7 @@ from starlette.middleware import Middleware
 
 from fastapi_canon.diagnostics import (
     CheckIssue,
+    CheckReport,
     CheckResult,
     CompositionInfo,
     qualified_name,
@@ -28,7 +30,9 @@ from fastapi_canon.routing.injected_route import InjectedRoute, endpoint_depende
 from .introspection import HttpRoute, http_routes
 from .lifespans import DeclaredLifespan, lifespan_injection
 from .middleware import middleware_dependencies
-from .scopes import dependency_available
+from .scopes import dependency_available, request_dependencies
+
+ENDPOINT_DEPENDENCIES = "http.endpoint_dependencies"
 
 
 class Availability:
@@ -45,6 +49,9 @@ class Availability:
             return key.type_hint in supplied
         return dependency_available(self._container, key, through)
 
+    def request_dependencies(self, key: DependencyKey) -> Iterator[DependencyKey]:
+        return request_dependencies(self._container, key)
+
 
 def check_http_dependencies(
     app: FastAPI,
@@ -56,69 +63,53 @@ def check_http_dependencies(
     log: CheckLog,
 ) -> None:
     entries = [
-        ("<application>", route.path, route) for route in http_routes(app.router)
+        _Endpoint("<application>", route.path, route)
+        for route in http_routes(app.router)
     ]
     prepared: list[HttpRoute] = []
     for router in routers:
         prepared.extend(http_routes(router))
     entries.extend(
-        (operation.feature_name, operation.path, route)
+        _Endpoint(operation.feature_name, operation.path, route)
         for route, operation in zip(prepared, description.operations, strict=True)
     )
-    for owner, path, route in entries:
-        original = route.original_route
-        name = f"http.endpoint_dependencies:{owner}:{'|'.join(route.methods)}:{path}"
-        if type(original) not in (InjectedRoute, DishkaRoute, APIRoute):
-            log.record(CheckResult(name, "skipped"))
-            continue
-        if type(original) is APIRoute and not (
-            is_dishka_injected(original.endpoint)
-            or hasattr(original.endpoint, "__canon_http_dependency_roots__")
-        ):
-            continue
-        provenance = route_provenance(route.openapi_extra)
-        endpoint = provenance.endpoint if provenance is not None else original.endpoint
-        try:
-            dependencies = endpoint_dependencies(endpoint)
-        except Exception:  # noqa: BLE001 -- user endpoint wrappers may fail during inspection
-            log.report(
-                CheckIssue(
-                    "canon.providers.E003",
-                    f"HTTP endpoint dependencies at {path!r} could not be inspected",
-                    "Check endpoint injection annotations and wrapper metadata.",
-                    feature_names=(owner,),
-                    locations=(f"{'|'.join(route.methods)} {path}",),
-                )
-            )
-            log.record(CheckResult(name, "incomplete"))
-            continue
-        nested = nested_injections(route.dependant)
-        if (dependencies or nested) and external:
-            log.record(CheckResult(name, "skipped"))
-            continue
-        stream = bool(route.openapi_extra and "x-canon-stream" in route.openapi_extra)
-        scope = Scope.APP if stream else Scope.REQUEST
-        supplied = supplied_types(route.dependencies, operation=path)
-        resolvable = partial(available, supplied)
-        missing = [key for key in dependencies if not resolvable(key, scope)] + [
-            key
-            for key in nested
-            if key not in dependencies and not resolvable(key, Scope.REQUEST)
-        ]
-        for key in missing:
-            qualified = qualified_name(key.type_hint)
-            log.report(
-                CheckIssue(
-                    "canon.providers.E003",
-                    f"{'SSE' if stream else 'HTTP'} endpoint {path!r} injects {qualified} without a binding available through {scope.name} scope (component {key.component!r})",
-                    "Use APP services or an APP-scoped ServiceScope factory for stream work; HTTP REQUEST resources close before streaming."
-                    if stream
-                    else "Register this endpoint service and component in a feature provider at APP/SESSION/REQUEST scope.",
-                    feature_names=(owner,),
-                    locations=(f"{'|'.join(route.methods)} {path}", qualified),
-                )
-            )
-        log.record(CheckResult(name, "failed" if missing else "passed"))
+    _check_endpoints(entries, external=external, available=available, log=log)
+
+
+def check_installed_dependencies(
+    app: FastAPI,
+    description: CompositionInfo,
+    *,
+    container: AsyncContainer | None,
+    gate_types: frozenset[type],
+) -> CheckReport:
+    owners = {
+        (op.operation_id, op.path, op.methods): op.feature_name
+        for op in description.operations
+    }
+    issues: list[CheckIssue] = []
+    results: list[CheckResult] = []
+    entries = [
+        _Endpoint(
+            owners.get(
+                (route.operation_id or route.unique_id, route.path, route.methods),
+                "<application>",
+            ),
+            route.path,
+            route,
+        )
+        for route in http_routes(app.router)
+    ]
+    _check_endpoints(
+        entries,
+        external=container is None
+        and getattr(app.state, "dishka_container", None) is not None,
+        available=Availability(container, gate_types),
+        log=CheckLog(issues, results),
+    )
+    if not results:
+        results.append(CheckResult(ENDPOINT_DEPENDENCIES, "passed"))
+    return CheckReport(tuple(issues), tuple(results))
 
 
 def check_lifespan_dependencies(
@@ -207,3 +198,72 @@ def nested_injections(dependant: Dependant | None) -> tuple[DependencyKey, ...]:
             keys.append(DependencyKey(service, DEFAULT_COMPONENT))
         pending.extend(current.dependencies)
     return tuple(dict.fromkeys(keys))
+
+
+class _Endpoint(NamedTuple):
+    owner: str
+    path: str
+    route: HttpRoute
+
+
+def _check_endpoints(
+    entries: Sequence[_Endpoint],
+    *,
+    external: bool,
+    available: Availability,
+    log: CheckLog,
+) -> None:
+    for owner, path, route in entries:
+        original = route.original_route
+        name = f"{ENDPOINT_DEPENDENCIES}:{owner}:{'|'.join(route.methods)}:{path}"
+        if type(original) not in (InjectedRoute, DishkaRoute, APIRoute):
+            log.record(CheckResult(name, "skipped"))
+            continue
+        if type(original) is APIRoute and not (
+            is_dishka_injected(original.endpoint)
+            or hasattr(original.endpoint, "__canon_http_dependency_roots__")
+        ):
+            continue
+        provenance = route_provenance(route.openapi_extra)
+        endpoint = provenance.endpoint if provenance is not None else original.endpoint
+        try:
+            dependencies = endpoint_dependencies(endpoint)
+        except Exception:  # noqa: BLE001 -- user endpoint wrappers may fail during inspection
+            log.report(
+                CheckIssue(
+                    "canon.providers.E003",
+                    f"HTTP endpoint dependencies at {path!r} could not be inspected",
+                    "Check endpoint injection annotations and wrapper metadata.",
+                    feature_names=(owner,),
+                    locations=(f"{'|'.join(route.methods)} {path}",),
+                )
+            )
+            log.record(CheckResult(name, "incomplete"))
+            continue
+        nested = nested_injections(route.dependant)
+        if (dependencies or nested) and external:
+            log.record(CheckResult(name, "skipped"))
+            continue
+        stream = bool(route.openapi_extra and "x-canon-stream" in route.openapi_extra)
+        scope = Scope.APP if stream else Scope.REQUEST
+        supplied = supplied_types(route.dependencies, operation=path)
+        resolvable = partial(available, supplied)
+        missing = [key for key in dependencies if not resolvable(key, scope)] + [
+            key
+            for key in nested
+            if key not in dependencies and not resolvable(key, Scope.REQUEST)
+        ]
+        for key in missing:
+            qualified = qualified_name(key.type_hint)
+            log.report(
+                CheckIssue(
+                    "canon.providers.E003",
+                    f"{'SSE' if stream else 'HTTP'} endpoint {path!r} injects {qualified} without a binding available through {scope.name} scope (component {key.component!r})",
+                    "Use APP services or an APP-scoped ServiceScope factory for stream work; HTTP REQUEST resources close before streaming."
+                    if stream
+                    else "Register this endpoint service and component in a feature provider at APP/SESSION/REQUEST scope.",
+                    feature_names=(owner,),
+                    locations=(f"{'|'.join(route.methods)} {path}", qualified),
+                )
+            )
+        log.record(CheckResult(name, "failed" if missing else "passed"))

@@ -185,6 +185,19 @@ _EXPLANATIONS = {
         "Use extensions with distinct identifiers that can produce an unbound clone, then rerun composition preflight.",
         _CHECKS,
     ),
+    "canon.mcp.W001": _Explanation(
+        "The root router declares gates, but the MCP endpoint is mounted outside it and has no authentication.",
+        "Composition(router_factory=lambda: Router(requires=signed_in), mcp=Mcp()) serves /mcp without a login.",
+        "Pass Mcp(auth=...) or Mcp(auth_factory=...) so the MCP endpoint verifies its callers.",
+        _DOCS + "12-mcp.md#authentication",
+    ),
+    "canon.database.W001": _Explanation(
+        "A message stream injects a service that holds the REQUEST-scoped database session, so one transaction and connection stay open until the stream ends.",
+        "@session.stream()\nasync def run(conversations: Inject[Conversations]): ...  # Conversations takes an AsyncSession.",
+        "Inject Scoped[T] for a use case or a ServiceScope[T] factory and open a short scope for each unit of work.",
+        _DOCS
+        + "integrations/websockets/02-message-streams.md#database-work-in-a-stream",
+    ),
     "canon.handlers.E001": _Explanation(
         "Features contribute conflicting exception handlers for the same exception type.",
         "Two features each register exception_handlers={Missing: handler}, using different handlers.",
@@ -196,6 +209,12 @@ _EXPLANATIONS = {
         "Two features map Missing to the same public code with conflicting status values, 404 and 409.",
         "Share one compatible Error definition and type-base policy across contributions; preserve the intended public problem contract.",
         _CHECKS,
+    ),
+    "canon.errors.W001": _Explanation(
+        "An Error maps a broad built-in exception, so an internal bug of that type is reported as a client error. A detail callable also publishes its message.",
+        "Error(error=ValueError, status=422, code='invalid_input', detail=str) also catches a Pydantic ValidationError raised inside a service.",
+        "Raise and map an exception class your application owns, such as class InvalidInput(Exception).",
+        _DOCS + "02-errors.md#define-an-error",
     ),
     "canon.providers.E001": _Explanation(
         "Provider sources, instrumentation declarations or the prepared Dishka dependency graph are invalid.",
@@ -233,6 +252,12 @@ _EXPLANATIONS = {
         "A middleware accepts routes: Inject[OwnerRoutes], while OwnerRoutes is unbound or bound only at REQUEST scope.",
         "Register the service at APP scope, or inject an APP-scoped ServiceScope factory. Do not pass an injected parameter to Middleware(...).",
         _DOCS + "05-composition.md#middleware",
+    ),
+    "canon.providers.E008": _Explanation(
+        "A tool, resource or prompt of a mounted McpServer injects a service that the prepared container cannot supply in a REQUEST scope.",
+        "@server.tool\nasync def play(config: Inject[Config]) -> str: ...  # No feature provides Config.",
+        "Register the service in Feature(providers=[...]) at APP or REQUEST scope. Values from gates are not available to MCP handlers.",
+        _DOCS + "12-mcp.md#a-tool",
     ),
     "canon.description.E001": _Explanation(
         "HTTP metadata cannot be described against the composed read-only error catalog.",

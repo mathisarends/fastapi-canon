@@ -232,16 +232,20 @@ def _run(
             print(f"Feature {feature.name}")
             for provider in feature.providers:
                 print(f"  provider source: {provider}")
-            for operation in feature.operations:
+            for operation in (*feature.operations, *feature.websocket_operations):
                 print(
                     f"  {'|'.join(operation.methods)} {operation.path} [{operation.operation_id}]"
                 )
+                print(f"    gates: {', '.join(operation.gates) or 'none'}")
                 for dependency in operation.dependencies:
                     print(f"    dependency: {dependency.name} ({dependency.origin})")
                 for problem in operation.errors:
                     print(
                         f"    error: {problem.code} {problem.status} ({problem.origin})"
                     )
+        for mount in result.mounts:
+            state = "authenticated" if mount.authenticated else "no authentication"
+            print(f"Mount {mount.kind} {mount.path} ({state})")
     else:
         for issue in result.issues:
             print(f"{issue.code}: {issue.message}")

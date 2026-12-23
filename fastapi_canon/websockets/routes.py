@@ -55,6 +55,12 @@ class RegisteredRoute(IntegrationRoute):
     def contract(self) -> OpenRpcExporter:
         return OPENRPC
 
+    def operations(self) -> tuple[str, ...]:
+        try:
+            return tuple(name for name, _ in self._roots())
+        except Exception:  # noqa: BLE001 -- user handler signatures may fail inspection
+            return ()
+
     def check(self, context: RouteContext) -> None:
         prefix = f"websocket.method_dependencies:{context.feature}:{context.path}"
         try:
@@ -94,6 +100,23 @@ class RegisteredRoute(IntegrationRoute):
                     )
                 )
             context.record(CheckResult(name, "failed" if missing else "passed"))
+
+
+def stream_dependencies(handler: object) -> tuple[tuple[str, tuple[type, ...]], ...]:
+    endpoint = getattr(handler, ENDPOINT_ATTRIBUTE, None)
+    if not isinstance(endpoint, MethodEndpoint):
+        return ()
+    try:
+        streams = endpoint.protocol.subscriptions
+    except Exception:  # noqa: BLE001 -- user handler signatures may fail inspection
+        return ()
+    return tuple(
+        (
+            stream.name,
+            tuple(parameter.dependency for parameter in stream.injected_parameters),
+        )
+        for stream in streams
+    )
 
 
 @dataclass(frozen=True, slots=True)

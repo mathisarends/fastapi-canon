@@ -13,11 +13,13 @@ from pydantic import BaseModel, ConfigDict
 
 from fastapi_canon import (
     Composition,
+    Error,
     Feature,
     Inject,
     Router,
     WebSocket,
     WebSocketNamespace,
+    check_app,
     gate,
 )
 from fastapi_canon.diagnostics import CheckContext, CheckIssue, CheckReport
@@ -643,3 +645,81 @@ def test_built_app_reports_exclude_success_entries_that_match_no_route() -> None
     (issue,) = composition.check(composition.build(app)).issues
     assert (issue.code, issue.severity) == ("canon.logging.W001", "warning")
     assert issue.locations == ("/tasks/ws",)
+
+
+def test_installed_check_keeps_build_results_and_covers_later_routes() -> None:
+    router = Router(prefix="/projects")
+    pages = Router(prefix="/pages")
+
+    @router.socket("/messages", name="messages")
+    async def messages(message: str) -> str:
+        return message
+
+    @pages.get("/{page}")
+    async def page(page: str, service: Inject[MissingService]) -> str:
+        return page
+
+    composition = Composition(features=[Feature(name="projects", routers=[router])])
+    preflight = composition.check(FastAPI())
+    app = composition.build(FastAPI())
+    installed = check_app(app)
+    app.include_router(pages)
+    extended = check_app(app)
+
+    skipped = "websocket.method_dependencies:projects:/projects/messages:messages"
+    assert {check.name: check.status for check in installed.checks} == {
+        check.name: check.status for check in preflight.checks
+    }
+    assert (installed.complete, installed.has_errors) == (False, False)
+    assert {check.name: check.status for check in installed.checks}[
+        skipped
+    ] == "skipped"
+    [issue] = extended.issues
+    assert issue.code == "canon.providers.E003"
+    assert issue.locations[0] == "GET /pages/{page}"
+    assert composition.check(app) == extended
+
+
+@pytest.mark.parametrize(
+    ("exception", "detail", "expected"),
+    [
+        (
+            ValueError,
+            None,
+            "Error 'invalid_input' maps ValueError, which internal bugs also raise.",
+        ),
+        (
+            KeyError,
+            str,
+            "Error 'invalid_input' maps KeyError, which internal bugs also raise. "
+            "Its detail callable exposes their messages.",
+        ),
+    ],
+)
+def test_broad_builtin_exception_mappings_warn(
+    exception: type[Exception], detail: Any, expected: str
+) -> None:
+    invalid = Error(error=exception, status=422, code="invalid_input", detail=detail)
+    router = Router(prefix="/items", raises=[invalid])
+    router.post("")(lambda: None)
+    feature = Feature(name="items", routers=[router])
+
+    report = Composition(features=[feature]).check(FastAPI())
+
+    [issue] = report.issues
+    assert (issue.code, issue.severity) == ("canon.errors.W001", "warning")
+    assert issue.message == expected
+    assert issue.feature_names == ("items",)
+    assert not report.has_errors
+
+
+def test_application_owned_exception_mappings_do_not_warn() -> None:
+    class InvalidInput(ValueError):
+        pass
+
+    invalid = Error(error=InvalidInput, status=422, code="invalid_input", detail=str)
+    router = Router(prefix="/items", raises=[invalid])
+    router.post("")(lambda: None)
+    feature = Feature(name="items", routers=[router])
+
+    assert Composition(features=[feature]).check(FastAPI()).issues == ()

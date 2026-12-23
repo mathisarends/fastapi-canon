@@ -12,6 +12,7 @@ from fastapi_canon.routing import injected_dependency
 
 _ACTIVE: ContextVar[AsyncContainer] = ContextVar("canon_mcp_container")
 _APPLICATION: ContextVar[AsyncContainer] = ContextVar("canon_mcp_application")
+_INJECTED = "__canon_mcp_injected__"
 
 
 class McpScope:
@@ -82,7 +83,12 @@ def inject_handler(
     injected.__annotations__ = {
         name: value for name, value in hints.items() if name not in dependencies
     }
+    injected.__dict__[_INJECTED] = tuple(dependencies.values())
     return injected
+
+
+def injected_types(handler: Callable[..., Any]) -> tuple[Any, ...]:
+    return getattr(handler, _INJECTED, ())
 
 
 @contextmanager

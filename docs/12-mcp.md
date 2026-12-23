@@ -149,8 +149,11 @@ to share the queue between replicas. A separate worker process cannot resolve
 
 ## Authentication
 
-FastAPI dependencies and router gates do not protect MCP routes. Pass a
-FastMCP auth provider with `Mcp(auth=...)`, or build one from your services:
+FastAPI dependencies and router gates do not protect MCP routes. Canon warns with
+[`canon.mcp.W001`](23-checks-and-diagnostics.md#findings-and-coverage) when the root
+router has gates and MCP has no authentication.
+
+Pass a FastMCP auth provider with `Mcp(auth=...)`, or build one from your services:
 
 ```python
 from abc import ABC, abstractmethod

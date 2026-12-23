@@ -188,8 +188,9 @@ socket = WebSocket("/ws", namespaces=[tasks])
 router.include_websocket(socket)
 ```
 
-Close the scope before yielding or waiting for the next message. The factory
-carries verified identities only. Recheck changing permissions in the service.
+Close the scope before yielding or waiting for the
+[next message](integrations/websockets/02-message-streams.md#database-work-in-a-stream).
+The factory carries verified identities only. Recheck changing permissions in the service.
 [Background handlers](13-background.md) receive no request identity. Pass
 business IDs in the job.
 

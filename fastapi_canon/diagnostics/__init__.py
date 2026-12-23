@@ -9,6 +9,7 @@ from .models import (
     ErrorInfo,
     FeatureCheck,
     FeatureInfo,
+    MountInfo,
     OperationInfo,
     qualified_name,
 )
@@ -23,6 +24,7 @@ __all__ = [
     "ErrorInfo",
     "FeatureCheck",
     "FeatureInfo",
+    "MountInfo",
     "OperationInfo",
     "OperationLookupError",
     "qualified_name",

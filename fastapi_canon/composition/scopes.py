@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator, Awaitable, Callable, Collection
+from collections.abc import AsyncGenerator, Awaitable, Callable, Collection, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from inspect import getattr_static, iscoroutinefunction
@@ -182,6 +182,24 @@ def background_dependency_available(
             (dependency, scope) for dependency in factory.kw_dependencies.values()
         )
     return True
+
+
+def request_dependencies(
+    container: AsyncContainer | None, key: DependencyKey
+) -> Iterator[DependencyKey]:
+    pending = [key]
+    seen: set[DependencyKey] = set()
+    while pending:
+        current = pending.pop()
+        if current in seen:
+            continue
+        seen.add(current)
+        factory = _dependency_factory(container, current, Scope.REQUEST)
+        if factory is None or factory.scope is not Scope.REQUEST:
+            continue
+        yield factory.provides
+        pending.extend(factory.dependencies)
+        pending.extend(factory.kw_dependencies.values())
 
 
 def install_scopes(app: FastAPI, container: AsyncContainer) -> None:

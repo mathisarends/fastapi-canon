@@ -20,6 +20,19 @@ from fastapi_canon.traversal import iter_contract_routes
 from .configuration import CompositionConfig
 from .errors import merge_errors
 
+_BROAD_EXCEPTIONS = frozenset(
+    {
+        Exception,
+        ValueError,
+        TypeError,
+        KeyError,
+        LookupError,
+        RuntimeError,
+        AttributeError,
+        OSError,
+    }
+)
+
 
 def prepare_registry(
     app: FastAPI | None,
@@ -52,6 +65,37 @@ def prepare_registry(
             or DEFAULT_TYPE_BASE
         ),
     )
+
+
+def broad_error_issues(
+    registry: ErrorRegistry, composition: CompositionConfig
+) -> tuple[CheckIssue, ...]:
+    issues: list[CheckIssue] = []
+    for error in registry.errors:
+        if error.exception not in _BROAD_EXCEPTIONS:
+            continue
+        name = error.exception.__name__
+        exposure = (
+            " Its detail callable exposes their messages."
+            if callable(error.detail)
+            else ""
+        )
+        issues.append(
+            CheckIssue(
+                "canon.errors.W001",
+                f"Error {error.code!r} maps {name}, which internal bugs also raise."
+                + exposure,
+                f"Map an exception class your application owns instead of {name}.",
+                severity="warning",
+                feature_names=tuple(
+                    feature.name
+                    for feature in composition.all_features
+                    if (owned := feature.error_registry) is not None
+                    and error in owned.errors
+                ),
+            )
+        )
+    return tuple(issues)
 
 
 def flatten_handlers(

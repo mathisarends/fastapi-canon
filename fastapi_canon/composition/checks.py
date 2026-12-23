@@ -4,6 +4,7 @@ from collections.abc import Callable
 from copy import copy
 from dataclasses import dataclass
 from functools import cached_property, partial
+from itertools import chain
 
 from dishka import AsyncContainer, make_async_container
 from fastapi import APIRouter, FastAPI
@@ -54,6 +55,7 @@ from .providers import (
     reject_duplicate_contributions,
 )
 from .responses import (
+    broad_error_issues,
     flatten_handlers,
     prepare_registry,
     validate_error_installation,
@@ -83,6 +85,7 @@ class Preparation:
     installers: tuple[Installer, ...]
     schema: ValidatedSchema | None
     handlers: tuple[tuple[type[Exception], ExceptionHandler], ...]
+    gate_types: frozenset[type]
 
 
 def prepare_composition(app: FastAPI, composition: CompositionConfig) -> Preparation:
@@ -291,6 +294,7 @@ class _CheckComposition:
             tuple(self.installers),
             self.schema,
             flatten_handlers(self.composition),
+            self._gate_types.supplied,
         )
 
     def _record_failure(
@@ -351,6 +355,7 @@ class _CheckComposition:
 
     def _prepare_errors(self) -> None:
         self.registry = prepare_registry(self._app, self.composition, self.routers)
+        self.issues.extend(broad_error_issues(self.registry, self.composition))
 
     def _providers(self) -> None:
         reject_duplicate_contributions(
@@ -404,6 +409,9 @@ class _CheckComposition:
                 container=self.container,
                 root_router=root_router(self.composition, self.routers),
                 service=self.composition.service,
+                available=partial(self._availability, frozenset()),
+                request_dependencies=self._availability.request_dependencies,
+                log=self._log,
             )
         )
         if installer is not None:
@@ -454,6 +462,9 @@ class _CheckComposition:
             self.composition,
             validation_router=self._validation_app.router,
             registry=self.registry,
+            mounts=tuple(
+                chain.from_iterable(installer.mounts for installer in self.installers)
+            ),
         )
 
     def _operation_ids(self) -> None:

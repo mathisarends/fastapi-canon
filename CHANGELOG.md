@@ -23,6 +23,15 @@ All notable changes to `fastapi-canon` are documented in this file.
 - For a new `CAN003` on `.method`, `.stream`, `.socket`, `.tool`, `.resource` or
   `.prompt`, declare the Canon router, namespace or server at module level. If the
   object is not Canon's, annotate it with its type.
+- Review apps that run `check composition --app` or call `check_app(app)`. The report now
+  includes skipped checks and warnings from `build()` and the dependencies of HTTP routes
+  added later. Bind missing services, include routes before `build()`, or drop
+  `--require-complete` if you use sockets, binary streams or plain `FastMCP` servers.
+- Register every service that MCP tools, resources and prompts inject. A missing binding
+  now fails `build()` with `canon.providers.E008` instead of the first call. Plain
+  `FastMCP` mounts count as skipped under `--require-complete`.
+- With `--fail-on warning`, resolve the new warnings `canon.errors.W001`,
+  `canon.mcp.W001` and `canon.database.W001`. Run `fastapi-canon explain CODE` for the fix.
 
 ### Added
 
@@ -36,6 +45,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 - Record a reviewed `check errors` finding under
   [`[[checks.errors.reviewed]]`](docs/07-error-checking.md#reviewed-findings).
   An entry that matches no finding of a complete operation fails the run.
+- `inspect_app(app)` and `fastapi-canon inspect` list the
+  [gates of each operation](docs/23-checks-and-diagnostics.md#test-which-operations-are-public),
+  WebSocket operations and MCP mounts with their authentication state.
+- Composition checks warn when an `Error` maps a broad built-in exception, when root
+  gates do not cover the MCP mount and when a message stream keeps a database session open.
 
 ### Changed
 

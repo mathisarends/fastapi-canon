@@ -47,6 +47,7 @@ from .locks import (
 )
 from .migrations import AlembicMigrations
 from .schema import DatabaseSchema, compose_schema
+from .streams import check_stream_sessions
 from .testing import (
     TestSchema,
     postgres_test_engine,
@@ -147,6 +148,7 @@ class Database(DatabaseIntegration):
         )
 
     def prepare(self, context: IntegrationContext) -> Installer | None:
+        check_stream_sessions(context)
         if self._testing:
             return None
         installed = self.resolve(context.parts)

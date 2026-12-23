@@ -15,6 +15,7 @@ from fastapi_canon.diagnostics import (
     CheckReport,
     CheckResult,
     CompositionInfo,
+    MountInfo,
     OperationInfo,
     qualified_name,
 )
@@ -165,6 +166,7 @@ def describe_features(
     *,
     validation_router: APIRouter,
     registry: ErrorCatalog | None,
+    mounts: tuple[MountInfo, ...] = (),
 ) -> CompositionInfo:
     return describe_composition(
         tuple(
@@ -177,6 +179,7 @@ def describe_features(
         registry,
         application_router=app.router,
         service=composition.service,
+        mounts=mounts,
     )
 
 

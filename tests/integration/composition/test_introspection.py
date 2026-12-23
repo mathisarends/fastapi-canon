@@ -9,6 +9,7 @@ import pytest
 from dishka import FromDishka, Provider, Scope, provide
 from dishka.integrations.fastapi import DishkaRoute
 from fastapi import APIRouter, Depends, FastAPI
+from fastapi import WebSocket as FastAPIWebSocket
 from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
@@ -20,6 +21,10 @@ from fastapi_canon import (
     Feature,
     Inject,
     Router,
+    WebSocket,
+    WebSocketNamespace,
+    authenticated,
+    gate,
     inspect_app,
 )
 from fastapi_canon.errors import FeatureConfigurationError
@@ -278,7 +283,7 @@ def test_endpoint_lookup_uses_the_registered_symbol_and_keeps_exports_data_only(
     with pytest.raises(LookupError, match="found 0"):
         description.operation(get_project)
     exported = asdict(description)
-    assert set(exported) == {"service", "features", "operations"}
+    assert set(exported) == {"service", "features", "operations", "mounts"}
     assert exported["service"] == {"name": "api", "version": None, "environment": None}
     assert (
         json.loads(json.dumps(exported))["operations"][0]["operation_id"]
@@ -389,7 +394,7 @@ def test_sse_lookup_keeps_declarations_across_inclusion_and_injection(
     assert description.operation_by_id(operation.operation_id) is operation
     assert calls == []
     exported = json.loads(json.dumps(asdict(description)))
-    assert set(exported) == {"service", "features", "operations"}
+    assert set(exported) == {"service", "features", "operations", "mounts"}
     assert exported["service"] is None
     schema = json.loads(json.dumps(app.openapi()))
     assert (
@@ -499,3 +504,97 @@ def test_stream_lookup_preserves_explicit_dishka_declarations() -> None:
     assert operation.path == "/events"
     assert description.operation_by_id("legacy.events") is operation
     assert calls == []
+
+
+def test_operations_list_their_effective_gates_on_every_transport() -> None:
+    class User:
+        pass
+
+    @authenticated(error=Error(error=NotAuthenticated, status=401, code="login"))
+    async def signed_in() -> User:
+        return User()
+
+    @gate(requires=signed_in)
+    async def admin() -> bool:
+        return True
+
+    router = Router(prefix="/projects", namespace="projects")
+    public = Router(prefix="/health", namespace="health")
+    channel = WebSocketNamespace("chat")
+
+    @router.get("", requires=admin)
+    async def list_projects() -> list[str]:
+        return []
+
+    @router.get("/events", response_class=EventSourceResponse)
+    async def events() -> AsyncIterator[int]:
+        yield 1
+
+    @router.socket("/messages", name="messages")
+    async def messages(message: str) -> str:
+        return message
+
+    @channel.method(requires=admin)
+    async def write() -> str:
+        return "written"
+
+    @channel.stream()
+    async def updates() -> AsyncIterator[int]:
+        yield 1
+
+    @public.get("")
+    async def get() -> str:
+        return "ok"
+
+    router.include_websocket(WebSocket("/ws", namespaces=[channel]))
+    app = Composition(
+        features=[
+            Feature(name="projects", routers=[router]),
+            Feature(name="health", routers=[public]),
+        ],
+        router_factory=lambda: Router(requires=signed_in),
+    ).build(FastAPI())
+    ungated = Composition(features=[Feature(name="health", routers=[public])]).build(
+        FastAPI()
+    )
+
+    projects, _ = inspect_app(app).features
+    gates = {
+        operation.operation_id: operation.gates
+        for operation in (*projects.operations, *projects.websocket_operations)
+    }
+    public_operations = {
+        operation.operation_id
+        for feature in inspect_app(ungated).features
+        for operation in (*feature.operations, *feature.websocket_operations)
+        if not operation.gates
+    }
+
+    assert gates == {
+        "projects.list_projects": ("signed_in", "admin"),
+        "projects.events": ("signed_in",),
+        "messages": ("signed_in",),
+        "chat.write": ("signed_in", "admin"),
+        "chat.updates": ("signed_in",),
+    }
+    assert [op.methods for op in projects.websocket_operations] == [("WEBSOCKET",)] * 3
+    assert public_operations == {"health.get"}
+
+
+def test_native_websocket_routes_are_listed_without_gates() -> None:
+    async def native(socket: FastAPIWebSocket) -> None:
+        await socket.close()
+
+    router = APIRouter()
+    router.add_websocket_route("/raw", native, name="raw")
+    router.add_api_websocket_route("/native", native, name="native")
+    app = Composition(features=[Feature(name="live", routers=[router])]).build(
+        FastAPI()
+    )
+
+    [feature] = inspect_app(app).features
+
+    assert [
+        (operation.operation_id, operation.path, operation.gates)
+        for operation in feature.websocket_operations
+    ] == [("raw", "/raw", ()), ("native", "/native", ())]

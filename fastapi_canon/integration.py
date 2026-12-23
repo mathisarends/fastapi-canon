@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
-from .diagnostics import CheckIssue, CheckResult
+from .diagnostics import CheckIssue, CheckResult, MountInfo
 from .errors import FeatureConfigurationError
 from .service import Service
 
@@ -141,6 +141,17 @@ class IntegrationContext:
     container: AsyncContainer | None
     root_router: APIRouter | None = None
     service: Service | None = None
+    available: Callable[[DependencyKey, Scope], bool] = lambda key, scope: False
+    request_dependencies: Callable[[DependencyKey], Iterable[DependencyKey]] = (
+        lambda key: ()
+    )
+    log: CheckLog = field(default_factory=lambda: CheckLog([], []))
+
+    def report(self, issue: CheckIssue) -> None:
+        self.log.report(issue)
+
+    def record(self, result: CheckResult) -> None:
+        self.log.record(result)
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,6 +159,7 @@ class Installer:
     install: Callable[[FastAPI, AsyncContainer | None], Lifespan[FastAPI] | None]
     before_routes: bool = False
     before_features: bool = False
+    mounts: tuple[MountInfo, ...] = ()
 
 
 class IntegrationError(FeatureConfigurationError):

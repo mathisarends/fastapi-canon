@@ -36,6 +36,9 @@ for issue in report.issues:
 A check never starts lifespans, resolves services or opens connections. It does
 call your provider and router factories, so keep I/O out of them.
 
+`check_app(app)` returns the findings and skipped checks from `build()` together
+with the current HTTP routes, including routes you added afterwards.
+
 ## Findings and coverage
 
 Each `CheckIssue` has a `code`, a `severity` (`error` or `warning`), a `message`
@@ -57,6 +60,7 @@ check was skipped or incomplete.
 | `canon.integrations.E001` | A feature part needs an integration that is not enabled. |
 | `canon.integrations.E002` | An integration failed to prepare. |
 | `canon.database.E001` | Check [table ownership](09-database.md#configuration-and-ownership), naming conventions, foreign keys and schema selection. |
+| `canon.database.W001` | A message stream [keeps a database session open](integrations/websockets/02-message-streams.md#database-work-in-a-stream). |
 | `canon.routing.E001` | A router is contributed twice or a router factory is invalid. |
 | `canon.routing.E002` | Duplicate HTTP operation IDs. |
 | `canon.routing.E003` | Two HTTP routes share a method and path. |
@@ -64,14 +68,17 @@ check was skipped or incomplete.
 | `canon.mcp.E001` | An HTTP route shadows the MCP endpoint. |
 | `canon.mcp.E002` | An MCP auth or middleware factory failed. |
 | `canon.mcp.E003` | An MCP extension cannot be configured. |
+| `canon.mcp.W001` | The root router has gates, but the MCP mount has [no authentication](12-mcp.md#authentication). |
 | `canon.handlers.E001` | Exception handlers conflict. |
 | `canon.errors.E001` | Error catalogs are incompatible. |
+| `canon.errors.W001` | An `Error` maps a [broad built-in exception](02-errors.md#define-an-error). |
 | `canon.providers.E001` | Provider sources or the Dishka graph are invalid. |
 | `canon.providers.E002` | A WebSocket operation injects a service without a binding. |
 | `canon.providers.E003` | An HTTP or SSE endpoint injects a service that is unavailable in its scope. |
 | `canon.providers.E005` | A feature lifespan injects a service without an APP binding. |
 | `canon.providers.E006` | An integration binds a dependency that is already supplied. |
 | `canon.providers.E007` | A composition middleware injects a service without an APP binding, or also receives it explicitly. |
+| `canon.providers.E008` | An MCP tool, resource or prompt injects a service without a binding. |
 | `canon.description.E001` | HTTP metadata does not match the error catalog. |
 | `canon.contracts.E001` | OpenAPI response contracts cannot be compiled. |
 | `canon.contracts.W001` | A raw GET success response has no documented content. |
@@ -80,8 +87,9 @@ check was skipped or incomplete.
 
 Run `fastapi-canon explain canon.routing.E002` for an example and a fix.
 
-The checks cover configuration, not behavior. They do not prove that a route
-requires authentication or that a handler works.
+The checks cover configuration, not behavior. They do not prove that a handler
+works. To control which operations are public,
+[test their gates](#test-which-operations-are-public).
 
 ### Path conflicts
 
@@ -119,6 +127,11 @@ SESSION or REQUEST binding. Register missing services in `Feature(providers=[...
 Canon supplies `Connection`, path models and gate values.
 Binary streams and sockets are `skipped`.
 
+## MCP dependency preflight
+
+Every service a tool, resource or prompt of an `McpServer` injects needs an APP,
+SESSION or REQUEST binding. Plain `FastMCP` servers are `skipped`.
+
 ## Explain the installed HTTP composition
 
 ```python
@@ -146,6 +159,27 @@ dependency or error, such as `router` or `operation.requires`.
 The snapshot covers the routes of your features. `description.service` holds
 the configured [service identity](10-observability.md#identify-a-deployment)
 or `None`. JSON exports include the service name, version and environment.
+
+## Test which operations are public
+
+`operation.gates` lists the [gates](05-composition.md#access-gates) an operation
+runs, in order and including inherited ones. This test fails when someone adds a
+route without a gate:
+
+```python
+def test_only_these_operations_are_public() -> None:
+    public = {
+        operation.operation_id
+        for feature in inspect_app(app).features
+        for operation in (*feature.operations, *feature.websocket_operations)
+        if not operation.gates
+    }
+    assert public == {"health.get", "auth.login"}
+```
+
+`websocket_operations` holds methods, message streams, sockets and binary streams.
+`inspect_app(app).mounts` lists MCP endpoints with `path` and `authenticated`.
+Plain `Depends` checks, WebRTC sessions and routes outside your features are not covered.
 
 ## Add a feature check
 

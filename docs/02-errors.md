@@ -33,6 +33,10 @@ extensions for public information. Exception messages stay private.
 
 `Error` requires keyword arguments, including `error=`.
 
+Map exceptions your application owns. Internal bugs also raise `ValueError` or
+`KeyError`, so mapping one reports a bug as the caller's mistake, and `detail=str`
+publishes its message. Canon warns with `canon.errors.W001`.
+
 ## Add fields
 
 Static fields go in `extensions=`. For per-occurrence fields, return a Pydantic
