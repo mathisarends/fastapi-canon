@@ -7,6 +7,7 @@ import pytest
 import structlog
 from dishka import Provider, Scope, provide
 from fastapi import APIRouter, FastAPI
+from httpx import ASGITransport, AsyncClient
 
 from fastapi_canon import (
     Background,
@@ -155,6 +156,70 @@ async def test_standalone_consumer_drains_and_bounds_concurrency() -> None:
         await drained.wait()
         task.cancel()
     assert received == [1, 2, 3]
+
+
+class UploadArrived(asyncio.Event):
+    pass
+
+
+async def test_request_wakes_consumer_with_shared_event() -> None:
+    background = Background()
+    router = Router()
+    idle = asyncio.Event()
+    handled = asyncio.Event()
+    pending: list[int] = []
+
+    class Services(Provider):
+        signal = provide(UploadArrived, scope=Scope.APP)
+
+    @router.post("/upload")
+    async def upload(signal: Inject[UploadArrived]) -> int:
+        pending.append(42)
+        signal.set()
+        return 42
+
+    async def claim() -> int | None:
+        if pending:
+            return pending.pop()
+        idle.set()
+        return None
+
+    @background.consume(claim, poll_seconds=60, wakeup=UploadArrived)
+    async def process(item: int) -> None:
+        handled.set()
+
+    feature = Feature(
+        name="uploads", routers=[router], background=[background], providers=[Services]
+    )
+    app = Composition(features=[feature]).build(FastAPI(), background=True)
+    async with (
+        asyncio.timeout(3),
+        app.router.lifespan_context(app),
+        AsyncClient(transport=ASGITransport(app), base_url="http://test") as client,
+    ):
+        await idle.wait()
+        assert (await client.post("/upload")).json() == 42
+        await handled.wait()
+
+
+def test_wakeup_requires_app_provider() -> None:
+    background = Background()
+
+    @background.every(seconds=60, wakeup=UploadArrived)
+    async def tick() -> None:
+        pass
+
+    composition = Composition(
+        features=[Feature(name="uploads", background=[background])]
+    )
+    assert "UploadArrived" in str(composition.check(FastAPI()).issues)
+    with pytest.raises(FeatureConfigurationError, match=r"UploadArrived.*APP"):
+        composition.build(FastAPI())
+
+
+def test_bare_event_is_not_a_shared_wakeup() -> None:
+    with pytest.raises(FeatureConfigurationError, match=r"subclass.*factory"):
+        Background().every(seconds=60, wakeup=asyncio.Event)
 
 
 async def test_reservations_release_keys_on_failure_and_wake_during_claim() -> None:

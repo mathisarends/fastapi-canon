@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import math
 from collections.abc import Callable
 from contextlib import asynccontextmanager
@@ -33,6 +34,11 @@ class Invocation:
         self._target: Callable[..., Any] = (
             asynccontextmanager(target) if self.managed else target
         )
+        self._dependencies: tuple[tuple[str, Any], ...]
+        if _is_signal_class(target, role):
+            self._target = _shared_signal
+            self._dependencies = (("signal", target),)
+            return
         self._dependencies = _bound_dependencies(
             target, label=self._label, positional=positional
         )
@@ -107,3 +113,17 @@ def _bound_dependencies(
         msg = f"{label} expects Inject[...] dependencies: {error}"
         raise FeatureConfigurationError(msg) from error
     return dependencies
+
+
+def _is_signal_class(target: Callable[..., Any], role: Role) -> bool:
+    if role != "wakeup" or not isinstance(target, type):
+        return False
+    if target is asyncio.Event or not issubclass(target, asyncio.Event):
+        raise FeatureConfigurationError(
+            "Use an asyncio.Event subclass or pass a wakeup factory"
+        )
+    return True
+
+
+def _shared_signal(signal: asyncio.Event) -> asyncio.Event:
+    return signal

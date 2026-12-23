@@ -88,8 +88,8 @@ scheduler that owns the reservation, retry and recovery policy.
 scheduler = Background()
 
 
-def dispatch_signal(wakeups: Inject[Wakeups]) -> asyncio.Event:
-    return wakeups.dispatch
+class DispatchRequested(asyncio.Event):
+    pass
 
 
 async def claim(
@@ -105,7 +105,7 @@ async def claim(
     key=lambda item: item.request.id,
     concurrency=4,
     poll_seconds=5,
-    wakeup=dispatch_signal,
+    wakeup=DispatchRequested,
 )
 async def start(item: Reservation, provision: Inject[ProvisionBrowser]) -> None:
     await provision(item)
@@ -121,6 +121,9 @@ A failed item doesn't delay the next claim. The source decides when that item
 becomes available again, for example with a `retry_at` column. A failed claim
 is retried after `poll_seconds` or a wakeup.
 
+Register `DispatchRequested` with `provide(DispatchRequested, scope=Scope.APP)`.
+Inject it into the request handler and call `.set()` after queuing work.
+For an existing event, pass a synchronous factory that returns it.
 Sources and wakeup factories use APP services. Give each loop its own
 `asyncio.Event`. A signal during a pass requests another one.
 

@@ -6,6 +6,10 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+- For background wakeups, replace `wakeup=asyncio.Event` with an event subclass
+  registered in APP scope or a factory returning a shared event. Register existing
+  event subclasses in APP scope before passing them to `wakeup=`.
+
 - In tests, omit `headers=`, `query_params=` and `params` of `InMemorySocket` and
   `WebSocketTestClient` instead of passing `None`. They now default to an empty mapping.
 
