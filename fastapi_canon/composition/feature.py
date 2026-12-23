@@ -37,7 +37,7 @@ from .errors import (
     feature_error_registry,
 )
 from .lifespans import DeclaredLifespan, lifespan_injection
-from .settings import FeatureSettings, feature_contributions
+from .settings import FeatureSettings, expose_settings, feature_contributions
 from .sockets import socket_router, websocket_type
 
 if TYPE_CHECKING:
@@ -65,6 +65,7 @@ class Feature:
     lifespan: DeclaredLifespan | None
     checks: tuple[FeatureCheck, ...]
 
+    @expose_settings(FeatureSettings, default=())
     def __init__(
         self,
         *,

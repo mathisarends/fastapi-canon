@@ -16,6 +16,8 @@ See the [upgrade guide](docs/24-upgrading.md#update-integration-settings).
   `custom=[...]` to `integrations=[...]`.
 - Review `for_test()` calls. Integrations you omit are now inherited, including
   the database. Pass `None` to disable one.
+- If you inspect `Feature`, `Composition` or `Composition.for_test`, read the
+  individual keyword-only settings instead of looking for a catch-all parameter.
 - Read `feature.all_integrations` and `composition.all_integrations` in place of
   `feature.integrations.parts` and `composition.integrations.enabled`.
 - Expect invalid or repeated `tables=` entries to fail in `build()` or `check()`

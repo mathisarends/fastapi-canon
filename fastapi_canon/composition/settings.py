@@ -1,8 +1,10 @@
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import TypedDict, cast
+from enum import Enum
+from inspect import Parameter, signature
+from typing import Any, TypedDict, cast, get_type_hints
 
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import (
@@ -21,6 +23,38 @@ from fastapi_canon.integration import (
     WebRtcPart,
     integration_kind,
 )
+
+
+class Inherit(Enum):
+    DEFAULT = "inherit"
+
+    def __repr__(self) -> str:
+        return self.value
+
+
+def expose_settings[Func: Callable[..., Any]](
+    settings: type, *, default: object, defaults: Mapping[str, object] | None = None
+) -> Callable[[Func], Func]:
+    def decorate(function: Func) -> Func:
+        original = signature(function)
+        parameters = [
+            item
+            for item in original.parameters.values()
+            if item.kind is not Parameter.VAR_KEYWORD
+        ]
+        parameters.extend(
+            Parameter(
+                name,
+                Parameter.KEYWORD_ONLY,
+                annotation=annotation,
+                default=defaults.get(name, default) if defaults else default,
+            )
+            for name, annotation in get_type_hints(settings).items()
+        )
+        function.__dict__["__signature__"] = original.replace(parameters=parameters)
+        return function
+
+    return decorate
 
 
 class FeatureSettings(TypedDict, total=False):
@@ -136,7 +170,10 @@ def app_services(
 
 def isolated_settings(settings: AppSettings, *, inherited: AppSettings) -> AppSettings:
     _reject_unknown(settings, AppSettings.__optional_keys__, target="for_test()")
-    return {**inherited, **settings}
+    explicit = {
+        key: value for key, value in settings.items() if value is not Inherit.DEFAULT
+    }
+    return cast(AppSettings, {**inherited, **explicit})
 
 
 def enabled_kinds(

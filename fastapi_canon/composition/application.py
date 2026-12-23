@@ -47,8 +47,10 @@ from .runtime import (
 )
 from .settings import (
     AppSettings,
+    Inherit,
     app_services,
     enabled_kinds,
+    expose_settings,
     isolated_settings,
 )
 
@@ -60,6 +62,9 @@ class _CompositionOptions(AppSettings, total=False):
 
 @dataclass(frozen=True, slots=True, init=False)
 class Composition(CompositionConfig):
+    @expose_settings(
+        _CompositionOptions, default=None, defaults={"prefix": "", "integrations": ()}
+    )
     def __init__(
         self,
         *,
@@ -140,6 +145,7 @@ class Composition(CompositionConfig):
         object.__setattr__(copy, "overrides", overrides)
         return copy
 
+    @expose_settings(AppSettings, default=Inherit.DEFAULT)
     def for_test(
         self,
         *,

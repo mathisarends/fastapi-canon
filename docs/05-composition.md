@@ -222,7 +222,7 @@ app = Composition(
 | [WebRTC](11-webrtc.md) | `webrtc=` | `webrtc=`, optional |
 | Your own | `integrations=[part]` | `integrations=[service]` |
 
-Missing `Composition` settings fail at build time.
+Check available settings with `inspect.signature(Composition)`.
 
 If your `Integration` subclass takes no arguments, set
 `auto_enable: ClassVar[bool] = True` to let Canon create one shared instance
