@@ -201,7 +201,7 @@ _ITERATORS = frozenset(
 _SOCKET_DECLARATIONS = frozenset(
     {"fastapi_canon.WebSocket", "fastapi_canon.websockets.namespace.WebSocket"}
 )
-_NAMESPACE_DECLARATIONS = frozenset(
+NAMESPACE_DECLARATIONS = frozenset(
     {
         "fastapi_canon.WebSocketNamespace",
         "fastapi_canon.websockets.namespace.WebSocketNamespace",
@@ -210,7 +210,7 @@ _NAMESPACE_DECLARATIONS = frozenset(
 _API_ROUTERS = frozenset(
     {"fastapi_canon.Router", "fastapi_canon.routing.api_router.Router"}
 )
-_ROUTER_DECLARATIONS = _SOCKET_DECLARATIONS | _NAMESPACE_DECLARATIONS | _API_ROUTERS
+_ROUTER_DECLARATIONS = _SOCKET_DECLARATIONS | NAMESPACE_DECLARATIONS | _API_ROUTERS
 _FACTORY_DECLARATIONS = _ROUTER_DECLARATIONS | {
     "fastapi_canon.Error",
     "fastapi_canon.error.Error",
@@ -282,6 +282,7 @@ class SourceDefinition:
     module: str
     node: FunctionNode | ast.ClassDef
     owner: str | None = None
+    enclosing: ast.AST | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -577,6 +578,7 @@ class SourceIndex:
                                         f"{module}.<local>.{node.name}:{node.lineno}",
                                         module,
                                         node,
+                                        enclosing=owner,
                                     )
                                 )
         for module, call, direct, _ in calls:
@@ -1004,6 +1006,26 @@ class SourceIndex:
                 return self._canonical(f"{resolved}.{member}", seen | {name})
         return _FRAMEWORK_ALIASES.get(name, name)
 
+    def receiver(self, node: ast.expr, function: SourceDefinition) -> str:
+        env: SymbolEnvironment = {}
+        scope = function.enclosing
+        if scope is not None:
+            annotations = {
+                item.arg: item.annotation
+                for item in ast.walk(scope)
+                if isinstance(item, ast.arg)
+            }
+            bindings = local_bindings(scope)
+            env.update(dict.fromkeys(bindings, SymbolValue()))
+            for name in bindings:
+                annotation = annotations.get(name)
+                value = bound_value(ast.Name(id=name), bindings)
+                if annotation is not None:
+                    env[name] = self.typed(annotation, function.module)
+                elif value is not None:
+                    env[name] = self.infer(value, function.module, env)
+        return self.infer(node, function.module, env).name
+
     def namespace_contract(
         self, node: ast.expr, module: str
     ) -> tuple[_WebSocketStatus, list[tuple[str, ast.Call]]] | None:
@@ -1015,7 +1037,7 @@ class SourceIndex:
             layers.append((scope, declaration))
             constructor = declaration.func
             status = self._websocket(
-                self.resolve(constructor, scope), _NAMESPACE_DECLARATIONS
+                self.resolve(constructor, scope), NAMESPACE_DECLARATIONS
             )
             if status is not None:
                 layers.reverse()

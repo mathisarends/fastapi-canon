@@ -9,6 +9,7 @@ import pytest
 
 import fastapi_canon.cli as canon_cli
 from fastapi_canon.checks import analyze_error_contracts
+from fastapi_canon.checks.contracts import Review
 
 PRELUDE = """
 from collections.abc import AsyncIterator
@@ -522,3 +523,183 @@ def third() -> None:
 
     assert [(item["line"], item["operations"]) for item in causes] == [(20, 2), (32, 1)]
     assert "api.py:20: unresolved call: getattr(router, name) (2 operations)" in text
+
+
+UNUSED = """
+class Protected(Exception):
+    pass
+
+class Invalid(Exception):
+    pass
+
+protected = Error(error=Protected, status=409, code="protected")
+invalid = Error(error=Invalid, status=502, code="invalid")
+"""
+
+
+def unused(report: dict[str, Any]) -> list[str]:
+    return [
+        item["message"]
+        for operation in report["operations"]
+        for item in operation["diagnostics"]
+        if item["code"] == "CAN004"
+    ]
+
+
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        "@router.get('/items', raises=[missing, invalid, protected])",
+        "@channel.method(raises=[missing, invalid, protected])",
+    ],
+)
+def test_declared_errors_that_no_path_raises_are_noted(
+    analyze: Callable[..., dict[str, Any]],
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    declaration: str,
+) -> None:
+    report = analyze(
+        UNUSED
+        + f"""
+{declaration}
+async def read() -> None:
+    raise Missing()
+"""
+    )
+    status = canon_cli.main(
+        ["check", "errors", str(tmp_path), "--strict", "--require-complete"]
+    )
+
+    assert unused(report) == [
+        "api.invalid is declared but no analyzed path raises it",
+        "api.protected is declared but no analyzed path raises it",
+    ]
+    assert report["contract_gaps"] == 0 and report["operations"][0]["complete"]
+    assert status == 0
+    assert "CAN004 [api.read] api.invalid is declared" in capsys.readouterr().out
+
+
+def test_shared_declarations_are_not_noted(
+    analyze: Callable[..., dict[str, Any]],
+) -> None:
+    report = analyze(
+        UNUSED
+        + """
+from fastapi_canon import WebSocket, gate
+from fastapi_canon.integrations.mcp import McpServer
+
+@gate(denied=protected, raises=[invalid])
+def admit() -> bool:
+    return True
+
+shared = Router(raises=[invalid])
+named = WebSocketNamespace("named", raises=[invalid])
+socket = WebSocket("/ws", namespaces=[named], raises=[protected])
+tools = McpServer("Tools", raises=[invalid])
+
+@shared.get("/items", requires=admit, raises=[protected])
+async def read() -> None:
+    return None
+
+@named.method
+async def call() -> None:
+    return None
+
+@tools.tool
+async def tool() -> None:
+    return None
+"""
+    )
+
+    assert unused(report) == []
+    assert report["incomplete_operations"] == 0
+
+
+def test_unused_declarations_need_a_complete_analysis_of_application_exceptions(
+    analyze: Callable[..., dict[str, Any]],
+) -> None:
+    report = analyze(
+        UNUSED
+        + """
+class Archived(Missing):
+    pass
+
+archived = Error(error=Archived, status=410, code="archived")
+timeout = Error(error=TimeoutError, status=504, code="timeout")
+
+def fail(error: Missing) -> None:
+    raise error
+
+@router.get("/library", raises=[timeout])
+async def library() -> None:
+    return None
+
+@router.get("/base", raises=[missing, archived])
+async def base() -> None:
+    fail(Missing())
+
+@router.get("/unknown", raises=[invalid])
+async def unknown(name: str) -> None:
+    getattr(router, name)()
+"""
+    )
+
+    assert unused(report) == []
+    assert [item["complete"] for item in report["operations"]] == [True, True, False]
+
+
+def test_review_accepts_only_its_operation_error_and_path(tmp_path: Path) -> None:
+    source = """
+def first_helper() -> None:
+    raise Missing()
+
+def second_helper() -> None:
+    raise Missing()
+
+@router.get("/first")
+def first() -> None:
+    first_helper()
+    raise Unmapped()
+
+@router.get("/second")
+def second() -> None:
+    second_helper()
+"""
+    (tmp_path / "api.py").write_text(dedent(PRELUDE + source), encoding="utf-8")
+    accepted = Review("api.first", "api.Missing", "api.first_helper", "Reviewed.")
+    stale = Review("api.second", "api.Missing", "api.first_helper", "Reviewed.")
+
+    report = analyze_error_contracts([tmp_path], reviewed=[accepted, stale])
+
+    first, second = report.operations
+    assert [item.code for item in first.diagnostics] == ["CAN002"]
+    assert [item.code for item in second.diagnostics] == ["CAN001"]
+    assert report.reviewed == (accepted,)
+    assert report.stale == (stale,)
+
+
+def test_review_does_not_hide_another_path_to_the_same_error(tmp_path: Path) -> None:
+    source = """
+def reviewed() -> None:
+    raise Missing()
+
+def deeper() -> None:
+    raise Missing()
+
+def unreviewed() -> None:
+    deeper()
+
+@router.get("/items")
+def read() -> None:
+    reviewed()
+    unreviewed()
+"""
+    (tmp_path / "api.py").write_text(dedent(PRELUDE + source), encoding="utf-8")
+    review = Review("api.read", "api.Missing", "api.reviewed", "Reviewed.")
+
+    report = analyze_error_contracts([tmp_path], reviewed=[review])
+
+    [finding] = report.operations[0].diagnostics
+    assert finding.trace == ("api.read", "api.unreviewed", "api.deeper")
+    assert report.reviewed == (review,)

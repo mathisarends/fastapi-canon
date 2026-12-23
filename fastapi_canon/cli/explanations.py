@@ -35,6 +35,12 @@ _EXPLANATIONS = {
         "Annotate the receiver, pass the missing import roots, or replace dynamic dispatch such as getattr(obj, name)(). Fix the top root causes in the report first.",
         _DOCS + "07-error-checking.md#analysis-boundaries",
     ),
+    "CAN004": _Explanation(
+        "An operation's own raises= lists an Error that no analyzed path raises. This is a note and never fails the check.",
+        "@router.get('/items', raises=[missing, conflict])\ndef read():\n    raise Missing()  # Nothing raises Conflict.",
+        "Remove the Error from the operation's raises= and regenerate clients. Keep it when a library or a Dishka provider raises it.",
+        _DOCS + "07-error-checking.md#findings-and-ci",
+    ),
     "CANON-029-WEBSOCKET-WIRE-FIELDS": _Explanation(
         "WebSocket request fields need distinct flat validation names.",
         "A request field only accepts AliasPath('user', 'name').",

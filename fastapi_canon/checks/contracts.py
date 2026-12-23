@@ -3,18 +3,25 @@ from __future__ import annotations
 import ast
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
+from itertools import chain
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, NamedTuple
 
 from .analysis import (
     HTTP_ROUTE_METHODS,
+    MESSAGE_STREAM,
     WEBSOCKET_METHOD,
     ContractAnalyzer,
     ExceptionFlow,
     UnknownValue,
 )
-from .source import NamespaceMount, SourceDefinition, SourceIndex
+from .source import (
+    NAMESPACE_DECLARATIONS,
+    NamespaceMount,
+    SourceDefinition,
+    SourceIndex,
+)
 from .syntax import keyword_value
 
 _API_ROUTERS = frozenset(
@@ -23,6 +30,45 @@ _API_ROUTERS = frozenset(
         "fastapi_canon.routing.api_router.Router",
     }
 )
+_FASTAPI_ROUTERS = frozenset(
+    {"fastapi.APIRouter", "fastapi.routing.APIRouter", "fastapi.FastAPI"}
+)
+_MCP_SERVERS = frozenset(
+    {
+        "fastapi_canon.integrations.mcp.McpServer",
+        "fastapi_canon.integrations.mcp.server.McpServer",
+    }
+)
+_MCP_TOOL = "tool"
+_MCP_EXCEPTIONS = frozenset(
+    {
+        "fastmcp.exceptions.AuthorizationError",
+        "fastmcp.exceptions.FastMCPError",
+        "fastmcp.exceptions.InsufficientScopeError",
+        "fastmcp.exceptions.MCPError",
+        "fastmcp.exceptions.PromptError",
+        "fastmcp.exceptions.ResourceError",
+        "fastmcp.exceptions.ToolError",
+        "fastmcp.exceptions.ValidationError",
+        "mcp.MCPError",
+        "mcp.shared.exceptions.MCPError",
+    }
+)
+_HANDLER_OWNERS = {
+    WEBSOCKET_METHOD: NAMESPACE_DECLARATIONS,
+    MESSAGE_STREAM: NAMESPACE_DECLARATIONS | _API_ROUTERS,
+    "socket": _API_ROUTERS,
+    _MCP_TOOL: _MCP_SERVERS,
+    "resource": _MCP_SERVERS,
+    "prompt": _MCP_SERVERS,
+}
+_WEBRTC_SESSIONS = frozenset(
+    {
+        "fastapi_canon.integrations.webrtc.webrtc",
+        "fastapi_canon.integrations.webrtc.declarations.webrtc",
+    }
+)
+_GAPS = frozenset({"CAN001", "CAN002"})
 _EVENT_STREAM_RESPONSES = frozenset({"fastapi.sse.EventSourceResponse"})
 _ERROR = "fastapi_canon.Error"
 _ERRORS = frozenset(
@@ -59,7 +105,22 @@ class _Operation:
 
     @property
     def gaps(self) -> int:
-        return sum(item.code != "CAN003" for item in self.diagnostics)
+        return sum(item.code in _GAPS for item in self.diagnostics)
+
+
+@dataclass(frozen=True, slots=True)
+class Review:
+    operation: str
+    error: str
+    through: str
+    reason: str
+
+    def accepts(self, operation: str, error: str, trace: Sequence[str]) -> bool:
+        return (
+            self.operation == operation
+            and self.error == error
+            and self.through in trace
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +134,8 @@ class RootCause:
 @dataclass(frozen=True, slots=True)
 class ContractReport:
     operations: tuple[_Operation, ...]
+    reviewed: tuple[Review, ...] = ()
+    stale: tuple[Review, ...] = ()
 
     @property
     def gaps(self) -> int:
@@ -113,6 +176,8 @@ class ContractReport:
             ],
             "contract_gaps": self.gaps,
             "incomplete_operations": self.incomplete,
+            "reviewed": [asdict(item) for item in self.reviewed],
+            "stale_reviews": [asdict(item) for item in self.stale],
             "root_causes": [asdict(item) for item in self.root_causes],
         }
 
@@ -124,10 +189,15 @@ def _error_class(node: ast.Call) -> ast.expr | None:
 
 
 class CheckContracts:
-    def __init__(self, source: SourceIndex) -> None:
+    def __init__(self, source: SourceIndex, *, reviewed: Sequence[Review] = ()) -> None:
         self.source = source
         self._catalog_cache: dict[str, str] | None = None
-        self._analyzer = ContractAnalyzer(source)
+        self._reviews = tuple(dict.fromkeys(reviewed))
+        watched: dict[str, set[str]] = {}
+        for review in self._reviews:
+            watched.setdefault(review.error, set()).add(review.through)
+        self._analyzer = ContractAnalyzer(source, watched=watched)
+        self._accepted: set[Review] = set()
 
     def __call__(self) -> ContractReport:
         operations: list[_CheckOperation] = []
@@ -138,70 +208,182 @@ class CheckContracts:
             ) or self.source.referenced(function.module):
                 continue
             for decorator in function.node.decorator_list:
-                match decorator:
-                    case ast.Call(func=ast.Attribute(attr=method, value=owner)):
-                        pass
-                    case ast.Attribute(attr=method, value=owner):
-                        pass
-                    case _:
-                        continue
-                if method == WEBSOCKET_METHOD:
-                    websocket = self._websocket_method(
-                        function, decorator, owner, nested=nested
-                    )
-                    if websocket is not None:
-                        operations.append(websocket)
-                    continue
-                if (
-                    not isinstance(decorator, ast.Call)
-                    or method not in HTTP_ROUTE_METHODS
-                ):
-                    continue
-                module, router = self.source.value(owner, function.module)
-                transport = (
-                    "sse" if self._event_stream(decorator, function.module) else "http"
+                operation = self._declared_operation(
+                    function, decorator, nested=id(function.node) in nested
                 )
-                operation = _CheckOperation(
-                    function.name,
-                    str(self.source.paths[function.module]),
-                    decorator.lineno,
-                    transport=transport,
-                )
-                if id(function.node) in nested:
+                if operation is not None:
                     operations.append(operation)
-                    self._unknown(
-                        operation,
-                        "nested route declarations require runtime factory execution",
-                    )
-                    continue
-                constructor = (
-                    self.source.resolve(router.func, module)
-                    if isinstance(router, ast.Call)
-                    else None
+        return ContractReport(
+            tuple(operation.snapshot() for operation in operations),
+            tuple(item for item in self._reviews if item in self._accepted),
+            tuple(item for item in self._reviews if item not in self._accepted),
+        )
+
+    def _declared_operation(
+        self, function: SourceDefinition, decorator: ast.expr, *, nested: bool
+    ) -> _CheckOperation | None:
+        call = decorator if isinstance(decorator, ast.Call) else None
+        target = call.func if call is not None else decorator
+        if isinstance(target, ast.Attribute):
+            if call is not None and target.attr in HTTP_ROUTE_METHODS:
+                return self._route(function, call, target.value, nested=nested)
+            if target.attr in _HANDLER_OWNERS:
+                return self._handler(function, decorator, target, nested=nested)
+        if (
+            call is not None
+            and self.source.resolve(target, function.module) in _WEBRTC_SESSIONS
+        ):
+            return self._webrtc_session(function, call, nested=nested)
+        return None
+
+    def _route(
+        self,
+        function: SourceDefinition,
+        decorator: ast.Call,
+        owner: ast.expr,
+        *,
+        nested: bool,
+    ) -> _CheckOperation | None:
+        module, router = self.source.value(owner, function.module)
+        transport = "sse" if self._event_stream(decorator, function.module) else "http"
+        operation = self._new_operation(function, decorator, transport)
+        if nested:
+            self._unknown(
+                operation,
+                "nested route declarations require runtime factory execution",
+            )
+            return operation
+        constructor = (
+            self.source.resolve(router.func, module)
+            if isinstance(router, ast.Call)
+            else None
+        )
+        if constructor not in _API_ROUTERS:
+            if constructor in _FASTAPI_ROUTERS:
+                return None
+            self._unknown(operation, "unresolved or unsupported router declaration")
+            return operation
+        assert isinstance(router, ast.Call)
+        self.source.reset_usage({function.module, module})
+        layers = [*self._router_ancestors(router, operation), (module, router)]
+        self._operation(
+            operation,
+            function,
+            decorator,
+            layers=layers,
+            admission=layers,
+            iterated=transport == "sse",
+        )
+        return operation
+
+    def _handler(
+        self,
+        function: SourceDefinition,
+        decorator: ast.expr,
+        target: ast.Attribute,
+        *,
+        nested: bool,
+    ) -> _CheckOperation | None:
+        self.source.reset_usage({function.module})
+        owners = _HANDLER_OWNERS[target.attr]
+        mcp = owners is _MCP_SERVERS
+        operation = self._new_operation(
+            function, decorator, "mcp" if mcp else "websocket"
+        )
+        if not nested:
+            contract = (
+                self.source.namespace_contract(target.value, function.module)
+                if owners >= NAMESPACE_DECLARATIONS
+                else None
+            )
+            if contract is not None:
+                self._websocket_operation(
+                    operation, function, decorator, contract=contract
                 )
-                if constructor not in _API_ROUTERS:
-                    if constructor in {
-                        "fastapi.APIRouter",
-                        "fastapi.routing.APIRouter",
-                        "fastapi.FastAPI",
-                    }:
-                        continue
-                    operations.append(operation)
-                    self._unknown(
-                        operation, "unresolved or unsupported router declaration"
+                return operation
+            scope, owner = self.source.value(target.value, function.module)
+            if (
+                isinstance(owner, ast.Call)
+                and self.source.resolve(owner.func, scope) in owners
+            ):
+                self.source.record_usage(frozenset({scope}))
+                if mcp:
+                    self._mcp_handler(
+                        operation, function, decorator, server=(scope, owner)
                     )
-                    continue
-                assert isinstance(router, ast.Call)
-                operations.append(operation)
-                self.source.reset_usage({function.module, module})
-                ancestors = self._router_ancestors(router, operation)
-                self._operation(
-                    operation,
-                    function,
-                    decorator,
-                    layers=[*ancestors, (module, router)],
-                )
-        return ContractReport(tuple(operation.snapshot() for operation in operations))
+                else:
+                    self._websocket_route(
+                        operation, function, decorator, router=(scope, owner)
+                    )
+                return operation
+        if self._foreign(target, function, owners):
+            return None
+        self._unknown(
+            operation,
+            "nested handler declarations require runtime factory execution"
+            if nested
+            else f"unresolved or unsupported declaration of {ast.unparse(target.value)}",
+        )
+        return operation
+
+    def _foreign(
+        self, target: ast.Attribute, function: SourceDefinition, owners: frozenset[str]
+    ) -> bool:
+        name = self.source.resolve(target, function.module)
+        definition = self.source.definition(name or "")
+        if definition is not None and definition.owner is None:
+            return True
+        receiver = self.source.receiver(target.value, function)
+        order = self.source.mro(receiver) if receiver else None
+        return order is not None and not owners.intersection(order)
+
+    def _websocket_route(
+        self,
+        operation: _CheckOperation,
+        function: SourceDefinition,
+        decorator: ast.expr,
+        *,
+        router: tuple[str, ast.Call],
+    ) -> None:
+        ancestors = self._router_ancestors(router[1], operation)
+        self._operation(
+            operation,
+            function,
+            decorator if isinstance(decorator, ast.Call) else None,
+            layers=[router],
+            admission=[*ancestors, router],
+            handshake=True,
+            iterated=True,
+        )
+
+    def _webrtc_session(
+        self, function: SourceDefinition, decorator: ast.Call, *, nested: bool
+    ) -> _CheckOperation:
+        self.source.reset_usage({function.module})
+        operation = self._new_operation(function, decorator, "webrtc")
+        if nested:
+            self._unknown(
+                operation,
+                "nested WebRTC declarations require runtime factory execution",
+            )
+        else:
+            self._operation(operation, function, decorator, layers=[], iterated=True)
+        return operation
+
+    def _mcp_handler(
+        self,
+        operation: _CheckOperation,
+        function: SourceDefinition,
+        decorator: ast.expr,
+        *,
+        server: tuple[str, ast.Call],
+    ) -> None:
+        call = decorator if isinstance(decorator, ast.Call) else None
+        target = call.func if call is not None else decorator
+        if isinstance(target, ast.Attribute) and target.attr == _MCP_TOOL:
+            self._operation(operation, function, call, layers=[server], iterated=True)
+        else:
+            self._unknown(operation, "MCP resources and prompts cannot declare raises=")
 
     def _event_stream(self, decorator: ast.Call, module: str) -> bool:
         response_class = keyword_value(decorator, "response_class")
@@ -210,47 +392,33 @@ class CheckContracts:
             and self.source.resolve(response_class, module) in _EVENT_STREAM_RESPONSES
         )
 
-    def _websocket_method(
+    def _websocket_operation(
         self,
+        operation: _CheckOperation,
         function: SourceDefinition,
         decorator: ast.expr,
-        owner: ast.expr,
         *,
-        nested: set[int],
-    ) -> _CheckOperation | None:
-        self.source.reset_usage({function.module})
-        contract = self.source.namespace_contract(owner, function.module)
-        if contract is None:
-            return None
+        contract: tuple[str, list[tuple[str, ast.Call]]],
+    ) -> None:
         declaration, namespaces = contract
         self.source.record_usage(frozenset({namespaces[-1][0]}))
-        operation = _CheckOperation(
-            function.name,
-            str(self.source.paths[function.module]),
-            decorator.lineno,
-            transport="websocket",
-        )
-        if id(function.node) in nested:
-            self._unknown(
-                operation,
-                "nested WebSocket declarations require runtime factory execution",
-            )
-            return operation
         if declaration == "incomplete":
             self._unknown(
                 operation,
                 "WebSocket namespace subclass contracts require runtime class or constructor execution",
             )
-            return operation
+            return
         call = decorator if isinstance(decorator, ast.Call) else None
+        target = call.func if call is not None else decorator
         self._operation(
             operation,
             function,
             call,
             layers=namespaces,
             inherited=self._socket_errors(namespaces, operation),
+            iterated=isinstance(target, ast.Attribute)
+            and target.attr == MESSAGE_STREAM,
         )
-        return operation
 
     def _socket_errors(
         self, namespaces: Sequence[tuple[str, ast.Call]], operation: _CheckOperation
@@ -297,7 +465,10 @@ class CheckContracts:
         decorator: ast.Call | None,
         *,
         layers: Sequence[tuple[str, ast.Call]],
+        admission: Sequence[tuple[str, ast.Call]] = (),
         inherited: Mapping[str, str] = MappingProxyType({}),
+        handshake: bool = False,
+        iterated: bool = False,
     ) -> None:
         calls = [layer for _, layer in layers]
         if decorator is not None:
@@ -310,44 +481,90 @@ class CheckContracts:
             declared.update(
                 self._errors(keyword_value(layer, "raises"), scope, operation)
             )
+        own: dict[str, str] = {}
         if decorator is not None:
-            declared.update(
-                self._errors(
-                    keyword_value(decorator, "raises"), function.module, operation
-                )
+            own = self._errors(
+                keyword_value(decorator, "raises"), function.module, operation
             )
+            declared.update(own)
         gate_flow = ExceptionFlow()
-        declarations = [] if operation.transport == "websocket" else list(layers)
+        declarations = list(admission)
         if decorator is not None:
             declarations.append((function.module, decorator))
+        gated: dict[str, str] = {}
         for scope, layer in declarations:
             requirement = keyword_value(layer, "requires")
             if requirement is not None:
                 gate_flow.extend(
-                    self._gates(requirement, scope, operation, declared=declared)
+                    self._gates(requirement, scope, operation, declared=gated)
                 )
-        catalog.update(declared)
+        admitted = {**declared, **gated}
+        for scope, layer in admission:
+            admitted.update(
+                self._errors(keyword_value(layer, "raises"), scope, operation)
+            )
+        if not handshake:
+            declared = admitted
+        catalog.update(admitted)
         contracts_known = not operation.diagnostics
         flow = self._analyzer.function(
-            function,
-            iterated=operation.transport == "sse",
-            dependency_transport=operation.transport,
+            function, iterated=iterated, dependency_transport=operation.transport
         )
-        flow.extend(gate_flow)
         flow.extend(self._dependencies(function, transport=operation.transport))
         for scope, layer in declarations:
-            flow.extend(self._router_dependencies(layer, scope, operation))
+            gate_flow.extend(self._router_dependencies(layer, scope, operation))
         contracts_known = contracts_known and not any(
             self.source.uncertainties(scope) for scope in self.source.touched
         )
-        self._compare(
-            operation, flow, catalog, declared=declared, contracts_known=contracts_known
-        )
+        reported: set[_Finding] = set()
+        for part, accepted in ((flow, declared), (gate_flow, admitted)):
+            self._compare(
+                operation,
+                part,
+                catalog,
+                declared=accepted,
+                reported=reported if contracts_known else None,
+            )
+        flow.extend(gate_flow)
         for scope in sorted(self.source.touched):
             for message in dict.fromkeys(self.source.uncertainties(scope)):
                 operation.report(
                     _Diagnostic("CAN003", message, str(self.source.paths[scope]), 1)
                 )
+        if operation.complete:
+            self._unused(operation, flow, own=own, gated=gated)
+
+    def _unused(
+        self,
+        operation: _CheckOperation,
+        flow: ExceptionFlow,
+        *,
+        own: Mapping[str, str],
+        gated: Mapping[str, str],
+    ) -> None:
+        definitions = self.source.definitions
+        escaping = {escape.exception for escape in flow.escapes}.intersection(
+            definitions
+        )
+        raised = set(
+            chain.from_iterable(self.source.mro(name) or (name,) for name in escaping)
+        )
+        for exception, error in own.items():
+            if (
+                exception not in definitions
+                or exception in raised
+                or error in gated.values()
+                or escaping.intersection(self.source.mro(exception) or ())
+            ):
+                continue
+            operation.report(
+                _Diagnostic(
+                    "CAN004",
+                    f"{error} is declared but no analyzed path raises it",
+                    operation.path,
+                    operation.line,
+                )
+            )
 
     def _router_ancestors(
         self, router: ast.Call, operation: _CheckOperation
@@ -590,6 +807,16 @@ class CheckContracts:
         self._unknown(operation, f"unresolved contract sequence: {ast.unparse(node)}")
         return []
 
+    def _new_operation(
+        self, function: SourceDefinition, decorator: ast.expr, transport: str
+    ) -> _CheckOperation:
+        return _CheckOperation(
+            function.name,
+            str(self.source.paths[function.module]),
+            decorator.lineno,
+            transport=transport,
+        )
+
     def _unknown(
         self, operation: _CheckOperation, message: str, line: int | None = None
     ) -> None:
@@ -680,9 +907,8 @@ class CheckContracts:
         catalog: dict[str, str],
         *,
         declared: dict[str, str],
-        contracts_known: bool,
+        reported: set[_Finding] | None,
     ) -> None:
-        seen: set[_Finding] = set()
         for escape in flow.escapes:
             if self.source.framework_exception(escape.exception):
                 if self.source.websocket_exception(
@@ -701,7 +927,12 @@ class CheckContracts:
                 continue
             if escape.exception.startswith("builtins."):
                 continue
-            if not contracts_known:
+            if reported is None or (
+                operation.transport == "mcp"
+                and _MCP_EXCEPTIONS.intersection(
+                    self.source.mro(escape.exception) or ()
+                )
+            ):
                 continue
             mapped = next(
                 (
@@ -715,9 +946,17 @@ class CheckContracts:
             if mapped and mapped in declared.values():
                 continue
             key = _Finding(code, escape.exception)
-            if key in seen:
+            if key in reported:
                 continue
-            seen.add(key)
+            accepted = [
+                review
+                for review in self._reviews
+                if review.accepts(operation.function, escape.exception, escape.trace)
+            ]
+            if accepted:
+                self._accepted.update(accepted)
+                continue
+            reported.add(key)
             message = (
                 f"{escape.exception}: {mapped} is missing from raises"
                 if mapped
@@ -748,9 +987,12 @@ class CheckContracts:
 
 
 def analyze_error_contracts(
-    roots: list[Path], references: Sequence[Path] = ()
+    roots: list[Path],
+    references: Sequence[Path] = (),
+    *,
+    reviewed: Sequence[Review] = (),
 ) -> ContractReport:
-    return CheckContracts(SourceIndex.read(roots, references))()
+    return CheckContracts(SourceIndex.read(roots, references), reviewed=reviewed)()
 
 
 class _CauseLocation(NamedTuple):
@@ -782,6 +1024,10 @@ class _CheckOperation:
     @property
     def diagnostics(self) -> tuple[_Diagnostic, ...]:
         return tuple(self._diagnostics)
+
+    @property
+    def complete(self) -> bool:
+        return not any(item.code == "CAN003" for item in self._diagnostics)
 
     def report(self, diagnostic: _Diagnostic) -> None:
         self._diagnostics.append(diagnostic)

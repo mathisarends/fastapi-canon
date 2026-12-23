@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import ast
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping, Set
 from dataclasses import dataclass, replace
+from types import MappingProxyType
 from typing import NamedTuple
 
 from .source import (
@@ -97,19 +98,25 @@ class ExceptionFlow:
     def defer(self) -> None:
         self._escapes = [replace(escape, deferred=True) for escape in self._escapes]
 
-    def deduplicate(self) -> None:
-        first: dict[tuple[str, bool], _Escape] = {}
+    def deduplicate(self, signature: Callable[[_Escape], _Signature]) -> None:
+        first: dict[_Signature, _Escape] = {}
         for item in self._escapes:
-            known = first.get(_signature(item))
+            known = first.get(signature(item))
             if known is None or len(item.trace) < len(known.trace):
-                first[_signature(item)] = item
+                first[signature(item)] = item
         self._escapes = list(first.values())
         self._unknowns = list(dict.fromkeys(self._unknowns))
 
 
 class ContractAnalyzer:
-    def __init__(self, source: SourceIndex) -> None:
+    def __init__(
+        self,
+        source: SourceIndex,
+        *,
+        watched: Mapping[str, Set[str]] = MappingProxyType({}),
+    ) -> None:
         self.source = source
+        self._watched = watched
         self._summaries: dict[_SummaryKey, _Summary] = {}
         self._partial: dict[str, tuple[_Escape, ...]] = {}
         self._pending: list[set[str]] = []
@@ -268,12 +275,15 @@ class ContractAnalyzer:
             )
             previous = self._partial.get(function.name, ())
             flow.add_escapes(previous)
-            flow.deduplicate()
+            flow.deduplicate(self._signature)
             pending = self._pending.pop()
             recursive = function.name in pending
             pending.discard(function.name)
-            known = {_signature(item) for item in previous}
-            if not recursive or {_signature(item) for item in flow.escapes} <= known:
+            known = {self._signature(item) for item in previous}
+            if (
+                not recursive
+                or {self._signature(item) for item in flow.escapes} <= known
+            ):
                 break
             self._partial[function.name] = flow.escapes
         else:
@@ -286,6 +296,14 @@ class ContractAnalyzer:
             )
         self._partial.pop(function.name, None)
         return flow, pending
+
+    def _signature(self, escape: _Escape) -> _Signature:
+        frames = self._watched.get(escape.exception, frozenset())
+        return _Signature(
+            escape.exception,
+            escape.deferred,
+            frozenset(frames).intersection(escape.trace),
+        )
 
     def _analyze_function(
         self,
@@ -311,8 +329,10 @@ class ContractAnalyzer:
                         )
                     ]
                 )
-            if _operation_decorator(decorator) or (
-                self.source.origin(target, function.module) is not None
+            if (
+                _operation_decorator(decorator)
+                or self.source.origin(target, function.module) is not None
+                or self._message_stream(target, function.module)
             ):
                 continue
             flow.add_unknown(
@@ -328,6 +348,13 @@ class ContractAnalyzer:
             body.defer()
         flow.extend(body)
         return flow
+
+    def _message_stream(self, target: ast.expr, module: str) -> bool:
+        return (
+            isinstance(target, ast.Attribute)
+            and target.attr == MESSAGE_STREAM
+            and self.source.namespace_contract(target.value, module) is not None
+        )
 
     def _statement(
         self,
@@ -2064,6 +2091,7 @@ HTTP_ROUTE_METHODS = frozenset(
     {"get", "post", "put", "patch", "delete", "head", "options", "trace", "api_route"}
 )
 WEBSOCKET_METHOD = "method"
+MESSAGE_STREAM = "stream"
 
 
 def _operation_decorator(decorator: ast.expr) -> bool:
@@ -2082,10 +2110,6 @@ def _ambiguous(subject: str, candidates: Iterable[str]) -> str:
     if len(names) > _SHOWN_CANDIDATES:
         shown += f" and {len(names) - _SHOWN_CANDIDATES} more"
     return f"ambiguous {subject}: candidates {shown}; annotate the receiver"
-
-
-def _signature(escape: _Escape) -> tuple[str, bool]:
-    return escape.exception, escape.deferred
 
 
 def _accepts(definition: SourceDefinition, node: ast.Call, *, bound: bool) -> bool:
@@ -2133,6 +2157,12 @@ class _Scope(NamedTuple):
 
 
 type _Callables = tuple[tuple[str, SymbolValue], ...]
+
+
+class _Signature(NamedTuple):
+    exception: str
+    deferred: bool
+    frames: frozenset[str]
 
 
 class _SummaryKey(NamedTuple):

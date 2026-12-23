@@ -1,9 +1,12 @@
 import tomllib
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import product
 from pathlib import Path
 
 from fastapi_canon.errors import ConfigurationError
+
+from .contracts import Review
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -12,6 +15,7 @@ class ErrorCheckConfig:
     references: tuple[Path, ...]
     strict: bool
     require_complete: bool
+    reviewed: tuple[Review, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -97,7 +101,7 @@ def _load(path: Path) -> ApplicationConfig:
 def _errors(value: object, path: Path) -> ErrorCheckConfig:
     _keys(
         value,
-        {"roots", "reference-roots", "strict", "require-complete"},
+        {"roots", "reference-roots", "strict", "require-complete", "reviewed"},
         owner="checks.errors",
         path=path,
     )
@@ -114,25 +118,72 @@ def _errors(value: object, path: Path) -> ErrorCheckConfig:
         ),
         strict=_flag(value, "strict", path),
         require_complete=_flag(value, "require-complete", path),
+        reviewed=_reviewed(value.get("reviewed", []), path),
     )
 
 
-def _directories(value: object, key: str, path: Path) -> tuple[Path, ...]:
-    if (
-        not isinstance(value, list)
-        or not all(isinstance(item, str) and item for item in value)
-        or len(set(value)) != len(value)
-    ):
+def _reviewed(value: object, path: Path) -> tuple[Review, ...]:
+    if not isinstance(value, list):
         raise ConfigurationError(
-            f"{path}: checks.errors.{key} must be unique nonempty strings"
+            f"{path}: checks.errors.reviewed must be an array of tables"
         )
-    directories = tuple((path.parent / item).resolve() for item in value)
+    reviews: list[Review] = []
+    for entry in value:
+        _keys(
+            entry,
+            {"operations", "errors", "through", "reason"},
+            owner="checks.errors.reviewed",
+            path=path,
+        )
+        operations = _names(entry.get("operations"), "reviewed.operations", path)
+        errors = _names(entry.get("errors"), "reviewed.errors", path)
+        through = _text(entry.get("through"), "through", path)
+        reason = _text(entry.get("reason"), "reason", path)
+        if not operations or not errors:
+            raise ConfigurationError(
+                f"{path}: checks.errors.reviewed needs operations and errors"
+            )
+        reviews.extend(
+            Review(operation, error, through, reason)
+            for operation, error in product(operations, errors)
+        )
+    return tuple(reviews)
+
+
+def _directories(value: object, key: str, path: Path) -> tuple[Path, ...]:
+    names = _names(value, key, path)
+    directories = tuple((path.parent / item).resolve() for item in names)
     for directory in directories:
         if not directory.is_dir():
             raise ConfigurationError(
                 f"{path}: checks.errors.{key} is not a directory: {directory}"
             )
     return directories
+
+
+def _text(value: object, key: str, path: Path) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ConfigurationError(
+            f"{path}: checks.errors.reviewed.{key} must be a nonempty string"
+        )
+    return value
+
+
+def _names(value: object, key: str, path: Path) -> list[str]:
+    names = (
+        [item for item in value if isinstance(item, str) and item]
+        if isinstance(value, list)
+        else []
+    )
+    if (
+        not isinstance(value, list)
+        or len(names) != len(value)
+        or len(set(names)) != len(names)
+    ):
+        raise ConfigurationError(
+            f"{path}: checks.errors.{key} must be unique nonempty strings"
+        )
+    return names
 
 
 def _flag(table: dict[str, object], key: str, path: Path) -> bool:
