@@ -464,8 +464,8 @@ async def test_socket_only_python_sdk_uses_the_app_base_url(tmp_path: Path) -> N
             api.sessions.chat()
         with pytest.raises(TypeError):
             api.sessions.chat(room="lobby", base_url="ws://other")
-        async with api.sessions.chat(room="a?#b") as other:
-            assert await other.receive() == "a?#b"
+        async with api.sessions.chat(room="a?#b", loud=True) as other:
+            assert await other.receive() == "A?#B"
 
 
 @pytest.mark.asyncio
@@ -483,6 +483,11 @@ async def test_mixed_dedicated_transports_without_websocket(tmp_path: Path) -> N
     ):
         assert await socket.receive() == "lobby"
         assert await frames.receive() == b"a?#b"
+        assert await frames.receive() == b"jpeg"
+        async with api.screen.snapshots(
+            room="lobby", mode="png", frame_tag=["a&b", "c"]
+        ) as tagged:
+            assert [frame async for frame in tagged] == [b"lobby", b"png,a&b,c"]
 
 
 @pytest.mark.asyncio

@@ -100,9 +100,17 @@ def socket_signature(
         f"{server_variable_type(variable)}"
         for variable in stream.call_variables
     ]
+    fields.extend(
+        f"readonly {property_key(item.name)}{'' if item.required else '?'}: "
+        f"{ts_type(item.type)}"
+        for item in stream.query
+    )
     args = []
     if fields:
-        marker = "" if any(v.required for v in stream.call_variables) else "?"
+        required = any(item.required for item in stream.call_variables) or any(
+            item.required for item in stream.query
+        )
+        marker = "" if required else "?"
         path = f"input{marker}: {{ {'; '.join(fields)} }}"
         if len(path) + 5 > TS_WIDTH:
             body = "".join(f"      {field};\n" for field in fields)
@@ -188,6 +196,8 @@ def _socket_endpoint(
 ) -> str:
     indent = " " * 6
     head = [info, f"{core}.variables"]
+    if stream.query:
+        return _queried_endpoint(stream, head, function=function)
     if not stream.call_variables:
         inline = f"{indent}{function}({', '.join(head)}),"
         if len(inline) <= TS_WIDTH:
@@ -205,6 +215,27 @@ def _socket_endpoint(
     args = "".join(f"{indent}  {arg},\n" for arg in head)
     body = "".join(f"{indent}    {field}\n" for field in fields)
     return f"{indent}{function}(\n{args}{indent}  {{\n{body}{indent}  }},\n{indent}),"
+
+
+def _queried_endpoint(
+    stream: BinaryStreamDecl | SocketDecl, head: list[str], *, function: str
+) -> str:
+    indent = " " * 6
+    lines = [f"{indent}{function}(", *(f"{indent}  {arg}," for arg in head)]
+    for names in (
+        [variable.name for variable in stream.call_variables],
+        [item.name for item in stream.query],
+    ):
+        if not names:
+            lines.append(f"{indent}  {{}},")
+            continue
+        lines.append(f"{indent}  {{")
+        lines.extend(
+            f"{indent}    {property_key(name)}: input?.{property_key(name)},"
+            for name in names
+        )
+        lines.append(f"{indent}  }},")
+    return "\n".join((*lines, f"{indent}),"))
 
 
 def is_null(expression: TypeExpr) -> bool:

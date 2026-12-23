@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Any, Literal
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from pydantic import BaseModel, TypeAdapter
 
@@ -129,6 +129,7 @@ def resolve_url_template(
     values: Mapping[str, str | None],
     *,
     path_values: Mapping[str, str | None] | None = None,
+    query: Mapping[str, object] | None = None,
 ) -> str:
     """Fill one URL template, rejecting unknown values and invalid enums."""
     supplied = {name: value for name, value in values.items() if value is not None}
@@ -153,7 +154,16 @@ def resolve_url_template(
             raise ValueError(f"Invalid path segment for {name!r}")
         return quote(value, safe="")
 
-    return re.sub(r"\{([^{}]+)\}", replace, template)
+    url = re.sub(r"\{([^{}]+)\}", replace, template)
+    pairs = [
+        (name, str(item).lower() if isinstance(item, bool) else str(item))
+        for name, value in (query or {}).items()
+        for item in (value if isinstance(value, list) else [value])
+        if item is not None
+    ]
+    if not pairs:
+        return url
+    return f"{url}{'&' if '?' in url else '?'}{urlencode(pairs)}"
 
 
 type JsonValue = (

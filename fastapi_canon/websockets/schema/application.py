@@ -10,13 +10,13 @@ from fastapi_canon.error import AnyError, installed_catalog
 from fastapi_canon.routing import (
     AdmissionDependency,
 )
-from fastapi_canon.traversal import iter_contract_routes
+from fastapi_canon.traversal import iter_contract_routes, query_inputs
 from fastapi_canon.websockets.contract import (
     WebSocketContract,
     contract_from_endpoints,
 )
 from fastapi_canon.websockets.definition import endpoint_name_for_path
-from fastapi_canon.websockets.documents import JsonObject
+from fastapi_canon.websockets.documents import JsonObject, QueryDocument
 from fastapi_canon.websockets.endpoints import (
     DEFAULT_ENDPOINT_NAME_ATTRIBUTE,
     ENDPOINT_ATTRIBUTE,
@@ -68,6 +68,7 @@ def application_websocket_contract(
     )
     mounted: list[tuple[AnyEndpoint, bool]] = []
     handshakes: dict[str, tuple[AnyError, ...]] = {}
+    queries: dict[str, dict[str, QueryDocument]] = {}
     for path, route in routes:
         handler = getattr(route, "endpoint", None)
         endpoint = getattr(handler, ENDPOINT_ATTRIBUTE, None)
@@ -80,6 +81,12 @@ def application_websocket_contract(
                     errors.extend(dependency.errors)
             if errors:
                 handshakes[path] = tuple(dict.fromkeys(errors))
+            dependant = getattr(route, "dependant", None)
+            if dependant is not None:
+                queries[path] = {
+                    name: {"schema": dict(item.schema), "required": item.required}
+                    for name, item in query_inputs(dependant).items()
+                }
 
     name_counts = Counter(endpoint.name for endpoint, _ in mounted)
     for endpoint, default_name in mounted:
@@ -156,6 +163,7 @@ def application_websocket_contract(
         protocol,
         title=app.title,
         handshakes=handshakes,
+        query=queries,
         description=app.description,
         base_url=base_url,
         registry=installed_catalog(app),

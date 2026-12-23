@@ -43,9 +43,15 @@ class StreamContentTypes(TypedDict, total=False):
     inputContentType: str
 
 
+class QueryDocument(TypedDict):
+    schema: JsonObject
+    required: bool
+
+
 class ConnectionDetails(HandshakeDetails, total=False):
     summary: str
     variables: dict[str, JsonObject]
+    query: dict[str, QueryDocument]
     subprotocols: list[str]
 
 

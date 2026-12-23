@@ -61,6 +61,12 @@ All notable changes to `fastapi-canon` are documented in this file.
   exist, move `[tool.fastapi-canon.database]` to `[database]` in `fastapi-canon.toml`
   or pass `--config pyproject.toml`. Keep only `target` in that table; `db` rejects
   other keys.
+- Re-export OpenRPC and WebRTC contracts and regenerate Python and TypeScript clients.
+  Binary streams, sockets and WebRTC sessions now list the query inputs of their gates
+  and dependencies. Pass required ones to the generated method, or set
+  `include_in_schema=False` on `Query()` to leave them out.
+- Give query inputs with the same name on one stream, socket or WebRTC session the same
+  type and default. Export rejects conflicting declarations.
 
 ### Added
 
@@ -100,6 +106,9 @@ All notable changes to `fastapi-canon` are documented in this file.
 - `installed_database(app)`, its `InstalledDatabase` type and `run_migrations()` in
   `fastapi_canon.integrations.database`
   [test and run migrations](docs/09-database.md#migrations) from Python.
+- Declare `Header()`, `Cookie()` and `Query()` parameters directly on gates.
+- Pass `raises=` to `@authenticated` to document and map failures besides the 401.
+- Pass query inputs to binary streams and sockets in generated clients.
 
 ### Changed
 
@@ -115,6 +124,8 @@ All notable changes to `fastapi-canon` are documented in this file.
   client disconnects.
 - `wakeup=` with an `asyncio.Event` subclass wakes the handler. Canon resolves the
   instance that request handlers inject.
+- Return the validation problem for an invalid gate input instead of a 500 when a later
+  gate injects that gate's value.
 
 ## 0.44.0 - 2026-12-23
 

@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 import pytest
 from fastapi import FastAPI, Query
 
-from fastapi_canon import Bundle, Composition, Feature, export_contracts
+from fastapi_canon import Bundle, Composition, Feature, export_contracts, gate
 from fastapi_canon.contracts import ContractSelection
 from fastapi_canon.integrations.webrtc import IceServer, Peer, WebRTC, webrtc
 
@@ -92,3 +92,24 @@ def test_query_alias_cannot_hide_a_viewer_path_argument() -> None:
     app = Composition(features=[feature]).build(FastAPI())
     with pytest.raises(ValueError, match="room"):
         export_contracts(app)
+
+
+def test_export_includes_the_query_inputs_of_a_viewer_gate() -> None:
+    @gate
+    def permitted(quality: Annotated[Literal["sd", "hd"], Query()] = "sd") -> bool:
+        return bool(quality)
+
+    @webrtc("/live/{room}", video="sendonly", requires=permitted)
+    async def watch(room: str) -> AsyncIterator[Peer]:
+        for peer in tuple[Peer, ...]():
+            yield peer
+
+    feature = Feature(name="live", webrtc=[watch])
+    app = Composition(features=[feature]).build(FastAPI())
+    (session,) = export_contracts(app).documents["webrtc"]["sessions"]
+    assert session["query"] == {
+        "quality": {
+            "schema": {"type": "string", "enum": ["sd", "hd"], "default": "sd"},
+            "required": False,
+        }
+    }

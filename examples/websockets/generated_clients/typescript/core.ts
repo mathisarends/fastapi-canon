@@ -26,8 +26,17 @@ export function resolveEndpointUrl(
   variables: Readonly<Record<string, EndpointVariable>> | undefined,
   connected: EndpointValues,
   values: EndpointValues,
+  query: Readonly<Record<string, unknown>> = {},
 ): string {
-  return template.replace(/\{([^{}]+)\}/g, (token, name: string) => {
+  const search = new URLSearchParams();
+  for (const [name, value] of Object.entries(query)) {
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (item !== undefined && item !== null)
+        search.append(name, String(item));
+    }
+  }
+  const suffix = String(search);
+  const url = template.replace(/\{([^{}]+)\}/g, (token, name: string) => {
     const variable = variables?.[name];
     const supplied = values[name] ?? connected[name];
     const value = supplied ?? variable?.default;
@@ -40,6 +49,8 @@ export function resolveEndpointUrl(
       throw new TypeError(`Invalid path segment for ${name}`);
     return encodeURIComponent(value);
   });
+  if (!suffix) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}${suffix}`;
 }
 
 const streamOpened = Symbol("stream opened");

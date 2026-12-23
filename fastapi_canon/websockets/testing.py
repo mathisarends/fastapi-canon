@@ -331,8 +331,10 @@ class InMemorySocketFactory:
         self.attempts += 1
         if self._rejections:
             raise self._rejections.popleft()
+        target = urlsplit(url)
+        path = unquote(target.path) or "/"
         socket = InMemorySocket(
-            unquote(urlsplit(url).path) or "/",
+            f"{path}?{target.query}" if target.query else path,
             headers=additional_headers if additional_headers is not None else {},
             subprotocols=subprotocols if subprotocols is not None else (),
         )

@@ -208,6 +208,7 @@ class BinaryStreamDecl:
     direction: str = "server-to-client"
     input_content_type: str | None = None
     call_variables: tuple[ServerVariableDecl, ...] = ()
+    query: tuple[ParamDecl, ...] = ()
 
     @property
     def name(self) -> str:
@@ -251,6 +252,7 @@ class SocketDecl:
     protocol: SocketProtocolDecl | None = None
     client_message: TypeExpr | None = None
     server_message: TypeExpr | None = None
+    query: tuple[ParamDecl, ...] = ()
 
     @property
     def name(self) -> str:

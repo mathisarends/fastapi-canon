@@ -1,18 +1,34 @@
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Annotated
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Query
 
-from fastapi_canon import Composition, Feature, Inject, Router
+from fastapi_canon import Composition, Feature, Inject, Router, gate
 from fastapi_canon.websockets import Socket, SocketProtocol
 
 router = Router(namespace="sessions")
 
 
+@dataclass(frozen=True)
+class Voice:
+    loud: bool
+
+
+@gate
+def voice(loud: Annotated[bool, Query()] = False) -> Voice:
+    return Voice(loud)
+
+
 @router.socket(
-    "/sessions/{room}", protocol=SocketProtocol(name="demo"), subprotocol="demo.v1"
+    "/sessions/{room}",
+    protocol=SocketProtocol(name="demo"),
+    subprotocol="demo.v1",
+    requires=voice,
 )
-async def chat(room: str, socket: Inject[Socket]) -> None:
-    await socket.send(room)
+async def chat(room: str, socket: Inject[Socket], voice: Inject[Voice]) -> None:
+    await socket.send(room.upper() if voice.loud else room)
     async for message in socket:
         await socket.send(message)
 
@@ -24,9 +40,29 @@ app = Composition(features=[sessions]).build(FastAPI())
 stream = Router(namespace="screen")
 
 
-@stream.stream("/snapshots/{room}")
-async def snapshots(room: str) -> AsyncIterator[bytes]:
+class ImageMode(StrEnum):
+    JPEG = "jpeg"
+    PNG = "png"
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    mode: ImageMode
+    tags: list[str]
+
+
+@gate
+def snapshot(
+    mode: Annotated[ImageMode, Query()] = ImageMode.JPEG,
+    tags: Annotated[list[str] | None, Query(alias="frameTag")] = None,
+) -> Snapshot:
+    return Snapshot(mode, tags or [])
+
+
+@stream.stream("/snapshots/{room}", requires=snapshot)
+async def snapshots(room: str, snapshot: Inject[Snapshot]) -> AsyncIterator[bytes]:
     yield room.encode()
+    yield ",".join((snapshot.mode, *snapshot.tags)).encode()
 
 
 screen = Feature(name="screen", routers=[stream])
