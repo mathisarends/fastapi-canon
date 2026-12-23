@@ -53,6 +53,7 @@ _EXTENSION_CONTAINERS = frozenset(
         "errors",
         "error",
         "closes",
+        "x-canon-binary-streams",
         "x-canon-sockets",
         "x-canon-streams",
         "x-canon-notifications",
@@ -69,6 +70,10 @@ def build_ir(document: dict[str, Any]) -> ClientIr:
         )
     _reject_legacy_extensions(document)
     schemas: dict[str, Any] = document.get("components", {}).get("schemas", {})
+    for schema in schemas.values():
+        _reject_legacy_extensions(schema)
+        if isinstance(schema, dict) and isinstance(schema.get("properties"), dict):
+            _reject_legacy_extensions(schema["properties"].get("meta"))
     methods: list[_MethodInput] = document.get("methods", [])
     discriminator_enums, discriminator_fields = discriminator_declarations(schemas)
     info = document.get("info", {})

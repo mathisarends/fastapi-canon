@@ -141,7 +141,7 @@ export function makeContext(options: ClientOptions): Context {
   const auth = sessionAuth(config, config.auth, life.signal);
   const http = createHttp({...config, fetch: auth.fetchFor("http")}, life.signal);
 {% if "websocket" in flags %}
-  function openRpc(lifetime: AbortSignal, options: Pick<ConnectionOptions, "lazy" | "reconnect" | "onStateChange">): Promise<WebSocketClient> {
+  function openWebSocket(lifetime: AbortSignal, options: Pick<ConnectionOptions, "lazy" | "reconnect" | "onStateChange">): Promise<WebSocketClient> {
     const versions = new Map<string, number>();
     return WebSocketClient.connect({
 {% if "websocketBase" in flags %}
@@ -182,7 +182,7 @@ export function makeContext(options: ClientOptions): Context {
   async function websocket(): Promise<WebSocketClient> {
     life.signal.throwIfAborted();
     if (!opening) {
-      const pending: Promise<WebSocketClient> = openRpc(life.signal, {lazy: true}).catch(error => {
+      const pending: Promise<WebSocketClient> = openWebSocket(life.signal, {lazy: true}).catch(error => {
         if (opening === pending) opening = undefined;
         throw error;
       });
@@ -203,7 +203,7 @@ export function makeContext(options: ClientOptions): Context {
     life.signal.throwIfAborted();
     const ended = new AbortController();
     const lifetime = AbortSignal.any([life.signal, ended.signal, ...(options.signal ? [options.signal] : [])]);
-    const client = await openRpc(lifetime, {
+    const client = await openWebSocket(lifetime, {
       lazy: false, reconnect: options.reconnect ?? false, onStateChange: options.onStateChange,
     });
     if (lifetime.aborted) {

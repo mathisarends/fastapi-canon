@@ -275,6 +275,16 @@ def test_documents_with_client_methods_are_rejected(
             "x-canon-sockets",
         ),
         ({"x-rpckit-binary-streams": []}, "x-canon-binary-streams"),
+        (
+            {
+                "components": {
+                    "schemas": {
+                        "Request": {"properties": {"meta": {"x-rpc-max-bytes": 4096}}}
+                    }
+                }
+            },
+            "x-canon-max-bytes",
+        ),
         ({"x-rpc-notifications": []}, "x-canon-notifications"),
         ({"methods": [{"x-rpc-request-schema": {}}]}, "x-canon-request-schema"),
         ({"servers": [{"x-rpckit-transport": {}}]}, "x-canon-transport"),
