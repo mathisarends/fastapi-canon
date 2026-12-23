@@ -25,12 +25,12 @@ from fastapi_canon.websockets import (
     RequestScope,
     StreamScope,
 )
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.options import ServeOptions
 from starlette.testclient import WebSocketDenialResponse
 
 from tests.fixtures.lifetimes import cancelling
-from tests.fixtures.rpc import server_for
+from tests.fixtures.websocket_calls import server_for
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.tasks import serve
 from tests.unit.websockets.testing import (
@@ -81,10 +81,10 @@ async def test_unregistered_middleware_allocates_no_operation_scopes(monkeypatch
     assert json.loads(await server.handle_json("{"))["error"]["code"] == -32700
     assert (await server.handle([])).error.code == -32600
 
-    rpc = RpcDefinition()
-    rpc.socket("/rpc", namespaces=[channel])
-    rpc.stream("/stream", frames)
-    async with WebSocketTestClient(app_for(rpc), "/rpc") as client:
+    mounted_service = ServiceDefinition()
+    mounted_service.socket("/ws", namespaces=[channel])
+    mounted_service.stream("/stream", frames)
+    async with WebSocketTestClient(app_for(mounted_service), "/ws") as client:
         assert await client.request("demo.ping") == "pong"
         subscription = await client.request("demo.events.open")
         _, event = await client.next_notification(timeout_seconds=1)
@@ -92,7 +92,7 @@ async def test_unregistered_middleware_allocates_no_operation_scopes(monkeypatch
             "streamId": subscription["streamId"],
             "payload": "event",
         }
-    async with WebSocketTestClient(app_for(rpc), "/stream") as client:
+    async with WebSocketTestClient(app_for(mounted_service), "/stream") as client:
         assert await client.next_frame() == b"frame"
 
 
@@ -105,7 +105,7 @@ async def test_nested_uninstrumented_connection_restores_outer_scope():
         assert scope is None
         return "pong"
 
-    child_service = RpcDefinition()
+    child_service = ServiceDefinition()
     child_service.socket("/child", namespaces=[child_channel])
     recorder = Recorder()
     channel = WebSocketNamespace("parent")
@@ -121,9 +121,9 @@ async def test_nested_uninstrumented_connection_restores_outer_scope():
         assert outer.scope.connection is connection
         yield b"frame"
 
-    rpc = RpcDefinition(middleware=[recorder])
-    rpc.stream("/parent", frames)
-    async with WebSocketTestClient(app_for(rpc), "/parent") as client:
+    mounted_service = ServiceDefinition(middleware=[recorder])
+    mounted_service.stream("/parent", frames)
+    async with WebSocketTestClient(app_for(mounted_service), "/parent") as client:
         assert await client.next_frame() == b"frame"
         await asyncio.wait_for(client.closed(), 1)
     assert recorder.connections[0].outcome.error is None
@@ -137,7 +137,11 @@ ACCESS_DENIED = Error(error=ValueError, status=403, code="access_denied")
 def refusing_app(path, requires, *, middleware=()):
     demo = WebSocketNamespace("demo")
     socket = WebSocket(
-        path, namespaces=[demo], name="rpc", requires=requires, middleware=middleware
+        path,
+        namespaces=[demo],
+        name="websocket",
+        requires=requires,
+        middleware=middleware,
     )
     feature = Feature(name="demo", sockets=[socket])
     return Composition(features=[feature]).build(FastAPI())
@@ -157,7 +161,7 @@ async def test_uninstrumented_refusal_does_not_update_the_outer_scope():
     async def send(message):
         messages.append(message)
 
-    outer = RpcDefinition(middleware=[Recorder()]).socket(
+    outer = ServiceDefinition(middleware=[Recorder()]).socket(
         "/outer", namespaces=[WebSocketNamespace("outer")]
     )
     async with middleware_module.serving_scope(
@@ -262,13 +266,13 @@ async def test_service_and_endpoint_middleware_compose_once():
 
         @channel.method()
         async def ping() -> str:
-            assert connection_name.get() == "rpc"
+            assert connection_name.get() == "ws"
             return "pong"
 
-        rpc = RpcDefinition(middleware=[service])
-        rpc.socket("/rpc", namespaces=[channel], middleware=[endpoint])
-        socket = InMemorySocket("/rpc")
-        task = asyncio.create_task(serve(rpc, socket))
+        mounted_service = ServiceDefinition(middleware=[service])
+        mounted_service.socket("/ws", namespaces=[channel], middleware=[endpoint])
+        socket = InMemorySocket("/ws")
+        task = asyncio.create_task(serve(mounted_service, socket))
         await socket.client_send('{"jsonrpc":"2.0","id":1,"method":"demo.ping"}')
         assert "pong" in await socket.client_receive()
         await socket.client_disconnect()
@@ -382,10 +386,10 @@ async def test_stream_cleanup_and_cancellation(end, cancelled):
             finally:
                 released.append(True)
 
-        rpc = RpcDefinition(middleware=[recorder])
-        rpc.stream("/media", frames)
+        mounted_service = ServiceDefinition(middleware=[recorder])
+        mounted_service.stream("/media", frames)
         socket = InMemorySocket("/media")
-        task = asyncio.create_task(serve(rpc, socket))
+        task = asyncio.create_task(serve(mounted_service, socket))
         assert await socket.client_receive() == b"one"
         await end(socket, task)
         assert released == [True]
@@ -402,9 +406,9 @@ async def test_handshake_rejection_is_observed():
     async def frames() -> AsyncIterator[bytes]:
         yield b"unused"
 
-    rpc = RpcDefinition(middleware=[recorder])
-    rpc.stream("/media", frames, subprotocol="required")
-    await refused_handshake(app_for(rpc), "/media")
+    mounted_service = ServiceDefinition(middleware=[recorder])
+    mounted_service.stream("/media", frames, subprotocol="required")
+    await refused_handshake(app_for(mounted_service), "/media")
     (connection,) = recorder.connections
     assert not connection.outcome.accepted
     assert connection.outcome.status == 400
@@ -440,14 +444,14 @@ def test_context_refusals_are_observed_once():
 
     @gate(raises=[ACCESS_DENIED])
     async def allowed() -> bool:
-        assert connection_name.get() == "rpc"
+        assert connection_name.get() == "websocket"
         raise ValueError("Access denied")
 
-    web = refusing_app("/rpc", allowed, middleware=[recorder])
+    web = refusing_app("/ws", allowed, middleware=[recorder])
     with (
         TestClient(web) as client,
         pytest.raises(WebSocketDenialResponse),
-        client.websocket_connect("/rpc"),
+        client.websocket_connect("/ws"),
     ):
         pass
     assert len(recorder.connections) == 1
@@ -465,9 +469,9 @@ def ping_app(recorder):
     async def ping() -> str:
         return "pong"
 
-    rpc = RpcDefinition(middleware=[recorder])
-    rpc.socket("/rpc", namespaces=[channel])
-    return app_for(rpc)
+    mounted_service = ServiceDefinition(middleware=[recorder])
+    mounted_service.socket("/ws", namespaces=[channel])
+    return app_for(mounted_service)
 
 
 @pytest.mark.parametrize(
@@ -476,7 +480,7 @@ def ping_app(recorder):
 )
 async def test_connection_outcomes_report_the_peer_close_code(code, close):
     recorder = Recorder()
-    async with WebSocketTestClient(ping_app(recorder), "/rpc") as client:
+    async with WebSocketTestClient(ping_app(recorder), "/ws") as client:
         assert await client.request("demo.ping") == "pong"
         await client.socket.client_disconnect(code, "peer closed")
     assert len(recorder.connections) == len(recorder.requests) == 1
@@ -506,9 +510,9 @@ async def test_structural_middleware_needs_no_observer_methods():
     async def ping() -> str:
         return "pong"
 
-    rpc = RpcDefinition(middleware=[Structural()])
-    rpc.socket("/rpc", namespaces=[channel])
-    async with WebSocketTestClient(app_for(rpc), "/rpc") as client:
+    mounted_service = ServiceDefinition(middleware=[Structural()])
+    mounted_service.socket("/ws", namespaces=[channel])
+    async with WebSocketTestClient(app_for(mounted_service), "/ws") as client:
         assert await client.request("demo.ping") == "pong"
 
 
@@ -561,11 +565,11 @@ async def test_stream_generator_and_di_cleanup_errors_are_observed():
             finally:
                 cleanup.append("generator")
 
-        rpc = RpcDefinition(middleware=[recorder])
-        rpc.stream("/media", frames)
+        mounted_service = ServiceDefinition(middleware=[recorder])
+        mounted_service.stream("/media", frames)
         socket = InMemorySocket("/media")
         options = ServeOptions(resolver=Resolver())
-        task = asyncio.create_task(serve(rpc, socket, options))
+        task = asyncio.create_task(serve(mounted_service, socket, options))
         assert await socket.client_receive() == b"one"
         await socket.client_disconnect()
         await task
@@ -577,7 +581,7 @@ async def test_stream_generator_and_di_cleanup_errors_are_observed():
 def serve_asgi(web, send):
     messages = asyncio.Queue()
     messages.put_nowait({"type": "websocket.connect"})
-    scope = {"type": "websocket", "path": "/rpc", "query_string": b"", "headers": []}
+    scope = {"type": "websocket", "path": "/ws", "query_string": b"", "headers": []}
     return asyncio.create_task(web(scope, messages.get, send))
 
 

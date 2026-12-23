@@ -12,18 +12,18 @@ from fastapi_canon.websockets.codegen import (
     generate_python_client,
 )
 from fastapi_canon.websockets.openrpc import render_openrpc
-from fastapi_canon.websockets.server import RpcServer
+from fastapi_canon.websockets.server import WebSocketServer
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
-from tests.fixtures.contracts import RPC_SERVER
-from tests.fixtures.rpc import server_for
+from tests.fixtures.contracts import WEBSOCKET_SERVER
+from tests.fixtures.websocket_calls import server_for
 from tests.unit.websockets.conftest import GreetingState, greeting_app
 
 
 class LoopbackTransport:
     def __init__(
         self,
-        server: RpcServer,
+        server: WebSocketServer,
         remote_error: Callable[..., Exception],
     ) -> None:
         self._server = server
@@ -51,12 +51,12 @@ class LoopbackTransport:
         assert response is not None
         payload = response.model_dump(mode="json")
         if "error" in payload:
-            rpc_error = payload["error"]
-            data = rpc_error["data"]
+            websocket_error = payload["error"]
+            data = websocket_error["data"]
             raise self._remote_error(
-                rpc_error["code"],
+                websocket_error["code"],
                 data.get("code", ""),
-                rpc_error["message"],
+                websocket_error["message"],
                 data.get("details"),
                 data.get("problem"),
             )
@@ -130,7 +130,7 @@ async def test_generated_client_uses_validation_aliases_on_requests(
         return [review]
 
     protocol = channel.freeze()
-    document = render_openrpc(protocol, title="Aliases", servers=(RPC_SERVER,))
+    document = render_openrpc(protocol, title="Aliases", servers=(WEBSOCKET_SERVER,))
     package = "alias_roundtrip_client"
     generate_python_client(
         document,
@@ -141,7 +141,7 @@ async def test_generated_client_uses_validation_aliases_on_requests(
     generated = import_module(package)
     errors = import_module(f"{package}.errors")
     transport = LoopbackTransport(
-        RpcServer.from_protocol(protocol), errors.error_from_response
+        WebSocketServer.from_protocol(protocol), errors.error_from_response
     )
 
     async with asyncio.timeout(5), generated.AliasClient(transport) as client:
@@ -153,7 +153,7 @@ async def test_generated_client_uses_validation_aliases_on_requests(
         assert review.output_name == "Ada"
 
 
-async def test_generated_rpc_preserves_open_models_and_aliased_union_tags(
+async def test_generated_websocket_preserves_open_models_and_aliased_union_tags(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     class Added(BaseModel):
@@ -185,7 +185,7 @@ async def test_generated_rpc_preserves_open_models_and_aliased_union_tags(
     protocol = tasks.freeze()
     package = "open_models_client"
     generate_python_client(
-        render_openrpc(protocol, title="Tasks", servers=(RPC_SERVER,)),
+        render_openrpc(protocol, title="Tasks", servers=(WEBSOCKET_SERVER,)),
         tmp_path / package,
         PythonClientOptions(package=package, client_name="TasksClient"),
     )
@@ -193,7 +193,7 @@ async def test_generated_rpc_preserves_open_models_and_aliased_union_tags(
     generated = import_module(package)
     errors = import_module(f"{package}.errors")
     transport = LoopbackTransport(
-        RpcServer.from_protocol(protocol), errors.error_from_response
+        WebSocketServer.from_protocol(protocol), errors.error_from_response
     )
     async with asyncio.timeout(5), generated.TasksClient(transport) as client:
         observed = await client.tasks.echo(
@@ -227,7 +227,7 @@ async def test_generated_request_envelope_keeps_a_same_named_params_model(
         return request.title
 
     protocol = channel.freeze()
-    document = render_openrpc(protocol, title="Tasks", servers=(RPC_SERVER,))
+    document = render_openrpc(protocol, title="Tasks", servers=(WEBSOCKET_SERVER,))
     package = "request_collision_client"
     generate_python_client(
         document,
@@ -238,7 +238,7 @@ async def test_generated_request_envelope_keeps_a_same_named_params_model(
     generated = import_module(package)
     errors = import_module(f"{package}.errors")
     transport = LoopbackTransport(
-        RpcServer.from_protocol(protocol), errors.error_from_response
+        WebSocketServer.from_protocol(protocol), errors.error_from_response
     )
 
     async with asyncio.timeout(5), generated.TasksClient(transport) as client:
@@ -246,7 +246,7 @@ async def test_generated_request_envelope_keeps_a_same_named_params_model(
 
     method = document["methods"][0]
     schemas = document["components"]["schemas"]
-    request = schemas[method["x-rpc-request-schema"]["$ref"].rsplit("/", 1)[1]]
+    request = schemas[method["x-canon-request-schema"]["$ref"].rsplit("/", 1)[1]]
     assert request["properties"]["params"] == {
         "$ref": "#/components/schemas/CreateRequest"
     }

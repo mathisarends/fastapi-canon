@@ -58,9 +58,9 @@ def render_routes(ir: ClientIr, options: PythonClientOptions) -> str:
     if ir.operations or ir.notifications:
         imports.add("pydantic", "TypeAdapter")
     if ir.operations:
-        imports.add(runtime_module(options), "RpcRouteInfo")
+        imports.add(runtime_module(options), "WebSocketRouteInfo")
     if ir.notifications:
-        imports.add(runtime_module(options), "RpcNotificationInfo")
+        imports.add(runtime_module(options), "WebSocketNotificationInfo")
     for route in ir.operations:
         params_models = (
             () if route.params_model is None else (schema_name(route.params_model),)
@@ -95,11 +95,11 @@ def render_endpoints(ir: ClientIr, options: PythonClientOptions) -> str:
     imports.add("enum", "StrEnum")
     imports.add(
         runtime_module(options),
-        "RpcServerInfo",
-        "RpcTransportDescriptor",
+        "WebSocketServerInfo",
+        "WebSocketTransportDescriptor",
     )
     if any(server.variables for server in ir.servers):
-        imports.add(runtime_module(options), "RpcServerVariable")
+        imports.add(runtime_module(options), "WebSocketServerVariable")
     if any(
         variable.enum
         for variable in chain.from_iterable(server.variables for server in ir.servers)
@@ -133,13 +133,15 @@ def render_streams(ir: ClientIr, options: PythonClientOptions) -> str:
     imports.add("pydantic", "BaseModel", "ConfigDict")
     imports.add(
         runtime_module(options),
-        "RpcServerVariable",
-        "RpcStreamClosed",
-        "RpcStreamsUnavailableError",
-        "RpcTransportError",
+        "WebSocketServerVariable",
+        "WebSocketStreamClosed",
+        "WebSocketStreamsUnavailableError",
+        "WebSocketTransportError",
         "resolve_url_template",
     )
-    imports.add(runtime_module(options), "RpcStreamFailed", "RpcStreamRefused")
+    imports.add(
+        runtime_module(options), "WebSocketStreamFailed", "WebSocketStreamRefused"
+    )
     body = render_template(
         "python/streams.py.j2",
         filters=template_filters(imports, options).mapping(),
@@ -165,12 +167,14 @@ def render_sockets(ir: ClientIr, options: PythonClientOptions) -> str:
     imports.add("typing", "Literal", "Protocol", "Self")
     imports.add(
         runtime_module(options),
-        "RpcServerVariable",
-        "RpcStreamClosed",
-        "RpcStreamsUnavailableError",
+        "WebSocketServerVariable",
+        "WebSocketStreamClosed",
+        "WebSocketStreamsUnavailableError",
         "resolve_url_template",
     )
-    imports.add(runtime_module(options), "RpcStreamFailed", "RpcStreamRefused")
+    imports.add(
+        runtime_module(options), "WebSocketStreamFailed", "WebSocketStreamRefused"
+    )
     typed = any(socket.client_message is not None for socket in ir.sockets)
     if typed:
         imports.add("typing", "Any", "Generic", "cast")
@@ -197,7 +201,7 @@ def render_errors(ir: ClientIr, options: PythonClientOptions) -> str:
     imports.add("pydantic", "TypeAdapter", "ValidationError")
     imports.add(
         runtime_module(options),
-        "RpcRemoteError",
+        "WebSocketRemoteError",
         "ProblemError",
         "ProtocolError",
         "parse_problem",

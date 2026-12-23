@@ -135,7 +135,7 @@ class TaskProvider(Provider):
 Several bindings of one port, including `override=True` and test providers,
 contribute the union of their errors.
 
-### RPC namespaces
+### WebSocket namespaces
 
 Namespaces inherit the errors that every `WebSocket` listing them in `namespaces=`
 declares. Nested groups created with `tasks.namespace("admin")` also inherit their
@@ -144,7 +144,7 @@ parent's errors. Errors on a parent `Router` do not cover methods.
 When the socket has `raises=`, pass a list or tuple of named namespaces. A list built at
 runtime reports `CAN003`.
 
-<a name="rpc-namespace-subclasses"></a>
+<a name="websocket-namespace-subclasses"></a>
 
 Methods of statically resolved `WebSocketNamespace` subclasses are checked like methods of
 `WebSocketNamespace` itself. A supported subclass has one base, no type arguments, class
@@ -180,7 +180,7 @@ These cases stay `CAN003`; the message names what to fix:
   implements.
 - **Dynamic contracts:** unresolved `raises`/`errors` sequences, reassigned or
   mutated declarations, conditional or repeated mounts with inherited contracts,
-  and RPC subclasses with custom logic.
+  and WebSocket subclasses with custom logic.
 - **Unsupported route factories:** parameters, conditional setup, decorators,
   async or generator factories.
 

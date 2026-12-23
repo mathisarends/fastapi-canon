@@ -32,7 +32,7 @@ from fastapi_canon.websockets.connection import (
     Connection,
     ConnectionClose,
 )
-from fastapi_canon.websockets.envelopes import RpcFailure
+from fastapi_canon.websockets.envelopes import CallFailure
 from fastapi_canon.websockets.middleware import (
     ConnectionScope,
     Middleware,
@@ -104,14 +104,12 @@ class OpenTelemetry(Middleware):
         meter = otel_metrics.get_meter(
             "fastapi_canon.websockets", meter_provider=meter_provider
         )
-        self._requests = meter.create_counter(
-            "canon.websocket.rpc.calls", unit="{call}"
-        )
+        self._requests = meter.create_counter("canon.websocket.calls", unit="{call}")
         self._active_requests = meter.create_up_down_counter(
-            "canon.websocket.rpc.active", unit="{call}"
+            "canon.websocket.calls.active", unit="{call}"
         )
         self._request_duration = meter.create_histogram(
-            "canon.websocket.rpc.duration", unit="s"
+            "canon.websocket.calls.duration", unit="s"
         )
         self._connections = meter.create_counter(
             "canon.websocket.connections", unit="{connection}"
@@ -261,7 +259,7 @@ class OpenTelemetry(Middleware):
             "jsonrpc.protocol.version": "2.0",
             "canon.websocket.notification": scope.request.notification,
         }
-        name = "RPC"
+        name = "jsonrpc"
         if scope.method is not None:
             name = scope.method.name
             attributes["rpc.method"] = name
@@ -294,7 +292,7 @@ class OpenTelemetry(Middleware):
                         outcome.cancelled,
                         error_type=outcome.code,
                     )
-                    if span is not None and isinstance(outcome.response, RpcFailure):
+                    if span is not None and isinstance(outcome.response, CallFailure):
                         span.set_attribute(
                             "rpc.response.status_code", str(outcome.response.error.code)
                         )

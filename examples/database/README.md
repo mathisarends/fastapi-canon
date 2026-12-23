@@ -26,7 +26,7 @@ short-lived worker scopes and deployment ownership.
 
 Run `uv run --frozen python -m examples.database.outbox`. The [example](outbox.py)
 uses its own SQLAlchemy session factory and a temporary SQLite database.
-HTTP and WebSocket RPC share a [deletion service](projects.py). The request deletes the
+HTTP and WebSocket calls share a [deletion service](projects.py). The request deletes the
 project and saves its storage ID in the application's `pending_cleanup` table.
 
 One reader removes the video and screenshot after the request ends. A failed

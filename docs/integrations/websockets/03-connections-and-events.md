@@ -15,7 +15,7 @@ async def connection_path(connection: Inject[Connection]) -> str:
     return connection.path
 
 
-socket = WebSocket("/rpc", namespaces=[tasks])
+socket = WebSocket("/ws", namespaces=[tasks])
 ```
 
 It also has `headers`, `path_params`, `query_params`, `client`, `closed`,
@@ -59,7 +59,7 @@ The moment of the failure decides what the client receives:
 | Failure | Client receives |
 | --- | --- |
 | Before acceptance | The HTTP status with [Problem Details](../../02-errors.md) |
-| RPC call or message stream | A [JSON-RPC error](07-errors.md) with the problem |
+| WebSocket call or message stream | A [JSON-RPC error](07-errors.md) with the problem |
 | Socket or binary stream after acceptance | A close with `code` as the reason |
 
 | Status | Close code |
@@ -85,12 +85,12 @@ from fastapi_canon.websockets import Middleware
 class GatewayMetrics(Middleware):
     @asynccontextmanager
     async def request(self, scope):
-        logger.info("rpc started method=%s", scope.request.method)
+        logger.info("websocket started method=%s", scope.request.method)
         try:
             yield
         finally:
             logger.info(
-                "rpc method=%s id=%s duration=%f result=%s",
+                "websocket method=%s id=%s duration=%f result=%s",
                 scope.request.method,
                 scope.request.request_id,
                 scope.outcome.duration_seconds,
@@ -102,14 +102,14 @@ class GatewayMetrics(Middleware):
         try:
             yield
         finally:
-            logger.info("rpc disconnected code=%s", scope.outcome.close_code)
+            logger.info("websocket disconnected code=%s", scope.outcome.close_code)
 
     async def connection_opened(self, connection):
-        logger.info("rpc connected endpoint=%s", connection.endpoint)
+        logger.info("websocket connected endpoint=%s", connection.endpoint)
 
 
 tasks = WebSocketNamespace("tasks")
-socket = WebSocket("/rpc", namespaces=[tasks], middleware=[GatewayMetrics()])
+socket = WebSocket("/ws", namespaces=[tasks], middleware=[GatewayMetrics()])
 ```
 
 Errors in middleware are logged and do not affect the request. See

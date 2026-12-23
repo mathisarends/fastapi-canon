@@ -89,7 +89,7 @@ class Drain:
                     task.add_done_callback(_consume)
                 if pending:
                     logging.getLogger(__name__).warning(
-                        "RPC drain deadline expired during cleanup"
+                        "WebSocket drain deadline expired during cleanup"
                     )
         finally:
             for task in grace:

@@ -21,7 +21,7 @@ _RESERVED = frozenset(
         "ServerName",
         "ClientConnection",
         "StreamClient",
-        "RpcClient",
+        "WebSocketClient",
     }
 )
 
@@ -102,7 +102,9 @@ class _FeatureImports:
             lines.extend(["    from asyncio import Future", ""])
         lines.append(f"    from {package}.client import Context")
         if "sessions" in self.used:
-            lines.append(f"    from {package}.rpc import RpcClient, RpcConnectionState")
+            lines.append(
+                f"    from {package}.websocket import WebSocketClient, WebSocketConnectionState"
+            )
         return "\n".join(lines) + "\n"
 
 
@@ -172,14 +174,14 @@ def _class(
     name = "".join(identifier(part, upper=True) for part in parts) + suffix
     if name in classes:
         raise ClientNameError(f"Python client class name collision at {name}")
-    arg = "rpc" if session else "ctx"
-    param = "rpc: RpcClient" if session else "ctx: Context"
+    arg = "websocket" if session else "ctx"
+    param = "websocket: WebSocketClient" if session else "ctx: Context"
     lines = classes[name] = [
         f"class {name}:",
         f"    def __init__(self, {param}) -> None:",
     ]
     if dedicated_group:
-        lines.append("        self._rpc = rpc")
+        lines.append("        self._websocket = websocket")
     if any(isinstance(item, PythonMethod) and item.verb for item in group.values()):
         lines.append("        self._http = ctx.http")
     methods: list[str] = []
@@ -203,8 +205,8 @@ def _class(
                         "",
                         "    @asynccontextmanager",
                         f"    async def connect(self) -> AsyncIterator[{child}]:",
-                        "        async with self._ctx.session() as rpc:",
-                        f"            yield {child}(rpc)",
+                        "        async with self._ctx.session() as websocket:",
+                        f"            yield {child}(websocket)",
                     ]
                 )
             else:
@@ -215,17 +217,17 @@ def _class(
             imports.add(entry)
             methods.extend(_http_method(key, entry))
     if dedicated_group:
-        lines.append("        self.close = rpc.close")
+        lines.append("        self.close = websocket.close")
         lines.extend(
             [
                 "",
                 "    @property",
-                "    def state(self) -> RpcConnectionState:",
-                "        return self._rpc.state",
+                "    def state(self) -> WebSocketConnectionState:",
+                "        return self._websocket.state",
                 "",
                 "    @property",
                 "    def closed(self) -> Future[BaseException | None]:",
-                "        return self._rpc.closed",
+                "        return self._websocket.closed",
             ]
         )
     lines.extend(methods)
@@ -256,7 +258,7 @@ def package_exports(
     *,
     models: Iterable[str],
     flags: Set[str],
-    rpc_exports: Mapping[str, str],
+    websocket_exports: Mapping[str, str],
     errors: list[str],
 ) -> str:
     groups = {
@@ -268,8 +270,8 @@ def package_exports(
     }
     if "sse" in flags:
         groups["sse"] = ("RequestOptions", "StreamParseError")
-    if "rpc" in flags:
-        groups["rpc"] = ("RpcClientError",)
+    if "websocket" in flags:
+        groups["websocket"] = ("WebSocketClientError",)
     lines = []
     seen = set()
     for module, names in groups.items():
@@ -278,8 +280,10 @@ def package_exports(
                 raise ClientNameError(f"Duplicate Python SDK export: {name}")
             seen.add(name)
             lines.append(f"from .{module} import {name} as {name}")
-    for name, local in sorted(rpc_exports.items()):
+    for name, local in sorted(websocket_exports.items()):
         if not name.isidentifier() or keyword.iskeyword(name) or name in seen:
-            raise ClientNameError(f"Invalid or duplicate Python RPC export: {name}")
-        lines.append(f"from .rpc.models import {local} as {name}")
+            raise ClientNameError(
+                f"Invalid or duplicate Python WebSocket export: {name}"
+            )
+        lines.append(f"from .websocket.models import {local} as {name}")
     return "\n".join(lines) + "\n"

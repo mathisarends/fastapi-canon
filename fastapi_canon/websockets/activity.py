@@ -18,7 +18,7 @@ class NotifyActivity:
             try:
                 await callback(*args)
             except Exception:
-                logger.exception("RPC middleware %s callback failed", method)
+                logger.exception("WebSocket middleware %s callback failed", method)
 
 
 def activity_for(middleware: Sequence[object]) -> NotifyActivity | None:

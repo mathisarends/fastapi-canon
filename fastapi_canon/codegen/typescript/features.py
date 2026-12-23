@@ -11,7 +11,7 @@ _IMPORTS = {
     "http": 'import type { HttpOptions } from "../runtime/http.js";',
     "path": 'import { path, type HttpOptions } from "../runtime/http.js";',
     "sse": 'import type * as Sse from "../runtime/sse/index.js";',
-    "rpc": 'import type { RpcClient } from "../runtime/rpc/client.js";',
+    "websocket": 'import type { WebSocketClient } from "../runtime/websocket/client.js";',
     "observe": 'import { observe } from "../runtime/observe.js";',
 }
 
@@ -58,12 +58,14 @@ def _feature(feature: str, methods: Namespace) -> str:
         used.discard("http")
     context = ["Resource"]
     if "session" in used:
-        context += ["Session", "type RpcConnectOptions"]
+        context += ["Session", "type WebSocketConnectOptions"]
     lines = import_lines(context, "../context.js")
     lines.extend(statement for module, statement in _IMPORTS.items() if module in used)
-    rpc_types = sorted(used & {"RpcRequestOptions", "RpcStream"})
-    if rpc_types:
-        lines += import_lines(rpc_types, "../runtime/rpc/core.js", "import type")
+    websocket_types = sorted(used & {"WebSocketRequestOptions", "WebSocketStream"})
+    if websocket_types:
+        lines += import_lines(
+            websocket_types, "../runtime/websocket/core.js", "import type"
+        )
     for declaration in classes.values():
         lines += ["", *declaration]
     return "\n".join(lines) + "\n"
@@ -126,7 +128,7 @@ def _connect(
     return SdkOperation(
         path=(*path, "connect"),
         source="",
-        arguments=(Argument(text="options?: RpcConnectOptions"),),
+        arguments=(Argument(text="options?: WebSocketConnectOptions"),),
         returns=f"Promise<{name}>",
         body=(
             call(
@@ -136,7 +138,7 @@ def _connect(
             ),
         ),
         imports=frozenset({"session"}),
-        doc="Open a session on a dedicated RPC connection.",
+        doc="Open a session on a dedicated WebSocket connection.",
     )
 
 

@@ -187,7 +187,9 @@ def factory():
     return socket
 """)
     (operation,) = report["operations"]
-    assert status == 1 and operation["complete"] and operation["transport"] == "rpc"
+    assert (
+        status == 1 and operation["complete"] and operation["transport"] == "websocket"
+    )
     assert operation["function"] == "api.factory.<locals>.endpoint"
     assert [d["code"] for d in operation["diagnostics"]] == ["CAN002"]
 

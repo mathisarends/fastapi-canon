@@ -16,11 +16,11 @@ from fastapi_canon.websockets.codegen import (
     generate_typescript_client,
 )
 from fastapi_canon.websockets.codegen.bindings import bind_sockets
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 from pydantic import Field
 
 from tests.fixtures.contracts import contract_of
-from tests.fixtures.rpc import socket_of
+from tests.fixtures.websocket_calls import socket_of
 from tests.unit.websockets.codegen.client_sockets import LoopbackSocket, UnusedTransport
 from tests.unit.websockets.codegen.echo_binding import EchoBinding
 from tests.unit.websockets.codegen.echo_binding import session as raw_session
@@ -38,7 +38,7 @@ async def union(
     return message
 
 
-app = RpcDefinition()
+app = ServiceDefinition()
 app.socket("/union", union)
 
 
@@ -70,7 +70,7 @@ async def test_python_union_messages_round_trip(
 async def test_raw_protocol_binding_and_typed_connection_share_a_client(
     tmp_path: Path,
 ) -> None:
-    mixed = RpcDefinition()
+    mixed = ServiceDefinition()
     mixed.socket("/typed", typed_session)
     mixed.socket("/echo", raw_session)
     document = contract_of(mixed, title="Mixed", base_url="ws://h").to_openrpc()
@@ -158,8 +158,8 @@ def test_union_clients_pass_target_formatting_and_types(
     target = tmp_path / "typescript"
     document["servers"] = [
         {
-            "name": "rpc",
-            "url": "ws://h/rpc",
+            "name": "websocket",
+            "url": "ws://h/ws",
             "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         }
     ]

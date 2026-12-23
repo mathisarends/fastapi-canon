@@ -112,15 +112,15 @@ def _main() -> None:
     async def ping() -> str:
         return "pong"
 
-    rpc = Router(namespace="health")
-    endpoint = WebSocket("/rpc", namespaces=[system], name="rpc")
-    rpc.include_websocket(endpoint)
+    sockets = Router(namespace="health")
+    endpoint = WebSocket("/ws", namespaces=[system], name="methods")
+    sockets.include_websocket(endpoint)
 
-    @rpc.socket("/messages", name="messages")
+    @sockets.socket("/messages", name="messages")
     async def messages(message: SocketInput) -> SocketOutput:
         return SocketOutput(value=message.value + 1)
 
-    @rpc.socket("/session", name="session")
+    @sockets.socket("/session", name="session")
     async def session(socket: Inject[Socket[SocketInput, SocketOutput]]) -> None:
         await socket.send(SocketOutput(value=0))
         async for message in socket:
@@ -130,13 +130,13 @@ def _main() -> None:
     async def connection_label() -> str:
         return "ready"
 
-    @rpc.socket(
+    @sockets.socket(
         "/custom", name="custom", requires=connection_label, middleware=[Middleware()]
     )
     async def custom(socket: Inject[Socket], label: Inject[str]) -> None:
         await socket.send(label)
 
-    routers.append(rpc)
+    routers.append(sockets)
 
     app = Composition(
         features=(Feature(name="installed", routers=routers),),
@@ -145,7 +145,7 @@ def _main() -> None:
     with TestClient(app) as client:
         assert client.get("/health").json() == {"status": "ok"}
         assert '"type":"ready"' in client.get("/events").text
-        with client.websocket_connect("/rpc") as websocket:
+        with client.websocket_connect("/ws") as websocket:
             websocket.send_json({"jsonrpc": "2.0", "id": 1, "method": "health.ping"})
             assert websocket.receive_json()["result"] == "pong"
         with client.websocket_connect("/messages") as websocket:
@@ -168,7 +168,7 @@ def _main() -> None:
     assert app.openapi()["openapi"]
     _authentication_gates()
     if importlib.util.find_spec("jinja2"):
-        _rpc_codegen(app)
+        _websocket_codegen(app)
     example = runpy.run_path(
         str(Path(__file__).resolve().parents[1] / "examples/stack_service.py")
     )
@@ -176,7 +176,7 @@ def _main() -> None:
     with TestClient(stack) as client:
         assert client.post("/counter").json() == {"value": 1}
         assert '"value":1' in client.get("/counter/events").text
-        with client.websocket_connect("/rpc") as websocket:
+        with client.websocket_connect("/ws") as websocket:
             websocket.send_json(
                 {"jsonrpc": "2.0", "id": 1, "method": "counter.increment"}
             )
@@ -370,19 +370,19 @@ def _generation_from_saved_contract() -> None:
             assert (root / language / ".fastapi-canon-sse.json").is_file()
 
 
-def _rpc_codegen(app: FastAPI) -> None:
+def _websocket_codegen(app: FastAPI) -> None:
     from fastapi_canon.websockets.codegen import (
         PythonClientOptions,
         TypeScriptClientOptions,
         generate_python_client,
         generate_typescript_client,
     )
-    from fastapi_canon.websockets.schema import export_rpc_contract
+    from fastapi_canon.websockets.schema import export_websocket_contract
     from fastapi_canon.websockets.testing import InMemorySocketFactory
 
-    document = export_rpc_contract(app, base_url="ws://test")
+    document = export_websocket_contract(app, base_url="ws://test")
     assert document is not None
-    with tempfile.TemporaryDirectory(prefix="canon-rpc-client-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="canon-websocket-client-") as temporary:
         working = Path(temporary)
         python_options = PythonClientOptions(
             package="health_client",

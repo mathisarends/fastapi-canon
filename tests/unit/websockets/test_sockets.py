@@ -13,13 +13,13 @@ from fastapi_canon.websockets import (
     Socket,
     SocketProtocol,
 )
-from fastapi_canon.websockets.definition import RpcDefinition
-from fastapi_canon.websockets.endpoints import RpcSocketEndpoint
+from fastapi_canon.websockets.definition import ServiceDefinition
+from fastapi_canon.websockets.endpoints import SocketEndpoint
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 from pydantic import BaseModel
 
 from tests.fixtures.contracts import contract_of
-from tests.fixtures.rpc import socket_of
+from tests.fixtures.websocket_calls import socket_of
 from tests.fixtures.websockets import app_for, provided
 from tests.unit.websockets.testing import (
     WebSocketTestClient,
@@ -93,8 +93,8 @@ async def cdp(socket: Inject[Socket], upstream: Inject[Upstream]) -> None:
     await relay(socket, upstream)
 
 
-def _service(**options) -> RpcDefinition:
-    service = RpcDefinition()
+def _service(**options) -> ServiceDefinition:
+    service = ServiceDefinition()
     service.socket(
         "/browser/cdp", cdp, raises=(BROWSER_NOT_FOUND, CDP_UNAVAILABLE), **options
     )
@@ -204,7 +204,7 @@ async def test_handlers_close_with_explicit_codes() -> None:
         finally:
             cleaned.set()
 
-    service = RpcDefinition()
+    service = ServiceDefinition()
     service.socket("/cdp", proxy)
     async with WebSocketTestClient(app_for(service), "/cdp") as client:
         assert await client.closed() == (ConnectionClose.POLICY_VIOLATION, "Busy")
@@ -224,7 +224,7 @@ async def test_undeclared_message_types_are_rejected() -> None:
         async for _ in socket:
             pass
 
-    service = RpcDefinition()
+    service = ServiceDefinition()
     service.socket("/cdp", proxy)
     async with WebSocketTestClient(app_for(service), "/cdp") as client:
         await client.send_message(b"binary")
@@ -274,7 +274,7 @@ async def test_path_variables_are_validated_before_acceptance() -> None:
     async def page(browser_id: UUID, socket: Inject[Socket]) -> None:
         seen.append(browser_id)
 
-    service = RpcDefinition()
+    service = ServiceDefinition()
     service.socket("/browsers/{browser_id}/cdp", page)
     browser_id = UUID(int=1)
     app = app_for(service)
@@ -351,7 +351,7 @@ def test_socket_path_parameters_must_be_path_variables() -> None:
     async def page(browser_id: str, socket: Inject[Socket]) -> None: ...
 
     with pytest.raises(ProtocolDefinitionError, match="browser_id"):
-        RpcDefinition().socket("/cdp", page)
+        ServiceDefinition().socket("/cdp", page)
 
 
 def test_sockets_can_only_be_mounted_once() -> None:
@@ -367,7 +367,7 @@ def test_socket_names_share_the_operation_namespace() -> None:
     @channel.method("cdp")
     async def method() -> None: ...
 
-    with pytest.raises(ProtocolDefinitionError, match="Duplicate RPC route"):
+    with pytest.raises(ProtocolDefinitionError, match="Duplicate WebSocket route"):
 
         @socket_of(channel, "cdp")
         async def socket(socket: Inject[Socket]) -> None: ...
@@ -381,9 +381,9 @@ def test_service_sockets_take_channels_or_a_socket_handler() -> None:
 
     async def undecorated(socket: Inject[Socket]) -> None: ...
 
-    service = RpcDefinition()
+    service = ServiceDefinition()
     with pytest.raises(ProtocolDefinitionError, match=r"namespaces=... or a"):
-        service.socket("/rpc")
+        service.socket("/ws")
     with pytest.raises(ProtocolDefinitionError, match="either namespaces"):
         service.socket("/shell", shell, namespaces=(WebSocketNamespace("other"),))
     with pytest.raises(ProtocolDefinitionError, match="only applies to JSON-RPC"):
@@ -393,7 +393,7 @@ def test_service_sockets_take_channels_or_a_socket_handler() -> None:
 
     endpoint = service.socket("/shell", shell)
 
-    assert isinstance(endpoint, RpcSocketEndpoint)
+    assert isinstance(endpoint, SocketEndpoint)
     assert endpoint.socket.name == "terminal.shell"
 
 
@@ -414,7 +414,7 @@ async def test_a_declared_protocol_is_exported_and_visible_to_the_handler() -> N
         for _ in range(2):
             await socket.send(await socket.receive())
 
-    service = RpcDefinition()
+    service = ServiceDefinition()
     service.socket("/browser/cdp", cdp)
     document = contract_of(service, title="Browser", base_url="wss://h").to_openrpc()
 

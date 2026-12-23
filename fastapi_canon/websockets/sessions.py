@@ -12,18 +12,18 @@ from pydantic import BaseModel, ValidationError
 from .admission import PendingCall, PendingRequests
 from .connection import ConnectionClose, Disconnect, Limits
 from .constants import LOGGER_NAME
-from .endpoints import RpcEndpoint
-from .envelopes import RpcFailure, RpcRequestEnvelope, RpcSuccess
+from .endpoints import MethodEndpoint
+from .envelopes import CallFailure, CallSuccess, RequestEnvelope
 from .errors import (
-    RpcError,
-    RpcInvalidRequestError,
-    RpcParseError,
-    RpcRequestCancelledError,
-    RpcServerShuttingDownError,
+    CallError,
+    InvalidRequestError,
+    ParseError,
+    RequestCancelledError,
+    ServerShuttingDownError,
 )
 from .handshakes import AcceptedConnection
 from .middleware import record_error
-from .server import CLIENT_CANCEL, RpcServer
+from .server import CLIENT_CANCEL, WebSocketServer
 from .subscriptions import SubscriptionSession
 
 logger: logging.Logger = logging.getLogger(LOGGER_NAME)
@@ -31,7 +31,7 @@ logger: logging.Logger = logging.getLogger(LOGGER_NAME)
 type _RequestKey = tuple[type[str] | type[int], str | int]
 
 
-class RpcPendingLimitError(RpcError):
+class PendingLimitError(CallError):
     code = "pending_limit"
     title = "Too many pending requests"
 
@@ -56,7 +56,7 @@ def is_ping(item: object) -> TypeGuard[dict[str, Any]]:
     return isinstance(item, dict) and item.get("method") == "$/ping"
 
 
-def ping_response(item: dict[str, Any]) -> RpcSuccess | RpcFailure | None:
+def ping_response(item: dict[str, Any]) -> CallSuccess | CallFailure | None:
     valid = (
         item.get("jsonrpc") == "2.0"
         and set(item) <= {"jsonrpc", "method", "id", "params"}
@@ -66,21 +66,21 @@ def ping_response(item: dict[str, Any]) -> RpcSuccess | RpcFailure | None:
     if "id" not in item:
         return None
     if valid:
-        return RpcSuccess(id=item["id"], result=None)
-    return RpcFailure.from_error(None, RpcInvalidRequestError())
+        return CallSuccess(id=item["id"], result=None)
+    return CallFailure.from_error(None, InvalidRequestError())
 
 
-def request_envelope(item: object) -> RpcRequestEnvelope | None:
+def request_envelope(item: object) -> RequestEnvelope | None:
     try:
-        envelope = RpcRequestEnvelope.model_validate(item)
+        envelope = RequestEnvelope.model_validate(item)
     except ValidationError:
         return None
     return None if envelope.method == "$/cancelRequest" else envelope
 
 
-class RpcSession:
+class CallSession:
     def __init__(
-        self, accepted: AcceptedConnection[RpcEndpoint], limits: Limits
+        self, accepted: AcceptedConnection[MethodEndpoint], limits: Limits
     ) -> None:
         self.accepted = accepted
         self.endpoint = accepted.endpoint
@@ -99,13 +99,13 @@ class RpcSession:
         self.pending = PendingRequests(self.limits.max_pending_requests)
         self.connection.set_close_handler(self.request_close)
         self._tasks: set[asyncio.Task[None]] = set()
-        self._call_tasks: set[asyncio.Task[RpcSuccess | RpcFailure | None]] = set()
+        self._call_tasks: set[asyncio.Task[CallSuccess | CallFailure | None]] = set()
         self.requests: dict[_RequestKey, PendingCall] = {}
 
     async def run(self) -> None:
         try:
             async with self.accepted.scope() as self.scoped:
-                self.server = RpcServer.from_protocol(
+                self.server = WebSocketServer.from_protocol(
                     self.accepted.endpoint.protocol,
                     resolver=self.scoped,
                     middleware=self.accepted.middleware,
@@ -209,12 +209,12 @@ class RpcSession:
             self.request_close(error.code, error.reason, error.raw_close_code)
         except TimeoutError as error:
             record_error(error)
-            logger.warning("RPC client too slow: socket send blocked")
+            logger.warning("WebSocket client too slow: socket send blocked")
             self.request_close(ConnectionClose.POLICY_VIOLATION, "Client too slow")
             await self._report_slow_consumer()
         except Exception as error:
             record_error(error)
-            logger.exception("RPC writer failed")
+            logger.exception("WebSocket writer failed")
             self.request_close(ConnectionClose.INTERNAL_ERROR, "Internal error")
 
     def _invocation_done(self, task: asyncio.Task[None]) -> None:
@@ -227,7 +227,7 @@ class RpcSession:
         self,
         call: PendingCall,
         key: _RequestKey | None,
-        task: asyncio.Task[RpcSuccess | RpcFailure | None],
+        task: asyncio.Task[CallSuccess | CallFailure | None],
     ) -> None:
         self._call_tasks.discard(call.task)
         if call.reservation is not None:
@@ -260,22 +260,24 @@ class RpcSession:
             try:
                 frame = frame.decode()
             except UnicodeDecodeError:
-                self.request_close(ConnectionClose.PROTOCOL_ERROR, "Invalid RPC frame")
+                self.request_close(
+                    ConnectionClose.PROTOCOL_ERROR, "Invalid WebSocket frame"
+                )
                 return False
         try:
             message = self.codec.decode(frame)
-        except RpcParseError as error:
+        except ParseError as error:
             return self._schedule_failure(frame, error)
         if isinstance(message, list) and (
             not message or len(message) > self.limits.max_batch_size
         ):
-            return self._schedule_failure(message, RpcInvalidRequestError())
+            return self._schedule_failure(message, InvalidRequestError())
         return self._admit(message)
 
     def _admit(self, message: object) -> bool:
         batch = isinstance(message, list)
         items: list[PendingCall] = []
-        controls: list[RpcSuccess | RpcFailure] = []
+        controls: list[CallSuccess | CallFailure] = []
         collectors_full = self._collectors_full()
         for item in message if isinstance(message, list) else [message]:
             if self._cancel_request(item):
@@ -364,17 +366,15 @@ class RpcSession:
         call.task.add_done_callback(partial(self._call_done, call, key))
         return call
 
-    async def _invoke_one(self, call: PendingCall) -> RpcSuccess | RpcFailure | None:
+    async def _invoke_one(self, call: PendingCall) -> CallSuccess | CallFailure | None:
         call.start()
         message = call.message
         try:
             if call.invalid:
-                return await self.server.handle_failure(
-                    message, RpcInvalidRequestError()
-                )
+                return await self.server.handle_failure(message, InvalidRequestError())
             if call.shutting_down:
                 return await self.server.handle_failure(
-                    message, RpcServerShuttingDownError()
+                    message, ServerShuttingDownError()
                 )
             if call.reservation is None:
                 return await self._reject_pending(message)
@@ -394,7 +394,7 @@ class RpcSession:
         self,
         items: Sequence[PendingCall],
         batch: bool,
-        controls: Sequence[RpcSuccess | RpcFailure] = (),
+        controls: Sequence[CallSuccess | CallFailure] = (),
     ) -> None:
         try:
             if len(items) == 1:
@@ -422,7 +422,7 @@ class RpcSession:
             async with asyncio.timeout(self.limits.send_timeout_seconds):
                 await self._outgoing.put(message)
         except TimeoutError:
-            logger.warning("RPC client too slow: outgoing queue blocked")
+            logger.warning("WebSocket client too slow: outgoing queue blocked")
             self.request_close(ConnectionClose.POLICY_VIOLATION, "Client too slow")
             await self._report_slow_consumer()
 
@@ -432,7 +432,7 @@ class RpcSession:
         self._slow_consumer_reported = True
         await self.accepted.notify("slow_consumer_closed", self.connection)
 
-    async def _collect_one(self, call: PendingCall) -> RpcSuccess | RpcFailure | None:
+    async def _collect_one(self, call: PendingCall) -> CallSuccess | CallFailure | None:
         try:
             return await call.task
         except asyncio.CancelledError:
@@ -447,14 +447,16 @@ class RpcSession:
             ):
                 raise
             return await self.server.handle_failure(
-                call.message, RpcRequestCancelledError()
+                call.message, RequestCancelledError()
             )
 
-    async def _reject_pending(self, message: object) -> RpcSuccess | RpcFailure | None:
+    async def _reject_pending(
+        self, message: object
+    ) -> CallSuccess | CallFailure | None:
         self._pending_rejections += 1
         if self._pending_rejections == 1:
-            logger.warning("RPC client exceeded max_pending_requests")
-        return await self.server.handle_failure(message, RpcPendingLimitError())
+            logger.warning("WebSocket client exceeded max_pending_requests")
+        return await self.server.handle_failure(message, PendingLimitError())
 
     def _cancel_request(self, item: object) -> bool:
         if not isinstance(item, dict) or item.get("method") != "$/cancelRequest":

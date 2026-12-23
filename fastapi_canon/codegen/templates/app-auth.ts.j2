@@ -2,7 +2,7 @@ import type { HttpConfig } from "./http.js";
 import { ProblemError, TransportError } from "./problem.js";
 
 export interface AuthContext {
-  readonly transport: "http" | "sse" | "rpc"{% if "webrtc" in flags %} | "webrtc"{% endif %};
+  readonly transport: "http" | "sse" | "websocket"{% if "webrtc" in flags %} | "webrtc"{% endif %};
   readonly url: URL;
   readonly signal: AbortSignal;
 }
@@ -25,7 +25,7 @@ export interface ClientAuth {
 const CARRIERS = {
   http: ["headers"],
   sse: ["headers"],
-  rpc: ["query", "subprotocols"],
+  websocket: ["query", "subprotocols"],
 {% if "webrtc" in flags %}
   webrtc: ["query"],
 {% endif %}

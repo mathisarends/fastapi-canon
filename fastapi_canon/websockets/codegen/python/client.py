@@ -38,7 +38,7 @@ def render_api(
     bound: Mapping[SocketProtocolName, SocketBinding],
 ) -> str:
     imports = Imports()
-    imports.add(runtime_module(options), "RpcClientCore")
+    imports.add(runtime_module(options), "WebSocketClientCore")
     nodes = tuple(walk_namespaces_postorder((root,)))
     if any(node.streams for node in nodes):
         imports.add("contextlib", "AbstractAsyncContextManager")
@@ -86,12 +86,12 @@ def render_client(
     imports.add("typing", "Self")
     imports.add(
         runtime_module(options),
-        "RpcClientCore",
-        "RpcClientMiddleware",
-        "RpcConnectionState",
-        "RpcNotificationOverflowHandler",
-        "RpcTransport",
-        "RpcTransportSource",
+        "WebSocketClientCore",
+        "WebSocketClientMiddleware",
+        "WebSocketConnectionState",
+        "WebSocketNotificationOverflowHandler",
+        "ClientTransport",
+        "WebSocketTransportSource",
     )
     if ir.binary_streams:
         imports.add(f"{options.package}.streams", "BinaryStreamOpener")
@@ -131,7 +131,7 @@ def render_client(
             "AuthSession",
         )
     imports.add("collections.abc", "Awaitable", "Callable")
-    imports.add(runtime_module(options), "ClientConnection", "RpcTransportPool")
+    imports.add(runtime_module(options), "ClientConnection", "WebSocketTransportPool")
     if ir.servers:
         imports.add(
             f"{options.package}.endpoints",
@@ -201,7 +201,7 @@ def _add_notification_imports(
     event: NotificationDecl, imports: Imports, options: PythonClientOptions
 ) -> None:
     if event.subscription:
-        imports.add(runtime_module(options), "RpcStream")
+        imports.add(runtime_module(options), "WebSocketStream")
     else:
         imports.add("collections.abc", "AsyncIterator")
     imports.add(f"{options.package}.models", *model_names(event.payload))
@@ -214,7 +214,7 @@ def _add_notification_imports(
         )
     if event.params_model is not None:
         imports.add(f"{options.package}.models", schema_name(event.params_model))
-    imports.add(f"{options.package}.routes", constant(event.rpc_name))
+    imports.add(f"{options.package}.routes", constant(event.wire_name))
     type_annotation(event.payload, imports)
 
 

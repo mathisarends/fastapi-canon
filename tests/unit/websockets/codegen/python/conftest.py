@@ -15,7 +15,7 @@ def websocket_runtime(document, tmp_path_factory) -> Iterator[ModuleType]:
     deployed = deepcopy(document)
     deployed["servers"] = [
         {
-            "name": "rpc",
+            "name": "websocket",
             "url": "ws://test",
             "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         }

@@ -242,12 +242,12 @@ class _Renderer:
     def api(self, root_node: NamespaceViewNode) -> str:
         root = "../"
         nodes = tuple(walk_namespaces((root_node,)))
-        core_types = ["RpcClientCore"]
+        core_types = ["WebSocketClientCore"]
         notifications = chain.from_iterable(node.notifications for node in nodes)
         if any(event.subscription for event in notifications):
-            core_types.append("RpcStream")
+            core_types.append("WebSocketStream")
         if any(node.operations for node in nodes):
-            core_types.append("RpcRequestOptions")
+            core_types.append("WebSocketRequestOptions")
         imports = [type_import(core_types, f"{root}core")]
         if any(node.streams for node in nodes):
             imports.append(
@@ -309,18 +309,18 @@ class _Renderer:
 
     def client(self) -> str:
         core_imports = [
-            "RpcClientCore",
-            "type RpcClientMiddleware",
-            "type RpcConnectionState",
-            "type RpcNotificationOverflowHandler",
-            "type RpcTransport",
-            "type RpcTransportSource",
+            "WebSocketClientCore",
+            "type WebSocketClientMiddleware",
+            "type WebSocketConnectionState",
+            "type WebSocketNotificationOverflowHandler",
+            "type ClientTransport",
+            "type WebSocketTransportSource",
         ]
         if any(event.subscription for event in self._root_events):
-            core_imports.append("type RpcStream")
+            core_imports.append("type WebSocketStream")
         if self._root_operations:
-            core_imports.append("type RpcRequestOptions")
-        core_imports.insert(1, "RpcTransportPool")
+            core_imports.append("type WebSocketRequestOptions")
+        core_imports.insert(1, "WebSocketTransportPool")
         imports = [value_import(core_imports, "./core")]
         if self._ir.binary_streams:
             stream_imports = ["type BinaryStreamOpener"]
@@ -527,7 +527,7 @@ class _Renderer:
         event: NotificationDecl,
         root: bool,
     ) -> bool:
-        receiver = "this.#rpc"
+        receiver = "this.#core"
         call = f"    return {receiver}.notifications(notifications.{route_key(event)});"
         return len(call) <= 80
 
@@ -600,7 +600,7 @@ class _Renderer:
         return self._bound.get(socket.protocol.name)
 
     def _message_stream_call(self, event: NotificationDecl, root: bool) -> str:
-        receiver = "this.#rpc"
+        receiver = "this.#core"
         arguments = [
             f"notifications.{route_key(event)}",
             "params" if event.params_model is not None else "undefined",
@@ -617,7 +617,7 @@ class _Renderer:
         )
 
     def _operation_call(self, route: RouteDecl, root: bool) -> str:
-        rpc = "this.#rpc"
+        core = "this.#core"
         prefix = "await" if is_null(route.result) else "return"
         params = "undefined"
         if route.params or route.accepts_extra_params:
@@ -629,7 +629,7 @@ class _Renderer:
             params,
             "options",
         ]
-        statement = f"    {prefix} {rpc}.request"
+        statement = f"    {prefix} {core}.request"
         inline = f"{statement}({', '.join(arguments)});"
         if len(inline) <= 80:
             return inline

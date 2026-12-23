@@ -36,7 +36,7 @@ async def custom(
     return await connect(endpoint, subprotocols=protocols,
                          additional_headers=additional_headers)
 
-custom_rpc: WebSocketFactory = custom
+custom_websocket: WebSocketFactory = custom
 custom_socket: SocketConnectionFactory = custom
 custom_binary: BinaryWebSocketFactory = custom
 """,

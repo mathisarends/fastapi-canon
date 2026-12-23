@@ -19,7 +19,7 @@ from fastapi_canon.websockets.connection import (
     Disconnect,
     Handshake,
 )
-from fastapi_canon.websockets.endpoints import RpcAnyEndpoint
+from fastapi_canon.websockets.endpoints import AnyEndpoint
 from fastapi_canon.websockets.middleware import (
     Middleware,
     ServingState,
@@ -87,7 +87,7 @@ def add_websocket_middleware(scope: Scope, middleware: Middleware) -> None:
 
 
 def observed_admission(
-    endpoint: RpcAnyEndpoint,
+    endpoint: AnyEndpoint,
 ) -> Callable[[WebSocket], AbstractAsyncContextManager[None]]:
     @asynccontextmanager
     async def admit(websocket: WebSocket) -> AsyncGenerator[None]:
@@ -115,7 +115,7 @@ def observed_admission(
     return admit
 
 
-def endpoint_handler(endpoint: RpcAnyEndpoint) -> Callable[..., Awaitable[None]]:
+def endpoint_handler(endpoint: AnyEndpoint) -> Callable[..., Awaitable[None]]:
     async def handler(websocket: WebSocket) -> None:
         await finish_admission(websocket)
         options = await application_options(websocket)
@@ -125,7 +125,7 @@ def endpoint_handler(endpoint: RpcAnyEndpoint) -> Callable[..., Awaitable[None]]
 
 
 async def serve_websocket(
-    endpoint: RpcAnyEndpoint,
+    endpoint: AnyEndpoint,
     websocket: WebSocket,
     options: ServeOptions,
 ) -> None:

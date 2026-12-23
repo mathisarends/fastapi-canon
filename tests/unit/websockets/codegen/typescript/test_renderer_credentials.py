@@ -8,7 +8,7 @@ def test_async_credentials_refresh_rejection_budget_and_close(compiled_typescrip
     runner.write_text(
         dedent("""
         const assert = require("node:assert/strict");
-        const {GreetingClient, WebSocketTransport, RpcConnectError}
+        const {GreetingClient, WebSocketTransport, WebSocketConnectError}
           = require("./compiled/generated");
         const timers = new Map(); let serial = 0;
         globalThis.setTimeout = (callback, delay) => {
@@ -61,7 +61,7 @@ def test_async_credentials_refresh_rejection_budget_and_close(compiled_typescrip
                 providers++; assert(signal instanceof AbortSignal);
                 const url = new URL(endpoint.url);
                 url.searchParams.set("ticket", `credential-${providers}`);
-                return {url, subprotocols: ["rpc.v1", `auth.ticket-${providers}`]};
+                return {url, subprotocols: ["ws.v1", `auth.ticket-${providers}`]};
               },
               socketFactory: (url, protocols) => {
                 attempts++; received.push([String(url), protocols]);
@@ -79,7 +79,7 @@ def test_async_credentials_refresh_rejection_budget_and_close(compiled_typescrip
               await until(() => sockets.length === 2 && client.state === "connected");
               assert.equal(providers, 2);
               assert(received[1][0].includes("ticket=credential-2"));
-              assert.deepEqual(received[1][1], ["rpc.v1", "auth.ticket-2"]);
+              assert.deepEqual(received[1][1], ["ws.v1", "auth.ticket-2"]);
               assert(states.some(s => s.state === "reconnecting"));
               assert.equal((await client.greeting.say({name: "after"})).text, "ok");
             } else if (policy === "opaque") {
@@ -88,7 +88,7 @@ def test_async_credentials_refresh_rejection_budget_and_close(compiled_typescrip
                 fireBackoff();
               }
               const error = await client.closed;
-              assert(error instanceof RpcConnectError);
+              assert(error instanceof WebSocketConnectError);
               assert.equal(attempts, 4); // Initial + three recovery attempts.
               assert.equal(providers, 4);
               assert(!error.message.includes("credential"));
@@ -96,7 +96,7 @@ def test_async_credentials_refresh_rejection_budget_and_close(compiled_typescrip
               const error = await client.closed;
               assert.equal(providers, policy === "denied" ? 2 : 1);
               if (policy === "denied") {
-                assert(error instanceof RpcConnectError);
+                assert(error instanceof WebSocketConnectError);
                 assert(error.permanent); assert.equal(error.status, 401);
                 assert(!error.message.includes("credential"));
               }

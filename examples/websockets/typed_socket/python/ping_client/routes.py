@@ -3,11 +3,11 @@
 
 from pydantic import TypeAdapter
 
-from ping_client.internal import RpcRouteInfo
+from ping_client.internal import WebSocketRouteInfo
 
-MESSAGES_HEALTH: RpcRouteInfo[None, bool] = RpcRouteInfo(
+MESSAGES_HEALTH: WebSocketRouteInfo[None, bool] = WebSocketRouteInfo(
     method="messages.health",
     result_adapter=TypeAdapter(bool),
     params_adapter=TypeAdapter(None),
-    server="rpc",
+    server="websocket",
 )

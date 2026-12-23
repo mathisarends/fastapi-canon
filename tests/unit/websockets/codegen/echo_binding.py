@@ -4,7 +4,7 @@ from fastapi_canon import Inject, WebSocketNamespace
 from fastapi_canon.websockets import MessageType, Socket, SocketProtocol
 from fastapi_canon.websockets.codegen.bindings import BindingContext, SocketBinding
 
-from tests.fixtures.rpc import socket_of
+from tests.fixtures.websocket_calls import socket_of
 
 echo = WebSocketNamespace("echo")
 

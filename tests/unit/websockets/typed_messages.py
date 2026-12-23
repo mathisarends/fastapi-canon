@@ -4,7 +4,7 @@ from fastapi_canon import Inject, WebSocketNamespace
 from fastapi_canon.websockets import Socket
 from pydantic import BaseModel, ConfigDict, Field
 
-from tests.fixtures.rpc import socket_of
+from tests.fixtures.websocket_calls import socket_of
 
 
 class Ping(BaseModel):

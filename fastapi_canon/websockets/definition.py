@@ -12,10 +12,10 @@ from fastapi_canon.routing import normalize_raises
 
 from .connection import Limits
 from .endpoints import (
-    RpcAnyEndpoint,
-    RpcEndpoint,
-    RpcSocketEndpoint,
-    RpcStreamEndpoint,
+    AnyEndpoint,
+    MethodEndpoint,
+    SocketEndpoint,
+    StreamEndpoint,
 )
 from .errors import ProtocolDefinitionError
 from .namespace import (
@@ -26,42 +26,42 @@ from .namespace import (
 from .options import (
     DefinitionOptions,
     EndpointOptions,
-    RpcSocketOptions,
+    SocketOptions,
     check_option_names,
 )
 from .protocol import (
-    RpcMethodDefinition,
-    RpcProtocol,
-    RpcSocketDefinition,
-    RpcStreamDefinition,
-    RpcSubscriptionDefinition,
+    MethodDefinition,
+    ServiceProtocol,
+    SocketDefinition,
+    StreamDefinition,
+    SubscriptionDefinition,
     check_path_inputs,
     check_path_model,
 )
 
 
-class RpcDefinition:
+class ServiceDefinition:
     def __init__(self, **options: Unpack[DefinitionOptions]) -> None:
         check_option_names(options, DefinitionOptions.__optional_keys__)
         self._version = _service_version(options.get("version", 1))
         self._middleware = tuple(options.get("middleware", ()))
         self._limits = options.get("limits") or Limits()
-        self._endpoints: list[RpcAnyEndpoint] = []
+        self._endpoints: list[AnyEndpoint] = []
         self._namespaces: set[WebSocketNamespace] = set()
         self._mounted_streams: set[FunctionType] = set()
         self._mounted_sockets: set[FunctionType] = set()
-        self._protocol: RpcProtocol | None = None
+        self._protocol: ServiceProtocol | None = None
 
     @property
     def version(self) -> int:
         return self._version
 
     @property
-    def endpoints(self) -> tuple[RpcAnyEndpoint, ...]:
+    def endpoints(self) -> tuple[AnyEndpoint, ...]:
         return tuple(self._endpoints)
 
     @property
-    def protocol(self) -> RpcProtocol:
+    def protocol(self) -> ServiceProtocol:
         return self.freeze()
 
     @overload
@@ -71,8 +71,8 @@ class RpcDefinition:
         /,
         *,
         namespaces: Sequence[WebSocketNamespace],
-        **options: Unpack[RpcSocketOptions],
-    ) -> RpcEndpoint: ...
+        **options: Unpack[SocketOptions],
+    ) -> MethodEndpoint: ...
 
     @overload
     def socket(
@@ -81,7 +81,7 @@ class RpcDefinition:
         handler: Callable[..., Any],
         /,
         **options: Unpack[EndpointOptions],
-    ) -> RpcSocketEndpoint: ...
+    ) -> SocketEndpoint: ...
 
     def socket(
         self,
@@ -90,18 +90,18 @@ class RpcDefinition:
         /,
         *,
         namespaces: Sequence[WebSocketNamespace] | None = None,
-        **options: Unpack[RpcSocketOptions],
-    ) -> RpcEndpoint | RpcSocketEndpoint:
-        check_option_names(options, RpcSocketOptions.__optional_keys__)
+        **options: Unpack[SocketOptions],
+    ) -> MethodEndpoint | SocketEndpoint:
+        check_option_names(options, SocketOptions.__optional_keys__)
         if handler is None:
             if namespaces is None:
                 raise ProtocolDefinitionError(
-                    "rpc.socket() needs namespaces=... or a @router.socket() handler"
+                    "socket() needs namespaces=... or a @router.socket() handler"
                 )
-            return self._rpc_socket(path, namespaces, options)
+            return self._namespace_socket(path, namespaces, options)
         if namespaces is not None:
             raise ProtocolDefinitionError(
-                "rpc.socket() accepts either namespaces=... or a socket handler"
+                "socket() accepts either namespaces=... or a socket handler"
             )
         if options.get("path_model") is not None:
             raise ProtocolDefinitionError(
@@ -116,16 +116,16 @@ class RpcDefinition:
         stream: Callable[..., Any],
         /,
         **options: Unpack[EndpointOptions],
-    ) -> RpcStreamEndpoint:
+    ) -> StreamEndpoint:
         check_option_names(options, EndpointOptions.__optional_keys__)
         variables = self._declare(path, options)
         marker = getattr(stream, "__canon_stream__", None)
         if not isinstance(stream, FunctionType) or marker is None:
             raise ProtocolDefinitionError(
-                "rpc.stream() expects a function decorated by @router.stream"
+                "stream() expects a function decorated by @router.stream"
             )
         if stream in self._mounted_streams:
-            raise ProtocolDefinitionError("An RPC stream can only be mounted once")
+            raise ProtocolDefinitionError("A WebSocket stream can only be mounted once")
         namespace, _ = marker
         definition = next(item for item in namespace.streams if item.function is stream)
         check_path_inputs(
@@ -135,7 +135,7 @@ class RpcDefinition:
             kind=f"binary stream {definition.name}",
         )
         limits = options.get("limits")
-        endpoint = RpcStreamEndpoint(
+        endpoint = StreamEndpoint(
             self,
             _name_for(path, options),
             path,
@@ -152,17 +152,17 @@ class RpcDefinition:
         self._mounted_streams.add(stream)
         return endpoint
 
-    def freeze(self) -> RpcProtocol:
+    def freeze(self) -> ServiceProtocol:
         if self._protocol is not None:
             return self._protocol
-        methods: list[RpcMethodDefinition] = []
-        subscriptions: list[RpcSubscriptionDefinition] = []
-        streams: list[RpcStreamDefinition] = []
-        sockets: list[RpcSocketDefinition] = []
+        methods: list[MethodDefinition] = []
+        subscriptions: list[SubscriptionDefinition] = []
+        streams: list[StreamDefinition] = []
+        sockets: list[SocketDefinition] = []
         owners: dict[str, str] = {}
         for endpoint in self.endpoints:
             match endpoint:
-                case RpcEndpoint():
+                case MethodEndpoint():
                     for namespace in endpoint.namespaces:
                         protocol = namespace.freeze()
                         methods.extend(
@@ -173,16 +173,16 @@ class RpcDefinition:
                             replace(item, server=endpoint.name)
                             for item in protocol.subscriptions
                         )
-                        for item in chain[
-                            RpcMethodDefinition | RpcSubscriptionDefinition
-                        ](protocol.methods, protocol.subscriptions):
+                        for item in chain[MethodDefinition | SubscriptionDefinition](
+                            protocol.methods, protocol.subscriptions
+                        ):
                             _unique_name(owners, item.name, namespace.name)
-                case RpcStreamEndpoint():
+                case StreamEndpoint():
                     namespace = endpoint.stream.function.__dict__["__canon_stream__"][0]
                     namespace.freeze()
                     _unique_name(owners, endpoint.stream.name, namespace.name)
                     streams.append(replace(endpoint.stream, server=endpoint.name))
-                case RpcSocketEndpoint():
+                case SocketEndpoint():
                     definition = endpoint.socket
                     namespace = definition.function.__dict__["__canon_socket__"][0]
                     namespace.freeze()
@@ -195,7 +195,7 @@ class RpcDefinition:
             if count > 1
         }
         methods = [_distinct_request(m, duplicate_requests) for m in methods]
-        self._protocol = RpcProtocol(
+        self._protocol = ServiceProtocol(
             methods=methods,
             subscriptions=subscriptions,
             streams=streams,
@@ -207,21 +207,22 @@ class RpcDefinition:
     def ensure_mutable(self) -> None:
         if self._protocol is not None:
             raise ProtocolDefinitionError(
-                "RpcDefinition is frozen because its protocol was already materialized"
+                "ServiceDefinition is frozen because its protocol was already "
+                "materialized"
             )
 
-    def _rpc_socket(
+    def _namespace_socket(
         self,
         path: str,
         namespaces: Sequence[WebSocketNamespace],
-        options: RpcSocketOptions,
-    ) -> RpcEndpoint:
+        options: SocketOptions,
+    ) -> MethodEndpoint:
         variables = self._declare(path, options)
         path_model = options.get("path_model")
         check_path_model(path_model, variables)
         self._check_namespaces(namespaces)
         limits = options.get("limits")
-        endpoint = RpcEndpoint(
+        endpoint = MethodEndpoint(
             self,
             _name_for(path, options),
             path,
@@ -242,17 +243,17 @@ class RpcDefinition:
         path: str,
         handler: Callable[..., Any],
         options: EndpointOptions,
-    ) -> RpcSocketEndpoint:
+    ) -> SocketEndpoint:
         self.ensure_mutable()
         marker = getattr(handler, "__canon_socket__", None)
         if not isinstance(handler, FunctionType) or marker is None:
             raise ProtocolDefinitionError(
-                "rpc.socket() expects a function decorated by @router.socket()"
+                "socket() expects a function decorated by @router.socket()"
             )
         variables = self._declare(path, options)
         if handler in self._mounted_sockets:
             raise ProtocolDefinitionError(
-                "An RPC socket handler can only be mounted once"
+                "A WebSocket handler can only be mounted once"
             )
         namespace, _ = marker
         definition = next(
@@ -266,7 +267,7 @@ class RpcDefinition:
             definition.path_model, variables, path, kind=f"socket {definition.name}"
         )
         limits = options.get("limits")
-        endpoint = RpcSocketEndpoint(
+        endpoint = SocketEndpoint(
             self,
             _name_for(path, options),
             path,
@@ -297,12 +298,12 @@ class RpcDefinition:
 
     def _check_namespaces(self, namespaces: Sequence[WebSocketNamespace]) -> None:
         if not namespaces:
-            raise ProtocolDefinitionError("RPC sockets need at least one namespace")
+            raise ProtocolDefinitionError("WebSockets need at least one namespace")
         if any(
             not isinstance(namespace, WebSocketNamespace) for namespace in namespaces
         ):
             raise ProtocolDefinitionError(
-                "RPC sockets accept WebSocketNamespace objects"
+                "WebSockets accept WebSocketNamespace objects"
             )
         if any(namespace in self._namespaces for namespace in namespaces):
             raise ProtocolDefinitionError(
@@ -313,12 +314,14 @@ class RpcDefinition:
 def endpoint_name_for_path(path: str) -> str:
     value = re.sub(r"[{}]", "", path)
     value = re.sub(r"[^A-Za-z0-9_-]+", "_", value).strip("_")
-    return f"rpc_{value}" if value else "rpc_root"
+    return f"websocket_{value}" if value else "websocket_root"
 
 
 def _service_version(version: object) -> int:
     if not isinstance(version, int) or version < 1:
-        raise ProtocolDefinitionError("RPC service version must be a positive integer")
+        raise ProtocolDefinitionError(
+            "WebSocket service version must be a positive integer"
+        )
     return version
 
 
@@ -328,7 +331,7 @@ def _name_for(path: str, options: EndpointOptions) -> str:
 
 
 def _validate_endpoint(
-    endpoints: Sequence[RpcAnyEndpoint],
+    endpoints: Sequence[AnyEndpoint],
     path: str,
     name: str | None,
     *,
@@ -337,16 +340,22 @@ def _validate_endpoint(
     variables = endpoint_path_variables(path)
     endpoint_name = name or _endpoint_name(path)
     if re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", endpoint_name) is None:
-        raise ProtocolDefinitionError(f"Invalid RPC endpoint name: {endpoint_name!r}")
+        raise ProtocolDefinitionError(
+            f"Invalid WebSocket endpoint name: {endpoint_name!r}"
+        )
     if subprotocol is not None and (
         not isinstance(subprotocol, str) or not subprotocol
     ):
-        raise ProtocolDefinitionError("RPC subprotocol must be a non-empty string")
+        raise ProtocolDefinitionError(
+            "WebSocket subprotocol must be a non-empty string"
+        )
     normalized = re.sub(r"{[^{}]+}", "{}", path)
     if any(e.name == endpoint_name for e in endpoints):
-        raise ProtocolDefinitionError(f"Duplicate RPC endpoint name: {endpoint_name}")
+        raise ProtocolDefinitionError(
+            f"Duplicate WebSocket endpoint name: {endpoint_name}"
+        )
     if any(re.sub(r"{[^{}]+}", "{}", e.path) == normalized for e in endpoints):
-        raise ProtocolDefinitionError(f"Duplicate RPC endpoint path: {path}")
+        raise ProtocolDefinitionError(f"Duplicate WebSocket endpoint path: {path}")
     return variables
 
 
@@ -364,22 +373,22 @@ def _check_namespaces(names: set[str]) -> None:
             prefix = ".".join(parts[:index])
             if prefix in names:
                 raise ProtocolDefinitionError(
-                    f"RPC name {prefix!r} is both an operation and a namespace"
+                    f"WebSocket name {prefix!r} is both an operation and a namespace"
                 )
 
 
 def _unique_name(owners: dict[str, str], name: str, namespace: str) -> None:
     if name in owners:
         raise ProtocolDefinitionError(
-            f"Duplicate RPC name: {name} "
+            f"Duplicate WebSocket name: {name} "
             f"(namespaces {owners[name]!r} and {namespace!r})"
         )
     owners[name] = namespace
 
 
 def _distinct_request(
-    method: RpcMethodDefinition, duplicates: set[str]
-) -> RpcMethodDefinition:
+    method: MethodDefinition, duplicates: set[str]
+) -> MethodDefinition:
     if method.request_name not in duplicates:
         return method
     return replace(method, request_name=request_name(method.name))

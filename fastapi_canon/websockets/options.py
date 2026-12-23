@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     )
 
     from .connection import Limits
-    from .dependencies import RpcResolver
+    from .dependencies import DependencyResolver
     from .middleware import Middleware
     from .sockets import MessageType, SocketProtocol
 
@@ -24,7 +24,7 @@ type NamespaceConnection = Literal["shared", "dedicated"]
 
 @dataclass(frozen=True, slots=True)
 class ServeOptions:
-    resolver: RpcResolver | None = None
+    resolver: DependencyResolver | None = None
     context: Mapping[type[Any], object] | None = None
     drain: Drain = field(default_factory=Drain)
 
@@ -44,7 +44,7 @@ class EndpointOptions(TypedDict, total=False):
     raises: Sequence[AnyError]
 
 
-class RpcSocketOptions(EndpointOptions, total=False):
+class SocketOptions(EndpointOptions, total=False):
     path_model: type[BaseModel] | None
 
 
@@ -68,4 +68,4 @@ class SocketDeclarationOptions(DefinitionOptions, total=False):
 def check_option_names(options: Mapping[str, object], known: Iterable[str]) -> None:
     unknown = options.keys() - set(known)
     if unknown:
-        raise TypeError(f"Unexpected RPC option {min(unknown)!r}")
+        raise TypeError(f"Unexpected WebSocket option {min(unknown)!r}")

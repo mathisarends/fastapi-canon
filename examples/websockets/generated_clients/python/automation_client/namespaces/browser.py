@@ -3,7 +3,7 @@
 
 from contextlib import AbstractAsyncContextManager
 
-from automation_client.internal import UNSET, RpcClientCore, UnsetType
+from automation_client.internal import UNSET, UnsetType, WebSocketClientCore
 from automation_client.models import (
     BrowserScreencastStartParams,
     BrowserTabsOpenParams,
@@ -29,8 +29,8 @@ from automation_client.streams import (
 
 
 class BrowserTabs:
-    def __init__(self, rpc: RpcClientCore) -> None:
-        self._rpc = rpc
+    def __init__(self, core: WebSocketClientCore) -> None:
+        self._core = core
 
     async def open(
         self,
@@ -41,15 +41,15 @@ class BrowserTabs:
         values: dict[str, object] = {}
         values["url"] = url
         params = BrowserTabsOpenParams.model_validate(values)
-        return await self._rpc.request(
+        return await self._core.request(
             BROWSER_TABS_OPEN,
             params=params,
         )
 
 
 class BrowserScreencast:
-    def __init__(self, rpc: RpcClientCore) -> None:
-        self._rpc = rpc
+    def __init__(self, core: WebSocketClientCore) -> None:
+        self._core = core
 
     async def start(
         self,
@@ -61,7 +61,7 @@ class BrowserScreencast:
         if quality is not UNSET:
             values["quality"] = quality
         params = BrowserScreencastStartParams.model_validate(values)
-        await self._rpc.request(
+        await self._core.request(
             BROWSER_SCREENCAST_START,
             params=params,
         )
@@ -71,9 +71,9 @@ class BrowserScreencast:
         return open_binary_stream(
             resolve_stream_endpoint(
                 BINARY_STREAMS[BinaryStreamName.BROWSER_SCREENCAST_CONTROL],
-                self._rpc.variables,
+                self._core.variables,
             ),
-            self._rpc.stream_opener,
+            self._core.stream_opener,
             BinaryChannel,
         )
 
@@ -82,9 +82,9 @@ class BrowserScreencast:
         return open_binary_stream(
             resolve_stream_endpoint(
                 BINARY_STREAMS[BinaryStreamName.BROWSER_SCREENCAST_FRAMES],
-                self._rpc.variables,
+                self._core.variables,
             ),
-            self._rpc.stream_opener,
+            self._core.stream_opener,
             BinaryReceiver,
         )
 
@@ -93,25 +93,25 @@ class BrowserScreencast:
         return open_binary_stream(
             resolve_stream_endpoint(
                 BINARY_STREAMS[BinaryStreamName.BROWSER_SCREENCAST_UPLOAD],
-                self._rpc.variables,
+                self._core.variables,
             ),
-            self._rpc.stream_opener,
+            self._core.stream_opener,
             BinarySender,
         )
 
 
 class Browser:
-    def __init__(self, rpc: RpcClientCore) -> None:
-        self._rpc = rpc
-        self.tabs = BrowserTabs(rpc)
-        self.screencast = BrowserScreencast(rpc)
+    def __init__(self, core: WebSocketClientCore) -> None:
+        self._core = core
+        self.tabs = BrowserTabs(core)
+        self.screencast = BrowserScreencast(core)
 
     def cdp(self) -> AbstractAsyncContextManager[Socket]:
         """Proxy the Chrome DevTools Protocol unchanged."""
         return open_socket(
             resolve_socket_endpoint(
                 SOCKETS[SocketName.BROWSER_CDP],
-                self._rpc.variables,
+                self._core.variables,
             ),
-            self._rpc.socket_opener,
+            self._core.socket_opener,
         )

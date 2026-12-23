@@ -19,8 +19,8 @@ from fastapi_canon.errors import ConfigurationError
         ({"features": ("browser",)}, TypeError, "Feature objects, not names"),
         ({"paths": ()}, ConfigurationError, "unique registered"),
         ({"paths": ("relative",)}, ConfigurationError, "absolute registered"),
-        ({"paths": ("/rpc", "/rpc")}, ConfigurationError, "unique registered"),
-        ({"paths": "/rpc"}, TypeError, "tuple of path templates, not a string"),
+        ({"paths": ("/ws", "/ws")}, ConfigurationError, "unique registered"),
+        ({"paths": "/ws"}, TypeError, "tuple of path templates, not a string"),
     ],
 )
 def test_selection_rejects_invalid_values(

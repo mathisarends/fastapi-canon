@@ -10,10 +10,10 @@ not released yet.
 
 | | Guide | You learn |
 | --- | --- | --- |
-| 1 | [Quickstart](01-quickstart.md) | HTTP, SSE and RPC with one error, plus generated clients |
+| 1 | [Quickstart](01-quickstart.md) | HTTP, SSE and WebSockets with one error, plus generated clients |
 | 2 | [Errors](02-errors.md) | Public errors, fields, headers and what clients receive |
 | 3 | [Streaming](03-streaming.md) | Typed SSE, the check-before-you-stream rule, POST streams |
-| 4 | [WebSockets](04-websockets.md) | RPCs and client-opened streams |
+| 4 | [WebSockets](04-websockets.md) | WebSocket calls and client-opened streams |
 | 5 | [Composition](05-composition.md) | Features, Dishka services, policies and tests |
 | 6 | [Client generation](06-codegen.md) | Python and TypeScript app SDKs, drift checks |
 | 7 | [Error checking](07-error-checking.md) | Finding undeclared errors before runtime |
@@ -49,5 +49,5 @@ deep dives, numbered in reading order. Runnable apps are in
 
 [90 Contributing](90-contributing.md) · [91 Architecture](91-architecture.md) ·
 [92 Guardrails](92-architecture-guardrails.md) · [93 Releases](93-releases.md) ·
-[94 Repository migration](94-repository-migration.md) · [95 RPC parity](95-rpc-parity.md) ·
+[94 Repository migration](94-repository-migration.md) · [95 WebSocket parity](95-websocket-parity.md) ·
 [96 API design](96-api-design.md)

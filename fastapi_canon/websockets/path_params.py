@@ -82,7 +82,8 @@ def path_params_model(
             inspect.Parameter.KEYWORD_ONLY,
         ):
             raise ProtocolDefinitionError(
-                f"RPC {kind} path parameter {parameter.name!r} must be passable by name"
+                f"WebSocket {kind} path parameter {parameter.name!r} must be "
+                "passable by name"
             )
         annotation = hints[parameter.name]
         if is_model_type(annotation):
@@ -111,9 +112,9 @@ def pascal_case(value: str) -> str:
 
 
 def _path_type_message(name: str, kind: str) -> str:
-    kind = kind.removeprefix("RPC ")
+    kind = kind.removeprefix("WebSocket ")
     return (
-        f"RPC {kind} parameter {name!r} is not a path variable type; "
+        f"WebSocket {kind} parameter {name!r} is not a path variable type; "
         "path variables are scalars such as str, int, UUID, or an Enum, and "
         "dependencies use Inject[T]"
     )

@@ -72,7 +72,7 @@ def create_app() -> FastAPI:
     async def whoami(identity: Inject[RequestIdentity]) -> str:
         return identity.login.user
 
-    ws = WebSocket("/rpc", namespaces=[account], requires=[trusted_origin, signed_in])
+    ws = WebSocket("/ws", namespaces=[account], requires=[trusted_origin, signed_in])
     feature = Feature(name="account", sockets=[ws], providers=[Dependencies])
     return Composition(features=(feature,)).build(FastAPI())
 

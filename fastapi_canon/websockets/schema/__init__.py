@@ -1,5 +1,5 @@
-from .application import export_rpc_contract
+from .application import export_websocket_contract
 
 __all__ = [
-    "export_rpc_contract",
+    "export_websocket_contract",
 ]

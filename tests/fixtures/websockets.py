@@ -9,8 +9,8 @@ from pydantic.alias_generators import to_camel
 from fastapi_canon import Composition, Feature, Gate, Router
 from fastapi_canon.websockets import Drain
 from fastapi_canon.websockets.adapters import RouterMount, mount_endpoint
-from fastapi_canon.websockets.definition import RpcDefinition
-from fastapi_canon.websockets.endpoints import RpcEndpoint
+from fastapi_canon.websockets.definition import ServiceDefinition
+from fastapi_canon.websockets.endpoints import MethodEndpoint
 
 
 class Services:
@@ -22,7 +22,7 @@ class Services:
 
 
 def router_for(
-    definition: RpcDefinition, *, requires: Gate | Sequence[Gate] = ()
+    definition: ServiceDefinition, *, requires: Gate | Sequence[Gate] = ()
 ) -> Router:
     router = Router()
     for endpoint in definition.endpoints:
@@ -30,7 +30,7 @@ def router_for(
             router,
             endpoint.path,
             requires=requires,
-            raises=() if isinstance(endpoint, RpcEndpoint) else endpoint.raises,
+            raises=() if isinstance(endpoint, MethodEndpoint) else endpoint.raises,
             name=endpoint.name,
         )
         mount_endpoint(router, endpoint, mount)
@@ -52,7 +52,7 @@ def app_with(
 
 
 def app_for(
-    definition: RpcDefinition,
+    definition: ServiceDefinition,
     *services: object,
     requires: Gate | Sequence[Gate] = (),
     providers: Sequence[Provider] = (),

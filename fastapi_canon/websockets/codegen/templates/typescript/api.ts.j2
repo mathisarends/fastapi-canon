@@ -1,15 +1,15 @@
 {% from "typescript/macros.ts.j2" import operation, notification, stream, socket_method with context %}{% for line in imports %}{{ line }}
 {% endfor %}
 {% for node in nodes %}export class {{ node.path | api_class }} {
-  readonly #rpc: RpcClientCore;
+  readonly #core: WebSocketClientCore;
 {% for child in node.children %}  readonly {{ child.segment | identifier }}: {{ child.path | api_class }};
 {% endfor %}{% if node.children %}
-  constructor(rpc: RpcClientCore) {
-    this.#rpc = rpc;
-{% for child in node.children %}    this.{{ child.segment | identifier }} = new {{ child.path | api_class }}(rpc);
+  constructor(core: WebSocketClientCore) {
+    this.#core = core;
+{% for child in node.children %}    this.{{ child.segment | identifier }} = new {{ child.path | api_class }}(core);
 {% endfor %}  }
-{% else %}  constructor(rpc: RpcClientCore) {
-    this.#rpc = rpc;
+{% else %}  constructor(core: WebSocketClientCore) {
+    this.#core = core;
   }
 {% endif %}{% for route in node.operations %}
 {{ operation(route, false) }}{% endfor %}{% for event in node.notifications %}

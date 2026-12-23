@@ -21,7 +21,7 @@ pass an absolute URL. Supply `fetch` to reuse an existing HTTP client for HTTP
 and SSE. Use a separate request for renewal.
 
 Pass `headers` for static HTTP and SSE credentials. For rotating credentials,
-use `auth`. Browser RPC accepts query parameters or subprotocols.
+use `auth`. Browser WebSockets accept query parameters or subprotocols.
 
 ```ts
 const api = createClient({
@@ -44,9 +44,9 @@ When credentials expire:
 | --- | --- |
 | HTTP and SSE after a 401 | Concurrent requests share one refresh. GET and HEAD then retry once. |
 | Other HTTP methods | Return the original 401 unless `auth.allowWriteRetry({ transport, method, url })` allows the retry. |
-| RPC socket closed with 1008 `credentials_expired` | The next call renews and reconnects, or at once with automatic reconnect. |
+| WebSocket closed with 1008 `credentials_expired` | The next call renews and reconnects, or at once with automatic reconnect. |
 
-Allow write retries only for operations that can safely run twice. Sent RPC calls
+Allow write retries only for operations that can safely run twice. Sent WebSocket calls
 are never replayed.
 
 ## HTTP
@@ -71,5 +71,5 @@ parameters and external references.
 
 The root exports `HttpProblem` for HTTP responses and `Problem` for errors
 that can also occur inside a stream. Use `problemFrom(error)` to read either.
-RPC connection failures throw `RpcClientError`.
+WebSocket connection failures throw `WebSocketClientError`.
 

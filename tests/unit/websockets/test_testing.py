@@ -12,7 +12,7 @@ from fastapi_canon import (
 )
 from fastapi_canon.websockets import ConnectionClose
 from fastapi_canon.websockets.connection import Disconnect
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.testing import (
     HandshakeRejected,
     InMemorySocket,
@@ -31,7 +31,7 @@ async def ping() -> None:
     return None
 
 
-service = RpcDefinition()
+service = ServiceDefinition()
 service.socket("/rooms", namespaces=(control_channel,), name="rooms")
 
 
@@ -68,7 +68,7 @@ async def test_drop_after_frames_preserves_close_information(
 ):
     faults = SocketFaults(drop_after=2, close_code=code, reason="injected drop")
     socket = InMemorySocket(
-        "/rpc", **{f"{side}_to_{'server' if side == 'client' else 'client'}": faults}
+        "/ws", **{f"{side}_to_{'server' if side == 'client' else 'client'}": faults}
     )
     _, send, receive = direction(socket, side)
     await send("one")
@@ -88,7 +88,7 @@ async def test_drop_after_frames_preserves_close_information(
 
 @pytest.mark.parametrize("side", ["client", "server"])
 async def test_drop_predicate_disconnects_both_views(side):
-    socket = InMemorySocket("/rpc")
+    socket = InMemorySocket("/ws")
     faults, send, _ = direction(socket, side)
     faults.drop_when = lambda frame: frame == "drop"
     faults.close_code = 1011
@@ -104,7 +104,7 @@ async def test_drop_predicate_disconnects_both_views(side):
 
 @pytest.mark.parametrize("side", ["client", "server"])
 async def test_held_frames_are_released_in_order_without_blocking_send(side):
-    socket = InMemorySocket("/rpc")
+    socket = InMemorySocket("/ws")
     faults, send, receive = direction(socket, side)
     faults.hold()
     await send("one")
@@ -122,7 +122,7 @@ async def test_held_frames_are_released_in_order_without_blocking_send(side):
 
 @pytest.mark.parametrize("side", ["client", "server"])
 async def test_half_open_discards_only_one_direction(side):
-    socket = InMemorySocket("/rpc")
+    socket = InMemorySocket("/ws")
     faults, send, receive = direction(socket, side)
     faults.half_open = True
     await send("lost")
@@ -144,7 +144,7 @@ async def test_half_open_discards_only_one_direction(side):
 async def test_blocked_send_can_be_cancelled_or_released(side):
     async with asyncio.timeout(10):
         baseline = asyncio.all_tasks()
-        socket = InMemorySocket("/rpc")
+        socket = InMemorySocket("/ws")
         faults, send, receive = direction(socket, side)
         faults.block()
         sending = asyncio.create_task(send("cancelled"))
@@ -162,7 +162,7 @@ async def test_blocked_send_can_be_cancelled_or_released(side):
 async def test_disconnect_cleans_held_frames_and_wakes_blocked_sends(side):
     async with asyncio.timeout(10):
         baseline = asyncio.all_tasks()
-        socket = InMemorySocket("/rpc")
+        socket = InMemorySocket("/ws")
         faults, send, receive = direction(socket, side)
         faults.hold()
         await send("held")
@@ -194,7 +194,7 @@ async def test_fixed_and_per_frame_delay_use_the_injected_clock_and_cleanup(side
     async with asyncio.timeout(10):
         baseline = asyncio.all_tasks()
         clock = ControlledClock()
-        socket = InMemorySocket("/rpc")
+        socket = InMemorySocket("/ws")
         faults, send, receive = direction(socket, side)
         faults.sleep = clock.sleep
         for delay in (2.0, lambda frame: len(frame) / 2):
@@ -215,7 +215,7 @@ async def test_fixed_and_per_frame_delay_use_the_injected_clock_and_cleanup(side
 
 
 async def test_server_close_code_and_reason_reach_the_client_adapter():
-    socket = InMemorySocket("/rpc")
+    socket = InMemorySocket("/ws")
     await socket.close(ConnectionClose.INTERNAL_ERROR, "server failure")
     with pytest.raises(Disconnect) as raised:
         await socket.client.recv()
@@ -257,7 +257,7 @@ class Login:
 
 
 def control_app(requires):
-    control = WebSocket("/rpc", namespaces=[control_channel], requires=requires)
+    control = WebSocket("/ws", namespaces=[control_channel], requires=requires)
     feature = Feature(name="control", sockets=[control])
     return Composition(features=[feature]).build(FastAPI())
 
@@ -274,7 +274,7 @@ async def test_factory_cancellation_during_handshake_leaves_no_tasks():
             return Login()
 
         async with InMemorySocketFactory(control_app(open_session)) as factory:
-            connecting = asyncio.create_task(factory("ws://test/rpc"))
+            connecting = asyncio.create_task(factory("ws://test/ws"))
             await entered.wait()
             connecting.cancel()
             with pytest.raises(asyncio.CancelledError):
@@ -292,7 +292,7 @@ async def test_factory_preserves_actual_server_handshake_rejections():
     app = control_app(allowed)
     async with InMemorySocketFactory(app) as factory:
         with pytest.raises(HandshakeRejected) as raised:
-            await factory("ws://test/rpc")
+            await factory("ws://test/ws")
         assert raised.value.status_code == 403
         assert raised.value.close_code == 1008
         assert raised.value.reason == "access_denied"

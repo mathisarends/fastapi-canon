@@ -43,14 +43,14 @@ architecture:
     - app.telemetry_demo
   layers:
     facade:
-      may_depend_on: [values, responses, adapters, routing, extension, logging, composition, contracts, sse, rpc]
+      may_depend_on: [values, responses, adapters, routing, extension, logging, composition, contracts, sse, websocket]
       third_party:
         allow: [dishka, fastapi, starlette, pydantic, typing_extensions, pydantic_core, anyio,
           opentelemetry, structlog]
       modules: [fastapi_canon]
     tooling:
       may_depend_on: [facade, values, responses, adapters, routing, extension, logging, composition, contracts,
-            integration-config, integrations, sse, rpc, telemetry, generation, cli, analysis, persistence, mcp]
+            integration-config, integrations, sse, websocket, telemetry, generation, cli, analysis, persistence, mcp]
       third_party:
         allow: [packaging, fastapi, pydantic, pydantic_core, typing_extensions, starlette, dishka, 
               httpx, httpx2, jsonschema, jinja2, pytest, uvicorn, anyio, opentelemetry, sqlalchemy, 
@@ -59,7 +59,7 @@ architecture:
         - scripts
     showcase:
       may_depend_on: [facade, values, responses, adapters, routing, extension, logging, composition, contracts,
-            integration-config, integrations, sse, rpc, telemetry, generation, cli, analysis, reference-composition,
+            integration-config, integrations, sse, websocket, telemetry, generation, cli, analysis, reference-composition,
             persistence, mcp]
       third_party:
         allow: [fastapi, pydantic, pydantic_core, typing_extensions, starlette, dishka, 
@@ -109,14 +109,14 @@ architecture:
       modules:
         - fastapi_canon.integration
     logging:
-      may_depend_on: [values, responses, adapters, routing, extension, rpc]
+      may_depend_on: [values, responses, adapters, routing, extension, websocket]
       third_party:
         allow: [dishka, fastapi, starlette, pydantic, typing_extensions, pydantic_core,
               opentelemetry, structlog]
       modules:
         - fastapi_canon.logging
     composition:
-      may_depend_on: [values, responses, adapters, routing, extension, logging, sse, rpc]
+      may_depend_on: [values, responses, adapters, routing, extension, logging, sse, websocket]
       third_party:
         allow: [dishka, fastapi, starlette, pydantic, opentelemetry, typing_extensions, 
               pydantic_core, fastmcp, anyio, structlog]
@@ -130,7 +130,7 @@ architecture:
       modules:
         - fastapi_canon.checks
     persistence:
-      may_depend_on: [values, responses, adapters, routing, extension, logging, composition, telemetry, rpc,
+      may_depend_on: [values, responses, adapters, routing, extension, logging, composition, telemetry, websocket,
             mcp]
       third_party:
         allow: [sqlalchemy, alembic, anyio, dishka, fastapi, starlette, pydantic, typing_extensions, 
@@ -146,7 +146,7 @@ architecture:
         - fastapi_canon.integrations.webrtc
     integration-config:
       may_depend_on: [values, responses, adapters, routing, extension, logging, composition, integrations,
-            persistence, telemetry, rpc, mcp, sse]
+            persistence, telemetry, websocket, mcp, sse]
       third_party:
         allow: [dishka, fastapi, starlette, pydantic, typing_extensions, pydantic_core, sqlalchemy,
             anyio, opentelemetry, structlog, fastmcp, alembic]
@@ -165,7 +165,7 @@ architecture:
               jinja2]
       modules:
         - fastapi_canon.sse
-    rpc:
+    websocket:
       may_depend_on: [values, responses, adapters, routing, extension]
       third_party:
         allow: [dishka, fastapi, starlette, pydantic, typing_extensions, pydantic_core, jinja2, 
@@ -173,7 +173,7 @@ architecture:
       modules:
         - fastapi_canon.websockets
     telemetry:
-      may_depend_on: [values, responses, adapters, routing, extension, rpc]
+      may_depend_on: [values, responses, adapters, routing, extension, websocket]
       third_party:
         allow: [dishka, fastapi, starlette, pydantic, typing_extensions, pydantic_core, 
               opentelemetry, sqlalchemy]
@@ -188,7 +188,7 @@ architecture:
         - routing
         - extension
         - sse
-        - rpc
+        - websocket
         - logging
         - composition
         - contracts
@@ -225,7 +225,7 @@ architecture:
         - routing
         - extension
         - sse
-        - rpc
+        - websocket
         - logging
         - composition
         - contracts
@@ -253,7 +253,7 @@ architecture:
       modules:
         - fastapi_canon.cli
     contracts:
-      may_depend_on: [values, responses, adapters, routing, extension, logging, composition, sse, rpc]
+      may_depend_on: [values, responses, adapters, routing, extension, logging, composition, sse, websocket]
       third_party:
         allow: [dishka, fastapi, starlette, pydantic, opentelemetry, typing_extensions, 
               pydantic_core, fastmcp, anyio, structlog]
@@ -281,14 +281,14 @@ architecture:
     reference-presentation:
       may_depend_on: [facade, reference-domain, reference-application, authentication-application,
             tasks-application, values, responses, adapters, routing, extension, logging, composition,
-            contracts, sse, rpc]
+            contracts, sse, websocket]
       third_party:
         allow: [fastapi, starlette, pydantic, pydantic_core, dishka, typing_extensions,
               opentelemetry, anyio, fastmcp, structlog]
       modules: [app.presentation, app.authentication.presentation, app.features.tasks.presentation]
     reference-composition:
       may_depend_on: [facade, values, responses, adapters, routing, extension, logging, composition, contracts,
-            integration-config, integrations, telemetry, sse, rpc, persistence, mcp, reference-domain, reference-application,
+            integration-config, integrations, telemetry, sse, websocket, persistence, mcp, reference-domain, reference-application,
             authentication-application, tasks-application, reference-infrastructure,
             reference-presentation]
       third_party:

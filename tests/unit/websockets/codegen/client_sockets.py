@@ -4,7 +4,7 @@ from types import ModuleType
 from typing import Any, Self
 
 from fastapi_canon.websockets.connection import Disconnect
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.testing import (
     InMemoryClientSocket,
     InMemorySocketFactory,
@@ -50,8 +50,10 @@ class LoopbackSocket:
         self.socket = client.server_socket
 
     @classmethod
-    async def open(cls, package: ModuleType, url: str, rpc: RpcDefinition) -> Self:
-        factory = InMemorySocketFactory(app_for(rpc))
+    async def open(
+        cls, package: ModuleType, url: str, service: ServiceDefinition
+    ) -> Self:
+        factory = InMemorySocketFactory(app_for(service))
         return cls(package, factory, await factory(url))
 
     async def receive(self) -> str | bytes:
@@ -63,11 +65,11 @@ class LoopbackSocket:
     def _close_error(self) -> Exception:
         code, reason = self._client.close_code, self._client.close_reason
         if code == 1000:
-            return self._package.RpcStreamClosed("closed")
+            return self._package.WebSocketStreamClosed("closed")
         failure = (
-            self._package.RpcStreamRefused
+            self._package.WebSocketStreamRefused
             if code == 1008
-            else self._package.RpcStreamFailed
+            else self._package.WebSocketStreamFailed
         )
         return failure(code, reason)
 

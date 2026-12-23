@@ -10,13 +10,13 @@ from typing import Any, Protocol, Self
 from automation_client.internal import (
     ProblemError,
     ProtocolError,
-    RpcClientError,
-    RpcConnectError,
-    RpcConnectionLostError,
-    RpcNotificationOverflowHandler,
-    RpcRequestTimeoutError,
-    RpcTransportError,
     TransportError,
+    WebSocketClientError,
+    WebSocketConnectError,
+    WebSocketConnectionLostError,
+    WebSocketNotificationOverflowHandler,
+    WebSocketRequestTimeoutError,
+    WebSocketTransportError,
 )
 from automation_client.internal.transport import validate_request_metadata
 
@@ -55,7 +55,7 @@ class WebSocketTransport:
         request_timeout: float | None = 30.0,
         notification_queue_size: int = 100,
         notification_overflow: str = "drop_oldest",
-        on_overflow: RpcNotificationOverflowHandler | None = None,
+        on_overflow: WebSocketNotificationOverflowHandler | None = None,
     ) -> None:
         if notification_queue_size <= 0:
             raise ValueError("notification_queue_size must be positive")
@@ -94,14 +94,14 @@ class WebSocketTransport:
         notification_overflow: str = "drop_oldest",
         headers: Mapping[str, str] | None = None,
         socket_factory: WebSocketFactory | None = None,
-        on_overflow: RpcNotificationOverflowHandler | None = None,
+        on_overflow: WebSocketNotificationOverflowHandler | None = None,
     ) -> Self:
         if socket_factory is None:
             try:
                 from websockets.asyncio.client import connect
                 from websockets.typing import Subprotocol
             except ImportError as error:
-                raise RpcConnectError(
+                raise WebSocketConnectError(
                     "Generated WebSocket clients require the 'websockets' package",
                     permanent=True,
                 ) from error
@@ -130,10 +130,10 @@ class WebSocketTransport:
                 subprotocols=list(subprotocols) or None,
                 additional_headers=headers,
             )
-        except (RpcClientError, ProblemError, TransportError):
+        except (WebSocketClientError, ProblemError, TransportError):
             raise
         except Exception as error:
-            raise RpcConnectError.from_exception(error) from error
+            raise WebSocketConnectError.from_exception(error) from error
         return cls(
             socket,
             request_timeout=request_timeout,
@@ -150,7 +150,7 @@ class WebSocketTransport:
         metadata: Mapping[str, str] | None = None,
     ) -> Any:
         if self._closed:
-            raise RpcConnectionLostError.from_exception(
+            raise WebSocketConnectionLostError.from_exception(
                 self.closed.result() if self.closed.done() else None,
                 sent=False,
                 socket=self._socket,
@@ -169,8 +169,8 @@ class WebSocketTransport:
         try:
             frame = json.dumps(message, separators=(",", ":"))
         except (TypeError, ValueError, OverflowError) as error:
-            raise RpcTransportError(
-                "RPC request parameters are not JSON serializable"
+            raise WebSocketTransportError(
+                "WebSocket request parameters are not JSON serializable"
             ) from error
         response = asyncio.get_running_loop().create_future()
         self._pending[request_id] = response
@@ -184,15 +184,15 @@ class WebSocketTransport:
                 return await asyncio.shield(response)
         except TimeoutError as error:
             if not waiting.expired():
-                failure = RpcConnectionLostError.from_exception(
+                failure = WebSocketConnectionLostError.from_exception(
                     error, sent=True, socket=self._socket
                 )
                 await self._retire(failure)
                 raise failure from error
-            failure = RpcRequestTimeoutError(method, self._request_timeout)
+            failure = WebSocketRequestTimeoutError(method, self._request_timeout)
             if sending:
                 await self._retire(
-                    RpcConnectionLostError.from_exception(
+                    WebSocketConnectionLostError.from_exception(
                         failure, sent=True, socket=self._socket
                     )
                 )
@@ -202,17 +202,17 @@ class WebSocketTransport:
         except asyncio.CancelledError as error:
             if sending:
                 await self._retire(
-                    RpcConnectionLostError.from_exception(
+                    WebSocketConnectionLostError.from_exception(
                         error, sent=True, socket=self._socket
                     )
                 )
             elif not response.done():
                 self._cancel_request(request_id)
             raise
-        except (RpcClientError, ProblemError, TransportError):
+        except (WebSocketClientError, ProblemError, TransportError):
             raise
         except Exception as error:
-            failure = RpcConnectionLostError.from_exception(
+            failure = WebSocketConnectionLostError.from_exception(
                 error, sent=True, socket=self._socket
             )
             await self._retire(failure)
@@ -251,7 +251,7 @@ class WebSocketTransport:
             # Cancellation is best effort and never changes the caller's outcome.
             pass
 
-    async def _retire(self, failure: RpcTransportError) -> None:
+    async def _retire(self, failure: WebSocketTransportError) -> None:
         if not self.closed.done():
             self.closed.set_result(failure)
         self._fail_pending(failure)
@@ -273,7 +273,7 @@ class WebSocketTransport:
             except Exception:
                 if not self._overflow_callback_failed:
                     logging.getLogger(__name__).exception(
-                        "RPC overflow callback failed"
+                        "WebSocket overflow callback failed"
                     )
                     self._overflow_callback_failed = True
 
@@ -284,9 +284,9 @@ class WebSocketTransport:
             if item is _STREAM_ENDED:
                 return
             if isinstance(item, BaseException):
-                if isinstance(item, RpcClientError):
+                if isinstance(item, WebSocketClientError):
                     raise item
-                raise RpcTransportError(
+                raise WebSocketTransportError(
                     "The WebSocket notification stream failed"
                 ) from item
             assert isinstance(item, dict)
@@ -303,7 +303,7 @@ class WebSocketTransport:
             await asyncio.gather(*self._cancellations, return_exceptions=True)
             await self._socket.close()
         except Exception as error:
-            failure = RpcConnectionLostError.from_exception(
+            failure = WebSocketConnectionLostError.from_exception(
                 error, sent=False, socket=self._socket
             )
             raise failure from error
@@ -318,7 +318,7 @@ class WebSocketTransport:
             )
             self._fail_pending(
                 failure
-                or RpcConnectionLostError(
+                or WebSocketConnectionLostError(
                     sent=bool(self._sent), reason="The WebSocket transport was closed"
                 )
             )
@@ -343,7 +343,7 @@ class WebSocketTransport:
                         self._notifications.put_nowait(message)
                     except asyncio.QueueFull as error:
                         if self._notification_overflow == "close":
-                            raise RpcTransportError(
+                            raise WebSocketTransportError(
                                 "The WebSocket notification queue overflowed"
                             ) from error
                         dropped = self._notifications.get_nowait()
@@ -356,7 +356,7 @@ class WebSocketTransport:
                         ):
                             while not self._notifications.empty():
                                 self._notifications.get_nowait()
-                            raise RpcTransportError(
+                            raise WebSocketTransportError(
                                 "The WebSocket stream queue overflowed"
                             ) from error
                         self._notifications.put_nowait(message)
@@ -367,14 +367,14 @@ class WebSocketTransport:
                             )
                             self._overflow_warned = True
                 else:
-                    raise RpcTransportError("Invalid JSON-RPC message")
+                    raise WebSocketTransportError("Invalid JSON-RPC message")
         except asyncio.CancelledError:
             return
         except Exception as error:  # noqa: BLE001 -- reader failures fail every pending call
             failure = (
                 error
-                if isinstance(error, RpcClientError)
-                else RpcConnectionLostError.from_exception(
+                if isinstance(error, WebSocketClientError)
+                else WebSocketConnectionLostError.from_exception(
                     error, sent=bool(self._sent), socket=self._socket
                 )
             )
@@ -435,17 +435,21 @@ class WebSocketTransport:
             ValueError,
             RecursionError,
         ) as error:
-            raise RpcTransportError("The WebSocket returned invalid JSON") from error
+            raise WebSocketTransportError(
+                "The WebSocket returned invalid JSON"
+            ) from error
         if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
-            raise RpcTransportError("Invalid JSON-RPC message")
+            raise WebSocketTransportError("Invalid JSON-RPC message")
         return message
 
     def _resolve_response(self, message: JsonObject) -> None:
         request_id = message["id"]
         if not isinstance(request_id, int) or isinstance(request_id, bool):
-            raise RpcTransportError("JSON-RPC response IDs must be integers")
+            raise WebSocketTransportError("JSON-RPC response IDs must be integers")
         if ("result" in message) == ("error" in message):
-            raise RpcTransportError("JSON-RPC response must have one result or error")
+            raise WebSocketTransportError(
+                "JSON-RPC response must have one result or error"
+            )
         error = message.get("error")
         if "error" in message and (
             not isinstance(error, dict)
@@ -453,7 +457,7 @@ class WebSocketTransport:
             or isinstance(error.get("code"), bool)
             or not isinstance(error.get("message"), str)
         ):
-            raise RpcTransportError("Invalid JSON-RPC response error")
+            raise WebSocketTransportError("Invalid JSON-RPC response error")
         response = self._pending.get(request_id)
         if response is None or response.done():
             return
@@ -463,7 +467,7 @@ class WebSocketTransport:
                 mapped = error_from_response(
                     int(error.get("code", 0)),
                     str(data.get("code", "")) if isinstance(data, dict) else "",
-                    str(error.get("message", "Remote RPC error")),
+                    str(error.get("message", "Remote WebSocket error")),
                     data.get("details") if isinstance(data, dict) else None,
                     data.get("problem") if isinstance(data, dict) else None,
                 )
@@ -474,16 +478,16 @@ class WebSocketTransport:
         elif "result" in message:
             response.set_result(message["result"])
         else:
-            raise RpcTransportError("JSON-RPC response has no result or error")
+            raise WebSocketTransportError("JSON-RPC response has no result or error")
 
     def _fail_pending(self, error: BaseException) -> None:
         for request_id, response in self._pending.items():
             if not response.done():
                 response.set_exception(
-                    RpcConnectionLostError.from_exception(
+                    WebSocketConnectionLostError.from_exception(
                         error, sent=request_id in self._sent, socket=self._socket
                     )
-                    if isinstance(error, RpcConnectionLostError)
+                    if isinstance(error, WebSocketConnectionLostError)
                     else error
                 )
         self._pending.clear()

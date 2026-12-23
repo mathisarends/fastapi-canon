@@ -12,11 +12,11 @@ from .transports import Transports
 
 
 def index_module(documents: dict[str, Any], transports: Transports) -> str:
-    rpc = "rpc" in transports.flags
+    websocket = "websocket" in transports.flags
     lines = [
         'export { createClient, type Client } from "./client.js";',
         *import_lines(
-            ["ClientOptions", *(["RpcConnectOptions"] if rpc else [])],
+            ["ClientOptions", *(["WebSocketConnectOptions"] if websocket else [])],
             "./context.js",
             "export type",
         ),
@@ -39,8 +39,10 @@ def index_module(documents: dict[str, Any], transports: Transports) -> str:
             "export",
         ),
     ]
-    if rpc:
-        lines.append('export { RpcClientError } from "./runtime/rpc/index.js";')
+    if websocket:
+        lines.append(
+            'export { WebSocketClientError } from "./runtime/websocket/index.js";'
+        )
     if "webrtc" in transports.flags:
         lines += import_lines(
             [

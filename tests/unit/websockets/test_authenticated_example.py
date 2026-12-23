@@ -17,7 +17,7 @@ def test_authentication_rejects_before_accept(headers, status):
     with TestClient(create_app()) as client:
         with (
             pytest.raises(WebSocketDenialResponse) as denied,
-            client.websocket_connect("/rpc", headers=headers),
+            client.websocket_connect("/ws", headers=headers),
         ):
             pass
         assert denied.value.status_code == status
@@ -41,7 +41,7 @@ def test_authenticated_calls_and_expiry(monkeypatch):
         login = Login("grace", expiry)
         sessions.values["short"] = login
         with client.websocket_connect(
-            "/rpc",
+            "/ws",
             headers={"origin": "https://app.example.test", "cookie": "session=short"},
         ) as socket:
             socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "account.whoami"})

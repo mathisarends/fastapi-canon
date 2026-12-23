@@ -1,22 +1,22 @@
 from typing import Any
 
-from fastapi_canon.websockets.contract import RpcContract, contract_from_endpoints
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.contract import WebSocketContract, contract_from_endpoints
+from fastapi_canon.websockets.definition import ServiceDefinition
 
-RPC_SERVER: dict[str, Any] = {
-    "name": "rpc",
-    "url": "ws://test/rpc",
+WEBSOCKET_SERVER: dict[str, Any] = {
+    "name": "websocket",
+    "url": "ws://test/ws",
     "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
 }
 
 
 def contract_of(
-    definition: RpcDefinition,
+    definition: ServiceDefinition,
     *,
     title: str = "WebSockets",
     base_url: str = "ws://localhost",
     **options: Any,
-) -> RpcContract:
+) -> WebSocketContract:
     return contract_from_endpoints(
         definition.endpoints,
         definition.freeze(),

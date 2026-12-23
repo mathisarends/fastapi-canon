@@ -72,7 +72,7 @@ async def items(params: Echo) -> list[Echo]:
     return [params] * 10
 
 
-endpoint = WebSocket("/rpc", namespaces=[bench])
+endpoint = WebSocket("/ws", namespaces=[bench])
 composition = Composition(features=[Feature(name="bench", sockets=[endpoint])])
 app = composition.build(FastAPI())
 
@@ -89,7 +89,7 @@ def _frame(request_id: int, method: str, length: int) -> str:
 
 
 def _main() -> None:
-    parser = argparse.ArgumentParser(description="Measure RPC request throughput")
+    parser = argparse.ArgumentParser(description="Measure WebSocket request throughput")
     parser.add_argument("--requests", type=int, default=5_000)
     parser.add_argument("--window", type=int, default=64)
     parser.add_argument("--repeat", type=int, default=5, help="median of N runs")
@@ -190,7 +190,7 @@ async def _sequential(method: str, count: int, length: int) -> float:
 
 async def _connection() -> tuple[InMemorySocketFactory, InMemoryClientSocket]:
     factory = InMemorySocketFactory(app)
-    return factory, await factory("ws://bench/rpc")
+    return factory, await factory("ws://bench/ws")
 
 
 if __name__ == "__main__":

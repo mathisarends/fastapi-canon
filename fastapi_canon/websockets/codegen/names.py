@@ -52,15 +52,15 @@ def validate_namespace_names(
             for child in node.children
         ]
         values.extend(
-            NameBinding(route.rpc_name, identifier(route.operation_name))
+            NameBinding(route.wire_name, identifier(route.operation_name))
             for route in node.operations
         )
         values.extend(
-            NameBinding(event.rpc_name, identifier(event.operation_name))
+            NameBinding(event.wire_name, identifier(event.operation_name))
             for event in node.notifications
         )
         values.extend(
-            NameBinding(stream.rpc_name, identifier(stream.operation_name))
+            NameBinding(stream.wire_name, identifier(stream.operation_name))
             for stream in chain[BinaryStreamDecl | SocketDecl](
                 node.streams, node.sockets
             )

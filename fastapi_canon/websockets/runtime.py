@@ -1,46 +1,46 @@
 from contextlib import nullcontext
 
-from .connection import RpcWebSocket
+from .connection import WebSocketConnection
 from .endpoints import (
-    RpcAnyEndpoint,
-    RpcEndpoint,
-    RpcSocketEndpoint,
-    RpcStreamEndpoint,
+    AnyEndpoint,
+    MethodEndpoint,
+    SocketEndpoint,
+    StreamEndpoint,
 )
 from .frame_sessions import SocketSession, StreamSession
 from .handshakes import accept_connection, accepted
 from .middleware import StreamScope, stream_scope
 from .options import ServeOptions
-from .sessions import RpcSession
+from .sessions import CallSession
 
 
 async def serve(
-    endpoint: RpcAnyEndpoint, socket: RpcWebSocket, options: ServeOptions
+    endpoint: AnyEndpoint, socket: WebSocketConnection, options: ServeOptions
 ) -> None:
     async with options.drain.session():
         match endpoint:
-            case RpcEndpoint():
-                await _serve_rpc(endpoint, socket, options)
-            case RpcStreamEndpoint():
+            case MethodEndpoint():
+                await _serve_websocket(endpoint, socket, options)
+            case StreamEndpoint():
                 await _serve_stream(endpoint, socket, options)
-            case RpcSocketEndpoint():
+            case SocketEndpoint():
                 await _serve_socket(endpoint, socket, options)
 
 
-async def _serve_rpc(
-    endpoint: RpcEndpoint, socket: RpcWebSocket, options: ServeOptions
+async def _serve_websocket(
+    endpoint: MethodEndpoint, socket: WebSocketConnection, options: ServeOptions
 ) -> None:
     opened = await accept_connection(
         endpoint, socket, options, path_model=endpoint.path_model
     )
     async with accepted(socket, opened.connection):
         await opened.notify("connection_opened", opened.connection)
-        rpc_session = RpcSession(opened, endpoint.limits)
-        await rpc_session.run()
+        websocket_session = CallSession(opened, endpoint.limits)
+        await websocket_session.run()
 
 
 async def _serve_stream(
-    endpoint: RpcStreamEndpoint, socket: RpcWebSocket, options: ServeOptions
+    endpoint: StreamEndpoint, socket: WebSocketConnection, options: ServeOptions
 ) -> None:
     opened = await accept_connection(
         endpoint, socket, options, path_model=endpoint.stream.path_model
@@ -57,7 +57,7 @@ async def _serve_stream(
 
 
 async def _serve_socket(
-    endpoint: RpcSocketEndpoint, socket: RpcWebSocket, options: ServeOptions
+    endpoint: SocketEndpoint, socket: WebSocketConnection, options: ServeOptions
 ) -> None:
     opened = await accept_connection(
         endpoint, socket, options, path_model=endpoint.socket.path_model

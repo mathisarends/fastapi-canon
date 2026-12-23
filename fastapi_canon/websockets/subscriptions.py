@@ -14,28 +14,28 @@ from .activity import (
     notify_activity,
 )
 from .adapter import adapter
-from .codec import RpcCodec
+from .codec import MessageCodec
 from .dependencies import call_scope
 from .dispatch import AdmittedOperation, admit_operation
 from .envelopes import (
-    RpcErrorData,
-    RpcFailure,
-    RpcNotification,
-    RpcRequestEnvelope,
-    RpcSuccess,
+    CallErrorData,
+    CallFailure,
+    CallSuccess,
+    NotificationEnvelope,
+    RequestEnvelope,
 )
-from .errors import RpcError, RpcInvalidParamsError
+from .errors import CallError, InvalidParamsError
 from .middleware import (
     RequestOutcome,
     RequestScope,
 )
-from .protocol import RpcSubscriptionDefinition
-from .server import RpcResponse, RpcServer
+from .protocol import SubscriptionDefinition
+from .server import CallResponse, WebSocketServer
 
 logger: logging.Logger = logging.getLogger(__name__)
 
 
-class RpcStreamLimitError(RpcError):
+class StreamLimitError(CallError):
     code = "stream_limit"
     title = "Too many message streams"
 
@@ -43,12 +43,12 @@ class RpcStreamLimitError(RpcError):
 class SubscriptionSession:
     def __init__(
         self,
-        definitions: tuple[RpcSubscriptionDefinition, ...],
+        definitions: tuple[SubscriptionDefinition, ...],
         resolver: Any,
         send: Callable[[str], Awaitable[None]],
         *,
         limit: int,
-        server: RpcServer,
+        server: WebSocketServer,
         activity: NotifyActivity | None = None,
     ) -> None:
         self._definitions = {item.name: item for item in definitions}
@@ -64,7 +64,7 @@ class SubscriptionSession:
         self._next_id = 1
         self._tasks: dict[str, tuple[str, asyncio.Task[None]]] = {}
         self._pending_subscriptions = 0
-        self._codec = RpcCodec()
+        self._codec = MessageCodec()
         self._request: ContextVar[RequestScope | None] = ContextVar(
             "fastapi_canon.websockets.subscription.request", default=None
         )
@@ -78,8 +78,8 @@ class SubscriptionSession:
         await asyncio.gather(*tasks, return_exceptions=True)
 
     async def handle(
-        self, request: RpcRequestEnvelope, *, admitted_at: float | None = None
-    ) -> RpcResponse | None:
+        self, request: RequestEnvelope, *, admitted_at: float | None = None
+    ) -> CallResponse | None:
         async def handshake(scope: RequestScope | None) -> None:
             token = self._request.set(scope)
             try:
@@ -108,15 +108,15 @@ class SubscriptionSession:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
-    async def _handle(self, request: RpcRequestEnvelope) -> None:
+    async def _handle(self, request: RequestEnvelope) -> None:
         if not request.expects_response:
             return
         if isinstance(request.params, list):
             await self._respond(
                 request,
-                RpcFailure.from_error(
+                CallFailure.from_error(
                     request.id,
-                    RpcInvalidParamsError(message="Streams require named params"),
+                    InvalidParamsError(message="Streams require named params"),
                 ),
             )
             return
@@ -125,32 +125,32 @@ class SubscriptionSession:
             definition = self._definitions[name[: -len(".open")]]
             try:
                 if len(self._tasks) + self._pending_subscriptions >= self._limit:
-                    raise RpcStreamLimitError()
+                    raise StreamLimitError()
                 params = (
                     definition.params_default()
                     if definition.params_default is not None
                     and "params" not in request.model_fields_set
                     else _params(definition, request.params)
                 )
-            except RpcError as error:
+            except CallError as error:
                 scope = self._request.get()
                 if scope is not None:
                     scope.outcome = RequestOutcome(None, 0.0, error)
-                await self._respond(request, RpcFailure.from_error(request.id, error))
+                await self._respond(request, CallFailure.from_error(request.id, error))
                 return
             self._pending_subscriptions += 1
             try:
                 admitted = await self._admit(definition, params)
-                if isinstance(admitted, RpcError):
+                if isinstance(admitted, CallError):
                     await self._respond(
-                        request, RpcFailure.from_error(request.id, admitted)
+                        request, CallFailure.from_error(request.id, admitted)
                     )
                     return
                 subscription_id = str(self._next_id)
                 self._next_id += 1
                 await self._respond(
                     request,
-                    RpcSuccess(id=request.id, result={"streamId": subscription_id}),
+                    CallSuccess(id=request.id, result={"streamId": subscription_id}),
                 )
             finally:
                 self._pending_subscriptions -= 1
@@ -160,7 +160,7 @@ class SubscriptionSession:
             return
         requested_id = request.params.get("streamId")
         if isinstance(requested_id, str) and requested_id not in self._tasks:
-            await self._respond(request, RpcSuccess(id=request.id, result=None))
+            await self._respond(request, CallSuccess(id=request.id, result=None))
             return
         if (
             not isinstance(requested_id, str)
@@ -169,20 +169,20 @@ class SubscriptionSession:
         ):
             await self._respond(
                 request,
-                RpcFailure.from_error(
+                CallFailure.from_error(
                     request.id,
-                    RpcInvalidParamsError(message="Unknown streamId"),
+                    InvalidParamsError(message="Unknown streamId"),
                 ),
             )
             return
         _, task = self._tasks[requested_id]
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
-        await self._respond(request, RpcSuccess(id=request.id, result=None))
+        await self._respond(request, CallSuccess(id=request.id, result=None))
 
     async def _admit(
-        self, definition: RpcSubscriptionDefinition, params: BaseModel | None
-    ) -> AdmittedOperation | RpcError:
+        self, definition: SubscriptionDefinition, params: BaseModel | None
+    ) -> AdmittedOperation | CallError:
         try:
             if not definition.gates:
                 return await admit_operation(definition, params, self._resolver)
@@ -197,14 +197,14 @@ class SubscriptionSession:
                 scope.outcome = RequestOutcome(None, 0.0, mapped)
             return mapped
 
-    async def _respond(self, request: RpcRequestEnvelope, response: Any) -> None:
+    async def _respond(self, request: RequestEnvelope, response: Any) -> None:
         scope = self._request.get()
         if scope is not None:
             scope.outcome = RequestOutcome(
                 response,
                 0.0,
                 error=None if scope.outcome is None else scope.outcome.error,
-                code=response.code if isinstance(response, RpcFailure) else None,
+                code=response.code if isinstance(response, CallFailure) else None,
             )
         if request.expects_response:
             await self._send(self._codec.encode(response))
@@ -212,7 +212,7 @@ class SubscriptionSession:
 
     async def _run(self, operation: AdmittedOperation, subscription_id: str) -> None:
         definition = operation.definition
-        assert isinstance(definition, RpcSubscriptionDefinition)
+        assert isinstance(definition, SubscriptionDefinition)
         generator = None
         try:
             async with call_scope(self._resolver) as resolver:
@@ -221,7 +221,7 @@ class SubscriptionSession:
                 async for payload in generator:
                     value = adapter(definition.payload).validate_python(payload)
                     message = self._codec.encode(
-                        RpcNotification(
+                        NotificationEnvelope(
                             method=definition.name,
                             params={
                                 "streamId": subscription_id,
@@ -252,14 +252,14 @@ class SubscriptionSession:
         subscription_id: str,
         *,
         complete: bool,
-        error: RpcErrorData | None = None,
+        error: CallErrorData | None = None,
     ) -> None:
         params: dict[str, Any] = {"streamId": subscription_id, "complete": complete}
         if error is not None:
             params["error"] = error.model_dump(mode="json", exclude_none=True)
         await self._send_notification(
             name,
-            self._codec.encode(RpcNotification(method=name, params=params)),
+            self._codec.encode(NotificationEnvelope(method=name, params=params)),
         )
 
     async def _send_notification(self, name: str, message: str) -> None:
@@ -270,11 +270,11 @@ class SubscriptionSession:
 
 
 def _params(
-    definition: RpcSubscriptionDefinition, raw: dict[str, Any]
+    definition: SubscriptionDefinition, raw: dict[str, Any]
 ) -> BaseModel | None:
     if definition.params is None:
         if raw:
-            raise RpcInvalidParamsError(message="Stream takes no params")
+            raise InvalidParamsError(message="Stream takes no params")
         return None
     try:
         validated = adapter(definition.params).validate_python(raw)
@@ -287,4 +287,4 @@ def _params(
             )
         return cast(BaseModel, validated)
     except ValidationError as error:
-        raise RpcInvalidParamsError(error) from error
+        raise InvalidParamsError(error) from error

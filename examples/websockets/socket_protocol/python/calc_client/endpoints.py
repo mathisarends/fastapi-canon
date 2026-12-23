@@ -6,14 +6,14 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from calc_client.internal import (
-    RpcServerInfo,
-    RpcServerVariable,
-    RpcTransportDescriptor,
+    WebSocketServerInfo,
+    WebSocketServerVariable,
+    WebSocketTransportDescriptor,
 )
 
 
 class ServerName(StrEnum):
-    RPC = "rpc"
+    WEBSOCKET = "websocket"
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,15 +24,15 @@ class Endpoint:
 
 
 _SERVERS = {
-    ServerName.RPC: RpcServerInfo(
-        name="rpc",
-        url="{baseUrl}/calculator/rpc",
+    ServerName.WEBSOCKET: WebSocketServerInfo(
+        name="websocket",
+        url="{baseUrl}/calculator/ws",
         variables={
-            "baseUrl": RpcServerVariable(
+            "baseUrl": WebSocketServerVariable(
                 default="{baseUrl}",
             ),
         },
-        transport=RpcTransportDescriptor(
+        transport=WebSocketTransportDescriptor(
             type="websocket",
             message_encoding="json",
             options={"frameType": "text"},
@@ -58,12 +58,12 @@ def endpoint(
     )
 
 
-def rpc(
+def websocket(
     *,
     base_url: str = "{baseUrl}",
 ) -> Endpoint:
     return endpoint(
-        ServerName.RPC,
+        ServerName.WEBSOCKET,
         {
             "baseUrl": base_url,
         },

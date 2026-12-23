@@ -4,24 +4,24 @@ from collections.abc import AsyncIterator
 import pytest
 from fastapi_canon import Error, WebSocketNamespace
 from fastapi_canon.errors import ErrorConfigurationError
-from fastapi_canon.websockets.definition import RpcDefinition
-from fastapi_canon.websockets.envelopes import RpcFailure
+from fastapi_canon.websockets.definition import ServiceDefinition
+from fastapi_canon.websockets.envelopes import CallFailure
 from fastapi_canon.websockets.errors import (
-    RpcErrorCode,
-    RpcInternalError,
-    RpcInvalidParamsError,
-    RpcInvalidRequestError,
-    RpcMethodNotFoundError,
-    RpcParseError,
-    RpcRequestCancelledError,
-    RpcRequestTimeoutError,
-    RpcServerShuttingDownError,
+    CallErrorCode,
+    InternalError,
+    InvalidParamsError,
+    InvalidRequestError,
+    MethodNotFoundError,
+    ParseError,
+    RequestCancelledError,
+    RequestTimeoutError,
+    ServerShuttingDownError,
 )
 from fastapi_canon.websockets.namespace import combine_namespaces
 from pydantic import BaseModel, ValidationError
 
 from tests.fixtures.contracts import contract_of
-from tests.fixtures.rpc import server_for
+from tests.fixtures.websocket_calls import server_for
 
 
 class TaskRef(BaseModel):
@@ -82,7 +82,7 @@ def _task_namespace() -> WebSocketNamespace:
 
 async def _call(
     namespace: WebSocketNamespace, method: str, task_id: int | None = None
-) -> RpcFailure:
+) -> CallFailure:
     response = await server_for(namespace).handle(
         {
             "jsonrpc": "2.0",
@@ -91,53 +91,55 @@ async def _call(
             "params": {} if task_id is None else {"task_id": task_id},
         }
     )
-    assert isinstance(response, RpcFailure)
+    assert isinstance(response, CallFailure)
     return response
 
 
 @pytest.mark.parametrize(
-    ("error", "rpc_code", "code", "message"),
+    ("error", "numeric_code", "code", "message"),
     [
-        (RpcParseError(), RpcErrorCode.PARSE_ERROR, "parse_error", "Parse error"),
+        (ParseError(), CallErrorCode.PARSE_ERROR, "parse_error", "Parse error"),
         (
-            RpcInvalidRequestError(),
-            RpcErrorCode.INVALID_REQUEST,
+            InvalidRequestError(),
+            CallErrorCode.INVALID_REQUEST,
             "invalid_request",
             "Invalid request",
         ),
         (
-            RpcInternalError(),
-            RpcErrorCode.INTERNAL_ERROR,
+            InternalError(),
+            CallErrorCode.INTERNAL_ERROR,
             "internal_error",
             "Internal error",
         ),
         (
-            RpcRequestTimeoutError(),
-            RpcErrorCode.SERVER_ERROR,
+            RequestTimeoutError(),
+            CallErrorCode.SERVER_ERROR,
             "request_timeout",
             "Request timeout",
         ),
         (
-            RpcRequestCancelledError(),
-            RpcErrorCode.REQUEST_CANCELLED,
+            RequestCancelledError(),
+            CallErrorCode.REQUEST_CANCELLED,
             "request_cancelled",
             "Request cancelled",
         ),
         (
-            RpcServerShuttingDownError(),
-            RpcErrorCode.SERVER_ERROR,
+            ServerShuttingDownError(),
+            CallErrorCode.SERVER_ERROR,
             "server_shutting_down",
             "Server shutting down",
         ),
     ],
     ids=lambda value: value if isinstance(value, str) else "",
 )
-def test_builtin_errors_have_stable_wire_codes(error, rpc_code, code, message) -> None:
-    assert RpcFailure.from_error(7, error).model_dump(mode="json") == {
+def test_builtin_errors_have_stable_wire_codes(
+    error, numeric_code, code, message
+) -> None:
+    assert CallFailure.from_error(7, error).model_dump(mode="json") == {
         "jsonrpc": "2.0",
         "id": 7,
         "error": {
-            "code": rpc_code,
+            "code": numeric_code,
             "message": message,
             "data": {"code": code, "details": None},
         },
@@ -154,13 +156,13 @@ def test_builtin_errors_have_stable_wire_codes(error, rpc_code, code, message) -
 def test_only_none_selects_the_default_error_message(
     message: str | None, expected: str
 ) -> None:
-    failure = RpcFailure.from_error(1, RpcInvalidRequestError(message=message))
+    failure = CallFailure.from_error(1, InvalidRequestError(message=message))
     assert failure.error.message == expected
 
 
 def test_method_not_found_names_the_method() -> None:
-    failure = RpcFailure.from_error(1, RpcMethodNotFoundError("tasks.missing"))
-    assert failure.error.code == RpcErrorCode.METHOD_NOT_FOUND
+    failure = CallFailure.from_error(1, MethodNotFoundError("tasks.missing"))
+    assert failure.error.code == CallErrorCode.METHOD_NOT_FOUND
     assert failure.model_dump(mode="json")["error"]["data"] == {
         "code": "method_not_found",
         "details": {"method": "tasks.missing"},
@@ -173,12 +175,12 @@ def test_invalid_params_has_structured_issues() -> None:
 
     with pytest.raises(ValidationError) as caught:
         Input.model_validate({})
-    error = RpcInvalidParamsError(caught.value)
+    error = InvalidParamsError(caught.value)
     assert error.code == "invalid_params"
     assert error.message == "Invalid params at params.name: Field required"
     assert error.details.issues[0].loc == ["name"]
 
-    manual = RpcInvalidParamsError(message="Invalid domain value")
+    manual = InvalidParamsError(message="Invalid domain value")
     assert manual.details.issues == []
     assert manual.message == "Invalid domain value"
 
@@ -188,7 +190,7 @@ async def test_declared_errors_answer_with_a_problem() -> None:
     locked = await _call(_task_namespace(), "tasks.update", 1)
 
     assert missing.model_dump(mode="json")["error"] == {
-        "code": RpcErrorCode.SERVER_ERROR,
+        "code": CallErrorCode.SERVER_ERROR,
         "message": "Task not found",
         "data": {
             "problem": {
@@ -199,7 +201,7 @@ async def test_declared_errors_answer_with_a_problem() -> None:
             }
         },
     }
-    assert locked.error.code == RpcErrorCode.SERVER_ERROR
+    assert locked.error.code == CallErrorCode.SERVER_ERROR
     assert locked.error.message == "Task locked"
     assert locked.error.data.problem.code == "task_locked"
     assert locked.error.data.problem.detail == "Locked by ada"
@@ -208,7 +210,7 @@ async def test_declared_errors_answer_with_a_problem() -> None:
 async def test_errors_of_another_method_stay_internal(caplog) -> None:
     response = await _call(_task_namespace(), "tasks.lock", 2)
 
-    assert response.error.code == RpcErrorCode.INTERNAL_ERROR
+    assert response.error.code == CallErrorCode.INTERNAL_ERROR
     assert response.error.message == "Internal error"
     assert response.error.data.code == "internal_error"
     assert "tasks.lock raised undeclared error task_locked" in caplog.text
@@ -238,19 +240,19 @@ async def test_an_error_that_fails_to_render_becomes_an_internal_error(caplog) -
     with caplog.at_level(logging.ERROR):
         failure = await _call(tasks, "tasks.update")
 
-    assert failure.error.code == RpcErrorCode.INTERNAL_ERROR
+    assert failure.error.code == CallErrorCode.INTERNAL_ERROR
     assert "task_locked failed to render for operation tasks.update" in caplog.text
 
 
 def test_contract_describes_inherited_and_local_errors() -> None:
-    service = RpcDefinition()
+    service = ServiceDefinition()
     service.socket("/tasks", namespaces=(_task_namespace(),))
     document = contract_of(service).to_openrpc()
 
     update = next(m for m in document["methods"] if m["name"] == "tasks.update")
     assert update["errors"] == [
         {
-            "code": RpcErrorCode.SERVER_ERROR,
+            "code": CallErrorCode.SERVER_ERROR,
             "message": error.title,
             "x-canon-code": error.code,
             "x-canon-problem-schema": {
@@ -382,8 +384,8 @@ def test_conflicting_namespace_errors_are_rejected_at_creation() -> None:
     "raises",
     [
         pytest.param([TaskNotFound], id="exception-class"),
-        pytest.param([RpcInternalError], id="protocol-error"),
-        pytest.param([RpcInternalError()], id="protocol-error-instance"),
+        pytest.param([InternalError], id="protocol-error"),
+        pytest.param([InternalError()], id="protocol-error-instance"),
     ],
 )
 def test_raises_only_accepts_errors(raises) -> None:
@@ -391,7 +393,7 @@ def test_raises_only_accepts_errors(raises) -> None:
         WebSocketNamespace("tasks", raises=raises)
 
 
-@pytest.mark.parametrize("owner", [RpcDefinition, WebSocketNamespace])
+@pytest.mark.parametrize("owner", [ServiceDefinition, WebSocketNamespace])
 @pytest.mark.parametrize("removed", ["errors", "rejects", "error_mapper"])
 def test_error_mappings_beside_raises_are_removed(owner, removed) -> None:
     with pytest.raises(TypeError, match=removed):

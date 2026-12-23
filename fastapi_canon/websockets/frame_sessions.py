@@ -16,12 +16,12 @@ from .connection import (
 )
 from .constants import LOGGER_NAME
 from .dependencies import call_scope
-from .endpoints import RpcSocketEndpoint, RpcStreamEndpoint
+from .endpoints import SocketEndpoint, StreamEndpoint
 from .errors import declared_close
 from .handshakes import AcceptedConnection
 from .middleware import record_error
 from .sockets import MessageType, Socket
-from .streams import BinaryInput, BinaryOutput, RpcInputEndMessage
+from .streams import BinaryInput, BinaryOutput, InputEndMessage
 
 logger: logging.Logger = logging.getLogger(LOGGER_NAME)
 
@@ -53,7 +53,7 @@ def request_session_close(
 
 
 def failure_close(
-    error: Exception, endpoint: RpcStreamEndpoint | RpcSocketEndpoint
+    error: Exception, endpoint: StreamEndpoint | SocketEndpoint
 ) -> tuple[ConnectionClose, str]:
     failures = leaf_exceptions(error)
     failure = next((e for e in failures if not isinstance(e, Disconnect)), None)
@@ -78,7 +78,7 @@ def leaf_exceptions(error: Exception) -> list[Exception]:
 
 def is_input_end(frame: str) -> bool:
     try:
-        RpcInputEndMessage.model_validate_json(frame)
+        InputEndMessage.model_validate_json(frame)
     except ValidationError:
         return False
     return True
@@ -86,7 +86,7 @@ def is_input_end(frame: str) -> bool:
 
 class StreamSession:
     def __init__(
-        self, accepted: AcceptedConnection[RpcStreamEndpoint], limits: Limits
+        self, accepted: AcceptedConnection[StreamEndpoint], limits: Limits
     ) -> None:
         self.accepted = accepted
         self.socket = accepted.socket
@@ -257,7 +257,7 @@ class StreamSession:
 
 class SocketSession:
     def __init__(
-        self, accepted: AcceptedConnection[RpcSocketEndpoint], limits: Limits
+        self, accepted: AcceptedConnection[SocketEndpoint], limits: Limits
     ) -> None:
         self.accepted = accepted
         self.socket = accepted.socket
@@ -392,5 +392,5 @@ class SocketSession:
             self.client_disconnected(error)
         except Exception as error:
             record_error(error)
-            logger.exception("RPC socket reader failed")
+            logger.exception("WebSocket reader failed")
             self.request_close(ConnectionClose.INTERNAL_ERROR, "Internal error")

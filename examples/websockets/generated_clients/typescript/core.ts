@@ -3,7 +3,7 @@
 // Regenerate it from the OpenRPC document instead.
 
 import { ProblemError, TransportError, parseProblem } from "./problem.js";
-import type { RpcTransport as BaseRpcTransport } from "./transport.js";
+import type { ClientTransport as BaseClientTransport } from "./transport.js";
 import type {
   BinaryInputTransport,
   BinaryStreamEndpoint,
@@ -44,7 +44,7 @@ export function resolveEndpointUrl(
 
 const streamOpened = Symbol("stream opened");
 
-export class RpcStream<Payload>
+export class WebSocketStream<Payload>
   implements AsyncIterableIterator<Payload>, AsyncDisposable
 {
   readonly closed: Promise<void>;
@@ -97,29 +97,29 @@ export class RpcStream<Payload>
   }
 }
 
-export type RpcRequestOptions = {
+export type WebSocketRequestOptions = {
   readonly signal?: AbortSignal | undefined;
   readonly metadata?: Readonly<Record<string, string>> | undefined;
 };
 
-export type RpcConnectionState =
+export type WebSocketConnectionState =
   "connecting" | "connected" | "reconnecting" | "closed";
 
-export type RpcNotificationOverflowHandler = (
+export type WebSocketNotificationOverflowHandler = (
   method: string | undefined,
   dropped: number,
   source: "transport" | "subscriber",
 ) => void;
 
-export type RpcTransport = Omit<
-  BaseRpcTransport,
+export type ClientTransport = Omit<
+  BaseClientTransport,
   "request" | "notifications"
 > & {
   notifications(signal?: AbortSignal): AsyncIterable<unknown>;
   request(
     method: string,
     params?: object,
-    options?: RpcRequestOptions,
+    options?: WebSocketRequestOptions,
   ): Promise<unknown>;
 };
 
@@ -128,7 +128,7 @@ export type JsonValue =
 
 declare const routeTypes: unique symbol;
 
-export type RpcRouteInfo<
+export type WebSocketRouteInfo<
   Params extends object | undefined = object | undefined,
   Result = unknown,
 > = {
@@ -138,58 +138,60 @@ export type RpcRouteInfo<
   readonly server?: string | undefined;
   readonly errorMapper?:
     | ((
-        rpcCode: number,
+        numericCode: number,
         code: string,
         message: string,
         details?: unknown,
         problem?: unknown,
-      ) => RpcRemoteError | ProblemError)
+      ) => WebSocketRemoteError | ProblemError)
     | undefined;
   readonly [routeTypes]?: readonly [Params, Result] | undefined;
 };
 
-export type RpcNotificationInfo<Payload = unknown> = RpcRouteInfo<
+export type WebSocketNotificationInfo<Payload = unknown> = WebSocketRouteInfo<
   undefined,
   Payload
 >;
 
-type RouteParams<Route extends RpcRouteInfo> =
-  Route extends RpcRouteInfo<infer Params, unknown> ? Params : never;
+type RouteParams<Route extends WebSocketRouteInfo> =
+  Route extends WebSocketRouteInfo<infer Params, unknown> ? Params : never;
 
-type RouteResult<Route extends RpcRouteInfo> =
-  Route extends RpcRouteInfo<object | undefined, infer Result> ? Result : never;
+type RouteResult<Route extends WebSocketRouteInfo> =
+  Route extends WebSocketRouteInfo<object | undefined, infer Result>
+    ? Result
+    : never;
 
 export function defineRoute<Params extends object | undefined, Result>(
-  route: Omit<RpcRouteInfo, typeof routeTypes>,
-): RpcRouteInfo<Params, Result> {
+  route: Omit<WebSocketRouteInfo, typeof routeTypes>,
+): WebSocketRouteInfo<Params, Result> {
   return route;
 }
 
 export function defineNotification<Payload>(
-  route: Omit<RpcRouteInfo, typeof routeTypes>,
-): RpcNotificationInfo<Payload> {
+  route: Omit<WebSocketRouteInfo, typeof routeTypes>,
+): WebSocketNotificationInfo<Payload> {
   return route;
 }
 
-export type RpcClientCallOutcome =
+export type WebSocketClientCallOutcome =
   | { readonly result: unknown; readonly duration: number }
   | { readonly error: unknown; readonly duration: number };
 
-export type RpcClientCall = {
-  readonly route: RpcRouteInfo;
+export type WebSocketClientCall = {
+  readonly route: WebSocketRouteInfo;
   params?: object | undefined;
   readonly metadata: Record<string, string>;
   readonly server?: string | undefined;
   readonly attempt: number;
   readonly callId: string;
-  transport?: RpcTransport | undefined;
-  outcome?: RpcClientCallOutcome | undefined;
+  transport?: ClientTransport | undefined;
+  outcome?: WebSocketClientCallOutcome | undefined;
   readonly duration?: number | undefined;
 };
 
-export type RpcClientMiddleware = {
+export type WebSocketClientMiddleware = {
   request(
-    call: RpcClientCall,
+    call: WebSocketClientCall,
     next: () => Promise<unknown>,
   ): void | Promise<unknown>;
 };
@@ -254,13 +256,13 @@ type NotificationHub = {
 };
 
 /** Where the client gets the transport of one server from. */
-export type RpcTransportSource = {
+export type WebSocketTransportSource = {
   retryDelay?(retry: number): number;
   readonly requestTimeoutMs?: number | undefined;
   readonly closed?: Promise<unknown> | undefined;
-  readonly state?: RpcConnectionState | undefined;
-  readonly states?: ReadonlyMap<string, RpcConnectionState> | undefined;
-  get(server?: string): Promise<RpcTransport>;
+  readonly state?: WebSocketConnectionState | undefined;
+  readonly states?: ReadonlyMap<string, WebSocketConnectionState> | undefined;
+  get(server?: string): Promise<ClientTransport>;
   close(): Promise<void>;
 };
 
@@ -270,14 +272,14 @@ type PoolEndpoint = {
   readonly subprotocols?: readonly string[] | undefined;
 };
 
-type RpcCredentialRenewal = (context: {
+type WebSocketCredentialRenewal = (context: {
   readonly endpoint: PoolEndpoint;
   readonly signal: AbortSignal;
 }) => void | Promise<void>;
 
 function credentialsExpired(error: unknown): boolean {
   return (
-    error instanceof RpcConnectionLostError &&
+    error instanceof WebSocketConnectionLostError &&
     error.code === 1008 &&
     error.reason === "credentials_expired"
   );
@@ -289,20 +291,20 @@ function credentialsExpired(error: unknown): boolean {
  * A client that only talks to one server never opens the sockets of the
  * others; `openAll` connects them up front instead, in parallel.
  */
-export class RpcTransportPool implements RpcTransportSource {
+export class WebSocketTransportPool implements WebSocketTransportSource {
   readonly #endpoints: ReadonlyMap<string, PoolEndpoint>;
   readonly #open: (
     endpoint: PoolEndpoint,
     signal: AbortSignal,
-  ) => Promise<RpcTransport>;
-  readonly #transports = new Map<string, Promise<RpcTransport>>();
-  readonly #live = new Map<string, RpcTransport>();
+  ) => Promise<ClientTransport>;
+  readonly #transports = new Map<string, Promise<ClientTransport>>();
+  readonly #live = new Map<string, ClientTransport>();
   readonly #controllers = new Map<string, AbortController>();
-  readonly #failed = new WeakSet<RpcTransport>();
+  readonly #failed = new WeakSet<ClientTransport>();
   readonly #everConnected = new Set<string>();
   readonly #pendingRenewals = new Set<string>();
-  readonly #onCredentialsExpired?: RpcCredentialRenewal | undefined;
-  readonly #states = new Map<string, RpcConnectionState>();
+  readonly #onCredentialsExpired?: WebSocketCredentialRenewal | undefined;
+  readonly #states = new Map<string, WebSocketConnectionState>();
   readonly #failures = new Map<string, unknown>();
   readonly reconnect: boolean;
   readonly requestTimeoutMs?: number | undefined;
@@ -312,7 +314,11 @@ export class RpcTransportPool implements RpcTransportSource {
   readonly #shouldRetry?: ((error: unknown) => boolean) | undefined;
   readonly #random: () => number;
   readonly #onStateChange?:
-    | ((server: string, state: RpcConnectionState, error?: unknown) => void)
+    | ((
+        server: string,
+        state: WebSocketConnectionState,
+        error?: unknown,
+      ) => void)
     | undefined;
   readonly closed: Promise<unknown>;
   readonly #resolveClosed: (error?: unknown) => void;
@@ -321,7 +327,7 @@ export class RpcTransportPool implements RpcTransportSource {
   retryDelay(retry: number): number {
     const fraction = this.#random();
     if (!Number.isFinite(fraction) || fraction < 0 || fraction > 1)
-      throw new RpcTransportError(
+      throw new WebSocketTransportError(
         "reconnectRandom must return a value between 0 and 1",
       );
     return (
@@ -337,16 +343,20 @@ export class RpcTransportPool implements RpcTransportSource {
     readonly open: (
       endpoint: PoolEndpoint,
       signal: AbortSignal,
-    ) => Promise<RpcTransport>;
+    ) => Promise<ClientTransport>;
     readonly reconnect?: boolean | undefined;
-    readonly onCredentialsExpired?: RpcCredentialRenewal | undefined;
+    readonly onCredentialsExpired?: WebSocketCredentialRenewal | undefined;
     readonly reconnectInitialDelayMs?: number | undefined;
     readonly reconnectMaxDelayMs?: number | undefined;
     readonly reconnectMaxAttempts?: number | null | undefined;
     readonly reconnectShouldRetry?: ((error: unknown) => boolean) | undefined;
     readonly reconnectRandom?: (() => number) | undefined;
     readonly onStateChange?:
-      | ((server: string, state: RpcConnectionState, error?: unknown) => void)
+      | ((
+          server: string,
+          state: WebSocketConnectionState,
+          error?: unknown,
+        ) => void)
       | undefined;
     readonly requestTimeoutMs?: number | null | undefined;
   }) {
@@ -372,13 +382,13 @@ export class RpcTransportPool implements RpcTransportSource {
       this.#initialDelayMs <= 0 ||
       this.#maxDelayMs < this.#initialDelayMs
     ) {
-      throw new RpcTransportError("Invalid reconnect backoff delays");
+      throw new WebSocketTransportError("Invalid reconnect backoff delays");
     }
     if (
       this.#maxAttempts !== undefined &&
       (!Number.isInteger(this.#maxAttempts) || this.#maxAttempts < 0)
     ) {
-      throw new RpcTransportError(
+      throw new WebSocketTransportError(
         "reconnectMaxAttempts must be non-negative or null",
       );
     }
@@ -391,11 +401,11 @@ export class RpcTransportPool implements RpcTransportSource {
     this.#resolveClosed = resolveClosed;
   }
 
-  get states(): ReadonlyMap<string, RpcConnectionState> {
+  get states(): ReadonlyMap<string, WebSocketConnectionState> {
     return new Map(this.#states);
   }
 
-  get state(): RpcConnectionState {
+  get state(): WebSocketConnectionState {
     if (this.#closed || this.#failures.size) return "closed";
     const states = [...this.#states.values()];
     if (states.includes("reconnecting")) return "reconnecting";
@@ -405,7 +415,7 @@ export class RpcTransportPool implements RpcTransportSource {
 
   #transition(
     name: string,
-    state: RpcConnectionState,
+    state: WebSocketConnectionState,
     error?: unknown,
     first = false,
   ): void {
@@ -416,10 +426,10 @@ export class RpcTransportPool implements RpcTransportSource {
       const returned: unknown = this.#onStateChange?.(name, state, error);
       if (returned instanceof Promise)
         void returned.catch((error) =>
-          console.error("RPC state callback failed", error),
+          console.error("WebSocket state callback failed", error),
         );
     } catch (error) {
-      console.error("RPC state callback failed", error);
+      console.error("WebSocket state callback failed", error);
     }
   }
 
@@ -428,12 +438,12 @@ export class RpcTransportPool implements RpcTransportSource {
       try {
         return this.#shouldRetry(error);
       } catch (error) {
-        console.error("RPC retry classifier failed", error);
+        console.error("WebSocket retry classifier failed", error);
         return false;
       }
     }
-    if (error instanceof RpcConnectError) return !error.permanent;
-    if (error instanceof RpcConnectionLostError)
+    if (error instanceof WebSocketConnectError) return !error.permanent;
+    if (error instanceof WebSocketConnectionLostError)
       return (
         credentialsExpired(error) ||
         ![1002, 1003, 1007, 1008, 1009].includes(error.code ?? 0)
@@ -447,7 +457,7 @@ export class RpcTransportPool implements RpcTransportSource {
     this.#transition(name, "closed", error);
   }
 
-  #drop(name: string, transport: RpcTransport, error?: unknown): void {
+  #drop(name: string, transport: ClientTransport, error?: unknown): void {
     if (this.#closed || this.#live.get(name) !== transport) return;
     this.#failed.add(transport);
     this.#live.delete(name);
@@ -467,7 +477,7 @@ export class RpcTransportPool implements RpcTransportSource {
     if (!this.#closed) this.#start(name);
   }
 
-  #start(name: string): Promise<RpcTransport> {
+  #start(name: string): Promise<ClientTransport> {
     let transport = this.#transports.get(name);
     if (transport === undefined) {
       transport = this.#connect(name);
@@ -482,7 +492,7 @@ export class RpcTransportPool implements RpcTransportSource {
     return transport;
   }
 
-  async get(server?: string): Promise<RpcTransport> {
+  async get(server?: string): Promise<ClientTransport> {
     if (this.#closed) throw this.#closedError();
     const name = this.#serverName(server);
     if (this.#failures.has(name))
@@ -493,19 +503,19 @@ export class RpcTransportPool implements RpcTransportSource {
     return transport;
   }
 
-  isDisconnected(transport: RpcTransport): boolean {
+  isDisconnected(transport: ClientTransport): boolean {
     return this.#failed.has(transport);
   }
 
-  #closedError(): RpcConnectionLostError {
-    return new RpcConnectionLostError(
+  #closedError(): WebSocketConnectionLostError {
+    return new WebSocketConnectionLostError(
       false,
       undefined,
-      "The RPC client is closed",
+      "The WebSocket client is closed",
     );
   }
 
-  async #connect(name: string): Promise<RpcTransport> {
+  async #connect(name: string): Promise<ClientTransport> {
     const closing = new AbortController();
     this.#controllers.set(name, closing);
     const recovering = this.#everConnected.has(name);
@@ -526,7 +536,7 @@ export class RpcTransportPool implements RpcTransportSource {
       while (!this.#closed) {
         attempts++;
         const attempt = new AbortController();
-        let opened: RpcTransport | undefined;
+        let opened: ClientTransport | undefined;
         try {
           const opening = this.#open(endpoint, attempt.signal);
           void opening.then(
@@ -563,10 +573,10 @@ export class RpcTransportPool implements RpcTransportSource {
         } catch (cause) {
           if (this.#closed) throw this.#closedError();
           const error =
-            cause instanceof RpcClientError &&
-            !(cause instanceof RpcRequestTimeoutError)
+            cause instanceof WebSocketClientError &&
+            !(cause instanceof WebSocketRequestTimeoutError)
               ? cause
-              : RpcConnectError.fromCause(cause);
+              : WebSocketConnectError.fromCause(cause);
           if (
             !recovering ||
             !this.reconnect ||
@@ -578,7 +588,7 @@ export class RpcTransportPool implements RpcTransportSource {
           }
           const fraction = this.#random();
           if (!Number.isFinite(fraction) || fraction < 0 || fraction > 1) {
-            throw new RpcTransportError(
+            throw new WebSocketTransportError(
               "reconnectRandom must return a value between 0 and 1",
             );
           }
@@ -640,35 +650,35 @@ export class RpcTransportPool implements RpcTransportSource {
   #serverName(server?: string): string {
     if (server !== undefined) {
       if (this.#endpoints.has(server)) return server;
-      throw new RpcTransportError(
+      throw new WebSocketTransportError(
         `No endpoint is configured for server ${server}`,
       );
     }
     if (this.#endpoints.size === 1) return [...this.#endpoints.keys()][0];
-    throw new RpcTransportError(
+    throw new WebSocketTransportError(
       "The route has no server and cannot be dispatched across multiple transports",
     );
   }
 }
 
-class StaticTransports implements RpcTransportSource {
-  readonly #single?: RpcTransport | undefined;
-  readonly #transports?: Readonly<Record<string, RpcTransport>> | undefined;
+class StaticTransports implements WebSocketTransportSource {
+  readonly #single?: ClientTransport | undefined;
+  readonly #transports?: Readonly<Record<string, ClientTransport>> | undefined;
 
   constructor(
-    transport: RpcTransport | Readonly<Record<string, RpcTransport>>,
+    transport: ClientTransport | Readonly<Record<string, ClientTransport>>,
   ) {
     if (isTransport(transport)) this.#single = transport;
     else this.#transports = transport;
   }
 
-  get(server?: string): Promise<RpcTransport> {
+  get(server?: string): Promise<ClientTransport> {
     if (this.#single !== undefined) return Promise.resolve(this.#single);
     if (server !== undefined) {
       const transport = this.#transports?.[server];
       if (transport !== undefined) return Promise.resolve(transport);
       return Promise.reject(
-        new RpcTransportError(
+        new WebSocketTransportError(
           `No transport is configured for server ${server}`,
         ),
       );
@@ -676,7 +686,7 @@ class StaticTransports implements RpcTransportSource {
     const transports = Object.values(this.#transports ?? {});
     if (transports.length === 1) return Promise.resolve(transports[0]);
     return Promise.reject(
-      new RpcTransportError(
+      new WebSocketTransportError(
         "The route has no server and cannot be dispatched across multiple transports",
       ),
     );
@@ -690,12 +700,12 @@ class StaticTransports implements RpcTransportSource {
   }
 }
 
-type RpcErrorOptions = { readonly cause?: unknown };
+type WebSocketErrorOptions = { readonly cause?: unknown };
 
-export class RpcClientError extends TransportError {
+export class WebSocketClientError extends TransportError {
   declare readonly cause?: unknown;
 
-  constructor(message: string, options?: RpcErrorOptions) {
+  constructor(message: string, options?: WebSocketErrorOptions) {
     super(message);
     if (options && "cause" in options) {
       Object.defineProperty(this, "cause", {
@@ -708,61 +718,64 @@ export class RpcClientError extends TransportError {
   }
 }
 
-export class RpcTransportError extends RpcClientError {}
+export class WebSocketTransportError extends WebSocketClientError {}
 
-export class RpcResponseValidationError extends RpcClientError {
+export class WebSocketResponseValidationError extends WebSocketClientError {
   constructor(
     readonly method: string,
-    options?: RpcErrorOptions,
+    options?: WebSocketErrorOptions,
   ) {
-    super(`Invalid response for RPC method ${method}`, options);
+    super(`Invalid response for WebSocket method ${method}`, options);
   }
 }
 
-export class RpcRequestTimeoutError extends RpcTransportError {
+export class WebSocketRequestTimeoutError extends WebSocketTransportError {
   constructor(
     readonly method: string,
     readonly timeout: number | undefined,
   ) {
     super(
-      `RPC request ${method} timed out after ${timeout}ms (request timeout)`,
+      `WebSocket request ${method} timed out after ${timeout}ms (request timeout)`,
     );
   }
 }
 
-export class RpcConnectionLostError extends RpcTransportError {
+export class WebSocketConnectionLostError extends WebSocketTransportError {
   constructor(
     readonly sent: boolean,
     readonly code: number | undefined = undefined,
     readonly reason = "",
-    options?: RpcErrorOptions,
+    options?: WebSocketErrorOptions,
   ) {
-    super(`RPC connection lost (${code}): ${reason}`, options);
+    super(`WebSocket connection lost (${code}): ${reason}`, options);
   }
 
-  static fromCause(error: unknown, sent: boolean): RpcConnectionLostError {
+  static fromCause(
+    error: unknown,
+    sent: boolean,
+  ): WebSocketConnectionLostError {
     const { code, reason } = closeInfo(error);
-    return new RpcConnectionLostError(sent, code, reason, {
+    return new WebSocketConnectionLostError(sent, code, reason, {
       cause:
-        error instanceof RpcConnectionLostError
+        error instanceof WebSocketConnectionLostError
           ? (error.cause ?? error)
           : error,
     });
   }
 }
 
-export class RpcConnectError extends RpcTransportError {
+export class WebSocketConnectError extends WebSocketTransportError {
   constructor(
     message: string,
     readonly permanent = false,
     readonly status: number | undefined = undefined,
     readonly code: number | undefined = undefined,
-    options?: RpcErrorOptions,
+    options?: WebSocketErrorOptions,
   ) {
     super(message, options);
   }
 
-  static fromCause(error: unknown): RpcConnectError {
+  static fromCause(error: unknown): WebSocketConnectError {
     const source = errorObject(error);
     const response = errorObject(source.response);
     const value =
@@ -773,8 +786,8 @@ export class RpcConnectError extends RpcTransportError {
       source.status;
     const status = typeof value === "number" ? value : undefined;
     const { code } = closeInfo(error);
-    return new RpcConnectError(
-      "Could not open the RPC connection",
+    return new WebSocketConnectError(
+      "Could not open the WebSocket connection",
       status === 401 || status === 403 || status === 404 || code === 1008,
       status,
       code,
@@ -808,26 +821,26 @@ function closeInfo(error: unknown): {
   };
 }
 
-export class RpcRemoteError extends RpcClientError {
+export class WebSocketRemoteError extends WebSocketClientError {
   constructor(
-    readonly rpcCode: number,
+    readonly numericCode: number,
     readonly code: string,
     message: string,
     readonly details?: unknown,
   ) {
     super(message);
-    this.name = "RpcRemoteError";
+    this.name = "WebSocketRemoteError";
   }
 }
 
 /** No opener was configured for a stream or socket of this client. */
-export class RpcStreamsUnavailableError extends RpcClientError {}
+export class WebSocketStreamsUnavailableError extends WebSocketClientError {}
 
 /** Raised when a stream or socket ended because the server closed it. */
-export class RpcStreamClosed extends RpcClientError {}
+export class WebSocketStreamClosed extends WebSocketClientError {}
 
 /** Raised when the server closed a stream or socket with an error code. */
-export class RpcStreamFailed extends RpcClientError {
+export class WebSocketStreamFailed extends WebSocketClientError {
   readonly code: number;
   readonly reason: string;
 
@@ -843,25 +856,25 @@ export class RpcStreamFailed extends RpcClientError {
 }
 
 /** Raised when the server refused a stream or socket by policy (1008). */
-export class RpcStreamRefused extends RpcStreamFailed {}
+export class WebSocketStreamRefused extends WebSocketStreamFailed {}
 
-export class RpcClientCore {
-  readonly #middleware: readonly RpcClientMiddleware[];
+export class WebSocketClientCore {
+  readonly #middleware: readonly WebSocketClientMiddleware[];
   readonly #supportsMetadata: boolean;
   readonly #retryAttempts: number;
   readonly #retryAttemptTimeoutMs?: number | undefined;
-  readonly #source: RpcTransportSource;
+  readonly #source: WebSocketTransportSource;
   readonly #closeTransport: boolean;
   readonly streamOpener?: BinaryStreamOpener | undefined;
   readonly socketOpener?: SocketOpener | undefined;
   readonly variables: Readonly<Record<string, string>>;
 
-  readonly #hubs = new WeakMap<RpcTransport, NotificationHub>();
+  readonly #hubs = new WeakMap<ClientTransport, NotificationHub>();
   readonly #activeHubs = new Set<NotificationHub>();
-  readonly #messageStreams = new Set<RpcStream<unknown>>();
+  readonly #messageStreams = new Set<WebSocketStream<unknown>>();
   readonly #closing = new AbortController();
   readonly #notificationQueueSize: number;
-  readonly #onOverflow?: RpcNotificationOverflowHandler | undefined;
+  readonly #onOverflow?: WebSocketNotificationOverflowHandler | undefined;
   #droppedNotifications = 0;
   #overflowCallbackFailed = false;
   #closed = false;
@@ -873,10 +886,10 @@ export class RpcClientCore {
   get closed(): Promise<unknown> {
     return this.#closedPromise;
   }
-  get state(): RpcConnectionState {
+  get state(): WebSocketConnectionState {
     return this.#closed ? "closed" : (this.#source.state ?? "connected");
   }
-  get states(): ReadonlyMap<string, RpcConnectionState> {
+  get states(): ReadonlyMap<string, WebSocketConnectionState> {
     return this.#source.states ?? new Map();
   }
 
@@ -886,17 +899,17 @@ export class RpcClientCore {
 
   constructor(
     transport:
-      | RpcTransport
-      | Readonly<Record<string, RpcTransport>>
-      | RpcTransportSource,
+      | ClientTransport
+      | Readonly<Record<string, ClientTransport>>
+      | WebSocketTransportSource,
     options?: {
       readonly closeTransport?: boolean | undefined;
-      readonly middleware?: readonly RpcClientMiddleware[] | undefined;
+      readonly middleware?: readonly WebSocketClientMiddleware[] | undefined;
       readonly supportsMetadata?: boolean | undefined;
       readonly retryAttempts?: number | undefined;
       readonly retryAttemptTimeoutMs?: number | undefined;
       readonly notificationQueueSize?: number | undefined;
-      readonly onOverflow?: RpcNotificationOverflowHandler | undefined;
+      readonly onOverflow?: WebSocketNotificationOverflowHandler | undefined;
       readonly streamOpener?: BinaryStreamOpener | undefined;
       readonly socketOpener?: SocketOpener | undefined;
       readonly variables?: Readonly<Record<string, string>> | undefined;
@@ -925,7 +938,9 @@ export class RpcClientCore {
       !Number.isInteger(this.#notificationQueueSize) ||
       this.#notificationQueueSize <= 0
     ) {
-      throw new RpcTransportError("notificationQueueSize must be positive");
+      throw new WebSocketTransportError(
+        "notificationQueueSize must be positive",
+      );
     }
     this.streamOpener = options?.streamOpener;
     this.socketOpener = options?.socketOpener;
@@ -938,7 +953,7 @@ export class RpcClientCore {
     signal?: AbortSignal,
   ): Promise<Connection> {
     if (this.streamOpener === undefined) {
-      throw new RpcStreamsUnavailableError(
+      throw new WebSocketStreamsUnavailableError(
         "No binary stream opener configured; pass streamOpener",
       );
     }
@@ -951,7 +966,7 @@ export class RpcClientCore {
           endpoint.direction !== "server-to-client" &&
           (transport.send === undefined || transport.endInput === undefined)
         )
-          throw new RpcStreamsUnavailableError(
+          throw new WebSocketStreamsUnavailableError(
             `The binary stream ${endpoint.name} sends frames, but the stream opener returned a transport without send() and endInput()`,
           );
         return connect(transport as BinaryInputTransport);
@@ -968,7 +983,7 @@ export class RpcClientCore {
     signal?: AbortSignal,
   ): Promise<Connection> {
     if (this.socketOpener === undefined) {
-      throw new RpcStreamsUnavailableError(
+      throw new WebSocketStreamsUnavailableError(
         "No socket opener configured; pass socketOpener",
       );
     }
@@ -980,11 +995,11 @@ export class RpcClientCore {
     );
   }
 
-  async request<Route extends RpcRouteInfo>(
+  async request<Route extends WebSocketRouteInfo>(
     route: Route,
     ...args: undefined extends RouteParams<Route>
-      ? [params?: RouteParams<Route>, options?: RpcRequestOptions]
-      : [params: RouteParams<Route>, options?: RpcRequestOptions]
+      ? [params?: RouteParams<Route>, options?: WebSocketRequestOptions]
+      : [params: RouteParams<Route>, options?: WebSocketRequestOptions]
   ): Promise<RouteResult<Route>> {
     const params = args[0];
     const options = args[1];
@@ -995,7 +1010,11 @@ export class RpcClientCore {
     const callId = String(nextLogicalCallId++);
     const closing = () =>
       controller.abort(
-        new RpcConnectionLostError(false, undefined, "The client was closed"),
+        new WebSocketConnectionLostError(
+          false,
+          undefined,
+          "The client was closed",
+        ),
       );
     this.#closing.signal.addEventListener("abort", closing, { once: true });
     if (this.#closed) closing();
@@ -1020,11 +1039,11 @@ export class RpcClientCore {
             this.#closed ||
             attempt > this.#retryAttempts ||
             !(
-              error instanceof RpcConnectionLostError ||
-              error instanceof RpcRequestTimeoutError
+              error instanceof WebSocketConnectionLostError ||
+              error instanceof WebSocketRequestTimeoutError
             ) ||
             !(
-              (error instanceof RpcConnectionLostError && !error.sent) ||
+              (error instanceof WebSocketConnectionLostError && !error.sent) ||
               route.idempotent
             )
           )
@@ -1065,12 +1084,12 @@ export class RpcClientCore {
   }
 
   async #wireAttempt(
-    route: RpcRouteInfo,
+    route: WebSocketRouteInfo,
     payload: object | undefined,
-    options: RpcRequestOptions | undefined,
+    options: WebSocketRequestOptions | undefined,
     signal: AbortSignal | undefined,
-    knownTransport?: RpcTransport,
-    call?: RpcClientCall,
+    knownTransport?: ClientTransport,
+    call?: WebSocketClientCall,
   ): Promise<unknown> {
     const metadata = validateRequestMetadata(
       call === undefined
@@ -1110,22 +1129,22 @@ export class RpcClientCore {
   }
 
   async #requestAttempt(
-    route: RpcRouteInfo,
+    route: WebSocketRouteInfo,
     payload: object | undefined,
-    options: RpcRequestOptions | undefined,
+    options: WebSocketRequestOptions | undefined,
     signal: AbortSignal | undefined,
     attempt: number,
     callId: string,
-    transport?: RpcTransport,
+    transport?: ClientTransport,
   ): Promise<unknown> {
     const started = performance.now();
     let copied = payload;
-    let inputError: RpcTransportError | undefined;
+    let inputError: WebSocketTransportError | undefined;
     try {
       if (payload !== undefined) copied = JSON.parse(JSON.stringify(payload));
     } catch (cause) {
-      inputError = new RpcTransportError(
-        "RPC request parameters are not JSON serializable",
+      inputError = new WebSocketTransportError(
+        "WebSocket request parameters are not JSON serializable",
         { cause },
       );
     }
@@ -1135,15 +1154,18 @@ export class RpcClientCore {
         options?.metadata === undefined ? {} : options.metadata,
       );
     } catch (cause) {
-      inputError = new RpcTransportError("RPC request metadata is invalid", {
-        cause,
-      });
+      inputError = new WebSocketTransportError(
+        "WebSocket request metadata is invalid",
+        {
+          cause,
+        },
+      );
     }
     const local = new AbortController();
     const abort = () => local.abort(signal?.reason);
     signal?.addEventListener("abort", abort, { once: true });
     if (signal?.aborted) abort();
-    const call: RpcClientCall = {
+    const call: WebSocketClientCall = {
       route,
       params: copied,
       metadata,
@@ -1178,8 +1200,8 @@ export class RpcClientCore {
           );
         } catch (error) {
           retryable =
-            error instanceof RpcConnectionLostError ||
-            error instanceof RpcRequestTimeoutError;
+            error instanceof WebSocketConnectionLostError ||
+            error instanceof WebSocketRequestTimeoutError;
           call.outcome = {
             error,
             duration: (performance.now() - started) / 1000,
@@ -1191,7 +1213,9 @@ export class RpcClientCore {
           if (route.validateResult !== undefined)
             result = route.validateResult(raw);
         } catch (cause) {
-          const error = new RpcResponseValidationError(route.method, { cause });
+          const error = new WebSocketResponseValidationError(route.method, {
+            cause,
+          });
           call.outcome = {
             error,
             duration: (performance.now() - started) / 1000,
@@ -1207,7 +1231,7 @@ export class RpcClientCore {
       let next: Promise<unknown> | undefined;
       const proceed = () => {
         if (next !== undefined)
-          throw new Error("RPC client middleware called next() twice");
+          throw new Error("WebSocket client middleware called next() twice");
         next = invoke(index + 1);
         void next.catch(() => {});
         return next;
@@ -1229,7 +1253,10 @@ export class RpcClientCore {
             await next;
           } catch (original) {
             if (original !== cleanup)
-              console.error("RPC client middleware cleanup failed", cleanup);
+              console.error(
+                "WebSocket client middleware cleanup failed",
+                cleanup,
+              );
             throw original;
           }
         }
@@ -1243,7 +1270,7 @@ export class RpcClientCore {
         throw cleanup;
       }
       if (next === undefined)
-        throw new Error("RPC client middleware must call next()");
+        throw new Error("WebSocket client middleware must call next()");
       return next;
     };
     try {
@@ -1256,8 +1283,8 @@ export class RpcClientCore {
         };
       if (
         transport === undefined &&
-        (error instanceof RpcConnectionLostError ||
-          error instanceof RpcRequestTimeoutError)
+        (error instanceof WebSocketConnectionLostError ||
+          error instanceof WebSocketRequestTimeoutError)
       )
         throw new AttemptFailure(error, retryable);
       throw error;
@@ -1267,7 +1294,7 @@ export class RpcClientCore {
   }
 
   #controlRequest(
-    transport: RpcTransport,
+    transport: ClientTransport,
     method: string,
     params: object | undefined,
     server: string | undefined,
@@ -1299,7 +1326,7 @@ export class RpcClientCore {
   }
 
   notifications<Payload>(
-    route: RpcNotificationInfo<Payload>,
+    route: WebSocketNotificationInfo<Payload>,
   ): AsyncIterable<Payload> {
     return cancellableNotifications((signal) =>
       this.#notificationValues(route, signal),
@@ -1307,10 +1334,10 @@ export class RpcClientCore {
   }
 
   async openMessageStream<Payload>(
-    route: RpcNotificationInfo<Payload>,
+    route: WebSocketNotificationInfo<Payload>,
     params?: object,
     signal?: AbortSignal,
-  ): Promise<RpcStream<Payload>> {
+  ): Promise<WebSocketStream<Payload>> {
     const iterator = cancellableNotifications((closing) =>
       this.#remoteValues(
         route,
@@ -1325,16 +1352,16 @@ export class RpcClientCore {
     try {
       const opened = await iterator.next();
       if (opened.done || opened.value !== streamOpened)
-        throw new RpcTransportError("Invalid stream opening");
-      const stream = new RpcStream<Payload>(iterator);
+        throw new WebSocketTransportError("Invalid stream opening");
+      const stream = new WebSocketStream<Payload>(iterator);
       this.#messageStreams.add(stream);
       void stream.closed.then(() => this.#messageStreams.delete(stream));
       if (this.#closed) {
         await stream.close();
-        throw new RpcConnectionLostError(
+        throw new WebSocketConnectionLostError(
           false,
           undefined,
-          "The RPC client is closed",
+          "The WebSocket client is closed",
         );
       }
       return stream;
@@ -1345,7 +1372,7 @@ export class RpcClientCore {
   }
 
   async *#remoteValues<Payload>(
-    route: RpcNotificationInfo<Payload>,
+    route: WebSocketNotificationInfo<Payload>,
     params?: object,
     signal?: AbortSignal,
   ): AsyncGenerator<Payload | typeof streamOpened> {
@@ -1360,7 +1387,9 @@ export class RpcClientCore {
           this.#notificationQueueSize,
           () => {
             this.#subscriberOverflow(route.method, overflow);
-            throw new RpcTransportError("Stream consumer queue overflowed");
+            throw new WebSocketTransportError(
+              "Stream consumer queue overflowed",
+            );
           },
         ),
       };
@@ -1371,7 +1400,7 @@ export class RpcClientCore {
         this.#activeHubs.add(hub);
       }
       if (hub.ended !== undefined) {
-        throw new RpcTransportError("The notification stream is closed");
+        throw new WebSocketTransportError("The notification stream is closed");
       }
       hub.subscribers.add(subscriber);
       if (!hub.pumping) {
@@ -1394,7 +1423,7 @@ export class RpcClientCore {
           !("streamId" in result) ||
           typeof result.streamId !== "string"
         ) {
-          throw new RpcTransportError("Invalid stream response");
+          throw new WebSocketTransportError("Invalid stream response");
         }
         streamId = result.streamId;
         subscriber.streamId = streamId;
@@ -1429,7 +1458,7 @@ export class RpcClientCore {
                 typeof error.data.code !== "string") &&
                 !("problem" in error.data))
             ) {
-              throw new RpcTransportError("Invalid stream error");
+              throw new WebSocketTransportError("Invalid stream error");
             }
             const problem =
               "problem" in error.data ? error.data.problem : undefined;
@@ -1450,19 +1479,26 @@ export class RpcClientCore {
             }
             if (problem !== undefined)
               throw new ProblemError(parseProblem(problem, true));
-            throw new RpcRemoteError(error.code, code, error.message, details);
+            throw new WebSocketRemoteError(
+              error.code,
+              code,
+              error.message,
+              details,
+            );
           }
           if (!("payload" in values)) {
-            throw new RpcTransportError("Stream notification has no payload");
+            throw new WebSocketTransportError(
+              "Stream notification has no payload",
+            );
           }
           yield values.payload as Payload;
         }
         if (!this.#closed && !signal?.aborted)
-          throw new RpcTransportError("Stream ended without completion");
+          throw new WebSocketTransportError("Stream ended without completion");
       } catch (error) {
         if (this.#closed || signal?.aborted) return;
         if (
-          !(this.#source instanceof RpcTransportPool) ||
+          !(this.#source instanceof WebSocketTransportPool) ||
           !this.#source.reconnect ||
           !this.#source.isDisconnected(transport)
         )
@@ -1506,7 +1542,7 @@ export class RpcClientCore {
   }
 
   async *#notificationValues<Payload>(
-    route: RpcNotificationInfo<Payload>,
+    route: WebSocketNotificationInfo<Payload>,
     signal?: AbortSignal,
   ): AsyncGenerator<Payload> {
     const overflow = { dropped: 0, warned: false };
@@ -1544,7 +1580,7 @@ export class RpcClientCore {
       } catch (error) {
         if (this.#closed || signal?.aborted) return;
         if (
-          !(this.#source instanceof RpcTransportPool) ||
+          !(this.#source instanceof WebSocketTransportPool) ||
           !this.#source.reconnect ||
           !this.#source.isDisconnected(transport)
         )
@@ -1558,7 +1594,7 @@ export class RpcClientCore {
   async #notificationTransport(
     server?: string,
     signal?: AbortSignal,
-  ): Promise<RpcTransport | undefined> {
+  ): Promise<ClientTransport | undefined> {
     if (this.#closed || signal?.aborted) return undefined;
     const waiting = new AbortController();
     const abort = () => waiting.abort();
@@ -1611,11 +1647,11 @@ export class RpcClientCore {
   #overflowFailed(error: unknown): void {
     if (!this.#overflowCallbackFailed) {
       this.#overflowCallbackFailed = true;
-      console.error("RPC overflow callback failed", error);
+      console.error("WebSocket overflow callback failed", error);
     }
   }
 
-  async #pump(transport: RpcTransport, hub: NotificationHub): Promise<void> {
+  async #pump(transport: ClientTransport, hub: NotificationHub): Promise<void> {
     let iterator: AsyncIterator<unknown> | undefined;
     try {
       iterator = transport
@@ -1631,7 +1667,7 @@ export class RpcClientCore {
         if (next.done) break;
         const message = next.value;
         if (!isNotification(message))
-          throw new RpcTransportError(
+          throw new WebSocketTransportError(
             "The transport returned an invalid JSON-RPC notification",
           );
         for (const subscriber of hub.subscribers) {
@@ -1659,9 +1695,10 @@ export class RpcClientCore {
         for (const subscriber of hub.subscribers) subscriber.queue.end();
       } else {
         const failure =
-          error instanceof RpcClientError || error instanceof TransportError
+          error instanceof WebSocketClientError ||
+          error instanceof TransportError
             ? error
-            : RpcConnectionLostError.fromCause(error, false);
+            : WebSocketConnectionLostError.fromCause(error, false);
         hub.ended = { error: failure };
         for (const subscriber of hub.subscribers)
           subscriber.queue.fail(failure);
@@ -1677,12 +1714,12 @@ export class RpcClientCore {
     }
   }
 
-  #transportFor(server?: string): Promise<RpcTransport> {
+  #transportFor(server?: string): Promise<ClientTransport> {
     if (this.#closed)
-      throw new RpcConnectionLostError(
+      throw new WebSocketConnectionLostError(
         false,
         undefined,
-        "The RPC client is closed",
+        "The WebSocket client is closed",
       );
     return this.#source.get(server);
   }
@@ -1844,7 +1881,7 @@ function withTimeout<T>(
       abort();
     } else if (timeoutMs !== undefined) {
       timer = setTimeout(
-        () => fail(new RpcRequestTimeoutError(method, timeoutMs)),
+        () => fail(new WebSocketRequestTimeoutError(method, timeoutMs)),
         timeoutMs,
       );
     }
@@ -1927,7 +1964,7 @@ function duringSetup<T>(
   });
 }
 
-function isTransportSource(value: unknown): value is RpcTransportSource {
+function isTransportSource(value: unknown): value is WebSocketTransportSource {
   return (
     typeof value === "object" &&
     value !== null &&
@@ -1937,7 +1974,7 @@ function isTransportSource(value: unknown): value is RpcTransportSource {
   );
 }
 
-function isTransport(value: unknown): value is RpcTransport {
+function isTransport(value: unknown): value is ClientTransport {
   return (
     typeof value === "object" &&
     value !== null &&

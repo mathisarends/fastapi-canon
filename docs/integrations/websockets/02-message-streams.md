@@ -24,7 +24,7 @@ async def progress(job_id: str) -> AsyncIterator[Progress]:
     yield Progress(percent=100)
 
 
-socket = WebSocket("/rpc", namespaces=[jobs])
+socket = WebSocket("/ws", namespaces=[jobs])
 feature = Feature(name="jobs", sockets=[socket])
 ```
 

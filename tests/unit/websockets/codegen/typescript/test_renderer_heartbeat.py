@@ -6,9 +6,9 @@ from fastapi_canon.websockets.codegen import build_ir
 
 def test_heartbeat_capability_requires_exact_wire_contract(document):
     assert build_ir(document).heartbeat
-    assert not build_ir({**document, "x-rpc-heartbeat": {"method": "ping"}}).heartbeat
+    assert not build_ir({**document, "x-canon-heartbeat": {"method": "ping"}}).heartbeat
     assert not build_ir(
-        {k: v for k, v in document.items() if k != "x-rpc-heartbeat"}
+        {k: v for k, v in document.items() if k != "x-canon-heartbeat"}
     ).heartbeat
 
 
@@ -19,9 +19,10 @@ def test_heartbeat_breaker_recovery_and_suspended_timers(compiled_typescript_sdk
         dedent("""
         const assert = require("node:assert/strict");
         const {
-          WebSocketTransport, RpcConnectionLostError, RpcRequestTimeoutError,
+          WebSocketTransport, WebSocketConnectionLostError,
+          WebSocketRequestTimeoutError,
         } = require("./compiled/generated");
-        const {RpcTransportPool} = require("./compiled/generated/core");
+        const {WebSocketTransportPool} = require("./compiled/generated/core");
         let now = 0, serial = 0;
         Date.now = () => now;
         const timers = new Map();
@@ -56,21 +57,22 @@ def test_heartbeat_breaker_recovery_and_suspended_timers(compiled_typescript_sdk
         }
         async function main() {
           const sockets = [], states = [];
-          const pool = new RpcTransportPool({
-            endpoints: [{server: "rpc", url: "ws://test"}],
+          const pool = new WebSocketTransportPool({
+            endpoints: [{server: "websocket", url: "ws://test"}],
             requestTimeoutMs: null, reconnect: true,
             onStateChange: (_, state) => states.push(state),
             open: async () => {
               const pair = await open(); sockets.push(pair); return pair.transport;
             },
           });
-          await pool.get("rpc"); advance(100);
+          await pool.get("websocket"); advance(100);
           assert.equal(sockets[0].socket.sent[0].method, "$/ping");
           advance(20); await settle();
           assert.equal(sockets.length, 2);
           assert.equal(pool.state, "connected");
           assert(states.includes("reconnecting"));
-          assert(await sockets[0].transport.closed instanceof RpcConnectionLostError);
+          const lost = await sockets[0].transport.closed;
+          assert(lost instanceof WebSocketConnectionLostError);
           await pool.close(); assert.equal(timers.size, 0);
 
           const active = await open();
@@ -99,13 +101,14 @@ def test_heartbeat_breaker_recovery_and_suspended_timers(compiled_typescript_sdk
             consecutiveTimeoutLimit: 2,
           });
           const first = breaker.transport.request("work").catch(e => e);
-          advance(10); assert(await first instanceof RpcRequestTimeoutError);
+          advance(10); assert(await first instanceof WebSocketRequestTimeoutError);
           breaker.socket.receive({jsonrpc: "2.0", id: 999, result: null});
           const second = breaker.transport.request("work").catch(e => e);
           advance(10); await second; assert.equal(breaker.socket.readyState, 1);
           const third = breaker.transport.request("work").catch(e => e);
           advance(10); await third;
-          assert(await breaker.transport.closed instanceof RpcConnectionLostError);
+          const broken = await breaker.transport.closed;
+          assert(broken instanceof WebSocketConnectionLostError);
           assert.equal(timers.size, 0);
           const disabled = await open({heartbeatIntervalMs: null});
           advance(1000); assert.equal(disabled.socket.sent.length, 0);

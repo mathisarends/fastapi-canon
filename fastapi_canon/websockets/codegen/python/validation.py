@@ -45,20 +45,20 @@ _CONNECT_OPTIONS = (
 
 
 _PACKAGE_EXPORTS = (
-    "RpcTransport",
-    "RpcClientMiddleware",
-    "RpcClientCall",
-    "RpcClientCallOutcome",
-    "RpcClientError",
-    "RpcConnectionState",
-    "RpcNotificationOverflowHandler",
-    "RpcConnectError",
-    "RpcConnectionLostError",
-    "RpcNotificationValidationError",
-    "RpcRemoteError",
-    "RpcRequestTimeoutError",
-    "RpcResponseValidationError",
-    "RpcTransportError",
+    "ClientTransport",
+    "WebSocketClientMiddleware",
+    "WebSocketClientCall",
+    "WebSocketClientCallOutcome",
+    "WebSocketClientError",
+    "WebSocketConnectionState",
+    "WebSocketNotificationOverflowHandler",
+    "WebSocketConnectError",
+    "WebSocketConnectionLostError",
+    "WebSocketNotificationValidationError",
+    "WebSocketRemoteError",
+    "WebSocketRequestTimeoutError",
+    "WebSocketResponseValidationError",
+    "WebSocketTransportError",
 )
 
 
@@ -73,10 +73,10 @@ _STREAM_EXPORTS = (
     "BinaryStreamOpener",
     "BinaryStreamTransport",
     "BinaryWebSocketStream",
-    "RpcStreamClosed",
-    "RpcStreamFailed",
-    "RpcStreamRefused",
-    "RpcStreamsUnavailableError",
+    "WebSocketStreamClosed",
+    "WebSocketStreamFailed",
+    "WebSocketStreamRefused",
+    "WebSocketStreamsUnavailableError",
 )
 
 
@@ -116,7 +116,7 @@ def validate(
         )
     if len(ir.servers) > 1:
         unassigned = [
-            item.rpc_name
+            item.wire_name
             for item in chain[RouteDecl | NotificationDecl](
                 ir.operations, ir.notifications
             )
@@ -152,7 +152,7 @@ def validate(
         )
     for route in ir.operations:
         assert_unique_names(
-            f"method {route.rpc_name}",
+            f"method {route.wire_name}",
             (
                 NameBinding(parameter.name, identifier(parameter.name))
                 for parameter in route.params
@@ -167,19 +167,19 @@ def validate(
         NameBinding("<client.from_transport>", "from_transport"),
         *(NameBinding(node.segment, identifier(node.segment)) for node in nodes),
         *(
-            NameBinding(route.rpc_name, identifier(route.operation_name))
+            NameBinding(route.wire_name, identifier(route.operation_name))
             for route in view.operations
         ),
         *(
-            NameBinding(event.rpc_name, identifier(event.operation_name))
+            NameBinding(event.wire_name, identifier(event.operation_name))
             for event in view.notifications
         ),
         *(
-            NameBinding(stream.rpc_name, identifier(stream.operation_name))
+            NameBinding(stream.wire_name, identifier(stream.operation_name))
             for stream in view.streams
         ),
         *(
-            NameBinding(socket.rpc_name, identifier(socket.operation_name))
+            NameBinding(socket.wire_name, identifier(socket.operation_name))
             for socket in view.sockets
         ),
     ]
@@ -270,7 +270,7 @@ def _assert_unique_package_exports(
         exports.extend(
             NameBinding("<streams>", name)
             for name in _STREAM_EXPORTS
-            if name.startswith("Rpc")
+            if name.startswith("WebSocket")
         )
     if ir.declarations:
         exports.append(NameBinding("<models>", "models"))
@@ -301,14 +301,14 @@ _RUNTIME_NAMES = frozenset(
         "ProtocolError",
         "TransportError",
         "AsyncIterator",
-        "RpcClientCore",
-        "RpcStream",
-        "RpcConnectionState",
-        "RpcNotificationOverflowHandler",
-        "RpcClientCall",
-        "RpcClientCallOutcome",
-        "RpcRemoteError",
-        "RpcTransport",
+        "WebSocketClientCore",
+        "WebSocketStream",
+        "WebSocketConnectionState",
+        "WebSocketNotificationOverflowHandler",
+        "WebSocketClientCall",
+        "WebSocketClientCallOutcome",
+        "WebSocketRemoteError",
+        "ClientTransport",
         "Self",
         "TypeAdapter",
         "UNSET",

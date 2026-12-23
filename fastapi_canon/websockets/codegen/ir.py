@@ -123,7 +123,7 @@ class ParamDecl:
 
 @dataclass(frozen=True, slots=True)
 class RouteDecl:
-    rpc_name: str
+    wire_name: str
     operation_name: str
     path: tuple[str, ...]
     method_member: str
@@ -148,7 +148,7 @@ class RouteDecl:
 
 @dataclass(frozen=True, slots=True)
 class ErrorDecl:
-    rpc_code: int
+    numeric_code: int
     code: str
     message: str
     details: TypeExpr
@@ -195,7 +195,7 @@ class ServerDecl:
 
 @dataclass(frozen=True, slots=True)
 class BinaryStreamDecl:
-    rpc_name: str
+    wire_name: str
     operation_name: str
     path: tuple[str, ...]
     url: str
@@ -211,7 +211,7 @@ class BinaryStreamDecl:
 
     @property
     def name(self) -> str:
-        return self.rpc_name
+        return self.wire_name
 
     @property
     def has_input(self) -> bool:
@@ -238,7 +238,7 @@ class SocketProtocolDecl:
 
 @dataclass(frozen=True, slots=True)
 class SocketDecl:
-    rpc_name: str
+    wire_name: str
     operation_name: str
     path: tuple[str, ...]
     url: str
@@ -254,7 +254,7 @@ class SocketDecl:
 
     @property
     def name(self) -> str:
-        return self.rpc_name
+        return self.wire_name
 
 
 @dataclass(frozen=True, slots=True)
@@ -269,7 +269,7 @@ class ApiNode:
 
 @dataclass(frozen=True, slots=True)
 class NotificationDecl:
-    rpc_name: str
+    wire_name: str
     operation_name: str
     path: tuple[str, ...]
     payload: TypeExpr

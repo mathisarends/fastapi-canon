@@ -8,16 +8,16 @@ from urllib.parse import quote
 
 from pydantic import BaseModel, TypeAdapter
 
-from .errors import RpcRemoteError
+from .errors import WebSocketRemoteError
 from .problem import ProblemError
-from .transport import RpcTransport
+from .transport import ClientTransport
 
-type RpcNotificationOverflowHandler = Callable[
+type WebSocketNotificationOverflowHandler = Callable[
     [str | None, int, Literal["transport", "subscriber"]], None
 ]
 
 
-class RpcConnectionState(StrEnum):
+class WebSocketConnectionState(StrEnum):
     CONNECTING = "connecting"
     CONNECTED = "connected"
     RECONNECTING = "reconnecting"
@@ -25,14 +25,14 @@ class RpcConnectionState(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
-class RpcContractInfo:
+class WebSocketContractInfo:
     title: str
     version: str
     protocol_version: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
-class RpcRouteInfo[ParamsT: BaseModel | None, ResultT]:
+class WebSocketRouteInfo[ParamsT: BaseModel | None, ResultT]:
     method: str
     result_adapter: TypeAdapter[ResultT]
     server: str | None = None
@@ -41,21 +41,21 @@ class RpcRouteInfo[ParamsT: BaseModel | None, ResultT]:
 
 
 @dataclass(slots=True)
-class RpcClientCallOutcome:
+class WebSocketClientCallOutcome:
     result: Any = None
     error: BaseException | None = None
     duration: float = 0.0
 
 
 @dataclass(slots=True)
-class RpcClientCall:
-    route: RpcRouteInfo[Any, Any]
+class WebSocketClientCall:
+    route: WebSocketRouteInfo[Any, Any]
     params: "JsonValue"
     attempt: int
     call_id: str
     server: str | None = None
-    transport: RpcTransport | None = None
-    outcome: RpcClientCallOutcome | None = None
+    transport: ClientTransport | None = None
+    outcome: WebSocketClientCallOutcome | None = None
     metadata: dict[str, str] = field(default_factory=dict)
 
     @property
@@ -64,18 +64,19 @@ class RpcClientCall:
 
 
 @dataclass(frozen=True, slots=True)
-class RpcNotificationInfo[PayloadT]:
+class WebSocketNotificationInfo[PayloadT]:
     method: str
     message_adapter: TypeAdapter[Any]
     payload_adapter: TypeAdapter[PayloadT]
     server: str | None = None
     error_mapper: (
-        Callable[[int, str, str, Any, Any], RpcRemoteError | ProblemError[Any]] | None
+        Callable[[int, str, str, Any, Any], WebSocketRemoteError | ProblemError[Any]]
+        | None
     ) = None
 
 
 @dataclass(frozen=True, slots=True)
-class RpcServerVariable:
+class WebSocketServerVariable:
     default: str
     description: str = ""
     enum: tuple[str, ...] = ()
@@ -88,7 +89,7 @@ class RpcServerVariable:
 
 
 @dataclass(frozen=True, slots=True)
-class RpcTransportDescriptor:
+class WebSocketTransportDescriptor:
     type: str
     message_encoding: str | None = None
     subprotocols: tuple[str, ...] = ()
@@ -99,13 +100,13 @@ class RpcTransportDescriptor:
 
 
 @dataclass(frozen=True, slots=True)
-class RpcServerInfo:
+class WebSocketServerInfo:
     name: str
     url: str
     summary: str = ""
     description: str = ""
-    variables: Mapping[str, RpcServerVariable] = field(default_factory=dict)
-    transport: RpcTransportDescriptor | None = None
+    variables: Mapping[str, WebSocketServerVariable] = field(default_factory=dict)
+    transport: WebSocketTransportDescriptor | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "variables", MappingProxyType(dict(self.variables)))
@@ -122,7 +123,7 @@ class RpcServerInfo:
 def resolve_url_template(
     subject: str,
     template: str,
-    variables: Mapping[str, RpcServerVariable],
+    variables: Mapping[str, WebSocketServerVariable],
     values: Mapping[str, str | None],
     *,
     path_values: Mapping[str, str | None] | None = None,

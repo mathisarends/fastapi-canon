@@ -1,7 +1,7 @@
 from collections.abc import AsyncIterator
 
 from fastapi_canon import Error, WebSocketNamespace
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.openrpc import render_openrpc
 
 from tests.fixtures.contracts import contract_of
@@ -37,10 +37,8 @@ async def frames() -> AsyncIterator[bytes]:
     yield b"frame"
 
 
-service = RpcDefinition(version=2)
-service.socket(
-    "/projects/{project_id}/rpc", namespaces=(channel,), subprotocol="rpc.v2"
-)
+service = ServiceDefinition(version=2)
+service.socket("/projects/{project_id}/ws", namespaces=(channel,), subprotocol="ws.v2")
 service.stream("/projects/{project_id}/frames", frames)
 contract = contract_of(
     service,
@@ -57,7 +55,7 @@ def test_contract_derives_servers_and_streams() -> None:
         binary_streams=contract.binary_streams,
     )
     assert document["info"]["version"] == "2.0.0"
-    assert document["servers"][0]["url"].endswith("/projects/{project_id}/rpc")
+    assert document["servers"][0]["url"].endswith("/projects/{project_id}/ws")
     assert document["x-canon-binary-streams"][0]["name"] == "control.frames"
     error = document["methods"][0]["errors"][0]
     assert error["x-canon-code"] == "missing"
@@ -78,6 +76,6 @@ def test_http_base_url_is_converted_and_contract_renders_itself() -> None:
 
     assert document["info"]["title"] == "Steuerung für Geräte"
     server = document["servers"][0]
-    assert server["url"] == "wss://api.example.com/projects/{project_id}/rpc"
+    assert server["url"] == "wss://api.example.com/projects/{project_id}/ws"
     assert server["variables"] == {"project_id": {"default": "{project_id}"}}
     assert document["x-canon-binary-streams"][0]["name"] == "control.frames"

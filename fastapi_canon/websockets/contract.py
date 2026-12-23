@@ -24,21 +24,21 @@ from .documents import (
     TransportDocument,
 )
 from .endpoints import (
-    RpcAnyEndpoint,
-    RpcEndpoint,
-    RpcSocketEndpoint,
-    RpcStreamEndpoint,
+    AnyEndpoint,
+    MethodEndpoint,
+    SocketEndpoint,
+    StreamEndpoint,
 )
 from .errors import ProtocolDefinitionError
 from .path_params import WebSocketPathParams
-from .protocol import RpcProtocol
+from .protocol import ServiceProtocol
 from .sockets import SocketProtocol
-from .streams import RpcStreamDirection
+from .streams import StreamDirection
 
 
 @dataclass(frozen=True, slots=True)
-class RpcContract:
-    protocol: RpcProtocol
+class WebSocketContract:
+    protocol: ServiceProtocol
     title: str
     description: str = "Typed JSON-RPC API."
     # smelt: ignore-next[typing/untyped-dict-field] -- public, callers may add keys
@@ -51,7 +51,7 @@ class RpcContract:
 
     def __post_init__(self) -> None:
         if not self.title:
-            raise ProtocolDefinitionError("RPC contract title cannot be empty")
+            raise ProtocolDefinitionError("WebSocket contract title cannot be empty")
         self._freeze_documents()
 
     # smelt: ignore-next[typing/untyped-dict-return] -- public OpenRPC document
@@ -77,22 +77,22 @@ class RpcContract:
 
 
 def contract_from_endpoints(
-    endpoints: Sequence[RpcAnyEndpoint],
-    protocol: RpcProtocol,
+    endpoints: Sequence[AnyEndpoint],
+    protocol: ServiceProtocol,
     *,
     title: str,
     base_url: str,
     description: str,
     handshakes: Mapping[str, tuple[AnyError, ...]] | None = None,
     registry: ErrorCatalog | None = None,
-) -> RpcContract:
+) -> WebSocketContract:
     if (
         not isinstance(base_url, str)
         or not base_url
         or not (base_url.startswith(("http://", "https://", "ws://", "wss://", "{")))
     ):
         raise ProtocolDefinitionError(
-            "RPC contract base_url must be an HTTP or WebSocket URL"
+            "WebSocket contract base_url must be an HTTP or WebSocket URL"
         )
     if base_url.startswith("https://"):
         base_url = "wss://" + base_url.removeprefix("https://")
@@ -104,11 +104,11 @@ def contract_from_endpoints(
     sockets: list[SocketDocument] = []
     for endpoint in endpoints:
         match endpoint:
-            case RpcEndpoint():
+            case MethodEndpoint():
                 path_model = endpoint.path_model
-            case RpcStreamEndpoint():
+            case StreamEndpoint():
                 path_model = endpoint.stream.path_model
-            case RpcSocketEndpoint():
+            case SocketEndpoint():
                 path_model = endpoint.socket.path_model
         if path_model is not None and issubclass(path_model, WebSocketPathParams):
             missing = path_model.missing_path_inputs(
@@ -117,7 +117,7 @@ def contract_from_endpoints(
             if missing:
                 fields = ", ".join(repr(name) for name in sorted(missing))
                 raise ProtocolDefinitionError(
-                    f"RPC path parameters {fields} are not variables of "
+                    f"WebSocket path parameters {fields} are not variables of "
                     f"{endpoint.path!r}"
                 )
         url = base_url + endpoint.path
@@ -127,13 +127,13 @@ def contract_from_endpoints(
         }
         document: ServerDocument | BinaryStreamDocument | SocketDocument
         match endpoint:
-            case RpcEndpoint():
+            case MethodEndpoint():
                 document = _server(endpoint, url, documented)
                 servers.append(document)
-            case RpcStreamEndpoint():
+            case StreamEndpoint():
                 document = _binary_stream(endpoint, url, documented)
                 streams.append(document)
-            case RpcSocketEndpoint():
+            case SocketEndpoint():
                 document = _socket(endpoint, url, documented)
                 sockets.append(document)
         if handshakes is not None and endpoint.path in handshakes:
@@ -141,7 +141,7 @@ def contract_from_endpoints(
                 HandshakeError(status=error.status, code=error.code, title=error.title)
                 for error in handshakes[endpoint.path]
             ]
-    return RpcContract(
+    return WebSocketContract(
         protocol,
         title,
         description,
@@ -153,7 +153,7 @@ def contract_from_endpoints(
 
 
 def _server(
-    endpoint: RpcEndpoint, url: str, variables: dict[str, JsonObject]
+    endpoint: MethodEndpoint, url: str, variables: dict[str, JsonObject]
 ) -> ServerDocument:
     transport: TransportDocument = {
         "type": "websocket",
@@ -175,11 +175,11 @@ def _server(
 
 
 def _binary_stream(
-    endpoint: RpcStreamEndpoint, url: str, variables: dict[str, JsonObject]
+    endpoint: StreamEndpoint, url: str, variables: dict[str, JsonObject]
 ) -> BinaryStreamDocument:
     stream = endpoint.stream
     content_types: StreamContentTypes = {}
-    if stream.direction is not RpcStreamDirection.CLIENT_TO_SERVER:
+    if stream.direction is not StreamDirection.CLIENT_TO_SERVER:
         content_types["contentType"] = stream.content_type
     if stream.input_content_type is not None:
         content_types["inputContentType"] = stream.input_content_type
@@ -196,7 +196,7 @@ def _binary_stream(
 
 
 def _socket(
-    endpoint: RpcSocketEndpoint, url: str, variables: dict[str, JsonObject]
+    endpoint: SocketEndpoint, url: str, variables: dict[str, JsonObject]
 ) -> SocketDocument:
     definition = endpoint.socket
     details: SocketDetails = {}

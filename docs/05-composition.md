@@ -39,7 +39,7 @@ A feature is everything one slice of your app contributes. `Composition` builds
 one Dishka container from all providers, installs routes in order, collects
 every declared error and validates the result before the app starts.
 
-`Inject[T]` works in routes, SSE streams, RPC methods and ordinary FastAPI
+`Inject[T]` works in routes, SSE streams, WebSocket methods and ordinary FastAPI
 dependencies, without `@inject`.
 
 Register [WebSockets](04-websockets.md) with `Feature(sockets=[socket])`.

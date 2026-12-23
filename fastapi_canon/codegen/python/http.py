@@ -48,8 +48,8 @@ FEATURE_IMPORTS = {
 _FEATURE_NAMES = {
     "Context",
     "Future",
-    "RpcClient",
-    "RpcConnectionState",
+    "WebSocketClient",
+    "WebSocketConnectionState",
     *chain.from_iterable(FEATURE_IMPORTS.values()),
 }
 

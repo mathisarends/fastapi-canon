@@ -60,7 +60,7 @@ def template_filters(
         wrap_constructor=_wrap_constructor,
         route_declaration=lambda route: _typed_constructor(
             route.method_member,
-            "RpcRouteInfo",
+            "WebSocketRouteInfo",
             (
                 "None"
                 if route.params_model is None
@@ -69,8 +69,8 @@ def template_filters(
             ),
         ),
         notification_declaration=lambda event: _typed_constructor(
-            constant(event.rpc_name),
-            "RpcNotificationInfo",
+            constant(event.wire_name),
+            "WebSocketNotificationInfo",
             (type_annotation(event.payload, imports),),
         ),
         identifier=identifier,

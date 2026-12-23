@@ -8,7 +8,7 @@ from pydantic import TypeAdapter, ValidationError
 from ping_client.internal import (
     ProblemError,
     ProtocolError,
-    RpcRemoteError,
+    WebSocketRemoteError,
     parse_problem,
 )
 
@@ -16,14 +16,14 @@ _PROBLEM_TYPES: dict[str, tuple[type[ProblemError[Any]], TypeAdapter[Any]]] = {}
 
 
 def error_from_response(
-    rpc_code: int,
+    numeric_code: int,
     code: str,
     message: str,
     details: Any = None,
     problem: Any = None,
-) -> RpcRemoteError | ProblemError[Any]:
+) -> WebSocketRemoteError | ProblemError[Any]:
     if problem is None:
-        return RpcRemoteError(rpc_code, code, message, details)
+        return WebSocketRemoteError(numeric_code, code, message, details)
     try:
         parsed = parse_problem(problem, embedded=True)
         binding = _PROBLEM_TYPES.get(parsed.type)
@@ -32,4 +32,4 @@ def error_from_response(
         problem_type, problem_adapter = binding
         return problem_type(problem_adapter.validate_python(problem))
     except ValidationError as exc:
-        raise ProtocolError("Invalid RPC problem") from exc
+        raise ProtocolError("Invalid WebSocket problem") from exc

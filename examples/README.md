@@ -5,7 +5,7 @@ Choose one starting point. Run repository examples after the setup in
 
 | Start here | What it teaches |
 | --- | --- |
-| [Projects API](canonical_errors/README.md) | One Python contract for HTTP, SSE, WebSocket RPC and generated clients. Start here for the server-to-client workflow. |
+| [Projects API](canonical_errors/README.md) | One Python contract for HTTP, SSE, WebSockets and generated clients. Start here for the server-to-client workflow. |
 | [Feature showcase](showcase/README.md) | Small feature slices with domain errors and Dishka services. Use it to structure an application. |
 | [Reference service](reference-service/README.md) | A larger application with authentication, persistence and transactions. |
 

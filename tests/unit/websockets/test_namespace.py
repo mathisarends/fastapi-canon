@@ -3,13 +3,13 @@ from typing import Annotated, Any
 
 import pytest
 from fastapi_canon import Error, WebSocket, WebSocketNamespace
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
-from fastapi_canon.websockets.server import RpcServer
+from fastapi_canon.websockets.server import WebSocketServer
 from pydantic import Field
 
 from tests.fixtures.contracts import contract_of
-from tests.fixtures.rpc import server_for
+from tests.fixtures.websocket_calls import server_for
 from tests.fixtures.websockets import CamelModel
 
 
@@ -173,7 +173,7 @@ def test_dotted_names_are_relative_to_the_namespace() -> None:
 def test_each_segment_of_a_dotted_name_is_validated(name: str) -> None:
     group = WebSocketNamespace("input")
 
-    with pytest.raises(ProtocolDefinitionError, match="Invalid RPC method name"):
+    with pytest.raises(ProtocolDefinitionError, match="Invalid WebSocket method name"):
         group.method(name)
 
 
@@ -186,7 +186,7 @@ def test_dotted_name_and_child_route_cannot_share_a_wire_name() -> None:
     @group.namespace("text").method("insert")
     async def insert() -> None: ...
 
-    with pytest.raises(ProtocolDefinitionError, match="Duplicate RPC method"):
+    with pytest.raises(ProtocolDefinitionError, match="Duplicate WebSocket method"):
         group.freeze()
 
 
@@ -199,8 +199,8 @@ def test_dotted_name_cannot_turn_an_operation_into_a_namespace() -> None:
     @group.method("text.insert")
     async def insert_text() -> None: ...
 
-    service = RpcDefinition()
-    service.socket("/rpc", namespaces=(group,))
+    service = ServiceDefinition()
+    service.socket("/ws", namespaces=(group,))
     with pytest.raises(ProtocolDefinitionError, match="both an operation"):
         service.freeze()
 
@@ -217,7 +217,7 @@ def test_group_declarations_are_served_by_its_server() -> None:
 
     assert [route.name for route in group.routes] == ["room.join"]
     assert [item.name for item in group.subscriptions] == ["room.joined"]
-    assert isinstance(server_for(group), RpcServer)
+    assert isinstance(server_for(group), WebSocketServer)
 
 
 def test_group_decorators_declare_server_operations() -> None:
@@ -249,7 +249,7 @@ def test_group_rejects_duplicate_route_names() -> None:
     @group.method
     async def join() -> None: ...
 
-    with pytest.raises(ProtocolDefinitionError, match="Duplicate RPC route"):
+    with pytest.raises(ProtocolDefinitionError, match="Duplicate WebSocket route"):
 
         @group.method("join")
         async def join_again() -> None: ...
@@ -364,14 +364,14 @@ def test_dedicated_groups_name_the_session_of_each_operation() -> None:
     @app.method()
     async def status() -> None: ...
 
-    definition = RpcDefinition()
-    definition.socket("/rpc", namespaces=[app, terminal])
+    definition = ServiceDefinition()
+    definition.socket("/ws", namespaces=[app, terminal])
     document = contract_of(definition, title="Sessions", base_url="ws://x").to_openrpc()
     entries = [
         *document["methods"],
-        *document["x-rpc-streams"],
+        *document["x-canon-streams"],
     ]
-    assert {entry["name"]: entry.get("x-rpc-session") for entry in entries} == {
+    assert {entry["name"]: entry.get("x-canon-session") for entry in entries} == {
         "app.status": None,
         "app.voice.speak": "app.voice",
         "terminal.write": "terminal",

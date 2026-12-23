@@ -9,7 +9,7 @@ from typing import Any, NamedTuple
 
 from .analysis import (
     HTTP_ROUTE_METHODS,
-    RPC_METHOD,
+    WEBSOCKET_METHOD,
     ContractAnalyzer,
     ExceptionFlow,
     UnknownValue,
@@ -145,10 +145,12 @@ class CheckContracts:
                         pass
                     case _:
                         continue
-                if method == RPC_METHOD:
-                    rpc = self._rpc_method(function, decorator, owner, nested=nested)
-                    if rpc is not None:
-                        operations.append(rpc)
+                if method == WEBSOCKET_METHOD:
+                    websocket = self._websocket_method(
+                        function, decorator, owner, nested=nested
+                    )
+                    if websocket is not None:
+                        operations.append(websocket)
                     continue
                 if (
                     not isinstance(decorator, ast.Call)
@@ -208,7 +210,7 @@ class CheckContracts:
             and self.source.resolve(response_class, module) in _EVENT_STREAM_RESPONSES
         )
 
-    def _rpc_method(
+    def _websocket_method(
         self,
         function: SourceDefinition,
         decorator: ast.expr,
@@ -226,11 +228,12 @@ class CheckContracts:
             function.name,
             str(self.source.paths[function.module]),
             decorator.lineno,
-            transport="rpc",
+            transport="websocket",
         )
         if id(function.node) in nested:
             self._unknown(
-                operation, "nested RPC declarations require runtime factory execution"
+                operation,
+                "nested WebSocket declarations require runtime factory execution",
             )
             return operation
         if declaration == "incomplete":
@@ -314,7 +317,7 @@ class CheckContracts:
                 )
             )
         gate_flow = ExceptionFlow()
-        declarations = [] if operation.transport == "rpc" else list(layers)
+        declarations = [] if operation.transport == "websocket" else list(layers)
         if decorator is not None:
             declarations.append((function.module, decorator))
         for scope, layer in declarations:

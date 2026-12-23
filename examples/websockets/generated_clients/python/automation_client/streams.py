@@ -12,12 +12,12 @@ from typing import Any, Literal, Protocol, Self
 from pydantic import BaseModel, ConfigDict
 
 from automation_client.internal import (
-    RpcServerVariable,
-    RpcStreamClosed,
-    RpcStreamFailed,
-    RpcStreamRefused,
-    RpcStreamsUnavailableError,
-    RpcTransportError,
+    WebSocketServerVariable,
+    WebSocketStreamClosed,
+    WebSocketStreamFailed,
+    WebSocketStreamRefused,
+    WebSocketStreamsUnavailableError,
+    WebSocketTransportError,
     resolve_url_template,
 )
 
@@ -52,7 +52,7 @@ class BinaryStreamInfo:
     content_type: str | None = None
     direction: BinaryStreamDirection = "server-to-client"
     subprotocols: tuple[str, ...] = ()
-    variables: Mapping[str, RpcServerVariable] = field(default_factory=dict)
+    variables: Mapping[str, WebSocketServerVariable] = field(default_factory=dict)
     input_content_type: str | None = None
 
     def __post_init__(self) -> None:
@@ -137,7 +137,7 @@ class BinaryReceiver:
     async def __anext__(self) -> bytes:
         try:
             return await self.receive()
-        except RpcStreamClosed:
+        except WebSocketStreamClosed:
             raise StopAsyncIteration from None
 
     async def close(self) -> None:
@@ -161,13 +161,13 @@ class BinaryChannel(BinaryReceiver):
     async def send(self, frame: bytes | bytearray | memoryview) -> None:
         """Send one frame; waits while the transport applies backpressure."""
         if self._input_ended:
-            raise RpcStreamClosed("The binary input already ended")
+            raise WebSocketStreamClosed("The binary input already ended")
         await self._input.send(bytes(frame))
 
     async def end_input(self) -> None:
         """Tell the server that no more frames follow; output keeps flowing."""
         if self._input_ended:
-            raise RpcStreamClosed("The binary input already ended")
+            raise WebSocketStreamClosed("The binary input already ended")
         self._input_ended = True
         await self._input.end_input()
 
@@ -186,7 +186,7 @@ class BinarySender:
     async def send(self, frame: bytes | bytearray | memoryview) -> None:
         """Send one frame; waits while the transport applies backpressure."""
         if self._input_ended:
-            raise RpcStreamClosed("The binary input already ended")
+            raise WebSocketStreamClosed("The binary input already ended")
         await self._transport.send(bytes(frame))
 
     async def end(self, *, timeout: float | None = 30.0) -> None:
@@ -201,9 +201,11 @@ class BinarySender:
                 await self._transport.end_input()
             try:
                 await self._transport.receive()
-            except RpcStreamClosed:
+            except WebSocketStreamClosed:
                 return
-        raise RpcTransportError("The server sent a frame on a client-to-server stream")
+        raise WebSocketTransportError(
+            "The server sent a frame on a client-to-server stream"
+        )
 
     async def close(self) -> None:
         await self._transport.close()
@@ -227,7 +229,7 @@ async def open_binary_stream[StreamT: _ManagedBinaryStream](
 ) -> AsyncGenerator[StreamT, None]:
     """Open a stream for one ``async with`` block and close it when it ends."""
     if opener is None:
-        raise RpcStreamsUnavailableError(
+        raise WebSocketStreamsUnavailableError(
             "No binary stream opener configured; pass stream_opener=..."
         )
     transport = await opener(endpoint)
@@ -235,7 +237,7 @@ async def open_binary_stream[StreamT: _ManagedBinaryStream](
         hasattr(transport, "send") and hasattr(transport, "end_input")
     ):
         await transport.close()
-        raise RpcStreamsUnavailableError(
+        raise WebSocketStreamsUnavailableError(
             f"The binary stream {endpoint.name.value!r} sends frames, "
             "but the stream opener returned a transport without send() "
             "and end_input()"
@@ -312,19 +314,19 @@ class BinaryWebSocketStream:
 
     async def receive(self) -> bytes:
         if self._closed:
-            raise RpcStreamClosed("The binary stream is closed")
+            raise WebSocketStreamClosed("The binary stream is closed")
         try:
             frame = await self._socket.recv()
         except Exception as error:
             self._raise_closed(error)
             raise
         if not isinstance(frame, bytes):
-            raise RpcTransportError("The binary WebSocket returned a text frame")
+            raise WebSocketTransportError("The binary WebSocket returned a text frame")
         return frame
 
     async def send(self, frame: bytes) -> None:
         if self._closed:
-            raise RpcStreamClosed("The binary stream is closed")
+            raise WebSocketStreamClosed("The binary stream is closed")
         try:
             await self._socket.send(frame)
         except Exception as error:
@@ -333,7 +335,7 @@ class BinaryWebSocketStream:
 
     async def end_input(self) -> None:
         if self._closed:
-            raise RpcStreamClosed("The binary stream is closed")
+            raise WebSocketStreamClosed("The binary stream is closed")
         try:
             await self._socket.send(BinaryInputEnd(type="end").model_dump_json())
         except Exception as error:
@@ -355,11 +357,11 @@ class BinaryWebSocketStream:
             return
         self._closed = True
         if isinstance(error, ConnectionClosedOK):
-            raise RpcStreamClosed("The server closed the binary stream") from None
+            raise WebSocketStreamClosed("The server closed the binary stream") from None
         close = error.rcvd
         code = 1006 if close is None else close.code
         reason = "" if close is None else close.reason
-        failure = RpcStreamRefused if code == 1008 else RpcStreamFailed
+        failure = WebSocketStreamRefused if code == 1008 else WebSocketStreamFailed
         raise failure(code, reason) from error
 
 
@@ -371,7 +373,7 @@ BINARY_STREAMS: Mapping[BinaryStreamName, BinaryStreamInfo] = {
         direction="bidirectional",
         input_content_type="application/x-input-event",
         variables={
-            "baseUrl": RpcServerVariable(
+            "baseUrl": WebSocketServerVariable(
                 default="{baseUrl}",
             ),
         },
@@ -381,7 +383,7 @@ BINARY_STREAMS: Mapping[BinaryStreamName, BinaryStreamInfo] = {
         url="{baseUrl}/browser/screencast",
         content_type="image/jpeg",
         variables={
-            "baseUrl": RpcServerVariable(
+            "baseUrl": WebSocketServerVariable(
                 default="{baseUrl}",
             ),
         },
@@ -392,7 +394,7 @@ BINARY_STREAMS: Mapping[BinaryStreamName, BinaryStreamInfo] = {
         direction="client-to-server",
         input_content_type="video/webm",
         variables={
-            "baseUrl": RpcServerVariable(
+            "baseUrl": WebSocketServerVariable(
                 default="{baseUrl}",
             ),
         },

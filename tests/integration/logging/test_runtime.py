@@ -239,7 +239,7 @@ def test_websocket_logging_and_telemetry_follow_the_application(
             return title
 
         endpoint = WebSocket(
-            "/rpc",
+            "/ws",
             namespaces=[tasks],
             middleware=[telemetry.websocket_middleware()] if explicit else [],
         )
@@ -251,7 +251,7 @@ def test_websocket_logging_and_telemetry_follow_the_application(
         ).build(FastAPI())
         with (
             TestClient(app) as client,
-            client.websocket_connect("/rpc?token=secret") as socket,
+            client.websocket_connect("/ws?token=secret") as socket,
         ):
             socket.send_json(
                 {
@@ -269,7 +269,10 @@ def test_websocket_logging_and_telemetry_follow_the_application(
         records = [json.loads(line) for line in output.splitlines()]
         created, request, connection = [r for r in records if "connection_id" in r]
         assert created["event"] == "task.created"
-        assert request["event"] == "rpc.request" and request["method"] == "tasks.create"
+        assert (
+            request["event"] == "websocket.request"
+            and request["method"] == "tasks.create"
+        )
         assert connection["event"] == "websocket.connection"
         assert (
             created["connection_id"]
@@ -284,14 +287,14 @@ def test_websocket_logging_and_telemetry_follow_the_application(
         )
 
 
-def test_excluded_websocket_does_not_create_rpc_spans() -> None:
+def test_excluded_websocket_does_not_create_websocket_spans() -> None:
     tasks = WebSocketNamespace("tasks")
 
     @tasks.method()
     async def ping() -> str:
         return "pong"
 
-    endpoint = WebSocket("/rpc", namespaces=[tasks])
+    endpoint = WebSocket("/ws", namespaces=[tasks])
     with SpanCapture() as capture:
         telemetry = Telemetry(
             tracer_provider=capture.provider,
@@ -301,7 +304,7 @@ def test_excluded_websocket_does_not_create_rpc_spans() -> None:
             features=[Feature(name="tasks", sockets=[endpoint])],
             telemetry=telemetry,
         ).build(FastAPI())
-        with TestClient(app) as client, client.websocket_connect("/rpc") as socket:
+        with TestClient(app) as client, client.websocket_connect("/ws") as socket:
             socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "tasks.ping"})
             assert socket.receive_json()["result"] == "pong"
         assert all(span.name != "tasks.ping" for span in capture.spans)
@@ -541,7 +544,7 @@ async def test_websockets_do_not_inherit_context(
         logger.info("pinged")
         return "pong"
 
-    endpoint = WebSocket("/rpc", namespaces=[tasks])
+    endpoint = WebSocket("/ws", namespaces=[tasks])
     app = Composition(
         features=[Feature(name="tasks", sockets=[endpoint])],
         service="tasks",
@@ -550,7 +553,7 @@ async def test_websockets_do_not_inherit_context(
     with (
         bound_contextvars(stale_job="old"),
         TestClient(app) as client,
-        client.websocket_connect("/rpc") as socket,
+        client.websocket_connect("/ws") as socket,
     ):
         socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "tasks.ping"})
         assert socket.receive_json()["result"] == "pong"
@@ -558,7 +561,7 @@ async def test_websockets_do_not_inherit_context(
     correlated = [record for record in records if "connection_id" in record]
     assert [record["event"] for record in correlated] == [
         "pinged",
-        "rpc.request",
+        "websocket.request",
         "websocket.connection",
     ]
     assert all("stale_job" not in record for record in correlated)

@@ -39,7 +39,7 @@ async def latest_session() -> Opened:
     return Opened(id="session-1")
 
 
-socket = WebSocket("/rpc", namespaces=[sessions])
+socket = WebSocket("/ws", namespaces=[sessions])
 app = Composition(
     features=[Feature(name="sessions", routers=[router], sockets=[socket])]
 ).build(FastAPI(title="Sessions"))

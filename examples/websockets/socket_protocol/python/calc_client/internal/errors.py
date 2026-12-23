@@ -7,63 +7,63 @@ from pydantic import ValidationError
 from .problem import ProblemError, ProtocolError, TransportError, parse_problem
 
 
-class RpcClientError(Exception):
+class WebSocketClientError(Exception):
     """Base error raised by the client."""
 
 
-class RpcRemoteError(RpcClientError):
+class WebSocketRemoteError(WebSocketClientError):
     def __init__(
         self,
-        rpc_code: int,
+        numeric_code: int,
         code: str,
         message: str,
         details: Any = None,
     ) -> None:
-        super().__init__(f"RPC error {code or rpc_code}: {message}")
-        self.rpc_code = rpc_code
+        super().__init__(f"WebSocket error {code or numeric_code}: {message}")
+        self.numeric_code = numeric_code
         self.code = code
         self.message = message
         self.details = details
 
 
-class RpcParseError(RpcRemoteError):
+class WebSocketParseError(WebSocketRemoteError):
     code = "parse_error"
 
 
-class RpcInvalidRequestError(RpcRemoteError):
+class WebSocketInvalidRequestError(WebSocketRemoteError):
     code = "invalid_request"
 
 
-class RpcMethodNotFoundError(RpcRemoteError):
+class WebSocketMethodNotFoundError(WebSocketRemoteError):
     code = "method_not_found"
 
 
-class RpcInvalidParamsError(RpcRemoteError):
+class WebSocketInvalidParamsError(WebSocketRemoteError):
     code = "invalid_params"
 
 
-class RpcInternalError(RpcRemoteError):
+class WebSocketInternalError(WebSocketRemoteError):
     code = "internal_error"
 
 
-class RpcTransportError(TransportError, RpcClientError):
+class WebSocketTransportError(TransportError, WebSocketClientError):
     """Raised when the connection cannot serve a request."""
 
 
-class RpcRequestTimeoutError(RpcTransportError):
+class WebSocketRequestTimeoutError(WebSocketTransportError):
     def __init__(self, method: str, timeout: float | None) -> None:
         super().__init__(
-            f"RPC request {method!r} timed out after {timeout}s (request timeout)"
+            f"WebSocket request {method!r} timed out after {timeout}s (request timeout)"
         )
         self.method = method
         self.timeout = timeout
 
 
-class RpcConnectionLostError(RpcTransportError):
+class WebSocketConnectionLostError(WebSocketTransportError):
     def __init__(
         self, *, sent: bool, code: int | None = None, reason: str = ""
     ) -> None:
-        super().__init__(f"RPC connection lost ({code}): {reason}")
+        super().__init__(f"WebSocket connection lost ({code}): {reason}")
         self.sent = sent
         self.code = code
         self.reason = reason
@@ -82,7 +82,7 @@ class RpcConnectionLostError(RpcTransportError):
         return failure
 
 
-class RpcConnectError(RpcTransportError):
+class WebSocketConnectError(WebSocketTransportError):
     def __init__(
         self,
         message: str,
@@ -107,7 +107,7 @@ class RpcConnectError(RpcTransportError):
         )
         code, _ = _close_info(error)
         failure = cls(
-            "Could not open the RPC connection",
+            "Could not open the WebSocket connection",
             permanent=status in (401, 403, 404) or code == 1008,
             status=status,
             code=code,
@@ -138,15 +138,15 @@ def _close_info(
     return code, str(reason)
 
 
-class RpcStreamsUnavailableError(RpcClientError):
+class WebSocketStreamsUnavailableError(WebSocketClientError):
     """No binary stream opener was configured for this client."""
 
 
-class RpcStreamClosed(RpcClientError):
+class WebSocketStreamClosed(WebSocketClientError):
     """Raised when a binary stream ended because the server closed it."""
 
 
-class RpcStreamFailed(RpcClientError):
+class WebSocketStreamFailed(WebSocketClientError):
     """Raised when the server closed a binary stream with an error code."""
 
     def __init__(self, code: int, reason: str = "") -> None:
@@ -158,30 +158,32 @@ class RpcStreamFailed(RpcClientError):
         self.reason = reason
 
 
-class RpcStreamRefused(RpcStreamFailed):
+class WebSocketStreamRefused(WebSocketStreamFailed):
     """Raised when the server refused a binary stream by policy (1008)."""
 
 
-class RpcResponseValidationError(RpcClientError):
+class WebSocketResponseValidationError(WebSocketClientError):
     def __init__(self, method: str, error: ValidationError) -> None:
-        super().__init__(f"Invalid response for RPC method {method!r}: {error}")
+        super().__init__(f"Invalid response for WebSocket method {method!r}: {error}")
         self.method = method
         self.validation_error = error
 
 
-class RpcNotificationValidationError(RpcClientError):
+class WebSocketNotificationValidationError(WebSocketClientError):
     def __init__(self, method: str, error: ValidationError) -> None:
-        super().__init__(f"Invalid notification for RPC method {method!r}: {error}")
+        super().__init__(
+            f"Invalid notification for WebSocket method {method!r}: {error}"
+        )
         self.method = method
         self.validation_error = error
 
 
 def remote_error(
-    rpc_code: int, code: str, message: str, details: Any = None, problem: Any = None
-) -> RpcRemoteError | ProblemError[Any]:
+    numeric_code: int, code: str, message: str, details: Any = None, problem: Any = None
+) -> WebSocketRemoteError | ProblemError[Any]:
     if problem is not None:
         try:
             return ProblemError(parse_problem(problem, embedded=True))
         except ValidationError as exc:
-            raise ProtocolError("Invalid RPC problem") from exc
-    return RpcRemoteError(rpc_code, code, message, details)
+            raise ProtocolError("Invalid WebSocket problem") from exc
+    return WebSocketRemoteError(numeric_code, code, message, details)

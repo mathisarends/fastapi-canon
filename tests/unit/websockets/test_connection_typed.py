@@ -14,18 +14,18 @@ from fastapi_canon.websockets import (
     Socket,
     SocketProtocol,
 )
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 
 from tests.fixtures.contracts import contract_of
-from tests.fixtures.rpc import socket_of
+from tests.fixtures.websocket_calls import socket_of
 from tests.fixtures.websockets import app_for, provided
 from tests.unit.websockets.testing import WebSocketTestClient
 from tests.unit.websockets.typed_messages import Ping, Pong, SessionSocket, session
 
 
-def service() -> RpcDefinition:
-    app = RpcDefinition()
+def service() -> ServiceDefinition:
+    app = ServiceDefinition()
     app.socket("/session", session)
     return app
 
@@ -66,7 +66,7 @@ async def test_typed_connection_revalidates_mutated_output_and_releases_handler(
         finally:
             released.set()
 
-    app = RpcDefinition()
+    app = ServiceDefinition()
     app.socket("/invalid", invalid)
     async with WebSocketTestClient(app_for(app), "/invalid") as client:
         assert await client.closed() == (
@@ -103,7 +103,7 @@ async def test_typed_connection_keeps_one_scope_and_releases_it_on_disconnect() 
         finally:
             cancelled.set()
 
-    service = RpcDefinition()
+    service = ServiceDefinition()
     service.socket("/scoped/{multiplier}", scoped)
     app = app_for(service, providers=[provided(connection_offset)])
     async with WebSocketTestClient(app, "/scoped/3") as client:

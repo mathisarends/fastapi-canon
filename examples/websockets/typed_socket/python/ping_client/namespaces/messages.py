@@ -3,7 +3,7 @@
 
 from contextlib import AbstractAsyncContextManager
 
-from ping_client.internal import RpcClientCore
+from ping_client.internal import WebSocketClientCore
 from ping_client.models import Ping, Pong
 from ping_client.routes import MESSAGES_HEALTH
 from ping_client.sockets import (
@@ -16,11 +16,11 @@ from ping_client.sockets import (
 
 
 class Messages:
-    def __init__(self, rpc: RpcClientCore) -> None:
-        self._rpc = rpc
+    def __init__(self, core: WebSocketClientCore) -> None:
+        self._core = core
 
     async def health(self) -> bool:
-        return await self._rpc.request(
+        return await self._core.request(
             MESSAGES_HEALTH,
         )
 
@@ -28,16 +28,16 @@ class Messages:
         return open_socket(
             resolve_socket_endpoint(
                 SOCKETS[SocketName.MESSAGES_PING],
-                self._rpc.variables,
+                self._core.variables,
             ),
-            self._rpc.socket_opener,
+            self._core.socket_opener,
         )
 
     def session(self) -> AbstractAsyncContextManager[Socket[Pong, Ping]]:
         return open_socket(
             resolve_socket_endpoint(
                 SOCKETS[SocketName.MESSAGES_SESSION],
-                self._rpc.variables,
+                self._core.variables,
             ),
-            self._rpc.socket_opener,
+            self._core.socket_opener,
         )

@@ -64,7 +64,7 @@ class Handshake:
     client: tuple[str, int] | None = None
 
 
-class RpcWebSocket(Protocol):
+class WebSocketConnection(Protocol):
     @property
     def handshake(self) -> Handshake:
         """Request details of the opening handshake."""
@@ -118,7 +118,7 @@ def _check_timeouts(limits: Limits) -> None:
 
 def _check_sizes(limits: Limits) -> None:
     if limits.max_concurrency < 1 or limits.max_queue_size < 1:
-        raise ConfigurationError("RPC limits must be at least 1")
+        raise ConfigurationError("WebSocket limits must be at least 1")
     if limits.max_message_bytes is not None and limits.max_message_bytes < 1:
         raise ConfigurationError("max_message_bytes must be at least 1 or None")
     if limits.max_batch_size < 0:
@@ -165,7 +165,7 @@ class Connection:
     def create(
         cls,
         endpoint: str,
-        socket: RpcWebSocket,
+        socket: WebSocketConnection,
         path_params: Mapping[str, str] | None = None,
     ) -> Self:
         self = cls.__new__(cls)

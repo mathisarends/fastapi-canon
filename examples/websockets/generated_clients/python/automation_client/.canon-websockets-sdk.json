@@ -3,7 +3,7 @@
   "generatorVersion": "0.43.0",
   "layoutVersion": 12,
   "language": "python",
-  "contractSha256": "7c5b92daa9620bdc6176db4fc59314de752d89e4cab4e10f6d7d2b528c57fd17",
+  "contractSha256": "667a13c091103e418554933dd6c7ad07c9cc85bd542c12fe29554b792cbf3398",
   "files": [
     ".canon-websockets-sdk.json",
     "__init__.py",

@@ -24,11 +24,11 @@ def test_generated_client_connect_behavior_in_node(
     deployed = deepcopy(document)
     deployed["methods"] = [deployed["methods"][0]]
     deployed["methods"][0]["servers"] = [{"name": "primary"}]
-    deployed["x-rpc-notifications"] = []
+    deployed["x-canon-notifications"] = []
     deployed["servers"] = [
         {
             "name": "primary",
-            "url": "wss://{host}/rpc",
+            "url": "wss://{host}/ws",
             "variables": {"host": {"default": "api.example.com"}},
             "x-canon-transport": {
                 "type": "websocket",
@@ -135,7 +135,7 @@ def test_generated_client_connect_behavior_in_node(
                   servers: {
                     primary: {
                       server: "secondary",
-                      url: "wss://secondary.example.com/rpc",
+                      url: "wss://secondary.example.com/ws",
                     },
                   },
                 });
@@ -157,10 +157,10 @@ def test_generated_client_connect_behavior_in_node(
                   return new FakeSocket(String(url), { text: "Hello, Mathis!" });
                 },
               });
-              assert(lazyUrls.length === 0, "connect() opened an RPC socket eagerly");
+              assert(lazyUrls.length === 0, "connect() opened a WebSocket eagerly");
               await lazy.greeting.say({ name: "Mathis" });
               assert(
-                lazyUrls.join() === "wss://stage.example.com/rpc",
+                lazyUrls.join() === "wss://stage.example.com/ws",
                 `unexpected lazy URLs: ${lazyUrls}`,
               );
               await lazy.close();
@@ -175,7 +175,7 @@ def test_generated_client_connect_behavior_in_node(
               });
               assert(
                 eagerUrls.sort().join() ===
-                  "wss://stage.example.com/rpc,wss://stage.example.com/second",
+                  "wss://stage.example.com/second,wss://stage.example.com/ws",
                 `unexpected eager URLs: ${eagerUrls}`,
               );
               await eager.close();
@@ -250,7 +250,7 @@ def test_generated_client_connect_behavior_in_node(
               const overridden = await GreetingClient.connect({
                 host: "stage.example.com",
                 lazy: true,
-                servers: { primary: "https://localhost:8000/rpc" },
+                servers: { primary: "https://localhost:8000/ws" },
                 socketFactory: (url) => {
                   overrideUrls.push(String(url));
                   return new FakeSocket(String(url), { text: "Hello, Mathis!" });
@@ -258,7 +258,7 @@ def test_generated_client_connect_behavior_in_node(
               });
               await overridden.greeting.say({ name: "Mathis" });
               assert(
-                overrideUrls.join() === "wss://localhost:8000/rpc",
+                overrideUrls.join() === "wss://localhost:8000/ws",
                 `unexpected override URLs: ${overrideUrls}`,
               );
               await overridden.close();

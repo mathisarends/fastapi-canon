@@ -17,9 +17,9 @@ from fastapi_canon.websockets.codegen import (
     render_python_client,
 )
 from fastapi_canon.websockets.codegen.writer import MANIFEST
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 
-from tests.fixtures.contracts import RPC_SERVER, contract_of
+from tests.fixtures.contracts import WEBSOCKET_SERVER, contract_of
 from tests.fixtures.websockets import CamelModel
 from tests.unit.websockets.codegen.conftest import PACKAGE
 
@@ -90,7 +90,7 @@ def test_the_generated_package_embeds_its_runtime(
         "from fastapi_canon.websockets" not in content for content in files.values()
     )
     assert (
-        "from greeting_client.internal import RpcClientCore"
+        "from greeting_client.internal import WebSocketClientCore"
         in files["namespaces/greeting.py"]
     )
 
@@ -103,7 +103,7 @@ def test_websocket_lifecycle_stays_out_of_the_public_client(
     deployed["servers"] = [
         {
             "name": "production",
-            "url": "wss://api.example.com/rpc",
+            "url": "wss://api.example.com/ws",
             "x-canon-transport": {
                 "type": "websocket",
                 "messageEncoding": "json",
@@ -167,7 +167,7 @@ def test_operations_are_typed_methods_on_api_groups(
     assert "    async def say(\n        self,\n        *,\n        name: str," in api
     assert "    ) -> SayResult:" in api
     assert '        """Greet someone by name."""' in api
-    assert "self._rpc.request(\n            GREETING_SAY," in api
+    assert "self._core.request(\n            GREETING_SAY," in api
 
 
 def test_void_and_parameterless_operations_stay_small(
@@ -179,7 +179,7 @@ def test_void_and_parameterless_operations_stay_small(
 
     assert clear.startswith("self) -> None:")
     assert "params=" not in clear
-    assert "await self._rpc.request(" in clear
+    assert "await self._core.request(" in clear
 
 
 def test_route_definitions_preserve_the_wire_contract(
@@ -189,8 +189,8 @@ def test_route_definitions_preserve_the_wire_contract(
     routes = render_python_client(document, options)["routes.py"]
 
     assert 'method="greeting.say"' in routes
-    assert "GREETING_SAY: RpcRouteInfo[SayParams, SayResult]" in routes
-    assert "GREETING_GREETED: RpcRouteInfo[None, GreetedResult]" in routes
+    assert "GREETING_SAY: WebSocketRouteInfo[SayParams, SayResult]" in routes
+    assert "GREETING_GREETED: WebSocketRouteInfo[None, GreetedResult]" in routes
     assert "result_adapter=TypeAdapter(SayResult)" in routes
     assert 'method="greeting.changed"' in routes
 
@@ -235,7 +235,7 @@ def test_notifications_expose_payloads_in_domain_language(
     api = render_python_client(document, options)["namespaces/greeting.py"]
 
     assert "def changed(self) -> AsyncIterator[GreetingUpdate]:" in api
-    assert "return self._rpc.subscribe(GREETING_CHANGED)" in api
+    assert "return self._core.subscribe(GREETING_CHANGED)" in api
 
 
 def test_optional_nullable_params_use_unset_instead_of_dropping_none(
@@ -337,12 +337,12 @@ def test_servers_without_variables_do_not_import_variable_metadata(
     options: PythonClientOptions,
 ) -> None:
     deployed = deepcopy(document)
-    deployed["servers"] = [{**RPC_SERVER, "name": "local"}]
+    deployed["servers"] = [{**WEBSOCKET_SERVER, "name": "local"}]
 
     endpoints = render_python_client(deployed, options)["endpoints.py"]
 
-    assert "RpcServerInfo" in endpoints
-    assert "RpcServerVariable" not in endpoints
+    assert "WebSocketServerInfo" in endpoints
+    assert "WebSocketServerVariable" not in endpoints
 
 
 def test_binary_streams_generate_typed_media_clients(
@@ -364,7 +364,7 @@ def test_binary_streams_generate_typed_media_clients(
     deployed["servers"] = [
         {
             "name": "control",
-            "url": "wss://api/rpc",
+            "url": "wss://api/ws",
             "x-canon-transport": {
                 "type": "websocket",
                 "messageEncoding": "json",
@@ -387,14 +387,14 @@ def test_binary_streams_generate_typed_media_clients(
     assert "base64" not in media.lower()
     assert "def voice(" in files["client.py"]
     assert files["client.py"].count("session_id: str | None = None,") == 1
-    assert "self._rpc.variables," in files["client.py"]
+    assert "self._core.variables," in files["client.py"]
     assert "url=url" not in files["client.py"]
     assert 'content_type="audio/pcm;rate=24000"' in media
     assert 'default="demo"' in media
     assert "BinaryWebSocketStream" in files["__init__.py"]
 
 
-def test_python_name_collisions_fail_with_both_wire_names(
+def test_python_name_collisions_fail_with_both_websocket_names(
     document: dict[str, Any],
     options: PythonClientOptions,
 ) -> None:
@@ -552,8 +552,8 @@ def test_generated_python_imports_preserve_error_dispatch(
                 fallback = errors.error_from_response(
                     -32042, "future", "Future", {{"raw": True}}
                 )
-                assert type(fallback) is sdk.RpcRemoteError
-                assert fallback.rpc_code == -32042
+                assert type(fallback) is sdk.WebSocketRemoteError
+                assert fallback.numeric_code == -32042
                 assert fallback.details == {{"raw": True}}
 
                 payload = {{
@@ -675,8 +675,8 @@ def _error_document(*, with_errors: bool) -> dict[str, Any]:
     else:
         errors = ()
         channel = _methods_only()
-    service = RpcDefinition()
-    service.socket("/rpc", namespaces=[channel])
+    service = ServiceDefinition()
+    service.socket("/ws", namespaces=[channel])
     return contract_of(
         service,
         title="Example",
@@ -741,7 +741,7 @@ def test_generated_python_from_services_is_ruff_clean(
     channel: Callable[[], WebSocketNamespace],
     tmp_path: Path,
 ) -> None:
-    service = RpcDefinition()
+    service = ServiceDefinition()
     mounted = channel()
     service.socket("/v1/gateway", namespaces=[mounted])
     for stream in mounted.streams:

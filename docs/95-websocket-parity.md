@@ -1,4 +1,4 @@
-# 95. RPC successor parity
+# 95. WebSocket successor parity
 
 The earlier `fastapi-rpckit` distribution was the FastAPI-first successor to pyrpckit.
 Its implementation now ships in `fastapi-canon` under `fastapi_canon.websockets`.
@@ -46,7 +46,7 @@ older isolated install of a rebuilt development wheel with the same filename.
    `fastapi_canon.websockets`. Build the app with `Composition`, which sets up Dishka.
    A mechanical namespace replacement can leave references to removed modules.
 2. Apply all intervening changelog migrations for request IDs, middleware,
-   transports, sockets and removed server-to-client RPC. Use the single Canon version and migrate feature imports as documented
+   transports, sockets and removed server-to-client calls. Use the single Canon version and migrate feature imports as documented
    in the [package migration guide](24-upgrading.md).
 3. Regenerate committed SDKs and run the application's mounting, authentication,
    Dishka, subscription and voice/media tests.

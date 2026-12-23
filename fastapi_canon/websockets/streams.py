@@ -11,23 +11,23 @@ from .activity import (
 from .connection import (
     Connection,
     Disconnect,
-    RpcWebSocket,
+    WebSocketConnection,
 )
 
 _END = object()
 
 
-class RpcStreamDirection(StrEnum):
+class StreamDirection(StrEnum):
     SERVER_TO_CLIENT = "server-to-client"
     CLIENT_TO_SERVER = "client-to-server"
     BIDIRECTIONAL = "bidirectional"
 
 
-class RpcInputMessageType(StrEnum):
+class InputMessageType(StrEnum):
     END = "end"
 
 
-class RpcInputEndMessage(BaseModel):
+class InputEndMessage(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
         frozen=True,
@@ -39,10 +39,10 @@ class RpcInputEndMessage(BaseModel):
         },
     )
 
-    type: Literal[RpcInputMessageType.END]
+    type: Literal[InputMessageType.END]
 
 
-class RpcInputEnded(Exception):
+class InputEnded(Exception):
     pass
 
 
@@ -61,7 +61,7 @@ class BinaryInput:
     async def __anext__(self) -> bytes:
         try:
             return await self.receive()
-        except RpcInputEnded:
+        except InputEnded:
             raise StopAsyncIteration from None
 
     @property
@@ -70,11 +70,11 @@ class BinaryInput:
 
     async def receive(self) -> bytes:
         if self._ended:
-            raise RpcInputEnded("The client ended its binary input")
+            raise InputEnded("The client ended its binary input")
         item = await self._queue.get()
         if item is _END:
             self._ended = True
-            raise RpcInputEnded("The client ended its binary input")
+            raise InputEnded("The client ended its binary input")
         return cast(bytes, item)
 
     @classmethod
@@ -95,7 +95,7 @@ class BinaryOutput:
     __slots__ = ("_activity", "_connection", "_lock", "_socket")
 
     _connection: Connection
-    _socket: RpcWebSocket
+    _socket: WebSocketConnection
     _lock: asyncio.Lock
     _activity: NotifyActivity | None
 
@@ -105,7 +105,7 @@ class BinaryOutput:
     @classmethod
     def create(
         cls,
-        socket: RpcWebSocket,
+        socket: WebSocketConnection,
         connection: Connection,
         activity: NotifyActivity | None = None,
     ) -> Self:

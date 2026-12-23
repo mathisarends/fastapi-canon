@@ -25,7 +25,7 @@ every exported kind to its JSON document.
 | Option | Use |
 | --- | --- |
 | `kinds=("openapi",)` | Export only the named documents. |
-| `base_url="https://api.example.com"` | Publish a fixed origin for RPC URLs instead of `{baseUrl}`. HTTP origins become WS origins. Include a prefix that your proxy strips. |
+| `base_url="https://api.example.com"` | Publish a fixed origin for WebSocket URLs instead of `{baseUrl}`. HTTP origins become WS origins. Include a prefix that your proxy strips. |
 | `selection=ContractSelection(...)` | Export part of the app. |
 
 ### Export an installed feature
@@ -52,7 +52,7 @@ async def ping() -> str:
     return "pong"
 
 
-socket = WebSocket("/rpc", namespaces=[control])
+socket = WebSocket("/ws", namespaces=[control])
 browser_tunnel = Feature(name="browser_tunnel", sockets=[socket])
 app = Composition(features=(browser_tunnel,)).build(FastAPI())
 contracts = export_contracts(
@@ -70,15 +70,15 @@ routes from either selection.
 Or select exact path templates:
 
 ```python
-selection = ContractSelection(paths=("/api/projects/{project_id}/rpc",))
+selection = ContractSelection(paths=("/api/projects/{project_id}/ws",))
 ```
 
 `paths` narrows the selection. Empty, duplicate or
-unmatched entries fail. You cannot select a single RPC method, because an endpoint
+unmatched entries fail. You cannot select a single WebSocket method, because an endpoint
 keeps all its methods.
 
 A mounted subapplication has its own OpenAPI document, so export it directly. Its
-RPC paths are part of the parent's OpenRPC document.
+WebSocket paths are part of the parent's OpenRPC document.
 
 ## CLI
 
@@ -97,7 +97,7 @@ imports your module but never starts the lifespan.
 | Option | Effect |
 | --- | --- |
 | `--kind openapi` | Export only this document. Repeatable. Fails if the app has no such routes. |
-| `--base-url` | Set the public RPC origin. |
+| `--base-url` | Set the public WebSocket origin. |
 | `--check` | Write nothing and exit with 1 on drift. |
 | `--diff` | Like `--check`, and print the differences. |
 
@@ -125,7 +125,7 @@ app = Composition(
 The export contains the complete paths, including nested prefixes. `projectId` and
 `sessionId` stay variables that clients pass when they connect.
 
-RPC endpoint and operation names must be unique within an export. To mount one
+WebSocket endpoint and operation names must be unique within an export. To mount one
 endpoint under two paths, give each its own names or select one path. Native
 `@router.websocket` routes are not exported.
 
@@ -151,7 +151,7 @@ class AuthenticationProvider(Provider):
 
 ## Client generation
 
-[Generate an app SDK](06-codegen.md) to use HTTP, SSE and RPC from one client.
+[Generate an app SDK](06-codegen.md) to use HTTP, SSE and WebSockets from one client.
 The version-2 workflow exports the whole app. Set `include-tags` on an
 `app-sdk` target to filter HTTP and SSE methods in that client only.
 

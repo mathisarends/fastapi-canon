@@ -693,14 +693,14 @@ def test_websocket_controllers_export_independent_traces_before_disconnect() -> 
 
         router = Router()
         socket = WebSocket(
-            "/rpc", namespaces=[channel], middleware=(options.websocket_middleware(),)
+            "/ws", namespaces=[channel], middleware=(options.websocket_middleware(),)
         )
         router.include_websocket(socket)
         app = Composition(
             features=(Feature(name="websocket", routers=[router]),),
             telemetry=options,
         ).build(FastAPI())
-        with TestClient(app) as client, client.websocket_connect("/rpc") as websocket:
+        with TestClient(app) as client, client.websocket_connect("/ws") as websocket:
             websocket.send_json({"jsonrpc": "2.0", "id": 1, "method": "tasks.ping"})
             assert websocket.receive_json()["result"] == "pong"
             first = capture.one("tasks.ping")
@@ -712,14 +712,14 @@ def test_websocket_controllers_export_independent_traces_before_disconnect() -> 
             assert calls[0].context is not None and calls[1].context is not None
             assert calls[0].context.trace_id != calls[1].context.trace_id
             assert all(span.parent is None for span in calls)
-            assert all(span.name != "WS /rpc" for span in capture.spans)
+            assert all(span.name != "WS /ws" for span in capture.spans)
             work = [span for span in capture.spans if span.name == "controller.work"]
             assert len(work) == 2
             assert all(span.parent is not None for span in work)
             assert {
                 span.parent.span_id for span in work if span.parent is not None
             } == {span.context.span_id for span in calls if span.context is not None}
-        connection = capture.one("WS /rpc")
+        connection = capture.one("WS /ws")
         endpoint = capture.one("fastapi.endpoint")
         assert endpoint.parent is not None and connection.context is not None
         assert endpoint.parent.span_id == connection.context.span_id

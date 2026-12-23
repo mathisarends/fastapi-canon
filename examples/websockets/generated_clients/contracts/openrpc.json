@@ -49,7 +49,7 @@
               ]
             },
             "type": "object",
-            "x-rpc-max-bytes": 4096
+            "x-canon-max-bytes": 4096
           },
           "method": {
             "const": "browser.screencast.start",
@@ -116,7 +116,7 @@
               ]
             },
             "type": "object",
-            "x-rpc-max-bytes": 4096
+            "x-canon-max-bytes": 4096
           },
           "method": {
             "const": "browser.tabs.open",
@@ -253,7 +253,7 @@
               ]
             },
             "type": "object",
-            "x-rpc-max-bytes": 4096
+            "x-canon-max-bytes": 4096
           },
           "method": {
             "const": "tasks.create",
@@ -321,7 +321,7 @@
               ]
             },
             "type": "object",
-            "x-rpc-max-bytes": 4096
+            "x-canon-max-bytes": 4096
           },
           "method": {
             "const": "tasks.delete",
@@ -375,7 +375,7 @@
               ]
             },
             "type": "object",
-            "x-rpc-max-bytes": 4096
+            "x-canon-max-bytes": 4096
           },
           "method": {
             "const": "tasks.list",
@@ -423,7 +423,7 @@
       "servers": [
         {
           "name": "browser",
-          "url": "{baseUrl}/browser/rpc",
+          "url": "{baseUrl}/browser/ws",
           "variables": {
             "baseUrl": {
               "default": "{baseUrl}"
@@ -437,10 +437,10 @@
         }
       ],
       "summary": "Open a browser tab.",
-      "x-rpc-params-schema": {
+      "x-canon-params-schema": {
         "$ref": "#/components/schemas/BrowserTabsOpenParams"
       },
-      "x-rpc-request-schema": {
+      "x-canon-request-schema": {
         "$ref": "#/components/schemas/BrowserTabsOpenRequest"
       }
     },
@@ -457,7 +457,7 @@
       "servers": [
         {
           "name": "production",
-          "url": "{baseUrl}/automation/rpc",
+          "url": "{baseUrl}/automation/ws",
           "variables": {
             "baseUrl": {
               "default": "{baseUrl}"
@@ -471,7 +471,7 @@
         }
       ],
       "summary": "List all tasks.",
-      "x-rpc-request-schema": {
+      "x-canon-request-schema": {
         "$ref": "#/components/schemas/TasksListRequest"
       }
     },
@@ -497,7 +497,7 @@
       "servers": [
         {
           "name": "production",
-          "url": "{baseUrl}/automation/rpc",
+          "url": "{baseUrl}/automation/ws",
           "variables": {
             "baseUrl": {
               "default": "{baseUrl}"
@@ -511,10 +511,10 @@
         }
       ],
       "summary": "Create a task.",
-      "x-rpc-params-schema": {
+      "x-canon-params-schema": {
         "$ref": "#/components/schemas/TasksCreateParams"
       },
-      "x-rpc-request-schema": {
+      "x-canon-request-schema": {
         "$ref": "#/components/schemas/TasksCreateRequest"
       }
     },
@@ -540,7 +540,7 @@
       "servers": [
         {
           "name": "production",
-          "url": "{baseUrl}/automation/rpc",
+          "url": "{baseUrl}/automation/ws",
           "variables": {
             "baseUrl": {
               "default": "{baseUrl}"
@@ -554,10 +554,10 @@
         }
       ],
       "summary": "Delete a task.",
-      "x-rpc-params-schema": {
+      "x-canon-params-schema": {
         "$ref": "#/components/schemas/TasksDeleteParams"
       },
-      "x-rpc-request-schema": {
+      "x-canon-request-schema": {
         "$ref": "#/components/schemas/TasksDeleteRequest"
       }
     },
@@ -601,10 +601,10 @@
         }
       ],
       "summary": "Start the browser screencast.",
-      "x-rpc-params-schema": {
+      "x-canon-params-schema": {
         "$ref": "#/components/schemas/BrowserScreencastStartParams"
       },
-      "x-rpc-request-schema": {
+      "x-canon-request-schema": {
         "$ref": "#/components/schemas/BrowserScreencastStartRequest"
       }
     }
@@ -613,7 +613,7 @@
   "servers": [
     {
       "name": "browser",
-      "url": "{baseUrl}/browser/rpc",
+      "url": "{baseUrl}/browser/ws",
       "variables": {
         "baseUrl": {
           "default": "{baseUrl}"
@@ -627,7 +627,7 @@
     },
     {
       "name": "production",
-      "url": "{baseUrl}/automation/rpc",
+      "url": "{baseUrl}/automation/ws",
       "variables": {
         "baseUrl": {
           "default": "{baseUrl}"
@@ -700,6 +700,48 @@
       }
     }
   ],
+  "x-canon-heartbeat": {
+    "method": "$/ping",
+    "params": {},
+    "result": null
+  },
+  "x-canon-notification-types": [],
+  "x-canon-notifications": [],
+  "x-canon-protocol-version": 1,
+  "x-canon-request-cancellation": {
+    "error": {
+      "code": -32800,
+      "x-canon-code": "request_cancelled"
+    },
+    "method": "$/cancelRequest",
+    "notification": true,
+    "params": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    }
+  },
+  "x-canon-request-metadata": {
+    "allowedKeys": [
+      "traceparent",
+      "tracestate",
+      "baggage"
+    ],
+    "location": "envelope",
+    "maxBytes": 4096,
+    "member": "meta",
+    "version": 1
+  },
   "x-canon-sockets": [
     {
       "closes": [
@@ -733,49 +775,7 @@
       }
     }
   ],
-  "x-rpc-heartbeat": {
-    "method": "$/ping",
-    "params": {},
-    "result": null
-  },
-  "x-rpc-notification-types": [],
-  "x-rpc-notifications": [],
-  "x-rpc-protocol-version": 1,
-  "x-rpc-request-cancellation": {
-    "error": {
-      "code": -32800,
-      "x-canon-code": "request_cancelled"
-    },
-    "method": "$/cancelRequest",
-    "notification": true,
-    "params": {
-      "additionalProperties": false,
-      "properties": {
-        "id": {
-          "type": [
-            "integer",
-            "string"
-          ]
-        }
-      },
-      "required": [
-        "id"
-      ],
-      "type": "object"
-    }
-  },
-  "x-rpc-request-metadata": {
-    "allowedKeys": [
-      "traceparent",
-      "tracestate",
-      "baggage"
-    ],
-    "location": "envelope",
-    "maxBytes": 4096,
-    "member": "meta",
-    "version": 1
-  },
-  "x-rpc-streams": [
+  "x-canon-streams": [
     {
       "cancel": "tasks.updated.cancel",
       "direction": "server-to-client",
@@ -795,7 +795,7 @@
       "servers": [
         {
           "name": "production",
-          "url": "{baseUrl}/automation/rpc",
+          "url": "{baseUrl}/automation/ws",
           "variables": {
             "baseUrl": {
               "default": "{baseUrl}"

@@ -8,7 +8,7 @@ from fastapi_canon import export_contracts
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_http_sse_and_rpc_share_application_state_and_close_scopes() -> None:
+def test_http_sse_and_websocket_share_application_state_and_close_scopes() -> None:
     example = runpy.run_path(str(ROOT / "examples/stack_service.py"))
     app = example["create_app"]()
     with TestClient(app) as client:
@@ -16,7 +16,7 @@ def test_http_sse_and_rpc_share_application_state_and_close_scopes() -> None:
         response = client.get("/counter/events")
         assert response.status_code == 200
         assert '"value":1' in response.text
-        with client.websocket_connect("/rpc") as websocket:
+        with client.websocket_connect("/ws") as websocket:
             for request_id, value in ((1, 2), (2, 3)):
                 websocket.send_json(
                     {"jsonrpc": "2.0", "id": request_id, "method": "counter.increment"}

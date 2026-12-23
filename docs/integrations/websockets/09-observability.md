@@ -1,6 +1,6 @@
 # Middleware and OpenTelemetry
 
-Canon can trace and measure every RPC call, connection and stream. Use the built-in
+Canon can trace and measure every WebSocket call, connection and stream. Use the built-in
 OpenTelemetry support or write your own middleware.
 
 ## Enable OpenTelemetry
@@ -52,7 +52,7 @@ telemetry = OpenTelemetry(
 
 | What | Span |
 | --- | --- |
-| RPC call, notification or stream open | `SERVER`, linked to the connection |
+| WebSocket call, notification or stream open | `SERVER`, linked to the connection |
 | Binary stream | `INTERNAL`, for the whole stream |
 | Connection | None, unless `connection_spans=True` |
 
@@ -69,9 +69,9 @@ Durations are in seconds.
 
 | Instrument | Measurement |
 | --- | --- |
-| `canon.websocket.rpc.calls` | Completed calls, including error and cancellation outcomes |
-| `canon.websocket.rpc.active` | Calls executing now |
-| `canon.websocket.rpc.duration` | Call duration, excluding the concurrency queue and socket delivery |
+| `canon.websocket.calls` | Completed calls, including error and cancellation outcomes |
+| `canon.websocket.calls.active` | Calls executing now |
+| `canon.websocket.calls.duration` | Call duration, excluding the concurrency queue and socket delivery |
 | `canon.websocket.connections` | Accepted connections and rejected or failed handshakes |
 | `canon.websocket.connections.active` | Accepted connections currently open |
 | `canon.websocket.connections.duration` | Accepted connection lifetime |
@@ -119,7 +119,7 @@ class StreamTiming(Middleware):
 | Hook | Wraps |
 | --- | --- |
 | `connection(scope)` | A connection, from the handshake to cleanup |
-| `request(scope)` | An RPC call, notification or stream open |
+| `request(scope)` | A WebSocket call, notification or stream open |
 | `stream(scope)` | A binary stream |
 
 Four callbacks report live activity: `notification_sent`, `stream_frame_sent`,
@@ -175,14 +175,14 @@ from contextlib import asynccontextmanager
 from opentelemetry import propagate, trace
 from opentelemetry.trace import SpanKind, StatusCode
 
-from my_client import RpcClientCall
+from my_client import WebSocketClientCall
 
 tracer = trace.get_tracer("my-client")
 
 
 class Tracing:
     @asynccontextmanager
-    async def request(self, call: RpcClientCall) -> AsyncGenerator[None, None]:
+    async def request(self, call: WebSocketClientCall) -> AsyncGenerator[None, None]:
         with tracer.start_as_current_span(
             call.route.method, kind=SpanKind.CLIENT
         ) as span:
@@ -210,9 +210,9 @@ Configure the OpenTelemetry API with a W3C propagator and a context manager:
 
 ```ts
 import { context, propagation } from "@opentelemetry/api";
-import type { RpcClientMiddleware } from "./generated";
+import type { WebSocketClientMiddleware } from "./generated";
 
-const tracing: RpcClientMiddleware = {
+const tracing: WebSocketClientMiddleware = {
   async request(call, next) {
     const carrier: Record<string, string> = {};
     propagation.inject(context.active(), carrier);

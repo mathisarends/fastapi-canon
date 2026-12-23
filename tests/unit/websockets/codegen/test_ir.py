@@ -34,7 +34,7 @@ def test_an_operation_keeps_its_wire_name_and_models(document: dict[str, Any]) -
     ir = build_ir(document)
     say = ir.operations[0]
 
-    assert say.rpc_name == "greeting.say"
+    assert say.wire_name == "greeting.say"
     assert say.path == ("greeting",)
     assert say.operation_name == "say"
     assert say.method_member == "GREETING_SAY"
@@ -55,8 +55,8 @@ def test_envelope_schemas_are_pruned(document: dict[str, Any]) -> None:
     names = {declaration.name for declaration in build_ir(document).declarations}
 
     assert "SayRequest" not in names
-    assert "RpcSuccess" not in names
-    assert "RpcFailure" not in names
+    assert "CallSuccess" not in names
+    assert "CallFailure" not in names
 
 
 def test_types_reachable_from_the_api_surface_are_kept(
@@ -84,7 +84,7 @@ def test_notifications_are_lowered(document: dict[str, Any]) -> None:
     ir = build_ir(document)
 
     assert len(ir.notifications) == 1
-    assert ir.notifications[0].rpc_name == "greeting.changed"
+    assert ir.notifications[0].wire_name == "greeting.changed"
     assert ir.notifications[0].message == NamedType("GreetingChangedNotification")
     assert ir.notifications[0].payload == NamedType("GreetingUpdate")
 
@@ -98,8 +98,8 @@ def test_notifications_are_lowered(document: dict[str, Any]) -> None:
 )
 def test_client_event_summary_explains_server_side_loss(document, policy, notice):
     deployed = deepcopy(document)
-    deployed["x-rpc-notifications"][0].update(
-        {"summary": "Watch this event.", "x-rpc-event-overflow": policy}
+    deployed["x-canon-notifications"][0].update(
+        {"summary": "Watch this event.", "x-canon-event-overflow": policy}
     )
     (event,) = build_ir(deployed).notifications
     assert event.summary == f"Watch this event. {notice}"
@@ -109,7 +109,7 @@ def test_notification_server_metadata_is_preserved(
     document: dict[str, Any],
 ) -> None:
     deployed = deepcopy(document)
-    deployed["x-rpc-notifications"][0]["servers"] = [
+    deployed["x-canon-notifications"][0]["servers"] = [
         {"name": "updates", "url": "wss://example.com/updates"}
     ]
     deployed["servers"] = [{"name": "updates", "url": "wss://example.com/updates"}]
@@ -231,7 +231,7 @@ def test_binary_stream_extensions_are_lowered(document: dict[str, Any]) -> None:
 def test_a_foreign_openrpc_document_is_rejected(document: dict[str, Any]) -> None:
     foreign = {**document, "methods": [{"name": "a.b", "params": [], "result": {}}]}
 
-    with pytest.raises(UnsupportedSchemaError, match="x-rpc-request-schema"):
+    with pytest.raises(UnsupportedSchemaError, match="x-canon-request-schema"):
         build_ir(foreign)
 
 
@@ -275,6 +275,8 @@ def test_documents_with_client_methods_are_rejected(
             "x-canon-sockets",
         ),
         ({"x-rpckit-binary-streams": []}, "x-canon-binary-streams"),
+        ({"x-rpc-notifications": []}, "x-canon-notifications"),
+        ({"methods": [{"x-rpc-request-schema": {}}]}, "x-canon-request-schema"),
         ({"servers": [{"x-rpckit-transport": {}}]}, "x-canon-transport"),
         ({"x-canon-sockets": [{"x-rpckit-protocol": {}}]}, "x-canon-protocol"),
         (
@@ -283,7 +285,7 @@ def test_documents_with_client_methods_are_rejected(
         ),
         (
             {
-                "x-rpc-request-cancellation": {
+                "x-canon-request-cancellation": {
                     "error": {"x-rpckit-code": "request_cancelled"}
                 }
             },
@@ -351,7 +353,7 @@ def test_socket_without_servers_keeps_its_url_and_subprotocol() -> None:
     )
 
     (socket,) = ir.sockets
-    assert socket.rpc_name == "video"
+    assert socket.wire_name == "video"
     assert socket.url == "wss://example.test/video/{room}"
     assert socket.subprotocols == ("demo.v1",)
     assert socket.protocol is None
@@ -402,5 +404,5 @@ def test_legacy_subscription_contract_requires_regeneration(
     legacy["x-rpc-subscriptions"] = [
         {"name": "jobs.progress", "params": None, "payload": {"type": "integer"}}
     ]
-    with pytest.raises(UnsupportedSchemaError, match="regenerated as x-rpc-streams"):
+    with pytest.raises(UnsupportedSchemaError, match="renamed to x-canon-streams"):
         build_ir(legacy)
