@@ -23,6 +23,7 @@ from .contracts import (
 from .responses import (
     add_builtin_response,
     compose_inherited_responses,
+    drop_unreferenced_validation_schemas,
     identify_problem_types,
     replace_default_validation_response,
     retain_success_content,
@@ -158,6 +159,7 @@ def _compile_document(
         )
 
     operation_ids: dict[str, str] = {}
+    replaced_validation = False
     lookup = errors_by_identity(registry)
     for path, operation in iter_operations(result):
         operation_id = operation.get("operationId")
@@ -240,7 +242,7 @@ def _compile_document(
                 if success_media_type is not _MISSING:
                     retain_success_content(response, success_media_type)
         if include_validation_error:
-            replace_default_validation_response(responses)
+            replaced_validation |= replace_default_validation_response(responses)
             if "422" in responses:
                 add_builtin_response(
                     components,
@@ -260,4 +262,6 @@ def _compile_document(
                 title="Internal Server Error",
             )
 
+    if replaced_validation:
+        drop_unreferenced_validation_schemas(result)
     return result
