@@ -101,10 +101,29 @@ when supplied, `service_version` and `environment`. The string shorthand
 
 ## Protect application events
 
-Canon masks common credentials in JSON and console output, including nested
-authorization headers, cookies, passwords, API keys, tokens, Pydantic
-`SecretStr` and `SecretBytes` values. It also masks bearer credentials and
-sensitive query parameters in strings, including formatted exceptions.
+Pass the secrets your application uses. Canon masks them wherever they appear
+in JSON and console output, including formatted exceptions.
+
+```python
+from fastapi_canon.logging import Logging, Redaction
+
+logs = Logging(
+    redaction=Redaction(secrets=[settings.database_password, settings.api_key])
+)
+```
+
+- `secrets` takes `SecretStr` and `SecretBytes` values of at least 8 characters.
+  Leave out unset or shorter ones. Matching covers URL, HTML, JSON and `repr`
+  escaping.
+- Without configuration, Canon masks fields whose names end in `password`,
+  `secret`, `token`, `api_key`, `private_key`, `cookie` or a similar term, in any
+  case style. Counts such as `max_tokens` and cursors such as `page_token` stay
+  readable.
+- In text, it masks authorization, cookie and key headers, passwords in URLs,
+  sensitive query parameters and fragments, assignments such as `password=...`,
+  JSON, JWTs and private keys.
+- Pydantic models and dataclasses are logged as objects and masked by field.
+  Fields declared with `repr=False` are left out.
 
 Add rules for your provider and select which Python `logging` extras to keep.
 
@@ -116,14 +135,14 @@ logs = Logging(
     include_extra=["attempt"],
     redaction=Redaction(
         keys=["x-provider-secret"],
-        query_params=["signature"],
+        query_params=["code"],
         patterns=[re.compile(r"\bprov_live_[A-Za-z0-9]+\b")],
     ),
 )
 ```
 
-Keys mask the whole value. Matching ignores case and treats hyphens and
-underscores alike. Patterns replace matches in text with `[REDACTED]`.
+Keys mask the whole value. Matching ignores case, hyphens and underscores.
+Patterns replace matches in text with `[REDACTED]`.
 Use only trusted patterns. Each runs on every string.
 
 Only Canon's output is filtered. Set `Logging(exclusive=True)` to detach every

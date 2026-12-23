@@ -20,9 +20,24 @@ See the [upgrade guide](docs/24-upgrading.md#update-integration-settings).
   `feature.integrations.parts` and `composition.integrations.enabled`.
 - Expect invalid or repeated `tables=` entries to fail in `build()` or `check()`
   instead of when you create the feature.
+- Review log queries and alerts that read masked fields. Fields ending in terms such
+  as `_password`, `_token`, `_secret` or `private_key` now contain `[REDACTED]`.
+  Rename fields that hold no secret, for example `design_token` to `design_name`.
+- Read Pydantic models and dataclasses in log fields as JSON objects instead of
+  their `repr` string. Pass `repr(value)` to keep a string.
+
+### Added
+
+- Pass your application's secrets to `Redaction(secrets=[...])` to
+  [mask them everywhere in the logs](docs/10-observability.md#protect-application-events),
+  including escaped forms.
 
 ### Changed
 
+- Mask passwords in URLs, authorization, cookie and key headers, assignments, JSON,
+  URL fragments and signatures, JWTs, `sk-` keys and private keys in logged text.
+- Log `<unreadable ClassName>` for a value that fails to render instead of losing
+  the record.
 - List a class in `instrumentation=[TaskRepository]` to instrument it with
   default options. `Instrumentation` accepts the class as its first argument.
 
