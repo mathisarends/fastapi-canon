@@ -143,6 +143,67 @@ def test_servers_mounted_inside_a_feature_server_are_checked() -> None:
     }
 
 
+def test_removed_tool_is_not_checked() -> None:
+    server = catalog_server()
+    server.local_provider.remove_tool("play")
+
+    report = Composition(
+        features=[sonos(CatalogProvider, server=server)], mcp=Mcp()
+    ).check(FastAPI())
+
+    assert report.issues == ()
+    assert report.complete
+
+
+def test_child_without_a_namespace_shares_the_check_of_its_parent() -> None:
+    server = McpServer("House")
+    server.mount(catalog_server())
+    feature = sonos(CatalogProvider, server=server)
+
+    report = Composition(features=[feature], mcp=Mcp()).check(FastAPI())
+
+    assert [
+        (check.name, check.status)
+        for check in report.checks
+        if check.name.startswith("mcp.")
+    ] == [("mcp.dependencies:sonos:sonos", "failed")]
+
+
+def test_broad_exceptions_in_mcp_errors_warn_once() -> None:
+    shared = Error(error=ValueError, status=422, code="invalid_input", detail=str)
+    missing = Error(error=KeyError, status=404, code="missing_key")
+    server = McpServer("House", raises=[shared])
+
+    @server.tool(raises=[missing])
+    async def lights(room: str) -> str:
+        return room
+
+    @server.tool
+    async def heating(room: str) -> str:
+        return room
+
+    report = Composition(features=[sonos(server=server)], mcp=Mcp()).check(FastAPI())
+
+    assert [
+        (issue.code, issue.severity, issue.feature_names, issue.message)
+        for issue in report.issues
+    ] == [
+        (
+            "canon.errors.W001",
+            "warning",
+            ("sonos",),
+            "Error 'invalid_input' maps ValueError, which internal bugs also raise. "
+            "Its detail callable exposes their messages.",
+        ),
+        (
+            "canon.errors.W001",
+            "warning",
+            ("sonos",),
+            "Error 'missing_key' maps KeyError, which internal bugs also raise.",
+        ),
+    ]
+
+
 def gated(mcp: Mcp, *, requires: object = signed_in) -> Composition:
     return Composition(
         features=[sonos(CatalogProvider, ConfigProvider)],
@@ -163,6 +224,7 @@ def test_root_gates_without_mcp_authentication_warn() -> None:
         "has no authentication"
     )
     assert issue.hint == "Pass Mcp(auth=...) or Mcp(auth_factory=...)."
+    assert issue.feature_names == ("sonos",)
     assert inspect_app(app).mounts == (MountInfo("mcp", "/mcp", authenticated=False),)
 
 

@@ -1,15 +1,18 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
+
+from dishka import Scope
 
 from .diagnostics import CheckIssue, CheckResult, MountInfo
 from .errors import FeatureConfigurationError
 from .service import Service
 
 if TYPE_CHECKING:
-    from dishka import AsyncContainer, DependencyKey, Provider, Scope
+    from dishka import AsyncContainer, DependencyKey, Provider
+    from dishka.dependency_source import Factory
     from fastapi import APIRouter, FastAPI
     from fastapi.params import Depends
     from starlette.types import Lifespan
@@ -29,6 +32,9 @@ class Integration:
         return ()
 
     def prepare(self, context: IntegrationContext) -> Installer | None:
+        return None
+
+    def check_route(self, route: IntegrationRoute, context: RouteContext) -> None:
         return None
 
     def finalizer(self) -> Callable[[], None] | None:
@@ -141,11 +147,8 @@ class IntegrationContext:
     container: AsyncContainer | None
     root_router: APIRouter | None = None
     service: Service | None = None
-    available: Callable[[DependencyKey, Scope], bool] = lambda key, scope: False
-    request_dependencies: Callable[[DependencyKey], Iterable[DependencyKey]] = (
-        lambda key: ()
-    )
-    log: CheckLog = field(default_factory=lambda: CheckLog([], []))
+    available: Callable[[DependencyKey, Scope], bool] = field(kw_only=True)
+    log: CheckLog = field(kw_only=True)
 
     def report(self, issue: CheckIssue) -> None:
         self.log.report(issue)
@@ -237,11 +240,48 @@ class RouteContext:
         self.integration = integration
         self._log = log
 
+    def request_dependencies(self, key: DependencyKey) -> Iterator[DependencyKey]:
+        pending = [key]
+        seen: set[DependencyKey] = set()
+        while pending:
+            current = pending.pop()
+            if current in seen:
+                continue
+            seen.add(current)
+            factory = dependency_factory(self.container, current, Scope.REQUEST)
+            if factory is None or factory.scope is not Scope.REQUEST:
+                continue
+            yield factory.provides
+            pending.extend(factory.dependencies)
+            pending.extend(factory.kw_dependencies.values())
+
     def report(self, issue: CheckIssue) -> None:
         self._log.report(issue)
 
     def record(self, result: CheckResult) -> None:
         self._log.record(result)
+
+
+def dependency_factory(
+    container: AsyncContainer | None, key: DependencyKey, through_scope: Scope
+) -> Factory | None:
+    if container is None:
+        return None
+    parent: AsyncContainer | None = container
+    while parent is not None:
+        if (factory := parent.registry.get_factory(key)) is not None:
+            return factory
+        parent = parent.parent_container
+    if container.scope is through_scope:
+        return None
+    registry = container.registry.child_registry
+    while registry is not None:
+        if (factory := registry.get_factory(key)) is not None:
+            return factory
+        if registry.scope is through_scope:
+            break
+        registry = registry.child_registry
+    return None
 
 
 def attach_route(endpoint: Callable[..., Any], route: IntegrationRoute) -> None:

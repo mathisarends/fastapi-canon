@@ -1,0 +1,51 @@
+from fastapi import FastAPI
+
+from fastapi_canon.diagnostics import CheckReport
+from fastapi_canon.errors import FeatureConfigurationError
+
+from .bindings import ENDPOINT_DEPENDENCIES, check_installed_dependencies
+from .installation import Installation
+from .integration_routes import check_later_routes
+from .routes import check_installed
+
+
+def check_installation(app: FastAPI, installed: Installation) -> CheckReport:
+    description = installed.description
+    if description is None:
+        raise FeatureConfigurationError("Composition description is unavailable")
+    dependencies = check_installed_dependencies(
+        app,
+        description,
+        container=installed.container,
+        gate_types=installed.gate_types,
+    )
+    later = check_later_routes(app, installed)
+    logging = installed.logging
+    current = check_installed(
+        app,
+        description,
+        installed.features,
+        exclude_success=() if logging is None else logging.requests.exclude_success,
+    )
+    built = installed.report or CheckReport((), ())
+    checks = (*later.checks, *dependencies.checks, *current.checks)
+    repeated = {check.name for check in checks}
+    kept = tuple(
+        check
+        for check in built.checks
+        if check.name not in repeated
+        and check.name.partition(":")[0] != ENDPOINT_DEPENDENCIES
+    )
+    return CheckReport(
+        tuple(
+            dict.fromkeys(
+                (
+                    *built.issues,
+                    *later.issues,
+                    *dependencies.issues,
+                    *current.issues,
+                )
+            )
+        ),
+        (*kept, *checks),
+    )

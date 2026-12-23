@@ -37,6 +37,7 @@ from .bindings import (
     check_http_dependencies,
     check_lifespan_dependencies,
     check_middleware_dependencies,
+    uses_external_container,
 )
 from .configuration import (
     CompositionConfig,
@@ -410,7 +411,6 @@ class _CheckComposition:
                 root_router=root_router(self.composition, self.routers),
                 service=self.composition.service,
                 available=partial(self._availability, frozenset()),
-                request_dependencies=self._availability.request_dependencies,
                 log=self._log,
             )
         )
@@ -521,10 +521,7 @@ class _CheckComposition:
         )
 
     def _uses_external_container(self) -> bool:
-        return (
-            self.container is None
-            and getattr(self.app.state, "dishka_container", None) is not None
-        )
+        return uses_external_container(self.app, self.container)
 
     def _contracts(self) -> None:
         options = self.composition.errors

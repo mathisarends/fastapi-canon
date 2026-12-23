@@ -249,7 +249,8 @@ def _run(
     else:
         for issue in result.issues:
             print(f"{issue.code}: {issue.message}")
-            print(f"  Features: {', '.join(issue.feature_names)}")
+            if issue.feature_names:
+                print(f"  Features: {', '.join(issue.feature_names)}")
             for location in issue.locations:
                 print(f"  {location}")
             print(f"  Hint: {issue.hint}")

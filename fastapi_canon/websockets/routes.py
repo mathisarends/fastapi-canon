@@ -22,6 +22,7 @@ from .endpoints import (
 from .namespace import WebSocketNamespace
 
 type DependencyRoots = Iterable[tuple[str, Sequence[Any] | None]]
+type StreamDependencies = tuple[tuple[str, tuple[type, ...]], ...]
 
 
 class OpenRpcExporter:
@@ -41,14 +42,17 @@ OPENRPC = OpenRpcExporter()
 
 
 class RegisteredRoute(IntegrationRoute):
-    __slots__ = ("_roots", "operation_gates")
+    __slots__ = ("_roots", "_streams", "operation_gates")
 
     def __init__(
         self,
         roots: Callable[[], DependencyRoots],
         operation_gates: Mapping[str, Sequence[Depends]],
+        *,
+        streams: Callable[[], StreamDependencies],
     ) -> None:
         self._roots = roots
+        self._streams = streams
         self.operation_gates = operation_gates
 
     @property
@@ -58,6 +62,12 @@ class RegisteredRoute(IntegrationRoute):
     def operations(self) -> tuple[str, ...]:
         try:
             return tuple(name for name, _ in self._roots())
+        except Exception:  # noqa: BLE001 -- user handler signatures may fail inspection
+            return ()
+
+    def streams(self) -> StreamDependencies:
+        try:
+            return self._streams()
         except Exception:  # noqa: BLE001 -- user handler signatures may fail inspection
             return ()
 
@@ -100,23 +110,6 @@ class RegisteredRoute(IntegrationRoute):
                     )
                 )
             context.record(CheckResult(name, "failed" if missing else "passed"))
-
-
-def stream_dependencies(handler: object) -> tuple[tuple[str, tuple[type, ...]], ...]:
-    endpoint = getattr(handler, ENDPOINT_ATTRIBUTE, None)
-    if not isinstance(endpoint, MethodEndpoint):
-        return ()
-    try:
-        streams = endpoint.protocol.subscriptions
-    except Exception:  # noqa: BLE001 -- user handler signatures may fail inspection
-        return ()
-    return tuple(
-        (
-            stream.name,
-            tuple(parameter.dependency for parameter in stream.injected_parameters),
-        )
-        for stream in streams
-    )
 
 
 @dataclass(frozen=True, slots=True)

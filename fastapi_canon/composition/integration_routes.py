@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import partial
 from typing import Any, NamedTuple
 
 from dishka import AsyncContainer
 from fastapi import APIRouter, FastAPI
+from fastapi.params import Depends
 
+from fastapi_canon.diagnostics import CheckReport
 from fastapi_canon.integration import (
     CheckLog,
     Integration,
@@ -21,8 +24,9 @@ from fastapi_canon.routing import (
 )
 from fastapi_canon.traversal import iter_contract_routes
 
-from .bindings import Availability
+from .bindings import Availability, uses_external_container
 from .configuration import CompositionConfig
+from .installation import Installation
 
 
 def check_integration_routes(
@@ -38,33 +42,44 @@ def check_integration_routes(
     entries = _attached_entries(app, composition, routers)
     root = root_router(composition, routers)
     inherited = root.dependencies if root is not None else ()
-    enabled: dict[object, Integration] = {
-        type(item): item for item in composition.all_integrations
-    }
     for owner, path, mounted in entries:
         dependencies = getattr(mounted, "dependencies", ())
         if isinstance(mounted, IntegrationRoute):
             dependencies = (*inherited, *dependencies)
-        route = (
-            mounted
-            if isinstance(mounted, IntegrationRoute)
-            else attached_route(mounted.endpoint)
+        _check_route(
+            _AttachedEntry(owner, path, mounted),
+            composition.all_integrations,
+            dependencies=dependencies,
+            container=container,
+            external=external,
+            available=available,
+            log=log,
         )
-        assert route is not None
-        route.check(
-            RouteContext(
-                feature=owner,
-                path=path,
-                container=container,
-                external_container=external,
-                available=partial(
-                    available, supplied_types(dependencies, operation=path)
-                ),
-                dependencies=dependencies,
-                integration=enabled.get(getattr(mounted, "integration", None)),
-                log=log,
-            )
+
+
+def check_later_routes(app: FastAPI, installed: Installation) -> CheckReport:
+    known = {id(entry.route) for entry in installed.contract_routes}
+    log = CheckLog([], [])
+    for path, route in iter_contract_routes(app.router.routes, include_mounts=False):
+        if (
+            id(getattr(route, "original_route", route)) in known
+            or attached_route(getattr(route, "endpoint", None)) is None
+        ):
+            continue
+        dependencies = getattr(route, "dependencies", ())
+        supplied = supplied_types(dependencies, operation=path)
+        _check_route(
+            _AttachedEntry("<application>", path, route),
+            installed.integrations,
+            dependencies=dependencies,
+            container=installed.container,
+            external=uses_external_container(app, installed.container),
+            available=Availability(
+                installed.container, installed.gate_types | supplied
+            ),
+            log=log,
         )
+    return CheckReport(tuple(log.issues), tuple(log.results))
 
 
 def root_router(
@@ -159,3 +174,36 @@ class _AttachedEntry(NamedTuple):
     owner: str
     path: str
     mounted: Any
+
+
+def _check_route(
+    entry: _AttachedEntry,
+    integrations: tuple[Integration, ...],
+    *,
+    dependencies: Sequence[Depends],
+    container: AsyncContainer | None,
+    external: bool,
+    available: Availability,
+    log: CheckLog,
+) -> None:
+    owner, path, mounted = entry
+    route = (
+        mounted
+        if isinstance(mounted, IntegrationRoute)
+        else attached_route(mounted.endpoint)
+    )
+    assert route is not None
+    enabled: dict[object, Integration] = {type(item): item for item in integrations}
+    context = RouteContext(
+        feature=owner,
+        path=path,
+        container=container,
+        external_container=external,
+        available=partial(available, supplied_types(dependencies, operation=path)),
+        dependencies=dependencies,
+        integration=enabled.get(getattr(mounted, "integration", None)),
+        log=log,
+    )
+    route.check(context)
+    for integration in integrations:
+        integration.check_route(route, context)

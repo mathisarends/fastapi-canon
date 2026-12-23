@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from functools import partial
+from inspect import unwrap
 from typing import NamedTuple
 
 from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey, Scope
@@ -30,7 +31,7 @@ from fastapi_canon.routing.injected_route import InjectedRoute, endpoint_depende
 from .introspection import HttpRoute, http_routes
 from .lifespans import DeclaredLifespan, lifespan_injection
 from .middleware import middleware_dependencies
-from .scopes import dependency_available, request_dependencies
+from .scopes import dependency_available
 
 ENDPOINT_DEPENDENCIES = "http.endpoint_dependencies"
 
@@ -48,9 +49,6 @@ class Availability:
         if key.component == DEFAULT_COMPONENT and key.type_hint in self._gate_types:
             return key.type_hint in supplied
         return dependency_available(self._container, key, through)
-
-    def request_dependencies(self, key: DependencyKey) -> Iterator[DependencyKey]:
-        return request_dependencies(self._container, key)
 
 
 def check_http_dependencies(
@@ -102,8 +100,7 @@ def check_installed_dependencies(
     ]
     _check_endpoints(
         entries,
-        external=container is None
-        and getattr(app.state, "dishka_container", None) is not None,
+        external=uses_external_container(app, container),
         available=Availability(container, gate_types),
         log=CheckLog(issues, results),
     )
@@ -188,6 +185,12 @@ def check_middleware_dependencies(
         log.record(CheckResult(name, "failed" if missing else "passed"))
 
 
+def uses_external_container(app: FastAPI, container: AsyncContainer | None) -> bool:
+    return (
+        container is None and getattr(app.state, "dishka_container", None) is not None
+    )
+
+
 def nested_injections(dependant: Dependant | None) -> tuple[DependencyKey, ...]:
     pending = list(dependant.dependencies) if dependant is not None else []
     keys: list[DependencyKey] = []
@@ -216,19 +219,25 @@ def _check_endpoints(
     for owner, path, route in entries:
         original = route.original_route
         name = f"{ENDPOINT_DEPENDENCIES}:{owner}:{'|'.join(route.methods)}:{path}"
-        if type(original) not in (InjectedRoute, DishkaRoute, APIRoute):
-            log.record(CheckResult(name, "skipped"))
-            continue
-        if type(original) is APIRoute and not (
-            is_dishka_injected(original.endpoint)
+        custom = type(original) not in (InjectedRoute, DishkaRoute, APIRoute)
+        injected = (
+            isinstance(original, (InjectedRoute, DishkaRoute))
+            or is_dishka_injected(original.endpoint)
             or hasattr(original.endpoint, "__canon_http_dependency_roots__")
-        ):
+        )
+        nested = nested_injections(route.dependant)
+        if not (custom or injected or nested):
             continue
         provenance = route_provenance(route.openapi_extra)
         endpoint = provenance.endpoint if provenance is not None else original.endpoint
+        if custom and not injected:
+            endpoint = unwrap(endpoint)
         try:
-            dependencies = endpoint_dependencies(endpoint)
+            dependencies = endpoint_dependencies(endpoint) if custom or injected else ()
         except Exception:  # noqa: BLE001 -- user endpoint wrappers may fail during inspection
+            if custom:
+                log.record(CheckResult(name, "skipped"))
+                continue
             log.report(
                 CheckIssue(
                     "canon.providers.E003",
@@ -240,8 +249,12 @@ def _check_endpoints(
             )
             log.record(CheckResult(name, "incomplete"))
             continue
-        nested = nested_injections(route.dependant)
-        if (dependencies or nested) and external:
+        if not (dependencies or nested):
+            if not custom:
+                log.record(CheckResult(name, "passed"))
+            continue
+        own_injection = not injected and any(key not in nested for key in dependencies)
+        if external or own_injection:
             log.record(CheckResult(name, "skipped"))
             continue
         stream = bool(route.openapi_extra and "x-canon-stream" in route.openapi_extra)

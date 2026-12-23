@@ -36,8 +36,8 @@ for issue in report.issues:
 A check never starts lifespans, resolves services or opens connections. It does
 call your provider and router factories, so keep I/O out of them.
 
-`check_app(app)` returns the findings and skipped checks from `build()` together
-with the current HTTP routes, including routes you added afterwards.
+`check_app(app)` returns the findings and skipped checks from `build()` and also
+checks HTTP and WebSocket routes you added afterwards.
 
 ## Findings and coverage
 
@@ -117,7 +117,8 @@ An SSE body runs after the HTTP request scope has closed. Inject a
 short REQUEST scopes inside the stream. Values from
 [gates](05-composition.md#access-gates) stay available.
 
-Custom route classes and containers you installed yourself are `skipped`.
+Containers you installed yourself and route classes with their own injection are
+`skipped`. Routes that inject nothing need no check.
 
 ## WebSocket method dependency preflight
 

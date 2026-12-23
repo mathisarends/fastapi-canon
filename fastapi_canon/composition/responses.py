@@ -9,6 +9,7 @@ from starlette.types import ExceptionHandler
 
 from fastapi_canon.diagnostics import CheckIssue
 from fastapi_canon.error import ErrorRegistry, installed_catalog
+from fastapi_canon.error.broad import broad_error_issue
 from fastapi_canon.error.contracts import DEFAULT_TYPE_BASE, SUCCESS_EXTENSION
 from fastapi_canon.errors import ErrorConfigurationError, FeatureConfigurationError
 from fastapi_canon.routing import (
@@ -19,19 +20,6 @@ from fastapi_canon.traversal import iter_contract_routes
 
 from .configuration import CompositionConfig
 from .errors import merge_errors
-
-_BROAD_EXCEPTIONS = frozenset(
-    {
-        Exception,
-        ValueError,
-        TypeError,
-        KeyError,
-        LookupError,
-        RuntimeError,
-        AttributeError,
-        OSError,
-    }
-)
 
 
 def prepare_registry(
@@ -72,29 +60,14 @@ def broad_error_issues(
 ) -> tuple[CheckIssue, ...]:
     issues: list[CheckIssue] = []
     for error in registry.errors:
-        if error.exception not in _BROAD_EXCEPTIONS:
-            continue
-        name = error.exception.__name__
-        exposure = (
-            " Its detail callable exposes their messages."
-            if callable(error.detail)
-            else ""
+        owners = tuple(
+            feature.name
+            for feature in composition.all_features
+            if (owned := feature.error_registry) is not None and error in owned.errors
         )
-        issues.append(
-            CheckIssue(
-                "canon.errors.W001",
-                f"Error {error.code!r} maps {name}, which internal bugs also raise."
-                + exposure,
-                f"Map an exception class your application owns instead of {name}.",
-                severity="warning",
-                feature_names=tuple(
-                    feature.name
-                    for feature in composition.all_features
-                    if (owned := feature.error_registry) is not None
-                    and error in owned.errors
-                ),
-            )
-        )
+        issue = broad_error_issue(error, feature_names=owners)
+        if issue is not None:
+            issues.append(issue)
     return tuple(issues)
 
 

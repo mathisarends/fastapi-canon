@@ -87,7 +87,7 @@ def inject_handler(
     return injected
 
 
-def injected_types(handler: Callable[..., Any]) -> tuple[Any, ...]:
+def injected_types(handler: object) -> tuple[Any, ...]:
     return getattr(handler, _INJECTED, ())
 
 

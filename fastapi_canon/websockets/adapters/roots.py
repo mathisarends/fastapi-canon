@@ -10,7 +10,7 @@ from fastapi_canon.websockets.protocol import (
     MethodDefinition,
     SubscriptionDefinition,
 )
-from fastapi_canon.websockets.routes import RegisteredRoute
+from fastapi_canon.websockets.routes import RegisteredRoute, StreamDependencies
 
 type _Roots = tuple[tuple[str, tuple[type[Any], ...] | None], ...]
 type _Operation = MethodDefinition | SubscriptionDefinition
@@ -20,6 +20,7 @@ def attach_dependency_roots(handler: Callable[..., Any], endpoint: AnyEndpoint) 
     route = RegisteredRoute(
         lambda: _dependency_roots(endpoint),
         _operation_gates(endpoint) if isinstance(endpoint, MethodEndpoint) else {},
+        streams=lambda: _stream_dependencies(endpoint),
     )
     attach_route(handler, route)
 
@@ -36,6 +37,18 @@ def _dependency_roots(endpoint: AnyEndpoint) -> _Roots:
     return tuple(
         (operation.name, _operation_roots(operation, available))
         for operation in _operations(endpoint)
+    )
+
+
+def _stream_dependencies(endpoint: AnyEndpoint) -> StreamDependencies:
+    if not isinstance(endpoint, MethodEndpoint):
+        return ()
+    return tuple(
+        (
+            stream.name,
+            tuple(parameter.dependency for parameter in stream.injected_parameters),
+        )
+        for stream in endpoint.protocol.subscriptions
     )
 
 

@@ -19,7 +19,11 @@ from .options import McpOptions, MountOptions
 class Mcp(McpOptions):
     def prepare(self, context: IntegrationContext) -> Installer:
         try:
-            from .checks import check_authentication, check_dependencies
+            from .checks import (
+                check_authentication,
+                check_dependencies,
+                check_errors,
+            )
             from .configuration import prepare_runtime
             from .runtime import (
                 install_mcp,
@@ -66,6 +70,7 @@ class Mcp(McpOptions):
                 "Use extensions with distinct identifiers that can produce an unbound clone.",
             ) from error
         check_dependencies(context)
+        check_errors(context)
         authenticated = runtime.auth is not None
         if not authenticated:
             check_authentication(context, self.path)

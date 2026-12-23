@@ -1,10 +1,12 @@
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from functools import wraps
+from inspect import Signature
 from typing import Annotated, Any
 
 import pytest
-from dishka import Provider, Scope, provide
+from dishka import FromDishka, Provider, Scope, provide
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi import WebSocket as FastAPIWebSocket
 from fastapi.routing import APIRoute
@@ -678,6 +680,124 @@ def test_installed_check_keeps_build_results_and_covers_later_routes() -> None:
     assert issue.code == "canon.providers.E003"
     assert issue.locations[0] == "GET /pages/{page}"
     assert composition.check(app) == extended
+
+
+class GateValue:
+    pass
+
+
+@gate
+async def supplies_value() -> GateValue:
+    return GateValue()
+
+
+def installed_app(*routers: Router) -> FastAPI:
+    router = Router(prefix="/projects")
+    router.get("")(lambda: None)
+    feature = Feature(name="projects", routers=[router], providers=[LazyProvider([])])
+    app = Composition(features=[feature]).build(FastAPI())
+    for later in routers:
+        app.include_router(later)
+    return app
+
+
+def test_later_websocket_method_with_an_unbound_service_is_reported() -> None:
+    namespace = WebSocketNamespace("late")
+
+    @namespace.method()
+    async def read(service: Inject[MissingService]) -> str:
+        return "unreachable"
+
+    router = Router(prefix="/late")
+    router.include_websocket(WebSocket("/ws", namespaces=[namespace]))
+
+    [issue] = check_app(installed_app(router)).issues
+
+    assert issue.code == "canon.providers.E002"
+    assert issue.locations[0] == "WEBSOCKET /late/ws (late.read)"
+
+
+def test_later_websocket_method_may_inject_a_value_of_its_gate() -> None:
+    namespace = WebSocketNamespace("late")
+
+    @namespace.method()
+    async def read(value: Inject[GateValue], text: Inject[str]) -> str:
+        return text
+
+    router = Router(prefix="/late", requires=supplies_value)
+    router.include_websocket(WebSocket("/ws", namespaces=[namespace]))
+
+    report = check_app(installed_app(router))
+
+    assert report.issues == ()
+    assert report.complete
+
+
+def test_later_socket_keeps_the_report_incomplete() -> None:
+    router = Router(prefix="/late")
+
+    @router.socket("/messages")
+    async def messages(message: str) -> str:
+        return message
+
+    assert not check_app(installed_app(router)).complete
+
+
+class TimedRoute(APIRoute):
+    pass
+
+
+class SelfInjectingRoute(APIRoute):
+    def __init__(self, path: str, endpoint: Callable[..., Any], **options: Any) -> None:
+        @wraps(endpoint)
+        async def resolved() -> Any:
+            return await endpoint(MissingService())
+
+        resolved.__dict__["__signature__"] = Signature()
+        super().__init__(path, resolved, **options)
+
+
+@pytest.mark.parametrize("route_class", [APIRoute, TimedRoute])
+def test_routes_of_other_classes_are_checked_only_when_they_inject(
+    route_class: type[APIRoute],
+) -> None:
+    app = installed_app()
+    router = APIRouter(route_class=route_class)
+
+    @router.get("/health")
+    async def health() -> str:
+        return "ok"
+
+    app.include_router(router)
+    plain = check_app(app)
+
+    @router.get("/service")
+    async def service(service: Inject[MissingService]) -> None:
+        return None
+
+    [issue] = check_app(app).issues
+
+    assert plain.issues == ()
+    assert plain.complete
+    assert issue.code == "canon.providers.E003"
+    assert issue.locations[0] == "GET /service"
+
+
+def test_route_class_with_its_own_injection_is_skipped() -> None:
+    app = installed_app()
+    router = APIRouter(route_class=SelfInjectingRoute)
+
+    @router.get("/service")
+    async def service(service: FromDishka[MissingService]) -> str:
+        return "ok"
+
+    app.include_router(router)
+    report = check_app(app)
+
+    assert report.issues == ()
+    assert [check.name for check in report.checks if check.status == "skipped"] == [
+        "http.endpoint_dependencies:<application>:GET:/service"
+    ]
 
 
 @pytest.mark.parametrize(

@@ -450,12 +450,8 @@ def test_custom_route_classes_retain_dependency_ownership() -> None:
     )
     app = FastAPI()
     report = composition.check(app)
-    assert not report.has_errors
-    assert any(
-        check.name.startswith("http.endpoint_dependencies:")
-        and check.status == "skipped"
-        for check in report.checks
-    )
+    assert report.issues == ()
+    assert report.complete
     composition.build(app)
 
     async def scenario() -> None:

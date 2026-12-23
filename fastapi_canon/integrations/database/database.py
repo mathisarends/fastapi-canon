@@ -36,8 +36,10 @@ from fastapi_canon.integration import (
     Installer,
     IntegrationContext,
     IntegrationPart,
+    IntegrationRoute,
     Parts,
     ProviderContext,
+    RouteContext,
 )
 
 from .locks import (
@@ -148,11 +150,13 @@ class Database(DatabaseIntegration):
         )
 
     def prepare(self, context: IntegrationContext) -> Installer | None:
-        check_stream_sessions(context)
         if self._testing:
             return None
         installed = self.resolve(context.parts)
         return Installer(partial(self._install, installed), before_features=True)
+
+    def check_route(self, route: IntegrationRoute, context: RouteContext) -> None:
+        check_stream_sessions(route, context)
 
     def resolve(self, parts: Parts[DeclaredTables]) -> InstalledDatabase:
         migrations = self._migrations

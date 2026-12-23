@@ -2,18 +2,43 @@ from collections.abc import Iterator
 
 from dishka import DependencyKey, Scope
 from fastmcp import FastMCP
+from fastmcp.resources import Resource, ResourceTemplate
+from fastmcp.tools import Tool
+from fastmcp.utilities.components import FastMCPComponent
 
 from fastapi_canon.diagnostics import CheckIssue, CheckResult, qualified_name
+from fastapi_canon.error import AnyError
+from fastapi_canon.error.broad import broad_error_issue
 from fastapi_canon.integration import IntegrationContext
 from fastapi_canon.routing import gate_names
 
+from .dependencies import injected_types
 from .server import McpServer
+from .tool_errors import mapped_errors
 
 
 def check_dependencies(context: IntegrationContext) -> None:
     for feature, mount in context.parts:
+        namespaces: dict[str, list[FastMCP]] = {}
         for namespace, server in _servers(mount.server, mount.namespace):
-            _check_server(context, server, feature=feature, namespace=namespace)
+            namespaces.setdefault(namespace, []).append(server)
+        for namespace, servers in namespaces.items():
+            _check_namespace(context, servers, feature=feature, namespace=namespace)
+
+
+def check_errors(context: IntegrationContext) -> None:
+    for feature, mount in context.parts:
+        errors: dict[AnyError, None] = {}
+        for _, server in _servers(mount.server, mount.namespace):
+            if isinstance(server, McpServer):
+                errors.update(dict.fromkeys(server.raises))
+                for component in server.components:
+                    handler = getattr(component, "fn", None)
+                    errors.update(dict.fromkeys(mapped_errors(handler)))
+        for error in errors:
+            issue = broad_error_issue(error, feature_names=(feature,))
+            if issue is not None and issue not in context.log.issues:
+                context.report(issue)
 
 
 def check_authentication(context: IntegrationContext, path: str) -> None:
@@ -27,6 +52,9 @@ def check_authentication(context: IntegrationContext, path: str) -> None:
                 f"at {path} has no authentication",
                 "Pass Mcp(auth=...) or Mcp(auth_factory=...).",
                 severity="warning",
+                feature_names=tuple(
+                    dict.fromkeys(feature for feature, _ in context.parts)
+                ),
                 locations=(f"MCP {path}",),
             )
         )
@@ -41,28 +69,52 @@ def _servers(server: FastMCP, namespace: str) -> Iterator[tuple[str, FastMCP]]:
             )
 
 
-def _check_server(
-    context: IntegrationContext, server: FastMCP, *, feature: str, namespace: str
+def _check_namespace(
+    context: IntegrationContext,
+    servers: list[FastMCP],
+    *,
+    feature: str,
+    namespace: str,
 ) -> None:
     name = f"mcp.dependencies:{feature}:{namespace}"
-    if not isinstance(server, McpServer):
-        context.record(CheckResult(name, "skipped"))
-        return
     failed = False
-    for component, dependencies in server.injections:
-        for dependency in dependencies:
-            if context.available(DependencyKey(dependency, ""), Scope.REQUEST):
-                continue
-            failed = True
-            qualified = qualified_name(dependency)
-            context.report(
-                CheckIssue(
-                    "canon.providers.E008",
-                    f"MCP {component} in namespace {namespace!r} injects "
-                    f"{qualified} without an APP/SESSION/REQUEST binding",
-                    "Register the default-component service in a feature provider.",
-                    feature_names=(feature,),
-                    locations=(f"MCP {namespace} ({component})", qualified),
+    inspected = True
+    for server in servers:
+        if not isinstance(server, McpServer):
+            inspected = False
+            continue
+        for component in server.components:
+            for dependency in injected_types(getattr(component, "fn", None)):
+                if context.available(DependencyKey(dependency, ""), Scope.REQUEST):
+                    continue
+                failed = True
+                label = _label(component)
+                qualified = qualified_name(dependency)
+                context.report(
+                    CheckIssue(
+                        "canon.providers.E008",
+                        f"MCP {label} in namespace {namespace!r} injects "
+                        f"{qualified} without an APP/SESSION/REQUEST binding",
+                        "Register the default-component service in a feature provider.",
+                        feature_names=(feature,),
+                        locations=(f"MCP {namespace} ({label})", qualified),
+                    )
                 )
-            )
-    context.record(CheckResult(name, "failed" if failed else "passed"))
+    if failed:
+        context.record(CheckResult(name, "failed"))
+    elif inspected:
+        context.record(CheckResult(name, "passed"))
+    else:
+        context.record(CheckResult(name, "skipped"))
+
+
+def _label(component: FastMCPComponent) -> str:
+    match component:
+        case Tool():
+            return f"tool {component.name!r}"
+        case Resource():
+            return f"resource {str(component.uri)!r}"
+        case ResourceTemplate():
+            return f"resource {component.uri_template!r}"
+        case _:
+            return f"prompt {component.name!r}"

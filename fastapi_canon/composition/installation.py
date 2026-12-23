@@ -10,7 +10,7 @@ from fastapi import APIRouter, FastAPI
 
 from fastapi_canon.diagnostics import CheckReport, CompositionInfo
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import attached_route
+from fastapi_canon.integration import Integration, attached_route
 from fastapi_canon.traversal import iter_contract_mounts, iter_contract_routes
 
 from .configuration import CompositionConfig
@@ -78,6 +78,7 @@ class Installation:
     contract_routes: tuple[ContractRoute, ...] = field(default=(), compare=False)
     report: CheckReport | None = field(default=None, compare=False)
     gate_types: frozenset[type] = field(default=frozenset(), compare=False)
+    integrations: tuple[Integration, ...] = field(default=(), compare=False)
 
 
 class IntegrationFinalizers:
@@ -186,6 +187,7 @@ def requested_installation(
         integration_ids=tuple(
             id(integration) for integration in composition.all_integrations
         ),
+        integrations=composition.all_integrations,
         service=composition.service,
         logging=composition.logging,
         request_logging=composition.request_logging,

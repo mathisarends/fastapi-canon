@@ -15,7 +15,6 @@ from fastapi_canon.errors import FeatureConfigurationError
 
 from .assembly import apply_composition
 from .background import BackgroundOptions
-from .bindings import ENDPOINT_DEPENDENCIES, check_installed_dependencies
 from .checks import (
     prepare_composition,
     prepare_standalone_container,
@@ -29,7 +28,7 @@ from .installation import (
     pending_finalizers,
     validate_applied_composition,
 )
-from .routes import check_installed
+from .installed import check_installation
 from .scopes import Scoped
 
 
@@ -124,34 +123,7 @@ def check_app(app: FastAPI) -> CheckReport:
         raise FeatureConfigurationError(
             "Build a Composition into the app before checking it"
         )
-    description = installed.description
-    if description is None:
-        raise FeatureConfigurationError("Composition description is unavailable")
-    dependencies = check_installed_dependencies(
-        app,
-        description,
-        container=installed.container,
-        gate_types=installed.gate_types,
-    )
-    logging = installed.logging
-    current = check_installed(
-        app,
-        description,
-        installed.features,
-        exclude_success=() if logging is None else logging.requests.exclude_success,
-    )
-    built = installed.report or CheckReport((), ())
-    repeated = {check.name for check in (*dependencies.checks, *current.checks)}
-    kept = tuple(
-        check
-        for check in built.checks
-        if check.name not in repeated
-        and check.name.partition(":")[0] != ENDPOINT_DEPENDENCIES
-    )
-    return CheckReport(
-        tuple(dict.fromkeys((*built.issues, *dependencies.issues, *current.issues))),
-        (*kept, *dependencies.checks, *current.checks),
-    )
+    return check_installation(app, installed)
 
 
 def inspect_app(app: FastAPI) -> CompositionInfo:

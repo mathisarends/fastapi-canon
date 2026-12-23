@@ -192,3 +192,8 @@ def test_attached_route_contributes_its_contract_and_dependency_check() -> None:
         "paths": ["/example/route"],
         "base": "https://api.test",
     }
+
+
+def test_integration_context_cannot_be_built_without_its_check_collaborators() -> None:
+    with pytest.raises(TypeError, match=r"available.*log"):
+        IntegrationContext(app=FastAPI(), parts=(), routers=(), container=None)  # type: ignore[call-arg]  # Incomplete context under test.
