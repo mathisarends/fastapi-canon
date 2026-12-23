@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from copy import deepcopy
 from typing import Any
 
@@ -8,12 +9,16 @@ from .errors import ConfigurationError
 
 
 # smelt: ignore-next[typing/untyped-dict-return] -- public OpenAPI document
-def export_openapi(app: FastAPI) -> dict[str, Any]:
+def export_openapi(
+    app: FastAPI, select: Callable[[dict[str, Any]], None] | None = None
+) -> dict[str, Any]:
     _validate_app(app)
     document = deepcopy(app.openapi())
     version = document.get("openapi", "")
     if not version.startswith(("3.1.", "3.2.")):
         raise ConfigurationError(f"Expected OpenAPI 3.1 or 3.2, got {version!r}")
+    if select is not None:
+        select(document)
     if version.startswith("3.1.") and _declares_item_schema(document):
         if (
             document.get("jsonSchemaDialect")
