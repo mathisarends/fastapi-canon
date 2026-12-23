@@ -30,6 +30,9 @@ class ForbiddenOrigin(Exception):
     pass
 
 
+ORIGINS = frozenset({"https://app.example.test"})
+
+
 class Sessions:
     def __init__(self) -> None:
         # Demo only: replace this store with the application's session service.
@@ -51,7 +54,7 @@ class Dependencies(Provider):
 
 @gate(denied=Error(error=ForbiddenOrigin, status=403, code="forbidden_origin"))
 def trusted_origin(connection: HTTPConnection) -> bool:
-    return connection.headers.get("origin") == "https://app.example.test"
+    return connection.headers.get("origin") in ORIGINS
 
 
 @authenticated(

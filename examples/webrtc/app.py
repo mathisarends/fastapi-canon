@@ -3,8 +3,9 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, WebSocket, WebSocketException
+from fastapi import FastAPI, WebSocketException
 from fastapi.responses import FileResponse
+from starlette.requests import HTTPConnection
 
 from fastapi_canon import Composition, Feature, Inject, Router, gate
 from fastapi_canon.integrations.webrtc import (
@@ -49,11 +50,12 @@ _waiting: dict[UUID, TrackerPeer] = {}
 
 
 @gate
-def local_page(socket: WebSocket) -> bool:
-    return socket.headers.get("origin") == f"http://127.0.0.1:{socket.url.port}"
+def trusted_origin(connection: HTTPConnection) -> bool:
+    origin = f"http://127.0.0.1:{connection.url.port}"
+    return connection.headers.get("origin") == origin
 
 
-@webrtc("/watch/{ticket}", video="sendonly", requires=local_page)
+@webrtc("/watch/{ticket}", video="sendonly", requires=trusted_origin)
 async def watch(ticket: UUID) -> AsyncIterator[Peer]:
     peer = _waiting.pop(ticket, None)
     if peer is None:
@@ -65,7 +67,7 @@ async def watch(ticket: UUID) -> AsyncIterator[Peer]:
         peer.released.set()
 
 
-@router.socket("/source", requires=local_page)
+@router.socket("/source", requires=trusted_origin)
 async def source(socket: Inject[TrackerSocket]) -> None:
     ticket = uuid4()
     peer = TrackerPeer(socket)
