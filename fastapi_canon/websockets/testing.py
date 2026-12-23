@@ -163,16 +163,16 @@ class InMemorySocket:
         self,
         path: str,
         *,
-        headers: Mapping[str, str] | None = None,
-        query_params: Mapping[str, str] | None = None,
+        headers: Mapping[str, str] = {},
+        query_params: Mapping[str, str] = {},
         subprotocols: Iterable[str] = (),
         client_to_server: SocketFaults | None = None,
         server_to_client: SocketFaults | None = None,
     ) -> None:
         self._handshake = Handshake(
             path=path,
-            headers={} if headers is None else dict(headers),
-            query_params={} if query_params is None else dict(query_params),
+            headers=dict(headers),
+            query_params=dict(query_params),
             subprotocols=tuple(subprotocols),
         )
         self._incoming: asyncio.Queue[Any] = asyncio.Queue()
@@ -318,6 +318,7 @@ class InMemorySocketFactory:
         self._rejections: deque[HandshakeRejected] = deque()
         self._closed = False
 
+    # smelt: ignore-next[typing/redundant-optional-collection] -- clients pass None
     async def __call__(
         self,
         url: str,
@@ -332,7 +333,7 @@ class InMemorySocketFactory:
             raise self._rejections.popleft()
         socket = InMemorySocket(
             unquote(urlsplit(url).path) or "/",
-            headers=additional_headers,
+            headers=additional_headers if additional_headers is not None else {},
             subprotocols=subprotocols if subprotocols is not None else (),
         )
         if self.configure is not None:
@@ -409,7 +410,7 @@ class WebSocketTestClient:
         app: ASGIApp,
         path: str,
         *,
-        headers: Mapping[str, str] | None = None,
+        headers: Mapping[str, str] = {},
         subprotocols: Iterable[str] = (),
     ) -> None:
         self.app = app
@@ -442,9 +443,7 @@ class WebSocketTestClient:
                 self._reader.cancel()
                 await asyncio.gather(self._reader, return_exceptions=True)
 
-    async def request(
-        self, method: str, params: Mapping[str, Any] | None = None
-    ) -> Any:
+    async def request(self, method: str, params: Mapping[str, Any] = {}) -> Any:
         if self._stream:
             raise TypeError("request() is unavailable for stream and socket endpoints")
         if self._reader is not None and self._reader.done():
@@ -460,7 +459,7 @@ class WebSocketTestClient:
                         "jsonrpc": "2.0",
                         "id": request_id,
                         "method": method,
-                        "params": dict(params if params is not None else {}),
+                        "params": dict(params),
                     }
                 )
             )
@@ -482,15 +481,13 @@ class WebSocketTestClient:
             )
         return value["result"]
 
-    async def notify(
-        self, method: str, params: Mapping[str, Any] | None = None
-    ) -> None:
+    async def notify(self, method: str, params: Mapping[str, Any] = {}) -> None:
         await self.socket.client_send(
             json.dumps(
                 {
                     "jsonrpc": "2.0",
                     "method": method,
-                    "params": dict(params if params is not None else {}),
+                    "params": dict(params),
                 }
             )
         )

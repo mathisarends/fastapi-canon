@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.33.0/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.34.0/smelt.schema.json
 version: 4
 extends: [pkg:house_policy/base.yml]
 project:
@@ -460,6 +460,9 @@ ignore:
   - rule: layout/module-docstring-convention
     paths: [examples/database/migrations/versions/**]
     reason: Alembic shows each revision's module docstring as its message.
+  - rule: fastapi-canon/contract-in-router
+    paths: [examples/database/app.py]
+    reason: The example shows a whole application in one module, as the quickstart does.
   - rule: pydantic/prefer-model
     paths: [fastapi_canon/error/types.py, fastapi_canon/websockets/documents.py,
       fastapi_canon/codegen/http_contract.py]
