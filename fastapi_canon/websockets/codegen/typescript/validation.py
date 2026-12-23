@@ -280,7 +280,7 @@ def _validate_exports(
         NameBinding(f"schema {item.name}", schema_name(item.name))
         for item in ir.declarations
     )
-    for route in (*ir.operations, *ir.notifications):
+    for route in chain[RouteDecl | NotificationDecl](ir.operations, ir.notifications):
         exports.extend(
             NameBinding(f"error {error.code}", f"{schema_name(error.code)}Error")
             for error in route.errors
