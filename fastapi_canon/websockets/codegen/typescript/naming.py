@@ -17,7 +17,7 @@ from fastapi_canon.websockets.codegen.names import (
 
 
 def route_key(route: RouteDecl | NotificationDecl) -> str:
-    return typescript_identifier(route.rpc_name)
+    return typescript_identifier(route.wire_name)
 
 
 def api_file(node: NamespaceViewNode) -> str:

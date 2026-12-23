@@ -3,9 +3,9 @@
 // Regenerate it from the OpenRPC document instead.
 
 import {
-  RpcStreamClosed,
-  RpcStreamFailed,
-  RpcStreamRefused,
+  WebSocketStreamClosed,
+  WebSocketStreamFailed,
+  WebSocketStreamRefused,
   openConnection,
   resolveEndpointUrl,
 } from "./core.js";
@@ -33,7 +33,7 @@ export type SocketEndpoint = {
   readonly protocol?: SocketProtocol | undefined;
 };
 
-/** Rejects `receive()` with `RpcStreamClosed` once the server closed normally. */
+/** Rejects `receive()` with `WebSocketStreamClosed` once the server closed normally. */
 export type SocketTransport = {
   receive(): Promise<SocketMessage>;
   send(message: string | ArrayBuffer | ArrayBufferView): Promise<void>;
@@ -80,7 +80,7 @@ export class Socket<
     try {
       while (true) yield await this.receive();
     } catch (error) {
-      if (!(error instanceof RpcStreamClosed)) throw error;
+      if (!(error instanceof WebSocketStreamClosed)) throw error;
     }
   }
 
@@ -233,7 +233,8 @@ export class SocketConnectionStream implements SocketTransport {
       const code = event?.code ?? 1000;
       if (code === 1000 || code === 1001) this.#end();
       else {
-        const failure = code === 1008 ? RpcStreamRefused : RpcStreamFailed;
+        const failure =
+          code === 1008 ? WebSocketStreamRefused : WebSocketStreamFailed;
         this.#fail(new failure(code, event?.reason ?? ""));
       }
     });
@@ -261,13 +262,13 @@ export class SocketConnectionStream implements SocketTransport {
 
   receive(): Promise<SocketMessage> {
     if (this.#closed)
-      return Promise.reject(new RpcStreamClosed("The socket is closed"));
+      return Promise.reject(new WebSocketStreamClosed("The socket is closed"));
     return this.#messages.receive();
   }
 
   send(message: string | ArrayBuffer | ArrayBufferView): Promise<void> {
     if (this.#closed)
-      return Promise.reject(new RpcStreamClosed("The socket is closed"));
+      return Promise.reject(new WebSocketStreamClosed("The socket is closed"));
     this.#socket.send(message);
     return Promise.resolve();
   }
@@ -281,7 +282,7 @@ export class SocketConnectionStream implements SocketTransport {
 
   #end(): void {
     this.#closed = true;
-    this.#messages.fail(new RpcStreamClosed("The socket is closed"));
+    this.#messages.fail(new WebSocketStreamClosed("The socket is closed"));
   }
 
   #fail(error: Error): void {

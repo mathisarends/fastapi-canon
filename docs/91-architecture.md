@@ -14,7 +14,7 @@ fastapi_canon/          Library and public facades
   cli/                 Command dispatch and application-loading adapters
   error/               Error values and HTTP/OpenAPI adapters
   sse/                 Typed HTTP event streams
-  websockets/          RPC, message sockets and binary streams
+  websockets/          JSON-RPC methods, message sockets and binary streams
   integrations/        Optional database, MCP, WebRTC signaling and telemetry support
   codegen/             Client generation workflow and shared emitters
   checks/              Static error-contract analysis

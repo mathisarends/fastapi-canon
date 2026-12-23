@@ -1,5 +1,5 @@
-import { ProjectsClient } from "./dist/rpc/typescript/index.js";
-import { ProblemError as RpcProblemError } from "./dist/rpc/typescript/problem.js";
+import { ProjectsClient } from "./dist/websocket/typescript/index.js";
+import { ProblemError as CallProblemError } from "./dist/websocket/typescript/problem.js";
 import {
   createClient,
   ProblemError as StreamProblemError,
@@ -15,7 +15,7 @@ export interface PublicProblem {
 
 /** Recognize each client's own class; compare public problems by their type URI. */
 export function problemOf(error: unknown): PublicProblem | null {
-  if (error instanceof RpcProblemError || error instanceof StreamProblemError) {
+  if (error instanceof CallProblemError || error instanceof StreamProblemError) {
     return error.problem;
   }
   return null;
@@ -35,7 +35,7 @@ export async function readEvents(
 }
 
 /** Each call returns an owned connection; the caller closes it in finally. */
-export async function openProjectsRpc(
+export async function openProjectsWebSocket(
   baseUrl: string,
   options: {
     readonly signal?: AbortSignal;

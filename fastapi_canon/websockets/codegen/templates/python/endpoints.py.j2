@@ -11,19 +11,19 @@ class Endpoint:
 
 
 _SERVERS = {
-{% for server in servers %}    ServerName.{{ server.name | constant }}: RpcServerInfo(
+{% for server in servers %}    ServerName.{{ server.name | constant }}: WebSocketServerInfo(
         name={{ server.name | literal }},
         url={{ server.url | literal }},
 {% if server.summary %}        summary={{ server.summary | literal }},
 {% endif %}{% if server.description %}        description={{ server.description | literal }},
 {% endif %}{% if server.variables %}        variables={
-{% for variable in server.variables %}            {{ variable.name | literal }}: RpcServerVariable(
+{% for variable in server.variables %}            {{ variable.name | literal }}: WebSocketServerVariable(
                 default={{ variable.default | literal }},
 {% if variable.description %}                description={{ variable.description | literal }},
 {% endif %}{% if variable.enum %}                enum={{ variable.enum | tuple_literal }},
 {% endif %}            ),
 {% endfor %}        },
-{% endif %}{% if server.transport is not none %}        transport=RpcTransportDescriptor(
+{% endif %}{% if server.transport is not none %}        transport=WebSocketTransportDescriptor(
             type={{ server.transport.type | literal }},
 {% if server.transport.message_encoding is not none %}            message_encoding={{ server.transport.message_encoding | literal }},
 {% endif %}{% if server.transport.subprotocols %}            subprotocols={{ server.transport.subprotocols | tuple_literal }},

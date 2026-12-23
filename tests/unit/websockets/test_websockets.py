@@ -3,8 +3,8 @@ import importlib.util
 import fastapi_canon.websockets
 import pytest
 from fastapi_canon import WebSocketNamespace
-from fastapi_canon.websockets.definition import RpcDefinition
-from fastapi_canon.websockets.server import RpcServer
+from fastapi_canon.websockets.definition import ServiceDefinition
+from fastapi_canon.websockets.server import WebSocketServer
 
 
 def test_facade_exports_only_names_that_handlers_and_middleware_use() -> None:
@@ -36,14 +36,14 @@ def test_channel_has_no_legacy_decorator_aliases() -> None:
     channel = WebSocketNamespace()
     assert not hasattr(channel, "child")
     assert not hasattr(channel, "include_channel")
-    assert not hasattr(channel, "rpc")
+    assert not hasattr(channel, "websocket")
     assert not hasattr(channel, "push")
     assert not hasattr(channel, "event")
 
 
 def test_servers_are_created_by_an_app() -> None:
     with pytest.raises(TypeError, match="created by Canon"):
-        RpcServer()
+        WebSocketServer()
 
 
 @pytest.mark.parametrize("name", ["dishka", "opentelemetry"])
@@ -64,8 +64,8 @@ def test_observer_registration_is_removed(factory):
     channel = WebSocketNamespace("test")
     with pytest.raises(TypeError, match="observer"):
         if factory == "service":
-            RpcDefinition(observer=object())
+            ServiceDefinition(observer=object())
         elif factory == "channel":
             WebSocketNamespace("test", observer=object())
         else:
-            RpcDefinition().socket("/rpc", namespaces=[channel], observer=object())
+            ServiceDefinition().socket("/ws", namespaces=[channel], observer=object())

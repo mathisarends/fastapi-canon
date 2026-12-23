@@ -24,7 +24,7 @@ async def run(project_id: str, query: str, max_results: int = 10) -> SearchResul
     return SearchResult(items=[])
 
 
-socket = WebSocket("/rpc", namespaces=[search], version=3)
+socket = WebSocket("/ws", namespaces=[search], version=3)
 app = Composition(features=[Feature(name="search", sockets=[socket])]).build(
     FastAPI(title="Search API")
 )

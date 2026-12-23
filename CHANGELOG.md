@@ -20,6 +20,14 @@ See the [upgrade guide](docs/24-upgrading.md#update-integration-settings).
   `feature.integrations.parts` and `composition.integrations.enabled`.
 - Expect invalid or repeated `tables=` entries to fail in `build()` or `check()`
   instead of when you create the feature.
+- Re-export contracts and regenerate Python and TypeScript clients, then
+  [replace the RPC names](docs/integrations/websockets/11-migration.md#replace-rpc-names). Generated
+  `Rpc*` types are now `WebSocket*`, `rpc` options and packages are `websocket`
+  and OpenRPC extensions use `x-canon-*` instead of `x-rpc-*`. Generation rejects
+  contracts with `x-rpc-*`.
+- Update tools that use `inspect --rpc`, the `rpc.request` log event or the
+  `canon.websocket.rpc.*` metrics to the
+  [new names](docs/integrations/websockets/11-migration.md#replace-rpc-names).
 
 ### Changed
 

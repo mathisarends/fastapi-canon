@@ -9,12 +9,12 @@ from types import MappingProxyType
 from typing import Protocol
 
 from .errors import (
-    RpcConnectError,
-    RpcConnectionLostError,
-    RpcTransportError,
+    WebSocketConnectError,
+    WebSocketConnectionLostError,
+    WebSocketTransportError,
 )
-from .metadata import RpcConnectionState
-from .transport import RpcTransport
+from .metadata import WebSocketConnectionState
+from .transport import ClientTransport
 
 
 class _Closable(Protocol):
@@ -42,10 +42,10 @@ class _TransportFactory(Protocol):
         request_timeout: float | None,
         notification_queue_size: int,
         notification_overflow: str,
-    ) -> Awaitable[RpcTransport]: ...
+    ) -> Awaitable[ClientTransport]: ...
 
 
-class RpcTransportPool[ServerT: str]:
+class WebSocketTransportPool[ServerT: str]:
     """Shared connection attempts and proactive recovery per configured server."""
 
     def __init__(
@@ -63,7 +63,7 @@ class RpcTransportPool[ServerT: str]:
         reconnect_should_retry: Callable[[Exception], bool] | None = None,
         reconnect_random: Callable[[], float] | None = None,
         on_state_change: Callable[
-            [ServerT, RpcConnectionState, BaseException | None], None
+            [ServerT, WebSocketConnectionState, BaseException | None], None
         ]
         | None = None,
     ) -> None:
@@ -90,10 +90,12 @@ class RpcTransportPool[ServerT: str]:
         self._should_retry = reconnect_should_retry
         self._random = reconnect_random or random.random
         self._on_state_change = on_state_change
-        self._transports: dict[ServerT, RpcTransport] = {}
-        self._connecting: dict[ServerT, asyncio.Task[RpcTransport]] = {}
+        self._transports: dict[ServerT, ClientTransport] = {}
+        self._connecting: dict[ServerT, asyncio.Task[ClientTransport]] = {}
         self._ever_connected: set[ServerT] = set()
-        self._states = {name: RpcConnectionState.CONNECTING for name in self._endpoints}
+        self._states = {
+            name: WebSocketConnectionState.CONNECTING for name in self._endpoints
+        }
         self._failures: dict[ServerT, BaseException | None] = {}
         self._closing = asyncio.Event()
         self._closed_future: asyncio.Future[BaseException | None] | None = None
@@ -112,18 +114,18 @@ class RpcTransportPool[ServerT: str]:
         )
 
     @property
-    def states(self) -> Mapping[ServerT, RpcConnectionState]:
+    def states(self) -> Mapping[ServerT, WebSocketConnectionState]:
         return MappingProxyType(dict(self._states))
 
     @property
-    def state(self) -> RpcConnectionState:
+    def state(self) -> WebSocketConnectionState:
         if self._closing.is_set() or self._failures:
-            return RpcConnectionState.CLOSED
-        if RpcConnectionState.RECONNECTING in self._states.values():
-            return RpcConnectionState.RECONNECTING
-        if RpcConnectionState.CONNECTED in self._states.values():
-            return RpcConnectionState.CONNECTED
-        return RpcConnectionState.CONNECTING
+            return WebSocketConnectionState.CLOSED
+        if WebSocketConnectionState.RECONNECTING in self._states.values():
+            return WebSocketConnectionState.RECONNECTING
+        if WebSocketConnectionState.CONNECTED in self._states.values():
+            return WebSocketConnectionState.CONNECTED
+        return WebSocketConnectionState.CONNECTING
 
     @property
     def closed(self) -> asyncio.Future[BaseException | None]:
@@ -132,7 +134,7 @@ class RpcTransportPool[ServerT: str]:
         return self._closed_future
 
     def _transition(self, name, state, error=None, *, first=False):
-        if self._closing.is_set() and state != RpcConnectionState.CLOSED:
+        if self._closing.is_set() and state != WebSocketConnectionState.CLOSED:
             return
         if not first and self._states[name] == state:
             return
@@ -141,7 +143,7 @@ class RpcTransportPool[ServerT: str]:
             try:
                 self._on_state_change(name, state, error)
             except Exception:
-                logging.getLogger(__name__).exception("RPC state callback failed")
+                logging.getLogger(__name__).exception("WebSocket state callback failed")
 
     def _retryable(self, error: BaseException) -> bool:
         if not isinstance(error, Exception):
@@ -150,11 +152,13 @@ class RpcTransportPool[ServerT: str]:
             try:
                 return bool(self._should_retry(error))
             except Exception:
-                logging.getLogger(__name__).exception("RPC retry classifier failed")
+                logging.getLogger(__name__).exception(
+                    "WebSocket retry classifier failed"
+                )
                 return False
-        if isinstance(error, RpcConnectError):
+        if isinstance(error, WebSocketConnectError):
             return not error.permanent
-        if isinstance(error, RpcConnectionLostError):
+        if isinstance(error, WebSocketConnectionLostError):
             if error.code == 1008:
                 return error.reason == "credentials_expired"
             return error.code not in (1002, 1003, 1007, 1008, 1009)
@@ -164,7 +168,7 @@ class RpcTransportPool[ServerT: str]:
         self._failures[name] = error
         if not self.closed.done():
             self.closed.set_result(error)
-        self._transition(name, RpcConnectionState.CLOSED, error)
+        self._transition(name, WebSocketConnectionState.CLOSED, error)
 
     def _transport_closed(self, name, transport, result):
         if self._closing.is_set() or self._transports.get(name) is not transport:
@@ -179,7 +183,7 @@ class RpcTransportPool[ServerT: str]:
         ):
             self._terminal(name, error)
             return
-        self._transition(name, RpcConnectionState.RECONNECTING, error)
+        self._transition(name, WebSocketConnectionState.RECONNECTING, error)
         self._start(name)
 
     def _start(self, name):
@@ -203,13 +207,15 @@ class RpcTransportPool[ServerT: str]:
             task.add_done_callback(done)
         return task
 
-    async def get(self, server: str | None) -> RpcTransport:
+    async def get(self, server: str | None) -> ClientTransport:
         if self._closing.is_set():
-            raise RpcConnectionLostError(sent=False, reason="The RPC client is closed")
+            raise WebSocketConnectionLostError(
+                sent=False, reason="The WebSocket client is closed"
+            )
         name = self._server_name(server)
         if name in self._failures:
-            raise self._failures[name] or RpcConnectionLostError(
-                sent=False, reason="The RPC server connection is closed"
+            raise self._failures[name] or WebSocketConnectionLostError(
+                sent=False, reason="The WebSocket server connection is closed"
             )
         transport = self._transports.get(name)
         if transport is not None:
@@ -217,7 +223,9 @@ class RpcTransportPool[ServerT: str]:
             if isinstance(closed, asyncio.Future) and closed.done():
                 self._transport_closed(name, transport, closed)
                 if name in self._failures:
-                    raise self._failures[name] or RpcConnectionLostError(sent=False)
+                    raise self._failures[name] or WebSocketConnectionLostError(
+                        sent=False
+                    )
             else:
                 return transport
         try:
@@ -225,15 +233,15 @@ class RpcTransportPool[ServerT: str]:
         except asyncio.CancelledError:
             task = asyncio.current_task()
             if self._closing.is_set() and task is not None and not task.cancelling():
-                raise RpcConnectionLostError(
-                    sent=False, reason="The RPC client is closed"
+                raise WebSocketConnectionLostError(
+                    sent=False, reason="The WebSocket client is closed"
                 ) from None
             raise
 
     async def _connect(self, name):
         recovering = name in self._ever_connected
         if not recovering:
-            self._transition(name, RpcConnectionState.CONNECTING, first=True)
+            self._transition(name, WebSocketConnectionState.CONNECTING, first=True)
         delay = self._reconnect_initial_delay
         attempts = 0
         endpoint = self._endpoints[name]
@@ -251,7 +259,9 @@ class RpcTransportPool[ServerT: str]:
                     )
             except Exception as error:
                 if isinstance(error, TimeoutError) and waiting.expired():
-                    mapped = RpcConnectError("RPC connection attempt timed out")
+                    mapped = WebSocketConnectError(
+                        "WebSocket connection attempt timed out"
+                    )
                     mapped.__cause__ = error
                     error = mapped
                 if (
@@ -277,12 +287,12 @@ class RpcTransportPool[ServerT: str]:
                 continue
             if self._closing.is_set():
                 await transport.close()
-                raise RpcConnectionLostError(
-                    sent=False, reason="The RPC client is closed"
+                raise WebSocketConnectionLostError(
+                    sent=False, reason="The WebSocket client is closed"
                 )
             self._transports[name] = transport
             self._ever_connected.add(name)
-            self._transition(name, RpcConnectionState.CONNECTED)
+            self._transition(name, WebSocketConnectionState.CONNECTED)
             closed = getattr(transport, "closed", None)
             if isinstance(closed, asyncio.Future):
                 closed.add_done_callback(
@@ -291,7 +301,9 @@ class RpcTransportPool[ServerT: str]:
                     )
                 )
             return transport
-        raise RpcConnectionLostError(sent=False, reason="The RPC client is closed")
+        raise WebSocketConnectionLostError(
+            sent=False, reason="The WebSocket client is closed"
+        )
 
     async def open_all(self) -> None:
         waiters = [asyncio.create_task(self.get(server)) for server in self._endpoints]
@@ -310,7 +322,7 @@ class RpcTransportPool[ServerT: str]:
         if not self.closed.done():
             self.closed.set_result(None)
         for name in self._endpoints:
-            self._transition(name, RpcConnectionState.CLOSED)
+            self._transition(name, WebSocketConnectionState.CLOSED)
         tasks = tuple(self._connecting.values())
         for task in tasks:
             task.cancel()
@@ -327,10 +339,12 @@ class RpcTransportPool[ServerT: str]:
             for name in self._endpoints:
                 if name == server:
                     return name
-            raise RpcTransportError(f"No endpoint is configured for server {server!r}")
+            raise WebSocketTransportError(
+                f"No endpoint is configured for server {server!r}"
+            )
         if len(self._endpoints) == 1:
             return next(iter(self._endpoints))
-        raise RpcTransportError(
+        raise WebSocketTransportError(
             "The route has no server and cannot be dispatched across "
             "multiple transports"
         )
@@ -346,8 +360,8 @@ class ClientConnection[ClientT: _Closable, ServerT: str]:
     def __init__(
         self,
         *,
-        client_factory: Callable[[RpcTransportPool[ServerT]], ClientT],
-        pool: RpcTransportPool[ServerT],
+        client_factory: Callable[[WebSocketTransportPool[ServerT]], ClientT],
+        pool: WebSocketTransportPool[ServerT],
         eager: bool = False,
     ) -> None:
         self._client_factory = client_factory

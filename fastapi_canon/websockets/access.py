@@ -17,8 +17,8 @@ from fastapi_canon.routing import (
 from .connection import Connection
 from .dependencies import (
     ContextResolver,
-    RpcInjectedParameter,
-    RpcResolver,
+    DependencyResolver,
+    InjectedParameter,
     injected_parameter,
     supply_values,
 )
@@ -26,19 +26,19 @@ from .errors import ProtocolDefinitionError
 
 
 @dataclass(frozen=True, slots=True)
-class RpcGate:
+class CallGate:
     step: GateStep
     inputs: tuple[str, ...]
-    injected: tuple[RpcInjectedParameter, ...]
+    injected: tuple[InjectedParameter, ...]
 
     @property
     def dependencies(self) -> tuple[type, ...]:
         return tuple(item.dependency for item in self.injected)
 
 
-def rpc_gates(
+def call_gates(
     steps: tuple[GateStep, ...], handler: Callable[..., Any], *, operation: str
-) -> tuple[RpcGate, ...]:
+) -> tuple[CallGate, ...]:
     if not steps:
         return ()
     hints = get_type_hints(handler, include_extras=True)
@@ -57,7 +57,7 @@ def rpc_gates(
                 inspect.Parameter.KEYWORD_ONLY,
             ):
                 raise ProtocolDefinitionError(
-                    f"RPC gate parameter {name!r} must be named"
+                    f"WebSocket gate parameter {name!r} must be named"
                 )
             if dependency is not None:
                 injected.append(dependency)
@@ -81,12 +81,14 @@ def rpc_gates(
                 )
             else:
                 inputs.append(name)
-        gates.append(RpcGate(step, tuple(inputs), tuple(injected)))
+        gates.append(CallGate(step, tuple(inputs), tuple(injected)))
     return tuple(gates)
 
 
 async def authorize(
-    gates: tuple[RpcGate, ...], arguments: Mapping[str, object], resolver: RpcResolver
+    gates: tuple[CallGate, ...],
+    arguments: Mapping[str, object],
+    resolver: DependencyResolver,
 ) -> GateValues:
     supplied = GateValues()
     services: dict[type, object] = {}
@@ -116,7 +118,9 @@ async def authorize(
     return supplied
 
 
-def with_gate_values(resolver: RpcResolver, supplied: GateValues) -> RpcResolver:
+def with_gate_values(
+    resolver: DependencyResolver, supplied: GateValues
+) -> DependencyResolver:
     supply_values(resolver, supplied)
     return ContextResolver(resolver, supplied.values())
 
@@ -138,7 +142,7 @@ def apply_identity_expiry(scope: GateScope, connection: Connection) -> None:
 
 
 async def _authenticate(
-    auth: AuthenticationDependency, gate: RpcGate, resolver: RpcResolver
+    auth: AuthenticationDependency, gate: CallGate, resolver: DependencyResolver
 ) -> object:
     scope = (
         resolver.values.get(GateScope)

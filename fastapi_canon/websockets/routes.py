@@ -15,7 +15,7 @@ from fastapi_canon.traversal import iter_contract_routes
 from .endpoints import (
     ENDPOINT_ATTRIBUTE,
     SOURCE_NAMESPACE_ATTRIBUTE,
-    RpcEndpoint,
+    MethodEndpoint,
 )
 from .namespace import WebSocketNamespace
 
@@ -28,15 +28,17 @@ class OpenRpcExporter:
     def export(
         self, app: FastAPI, routes: Sequence[tuple[str, Any]], *, base_url: str
     ) -> dict[str, JsonValue] | None:
-        from .schema import export_rpc_contract
+        from .schema import export_websocket_contract
 
-        return export_rpc_contract(app, base_url=base_url, registered_routes=routes)
+        return export_websocket_contract(
+            app, base_url=base_url, registered_routes=routes
+        )
 
 
 OPENRPC = OpenRpcExporter()
 
 
-class RegisteredRpcRoute(IntegrationRoute):
+class RegisteredRoute(IntegrationRoute):
     __slots__ = ("_roots", "operation_gates")
 
     def __init__(
@@ -52,14 +54,14 @@ class RegisteredRpcRoute(IntegrationRoute):
         return OPENRPC
 
     def check(self, context: RouteContext) -> None:
-        prefix = f"rpc.method_dependencies:{context.feature}:{context.path}"
+        prefix = f"websocket.method_dependencies:{context.feature}:{context.path}"
         try:
             requirements = tuple(self._roots())
         except Exception:  # noqa: BLE001 -- user handler signatures may fail inspection
             context.report(
                 CheckIssue(
                     "canon.providers.E002",
-                    f"RPC dependencies at {context.path!r} could not be inspected",
+                    f"Dependencies at {context.path!r} could not be inspected",
                     "Check the mounted namespace declarations and handler signatures.",
                     feature_names=(context.feature,),
                     locations=(f"WEBSOCKET {context.path}",),
@@ -82,7 +84,7 @@ class RegisteredRpcRoute(IntegrationRoute):
                 context.report(
                     CheckIssue(
                         "canon.providers.E002",
-                        f"RPC method {method!r} injects {qualified} without an "
+                        f"WebSocket method {method!r} injects {qualified} without an "
                         "APP/SESSION/REQUEST binding",
                         "Register the default-component service in a feature provider.",
                         feature_names=(context.feature,),
@@ -93,25 +95,25 @@ class RegisteredRpcRoute(IntegrationRoute):
 
 
 @dataclass(frozen=True, slots=True)
-class RpcMountInfo:
+class MountInfo:
     path: str
     methods: tuple[str, ...]
     methods_added_after_mount: tuple[str, ...]
 
 
-def inspect_rpc_mounts(app: FastAPI) -> tuple[RpcMountInfo, ...]:
-    mounts: list[RpcMountInfo] = []
+def inspect_websocket_mounts(app: FastAPI) -> tuple[MountInfo, ...]:
+    mounts: list[MountInfo] = []
     for path, route in iter_contract_routes(app.routes):
         handler = getattr(route, "endpoint", None)
         endpoint = getattr(handler, ENDPOINT_ATTRIBUTE, None)
-        if not isinstance(endpoint, RpcEndpoint):
+        if not isinstance(endpoint, MethodEndpoint):
             continue
         method_names = sorted(method.name for method in endpoint.protocol.methods)
         methods = tuple(method_names)
         sources = getattr(handler, SOURCE_NAMESPACE_ATTRIBUTE, ())
         current = set(chain.from_iterable(_method_names(source) for source in sources))
         added = tuple(sorted(current.difference(methods)))
-        mounts.append(RpcMountInfo(path, methods, added))
+        mounts.append(MountInfo(path, methods, added))
     return tuple(mounts)
 
 

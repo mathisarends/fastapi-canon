@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from fastapi_canon import Error, WebSocketNamespace
 from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 
 from tests.fixtures.contracts import contract_of
@@ -46,7 +46,7 @@ SESSION_MISSING = Error(
     ("raises", "error_name", "code", "resource_id"),
     [
         ([SESSION_MISSING], "SessionMissingError", "session_missing", 42),
-        ([], "RpcRemoteError", "internal_error", None),
+        ([], "WebSocketRemoteError", "internal_error", None),
     ],
     ids=["declared", "undeclared"],
 )
@@ -65,8 +65,8 @@ async def test_generated_python_subscription_errors_are_typed(
             yield SessionEvent(value="first")
             raise SessionMissing(42)
 
-        service = RpcDefinition()
-        service.socket("/rpc", namespaces=[channel])
+        service = ServiceDefinition()
+        service.socket("/ws", namespaces=[channel])
         package = f"failure_subscription_client_{code}"
         generate_python_client(
             contract_of(
@@ -103,8 +103,8 @@ async def test_generated_python_subscription_roundtrip(tmp_path: Path) -> None:
             finally:
                 stopped.set()
 
-        service = RpcDefinition()
-        service.socket("/rpc", namespaces=(channel,))
+        service = ServiceDefinition()
+        service.socket("/ws", namespaces=(channel,))
         package = "subscription_client"
         generate_python_client(
             contract_of(
@@ -135,8 +135,8 @@ async def test_subscription_resubscribes_after_reconnect(tmp_path: Path) -> None
     async def events(params: SessionParams) -> AsyncIterator[SessionEvent]:
         yield SessionEvent(value=params.session_id)
 
-    service = RpcDefinition()
-    service.socket("/rpc", namespaces=(channel,))
+    service = ServiceDefinition()
+    service.socket("/ws", namespaces=(channel,))
     package = "reconnect_subscription_client"
     generate_python_client(
         contract_of(service, title="Session", base_url="ws://localhost").to_openrpc(),

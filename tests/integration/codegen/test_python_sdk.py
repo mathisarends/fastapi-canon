@@ -185,7 +185,7 @@ async def test_http_package_executes_typed_requests_and_releases_downloads(
     assert generate(load_config(config))[1].status == "updated"
     sdk = _import(tmp_path, "transfer_client")
     assert not (tmp_path / "clients/transfer_client/sse").exists()
-    assert not (tmp_path / "clients/transfer_client/rpc").exists()
+    assert not (tmp_path / "clients/transfer_client/websocket").exists()
     timeouts = []
 
     async def record(request: httpx2.Request) -> None:
@@ -341,12 +341,12 @@ async def test_python_sdk_renews_a_shared_session(tmp_path: Path) -> None:
         await stream.aclose()
         assert project.id == event.sequence == 1
         assert expired in (["http"], ["sse"])
-        with pytest.raises(sdk.RpcClientError):
+        with pytest.raises(sdk.WebSocketClientError):
             await api.projects.cancel(project_id=1)
-        assert expired[1:] == ["rpc"]
+        assert expired[1:] == ["websocket"]
         assert seen[-2:] == [("/ws", "Bearer 1"), ("/ws", "Bearer 2")]
         await api.projects.cancel(project_id=1)
-        assert expired[1:] == ["rpc", "rpc"]
+        assert expired[1:] == ["websocket", "websocket"]
         assert seen[-1] == ("/ws", "Bearer 3")
 
 
@@ -379,7 +379,7 @@ async def test_python_sdk_never_replays_a_write(tmp_path: Path) -> None:
         assert received == [b"once"]
 
 
-async def test_one_python_feature_shares_http_sse_and_rpc(tmp_path: Path) -> None:
+async def test_one_python_feature_shares_http_sse_and_websocket(tmp_path: Path) -> None:
     config = _project(
         tmp_path, "examples.canonical_errors.app:create_app", "projects_client", ""
     )
@@ -396,9 +396,9 @@ async def test_one_python_feature_shares_http_sse_and_rpc(tmp_path: Path) -> Non
         events = [event async for event in api.projects.events(project_id=project.id)]
         assert events == [sdk.ProjectEvent(sequence=1)]
         assert await api.projects.cancel(project_id=project.id) is None
-        with pytest.raises(sdk.ProblemError) as rpc:
+        with pytest.raises(sdk.ProblemError) as websocket:
             await api.projects.cancel(project_id=0)
-        assert rpc.value.problem.code == "project_missing"
+        assert websocket.value.problem.code == "project_missing"
         with pytest.raises(sdk.ProblemError) as stream:
             async for _ in api.projects.events(project_id=2):
                 pass
@@ -469,7 +469,7 @@ async def test_socket_only_python_sdk_uses_the_app_base_url(tmp_path: Path) -> N
 
 
 @pytest.mark.asyncio
-async def test_mixed_dedicated_transports_without_rpc(tmp_path: Path) -> None:
+async def test_mixed_dedicated_transports_without_websocket(tmp_path: Path) -> None:
     package = "dedicated_transports_sdk"
     config = _project(tmp_path, "tests.fixtures.app_sdk_sockets:mixed", package, "")
     generate(load_config(config))
@@ -486,7 +486,7 @@ async def test_mixed_dedicated_transports_without_rpc(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_dedicated_rpc_sessions_are_scoped_to_the_python_client(
+async def test_dedicated_websocket_sessions_are_scoped_to_the_python_client(
     tmp_path: Path,
 ) -> None:
     config = _project(
@@ -540,7 +540,9 @@ def test_python_sdk_cli_diff_is_read_only_and_offline_regeneration_preserves_fil
     assert main([*args, "--check", "--diff"]) == 0
 
 
-def test_rpc_enum_default_is_a_member_even_when_declared_later(tmp_path: Path) -> None:
+def test_websocket_enum_default_is_a_member_even_when_declared_later(
+    tmp_path: Path,
+) -> None:
     config = _project(
         tmp_path, "examples.canonical_errors.app:create_app", "buttons_client", ""
     )

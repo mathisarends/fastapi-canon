@@ -55,7 +55,7 @@ def test_empty_catalog_keeps_its_configured_internal_problem_identity() -> None:
     assert "private" not in response.text
 
 
-def test_same_domain_error_across_http_stream_and_rpc() -> None:
+def test_same_domain_error_across_http_stream_and_websocket() -> None:
     app = create_app()
     with TestClient(app) as client:
         http_problem = client.get("/projects/0").json()
@@ -73,14 +73,14 @@ def test_same_domain_error_across_http_stream_and_rpc() -> None:
                 }
             )
             response = socket.receive_json()
-    rpc_problem = response["error"]["data"]["problem"]
+    websocket_problem = response["error"]["data"]["problem"]
     assert response["error"]["code"] == -32000
     assert response["error"]["message"] == "Project not found"
     assert response["error"]["data"] == {"problem": stream_problem}
     assert (
         {k: v for k, v in http_problem.items() if k != "status"}
         == stream_problem
-        == rpc_problem
+        == websocket_problem
     )
     assert http_problem["status"] == 404
     assert admission.status_code == 404
@@ -90,7 +90,7 @@ def test_same_domain_error_across_http_stream_and_rpc() -> None:
     assert "canon.complete" not in terminal.text
     assert stream_problem["replacement"] is None
     schema = _example_openrpc()["components"]["schemas"]["ProjectMissingProblem"]
-    Draft202012Validator(schema).validate(rpc_problem)
+    Draft202012Validator(schema).validate(websocket_problem)
     operation = app.openapi()["paths"]["/projects/{project_id}/events"]["get"]
     assert operation["x-canon-stream"]["version"] == 1
     assert "errorIds" not in operation["x-canon-stream"]
@@ -192,10 +192,10 @@ def test_nested_plain_router_keeps_declarations_isolated_between_applications() 
                     "params": {"project_id": 0},
                 }
             )
-            rpc = socket.receive_json()
+            websocket = socket.receive_json()
     assert response.json()["type"] == "urn:first:problem/project_missing"
     assert "urn:first:problem/project_missing" in terminal.text
-    assert rpc["error"]["data"]["problem"]["type"] == response.json()["type"]
+    assert websocket["error"]["data"]["problem"]["type"] == response.json()["type"]
     with TestClient(second) as client:
         assert client.get("/nested/projects/0").json()["type"] == (
             "urn:second:problem/project_missing"
@@ -208,7 +208,9 @@ def test_nested_plain_router_keeps_declarations_isolated_between_applications() 
     )
 
 
-async def test_rpc_router_contributes_catalog_and_uses_composition_type_base() -> None:
+async def test_websocket_router_contributes_catalog_and_uses_composition_type_base() -> (
+    None
+):
     from fastapi import FastAPI
     from websockets.asyncio.client import connect
 
@@ -268,7 +270,7 @@ async def test_rpc_router_contributes_catalog_and_uses_composition_type_base() -
     assert document["servers"][0]["url"] == "wss://example.test/ws/{tenant}"
 
 
-async def test_rpc_router_serves_all_endpoint_kinds_with_one_contract() -> None:
+async def test_websocket_router_serves_all_endpoint_kinds_with_one_contract() -> None:
     from fastapi import FastAPI
     from websockets.asyncio.client import connect
 
@@ -282,7 +284,7 @@ async def test_rpc_router_serves_all_endpoint_kinds_with_one_contract() -> None:
         return "pong"
 
     router = Router(prefix="/api", namespace="demo")
-    endpoint = WebSocket("/rpc", namespaces=[channel], version=2)
+    endpoint = WebSocket("/ws", namespaces=[channel], version=2)
     router.include_websocket(endpoint)
 
     @router.stream("/frames", version=2)
@@ -297,7 +299,7 @@ async def test_rpc_router_serves_all_endpoint_kinds_with_one_contract() -> None:
         FastAPI()
     )
     async with asyncio.timeout(15), serve(app) as base_url:
-        async with connect(f"{base_url}/api/rpc") as socket:
+        async with connect(f"{base_url}/api/ws") as socket:
             await socket.send('{"jsonrpc":"2.0","id":1,"method":"demo.ping"}')
             assert json.loads(await socket.recv())["result"] == "pong"
         async with connect(f"{base_url}/api/frames") as socket:
@@ -313,7 +315,7 @@ async def test_rpc_router_serves_all_endpoint_kinds_with_one_contract() -> None:
         for section in ("servers", "x-canon-binary-streams", "x-canon-sockets")
     }
     assert urls == {
-        "servers": ["wss://example.test/api/rpc"],
+        "servers": ["wss://example.test/api/ws"],
         "x-canon-binary-streams": ["wss://example.test/api/frames"],
         "x-canon-sockets": ["wss://example.test/api/echo"],
     }
@@ -541,13 +543,13 @@ async def test_cancelled_server_stream_runs_cleanup_without_terminal_problem() -
         )
 
 
-def test_generated_python_rpc_error_uses_type_uri_and_preserves_extensions(
+def test_generated_python_websocket_error_uses_type_uri_and_preserves_extensions(
     tmp_path: Path,
 ) -> None:
     files = dict(
         render_python_client(
             _example_openrpc(),
-            PythonClientOptions(package="canonical_rpc_sdk"),
+            PythonClientOptions(package="canonical_websocket_sdk"),
         )
     )
     payload = {
@@ -557,8 +559,8 @@ def test_generated_python_rpc_error_uses_type_uri_and_preserves_extensions(
         "replacement": None,
         "future": {"new": True},
     }
-    with _sdk(tmp_path, "canonical_rpc_sdk", files) as sdk:
-        errors = importlib.import_module("canonical_rpc_sdk.errors")
+    with _sdk(tmp_path, "canonical_websocket_sdk", files) as sdk:
+        errors = importlib.import_module("canonical_websocket_sdk.errors")
         error = errors.error_from_response(
             -32000, "", "Project not found", None, payload
         )
@@ -583,7 +585,9 @@ def test_generated_python_rpc_error_uses_type_uri_and_preserves_extensions(
         async def request() -> None:
             from tests.fixtures.server import serve
 
-            transport_module = importlib.import_module("canonical_rpc_sdk.transport")
+            transport_module = importlib.import_module(
+                "canonical_websocket_sdk.transport"
+            )
             async with asyncio.timeout(15), serve(create_app()) as base_url:
                 transport = await transport_module.WebSocketTransport.open(
                     f"{base_url}/ws"
@@ -621,7 +625,7 @@ def test_generated_typescript_clients_execute_problem_and_stream_lifecycle(
         "sse": generate_typescript(
             stream_ir(export_schema(create_app()), target="typescript")
         ),
-        "rpc": dict(
+        "websocket": dict(
             render_typescript_client(
                 _example_openrpc(),
                 TypeScriptClientOptions(client_name="ProjectsClient"),
@@ -663,8 +667,8 @@ def test_generated_typescript_clients_execute_problem_and_stream_lifecycle(
     runner.write_text(
         r"""const assert = require("node:assert/strict");
 const sse = require("./js/sse/index.js");
-const rpc = require("./js/rpc/index.js");
-const rpcErrors = require("./js/rpc/errors.js");
+const websocket = require("./js/websocket/index.js");
+const websocketErrors = require("./js/websocket/errors.js");
 const payload = {type: "https://api.example.com/problems/project_missing", title: "Project not found", code: "project_missing", replacement: null, future: true};
 const collect = async (stream) => { const values = []; for await (const v of stream) values.push(v); return values; };
 const client = (wire, status = 200, type = "text/event-stream") => sse.createClient({baseUrl: "https://test", fetch: async () => new Response(wire, {status, headers: {"content-type": type}})});
@@ -674,7 +678,7 @@ const client = (wire, status = 200, type = "text/event-stream") => sse.createCli
   await assert.rejects(collect(client('data: {"sequence":1}\n\n').projects.events({project_id:1})), sse.TransportError);
   await assert.rejects(collect(client('event: canon.complete\ndata: null\n\n').projects.events({project_id:1})), sse.ProtocolError);
   await assert.rejects(collect(client(JSON.stringify({...payload,status:404}),404,"application/problem+json").projects.events({project_id:0})), e => e instanceof sse.ProblemError && e.problem.status === 404);
-  const error = rpcErrors.errorFromResponse(-32000, "", "Missing", undefined, payload);
+  const error = websocketErrors.errorFromResponse(-32000, "", "Missing", undefined, payload);
   const listeners = new Map();
   const socket = {
     readyState: 1,
@@ -686,23 +690,23 @@ const client = (wire, status = 200, type = "text/event-stream") => sse.createCli
     },
     close: () => { socket.readyState = 3; listeners.get("close")?.({code:1000,reason:"done"}); },
   };
-  const transport = await rpc.WebSocketTransport.open("wss://test", {socketFactory: () => socket});
-  const rpcClient = new rpc.ProjectsClient(transport);
-  await assert.rejects(rpcClient.projects.cancel({projectId:0}), e => e instanceof rpc.ProblemError && e instanceof rpc.ProjectMissingError);
-  await rpcClient.close();
-  assert(error instanceof rpc.ProblemError);
-  assert(error instanceof rpc.ProjectMissingError);
+  const transport = await websocket.WebSocketTransport.open("wss://test", {socketFactory: () => socket});
+  const websocketClient = new websocket.ProjectsClient(transport);
+  await assert.rejects(websocketClient.projects.cancel({projectId:0}), e => e instanceof websocket.ProblemError && e instanceof websocket.ProjectMissingError);
+  await websocketClient.close();
+  assert(error instanceof websocket.ProblemError);
+  assert(error instanceof websocket.ProjectMissingError);
   assert.equal(error.problem.replacement, null);
-  assert.throws(() => rpcErrors.errorFromResponse(-32000,"","Bad",undefined,{...payload,status:404}),rpc.ProtocolError);
+  assert.throws(() => websocketErrors.errorFromResponse(-32000,"","Bad",undefined,{...payload,status:404}),websocket.ProtocolError);
   assert.deepEqual(sse.problemFrom(error), payload);
   const streamed = await collect(client(`event: canon.problem\ndata: ${JSON.stringify(payload)}\n\n`).projects.events({project_id:2})).catch(e => e);
-  assert.deepEqual(rpc.problemFrom(streamed), payload);
+  assert.deepEqual(websocket.problemFrom(streamed), payload);
   const proxied = {...payload, detail: "Project 7 was deleted", instance: "/projects/7", retry_after: 30};
   const http = await collect(client(JSON.stringify(proxied), 409, "application/json").projects.events({project_id:7})).catch(e => e);
   assert(http instanceof sse.HttpError);
-  assert.deepEqual(rpc.problemFrom(http), {...proxied, status: 409});
+  assert.deepEqual(websocket.problemFrom(http), {...proxied, status: 409});
   const offline = await collect(sse.createClient({baseUrl: "https://test", fetch: async () => { throw new TypeError("offline"); }}).projects.events({project_id:1})).catch(e => e);
-  assert.equal(rpc.problemFrom(offline), null);
+  assert.equal(websocket.problemFrom(offline), null);
 })().catch(e => { console.error(e); process.exitCode = 1; });
 """,
         encoding="utf-8",

@@ -13,7 +13,7 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from tests.fixtures.rpc import server_for
+from tests.fixtures.websocket_calls import server_for
 
 
 async def test_typescript_middleware_wire_metadata_server_parent_and_controls(
@@ -25,7 +25,7 @@ async def test_typescript_middleware_wire_metadata_server_parent_and_controls(
         dedent("""
         const assert = require("node:assert/strict");
         const {
-          RpcClientCore,
+          WebSocketClientCore,
           defineRoute,
           defineNotification,
           validateRequestMetadata,
@@ -89,7 +89,7 @@ async def test_typescript_middleware_wire_metadata_server_parent_and_controls(
           await client.greeting.greeted();
           assert.equal(requests[0].meta.traceparent, traceparent);
           assert.ok(!("params" in requests[0]));
-          const old = new RpcClientCore(transport, {
+          const old = new WebSocketClientCore(transport, {
             middleware: [middleware],
             retryAttempts: 2,
           });
@@ -98,7 +98,7 @@ async def test_typescript_middleware_wire_metadata_server_parent_and_controls(
             /contract does not support/,
           );
           assert.equal(requests.length, 1);
-          const clean = new RpcClientCore(transport, { closeTransport: false });
+          const clean = new WebSocketClientCore(transport, { closeTransport: false });
           await clean.request(defineRoute({ method: "old" }));
           assert.ok(!("meta" in requests[1]));
           await clean.close();
@@ -161,7 +161,7 @@ async def test_typescript_middleware_wire_metadata_server_parent_and_controls(
             },
             async close() {},
           };
-          const core = new RpcClientCore(adapter, {
+          const core = new WebSocketClientCore(adapter, {
             middleware: [middleware],
             supportsMetadata: true,
           });
@@ -214,6 +214,6 @@ async def test_typescript_middleware_wire_metadata_server_parent_and_controls(
     assert span.parent.span_id == int("2" * 16, 16) and span.parent.is_remote
     provider.shutdown()
     old = deepcopy(document)
-    old.pop("x-rpc-request-metadata")
+    old.pop("x-canon-request-metadata")
     files = render_typescript_client(old, TypeScriptClientOptions())
     assert "supportsMetadata: false" in files["client.ts"]

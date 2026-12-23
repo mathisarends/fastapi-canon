@@ -3,63 +3,63 @@
 export class {{ client_name }} {
 {% for node in nodes %}  readonly {{ node.segment | identifier }}: {{ node.path | api_class }};
 {% endfor %}{% if nodes %}
-{% endif %}  readonly #rpc: RpcClientCore;
+{% endif %}  readonly #core: WebSocketClientCore;
 
   get closed(): Promise<unknown> {
-    return this.#rpc.closed;
+    return this.#core.closed;
   }
-  get state(): RpcConnectionState {
-    return this.#rpc.state;
+  get state(): WebSocketConnectionState {
+    return this.#core.state;
   }
-  get states(): ReadonlyMap<string, RpcConnectionState> {
-    return this.#rpc.states;
+  get states(): ReadonlyMap<string, WebSocketConnectionState> {
+    return this.#core.states;
   }
 
   get droppedNotifications(): number {
-    return this.#rpc.droppedNotifications;
+    return this.#core.droppedNotifications;
   }
 
   constructor(
 {% if servers %}    transport:
-      | RpcTransport
-      | Readonly<Record<ServerName, RpcTransport>>
-      | RpcTransportSource,
+      | ClientTransport
+      | Readonly<Record<ServerName, ClientTransport>>
+      | WebSocketTransportSource,
 {% else %}    transport:
-      | RpcTransport
-      | RpcTransportSource
-      | Readonly<Record<string, RpcTransport>>,
+      | ClientTransport
+      | WebSocketTransportSource
+      | Readonly<Record<string, ClientTransport>>,
 {% endif %}    options?: {
       readonly closeTransport?: boolean | undefined;
 
-      readonly middleware?: readonly RpcClientMiddleware[] | undefined;
+      readonly middleware?: readonly WebSocketClientMiddleware[] | undefined;
       readonly retryAttempts?: number | undefined;
       readonly retryAttemptTimeoutMs?: number | undefined;
       readonly notificationQueueSize?: number | undefined;
-      readonly onOverflow?: RpcNotificationOverflowHandler | undefined;
+      readonly onOverflow?: WebSocketNotificationOverflowHandler | undefined;
 {% if binary_streams %}      readonly streamOpener?: BinaryStreamOpener | undefined;
 {% endif %}{% if sockets %}      readonly socketOpener?: SocketOpener | undefined;
 {% endif %}{% if binary_streams or sockets %}      readonly variables?: Readonly<Record<string, string>> | undefined;
 {% endif %}    },
   ) {
-    this.#rpc = new RpcClientCore(transport, {
+    this.#core = new WebSocketClientCore(transport, {
       ...options,
       supportsMetadata: {{ "true" if request_metadata else "false" }},
     });
-{% for node in nodes %}    this.{{ node.segment | identifier }} = new {{ node.path | api_class }}(this.#rpc);
+{% for node in nodes %}    this.{{ node.segment | identifier }} = new {{ node.path | api_class }}(this.#core);
 {% endfor %}  }
 
   /** Build a client on transports the caller owns, for tests and adapters. */
   static withTransports(
-{% if servers %}    transports: RpcTransport | Readonly<Record<ServerName, RpcTransport>>,
-{% else %}    transports: RpcTransport,
+{% if servers %}    transports: ClientTransport | Readonly<Record<ServerName, ClientTransport>>,
+{% else %}    transports: ClientTransport,
 {% endif %}    options?: {
       readonly closeTransport?: boolean | undefined;
 
-      readonly middleware?: readonly RpcClientMiddleware[] | undefined;
+      readonly middleware?: readonly WebSocketClientMiddleware[] | undefined;
       readonly retryAttempts?: number | undefined;
       readonly retryAttemptTimeoutMs?: number | undefined;
       readonly notificationQueueSize?: number | undefined;
-      readonly onOverflow?: RpcNotificationOverflowHandler | undefined;
+      readonly onOverflow?: WebSocketNotificationOverflowHandler | undefined;
 {% if binary_streams %}      readonly streamOpener?: BinaryStreamOpener | undefined;
 {% endif %}{% if sockets %}      readonly socketOpener?: SocketOpener | undefined;
 {% endif %}{% if binary_streams or sockets %}      readonly variables?: Readonly<Record<string, string>> | undefined;
@@ -83,11 +83,11 @@ export class {{ client_name }} {
       readonly consecutiveTimeoutLimit?: number | undefined;
       readonly notificationQueueSize?: number | undefined;
       readonly notificationOverflow?: "drop_oldest" | "close" | undefined;
-      readonly onOverflow?: RpcNotificationOverflowHandler | undefined;
+      readonly onOverflow?: WebSocketNotificationOverflowHandler | undefined;
       readonly socketFactory?: WebSocketFactory | undefined;
       readonly credentials?: WebSocketCredentialsProvider | undefined;
       readonly onCredentialsExpired?: ConstructorParameters<
-        typeof RpcTransportPool
+        typeof WebSocketTransportPool
       >[0]["onCredentialsExpired"];
       readonly reconnect?: boolean | undefined;
       readonly reconnectInitialDelayMs?: number | undefined;
@@ -98,7 +98,7 @@ export class {{ client_name }} {
       readonly onStateChange?:
         | ((
             server: {{ "ServerName" if servers else "string" }},
-            state: RpcConnectionState,
+            state: WebSocketConnectionState,
             error?: unknown,
           ) => void)
         | undefined;
@@ -107,7 +107,7 @@ export class {{ client_name }} {
 {% endif %}{% if sockets %}      readonly socketConnectionFactory?: SocketConnectionFactory | undefined;
       readonly socketQueueSize?: number | undefined;
 {% endif %}
-      readonly middleware?: readonly RpcClientMiddleware[] | undefined;
+      readonly middleware?: readonly WebSocketClientMiddleware[] | undefined;
       readonly retryAttempts?: number | undefined;
       readonly retryAttemptTimeoutMs?: number | undefined;
     } = {},
@@ -122,7 +122,7 @@ export class {{ client_name }} {
     if (options.url !== undefined) {
       overrides[{{ servers[0].name | literal }}] ??= options.url;
     }
-{% endif %}    const pool = new RpcTransportPool({
+{% endif %}    const pool = new WebSocketTransportPool({
       endpoints: [...resolveEndpoints(variables, {{ "overrides" if servers | length == 1 else "options.servers" }})],
       reconnect: options.reconnect,
       onCredentialsExpired: options.onCredentialsExpired,
@@ -219,7 +219,7 @@ export class {{ client_name }} {
 {{ stream(item, true) }}{% endfor %}{% for item in root_sockets %}
 {{ socket_method(item, true) }}{% endfor %}
   close(): Promise<void> {
-    return this.#rpc.close();
+    return this.#core.close();
   }
 
   [Symbol.asyncDispose](): Promise<void> {

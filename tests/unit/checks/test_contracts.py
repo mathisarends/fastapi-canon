@@ -150,12 +150,12 @@ async def events(service: Inject[Service]) -> AsyncIterator[int]:
 @pytest.mark.parametrize(
     ("shared", "decorator", "expected"),
     [
-        (False, "@channel.method", [("rpc", "CAN001", "raises")]),
+        (False, "@channel.method", [("websocket", "CAN001", "raises")]),
         (False, "@channel.method(raises=[missing])", []),
         (True, "@channel.method", []),
     ],
 )
-def test_rpc_method_errors_need_raises(
+def test_websocket_method_errors_need_raises(
     analyze: Callable[..., dict[str, Any]],
     shared: bool,
     decorator: str,
@@ -190,10 +190,10 @@ async def find(service: Inject[Service]) -> int:
     ("raises", "expected"),
     [
         pytest.param("[missing]", [], id="declared-base"),
-        pytest.param("[]", [("rpc", "CAN001", "raises")], id="undeclared"),
+        pytest.param("[]", [("websocket", "CAN001", "raises")], id="undeclared"),
     ],
 )
-def test_rpc_method_declarations_cover_exception_subclasses(
+def test_websocket_method_declarations_cover_exception_subclasses(
     analyze: Callable[..., dict[str, Any]],
     raises: str,
     expected: list[tuple[str, str, str]],
@@ -213,7 +213,7 @@ async def find() -> int:
     assert report["operations"][0]["complete"]
 
 
-def test_rpc_unmapped_exception(analyze: Callable[..., dict[str, Any]]) -> None:
+def test_websocket_unmapped_exception(analyze: Callable[..., dict[str, Any]]) -> None:
     report = analyze(
         """
 @channel.method
@@ -243,7 +243,7 @@ socket = WebSocket("/ws", namespaces=[channel], requires=admit)
 async def read() -> None:
     raise Missing()
 """)
-    assert findings(report) == [("rpc", "CAN001", "raises")]
+    assert findings(report) == [("websocket", "CAN001", "raises")]
 
 
 def test_gate_values_contribute_loading_failures_and_method_calls(
@@ -283,10 +283,10 @@ async def cancel(project_id: int, project: Inject[Project]) -> None:
             "api.Archived",
             "api.Unmapped",
         ]
-    assert [item["transport"] for item in report["operations"]] == ["http", "rpc"]
+    assert [item["transport"] for item in report["operations"]] == ["http", "websocket"]
 
 
-def test_rpc_child_methods_use_inherited_and_local_raises(
+def test_websocket_child_methods_use_inherited_and_local_raises(
     analyze: Callable[..., dict[str, Any]],
 ) -> None:
     report = analyze(

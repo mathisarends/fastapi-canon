@@ -9,11 +9,11 @@ from types import MappingProxyType
 from typing import Literal, Protocol, Self
 
 from calc_client.internal import (
-    RpcServerVariable,
-    RpcStreamClosed,
-    RpcStreamFailed,
-    RpcStreamRefused,
-    RpcStreamsUnavailableError,
+    WebSocketServerVariable,
+    WebSocketStreamClosed,
+    WebSocketStreamFailed,
+    WebSocketStreamRefused,
+    WebSocketStreamsUnavailableError,
     resolve_url_template,
 )
 
@@ -53,7 +53,7 @@ class SocketInfo:
     url: str
     message_types: tuple[SocketMessageType, ...] = ("text", "binary")
     subprotocols: tuple[str, ...] = ()
-    variables: Mapping[str, RpcServerVariable] = field(default_factory=dict)
+    variables: Mapping[str, WebSocketServerVariable] = field(default_factory=dict)
     protocol: SocketProtocol | None = None
 
     def __post_init__(self) -> None:
@@ -90,7 +90,7 @@ def resolve_socket_endpoint(
 
 
 class SocketTransport(Protocol):
-    """Receives ``RpcStreamClosed`` once the server closed the socket normally."""
+    """Receives ``WebSocketStreamClosed`` once the server closed the socket normally."""
 
     async def receive(self) -> SocketMessage: ...
 
@@ -118,7 +118,7 @@ class Socket:
     async def __anext__(self) -> SocketMessage:
         try:
             return await self.receive()
-        except RpcStreamClosed:
+        except WebSocketStreamClosed:
             raise StopAsyncIteration from None
 
     async def send(self, message: str | bytes | bytearray | memoryview) -> None:
@@ -153,7 +153,7 @@ async def open_socket(
 ) -> AsyncGenerator[Socket, None]:
     """Open a socket for one ``async with`` block and close it when it ends."""
     if opener is None:
-        raise RpcStreamsUnavailableError(
+        raise WebSocketStreamsUnavailableError(
             "No socket opener configured; pass socket_opener=..."
         )
     async with Socket(await opener(endpoint), endpoint) as socket:
@@ -228,7 +228,7 @@ class SocketConnectionStream:
 
     async def receive(self) -> SocketMessage:
         if self._closed:
-            raise RpcStreamClosed("The socket is closed")
+            raise WebSocketStreamClosed("The socket is closed")
         try:
             return await self._socket.recv()
         except Exception as error:
@@ -237,7 +237,7 @@ class SocketConnectionStream:
 
     async def send(self, message: SocketMessage) -> None:
         if self._closed:
-            raise RpcStreamClosed("The socket is closed")
+            raise WebSocketStreamClosed("The socket is closed")
         try:
             await self._socket.send(message)
         except Exception as error:
@@ -259,11 +259,11 @@ class SocketConnectionStream:
             return
         self._closed = True
         if isinstance(error, ConnectionClosedOK):
-            raise RpcStreamClosed("The server closed the socket") from None
+            raise WebSocketStreamClosed("The server closed the socket") from None
         close = error.rcvd
         code = 1006 if close is None else close.code
         reason = "" if close is None else close.reason
-        failure = RpcStreamRefused if code == 1008 else RpcStreamFailed
+        failure = WebSocketStreamRefused if code == 1008 else WebSocketStreamFailed
         raise failure(code, reason) from error
 
 
@@ -273,7 +273,7 @@ SOCKETS: Mapping[SocketName, SocketInfo] = {
         url="{baseUrl}/calculator/session",
         message_types=("text",),
         variables={
-            "baseUrl": RpcServerVariable(
+            "baseUrl": WebSocketServerVariable(
                 default="{baseUrl}",
             ),
         },

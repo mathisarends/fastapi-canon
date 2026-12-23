@@ -17,22 +17,22 @@ from .connection import (
     Connection,
     ConnectionClose,
     Disconnect,
-    RpcWebSocket,
+    WebSocketConnection,
 )
-from .dependencies import EmptyResolver, RpcResolver, connection_scope
+from .dependencies import DependencyResolver, EmptyResolver, connection_scope
 from .drain import Drain, current_drain_session
-from .endpoints import RpcAnyEndpoint, RpcEndpoint
+from .endpoints import AnyEndpoint, MethodEndpoint
 from .middleware import Middleware, current_serving
 from .options import ServeOptions
 from .path_params import WebSocketPathParams
 
 
 @dataclass(frozen=True, slots=True)
-class AcceptedConnection[EndpointT: RpcAnyEndpoint]:
+class AcceptedConnection[EndpointT: AnyEndpoint]:
     endpoint: EndpointT
-    socket: RpcWebSocket
+    socket: WebSocketConnection
     connection: Connection
-    resolver: RpcResolver
+    resolver: DependencyResolver
     values: Mapping[type[Any], object]
     path: BaseModel | None
     drain: Drain
@@ -41,7 +41,7 @@ class AcceptedConnection[EndpointT: RpcAnyEndpoint]:
 
     def scope(
         self, extra: Mapping[type[Any], object] | None = None
-    ) -> AbstractAsyncContextManager[RpcResolver]:
+    ) -> AbstractAsyncContextManager[DependencyResolver]:
         added = {} if extra is None else extra
         return connection_scope(self.resolver, {**self.values, **added})
 
@@ -58,9 +58,9 @@ class AcceptedConnection[EndpointT: RpcAnyEndpoint]:
             drain_session.ready.set()
 
 
-async def accept_connection[EndpointT: RpcAnyEndpoint](
+async def accept_connection[EndpointT: AnyEndpoint](
     endpoint: EndpointT,
-    socket: RpcWebSocket,
+    socket: WebSocketConnection,
     options: ServeOptions,
     *,
     path_model: type[BaseModel] | None,
@@ -108,7 +108,7 @@ async def accept_connection[EndpointT: RpcAnyEndpoint](
 
 @asynccontextmanager
 async def accepted(
-    socket: RpcWebSocket,
+    socket: WebSocketConnection,
     connection: Connection,
 ) -> AsyncGenerator[None, None]:
     task = asyncio.current_task()
@@ -146,12 +146,12 @@ async def accepted(
             connection.mark_closed()
 
 
-def _track_drain(endpoint: RpcAnyEndpoint, connection: Connection) -> None:
+def _track_drain(endpoint: AnyEndpoint, connection: Connection) -> None:
     drain_session = current_drain_session()
     if drain_session is None:
         return
     drain_session.connection = connection
-    if not isinstance(endpoint, RpcEndpoint):
+    if not isinstance(endpoint, MethodEndpoint):
         drain_session.ready.set()
 
 

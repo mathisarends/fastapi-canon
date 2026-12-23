@@ -126,7 +126,7 @@ def test_default_lifespan_does_not_load_logging_processors() -> None:
     [
         "Workers",
         "WebSocketChannel",
-        "RpcChannel",
+        "WebSocketChannel",
         "WebSocketPolicy",
         "Socket",
         "ChannelOptions",

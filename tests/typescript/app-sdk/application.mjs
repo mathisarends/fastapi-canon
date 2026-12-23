@@ -46,7 +46,7 @@ const session = createClient({
   auth: {
     getCredentials: () => ({ query: { ticket } }),
     onCredentialsExpired: ({ transport }) => {
-      assert.equal(transport, "rpc");
+      assert.equal(transport, "websocket");
       renewals++;
       ticket = "current";
     },
@@ -90,7 +90,7 @@ try {
     api.projects.cancel({ project_id: 1 }),
     api.projects.cancel({ project_id: 1 }),
   ]);
-  assert.ok(seen.includes("rpc"));
+  assert.ok(seen.includes("websocket"));
   await assert.rejects(session.projects.cancel({ project_id: 1 }));
   await session.projects.cancel({ project_id: 1 });
   assert.equal(renewals, 1);

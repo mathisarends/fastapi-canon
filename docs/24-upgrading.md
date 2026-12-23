@@ -1,11 +1,11 @@
 # 24. Upgrading
 
 Apply the steps between your installed and target versions, oldest first.
-For older releases, follow the linked guides for complete instructions.
+Older releases link to their guides.
 
 ## Update integration settings
 
-Pass settings directly to `Feature` and `Composition`.
+Pass settings directly:
 
 ```python
 tasks = Feature(
@@ -25,14 +25,18 @@ app = Composition(features=[tasks], database=database, telemetry=Telemetry())
 | `composition.integrations.enabled` | `composition.all_integrations` |
 
 `for_test()` now replaces only the integrations you pass and inherits the rest.
-Pass `None` for each integration your previous `AppIntegrations(...)` left out,
-so tests don't connect to the production database.
+Pass `None` for each integration you previously left out,
+so tests avoid the production database.
 
 ```python
 composition.for_test(features=["tasks"], database=None, telemetry=Telemetry.disabled())
 ```
 
 Pass `integrations=[]` to disable your own.
+
+## Replace RPC names
+
+Apply the [new names](integrations/websockets/11-migration.md#replace-rpc-names).
 
 ## Upgrade to 0.43.0
 

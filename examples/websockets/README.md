@@ -1,6 +1,6 @@
 # Examples
 
-Declare RPC handlers on a `WebSocketNamespace` and list it on a `WebSocket`.
+Declare WebSocket handlers on a `WebSocketNamespace` and list it on a `WebSocket`.
 
 ```python
 tasks = WebSocketNamespace("tasks")
@@ -11,7 +11,7 @@ async def count() -> int:
     return 3
 
 
-socket = WebSocket("/rpc", namespaces=[tasks])
+socket = WebSocket("/ws", namespaces=[tasks])
 feature = Feature(name="tasks", sockets=[socket])
 ```
 

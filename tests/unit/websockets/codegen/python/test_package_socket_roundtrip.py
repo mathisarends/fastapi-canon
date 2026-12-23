@@ -12,10 +12,10 @@ from fastapi_canon.websockets import (
     SocketProtocol,
 )
 from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 
 from tests.fixtures.contracts import contract_of
-from tests.fixtures.rpc import socket_of
+from tests.fixtures.websocket_calls import socket_of
 from tests.unit.websockets.codegen.client_sockets import LoopbackSocket, UnusedTransport
 
 PACKAGE = "browser_client"
@@ -54,7 +54,7 @@ async def tab_cdp(tab_id: str, socket: Inject[Socket]) -> None:
     await socket.send(tab_id)
 
 
-service = RpcDefinition()
+service = ServiceDefinition()
 service.socket("/browser/cdp", cdp, raises=(BROWSER_NOT_FOUND,))
 service.socket("/browser/tabs/{tab_id}/cdp", tab_cdp, name="tab-cdp")
 
@@ -110,7 +110,7 @@ async def test_mixed_messages_round_trip_until_a_normal_close(
         assert await socket.receive() == b"\x00\xff"
         await socket.send("done")
         assert [message async for message in socket] == []
-        with pytest.raises(client_package.RpcStreamClosed):
+        with pytest.raises(client_package.WebSocketStreamClosed):
             await socket.receive()
 
     endpoint, loopback = opened[0]
@@ -124,8 +124,8 @@ async def test_mixed_messages_round_trip_until_a_normal_close(
 @pytest.mark.parametrize(
     ("message", "failure", "code", "reason"),
     [
-        ("missing", "RpcStreamRefused", 1008, "browser_not_found"),
-        ("crash", "RpcStreamFailed", 1011, "Internal error"),
+        ("missing", "WebSocketStreamRefused", 1008, "browser_not_found"),
+        ("crash", "WebSocketStreamFailed", 1011, "Internal error"),
     ],
 )
 async def test_server_closes_surface_as_transport_errors(
@@ -164,7 +164,7 @@ async def test_clients_without_an_opener_report_unavailable_sockets(
     client = client_package.BrowserClient.with_transports(UnusedTransport())
 
     with pytest.raises(
-        client_package.RpcStreamsUnavailableError, match="socket opener"
+        client_package.WebSocketStreamsUnavailableError, match="socket opener"
     ):
         async with client.browser.cdp():
             pass

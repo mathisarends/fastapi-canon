@@ -126,7 +126,7 @@ def session_gate_types(
             )
         if value_type in gates.per_call:
             raise FeatureConfigurationError(
-                f"{owners[key]} declares {name} at SESSION scope, but an RPC gate "
+                f"{owners[key]} declares {name} at SESSION scope, but a WebSocket gate "
                 "supplies it for each call. Require the gate on the WebSocket, or build "
                 "on the value at REQUEST scope without from_context()."
             )

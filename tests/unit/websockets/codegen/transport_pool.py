@@ -43,7 +43,7 @@ class Clock:
 
 
 def pool(runtime, factory, **options):
-    return runtime.RpcTransportPool(
+    return runtime.WebSocketTransportPool(
         endpoints=[SimpleNamespace(server="a", url="ws://test", subprotocols=())],
         transport_factory=factory,
         request_timeout=None,

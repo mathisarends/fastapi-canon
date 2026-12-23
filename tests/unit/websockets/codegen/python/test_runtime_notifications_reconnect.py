@@ -5,11 +5,11 @@ from contextlib import aclosing
 import pytest
 from fastapi_canon import Inject, WebSocketNamespace
 from fastapi_canon.websockets import Socket
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 from pydantic import BaseModel, TypeAdapter
 
-from tests.fixtures.rpc import socket_of
+from tests.fixtures.websocket_calls import socket_of
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.client_sockets import ControlledSocket
 from tests.unit.websockets.codegen.helpers import cancelled_on_exit, closed_on_exit
@@ -46,7 +46,7 @@ class Notifications:
         )
 
     def drop(self, runtime):
-        error = runtime.RpcConnectionLostError(sent=False, code=1012)
+        error = runtime.WebSocketConnectionLostError(sent=False, code=1012)
         self.closed.set_result(error)
         self.messages.put_nowait(error)
 
@@ -76,8 +76,8 @@ async def test_legacy_notifications_resume_against_a_real_served_endpoint(
                 )
             )
 
-    service = RpcDefinition()
-    service.socket("/rpc", updates)
+    service = ServiceDefinition()
+    service.socket("/ws", updates)
     service.freeze()
     async with InMemorySocketFactory(app_for(service)) as factory:
         client = await client_module.GreetingClient.connect(
@@ -87,11 +87,11 @@ async def test_legacy_notifications_resume_against_a_real_served_endpoint(
             request_timeout=None,
             on_state_change=lambda *event: states.put_nowait(event),
         )
-        stream = client._rpc.notifications("events.updates", server="primary")
+        stream = client._core.notifications("events.updates", server="primary")
         async with closed_on_exit(client), aclosing(stream), asyncio.timeout(2):
             first = asyncio.create_task(anext(stream))
             async with cancelled_on_exit(first):
-                while not client._rpc._hubs:
+                while not client._core._hubs:
                     await asyncio.sleep(0)
                 events.put_nowait(1)
                 assert (await first)["params"]["value"] == 1
@@ -103,13 +103,13 @@ async def test_legacy_notifications_resume_against_a_real_served_endpoint(
                 assert (await states.get())[1] == "reconnecting"
                 assert (await states.get())[1] == "connected"
                 while (
-                    not client._rpc._hubs
-                    or next(iter(client._rpc._hubs.values())).transport.closed.done()
+                    not client._core._hubs
+                    or next(iter(client._core._hubs.values())).transport.closed.done()
                 ):
                     await asyncio.sleep(0)
                 events.put_nowait(2)
                 assert (await second)["params"]["value"] == 2
-            assert len(client._rpc._hubs) == 1 and factory.attempts == 2
+            assert len(client._core._hubs) == 1 and factory.attempts == 2
 
 
 @pytest.mark.parametrize("typed", [False, True])
@@ -130,7 +130,7 @@ async def test_ten_reconnects_share_one_pump_and_retire_old_hubs(pool_runtime, t
         reconnect=True,
         on_state_change=lambda *event: states.append(event),
     )
-    core = pool_runtime.RpcClientCore(source)
+    core = pool_runtime.WebSocketClientCore(source)
 
     class Envelope(BaseModel):
         jsonrpc: str
@@ -141,7 +141,7 @@ async def test_ten_reconnects_share_one_pump_and_retire_old_hubs(pool_runtime, t
         if not typed:
             return core.notifications("update", server="a")
         return core.subscribe(
-            pool_runtime.RpcNotificationInfo(
+            pool_runtime.WebSocketNotificationInfo(
                 method="update",
                 server="a",
                 message_adapter=TypeAdapter(Envelope),
@@ -190,7 +190,7 @@ async def test_overflow_callback_failure_is_reported_once_and_delivery_continues
         def broken(*event):
             raise ValueError("observer failed")
 
-        core = pool_runtime.RpcClientCore(
+        core = pool_runtime.WebSocketClientCore(
             pool(pool_runtime, factory), notification_queue_size=1, on_overflow=broken
         )
         stream = core.notifications("update", server="a")
@@ -210,7 +210,7 @@ async def test_overflow_callback_failure_is_reported_once_and_delivery_continues
                 [
                     record
                     for record in caplog.records
-                    if record.message == "RPC overflow callback failed"
+                    if record.message == "WebSocket overflow callback failed"
                 ]
             )
             == 1
@@ -230,7 +230,7 @@ async def test_subscriber_overflow_counts_are_cumulative_and_warn_once(
 
         source = pool(pool_runtime, factory)
         events = []
-        core = pool_runtime.RpcClientCore(
+        core = pool_runtime.WebSocketClientCore(
             source,
             notification_queue_size=1,
             on_overflow=lambda *event: events.append(event),
@@ -312,7 +312,7 @@ async def test_close_wakes_consumers_waiting_for_recovery_without_ending_shared_
             return Notifications()
 
         source = pool(pool_runtime, factory, reconnect=True)
-        core = pool_runtime.RpcClientCore(source, close_transport=not borrowed)
+        core = pool_runtime.WebSocketClientCore(source, close_transport=not borrowed)
         one, two = (
             core.notifications("update", server="a"),
             core.notifications("update", server="a"),
@@ -343,12 +343,12 @@ async def test_without_reconnect_notification_failure_is_preserved(pool_runtime)
             return transport
 
         source = pool(pool_runtime, factory)
-        core = pool_runtime.RpcClientCore(source)
+        core = pool_runtime.WebSocketClientCore(source)
         stream = core.notifications("update", server="a")
         call = asyncio.create_task(anext(stream))
         await transport.started.wait()
         transport.drop(pool_runtime)
-        with pytest.raises(pool_runtime.RpcConnectionLostError):
+        with pytest.raises(pool_runtime.WebSocketConnectionLostError):
             await call
         assert not core._hubs
         await stream.aclose()

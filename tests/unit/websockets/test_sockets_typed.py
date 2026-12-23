@@ -9,12 +9,12 @@ from typing import Annotated, Any
 import pytest
 from fastapi_canon import Error, Inject, WebSocketNamespace
 from fastapi_canon.websockets import ConnectionClose, MessageType, SocketProtocol
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 from pydantic import BaseModel, Field, field_serializer
 
 from tests.fixtures.contracts import contract_of
-from tests.fixtures.rpc import socket_of
+from tests.fixtures.websocket_calls import socket_of
 from tests.fixtures.websockets import app_for, provided
 from tests.unit.websockets.testing import WebSocketTestClient
 from tests.unit.websockets.typed_messages import Ping, Pong
@@ -28,8 +28,8 @@ async def ping(message: Ping) -> Pong:
     return Pong(value=message.value + 1)
 
 
-def service() -> RpcDefinition:
-    result = RpcDefinition()
+def service() -> ServiceDefinition:
+    result = ServiceDefinition()
     result.socket("/ping", ping)
     return result
 
@@ -69,7 +69,7 @@ async def test_message_calls_are_sequential_with_paths_and_invocation_scopes() -
             await proceed.wait()
         return Pong(value=payload.value * multiplier + offset.value)
 
-    service = RpcDefinition()
+    service = ServiceDefinition()
     service.socket("/messages/{multiplier}", handle)
     app = app_for(service, providers=[provided(invocation_offset)])
     async with WebSocketTestClient(app, "/messages/3") as client:
@@ -104,7 +104,7 @@ async def test_disconnect_cancels_a_message_call_and_releases_its_scope() -> Non
         await asyncio.Future()
         return Pong(value=0)
 
-    service = RpcDefinition()
+    service = ServiceDefinition()
     service.socket("/cancel", handle)
     app = app_for(service, providers=[provided(offset)])
     async with WebSocketTestClient(app, "/cancel") as client:
@@ -125,7 +125,7 @@ async def test_message_handler_exceptions_close_with_declared_errors() -> None:
     async def handle(message: Ping) -> Pong:
         raise Denied("secret")
 
-    service = RpcDefinition()
+    service = ServiceDefinition()
     service.socket(
         "/denied",
         handle,
@@ -156,7 +156,7 @@ async def test_invalid_queued_input_cancels_an_active_invocation_and_its_scope()
         await asyncio.Future()
         return Pong(value=0)
 
-    service = RpcDefinition()
+    service = ServiceDefinition()
     service.socket("/invalid", handle)
     app = app_for(service, providers=[provided(offset)])
     async with WebSocketTestClient(app, "/invalid") as client:
@@ -177,7 +177,7 @@ async def test_none_response_is_json_null() -> None:
     async def handle(message: Ping) -> None:
         pass
 
-    app = RpcDefinition()
+    app = ServiceDefinition()
     app.socket("/null", handle)
     async with WebSocketTestClient(app_for(app), "/null") as client:
         await client.send_message('{"value":1}')
@@ -212,7 +212,7 @@ async def test_invalid_outgoing_models_cannot_bypass_validation() -> None:
         response.value = "secret"  # type: ignore[assignment]  # Invalid field value under test.
         return response
 
-    app = RpcDefinition()
+    app = ServiceDefinition()
     app.socket("/broken", invalid)
     async with WebSocketTestClient(app_for(app), "/broken") as client:
         await client.send_message('{"value":1}')
@@ -246,7 +246,7 @@ async def test_discriminated_unions_are_preserved() -> None:
         received.append(message)
         return Pong(value=5)
 
-    app = RpcDefinition()
+    app = ServiceDefinition()
     app.socket("/union", handle)
     async with WebSocketTestClient(app_for(app), "/union") as client:
         await client.send_message('{"type":"pong","value":4}')
@@ -269,7 +269,7 @@ async def test_serialization_aliases_and_serializers_define_the_output() -> None
     async def handle(message: Ping) -> AliasedOutput:
         return AliasedOutput(value=3)
 
-    app = RpcDefinition()
+    app = ServiceDefinition()
     app.socket("/aliases", handle)
     document = contract_of(app, title="Aliases", base_url="ws://h").to_openrpc()
     assert (
@@ -321,7 +321,7 @@ def test_message_handler_annotations_and_parameters_are_required() -> None:
         async def positional(message: Ping, /) -> Pong: ...
 
     with pytest.raises(ProtocolDefinitionError, match="also be a path variable"):
-        RpcDefinition().socket("/messages/{message}", ping)
+        ServiceDefinition().socket("/messages/{message}", ping)
 
 
 def test_message_handler_signature_preserves_both_directions(tmp_path: Path) -> None:

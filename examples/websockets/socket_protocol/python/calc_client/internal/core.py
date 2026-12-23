@@ -15,23 +15,23 @@ from uuid import uuid4
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
 from .errors import (
-    RpcClientError,
-    RpcConnectionLostError,
-    RpcNotificationValidationError,
-    RpcRequestTimeoutError,
-    RpcResponseValidationError,
-    RpcTransportError,
+    WebSocketClientError,
+    WebSocketConnectionLostError,
+    WebSocketNotificationValidationError,
+    WebSocketRequestTimeoutError,
+    WebSocketResponseValidationError,
+    WebSocketTransportError,
     remote_error,
 )
 from .metadata import (
-    RpcClientCall,
-    RpcClientCallOutcome,
-    RpcConnectionState,
-    RpcNotificationInfo,
-    RpcNotificationOverflowHandler,
-    RpcRouteInfo,
+    WebSocketClientCall,
+    WebSocketClientCallOutcome,
+    WebSocketConnectionState,
+    WebSocketNotificationInfo,
+    WebSocketNotificationOverflowHandler,
+    WebSocketRouteInfo,
 )
-from .transport import RpcTransport, validate_request_metadata
+from .transport import ClientTransport, validate_request_metadata
 
 _STREAM_ENDED = object()
 _STREAM_OPENED = object()
@@ -42,7 +42,7 @@ class _RequestState:
     def __init__(self) -> None:
         task = asyncio.current_task()
         if task is None:
-            raise RuntimeError("RPC requests must run inside an asyncio task")
+            raise RuntimeError("WebSocket requests must run inside an asyncio task")
         self.task: asyncio.Task[Any] = task
         self.cancelling = task.cancelling()
         self.sent = False
@@ -56,7 +56,7 @@ class _RequestState:
             and self.task.cancelling() == self.cancelling + 1
         ):
             self.task.uncancel()
-            return RpcConnectionLostError(
+            return WebSocketConnectionLostError(
                 sent=self.sent, reason="The client was closed"
             )
         return error
@@ -97,17 +97,17 @@ class _NotificationHub:
     arrives afterwards ends or fails immediately instead of waiting forever.
     """
 
-    def __init__(self, transport: RpcTransport) -> None:
+    def __init__(self, transport: ClientTransport) -> None:
         self.transport = transport
         self.subscribers: list[_Subscriber] = []
         self.task: asyncio.Task[None] | None = None
         self.terminal: object | None = None
 
 
-class RpcTransportSource(Protocol):
+class WebSocketTransportSource(Protocol):
     """Where the client gets the transport of one server from."""
 
-    async def get(self, server: str | None) -> RpcTransport: ...
+    async def get(self, server: str | None) -> ClientTransport: ...
 
     async def close(self) -> None: ...
 
@@ -117,7 +117,7 @@ class _StaticTransports:
 
     def __init__[ServerT: str](
         self,
-        transports: RpcTransport | Mapping[ServerT, RpcTransport],
+        transports: ClientTransport | Mapping[ServerT, ClientTransport],
     ) -> None:
         self._single = None if isinstance(transports, Mapping) else transports
         self._transports = (
@@ -126,19 +126,19 @@ class _StaticTransports:
             else {}
         )
 
-    async def get(self, server: str | None) -> RpcTransport:
+    async def get(self, server: str | None) -> ClientTransport:
         if self._single is not None:
             return self._single
         if server is not None:
             try:
                 return self._transports[server]
             except KeyError as error:
-                raise RpcTransportError(
+                raise WebSocketTransportError(
                     f"No transport is configured for server {server!r}"
                 ) from error
         if len(self._transports) == 1:
             return next(iter(self._transports.values()))
-        raise RpcTransportError(
+        raise WebSocketTransportError(
             "The route has no server and cannot be dispatched across "
             "multiple transports"
         )
@@ -154,8 +154,10 @@ class _StaticTransports:
         )
 
 
-class RpcClientMiddleware(Protocol):
-    def request(self, call: RpcClientCall) -> AbstractAsyncContextManager[None]: ...
+class WebSocketClientMiddleware(Protocol):
+    def request(
+        self, call: WebSocketClientCall
+    ) -> AbstractAsyncContextManager[None]: ...
 
 
 class _AttemptFailure(Exception):
@@ -168,7 +170,7 @@ class _StreamAck(BaseModel):
     stream_id: str = Field(alias="streamId")
 
 
-class RpcStream[PayloadT]:
+class WebSocketStream[PayloadT]:
     """One logical stream, with deterministic cleanup through ``async with``."""
 
     def __init__(
@@ -186,7 +188,7 @@ class RpcStream[PayloadT]:
         self._on_open: Callable[[], None] | None = on_open
         self._on_close: Callable[[], None] | None = on_close
 
-    def __aiter__(self) -> "RpcStream[PayloadT]":
+    def __aiter__(self) -> "WebSocketStream[PayloadT]":
         return self
 
     async def __anext__(self) -> PayloadT:
@@ -199,7 +201,7 @@ class RpcStream[PayloadT]:
             self._finish()
             raise
 
-    async def __aenter__(self) -> "RpcStream[PayloadT]":
+    async def __aenter__(self) -> "WebSocketStream[PayloadT]":
         if self._entered or self._closed:
             raise RuntimeError("A stream can only be entered once")
         self._entered = True
@@ -238,7 +240,7 @@ class RpcStream[PayloadT]:
                 callback()
             try:
                 if await self._next() is not _STREAM_OPENED:
-                    raise RpcTransportError("Invalid stream opening")
+                    raise WebSocketTransportError("Invalid stream opening")
                 self._opened = True
             except BaseException:
                 await self.aclose()
@@ -254,19 +256,21 @@ class RpcStream[PayloadT]:
             self._pending = None
 
 
-class RpcClientCore:
+class WebSocketClientCore:
     def __init__[ServerT: str](
         self,
-        transports: RpcTransport | Mapping[ServerT, RpcTransport] | RpcTransportSource,
+        transports: ClientTransport
+        | Mapping[ServerT, ClientTransport]
+        | WebSocketTransportSource,
         *,
         close_transport: bool = True,
-        middleware: Iterable[RpcClientMiddleware] = (),
+        middleware: Iterable[WebSocketClientMiddleware] = (),
         supports_metadata: bool = False,
         stream_opener: Any = None,
         socket_opener: Any = None,
         variables: Mapping[str, str] | None = None,
         notification_queue_size: int = 100,
-        on_overflow: RpcNotificationOverflowHandler | None = None,
+        on_overflow: WebSocketNotificationOverflowHandler | None = None,
         retry_attempts: int = 0,
         retry_attempt_timeout: float | None = None,
     ) -> None:
@@ -285,7 +289,9 @@ class RpcClientCore:
         self._retry_attempts = retry_attempts
         self._retry_attempt_timeout = retry_attempt_timeout
         if isinstance(transports, Mapping) or hasattr(transports, "request"):
-            static = cast(RpcTransport | Mapping[ServerT, RpcTransport], transports)
+            static = cast(
+                ClientTransport | Mapping[ServerT, ClientTransport], transports
+            )
             self._source = _StaticTransports(static)
         else:
             self._source = transports
@@ -302,7 +308,7 @@ class RpcClientCore:
         self._on_overflow = on_overflow
         self._overflow_callback_failed = False
         self._hubs: dict[int, _NotificationHub] = {}
-        self._message_streams: set[RpcStream[Any]] = set()
+        self._message_streams: set[WebSocketStream[Any]] = set()
         self._notification_queue_size = notification_queue_size
         self._closed_future: asyncio.Future[BaseException | None] | None = None
         self._source_closed: asyncio.Future[BaseException | None] | None = None
@@ -324,13 +330,13 @@ class RpcClientCore:
             self._closed_future.set_result(future.result())
 
     @property
-    def state(self) -> RpcConnectionState:
+    def state(self) -> WebSocketConnectionState:
         if self._closed:
-            return RpcConnectionState.CLOSED
-        return getattr(self._source, "state", RpcConnectionState.CONNECTED)
+            return WebSocketConnectionState.CLOSED
+        return getattr(self._source, "state", WebSocketConnectionState.CONNECTED)
 
     @property
-    def states(self) -> Mapping[str, RpcConnectionState]:
+    def states(self) -> Mapping[str, WebSocketConnectionState]:
         return getattr(self._source, "states", MappingProxyType({}))
 
     @property
@@ -339,7 +345,7 @@ class RpcClientCore:
 
     async def request[ParamsT: BaseModel, ResultT](
         self,
-        route: RpcRouteInfo[ParamsT | None, ResultT],
+        route: WebSocketRouteInfo[ParamsT | None, ResultT],
         *,
         params: ParamsT | None = None,
     ) -> ResultT:
@@ -351,7 +357,7 @@ class RpcClientCore:
         timeout = getattr(self._source, "request_timeout", None)
         waiting = asyncio.timeout(timeout)
         call_id = str(uuid4()) if self._middleware else ""
-        timeout_error = RpcRequestTimeoutError(route.method, timeout)
+        timeout_error = WebSocketRequestTimeoutError(route.method, timeout)
         try:
             async with waiting:
                 for attempt in range(1, self._retry_attempts + 2):
@@ -365,8 +371,8 @@ class RpcClientCore:
                         )
                         break
                     except (
-                        RpcConnectionLostError,
-                        RpcRequestTimeoutError,
+                        WebSocketConnectionLostError,
+                        WebSocketRequestTimeoutError,
                         _AttemptFailure,
                     ) as failure:
                         error = (
@@ -383,7 +389,7 @@ class RpcClientCore:
                             or attempt > self._retry_attempts
                             or not (
                                 (
-                                    isinstance(error, RpcConnectionLostError)
+                                    isinstance(error, WebSocketConnectionLostError)
                                     and not error.sent
                                 )
                                 or route.idempotent
@@ -396,7 +402,7 @@ class RpcClientCore:
                         with suppress(TimeoutError):
                             await asyncio.wait_for(self._closing.wait(), timeout=delay)
                         if self._closed:
-                            raise RpcConnectionLostError(
+                            raise WebSocketConnectionLostError(
                                 sent=False, reason="The client was closed"
                             ) from None
         except TimeoutError:
@@ -411,16 +417,19 @@ class RpcClientCore:
 
     async def _request_attempt(
         self,
-        route: RpcRouteInfo[Any, Any],
+        route: WebSocketRouteInfo[Any, Any],
         payload: Any,
         attempt: int,
         call_id: str,
-        transport: RpcTransport | None = None,
-        logical_timeout: tuple[asyncio.Timeout, RpcRequestTimeoutError] | None = None,
+        transport: ClientTransport | None = None,
+        logical_timeout: tuple[asyncio.Timeout, WebSocketRequestTimeoutError]
+        | None = None,
     ) -> Any:
         cleanup = transport is not None and route.method.endswith(".cancel")
         if self._closed and not cleanup:
-            raise RpcConnectionLostError(sent=False, reason="The client was closed")
+            raise WebSocketConnectionLostError(
+                sent=False, reason="The client was closed"
+            )
         state = _RequestState()
         state.cleanup = cleanup
         task = state.task
@@ -438,7 +447,7 @@ class RpcClientCore:
             if transport is not None and isinstance(error, _AttemptFailure):
                 raise error.error from error.error.__cause__
             if transport is None and isinstance(
-                error, (RpcConnectionLostError, RpcRequestTimeoutError)
+                error, (WebSocketConnectionLostError, WebSocketRequestTimeoutError)
             ):
                 raise _AttemptFailure(error, False) from error
             raise
@@ -449,11 +458,11 @@ class RpcClientCore:
 
     async def _invoke_attempt(
         self,
-        route: RpcRouteInfo[Any, Any],
+        route: WebSocketRouteInfo[Any, Any],
         payload: Any,
-        transport: RpcTransport | None,
+        transport: ClientTransport | None,
         state: _RequestState,
-        call: RpcClientCall | None = None,
+        call: WebSocketClientCall | None = None,
     ) -> Any:
         params = payload if call is None else call.params
         if route.params_adapter is not None:
@@ -478,7 +487,7 @@ class RpcClientCore:
                     route.server if call is None else call.server
                 )
                 if self._closed and not state.cleanup:
-                    raise RpcConnectionLostError(
+                    raise WebSocketConnectionLostError(
                         sent=False, reason="The client was closed"
                     )
                 if call is not None:
@@ -493,26 +502,27 @@ class RpcClientCore:
             if waiting is None or not waiting.expired():
                 raise
             raise _AttemptFailure(
-                RpcRequestTimeoutError(route.method, self._retry_attempt_timeout), True
+                WebSocketRequestTimeoutError(route.method, self._retry_attempt_timeout),
+                True,
             ) from None
-        except (RpcConnectionLostError, RpcRequestTimeoutError) as error:
+        except (WebSocketConnectionLostError, WebSocketRequestTimeoutError) as error:
             raise _AttemptFailure(error, True) from error
         try:
             return route.result_adapter.validate_python(raw)
         except ValidationError as error:
-            raise RpcResponseValidationError(route.method, error) from error
+            raise WebSocketResponseValidationError(route.method, error) from error
 
     async def _instrumented_attempt(
         self,
-        route: RpcRouteInfo[Any, Any],
+        route: WebSocketRouteInfo[Any, Any],
         payload: Any,
         attempt: int,
         call_id: str,
-        transport: RpcTransport | None,
-        logical_timeout: tuple[asyncio.Timeout, RpcRequestTimeoutError] | None,
+        transport: ClientTransport | None,
+        logical_timeout: tuple[asyncio.Timeout, WebSocketRequestTimeoutError] | None,
         state: _RequestState,
     ) -> Any:
-        call = RpcClientCall(
+        call = WebSocketClientCall(
             route, deepcopy(payload), attempt, call_id, route.server, transport
         )
         started = perf_counter()
@@ -541,7 +551,7 @@ class RpcClientCore:
             and logical_timeout[0].expired()
         ):
             observed_error = logical_timeout[1]
-        call.outcome = RpcClientCallOutcome(
+        call.outcome = WebSocketClientCallOutcome(
             value if error is None else None, observed_error, perf_counter() - started
         )
         for manager in reversed(managers):
@@ -553,7 +563,7 @@ class RpcClientCore:
                 teardown = state.normalize(teardown)
                 if error is not None:
                     logging.getLogger(__name__).error(
-                        "RPC client middleware cleanup failed", exc_info=teardown
+                        "WebSocket client middleware cleanup failed", exc_info=teardown
                     )
                 else:
                     error, traceback = teardown, teardown.__traceback__
@@ -562,7 +572,7 @@ class RpcClientCore:
                     call.outcome.result = None
         if error is not None:
             if transport is None and isinstance(
-                error, (RpcConnectionLostError, RpcRequestTimeoutError)
+                error, (WebSocketConnectionLostError, WebSocketRequestTimeoutError)
             ):
                 raise _AttemptFailure(error, retryable) from error
             raise error.with_traceback(traceback)
@@ -578,17 +588,17 @@ class RpcClientCore:
 
     def subscribe[PayloadT](
         self,
-        notification: RpcNotificationInfo[PayloadT],
+        notification: WebSocketNotificationInfo[PayloadT],
     ) -> AsyncIterator[PayloadT]:
         return self._subscribe(notification)
 
     def open_message_stream[PayloadT](
         self,
-        notification: RpcNotificationInfo[PayloadT],
+        notification: WebSocketNotificationInfo[PayloadT],
         *,
         params: BaseModel | None = None,
-    ) -> RpcStream[PayloadT]:
-        stream: RpcStream[PayloadT] = RpcStream(
+    ) -> WebSocketStream[PayloadT]:
+        stream: WebSocketStream[PayloadT] = WebSocketStream(
             self._subscribe_remote(notification, params),
             on_open=lambda: self._message_streams.add(stream),
             on_close=lambda: self._message_streams.discard(stream),
@@ -597,7 +607,7 @@ class RpcClientCore:
 
     async def _subscribe_remote[PayloadT](
         self,
-        notification: RpcNotificationInfo[PayloadT],
+        notification: WebSocketNotificationInfo[PayloadT],
         params: BaseModel | None,
     ) -> AsyncGenerator[object, None]:
         payload = (
@@ -620,7 +630,7 @@ class RpcClientCore:
             subscriber.terminal = None
             subscriber.stream_id = None
             if hub.terminal is not None:
-                raise RpcTransportError("The notification stream is closed")
+                raise WebSocketTransportError("The notification stream is closed")
             hub.subscribers.append(subscriber)
             if hub.task is None:
                 start_notifications = getattr(transport, "start_notifications", None)
@@ -630,7 +640,7 @@ class RpcClientCore:
             subscription_id: str | None = None
             try:
                 result = await self._request_attempt(
-                    RpcRouteInfo(
+                    WebSocketRouteInfo(
                         method=f"{notification.method}.open",
                         server=notification.server,
                         result_adapter=TypeAdapter(_StreamAck),
@@ -650,11 +660,11 @@ class RpcClientCore:
                     if self._closed:
                         return
                     if item is _STREAM_ENDED:
-                        raise RpcTransportError("Stream ended without completion")
+                        raise WebSocketTransportError("Stream ended without completion")
                     if isinstance(item, BaseException):
-                        if isinstance(item, RpcClientError):
+                        if isinstance(item, WebSocketClientError):
                             raise item
-                        raise RpcTransportError(
+                        raise WebSocketTransportError(
                             "The notification stream failed"
                         ) from item
                     assert isinstance(item, dict)
@@ -673,12 +683,12 @@ class RpcClientCore:
                             or not isinstance(error.get("code"), int)
                             or not isinstance(error.get("message"), str)
                         ):
-                            raise RpcTransportError("Invalid stream error")
+                            raise WebSocketTransportError("Invalid stream error")
                         data = error.get("data", {})
                         if not isinstance(data, dict) or not (
                             isinstance(data.get("code"), str) or "problem" in data
                         ):
-                            raise RpcTransportError("Invalid stream error data")
+                            raise WebSocketTransportError("Invalid stream error data")
                         factory = notification.error_mapper or remote_error
                         raise factory(
                             error["code"],
@@ -688,13 +698,15 @@ class RpcClientCore:
                             data.get("problem"),
                         )
                     if "payload" not in values:
-                        raise RpcTransportError("Stream notification has no payload")
+                        raise WebSocketTransportError(
+                            "Stream notification has no payload"
+                        )
                     try:
                         yield notification.payload_adapter.validate_python(
                             values["payload"]
                         )
                     except ValidationError as error:
-                        raise RpcNotificationValidationError(
+                        raise WebSocketNotificationValidationError(
                             notification.method, error
                         ) from error
             except Exception:
@@ -715,7 +727,7 @@ class RpcClientCore:
                 if subscription_id is not None:
                     with suppress(Exception):
                         await self._request_attempt(
-                            RpcRouteInfo(
+                            WebSocketRouteInfo(
                                 method=f"{notification.method}.cancel",
                                 server=notification.server,
                                 result_adapter=TypeAdapter(Any),
@@ -728,7 +740,7 @@ class RpcClientCore:
 
     async def _subscribe[PayloadT](
         self,
-        notification: RpcNotificationInfo[PayloadT],
+        notification: WebSocketNotificationInfo[PayloadT],
     ) -> AsyncIterator[PayloadT]:
         async with aclosing(
             self._notifications(notification.method, notification.server)
@@ -737,7 +749,7 @@ class RpcClientCore:
                 try:
                     envelope = notification.message_adapter.validate_python(message)
                 except ValidationError as error:
-                    raise RpcNotificationValidationError(
+                    raise WebSocketNotificationValidationError(
                         notification.method, error
                     ) from error
                 yield envelope.params
@@ -771,9 +783,9 @@ class RpcClientCore:
                     if self._closed or item is _STREAM_ENDED:
                         return
                     if isinstance(item, BaseException):
-                        if isinstance(item, RpcClientError):
+                        if isinstance(item, WebSocketClientError):
                             raise item
-                        raise RpcTransportError(
+                        raise WebSocketTransportError(
                             "The notification stream failed"
                         ) from item
                     assert isinstance(item, dict)
@@ -792,7 +804,9 @@ class RpcClientCore:
                 if subscriber in hub.subscribers:
                     hub.subscribers.remove(subscriber)
 
-    async def _notification_transport(self, server: str | None) -> RpcTransport | None:
+    async def _notification_transport(
+        self, server: str | None
+    ) -> ClientTransport | None:
         opening = asyncio.create_task(self._transport_for(server))
         closing = asyncio.create_task(self._closing.wait())
         try:
@@ -814,7 +828,7 @@ class RpcClientCore:
             except Exception:
                 if not self._overflow_callback_failed:
                     logging.getLogger(__name__).exception(
-                        "RPC overflow callback failed"
+                        "WebSocket overflow callback failed"
                     )
                     self._overflow_callback_failed = True
 
@@ -841,7 +855,7 @@ class RpcClientCore:
                                 while not subscriber.queue.empty():
                                     subscriber.queue.get_nowait()
                                 subscriber.finish(
-                                    RpcTransportError(
+                                    WebSocketTransportError(
                                         "Stream consumer queue overflowed"
                                     )
                                 )
@@ -861,8 +875,8 @@ class RpcClientCore:
         except BaseException as error:  # noqa: BLE001 -- receive failures terminate every subscriber
             terminal = (
                 error
-                if isinstance(error, RpcClientError)
-                else RpcConnectionLostError.from_exception(error, sent=False)
+                if isinstance(error, WebSocketClientError)
+                else WebSocketConnectionLostError.from_exception(error, sent=False)
             )
         finally:
             hub.terminal = terminal
@@ -898,10 +912,14 @@ class RpcClientCore:
             if self._source_closed is not None:
                 self._source_closed.remove_done_callback(self._source_finished)
 
-    async def _transport_for(self, server: str | None) -> RpcTransport:
+    async def _transport_for(self, server: str | None) -> ClientTransport:
         if self._closed:
-            raise RpcConnectionLostError(sent=False, reason="The RPC client is closed")
+            raise WebSocketConnectionLostError(
+                sent=False, reason="The WebSocket client is closed"
+            )
         transport = await self._source.get(server)
         if self._closed:
-            raise RpcConnectionLostError(sent=False, reason="The RPC client is closed")
+            raise WebSocketConnectionLostError(
+                sent=False, reason="The WebSocket client is closed"
+            )
         return transport

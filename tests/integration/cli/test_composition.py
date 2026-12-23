@@ -59,10 +59,10 @@ def test_cli_inspect_uses_the_installed_snapshot_as_json(
     assert document["operations"][0]["operation_id"] == "projects.get"
 
 
-def test_cli_inspect_rpc_reports_methods_for_each_mounted_snapshot(
+def test_cli_inspect_websocket_reports_methods_for_each_mounted_snapshot(
     tmp_path: Path,
 ) -> None:
-    (tmp_path / "rpc_app.py").write_text(
+    (tmp_path / "websocket_app.py").write_text(
         dedent("""
         from fastapi import FastAPI
         from fastapi_canon import (
@@ -108,8 +108,8 @@ def test_cli_inspect_rpc_reports_methods_for_each_mounted_snapshot(
             "-m",
             "fastapi_canon",
             "inspect",
-            "rpc_app:create_app",
-            "--rpc",
+            "websocket_app:create_app",
+            "--websockets",
             "--format",
             "json",
         ],
@@ -122,7 +122,7 @@ def test_cli_inspect_rpc_reports_methods_for_each_mounted_snapshot(
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {
         "schema_version": 1,
-        "rpc_mounts": [
+        "websocket_mounts": [
             {
                 "path": "/api/projects/first",
                 "methods": ["projects.read", "tasks.list_tasks"],

@@ -35,7 +35,7 @@ async def health() -> bool:
 
 
 router = Router(namespace="messages")
-messages_socket = WebSocket("/rpc", namespaces=[messages], name="rpc")
+messages_socket = WebSocket("/ws", namespaces=[messages], name="websocket")
 router.include_websocket(messages_socket)
 
 

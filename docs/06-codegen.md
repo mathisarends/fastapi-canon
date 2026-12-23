@@ -1,7 +1,7 @@
 # 6. Client generation
 
 Install `fastapi-canon[codegen]` for development. The experimental `app-sdk`
-groups HTTP, SSE and WebSocket RPC by feature in Python and TypeScript.
+groups HTTP, SSE and WebSockets by feature in Python and TypeScript.
 
 ## Configure
 
@@ -31,7 +31,7 @@ package-name = "@example/projects"
 Run `uv run fastapi-canon generate`. Both targets accept `include-tags = ["projects"]`
 and `include-operations = ["projects.get", "projects.events"]` for HTTP and SSE.
 Operations must match a selected tag and ID when both filters are set. Unknown
-tags and missing or excluded IDs fail generation. These filters leave RPC unchanged.
+tags and missing or excluded IDs fail generation. These filters leave WebSockets unchanged.
 
 For [typed socket sessions](integrations/websockets/05-sockets.md#configure-a-typescript-session),
 set `bindings = ["room_binding:BINDING"]` on the TypeScript or a standalone
@@ -50,7 +50,7 @@ use the new snapshot.
 ## One Python package
 
 Add `clients/python` to the import path. Install Pydantic 2 and `httpx2` on
-Python 3.12+, plus `websockets` for RPC.
+Python 3.12+, plus `websockets` for WebSocket clients.
 
 ```python
 from projects_client import ProjectsClient
@@ -71,7 +71,7 @@ or bytes as `body`. A 204 returns `None`. For downloads, iterate
 OpenAPI `uuid` becomes `uuid.UUID`, and `date-time` becomes a timezone-aware `datetime.datetime`.
 
 HTTP and SSE share `headers` and a pool. Close any injected `http_client`
-yourself. For HTTPX, set `python-http-client = "httpx"`. Use `rpc_headers` for RPC.
+yourself. For HTTPX, set `python-http-client = "httpx"`. Use `websocket_headers` for WebSockets.
 
 For rotating credentials, pass async callbacks to the same client.
 
@@ -84,10 +84,10 @@ async with ProjectsClient(base_url, http_client=http, auth=auth) as api:
 ```
 
 Both callbacks receive an `AuthContext` with `transport` and `url`. Renew with the
-underlying HTTP client. Concurrent requests share one refresh, and an expired RPC
+underlying HTTP client. Concurrent requests share one refresh, and an expired WebSocket
 socket reconnects on the next call.
 
-GET, HEAD and a rejected RPC handshake retry once on 401. Writes and sent RPC
+GET, HEAD and a rejected WebSocket handshake retry once on 401. Writes and sent WebSocket
 calls are never replayed.
 
 ## One TypeScript package
@@ -118,9 +118,9 @@ try {
 Use wire names and put request data in `body`. `api.close()` cancels active
 requests and streams.
 
-## RPC connections
+## WebSocket connections
 
-Shared RPC calls open a socket on first use. For a
+Shared WebSocket calls open a socket on first use. For a
 [dedicated namespace](integrations/websockets/01-services.md#dedicated-connections),
 open a session first. Closing the client also closes its sessions.
 
@@ -135,7 +135,7 @@ await terminal.write({ data: "ls\n" });
 ```
 
 TypeScript sessions expose `state`, `closed` and `close()`. Enable reconnection
-with `rpc: { reconnect: true }` for shared calls or `connect({ reconnect: true })`
+with `websocket: { reconnect: true }` for shared calls or `connect({ reconnect: true })`
 for a session.
 
 ## Names

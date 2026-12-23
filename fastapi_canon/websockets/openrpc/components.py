@@ -13,9 +13,9 @@ from pydantic_core import core_schema
 from fastapi_canon.websockets.documents import JsonObject, SchemaReference
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 from fastapi_canon.websockets.protocol import (
-    RpcMethodDefinition,
-    RpcProtocol,
-    RpcSubscriptionDefinition,
+    MethodDefinition,
+    ServiceProtocol,
+    SubscriptionDefinition,
 )
 
 EMPTY_PARAMS_SCHEMA: dict[str, Any] = {
@@ -41,7 +41,7 @@ class SchemaComponents(NamedTuple):
     envelopes: dict[EnvelopeKey, str]
 
 
-def components(protocol: RpcProtocol) -> SchemaComponents:
+def components(protocol: ServiceProtocol) -> SchemaComponents:
     annotations = _output_annotations(protocol)
     adapters: list[_SchemaInput] = [
         _SchemaInput(name, "serialization", TypeAdapter(annotation))
@@ -82,7 +82,7 @@ def components(protocol: RpcProtocol) -> SchemaComponents:
                     ),
                 ]
             )
-    roots, root = TypeAdapter.json_schemas(adapters, schema_generator=_RpcJsonSchema)
+    roots, root = TypeAdapter.json_schemas(adapters, schema_generator=_WireJsonSchema)
     definitions: dict[str, Any] = root.get("$defs", {})
     params_names = {
         operation: roots[(model.__name__, "validation")]["$ref"].removeprefix(
@@ -108,7 +108,7 @@ def components(protocol: RpcProtocol) -> SchemaComponents:
 
 
 # smelt: ignore-next[typing/untyped-dict-return] -- Python annotations as values
-def _output_annotations(protocol: RpcProtocol) -> dict[str, Any]:
+def _output_annotations(protocol: ServiceProtocol) -> dict[str, Any]:
     annotations: dict[str, Any] = {}
     for method in protocol.methods:
         _add_result_types(annotations, method.result)
@@ -118,11 +118,11 @@ def _output_annotations(protocol: RpcProtocol) -> dict[str, Any]:
 
 
 def _params_models(
-    protocol: RpcProtocol, *, reserved_names: set[str]
+    protocol: ServiceProtocol, *, reserved_names: set[str]
 ) -> dict[str, type[BaseModel]]:
     params: dict[str, type[BaseModel]] = {}
     generated: dict[str, type[BaseModel]] = {}
-    for operation in chain[RpcMethodDefinition | RpcSubscriptionDefinition](
+    for operation in chain[MethodDefinition | SubscriptionDefinition](
         protocol.methods, protocol.subscriptions
     ):
         if operation.params is None:
@@ -164,7 +164,7 @@ def _add(annotations: dict[str, Any], annotation: Any) -> None:
 
 
 def _envelope_names(
-    protocol: RpcProtocol, definitions: dict[str, Any]
+    protocol: ServiceProtocol, definitions: dict[str, Any]
 ) -> dict[EnvelopeKey, str]:
     preferred: dict[EnvelopeKey, str] = {
         ("method", item.name): item.request_name for item in protocol.methods
@@ -198,7 +198,7 @@ def _distinct_schema_name(name: str, operation: str, used: set[str]) -> str:
 
 
 def _request_schema(
-    method: RpcMethodDefinition,
+    method: MethodDefinition,
     definitions: dict[str, Any],
     *,
     name: str,
@@ -231,7 +231,7 @@ def _request_schema(
                 "additionalProperties": {"type": "string", "maxLength": 4096},
                 "propertyNames": {"enum": ["traceparent", "tracestate", "baggage"]},
                 "maxProperties": 3,
-                "x-rpc-max-bytes": 4096,
+                "x-canon-max-bytes": 4096,
             },
         },
         "required": required,
@@ -251,7 +251,7 @@ class _SchemaInput(NamedTuple):
     adapter: TypeAdapter[Any]
 
 
-class _RpcJsonSchema(GenerateJsonSchema):
+class _WireJsonSchema(GenerateJsonSchema):
     def model_schema(self, schema: core_schema.ModelSchema) -> JsonSchemaValue:
         previous = self.by_alias
         self.by_alias = self.mode != "validation" or schema["cls"].model_config.get(
@@ -296,12 +296,12 @@ def _check_wire_fields(
                     wire_name = flat
                 elif not model.model_config.get("validate_by_name"):
                     raise ProtocolDefinitionError(
-                        f"RPC model {model.__name__}.{name} needs a flat validation "
-                        "alias or validate_by_name=True for named RPC params"
+                        f"Model {model.__name__}.{name} needs a flat validation "
+                        "alias or validate_by_name=True for named method params"
                     )
         previous = names.setdefault(wire_name, name)
         if previous != name:
             raise ProtocolDefinitionError(
-                f"RPC model {model.__name__} maps both {previous!r} and {name!r} "
+                f"Model {model.__name__} maps both {previous!r} and {name!r} "
                 f"to wire field {wire_name!r}"
             )

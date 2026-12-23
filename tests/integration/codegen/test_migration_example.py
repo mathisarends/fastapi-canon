@@ -38,7 +38,7 @@ class Admission:
         await self.app(scope, receive, send)
 
 
-async def test_migration_consumers_run_against_real_http_sse_and_rpc(
+async def test_migration_consumers_run_against_real_http_sse_and_websocket(
     tmp_path: Path,
 ) -> None:
     root = Path(__file__).parents[3]
@@ -98,7 +98,7 @@ asyncio.run(main())
     javascript = tmp_path / "consumer_check.cjs"
     javascript.write_text(
         """const assert = require("node:assert/strict");
-const { openProjectsRpc, readEvents, problemOf } = require("./migration_example/dist/consumer/consumer.js");
+const { openProjectsWebSocket, readEvents, problemOf } = require("./migration_example/dist/consumer/consumer.js");
 const { ProblemError: StreamProblemError } = require("./migration_example/dist/consumer/dist/streams/typescript/index.js");
 (async () => {
   const base = process.argv[2];
@@ -113,8 +113,8 @@ const { ProblemError: StreamProblemError } = require("./migration_example/dist/c
     const response = await fetch(base + "/refresh", { method: "POST", signal });
     assert.equal(response.status, 200);
   };
-  const first = await openProjectsRpc(base, { refreshSession, signal });
-  const second = await openProjectsRpc(base, { refreshSession, signal });
+  const first = await openProjectsWebSocket(base, { refreshSession, signal });
+  const second = await openProjectsWebSocket(base, { refreshSession, signal });
   try {
     await assert.rejects(first.projects.cancel({ project_id: 0 }), error => {
       assert.equal(error instanceof StreamProblemError, false);
@@ -126,7 +126,7 @@ const { ProblemError: StreamProblemError } = require("./migration_example/dist/c
     assert.equal(refreshes, 1);
     const controller = new AbortController();
     controller.abort(new Error("cancelled"));
-    await assert.rejects(openProjectsRpc(base, { refreshSession, signal: controller.signal }), /cancelled/);
+    await assert.rejects(openProjectsWebSocket(base, { refreshSession, signal: controller.signal }), /cancelled/);
     assert.equal(refreshes, 1);
   } finally {
     await first.close();

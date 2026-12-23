@@ -37,7 +37,7 @@ Minimum checks resolve the lowest compatible direct dependencies. Transitive
 dependencies resolve normally.
 
 - SSE clients run with HTTPX or HTTPX2. The Python app SDK defaults to HTTPX2.
-- [RPC contract checks](95-rpc-parity.md) cover generated clients. Verify
+- [WebSocket contract checks](95-websocket-parity.md) cover generated clients. Verify
   mounting, authentication and application dependencies in the consuming app.
 
 ## Upstream internals

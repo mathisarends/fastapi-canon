@@ -3,11 +3,11 @@
 
 from pydantic import TypeAdapter
 
-from calc_client.internal import RpcRouteInfo
+from calc_client.internal import WebSocketRouteInfo
 
-CALCULATOR_OPERATIONS: RpcRouteInfo[None, list[str]] = RpcRouteInfo(
+CALCULATOR_OPERATIONS: WebSocketRouteInfo[None, list[str]] = WebSocketRouteInfo(
     method="calculator.operations",
     result_adapter=TypeAdapter(list[str]),
     params_adapter=TypeAdapter(None),
-    server="rpc",
+    server="websocket",
 )

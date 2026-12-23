@@ -6,7 +6,7 @@ let sharedClosed;
 const closing = new Promise((resolve) => (sharedClosed = resolve));
 const api = createClient({
   baseUrl: process.argv[2],
-  rpc: {
+  websocket: {
     socketFactory: (url, protocols) => {
       const socket = new WebSocket(url, protocols);
       sockets.push(socket);

@@ -20,7 +20,7 @@ async def create(title: str, store: Inject[TaskStore]) -> int:
     return await store.create(title)
 
 
-socket = WebSocket("/rpc", namespaces=[tasks])
+socket = WebSocket("/ws", namespaces=[tasks])
 ```
 
 Clients only send `title`.

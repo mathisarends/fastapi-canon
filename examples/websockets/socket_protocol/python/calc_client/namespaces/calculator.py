@@ -4,7 +4,7 @@
 from contextlib import AbstractAsyncContextManager
 
 from calc_client.bindings import calc as _socket_binding_calc
-from calc_client.internal import RpcClientCore
+from calc_client.internal import WebSocketClientCore
 from calc_client.routes import CALCULATOR_OPERATIONS
 from calc_client.sockets import (
     SOCKETS,
@@ -15,12 +15,12 @@ from calc_client.sockets import (
 
 
 class Calculator:
-    def __init__(self, rpc: RpcClientCore) -> None:
-        self._rpc = rpc
+    def __init__(self, core: WebSocketClientCore) -> None:
+        self._core = core
 
     async def operations(self) -> list[str]:
         """List the operations the calc protocol supports."""
-        return await self._rpc.request(
+        return await self._core.request(
             CALCULATOR_OPERATIONS,
         )
 
@@ -30,8 +30,8 @@ class Calculator:
             open_socket(
                 resolve_socket_endpoint(
                     SOCKETS[SocketName.CALCULATOR_SESSION],
-                    self._rpc.variables,
+                    self._core.variables,
                 ),
-                self._rpc.socket_opener,
+                self._core.socket_opener,
             )
         )

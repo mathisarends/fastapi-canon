@@ -102,7 +102,7 @@ def echo_app(
         prefix="/api",
         dependencies=() if dependency is None else (Depends(dependency),),
     )
-    socket = WebSocket("/rpc/{endpoint}", namespaces=[channel])
+    socket = WebSocket("/ws/{endpoint}", namespaces=[channel])
     router.include_websocket(socket)
     return app_with(router)
 
@@ -205,9 +205,9 @@ def test_router_serves_websocket_with_fastapi_options() -> None:
     with (
         TestClient(app) as client,
         client.websocket_connect(
-            "/api/rpc/primary?endpoint=ignored&view=compact",
+            "/api/ws/primary?endpoint=ignored&view=compact",
             headers={"x-test": "yes"},
-            subprotocols=["rpc.test"],
+            subprotocols=["websocket.test"],
         ) as websocket,
     ):
         websocket.send_json(echo_request("hello"))
@@ -220,18 +220,18 @@ def test_router_serves_websocket_with_fastapi_options() -> None:
     assert dependencies_called == [True]
     assert len(handshakes) == 1
     connection = handshakes[0]
-    assert connection.path == "/api/rpc/primary"
+    assert connection.path == "/api/ws/primary"
     assert connection.path_params == {"endpoint": "primary"}
     assert connection.query_params == {"endpoint": "ignored", "view": "compact"}
     assert connection.headers["x-test"] == "yes"
-    assert connection.subprotocols == ("rpc.test",)
+    assert connection.subprotocols == ("websocket.test",)
     assert connection.client is not None
 
 
 def test_repeated_test_client_disconnects_do_not_leak_cancellation() -> None:
     with TestClient(echo_app()) as client:
         for value in range(200):
-            with client.websocket_connect("/api/rpc/primary") as websocket:
+            with client.websocket_connect("/api/ws/primary") as websocket:
                 websocket.send_json(echo_request(str(value), identifier=value))
                 assert websocket.receive_json()["result"] == {"value": str(value)}
 
@@ -327,7 +327,7 @@ def test_authentication_denies_the_handshake_with_status_and_headers(
 
 def socket_app() -> FastAPI:
     router = Router()
-    router.include_websocket(WebSocket("/rpc", namespaces=[]))
+    router.include_websocket(WebSocket("/ws", namespaces=[]))
     return app_with(router)
 
 
@@ -348,7 +348,7 @@ async def test_serving_propagates_server_cancellation(
     previous_cancellations: int,
 ) -> None:
     app = socket_app()
-    connection = RawConnection("/rpc")
+    connection = RawConnection("/ws")
     async with asyncio.timeout(10), app.router.lifespan_context(app):
         drain = await drain_of(app)
         serving = asyncio.create_task(
@@ -372,7 +372,7 @@ async def test_draining_ends_serving_without_cancelling_the_caller(
     previous_cancellations: int,
 ) -> None:
     app = socket_app()
-    connection = RawConnection("/rpc")
+    connection = RawConnection("/ws")
     async with asyncio.timeout(10), app.router.lifespan_context(app):
         drain = await drain_of(app)
         serving = asyncio.create_task(

@@ -12,7 +12,7 @@ import {{ http_client }} as httpx
 
 @dataclass(frozen=True, slots=True)
 class AuthContext:
-    transport: Literal["http", "sse", "rpc"]
+    transport: Literal["http", "sse", "websocket"]
     url: str
 
 

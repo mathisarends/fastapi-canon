@@ -167,12 +167,12 @@ async def media(
 ```
 
 Provide `MediaOwners` in APP scope. This refusal happens after the handshake, and
-generated clients raise `RpcStreamRefused`. To reject the handshake itself, use a
+generated clients raise `WebSocketStreamRefused`. To reject the handshake itself, use a
 [gate](../../20-routers.md#protect-websocket-operations).
 
 ## Contract and generated clients
 
-Generated clients offer each stream next to the RPC methods:
+Generated clients offer each stream next to the methods:
 
 ```python
 async with MediaClient.connect(base_url="wss://api.example.com") as client:
@@ -237,10 +237,10 @@ async def pump_microphone(media: BinaryChannel) -> None:
 
 | Error | Meaning |
 | --- | --- |
-| `RpcStreamRefused` | The server closed with 1008 |
-| `RpcStreamFailed` | Another error code. Has `code` and `reason`. |
-| `RpcStreamClosed` | `receive()` after a normal close. Loops just end. |
-| `TimeoutError` / `RpcStreamTimeout` | `end()` took too long, in Python / TypeScript |
-| `RpcStreamsUnavailableError` | A custom transport has no `stream_opener` / `streamOpener` |
+| `WebSocketStreamRefused` | The server closed with 1008 |
+| `WebSocketStreamFailed` | Another error code. Has `code` and `reason`. |
+| `WebSocketStreamClosed` | `receive()` after a normal close. Loops just end. |
+| `TimeoutError` / `WebSocketStreamTimeout` | `end()` took too long, in Python / TypeScript |
+| `WebSocketStreamsUnavailableError` | A custom transport has no `stream_opener` / `streamOpener` |
 
 [Back to documentation](../../04-websockets.md)

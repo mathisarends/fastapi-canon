@@ -15,7 +15,7 @@ from fastapi_canon.websockets.codegen import (
     render_typescript_client,
 )
 from fastapi_canon.websockets.codegen.writer import MANIFEST
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
 from tests.fixtures.contracts import contract_of
@@ -65,10 +65,10 @@ def test_renders_typed_api_groups_and_notifications(document: dict[str, Any]) ->
 
     assert "export class Greeting {" in api
     assert "params: SayParams," in api
-    assert "options?: RpcRequestOptions," in api
+    assert "options?: WebSocketRequestOptions," in api
     assert "): Promise<SayResult>" in api
     assert "async forget(" in api and "params: ForgetParams," in api
-    assert "greeted(options?: RpcRequestOptions): Promise<GreetedResult>" in api
+    assert "greeted(options?: WebSocketRequestOptions): Promise<GreetedResult>" in api
     assert "readonly greeting: Greeting;" in client
     assert "changed(): AsyncIterable<GreetingUpdate>" in api
     assert "events()" not in client
@@ -90,7 +90,7 @@ def test_renders_models_as_types_and_literal_unions(
     assert 'type: "greeting.said";' in models
 
 
-def test_route_definitions_keep_wire_names(
+def test_route_definitions_keep_websocket_names(
     document: dict[str, Any],
 ) -> None:
     routes = render_typescript_client(document, options())["routes.ts"]
@@ -109,8 +109,8 @@ def test_api_calls_infer_their_types_from_route_metadata(
 
     assert ".request<SayResult>" not in api
     assert ".notifications<GreetingUpdate>" not in api
-    assert "this.#rpc.request(routes.greetingSay, params, options)" in api
-    assert "this.#rpc.notifications(notifications.greetingChanged)" in api
+    assert "this.#core.request(routes.greetingSay, params, options)" in api
+    assert "this.#core.notifications(notifications.greetingChanged)" in api
 
 
 def test_stably_named_remote_errors_get_their_own_module(
@@ -135,7 +135,7 @@ def test_all_optional_params_default_to_an_empty_object(
     api = render_typescript_client(optional, options())["namespaces/greeting.ts"]
 
     assert "params: SayParams = {}," in api
-    assert "options?: RpcRequestOptions," in api
+    assert "options?: WebSocketRequestOptions," in api
 
 
 def test_camel_case_wire_fields_stay_camel_case_in_typescript(
@@ -225,7 +225,7 @@ def test_binary_streams_generate_typed_media_clients(document: dict[str, Any]) -
     deployed["servers"] = [
         {
             "name": "control",
-            "url": "wss://api/rpc",
+            "url": "wss://api/ws",
             "x-canon-transport": {
                 "type": "websocket",
                 "messageEncoding": "json",
@@ -262,19 +262,19 @@ def test_the_index_exports_everything_a_caller_needs(
     assert 'export * from "./errors.js";' in index
     assert 'export { routes, notifications } from "./routes.js";' in index
     for name in (
-        "RpcClientError",
-        "RpcConnectError",
-        "RpcConnectionLostError",
-        "RpcRemoteError",
-        "RpcRequestTimeoutError",
-        "RpcRequestOptions",
-        "RpcConnectionState",
-        "RpcNotificationOverflowHandler",
-        "RpcTransportError",
+        "WebSocketClientError",
+        "WebSocketConnectError",
+        "WebSocketConnectionLostError",
+        "WebSocketRemoteError",
+        "WebSocketRequestTimeoutError",
+        "WebSocketRequestOptions",
+        "WebSocketConnectionState",
+        "WebSocketNotificationOverflowHandler",
+        "WebSocketTransportError",
     ):
         assert f"  {name}," in index
     assert "export type {" in index
-    assert "  RpcClientCore," in index
+    assert "  WebSocketClientCore," in index
 
 
 def test_writing_is_idempotent_and_check_does_not_write(
@@ -332,7 +332,7 @@ def test_generated_typescript_is_prettier_formatted(
     nested["servers"] = [
         {
             "name": "control",
-            "url": "wss://api/rpc",
+            "url": "wss://api/ws",
             "x-canon-transport": {
                 "type": "websocket",
                 "messageEncoding": "json",
@@ -376,7 +376,7 @@ def test_generated_typescript_passes_strict_type_checking(
     deployed["servers"] = [
         {
             "name": "primary",
-            "url": "wss://{host}/rpc",
+            "url": "wss://{host}/ws",
             "variables": {"host": {"default": "api.example.com"}},
             "x-canon-transport": {
                 "type": "websocket",
@@ -411,29 +411,29 @@ def test_generated_typescript_passes_strict_type_checking(
               routes,
               type GreetedResult,
               type GreetingUpdate,
-              type RpcClientCore,
+              type WebSocketClientCore,
               type SayResult,
             } from "./generated";
 
-            declare const rpc: RpcClientCore;
+            declare const core: WebSocketClientCore;
 
-            const result: Promise<SayResult> = rpc.request(
+            const result: Promise<SayResult> = core.request(
               routes.greetingSay,
               { name: "Ada" },
             );
-            const greeted: Promise<GreetedResult> = rpc.request(
+            const greeted: Promise<GreetedResult> = core.request(
               routes.greetingGreeted,
             );
-            const updates: AsyncIterable<GreetingUpdate> = rpc.notifications(
+            const updates: AsyncIterable<GreetingUpdate> = core.notifications(
               notifications.greetingChanged,
             );
 
             // @ts-expect-error greeting.say requires parameters
-            void rpc.request(routes.greetingSay);
+            void core.request(routes.greetingSay);
             // @ts-expect-error greeting.greeted does not accept parameters
-            void rpc.request(routes.greetingGreeted, {});
+            void core.request(routes.greetingGreeted, {});
             // @ts-expect-error name is a string
-            void rpc.request(routes.greetingSay, { name: 42 });
+            void core.request(routes.greetingSay, { name: 42 });
 
             void result;
             void greeted;
@@ -478,8 +478,8 @@ def test_contracts_without_models_do_not_export_a_models_module() -> None:
     async def ping() -> str:
         return "pong"
 
-    service = RpcDefinition()
-    service.socket("/rpc", namespaces=[channel])
+    service = ServiceDefinition()
+    service.socket("/ws", namespaces=[channel])
     document = contract_of(service, title="Control", base_url="ws://localhost")
 
     files = render_typescript_client(document.to_openrpc(), options())
@@ -497,7 +497,7 @@ def test_sdk_error_types_do_not_require_upgrading_the_consumers_lib_target(
     deployed = deepcopy(document)
     deployed["servers"] = [
         {
-            "name": "rpc",
+            "name": "websocket",
             "url": "ws://test",
             "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         }
@@ -511,13 +511,13 @@ def test_sdk_error_types_do_not_require_upgrading_the_consumers_lib_target(
     consumer.write_text(
         dedent("""
         import {
-          RpcClientError, RpcConnectionLostError, RpcConnectError,
+          WebSocketClientError, WebSocketConnectionLostError, WebSocketConnectError,
         } from "./generated";
         const cause = new Error("reset");
-        const error: RpcClientError = new RpcConnectionLostError(
+        const error: WebSocketClientError = new WebSocketConnectionLostError(
           true, 1011, "closed", { cause },
         );
-        const connect = RpcConnectError.fromCause(cause);
+        const connect = WebSocketConnectError.fromCause(cause);
         void error.cause;
         void connect.permanent;
         """),
@@ -548,7 +548,7 @@ def test_sdk_error_types_do_not_require_upgrading_the_consumers_lib_target(
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_default_model_and_directional_aliases_compile_for_both_rpc_calls(
+def test_default_model_and_directional_aliases_compile_for_both_websocket_calls(
     tmp_path: Path,
 ) -> None:
     class Page(BaseModel):
@@ -588,15 +588,15 @@ def test_default_model_and_directional_aliases_compile_for_both_rpc_calls(
     consumer = tmp_path / "consumer.ts"
     consumer.write_text(
         dedent("""
-        import {RpcClientCore, TasksClient, routes} from "./sdk";
+        import {WebSocketClientCore, TasksClient, routes} from "./sdk";
         declare const tasks: TasksClient;
-        declare const rpc: RpcClientCore;
+        declare const core: WebSocketClientCore;
         async function consume() {
             const counts = await tasks.tasks.totals({apples: 2});
             const apples: number = counts.apples;
             const page = await tasks.tasks.search();
-            await rpc.request(routes.tasksSearch);
-            await rpc.request(routes.tasksSearch, {limit: 1});
+            await core.request(routes.tasksSearch);
+            await core.request(routes.tasksSearch, {limit: 1});
             await tasks.tasks.search({limit: page.maxItems});
             await tasks.tasks.pages();
             await tasks.tasks.pages({limit: 1});

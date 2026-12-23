@@ -28,16 +28,16 @@ from fastapi_canon.websockets.errors import ProtocolDefinitionError
 @pytest.mark.parametrize(
     ("second_name", "second_version", "conflict"),
     [
-        ("control", 1, "Ambiguous RPC endpoint"),
+        ("control", 1, "Ambiguous WebSocket endpoint"),
         ("other", 2, "different protocol versions"),
     ],
 )
-def test_feature_selection_precedes_rpc_contract_validation(
+def test_feature_selection_precedes_websocket_contract_validation(
     second_name: str, second_version: int, conflict: str
 ) -> None:
-    first = _rpc_feature("browser", "/v1/rpc", endpoint="control")
-    second = _rpc_feature(
-        "session", "/v2/rpc", endpoint=second_name, version=second_version
+    first = _websocket_feature("browser", "/v1/ws", endpoint="control")
+    second = _websocket_feature(
+        "session", "/v2/ws", endpoint=second_name, version=second_version
     )
     app = Composition(
         features=(first, second),
@@ -60,8 +60,8 @@ def test_feature_selection_precedes_rpc_contract_validation(
 
     assert first_contract is not None
     assert second_contract is not None
-    assert first_contract["servers"][0]["url"] == "{baseUrl}/api/v1/rpc"
-    assert second_contract["servers"][0]["url"] == "{baseUrl}/api/v2/rpc"
+    assert first_contract["servers"][0]["url"] == "{baseUrl}/api/v1/ws"
+    assert second_contract["servers"][0]["url"] == "{baseUrl}/api/v2/ws"
     assert [method["name"] for method in first_contract["methods"]] == ["control.ping"]
     assert [method["name"] for method in second_contract["methods"]] == ["control.ping"]
 
@@ -132,9 +132,9 @@ def test_openapi_selection_keeps_only_tags_and_components_it_uses() -> None:
         return "private"
 
     selected = Feature(name="public", routers=(public,))
-    rpc = _rpc_feature("browser", "/rpc", endpoint="control")
+    websocket = _websocket_feature("browser", "/ws", endpoint="control")
     app = Composition(
-        features=(selected, Feature(name="private", routers=(private,)), rpc),
+        features=(selected, Feature(name="private", routers=(private,)), websocket),
     ).build(FastAPI(openapi_tags=[{"name": "public"}, {"name": "private"}]))
 
     def openapi(feature: Feature) -> dict[str, Any]:
@@ -147,16 +147,16 @@ def test_openapi_selection_keeps_only_tags_and_components_it_uses() -> None:
         return document
 
     http = openapi(selected)
-    rpc_only = openapi(rpc)
+    websocket_only = openapi(websocket)
 
     assert http["tags"] == [{"name": "public"}]
-    assert rpc_only["paths"] == {}
-    assert "tags" not in rpc_only
-    assert "components" not in rpc_only
+    assert websocket_only["paths"] == {}
+    assert "tags" not in websocket_only
+    assert "components" not in websocket_only
 
 
 def test_bundle_selection_tracks_the_installation_when_mounts_share_a_feature() -> None:
-    feature = _rpc_feature("browser", "/rpc", endpoint="control")
+    feature = _websocket_feature("browser", "/ws", endpoint="control")
     first = Bundle(name="tools", features=[feature])
     second = Bundle(name="tools", features=[feature])
     app = FastAPI()
@@ -166,7 +166,7 @@ def test_bundle_selection_tracks_the_installation_when_mounts_share_a_feature() 
         app, selection=ContractSelection(bundles=(first,))
     ).openrpc
     assert document is not None
-    assert document["servers"][0]["url"] == "{baseUrl}/v1/rpc"
+    assert document["servers"][0]["url"] == "{baseUrl}/v1/ws"
     with pytest.raises(FeatureConfigurationError, match="Ambiguous bundle name"):
         export_contracts(app, selection=ContractSelection(bundles=("tools",)))
 
@@ -191,10 +191,10 @@ def test_bundle_and_feature_contracts_combine_before_path_filtering() -> None:
         return "prices"
 
     sales = Bundle(name="sales", features=[Feature(name="store", routers=[router])])
-    rpc = _rpc_feature("browser", "/rpc", endpoint="control")
-    app = Composition(bundles=[sales], features=[rpc]).build(FastAPI())
+    websocket = _websocket_feature("browser", "/ws", endpoint="control")
+    app = Composition(bundles=[sales], features=[websocket]).build(FastAPI())
     selection = ContractSelection(
-        bundles=(sales,), features=(rpc,), paths=("/orders", "/rpc")
+        bundles=(sales,), features=(websocket,), paths=("/orders", "/ws")
     )
     contracts = export_contracts(app, selection=selection)
     assert contracts.openapi is not None
@@ -206,13 +206,13 @@ def test_bundle_and_feature_contracts_combine_before_path_filtering() -> None:
 
 
 def test_feature_references_select_all_mounts_and_paths_narrow_the_occurrence() -> None:
-    feature = _rpc_feature("browser", "/rpc", endpoint="control")
+    feature = _websocket_feature("browser", "/ws", endpoint="control")
     child = Composition(features=(feature,)).build(FastAPI())
     parent = FastAPI()
     parent.mount("/v1", child)
     parent.mount("/v2", child)
 
-    with pytest.raises(ProtocolDefinitionError, match="'/v1/rpc' and '/v2/rpc'"):
+    with pytest.raises(ProtocolDefinitionError, match="'/v1/ws' and '/v2/ws'"):
         export_contracts(
             parent,
             kinds=("openrpc",),
@@ -222,33 +222,33 @@ def test_feature_references_select_all_mounts_and_paths_narrow_the_occurrence() 
     document = export_contracts(
         parent,
         kinds=("openrpc",),
-        selection=ContractSelection(features=(feature,), paths=("/v2/rpc",)),
+        selection=ContractSelection(features=(feature,), paths=("/v2/ws",)),
     ).openrpc
 
     assert document is not None
-    assert document["servers"][0]["url"] == "{baseUrl}/v2/rpc"
+    assert document["servers"][0]["url"] == "{baseUrl}/v2/ws"
 
 
 def test_path_selection_supports_applications_without_composition() -> None:
-    feature = _rpc_feature("browser", "/rpc", endpoint="control")
+    feature = _websocket_feature("browser", "/ws", endpoint="control")
     app = FastAPI()
     app.include_router(feature.routers[0], prefix="/api")
 
     document = export_contracts(
         app,
         kinds=("openrpc",),
-        selection=ContractSelection(paths=("/api/rpc",)),
+        selection=ContractSelection(paths=("/api/ws",)),
     ).openrpc
 
     assert document is not None
-    assert document["servers"][0]["url"] == "{baseUrl}/api/rpc"
+    assert document["servers"][0]["url"] == "{baseUrl}/api/ws"
 
 
 @pytest.mark.parametrize("name", ["browser", "foreign"])
 def test_uninstalled_feature_objects_are_rejected_even_with_the_same_name(
     name: str,
 ) -> None:
-    installed = _rpc_feature("browser", "/rpc", endpoint="control")
+    installed = _websocket_feature("browser", "/ws", endpoint="control")
     app = Composition(features=(installed,)).build(FastAPI())
     foreign = Feature(name=name, routers=installed.routers)
 
@@ -260,11 +260,11 @@ def test_uninstalled_feature_objects_are_rejected_even_with_the_same_name(
         )
 
 
-@pytest.mark.parametrize("path", ["/missing", "/rpc"])
+@pytest.mark.parametrize("path", ["/missing", "/ws"])
 def test_selection_rejects_unknown_paths_and_empty_intersections(path: str) -> None:
     http = Feature(name="http")
-    rpc = _rpc_feature("browser", "/rpc", endpoint="control")
-    app = Composition(features=(http, rpc)).build(FastAPI())
+    websocket = _websocket_feature("browser", "/ws", endpoint="control")
+    app = Composition(features=(http, websocket)).build(FastAPI())
 
     with pytest.raises(ConfigurationError, match=r"[Nn]o .*routes"):
         export_contracts(
@@ -364,7 +364,9 @@ def test_openapi_selection_preserves_discriminator_mapping_schema_references() -
     assert document["components"]["schemas"]["Cat"] == schemas["Cat"]
 
 
-def _rpc_feature(name: str, path: str, *, endpoint: str, version: int = 1) -> Feature:
+def _websocket_feature(
+    name: str, path: str, *, endpoint: str, version: int = 1
+) -> Feature:
     channel = WebSocketNamespace("control")
 
     @channel.method()

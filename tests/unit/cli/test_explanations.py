@@ -71,7 +71,7 @@ def test_text_explanations_keep_existing_code_names(
             "upgrade-to-0290",
         ),
         (
-            "CANON-029-RPC-CHANNEL-ROUTING",
+            "CANON-029-WEBSOCKET-CHANNEL-ROUTING",
             "router.include_websocket(",
             "upgrade-to-0290",
         ),

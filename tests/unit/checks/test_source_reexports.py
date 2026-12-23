@@ -18,7 +18,7 @@ import fastapi_canon.cli as canon_cli
             "get('/', response_class=EventSourceResponse)",
             "yield 1\n    raise Missing()",
         ),
-        ("rpc", "WebSocketNamespace", "method()", "raise Missing()"),
+        ("websocket", "WebSocketNamespace", "method()", "raise Missing()"),
     ],
 )
 @pytest.mark.parametrize("contract", ["unmapped", "undeclared", "declared"])
@@ -38,7 +38,7 @@ def test_reexported_router_keeps_its_error_contract(
     )
     catalog = "catalog = Feature(name='app', errors=[missing])"
     arguments = "raises=[missing]" if contract == "declared" else ""
-    if transport == "rpc":
+    if transport == "websocket":
         arguments = f"'/ws', {arguments}"
     (package / "router.py").write_text(
         dedent(f"""

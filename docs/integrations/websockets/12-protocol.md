@@ -1,6 +1,6 @@
 # JSON-RPC protocol
 
-RPC endpoints speak JSON-RPC 2.0. You only need this page to write your own client
+Endpoints with `namespaces=` speak JSON-RPC 2.0. You only need this page to write your own client
 or transport.
 
 - `params` is always an object. Positional arrays are rejected.
@@ -46,11 +46,11 @@ A request can carry tracing data in a top-level `meta` object. See
 
 | Extension | Describes |
 | --- | --- |
-| `x-rpc-request-cancellation` | The cancel notification and its error code |
-| `x-rpc-request-timeout` | A method's deadline in seconds. Null disables it. |
-| `x-rpc-request-metadata` | Support for `meta` |
-| `x-rpc-heartbeat` | Support for `$/ping` |
-| `x-rpc-streams` | [Message streams](02-message-streams.md) |
+| `x-canon-request-cancellation` | The cancel notification and its error code |
+| `x-canon-request-timeout` | A method's deadline in seconds. Null disables it. |
+| `x-canon-request-metadata` | Support for `meta` |
+| `x-canon-heartbeat` | Support for `$/ping` |
+| `x-canon-streams` | [Message streams](02-message-streams.md) |
 | `x-canon-binary-streams` | [Binary streams](04-streams.md) |
 | `x-canon-sockets` | [Sockets](05-sockets.md) |
 

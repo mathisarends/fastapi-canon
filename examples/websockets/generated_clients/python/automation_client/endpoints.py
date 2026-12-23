@@ -6,9 +6,9 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from automation_client.internal import (
-    RpcServerInfo,
-    RpcServerVariable,
-    RpcTransportDescriptor,
+    WebSocketServerInfo,
+    WebSocketServerVariable,
+    WebSocketTransportDescriptor,
 )
 
 
@@ -26,43 +26,43 @@ class Endpoint:
 
 
 _SERVERS = {
-    ServerName.BROWSER: RpcServerInfo(
+    ServerName.BROWSER: WebSocketServerInfo(
         name="browser",
-        url="{baseUrl}/browser/rpc",
+        url="{baseUrl}/browser/ws",
         variables={
-            "baseUrl": RpcServerVariable(
+            "baseUrl": WebSocketServerVariable(
                 default="{baseUrl}",
             ),
         },
-        transport=RpcTransportDescriptor(
+        transport=WebSocketTransportDescriptor(
             type="websocket",
             message_encoding="json",
             options={"frameType": "text"},
         ),
     ),
-    ServerName.PRODUCTION: RpcServerInfo(
+    ServerName.PRODUCTION: WebSocketServerInfo(
         name="production",
-        url="{baseUrl}/automation/rpc",
+        url="{baseUrl}/automation/ws",
         variables={
-            "baseUrl": RpcServerVariable(
+            "baseUrl": WebSocketServerVariable(
                 default="{baseUrl}",
             ),
         },
-        transport=RpcTransportDescriptor(
+        transport=WebSocketTransportDescriptor(
             type="websocket",
             message_encoding="json",
             options={"frameType": "text"},
         ),
     ),
-    ServerName.STREAMING: RpcServerInfo(
+    ServerName.STREAMING: WebSocketServerInfo(
         name="streaming",
         url="{baseUrl}/browser/stream",
         variables={
-            "baseUrl": RpcServerVariable(
+            "baseUrl": WebSocketServerVariable(
                 default="{baseUrl}",
             ),
         },
-        transport=RpcTransportDescriptor(
+        transport=WebSocketTransportDescriptor(
             type="websocket",
             message_encoding="json",
             subprotocols=("fastapi_canon.integrations.websockets.jsonrpc",),

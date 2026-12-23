@@ -9,7 +9,7 @@ import pytest
 from fastapi_canon import WebSocketNamespace
 from fastapi_canon.websockets.adapters.opentelemetry import OpenTelemetry
 from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 from opentelemetry import propagate, trace
 from opentelemetry.sdk.trace import TracerProvider
@@ -41,10 +41,10 @@ async def test_python_middleware_injects_active_trace_into_real_no_params_call(
     async def ping() -> str:
         return "pong"
 
-    service = RpcDefinition(
+    service = ServiceDefinition(
         middleware=[OpenTelemetry(tracer_provider=provider, metrics=False)]
     )
-    service.socket("/rpc", namespaces=[channel])
+    service.socket("/ws", namespaces=[channel])
     runtime = importlib.import_module(f"{client_module.__name__}.internal")
     async with (
         InMemorySocketFactory(app_for(service)) as factory,
@@ -53,12 +53,12 @@ async def test_python_middleware_injects_active_trace_into_real_no_params_call(
         ) as client,
     ):
         with provider.get_tracer("test").start_as_current_span("caller") as caller:
-            route = runtime.RpcRouteInfo(
+            route = runtime.WebSocketRouteInfo(
                 method="trace.ping",
                 server="primary",
                 result_adapter=TypeAdapter(str),
             )
-            assert await client._rpc.request(route) == "pong"
+            assert await client._core.request(route) == "pong"
             assert trace.get_current_span() is caller
     span = next(
         item for item in exporter.get_finished_spans() if item.name == "trace.ping"
@@ -95,11 +95,11 @@ async def test_bad_client_metadata_is_observed_and_never_sent_or_retried(
         async def request(self, method, params=None, **options):
             sent.append(method)
 
-    core = pool_runtime.RpcClientCore(
+    core = pool_runtime.WebSocketClientCore(
         Adapter(), middleware=[Middleware()], supports_metadata=True, retry_attempts=2
     )
     with pytest.raises(ValueError) as raised:
-        await core.request(pool_runtime.RpcRouteInfo("ping", TypeAdapter(str)))
+        await core.request(pool_runtime.WebSocketRouteInfo("ping", TypeAdapter(str)))
     assert seen == [raised.value] and not sent
     await core.close()
 
@@ -108,7 +108,7 @@ async def test_contract_capability_and_current_transport_typing(
     document, tmp_path, pool_runtime
 ):
     old = deepcopy(document)
-    old.pop("x-rpc-request-metadata")
+    old.pop("x-canon-request-metadata")
     generate_python_client(old, tmp_path / "old", PythonClientOptions(package="old"))
     assert "supports_metadata=False" in (tmp_path / "old/client.py").read_text()
     consumer = tmp_path / "adapter_types.py"
@@ -116,8 +116,8 @@ async def test_contract_capability_and_current_transport_typing(
         """
 from collections.abc import AsyncIterator, Mapping
 from typing import Any
-from old import RpcTransport
-from old.internal import RpcClientCore
+from old import ClientTransport
+from old.internal import WebSocketClientCore
 
 class Adapter:
     async def request(self, method: str, params: dict[str, Any] | None = None,
@@ -128,8 +128,8 @@ class Adapter:
     async def close(self) -> None:
         pass
 
-transport: RpcTransport = Adapter()
-client = RpcClientCore(transport)
+transport: ClientTransport = Adapter()
+client = WebSocketClientCore(transport)
 """,
         encoding="utf-8",
     )
@@ -158,13 +158,14 @@ client = RpcClientCore(transport)
             yield
 
     adapter = Transport()
-    core = pool_runtime.RpcClientCore(adapter, middleware=[Inject()])
+    core = pool_runtime.WebSocketClientCore(adapter, middleware=[Inject()])
     with pytest.raises(ValueError, match="contract does not support"):
-        await core.request(pool_runtime.RpcRouteInfo("ping", TypeAdapter(str)))
+        await core.request(pool_runtime.WebSocketRouteInfo("ping", TypeAdapter(str)))
     await core.close()
-    core = pool_runtime.RpcClientCore(Transport())
+    core = pool_runtime.WebSocketClientCore(Transport())
     assert (
-        await core.request(pool_runtime.RpcRouteInfo("ping", TypeAdapter(str))) == "ok"
+        await core.request(pool_runtime.WebSocketRouteInfo("ping", TypeAdapter(str)))
+        == "ok"
     )
     await core.close()
 
@@ -193,10 +194,10 @@ async def test_subscription_controls_each_carry_middleware_metadata(pool_runtime
             }
             await asyncio.Event().wait()
 
-    core = pool_runtime.RpcClientCore(
+    core = pool_runtime.WebSocketClientCore(
         Adapter(), middleware=[Inject()], supports_metadata=True
     )
-    notification = pool_runtime.RpcNotificationInfo(
+    notification = pool_runtime.WebSocketNotificationInfo(
         "updates", TypeAdapter(dict), TypeAdapter(str)
     )
     stream = core.open_message_stream(notification)

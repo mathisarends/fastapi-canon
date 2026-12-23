@@ -38,7 +38,7 @@ class WebSocketLogging(Middleware):
                 yield
             finally:
                 if scope.outcome is not None and scope.endpoint is not None:
-                    method = scope.method.name if scope.method else "RPC"
+                    method = scope.method.name if scope.method else "WebSocket"
                     self._record(scope.endpoint.path, method, scope.outcome)
 
     def _record(
@@ -50,7 +50,7 @@ class WebSocketLogging(Middleware):
         event = (
             "websocket.connection"
             if isinstance(outcome, ConnectionOutcome)
-            else "rpc.request"
+            else "websocket.request"
         )
         duration = outcome.duration_seconds * 1000
         status = _status(outcome)

@@ -30,7 +30,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Contract kind such as openapi or openrpc; repeat for several",
     )
     export.add_argument(
-        "--base-url", default="{baseUrl}", help="Public RPC origin or template"
+        "--base-url", default="{baseUrl}", help="Public WebSocket origin or template"
     )
     export.add_argument(
         "--check", action="store_true", help="Check drift without writing"

@@ -9,11 +9,11 @@ def test_reconnect_policy_state_and_cleanup_in_node(compiled_typescript_sdk):
         dedent("""
         const assert = require("node:assert/strict");
         const {
-          RpcTransportPool,
-          RpcClientCore,
-          RpcConnectError,
-          RpcConnectionLostError,
-          RpcRequestTimeoutError,
+          WebSocketTransportPool,
+          WebSocketClientCore,
+          WebSocketConnectError,
+          WebSocketConnectionLostError,
+          WebSocketRequestTimeoutError,
           defineRoute,
         } = require("./compiled/generated/core");
         const {
@@ -58,7 +58,7 @@ def test_reconnect_policy_state_and_cleanup_in_node(compiled_typescript_sdk):
           }
         }
         function pool(open, extra = {}) {
-          return new RpcTransportPool({
+          return new WebSocketTransportPool({
             endpoints: [{ server: "a", url: "ws://test" }],
             requestTimeoutMs: null,
             open,
@@ -74,14 +74,14 @@ def test_reconnect_policy_state_and_cleanup_in_node(compiled_typescript_sdk):
           }, { reconnect: true });
           await expiring.get("a");
           expiryConnections[0].disconnect(
-            new RpcConnectionLostError(false, 1008, "credentials_expired"),
+            new WebSocketConnectionLostError(false, 1008, "credentials_expired"),
           );
           await until(
             () => expiryConnections.length === 2 && expiring.state === "connected",
           );
           await expiring.close();
           for (const permanent of [true, false]) {
-            const error = new RpcConnectError("initial failure", permanent);
+            const error = new WebSocketConnectError("initial failure", permanent);
             let calls = 0;
             const source = pool(
               async () => {
@@ -112,7 +112,7 @@ def test_reconnect_policy_state_and_cleanup_in_node(compiled_typescript_sdk):
               terminal = true;
             });
             connections[0].disconnect(
-              new RpcConnectionLostError(false, code, "drop"),
+              new WebSocketConnectionLostError(false, code, "drop"),
             );
             await until(() =>
               states.some(
@@ -130,7 +130,7 @@ def test_reconnect_policy_state_and_cleanup_in_node(compiled_typescript_sdk):
               );
             } else {
               assert.equal(
-                (await source.closed) instanceof RpcConnectionLostError,
+                (await source.closed) instanceof WebSocketConnectionLostError,
                 true,
               );
               assert.equal(connections.length, 1);
@@ -145,7 +145,7 @@ def test_reconnect_policy_state_and_cleanup_in_node(compiled_typescript_sdk):
           const limited = pool(
             async () => {
               if (++calls === 1) return transport;
-              const error = new RpcConnectError(`attempt ${calls}`);
+              const error = new WebSocketConnectError(`attempt ${calls}`);
               failures.push(error);
               throw error;
             },
@@ -159,7 +159,7 @@ def test_reconnect_policy_state_and_cleanup_in_node(compiled_typescript_sdk):
             },
           );
           await limited.get("a");
-          transport.disconnect(new RpcConnectionLostError(false, 1012));
+          transport.disconnect(new WebSocketConnectionLostError(false, 1012));
           for (const expected of [125, 250, 250]) {
             await until(() => timers.size === 1);
             const [id, timer] = [...timers.entries()][0];
@@ -179,7 +179,7 @@ def test_reconnect_policy_state_and_cleanup_in_node(compiled_typescript_sdk):
           assert.equal(timers.size, 0);
 
           const first = new Transport();
-          const permanent = new RpcConnectError("401", true, 401);
+          const permanent = new WebSocketConnectError("401", true, 401);
           let rejectedCalls = 0;
           const rejected = pool(
             async () => {
@@ -189,7 +189,7 @@ def test_reconnect_policy_state_and_cleanup_in_node(compiled_typescript_sdk):
             { reconnect: true },
           );
           await rejected.get("a");
-          first.disconnect(new RpcConnectionLostError(false, 1001));
+          first.disconnect(new WebSocketConnectionLostError(false, 1001));
           assert.equal(await rejected.closed, permanent);
           assert.equal(rejectedCalls, 2);
           await rejected.close();
@@ -202,7 +202,7 @@ def test_reconnect_policy_state_and_cleanup_in_node(compiled_typescript_sdk):
             openerSignal = signal;
             return opening.promise;
           });
-          const core = new RpcClientCore(shared);
+          const core = new WebSocketClientCore(shared);
           const abort = new AbortController();
           const a = core
             .request(defineRoute({ method: "work" }), undefined, {
@@ -225,7 +225,7 @@ def test_reconnect_policy_state_and_cleanup_in_node(compiled_typescript_sdk):
           });
           const pending = closing.get("a").catch((e) => e);
           await closing.close();
-          assert.ok((await pending) instanceof RpcConnectionLostError);
+          assert.ok((await pending) instanceof WebSocketConnectionLostError);
           const orphan = new Transport();
           late.resolve(orphan);
           await until(() => orphan.closedByClient);
@@ -239,26 +239,26 @@ def test_reconnect_policy_state_and_cleanup_in_node(compiled_typescript_sdk):
           const backoff = pool(
             async () => {
               if (++backoffCalls === 1) return backoffTransport;
-              throw new RpcConnectError("temporary");
+              throw new WebSocketConnectError("temporary");
             },
             { reconnect: true, reconnectRandom: () => 0.5 },
           );
           await backoff.get("a");
-          backoffTransport.disconnect(new RpcConnectionLostError(false, 1013));
+          backoffTransport.disconnect(new WebSocketConnectionLostError(false, 1013));
           await until(() => timers.size === 1);
           await backoff.close();
           assert.equal(timers.size, 0);
           assert.equal(backoffCalls, 2);
 
           const live = { a: new Transport(), b: new Transport() };
-          const multiple = new RpcTransportPool({
+          const multiple = new WebSocketTransportPool({
             endpoints: Object.keys(live).map((server) => ({ server, url: server })),
             open: async (endpoint) => live[endpoint.server],
             reconnect: true,
             requestTimeoutMs: null,
           });
           await multiple.openAll();
-          const policy = new RpcConnectionLostError(false, 1008, "forbidden");
+          const policy = new WebSocketConnectionLostError(false, 1008, "forbidden");
           live.a.disconnect(policy);
           assert.equal(await multiple.closed, policy);
           assert.equal(multiple.states.get("a"), "closed");
@@ -269,7 +269,7 @@ def test_reconnect_policy_state_and_cleanup_in_node(compiled_typescript_sdk):
           const connectGate = deferred();
           let wireSignal;
           const timed = pool(() => connectGate.promise, { requestTimeoutMs: 500 });
-          const timedCore = new RpcClientCore(timed);
+          const timedCore = new WebSocketClientCore(timed);
           const timedCall = timedCore
             .request(defineRoute({ method: "slow" }))
             .catch((e) => e);
@@ -290,7 +290,7 @@ def test_reconnect_policy_state_and_cleanup_in_node(compiled_typescript_sdk):
           assert.equal(budget.delay, 500);
           timers.delete(id);
           budget.callback();
-          assert.ok((await timedCall) instanceof RpcRequestTimeoutError);
+          assert.ok((await timedCall) instanceof WebSocketRequestTimeoutError);
           assert.equal(wireSignal.aborted, true);
           await timedCore.close();
           assert.equal(timers.size, 0);
@@ -339,7 +339,7 @@ def test_reconnect_policy_state_and_cleanup_in_node(compiled_typescript_sdk):
           assert.equal(await callbacks.closed, undefined);
           const client = await GreetingClient.connect({ lazy: true });
           assert.equal(client.state, "connecting");
-          assert.equal(client.states.get("rpc"), "connecting");
+          assert.equal(client.states.get("websocket"), "connecting");
           await client.close();
           assert.equal(await client.closed, undefined);
           assert.equal(client.state, "closed");

@@ -30,7 +30,7 @@ def recorder(events, calls, name, *, cleanup=None):
 
 
 def route(runtime, **options):
-    return runtime.RpcRouteInfo(
+    return runtime.WebSocketRouteInfo(
         method="work", server="primary", result_adapter=TypeAdapter(str), **options
     )
 
@@ -46,9 +46,9 @@ ONION_EVENTS = [
 def onion_client(pool_runtime, failure):
     events, calls = [], []
     errors = {
-        "remote": pool_runtime.RpcRemoteError(-32000, "domain", "Domain failure"),
-        "transport": pool_runtime.RpcConnectionLostError(sent=True),
-        "acquisition": pool_runtime.RpcConnectError("Denied", permanent=True),
+        "remote": pool_runtime.WebSocketRemoteError(-32000, "domain", "Domain failure"),
+        "transport": pool_runtime.WebSocketConnectionLostError(sent=True),
+        "acquisition": pool_runtime.WebSocketConnectError("Denied", permanent=True),
     }
 
     class Adapter(Transport):
@@ -66,7 +66,7 @@ def onion_client(pool_runtime, failure):
 
     source = SimpleNamespace(get=acquire, close=transport.close)
     middleware = [recorder(events, calls, name) for name in ("outer", "inner")]
-    core = pool_runtime.RpcClientCore(source, middleware=middleware)
+    core = pool_runtime.WebSocketClientCore(source, middleware=middleware)
     return SimpleNamespace(
         core=core, events=events, calls=calls, transport=transport, errors=errors
     )
@@ -92,7 +92,7 @@ async def test_onion_records_a_successful_outcome(pool_runtime):
 
 async def test_onion_records_response_validation_errors(pool_runtime):
     onion = onion_client(pool_runtime, "validation")
-    with pytest.raises(pool_runtime.RpcResponseValidationError) as raised:
+    with pytest.raises(pool_runtime.WebSocketResponseValidationError) as raised:
         await onion.core.request(route(pool_runtime))
     assert onion.calls[0].outcome.error is raised.value
     assert_one_onion_call(onion, onion.transport)
@@ -124,7 +124,7 @@ async def test_retry_attempt_ids_share_one_logical_call(pool_runtime):
             nonlocal sent
             sent += 1
             if sent == 1:
-                raise pool_runtime.RpcConnectionLostError(sent=False)
+                raise pool_runtime.WebSocketConnectionLostError(sent=False)
             return "ok"
 
     transport = Adapter()
@@ -135,7 +135,7 @@ async def test_retry_attempt_ids_share_one_logical_call(pool_runtime):
     source = SimpleNamespace(
         get=acquire, close=transport.close, retry_delay=lambda _: 0
     )
-    core = pool_runtime.RpcClientCore(
+    core = pool_runtime.WebSocketClientCore(
         source,
         middleware=[recorder(events, calls, "metrics")],
         retry_attempts=1,
@@ -143,7 +143,7 @@ async def test_retry_attempt_ids_share_one_logical_call(pool_runtime):
     assert await core.request(route(pool_runtime)) == "ok"
     assert [call.attempt for call in calls] == [1, 2]
     assert calls[0].call_id == calls[1].call_id
-    assert isinstance(calls[0].outcome.error, pool_runtime.RpcConnectionLostError)
+    assert isinstance(calls[0].outcome.error, pool_runtime.WebSocketConnectionLostError)
     assert calls[1].outcome.result == "ok"
     await core.close()
 
@@ -153,8 +153,8 @@ async def test_cleanup_preserves_existing_error_and_cleanup_only_fault_never_ret
     pool_runtime, failure, caplog
 ):
     events, calls = [], []
-    original = pool_runtime.RpcConnectionLostError(sent=True)
-    cleanup = pool_runtime.RpcConnectionLostError(sent=False)
+    original = pool_runtime.WebSocketConnectionLostError(sent=True)
+    cleanup = pool_runtime.WebSocketConnectionLostError(sent=False)
     sent = 0
 
     class Adapter(Transport):
@@ -165,7 +165,7 @@ async def test_cleanup_preserves_existing_error_and_cleanup_only_fault_never_ret
                 raise original
             return "ok"
 
-    core = pool_runtime.RpcClientCore(
+    core = pool_runtime.WebSocketClientCore(
         Adapter(),
         middleware=[
             recorder(events, calls, "outer"),
@@ -173,7 +173,7 @@ async def test_cleanup_preserves_existing_error_and_cleanup_only_fault_never_ret
         ],
         retry_attempts=2,
     )
-    with pytest.raises(pool_runtime.RpcConnectionLostError) as raised:
+    with pytest.raises(pool_runtime.WebSocketConnectionLostError) as raised:
         await core.request(route(pool_runtime))
     assert raised.value is (original if failure else cleanup)
     assert calls[0].outcome.error is raised.value
@@ -193,7 +193,7 @@ async def cancel_request(runtime, task, clock):
 async def expire_request(runtime, task, clock):
     _, waiting = await clock.timers.get()
     waiting.reschedule(asyncio.get_running_loop().time())
-    with pytest.raises(runtime.RpcRequestTimeoutError) as raised:
+    with pytest.raises(runtime.WebSocketRequestTimeoutError) as raised:
         await task
     return raised.value
 
@@ -218,7 +218,7 @@ async def test_cancel_and_overall_timeout_finalize_pending_acquisition(
             pass
 
         source = SimpleNamespace(get=acquire, close=close, request_timeout=5)
-        core = pool_runtime.RpcClientCore(
+        core = pool_runtime.WebSocketClientCore(
             source, middleware=[recorder(events, calls, "metrics")]
         )
         task = asyncio.create_task(core.request(route(pool_runtime)))
@@ -250,7 +250,7 @@ async def test_mutated_params_revalidated_before_send(pool_runtime):
             sent.append(params)
             return "ok"
 
-    core = pool_runtime.RpcClientCore(Adapter(), middleware=[Middleware()])
+    core = pool_runtime.WebSocketClientCore(Adapter(), middleware=[Middleware()])
     method = route(pool_runtime, params_adapter=TypeAdapter(Params))
     with pytest.raises(ValidationError) as raised:
         await core.request(method, params=Params(value=1))
@@ -280,10 +280,10 @@ async def test_subscription_control_calls_have_scopes(pool_runtime):
             while True:
                 yield await queue.get()
 
-    core = pool_runtime.RpcClientCore(
+    core = pool_runtime.WebSocketClientCore(
         Adapter(), middleware=[recorder(events, calls, "metrics")]
     )
-    notification = pool_runtime.RpcNotificationInfo(
+    notification = pool_runtime.WebSocketNotificationInfo(
         method="updates",
         message_adapter=TypeAdapter(dict[str, Any]),
         payload_adapter=TypeAdapter(dict[str, Any]),
@@ -304,7 +304,7 @@ async def test_middleware_entry_failure_is_application_error_without_retry(
     pool_runtime, client_module
 ):
     events, calls = [], []
-    error = pool_runtime.RpcConnectionLostError(sent=False)
+    error = pool_runtime.WebSocketConnectionLostError(sent=False)
     sent = []
 
     class Broken:
@@ -317,19 +317,25 @@ async def test_middleware_entry_failure_is_application_error_without_retry(
         async def request(self, method, params=None, *, metadata=None):
             sent.append(method)
 
-    core = pool_runtime.RpcClientCore(
+    core = pool_runtime.WebSocketClientCore(
         Adapter(),
         middleware=[recorder(events, calls, "outer"), Broken()],
         retry_attempts=2,
     )
-    with pytest.raises(pool_runtime.RpcConnectionLostError) as raised:
+    with pytest.raises(pool_runtime.WebSocketConnectionLostError) as raised:
         await core.request(route(pool_runtime))
     assert raised.value is error
     assert calls[0].outcome.error is error
     assert not sent
-    assert client_module.RpcClientCall is pool_runtime.RpcClientCall
-    assert client_module.RpcClientCallOutcome is pool_runtime.RpcClientCallOutcome
-    assert client_module.RpcClientMiddleware is pool_runtime.RpcClientMiddleware
+    assert client_module.WebSocketClientCall is pool_runtime.WebSocketClientCall
+    assert (
+        client_module.WebSocketClientCallOutcome
+        is pool_runtime.WebSocketClientCallOutcome
+    )
+    assert (
+        client_module.WebSocketClientMiddleware
+        is pool_runtime.WebSocketClientMiddleware
+    )
     await core.close()
 
 
@@ -343,9 +349,13 @@ def test_removed_hook_options_are_rejected(client_module, factory):
             client.with_transports(object(), hooks=[])
         else:
             client.connect(hooks=[])
-    removed = ("RpcClientHook", "RpcMetadataTransport", "RpcConnectionClosed")
+    removed = (
+        "WebSocketClientHook",
+        "WebSocketMetadataTransport",
+        "WebSocketConnectionClosed",
+    )
     assert [name for name in removed if hasattr(client_module, name)] == []
-    assert hasattr(client_module, "RpcTransport")
+    assert hasattr(client_module, "ClientTransport")
 
 
 async def test_outcome_success_is_the_validated_result(pool_runtime):
@@ -357,11 +367,11 @@ async def test_outcome_success_is_the_validated_result(pool_runtime):
             return {"value": 7}
 
     events, calls = [], []
-    core = pool_runtime.RpcClientCore(
+    core = pool_runtime.WebSocketClientCore(
         Adapter(), middleware=[recorder(events, calls, "results")]
     )
     result = await core.request(
-        pool_runtime.RpcRouteInfo("work", TypeAdapter(Result), server="primary")
+        pool_runtime.WebSocketRouteInfo("work", TypeAdapter(Result), server="primary")
     )
     assert isinstance(result, Result)
     assert calls[0].outcome.result is result
@@ -405,7 +415,7 @@ async def test_close_interrupts_borrowed_requests_and_reports_outcome(
             if phase == "exit":
                 await block()
 
-    core = pool_runtime.RpcClientCore(
+    core = pool_runtime.WebSocketClientCore(
         SimpleNamespace(get=acquire, close=close),
         close_transport=False,
         middleware=[recorder(events, calls, "metrics"), Blocking()],
@@ -414,7 +424,7 @@ async def test_close_interrupts_borrowed_requests_and_reports_outcome(
     async with cancelled_on_exit(task):
         await asyncio.wait_for(started.wait(), 1)
         await core.close()
-        with pytest.raises(pool_runtime.RpcConnectionLostError) as raised:
+        with pytest.raises(pool_runtime.WebSocketConnectionLostError) as raised:
             await asyncio.wait_for(task, 1)
         assert raised.value.sent is (phase in ("wire", "exit"))
         assert calls[0].outcome.error is raised.value
@@ -432,7 +442,7 @@ async def test_close_preserves_prior_caller_cancellation(pool_runtime):
             started.set()
             await asyncio.Future()
 
-        core = pool_runtime.RpcClientCore(
+        core = pool_runtime.WebSocketClientCore(
             SimpleNamespace(get=acquire), close_transport=False
         )
         task = asyncio.create_task(core.request(route(pool_runtime)))
@@ -464,7 +474,7 @@ async def test_close_cannot_send_after_cancellation_resistant_acquisition(pool_r
             await release.wait()
         return transport
 
-    core = pool_runtime.RpcClientCore(
+    core = pool_runtime.WebSocketClientCore(
         SimpleNamespace(get=acquire), close_transport=False
     )
     task = asyncio.create_task(core.request(route(pool_runtime)))
@@ -473,7 +483,7 @@ async def test_close_cannot_send_after_cancellation_resistant_acquisition(pool_r
         await core.close()
         await asyncio.wait_for(cancelled.wait(), 1)
         release.set()
-        with pytest.raises(pool_runtime.RpcConnectionLostError) as raised:
+        with pytest.raises(pool_runtime.WebSocketConnectionLostError) as raised:
             await asyncio.wait_for(task, 1)
         assert not raised.value.sent
         assert not sent
@@ -494,7 +504,7 @@ async def test_attempts_validate_params_and_isolate_transport_mutations(
             sent.append(params["values"].copy())
             params["values"].clear()
             if len(sent) == 1:
-                raise pool_runtime.RpcConnectionLostError(sent=False)
+                raise pool_runtime.WebSocketConnectionLostError(sent=False)
             return "ok"
 
     transport = Adapter()
@@ -503,7 +513,7 @@ async def test_attempts_validate_params_and_isolate_transport_mutations(
         close=transport.close,
         retry_delay=lambda _: 0,
     )
-    core = pool_runtime.RpcClientCore(
+    core = pool_runtime.WebSocketClientCore(
         source,
         retry_attempts=1,
         middleware=[recorder([], [], "metrics")] if instrumented else [],

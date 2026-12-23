@@ -194,7 +194,7 @@ One connection to `/projects/42/session` provides `projects.rename` and
 
 `Path()` reads a variable from the mounted URL. Canon validates it before
 accepting the connection. Other arguments follow the
-[RPC parameter rules](integrations/websockets/01-services.md#define-a-method).
+[WebSocket parameter rules](integrations/websockets/01-services.md#define-a-method).
 
 For separate paths, give each namespace its own socket.
 
@@ -234,7 +234,7 @@ async def terminal(message: Command) -> Output: ...
 ## Protect WebSocket operations
 
 Reuse [the project gates](05-composition.md#access-gates) across
-HTTP, binary streams, sockets and RPC.
+HTTP, binary streams, sockets and WebSocket methods.
 
 ```python
 router = Router(prefix="/projects", requires=signed_in)
@@ -265,7 +265,7 @@ async def changes(project_id: int) -> AsyncIterator[ProjectEvent]:
         yield event
 
 
-socket = WebSocket("/rpc", namespaces=[projects])
+socket = WebSocket("/ws", namespaces=[projects])
 router.include_websocket(socket)
 ```
 
@@ -279,7 +279,7 @@ router.include_websocket(socket)
 Denying a call or subscription leaves the connection open. Long-running handlers
 must recheck permissions that can change.
 
-### Write gates that also work for RPC
+### Write gates that also work for WebSockets
 
 - Inject services with `Inject[T]`. FastAPI's `Depends` only runs for HTTP
   requests and handshakes.

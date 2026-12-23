@@ -35,10 +35,10 @@ _EXPLANATIONS = {
         "Annotate the receiver, pass the missing import roots, or replace dynamic dispatch such as getattr(obj, name)(). Fix the top root causes in the report first.",
         _DOCS + "07-error-checking.md#analysis-boundaries",
     ),
-    "CANON-029-RPC-WIRE-FIELDS": _Explanation(
-        "RPC request fields need distinct flat validation names.",
+    "CANON-029-WEBSOCKET-WIRE-FIELDS": _Explanation(
+        "WebSocket request fields need distinct flat validation names.",
         "A request field only accepts AliasPath('user', 'name').",
-        "Add a distinct flat AliasChoices alternative or enable validation by field name. Path parameters need a flat name matching the route placeholder. Regenerate RPC clients.",
+        "Add a distinct flat AliasChoices alternative or enable validation by field name. Path parameters need a flat name matching the route placeholder. Regenerate WebSocket clients.",
         _UPGRADE_029,
     ),
     "CANON-029-PROBLEM-URI-DIAGNOSTICS": _Explanation(
@@ -59,34 +59,34 @@ _EXPLANATIONS = {
         "Import EventSourceResponse from fastapi.sse. Use @router.post('/events', response_class=EventSourceResponse) for POST or router.get() for GET. Replace StreamOptions with APIRouteOptions.",
         _UPGRADE_029,
     ),
-    "CANON-029-RPC-SIGNATURE-PARAMS": _Explanation(
-        "RPC methods and message streams take their request parameters from the handler signature.",
+    "CANON-029-WEBSOCKET-SIGNATURE-PARAMS": _Explanation(
+        "WebSocket methods and message streams take their request parameters from the handler signature.",
         "async def rename(title: str) -> None: ...",
-        "Use named handler parameters or one positional-or-keyword Pydantic model for the entire params object. Regenerate RPC clients.",
+        "Use named handler parameters or one positional-or-keyword Pydantic model for the entire params object. Regenerate WebSocket clients.",
         _UPGRADE_029,
     ),
-    "CANON-029-RPC-MODEL-REMOVED": _Explanation(
-        "RpcModel was removed. Pydantic fields and aliases define the RPC wire names.",
+    "CANON-029-WEBSOCKET-MODEL-REMOVED": _Explanation(
+        "RpcModel was removed. Pydantic fields and aliases define the wire names.",
         "class Rename(RpcModel): ...",
         "Inherit from BaseModel. Apply the alias and validation settings in the upgrade guide to retain camel-case wire names and rejection of extra fields.",
         _UPGRADE_029,
     ),
-    "CANON-029-RPC-CHANNEL-ROUTING": _Explanation(
+    "CANON-029-WEBSOCKET-CHANNEL-ROUTING": _Explanation(
         "APIRouter.channel() and RpcChannel.socket() were removed.",
-        "router.channel('/rpc', namespace='tasks')",
-        "Declare handlers on tasks = WebSocketNamespace('tasks') and ws = WebSocket('/rpc', namespaces=[tasks]), then call router.include_websocket(ws). Declare sockets with @router.socket() and use Annotated[T, Path()] in place of path_model=.",
+        "router.channel('/ws', namespace='tasks')",
+        "Declare handlers on tasks = WebSocketNamespace('tasks') and ws = WebSocket('/ws', namespaces=[tasks]), then call router.include_websocket(ws). Declare sockets with @router.socket() and use Annotated[T, Path()] in place of path_model=.",
         _UPGRADE_029,
     ),
-    "CANON-029-RPC-PATH-DECLARATIONS": _Explanation(
+    "CANON-029-WEBSOCKET-PATH-DECLARATIONS": _Explanation(
         "Operations at the same WebSocket path need compatible declarations for each shared path variable.",
-        "Two RPC handlers use different aliases or constraints for project_id.",
+        "Two WebSocket handlers use different aliases or constraints for project_id.",
         "Align each handler's Path() type, alias and constraints with the shared URL placeholder.",
         _UPGRADE_029,
     ),
-    "CANON-029-RPC-CHANNEL-NAMESPACE": _Explanation(
+    "CANON-029-WEBSOCKET-CHANNEL-NAMESPACE": _Explanation(
         "Declare reusable WebSocket namespaces with WebSocketNamespace.",
         "RpcChannel('tasks')",
-        "Use WebSocketNamespace('tasks') and pass it in WebSocket('/rpc', namespaces=[tasks]).",
+        "Use WebSocketNamespace('tasks') and pass it in WebSocket('/ws', namespaces=[tasks]).",
         _UPGRADE_029,
     ),
     "CANON-029-BODY-LIMIT-PROBLEMS": _Explanation(
@@ -139,7 +139,7 @@ _EXPLANATIONS = {
     ),
     "canon.routing.E004": _Explanation(
         "WebSocket contributions share an effective path, including native routes and WebSocket namespaces.",
-        "Two features include WebSocket endpoints at /projects/{project_id}/rpc after router prefixes are applied.",
+        "Two features include WebSocket endpoints at /projects/{project_id}/ws after router prefixes are applied.",
         "Assign distinct effective WebSocket paths or remove duplicate registration. HTTP and WebSocket routes have separate ASGI scopes.",
         _CHECKS,
     ),
@@ -198,10 +198,10 @@ _EXPLANATIONS = {
         _CHECKS,
     ),
     "canon.providers.E002": _Explanation(
-        "A mounted RPC method has an unavailable injected root or unreadable declarations in the supported automatic-resolver profile.",
+        "A mounted WebSocket method has an unavailable injected root or unreadable declarations in the supported automatic-resolver profile.",
         "A WebSocket method accepts store: Inject[Store], but the prepared graph cannot supply Store through REQUEST scope.",
         "Register the default-component service at APP/SESSION/REQUEST scope or use an explicit application-owned resolver. Review skipped coverage for unsupported resolver/context cases.",
-        _DOCS + "23-checks-and-diagnostics.md#rpc-method-dependency-preflight",
+        _DOCS + "23-checks-and-diagnostics.md#websocket-method-dependency-preflight",
     ),
     "canon.providers.E003": _Explanation(
         "An HTTP/SSE injected endpoint root is unavailable at its execution scope, or its declarations cannot be inspected.",

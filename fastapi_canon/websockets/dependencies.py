@@ -14,7 +14,7 @@ from fastapi_canon.routing import (
 from fastapi_canon.routing import Inject as Inject
 
 
-class RpcResolver(Protocol):
+class DependencyResolver(Protocol):
     async def resolve[DependencyT](
         self,
         dependency: type[DependencyT],
@@ -23,12 +23,12 @@ class RpcResolver(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
-class RpcInjectedParameter:
+class InjectedParameter:
     name: str
     dependency: type[Any]
 
 
-class EmptyResolver(RpcResolver):
+class EmptyResolver(DependencyResolver):
     async def resolve[DependencyT](self, dependency: type[DependencyT]) -> DependencyT:
         raise ContainerUnavailableError(
             f"Injecting {dependency!r} needs a container. "
@@ -36,17 +36,17 @@ class EmptyResolver(RpcResolver):
         )
 
 
-class ContextResolver(RpcResolver):
+class ContextResolver(DependencyResolver):
     def __init__(
         self,
-        resolver: RpcResolver,
+        resolver: DependencyResolver,
         values: Mapping[type[Any], object],
     ) -> None:
         self._resolver = resolver
         self._values = dict(values)
 
     @property
-    def resolver(self) -> RpcResolver:
+    def resolver(self) -> DependencyResolver:
         return self._resolver
 
     @property
@@ -62,7 +62,7 @@ class ContextResolver(RpcResolver):
         return await self._resolver.resolve(dependency)
 
     @asynccontextmanager
-    async def enter_scope(self) -> AsyncGenerator[RpcResolver, None]:
+    async def enter_scope(self) -> AsyncGenerator[DependencyResolver, None]:
         async with call_scope(self._resolver) as resolver:
             yield ContextResolver(resolver, self._values)
 
@@ -70,14 +70,16 @@ class ContextResolver(RpcResolver):
         supply_values(self._resolver, values)
 
 
-def supply_values(resolver: RpcResolver, values: GateValues) -> None:
+def supply_values(resolver: DependencyResolver, values: GateValues) -> None:
     supply = getattr(resolver, "supply", None)
     if supply is not None:
         supply(values)
 
 
 @asynccontextmanager
-async def call_scope(resolver: RpcResolver) -> AsyncGenerator[RpcResolver, None]:
+async def call_scope(
+    resolver: DependencyResolver,
+) -> AsyncGenerator[DependencyResolver, None]:
     enter_scope = getattr(resolver, "enter_scope", None)
     if enter_scope is None:
         yield resolver
@@ -88,8 +90,8 @@ async def call_scope(resolver: RpcResolver) -> AsyncGenerator[RpcResolver, None]
 
 @asynccontextmanager
 async def connection_scope(
-    resolver: RpcResolver, values: Mapping[type[Any], object]
-) -> AsyncGenerator[RpcResolver, None]:
+    resolver: DependencyResolver, values: Mapping[type[Any], object]
+) -> AsyncGenerator[DependencyResolver, None]:
     enter_connection = getattr(resolver, "enter_connection", None)
     if enter_connection is None:
         yield ContextResolver(resolver, values)
@@ -101,15 +103,15 @@ async def connection_scope(
 def injected_parameter(
     name: str,
     annotation: Any,
-) -> RpcInjectedParameter | None:
+) -> InjectedParameter | None:
     dependency = injected_dependency(annotation)
     if dependency is None:
         return None
     if not _concrete_dependency(dependency):
         raise TypeError(
-            f"Injected RPC parameter {name!r} must name a concrete dependency type"
+            f"Injected parameter {name!r} must name a concrete dependency type"
         )
-    return RpcInjectedParameter(name=name, dependency=cast(type[Any], dependency))
+    return InjectedParameter(name=name, dependency=cast(type[Any], dependency))
 
 
 def _concrete_dependency(dependency: Any) -> bool:

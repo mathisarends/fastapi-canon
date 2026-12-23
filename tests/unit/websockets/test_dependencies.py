@@ -9,7 +9,7 @@ from fastapi_canon.errors import ContainerUnavailableError
 from fastapi_canon.websockets.dependencies import (
     ContextResolver,
     EmptyResolver,
-    RpcInjectedParameter,
+    InjectedParameter,
     call_scope,
     connection_scope,
     injected_parameter,
@@ -127,13 +127,13 @@ async def test_connection_scope_supports_context_and_connection_hooks() -> None:
 def test_injected_parameter_recognizes_only_concrete_injected_types() -> None:
     assert injected_parameter("value", Value) is None
     assert injected_parameter("value", Annotated[Value, "metadata"]) is None
-    assert injected_parameter("value", Inject[Value]) == RpcInjectedParameter(
+    assert injected_parameter("value", Inject[Value]) == InjectedParameter(
         name="value",
         dependency=Value,
     )
     assert injected_parameter(
         "value", Annotated[Inject[Value], "metadata"]
-    ) == RpcInjectedParameter(
+    ) == InjectedParameter(
         name="value",
         dependency=Value,
     )

@@ -11,7 +11,7 @@ Apply these rules to every change of the public API.
 4. **Canon assembles.** Applications declare features, routers and sockets. They do not
    mount, serve or export by hand.
 5. **Short names.** The import path names the package and the transport, so names carry
-   no `Canon` or `Rpc` prefix.
+   no `Canon` prefix. Generated clients use `WebSocket` to keep clear of your models.
 6. **Small facades.** Export a name only when a guide shows it.
 
 ## One failure, one declaration
@@ -22,7 +22,7 @@ A handshake is an HTTP request, so it can carry every status. `raises=` accepts 
 | Failure | Client receives |
 | --- | --- |
 | Before acceptance | The status with Problem Details |
-| RPC call or message stream | A JSON-RPC error with the problem |
+| WebSocket call or message stream | A JSON-RPC error with the problem |
 | Socket or binary stream after acceptance | A close with `code` as the reason |
 
 Clients branch on `code`. Titles and numeric JSON-RPC codes carry no decision.

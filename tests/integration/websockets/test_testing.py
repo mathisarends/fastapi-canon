@@ -95,7 +95,7 @@ async def test_composed_asgi_client_runs_auth_di_errors_and_cleanup(
         return owner
 
     router = Router(prefix="/api")
-    endpoint = WebSocket("/rpc", namespaces=[channel], requires=authenticate)
+    endpoint = WebSocket("/ws", namespaces=[channel], requires=authenticate)
     router.include_websocket(endpoint)
     app = Composition(
         features=[
@@ -105,7 +105,7 @@ async def test_composed_asgi_client_runs_auth_di_errors_and_cleanup(
     target = FastAPI() if mounted else app
     if mounted:
         target.mount("/service", app)
-    path = ("/service" if mounted else "") + "/api/rpc?client=integration"
+    path = ("/service" if mounted else "") + "/api/ws?client=integration"
     async with asyncio.timeout(5), app.router.lifespan_context(app):
         async with WebSocketTestClient(
             target, path, headers={"authorization": "Bearer test"}
@@ -150,12 +150,12 @@ async def test_http_handshake_denial_keeps_the_production_status_and_body() -> N
         raise HTTPException(401, "sign in")
 
     router = Router()
-    router.include_websocket(WebSocket("/rpc", namespaces=[], requires=deny))
+    router.include_websocket(WebSocket("/ws", namespaces=[], requires=deny))
     app = app_with(router)
 
     async with asyncio.timeout(5), app.router.lifespan_context(app):
         with pytest.raises(HandshakeRejected) as denied:
-            async with WebSocketTestClient(app, "/rpc"):
+            async with WebSocketTestClient(app, "/ws"):
                 pytest.fail("The handshake was accepted")
     assert denied.value.status_code == 401
     assert denied.value.reason == "http_401"
@@ -163,7 +163,7 @@ async def test_http_handshake_denial_keeps_the_production_status_and_body() -> N
     assert denied.value.problem.detail == "sign in"
 
 
-async def test_rpc_error_propagates_through_the_application_lifespan() -> None:
+async def test_websocket_error_propagates_through_the_application_lifespan() -> None:
     channel = WebSocketNamespace("items")
     missing = Error(error=Missing, status=404, code="missing", title="Missing")
 
@@ -172,14 +172,14 @@ async def test_rpc_error_propagates_through_the_application_lifespan() -> None:
         raise Missing()
 
     router = Router()
-    socket = WebSocket("/rpc", namespaces=[channel])
+    socket = WebSocket("/ws", namespaces=[channel])
     router.include_websocket(socket)
     app = app_with(router)
     with pytest.raises(CallFailed) as caught:
         async with (
             asyncio.timeout(5),
             app.router.lifespan_context(app),
-            WebSocketTestClient(app, "/rpc") as client,
+            WebSocketTestClient(app, "/ws") as client,
         ):
             await client.request("items.read")
     assert caught.value.code == "missing"
@@ -193,9 +193,9 @@ async def test_asgi_application_failure_ends_the_handshake() -> None:
         raise RuntimeError("broken admission")
 
     router = Router()
-    router.include_websocket(WebSocket("/rpc", namespaces=[], requires=broken))
+    router.include_websocket(WebSocket("/ws", namespaces=[], requires=broken))
     app = app_with(router)
     async with asyncio.timeout(5), app.router.lifespan_context(app):
         with pytest.raises(RuntimeError, match="broken admission"):
-            async with WebSocketTestClient(app, "/rpc"):
+            async with WebSocketTestClient(app, "/ws"):
                 pytest.fail("The handshake was accepted")

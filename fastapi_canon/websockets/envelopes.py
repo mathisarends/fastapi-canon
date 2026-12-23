@@ -16,28 +16,28 @@ from pydantic import (
 from fastapi_canon.error import Problem
 
 from .adapter import adapter
-from .errors import RpcError, RpcProblemError
+from .errors import CallError, CallProblemError
 from .request_metadata import (
     validate_request_metadata,
 )
 
 JSONRPC_VERSION: Literal["2.0"] = "2.0"
 
-type RpcRequestId = str | int | None
+type RequestId = str | int | None
 
 
-class RpcSchema(BaseModel):
+class WireSchema(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(
         extra="forbid", frozen=True, serialize_by_alias=True
     )
 
 
-class RpcRequestEnvelope(RpcSchema):
+class RequestEnvelope(WireSchema):
     jsonrpc: Literal["2.0"]
     id: StrictStr | StrictInt | None = None
     method: str
     # smelt: ignore-next[pydantic/mutable-field-in-frozen-model] -- one call owns it
-    # smelt: ignore-next[typing/untyped-dict-field] -- each RPC method owns its keys
+    # smelt: ignore-next[typing/untyped-dict-field] -- each method owns its keys
     params: dict[str, Any] | list[Any] = Field(default_factory=dict)
     # smelt: ignore-next[pydantic/mutable-field-in-frozen-model] -- a validated copy
     meta: dict[str, str] | None = None
@@ -52,13 +52,13 @@ class RpcRequestEnvelope(RpcSchema):
         return "id" in self.model_fields_set
 
 
-class RpcErrorData(RpcSchema):
+class CallErrorData(WireSchema):
     code: int
     message: str
-    data: RpcErrorPayload | RpcProblemPayload
+    data: CallErrorPayload | CallProblemPayload
 
 
-class RpcProblemPayload(RpcSchema):
+class CallProblemPayload(WireSchema):
     problem: Problem
 
     @field_serializer("problem")
@@ -67,21 +67,21 @@ class RpcProblemPayload(RpcSchema):
         return problem.as_dict()
 
 
-class RpcErrorPayload(RpcSchema):
+class CallErrorPayload(WireSchema):
     code: str
     details: Any = None
 
 
-class RpcSuccess(RpcSchema):
+class CallSuccess(WireSchema):
     jsonrpc: Literal["2.0"] = JSONRPC_VERSION
-    id: RpcRequestId
+    id: RequestId
     result: Any
     _result_annotation: Any = PrivateAttr(default=None)
 
     @classmethod
     def with_result_annotation(
         cls,
-        request_id: RpcRequestId,
+        request_id: RequestId,
         result: Any,
         annotation: Any,
     ) -> Self:
@@ -100,32 +100,32 @@ class RpcSuccess(RpcSchema):
         )
 
 
-class RpcFailure(RpcSchema):
+class CallFailure(WireSchema):
     jsonrpc: Literal["2.0"] = JSONRPC_VERSION
-    id: RpcRequestId
-    error: RpcErrorData
+    id: RequestId
+    error: CallErrorData
 
     @property
     def code(self) -> str:
         data = self.error.data
-        return data.problem.code if isinstance(data, RpcProblemPayload) else data.code
+        return data.problem.code if isinstance(data, CallProblemPayload) else data.code
 
     @classmethod
-    def from_error(cls, request_id: RpcRequestId, error: RpcError) -> Self:
-        payload: RpcErrorPayload | RpcProblemPayload
-        if isinstance(error, RpcProblemError):
-            payload = RpcProblemPayload(problem=error.problem)
+    def from_error(cls, request_id: RequestId, error: CallError) -> Self:
+        payload: CallErrorPayload | CallProblemPayload
+        if isinstance(error, CallProblemError):
+            payload = CallProblemPayload(problem=error.problem)
         else:
-            payload = RpcErrorPayload(code=error.code, details=error.details)
+            payload = CallErrorPayload(code=error.code, details=error.details)
         return cls(
             id=request_id,
-            error=RpcErrorData(
-                code=int(error.rpc_code), message=error.message, data=payload
+            error=CallErrorData(
+                code=int(error.numeric_code), message=error.message, data=payload
             ),
         )
 
 
-class RpcNotification(RpcSchema):
+class NotificationEnvelope(WireSchema):
     jsonrpc: Literal["2.0"] = JSONRPC_VERSION
     method: str
     params: Any

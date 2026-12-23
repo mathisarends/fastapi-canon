@@ -2,21 +2,23 @@
     def __init__(
         self,
 {% if servers %}        transport: (
-            RpcTransport | Mapping[ServerName, RpcTransport] | RpcTransportSource
+            ClientTransport
+            | Mapping[ServerName, ClientTransport]
+            | WebSocketTransportSource
         ),
-{% else %}        transport: RpcTransport | RpcTransportSource,
+{% else %}        transport: ClientTransport | WebSocketTransportSource,
 {% endif %}        *,
         close_transport: bool = True,
-        middleware: Iterable[RpcClientMiddleware] = (),
+        middleware: Iterable[WebSocketClientMiddleware] = (),
         notification_queue_size: int = 100,
-        on_overflow: RpcNotificationOverflowHandler | None = None,
+        on_overflow: WebSocketNotificationOverflowHandler | None = None,
         retry_attempts: int = 0,
         retry_attempt_timeout: float | None = None,
 {% if binary_streams %}        stream_opener: BinaryStreamOpener | None = None,
 {% endif %}{% if sockets %}        socket_opener: SocketOpener | None = None,
 {% endif %}{% if dedicated %}        variables: Mapping[str, str] | None = None,
 {% endif %}    ) -> None:
-        self._rpc = RpcClientCore(
+        self._core = WebSocketClientCore(
             transport,
             close_transport=close_transport,
             middleware=middleware,
@@ -29,33 +31,33 @@
 {% endif %}{% if sockets %}            socket_opener=socket_opener,
 {% endif %}{% if dedicated %}            variables=variables,
 {% endif %}        )
-{% for node in nodes %}        self.{{ node.segment | identifier }} = {{ node.path | api_class }}(self._rpc)
+{% for node in nodes %}        self.{{ node.segment | identifier }} = {{ node.path | api_class }}(self._core)
 {% endfor %}
     @property
     def closed(self) -> asyncio.Future[BaseException | None]:
-        return self._rpc.closed
+        return self._core.closed
 
     @property
-    def state(self) -> RpcConnectionState:
-        return self._rpc.state
+    def state(self) -> WebSocketConnectionState:
+        return self._core.state
 
     @property
-    def states(self) -> Mapping[str, RpcConnectionState]:
-        return self._rpc.states
+    def states(self) -> Mapping[str, WebSocketConnectionState]:
+        return self._core.states
 
     @property
     def dropped_notifications(self) -> int:
-        return self._rpc.dropped_notifications
+        return self._core.dropped_notifications
 
     @classmethod
     def with_transports(
         cls,
-        transports: {{ "RpcTransport | Mapping[ServerName, RpcTransport]" if servers else "RpcTransport" }},
+        transports: {{ "ClientTransport | Mapping[ServerName, ClientTransport]" if servers else "ClientTransport" }},
         *,
         close_transport: bool = True,
-        middleware: Iterable[RpcClientMiddleware] = (),
+        middleware: Iterable[WebSocketClientMiddleware] = (),
         notification_queue_size: int = 100,
-        on_overflow: RpcNotificationOverflowHandler | None = None,
+        on_overflow: WebSocketNotificationOverflowHandler | None = None,
         retry_attempts: int = 0,
         retry_attempt_timeout: float | None = None,
 {% if binary_streams %}        stream_opener: BinaryStreamOpener | None = None,
@@ -86,7 +88,7 @@
 {% endif %}        request_timeout: float | None = 30.0,
         notification_queue_size: int = 100,
         notification_overflow: str = "drop_oldest",
-        on_overflow: RpcNotificationOverflowHandler | None = None,
+        on_overflow: WebSocketNotificationOverflowHandler | None = None,
         retry_attempts: int = 0,
         retry_attempt_timeout: float | None = None,
 {% if app_sdk %}        auth: AuthSession | None = None,
@@ -96,7 +98,7 @@
         socket_factory: WebSocketFactory | None = None,
 {% if binary_streams %}        stream_socket_factory: BinaryWebSocketFactory | None = None,
 {% endif %}{% if sockets %}        socket_connection_factory: SocketConnectionFactory | None = None,
-{% endif %}        middleware: Iterable[RpcClientMiddleware] = (),
+{% endif %}        middleware: Iterable[WebSocketClientMiddleware] = (),
         lazy: bool = False,
         reconnect: bool = False,
         reconnect_initial_delay: float = 0.25,
@@ -105,9 +107,9 @@
         reconnect_should_retry: Callable[[Exception], bool] | None = None,
         reconnect_random: Callable[[], float] | None = None,
         on_state_change: (
-            {% if servers %}Callable[[ServerName, RpcConnectionState, BaseException | None], None]
+            {% if servers %}Callable[[ServerName, WebSocketConnectionState, BaseException | None], None]
             | None
-{% else %}Callable[[str, RpcConnectionState, BaseException | None], None] | None
+{% else %}Callable[[str, WebSocketConnectionState, BaseException | None], None] | None
 {% endif %}        ) = None,
     ) -> ClientConnection[Self, {{ "ServerName" if servers else "str" }}]:
         """Open every declared server unless ``lazy=True`` is set."""
@@ -122,7 +124,7 @@
 {% endif %}
 {% if app_sdk %}        async def resolve_headers(url: str) -> Mapping[str, str] | None:
             overrides = headers if headers is None or isinstance(headers, Mapping) else await headers()
-            return await auth.headers(AuthContext("rpc", url), overrides) if auth else overrides
+            return await auth.headers(AuthContext("websocket", url), overrides) if auth else overrides
 {% else %}        async def resolve_headers() -> Mapping[str, str] | None:
             if headers is None or isinstance(headers, Mapping):
                 return headers
@@ -135,7 +137,7 @@
             request_timeout: float | None,
             notification_queue_size: int,
             notification_overflow: str,
-        ) -> RpcTransport:
+        ) -> ClientTransport:
             return await WebSocketTransport.open(
                 endpoint_url,
                 subprotocols=subprotocols,
@@ -161,7 +163,7 @@
                 socket_factory=socket_connection_factory,
             )
 {% endif %}
-        pool = RpcTransportPool(
+        pool = WebSocketTransportPool(
 {% if servers | length == 1 %}            endpoints=resolve_endpoints(variables, overrides),
 {% elif servers %}            endpoints=resolve_endpoints(variables, servers),
 {% else %}            endpoints=(),
@@ -203,7 +205,7 @@
 {{ stream(item) }}{% endfor %}{% for item in root_sockets %}
 {{ socket_method(item) }}{% endfor %}
     async def close(self) -> None:
-        await self._rpc.close()
+        await self._core.close()
 
     async def __aenter__(self) -> Self:
         return self

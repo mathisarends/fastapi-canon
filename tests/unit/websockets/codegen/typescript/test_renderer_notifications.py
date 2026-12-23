@@ -11,9 +11,9 @@ def test_notification_recovery_overflow_and_iterator_cleanup_in_node(
         dedent("""
         const assert = require("node:assert/strict");
         const {
-          RpcClientCore,
-          RpcTransportPool,
-          RpcConnectionLostError,
+          WebSocketClientCore,
+          WebSocketTransportPool,
+          WebSocketConnectionLostError,
           defineNotification,
         } = require("./compiled/generated/core");
         const { WebSocketTransport } = require("./compiled/generated");
@@ -80,7 +80,7 @@ def test_notification_recovery_overflow_and_iterator_cleanup_in_node(
             } else this.values.push(message);
           }
           drop() {
-            this.error = new RpcConnectionLostError(false, 1012);
+            this.error = new WebSocketConnectionLostError(false, 1012);
             this.resolveClosed(this.error);
             for (const waiter of this.waiters.splice(0)) {
               waiter.clean();
@@ -97,7 +97,7 @@ def test_notification_recovery_overflow_and_iterator_cleanup_in_node(
         }
         const route = defineNotification({ method: "update", server: "a" });
         function pool(factory, options = {}) {
-          return new RpcTransportPool({
+          return new WebSocketTransportPool({
             endpoints: [{ server: "a", url: "ws://test" }],
             open: factory,
             requestTimeoutMs: null,
@@ -115,7 +115,7 @@ def test_notification_recovery_overflow_and_iterator_cleanup_in_node(
             },
             { reconnect: true, onStateChange: (...event) => states.push(event) },
           );
-          const core = new RpcClientCore(source);
+          const core = new WebSocketClientCore(source);
           const one = core.notifications(route)[Symbol.asyncIterator]();
           const two = core.notifications(route)[Symbol.asyncIterator]();
           for (let generation = 0; generation < 11; generation++) {
@@ -151,7 +151,7 @@ def test_notification_recovery_overflow_and_iterator_cleanup_in_node(
 
           const overflowTransport = new Transport(),
             reported = [];
-          const overflowCore = new RpcClientCore(overflowTransport, {
+          const overflowCore = new WebSocketClientCore(overflowTransport, {
             notificationQueueSize: 1,
             onOverflow: (...event) => reported.push(event),
           });
@@ -185,7 +185,7 @@ def test_notification_recovery_overflow_and_iterator_cleanup_in_node(
               },
               { reconnect: true },
             );
-            const core = new RpcClientCore(source, { closeTransport: !borrowed });
+            const core = new WebSocketClientCore(source, { closeTransport: !borrowed });
             const left = core.notifications(route)[Symbol.asyncIterator]();
             const right = core.notifications(route)[Symbol.asyncIterator]();
             const a = left.next(),

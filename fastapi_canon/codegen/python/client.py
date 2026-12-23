@@ -9,8 +9,8 @@ from fastapi_canon.sse.codegen import PythonModels
 
 from .features import feature_modules, package_exports
 from .http import PythonHttp, python_string
-from .rpc import render_transports
 from .transports import stream_contract
+from .websockets import render_transports
 
 
 def python_files(
@@ -65,7 +65,7 @@ def python_files(
         target.client_name,
         models=models.declarations,
         flags=transports.flags,
-        rpc_exports=transports.rpc_exports,
+        websocket_exports=transports.websocket_exports,
         errors=error_names,
     )
     package = target.package.replace(".", "/")

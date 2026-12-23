@@ -17,10 +17,10 @@ _RUNNER = """
 import {
   GreetingClient,
   Socket,
-  RpcStreamClosed,
-  RpcStreamFailed,
-  RpcStreamRefused,
-  RpcStreamsUnavailableError,
+  WebSocketStreamClosed,
+  WebSocketStreamFailed,
+  WebSocketStreamRefused,
+  WebSocketStreamsUnavailableError,
 } from "./generated";
 
 type Listener = (...args: any[]) => void;
@@ -120,19 +120,19 @@ async function main(): Promise<void> {
     for await (const message of cdp) rest.push(message);
     assert(rest.length === 0, "iteration ends on a normal close");
     const closed = await rejection(cdp.receive());
-    assert(closed instanceof RpcStreamClosed, "receive() after close");
+    assert(closed instanceof WebSocketStreamClosed, "receive() after close");
   }
 
   const missing = await client.browser.cdp();
   await missing.send("missing");
   const refusal = await rejection(missing.receive());
-  assert(refusal instanceof RpcStreamRefused, "1008 is a refusal");
+  assert(refusal instanceof WebSocketStreamRefused, "1008 is a refusal");
   assert(refusal.reason === "Unknown browser", "refusal reason");
 
   const failing = await client.browser.cdp();
   await failing.send("fail");
   const failure = await rejection(failing.receive());
-  assert(failure instanceof RpcStreamFailed, "1011 fails the socket");
+  assert(failure instanceof WebSocketStreamFailed, "1011 fails the socket");
   assert(failure.code === 1011, `code ${failure.code}`);
 
   const tab = await client.browser.tabs.cdp({ tabId: "tab-7" });
@@ -149,7 +149,7 @@ async function main(): Promise<void> {
   });
   const unavailable = await rejection(custom.browser.cdp());
   assert(
-    unavailable instanceof RpcStreamsUnavailableError,
+    unavailable instanceof WebSocketStreamsUnavailableError,
     "clients without an opener cannot open raw sockets",
   );
 }
@@ -164,7 +164,7 @@ def deployed(document: dict[str, Any]) -> dict[str, Any]:
     deployed["servers"] = [
         {
             "name": "primary",
-            "url": "wss://api/rpc",
+            "url": "wss://api/ws",
             "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         }
     ]
@@ -289,6 +289,6 @@ def test_sockets_are_exported_without_binary_streams(
     files = render_typescript_client(deployed, TypeScriptClientOptions())
 
     assert "streams.ts" not in files
-    assert "export class RpcStreamClosed" in files["core.ts"]
+    assert "export class WebSocketStreamClosed" in files["core.ts"]
     assert 'from "./sockets.js"' in files["index.ts"]
     assert "socketConnectionFactory?: SocketConnectionFactory" in files["client.ts"]

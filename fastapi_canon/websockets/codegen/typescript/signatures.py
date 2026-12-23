@@ -23,7 +23,7 @@ from .syntax import TS_WIDTH, server_variable_type
 
 
 @dataclass(frozen=True, slots=True)
-class RpcMethodSignature:
+class MethodSignature:
     params: str | None
     options: str
     returns: str
@@ -38,7 +38,7 @@ class RpcMethodSignature:
 
 
 def method_signature(op: RouteDecl | NotificationDecl) -> str:
-    signature = rpc_method_signature(op, model_name=schema_name)
+    signature = call_signature(op, model_name=schema_name)
     prefix = "async " if isinstance(op, RouteDecl) and is_null(op.result) else ""
     name = f"  {prefix}{typescript_identifier(op.operation_name)}"
     suffix = f"): {signature.returns} {{"
@@ -49,9 +49,9 @@ def method_signature(op: RouteDecl | NotificationDecl) -> str:
     return f"{name}(\n{body}  {suffix}"
 
 
-def rpc_method_signature(
+def call_signature(
     op: RouteDecl | NotificationDecl, *, model_name: Callable[[str], str]
-) -> RpcMethodSignature:
+) -> MethodSignature:
     params = None
     if op.params_model is not None and (
         isinstance(op, NotificationDecl) or op.params or op.accepts_extra_params
@@ -63,12 +63,12 @@ def rpc_method_signature(
             default = "" if any(p.required for p in op.params) else " = {}"
             params = f"params: {model}{default}"
     if isinstance(op, RouteDecl):
-        options = "options?: RpcRequestOptions"
+        options = "options?: WebSocketRequestOptions"
         result = "void" if is_null(op.result) else ts_type(op.result, model_name)
     else:
         options = "options?: { readonly signal?: AbortSignal }"
-        result = f"RpcStream<{ts_type(op.payload, model_name)}>"
-    return RpcMethodSignature(params, options, f"Promise<{result}>")
+        result = f"WebSocketStream<{ts_type(op.payload, model_name)}>"
+    return MethodSignature(params, options, f"Promise<{result}>")
 
 
 def stream_connections(streams: Iterable[BinaryStreamDecl]) -> list[str]:
@@ -165,29 +165,29 @@ def ts_type(
     raise TypeError(f"Unsupported type: {type(expression).__name__}")
 
 
-def stream_endpoint(stream: BinaryStreamDecl, rpc: str) -> str:
+def stream_endpoint(stream: BinaryStreamDecl, core: str) -> str:
     return _socket_endpoint(
         stream,
         f"binaryStreams.{typescript_identifier(stream.name)}",
-        rpc,
+        core,
         function="resolveStreamEndpoint",
     )
 
 
-def socket_handle_endpoint(socket: SocketDecl, rpc: str) -> str:
+def socket_handle_endpoint(socket: SocketDecl, core: str) -> str:
     return _socket_endpoint(
         socket,
         f"sockets.{typescript_identifier(socket.name)}",
-        rpc,
+        core,
         function="resolveSocketEndpoint",
     )
 
 
 def _socket_endpoint(
-    stream: BinaryStreamDecl | SocketDecl, info: str, rpc: str, *, function: str
+    stream: BinaryStreamDecl | SocketDecl, info: str, core: str, *, function: str
 ) -> str:
     indent = " " * 6
-    head = [info, f"{rpc}.variables"]
+    head = [info, f"{core}.variables"]
     if not stream.call_variables:
         inline = f"{indent}{function}({', '.join(head)}),"
         if len(inline) <= TS_WIDTH:

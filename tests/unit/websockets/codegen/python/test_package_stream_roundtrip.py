@@ -16,7 +16,7 @@ from fastapi_canon.websockets import (
 )
 from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
 from fastapi_canon.websockets.connection import Disconnect
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.testing import (
     InMemoryClientSocket,
     InMemorySocketFactory,
@@ -71,7 +71,7 @@ async def media(
     await output.send(b"bye")
 
 
-service = RpcDefinition()
+service = ServiceDefinition()
 service.stream("/uploads/audio", upload_audio)
 service.stream("/voice/{voice_session_id}/media", media)
 
@@ -124,11 +124,11 @@ class LoopbackStream:
         except Disconnect:
             code, reason = self._client.close_code, self._client.close_reason
             if code == 1000:
-                raise self._package.RpcStreamClosed("closed") from None
+                raise self._package.WebSocketStreamClosed("closed") from None
             failure = (
-                self._package.RpcStreamRefused
+                self._package.WebSocketStreamRefused
                 if code == 1008
-                else self._package.RpcStreamFailed
+                else self._package.WebSocketStreamFailed
             )
             raise failure(code, reason) from None
 
@@ -181,7 +181,7 @@ async def test_sink_sends_frames_and_ends_on_normal_exit(
 async def test_sink_end_reports_server_failures(client_package: ModuleType) -> None:
     client = _client(client_package, Recording())
 
-    with pytest.raises(client_package.RpcStreamFailed) as failure:
+    with pytest.raises(client_package.WebSocketStreamFailed) as failure:
         async with client.uploads.audio() as sink:
             await sink.send(b"fail")
 
@@ -202,7 +202,7 @@ async def test_sink_end_gives_up_when_the_server_never_closes(
 
         async def receive(self) -> bytes:
             await self.closed.wait()
-            raise client_package.RpcStreamClosed("closed")
+            raise client_package.WebSocketStreamClosed("closed")
 
         async def close(self) -> None:
             self.closed.set()
@@ -253,7 +253,7 @@ async def test_duplex_streams_send_and_receive_concurrently(
         await duplex.send(b"hello")
         assert await duplex.receive() == b"HELLO"
         await duplex.end_input()
-        with pytest.raises(client_package.RpcStreamClosed):
+        with pytest.raises(client_package.WebSocketStreamClosed):
             await duplex.send(b"late")
         assert [frame async for frame in duplex] == [b"bye"]
 
@@ -268,7 +268,7 @@ async def test_policy_violations_surface_as_refused_streams(
 ) -> None:
     client = _client(client_package, Recording())
 
-    with pytest.raises(client_package.RpcStreamRefused) as refused:
+    with pytest.raises(client_package.WebSocketStreamRefused) as refused:
         async with client.voice.media(voice_session_id=str(UUID(int=0))) as duplex:
             await duplex.receive()
 
@@ -297,7 +297,7 @@ async def test_openers_without_send_cannot_open_input_streams(
         UnusedTransport(), stream_opener=opener
     )
 
-    with pytest.raises(client_package.RpcStreamsUnavailableError, match="send"):
+    with pytest.raises(client_package.WebSocketStreamsUnavailableError, match="send"):
         async with client.uploads.audio():
             pass
     assert transport.closed

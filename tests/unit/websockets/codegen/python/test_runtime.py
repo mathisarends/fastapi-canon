@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 from pydantic import TypeAdapter
 
 from tests.fixtures.websockets import app_for
@@ -52,13 +52,13 @@ def runtime(generated_client: ModuleType) -> ModuleType:
 async def test_client_core_wraps_response_validation_with_the_route(
     runtime: ModuleType,
 ) -> None:
-    core = runtime.RpcClientCore(StubTransport("wrong"))
-    route = runtime.RpcRouteInfo(
+    core = runtime.WebSocketClientCore(StubTransport("wrong"))
+    route = runtime.WebSocketRouteInfo(
         method="math.count",
         result_adapter=TypeAdapter(int),
     )
 
-    with pytest.raises(runtime.RpcResponseValidationError) as raised:
+    with pytest.raises(runtime.WebSocketResponseValidationError) as raised:
         await core.request(route)
 
     assert raised.value.method == "math.count"
@@ -68,7 +68,7 @@ async def test_client_core_closes_an_owned_transport_once(
     runtime: ModuleType,
 ) -> None:
     transport = StubTransport()
-    core = runtime.RpcClientCore(transport)
+    core = runtime.WebSocketClientCore(transport)
 
     await core.close()
     await core.close()
@@ -77,12 +77,12 @@ async def test_client_core_closes_an_owned_transport_once(
 
 
 def test_server_info_resolves_declared_variables(runtime: ModuleType) -> None:
-    server = runtime.RpcServerInfo(
+    server = runtime.WebSocketServerInfo(
         name="control",
         url="wss://{host}/{sessionId}",
         variables={
-            "host": runtime.RpcServerVariable("api.example.com"),
-            "sessionId": runtime.RpcServerVariable("demo"),
+            "host": runtime.WebSocketServerVariable("api.example.com"),
+            "sessionId": runtime.WebSocketServerVariable("demo"),
         },
     )
 
@@ -90,7 +90,7 @@ def test_server_info_resolves_declared_variables(runtime: ModuleType) -> None:
 
 
 def test_server_info_rejects_unknown_variables(runtime: ModuleType) -> None:
-    server = runtime.RpcServerInfo(name="control", url="wss://example.com")
+    server = runtime.WebSocketServerInfo(name="control", url="wss://example.com")
 
     with pytest.raises(ValueError, match="Unknown variables"):
         server.resolve({"token": "secret"})
@@ -103,7 +103,7 @@ async def test_binary_websocket_stream_sends_and_receives_raw_frames(
     deployed["servers"] = [
         {
             "name": "control",
-            "url": "wss://api/rpc",
+            "url": "wss://api/ws",
             "x-canon-transport": {
                 "type": "websocket",
                 "messageEncoding": "json",
@@ -203,7 +203,7 @@ async def _drain(stream: AsyncIterator[dict[str, Any]]) -> list[dict[str, Any]]:
 async def test_subscribing_after_the_pump_ended_stops_instead_of_hanging(
     runtime: ModuleType,
 ) -> None:
-    core = runtime.RpcClientCore(ClosingTransport())
+    core = runtime.WebSocketClientCore(ClosingTransport())
 
     assert await _drain(core.notifications("tasks.updated")) == []
     assert await _drain(core.notifications("tasks.updated")) == []
@@ -212,11 +212,11 @@ async def test_subscribing_after_the_pump_ended_stops_instead_of_hanging(
 async def test_subscribing_after_the_pump_failed_reports_the_failure(
     runtime: ModuleType,
 ) -> None:
-    core = runtime.RpcClientCore(ClosingTransport(RuntimeError("socket died")))
+    core = runtime.WebSocketClientCore(ClosingTransport(RuntimeError("socket died")))
 
-    with pytest.raises(runtime.RpcTransportError):
+    with pytest.raises(runtime.WebSocketTransportError):
         await _drain(core.notifications("tasks.updated"))
-    with pytest.raises(runtime.RpcTransportError):
+    with pytest.raises(runtime.WebSocketTransportError):
         await _drain(core.notifications("tasks.updated"))
 
 
@@ -224,7 +224,7 @@ async def time_out_slow_call(runtime, transport, socket):
     transport._request_timeout = 0
     abandoned = asyncio.create_task(transport.request("slow"))
     first = await socket.sent.get()
-    with pytest.raises(runtime.RpcTransportError, match="timed out"):
+    with pytest.raises(runtime.WebSocketTransportError, match="timed out"):
         await abandoned
     transport._request_timeout = None
     return first
@@ -339,7 +339,7 @@ async def cancel_work(runtime, task, clock, waiting):
 
 async def expire_work(runtime, task, clock, waiting):
     clock.expire(waiting)
-    with pytest.raises(runtime.RpcRequestTimeoutError):
+    with pytest.raises(runtime.WebSocketRequestTimeoutError):
         await task
 
 
@@ -381,11 +381,11 @@ async def test_abandoned_call_cancels_server_once_and_preserves_local_outcome(
 
             socket.client_to_server.drop_when = record
 
-        app = RpcDefinition()
-        app.socket("/rpc", namespaces=[channel])
+        app = ServiceDefinition()
+        app.socket("/ws", namespaces=[channel])
         async with InMemorySocketFactory(app_for(app), configure=configure) as factory:
             transport = await websocket_runtime.WebSocketTransport.open(
-                "ws://test/rpc", socket_factory=factory, request_timeout=5
+                "ws://test/ws", socket_factory=factory, request_timeout=5
             )
             async with closed_on_exit(transport):
                 task = asyncio.create_task(transport.request("cancellation.work"))
@@ -474,7 +474,7 @@ async def test_close_before_cancellation_skips_control_on_original_and_new_socke
         task = asyncio.create_task(old.request("work"))
         await socket.sent.get()
         await old.close()
-        with pytest.raises(websocket_runtime.RpcConnectionLostError):
+        with pytest.raises(websocket_runtime.WebSocketConnectionLostError):
             await task
         new_socket = ControlledSocket()
         new = websocket_runtime.WebSocketTransport(new_socket, request_timeout=None)
@@ -507,8 +507,8 @@ async def test_late_response_from_a_served_endpoint_keeps_the_client_usable(
         async def fast() -> str:
             return "ok"
 
-        service = RpcDefinition()
-        service.socket("/rpc", namespaces=[channel])
+        service = ServiceDefinition()
+        service.socket("/ws", namespaces=[channel])
 
         def configure(socket, attempt):
             socket.server_to_client.hold()
@@ -517,7 +517,7 @@ async def test_late_response_from_a_served_endpoint_keeps_the_client_usable(
             app_for(service), configure=configure
         ) as factory:
             transport = await websocket_runtime.WebSocketTransport.open(
-                "ws://test/rpc", socket_factory=factory, request_timeout=None
+                "ws://test/ws", socket_factory=factory, request_timeout=None
             )
             async with closed_on_exit(transport), released_on_exit(release):
                 pending = asyncio.create_task(transport.request("resilience.slow"))
@@ -563,9 +563,11 @@ async def test_malformed_unknown_responses_still_fail_pending_calls(
         pending = asyncio.create_task(transport.request("pending"))
         await socket.sent.get()
         socket.inbox.put_nowait(json.dumps({"jsonrpc": "2.0", **payload}))
-        with pytest.raises(websocket_runtime.RpcTransportError):
+        with pytest.raises(websocket_runtime.WebSocketTransportError):
             await pending
-        assert isinstance(await transport.closed, websocket_runtime.RpcTransportError)
+        assert isinstance(
+            await transport.closed, websocket_runtime.WebSocketTransportError
+        )
         assert not transport._pending
 
 
@@ -575,13 +577,13 @@ async def test_blocked_send_is_inside_request_timeout_and_retires_transport(
     socket = ControlledSocket()
     socket.send_gate.clear()
     transport = websocket_runtime.WebSocketTransport(socket, request_timeout=0)
-    with pytest.raises(websocket_runtime.RpcTransportError, match="timed out"):
+    with pytest.raises(websocket_runtime.WebSocketTransportError, match="timed out"):
         async with asyncio.timeout(1):
             await transport.request("blocked")
     assert socket.closed
     assert not transport._pending
     assert transport._reader.done()
-    assert isinstance(await transport.closed, websocket_runtime.RpcTransportError)
+    assert isinstance(await transport.closed, websocket_runtime.WebSocketTransportError)
 
 
 async def test_cancel_during_send_preserves_cancellation_and_retires_transport(
@@ -611,8 +613,10 @@ async def test_deep_json_fails_all_client_calls_without_leaked_futures(
         await socket.sent.get()
     socket.inbox.put_nowait("[" * 100_000)
     outcomes = await asyncio.gather(*calls, return_exceptions=True)
-    assert all(isinstance(e, websocket_runtime.RpcTransportError) for e in outcomes)
-    assert isinstance(await transport.closed, websocket_runtime.RpcTransportError)
+    assert all(
+        isinstance(e, websocket_runtime.WebSocketTransportError) for e in outcomes
+    )
+    assert isinstance(await transport.closed, websocket_runtime.WebSocketTransportError)
     assert not transport._pending
     assert transport._reader.done()
     assert socket.closed
@@ -640,10 +644,10 @@ async def test_integer_digit_limit_is_a_protocol_failure_not_connection_loss(
             socket.inbox.put_nowait(
                 '{"jsonrpc":"2.0","id":1,"result":' + "9" * 641 + "}"
             )
-            with pytest.raises(websocket_runtime.RpcTransportError) as raised:
+            with pytest.raises(websocket_runtime.WebSocketTransportError) as raised:
                 await asyncio.wait_for(pending, 1)
             assert not isinstance(
-                raised.value, websocket_runtime.RpcConnectionLostError
+                raised.value, websocket_runtime.WebSocketConnectionLostError
             )
             assert await transport.closed is raised.value
             assert not transport._pending
@@ -666,15 +670,15 @@ async def test_socket_reset_is_a_client_error_with_cause_and_sent_state(
         call = asyncio.create_task(transport.request("inflight"))
         await socket.sent.get()
         broken.set()
-        with pytest.raises(websocket_runtime.RpcClientError) as raised:
+        with pytest.raises(websocket_runtime.WebSocketClientError) as raised:
             await call
-        assert isinstance(raised.value, websocket_runtime.RpcConnectionLostError)
+        assert isinstance(raised.value, websocket_runtime.WebSocketConnectionLostError)
         assert raised.value.sent is True
         assert raised.value.__cause__ is original
         closed = await transport.closed
-        assert isinstance(closed, websocket_runtime.RpcConnectionLostError)
+        assert isinstance(closed, websocket_runtime.WebSocketConnectionLostError)
         assert closed.__cause__ is original
-        with pytest.raises(websocket_runtime.RpcConnectionLostError) as unsent:
+        with pytest.raises(websocket_runtime.WebSocketConnectionLostError) as unsent:
             await transport.request("never sent")
         assert unsent.value.sent is False
         assert socket.sent.empty()
@@ -693,9 +697,9 @@ async def test_send_that_delivers_then_raises_is_never_classified_unsent(
 
     socket = Socket()
     transport = websocket_runtime.WebSocketTransport(socket, request_timeout=None)
-    with pytest.raises(websocket_runtime.RpcClientError) as raised:
+    with pytest.raises(websocket_runtime.WebSocketClientError) as raised:
         await transport.request("delivered")
-    assert isinstance(raised.value, websocket_runtime.RpcConnectionLostError)
+    assert isinstance(raised.value, websocket_runtime.WebSocketConnectionLostError)
     assert raised.value.sent is True
     assert raised.value.__cause__ is original
     assert (await socket.sent.get())["method"] == "delivered"
@@ -707,9 +711,9 @@ async def test_request_timeout_has_method_and_timeout_fields(websocket_runtime):
     socket = ControlledSocket()
     transport = websocket_runtime.WebSocketTransport(socket, request_timeout=0)
     async with closed_on_exit(transport):
-        with pytest.raises(websocket_runtime.RpcTransportError) as raised:
+        with pytest.raises(websocket_runtime.WebSocketTransportError) as raised:
             await transport.request("slow")
-        assert isinstance(raised.value, websocket_runtime.RpcRequestTimeoutError)
+        assert isinstance(raised.value, websocket_runtime.WebSocketRequestTimeoutError)
         assert raised.value.method == "slow"
         assert raised.value.timeout == 0
         assert not transport.closed.done()
@@ -721,7 +725,7 @@ async def test_unserializable_params_do_not_register_a_pending_request(
     socket = ControlledSocket()
     transport = websocket_runtime.WebSocketTransport(socket)
     async with closed_on_exit(transport):
-        with pytest.raises(websocket_runtime.RpcTransportError):
+        with pytest.raises(websocket_runtime.WebSocketTransportError):
             await transport.request("invalid", {"value": object()})
         assert not transport._pending
         assert not transport._sent
@@ -752,11 +756,11 @@ async def test_connect_errors_preserve_handshake_classification(
     async def factory(url, **kwargs):
         raise original
 
-    with pytest.raises(websocket_runtime.RpcClientError) as raised:
+    with pytest.raises(websocket_runtime.WebSocketClientError) as raised:
         await websocket_runtime.WebSocketTransport.open(
             "ws://test", socket_factory=factory
         )
-    assert isinstance(raised.value, websocket_runtime.RpcConnectError)
+    assert isinstance(raised.value, websocket_runtime.WebSocketConnectError)
     assert raised.value.permanent is permanent
     assert raised.value.status == status
     assert raised.value.code == code
@@ -780,21 +784,23 @@ async def test_served_close_preserves_code_in_requests_notifications_and_closed(
             )
             await asyncio.Event().wait()
 
-        app = RpcDefinition()
-        app.socket("/rpc", namespaces=[channel])
+        app = ServiceDefinition()
+        app.socket("/ws", namespaces=[channel])
         async with InMemorySocketFactory(app_for(app)) as factory:
             transport = await websocket_runtime.WebSocketTransport.open(
-                "ws://test/rpc", socket_factory=factory, request_timeout=None
+                "ws://test/ws", socket_factory=factory, request_timeout=None
             )
             notifications = transport.notifications()
             listening = asyncio.create_task(anext(notifications))
-            with pytest.raises(websocket_runtime.RpcClientError) as raised:
+            with pytest.raises(websocket_runtime.WebSocketClientError) as raised:
                 await transport.request("disconnect.fail")
-            assert isinstance(raised.value, websocket_runtime.RpcConnectionLostError)
+            assert isinstance(
+                raised.value, websocket_runtime.WebSocketConnectionLostError
+            )
             assert raised.value.code == 1011
             assert raised.value.reason == "server failure"
             assert raised.value.sent is True
-            with pytest.raises(websocket_runtime.RpcConnectionLostError):
+            with pytest.raises(websocket_runtime.WebSocketConnectionLostError):
                 await listening
             assert (await transport.closed).code == 1011
             await notifications.aclose()
@@ -810,8 +816,8 @@ async def test_simultaneous_interrupted_sends_keep_their_own_delivery_state(
         InMemorySocketFactory,
     )
 
-    app = RpcDefinition()
-    app.socket("/rpc", namespaces=[WebSocketNamespace("pending")])
+    app = ServiceDefinition()
+    app.socket("/ws", namespaces=[WebSocketNamespace("pending")])
     entered = asyncio.Queue()
 
     class ClientSocket(InMemoryClientSocket):
@@ -820,7 +826,7 @@ async def test_simultaneous_interrupted_sends_keep_their_own_delivery_state(
             await super().send(message)
 
     async with InMemorySocketFactory(app_for(app)) as factory:
-        socket = (await factory("ws://test/rpc")).server_socket
+        socket = (await factory("ws://test/ws")).server_socket
         socket.client_to_server.block()
         transport = websocket_runtime.WebSocketTransport(
             ClientSocket(socket), request_timeout=None
@@ -833,10 +839,11 @@ async def test_simultaneous_interrupted_sends_keep_their_own_delivery_state(
         await socket.close(ConnectionClose.INTERNAL_ERROR, "interrupted")
         outcomes = await asyncio.gather(*calls, return_exceptions=True)
         assert all(
-            isinstance(e, websocket_runtime.RpcConnectionLostError) for e in outcomes
+            isinstance(e, websocket_runtime.WebSocketConnectionLostError)
+            for e in outcomes
         )
         assert all(e.sent is True and e.code == 1011 for e in outcomes)
-        with pytest.raises(websocket_runtime.RpcConnectionLostError) as unsent:
+        with pytest.raises(websocket_runtime.WebSocketConnectionLostError) as unsent:
             await transport.request("never sent")
         assert unsent.value.sent is False
         await transport.closed
@@ -856,8 +863,10 @@ async def test_application_middleware_errors_retain_identity(runtime, phase):
             yield
             raise original
 
-    core = runtime.RpcClientCore(StubTransport(1), middleware=[Middleware()])
-    route = runtime.RpcRouteInfo(method="instrumented", result_adapter=TypeAdapter(int))
+    core = runtime.WebSocketClientCore(StubTransport(1), middleware=[Middleware()])
+    route = runtime.WebSocketRouteInfo(
+        method="instrumented", result_adapter=TypeAdapter(int)
+    )
     with pytest.raises(ValueError) as raised:
         await core.request(route)
     assert raised.value is original
@@ -895,7 +904,7 @@ async def test_static_transport_close_waits_for_all_and_finalizes_client(
                 await super().close()
 
         blocking = Blocking()
-        core = runtime.RpcClientCore({"first": Failing(), "second": blocking})
+        core = runtime.WebSocketClientCore({"first": Failing(), "second": blocking})
         closing = asyncio.create_task(core.close())
         await started.wait()
         release.set()
@@ -920,7 +929,7 @@ async def test_static_transport_close_preserves_caller_cancellation(
                 finally:
                     cancelled.set()
 
-        core = runtime.RpcClientCore({"first": Blocking(), "second": Blocking()})
+        core = runtime.WebSocketClientCore({"first": Blocking(), "second": Blocking()})
         closing = asyncio.create_task(core.close())
         await started.wait()
         closing.cancel()

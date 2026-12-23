@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi_canon import WebSocketNamespace
 from fastapi_canon.websockets import Limits, Middleware
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 
 from tests.fixtures.websockets import app_for
@@ -29,13 +29,13 @@ async def test_ping_bypasses_saturated_handlers_and_observation():
             entered.set()
             await release.wait()
 
-        service = RpcDefinition(
+        service = ServiceDefinition(
             limits=Limits(max_concurrency=1, max_pending_requests=1),
             middleware=[RequestRecorder()],
         )
-        service.socket("/rpc", namespaces=[channel])
+        service.socket("/ws", namespaces=[channel])
         async with InMemorySocketFactory(app_for(service)) as factory:
-            client = await factory("ws://test/rpc")
+            client = await factory("ws://test/ws")
             await client.send(
                 json.dumps({"jsonrpc": "2.0", "id": 1, "method": "test.work"})
             )

@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator, Mapping
 from typing import Any, Protocol
 
 
-class RpcTransport(Protocol):
+class ClientTransport(Protocol):
     """The connection the client speaks through."""
 
     async def request(

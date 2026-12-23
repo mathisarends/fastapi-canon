@@ -50,7 +50,7 @@ async def history() -> list[str]:
     return ["ls"]
 
 
-rpc = WebSocket("/rpc", namespaces=[terminal, jobs])
+websocket = WebSocket("/ws", namespaces=[terminal, jobs])
 app = Composition(
-    features=[Feature(name="terminal", routers=[router], sockets=[rpc])]
+    features=[Feature(name="terminal", routers=[router], sockets=[websocket])]
 ).build(FastAPI(title="Terminal"))

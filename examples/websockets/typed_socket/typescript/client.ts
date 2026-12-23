@@ -3,13 +3,13 @@
 // Regenerate it from the OpenRPC document instead.
 
 import {
-  RpcClientCore,
-  RpcTransportPool,
-  type RpcClientMiddleware,
-  type RpcConnectionState,
-  type RpcNotificationOverflowHandler,
-  type RpcTransport,
-  type RpcTransportSource,
+  WebSocketClientCore,
+  WebSocketTransportPool,
+  type WebSocketClientMiddleware,
+  type WebSocketConnectionState,
+  type WebSocketNotificationOverflowHandler,
+  type ClientTransport,
+  type WebSocketTransportSource,
 } from "./core.js";
 import {
   SocketConnectionStream,
@@ -32,57 +32,57 @@ import { Messages } from "./namespaces/index.js";
 export class TypedSocketClient {
   readonly messages: Messages;
 
-  readonly #rpc: RpcClientCore;
+  readonly #core: WebSocketClientCore;
 
   get closed(): Promise<unknown> {
-    return this.#rpc.closed;
+    return this.#core.closed;
   }
-  get state(): RpcConnectionState {
-    return this.#rpc.state;
+  get state(): WebSocketConnectionState {
+    return this.#core.state;
   }
-  get states(): ReadonlyMap<string, RpcConnectionState> {
-    return this.#rpc.states;
+  get states(): ReadonlyMap<string, WebSocketConnectionState> {
+    return this.#core.states;
   }
 
   get droppedNotifications(): number {
-    return this.#rpc.droppedNotifications;
+    return this.#core.droppedNotifications;
   }
 
   constructor(
     transport:
-      | RpcTransport
-      | Readonly<Record<ServerName, RpcTransport>>
-      | RpcTransportSource,
+      | ClientTransport
+      | Readonly<Record<ServerName, ClientTransport>>
+      | WebSocketTransportSource,
     options?: {
       readonly closeTransport?: boolean | undefined;
 
-      readonly middleware?: readonly RpcClientMiddleware[] | undefined;
+      readonly middleware?: readonly WebSocketClientMiddleware[] | undefined;
       readonly retryAttempts?: number | undefined;
       readonly retryAttemptTimeoutMs?: number | undefined;
       readonly notificationQueueSize?: number | undefined;
-      readonly onOverflow?: RpcNotificationOverflowHandler | undefined;
+      readonly onOverflow?: WebSocketNotificationOverflowHandler | undefined;
       readonly socketOpener?: SocketOpener | undefined;
       readonly variables?: Readonly<Record<string, string>> | undefined;
     },
   ) {
-    this.#rpc = new RpcClientCore(transport, {
+    this.#core = new WebSocketClientCore(transport, {
       ...options,
       supportsMetadata: true,
     });
-    this.messages = new Messages(this.#rpc);
+    this.messages = new Messages(this.#core);
   }
 
   /** Build a client on transports the caller owns, for tests and adapters. */
   static withTransports(
-    transports: RpcTransport | Readonly<Record<ServerName, RpcTransport>>,
+    transports: ClientTransport | Readonly<Record<ServerName, ClientTransport>>,
     options?: {
       readonly closeTransport?: boolean | undefined;
 
-      readonly middleware?: readonly RpcClientMiddleware[] | undefined;
+      readonly middleware?: readonly WebSocketClientMiddleware[] | undefined;
       readonly retryAttempts?: number | undefined;
       readonly retryAttemptTimeoutMs?: number | undefined;
       readonly notificationQueueSize?: number | undefined;
-      readonly onOverflow?: RpcNotificationOverflowHandler | undefined;
+      readonly onOverflow?: WebSocketNotificationOverflowHandler | undefined;
       readonly socketOpener?: SocketOpener | undefined;
       readonly variables?: Readonly<Record<string, string>> | undefined;
     },
@@ -105,11 +105,11 @@ export class TypedSocketClient {
       readonly consecutiveTimeoutLimit?: number | undefined;
       readonly notificationQueueSize?: number | undefined;
       readonly notificationOverflow?: "drop_oldest" | "close" | undefined;
-      readonly onOverflow?: RpcNotificationOverflowHandler | undefined;
+      readonly onOverflow?: WebSocketNotificationOverflowHandler | undefined;
       readonly socketFactory?: WebSocketFactory | undefined;
       readonly credentials?: WebSocketCredentialsProvider | undefined;
       readonly onCredentialsExpired?: ConstructorParameters<
-        typeof RpcTransportPool
+        typeof WebSocketTransportPool
       >[0]["onCredentialsExpired"];
       readonly reconnect?: boolean | undefined;
       readonly reconnectInitialDelayMs?: number | undefined;
@@ -120,14 +120,14 @@ export class TypedSocketClient {
       readonly onStateChange?:
         | ((
             server: ServerName,
-            state: RpcConnectionState,
+            state: WebSocketConnectionState,
             error?: unknown,
           ) => void)
         | undefined;
       readonly socketConnectionFactory?: SocketConnectionFactory | undefined;
       readonly socketQueueSize?: number | undefined;
 
-      readonly middleware?: readonly RpcClientMiddleware[] | undefined;
+      readonly middleware?: readonly WebSocketClientMiddleware[] | undefined;
       readonly retryAttempts?: number | undefined;
       readonly retryAttemptTimeoutMs?: number | undefined;
     } = {},
@@ -139,9 +139,9 @@ export class TypedSocketClient {
 
     const overrides: EndpointOverrides = { ...options.servers };
     if (options.url !== undefined) {
-      overrides["rpc"] ??= options.url;
+      overrides["websocket"] ??= options.url;
     }
-    const pool = new RpcTransportPool({
+    const pool = new WebSocketTransportPool({
       endpoints: [...resolveEndpoints(variables, overrides)],
       reconnect: options.reconnect,
       onCredentialsExpired: options.onCredentialsExpired,
@@ -218,7 +218,7 @@ export class TypedSocketClient {
   }
 
   close(): Promise<void> {
-    return this.#rpc.close();
+    return this.#core.close();
   }
 
   [Symbol.asyncDispose](): Promise<void> {

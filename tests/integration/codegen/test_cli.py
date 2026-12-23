@@ -45,11 +45,15 @@ def test_generate_and_read_only_check_use_specialized_manifests(project: Path) -
     assert generated.returncode == 0, generated.stderr + generated.stdout
     report = json.loads(generated.stdout)
     assert report["schema_version"] == 2
-    assert [step["name"] for step in report["steps"]] == ["contracts", "streams", "rpc"]
+    assert [step["name"] for step in report["steps"]] == [
+        "contracts",
+        "streams",
+        "websocket",
+    ]
     assert "private app output" not in generated.stdout + generated.stderr
     assert (project / "streams/.fastapi-canon-sse.json").is_file()
-    assert (project / "rpc/.canon-websockets-sdk.json").is_file()
-    assert (project / "rpc/namespaces/projects.py").is_file()
+    assert (project / "websocket/.canon-websockets-sdk.json").is_file()
+    assert (project / "websocket/namespaces/projects.py").is_file()
     before = _artifacts(project)
     checked = _run(project, "--check")
     assert checked.returncode == 0, checked.stdout + checked.stderr
@@ -60,7 +64,7 @@ def test_generate_and_read_only_check_use_specialized_manifests(project: Path) -
 
 
 @pytest.mark.parametrize(
-    "target,filename", [("streams", "models.py"), ("rpc", "models.py")]
+    "target,filename", [("streams", "models.py"), ("websocket", "models.py")]
 )
 def test_diff_selects_one_target_and_preserves_all_files(
     generated_project: Path, target: str, filename: str
@@ -104,10 +108,10 @@ def test_contract_drift_blocks_clients_and_removes_stale_contract_on_generation(
     assert report["steps"][0]["status"] == "drift"
     assert [step["status"] for step in report["steps"][1:]] == ["blocked", "blocked"]
     assert _artifacts(generated_project) == before
-    _remove_rpc(generated_project)
+    _remove_websocket(generated_project)
     config = generated_project / "fastapi-canon.toml"
     config.write_text(
-        config.read_text(encoding="utf-8").partition("[codegen.targets.rpc]")[0],
+        config.read_text(encoding="utf-8").partition("[codegen.targets.websocket]")[0],
         encoding="utf-8",
     )
     assert _run(generated_project).returncode == 0
@@ -121,7 +125,7 @@ def test_offline_does_not_import_the_application(generated_project: Path) -> Non
     )
     checked = _run(generated_project, "--offline", "--check")
     assert checked.returncode == 0, checked.stdout + checked.stderr
-    assert (generated_project / "rpc/client.py").is_file()
+    assert (generated_project / "websocket/client.py").is_file()
 
 
 def test_external_commands_run_from_config_root_and_report_drift(project: Path) -> None:
@@ -149,7 +153,7 @@ def test_external_error_does_not_hide_other_target_results(project: Path) -> Non
     steps = json.loads(result.stdout)["steps"]
     assert steps[-1]["status"] == "error"
     assert steps[1]["status"] == "updated"
-    assert (project / "rpc/client.py").is_file()
+    assert (project / "websocket/client.py").is_file()
 
 
 def test_native_check_runs_native_targets_without_external_commands(
@@ -166,7 +170,7 @@ def test_native_check_runs_native_targets_without_external_commands(
 
     assert checked.returncode == 0, checked.stdout + checked.stderr
     steps = json.loads(checked.stdout)["steps"]
-    assert [step["name"] for step in steps] == ["contracts", "streams", "rpc"]
+    assert [step["name"] for step in steps] == ["contracts", "streams", "websocket"]
     assert not (project / "external-ran.txt").exists()
 
 
@@ -174,7 +178,7 @@ def test_native_with_explicit_target_is_a_usage_error(
     project: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     result = _generate_from_config(
-        project / "fastapi-canon.toml", "--native", "--target", "rpc"
+        project / "fastapi-canon.toml", "--native", "--target", "websocket"
     )
 
     assert result == 2
@@ -259,8 +263,8 @@ def test_strict_sse_diagnostics_can_be_reviewed_before_any_generation(
     config = project / "fastapi-canon.toml"
     config.write_text(
         config.read_text().replace(
-            "[codegen.targets.rpc]",
-            'strict = true\ndiagnostics = "diagnostics.json"\n[codegen.targets.rpc]',
+            "[codegen.targets.websocket]",
+            'strict = true\ndiagnostics = "diagnostics.json"\n[codegen.targets.websocket]',
         ),
         encoding="utf-8",
     )
@@ -323,7 +327,7 @@ def test_invalid_sse_options_fail_without_writes(
     config = project / "fastapi-canon.toml"
     config.write_text(
         config.read_text().replace(
-            "[codegen.targets.rpc]", options + "\n[codegen.targets.rpc]"
+            "[codegen.targets.websocket]", options + "\n[codegen.targets.websocket]"
         ),
         encoding="utf-8",
     )
@@ -339,8 +343,8 @@ def test_sse_selection_never_hides_live_contract_drift(generated_project: Path) 
     config = generated_project / "fastapi-canon.toml"
     config.write_text(
         config.read_text().replace(
-            "[codegen.targets.rpc]",
-            f"include-operations = [{json.dumps(operation)}]\n[codegen.targets.rpc]",
+            "[codegen.targets.websocket]",
+            f"include-operations = [{json.dumps(operation)}]\n[codegen.targets.websocket]",
         ),
         encoding="utf-8",
     )
@@ -357,13 +361,13 @@ def test_sse_selection_never_hides_live_contract_drift(generated_project: Path) 
 def test_native_preflight_failure_leaves_contracts_and_clients_unwritten(
     project: Path,
 ) -> None:
-    _remove_rpc(project)
+    _remove_websocket(project)
     result = _run(project)
     assert result.returncode == 2
     assert "registered openrpc contract" in json.loads(result.stdout)["error"]
     assert not (project / "contracts").exists()
     assert not (project / "streams").exists()
-    assert not (project / "rpc").exists()
+    assert not (project / "websocket").exists()
 
 
 def test_specialized_ownership_removes_stale_files_and_preserves_handwritten_files(
@@ -402,18 +406,18 @@ contracts = "contracts"
 generator = "sse"
 language = "python"
 output = "streams"
-[codegen.targets.rpc]
+[codegen.targets.websocket]
 generator = "websockets"
 language = "python"
-output = "rpc"
-package = "rpc"
+output = "websocket"
+package = "websocket"
 client-name = "ProjectsClient"
 """,
         encoding="utf-8",
     )
 
 
-def _remove_rpc(root: Path) -> None:
+def _remove_websocket(root: Path) -> None:
     application = root / "application.py"
     source = application.read_text(encoding="utf-8")
     mount = ", sockets=[socket]"

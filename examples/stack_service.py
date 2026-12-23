@@ -80,12 +80,12 @@ def create_app() -> FastAPI:
         yield CounterEvent(value=counter.value)
 
     @counters.method("increment")
-    async def increment_rpc(
+    async def increment_websocket(
         increment_counter: Inject[IncrementCounter],
     ) -> IncrementResult:
         return IncrementResult(value=increment_counter())
 
-    ws = WebSocket("/rpc", namespaces=[counters])
+    ws = WebSocket("/ws", namespaces=[counters])
     feature = Feature(
         name="counter", routers=[router], sockets=[ws], providers=[StackProvider]
     )

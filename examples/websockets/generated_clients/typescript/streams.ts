@@ -3,9 +3,9 @@
 // Regenerate it from the OpenRPC document instead.
 
 import {
-  RpcStreamClosed,
-  RpcStreamFailed,
-  RpcStreamRefused,
+  WebSocketStreamClosed,
+  WebSocketStreamFailed,
+  WebSocketStreamRefused,
   openConnection,
   resolveEndpointUrl,
 } from "./core.js";
@@ -51,7 +51,7 @@ export type BinaryStreamOpener = (
 ) => Promise<BinaryStreamTransport>;
 
 /** Raised when the server did not close a completed upload in time. */
-export class RpcStreamTimeout extends Error {
+export class WebSocketStreamTimeout extends Error {
   readonly timeoutMs: number;
 
   constructor(timeoutMs: number) {
@@ -76,7 +76,7 @@ export class BinaryReceiver implements AsyncIterable<ArrayBuffer> {
     try {
       while (true) yield await this.receive();
     } catch (error) {
-      if (!(error instanceof RpcStreamClosed)) throw error;
+      if (!(error instanceof WebSocketStreamClosed)) throw error;
     }
   }
 
@@ -133,7 +133,7 @@ export class BinarySender {
 
   /**
    * End the input and wait until the server accepted it by closing. Rejects
-   * with `RpcStreamTimeout` after `timeoutMs` (default 30 s); pass `Infinity`
+   * with `WebSocketStreamTimeout` after `timeoutMs` (default 30 s); pass `Infinity`
    * to wait without a limit.
    */
   async end(options: { readonly timeoutMs?: number } = {}): Promise<void> {
@@ -144,7 +144,7 @@ export class BinarySender {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(
-        () => reject(new RpcStreamTimeout(timeoutMs)),
+        () => reject(new WebSocketStreamTimeout(timeoutMs)),
         timeoutMs,
       );
     });
@@ -163,7 +163,7 @@ export class BinarySender {
     try {
       await this.#transport.receive();
     } catch (error) {
-      if (error instanceof RpcStreamClosed) return;
+      if (error instanceof WebSocketStreamClosed) return;
       throw error;
     }
     throw new Error("The server sent a frame on a client-to-server stream");
@@ -178,8 +178,8 @@ export class BinarySender {
   }
 }
 
-function inputEnded(): RpcStreamClosed {
-  return new RpcStreamClosed("The binary input already ended");
+function inputEnded(): WebSocketStreamClosed {
+  return new WebSocketStreamClosed("The binary input already ended");
 }
 
 export type BinaryStreamInfo = {
@@ -321,7 +321,8 @@ export class BinaryWebSocketStream implements BinaryStreamTransport {
       const code = event?.code ?? 1000;
       if (code === 1000 || code === 1001) this.#end();
       else {
-        const failure = code === 1008 ? RpcStreamRefused : RpcStreamFailed;
+        const failure =
+          code === 1008 ? WebSocketStreamRefused : WebSocketStreamFailed;
         this.#fail(new failure(code, event?.reason ?? ""));
       }
     });
@@ -349,20 +350,26 @@ export class BinaryWebSocketStream implements BinaryStreamTransport {
 
   receive(): Promise<ArrayBuffer> {
     if (this.#closed)
-      return Promise.reject(new RpcStreamClosed("The binary stream is closed"));
+      return Promise.reject(
+        new WebSocketStreamClosed("The binary stream is closed"),
+      );
     return this.#frames.receive();
   }
 
   send(frame: BinaryFrame): Promise<void> {
     if (this.#closed)
-      return Promise.reject(new RpcStreamClosed("The binary stream is closed"));
+      return Promise.reject(
+        new WebSocketStreamClosed("The binary stream is closed"),
+      );
     this.#socket.send(frame);
     return Promise.resolve();
   }
 
   endInput(): Promise<void> {
     if (this.#closed)
-      return Promise.reject(new RpcStreamClosed("The binary stream is closed"));
+      return Promise.reject(
+        new WebSocketStreamClosed("The binary stream is closed"),
+      );
     const end: BinaryInputEnd = { type: "end" };
     this.#socket.send(JSON.stringify(end));
     return Promise.resolve();
@@ -377,7 +384,7 @@ export class BinaryWebSocketStream implements BinaryStreamTransport {
 
   #end(): void {
     this.#closed = true;
-    this.#frames.fail(new RpcStreamClosed("The binary stream is closed"));
+    this.#frames.fail(new WebSocketStreamClosed("The binary stream is closed"));
   }
 
   #fail(error: Error): void {

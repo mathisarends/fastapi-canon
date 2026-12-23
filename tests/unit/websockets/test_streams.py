@@ -12,11 +12,11 @@ from fastapi_canon.websockets import (
     ConnectionClose,
     Limits,
 )
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 from fastapi_canon.websockets.streams import (
-    RpcInputEnded,
-    RpcStreamDirection,
+    InputEnded,
+    StreamDirection,
 )
 
 from tests.fixtures.contracts import contract_of
@@ -52,8 +52,8 @@ class MediaOwners:
                 self._owners.discard(key)
 
 
-def _service(stream, path: str = "/stream", **options) -> RpcDefinition:
-    service = RpcDefinition()
+def _service(stream, path: str = "/stream", **options) -> ServiceDefinition:
+    service = ServiceDefinition()
     service.stream(path, stream, **options)
     return service
 
@@ -77,11 +77,11 @@ def test_direction_is_derived_from_the_handler_signature() -> None:
     ) -> None: ...
 
     streams = {stream.name: stream for stream in channel.streams}
-    assert streams["media.generated"].direction is RpcStreamDirection.SERVER_TO_CLIENT
-    assert streams["media.pushed"].direction is RpcStreamDirection.SERVER_TO_CLIENT
-    assert streams["media.uploaded"].direction is RpcStreamDirection.CLIENT_TO_SERVER
+    assert streams["media.generated"].direction is StreamDirection.SERVER_TO_CLIENT
+    assert streams["media.pushed"].direction is StreamDirection.SERVER_TO_CLIENT
+    assert streams["media.uploaded"].direction is StreamDirection.CLIENT_TO_SERVER
     assert streams["media.uploaded"].input_content_type == "audio/pcm"
-    assert streams["media.duplex"].direction is RpcStreamDirection.BIDIRECTIONAL
+    assert streams["media.duplex"].direction is StreamDirection.BIDIRECTIONAL
     assert streams["media.duplex"].input_content_type == "audio/pcm"
     assert streams["media.generated"].input_content_type is None
 
@@ -122,7 +122,7 @@ def test_stream_path_parameters_must_be_path_variables() -> None:
     async def upload(session_id: UUID, frames: Inject[BinaryInput]) -> None: ...
 
     with pytest.raises(ProtocolDefinitionError, match="session_id"):
-        RpcDefinition().stream("/uploads/{upload_id}", upload)
+        ServiceDefinition().stream("/uploads/{upload_id}", upload)
 
 
 def test_stream_path_parameters_reject_models() -> None:
@@ -146,7 +146,7 @@ def test_contract_describes_direction_and_input_content_type() -> None:
         frames: Inject[BinaryInput], output: Inject[BinaryOutput]
     ) -> None: ...
 
-    service = RpcDefinition()
+    service = ServiceDefinition()
     service.stream("/upload", upload)
     service.stream("/talk", talk)
     streams = {
@@ -177,7 +177,7 @@ async def test_client_to_server_frames_arrive_in_order_until_end() -> None:
         async for frame in frames:
             target.frames.append(frame)
         assert frames.ended
-        with pytest.raises(RpcInputEnded):
+        with pytest.raises(InputEnded):
             await frames.receive()
         target.completed = True
 

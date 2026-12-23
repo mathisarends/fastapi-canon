@@ -32,7 +32,7 @@ Fields you bind with `structlog.contextvars.bind_contextvars()` appear in the
 rest of that request, including the services it calls, and end with it.
 
 Canon WebSockets emit `websocket.connection` with a `connection_id` and
-`rpc.request` with a fresh `request_id` for each call. Handlers share these
+`websocket.request` with a fresh `request_id` for each call. Handlers share these
 IDs. The access records use route templates and registered method names.
 `slow_ms` applies to calls and HTTP requests. It excludes connection lifetimes.
 

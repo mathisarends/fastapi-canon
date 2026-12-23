@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 from fastapi_canon import Error, WebSocketNamespace, authenticated
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 from pydantic import BaseModel
 from starlette.requests import HTTPConnection
@@ -26,7 +26,7 @@ async def reconnects_with_fresh_headers(client_module, client, states):
 
 async def stops_on_denial(client_module, client, states):
     error = await asyncio.wait_for(client.closed, 1)
-    assert isinstance(error, client_module.RpcConnectError)
+    assert isinstance(error, client_module.WebSocketConnectError)
     assert error.permanent
 
 
@@ -58,8 +58,8 @@ async def test_expiry_refreshes_python_headers_or_stops_on_denial(
             raise PermissionError
         return Login()
 
-    service = RpcDefinition()
-    service.socket("/rpc", namespaces=[channel])
+    service = ServiceDefinition()
+    service.socket("/ws", namespaces=[channel])
     calls = 0
 
     async def headers():

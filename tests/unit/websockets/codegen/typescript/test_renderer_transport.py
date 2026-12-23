@@ -20,7 +20,7 @@ def test_transport_resilience_in_node(document: dict[str, Any], tmp_path: Path) 
     deployed = deepcopy(document)
     deployed["servers"] = [
         {
-            "name": "rpc",
+            "name": "websocket",
             "url": "ws://test",
             "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         }
@@ -36,11 +36,11 @@ def test_transport_resilience_in_node(document: dict[str, Any], tmp_path: Path) 
             """
             import { WebSocketTransport } from "./generated/transport";
             import {
-              RpcClientError, RpcConnectError, RpcConnectionLostError,
-              RpcRequestTimeoutError, RpcTransportError,
+              WebSocketClientError, WebSocketConnectError, WebSocketConnectionLostError,
+              WebSocketRequestTimeoutError, WebSocketTransportError,
               type WebSocketFactory,
             } from "./generated";
-            import { RpcClientCore, defineRoute } from "./generated/core";
+            import { WebSocketClientCore, defineRoute } from "./generated/core";
             const browserFactory: WebSocketFactory = url => new WebSocket(url);
             void browserFactory;
 
@@ -97,8 +97,14 @@ def test_transport_resilience_in_node(document: dict[str, Any], tmp_path: Path) 
                 const slow = transport.request("slow").then(
                   () => { throw new Error("slow call unexpectedly succeeded"); },
                   error => {
-                    assert(error instanceof RpcRequestTimeoutError, "untyped timeout");
-                    assert(error instanceof RpcTransportError, "wrong timeout base");
+                    assert(
+                      error instanceof WebSocketRequestTimeoutError,
+                      "untyped timeout",
+                    );
+                    assert(
+                      error instanceof WebSocketTransportError,
+                      "wrong timeout base",
+                    );
                     assert(error.method === "slow", "timeout lost method");
                     assert(error.timeout === 30_000, "timeout lost duration");
                   },
@@ -142,21 +148,24 @@ def test_transport_resilience_in_node(document: dict[str, Any], tmp_path: Path) 
                 const unsent = lost.request("unsent").catch(error => error);
                 const failures = await Promise.all([sent, unsent]);
                 for (const failure of failures) {
-                  assert(failure instanceof RpcConnectionLostError, "untyped loss");
-                  assert(failure instanceof RpcClientError, "wrong loss base");
+                  assert(
+                    failure instanceof WebSocketConnectionLostError,
+                    "untyped loss",
+                  );
+                  assert(failure instanceof WebSocketClientError, "wrong loss base");
                   assert(failure.code === 1011, "close code lost");
                   assert(failure.reason === "server failure", "reason lost");
                   assert(failure.cause === close, "original close cause lost");
                 }
-                assert(failures[0] instanceof RpcConnectionLostError,
+                assert(failures[0] instanceof WebSocketConnectionLostError,
                   "sent failure untyped");
-                assert(failures[1] instanceof RpcConnectionLostError,
+                assert(failures[1] instanceof WebSocketConnectionLostError,
                   "unsent failure untyped");
                 assert(failures[0].sent === true, "sent call marked unsent");
                 assert(failures[1].sent === false, "unsent call marked sent");
-                assert(await notification instanceof RpcConnectionLostError,
+                assert(await notification instanceof WebSocketConnectionLostError,
                   "notification lost its error type");
-                assert(await lost.closed instanceof RpcConnectionLostError,
+                assert(await lost.closed instanceof WebSocketConnectionLostError,
                   "closed lost its error type");
 
                 const sendSocket = new Socket();
@@ -166,7 +175,10 @@ def test_transport_resilience_in_node(document: dict[str, Any], tmp_path: Path) 
                   socketFactory: () => sendSocket,
                 });
                 const failure = await sending.request("delivered").catch(e => e);
-                assert(failure instanceof RpcConnectionLostError, "raw send failure");
+                assert(
+                  failure instanceof WebSocketConnectionLostError,
+                  "raw send failure",
+                );
                 assert(failure.sent === true, "partial send marked unsent");
                 assert(failure.cause === original, "send cause lost");
                 assert(sendSocket.sent.length === 1, "test frame wasn't delivered");
@@ -178,7 +190,10 @@ def test_transport_resilience_in_node(document: dict[str, Any], tmp_path: Path) 
                   const rejection = await WebSocketTransport.open("ws://test", {
                     socketFactory: () => { throw cause; },
                   }).catch(e => e);
-                  assert(rejection instanceof RpcConnectError, "raw connect failure");
+                  assert(
+                    rejection instanceof WebSocketConnectError,
+                    "raw connect failure",
+                  );
                   assert(rejection.permanent === (status !== 503), "wrong permanence");
                   assert(rejection.status === status, "handshake status lost");
                   assert(rejection.cause === cause, "handshake cause lost");
@@ -190,7 +205,10 @@ def test_transport_resilience_in_node(document: dict[str, Any], tmp_path: Path) 
                 }).catch(e => e);
                 opaqueSocket.emit("error", {});
                 const hidden = await opaque;
-                assert(hidden instanceof RpcConnectError, "opaque failure untyped");
+                assert(
+                  hidden instanceof WebSocketConnectError,
+                  "opaque failure untyped",
+                );
                 assert(hidden.status === undefined, "invented browser status");
                 assert(hidden.permanent === false, "opaque failure permanent");
 
@@ -201,7 +219,10 @@ def test_transport_resilience_in_node(document: dict[str, Any], tmp_path: Path) 
                 }).catch(e => e);
                 policySocket.emit("close", { code: 1008, reason: "policy" });
                 const refused = await policy;
-                assert(refused instanceof RpcConnectError, "policy failure untyped");
+                assert(
+                  refused instanceof WebSocketConnectError,
+                  "policy failure untyped",
+                );
                 assert(refused.code === 1008 && refused.permanent, "wrong policy");
 
                 const hookedSocket = new Socket();
@@ -213,11 +234,11 @@ def test_transport_resilience_in_node(document: dict[str, Any], tmp_path: Path) 
                 const invalidParams = await hookedTransport.request(
                   "invalid", circular,
                 ).catch(e => e);
-                assert(invalidParams instanceof RpcTransportError,
+                assert(invalidParams instanceof WebSocketTransportError,
                   "serialization error untyped");
                 assert(hookedSocket.readyState === 1, "serialization closed socket");
                 const applicationError = new Error("application middleware failed");
-                const core = new RpcClientCore(hookedTransport, { middleware: [{
+                const core = new WebSocketClientCore(hookedTransport, { middleware: [{
                   request() { throw applicationError; },
                 }] });
                 const hookFailure = await core.request(

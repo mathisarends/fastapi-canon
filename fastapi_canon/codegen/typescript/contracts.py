@@ -4,10 +4,10 @@ from typing import Any
 from fastapi_canon.codegen.http_contract import streams_events
 from fastapi_canon.errors import ConfigurationError
 
-from .rpc import rpc_transport
 from .schema import SchemaTypes
 from .transports import Transports, sse_transport
 from .webrtc import webrtc_transport
+from .websockets import websocket_transport
 
 
 def render_transports(
@@ -23,7 +23,7 @@ def render_transports(
     if streams_events(types.document):
         sse_transport(result, types)
     if "openrpc" in documents:
-        rpc_transport(
+        websocket_transport(
             result, documents["openrpc"], types, bindings=bindings, contract=contract
         )
     if "webrtc" in documents:

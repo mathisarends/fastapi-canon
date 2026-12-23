@@ -18,7 +18,7 @@ from fastapi_canon.websockets.path_params import (
     WebSocketPathParams,
     path_input_names,
 )
-from fastapi_canon.websockets.protocol import RpcProtocol
+from fastapi_canon.websockets.protocol import ServiceProtocol
 
 from .registration import RouterMount, mount_endpoint
 
@@ -99,7 +99,7 @@ def mount_socket(
     return mount_endpoint(router, endpoint, mount)
 
 
-def _websocket_path_model(protocol: RpcProtocol) -> type[BaseModel] | None:
+def _websocket_path_model(protocol: ServiceProtocol) -> type[BaseModel] | None:
     fields: dict[str, FieldInfo] = {}
     owners: dict[str, str] = {}
     inputs: dict[str, tuple[FieldInfo, str]] = {}
@@ -119,7 +119,7 @@ def _websocket_path_model(protocol: RpcProtocol) -> type[BaseModel] | None:
             if previous_input != field_input:
                 first, second = sorted((owners[field_name], operation))
                 msg = (
-                    f"RPC operations {first} and {second} declare path parameter "
+                    f"WebSocket operations {first} and {second} declare path parameter "
                     f"{field_name!r} with different input aliases"
                 )
                 raise ConfigurationError(msg)
@@ -133,7 +133,7 @@ def _websocket_path_model(protocol: RpcProtocol) -> type[BaseModel] | None:
                 else:
                     continue
                 msg = (
-                    f"RPC operations {owner} and {operation} declare path "
+                    f"WebSocket operations {owner} and {operation} declare path "
                     f"parameter {input_name!r} with different {difference}"
                 )
                 raise ConfigurationError(msg)

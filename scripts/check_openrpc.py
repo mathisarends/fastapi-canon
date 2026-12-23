@@ -24,7 +24,7 @@ def _main() -> None:
     parser.add_argument("schema", type=Path)
     args = parser.parse_args()
     document = json.loads(args.schema.read_text(encoding="utf-8"))
-    with tempfile.TemporaryDirectory(prefix="canon-rpc-consumer-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="canon-websocket-consumer-") as temporary:
         working = Path(temporary)
         python = working / "consumer_client"
         typescript = working / "typescript"

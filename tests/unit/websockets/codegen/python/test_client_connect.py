@@ -63,7 +63,7 @@ async def test_notifications_without_listener_do_not_close_transport(
 ) -> None:
     network = FakeNetwork(result={"text": "ok"})
     transport = await client_module.WebSocketTransport.open(
-        "wss://api.example.com/rpc",
+        "wss://api.example.com/ws",
         socket_factory=network,
         notification_queue_size=2,
     )
@@ -92,7 +92,7 @@ async def test_connect_opens_a_socket_only_for_the_server_that_is_used(
         result = await client.greeting.say(name="Mathis")
 
         assert result.text == "Hello, Mathis!"
-        assert network.urls == ["wss://stage.example.com/rpc"]
+        assert network.urls == ["wss://stage.example.com/ws"]
 
     assert all(socket.closed for socket in network.sockets)
 
@@ -107,8 +107,8 @@ async def test_connecting_eagerly_opens_every_declared_server(
         socket_factory=network,
     ):
         assert sorted(network.urls) == [
-            "wss://stage.example.com/rpc",
             "wss://stage.example.com/second",
+            "wss://stage.example.com/ws",
         ]
 
 
@@ -121,7 +121,7 @@ async def test_closed_signal_reports_unexpected_transport_failure(
         assert not client.closed.done()
         network.sockets[0]._replies.put_nowait("not json")
         failure = await asyncio.wait_for(client.closed, 1)
-        assert isinstance(failure, client_module.RpcTransportError)
+        assert isinstance(failure, client_module.WebSocketTransportError)
 
 
 async def test_closed_signal_completes_on_explicit_close(
@@ -187,9 +187,9 @@ async def test_reconnecting_call_fails_after_the_request_timeout(
         reachable = False
         network.sockets[0]._replies.put_nowait(ConnectionResetError("dropped"))
         async with asyncio.timeout(1):
-            while client.state != client_module.RpcConnectionState.RECONNECTING:
+            while client.state != client_module.WebSocketConnectionState.RECONNECTING:
                 await asyncio.sleep(0)
-        with pytest.raises(client_module.RpcRequestTimeoutError):
+        with pytest.raises(client_module.WebSocketRequestTimeoutError):
             await asyncio.wait_for(client.greeting.say(name="lost"), 1)
 
 
@@ -252,12 +252,12 @@ async def test_http_endpoint_override_is_converted_to_websocket(
 ) -> None:
     network = FakeNetwork({"text": "ok"})
     async with client_module.GreetingClient.connect(
-        servers={client_module.ServerName.PRIMARY: "https://stage.example.com/rpc"},
+        servers={client_module.ServerName.PRIMARY: "https://stage.example.com/ws"},
         socket_factory=network,
         lazy=True,
     ) as client:
         await client.greeting.say(name="Mathis")
-    assert network.urls == ["wss://stage.example.com/rpc"]
+    assert network.urls == ["wss://stage.example.com/ws"]
 
 
 async def test_single_server_http_url_is_converted(
@@ -268,7 +268,7 @@ async def test_single_server_http_url_is_converted(
     deployed["servers"] = [
         {
             "name": "primary",
-            "url": "wss://api.example.com/rpc",
+            "url": "wss://api.example.com/ws",
             "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         }
     ]
@@ -280,9 +280,9 @@ async def test_single_server_http_url_is_converted(
     with imported_package(tmp_path, package) as module:
         network = FakeNetwork()
         async with module.SingleClient.connect(
-            url="https://stage.example.com/rpc", socket_factory=network
+            url="https://stage.example.com/ws", socket_factory=network
         ):
-            assert network.urls == ["wss://stage.example.com/rpc"]
+            assert network.urls == ["wss://stage.example.com/ws"]
 
 
 async def test_a_single_server_can_be_pointed_somewhere_else(
@@ -292,13 +292,13 @@ async def test_a_single_server_can_be_pointed_somewhere_else(
 
     async with client_module.GreetingClient.connect(
         host="stage.example.com",
-        servers={client_module.ServerName.PRIMARY: "wss://localhost:8000/rpc"},
+        servers={client_module.ServerName.PRIMARY: "wss://localhost:8000/ws"},
         socket_factory=network,
         lazy=True,
     ) as client:
         await client.greeting.say(name="Mathis")
 
-        assert network.urls == ["wss://localhost:8000/rpc"]
+        assert network.urls == ["wss://localhost:8000/ws"]
 
 
 def test_an_endpoint_override_must_match_its_server(
@@ -306,7 +306,7 @@ def test_an_endpoint_override_must_match_its_server(
 ) -> None:
     mismatched = client_module.Endpoint(
         server=client_module.ServerName.SECONDARY,
-        url="wss://secondary.example.com/rpc",
+        url="wss://secondary.example.com/ws",
     )
 
     with pytest.raises(ValueError, match=r"Endpoint override.*declares"):

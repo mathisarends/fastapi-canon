@@ -102,7 +102,7 @@ def test_overlapping_streams_open_fresh_scopes_with_their_own_actor() -> None:
             resume.set()
         yield await read()
 
-    endpoint = WebSocket("/rpc", namespaces=[channel])
+    endpoint = WebSocket("/ws", namespaces=[channel])
     router.include_websocket(endpoint)
     app = Composition(
         features=[Feature(name="events", routers=[router], providers=[Services])]
@@ -110,7 +110,7 @@ def test_overlapping_streams_open_fresh_scopes_with_their_own_actor() -> None:
 
     with (
         TestClient(app) as client,
-        client.websocket_connect("/rpc", headers={"cookie": "user=alice"}) as socket,
+        client.websocket_connect("/ws", headers={"cookie": "user=alice"}) as socket,
     ):
         socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "events.open"})
         assert "streamId" in socket.receive_json()["result"]

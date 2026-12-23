@@ -5,29 +5,27 @@ from fastapi.params import Depends
 
 from fastapi_canon.integration import attach_route
 from fastapi_canon.websockets.connection import Connection
-from fastapi_canon.websockets.endpoints import RpcAnyEndpoint, RpcEndpoint
+from fastapi_canon.websockets.endpoints import AnyEndpoint, MethodEndpoint
 from fastapi_canon.websockets.protocol import (
-    RpcMethodDefinition,
-    RpcSubscriptionDefinition,
+    MethodDefinition,
+    SubscriptionDefinition,
 )
-from fastapi_canon.websockets.routes import RegisteredRpcRoute
+from fastapi_canon.websockets.routes import RegisteredRoute
 
 type _Roots = tuple[tuple[str, tuple[type[Any], ...] | None], ...]
-type _Operation = RpcMethodDefinition | RpcSubscriptionDefinition
+type _Operation = MethodDefinition | SubscriptionDefinition
 
 
-def attach_dependency_roots(
-    handler: Callable[..., Any], endpoint: RpcAnyEndpoint
-) -> None:
-    route = RegisteredRpcRoute(
+def attach_dependency_roots(handler: Callable[..., Any], endpoint: AnyEndpoint) -> None:
+    route = RegisteredRoute(
         lambda: _dependency_roots(endpoint),
-        _operation_gates(endpoint) if isinstance(endpoint, RpcEndpoint) else {},
+        _operation_gates(endpoint) if isinstance(endpoint, MethodEndpoint) else {},
     )
     attach_route(handler, route)
 
 
-def _dependency_roots(endpoint: RpcAnyEndpoint) -> _Roots:
-    if not isinstance(endpoint, RpcEndpoint):
+def _dependency_roots(endpoint: AnyEndpoint) -> _Roots:
+    if not isinstance(endpoint, MethodEndpoint):
         return ((endpoint.name, None),)
     path_model = endpoint.path_model
     available: frozenset[type[Any]] = (
@@ -41,7 +39,7 @@ def _dependency_roots(endpoint: RpcAnyEndpoint) -> _Roots:
     )
 
 
-def _operation_gates(endpoint: RpcEndpoint) -> dict[str, tuple[Depends, ...]]:
+def _operation_gates(endpoint: MethodEndpoint) -> dict[str, tuple[Depends, ...]]:
     return {
         operation.name: tuple(gate.step.dependency for gate in operation.gates)
         for operation in _operations(endpoint)
@@ -49,7 +47,7 @@ def _operation_gates(endpoint: RpcEndpoint) -> dict[str, tuple[Depends, ...]]:
     }
 
 
-def _operations(endpoint: RpcEndpoint) -> tuple[_Operation, ...]:
+def _operations(endpoint: MethodEndpoint) -> tuple[_Operation, ...]:
     protocol = endpoint.protocol
     return (*protocol.methods, *protocol.subscriptions)
 

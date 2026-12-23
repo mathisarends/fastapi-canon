@@ -33,7 +33,7 @@ async def get(task_id: int, repository: Inject[TaskRepository]) -> Task:
     return await repository.get(task_id)
 
 
-socket = WebSocket("/rpc", namespaces=[tasks])
+socket = WebSocket("/ws", namespaces=[tasks])
 ```
 
 The repository raises `TaskNotFound` and needs no Canon import. Message streams accept
@@ -46,7 +46,7 @@ streams share. Methods add their own:
 
 ```python
 tasks = WebSocketNamespace("tasks")
-socket = WebSocket("/rpc", namespaces=[tasks], raises=[permission_denied])
+socket = WebSocket("/ws", namespaces=[tasks], raises=[permission_denied])
 ```
 
 Every namespace of the socket inherits these errors. The most specific exception class
@@ -86,8 +86,8 @@ Python validates the fields against the generated models. TypeScript only types 
 | Failure | What generated clients raise |
 | --- | --- |
 | Declared error | Its own class, a `ProblemError` |
-| Undeclared exception or protocol error | `RpcRemoteError` with `code` |
-| Connection problem | [`RpcTransportError`](08-clients.md#errors-on-the-client) |
+| Undeclared exception or protocol error | `WebSocketRemoteError` with `code` |
+| Connection problem | [`WebSocketTransportError`](08-clients.md#errors-on-the-client) |
 
 ## Read errors on the wire
 

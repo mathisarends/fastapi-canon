@@ -109,7 +109,7 @@ def parse_binary_streams(
         *path, operation_name = name.split(".")
         streams.append(
             BinaryStreamDecl(
-                rpc_name=name,
+                wire_name=name,
                 operation_name=operation_name,
                 path=tuple(path),
                 url=url,
@@ -173,7 +173,7 @@ def parse_sockets(
         *path, operation_name = name.split(".")
         sockets.append(
             SocketDecl(
-                rpc_name=name,
+                wire_name=name,
                 operation_name=operation_name,
                 path=tuple(path),
                 url=url,

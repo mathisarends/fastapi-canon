@@ -23,7 +23,7 @@ from fastapi_canon.websockets import (
     Socket,
 )
 from fastapi_canon.websockets.adapters.opentelemetry import OpenTelemetry
-from fastapi_canon.websockets.definition import RpcDefinition
+from fastapi_canon.websockets.definition import ServiceDefinition
 from opentelemetry import baggage, trace
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
@@ -32,7 +32,7 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.sdk.trace.sampling import ALWAYS_OFF
 from opentelemetry.trace import SpanKind, StatusCode
-from tests.fixtures.rpc import server_for, socket_of
+from tests.fixtures.websocket_calls import server_for, socket_of
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.tasks import serve, served
 from tests.unit.websockets.testing import (
@@ -165,17 +165,17 @@ async def test_request_metadata_overrides_handshake_and_links_connection(provide
         async def ping() -> str:
             return "pong"
 
-        service = RpcDefinition(
+        service = ServiceDefinition(
             middleware=[
                 OpenTelemetry(
                     tracer_provider=tracer, meter_provider=meter, connection_spans=True
                 )
             ]
         )
-        service.socket("/rpc", namespaces=[channel])
+        service.socket("/ws", namespaces=[channel])
         handshake_id, request_id = "1" * 32, "2" * 32
         socket = InMemorySocket(
-            "/rpc", headers={"traceparent": f"00-{handshake_id}-{'3' * 16}-01"}
+            "/ws", headers={"traceparent": f"00-{handshake_id}-{'3' * 16}-01"}
         )
         async with served(service, socket):
             await socket.wait_handshake()
@@ -190,7 +190,7 @@ async def test_request_metadata_overrides_handshake_and_links_connection(provide
                 await socket.client_send(json.dumps(request))
                 assert json.loads(await socket.client_receive())["result"] == "pong"
         spans = exporter.get_finished_spans()
-        connection = next(span for span in spans if span.name == "WS /rpc")
+        connection = next(span for span in spans if span.name == "WS /ws")
         calls = [span for span in spans if span.name == "trace.ping"]
         assert calls[0].context.trace_id == int(request_id, 16)
         assert calls[0].parent.is_remote
@@ -220,7 +220,7 @@ async def test_remote_handshake_baggage_requires_opt_in(providers, include_bagga
     async def baggage_value() -> str | None:
         return baggage.get_baggage("tenant")
 
-    service = RpcDefinition(
+    service = ServiceDefinition(
         middleware=[
             OpenTelemetry(
                 tracer_provider=tracer,
@@ -229,9 +229,9 @@ async def test_remote_handshake_baggage_requires_opt_in(providers, include_bagga
             )
         ]
     )
-    service.socket("/rpc", namespaces=[channel])
+    service.socket("/ws", namespaces=[channel])
     async with WebSocketTestClient(
-        app_for(service), "/rpc", headers={"baggage": "tenant=private"}
+        app_for(service), "/ws", headers={"baggage": "tenant=private"}
     ) as client:
         result = await client.request("trace.baggage_value")
         assert result == ("private" if include_baggage else None)
@@ -252,11 +252,11 @@ async def test_subscription_metadata_parents_controls_and_generator(providers):
             yield 1
             await asyncio.Event().wait()
 
-        service = RpcDefinition(
+        service = ServiceDefinition(
             middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)]
         )
-        service.socket("/rpc", namespaces=[channel])
-        socket = InMemorySocket("/rpc")
+        service.socket("/ws", namespaces=[channel])
+        socket = InMemorySocket("/ws")
         async with served(service, socket):
             await socket.client_send(
                 json.dumps(
@@ -303,9 +303,11 @@ async def test_stream_tracing_and_metrics_are_live_and_parent_child(providers):
             yield b"one"
         await asyncio.Event().wait()
 
-    rpc = RpcDefinition(middleware=[instrumentation])
-    rpc.stream("/sessions/{session_id}/media", frames)
-    async with WebSocketTestClient(app_for(rpc), "/sessions/secret/media") as client:
+    mounted_service = ServiceDefinition(middleware=[instrumentation])
+    mounted_service.stream("/sessions/{session_id}/media", frames)
+    async with WebSocketTestClient(
+        app_for(mounted_service), "/sessions/secret/media"
+    ) as client:
         assert await client.next_frame() == b"one"
         assert total(reader, "canon.websocket.stream.frames") == 1
         assert total(reader, "canon.websocket.stream.bytes") == 3
@@ -334,11 +336,11 @@ async def test_duplex_counts_empty_messages_and_excludes_input_end(providers):
         async for frame in frames:
             await output.send(frame)
 
-    rpc = RpcDefinition(
+    mounted_service = ServiceDefinition(
         middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)]
     )
-    rpc.stream("/voice", echo)
-    async with WebSocketTestClient(app_for(rpc), "/voice") as client:
+    mounted_service.stream("/voice", echo)
+    async with WebSocketTestClient(app_for(mounted_service), "/voice") as client:
         for frame in (b"", b"abc"):
             await client.send_frame(frame)
             assert await client.next_frame() == frame
@@ -388,7 +390,7 @@ async def test_declared_error_is_reported_by_its_code(providers):
     assert span.attributes["error.type"] == "task_not_found"
     assert span.attributes["rpc.response.status_code"] == "-32000"
     failed = {"canon.websocket.outcome": "error"}
-    assert total(reader, "canon.websocket.rpc.calls", **failed) == 1
+    assert total(reader, "canon.websocket.calls", **failed) == 1
 
 
 @pytest.mark.parametrize("record_exceptions", [False, True])
@@ -403,7 +405,7 @@ async def test_stream_failures_preserve_original_exception(
         yield b"first"
         raise ValueError("private error text")
 
-    rpc = RpcDefinition(
+    mounted_service = ServiceDefinition(
         middleware=[
             OpenTelemetry(
                 tracer_provider=tracer,
@@ -412,8 +414,8 @@ async def test_stream_failures_preserve_original_exception(
             )
         ]
     )
-    rpc.stream("/broken", broken)
-    async with WebSocketTestClient(app_for(rpc), "/broken") as client:
+    mounted_service.stream("/broken", broken)
+    async with WebSocketTestClient(app_for(mounted_service), "/broken") as client:
         assert await client.next_frame() == b"first"
         await client.closed()
     (span,) = exporter.get_finished_spans()
@@ -455,8 +457,8 @@ async def test_requests_have_separate_spans_with_transport_parent(providers):
         call.context.span_id for call in calls
     }
     assert all(call.kind is SpanKind.SERVER for call in calls)
-    assert total(reader, "canon.websocket.rpc.calls") == 2
-    assert total(reader, "canon.websocket.rpc.active") == 0
+    assert total(reader, "canon.websocket.calls") == 2
+    assert total(reader, "canon.websocket.calls.active") == 0
 
 
 async def test_handshake_is_linked_without_parenting_calls_or_recording_unknown_names(
@@ -469,15 +471,15 @@ async def test_handshake_is_linked_without_parenting_calls_or_recording_unknown_
     async def ping() -> str:
         return "pong"
 
-    rpc = RpcDefinition(
+    mounted_service = ServiceDefinition(
         middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)]
     )
-    rpc.socket("/rpc", namespaces=[channel])
+    mounted_service.socket("/ws", namespaces=[channel])
     trace_id = "12345678901234567890123456789012"
     parent_id = "1234567890123456"
     async with WebSocketTestClient(
-        app_for(rpc),
-        "/rpc",
+        app_for(mounted_service),
+        "/ws",
         headers={"TraceParent": f"00-{trace_id}-{parent_id}-01"},
     ) as client:
         assert await client.request("demo.ping") == "pong"
@@ -489,7 +491,7 @@ async def test_handshake_is_linked_without_parenting_calls_or_recording_unknown_
     assert len({span.context.trace_id for span in calls}) == 2
     assert all(span.context.trace_id != int(trace_id, 16) for span in calls)
     assert all(span.links[0].context.span_id == int(parent_id, 16) for span in calls)
-    unknown = next(span for span in calls if span.name == "RPC")
+    unknown = next(span for span in calls if span.name == "jsonrpc")
     assert "rpc.method" not in unknown.attributes
     assert "attacker-controlled" not in str(unknown.attributes)
     assert unknown.status.status_code is StatusCode.ERROR
@@ -520,7 +522,7 @@ async def test_signal_settings_are_independent(providers, tracing, metrics):
     )
     await server.handle({"jsonrpc": "2.0", "id": 1, "method": "demo.ping"})
     assert bool(exporter.get_finished_spans()) is tracing
-    assert bool(points(reader, "canon.websocket.rpc.calls")) is metrics
+    assert bool(points(reader, "canon.websocket.calls")) is metrics
 
 
 async def test_excluded_connections_are_isolated(providers):
@@ -532,7 +534,7 @@ async def test_excluded_connections_are_isolated(providers):
         yield b"one"
         await asyncio.Event().wait()
 
-    rpc = RpcDefinition(
+    mounted_service = ServiceDefinition(
         middleware=[
             OpenTelemetry(
                 tracer_provider=tracer,
@@ -541,7 +543,7 @@ async def test_excluded_connections_are_isolated(providers):
             )
         ]
     )
-    rpc.stream("/excluded", frames)
+    mounted_service.stream("/excluded", frames)
     other = WebSocketNamespace("other")
 
     @other.stream()
@@ -549,8 +551,8 @@ async def test_excluded_connections_are_isolated(providers):
         yield b"two"
         await asyncio.Event().wait()
 
-    rpc.stream("/included", other_frames)
-    app = app_for(rpc)
+    mounted_service.stream("/included", other_frames)
+    app = app_for(mounted_service)
     async with (
         WebSocketTestClient(app, "/excluded") as excluded,
         WebSocketTestClient(app, "/included") as included,
@@ -563,7 +565,7 @@ async def test_excluded_connections_are_isolated(providers):
     ]
 
 
-def test_composed_apps_add_real_rpc_spans_and_clean_up(providers):
+def test_composed_apps_add_real_websocket_spans_and_clean_up(providers):
     tracer, meter, exporter, reader = providers
     demo = WebSocketNamespace("demo")
 
@@ -572,13 +574,13 @@ def test_composed_apps_add_real_rpc_spans_and_clean_up(providers):
         return "pong"
 
     endpoint = WebSocket(
-        "/rpc",
+        "/ws",
         namespaces=[demo],
         middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)],
     )
     feature = Feature(name="demo", sockets=[endpoint])
     web = Composition(features=[feature]).build(FastAPI())
-    with TestClient(web) as client, client.websocket_connect("/rpc") as socket:
+    with TestClient(web) as client, client.websocket_connect("/ws") as socket:
         socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "demo.ping"})
         assert socket.receive_json()["result"] == "pong"
     spans = [span for span in exporter.get_finished_spans() if span.name == "demo.ping"]
@@ -592,7 +594,7 @@ import sys
 import fastapi
 
 # Required FastAPI versions may have their own OTel dependency. Isolate the
-# RPC integration check after framework startup, then block fresh OTel imports.
+# WebSocket integration check after framework startup, then block fresh OTel imports.
 for name in list(sys.modules):
     if name == "opentelemetry" or name.startswith("opentelemetry."):
         del sys.modules[name]
@@ -632,11 +634,11 @@ async def test_metrics_work_with_trace_sampling_disabled(providers, unsampled_tr
     async def frames() -> AsyncIterator[bytes]:
         yield b"one"
 
-    rpc = RpcDefinition(
+    mounted_service = ServiceDefinition(
         middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)]
     )
-    rpc.stream("/media", frames)
-    await serve(rpc, InMemorySocket("/media"))
+    mounted_service.stream("/media", frames)
+    await serve(mounted_service, InMemorySocket("/media"))
     assert total(reader, "canon.websocket.stream.frames") == 1
 
 
@@ -649,11 +651,11 @@ async def test_subscription_control_calls_are_instrumented(providers):
         yield 1
         await asyncio.Event().wait()
 
-    rpc = RpcDefinition(
+    mounted_service = ServiceDefinition(
         middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)]
     )
-    rpc.socket("/rpc", namespaces=[channel])
-    async with WebSocketTestClient(app_for(rpc), "/rpc") as client:
+    mounted_service.socket("/ws", namespaces=[channel])
+    async with WebSocketTestClient(app_for(mounted_service), "/ws") as client:
         subscription = await client.request("updates.values.open")
         await client.next_notification()
         await client.request("updates.values.cancel", subscription)
@@ -664,11 +666,9 @@ async def test_subscription_control_calls_are_instrumented(providers):
         "updates.values.cancel",
         "updates.values.cancel",
     ]
-    assert total(reader, "canon.websocket.rpc.calls") == 3
+    assert total(reader, "canon.websocket.calls") == 3
     assert (
-        total(
-            reader, "canon.websocket.rpc.calls", **{"canon.websocket.outcome": "error"}
-        )
+        total(reader, "canon.websocket.calls", **{"canon.websocket.outcome": "error"})
         == 1
     )
     assert total(reader, "canon.websocket.notifications") == 1
@@ -690,18 +690,18 @@ async def test_request_exclusion_and_optional_connection_span(providers):
             isinstance(scope, RequestScope) and scope.request.request_id == 1
         ),
     )
-    rpc = RpcDefinition(middleware=[instrumentation])
-    rpc.socket("/rpc", namespaces=[channel])
-    async with WebSocketTestClient(app_for(rpc), "/rpc") as client:
+    mounted_service = ServiceDefinition(middleware=[instrumentation])
+    mounted_service.socket("/ws", namespaces=[channel])
+    async with WebSocketTestClient(app_for(mounted_service), "/ws") as client:
         assert await client.request("demo.ping") == "pong"
         assert await client.request("demo.ping") == "pong"
     spans = {span.name: span for span in exporter.get_finished_spans()}
-    assert set(spans) == {"WS /rpc", "demo.ping"}
+    assert set(spans) == {"WS /ws", "demo.ping"}
     assert spans["demo.ping"].parent is None
     assert (
-        spans["demo.ping"].links[0].context.span_id == spans["WS /rpc"].context.span_id
+        spans["demo.ping"].links[0].context.span_id == spans["WS /ws"].context.span_id
     )
-    assert total(reader, "canon.websocket.rpc.calls") == 1
+    assert total(reader, "canon.websocket.calls") == 1
 
 
 @pytest.mark.parametrize("failed_send", [False, True])
@@ -719,14 +719,14 @@ async def test_failed_sends_and_invalid_input_are_not_counted(providers, failed_
         async def send_bytes(self, data):
             raise RuntimeError("send failed")
 
-    rpc = RpcDefinition(
+    mounted_service = ServiceDefinition(
         middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)]
     )
-    rpc.stream("/media", frames, limits=Limits(max_message_bytes=2))
+    mounted_service.stream("/media", frames, limits=Limits(max_message_bytes=2))
     socket = Socket("/media")
     if not failed_send:
         await socket.client_send(b"too large")
-    await serve(rpc, socket)
+    await serve(mounted_service, socket)
     assert total(reader, "canon.websocket.stream.frames") == 0
     assert total(reader, "canon.websocket.streams.active") == 0
     assert total(reader, "canon.websocket.connections.active") == 0
@@ -747,15 +747,15 @@ def waiting_app(tracer, meter):
         await socket.send("ready")
         await socket.receive()
 
-    rpc = RpcDefinition(
+    mounted_service = ServiceDefinition(
         middleware=[
             OpenTelemetry(
                 tracer_provider=tracer, meter_provider=meter, connection_spans=True
             )
         ]
     )
-    rpc.socket("/demo", wait)
-    return app_for(rpc)
+    mounted_service.socket("/demo", wait)
+    return app_for(mounted_service)
 
 
 def test_sockets_measure_live_connections_and_accepted_duration(providers):
@@ -805,15 +805,17 @@ def test_peer_disconnects_keep_the_connection_span_successful(providers):
 
 async def test_refused_handshakes_are_counted_by_code(providers):
     tracer, meter, exporter, reader = providers
-    rpc = RpcDefinition(
+    mounted_service = ServiceDefinition(
         middleware=[
             OpenTelemetry(
                 tracer_provider=tracer, meter_provider=meter, connection_spans=True
             )
         ]
     )
-    rpc.socket("/rpc", namespaces=[WebSocketNamespace("demo")], subprotocol="demo.v1")
-    await refused_handshake(app_for(rpc), "/rpc")
+    mounted_service.socket(
+        "/ws", namespaces=[WebSocketNamespace("demo")], subprotocol="demo.v1"
+    )
+    await refused_handshake(app_for(mounted_service), "/ws")
     (point,) = points(reader, "canon.websocket.connections")
     assert point.value == 1
     assert point.attributes["canon.websocket.outcome"] == "http_400"

@@ -1,6 +1,6 @@
 # Contracts and client generation
 
-For one client with HTTP, SSE and RPC, use the [app SDK](../../06-codegen.md).
+For one client with HTTP, SSE and WebSockets, use the [app SDK](../../06-codegen.md).
 This page covers the standalone SSE clients. Install `fastapi-canon[codegen]`.
 
 ## Export and generate

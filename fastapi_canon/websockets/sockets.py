@@ -18,7 +18,7 @@ from .connection import (
     ConnectionClose,
     Disconnect,
     Limits,
-    RpcWebSocket,
+    WebSocketConnection,
 )
 from .errors import ProtocolDefinitionError
 from .socket_messages import SocketMessages
@@ -102,7 +102,7 @@ class Socket(Generic[_IncomingT, _OutgoingT]):
         "_socket",
     )
 
-    _socket: RpcWebSocket
+    _socket: WebSocketConnection
     _connection: Connection
     _messages: tuple[MessageType, ...]
     _protocol: SocketProtocol | None
@@ -120,7 +120,7 @@ class Socket(Generic[_IncomingT, _OutgoingT]):
     @classmethod
     def create(
         cls,
-        socket: RpcWebSocket,
+        socket: WebSocketConnection,
         connection: Connection,
         messages: tuple[MessageType, ...],
         *,
