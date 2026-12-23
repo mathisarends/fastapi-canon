@@ -10,6 +10,11 @@ from fastapi_canon.openapi import export_openapi
 
 type Document = dict[str, Any]
 
+_DIALECTS = {
+    "3.1": "https://spec.openapis.org/oas/3.1/dialect/base",
+    "3.2": "https://spec.openapis.org/oas/3.2/dialect/2026-02-26",
+}
+
 
 class ContractError(ConfigurationError):
     pass
@@ -75,8 +80,9 @@ def validate_contract(document: Document) -> None:
             "Install fastapi-canon[codegen] to validate contracts"
         ) from exc
 
+    version = "3.1" if str(document.get("openapi", "")).startswith("3.1.") else "3.2"
     meta = json.loads(
-        files(__package__).joinpath("schemas/openapi-3.2.json").read_text()
+        files(__package__).joinpath(f"schemas/openapi-{version}.json").read_text()
     )
     errors = sorted(
         Draft202012Validator(meta).iter_errors(document),  # pyright: ignore[reportUnknownMemberType]  # jsonschema exposes an untyped validator factory.
@@ -85,11 +91,11 @@ def validate_contract(document: Document) -> None:
     if errors:
         error = errors[0]
         raise ContractError(
-            f"Invalid OpenAPI 3.2 at {error.json_path}: {error.message}"
+            f"Invalid OpenAPI {version} at {error.json_path}: {error.message}"
         )
     dialect = document.get("jsonSchemaDialect", "")
     if dialect and dialect not in {
-        "https://spec.openapis.org/oas/3.2/dialect/2026-02-26",
+        _DIALECTS[version],
         "https://json-schema.org/draft/2020-12/schema",
     }:
         raise ContractError(f"Unsupported JSON Schema dialect: {dialect}")

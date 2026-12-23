@@ -14,15 +14,32 @@ def export_openapi(app: FastAPI) -> dict[str, Any]:
     version = document.get("openapi", "")
     if not version.startswith(("3.1.", "3.2.")):
         raise ConfigurationError(f"Expected OpenAPI 3.1 or 3.2, got {version!r}")
-    if (
-        document.get("jsonSchemaDialect")
-        == "https://spec.openapis.org/oas/3.1/dialect/base"
-    ):
-        document["jsonSchemaDialect"] = (
-            "https://spec.openapis.org/oas/3.2/dialect/2026-02-26"
-        )
-    document["openapi"] = "3.2.0"
+    if version.startswith("3.1.") and _declares_item_schema(document):
+        if (
+            document.get("jsonSchemaDialect")
+            == "https://spec.openapis.org/oas/3.1/dialect/base"
+        ):
+            document["jsonSchemaDialect"] = (
+                "https://spec.openapis.org/oas/3.2/dialect/2026-02-26"
+            )
+        document["openapi"] = "3.2.0"
     return document
+
+
+def _declares_item_schema(node: object) -> bool:
+    match node:
+        case dict():
+            content = node.get("content")
+            if isinstance(content, dict) and any(
+                isinstance(media, dict) and "itemSchema" in media
+                for media in content.values()
+            ):
+                return True
+            return any(_declares_item_schema(value) for value in node.values())
+        case list():
+            return any(_declares_item_schema(value) for value in node)
+        case _:
+            return False
 
 
 def _validate_app(app: object) -> None:
