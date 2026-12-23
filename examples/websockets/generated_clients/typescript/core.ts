@@ -113,6 +113,12 @@ export type WebSocketRequestOptions = {
   readonly metadata?: Readonly<Record<string, string>> | undefined;
 };
 
+type MessageStreamOptions = {
+  readonly signal?: AbortSignal | undefined;
+  /** Runs after a reconnect reopened the stream, before its next message. */
+  readonly onReopen?: (() => void | Promise<void>) | undefined;
+};
+
 export type WebSocketConnectionState =
   "connecting" | "connected" | "reconnecting" | "closed";
 
@@ -296,6 +302,26 @@ function credentialsExpired(error: unknown): boolean {
   );
 }
 
+const handshakeFailures = new WeakSet<WebSocketConnectError>();
+
+/** Tells a failed handshake apart from an attempt that never sent one. */
+export function handshakeFailed(event: unknown): WebSocketConnectError {
+  const error = WebSocketConnectError.fromCause(event);
+  handshakeFailures.add(error);
+  return error;
+}
+
+/** A browser reports a refused handshake without a status or close code. */
+function handshakeRefused(error: WebSocketClientError): boolean {
+  return (
+    error instanceof WebSocketConnectError &&
+    handshakeFailures.has(error) &&
+    (error.status === 401 ||
+      (error.status === undefined &&
+        (error.code === undefined || error.code === 1006)))
+  );
+}
+
 /**
  * One transport per server, opened on first use.
  *
@@ -318,6 +344,7 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
   readonly #states = new Map<string, WebSocketConnectionState>();
   readonly #failures = new Map<string, unknown>();
   readonly reconnect: boolean;
+  readonly #lazy: boolean;
   readonly requestTimeoutMs?: number | undefined;
   readonly #initialDelayMs: number;
   readonly #maxDelayMs: number;
@@ -356,6 +383,8 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
       signal: AbortSignal,
     ) => Promise<ClientTransport>;
     readonly reconnect?: boolean | undefined;
+    /** Sockets open on first use, so reconnecting covers the first connection. */
+    readonly lazy?: boolean | undefined;
     readonly onCredentialsExpired?: WebSocketCredentialRenewal | undefined;
     readonly reconnectInitialDelayMs?: number | undefined;
     readonly reconnectMaxDelayMs?: number | undefined;
@@ -376,6 +405,7 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
     );
     this.#open = options.open;
     this.reconnect = options.reconnect ?? false;
+    this.#lazy = options.lazy ?? false;
     this.#onCredentialsExpired = options.onCredentialsExpired;
     this.requestTimeoutMs =
       options.requestTimeoutMs === null
@@ -534,15 +564,11 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
     const endpoint = this.#endpoints.get(name) as PoolEndpoint;
     let delay = this.#initialDelayMs;
     let attempts = 0;
+    let renewed = false;
     try {
       if (this.#pendingRenewals.delete(name) && this.#onCredentialsExpired) {
-        const renew = this.#onCredentialsExpired;
-        const signal = closing.signal;
-        const renewal = Promise.resolve().then(() => {
-          signal.throwIfAborted();
-          return renew({ endpoint, signal });
-        });
-        await withTimeout(renewal, undefined, name, signal);
+        renewed = true;
+        await this.#renew(endpoint, closing.signal);
       }
       while (!this.#closed) {
         attempts++;
@@ -589,7 +615,20 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
               ? cause
               : WebSocketConnectError.fromCause(cause);
           if (
-            !recovering ||
+            !renewed &&
+            this.#onCredentialsExpired &&
+            handshakeRefused(error)
+          ) {
+            renewed = true;
+            try {
+              await this.#renew(endpoint, closing.signal);
+              continue;
+            } catch {
+              if (this.#closed) throw this.#closedError();
+            }
+          }
+          if (
+            (!recovering && !this.#lazy) ||
             !this.reconnect ||
             !this.#retryable(error) ||
             (this.#maxAttempts !== undefined && attempts >= this.#maxAttempts)
@@ -603,6 +642,7 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
               "reconnectRandom must return a value between 0 and 1",
             );
           }
+          this.#transition(name, "reconnecting", error);
           await this.#pause(delay * fraction, closing.signal);
           delay = Math.min(this.#maxDelayMs, delay * 2);
         }
@@ -612,6 +652,15 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
       if (this.#controllers.get(name) === closing)
         this.#controllers.delete(name);
     }
+  }
+
+  #renew(endpoint: PoolEndpoint, signal: AbortSignal): Promise<void> {
+    const renew = this.#onCredentialsExpired as WebSocketCredentialRenewal;
+    const renewal = Promise.resolve().then(() => {
+      signal.throwIfAborted();
+      return renew({ endpoint, signal });
+    });
+    return withTimeout(renewal, undefined, endpoint.server, signal);
   }
 
   #pause(delay: number, signal: AbortSignal): Promise<void> {
@@ -1347,8 +1396,9 @@ export class WebSocketClientCore {
   async openMessageStream<Payload>(
     route: WebSocketNotificationInfo<Payload>,
     params?: object,
-    signal?: AbortSignal,
+    options?: MessageStreamOptions,
   ): Promise<WebSocketStream<Payload>> {
+    const signal = options?.signal;
     const iterator = cancellableNotifications((closing) =>
       this.#remoteValues(
         route,
@@ -1358,10 +1408,12 @@ export class WebSocketClientCore {
             ? [signal, closing, this.#closing.signal]
             : [closing, this.#closing.signal],
         ),
+        options?.onReopen,
       ),
     )[Symbol.asyncIterator]();
     try {
       const opened = await iterator.next();
+      signal?.throwIfAborted();
       if (opened.done || opened.value !== streamOpened)
         throw new WebSocketTransportError("Invalid stream opening");
       const stream = new WebSocketStream<Payload>(iterator);
@@ -1384,8 +1436,9 @@ export class WebSocketClientCore {
 
   async *#remoteValues<Payload>(
     route: WebSocketNotificationInfo<Payload>,
-    params?: object,
-    signal?: AbortSignal,
+    params: object | undefined,
+    signal: AbortSignal,
+    onReopen?: () => void | Promise<void>,
   ): AsyncGenerator<Payload | typeof streamOpened> {
     let opened = false;
     const overflow = { dropped: 0, warned: false };
@@ -1441,6 +1494,13 @@ export class WebSocketClientCore {
         if (!opened) {
           opened = true;
           yield streamOpened;
+        } else if (onReopen !== undefined) {
+          await withTimeout(
+            Promise.resolve().then(onReopen),
+            undefined,
+            route.method,
+            signal,
+          );
         }
         for await (const message of subscriber.queue.iterate(signal)) {
           if (this.#closed) return;

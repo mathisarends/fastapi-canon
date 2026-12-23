@@ -81,12 +81,18 @@ async def test_generated_python_subscription_errors_are_typed(
                 InMemorySocketFactory(app_for(service)) as socket_factory,
                 module.SessionClient.connect(socket_factory=socket_factory) as client,
             ):
-                stream = client.session.events()
+                reopened = asyncio.Event()
+
+                async def on_reopen() -> None:
+                    reopened.set()
+
+                stream = client.session.events(on_reopen=on_reopen)
                 async with aclosing(stream):
                     assert (await asyncio.wait_for(anext(stream), 1)).value == "first"
                     with pytest.raises(getattr(module, error_name)) as caught:
                         await asyncio.wait_for(anext(stream), 1)
                     assert caught.value.code == code
+                    assert not reopened.is_set()
                     problem = getattr(caught.value, "problem", None)
                     assert getattr(problem, "resource_id", None) == resource_id
 
@@ -241,17 +247,36 @@ async def test_subscription_resubscribes_after_reconnect(tmp_path: Path) -> None
         return socket
 
     with imported_package(tmp_path, package) as module:
+        reopened: list[int] = []
+
+        async def on_reopen() -> None:
+            await asyncio.sleep(0)
+            reopened.append(len(sockets))
+
         async with module.SessionClient.connect(
             socket_factory=socket_factory,
             reconnect=True,
             reconnect_initial_delay=0.001,
         ) as client:
-            stream = client.session.events(session_id="abc")
+            stream = client.session.events(session_id="abc", on_reopen=on_reopen)
             async with aclosing(stream):
                 assert (await asyncio.wait_for(anext(stream), 1)).value == "1"
+                assert reopened == []
                 sockets[0].frames.put_nowait(ConnectionResetError("dropped"))
                 assert (await asyncio.wait_for(anext(stream), 1)).value == "2"
+                assert reopened == [2]
+            assert reopened == [2]
             assert sockets[1].methods == [
                 "session.events.open",
                 "session.events.cancel",
             ]
+
+            async def fail() -> None:
+                raise LookupError("snapshot failed")
+
+            stream = client.session.events(session_id="abc", on_reopen=fail)
+            async with aclosing(stream):
+                assert (await asyncio.wait_for(anext(stream), 1)).value == "2"
+                sockets[1].frames.put_nowait(ConnectionResetError("dropped"))
+                with pytest.raises(LookupError, match="snapshot failed"):
+                    await asyncio.wait_for(anext(stream), 1)

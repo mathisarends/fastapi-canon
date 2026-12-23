@@ -88,7 +88,8 @@ underlying HTTP client. Concurrent requests share one refresh, and an expired We
 socket reconnects on the next call.
 
 GET, HEAD and a rejected WebSocket handshake retry once on 401. Writes and sent WebSocket
-calls are never replayed.
+calls are never replayed. A browser hides that status. See the
+[TypeScript client](26-typescript-client.md#authentication).
 
 ## One TypeScript package
 

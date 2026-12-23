@@ -30,6 +30,9 @@ from tests.fixtures.server import serve
 
 _ROOT = Path(__file__).parents[3]
 _STRING = {"type": "string"}
+_STREAM_OPTIONS = (
+    "{ readonly signal?: AbortSignal; readonly onReopen?: () => void | Promise<void>; }"
+)
 
 
 @pytest.mark.parametrize("filename", ["package.json", "tsconfig.json"])
@@ -199,12 +202,12 @@ async def test_dedicated_channels_run_on_session_connections(tmp_path: Path) -> 
         in terminal
     )
     assert (
-        "output(options?: { readonly signal?: AbortSignal; }): Promise<WebSocketStream<M.TerminalIOFrame>>;"
+        f"output(options?: {_STREAM_OPTIONS}): Promise<WebSocketStream<M.TerminalIOFrame>>;"
         in terminal
     )
     assert "list(options?: WebSocketRequestOptions): Promise<string[]>;" in jobs
     assert (
-        "updates(params?: M.JobsUpdatesParams, options?: { readonly signal?: AbortSignal; }): "
+        f"updates(params?: M.JobsUpdatesParams, options?: {_STREAM_OPTIONS}): "
         "Promise<WebSocketStream<M.TerminalIOFrame>>;" in jobs
     )
     async with asyncio.timeout(30), serve(sessions) as base:

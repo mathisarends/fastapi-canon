@@ -10,6 +10,7 @@ import {
   WebSocketConnectionLostError,
   WebSocketRequestTimeoutError,
   WebSocketTransportError,
+  handshakeFailed,
   type WebSocketRequestOptions,
   validateRequestMetadata,
   type WebSocketNotificationOverflowHandler,
@@ -716,7 +717,7 @@ function waitForOpen(socket: SocketLike, signal?: AbortSignal): Promise<void> {
     };
     const opened = () => finish(resolve);
     const failed = (event?: unknown) =>
-      finish(() => reject(WebSocketConnectError.fromCause(event)));
+      finish(() => reject(handshakeFailed(event)));
     const aborted = () => finish(() => reject(signal?.reason));
     socket.addEventListener("open", opened);
     socket.addEventListener("error", failed);

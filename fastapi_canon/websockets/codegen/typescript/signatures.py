@@ -27,6 +27,7 @@ class MethodSignature:
     params: str | None
     options: str
     returns: str
+    wrapped_options: tuple[str, ...] = ()
 
     @property
     def parameters(self) -> tuple[str, ...]:
@@ -45,8 +46,14 @@ def method_signature(op: RouteDecl | NotificationDecl) -> str:
     inline = f"{name}({', '.join(signature.parameters)}{suffix}"
     if len(inline) <= TS_WIDTH:
         return inline
-    body = "".join(f"    {p},\n" for p in signature.parameters)
-    return f"{name}(\n{body}  {suffix}"
+    wrapped = signature.wrapped_options
+    if not wrapped:
+        body = "".join(f"    {p},\n" for p in signature.parameters)
+        return f"{name}(\n{body}  {suffix}"
+    if signature.params is None:
+        return f"{name}(" + "\n  ".join(wrapped) + suffix
+    options = "\n".join(f"    {line}" for line in wrapped)
+    return f"{name}(\n    {signature.params},\n{options},\n  {suffix}"
 
 
 def call_signature(
@@ -65,10 +72,18 @@ def call_signature(
     if isinstance(op, RouteDecl):
         options = "options?: WebSocketRequestOptions"
         result = "void" if is_null(op.result) else ts_type(op.result, model_name)
-    else:
-        options = "options?: { readonly signal?: AbortSignal }"
-        result = f"WebSocketStream<{ts_type(op.payload, model_name)}>"
-    return MethodSignature(params, options, f"Promise<{result}>")
+        return MethodSignature(params, options, f"Promise<{result}>")
+    result = f"WebSocketStream<{ts_type(op.payload, model_name)}>"
+    return MethodSignature(
+        params,
+        f"options?: {{ {'; '.join(_STREAM_OPTIONS)} }}",
+        f"Promise<{result}>",
+        wrapped_options=(
+            "options?: {",
+            *(f"  {field};" for field in _STREAM_OPTIONS),
+            "}",
+        ),
+    )
 
 
 def stream_connections(streams: Iterable[BinaryStreamDecl]) -> list[str]:
@@ -243,6 +258,12 @@ def _queried_endpoint(
         )
         lines.append(f"{indent}  }},")
     return "\n".join((*lines, f"{indent}),"))
+
+
+_STREAM_OPTIONS = (
+    "readonly signal?: AbortSignal",
+    "readonly onReopen?: () => void | Promise<void>",
+)
 
 
 def is_null(expression: TypeExpr) -> bool:

@@ -45,9 +45,26 @@ When credentials expire:
 | HTTP and SSE after a 401 | Concurrent requests share one refresh. GET and HEAD then retry once. |
 | Other HTTP methods | Return the original 401 unless `auth.allowWriteRetry({ transport, method, url })` allows the retry. |
 | WebSocket closed with 1008 `credentials_expired` | The next call renews and reconnects, or at once with automatic reconnect. |
+| Shared or session WebSocket refused with 401, or without a status as in browsers | Renews once and retries the handshake once. |
 
 Allow write retries only for operations that can safely run twice. Sent WebSocket calls
 are never replayed.
+
+## Reconnect
+
+```ts
+const api = createClient({ baseUrl, websocket: { reconnect: true } });
+for await (const event of await api.home.watch()) apply(event);
+```
+
+Shared calls open their socket on first use, so reconnecting covers the first
+connection too. A call waits for the server up to its `requestTimeoutMs`. A stream
+waits until you abort its `signal` or `reconnectMaxAttempts` is used up. With `auth`,
+that limit defaults to three. Pass `null` to remove it.
+
+A policy close or a visible 401, 403 or 404 fails at once. Browsers hide the status
+of a refused handshake, so set `reconnectMaxAttempts` there. The first connection of
+a session from `connect({ reconnect: true })` is not retried.
 
 ## HTTP
 

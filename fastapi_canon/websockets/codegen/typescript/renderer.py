@@ -600,7 +600,7 @@ class _Renderer:
         arguments = [
             f"notifications.{route_key(event)}",
             "params" if event.params_model is not None else "undefined",
-            "options?.signal",
+            "options",
         ]
         statement = f"    return {receiver}.openMessageStream"
         inline = f"{statement}({', '.join(arguments)});"

@@ -3,7 +3,14 @@
 import asyncio
 import logging
 import random
-from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterable, Mapping
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Iterable,
+    Mapping,
+)
 from contextlib import AbstractAsyncContextManager, aclosing, nullcontext, suppress
 from copy import deepcopy
 from math import isfinite
@@ -597,9 +604,10 @@ class WebSocketClientCore:
         notification: WebSocketNotificationInfo[PayloadT],
         *,
         params: BaseModel | None = None,
+        on_reopen: Callable[[], Awaitable[None]] | None = None,
     ) -> WebSocketStream[PayloadT]:
         stream: WebSocketStream[PayloadT] = WebSocketStream(
-            self._subscribe_remote(notification, params),
+            self._subscribe_remote(notification, params, on_reopen),
             on_open=lambda: self._message_streams.add(stream),
             on_close=lambda: self._message_streams.discard(stream),
         )
@@ -609,6 +617,7 @@ class WebSocketClientCore:
         self,
         notification: WebSocketNotificationInfo[PayloadT],
         params: BaseModel | None,
+        on_reopen: Callable[[], Awaitable[None]] | None,
     ) -> AsyncGenerator[object, None]:
         payload = (
             None
@@ -655,6 +664,8 @@ class WebSocketClientCore:
                 if not opened:
                     opened = True
                     yield _STREAM_OPENED
+                elif on_reopen is not None:
+                    await on_reopen()
                 while True:
                     item = await subscriber.next()
                     if self._closed:

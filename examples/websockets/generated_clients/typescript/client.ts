@@ -150,6 +150,7 @@ export class AutomationClient {
     const pool = new WebSocketTransportPool({
       endpoints: [...resolveEndpoints(variables, options.servers)],
       reconnect: options.reconnect,
+      lazy: options.lazy,
       onCredentialsExpired: options.onCredentialsExpired,
       reconnectInitialDelayMs: options.reconnectInitialDelayMs,
       reconnectMaxDelayMs: options.reconnectMaxDelayMs,

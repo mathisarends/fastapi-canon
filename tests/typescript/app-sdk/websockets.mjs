@@ -61,3 +61,30 @@ try {
 } finally {
   await api.close();
 }
+
+// A browser reports a refused handshake as an error without a status.
+function refused() {
+  const socket = Object.assign(new EventTarget(), { readyState: 0, close() {} });
+  queueMicrotask(() => socket.dispatchEvent(new Event("error")));
+  return socket;
+}
+let refusals = 2;
+let renewals = 0;
+const starting = createClient({
+  baseUrl: process.argv[2],
+  auth: { onCredentialsExpired: () => void renewals++ },
+  websocket: {
+    reconnect: true,
+    reconnectRandom: () => 0,
+    socketFactory: (url, protocols) =>
+      refusals-- > 0 ? refused() : new WebSocket(url, protocols),
+  },
+});
+try {
+  await using updates = await starting.tasks.updated();
+  await starting.tasks.create({ title: "late" });
+  assert.equal((await updates.next()).value.task.title, "late");
+  assert.equal(renewals, 1);
+} finally {
+  await starting.close();
+}
