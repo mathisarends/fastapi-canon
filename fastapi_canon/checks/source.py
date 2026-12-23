@@ -12,6 +12,7 @@ from typing import Literal, NamedTuple, Self
 
 from fastapi_canon.errors import ConfigurationError
 
+from .libraries import inherits
 from .syntax import (
     ROUTER_INCLUDES,
     FunctionNode,
@@ -329,6 +330,14 @@ class NamespaceMount(NamedTuple):
     socket: ast.Call
 
 
+class ToolRegistration(NamedTuple):
+    module: str
+    call: ast.Call
+    server: ast.expr
+    handler: ast.expr
+    enclosing: ast.AST | None
+
+
 class _ScopeBody(NamedTuple):
     site: SourceDefinition | None
     module: str
@@ -370,6 +379,7 @@ class SourceIndex:
         self._namespace_mounts: dict[ast.expr, list[NamespaceMount]] = {}
         self._unresolved_namespaces: list[NamespaceMount] = []
         self._error_declarations: list[tuple[str, ast.expr]] = []
+        self._tool_registrations: list[ToolRegistration] = []
         self._roots: list[Path] = []
         self._references: set[str] = set()
         self._externals: dict[str, bool] = {}
@@ -445,6 +455,10 @@ class SourceIndex:
     @property
     def error_declarations(self) -> tuple[tuple[str, ast.expr], ...]:
         return tuple(self._error_declarations)
+
+    @property
+    def tool_registrations(self) -> tuple[ToolRegistration, ...]:
+        return tuple(self._tool_registrations)
 
     @property
     def touched(self) -> frozenset[str]:
@@ -551,9 +565,15 @@ class SourceIndex:
                         for stmt in tree.body
                         if isinstance(stmt, ast.Expr | ast.Assign | ast.AnnAssign)
                     }
+                    applied: set[ast.AST] = set()
                     for node, owner in walk_scopes(tree):
+                        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                            applied.update(node.decorator_list)
                         match node:
                             case ast.Call() if not reference:
+                                if node not in applied:
+                                    applied.add(node.func)
+                                    source._index_tool(node, module, owner)
                                 source._error_declarations.extend(
                                     (module, item.value)
                                     for item in node.keywords
@@ -656,6 +676,24 @@ class SourceIndex:
             )
         if extends and unresolved:
             self._unresolved_mounts.append((module, call.lineno))
+
+    def _index_tool(self, call: ast.Call, module: str, owner: ast.AST | None) -> None:
+        registration = call.func if isinstance(call.func, ast.Call) else call
+        target = registration.func
+        if not isinstance(target, ast.Attribute) or target.attr not in (
+            {"tool"} if registration is not call else {"tool", "add_tool"}
+        ):
+            return
+        handler = (
+            call.args[0]
+            if call.args
+            else keyword_value(call, "name_or_fn") or keyword_value(call, "tool")
+        )
+        if handler is None or isinstance(handler, ast.Constant):
+            return
+        self._tool_registrations.append(
+            ToolRegistration(module, registration, target.value, handler, owner)
+        )
 
     def _index_socket(self, call: ast.Call, module: str, owner: ast.AST | None) -> None:
         if (
@@ -1006,9 +1044,8 @@ class SourceIndex:
                 return self._canonical(f"{resolved}.{member}", seen | {name})
         return _FRAMEWORK_ALIASES.get(name, name)
 
-    def receiver(self, node: ast.expr, function: SourceDefinition) -> str:
+    def receiver(self, node: ast.expr, module: str, scope: ast.AST | None) -> str:
         env: SymbolEnvironment = {}
-        scope = function.enclosing
         if scope is not None:
             annotations = {
                 item.arg: item.annotation
@@ -1021,10 +1058,10 @@ class SourceIndex:
                 annotation = annotations.get(name)
                 value = bound_value(ast.Name(id=name), bindings)
                 if annotation is not None:
-                    env[name] = self.typed(annotation, function.module)
+                    env[name] = self.typed(annotation, module)
                 elif value is not None:
-                    env[name] = self.infer(value, function.module, env)
-        return self.infer(node, function.module, env).name
+                    env[name] = self.infer(value, module, env)
+        return self.infer(node, module, env).name
 
     def namespace_contract(
         self, node: ast.expr, module: str
@@ -1161,6 +1198,15 @@ class SourceIndex:
 
     def library(self, name: str) -> bool:
         return name not in self._definitions and self.external(name)
+
+    def library_subclass(self, name: str, bases: Sequence[str]) -> bool:
+        packages = {base.partition(".")[0] for base in bases}
+        names = [
+            item
+            for item in self.mro(name) or ()
+            if item.partition(".")[0] in packages and self.library(item)
+        ]
+        return bool(names) and inherits(names, bases)
 
     def unlocated(self, name: str) -> bool:
         if self._packages is None:

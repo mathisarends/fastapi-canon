@@ -374,3 +374,39 @@ def test_invalid_reviewed_entries_exit_two_and_name_the_cause(
 
     assert exited.value.code == 2
     assert cause in capsys.readouterr().err
+
+
+def test_reviewed_entry_of_an_incomplete_operation_is_not_stale(
+    repository: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    application = repository / "beta" / "src" / "beta_app.py"
+    application.write_text(
+        application.read_text(encoding="utf-8")
+        .replace(
+            "router = Router(", "EXTRA = [missing] if missing else []\nrouter = Router("
+        )
+        .replace("@router.get('/')", "@router.get('/', raises=EXTRA)"),
+        encoding="utf-8",
+    )
+    config = review(repository / "beta", through="beta_app.BetaRepository.get")
+    settings = Path(config)
+    settings.write_text(
+        settings.read_text(encoding="utf-8").replace("require-complete = true\n", ""),
+        encoding="utf-8",
+    )
+    arguments = ["check", "errors", "--config", config, "--strict"]
+
+    status = canon_cli.main([*arguments, "--format", "json"])
+    report = json.loads(capsys.readouterr().out)
+    canon_cli.main(arguments)
+    text = capsys.readouterr().out
+
+    assert status == 0
+    assert report["incomplete_operations"] == 1
+    assert report["stale_reviews"] == [] and report["reviewed"] == []
+    assert [item["operation"] for item in report["unverified_reviews"]] == [
+        "beta_app.endpoint"
+    ]
+    assert (
+        "Reviewed entry not checked, beta_app.endpoint is incomplete: shared.Conflict"
+    ) in text

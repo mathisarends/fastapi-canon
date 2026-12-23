@@ -65,13 +65,15 @@ async def signed_in(connection: HTTPConnection, sessions: Inject[Sessions]) -> L
     return login
 
 
+account = WebSocketNamespace("account")
+
+
+@account.method()
+async def whoami(identity: Inject[RequestIdentity]) -> str:
+    return identity.login.user
+
+
 def create_app() -> FastAPI:
-    account = WebSocketNamespace("account")
-
-    @account.method()
-    async def whoami(identity: Inject[RequestIdentity]) -> str:
-        return identity.login.user
-
     ws = WebSocket("/ws", namespaces=[account], requires=[trusted_origin, signed_in])
     feature = Feature(name="account", sockets=[ws], providers=[Dependencies])
     return Composition(features=(feature,)).build(FastAPI())

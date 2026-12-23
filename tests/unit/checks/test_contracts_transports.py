@@ -361,19 +361,56 @@ def register(server: McpServer, namespace: WebSocketNamespace, other: Registry) 
     assert report["incomplete_operations"] == 3
 
 
-def test_mcp_exceptions_keep_their_own_handling(
+def test_registered_tools_are_compared_like_decorated_tools(
     analyze: Callable[..., dict[str, Any]],
 ) -> None:
     report = analyze("""
-from fastmcp.exceptions import ToolError
-
-class Refused(ToolError):
-    pass
-
-@tools.tool
 def handler() -> None:
-    raise Refused("Not now")
+    raise Missing()
+
+tools.add_tool(handler)
+tools.tool(handler, name="undeclared")
+tools.tool("named")(handler)
+tools.tool(handler, raises=[missing])
+tools.tool("declared", raises=[missing])(handler)
 """)
 
-    assert gaps(report) == []
-    assert report["operations"][0]["complete"]
+    assert [
+        (item["function"], item["transport"], [d["code"] for d in item["diagnostics"]])
+        for item in report["operations"]
+    ] == [
+        ("api.handler", "mcp", codes)
+        for codes in (["CAN001"], ["CAN001"], ["CAN001"], [], [])
+    ]
+    assert report["incomplete_operations"] == 0
+
+
+def test_tools_registered_with_unresolved_values_are_incomplete(
+    analyze: Callable[..., dict[str, Any]],
+) -> None:
+    report = analyze("""
+from fastmcp.tools import FunctionTool
+
+class Registry:
+    def add_tool(self, function): return function
+
+def handler() -> None:
+    raise Missing()
+
+registry = Registry()
+registry.add_tool(handler)
+tools.add_tool(FunctionTool.from_function(handler))
+
+def register(server: McpServer, other: Registry) -> None:
+    server.add_tool(handler)
+    other.add_tool(handler)
+
+NAME = "named"
+
+@tools.tool(NAME)
+def named() -> None:
+    return None
+""")
+
+    assert [item["complete"] for item in report["operations"]] == [True, False, False]
+    assert report["contract_gaps"] == 0

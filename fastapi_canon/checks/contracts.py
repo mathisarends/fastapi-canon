@@ -21,6 +21,7 @@ from .source import (
     NamespaceMount,
     SourceDefinition,
     SourceIndex,
+    ToolRegistration,
 )
 from .syntax import keyword_value
 
@@ -40,20 +41,7 @@ _MCP_SERVERS = frozenset(
     }
 )
 _MCP_TOOL = "tool"
-_MCP_EXCEPTIONS = frozenset(
-    {
-        "fastmcp.exceptions.AuthorizationError",
-        "fastmcp.exceptions.FastMCPError",
-        "fastmcp.exceptions.InsufficientScopeError",
-        "fastmcp.exceptions.MCPError",
-        "fastmcp.exceptions.PromptError",
-        "fastmcp.exceptions.ResourceError",
-        "fastmcp.exceptions.ToolError",
-        "fastmcp.exceptions.ValidationError",
-        "mcp.MCPError",
-        "mcp.shared.exceptions.MCPError",
-    }
-)
+_MCP_EXCEPTIONS = ("fastmcp.exceptions.FastMCPError", "mcp.MCPError")
 _HANDLER_OWNERS = {
     WEBSOCKET_METHOD: NAMESPACE_DECLARATIONS,
     MESSAGE_STREAM: NAMESPACE_DECLARATIONS | _API_ROUTERS,
@@ -136,6 +124,7 @@ class ContractReport:
     operations: tuple[_Operation, ...]
     reviewed: tuple[Review, ...] = ()
     stale: tuple[Review, ...] = ()
+    unverified: tuple[Review, ...] = ()
 
     @property
     def gaps(self) -> int:
@@ -178,6 +167,7 @@ class ContractReport:
             "incomplete_operations": self.incomplete,
             "reviewed": [asdict(item) for item in self.reviewed],
             "stale_reviews": [asdict(item) for item in self.stale],
+            "unverified_reviews": [asdict(item) for item in self.unverified],
             "root_causes": [asdict(item) for item in self.root_causes],
         }
 
@@ -213,11 +203,60 @@ class CheckContracts:
                 )
                 if operation is not None:
                     operations.append(operation)
+        for registration in self.source.tool_registrations:
+            operation = self._registered_tool(registration)
+            if operation is not None:
+                operations.append(operation)
+        incomplete = {item.function for item in operations if not item.complete}
+        unmatched = [item for item in self._reviews if item not in self._accepted]
         return ContractReport(
             tuple(operation.snapshot() for operation in operations),
             tuple(item for item in self._reviews if item in self._accepted),
-            tuple(item for item in self._reviews if item not in self._accepted),
+            tuple(item for item in unmatched if item.operation not in incomplete),
+            tuple(item for item in unmatched if item.operation in incomplete),
         )
+
+    def _registered_tool(self, tool: ToolRegistration) -> _CheckOperation | None:
+        module = tool.module
+        self.source.reset_usage({module})
+        name = self.source.resolve(tool.handler, module)
+        function = self.source.definition(name or "")
+        operation = _CheckOperation(
+            name if function is not None and name else ast.unparse(tool.handler),
+            str(self.source.paths[module]),
+            tool.call.lineno,
+            transport="mcp",
+        )
+        scope, server = self.source.value(tool.server, module)
+        if (
+            tool.enclosing is not None
+            or not isinstance(server, ast.Call)
+            or self.source.resolve(server.func, scope) not in _MCP_SERVERS
+        ):
+            receiver = self.source.receiver(tool.server, module, tool.enclosing)
+            if not _MCP_SERVERS.intersection(self.source.mro(receiver) or ()):
+                return None
+            self._unknown(
+                operation,
+                f"unresolved or unsupported declaration of {ast.unparse(tool.server)}"
+                if tool.enclosing is None
+                else "nested handler declarations require runtime factory execution",
+            )
+        elif function is None or not isinstance(
+            function.node, ast.FunctionDef | ast.AsyncFunctionDef
+        ):
+            self._unknown(operation, "unresolved tool; pass a function from the roots")
+        else:
+            self.source.record_usage(frozenset({scope, function.module}))
+            self._operation(
+                operation,
+                function,
+                tool.call,
+                layers=[(scope, server)],
+                module=module,
+                iterated=True,
+            )
+        return operation
 
     def _declared_operation(
         self, function: SourceDefinition, decorator: ast.expr, *, nested: bool
@@ -333,7 +372,9 @@ class CheckContracts:
         definition = self.source.definition(name or "")
         if definition is not None and definition.owner is None:
             return True
-        receiver = self.source.receiver(target.value, function)
+        receiver = self.source.receiver(
+            target.value, function.module, function.enclosing
+        )
         order = self.source.mro(receiver) if receiver else None
         return order is not None and not owners.intersection(order)
 
@@ -467,9 +508,12 @@ class CheckContracts:
         layers: Sequence[tuple[str, ast.Call]],
         admission: Sequence[tuple[str, ast.Call]] = (),
         inherited: Mapping[str, str] = MappingProxyType({}),
+        module: str | None = None,
         handshake: bool = False,
         iterated: bool = False,
     ) -> None:
+        if module is None:
+            module = function.module
         calls = [layer for _, layer in layers]
         if decorator is not None:
             calls.append(decorator)
@@ -483,14 +527,12 @@ class CheckContracts:
             )
         own: dict[str, str] = {}
         if decorator is not None:
-            own = self._errors(
-                keyword_value(decorator, "raises"), function.module, operation
-            )
+            own = self._errors(keyword_value(decorator, "raises"), module, operation)
             declared.update(own)
         gate_flow = ExceptionFlow()
         declarations = list(admission)
         if decorator is not None:
-            declarations.append((function.module, decorator))
+            declarations.append((module, decorator))
         gated: dict[str, str] = {}
         for scope, layer in declarations:
             requirement = keyword_value(layer, "requires")
@@ -929,9 +971,7 @@ class CheckContracts:
                 continue
             if reported is None or (
                 operation.transport == "mcp"
-                and _MCP_EXCEPTIONS.intersection(
-                    self.source.mro(escape.exception) or ()
-                )
+                and self.source.library_subclass(escape.exception, _MCP_EXCEPTIONS)
             ):
                 continue
             mapped = next(
@@ -945,9 +985,6 @@ class CheckContracts:
             code = "CAN001" if mapped else "CAN002"
             if mapped and mapped in declared.values():
                 continue
-            key = _Finding(code, escape.exception)
-            if key in reported:
-                continue
             accepted = [
                 review
                 for review in self._reviews
@@ -955,6 +992,9 @@ class CheckContracts:
             ]
             if accepted:
                 self._accepted.update(accepted)
+                continue
+            key = _Finding(code, escape.exception)
+            if key in reported:
                 continue
             reported.add(key)
             message = (

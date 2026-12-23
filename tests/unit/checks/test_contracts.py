@@ -703,3 +703,32 @@ def read() -> None:
     [finding] = report.operations[0].diagnostics
     assert finding.trace == ("api.read", "api.unreviewed", "api.deeper")
     assert report.reviewed == (review,)
+
+
+@pytest.mark.parametrize("calls", ["direct(), detached()", "detached(), direct()"])
+def test_review_outcome_does_not_depend_on_statement_order(
+    tmp_path: Path, calls: str
+) -> None:
+    source = f"""
+def leaf() -> None:
+    raise Missing()
+
+def direct() -> None:
+    leaf()
+
+def detached() -> None:
+    leaf()
+
+@router.get("/items")
+def read() -> None:
+    {calls}
+"""
+    (tmp_path / "api.py").write_text(dedent(PRELUDE + source), encoding="utf-8")
+    review = Review("api.read", "api.Missing", "api.detached", "Reviewed.")
+
+    report = analyze_error_contracts([tmp_path], reviewed=[review])
+
+    [finding] = report.operations[0].diagnostics
+    assert finding.trace == ("api.read", "api.direct", "api.leaf")
+    assert report.reviewed == (review,)
+    assert report.stale == ()

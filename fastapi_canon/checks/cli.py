@@ -160,6 +160,10 @@ def _print(report: ContractReport) -> None:
         print("Accepted reviewed findings:")
     for review in report.reviewed:
         print(f"  {review.operation} {review.error} ({review.reason})")
+    for review in report.unverified:
+        print(
+            f"Reviewed entry not checked, {review.operation} is incomplete: {review.error} through {review.through}"
+        )
     for review in report.stale:
         print(
             f"Stale reviewed entry matches no finding: {review.operation} {review.error} through {review.through}"

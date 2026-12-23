@@ -17,8 +17,7 @@ Pass code shared with another application, such as its `Error` definitions, with
 `raises=` lists and Dishka providers.
 
 With `Composition`, declaring an [error](02-errors.md) in `raises=` registers
-its mapping and documents it on the affected operations. Keep HTTP tests for
-important Problem Details responses.
+its mapping and documents it on the affected operations.
 
 ## Several applications
 
@@ -61,7 +60,7 @@ reason = "The detached task records the failure."
 
 It accepts the `CAN001` or `CAN002` of each listed operation and error whose
 trace contains `through`, and the output lists it. An entry without a match
-fails the run.
+fails the run, unless its operation is incomplete.
 
 ## Findings and CI
 
@@ -102,7 +101,7 @@ first. Use `--format json` for tools.
 | `@tasks.method` and `@tasks.stream` on a `WebSocketNamespace` | Failures against socket, namespace and operation `raises=`. |
 | `@router.stream(...)` and `@router.socket(...)` | Handler failures against router and handler `raises=`. Handshake failures also against gates and parent routers. |
 | `@webrtc(...)` | Gate and session failures against its `raises=`. |
-| `@server.tool` on an `McpServer` | Tool failures against server and tool `raises=`. |
+| `@server.tool`, `server.tool(f)` and `server.add_tool(f)` on an `McpServer` | Tool failures against server and tool `raises=`. |
 
 MCP resources and prompts take no `raises=` and report `CAN003`. Plain FastAPI
 routers and `FastMCP` servers are skipped.

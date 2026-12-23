@@ -20,6 +20,9 @@ All notable changes to `fastapi-canon` are documented in this file.
   MCP resources and prompts report `CAN003`.
 - In tools that read the JSON report, skip `CAN004` diagnostics. They are notes,
   not contract gaps.
+- For a new `CAN003` on `.method`, `.stream`, `.socket`, `.tool`, `.resource` or
+  `.prompt`, declare the Canon router, namespace or server at module level. If the
+  object is not Canon's, annotate it with its type.
 
 ### Added
 
@@ -28,11 +31,11 @@ All notable changes to `fastapi-canon` are documented in this file.
   [leave the handler off](docs/13-background.md#read-options-from-settings).
 - `check composition --app` warns with `canon.logging.W001` when an `exclude_success`
   entry matches no route of the built app.
-- Record a reviewed `check errors` finding under
-  [`[[checks.errors.reviewed]]`](docs/07-error-checking.md#reviewed-findings).
-  An entry that matches no finding fails the run.
 - `check errors` notes an operation's own `raises=` entries that no analyzed path
   raises as `CAN004`.
+- Record a reviewed `check errors` finding under
+  [`[[checks.errors.reviewed]]`](docs/07-error-checking.md#reviewed-findings).
+  An entry that matches no finding of a complete operation fails the run.
 
 ### Changed
 
