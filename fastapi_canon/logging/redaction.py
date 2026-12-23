@@ -1,44 +1,28 @@
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
-from urllib.parse import unquote_plus
+from dataclasses import fields, is_dataclass
+from typing import Any
 from uuid import UUID
 
-from pydantic import SecretBytes, SecretStr
+from pydantic import BaseModel, SecretBytes, SecretStr
 from structlog.typing import EventDict, WrappedLogger
 
 from .config import Redaction
+from .literals import REDACTED, MaskKnownSecrets
+from .names import SecretNames
+from .text import TextMask
 
-_REDACTED = "[REDACTED]"
-_SECRET_KEYS = frozenset(
-    {
-        "authorization",
-        "proxy_authorization",
-        "cookie",
-        "set_cookie",
-        "password",
-        "secret",
-        "client_secret",
-        "token",
-        "api_key",
-        "apikey",
-        "x_api_key",
-        "access_token",
-        "refresh_token",
-        "id_token",
-        "credentials",
-    }
-)
-_BEARER = re.compile(r"""Bearer[ \t]+[^\s,;'"]+""", re.IGNORECASE)
-_QUERY = re.compile(r"""[?&]([^?&#=\s'"]+)=([^&#\s'"]*)""")
+_MAX_DEPTH = 32
+_FLAG_TYPES = (bool, float, type(None))
 
 
 class MaskSecrets:
     def __init__(self, options: Redaction) -> None:
-        self._keys = _SECRET_KEYS.union(map(_normalized, options.keys))
-        self._params = self._keys.union(map(_normalized, options.query_params))
-        self._patterns = options.patterns
+        self._names = SecretNames(options.keys, options.query_params)
+        self._text = TextMask(
+            self._names, MaskKnownSecrets(options.secrets), options.patterns
+        )
 
     def __call__(
         self, logger: WrappedLogger, method: str, event: EventDict
@@ -46,50 +30,88 @@ class MaskSecrets:
         return self._mapping(event, (id(event),))
 
     def _mapping(
-        self, fields: Mapping[str, object], parents: tuple[int, ...]
+        self, items: Mapping[Any, object], parents: tuple[int, ...]
     ) -> EventDict:
         result: EventDict = {}
-        for key, value in fields.items():
-            name = str(key)
-            if _normalized(name) in self._keys:
-                result[name] = _REDACTED
-            else:
-                result[name] = self._value(value, parents)
+        for key, value in items.items():
+            name = _name(key)
+            result[self._text(name)] = self._field(name, value, parents)
         return result
 
+    def _field(self, name: str, value: object, parents: tuple[int, ...]) -> object:
+        if self._names.secret(name) and (
+            not isinstance(value, _FLAG_TYPES) or self._names.exact(name)
+        ):
+            return REDACTED
+        return self._value(value, parents)
+
     def _value(self, value: object, parents: tuple[int, ...]) -> object:
+        try:
+            return self._masked(value, parents)
+        except Exception:  # noqa: BLE001 -- Application objects can raise anything.
+            return _unreadable(value)
+
+    def _masked(self, value: object, parents: tuple[int, ...]) -> object:
         match value:
             case str():
                 return self._text(value)
-            case None | int() | float():
+            case None | bool():
                 return value
+            case int() | float():
+                text = str(value)
+                return value if self._text.known(text) == text else REDACTED
             case SecretStr() | SecretBytes():
-                return _REDACTED
-            case _ if id(value) in parents or len(parents) >= 32:
-                return _REDACTED
+                return REDACTED
+            case _ if id(value) in parents or len(parents) >= _MAX_DEPTH:
+                return REDACTED
             case UUID():
-                return str(value)
+                return self._text.known(str(value))
             case Mapping():
                 return self._mapping(value, (*parents, id(value)))
-            case list() | tuple():
+            case tuple():
+                return self._tuple(value, (*parents, id(value)))
+            case list():
                 nested = (*parents, id(value))
                 return [self._value(item, nested) for item in value]
+            case BaseModel() if type(value).__repr__ is BaseModel.__repr__:
+                return self._mapping(dict(value.__repr_args__()), (*parents, id(value)))
+            case _ if (
+                is_dataclass(value)
+                and not isinstance(value, type)
+                and hasattr(type(value).__repr__, "__wrapped__")
+            ):
+                shown = {
+                    field.name: getattr(value, field.name)
+                    for field in fields(value)
+                    if field.repr
+                }
+                return self._mapping(shown, (*parents, id(value)))
             case _:
                 return self._text(repr(value))
 
-    def _text(self, text: str) -> str:
-        text = _BEARER.sub("Bearer " + _REDACTED, text)
-        if "=" in text:
-            text = _QUERY.sub(self._query_value, text)
-        for pattern in self._patterns:
-            text = pattern.sub(_REDACTED, text)
-        return text
+    def _tuple(
+        self, items: tuple[object, ...], parents: tuple[int, ...]
+    ) -> list[object]:
+        names = getattr(items, "_fields", None)
+        if names is not None:
+            return [
+                self._field(name, item, parents)
+                for name, item in zip(names, items, strict=True)
+            ]
+        match items:
+            case (str() | bytes() as key, item):
+                name = _name(key)
+                return [self._text(name), self._field(name, item, parents)]
+            case _:
+                return [self._value(item, parents) for item in items]
 
-    def _query_value(self, match: re.Match[str]) -> str:
-        if _normalized(unquote_plus(match[1])) in self._params:
-            return f"{match[0][0]}{match[1]}={_REDACTED}"
-        return match[0]
+
+def _name(key: object) -> str:
+    try:
+        return key.decode(errors="replace") if isinstance(key, bytes) else str(key)
+    except Exception:  # noqa: BLE001 -- Application objects can raise anything.
+        return _unreadable(key)
 
 
-def _normalized(key: str) -> str:
-    return key.casefold().replace("-", "_")
+def _unreadable(value: object) -> str:
+    return f"<unreadable {type(value).__name__}>"

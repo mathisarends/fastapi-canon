@@ -7,7 +7,11 @@ from math import isfinite
 from types import MappingProxyType
 from typing import Literal, get_args
 
+from pydantic import SecretBytes, SecretStr
+
 from fastapi_canon.errors import FeatureConfigurationError
+
+from .literals import checked_secrets
 
 type _Level = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 type _LoggerLevel = _Level | Literal["OFF"]
@@ -46,11 +50,13 @@ _RESERVED = frozenset(
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Redaction:
+    secrets: Sequence[SecretStr | SecretBytes] = ()
     keys: Sequence[str] = ()
     query_params: Sequence[str] = ()
     patterns: Sequence[re.Pattern[str]] = ()
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "secrets", checked_secrets(self.secrets))
         object.__setattr__(self, "keys", _names(self.keys, "redaction.keys"))
         object.__setattr__(
             self, "query_params", _names(self.query_params, "redaction.query_params")

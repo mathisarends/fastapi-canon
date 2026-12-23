@@ -1,6 +1,7 @@
-from typing import Any
+from typing import Any, cast
 
 import pytest
+from pydantic import SecretBytes, SecretStr
 
 from fastapi_canon import Composition
 from fastapi_canon.errors import FeatureConfigurationError
@@ -39,6 +40,7 @@ def test_invalid_logging_settings(options: dict[str, Any]) -> None:
         pytest.param({"keys": "password"}, id="string-keys"),
         pytest.param({"query_params": [""]}, id="empty-query-name"),
         pytest.param({"patterns": ["not compiled"]}, id="string-pattern"),
+        pytest.param({"secrets": SecretStr("long-enough")}, id="single-secret"),
     ],
 )
 def test_invalid_redaction_settings(options: dict[str, Any]) -> None:
@@ -60,11 +62,32 @@ def test_invalid_request_settings(options: dict[str, Any]) -> None:
         RequestLogging(**options)
 
 
+@pytest.mark.parametrize(
+    "secret",
+    [
+        pytest.param("plain-text-value", id="unwrapped"),
+        pytest.param(SecretStr("hunter2 "), id="short"),
+        pytest.param(SecretBytes(b""), id="empty"),
+    ],
+)
+def test_rejected_secrets_are_named_by_position_only(secret: object) -> None:
+    with pytest.raises(FeatureConfigurationError, match=r"redaction\.secrets") as error:
+        Redaction(secrets=cast(Any, [secret]))
+    assert "plain-text" not in str(error.value) and "hunter2" not in str(error.value)
+
+
+def test_secrets_stay_hidden_in_settings() -> None:
+    logs = Logging(redaction=Redaction(secrets=[SecretStr("known-value")]))
+    assert "known-value" not in repr(logs)
+    assert logs != Logging(redaction=Redaction(secrets=[SecretStr("other-value")]))
+
+
 def test_composition_snapshots_mutable_inputs() -> None:
     routes = ["/health"]
     fields = {"schema_version": 1}
     extra = ["attempt"]
     keys = ["pin"]
+    secrets = [SecretStr("known-value")]
     levels: dict[str, Any] = {"httpx": "INFO"}
     composition = Composition(
         service="test",
@@ -72,7 +95,7 @@ def test_composition_snapshots_mutable_inputs() -> None:
             overrides=levels,
             fields=fields,
             include_extra=extra,
-            redaction=Redaction(keys=keys),
+            redaction=Redaction(keys=keys, secrets=secrets),
             requests=RequestLogging(exclude_success=routes),
         ),
     )
@@ -80,10 +103,12 @@ def test_composition_snapshots_mutable_inputs() -> None:
     fields.clear()
     extra.clear()
     keys.clear()
+    secrets.clear()
     levels.clear()
     assert composition.logging is not None
     assert composition.logging.overrides == {"httpx": "INFO"}
     assert composition.logging.fields == {"schema_version": 1}
     assert composition.logging.include_extra == ("attempt",)
     assert composition.logging.redaction.keys == ("pin",)
+    assert composition.logging.redaction.secrets == (SecretStr("known-value"),)
     assert composition.logging.requests.exclude_success == ("/health",)

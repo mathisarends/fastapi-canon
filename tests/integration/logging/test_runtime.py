@@ -121,14 +121,8 @@ def test_recursive_values_do_not_lose_the_event(
 def test_formatter_failure_does_not_dump_the_original_record(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    class BrokenField:
-        def __repr__(self) -> str:
-            raise ValueError("sensitive-data")
-
-    with activate_logging(Logging(include_extra=["details"]), service="cli"):
-        logging.getLogger("payments").warning(
-            "Bearer sensitive-data", extra={"details": BrokenField()}
-        )
+    with activate_logging(Logging(exclusive=True), service="cli"):
+        logging.getLogger("payments").warning("%d", "Bearer sensitive-data")
     output = capsys.readouterr()
     assert "sensitive-data" not in output.err + output.out
     assert "could not emit" in output.err
@@ -138,15 +132,22 @@ def test_formatter_failure_does_not_dump_the_original_record(
 def test_secrets_are_masked_in_application_fields_and_exceptions(
     capsys: pytest.CaptureFixture[str], fmt: Literal["json", "console"]
 ) -> None:
-    config = Logging(format=fmt)
+    config = Logging(
+        format=fmt, redaction=Redaction(secrets=[SecretStr("sample-known/value")])
+    )
     with TestClient(Composition(service="demo", logging=config).build(FastAPI())):
         try:
-            raise RuntimeError("Bearer sample-exception")
+            raise RuntimeError(
+                "Bearer sample-exception from postgresql://u:sample-password@db/x "
+                "with sample-known%2Fvalue"
+            )
         except RuntimeError:
             logger.exception(
                 "provider.call",
                 headers=[{"X-Api-Key": "sample-key", "Authorization": "sample-header"}],
                 url="https://example.test/?api_key=sample-query&attempt=2",
+                body='{"password": "sample-body"}',
+                note="sample-known/value",
             )
     output = capsys.readouterr().out
     assert "sample-" not in output
