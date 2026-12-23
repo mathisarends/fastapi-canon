@@ -8,9 +8,8 @@ from contextlib import suppress
 from typing import Any, Protocol, Self
 
 from calc_client.internal import (
-    ProblemError,
+    ClientError,
     ProtocolError,
-    TransportError,
     WebSocketClientError,
     WebSocketConnectError,
     WebSocketConnectionLostError,
@@ -130,7 +129,7 @@ class WebSocketTransport:
                 subprotocols=list(subprotocols) or None,
                 additional_headers=headers,
             )
-        except (WebSocketClientError, ProblemError, TransportError):
+        except ClientError:
             raise
         except Exception as error:
             raise WebSocketConnectError.from_exception(error) from error
@@ -209,7 +208,7 @@ class WebSocketTransport:
             elif not response.done():
                 self._cancel_request(request_id)
             raise
-        except (WebSocketClientError, ProblemError, TransportError):
+        except ClientError:
             raise
         except Exception as error:
             failure = WebSocketConnectionLostError.from_exception(

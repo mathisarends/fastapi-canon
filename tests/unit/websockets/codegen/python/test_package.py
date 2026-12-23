@@ -529,11 +529,11 @@ def test_generated_python_imports_preserve_error_dispatch(
                 runtime = importlib.import_module("{PACKAGE}.internal")
                 transport = importlib.import_module("{PACKAGE}.transport")
                 assert sdk.ProblemError is runtime.ProblemError
-                assert sdk.ProblemError is transport.ProblemError
+                assert sdk.ClientError is runtime.ClientError
+                assert sdk.ClientError is transport.ClientError
                 assert sdk.ProtocolError is runtime.ProtocolError
                 assert sdk.ProtocolError is transport.ProtocolError
                 assert sdk.TransportError is runtime.TransportError
-                assert sdk.TransportError is transport.TransportError
 
                 busy = errors.error_from_response(
                     -32000,

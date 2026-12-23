@@ -8,16 +8,19 @@ from fastapi_canon.codegen.operations import SdkOperations
 from fastapi_canon.codegen.templating import python_import
 from fastapi_canon.sse.codegen import identifier
 
-from .http import FEATURE_IMPORTS, PythonMethod
+from .http import FEATURE_IMPORTS, PythonMethod, python_string
 
 type _Group = dict[str, PythonMethod | _Group]
-_ROOT = ("Problem", "ProblemError", "ProtocolError", "TransportError")
+_ROOT = ("ClientError", "Problem", "ProblemError", "ProtocolError", "TransportError")
+_WEBSOCKET = ("WebSocketClientError", "WebSocketConnectError", "WebSocketRemoteError")
 _SESSION = frozenset({"state", "closed", "close"})
 _RESERVED = frozenset(
     {
         "Context",
         *AUTH_TYPES,
+        "DEFAULT",
         "Http",
+        "Timeout",
         "ServerName",
         "ClientConnection",
         "StreamClient",
@@ -152,6 +155,9 @@ def _groups(methods: list[PythonMethod], names: SdkOperations) -> _Group:
                 f"Client member collision at {name} ({source}); set operation-names"
             )
         node[path[-1]] = method
+        if method.url:
+            names.reserve(name + "_url", source)
+            node[path[-1] + "_url"] = method.url
     folded_names = {name.casefold() for name in tree}
     if len(folded_names) != len(tree):
         raise ClientNameError(
@@ -182,8 +188,11 @@ def _class(
     ]
     if dedicated_group:
         lines.append("        self._websocket = websocket")
-    if any(isinstance(item, PythonMethod) and item.verb for item in group.values()):
+    operations = [item for item in group.values() if isinstance(item, PythonMethod)]
+    if any(item.verb for item in operations):
         lines.append("        self._http = ctx.http")
+    if any(item.socket for item in operations):
+        lines.append("        self._ctx = ctx")
     methods: list[str] = []
     for key, entry in sorted(group.items()):
         if isinstance(entry, dict):
@@ -211,6 +220,9 @@ def _class(
                 )
             else:
                 lines.append(f"        self.{key} = {child}({arg})")
+        elif entry.socket:
+            imports.add(entry)
+            methods.extend(_url_method(key, entry))
         elif entry.binding:
             lines.append(f"        self.{key} = {entry.binding}")
         else:
@@ -232,6 +244,20 @@ def _class(
         )
     lines.extend(methods)
     return name
+
+
+def _url_method(name: str, method: PythonMethod) -> list[str]:
+    parameters = ["self", *(["*", *method.signature] if method.signature else [])]
+    return [
+        "",
+        f"    def {name}(",
+        *(f"        {parameter}," for parameter in parameters),
+        "    ) -> str:",
+        "        return self._ctx.socket_url(",
+        f"            {python_string(method.socket)},",
+        *(f"            {argument}," for argument in method.arguments),
+        "        )",
+    ]
 
 
 def _http_method(name: str, method: PythonMethod) -> list[str]:
@@ -271,7 +297,7 @@ def package_exports(
     if "sse" in flags:
         groups["sse"] = ("RequestOptions", "StreamParseError")
     if "websocket" in flags:
-        groups["websocket"] = ("WebSocketClientError",)
+        groups["websocket"] = _WEBSOCKET
     lines = []
     seen = set()
     for module, names in groups.items():

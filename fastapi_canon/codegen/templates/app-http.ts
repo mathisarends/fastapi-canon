@@ -2,7 +2,13 @@ import { HttpError } from "./http-errors.js";
 export { HttpError } from "./http-errors.js";
 import { ProblemError, ProtocolError, problemFrom } from "./problem.js";
 
-export type HttpOptions = { headers?: HeadersInit; signal?: AbortSignal };
+export type HttpOptions = {
+  headers?: HeadersInit;
+  signal?: AbortSignal;
+  /** Let the request outlive the page, for example on unload. */
+  keepalive?: boolean;
+  cache?: RequestCache;
+};
 export interface HttpConfig {
   baseUrl: string;
   headers?: HeadersInit;
@@ -89,6 +95,10 @@ export function createHttp(config: HttpConfig, lifetime: AbortSignal) {
       signal,
       redirect: "manual",
       ...(body === undefined ? {} : { body }),
+      ...(request.keepalive === undefined
+        ? {}
+        : { keepalive: request.keepalive }),
+      ...(request.cache === undefined ? {} : { cache: request.cache }),
       ...(config.credentials === undefined
         ? {}
         : { credentials: config.credentials }),

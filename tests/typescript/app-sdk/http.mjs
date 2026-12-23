@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import {
+  ClientError,
   createClient,
   HttpError,
   ProblemError,
@@ -244,6 +245,63 @@ try {
   } finally {
     await Promise.all([authenticated.close(), misconfigured.close()]);
   }
+  const sent = [];
+  const asked = [];
+  let reads = 0;
+  let cookie = "session=expired";
+  const record = (url, init) => {
+    sent.push([init.keepalive, init.cache]);
+    return fetch(url, init);
+  };
+  const optional = createClient({ baseUrl, fetch: record });
+  let asking = Promise.withResolvers();
+  const declining = createClient({
+    baseUrl,
+    // Holds the second 401 until the first request's renewal is pending.
+    fetch: async (url, init) => {
+      const response = await fetch(url, init);
+      if (response.status === 401 && String(url).endsWith("/head"))
+        await asking.promise;
+      return response;
+    },
+    auth: {
+      getCredentials: () => {
+        reads++;
+        return { headers: { cookie } };
+      },
+      onCredentialsExpired: async ({ url }) => {
+        asked.push(url.pathname);
+        if (!url.pathname.endsWith("/shared")) return void (cookie = "");
+        asking.resolve();
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        return false;
+      },
+    },
+  });
+  try {
+    await optional.wire.shared({ keepalive: true, cache: "no-store" });
+    await optional.wire.shared();
+    assert.deepEqual(sent, [
+      [true, "no-store"],
+      [undefined, undefined],
+    ]);
+    await assert.rejects(
+      declining.wire.shared(),
+      (error) => error instanceof HttpError && error.status === 401,
+    );
+    assert.deepEqual([reads, asked], [1, ["/prefix/shared"]]);
+    // A renewal declined for one request still runs for another that waited on it.
+    asking = Promise.withResolvers();
+    const [declined, renewed] = await Promise.allSettled([
+      declining.wire.shared(),
+      declining.wire.head(),
+    ]);
+    assert.equal(declined.reason?.status, 401);
+    assert.equal(renewed.status, "fulfilled");
+    assert.deepEqual(asked.slice(1), ["/prefix/shared", "/prefix/head"]);
+  } finally {
+    await Promise.all([optional.close(), declining.close()]);
+  }
   const body = (contentType, value) =>
     api.wire.body({ body: { contentType, value } });
   assert.equal((await body("application/vnd.test+json", null)).body, "null");
@@ -277,14 +335,25 @@ try {
   assert.equal(redirect.headers.get("location"), "/unreachable");
   assert.equal(redirect.status, 303);
   for (const mode of ["broken", "wrong-media"])
-    await assert.rejects(result(mode), ProtocolError);
+    await assert.rejects(
+      result(mode),
+      (error) =>
+        error instanceof ProtocolError && !(error instanceof TransportError),
+    );
   await assert.rejects(
     result("disconnect"),
-    (error) => error instanceof TransportError && error.cause instanceof Error,
+    (error) =>
+      error instanceof TransportError &&
+      error instanceof ClientError &&
+      error.cause instanceof Error,
   );
   await assert.rejects(
     result("plain-error"),
-    (error) => error instanceof HttpError && error.details === "bad data",
+    (error) =>
+      error instanceof HttpError &&
+      error instanceof ClientError &&
+      !(error instanceof TransportError) &&
+      error.details === "bad data",
   );
   await assert.rejects(
     result("malformed"),

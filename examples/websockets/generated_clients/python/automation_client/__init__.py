@@ -5,6 +5,7 @@ from . import endpoints, models, sockets, streams
 from .client import AutomationClient
 from .endpoints import Endpoint, ServerName
 from .internal import (
+    ClientError,
     ClientTransport,
     Problem,
     ProblemError,
@@ -80,6 +81,7 @@ __all__ = [
     "Browser",
     "BrowserScreencastStartParams",
     "BrowserTabsOpenParams",
+    "ClientError",
     "ClientTransport",
     "Endpoint",
     "Problem",

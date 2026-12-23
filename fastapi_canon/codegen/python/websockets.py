@@ -6,7 +6,7 @@ from fastapi_canon.codegen.generators import TargetConfig
 from fastapi_canon.codegen.models import SdkModels
 from fastapi_canon.sse.codegen import Contract, PythonModels
 
-from .http import PythonMethod
+from .http import PythonMethod, mapping, python_string
 from .transports import PROBLEM_EXPORTS, PythonTransports, exports, stream_transport
 
 
@@ -50,8 +50,10 @@ def websocket_transport(
     )
     from fastapi_canon.websockets.codegen.names import pascal_case
     from fastapi_canon.websockets.codegen.python import (
+        python_identifier,
         python_path,
         render_files,
+        variable_annotation,
     )
 
     ir = websocket_ir(catalog.transport_document(document, websocket=True))
@@ -66,6 +68,8 @@ def websocket_transport(
         transports.flags.add("dedicated_only")
     if any(v.name == "baseUrl" for v in connect_variables(ir)):
         transports.flags.add("websocket_base")
+    if ir.sockets:
+        transports.flags.add("sockets")
     shared = frozenset(models.declarations.keys() & catalog.websocket_names().keys())
     files = render_files(
         ir,
@@ -97,5 +101,29 @@ def websocket_transport(
                 binding=("websocket." if session else "ctx.websocket.")
                 + ".".join(path),
                 session=session,
+                url=PythonMethod(
+                    source="websocket:" + op.wire_name,
+                    path=path,
+                    socket=op.wire_name,
+                    imports=frozenset(
+                        {"Literal"} if any(v.enum for v in op.call_variables) else ()
+                    ),
+                    signature=tuple(
+                        f"{python_identifier(v.name)}: {variable_annotation(v)}"
+                        + ("" if v.required else " | None = None")
+                        for v in op.call_variables
+                    ),
+                    arguments=(
+                        mapping(
+                            "",
+                            [
+                                f"{python_string(v.name)}: {python_identifier(v.name)}"
+                                for v in op.call_variables
+                            ],
+                        ),
+                    ),
+                )
+                if isinstance(op, SocketDecl)
+                else None,
             )
         )

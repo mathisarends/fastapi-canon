@@ -1,4 +1,4 @@
-import { TransportError } from "./problem";
+import { ProtocolError, TransportError } from "./problem";
 import { errorFromResponse } from "./errors";
 import {
   WebSocketClientError,
@@ -394,7 +394,9 @@ export class WebSocketTransport implements ClientTransport {
       this.#scheduleHeartbeat();
     } catch (error) {
       this.#fail(
-        error instanceof WebSocketClientError || error instanceof TransportError
+        error instanceof WebSocketClientError ||
+          error instanceof TransportError ||
+          error instanceof ProtocolError
           ? error
           : new WebSocketTransportError("Invalid JSON-RPC message", {
               cause: error,

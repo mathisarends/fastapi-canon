@@ -98,6 +98,19 @@ All notable changes to `fastapi-canon` are documented in this file.
   of reconnecting. Let `onCredentialsExpired` return only after the new credentials work.
 - Aborting a TypeScript message stream while it opens now rejects with the abort reason.
   Check `signal.aborted` instead of catching `WebSocketTransportError`.
+- Regenerate your clients and review code that catches `TransportError`. It now means
+  that no usable answer arrived. Catch `HttpError` for HTTP error responses,
+  `ProtocolError` for answers outside the contract, including `StreamParseError`, or
+  `ClientError` for every failure. In TypeScript, `WebSocketRemoteError` and
+  `WebSocketStreamClosed` or `WebSocketStreamFailed` are no longer a `TransportError`.
+- Catch `ProtocolError` instead of Pydantic's `ValidationError` for invalid HTTP
+  response bodies in Python app SDKs. The original error is its `__cause__`.
+- In TypeScript app SDKs, annotate `problemFrom(error)` as `Problem | null` before you
+  compare a code that your contract does not declare.
+- Rename models that collide with the new exports `ClientError`, `ProblemByCode`,
+  `WebSocketConnectError` and `WebSocketRemoteError` through `model-names`. Rename
+  operations that collide with a socket's new `<name>_url` or `<name>Url` method
+  through `operation-names`.
 
 ### Added
 
@@ -145,6 +158,17 @@ All notable changes to `fastapi-canon` are documented in this file.
   as `str` or `bytes`.
 - Pass `onReopen` or `on_reopen` when you open a message stream to refresh your state
   after a reconnect. Regenerate your clients.
+
+Regenerate your clients to use these additions.
+
+- `ClientError` as the base of every generated client error.
+- `timeout=` on Python app SDK clients as the default for HTTP calls.
+- `WebSocketRemoteError` and `WebSocketConnectError` in the app SDK root, and typed
+  socket URLs such as `api.browser.rfb_url(browser_id=...)`.
+- TypeScript `problemFrom` narrows by `code` and accepts one:
+  `problemFrom(error, "home_rejected")`.
+- TypeScript HTTP calls accept `keepalive` and `cache`. Return `false` from
+  `onCredentialsExpired` to keep the original 401.
 
 ### Changed
 

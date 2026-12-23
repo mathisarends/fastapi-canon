@@ -225,8 +225,9 @@ def generate_python(
     output["__init__.py"] = _HEADER + (
         "from .client import Client as Client\n"
         "from .problem import (\n"
-        "    Problem as Problem, ProblemError as ProblemError,\n"
-        "    ProtocolError as ProtocolError, TransportError as TransportError,\n"
+        "    ClientError as ClientError, Problem as Problem,\n"
+        "    ProblemError as ProblemError, ProtocolError as ProtocolError,\n"
+        "    TransportError as TransportError,\n"
         ")\n"
         "from .runtime import (\n"
         "    HttpError as HttpError, RequestOptions as RequestOptions,\n"
@@ -237,6 +238,7 @@ def generate_python(
         if isinstance(type_, StringEnum | EnumAlias):
             if name in {
                 "Client",
+                "ClientError",
                 "RequestOptions",
                 "TransportError",
                 "HttpError",

@@ -5,6 +5,7 @@ from . import endpoints, models, sockets
 from .client import TypedSocketClient
 from .endpoints import Endpoint, ServerName
 from .internal import (
+    ClientError,
     ClientTransport,
     Problem,
     ProblemError,
@@ -45,6 +46,7 @@ from .sockets import (
 from .transport import WebSocketTransport
 
 __all__ = [
+    "ClientError",
     "ClientTransport",
     "Endpoint",
     "Messages",

@@ -150,11 +150,11 @@ test("malformed JSON and empty data fail clearly and release the reader", async 
   }
 });
 
-test("invalid UTF-8 is reported as a transport failure", async () => {
+test("invalid UTF-8 is reported as a protocol failure", async () => {
   const fetch: typeof globalThis.fetch = async () => new Response(bytes([Uint8Array.of(0xff)]), {
     headers: { "Content-Type": "text/event-stream" },
   });
-  await assert.rejects(collect(stream({ baseUrl: "http://example.test", fetch }, { path: "/", method: "GET" })), TransportError);
+  await assert.rejects(collect(stream({ baseUrl: "http://example.test", fetch }, { path: "/", method: "GET" })), ProtocolError);
 });
 
 test("breaking iteration cancels the source, releases its lock and aborts fetch", async () => {
@@ -224,14 +224,14 @@ test("error response diagnostics are bounded", async () => {
   });
 });
 
-test("wrong content types, empty bodies and network failures are transport errors", async () => {
-  const implementations: (typeof globalThis.fetch)[] = [
-    async () => new Response("html"),
-    async () => new Response(null, { headers: { "Content-Type": "text/event-stream" } }),
-    async () => { throw new TypeError("offline"); },
+test("unusable answers are protocol errors and network failures transport errors", async () => {
+  const implementations: [typeof globalThis.fetch, typeof ProtocolError | typeof TransportError][] = [
+    [async () => new Response("html"), ProtocolError],
+    [async () => new Response(null, { headers: { "Content-Type": "text/event-stream" } }), ProtocolError],
+    [async () => { throw new TypeError("offline"); }, TransportError],
   ];
-  for (const fetch of implementations) {
-    await assert.rejects(collect(stream({ baseUrl: "http://example.test", fetch }, { path: "/", method: "GET" })), TransportError);
+  for (const [fetch, expected] of implementations) {
+    await assert.rejects(collect(stream({ baseUrl: "http://example.test", fetch }, { path: "/", method: "GET" })), expected);
   }
 });
 

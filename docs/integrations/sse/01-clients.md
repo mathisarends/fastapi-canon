@@ -95,9 +95,10 @@ You close an injected client yourself.
 | --- | --- |
 | `ProblemError` | A Canon problem, before or during the stream. Read `.problem`. |
 | `HttpError` | Another HTTP error, for example from a proxy. Has the status, response and details. |
-| `StreamParseError` | An event is not valid JSON or does not match its model. |
+| `ProtocolError` | The answer is malformed, for example the wrong media type. |
+| `StreamParseError` | A `ProtocolError` for an event that is not valid JSON or does not match its model. |
 | `TransportError` | The network failed, or the stream ended without `canon.complete`. |
-| `ProtocolError` (Python) | A declared problem response is malformed. |
+| `ClientError` | Base of all errors above. |
 | Pydantic `ValidationError` (Python) | You passed invalid arguments. Raised by the method call. |
 
 Requests start with the iteration, so catch HTTP errors around the **loop**. In

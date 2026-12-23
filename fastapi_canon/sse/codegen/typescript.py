@@ -95,6 +95,7 @@ def generate_typescript(
         "ProblemError",
         "ProtocolError",
         "Client",
+        "ClientError",
         "ClientOptions",
         "RequestOptions",
         "HttpError",
@@ -216,7 +217,7 @@ def generate_typescript(
         'export type { Client } from "./client.js";',
         'export * from "./types.js";',
         'export type { ClientOptions, RequestOptions } from "./transport/sse.js";',
-        "export { ProblemError, ProtocolError, problemFrom } "
+        "export { ClientError, ProblemError, ProtocolError, problemFrom } "
         'from "./transport/problem.js";',
         'export type { Problem } from "./transport/problem.js";',
         "export { HttpError, isHttpError, TransportError, StreamParseError } "

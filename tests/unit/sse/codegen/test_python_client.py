@@ -7,6 +7,7 @@ import pytest
 from examples.sse.agent_runs.generated_python import (
     Client,
     HttpError,
+    ProtocolError,
     RequestOptions,
     RunEventType,
     StreamParseError,
@@ -126,7 +127,7 @@ async def test_error_diagnostics_stop_at_64_kib_and_close():
         ("text/event-stream", b"data: \xe2", "Invalid UTF-8"),
     ],
 )
-async def test_transport_failures_close_responses(media, payload, message):
+async def test_unusable_answers_close_responses(media, payload, message):
     source = Chunks([payload])
     async with (
         httpx.AsyncClient(
@@ -138,7 +139,7 @@ async def test_transport_failures_close_responses(media, payload, message):
         ) as http,
         Client("http://example.test", http_client=http) as client,
     ):
-        with pytest.raises(TransportError, match=message):
+        with pytest.raises(ProtocolError, match=message):
             _ = [
                 event async for event in client.agent_runs.stream_run_events(run_id="x")
             ]

@@ -491,6 +491,26 @@ def _project(root: Path, options: str = "") -> Path:
     return path
 
 
+@pytest.mark.parametrize(
+    ("language", "member"),
+    [("python", "sessions.chat_url"), ("typescript", "sessions.chatUrl")],
+)
+def test_an_operation_cannot_replace_a_socket_url_method(
+    tmp_path: Path, language: str, member: str
+) -> None:
+    (tmp_path / "contracts").mkdir()
+    config = tmp_path / "fastapi-canon.toml"
+    config.write_text(
+        '[codegen]\nversion=2\napp="tests.fixtures.app_sdk_sockets:mixed"\n'
+        f'[codegen.targets.sdk]\ngenerator="app-sdk"\nlanguage="{language}"\n'
+        'output="sdk"\n[codegen.targets.sdk.operation-names]\n'
+        f'"websocket:screen.snapshots" = "{member}"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ClientNameError, match=f"collision at {member}"):
+        generate(load_config(config))
+
+
 def test_generated_viewer_paths_options_and_cancellation(tmp_path: Path) -> None:
     config = _project(tmp_path)
     config.write_text(

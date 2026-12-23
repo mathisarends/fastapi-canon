@@ -17,6 +17,8 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.websockets import WebSocket
+from websockets import Subprotocol
+from websockets.asyncio.client import connect
 
 from examples.canonical_errors.app import create_app
 from fastapi_canon.codegen.cli import main
@@ -232,6 +234,34 @@ async def test_http_package_executes_typed_requests_and_releases_downloads(
         assert isinstance(failure.value.__cause__, httpx2.TransportError)
 
 
+async def test_python_client_timeout_applies_unless_a_call_overrides_it(
+    tmp_path: Path,
+) -> None:
+    server = FastAPI()
+
+    @server.get("/ping", operation_id="health.ping", response_model=int)
+    async def ping() -> int:
+        return 1
+
+    sdk = _http_sdk(tmp_path, server, "timeout_client")
+    timeouts = []
+
+    async def record(request: httpx2.Request) -> None:
+        timeouts.append(request.extensions["timeout"]["read"])
+
+    async with (
+        serve(server) as base,
+        httpx2.AsyncClient(timeout=7, event_hooks={"request": [record]}) as pool,
+    ):
+        url = base.replace("ws://", "http://")
+        limited = sdk.Service(url, http_client=pool, timeout=10)
+        await limited.health.ping()
+        await limited.health.ping(timeout=120)
+        await limited.health.ping(timeout=None)
+        await sdk.Service(url, http_client=pool).health.ping()
+    assert timeouts == [10, 120, None, 7]
+
+
 async def test_python_sdk_distinguishes_json_strings_from_plain_text(
     tmp_path: Path,
 ) -> None:
@@ -255,6 +285,44 @@ async def test_python_sdk_distinguishes_json_strings_from_plain_text(
     ):
         for mode in ("json", "text"):
             assert await api.documents.read(str="{mode}", mode=mode) == "{mode}"
+
+
+async def test_python_sdk_separates_answers_from_connection_failures(
+    tmp_path: Path,
+) -> None:
+    server = FastAPI()
+
+    @server.get("/counts/{mode}", operation_id="counts.read", response_model=int)
+    async def read(mode: str) -> Response:
+        if mode == "shape":
+            return JSONResponse({"count": "many"})
+        if mode == "encoding":
+            return Response(
+                b"not gzip",
+                media_type="application/json",
+                headers={"content-encoding": "gzip"},
+            )
+        return PlainTextResponse("down", status_code=503)
+
+    sdk = _http_sdk(tmp_path, server, "counts_client")
+    async with (
+        serve(server) as base,
+        sdk.Service(base.replace("ws://", "http://")) as api,
+    ):
+        with pytest.raises(sdk.ProtocolError) as shape:
+            await api.counts.read(mode="shape")
+        with pytest.raises(sdk.ProtocolError) as encoding:
+            await api.counts.read(mode="encoding")
+        with pytest.raises(sdk.HttpError) as status:
+            await api.counts.read(mode="status")
+    assert isinstance(shape.value.__cause__, ValidationError)
+    assert isinstance(encoding.value.__cause__, httpx2.DecodingError)
+    assert status.value.status == 503
+    for answer in (shape.value, status.value):
+        assert isinstance(answer, sdk.ClientError)
+        assert not isinstance(answer, sdk.TransportError)
+    assert issubclass(sdk.ProblemError, sdk.ClientError)
+    assert issubclass(sdk.TransportError, sdk.ClientError)
 
 
 async def test_python_sdk_keeps_http_imports_distinct_from_contract_names(
@@ -341,8 +409,12 @@ async def test_python_sdk_renews_a_shared_session(tmp_path: Path) -> None:
         await stream.aclose()
         assert project.id == event.sequence == 1
         assert expired in (["http"], ["sse"])
-        with pytest.raises(sdk.WebSocketClientError):
+        with pytest.raises(sdk.WebSocketClientError) as lost:
             await api.projects.cancel(project_id=1)
+        assert isinstance(lost.value, sdk.TransportError)
+        assert issubclass(sdk.WebSocketConnectError, sdk.TransportError)
+        assert not issubclass(sdk.WebSocketRemoteError, sdk.TransportError)
+        assert issubclass(sdk.WebSocketRemoteError, sdk.ClientError)
         assert expired[1:] == ["websocket"]
         assert seen[-2:] == [("/ws", "Bearer 1"), ("/ws", "Bearer 2")]
         await api.projects.cancel(project_id=1)
@@ -460,6 +532,10 @@ async def test_socket_only_python_sdk_uses_the_app_base_url(tmp_path: Path) -> N
         assert await socket.receive() == "lobby"
         await socket.send("hello")
         assert await socket.receive() == "hello"
+        url = api.sessions.chat_url(room="a?#b")
+        assert url == f"{base}/sessions/a%3F%23b"
+        async with connect(url, subprotocols=[Subprotocol("demo.v1")]) as own:
+            assert await own.recv() == "a?#b"
         with pytest.raises(TypeError):
             api.sessions.chat()
         with pytest.raises(TypeError):

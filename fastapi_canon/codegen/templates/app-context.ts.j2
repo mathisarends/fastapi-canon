@@ -10,6 +10,9 @@ import { createClient as createStreams } from "./runtime/sse/client.js";
 import { WebSocketClient } from "./runtime/websocket/client.js";
 import { WebSocketRenewals } from "./runtime/websocket/core.js";
 import type { WebSocketConnectionState } from "./runtime/websocket/index.js";
+{% if "sockets" in flags %}
+import { resolveSocketEndpoint, type SocketInfo, type SocketVariables } from "./runtime/websocket/sockets.js";
+{% endif %}
 {% endif %}
 
 export interface ClientOptions extends HttpConfig {
@@ -51,6 +54,9 @@ export interface Context {
 {% if "websocket" in flags %}
   websocket(): Promise<WebSocketClient>;
   connect(options?: WebSocketConnectOptions): Promise<Connection>;
+{% if "sockets" in flags %}
+  socketUrl(socket: SocketInfo, values?: SocketVariables): string;
+{% endif %}
 {% endif %}
 }
 
@@ -92,6 +98,12 @@ export abstract class Resource {
   protected static connection(resource: Resource, options?: WebSocketConnectOptions): Promise<Connection> {
     return resource.#context.connect(options);
   }
+{% if "sockets" in flags %}
+
+  protected static socketUrl(resource: Resource, socket: SocketInfo, values?: SocketVariables): string {
+    return resource.#context.socketUrl(socket, values);
+  }
+{% endif %}
 {% endif %}
 }
 
@@ -141,13 +153,22 @@ export function makeContext(options: ClientOptions): Context {
   const life = new AbortController();
   const auth = sessionAuth(config, config.auth, life.signal);
   const http = createHttp({...config, fetch: auth.fetchFor("http")}, life.signal);
+{% if "websocketBase" in flags %}
+  const socketBase = { baseUrl: config.baseUrl.replace(/^http/i, "ws").replace(/\/$/, "") };
+{% endif %}
+{% if "sockets" in flags %}
+  function socketUrl(socket: SocketInfo, values?: SocketVariables): string {
+    const connected = { {{ "...socketBase, " if "websocketBase" in flags }}...config.websocket } as unknown as SocketVariables;
+    return String(resolveSocketEndpoint(socket, connected, values).url);
+  }
+{% endif %}
 {% if "websocket" in flags %}
   const renewals = new WebSocketRenewals();
   function openWebSocket(lifetime: AbortSignal, options: Pick<ConnectionOptions, "lazy" | "reconnect" | "onStateChange">): Promise<WebSocketClient> {
     const versions = new Map<string, number>();
     return WebSocketClient.connect({
 {% if "websocketBase" in flags %}
-      baseUrl: config.baseUrl.replace(/^http/i, "ws").replace(/\/$/, ""),
+      ...socketBase,
 {% endif %}
       ...config.websocket, ...options, signal: lifetime, renewals,
       ...(config.auth && {
@@ -253,7 +274,7 @@ export function makeContext(options: ClientOptions): Context {
 {% endif %}
     signal: signal => signal ? AbortSignal.any([life.signal, signal]) : life.signal,
 {% if "websocket" in flags %}
-    websocket, connect,
+    websocket, connect,{{ " socketUrl," if "sockets" in flags }}
 {% endif %}
 {% if "sse" in flags %}
     sse: createStreams({...config, fetch: auth.fetchFor("sse")}),

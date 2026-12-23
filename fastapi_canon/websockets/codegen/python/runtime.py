@@ -51,6 +51,7 @@ def _render_runtime_init(ir: ClientIr, options: PythonClientOptions) -> str:
     exported.extend(["ClientConnection", "WebSocketTransportPool"])
     imports.add(
         ".problem",
+        "ClientError",
         "Problem",
         "ProblemError",
         "ProtocolError",
@@ -58,7 +59,14 @@ def _render_runtime_init(ir: ClientIr, options: PythonClientOptions) -> str:
         "parse_problem",
     )
     exported.extend(
-        ["Problem", "ProblemError", "ProtocolError", "TransportError", "parse_problem"]
+        [
+            "ClientError",
+            "Problem",
+            "ProblemError",
+            "ProtocolError",
+            "TransportError",
+            "parse_problem",
+        ]
     )
     imports.add(
         ".core",

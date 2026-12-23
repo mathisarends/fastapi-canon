@@ -202,14 +202,14 @@ factory must provide its own.
 ## Errors on the client
 
 A [declared error](07-errors.md#handle-errors-in-generated-clients) raises its own
-`ProblemError` class. All other failures share a base class:
+`ProblemError` class. All other failures share a base class. `ClientError` covers both:
 
 ```text
 WebSocketClientError
   WebSocketRemoteError (built-in server errors)
-  WebSocketResponseValidationError
-  WebSocketNotificationValidationError (Python)
-  WebSocketTransportError
+  WebSocketResponseValidationError (also a ProtocolError)
+  WebSocketNotificationValidationError (Python, also a ProtocolError)
+  WebSocketTransportError (also a TransportError)
     WebSocketRequestTimeoutError
     WebSocketConnectionLostError
     WebSocketConnectError
