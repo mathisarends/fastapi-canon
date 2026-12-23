@@ -28,6 +28,9 @@ from fastapi_canon.integration import (
 )
 from fastapi_canon.service import Service
 
+from .factories import takes_service
+from .listing import undeclared_ports
+
 if TYPE_CHECKING:
     from dishka import Provider
     from opentelemetry._logs import LoggerProvider
@@ -204,8 +207,9 @@ class Telemetry(TelemetryIntegration):
         parts: Parts[Instrumentation | DeclaredPort],
         providers: Parts[Provider],
     ) -> Parts[type[Any]]:
-        declared = _declared_ports(parts, providers)
-        ports = dict.fromkeys(_undeclared_ports(providers, declared))
+        specs = tuple(_instrumentation(part) for _, part in parts)
+        declared = frozenset((spec.component, spec.port) for spec in specs)
+        ports = dict.fromkeys(undeclared_ports(providers, declared))
         adapters = self._resource_adapters() if ports else ()
         return tuple(
             (feature, port)
@@ -256,18 +260,21 @@ class Telemetry(TelemetryIntegration):
         if self.sdk is not None:
             if not callable(self.sdk):
                 raise FeatureConfigurationError("sdk must be a factory or None")
-            _takes_service(self.sdk)
+            takes_service(self.sdk)
 
     def _resource_providers(
         self, providers: tuple[Provider, ...]
     ) -> tuple[Provider, ...]:
-        if not (self.tracing or self.metrics) or self.resources == ():
+        adapters = self._resource_adapters()
+        if not adapters:
             return ()
         from .resources import resource_providers
 
-        return resource_providers(providers, self._resource_adapters())
+        return resource_providers(providers, adapters)
 
     def _resource_adapters(self) -> Sequence[ResourceInstrumentation]:
+        if not (self.tracing or self.metrics):
+            return ()
         if self.resources is not None:
             return self.resources
         from .resources import default_resources
@@ -312,35 +319,6 @@ def instrumented_methods(
     )
 
 
-def _declared_ports(
-    parts: Parts[Instrumentation | DeclaredPort], providers: Parts[Provider]
-) -> set[tuple[str, type[Any]]]:
-    declared = {
-        (spec.component, spec.port)
-        for spec in (_instrumentation(part) for _, part in parts)
-    }
-    for _, provider in providers:
-        component = provider.component or ""
-        for alias in provider.aliases:
-            if (component, alias.provides.type_hint) in declared:
-                declared.add((component, alias.source.type_hint))
-    return declared
-
-
-def _undeclared_ports(
-    providers: Parts[Provider], declared: set[tuple[str, type[Any]]]
-) -> Iterator[tuple[str, type[Any]]]:
-    for feature, provider in providers:
-        for factory in provider.factories:
-            provided = factory.provides.type_hint
-            if (
-                isinstance(provided, type)
-                and (provider.component or "", provided) not in declared
-                and instrumented_methods(provided)
-            ):
-                yield feature, provided
-
-
 def _instrumentation(part: Instrumentation | DeclaredPort) -> Instrumentation:
     return Instrumentation(part.port) if isinstance(part, DeclaredPort) else part
 
@@ -375,33 +353,13 @@ def _reject_borrowed_with_sdk(options: Telemetry) -> None:
 def _opener(
     sdk: Callable[..., AbstractContextManager[SdkProviders]], service: Service | None
 ) -> Callable[[], AbstractContextManager[SdkProviders]]:
-    if not _takes_service(sdk):
+    if not takes_service(sdk):
         return sdk
     if service is None:
         raise FeatureConfigurationError(
             "this Telemetry sdk takes the Service; pass service= to Composition"
         )
     return partial(sdk, service)
-
-
-def _takes_service(sdk: Callable[..., object]) -> bool:
-    try:
-        parameters = inspect.signature(sdk).parameters.values()
-    except (TypeError, ValueError):
-        return False
-    required = [
-        parameter
-        for parameter in parameters
-        if parameter.default is parameter.empty
-        and parameter.kind not in (parameter.VAR_POSITIONAL, parameter.VAR_KEYWORD)
-    ]
-    if len(required) > 1 or any(
-        parameter.kind is parameter.KEYWORD_ONLY for parameter in required
-    ):
-        raise FeatureConfigurationError(
-            "sdk must take no parameter or the Service as its only parameter"
-        )
-    return bool(required)
 
 
 def _sdk_resource(

@@ -232,7 +232,7 @@ def _run(
             print(f"Feature {feature.name}")
             for provider in feature.providers:
                 print(f"  provider source: {provider}")
-            for port in feature.uninstrumented_ports:
+            for port in feature.uninstrumented_ports or ():
                 print(f"  port without instrumentation: {port}")
             for operation in (*feature.operations, *feature.websocket_operations):
                 print(

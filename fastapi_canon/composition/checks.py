@@ -149,7 +149,7 @@ class _CheckComposition:
         self.installers: list[Installer] = []
         self.schema: ValidatedSchema | None = None
         self._gate_types = GateTypes()
-        self._uninstrumented_ports: Mapping[str, tuple[str, ...]] = {}
+        self._uninstrumented_ports: Mapping[str, tuple[str, ...]] | None = None
         self._log = CheckLog(self.issues, self.checks)
 
     def __call__(self) -> Preparation:

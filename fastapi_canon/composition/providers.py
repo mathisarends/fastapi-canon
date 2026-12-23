@@ -111,15 +111,18 @@ def prepare_container(
 
 def uninstrumented_ports(
     composition: CompositionConfig, materialized: tuple[MaterializedProvider, ...]
-) -> Mapping[str, tuple[str, ...]]:
+) -> Mapping[str, tuple[str, ...]] | None:
     telemetry = composition.telemetry
     if telemetry is None:
-        return {}
-    ports: dict[str, tuple[str, ...]] = {}
-    for feature, port in telemetry.uninstrumented_ports(
+        return None
+    listed = telemetry.uninstrumented_ports(
         integration_parts(composition, telemetry),
         tuple((item.feature_name, item.provider) for item in materialized),
-    ):
+    )
+    if listed is None:
+        return None
+    ports: dict[str, tuple[str, ...]] = {}
+    for feature, port in listed:
         ports[feature] = (*ports.get(feature, ()), qualified_name(port))
     return ports
 
@@ -320,4 +323,4 @@ class MaterializedProvider:
 @dataclass(frozen=True, slots=True)
 class PreparedContainer:
     container: AsyncContainer | None
-    uninstrumented_ports: Mapping[str, tuple[str, ...]]
+    uninstrumented_ports: Mapping[str, tuple[str, ...]] | None

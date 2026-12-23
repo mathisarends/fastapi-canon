@@ -45,8 +45,9 @@ All notable changes to `fastapi-canon` are documented in this file.
 - If you build an `IntegrationContext` yourself, pass `available=` and `log=`, or copy the
   one you receive with `dataclasses.replace()`. Both are required. Forward `mounts` when
   you wrap an `Installer`, and `check_route()` when you wrap an `Integration`.
-- Give a `Telemetry(sdk=...)` factory no parameter or the `Service` as its only one.
-  Other required parameters now fail when you declare `Telemetry`.
+- Require nothing but the `Service` in a `Telemetry(sdk=...)` factory. Bind other
+  required parameters with `functools.partial(otlp, endpoint=url)`. They now fail when
+  you declare `Telemetry`.
 
 ### Added
 
@@ -70,8 +71,8 @@ All notable changes to `fastapi-canon` are documented in this file.
   `Service` and pass `service_resource(service)` to its providers, so spans and logs
   share one identity.
 - Read `uninstrumented_ports` of each feature in `inspect_app(app)` or
-  `fastapi-canon inspect` to find provided classes with `async` methods that have no
-  instrumentation.
+  `fastapi-canon inspect` to find your provided classes with `async` methods that have
+  no instrumentation. It is `None` without `telemetry=`.
 
 ### Changed
 

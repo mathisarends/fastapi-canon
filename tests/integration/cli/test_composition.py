@@ -201,7 +201,22 @@ def test_cli_inspect_accepts_a_factory_and_its_compatibility_flag(
     assert "GET /projects/{project_id} [projects.get]" in result.stdout
 
 
-def test_cli_inspect_lists_ports_without_instrumentation(tmp_path: Path) -> None:
+def test_cli_inspect_lists_ports_without_loading_adapters_of_disabled_telemetry(
+    tmp_path: Path,
+) -> None:
+    distribution = tmp_path / "broken_adapter-1.0.dist-info"
+    distribution.mkdir()
+    (distribution / "METADATA").write_text(
+        "Metadata-Version: 2.1\nName: broken-adapter\nVersion: 1.0\n",
+        encoding="utf-8",
+    )
+    (distribution / "entry_points.txt").write_text(
+        "[fastapi_canon.telemetry_resources]\nbroken = broken_adapter:Adapter\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "broken_adapter.py").write_text(
+        "raise RuntimeError('adapter loaded')\n", encoding="utf-8"
+    )
     (tmp_path / "traced_app.py").write_text(
         dedent("""
         from dishka import Provider, Scope

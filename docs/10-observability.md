@@ -217,8 +217,10 @@ recorded as failures.
 
 **List a class in `expected=` only when it is not a declared `Error` below 500.**
 
-`fastapi-canon inspect` and `inspect_app(app)` list the classes with `async`
-methods that a feature provides without instrumentation, as `uninstrumented_ports`.
+`fastapi-canon inspect` and `inspect_app(app)` list each feature's
+`uninstrumented_ports`: classes with `async` methods that it provides without
+instrumentation. The value is `None` when the composition has no `telemetry=`.
+Classes from installed libraries are left out.
 
 `console()` prints spans as JSON using the composition's service identity.
 A custom SDK factory may take the `Service`. `service_resource(service)` gives

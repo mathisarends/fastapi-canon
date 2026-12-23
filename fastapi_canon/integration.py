@@ -60,8 +60,8 @@ class TelemetryIntegration(BuiltinIntegration):
 
     def uninstrumented_ports(
         self, parts: Parts[Any], providers: Parts[Provider]
-    ) -> Parts[type[Any]]:
-        return ()
+    ) -> Parts[type[Any]] | None:
+        return None
 
 
 class McpIntegration(BuiltinIntegration):
