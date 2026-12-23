@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
 from inspect import iscoroutinefunction
-from typing import TYPE_CHECKING, Unpack
+from typing import TYPE_CHECKING
 
 from dishka import (
     Provider,
@@ -37,7 +37,7 @@ from .errors import (
     feature_error_registry,
 )
 from .lifespans import DeclaredLifespan, lifespan_injection
-from .settings import FeatureSettings, expose_settings, feature_contributions
+from .settings import feature_contributions
 from .sockets import socket_router, websocket_type
 
 if TYPE_CHECKING:
@@ -65,7 +65,7 @@ class Feature:
     lifespan: DeclaredLifespan | None
     checks: tuple[FeatureCheck, ...]
 
-    @expose_settings(FeatureSettings, default=())
+    # smelt: ignore-next[complexity/excess-constructor-parameters] -- expose typed feature contributions as named options
     def __init__(
         self,
         *,
@@ -78,7 +78,11 @@ class Feature:
         exception_handlers: Mapping[type[Exception], ExceptionHandler] | None = None,
         lifespan: DeclaredLifespan | None = None,
         checks: Sequence[FeatureCheck] = (),
-        **settings: Unpack[FeatureSettings],
+        tables: Sequence[type | SqlTable] = (),
+        instrumentation: Sequence[type | TelemetryPart] = (),
+        mcp: Sequence[McpPart] = (),
+        webrtc: Sequence[WebRtcPart] = (),
+        integrations: Sequence[IntegrationPart] = (),
     ) -> None:
         object.__setattr__(self, "checks", _normalize_checks(checks))
         feature_name = _validate_feature_name(name)
@@ -101,7 +105,14 @@ class Feature:
             "providers",
             unique_provider_sources(providers, owner=f"{owner} providers"),
         )
-        contributions = feature_contributions(settings, owner=owner)
+        contributions = feature_contributions(
+            owner=owner,
+            tables=tables,
+            instrumentation=instrumentation,
+            mcp=mcp,
+            webrtc=webrtc,
+            integrations=integrations,
+        )
         for item in fields(contributions):
             object.__setattr__(self, item.name, getattr(contributions, item.name))
         object.__setattr__(
@@ -254,6 +265,17 @@ def validate_unique_feature_names(features: tuple[Feature, ...]) -> None:
             )
             raise FeatureConfigurationError(msg)
         seen[feature.name] = index
+
+
+def extend_overrides(
+    existing: Sequence[Provider | Callable[[], Provider]],
+    providers: Sequence[Provider | Callable[[], Provider]],
+) -> tuple[Provider | Callable[[], Provider], ...]:
+    if not providers:
+        raise FeatureConfigurationError("override expects at least one provider")
+    return unique_provider_sources(
+        (*existing, *providers), owner="Composition overrides"
+    )
 
 
 def unique_provider_sources(

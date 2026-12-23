@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
-from inspect import Parameter, signature
-from typing import Any, TypedDict, cast, get_type_hints
+from typing import TypedDict, cast
 
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import (
@@ -30,47 +29,6 @@ class Inherit(Enum):
 
     def __repr__(self) -> str:
         return self.value
-
-
-def expose_settings[Func: Callable[..., Any]](
-    settings: type, *, default: object, defaults: Mapping[str, object] | None = None
-) -> Callable[[Func], Func]:
-    def decorate(function: Func) -> Func:
-        original = signature(function)
-        parameters = [
-            item
-            for item in original.parameters.values()
-            if item.kind is not Parameter.VAR_KEYWORD
-        ]
-        parameters.extend(
-            Parameter(
-                name,
-                Parameter.KEYWORD_ONLY,
-                annotation=annotation,
-                default=defaults.get(name, default) if defaults else default,
-            )
-            for name, annotation in get_type_hints(settings).items()
-        )
-        function.__dict__["__signature__"] = original.replace(parameters=parameters)
-        return function
-
-    return decorate
-
-
-class FeatureSettings(TypedDict, total=False):
-    tables: Sequence[type | SqlTable]
-    instrumentation: Sequence[type | TelemetryPart]
-    mcp: Sequence[McpPart]
-    webrtc: Sequence[WebRtcPart]
-    integrations: Sequence[IntegrationPart]
-
-
-class AppSettings(TypedDict, total=False):
-    database: DatabaseIntegration | None
-    telemetry: TelemetryIntegration | None
-    mcp: McpIntegration | None
-    webrtc: WebRtcIntegration | None
-    integrations: Sequence[Integration]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -108,25 +66,28 @@ _APP_OPTIONS: Mapping[type[Integration], str] = {
 
 
 def feature_contributions(
-    settings: FeatureSettings, *, owner: str
+    *,
+    owner: str,
+    tables: Sequence[type | SqlTable],
+    instrumentation: Sequence[type | TelemetryPart],
+    mcp: Sequence[McpPart],
+    webrtc: Sequence[WebRtcPart],
+    integrations: Sequence[IntegrationPart],
 ) -> FeatureContributions:
-    _reject_unknown(settings, FeatureSettings.__optional_keys__, target="Feature()")
-    tables = _sequence(settings.get("tables", ()), f"{owner} tables")
-    instrumentation = _sequence(
-        settings.get("instrumentation", ()), f"{owner} instrumentation"
-    )
-    mounts = _instances(settings.get("mcp", ()), McpPart, f"{owner} mcp")
-    sessions = _instances(settings.get("webrtc", ()), WebRtcPart, f"{owner} webrtc")
-    custom = _custom_parts(settings.get("integrations", ()), f"{owner} integrations")
+    rows = _sequence(tables, f"{owner} tables")
+    ports = _sequence(instrumentation, f"{owner} instrumentation")
+    mounts = _instances(mcp, McpPart, f"{owner} mcp")
+    sessions = _instances(webrtc, WebRtcPart, f"{owner} webrtc")
+    custom = _custom_parts(integrations, f"{owner} integrations")
     parts: list[IntegrationPart] = []
-    if tables:
-        parts.append(DeclaredTables(tables))
-    parts.extend(_instrumentation(instrumentation, f"{owner} instrumentation"))
+    if rows:
+        parts.append(DeclaredTables(rows))
+    parts.extend(_instrumentation(ports, f"{owner} instrumentation"))
     parts.extend((*mounts, *sessions, *custom))
     _reject_repeated(parts, owner)
     return FeatureContributions(
-        tables=tables,
-        instrumentation=instrumentation,
+        tables=rows,
+        instrumentation=ports,
         mcp=mounts,
         webrtc=sessions,
         integrations=custom,
@@ -134,10 +95,17 @@ def feature_contributions(
     )
 
 
+class AppSettings(TypedDict):
+    database: DatabaseIntegration | None
+    telemetry: TelemetryIntegration | None
+    mcp: McpIntegration | None
+    webrtc: WebRtcIntegration | None
+    integrations: Sequence[Integration]
+
+
 def app_services(
     settings: AppSettings, *, requested: Iterable[type[Integration]] = ()
 ) -> AppServices:
-    _reject_unknown(settings, AppSettings.__optional_keys__, target="Composition()")
     configured: dict[str, Integration] = {}
     for kind, name in _APP_OPTIONS.items():
         value = settings.get(name)
@@ -148,7 +116,7 @@ def app_services(
                 f"{name} cannot be a {type(value).__name__}"
             )
         configured[name] = value
-    custom = list(_custom_integrations(settings.get("integrations", ())))
+    custom = list(_custom_integrations(settings["integrations"]))
     enabled = enabled_kinds((*configured.values(), *custom))
     for kind in dict.fromkeys(requested):
         if not kind.auto_enable or integration_kind(kind) in enabled:
@@ -168,14 +136,6 @@ def app_services(
     )
 
 
-def isolated_settings(settings: AppSettings, *, inherited: AppSettings) -> AppSettings:
-    _reject_unknown(settings, AppSettings.__optional_keys__, target="for_test()")
-    explicit = {
-        key: value for key, value in settings.items() if value is not Inherit.DEFAULT
-    }
-    return cast(AppSettings, {**inherited, **explicit})
-
-
 def enabled_kinds(
     integrations: Iterable[Integration],
 ) -> frozenset[type[Integration]]:
@@ -192,14 +152,6 @@ def missing_integration_hint(kind: type[Integration]) -> str:
     if option is None:
         return f"Pass integrations=[{kind.__name__}(...)] to Composition."
     return f"Pass {option}= to Composition."
-
-
-def _reject_unknown(
-    settings: Mapping[str, object], known: Iterable[str], *, target: str
-) -> None:
-    for name in settings:
-        if name not in known:
-            raise TypeError(f"{target} got an unexpected keyword argument {name!r}")
 
 
 def _instances[ItemT](
