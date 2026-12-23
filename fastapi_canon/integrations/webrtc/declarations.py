@@ -35,6 +35,7 @@ from fastapi_canon.traversal import iter_contract_routes
 from .admission import (
     check_session,
     credential_deadline,
+    open_within,
     resolver_after_gates,
 )
 from .contract import MountedSession
@@ -156,7 +157,7 @@ def _mount(
         servers = await issue_servers(socket)
         await finish_admission(socket)
         credential_deadline(socket)
-        peer = await open_peer(socket)
+        peer = await open_within(open_peer(socket), options.connection_timeout_seconds)
         hello = Hello(
             offerer=part.offerer,
             audio=part.audio,

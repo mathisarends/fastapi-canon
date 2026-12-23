@@ -47,6 +47,7 @@ They run before ICE credentials are issued or the subscription opens.
 
 Check the browser Origin when using cookies. Declare application errors with `raises=`
 to reject the handshake with their HTTP status where the ASGI server supports it.
+A generator that does not yield within the connection timeout rejects it with 503.
 
 Use APP or SESSION services in the generator. Gates and ICE providers can
 use a short REQUEST scope. The build fails if one of them needs a missing service.
@@ -124,7 +125,9 @@ async def view(session_id: int, workers: Inject[Workers]) -> AsyncIterator[Peer]
 ```
 
 `peer.ice_servers` holds the servers of the greeting. `events()` ends after
-`closed` or `failed` and raises what `receive` raises.
+`closed`, `failed` or a normal close. Any other close raises `WebSocketException`
+with the upstream `code` and `reason`, which a relay passes on to its viewer.
+A lost connection raises the transport's own error.
 
 Test a route in process with the same peer and
 [`InMemorySocketFactory`](integrations/websockets/13-transports.md#simulate-failures):

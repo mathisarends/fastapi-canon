@@ -123,6 +123,8 @@ All notable changes to `fastapi-canon` are documented in this file.
   schemas.
 - `IceServer` omits an unset `username` and `credential` instead of sending `null`.
   If your own messages contain it, read both as optional and regenerate their clients.
+- A `@webrtc` generator must yield its peer within `connection_timeout_seconds`, or the
+  handshake fails with 503. Raise the setting if opening a peer takes longer.
 
 ### Added
 
