@@ -14,6 +14,7 @@ from fastapi_canon.websockets import (
 )
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
+from fastapi_canon.websockets.namespace import binary_stream
 from fastapi_canon.websockets.streams import (
     InputEnded,
     StreamDirection,
@@ -61,22 +62,22 @@ def _service(stream, path: str = "/stream", **options) -> ServiceDefinition:
 def test_direction_is_derived_from_the_handler_signature() -> None:
     channel = WebSocketNamespace("media")
 
-    @channel.stream()
+    @binary_stream(channel)
     async def generated() -> AsyncIterator[bytes]:
         yield b""
 
-    @channel.stream()
+    @binary_stream(channel)
     async def pushed(output: Inject[BinaryOutput]) -> None: ...
 
-    @channel.stream(input_content_type="audio/pcm")
+    @binary_stream(channel, input_content_type="audio/pcm")
     async def uploaded(frames: Inject[BinaryInput]) -> None: ...
 
-    @channel.stream(content_type="audio/pcm")
+    @binary_stream(channel, content_type="audio/pcm")
     async def duplex(
         frames: Inject[BinaryInput], output: Inject[BinaryOutput]
     ) -> None: ...
 
-    streams = {stream.name: stream for stream in channel.streams}
+    streams = {stream.name: stream for stream in channel.freeze().streams}
     assert streams["media.generated"].direction is StreamDirection.SERVER_TO_CLIENT
     assert streams["media.pushed"].direction is StreamDirection.SERVER_TO_CLIENT
     assert streams["media.uploaded"].direction is StreamDirection.CLIENT_TO_SERVER
@@ -91,7 +92,7 @@ def test_generator_with_input_points_to_the_coroutine_form() -> None:
 
     with pytest.raises(ProtocolDefinitionError, match=r"await output.send"):
 
-        @channel.stream()
+        @binary_stream(channel)
         async def invalid(frames: Inject[BinaryInput]) -> AsyncIterator[bytes]:
             yield b""
 
@@ -101,7 +102,7 @@ def test_input_content_type_requires_input() -> None:
 
     with pytest.raises(ProtocolDefinitionError, match="input_content_type"):
 
-        @channel.stream(input_content_type="audio/pcm")
+        @binary_stream(channel, input_content_type="audio/pcm")
         async def invalid() -> AsyncIterator[bytes]:
             yield b""
 
@@ -111,14 +112,14 @@ def test_coroutine_streams_need_binary_input_or_output() -> None:
 
     with pytest.raises(ProtocolDefinitionError, match="BinaryInput and/or"):
 
-        @channel.stream()
+        @binary_stream(channel)
         async def invalid() -> None: ...
 
 
 def test_stream_path_parameters_must_be_path_variables() -> None:
     channel = WebSocketNamespace("media")
 
-    @channel.stream()
+    @binary_stream(channel)
     async def upload(session_id: UUID, frames: Inject[BinaryInput]) -> None: ...
 
     with pytest.raises(ProtocolDefinitionError, match="session_id"):
@@ -130,7 +131,7 @@ def test_stream_path_parameters_reject_models() -> None:
 
     with pytest.raises(ProtocolDefinitionError, match="path variable"):
 
-        @channel.stream()
+        @binary_stream(channel)
         async def upload(session: Recording, frames: Inject[BinaryInput]) -> None:
             pass
 
@@ -138,10 +139,10 @@ def test_stream_path_parameters_reject_models() -> None:
 def test_contract_describes_direction_and_input_content_type() -> None:
     channel = WebSocketNamespace("media")
 
-    @channel.stream(input_content_type="audio/pcm")
+    @binary_stream(channel, input_content_type="audio/pcm")
     async def upload(frames: Inject[BinaryInput]) -> None: ...
 
-    @channel.stream(content_type="audio/opus", input_content_type="audio/pcm")
+    @binary_stream(channel, content_type="audio/opus", input_content_type="audio/pcm")
     async def talk(
         frames: Inject[BinaryInput], output: Inject[BinaryOutput]
     ) -> None: ...
@@ -172,7 +173,7 @@ async def test_client_to_server_frames_arrive_in_order_until_end() -> None:
     channel = WebSocketNamespace("uploads")
     recording = Recording()
 
-    @channel.stream()
+    @binary_stream(channel)
     async def upload(frames: Inject[BinaryInput], target: Inject[Recording]) -> None:
         async for frame in frames:
             target.frames.append(frame)
@@ -195,7 +196,7 @@ async def test_client_to_server_frames_arrive_in_order_until_end() -> None:
 async def test_bidirectional_output_continues_after_input_end() -> None:
     channel = WebSocketNamespace("voice")
 
-    @channel.stream()
+    @binary_stream(channel)
     async def echo(frames: Inject[BinaryInput], output: Inject[BinaryOutput]) -> None:
         received = [frame async for frame in frames]
         await output.send(b"got " + b",".join(received))
@@ -213,7 +214,7 @@ async def test_bidirectional_output_continues_after_input_end() -> None:
 async def test_bidirectional_input_and_output_run_concurrently() -> None:
     channel = WebSocketNamespace("voice")
 
-    @channel.stream()
+    @binary_stream(channel)
     async def echo(frames: Inject[BinaryInput], output: Inject[BinaryOutput]) -> None:
         async for frame in frames:
             await output.send(frame.upper())
@@ -230,7 +231,7 @@ async def test_bidirectional_input_and_output_run_concurrently() -> None:
 async def test_push_based_output_without_input() -> None:
     channel = WebSocketNamespace("media")
 
-    @channel.stream()
+    @binary_stream(channel)
     async def ticks(output: Inject[BinaryOutput]) -> None:
         for value in (b"1", b"2"):
             await output.send(value)
@@ -257,7 +258,7 @@ async def test_push_based_output_without_input() -> None:
 async def test_invalid_input_is_a_protocol_error(frames, expected) -> None:
     channel = WebSocketNamespace("uploads")
 
-    @channel.stream()
+    @binary_stream(channel)
     async def upload(frames: Inject[BinaryInput]) -> None:
         async for _ in frames:
             pass
@@ -275,7 +276,7 @@ async def test_invalid_input_is_a_protocol_error(frames, expected) -> None:
 async def test_input_on_a_server_to_client_stream_is_a_protocol_error() -> None:
     channel = WebSocketNamespace("media")
 
-    @channel.stream()
+    @binary_stream(channel)
     async def frames() -> AsyncIterator[bytes]:
         await asyncio.Event().wait()
         yield b""
@@ -291,7 +292,7 @@ async def test_input_on_a_server_to_client_stream_is_a_protocol_error() -> None:
 async def test_oversized_input_frames_close_the_stream() -> None:
     channel = WebSocketNamespace("uploads")
 
-    @channel.stream()
+    @binary_stream(channel)
     async def upload(frames: Inject[BinaryInput]) -> None:
         async for _ in frames:
             pass
@@ -307,7 +308,7 @@ async def test_disconnect_before_end_aborts_the_handler(code) -> None:
     channel = WebSocketNamespace("uploads")
     recording = Recording()
 
-    @channel.stream()
+    @binary_stream(channel)
     async def upload(frames: Inject[BinaryInput], target: Inject[Recording]) -> None:
         try:
             async for frame in frames:
@@ -332,7 +333,7 @@ async def test_reader_applies_backpressure_with_a_bounded_queue() -> None:
     gate = asyncio.Event()
     received: list[bytes] = []
 
-    @channel.stream()
+    @binary_stream(channel)
     async def upload(frames: Inject[BinaryInput]) -> None:
         await gate.wait()
         received.extend([frame async for frame in frames])
@@ -355,7 +356,7 @@ async def test_path_variables_are_validated_and_typed() -> None:
     channel = WebSocketNamespace("voice")
     seen: list[UUID] = []
 
-    @channel.stream()
+    @binary_stream(channel)
     async def media(voice_session_id: UUID, output: Inject[BinaryOutput]) -> None:
         seen.append(voice_session_id)
         await output.send(voice_session_id.bytes)
@@ -375,7 +376,7 @@ async def test_path_variables_are_validated_and_typed() -> None:
 async def test_ownership_recipe_refuses_a_second_connection() -> None:
     channel = WebSocketNamespace("voice")
 
-    @channel.stream()
+    @binary_stream(channel)
     async def media(
         voice_session_id: UUID,
         frames: Inject[BinaryInput],
@@ -418,7 +419,7 @@ async def test_ownership_recipe_refuses_a_second_connection() -> None:
 async def test_handler_failures_close_with_internal_error() -> None:
     channel = WebSocketNamespace("uploads")
 
-    @channel.stream()
+    @binary_stream(channel)
     async def upload(frames: Inject[BinaryInput]) -> None:
         await frames.receive()
         raise RuntimeError("boom")
@@ -434,7 +435,7 @@ async def test_handler_failures_close_with_internal_error() -> None:
 async def test_stream_handler_can_request_a_close() -> None:
     channel = WebSocketNamespace("media")
 
-    @channel.stream()
+    @binary_stream(channel)
     async def frames(connection: Inject[Connection]) -> AsyncIterator[bytes]:
         await connection.close(ConnectionClose.POLICY_VIOLATION, reason="Unavailable")
         yield b"never"
@@ -478,7 +479,7 @@ class AccessRevoked(Exception):
 async def test_stream_failures_close_with_declared_errors(raises, expected) -> None:
     channel = WebSocketNamespace("media")
 
-    @channel.stream()
+    @binary_stream(channel)
     async def frames() -> AsyncIterator[bytes]:
         yield b"first"
         raise AccessRevoked("revoked")
@@ -493,7 +494,7 @@ async def test_output_after_close_raises_instead_of_hanging() -> None:
     channel = WebSocketNamespace("media")
     errors: list[Exception] = []
 
-    @channel.stream()
+    @binary_stream(channel)
     async def push(
         output: Inject[BinaryOutput], connection: Inject[Connection]
     ) -> None:

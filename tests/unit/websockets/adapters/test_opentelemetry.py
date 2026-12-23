@@ -24,6 +24,7 @@ from fastapi_canon.websockets import (
 )
 from fastapi_canon.websockets.adapters.opentelemetry import OpenTelemetry
 from fastapi_canon.websockets.definition import ServiceDefinition
+from fastapi_canon.websockets.namespace import binary_stream
 from opentelemetry import baggage, trace
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
@@ -297,7 +298,7 @@ async def test_stream_tracing_and_metrics_are_live_and_parent_child(providers):
     channel = WebSocketNamespace("media")
     custom = tracer.get_tracer("application")
 
-    @channel.stream()
+    @binary_stream(channel)
     async def frames(session_id: str) -> AsyncIterator[bytes]:
         with custom.start_as_current_span("encode"):
             yield b"one"
@@ -331,7 +332,7 @@ async def test_duplex_counts_empty_messages_and_excludes_input_end(providers):
     tracer, meter, exporter, reader = providers
     channel = WebSocketNamespace("voice")
 
-    @channel.stream()
+    @binary_stream(channel)
     async def echo(frames: Inject[BinaryInput], output: Inject[BinaryOutput]) -> None:
         async for frame in frames:
             await output.send(frame)
@@ -400,7 +401,7 @@ async def test_stream_failures_preserve_original_exception(
     tracer, meter, exporter, reader = providers
     channel = WebSocketNamespace("media")
 
-    @channel.stream()
+    @binary_stream(channel)
     async def broken() -> AsyncIterator[bytes]:
         yield b"first"
         raise ValueError("private error text")
@@ -529,7 +530,7 @@ async def test_excluded_connections_are_isolated(providers):
     tracer, meter, exporter, reader = providers
     channel = WebSocketNamespace("media")
 
-    @channel.stream()
+    @binary_stream(channel)
     async def frames() -> AsyncIterator[bytes]:
         yield b"one"
         await asyncio.Event().wait()
@@ -546,7 +547,7 @@ async def test_excluded_connections_are_isolated(providers):
     mounted_service.stream("/excluded", frames)
     other = WebSocketNamespace("other")
 
-    @other.stream()
+    @binary_stream(other)
     async def other_frames() -> AsyncIterator[bytes]:
         yield b"two"
         await asyncio.Event().wait()
@@ -630,7 +631,7 @@ async def test_metrics_work_with_trace_sampling_disabled(providers, unsampled_tr
     tracer = unsampled_tracer
     channel = WebSocketNamespace("media")
 
-    @channel.stream()
+    @binary_stream(channel)
     async def frames() -> AsyncIterator[bytes]:
         yield b"one"
 
@@ -709,7 +710,7 @@ async def test_failed_sends_and_invalid_input_are_not_counted(providers, failed_
     tracer, meter, exporter, reader = providers
     channel = WebSocketNamespace("media")
 
-    @channel.stream()
+    @binary_stream(channel)
     async def frames(output: Inject[BinaryOutput]) -> None:
         if failed_send:
             await output.send(b"unused")

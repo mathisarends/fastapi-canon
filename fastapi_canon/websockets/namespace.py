@@ -84,8 +84,8 @@ class WebSocketNamespace:
         self._raises: tuple[AnyError, ...] = ()
         self._raises = self.merge_raises(raises)
         self._routes: list[WebSocketMethod] = []
-        self._subscriptions: list[SubscriptionDefinition] = []
-        self._streams: list[StreamDefinition] = []
+        self._streams: list[SubscriptionDefinition] = []
+        self._binary_streams: list[StreamDefinition] = []
         self._sockets: list[SocketDefinition] = []
         self._children: list[WebSocketNamespace] = []
         self._names: set[str] = set()
@@ -108,11 +108,7 @@ class WebSocketNamespace:
         return tuple(self._routes)
 
     @property
-    def subscriptions(self) -> tuple[SubscriptionDefinition, ...]:
-        return tuple(self._subscriptions)
-
-    @property
-    def streams(self) -> tuple[StreamDefinition, ...]:
+    def streams(self) -> tuple[SubscriptionDefinition, ...]:
         return tuple(self._streams)
 
     @property
@@ -204,8 +200,6 @@ class WebSocketNamespace:
         name: str | None = None,
         /,
         *,
-        content_type: str | None = None,
-        input_content_type: str | None = None,
         summary: str | None = None,
         raises: Sequence[AnyError] = (),
         requires: Requirements = (),
@@ -216,8 +210,6 @@ class WebSocketNamespace:
         name: str | Callable[..., Any] | None = None,
         /,
         *,
-        content_type: str | None = None,
-        input_content_type: str | None = None,
         summary: str | None = None,
         raises: Sequence[AnyError] = (),
         requires: Requirements = (),
@@ -230,19 +222,6 @@ class WebSocketNamespace:
             raise ProtocolDefinitionError(
                 "WebSocket stream decorator expects a function or name"
             )
-        if content_type is not None and (
-            not isinstance(content_type, str) or not content_type
-        ):
-            raise ProtocolDefinitionError(
-                "WebSocket stream content_type cannot be empty"
-            )
-        if input_content_type is not None and (
-            not isinstance(input_content_type, str) or not input_content_type
-        ):
-            raise ProtocolDefinitionError(
-                "WebSocket stream input_content_type cannot be empty"
-            )
-
         gates = gate_steps(requires)
         raises = (*gate_errors(gates), *raises)
 
@@ -251,49 +230,29 @@ class WebSocketNamespace:
             local = _name(name or function.__name__, "stream name")
             wire_name = join_wire_name(namespace.name, local)
             if (
-                inspect.isasyncgenfunction(function)
-                and stream_payload(function) is not bytes
+                not inspect.isasyncgenfunction(function)
+                or stream_payload(function) is bytes
             ):
-                if content_type is not None or input_content_type is not None:
-                    raise ProtocolDefinitionError(
-                        "Content types apply only to binary streams"
-                    )
-                merged_raises = namespace.merge_raises(raises)
-                message_stream = subscription_definition(
-                    name=wire_name,
-                    function=function,
-                    summary=summary or _docstring_summary(function),
-                    raises=merged_raises,
-                    gates=gates,
-                )
-                if any(
-                    item.dependency in (BinaryInput, BinaryOutput)
-                    for item in message_stream.injected_parameters
-                ):
-                    raise ProtocolDefinitionError(
-                        "Message streams cannot inject binary ports"
-                    )
-                namespace.reserve_name(wire_name)
-                namespace._subscriptions.append(message_stream)
-                return function
-            if gates:
                 raise ProtocolDefinitionError(
-                    "Declare binary stream gates on @router.stream"
+                    "Declare binary streams on @router.stream, not @namespace.stream"
                 )
-            if raises:
-                raise ProtocolDefinitionError(
-                    "Declare binary stream errors on @router.stream"
-                )
-            definition = stream_definition(
+            merged_raises = namespace.merge_raises(raises)
+            message_stream = subscription_definition(
                 name=wire_name,
                 function=function,
-                content_type=content_type or "application/octet-stream",
-                input_content_type=input_content_type,
                 summary=summary or _docstring_summary(function),
+                raises=merged_raises,
+                gates=gates,
             )
+            if any(
+                item.dependency in (BinaryInput, BinaryOutput)
+                for item in message_stream.injected_parameters
+            ):
+                raise ProtocolDefinitionError(
+                    "Message streams cannot inject binary ports"
+                )
             namespace.reserve_name(wire_name)
-            namespace._streams.append(definition)
-            function.__dict__["__canon_stream__"] = namespace, local
+            namespace._streams.append(message_stream)
             return function
 
         return decorate
@@ -336,8 +295,8 @@ class WebSocketNamespace:
                 )
                 for r in self.routes
             ]
-            subscriptions = list(self.subscriptions)
-            streams = list(self.streams)
+            subscriptions = list(self.streams)
+            streams = list(self._binary_streams)
             sockets = list(self.sockets)
             for child in self.children:
                 protocol = child.freeze()
@@ -397,11 +356,11 @@ class WebSocketNamespace:
             replace(route, raises=snapshot.merge_raises(route.raises))
             for route in self.routes
         ]
-        snapshot._subscriptions = [
+        snapshot._streams = [
             replace(stream, raises=snapshot.merge_raises(stream.raises))
-            for stream in self.subscriptions
+            for stream in self.streams
         ]
-        snapshot._streams = list(self.streams)
+        snapshot._binary_streams = list(self._binary_streams)
         snapshot._sockets = list(self.sockets)
         snapshot._names = set(self._names)
         snapshot._children = [child.snapshot(raises=raises) for child in self.children]
@@ -498,6 +457,45 @@ def endpoint_path_variables(path: str) -> tuple[str, ...]:
     ):
         raise ProtocolDefinitionError(f"Invalid WebSocket path variables: {path!r}")
     return variables
+
+
+def binary_stream(
+    namespace: WebSocketNamespace,
+    name: str | None = None,
+    *,
+    content_type: str | None = None,
+    input_content_type: str | None = None,
+    summary: str | None = None,
+) -> Callable[[Any], Any]:
+    namespace.ensure_mutable()
+    if content_type is not None and (
+        not isinstance(content_type, str) or not content_type
+    ):
+        raise ProtocolDefinitionError("WebSocket stream content_type cannot be empty")
+    if input_content_type is not None and (
+        not isinstance(input_content_type, str) or not input_content_type
+    ):
+        raise ProtocolDefinitionError(
+            "WebSocket stream input_content_type cannot be empty"
+        )
+
+    def decorate(function: FunctionType) -> FunctionType:
+        namespace.validate_function(function, "stream", coroutine=False)
+        local = _name(name or function.__name__, "stream name")
+        wire_name = join_wire_name(namespace.name, local)
+        definition = stream_definition(
+            name=wire_name,
+            function=function,
+            content_type=content_type or "application/octet-stream",
+            input_content_type=input_content_type,
+            summary=summary or _docstring_summary(function),
+        )
+        namespace.reserve_name(wire_name)
+        namespace._binary_streams.append(definition)
+        function.__dict__["__canon_stream__"] = namespace, definition
+        return function
+
+    return decorate
 
 
 def declare_socket(
@@ -615,7 +613,7 @@ def _namespace_names(namespace: WebSocketNamespace) -> set[str]:
 
 def _namespace_controls(namespace: WebSocketNamespace) -> set[str]:
     controls: set[str] = set()
-    for stream in namespace.subscriptions:
+    for stream in namespace.streams:
         controls.update((f"{stream.name}.open", f"{stream.name}.cancel"))
     for child in namespace.children:
         controls |= _namespace_controls(child)

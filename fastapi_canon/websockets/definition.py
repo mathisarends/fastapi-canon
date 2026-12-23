@@ -126,8 +126,7 @@ class ServiceDefinition:
             )
         if stream in self._mounted_streams:
             raise ProtocolDefinitionError("A WebSocket stream can only be mounted once")
-        namespace, _ = marker
-        definition = next(item for item in namespace.streams if item.function is stream)
+        namespace, definition = marker
         check_path_inputs(
             definition.path_model,
             variables,

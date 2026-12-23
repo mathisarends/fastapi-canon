@@ -5,6 +5,7 @@ import pytest
 from fastapi_canon import Error, WebSocket, WebSocketNamespace
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
+from fastapi_canon.websockets.namespace import binary_stream
 from fastapi_canon.websockets.server import WebSocketServer
 from pydantic import Field
 
@@ -89,15 +90,27 @@ def test_message_and_binary_stream_inference() -> None:
     async def changed() -> AsyncIterator[Event]:
         yield Event(value="x")
 
-    @group.stream(content_type="image/png")
+    @binary_stream(group, content_type="image/png")
     async def frames() -> AsyncIterator[bytes]:
         # smelt: ignore-next[layout/forbidden-docstring] -- read as the summary
         """Published frames."""
         yield b"x"
 
-    assert group.subscriptions[0].payload is Event
-    assert group.streams[0].name == "events.frames"
-    assert group.streams[0].summary == "Published frames."
+    assert group.streams[0].payload is Event
+    assert group.freeze().streams[0].name == "events.frames"
+    assert group.freeze().streams[0].summary == "Published frames."
+
+
+def test_namespace_rejects_binary_handlers_before_mount():
+    group = WebSocketNamespace("files")
+
+    with pytest.raises(ProtocolDefinitionError, match=r"@router\.stream"):
+
+        @group.stream()
+        async def frames() -> AsyncIterator[bytes]:
+            yield b"frame"
+
+    assert group.streams == ()
 
 
 def test_freeze_prevents_registration() -> None:
@@ -114,8 +127,8 @@ def test_string_stream_is_a_message_stream() -> None:
     async def text() -> AsyncIterator[str]:
         yield "x"
 
-    assert group.subscriptions[0].payload is str
-    assert group.streams == ()
+    assert group.streams[0].payload is str
+    assert group.freeze().streams == ()
 
 
 def test_child_groups_inherit_namespace_errors() -> None:
@@ -155,7 +168,7 @@ def test_dotted_names_are_relative_to_the_namespace() -> None:
     async def watch_text() -> AsyncIterator[Event]:
         yield Event(value="x")
 
-    @group.stream("screen.frames")
+    @binary_stream(group, "screen.frames")
     async def screen_frames() -> AsyncIterator[bytes]:
         yield b""
 
@@ -216,7 +229,7 @@ def test_group_declarations_are_served_by_its_server() -> None:
         yield Event(value="x")
 
     assert [route.name for route in group.routes] == ["room.join"]
-    assert [item.name for item in group.subscriptions] == ["room.joined"]
+    assert [item.name for item in group.streams] == ["room.joined"]
     assert isinstance(server_for(group), WebSocketServer)
 
 
@@ -233,14 +246,14 @@ def test_group_decorators_declare_server_operations() -> None:
     async def members() -> AsyncIterator[Event]:
         yield Event(value="x")
 
-    @group.stream(content_type="audio/pcm")
+    @binary_stream(group, content_type="audio/pcm")
     async def audio() -> AsyncIterator[bytes]:
         yield b""
 
     assert [route.name for route in group.routes] == ["room.join", "room.leave"]
     assert group.routes[1].summary == "Leave the room."
-    assert [item.name for item in group.subscriptions] == ["room.members"]
-    assert [stream.name for stream in group.streams] == ["room.audio"]
+    assert [item.name for item in group.streams] == ["room.members"]
+    assert [stream.name for stream in group.freeze().streams] == ["room.audio"]
 
 
 def test_group_rejects_duplicate_route_names() -> None:
@@ -266,12 +279,12 @@ def test_binary_stream_return_alias_is_inferred() -> None:
     group = WebSocketNamespace("files")
     type Frames = AsyncIterator[bytes]
 
-    @group.stream()
+    @binary_stream(group)
     async def chunks() -> Frames:
         yield b"frame"
 
-    assert group.streams[0].content_type == "application/octet-stream"
-    assert group.subscriptions == ()
+    assert group.freeze().streams[0].content_type == "application/octet-stream"
+    assert group.streams == ()
 
 
 @pytest.mark.parametrize("payload", [Any, bytes | Event])
@@ -284,7 +297,6 @@ def test_stream_payload_must_choose_one_framing(payload: Any) -> None:
     mixed.__annotations__["return"] = AsyncIterator[payload]
     with pytest.raises(ProtocolDefinitionError, match="unambiguously"):
         group.stream()(mixed)
-    assert group.subscriptions == ()
     assert group.streams == ()
 
 
@@ -297,22 +309,17 @@ def test_message_stream_retains_payload_validation_metadata() -> None:
 
     from pydantic import TypeAdapter
 
-    assert (
-        TypeAdapter(group.subscriptions[0].payload).json_schema()["exclusiveMinimum"]
-        == 0
-    )
+    assert TypeAdapter(group.streams[0].payload).json_schema()["exclusiveMinimum"] == 0
 
 
 def test_message_stream_rejects_binary_content_metadata() -> None:
     group = WebSocketNamespace("values")
 
-    with pytest.raises(ProtocolDefinitionError, match="Content types"):
+    with pytest.raises(TypeError, match="content_type"):
+        options: dict[str, Any] = {"content_type": "application/json"}
+        group.stream(**options)
 
-        @group.stream(content_type="application/json")
-        async def values() -> AsyncIterator[int]:
-            yield 1
-
-    assert group.subscriptions == ()
+    assert group.streams == ()
 
 
 def test_subscription_decorator_is_removed() -> None:

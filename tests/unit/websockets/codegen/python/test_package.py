@@ -18,6 +18,7 @@ from fastapi_canon.websockets.codegen import (
 )
 from fastapi_canon.websockets.codegen.writer import MANIFEST
 from fastapi_canon.websockets.definition import ServiceDefinition
+from fastapi_canon.websockets.namespace import binary_stream
 
 from tests.fixtures.contracts import WEBSOCKET_SERVER, contract_of
 from tests.fixtures.websockets import CamelModel
@@ -714,15 +715,15 @@ def _all_stream_directions() -> WebSocketNamespace:
     @channel.method
     async def echo(params: _Params) -> _Result: ...
 
-    @channel.stream
+    @binary_stream(channel)
     async def preview() -> AsyncIterator[bytes]:
         yield b""
 
-    @channel.stream(input_content_type="audio/pcm")
+    @binary_stream(channel, input_content_type="audio/pcm")
     async def upload(session_id: str, frames: Inject[BinaryInput]) -> None:
         pass
 
-    @channel.stream(content_type="audio/opus")
+    @binary_stream(channel, content_type="audio/opus")
     async def talk(
         session_id: str,
         frames: Inject[BinaryInput],
@@ -744,7 +745,7 @@ def test_generated_python_from_services_is_ruff_clean(
     service = ServiceDefinition()
     mounted = channel()
     service.socket("/v1/gateway", namespaces=[mounted])
-    for stream in mounted.streams:
+    for stream in mounted.freeze().streams:
         local = stream.name.rsplit(".", 1)[-1]
         prefix = "/v1/{session_id}" if stream.path_parameters else "/v1"
         service.stream(f"{prefix}/{local}", stream.function)

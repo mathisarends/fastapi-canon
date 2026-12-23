@@ -57,7 +57,7 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
         parser.add_argument(
             "--websockets",
             action="store_true",
-            help="List mounted JSON-RPC methods, including methods registered on the source namespace after each mount",
+            help="List WebSocket methods, message sockets and binary streams",
         )
         parser.add_argument(
             "--factory",
@@ -115,7 +115,7 @@ def _inspect_websocket(args: argparse.Namespace) -> int:
         print(
             json.dumps(
                 {
-                    "schema_version": 1,
+                    "schema_version": 2,
                     "websocket_mounts": [asdict(mount) for mount in mounts],
                 },
                 indent=2,
@@ -123,9 +123,11 @@ def _inspect_websocket(args: argparse.Namespace) -> int:
         )
         return 0
     for mount in mounts:
-        print(f"WEBSOCKET {mount.path}")
+        print(f"WEBSOCKET {mount.path} ({mount.kind})")
         for method in mount.methods:
             print(f"  method: {method}")
+        for stream in mount.streams:
+            print(f"  stream: {stream}")
         for method in mount.methods_added_after_mount:
             print(f"  registered after mounting: {method}")
     return 0

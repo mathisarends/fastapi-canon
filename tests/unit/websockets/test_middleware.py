@@ -26,6 +26,7 @@ from fastapi_canon.websockets import (
     StreamScope,
 )
 from fastapi_canon.websockets.definition import ServiceDefinition
+from fastapi_canon.websockets.namespace import binary_stream
 from fastapi_canon.websockets.options import ServeOptions
 from starlette.testclient import WebSocketDenialResponse
 
@@ -67,7 +68,7 @@ async def test_unregistered_middleware_allocates_no_operation_scopes(monkeypatch
     async def events() -> AsyncIterator[str]:
         yield "event"
 
-    @channel.stream()
+    @binary_stream(channel)
     async def frames() -> AsyncIterator[bytes]:
         scope = middleware_module.current_serving()
         assert scope is None
@@ -110,7 +111,7 @@ async def test_nested_uninstrumented_connection_restores_outer_scope():
     recorder = Recorder()
     channel = WebSocketNamespace("parent")
 
-    @channel.stream()
+    @binary_stream(channel)
     async def frames() -> AsyncIterator[bytes]:
         outer = middleware_module.current_serving()
         connection = outer.scope.connection
@@ -377,7 +378,7 @@ async def test_stream_cleanup_and_cancellation(end, cancelled):
         released = []
         channel = WebSocketNamespace("media")
 
-        @channel.stream()
+        @binary_stream(channel)
         async def frames() -> AsyncIterator[bytes]:
             try:
                 assert connection_name.get() == "media"
@@ -402,7 +403,7 @@ async def test_handshake_rejection_is_observed():
     recorder = Recorder()
     channel = WebSocketNamespace("media")
 
-    @channel.stream()
+    @binary_stream(channel)
     async def frames() -> AsyncIterator[bytes]:
         yield b"unused"
 
@@ -557,7 +558,7 @@ async def test_stream_generator_and_di_cleanup_errors_are_observed():
 
         channel = WebSocketNamespace("media")
 
-        @channel.stream()
+        @binary_stream(channel)
         async def frames() -> AsyncIterator[bytes]:
             try:
                 yield b"one"

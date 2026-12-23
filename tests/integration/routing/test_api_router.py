@@ -676,18 +676,23 @@ def test_binary_streams_and_typed_sockets_are_declared_on_the_router() -> None:
     ] == [("projects.rename", "{baseUrl}/projects/{project_id}/rename")]
 
 
-def test_channels_with_streams_or_sockets_point_to_router_declarations() -> None:
-    channel = WebSocketNamespace("media")
+def test_binary_stream_rejected_by_namespace_can_be_mounted_on_router() -> None:
+    namespace = WebSocketNamespace("media")
 
-    @channel.stream(content_type="application/octet-stream")
     async def preview() -> AsyncIterator[bytes]:
-        yield b""
+        yield b"frame"
+
+    with pytest.raises(ConfigurationError, match=r"@router\.stream"):
+        namespace.stream()(preview)
+    assert namespace.streams == ()
 
     router = Router()
-    socket = WebSocket("/media", namespaces=[channel])
-    with pytest.raises(ConfigurationError, match=r"@router.stream"):
-        router.include_websocket(socket)
-    assert router.routes == []
+    router.stream("/media", content_type="application/octet-stream")(preview)
+    with (
+        TestClient(composed(router)) as client,
+        client.websocket_connect("/media") as socket,
+    ):
+        assert socket.receive_bytes() == b"frame"
 
 
 def test_duplicate_websocket_paths_fail_before_mutating_routes() -> None:
