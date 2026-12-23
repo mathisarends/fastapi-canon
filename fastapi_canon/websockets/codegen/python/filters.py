@@ -31,10 +31,10 @@ def socket_binding(
 def template_filters(
     imports: Imports,
     options: PythonClientOptions,
-    bound: Mapping[SocketProtocolName, SocketBinding] | None = None,
+    bound: Mapping[SocketProtocolName, SocketBinding] = {},
 ) -> _TemplateFilters:
     return _TemplateFilters(
-        socket_binding=lambda socket: socket_binding(socket, bound or {}),
+        socket_binding=lambda socket: socket_binding(socket, bound),
         socket_return_type=lambda socket: (
             f"Socket[{type_annotation(socket.server_message, imports)}, "
             f"{type_annotation(socket.client_message, imports)}]"

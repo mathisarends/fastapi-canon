@@ -40,10 +40,9 @@ class AcceptedConnection[EndpointT: AnyEndpoint]:
     activity: NotifyActivity | None
 
     def scope(
-        self, extra: Mapping[type[Any], object] | None = None
+        self, extra: Mapping[type[Any], object] = {}
     ) -> AbstractAsyncContextManager[DependencyResolver]:
-        added = {} if extra is None else extra
-        return connection_scope(self.resolver, {**self.values, **added})
+        return connection_scope(self.resolver, {**self.values, **extra})
 
     def path_arguments(self) -> Iterator[tuple[str, Any]]:
         return iter(()) if self.path is None else iter(self.path)
