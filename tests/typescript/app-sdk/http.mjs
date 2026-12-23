@@ -15,6 +15,7 @@ let pending;
 const started = new Promise((resolve) => {
   pending = resolve;
 });
+const stalled = Promise.withResolvers();
 let deniedWrites = 0;
 const server = createServer(async (req, res) => {
   const path = req.url.split("?")[0];
@@ -42,6 +43,18 @@ const server = createServer(async (req, res) => {
     switch (path.split("/").pop()) {
       case "disconnect":
         return req.socket.destroy();
+      case "cut":
+      case "cut-error":
+        res.writeHead(path.endsWith("error") ? 503 : 200, {
+          "content-type": "application/json",
+          "content-length": "100",
+        });
+        res.write('{"id"');
+        return setTimeout(() => req.socket.destroy(), 20);
+      case "stalled":
+        res.writeHead(200, { "content-type": "application/json" });
+        res.write('{"id"');
+        return stalled.resolve();
       case "wild":
         return send(201, "image/png", Buffer.from([1, 2]));
       case "text":
@@ -340,13 +353,30 @@ try {
       (error) =>
         error instanceof ProtocolError && !(error instanceof TransportError),
     );
+  for (const mode of ["disconnect", "cut"])
+    await assert.rejects(
+      result(mode),
+      (error) =>
+        error instanceof TransportError &&
+        error instanceof ClientError &&
+        error.cause instanceof Error,
+    );
   await assert.rejects(
-    result("disconnect"),
+    result("cut-error"),
     (error) =>
-      error instanceof TransportError &&
-      error instanceof ClientError &&
+      error instanceof HttpError &&
+      error.status === 503 &&
+      error.details === undefined &&
       error.cause instanceof Error,
   );
+  const reading = new AbortController();
+  const aborted = assert.rejects(
+    api.wire.result({ mode: "stalled" }, { signal: reading.signal }),
+    { name: "AbortError" },
+  );
+  await stalled.promise;
+  setTimeout(() => reading.abort(), 20);
+  await aborted;
   await assert.rejects(
     result("plain-error"),
     (error) =>

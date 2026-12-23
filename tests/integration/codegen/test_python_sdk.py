@@ -296,9 +296,10 @@ async def test_python_sdk_separates_answers_from_connection_failures(
     async def read(mode: str) -> Response:
         if mode == "shape":
             return JSONResponse({"count": "many"})
-        if mode == "encoding":
+        if mode.startswith("encoding"):
             return Response(
                 b"not gzip",
+                status_code=503 if mode == "encoding-error" else 200,
                 media_type="application/json",
                 headers={"content-encoding": "gzip"},
             )
@@ -313,11 +314,14 @@ async def test_python_sdk_separates_answers_from_connection_failures(
             await api.counts.read(mode="shape")
         with pytest.raises(sdk.ProtocolError) as encoding:
             await api.counts.read(mode="encoding")
+        with pytest.raises(sdk.HttpError) as unreadable:
+            await api.counts.read(mode="encoding-error")
         with pytest.raises(sdk.HttpError) as status:
             await api.counts.read(mode="status")
     assert isinstance(shape.value.__cause__, ValidationError)
     assert isinstance(encoding.value.__cause__, httpx2.DecodingError)
-    assert status.value.status == 503
+    assert isinstance(unreadable.value.__cause__, httpx2.DecodingError)
+    assert unreadable.value.status == status.value.status == 503
     for answer in (shape.value, status.value):
         assert isinstance(answer, sdk.ClientError)
         assert not isinstance(answer, sdk.TransportError)

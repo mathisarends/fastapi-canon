@@ -63,6 +63,8 @@ onCredentialsExpired: ({ url, signal }) =>
   url.pathname.endsWith("/auth/login") ? false : renew(signal),
 ```
 
+Declining applies to the HTTP or SSE request that asked. WebSockets ignore it.
+
 Allow write retries only for operations that can safely run twice. Sent WebSocket calls
 are never replayed.
 

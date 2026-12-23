@@ -246,7 +246,10 @@ def _media(response: httpx.Response) -> str:
 
 
 async def _failure(response: httpx.Response) -> None:
-    await response.aread()
+    try:
+        await response.aread()
+    except (httpx.TransportError, httpx.DecodingError) as exc:
+        raise HttpError(response, None) from exc
     if _media(response) != "application/problem+json":
         try:
             details = response.json()

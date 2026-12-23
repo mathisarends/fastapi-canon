@@ -6,6 +6,7 @@ import {
   WebSocketStreamClosed,
   WebSocketStreamFailed,
   WebSocketStreamRefused,
+  WebSocketTransportError,
   openConnection,
   resolveEndpointUrl,
 } from "./core.js";
@@ -51,7 +52,7 @@ export type BinaryStreamOpener = (
 ) => Promise<BinaryStreamTransport>;
 
 /** Raised when the server did not close a completed upload in time. */
-export class WebSocketStreamTimeout extends Error {
+export class WebSocketStreamTimeout extends WebSocketTransportError {
   readonly timeoutMs: number;
 
   constructor(timeoutMs: number) {

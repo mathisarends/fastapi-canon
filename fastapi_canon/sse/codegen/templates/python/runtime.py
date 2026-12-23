@@ -378,6 +378,8 @@ class Transport:
                         ) from exc
                 if canon_stream:
                     raise TransportError("SSE connection ended without canon.complete")
+        except httpx.DecodingError as exc:
+            raise ProtocolError("Invalid HTTP response encoding") from exc
         except httpx.HTTPError as exc:
             raise TransportError("SSE HTTP transport failed") from exc
         except UnicodeDecodeError as exc:

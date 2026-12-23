@@ -98,19 +98,23 @@ All notable changes to `fastapi-canon` are documented in this file.
   of reconnecting. Let `onCredentialsExpired` return only after the new credentials work.
 - Aborting a TypeScript message stream while it opens now rejects with the abort reason.
   Check `signal.aborted` instead of catching `WebSocketTransportError`.
-- Regenerate your clients and review code that catches `TransportError`. It now means
-  that no usable answer arrived. Catch `HttpError` for HTTP error responses,
-  `ProtocolError` for answers outside the contract, including `StreamParseError`, or
-  `ClientError` for every failure. In TypeScript, `WebSocketRemoteError` and
-  `WebSocketStreamClosed` or `WebSocketStreamFailed` are no longer a `TransportError`.
 - Catch `ProtocolError` instead of Pydantic's `ValidationError` for invalid HTTP
   response bodies in Python app SDKs. The original error is its `__cause__`.
 - In TypeScript app SDKs, annotate `problemFrom(error)` as `Problem | null` before you
   compare a code that your contract does not declare.
-- Rename models that collide with the new exports `ClientError`, `ProblemByCode`,
-  `WebSocketConnectError` and `WebSocketRemoteError` through `model-names`. Rename
-  operations that collide with a socket's new `<name>_url` or `<name>Url` method
-  through `operation-names`.
+- Regenerate your clients and review code that catches `TransportError`. It now means
+  that no usable answer arrived. Catch `HttpError` for HTTP error responses,
+  `ProtocolError` for answers outside the contract, including `StreamParseError`, or
+  `ClientError` for all of them. In TypeScript, `WebSocketClientError` and most of its
+  subclasses are no longer a `TransportError`. Only `WebSocketTransportError` and its
+  subclasses are.
+- Catch `HttpError` instead of `TransportError` when the body of an HTTP error response
+  cannot be read in a Python app SDK. The status is known.
+- Rename models called `ClientError`. In `app-sdk` targets, use `model-names`, also for
+  `ProblemByCode`, `WebSocketConnectError` and `WebSocketRemoteError`. For `sse` and
+  `websockets` targets, rename the model in your app.
+- In `app-sdk` targets, use `operation-names` to rename operations that collide with a
+  socket's new `<name>_url` or `<name>Url` method.
 
 ### Added
 
@@ -161,7 +165,6 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 Regenerate your clients to use these additions.
 
-- `ClientError` as the base of every generated client error.
 - `timeout=` on Python app SDK clients as the default for HTTP calls.
 - `WebSocketRemoteError` and `WebSocketConnectError` in the app SDK root, and typed
   socket URLs such as `api.browser.rfb_url(browser_id=...)`.
@@ -169,6 +172,8 @@ Regenerate your clients to use these additions.
   `problemFrom(error, "home_rejected")`.
 - TypeScript HTTP calls accept `keepalive` and `cache`. Return `false` from
   `onCredentialsExpired` to keep the original 401.
+- `ClientError` as the base of all error classes in generated clients, including
+  `ViewerError` and `WebSocketStreamTimeout`.
 
 ### Changed
 
@@ -190,6 +195,8 @@ Regenerate your clients to use these additions.
   refused, also in browsers, which hide the status. Regenerate your clients.
 - Shared calls of the TypeScript app SDK reject with the error that ended the connection,
   such as `WebSocketConnectError`, instead of "The client was closed".
+- TypeScript HTTP calls throw `TransportError` instead of a plain `TypeError` when a
+  response body breaks off. Regenerate your clients.
 
 ## 0.44.0 - 2026-12-23
 

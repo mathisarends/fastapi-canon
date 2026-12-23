@@ -148,13 +148,20 @@ DENIED = b'{"detail":"denied"}'
 
 
 async def stream_failure(
-    http_backend, source, *, status=200, content_type="text/event-stream"
+    http_backend,
+    source,
+    *,
+    status=200,
+    content_type="text/event-stream",
+    encoding="identity",
 ):
     http, sdk = http_backend
 
     def handler(request):
         return http.Response(
-            status, headers={"Content-Type": content_type}, stream=source
+            status,
+            headers={"Content-Type": content_type, "Content-Encoding": encoding},
+            stream=source,
         )
 
     async with (
@@ -230,6 +237,15 @@ async def test_backend_invalid_streams_close_the_response(
     source = _chunks(http, chunks)
     error = await stream_failure(http_backend, source, content_type=content_type)
     assert isinstance(error, getattr(sdk, expected))
+    assert source.closed
+
+
+async def test_backend_undecodable_stream_is_a_protocol_error(http_backend):
+    http, sdk = http_backend
+    source = _chunks(http, [b"not gzip"])
+    error = await stream_failure(http_backend, source, encoding="gzip")
+    assert isinstance(error, sdk.ProtocolError)
+    assert isinstance(error.__cause__, http.DecodingError)
     assert source.closed
 
 
