@@ -8,10 +8,33 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 - In tests, omit `headers=`, `query_params=` and `params` of `InMemorySocket` and
   `WebSocketTestClient` instead of passing `None`. They now default to an empty mapping.
+- Add the `Composition` prefix to WebSocket entries in `exclude_success`, log filters
+  and dashboards. WebSocket log records, `canon.websocket.route`, `WS` span names and
+  `scope.endpoint.path` now carry the full route template, as HTTP records do.
+- Register an APP provider for an `asyncio.Event` subclass passed as `wakeup=`. Replace
+  `wakeup=asyncio.Event` and other classes with such a subclass. Canon rejects them
+  when you declare the handler.
+
+### Added
+
+- `seconds=`, `poll_seconds=` and `concurrency=` of `Background` accept a function
+  with injected APP services. Return `None` to
+  [leave the handler off](docs/13-background.md#read-options-from-settings).
+- `check composition --app` warns with `canon.logging.W001` when an `exclude_success`
+  entry matches no route of the built app.
 
 ### Changed
 
 - Canon's own checks run on Smelt 0.34.0. Applications need no changes.
+
+### Fixed
+
+- A message stream's `finally` block runs before its injected services close when the
+  stream is cancelled, a send fails or a payload is invalid.
+- An SSE handler's `finally` block runs before its `Depends` resources close when the
+  client disconnects.
+- `wakeup=` with an `asyncio.Event` subclass wakes the handler. Canon resolves the
+  instance that request handlers inject.
 
 ## 0.44.0 - 2026-12-23
 
