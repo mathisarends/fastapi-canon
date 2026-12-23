@@ -11,10 +11,11 @@ from collections.abc import (
     Mapping,
     Sequence,
 )
-from contextlib import aclosing
+from contextlib import AsyncExitStack, aclosing
 from functools import wraps
 from types import UnionType
 from typing import (
+    Annotated,
     Any,
     TypeAliasType,
     Union,
@@ -24,11 +25,11 @@ from typing import (
     get_type_hints,
 )
 
-from fastapi import Request
+from fastapi import Depends, Request
 from fastapi.routing import APIRoute
 from fastapi.sse import ServerSentEvent
 from pydantic import TypeAdapter
-from starlette.concurrency import iterate_in_threadpool
+from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
 from starlette.routing import Match
 
 from fastapi_canon.error import AnyError, ErrorConfigurationError, ErrorRegistry
@@ -99,12 +100,16 @@ def stream_endpoint(
     if existing_request is None:
         while request_name in signature.parameters:
             request_name += "_"
+    cleanup_name = "_canon_cleanup"
+    while cleanup_name in signature.parameters:
+        cleanup_name += "_"
 
     @wraps(endpoint)
     async def wrapped(*args: Any, **kwargs: Any) -> AsyncIterator[Any]:
         request: Request = kwargs[request_name]
         if existing_request is None:
             kwargs.pop(request_name)
+        cleanup: AsyncExitStack = kwargs.pop(cleanup_name)
         catalog = app_registry(
             request.app, registry if registry is not None else ErrorRegistry(errors=[])
         )
@@ -114,6 +119,9 @@ def stream_endpoint(
             if inspect.isasyncgen(source)
             else cast(AsyncGenerator[Any, None], iterate_in_threadpool(source))
         )
+        if inspect.isgenerator(source):
+            cleanup.push_async_callback(run_in_threadpool, source.close)
+        cleanup.push_async_callback(iterator.aclose)
         try:
             async with aclosing(iterator):
                 async for item in iterator:
@@ -188,13 +196,15 @@ def stream_endpoint(
         ),
         len(parameters),
     )
+    supplied: dict[str, Any] = {
+        cleanup_name: Annotated[AsyncExitStack, Depends(stream_cleanup)]
+    }
     if existing_request is None:
-        parameters.insert(
-            position,
-            inspect.Parameter(
-                request_name, inspect.Parameter.KEYWORD_ONLY, annotation=Request
-            ),
-        )
+        supplied[request_name] = Request
+    parameters[position:position] = [
+        inspect.Parameter(name, inspect.Parameter.KEYWORD_ONLY, annotation=annotation)
+        for name, annotation in supplied.items()
+    ]
     wrapped.__annotations__ = {
         **{
             p.name: p.annotation
@@ -210,6 +220,11 @@ def stream_endpoint(
         endpoint, "__canon_declared_endpoint__", endpoint
     )
     return wrapped
+
+
+async def stream_cleanup() -> AsyncGenerator[AsyncExitStack]:
+    async with AsyncExitStack() as stack:
+        yield stack
 
 
 def _check_options(options: APIRouteOptions) -> None:

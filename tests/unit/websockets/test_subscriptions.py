@@ -2,6 +2,7 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import cast
 
 import pytest
 from fastapi_canon import Error, WebSocketNamespace
@@ -429,3 +430,65 @@ async def test_stream_cancel_is_idempotent_and_preserves_the_connection() -> Non
         assert await client.request("jobs.progress.cancel", opened) is None
         assert await client.request("jobs.ping") == "pong"
         assert stopped.is_set()
+
+
+class RecordedScope:
+    def __init__(self, order: list[str]) -> None:
+        self._order = order
+
+    async def resolve(self, dependency):
+        raise LookupError(dependency)
+
+    @asynccontextmanager
+    async def enter_scope(self):
+        try:
+            yield self
+        finally:
+            self._order.append("scope_closed")
+
+
+@pytest.mark.parametrize(
+    ("exit_path", "terminals"),
+    [("cancelled", []), ("send_fails", [False]), ("invalid_payload", [False])],
+)
+async def test_stream_cleanup_runs_before_its_scope_closes(exit_path, terminals):
+    from fastapi_canon.websockets.envelopes import RequestEnvelope
+    from fastapi_canon.websockets.subscriptions import SubscriptionSession
+
+    order: list[str] = []
+    sent = []
+    settled = asyncio.Event()
+    channel = WebSocketNamespace("jobs")
+
+    @channel.stream()
+    async def progress() -> AsyncIterator[int]:
+        try:
+            yield cast(int, "invalid" if exit_path == "invalid_payload" else 1)
+        finally:
+            order.append("handler_finally")
+
+    async def send(message):
+        params = json.loads(message).get("params", {})
+        if "complete" in params:
+            sent.append(params["complete"])
+            settled.set()
+        elif "payload" in params and exit_path == "send_fails":
+            raise ConnectionError("send failed")
+        elif "payload" in params:
+            settled.set()
+            await asyncio.Event().wait()
+
+    session = SubscriptionSession(
+        channel.protocol.subscriptions,
+        RecordedScope(order),
+        send,
+        limit=1,
+        server=server_for(channel),
+    )
+    async with asyncio.timeout(2), closed_after(session):
+        await session.handle(
+            RequestEnvelope(jsonrpc="2.0", id=1, method="jobs.progress.open")
+        )
+        await settled.wait()
+    assert order == ["handler_finally", "scope_closed"]
+    assert sent == terminals

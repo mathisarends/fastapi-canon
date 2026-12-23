@@ -1,6 +1,7 @@
 import asyncio
 import json
 from collections.abc import AsyncIterator, Iterator
+from contextlib import closing, suppress
 from typing import Annotated, Any
 
 import pytest
@@ -178,31 +179,10 @@ def test_noop_serialization_preserves_wire_contract_and_generated_model(
         assert parsed.model_dump(by_alias=True) == data
 
 
-async def test_disconnect_closes_generator_and_request_dependencies():
-    closed = asyncio.Event()
-    dependency_closed = asyncio.Event()
+async def disconnect_after_first_event(
+    application: FastAPI, *, sending: asyncio.Event
+) -> None:
     sent = asyncio.Event()
-
-    async def resource() -> AsyncIterator[str]:
-        try:
-            yield "connection"
-        finally:
-            dependency_closed.set()
-
-    router = Router()
-
-    @router.get("/events", response_class=EventSourceResponse)
-    async def events(
-        resource: Annotated[str, Depends(resource)],
-    ) -> AsyncIterator[Event]:
-        try:
-            yield Event(value=resource)
-            await asyncio.Event().wait()
-        finally:
-            closed.set()
-
-    application = FastAPI()
-    application.include_router(router)
     requested = False
 
     async def receive():
@@ -218,6 +198,7 @@ async def test_disconnect_closes_generator_and_request_dependencies():
             "body", b""
         ):
             sent.set()
+            await sending.wait()
 
     scope = {
         "type": "http",
@@ -233,7 +214,70 @@ async def test_disconnect_closes_generator_and_request_dependencies():
         "client": ("127.0.0.1", 1000),
         "server": ("localhost", 80),
     }
-    await asyncio.wait_for(application(scope, receive, send), timeout=2)
+    async with asyncio.timeout(2):
+        await application(scope, receive, send)
     assert sent.is_set()
-    assert closed.is_set()
-    assert dependency_closed.is_set()
+
+
+async def test_disconnect_closes_generator_and_request_dependencies():
+    order: list[str] = []
+
+    async def resource() -> AsyncIterator[str]:
+        yield "connection"
+        order.append("dependency_closed")
+
+    router = Router()
+
+    @router.get("/events", response_class=EventSourceResponse)
+    async def events(
+        resource: Annotated[str, Depends(resource)],
+    ) -> AsyncIterator[Event]:
+        try:
+            yield Event(value=resource)
+            await asyncio.Event().wait()
+        finally:
+            order.append("handler_finally")
+
+    application = FastAPI()
+    application.include_router(router)
+    writable = asyncio.Event()
+    writable.set()
+    await disconnect_after_first_event(application, sending=writable)
+    assert order == ["handler_finally", "dependency_closed"]
+
+
+@pytest.mark.parametrize("asynchronous", [True, False])
+async def test_disconnect_at_a_yield_closes_the_generator_before_its_dependencies(
+    asynchronous: bool,
+):
+    order: list[str] = []
+
+    async def resource() -> AsyncIterator[str]:
+        try:
+            yield "connection"
+        finally:
+            order.append("dependency_closed")
+
+    def events(resource: Annotated[str, Depends(resource)]) -> Iterator[Event]:
+        try:
+            while True:
+                yield Event(value=resource)
+        finally:
+            order.append("handler_finally")
+
+    async def async_events(
+        resource: Annotated[str, Depends(resource)],
+    ) -> AsyncIterator[Event]:
+        with closing(events(resource)) as source:
+            for event in source:
+                yield event
+
+    router = Router()
+    router.get("/events", response_class=EventSourceResponse)(
+        async_events if asynchronous else events
+    )
+    application = FastAPI()
+    application.include_router(router)
+    with suppress(ExceptionGroup):
+        await disconnect_after_first_event(application, sending=asyncio.Event())
+    assert order == ["handler_finally", "dependency_closed"]
