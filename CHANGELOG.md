@@ -33,6 +33,12 @@ See the [upgrade guide](docs/24-upgrading.md#update-integration-settings).
 - Update tools that use `inspect --rpc`, the `rpc.request` log event or the
   `canon.websocket.rpc.*` metrics to the
   [new names](docs/integrations/websockets/11-migration.md#replace-rpc-names).
+- Read message streams from `namespace.streams` instead of `.subscriptions`.
+  Move binary handlers and content types to `@router.stream(path)`. Namespace
+  decorators now reject them at declaration time.
+- Update `inspect --websockets --format json` consumers to schema version 2.
+  Read `kind` to distinguish `namespace`, `socket` and `binary_stream` mounts.
+  Read message stream names from `streams`.
 
 ### Added
 

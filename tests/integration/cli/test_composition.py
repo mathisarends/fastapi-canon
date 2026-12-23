@@ -69,9 +69,15 @@ def test_cli_inspect_websocket_reports_methods_for_each_mounted_snapshot(
             Composition, Feature, Router, WebSocket, WebSocketNamespace
         )
 
+        from collections.abc import AsyncIterator
+
         channel = WebSocketNamespace("projects")
         tasks = WebSocketNamespace("tasks")
         router = Router(prefix="/projects")
+
+        @channel.stream()
+        async def updates() -> AsyncIterator[int]:
+            yield 1
 
         @channel.method()
         async def read() -> str:
@@ -92,6 +98,15 @@ def test_cli_inspect_websocket_reports_methods_for_each_mounted_snapshot(
             return "archived"
 
         router.include_websocket(WebSocket("/second", namespaces=[channel]))
+
+        @router.socket("/messages")
+        async def messages(message: str) -> str:
+            return message
+
+        @router.stream("/frames")
+        async def frames() -> AsyncIterator[bytes]:
+            yield b"frame"
+
         composition = Composition(
             features=[Feature(name="projects", routers=[router])],
             router_factory=lambda: Router(prefix="/api"),
@@ -121,16 +136,34 @@ def test_cli_inspect_websocket_reports_methods_for_each_mounted_snapshot(
     )
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {
-        "schema_version": 1,
+        "schema_version": 2,
         "websocket_mounts": [
             {
+                "kind": "namespace",
+                "streams": ["projects.updates"],
                 "path": "/api/projects/first",
                 "methods": ["projects.read", "tasks.list_tasks"],
                 "methods_added_after_mount": ["projects.update", "tasks.archive"],
             },
             {
+                "kind": "namespace",
+                "streams": ["projects.updates"],
                 "path": "/api/projects/second",
                 "methods": ["projects.read", "projects.update"],
+                "methods_added_after_mount": [],
+            },
+            {
+                "path": "/api/projects/messages",
+                "kind": "socket",
+                "streams": [],
+                "methods": [],
+                "methods_added_after_mount": [],
+            },
+            {
+                "path": "/api/projects/frames",
+                "kind": "binary_stream",
+                "streams": [],
+                "methods": [],
                 "methods_added_after_mount": [],
             },
         ],

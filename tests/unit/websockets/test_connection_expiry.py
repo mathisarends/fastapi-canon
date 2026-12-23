@@ -13,6 +13,7 @@ from fastapi_canon.websockets import (
     Socket,
 )
 from fastapi_canon.websockets.definition import ServiceDefinition
+from fastapi_canon.websockets.namespace import binary_stream
 from fastapi_canon.websockets.options import ServeOptions
 from fastapi_canon.websockets.testing import InMemorySocket, InMemorySocketFactory
 from starlette.requests import HTTPConnection
@@ -36,7 +37,7 @@ def expiring_app(*, middleware=()):
     async def ping() -> str:
         return "pong"
 
-    @channel.stream()
+    @binary_stream(channel)
     async def frames() -> AsyncIterator[bytes]:
         await asyncio.Future()
         yield b"frame"
@@ -206,7 +207,7 @@ async def test_expiry_interrupts_accepted_connection_initialization(
 
     channel = WebSocketNamespace("expiry")
 
-    @channel.stream()
+    @binary_stream(channel)
     async def frames(dependency: Inject[Dependency]) -> AsyncIterator[bytes]:
         raise AssertionError("Expired connection must not start a stream")
         yield b""

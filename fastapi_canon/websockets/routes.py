@@ -16,6 +16,8 @@ from .endpoints import (
     ENDPOINT_ATTRIBUTE,
     SOURCE_NAMESPACE_ATTRIBUTE,
     MethodEndpoint,
+    SocketEndpoint,
+    StreamEndpoint,
 )
 from .namespace import WebSocketNamespace
 
@@ -97,8 +99,10 @@ class RegisteredRoute(IntegrationRoute):
 @dataclass(frozen=True, slots=True)
 class MountInfo:
     path: str
-    methods: tuple[str, ...]
-    methods_added_after_mount: tuple[str, ...]
+    kind: str
+    streams: tuple[str, ...] = ()
+    methods: tuple[str, ...] = ()
+    methods_added_after_mount: tuple[str, ...] = ()
 
 
 def inspect_websocket_mounts(app: FastAPI) -> tuple[MountInfo, ...]:
@@ -106,6 +110,12 @@ def inspect_websocket_mounts(app: FastAPI) -> tuple[MountInfo, ...]:
     for path, route in iter_contract_routes(app.routes):
         handler = getattr(route, "endpoint", None)
         endpoint = getattr(handler, ENDPOINT_ATTRIBUTE, None)
+        if isinstance(endpoint, SocketEndpoint):
+            mounts.append(MountInfo(path, "socket"))
+            continue
+        if isinstance(endpoint, StreamEndpoint):
+            mounts.append(MountInfo(path, "binary_stream"))
+            continue
         if not isinstance(endpoint, MethodEndpoint):
             continue
         method_names = sorted(method.name for method in endpoint.protocol.methods)
@@ -113,7 +123,16 @@ def inspect_websocket_mounts(app: FastAPI) -> tuple[MountInfo, ...]:
         sources = getattr(handler, SOURCE_NAMESPACE_ATTRIBUTE, ())
         current = set(chain.from_iterable(_method_names(source) for source in sources))
         added = tuple(sorted(current.difference(methods)))
-        mounts.append(MountInfo(path, methods, added))
+        stream_names = sorted(item.name for item in endpoint.protocol.subscriptions)
+        mounts.append(
+            MountInfo(
+                path,
+                "namespace",
+                streams=tuple(stream_names),
+                methods=methods,
+                methods_added_after_mount=added,
+            )
+        )
     return tuple(mounts)
 
 

@@ -10,6 +10,7 @@ from fastapi_canon.routing import HttpRouter
 from fastapi_canon.websockets.namespace import (
     WebSocket,
     WebSocketNamespace,
+    binary_stream,
     combine_namespaces,
     declare_socket,
 )
@@ -66,7 +67,8 @@ def mount_stream(
     summary: str | None,
 ) -> RegistryContributions:
     namespace = WebSocketNamespace(router.namespace or "")
-    declare: Any = namespace.stream(
+    declare = binary_stream(
+        namespace,
         content_type=content_type,
         input_content_type=input_content_type,
         summary=summary,

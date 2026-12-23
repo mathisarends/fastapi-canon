@@ -12,6 +12,7 @@ from fastapi_canon import Error, Inject, Router, WebSocketNamespace, authenticat
 from fastapi_canon.websockets import ConnectionClose, Drain, Middleware, Socket
 from fastapi_canon.websockets.connection import Disconnect
 from fastapi_canon.websockets.definition import ServiceDefinition
+from fastapi_canon.websockets.namespace import binary_stream
 from fastapi_canon.websockets.options import ServeOptions
 from fastapi_canon.websockets.testing import (
     HandshakeRejected,
@@ -346,7 +347,7 @@ async def test_long_lived_streams_close_with_restart_at_grace_expiry(kind, monke
         entered, cancelled, expired, timer_started = (asyncio.Event() for _ in range(4))
         channel = WebSocketNamespace("streams")
 
-        @channel.stream()
+        @binary_stream(channel)
         async def frames() -> AsyncIterator[bytes]:
             entered.set()
             try:

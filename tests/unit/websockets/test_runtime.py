@@ -29,6 +29,7 @@ from fastapi_canon.websockets.errors import (
     RequestCancelledError,
     RequestTimeoutError,
 )
+from fastapi_canon.websockets.namespace import binary_stream
 from fastapi_canon.websockets.options import ServeOptions
 from fastapi_canon.websockets.testing import (
     HandshakeRejected,
@@ -623,7 +624,7 @@ async def test_binary_stream() -> None:
             assert connection.path == "/frames"
             self.sent.append(size)
 
-    @streams.stream()
+    @binary_stream(streams)
     async def frames() -> AsyncIterator[bytes]:
         yield b"one"
 
@@ -1219,7 +1220,7 @@ async def test_cancelling_a_connection_closes_it_as_shutdown() -> None:
 async def test_stream_failures_before_the_first_frame_use_declared_errors() -> None:
     audio = WebSocketNamespace("audio")
 
-    @audio.stream()
+    @binary_stream(audio)
     async def frames() -> AsyncIterator[bytes]:
         raise SessionNotFound("missing")
         yield b""

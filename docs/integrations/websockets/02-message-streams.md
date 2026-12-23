@@ -1,8 +1,9 @@
 # Message streams
 
 A message stream keeps sending typed JSON messages until it ends or the client
-cancels it. Each open starts its own generator. For binary data, use a
-[binary stream](04-streams.md).
+cancels it. Each open starts its own generator. Read the declarations from
+`namespace.streams`. For bytes or binary input and output ports, use
+[`@router.stream(path)`](04-streams.md).
 
 ```python
 from collections.abc import AsyncIterator

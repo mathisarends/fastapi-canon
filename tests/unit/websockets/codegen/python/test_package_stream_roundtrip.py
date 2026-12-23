@@ -17,6 +17,7 @@ from fastapi_canon.websockets import (
 from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
 from fastapi_canon.websockets.connection import Disconnect
 from fastapi_canon.websockets.definition import ServiceDefinition
+from fastapi_canon.websockets.namespace import binary_stream
 from fastapi_canon.websockets.testing import (
     InMemoryClientSocket,
     InMemorySocketFactory,
@@ -39,7 +40,7 @@ uploads = WebSocketNamespace("uploads")
 voice = WebSocketNamespace("voice")
 
 
-@uploads.stream("audio", input_content_type="audio/pcm")
+@binary_stream(uploads, "audio", input_content_type="audio/pcm")
 async def upload_audio(
     frames: Inject[BinaryInput], recording: Inject[Recording]
 ) -> None:
@@ -53,7 +54,9 @@ async def upload_audio(
         recording.finished.set()
 
 
-@voice.stream("media", content_type="audio/opus", input_content_type="audio/pcm")
+@binary_stream(
+    voice, "media", content_type="audio/opus", input_content_type="audio/pcm"
+)
 async def media(
     voice_session_id: UUID,
     frames: Inject[BinaryInput],
