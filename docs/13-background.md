@@ -88,8 +88,8 @@ scheduler that owns the reservation, retry and recovery policy.
 scheduler = Background()
 
 
-def dispatch_signal(wakeups: Inject[Wakeups]) -> asyncio.Event:
-    return wakeups.dispatch
+class Dispatch(asyncio.Event):
+    pass
 
 
 async def claim(
@@ -105,7 +105,7 @@ async def claim(
     key=lambda item: item.request.id,
     concurrency=4,
     poll_seconds=5,
-    wakeup=dispatch_signal,
+    wakeup=Dispatch,
 )
 async def start(item: Reservation, provision: Inject[ProvisionBrowser]) -> None:
     await provision(item)
@@ -121,17 +121,36 @@ A failed item doesn't delay the next claim. The source decides when that item
 becomes available again, for example with a `retry_at` column. A failed claim
 is retried after `poll_seconds` or a wakeup.
 
-Sources and wakeup factories use APP services. Give each loop its own
-`asyncio.Event`. A signal during a pass requests another one.
+Sources use APP services. Provide each `asyncio.Event` subclass at APP scope
+and inject it where work arrives to call `set()`. Give each loop its own
+subclass. A signal during a pass requests another one.
 
 | Option | Default | Effect |
 | --- | --- | --- |
 | `concurrency` | 1 | Items handled at the same time |
 | `poll_seconds` | 1 | Longest wait on an empty queue |
-| `wakeup` | None | Event that ends the wait early |
+| `wakeup` | None | Event subclass that ends the wait early |
 
 Set them on `Background(source=...)` for typed events or on `.consume()` for one
 queue.
+
+## Read options from settings
+
+Pass a function to `seconds`, `poll_seconds` or `concurrency` to read the value
+from an APP service.
+
+```python
+def refresh_interval(settings: Inject[SyncSettings]) -> float | None:
+    return settings.refresh_seconds or None
+
+
+@background.every(seconds=refresh_interval)
+async def refresh(catalog: Inject[Catalog]) -> None:
+    await catalog.refresh()
+```
+
+Canon calls the function once at start and validates the result like a literal.
+Return `None` to leave that handler off. The others in the group still start.
 
 ## Failures and shutdown
 

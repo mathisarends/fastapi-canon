@@ -27,10 +27,15 @@ from fastapi_canon.logging.jobs import job_context
 from .background_shutdown import BackgroundShutdown
 from .invocation import (
     Invocation,
+    Option,
+    SharedEvent,
     call_kind,
+    declared_option,
     optional_invocation,
     positive_concurrency,
     positive_delay,
+    resolved_option,
+    wakeup_invocation,
 )
 from .lifespans import ApplicationLifespan
 
@@ -60,16 +65,16 @@ class Background:
         self,
         *,
         source: _Source[object] | None = None,
-        poll_seconds: float = 1.0,
-        concurrency: int = 1,
+        poll_seconds: Option[float] = 1.0,
+        concurrency: Option[int] = 1,
         wakeup: _Wakeup | None = None,
     ) -> None:
-        self._jobs: list[_Job] = []
+        self._jobs: list[_Declaration] = []
         self._handlers: dict[type[object], list[Invocation]] = {}
         self._source = optional_invocation(source, role="source")
-        self._poll_seconds = positive_delay(poll_seconds)
-        self._concurrency = positive_concurrency(concurrency)
-        self._wakeup = optional_invocation(wakeup, role="wakeup")
+        self._poll_seconds = declared_option(poll_seconds, positive_delay)
+        self._concurrency = declared_option(concurrency, positive_concurrency)
+        self._wakeup = wakeup_invocation(wakeup)
         _validate_polling(
             self._source,
             poll_seconds=poll_seconds,
@@ -101,19 +106,19 @@ class Background:
 
     def task[**P](self) -> Callable[[_Handler[P]], _Handler[P]]:
         def register(handler: _Handler[P]) -> _Handler[P]:
-            self._jobs.append(_Job(Invocation(handler)))
+            self._jobs.append(_Declaration(Invocation(handler)))
             return handler
 
         return register
 
     def every[**P](
-        self, *, seconds: float, wakeup: _Wakeup | None = None
+        self, *, seconds: Option[float], wakeup: _Wakeup | None = None
     ) -> Callable[[_Handler[P]], _Handler[P]]:
-        delay = positive_delay(seconds)
-        signal = optional_invocation(wakeup, role="wakeup")
+        delay = declared_option(seconds, positive_delay)
+        signal = wakeup_invocation(wakeup)
 
         def register(handler: _Handler[P]) -> _Handler[P]:
-            self._jobs.append(_Job(Invocation(handler), delay, signal))
+            self._jobs.append(_Declaration(Invocation(handler), delay, signal))
             return handler
 
         return register
@@ -123,20 +128,20 @@ class Background:
         source: _Source[T],
         *,
         key: Callable[[T], Hashable] | None = None,
-        concurrency: int = 1,
-        poll_seconds: float = 1.0,
+        concurrency: Option[int] = 1,
+        poll_seconds: Option[float] = 1.0,
         wakeup: _Wakeup | None = None,
     ) -> Callable[[_Consumer[T, P]], _Consumer[T, P]]:
-        capacity = positive_concurrency(concurrency)
+        capacity = declared_option(concurrency, positive_concurrency)
         if key is not None and call_kind(key) != "sync":
             raise TypeError("key must be a synchronous callable")
         claim = Invocation(source, positional=key is not None, role="source")
-        delay = positive_delay(poll_seconds)
-        signal = optional_invocation(wakeup, role="wakeup")
+        delay = declared_option(poll_seconds, positive_delay)
+        signal = wakeup_invocation(wakeup)
 
         def register(handler: _Consumer[T, P]) -> _Consumer[T, P]:
             call = Invocation(handler, positional=True)
-            self._jobs.append(_Job(call, delay, signal, claim, key, capacity))
+            self._jobs.append(_Declaration(call, delay, signal, claim, key, capacity))
             return handler
 
         return register
@@ -149,7 +154,7 @@ class Background:
         plan.validate(container)
         await plan.run(container, options)
 
-    def _plan(self) -> Iterable[_Job]:
+    def _plan(self) -> Iterable[_Declaration]:
         yield from self._jobs
         if self._source is None:
             return
@@ -157,7 +162,7 @@ class Background:
             raise FeatureConfigurationError(
                 "Background(source=...) requires at least one .on() handler"
             )
-        yield _Job(
+        yield _Declaration(
             _EventHandlers(self._source.name, self._handlers),
             self._poll_seconds,
             self._wakeup,
@@ -168,7 +173,7 @@ class Background:
 
 class BackgroundPlan:
     def __init__(self, groups: Iterable[Background]) -> None:
-        jobs: list[_Job] = []
+        jobs: list[_Declaration] = []
         for group in groups:
             jobs.extend(group._plan())
         self._jobs = tuple(jobs)
@@ -205,9 +210,10 @@ class BackgroundPlan:
         embedded: bool,
     ) -> AsyncGenerator[list[asyncio.Task[None]]]:
         shutdown = BackgroundShutdown(options.grace_seconds)
+        jobs = [await declared.job(container) for declared in self._jobs]
         tasks = []
         async with asyncio.TaskGroup() as group:
-            for job in self._jobs:
+            for job in filter(None, jobs):
                 run = job.run_restarting if embedded else job.run
                 tasks.append(group.create_task(run(container, shutdown), name=job.name))
             try:
@@ -242,10 +248,39 @@ class _EventHandlers:
 
 
 @dataclass(frozen=True, slots=True)
+class _Declaration:
+    handler: Invocation | _EventHandlers
+    delay_seconds: float | Invocation | None = None
+    wakeup: Invocation | SharedEvent | None = None
+    source: Invocation | None = None
+    key: Callable[[Any], Hashable] | None = None
+    concurrency: int | Invocation = 1
+
+    def validate(self, container: AsyncContainer | None) -> None:
+        scope = Scope.APP if self.delay_seconds is None else Scope.REQUEST
+        self.handler.validate(container, scope)
+        for call in (self.source, self.wakeup, self.delay_seconds, self.concurrency):
+            if isinstance(call, Invocation | SharedEvent):
+                call.validate(container, Scope.APP)
+
+    async def job(self, container: AsyncContainer | None) -> _Job | None:
+        delay = await resolved_option(self.delay_seconds, container, positive_delay)
+        concurrency = await resolved_option(
+            self.concurrency, container, positive_concurrency
+        )
+        if concurrency is None or (delay is None) != (self.delay_seconds is None):
+            logger.info("Background handler %s is disabled", self.handler.name)
+            return None
+        return _Job(
+            self.handler, delay, self.wakeup, self.source, self.key, concurrency
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class _Job:
     handler: Invocation | _EventHandlers
     delay_seconds: float | None = None
-    wakeup: Invocation | None = None
+    wakeup: Invocation | SharedEvent | None = None
     source: Invocation | None = None
     key: Callable[[Any], Hashable] | None = None
     concurrency: int = 1
@@ -253,14 +288,6 @@ class _Job:
     @property
     def name(self) -> str:
         return self.handler.name
-
-    def validate(self, container: AsyncContainer | None) -> None:
-        scope = Scope.APP if self.delay_seconds is None else Scope.REQUEST
-        self.handler.validate(container, scope)
-        if self.source is not None:
-            self.source.validate(container, Scope.APP)
-        if self.wakeup is not None:
-            self.wakeup.validate(container, Scope.APP)
 
     async def run_restarting(
         self, container: AsyncContainer | None, shutdown: BackgroundShutdown
@@ -398,8 +425,8 @@ class _Pump:
 def _validate_polling(
     source: Invocation | None,
     *,
-    poll_seconds: float,
-    concurrency: int,
+    poll_seconds: Option[float],
+    concurrency: Option[int],
     wakeup: _Wakeup | None,
 ) -> None:
     if source is None and (

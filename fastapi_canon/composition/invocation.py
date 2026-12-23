@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import math
 from collections.abc import Callable
 from contextlib import asynccontextmanager
@@ -8,12 +9,19 @@ from typing import Any, Literal
 
 from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey, Scope
 
-from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
+from fastapi_canon.errors import (
+    ConfigurationError,
+    ContainerUnavailableError,
+    FeatureConfigurationError,
+)
 
 from .lifespans import callable_injection, read_signature
 from .scopes import background_dependency_available
 
-type Role = Literal["source", "handler", "wakeup"]
+type Role = Literal["source", "handler", "wakeup", "option"]
+type Option[T] = T | Callable[..., T | None]
+
+_SYNCHRONOUS_ROLES = ("wakeup", "option")
 
 
 class Invocation:
@@ -39,13 +47,7 @@ class Invocation:
 
     def validate(self, container: AsyncContainer | None, scope: Scope) -> None:
         for _, dependency in self._dependencies:
-            key = DependencyKey(dependency, DEFAULT_COMPONENT)
-            if not background_dependency_available(container, key, scope):
-                msg = (
-                    f"{self._label} cannot resolve {dependency!r} in {scope.name} scope. "
-                    "Check the provider and its dependencies. Background handlers have no request context."
-                )
-                raise FeatureConfigurationError(msg)
+            _require(container, dependency, scope, label=self._label)
 
     async def invoke(self, container: AsyncContainer | None, *args: object) -> Any:
         services = {}
@@ -62,15 +64,61 @@ class Invocation:
     def _validate_role(self, role: str) -> None:
         if self.managed and role != "source":
             raise FeatureConfigurationError("Only a background source may yield items")
-        if self._sync != (role == "wakeup"):
-            expected = "synchronous" if role == "wakeup" else "asynchronous"
+        synchronous = role in _SYNCHRONOUS_ROLES
+        if self._sync != synchronous:
+            expected = "synchronous" if synchronous else "asynchronous"
             raise FeatureConfigurationError(f"{self._label} must be {expected}")
+
+
+class SharedEvent:
+    def __init__(self, event: type[asyncio.Event]) -> None:
+        self.name = event.__qualname__
+        self._label = f"Background wakeup {self.name}"
+        self._event = event
+
+    def validate(self, container: AsyncContainer | None, scope: Scope) -> None:
+        _require(container, self._event, scope, label=self._label)
+
+    async def invoke(self, container: AsyncContainer | None) -> asyncio.Event:
+        if container is None:
+            raise ContainerUnavailableError(f"{self._label} needs a container")
+        return await container.get(self._event)
+
+
+def wakeup_invocation(
+    target: Callable[..., asyncio.Event] | None,
+) -> Invocation | SharedEvent | None:
+    if not isinstance(target, type):
+        return optional_invocation(target, role="wakeup")
+    if target is asyncio.Event or not issubclass(target, asyncio.Event):
+        raise FeatureConfigurationError(
+            "Background wakeup must be an asyncio.Event subclass with an APP provider "
+            "or a factory that returns the shared event"
+        )
+    return SharedEvent(target)
 
 
 def optional_invocation(
     target: Callable[..., Any] | None, *, role: Role
 ) -> Invocation | None:
     return Invocation(target, role=role) if target is not None else None
+
+
+def declared_option[T: (int, float)](
+    option: Option[T], check: Callable[[T], T]
+) -> T | Invocation:
+    return Invocation(option, role="option") if callable(option) else check(option)
+
+
+async def resolved_option[T: (int, float)](
+    option: T | Invocation | None,
+    container: AsyncContainer | None,
+    check: Callable[[T], T],
+) -> T | None:
+    if not isinstance(option, Invocation):
+        return option
+    value = await option.invoke(container)
+    return None if value is None else check(value)
 
 
 def call_kind(target: Callable[..., Any]) -> Literal["sync", "async", "generator"]:
@@ -94,6 +142,18 @@ def positive_delay(seconds: float) -> float:
     if isinstance(seconds, bool) or not math.isfinite(seconds) or seconds <= 0:
         raise ConfigurationError("Background delay must be finite and positive")
     return seconds
+
+
+def _require(
+    container: AsyncContainer | None, dependency: Any, scope: Scope, *, label: str
+) -> None:
+    key = DependencyKey(dependency, DEFAULT_COMPONENT)
+    if not background_dependency_available(container, key, scope):
+        msg = (
+            f"{label} cannot resolve {dependency!r} in {scope.name} scope. "
+            "Check the provider and its dependencies. Background handlers have no request context."
+        )
+        raise FeatureConfigurationError(msg)
 
 
 def _bound_dependencies(
