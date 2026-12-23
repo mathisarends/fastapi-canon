@@ -51,7 +51,7 @@ def test_each_sdk_uses_its_own_bundle_contract_online_and_offline(
     config = load_config(path)
     generate(config)
     web = json.loads((tmp_path / "web/.canon-app-sdk.json").read_bytes())
-    admin = json.loads((tmp_path / "admin/.canon-app-sdk.json").read_bytes())
+    admin = json.loads((tmp_path / "admin/api_client/.canon-app-sdk.json").read_bytes())
     assert web["operations"] == {
         "http:orders.list": {"client": "orders.list", "route": "GET /orders"}
     }

@@ -640,6 +640,29 @@ def test_python_sdk_cli_diff_is_read_only_and_offline_regeneration_preserves_fil
     assert main([*args, "--check", "--diff"]) == 0
 
 
+def test_python_sdk_adopts_the_manifest_next_to_its_package(tmp_path: Path) -> None:
+    config = load_config(_project(tmp_path))
+    generate(config)
+    manifest = tmp_path / "clients/transfer_client/.canon-app-sdk.json"
+    previous = tmp_path / "clients/.canon-app-sdk.json"
+    stale = tmp_path / "clients/transfer_client/stale.py"
+    stale.write_text("", encoding="utf-8")
+    owned = json.loads(manifest.read_bytes())
+    owned["files"] = [
+        ".canon-app-sdk.json",
+        "transfer_client/stale.py",
+        *(name for name in owned["files"] if not name.endswith(".json")),
+    ]
+    previous.write_text(json.dumps(owned), encoding="utf-8")
+    manifest.unlink()
+
+    generate(config, offline=True)
+
+    assert manifest.is_file()
+    assert not previous.exists() and not stale.exists()
+    assert generate(config, offline=True, check=True)[1].status == "current"
+
+
 def test_websocket_enum_default_is_a_member_even_when_declared_later(
     tmp_path: Path,
 ) -> None:

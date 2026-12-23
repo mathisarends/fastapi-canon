@@ -71,8 +71,11 @@ class AppSdkGenerator:
                 names=names,
             )
         names.validate()
-        files[_MANIFEST] = json_file(
-            {"files": sorted([*files, _MANIFEST]), "operations": names.entries}
+        manifest = _MANIFEST
+        if target.language == "python":
+            manifest = f"{target.package.replace('.', '/')}/{_MANIFEST}"
+        files[manifest] = json_file(
+            {"files": sorted([*files, manifest]), "operations": names.entries}
         )
         assert target.output is not None
         return Rendering(
@@ -81,7 +84,8 @@ class AppSdkGenerator:
                 write_generated_files,
                 target.output,
                 files,
-                manifest=_MANIFEST,
+                manifest=manifest,
+                legacy_manifests=tuple({_MANIFEST} - {manifest}),
                 protect_unowned=True,
                 remove_empty_directories=True,
             ),

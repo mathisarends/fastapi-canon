@@ -66,7 +66,8 @@ def test_sdk_maps_selected_operations_to_public_methods(
         )
     config.write_text(text + '"http:projects.get" = "records.find"\n', encoding="utf-8")
     generate(load_config(config))
-    manifest = json.loads((tmp_path / "sdk/.canon-app-sdk.json").read_bytes())
+    package = "sdk/example_api" if language == "python" else "sdk"
+    manifest = json.loads((tmp_path / package / ".canon-app-sdk.json").read_bytes())
     assert manifest["operations"] == {
         "http:projects.get": {
             "client": "records.find",
