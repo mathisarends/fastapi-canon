@@ -27,7 +27,7 @@ export type ClientTransport = {
 export type WebSocketFactory = (
   url: string | URL,
   protocols?: readonly string[],
-) => WebSocketSocket;
+) => SocketLike;
 
 export type WebSocketCredentials = {
   readonly url?: string | URL | undefined;
@@ -74,7 +74,7 @@ export type WebSocketOptions = {
   readonly consecutiveTimeoutLimit?: number | undefined;
 };
 
-type WebSocketSocket = {
+type SocketLike = {
   readonly readyState: number;
   send(data: string): void;
   close(): void;
@@ -106,7 +106,7 @@ type PendingRequest = {
 type JsonObject = Record<string, unknown>;
 
 export class WebSocketTransport implements ClientTransport {
-  readonly #socket: WebSocketSocket;
+  readonly #socket: SocketLike;
   readonly #requestTimeoutMs?: number | undefined;
   readonly #notifications: AsyncQueue<JsonObject>;
   readonly #pending = new Map<number, PendingRequest>();
@@ -124,7 +124,7 @@ export class WebSocketTransport implements ClientTransport {
   #heartbeatId?: number | undefined;
   #heartbeatTimer?: ReturnType<typeof setTimeout> | undefined;
 
-  private constructor(socket: WebSocketSocket, options: WebSocketOptions) {
+  private constructor(socket: SocketLike, options: WebSocketOptions) {
     this.#socket = socket;
     let resolveClosed!: (error: WebSocketClientError | undefined) => void;
     this.closed = new Promise((resolve) => {
@@ -172,7 +172,7 @@ export class WebSocketTransport implements ClientTransport {
   ): Promise<WebSocketTransport> {
     if (options.signal?.aborted) throw options.signal.reason;
     const factory = options.socketFactory ?? defaultWebSocketFactory;
-    let socket: WebSocketSocket | undefined;
+    let socket: SocketLike | undefined;
     try {
       const credentials =
         options.credentials === undefined
@@ -679,14 +679,11 @@ class AsyncQueue<Value> implements AsyncIterableIterator<Value> {
 function defaultWebSocketFactory(
   url: string | URL,
   protocols?: readonly string[],
-): WebSocketSocket {
+): SocketLike {
   const constructor = (
     globalThis as unknown as {
       readonly WebSocket?:
-        | (new (
-            url: string | URL,
-            protocols?: readonly string[],
-          ) => WebSocketSocket)
+        | (new (url: string | URL, protocols?: readonly string[]) => SocketLike)
         | undefined;
     }
   ).WebSocket;
@@ -699,10 +696,7 @@ function defaultWebSocketFactory(
   return new constructor(url, protocols);
 }
 
-function waitForOpen(
-  socket: WebSocketSocket,
-  signal?: AbortSignal,
-): Promise<void> {
+function waitForOpen(socket: SocketLike, signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) return Promise.reject(signal.reason);
   if (socket.readyState === 1) return Promise.resolve();
   return new Promise((resolve, reject) => {

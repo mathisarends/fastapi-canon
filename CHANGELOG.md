@@ -29,7 +29,10 @@ See the [upgrade guide](docs/24-upgrading.md#update-integration-settings).
   [replace the RPC names](docs/integrations/websockets/11-migration.md#replace-rpc-names). Generated
   `Rpc*` types are now `WebSocket*`, `rpc` options and packages are `websocket`
   and OpenRPC extensions use `x-canon-*` instead of `x-rpc-*`. Generation rejects
-  contracts with `x-rpc-*`.
+  contracts with `x-rpc-*`, including request metadata.
+- Regenerate WebSocket clients. Rename TypeScript schemas or client classes
+  that collide with generated exports such as `WebSocketOptions`. In an app SDK,
+  set `model-names` to rename a schema without changing the contract.
 - Update tools that use `inspect --rpc`, the `rpc.request` log event or the
   `canon.websocket.rpc.*` metrics to the
   [new names](docs/integrations/websockets/11-migration.md#replace-rpc-names).

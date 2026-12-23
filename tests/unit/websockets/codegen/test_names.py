@@ -10,6 +10,7 @@ from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     TypeScriptClientOptions,
     UnsupportedSchemaError,
+    generate_python_client,
     render_python_client,
     render_typescript_client,
 )
@@ -18,6 +19,8 @@ from fastapi_canon.websockets.codegen.names import (
     pascal_case,
     snake_case,
 )
+
+from tests.unit.websockets.codegen.helpers import imported_package
 
 
 def test_identifier_styles_handle_acronyms_stably() -> None:
@@ -159,35 +162,36 @@ def test_root_operations_cannot_shadow_client_lifecycle(
         "WebSocketNotificationOverflowHandler",
     ],
 )
-def test_sdk_error_names_cannot_be_shadowed_by_models(language, name):
-    document = {
-        "openrpc": "1.4.1",
-        "info": {"title": "Collision", "version": "1"},
-        "components": {
-            "schemas": {
-                name: {
-                    "type": "object",
-                    "properties": {"value": {"type": "string"}},
-                    "required": ["value"],
-                    "additionalProperties": False,
-                }
-            }
-        },
-        "methods": [
-            {
-                "name": "ping",
-                "params": [],
-                "result": {
-                    "name": "result",
-                    "schema": {"$ref": f"#/components/schemas/{name}"},
-                },
-            }
-        ],
-    }
-    with pytest.raises(UnsupportedSchemaError):
+def test_sdk_error_names_cannot_be_shadowed_by_models(document, language, name):
+    contract = json.loads(json.dumps(document).replace("GreetedResult", name))
+    with pytest.raises(UnsupportedSchemaError, match=name):
         if language == "python":
             render_python_client(
-                document, PythonClientOptions(package="collision_client")
+                contract, PythonClientOptions(package="collision_client")
             )
         else:
-            render_typescript_client(document, TypeScriptClientOptions())
+            render_typescript_client(contract, TypeScriptClientOptions())
+
+
+@pytest.mark.parametrize(
+    "name", ["WebSocketOptions", "WebSocketTransport", "TasksClient", "ServerName"]
+)
+def test_typescript_model_cannot_shadow_package_export(document, name):
+    contract = json.loads(json.dumps(document).replace("GreetedResult", name))
+    with pytest.raises(UnsupportedSchemaError, match=name):
+        render_typescript_client(
+            contract, TypeScriptClientOptions(client_name="TasksClient")
+        )
+
+
+def test_python_wire_model_does_not_change_other_payloads(document, tmp_path):
+    contract = json.loads(
+        json.dumps(document)
+        .replace("GreetedResult", "WireModel")
+        .replace("GreetingSaid", "Zulu")
+    )
+    options = PythonClientOptions(package="wire_client")
+    generate_python_client(contract, tmp_path / options.package, options)
+    with imported_package(tmp_path, options.package) as client:
+        assert client.WireModel(names=["Ada"]).names == ["Ada"]
+        assert client.Zulu(text="hi").text == "hi"

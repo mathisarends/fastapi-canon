@@ -76,20 +76,7 @@ def validate(
         raise UnsupportedSchemaError(
             f"client_name must be a valid TypeScript identifier: {client_name!r}"
         )
-    assert_unique_names(
-        "schemas",
-        (
-            NameBinding(declaration.name, schema_name(declaration.name))
-            for declaration in ir.declarations
-        ),
-    )
-    for declaration in ir.declarations:
-        generated_name = schema_name(declaration.name)
-        if generated_name in _RUNTIME_NAMES:
-            raise UnsupportedSchemaError(
-                f"Schema {declaration.name!r} collides with runtime import "
-                f"{generated_name!r}"
-            )
+    _validate_exports(ir, nodes, client_name)
     for model in ir.models:
         assert_unique_names(
             f"model {model.name}",
@@ -197,6 +184,10 @@ def validate(
 
 _RUNTIME_NAMES = frozenset(
     {
+        "JsonValue",
+        "WebSocketTransport",
+        "WebSocketFactory",
+        "WebSocketOptions",
         "Problem",
         "ProblemError",
         "ProtocolError",
@@ -222,3 +213,76 @@ _RUNTIME_NAMES = frozenset(
         "WebSocketTransportError",
     }
 )
+
+_STREAM_EXPORTS = (
+    "WebSocketStreamClosed",
+    "WebSocketStreamFailed",
+    "WebSocketStreamRefused",
+    "WebSocketStreamsUnavailableError",
+)
+_BINARY_EXPORTS = (
+    "BinaryChannel",
+    "BinaryReceiver",
+    "BinarySender",
+    "WebSocketStreamTimeout",
+    "BinaryInputEnd",
+    "BinaryInputTransport",
+    "BinaryStreamDirection",
+    "BinaryStreamEndpoint",
+    "BinaryStreamName",
+    "BinaryStreamTransport",
+    "BinaryWebSocketStream",
+    "BinaryWebSocketFactory",
+    "BinaryWebSocketOptions",
+    "binaryStreams",
+    "resolveStreamEndpoint",
+)
+_SOCKET_EXPORTS = (
+    "Socket",
+    "SocketMessage",
+    "SocketMessageType",
+    "SocketEndpoint",
+    "SocketName",
+    "SocketOpener",
+    "SocketProtocol",
+    "SocketTransport",
+    "SocketConnectionStream",
+    "SocketConnectionFactory",
+    "SocketConnectionOptions",
+    "sockets",
+    "resolveSocketEndpoint",
+)
+
+
+def _validate_exports(
+    ir: ClientIr, nodes: tuple[NamespaceViewNode, ...], client_name: str
+) -> None:
+    runtime = {*_RUNTIME_NAMES, "problemFrom", "errorFromResponse"}
+    if ir.servers:
+        runtime.update(("Endpoint", "ServerName", "endpoints", "servers"))
+    if ir.operations:
+        runtime.add("routes")
+    if ir.notifications:
+        runtime.add("notifications")
+    if ir.binary_streams or ir.sockets:
+        runtime.update(_STREAM_EXPORTS)
+    if ir.binary_streams:
+        runtime.update(_BINARY_EXPORTS)
+    if ir.sockets:
+        runtime.update(_SOCKET_EXPORTS)
+    exports = [NameBinding("<client>", client_name)]
+    exports.extend(NameBinding("<runtime>", name) for name in runtime)
+    exports.extend(
+        NameBinding(f"namespace {node.segment}", api_class_name(node.path))
+        for node in nodes
+    )
+    exports.extend(
+        NameBinding(f"schema {item.name}", schema_name(item.name))
+        for item in ir.declarations
+    )
+    for route in chain[RouteDecl | NotificationDecl](ir.operations, ir.notifications):
+        exports.extend(
+            NameBinding(f"error {error.code}", f"{schema_name(error.code)}Error")
+            for error in route.errors
+        )
+    assert_unique_names("TypeScript package exports", exports)

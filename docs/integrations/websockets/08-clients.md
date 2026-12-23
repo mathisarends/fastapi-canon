@@ -31,6 +31,10 @@ uv run fastapi-canon generate
 uv run fastapi-canon generate --check   # in CI
 ```
 
+Choose distinct TypeScript names for the client, namespaces, models and runtime
+exports. For example, name your settings model `ChatOptions` to keep
+`WebSocketOptions` available for the transport.
+
 Do not edit the generated files. For a contract from another service, save it as
 `contracts/openrpc.json` next to the configuration and omit `app`. See
 [client generation](../../06-codegen.md#run) for targets, offline runs and exit codes.
