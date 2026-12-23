@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from fastapi_canon import Composition, Feature, Router, export_contracts
 from fastapi_canon.contracts import ContractSelection
-from fastapi_canon.sse.codegen import ContractError, validate_contract
+from fastapi_canon.sse.codegen import validate_contract
 
 
 class Item(BaseModel):
@@ -81,19 +81,15 @@ def test_selected_routes_decide_the_version(path: str, version: str) -> None:
     validate_contract(selected.openapi)
 
 
-def test_declared_openapi_3_2_is_kept_for_handwritten_fields() -> None:
-    app = FastAPI(openapi_tags=[{"name": "items", "summary": "Items"}])
-    app.openapi_version = "3.2.0"
-
-    document = exported(app)
+def test_handwritten_openapi_3_2_field_exports_openapi_3_2() -> None:
+    document = exported(FastAPI(openapi_tags=[{"name": "items", "summary": "Items"}]))
 
     assert document["openapi"] == "3.2.0"
     validate_contract(document)
 
 
-def test_openapi_3_2_field_is_invalid_while_the_app_declares_3_1() -> None:
-    document = exported(FastAPI(openapi_tags=[{"name": "items", "summary": "Items"}]))
+def test_declared_openapi_3_2_is_kept() -> None:
+    app = FastAPI()
+    app.openapi_version = "3.2.0"
 
-    assert document["openapi"] == "3.1.0"
-    with pytest.raises(ContractError, match=r"Invalid OpenAPI 3\.1 at \$\.tags\[0\]"):
-        validate_contract(document)
+    assert exported(app)["openapi"] == "3.2.0"
