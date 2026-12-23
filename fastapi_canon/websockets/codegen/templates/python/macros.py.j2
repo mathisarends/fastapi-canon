@@ -3,7 +3,7 @@
 {% if call.accepts_extra_params %}        /,
 {% endif %}{% if call.params or reopen %}        *,
 {% for parameter in call.params %}        {{ parameter.name | identifier }}: {{ parameter | parameter_annotation(call.params_optional) }},
-{% endfor %}{% endif %}{% if reopen %}        {{ reopen }}: Callable[[], Awaitable[None]] | None = None,
+{% endfor %}{% endif %}{% if reopen %}        {{ reopen }}: Callable[[], Awaitable[None] | None] | None = None,
 {% endif %}{% if call.accepts_extra_params %}        **_extra: object,
 {% endif %}    {% endif %}{% endmacro %}
 

@@ -101,14 +101,18 @@ def test_refused_handshake_without_status_renews_and_retries_once(
           assert(failing.error instanceof WebSocketConnectError);
           assert.equal(failing.sockets, 1);
 
-          for (const [status, expected] of [[401, 1], [403, 0]]) {
-            let renewals = 0;
+          for (const [status, expected] of [
+            [401, [true]],
+            [403, []],
+            [undefined, [false]],
+          ]) {
+            const renewals = [];
             const visible = await connect(0, {
-              onCredentialsExpired: () => void renewals++,
+              onCredentialsExpired: ({ confirmed }) => void renewals.push(confirmed),
               socketFactory: () => new Socket(true, status),
             });
             assert.equal(visible.error.status, status);
-            assert.equal(renewals, expected);
+            assert.deepEqual(renewals, expected);
           }
 
           const unsent = () => {
@@ -124,6 +128,98 @@ def test_refused_handshake_without_status_renews_and_retries_once(
             assert.equal(renewals, 0);
           }
           console.log("refused complete");
+        }
+        main().catch((e) => {
+          console.error(e);
+          process.exitCode = 1;
+        });
+        """,
+    )
+
+
+def test_flapping_server_renews_at_most_once_a_minute(compiled_typescript_sdk):
+    _run(
+        compiled_typescript_sdk,
+        "flapping",
+        """
+        // SOCKET
+        const now = performance.now.bind(performance);
+        let elapsed = 0;
+        performance.now = () => now() + elapsed;
+        async function main() {
+          let sockets = 0;
+          let renewals = 0;
+          const cycles = async (count) => {
+            const target = sockets + 2 * count;
+            while (sockets < target) await new Promise((next) => setTimeout(next, 1));
+          };
+          const { client } = await connect(0, {
+            reconnect: true,
+            onCredentialsExpired: () => void renewals++,
+            socketFactory: () => {
+              const socket = new Socket(++sockets % 2 === 0);
+              if (socket.readyState === 1)
+                setTimeout(() => socket.emit("close", { code: 1006 }), 0);
+              return socket;
+            },
+          });
+          await cycles(10);
+          assert.equal(renewals, 1);
+          elapsed = 60_000;
+          await cycles(10);
+          assert.equal(renewals, 2);
+          await client.close();
+          console.log("flapping complete");
+        }
+        main().catch((e) => {
+          console.error(e);
+          process.exitCode = 1;
+        });
+        """,
+    )
+
+
+def test_repeated_expiry_stops_unless_a_connection_stayed_open(
+    compiled_typescript_sdk,
+):
+    _run(
+        compiled_typescript_sdk,
+        "expiry",
+        """
+        // SOCKET
+        async function expiring(openMs, extra = {}) {
+          const renewals = [];
+          const run = await connect(0, {
+            reconnect: true,
+            onCredentialsExpired: ({ confirmed }) => void renewals.push(confirmed),
+            socketFactory: () => {
+              const socket = new Socket(false);
+              sockets.push(socket);
+              const reason = "credentials_expired";
+              setTimeout(() => socket.emit("close", { code: 1008, reason }), openMs);
+              return socket;
+            },
+            ...extra,
+          });
+          return { ...run, renewals };
+        }
+        const sockets = [];
+        async function main() {
+          const useless = await expiring(0);
+          const error = await useless.client.closed;
+          assert.equal(error.reason, "credentials_expired");
+          assert.equal(sockets.length, 2);
+          assert.deepEqual(useless.renewals, [true]);
+
+          const working = await expiring(20, {
+            reconnectInitialDelayMs: 1,
+            reconnectMaxDelayMs: 5,
+          });
+          while (working.renewals.length < 3)
+            await new Promise((next) => setTimeout(next, 1));
+          assert.notEqual(working.client.state, "closed");
+          await working.client.close();
+          console.log("expiry complete");
         }
         main().catch((e) => {
           console.error(e);

@@ -91,6 +91,13 @@ All notable changes to `fastapi-canon` are documented in this file.
   SDK. A call then fails after its request timeout instead of at once. To keep failing
   at once, set `reconnectMaxAttempts: 1` or `reconnect_max_attempts=1`, which also
   limits later reconnects to one attempt.
+- In TypeScript, check `confirmed` before you sign a user out in `onCredentialsExpired`.
+  The callback now also runs with `confirmed: false` when a WebSocket handshake fails
+  without a visible status, for example because the server is down.
+- If credentials expire again right after a renewal, TypeScript clients now stop instead
+  of reconnecting. Let `onCredentialsExpired` return only after the new credentials work.
+- Aborting a TypeScript message stream while it opens now rejects with the abort reason.
+  Check `signal.aborted` instead of catching `WebSocketTransportError`.
 
 ### Added
 
@@ -155,8 +162,10 @@ All notable changes to `fastapi-canon` are documented in this file.
   instance that request handlers inject.
 - Return the validation problem for an invalid gate input instead of a 500 when a later
   gate injects that gate's value.
-- TypeScript clients call `onCredentialsExpired` once and retry once when a WebSocket
-  handshake is refused, also in browsers, which hide the status. Regenerate your clients.
+- TypeScript clients renew credentials once and retry once when a WebSocket handshake is
+  refused, also in browsers, which hide the status. Regenerate your clients.
+- Shared calls of the TypeScript app SDK reject with the error that ended the connection,
+  such as `WebSocketConnectError`, instead of "The client was closed".
 
 ## 0.44.0 - 2026-12-23
 

@@ -60,7 +60,7 @@ class Tasks:
     def updated(
         self,
         *,
-        on_reopen: Callable[[], Awaitable[None]] | None = None,
+        on_reopen: Callable[[], Awaitable[None] | None] | None = None,
     ) -> WebSocketStream[TaskUpdated]:
         """Stream task updates."""
         return self._core.open_message_stream(

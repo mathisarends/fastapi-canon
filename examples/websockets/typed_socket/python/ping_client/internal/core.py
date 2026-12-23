@@ -604,7 +604,7 @@ class WebSocketClientCore:
         notification: WebSocketNotificationInfo[PayloadT],
         *,
         params: BaseModel | None = None,
-        on_reopen: Callable[[], Awaitable[None]] | None = None,
+        on_reopen: Callable[[], Awaitable[None] | None] | None = None,
     ) -> WebSocketStream[PayloadT]:
         stream: WebSocketStream[PayloadT] = WebSocketStream(
             self._subscribe_remote(notification, params, on_reopen),
@@ -617,7 +617,7 @@ class WebSocketClientCore:
         self,
         notification: WebSocketNotificationInfo[PayloadT],
         params: BaseModel | None,
-        on_reopen: Callable[[], Awaitable[None]] | None,
+        on_reopen: Callable[[], Awaitable[None] | None] | None,
     ) -> AsyncGenerator[object, None]:
         payload = (
             None
@@ -665,7 +665,9 @@ class WebSocketClientCore:
                     opened = True
                     yield _STREAM_OPENED
                 elif on_reopen is not None:
-                    await on_reopen()
+                    refreshing = on_reopen()
+                    if refreshing is not None:
+                        await refreshing
                 while True:
                     item = await subscriber.next()
                     if self._closed:

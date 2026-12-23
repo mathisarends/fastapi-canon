@@ -17,7 +17,13 @@ export interface ClientAuth {
   getCredentials?(
     context: AuthContext,
   ): AuthCredentials | Promise<AuthCredentials>;
-  onCredentialsExpired?(context: AuthContext): void | Promise<void>;
+  /**
+   * `confirmed` is false when a WebSocket handshake failed without a visible
+   * status. The credentials may have expired, or the server may be down.
+   */
+  onCredentialsExpired?(
+    context: AuthContext & { readonly confirmed: boolean },
+  ): void | Promise<void>;
   /** Allow one retry of an otherwise non-retried method for a specific endpoint. */
   allowWriteRetry?(context: AuthContext & { readonly method: string }): boolean;
 }
@@ -57,14 +63,18 @@ export function sessionAuth(
     return { value, version };
   }
   /** Resolves true once credentials newer than `version` are available. */
-  async function expired(context: AuthContext, version: number) {
+  async function expired(
+    context: AuthContext,
+    version: number,
+    confirmed = true,
+  ) {
     if (!provider?.onCredentialsExpired) return false;
     if (version !== generation) return true;
     if (!refreshing) {
       const renew = provider.onCredentialsExpired.bind(provider);
       // A caller can cancel its wait while other operations finish the same refresh.
       refreshing = Promise.resolve()
-        .then(() => renew({ ...context, signal: lifetime }))
+        .then(() => renew({ ...context, signal: lifetime, confirmed }))
         .then(() => {
           generation++;
         })
@@ -128,8 +138,12 @@ export function sessionAuth(
   return {
     credentials: snapshot,
     fetchFor,
-    renew: async (context: AuthContext, version = generation) => {
-      await expired(context, version);
+    renew: async (
+      context: AuthContext,
+      version = generation,
+      confirmed = true,
+    ) => {
+      await expired(context, version, confirmed);
     },
   };
 }

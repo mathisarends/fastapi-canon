@@ -133,8 +133,8 @@ close it.
 | HTTP 401, 403 or 404, or any other policy or protocol close | Stops |
 
 Override the decision with `reconnect_should_retry(error)` or
-`reconnectShouldRetry(error)`. Browsers hide the HTTP status, so set a maximum
-number of attempts there.
+`reconnectShouldRetry(error)`. Browsers and Node's built-in `WebSocket` hide the HTTP
+status and retry a refused handshake. Set a maximum number of attempts there.
 
 Message streams reopen after a reconnect but can miss updates. Pass `on_reopen` or
 `onReopen` to [refresh your state](02-message-streams.md#resilience-and-slow-consumers).
@@ -148,8 +148,9 @@ const client = await TasksClient.connect({
 });
 ```
 
-A browser hides the status of a refused handshake. The client then renews once and
-retries the handshake once, as it does after a visible 401.
+It also renews after a refused handshake. With `confirmed: false` the status was
+hidden, so the server may only be down. See
+[when clients renew](../../26-typescript-client.md#authentication).
 
 ## Retry calls
 
