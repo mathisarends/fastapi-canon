@@ -9,6 +9,7 @@ from starlette.requests import HTTPConnection
 
 from fastapi_canon.routing import (
     AuthenticationDependency,
+    GateResult,
     GateScope,
     GateStep,
     GateValues,
@@ -99,8 +100,9 @@ async def authorize(
             identity = await _authenticate(auth, gate, resolver)
             supplied.bind(auth.value_type, auth.source, identity)
             continue
+        replaced = _replaced(step.check, _gate_scope(resolver))
         inputs = {name: arguments[name] for name in gate.inputs}
-        for item in gate.injected:
+        for item in () if replaced else gate.injected:
             dependency = item.dependency
             if dependency in supplied:
                 inputs[item.name] = supplied.get(dependency)
@@ -108,7 +110,7 @@ async def authorize(
             if dependency not in services:
                 services[dependency] = await resolver.resolve(dependency)
             inputs[item.name] = services[dependency]
-        result = await _call(step.check, inputs)
+        result = replaced() if replaced else await _call(step.check, inputs)
         if step.value_type is not None:
             supplied.bind(step.value_type, step.check, result)
             supply_values(resolver, supplied)
@@ -144,20 +146,17 @@ def apply_identity_expiry(scope: GateScope, connection: Connection) -> None:
 async def _authenticate(
     auth: AuthenticationDependency, gate: CallGate, resolver: DependencyResolver
 ) -> object:
-    scope = (
-        resolver.values.get(GateScope)
-        if isinstance(resolver, ContextResolver)
-        else None
-    )
-    if not isinstance(scope, GateScope):
+    scope = _gate_scope(resolver)
+    if scope is None:
         value: object = await resolver.resolve(auth.value_type)
         return value
     async with scope.lock:
         if not scope.bound(auth.value_type, auth.source):
+            replaced = _replaced(auth.source, scope)
             inputs: dict[str, Any] = dict.fromkeys(gate.inputs, scope.connection)
-            for item in gate.injected:
+            for item in () if replaced else gate.injected:
                 inputs[item.name] = await resolver.resolve(item.dependency)
-            value = await _call(auth.source, inputs)
+            value = replaced() if replaced else await _call(auth.source, inputs)
             connection = (
                 await resolver.resolve(Connection)
                 if auth.expires_at is not None
@@ -167,6 +166,21 @@ async def _authenticate(
             if connection is not None:
                 apply_identity_expiry(scope, connection)
         return scope.get(auth.value_type)
+
+
+def _gate_scope(resolver: DependencyResolver) -> GateScope | None:
+    if not isinstance(resolver, ContextResolver):
+        return None
+    scope = resolver.values.get(GateScope)
+    return scope if isinstance(scope, GateScope) else None
+
+
+def _replaced(
+    check: Callable[..., object], scope: GateScope | None
+) -> GateResult | None:
+    app = None if scope is None else scope.connection.scope.get("app")
+    result = getattr(app, "dependency_overrides", {}).get(check)
+    return result if isinstance(result, GateResult) else None
 
 
 async def _call(function: Callable[..., Any], inputs: dict[str, Any]) -> object:

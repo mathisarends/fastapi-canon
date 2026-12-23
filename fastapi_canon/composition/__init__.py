@@ -6,7 +6,7 @@ from .background import Background, BackgroundOptions
 from .bundle import Bundle
 from .feature import ErrorOptions, Feature
 from .runtime import check_app, inspect_app
-from .scopes import Scoped, ServiceScope
+from .scopes import Scoped, ServiceScope, request_scope
 
 __all__ = [
     "Background",
@@ -21,4 +21,5 @@ __all__ = [
     "WebSocketOptions",
     "check_app",
     "inspect_app",
+    "request_scope",
 ]

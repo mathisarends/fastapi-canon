@@ -18,13 +18,16 @@ from fastapi_canon.integration import (
     integration_kind,
 )
 from fastapi_canon.logging import Logging
+from fastapi_canon.routing import GateResult
 from fastapi_canon.routing.api_router import Router
 from fastapi_canon.service import Service, as_service
 
 from .background import Background, BackgroundPlan
 from .bundle import Bundle
-from .feature import ErrorOptions, Feature
+from .feature import ErrorOptions, Feature, unique_provider_sources
 from .settings import contribution_name, enabled_kinds, missing_integration_hint
+
+type OverrideSource = Provider | Callable[[], Provider] | GateResult
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -43,9 +46,29 @@ class CompositionConfig:
     service: Service | None
     logging: Logging | None
     request_logging: bool
-    overrides: tuple[Provider | Callable[[], Provider], ...]
+    overrides: tuple[OverrideSource, ...]
     middleware: tuple[Middleware, ...]
     outer_middleware: tuple[Middleware, ...]
+
+
+def extend_overrides(
+    existing: Sequence[OverrideSource], sources: Sequence[OverrideSource]
+) -> tuple[OverrideSource, ...]:
+    if not sources:
+        raise FeatureConfigurationError(
+            "override expects at least one provider or gate result"
+        )
+    return unique_provider_sources((*existing, *sources), owner="Composition overrides")
+
+
+def gate_results(overrides: Sequence[OverrideSource]) -> tuple[GateResult, ...]:
+    return tuple(source for source in overrides if isinstance(source, GateResult))
+
+
+def provider_overrides(
+    overrides: Sequence[OverrideSource],
+) -> tuple[Provider | Callable[[], Provider], ...]:
+    return tuple(source for source in overrides if not isinstance(source, GateResult))
 
 
 def background_plan(composition: CompositionConfig) -> BackgroundPlan:

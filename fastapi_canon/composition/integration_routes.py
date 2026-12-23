@@ -94,6 +94,7 @@ def root_router(
 class GateTypes:
     supplied: frozenset[type] = frozenset()
     per_call: frozenset[type] = frozenset()
+    dependencies: frozenset[Depends] = frozenset()
 
 
 def gate_types(
@@ -103,6 +104,7 @@ def gate_types(
 ) -> GateTypes:
     supplied: set[type] = set()
     per_call: set[type] = set()
+    declared: set[Depends] = set()
     inherited = root.dependencies if root is not None else ()
     for feature in composition.all_features:
         for part in feature.all_integrations:
@@ -110,22 +112,25 @@ def gate_types(
                 dependencies = (*inherited, *getattr(part, "dependencies", ()))
                 path = getattr(part, "path", feature.name)
                 supplied |= supplied_types(dependencies, operation=path)
+                declared.update(dependencies)
     for router in routers:
         for path, route in iter_contract_routes(router.routes, include_mounts=False):
             dependencies = (*router.dependencies, *getattr(route, "dependencies", ()))
             supplied |= supplied_types(dependencies, operation=path)
+            declared.update(dependencies)
             integration = attached_route(getattr(route, "endpoint", None))
             operations = getattr(integration, "operation_gates", {})
             for name, gates in operations.items():
                 operation = f"{path} ({name})"
                 supplied |= supplied_types((*dependencies, *gates), operation=operation)
+                declared.update(gates)
                 per_call.update(
                     gate.value_type
                     for gate in gates
                     if isinstance(gate, ValueDependency)
                     and not isinstance(gate, AuthenticationDependency)
                 )
-    return GateTypes(frozenset(supplied), frozenset(per_call))
+    return GateTypes(frozenset(supplied), frozenset(per_call), frozenset(declared))
 
 
 def _attached_entries(

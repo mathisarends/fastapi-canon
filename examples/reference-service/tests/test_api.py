@@ -6,12 +6,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi_canon.cli import main
 from fastapi_canon.integrations.database import Database
+from fastapi_canon.testing import Services, running
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.application import CurrentUser
 from app.features.tasks.application import TaskService
-from app.features.tasks.infrastructure.repository import SqlTaskRepository
 from app.main import create_app
 
 
@@ -25,15 +24,21 @@ def test_checked_in_migrations_match_the_task_model(
 
 
 @pytest.fixture
-async def application(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[FastAPI]:
+def application(monkeypatch: pytest.MonkeyPatch) -> FastAPI:
     monkeypatch.setenv("AUTHENTICATION_LOCAL_USER_ID", str(UUID(int=1)))
-    app = create_app(database=Database.for_test())
-    async with app.router.lifespan_context(app):
-        yield app
+    return create_app(database=Database.for_test())
 
 
 @pytest.fixture
-async def client(application: FastAPI) -> AsyncIterator[AsyncClient]:
+async def services(application: FastAPI) -> AsyncIterator[Services]:
+    async with running(application) as started:
+        yield started
+
+
+@pytest.fixture
+async def client(
+    application: FastAPI, services: Services
+) -> AsyncIterator[AsyncClient]:
     async with AsyncClient(
         transport=ASGITransport(app=application),
         base_url="http://test",
@@ -73,12 +78,11 @@ async def test_task_http_flow(client: AsyncClient) -> None:
 
 
 async def test_cannot_list_or_complete_another_users_task(
-    client: AsyncClient, application: FastAPI
+    client: AsyncClient, services: Services
 ) -> None:
     owner = CurrentUser(user_id=UUID(int=2))
-    database = await application.state.dishka_container.get(AsyncEngine)
-    async with AsyncSession(database) as session, session.begin():
-        tasks = TaskService(SqlTaskRepository(session), current_user=owner)
+    async with services.request(owner) as request:
+        tasks = await request.get(TaskService)
         task = await tasks.create(title="Private task")
         assert task.user_id == owner.user_id
 

@@ -78,11 +78,36 @@ async def check_ping() -> None:
 
 A refused handshake raises `HandshakeRejected` with `status_code` and `problem`.
 
-Test binary streams with `next_frame()` and `send_frame()`, and sockets with
-`next_message()` and `send_message()`.
+Open a message stream with `stream()`. Use the async HTTP client, which shares the
+event loop with the socket:
 
-To run startup and shutdown code, open the client inside
-`async with app.router.lifespan_context(app):`. These tests do not cover the network
+```python
+from fastapi_canon.testing import running
+from httpx import ASGITransport, AsyncClient
+
+
+async def check_home() -> None:
+    async with running(app), WebSocketTestClient(app, "/ws") as websocket:
+        async with websocket.stream("home.watch", {"room": "kitchen"}) as home:
+            snapshot = await home.next(timeout_seconds=5)
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                await client.post("/lamps/kitchen/on")
+            changed = await home.next()
+```
+
+`running(app)` runs startup and shutdown code. Each stream receives only its own
+messages, and leaving its block cancels it and waits for the server's cleanup.
+
+| Stream | `next()` |
+| --- | --- |
+| Sends a message | Returns the payload |
+| Completes | Raises `StreamCompleted`. `async for` ends. |
+| Fails with a declared error | Raises `CallFailed` with `problem` |
+
+Test binary streams with `next_frame()` and `send_frame()`, and sockets with
+`next_message()` and `send_message()`. These tests do not cover the network
 or a browser.
 
 ### Simulate failures

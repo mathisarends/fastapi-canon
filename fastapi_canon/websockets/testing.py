@@ -3,8 +3,8 @@ from __future__ import annotations
 import asyncio
 import json
 from collections import deque
-from collections.abc import Awaitable, Callable, Iterable, Mapping
-from contextlib import suppress
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable, Mapping
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from typing import Any, Self, cast
 from urllib.parse import unquote, urlsplit
@@ -397,6 +397,41 @@ class SocketClosed(CanonError):
     pass
 
 
+class StreamCompleted(CanonError):
+    pass
+
+
+class MessageStream:
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self._messages: asyncio.Queue[Any] = asyncio.Queue()
+
+    def __aiter__(self) -> Self:
+        return self
+
+    async def __anext__(self) -> Any:
+        try:
+            return await self.next()
+        except StreamCompleted:
+            raise StopAsyncIteration from None
+
+    async def next(self, *, timeout_seconds: float | None = None) -> Any:
+        async with asyncio.timeout(timeout_seconds):
+            message = await self._messages.get()
+        if isinstance(message, SocketClosed):
+            self._messages.put_nowait(message)
+            raise message
+        if "payload" in message:
+            return message["payload"]
+        self._messages.put_nowait(message)
+        if "error" in message:
+            raise _call_failed(message["error"])
+        raise StreamCompleted(f"Message stream {self.name!r} completed")
+
+    def deliver(self, message: Mapping[str, Any] | SocketClosed) -> None:
+        self._messages.put_nowait(message)
+
+
 @dataclass(frozen=True, slots=True)
 class _Capabilities:
     socket: bool
@@ -420,6 +455,8 @@ class WebSocketTestClient:
         self._id = 0
         self._notifications: asyncio.Queue[object] = asyncio.Queue()
         self._pending: dict[int, asyncio.Future[dict[str, Any]]] = {}
+        self._opening: dict[int, MessageStream] = {}
+        self._streams: dict[str, MessageStream] = {}
         capabilities = _capabilities(_endpoint_at(app, urlsplit(path).path))
         self._socket = capabilities.socket
         self._stream = capabilities.stream
@@ -444,42 +481,20 @@ class WebSocketTestClient:
                 await asyncio.gather(self._reader, return_exceptions=True)
 
     async def request(self, method: str, params: Mapping[str, Any] = {}) -> Any:
-        if self._stream:
-            raise TypeError("request() is unavailable for stream and socket endpoints")
-        if self._reader is not None and self._reader.done():
-            raise self._connection_closed()
-        self._id += 1
-        request_id = self._id
-        response = asyncio.get_running_loop().create_future()
-        self._pending[request_id] = response
+        return await self._call(method, params)
+
+    @asynccontextmanager
+    async def stream(
+        self, name: str, params: Mapping[str, Any] = {}
+    ) -> AsyncGenerator[MessageStream]:
+        stream = MessageStream(name)
+        opened = await self._call(f"{name}.open", params, opening=stream)
         try:
-            await self.socket.client_send(
-                json.dumps(
-                    {
-                        "jsonrpc": "2.0",
-                        "id": request_id,
-                        "method": method,
-                        "params": dict(params),
-                    }
-                )
-            )
-            value = await response
+            yield stream
         finally:
-            self._pending.pop(request_id, None)
-        if "error" in value:
-            item = value["error"]
-            data = item.get("data", {})
-            problem = (
-                Problem.model_validate(data["problem"]) if "problem" in data else None
-            )
-            raise CallFailed(
-                item["code"],
-                problem.code if problem is not None else data.get("code", ""),
-                item["message"],
-                details=data.get("details"),
-                problem=problem,
-            )
-        return value["result"]
+            with suppress(SocketClosed, Disconnect):
+                await self._call(f"{name}.cancel", opened)
+            self._streams.pop(opened["streamId"], None)
 
     async def notify(self, method: str, params: Mapping[str, Any] = {}) -> None:
         await self.socket.client_send(
@@ -546,6 +561,44 @@ class WebSocketTestClient:
                 await self._task
         return self.socket.closed
 
+    async def _call(
+        self,
+        method: str,
+        params: Mapping[str, Any],
+        *,
+        opening: MessageStream | None = None,
+    ) -> Any:
+        if self._stream:
+            raise TypeError(
+                "request() and stream() are unavailable for stream and socket endpoints"
+            )
+        if self._reader is not None and self._reader.done():
+            raise self._connection_closed()
+        self._id += 1
+        request_id = self._id
+        response = asyncio.get_running_loop().create_future()
+        self._pending[request_id] = response
+        if opening is not None:
+            self._opening[request_id] = opening
+        try:
+            await self.socket.client_send(
+                json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": request_id,
+                        "method": method,
+                        "params": dict(params),
+                    }
+                )
+            )
+            value = await response
+        finally:
+            self._pending.pop(request_id, None)
+            self._opening.pop(request_id, None)
+        if "error" in value:
+            raise _call_failed(value["error"])
+        return value["result"]
+
     async def _read(self) -> None:
         try:
             while True:
@@ -554,20 +607,49 @@ class WebSocketTestClient:
                 if not isinstance(value, dict):
                     continue
                 if "method" in value:
-                    await self._notifications.put((value["method"], value["params"]))
+                    self._notify(value["method"], value["params"])
                 else:
-                    response = self._pending.get(cast(int, value.get("id")))
-                    if response is not None and not response.done():
-                        response.set_result(value)
+                    self._respond(value)
         except Disconnect:
             error = self._connection_closed()
             for response in self._pending.values():
                 if not response.done():
                     response.set_exception(error)
+            for stream in self._streams.values():
+                stream.deliver(error)
             await self._notifications.put(_CLOSED)
+
+    def _notify(self, method: str, params: Any) -> None:
+        stream_id = params.get("streamId") if isinstance(params, dict) else None
+        stream = None if stream_id is None else self._streams.get(stream_id)
+        if stream is not None and stream.name == method:
+            stream.deliver(params)
+        else:
+            self._notifications.put_nowait((method, params))
+
+    def _respond(self, value: dict[str, Any]) -> None:
+        request_id = cast(int, value.get("id"))
+        opening = self._opening.pop(request_id, None)
+        if opening is not None and "result" in value:
+            self._streams[value["result"]["streamId"]] = opening
+        response = self._pending.get(request_id)
+        if response is not None and not response.done():
+            response.set_result(value)
 
     def _connection_closed(self) -> SocketClosed:
         return SocketClosed(self.socket.closed)
+
+
+def _call_failed(item: Mapping[str, Any]) -> CallFailed:
+    data = item.get("data", {})
+    problem = Problem.model_validate(data["problem"]) if "problem" in data else None
+    return CallFailed(
+        item["code"],
+        problem.code if problem is not None else data.get("code", ""),
+        item["message"],
+        details=data.get("details"),
+        problem=problem,
+    )
 
 
 def _capabilities(endpoint: AnyEndpoint | None) -> _Capabilities:

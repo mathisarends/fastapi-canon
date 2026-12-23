@@ -24,8 +24,9 @@ from fastapi_canon.integration import (
     ProviderContext,
     integration_kind,
 )
+from fastapi_canon.routing import GateResult
 
-from .configuration import CompositionConfig
+from .configuration import CompositionConfig, gate_results, provider_overrides
 from .integration_routes import GateTypes
 from .scopes import gate_value_provider, scoped_factories, scoped_providers
 from .sockets import drain_provider, serves_websockets, websockets_imported
@@ -73,9 +74,11 @@ def prepare_container(
         drain = drain_provider()
         reject_bound_drain(drain, owners)
         providers = (*providers, drain)
-    if composition.overrides:
+    reject_unmatched_gates(gates, gate_results(composition.overrides))
+    override_sources = provider_overrides(composition.overrides)
+    if override_sources:
         materialized_overrides = materialize_providers(
-            tuple(("overrides", source) for source in composition.overrides)
+            tuple(("overrides", source) for source in override_sources)
         )
         reject_duplicate_materialized_providers(
             (*materialized, *materialized_overrides)
@@ -280,6 +283,14 @@ def reject_unmatched_overrides(
                     f"{qualified_name(key.type_hint)}, which no feature provides"
                 )
                 raise FeatureConfigurationError(msg)
+
+
+def reject_unmatched_gates(gates: GateTypes, results: tuple[GateResult, ...]) -> None:
+    for result in results:
+        if result.step.dependency not in gates.dependencies:
+            raise FeatureConfigurationError(
+                f"override replaces gate {result.name!r}, which no operation requires"
+            )
 
 
 def provided_keys(provider: Provider) -> tuple[DependencyKey, ...]:

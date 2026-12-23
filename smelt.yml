@@ -343,7 +343,7 @@ architecture:
       test_access: mirrored
       required: [error, composition, routing, cli, contracts, diagnostics, logging, openapi, response, sse, websockets]
       public: [., error, diagnostics, errors, logging, openapi, contracts, integration, integrations.**,
-        sse.**, websockets.**, codegen.generators, cli]
+        sse.**, websockets.**, codegen.generators, cli, testing]
     error-models:
       match: fastapi_canon.error
       min_importers_to_export: 3

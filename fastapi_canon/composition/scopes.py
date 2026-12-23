@@ -1,11 +1,17 @@
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator, Awaitable, Callable, Collection
+from collections.abc import (
+    AsyncGenerator,
+    Awaitable,
+    Callable,
+    Collection,
+    Iterable,
+)
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from inspect import getattr_static, iscoroutinefunction
 
-from dishka import AsyncContainer, DependencyKey, Provider, Scope
+from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey, Provider, Scope
 from dishka.entities.factory_type import FactoryType
 from fastapi import APIRouter, Depends, FastAPI, Request, WebSocket
 from starlette.requests import HTTPConnection
@@ -30,12 +36,26 @@ def gate_value_provider(
     provider.from_context(GateValues)
     provider.from_context(SessionGateValues, scope=Scope.SESSION)
     for value_type in supplied - session:
-        provider.provide(_request_value(value_type), provides=value_type)
+        provider.provide(_RequestValue(value_type), provides=value_type)
     for value_type in session:
         provider.provide(
-            _session_value(value_type), provides=value_type, scope=Scope.SESSION
+            _SessionValue(value_type), provides=value_type, scope=Scope.SESSION
         )
     return provider
+
+
+@asynccontextmanager
+async def request_scope(
+    container: AsyncContainer, values: Iterable[object]
+) -> AsyncGenerator[tuple[AsyncContainer, GateValues]]:
+    supplied = GateValues()
+    for value in values:
+        supplied.bind(_supplied_type(container, value), request_scope, value)
+    async with container(
+        context={GateValues: supplied, SessionGateValues: supplied},
+        scope=Scope.REQUEST,
+    ) as scoped:
+        yield scoped, supplied
 
 
 class ServiceScope[ServiceT](ScopeFactory):
@@ -215,6 +235,19 @@ class _SocketScopeMiddleware:
             await self._app(scope, receive, send)
 
 
+def _supplied_type(container: AsyncContainer, value: object) -> type:
+    for candidate in type(value).__mro__:
+        key = DependencyKey(candidate, DEFAULT_COMPONENT)
+        factory = dependency_factory(container, key, Scope.REQUEST)
+        if factory is not None and isinstance(
+            factory.source, (_RequestValue, _SessionValue)
+        ):
+            return candidate
+    raise ConfigurationError(
+        f"No gate of this application supplies {type(value).__name__}"
+    )
+
+
 async def _http_request_scope(
     connection: HTTPConnection,
 ) -> AsyncGenerator[None]:
@@ -238,15 +271,17 @@ async def _http_request_scope(
             connection.state.dishka_container = connection.app.state.dishka_container
 
 
-def _request_value(value_type: type) -> Callable[[GateValues], object]:
-    def resolve(values: GateValues) -> object:
-        return values.get(value_type)
+@dataclass(frozen=True, slots=True)
+class _RequestValue:
+    value_type: type
 
-    return resolve
+    def __call__(self, values: GateValues) -> object:
+        return values.get(self.value_type)
 
 
-def _session_value(value_type: type) -> Callable[[SessionGateValues], object]:
-    def resolve(values: SessionGateValues) -> object:
-        return values.get(value_type)
+@dataclass(frozen=True, slots=True)
+class _SessionValue:
+    value_type: type
 
-    return resolve
+    def __call__(self, values: SessionGateValues) -> object:
+        return values.get(self.value_type)

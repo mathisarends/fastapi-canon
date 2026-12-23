@@ -10,7 +10,12 @@ from fastapi_canon.integration import Installer
 
 from .background import BackgroundOptions
 from .checks import prepare_composition, raise_check_errors
-from .configuration import CompositionConfig, background_plan, logging_context
+from .configuration import (
+    CompositionConfig,
+    background_plan,
+    gate_results,
+    logging_context,
+)
 from .installation import (
     INSTALLATION_STATE_KEY,
     Installation,
@@ -114,6 +119,8 @@ def apply_composition(
         report=prepared.report,
         gate_types=prepared.gate_types,
     )
+    for result in gate_results(composition.overrides):
+        app.dependency_overrides[result.step.check] = result
     setattr(app.state, INSTALLATION_STATE_KEY, completed)
     schema = prepared.schema
     app.openapi_schema = (
