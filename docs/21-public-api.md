@@ -45,7 +45,7 @@ scope.
 | Reusable WebSocket methods and streams | `fastapi_canon.WebSocketNamespace` | [Namespaces](integrations/websockets/01-services.md#namespaces) |
 | Typed or raw WebSocket messages and binary streams | `@router.socket(path)`, `@router.stream(path)`; `Socket` | [Sockets](integrations/websockets/05-sockets.md), [binary streams](integrations/websockets/04-streams.md) |
 | WebSocket mount settings | `fastapi_canon.WebSocketOptions` | [Connection options](20-routers.md#share-websocket-connection-options) |
-| WebRTC signaling | `@webrtc`, `Peer`, `WebRTC` and `IceServer` from `fastapi_canon.integrations.webrtc` | [WebRTC](11-webrtc.md) |
+| WebRTC signaling | `@webrtc`, `Peer`, `WebRTC`, `IceServer` and `signaling_peer` from `fastapi_canon.integrations.webrtc` | [WebRTC](11-webrtc.md) |
 | Contract export | `fastapi_canon.export_contracts`; `fastapi_canon.contracts.Contracts`, `ContractSelection`; `fastapi-canon contracts export` | [Application export](22-contracts.md) |
 | Canon errors | `fastapi_canon.errors.CanonError`; `ConfigurationError` for startup failures | [Problems](02-errors.md) |
 | Telemetry declarations | `fastapi_canon.integrations.opentelemetry.Telemetry`, `Instrumentation`, `ResourceInstrumentation`, `SdkProviders`, `SdkFactory`, `console`, `service_resource` | [Telemetry](10-observability.md) |

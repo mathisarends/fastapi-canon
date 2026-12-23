@@ -8,6 +8,7 @@ from .peer import (
     Peer,
     PeerEvent,
 )
+from .remote import signaling_peer
 from .signaling import IceServer
 
 __all__ = [
@@ -20,5 +21,6 @@ __all__ = [
     "Peer",
     "PeerEvent",
     "WebRTC",
+    "signaling_peer",
     "webrtc",
 ]

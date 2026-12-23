@@ -3,7 +3,8 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from contextlib import suppress
-from typing import Any, Literal, Self
+from enum import StrEnum
+from typing import Annotated, Any, Literal, Self
 
 from fastapi import WebSocket, WebSocketDisconnect, WebSocketException
 from pydantic import (
@@ -71,13 +72,31 @@ class IceServer(BaseModel):
         return self
 
 
+class _Frame(StrEnum):
+    SESSION = "session"
+    STATE = "state"
+
+
 class Hello(BaseModel):
-    model_config = ConfigDict(hide_input_in_errors=True)
-    type: str = "session"
+    model_config = ConfigDict(hide_input_in_errors=True, populate_by_name=True)
+    type: Literal[_Frame.SESSION] = _Frame.SESSION
     offerer: Offerer
     audio: Direction
     video: Direction
-    ice_servers: Sequence[IceServer] = Field(serialization_alias="iceServers")
+    ice_servers: Sequence[IceServer] = Field(
+        validation_alias="iceServers", serialization_alias="iceServers"
+    )
+
+
+class State(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+    type: Literal[_Frame.STATE] = _Frame.STATE
+    state: ConnectionState
+
+
+type ServerMessage = Annotated[
+    Offer | Answer | IceCandidate | IceComplete | State, Field(discriminator="type")
+]
 
 
 async def serve(
@@ -92,9 +111,7 @@ async def serve(
     try:
         async with asyncio.timeout_at(expires_at) as expiry:
             async with asyncio.timeout(timeout_seconds) as deadline:
-                await socket.send_text(
-                    hello.model_dump_json(by_alias=True, exclude_none=True)
-                )
+                await socket.send_text(encode(hello))
                 exchange = _ExchangeSignals(
                     socket, peer, hello.offerer, deadline, timeout_seconds
                 )
@@ -116,6 +133,10 @@ async def serve(
         raise
     else:
         await _close(socket)
+
+
+def encode(message: Hello | Signal | State) -> str:
+    return message.model_dump_json(by_alias=True, exclude_none=True)
 
 
 class _ExchangeSignals:
@@ -191,7 +212,7 @@ class _ExchangeSignals:
             self._deadline.reschedule(
                 asyncio.get_running_loop().time() + self._timeout_seconds
             )
-        await self._socket.send_json({"type": "state", "state": state})
+        await self._socket.send_text(encode(State(state=state)))
         if state is ConnectionState.FAILED:
             raise WebSocketException(1011, "connection_failed")
 
@@ -205,9 +226,7 @@ class _ExchangeSignals:
                 await self._peer.add_ice_candidate(None)
 
     async def _send(self, signal: Signal) -> None:
-        await self._socket.send_text(
-            signal.model_dump_json(by_alias=True, exclude_none=True)
-        )
+        await self._socket.send_text(encode(signal))
 
 
 class _ForwardSignals:

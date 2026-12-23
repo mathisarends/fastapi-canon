@@ -185,6 +185,8 @@ Regenerate your clients to use these additions.
 - `fastapi-canon generate` accepts `--config` several times for
   [several services](docs/06-codegen.md#several-services-in-one-repository). Python
   app SDKs of different configurations can share an output directory.
+- `signaling_peer` drives a `@webrtc` endpoint from Python, for
+  [relays and tests](docs/11-webrtc.md#relay-and-test-from-python).
 
 ### Changed
 
