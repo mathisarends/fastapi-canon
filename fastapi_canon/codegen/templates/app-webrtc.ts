@@ -1,5 +1,6 @@
 import type { sessionAuth } from "./auth.js";
 import { queryString, type HttpPath } from "./http.js";
+import { ClientError } from "./problem.js";
 
 export interface ViewerRequest {
   readonly path: HttpPath;
@@ -19,7 +20,7 @@ export interface ViewerClose {
   readonly reason: string;
 }
 
-export class ViewerError extends Error implements ViewerClose {
+export class ViewerError extends ClientError implements ViewerClose {
   constructor(
     readonly code: number,
     readonly reason: string,

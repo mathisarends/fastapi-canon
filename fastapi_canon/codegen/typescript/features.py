@@ -12,6 +12,7 @@ _IMPORTS = {
     "path": 'import { path, type HttpOptions } from "../runtime/http.js";',
     "sse": 'import type * as Sse from "../runtime/sse/index.js";',
     "websocket": 'import type { WebSocketClient } from "../runtime/websocket/client.js";',
+    "sockets": 'import { sockets } from "../runtime/websocket/sockets.js";',
     "observe": 'import { observe } from "../runtime/observe.js";',
 }
 

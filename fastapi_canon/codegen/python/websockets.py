@@ -1,13 +1,18 @@
+from __future__ import annotations
+
 from itertools import chain
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi_canon.codegen.errors import UnsupportedContractError
 from fastapi_canon.codegen.generators import TargetConfig
 from fastapi_canon.codegen.models import SdkModels
 from fastapi_canon.sse.codegen import Contract, PythonModels
 
-from .http import PythonMethod
+from .http import PythonMethod, mapping, python_string
 from .transports import PROBLEM_EXPORTS, PythonTransports, exports, stream_transport
+
+if TYPE_CHECKING:
+    from fastapi_canon.websockets.codegen.ir import SocketDecl
 
 
 def render_transports(
@@ -66,6 +71,8 @@ def websocket_transport(
         transports.flags.add("dedicated_only")
     if any(v.name == "baseUrl" for v in connect_variables(ir)):
         transports.flags.add("websocket_base")
+    if ir.sockets:
+        transports.flags.add("sockets")
     shared = frozenset(models.declarations.keys() & catalog.websocket_names().keys())
     files = render_files(
         ir,
@@ -97,5 +104,44 @@ def websocket_transport(
                 binding=("websocket." if session else "ctx.websocket.")
                 + ".".join(path),
                 session=session,
+                url=_url_method(op, path) if isinstance(op, SocketDecl) else None,
             )
         )
+
+
+def _url_method(op: SocketDecl, path: tuple[str, ...]) -> PythonMethod:
+    from fastapi_canon.websockets.codegen.python import (
+        Imports,
+        query_parameter,
+        variable_annotation,
+    )
+    from fastapi_canon.websockets.codegen.python import (
+        python_identifier as parameter,
+    )
+
+    imports = Imports()
+    if any(variable.enum for variable in op.call_variables):
+        imports.add("typing", "Literal")
+    signature = (
+        *(
+            f"{parameter(v.name)}: {variable_annotation(v)}"
+            + ("" if v.required else " | None = None")
+            for v in op.call_variables
+        ),
+        *(query_parameter(item, imports) for item in op.query),
+    )
+    groups = (op.call_variables, op.query) if op.query else (op.call_variables,)
+    return PythonMethod(
+        source="websocket:" + op.wire_name,
+        path=path,
+        socket=op.wire_name,
+        signature=signature,
+        annotations=imports.names,
+        arguments=tuple(
+            mapping(
+                "",
+                [f"{python_string(i.name)}: {parameter(i.name)}" for i in group],
+            )
+            for group in groups
+        ),
+    )

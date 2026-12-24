@@ -5,6 +5,7 @@ from . import endpoints, sockets
 from .client import CalculatorClient
 from .endpoints import Endpoint, ServerName
 from .internal import (
+    ClientError,
     ClientTransport,
     Problem,
     ProblemError,
@@ -46,6 +47,7 @@ from .transport import WebSocketTransport
 __all__ = [
     "Calculator",
     "CalculatorClient",
+    "ClientError",
     "ClientTransport",
     "Endpoint",
     "Problem",

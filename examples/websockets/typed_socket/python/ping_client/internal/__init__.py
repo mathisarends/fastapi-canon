@@ -36,13 +36,21 @@ from .metadata import (
     WebSocketTransportDescriptor,
     resolve_url_template,
 )
-from .problem import Problem, ProblemError, ProtocolError, TransportError, parse_problem
+from .problem import (
+    ClientError,
+    Problem,
+    ProblemError,
+    ProtocolError,
+    TransportError,
+    parse_problem,
+)
 from .transport import ClientTransport
 from .unset import UNSET, UnsetType
 
 __all__ = [
     "UNSET",
     "ClientConnection",
+    "ClientError",
     "ClientTransport",
     "JsonValue",
     "Problem",

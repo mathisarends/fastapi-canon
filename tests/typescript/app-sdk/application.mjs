@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import {
+  ClientError,
   createClient,
   HttpError,
+  TransportError,
   ProblemError,
   problemCodes,
   problemFrom,
+  WebSocketClientError,
 } from "@example/api";
 
 const baseUrl = process.argv[2];
@@ -91,7 +94,13 @@ try {
     api.projects.cancel({ project_id: 1 }),
   ]);
   assert.ok(seen.includes("websocket"));
-  await assert.rejects(session.projects.cancel({ project_id: 1 }));
+  await assert.rejects(
+    session.projects.cancel({ project_id: 1 }),
+    (error) =>
+      error instanceof WebSocketClientError &&
+      error instanceof TransportError &&
+      error instanceof ClientError,
+  );
   await session.projects.cancel({ project_id: 1 });
   assert.equal(renewals, 1);
   for (const [run, status] of [
@@ -107,6 +116,8 @@ try {
       assert.equal(problem.replacement, null);
       assert.equal(problem.status, status);
       if (status === undefined) assert.ok(error instanceof ProblemError);
+      assert.deepEqual(problemFrom(error, "project_missing"), problem);
+      assert.equal(problemFrom(error, "request_validation_error"), null);
       return true;
     });
   }

@@ -101,7 +101,7 @@ class SdkOperations:
             if route is not None:
                 entry["route"] = route
         entry["client"] = member
-        self._reserve(member, source)
+        self.reserve(member, source)
         self.entries[source] = entry
         return path
 
@@ -111,7 +111,7 @@ class SdkOperations:
                 "Unknown operation-names: " + ", ".join(sorted(missing))
             )
 
-    def _reserve(self, member: str, source: str) -> None:
+    def reserve(self, member: str, source: str) -> None:
         previous = self._members.get(member) or self._namespaces.get(member)
         parts = member.split(".")
         for index in range(1, len(parts)):

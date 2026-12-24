@@ -17,6 +17,7 @@ from pydantic import JsonValue, TypeAdapter, ValidationError
 from pydantic_core import ErrorDetails
 
 from fastapi_canon.codegen.templates.problem import (
+    ClientError,
     ProblemError,
     ProtocolError,
     TransportError,
@@ -28,7 +29,7 @@ _LINE_END = re.compile(r"\r\n|\r|\n")
 DEFAULT_TIMEOUT = httpx.Timeout(None, connect=10.0)
 
 
-class HttpError(TransportError):
+class HttpError(ClientError):
     def __init__(self, response: httpx.Response, details: JsonValue) -> None:
         self.status = response.status_code
         self.response = response
@@ -36,7 +37,7 @@ class HttpError(TransportError):
         super().__init__(f"HTTP {self.status} {response.reason_phrase}")
 
 
-class StreamParseError(TransportError):
+class StreamParseError(ProtocolError):
     """Invalid event data. Raw data and chained exceptions may contain secrets."""
 
     def __init__(
@@ -303,7 +304,7 @@ class Transport:
                     .lower()
                 )
                 if media != "text/event-stream":
-                    raise TransportError(
+                    raise ProtocolError(
                         f"Expected text/event-stream, received {media!r}"
                     )
                 async for event, payload in _iter_frames(response, strict=canon_stream):
@@ -377,10 +378,12 @@ class Transport:
                         ) from exc
                 if canon_stream:
                     raise TransportError("SSE connection ended without canon.complete")
+        except httpx.DecodingError as exc:
+            raise ProtocolError("Invalid HTTP response encoding") from exc
         except httpx.HTTPError as exc:
             raise TransportError("SSE HTTP transport failed") from exc
         except UnicodeDecodeError as exc:
-            raise TransportError("Invalid UTF-8 in SSE stream") from exc
+            raise ProtocolError("Invalid UTF-8 in SSE stream") from exc
 
 
 @cache

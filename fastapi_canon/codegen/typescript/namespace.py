@@ -63,6 +63,9 @@ def namespace(operations: list[SdkOperation], names: SdkOperations) -> Namespace
                 f"Client member collision at {'.'.join(path)} ({source}); set operation-names"
             )
         node[local[-1]] = operation
+        if operation.url:
+            names.reserve(".".join(path) + "Url", source)
+            node[local[-1] + "Url"] = operation.url
     folded_names = {name.casefold() for name in tree}
     if len(folded_names) != len(tree):
         raise ClientNameError(

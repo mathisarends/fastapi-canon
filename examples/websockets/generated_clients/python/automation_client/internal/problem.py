@@ -15,7 +15,11 @@ class Problem(BaseModel):
     instance: StrictStr | None = None
 
 
-class ProblemError[P: BaseModel](Exception):
+class ClientError(Exception):
+    pass
+
+
+class ProblemError[P: BaseModel](ClientError):
     def __init__(self, problem: P) -> None:
         self.problem = problem
         super().__init__(
@@ -26,15 +30,15 @@ class ProblemError[P: BaseModel](Exception):
         )
 
 
-class TransportError(Exception):
+class TransportError(ClientError):
     pass
 
 
-class ProtocolError(TransportError):
+class ProtocolError(ClientError):
     pass
 
 
-class HttpError(TransportError):
+class HttpError(ClientError):
     def __init__(self, response: Any, details: Any = None) -> None:
         self.status = response.status_code
         self.response = response

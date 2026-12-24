@@ -228,7 +228,7 @@ def _socket_endpoint(
         args = "".join(f"{indent}  {arg},\n" for arg in head)
         return f"{indent}{function}(\n{args}{indent}),"
     fields = [
-        f"{property_key(variable.name)}: {_input_value(variable.name)},"
+        f"{property_key(variable.name)}: {input_value(variable.name)},"
         for variable in stream.call_variables
     ]
     hugged = f"{indent}{function}({', '.join(head)}, {{"
@@ -254,7 +254,7 @@ def _queried_endpoint(
             continue
         lines.append(f"{indent}  {{")
         lines.extend(
-            f"{indent}    {property_key(name)}: {_input_value(name)}," for name in names
+            f"{indent}    {property_key(name)}: {input_value(name)}," for name in names
         )
         lines.append(f"{indent}  }},")
     return "\n".join((*lines, f"{indent}),"))
@@ -276,7 +276,7 @@ def is_discriminator(name: str, expression: TypeExpr) -> bool:
     return name == "type" and isinstance(expression, LiteralType | EnumLiteralType)
 
 
-def _input_value(name: str) -> str:
+def input_value(name: str) -> str:
     key = property_key(name)
     return f"input?.{name}" if key == name else f"input?.[{key}]"
 

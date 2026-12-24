@@ -4,10 +4,16 @@ from typing import Any, Self
 
 from pydantic import ValidationError
 
-from .problem import ProblemError, ProtocolError, TransportError, parse_problem
+from .problem import (
+    ClientError,
+    ProblemError,
+    ProtocolError,
+    TransportError,
+    parse_problem,
+)
 
 
-class WebSocketClientError(Exception):
+class WebSocketClientError(ClientError):
     """Base error raised by the client."""
 
 
@@ -162,14 +168,14 @@ class WebSocketStreamRefused(WebSocketStreamFailed):
     """Raised when the server refused a binary stream by policy (1008)."""
 
 
-class WebSocketResponseValidationError(WebSocketClientError):
+class WebSocketResponseValidationError(ProtocolError, WebSocketClientError):
     def __init__(self, method: str, error: ValidationError) -> None:
         super().__init__(f"Invalid response for WebSocket method {method!r}: {error}")
         self.method = method
         self.validation_error = error
 
 
-class WebSocketNotificationValidationError(WebSocketClientError):
+class WebSocketNotificationValidationError(ProtocolError, WebSocketClientError):
     def __init__(self, method: str, error: ValidationError) -> None:
         super().__init__(
             f"Invalid notification for WebSocket method {method!r}: {error}"

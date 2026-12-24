@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { createClient } from "@example/api";
+import {
+  ClientError,
+  createClient,
+  ProtocolError,
+  TransportError,
+  WebSocketClientError,
+  WebSocketConnectError,
+} from "@example/api";
 
 const sockets = [];
 const api = createClient({
@@ -12,6 +19,27 @@ const api = createClient({
     },
   },
 });
+const offline = createClient({
+  baseUrl: process.argv[2],
+  websocket: {
+    socketFactory() {
+      throw new Error("refused");
+    },
+  },
+});
+await assert.rejects(offline.terminal.connect(), (error) => {
+  assert.equal(error.name, "WebSocketConnectError");
+  assert.equal(error.permanent, false);
+  for (const type of [
+    WebSocketConnectError,
+    WebSocketClientError,
+    TransportError,
+    ClientError,
+  ])
+    assert.ok(error instanceof type, type.name);
+  return !(error instanceof ProtocolError);
+});
+await offline.close();
 try {
   assert.deepEqual(await api.jobs.list(), ["build"]);
   assert.equal(sockets.length, 1);

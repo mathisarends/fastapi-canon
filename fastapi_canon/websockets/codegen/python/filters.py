@@ -94,7 +94,7 @@ def template_filters(
         schema_name=schema_name,
         server_subprotocols=_server_subprotocols,
         tuple_literal=tuple_literal,
-        variable_annotation=_variable_annotation,
+        variable_annotation=variable_annotation,
     )
 
 
@@ -171,7 +171,7 @@ class _TemplateFilters:
         return {field.name: getattr(self, field.name) for field in fields(self)}
 
 
-def _variable_annotation(variable: Any) -> str:
+def variable_annotation(variable: Any) -> str:
     if not variable.enum:
         return "str"
     return "Literal[" + ", ".join(literal(value) for value in variable.enum) + "]"

@@ -11,6 +11,7 @@ from fastapi_canon.websockets.codegen.ir import (
     LiteralType,
     MapType,
     NamedType,
+    ParamDecl,
     Primitive,
     PrimitiveType,
     TypeExpr,
@@ -18,7 +19,7 @@ from fastapi_canon.websockets.codegen.ir import (
 )
 from fastapi_canon.websockets.codegen.options import PythonClientOptions
 
-from .naming import discriminator_field, model_field_name, schema_name
+from .naming import discriminator_field, identifier, model_field_name, schema_name
 from .source import Imports, literal, runtime_module
 
 
@@ -87,6 +88,12 @@ def parameter_annotation(
         return annotation
     imports.add(runtime_module(options), "UNSET", "UnsetType")
     return f"{_union((annotation, 'UnsetType'))} = UNSET"
+
+
+def query_parameter(parameter: ParamDecl, imports: Imports) -> str:
+    annotation = type_annotation(parameter.type, imports)
+    default = "" if parameter.required else " | None = None"
+    return f"{identifier(parameter.name)}: {annotation}{default}"
 
 
 def type_annotation(expression: TypeExpr, imports: Imports) -> str:

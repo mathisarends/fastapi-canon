@@ -10,7 +10,7 @@ from typing import Any
 from urllib.parse import quote
 
 import {{ http_client }}{{ " as httpx" if http_client != "httpx" else "" }}
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 
 {% if problems %}
 from . import models
@@ -131,8 +131,10 @@ class Http:
         headers: Mapping[str, str] | None,
         client: httpx.AsyncClient | None,
         auth: ClientAuth | None,
+        timeout: Timeout = DEFAULT,
     ) -> None:
         self.base_url = base_url.rstrip("/")
+        self.timeout = timeout
         self.headers = httpx.Headers(headers)
         self.client = client if client is not None else httpx.AsyncClient()
         self.auth = AuthSession(self.client, auth)
@@ -160,7 +162,12 @@ class Http:
             if media not in representations:
                 raise ProtocolError(f"Unexpected HTTP response type {media!r}")
             if media == "application/json" or media.endswith("+json"):
-                return _adapter(representations[media]).validate_json(response.content)
+                try:
+                    return _adapter(representations[media]).validate_json(
+                        response.content
+                    )
+                except ValidationError as exc:
+                    raise ProtocolError("Invalid HTTP response body") from exc
             return response.text
 
     get = partialmethod(_request, "GET")
@@ -204,6 +211,8 @@ class Http:
             if value is not None:
                 request_headers[name] = _scalar(value)
         options: dict[str, Any] = {}
+        if timeout is DEFAULT:
+            timeout = self.timeout
         if timeout is not DEFAULT:
             options["timeout"] = timeout
         if body is not UNSET:
@@ -228,6 +237,8 @@ class Http:
                 yield response
         except httpx.TransportError as exc:
             raise TransportError("HTTP request failed") from exc
+        except httpx.DecodingError as exc:
+            raise ProtocolError("Invalid HTTP response encoding") from exc
 
 
 def _media(response: httpx.Response) -> str:
@@ -235,7 +246,10 @@ def _media(response: httpx.Response) -> str:
 
 
 async def _failure(response: httpx.Response) -> None:
-    await response.aread()
+    try:
+        await response.aread()
+    except (httpx.TransportError, httpx.DecodingError) as exc:
+        raise HttpError(response, None) from exc
     if _media(response) != "application/problem+json":
         try:
             details = response.json()

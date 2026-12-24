@@ -16,6 +16,18 @@ const api = createClient({
   },
 });
 assert.deepEqual(opened, []);
+const chatUrl = api.sessions.chatUrl({ room: "a?#b" });
+assert.equal(chatUrl, baseUrl.replace("http:", "ws:") + "/sessions/a%3F%23b");
+const own = new WebSocket(chatUrl, ["demo.v1"]);
+own.addEventListener("open", () => own.close());
+await new Promise((resolve) => own.addEventListener("close", resolve));
+assert.equal(own.protocol, "demo.v1");
+assert.throws(() => api.sessions.chatUrl({}), /room/);
+assert.equal(
+  api.sessions.chatUrl({ room: "lobby", loud: true, tone: "asking" }),
+  baseUrl.replace("http:", "ws:") + "/sessions/lobby?loud=true&tone=asking",
+);
+assert.deepEqual(opened, []);
 const stopped = AbortSignal.abort();
 await assert.rejects(api.sessions.chat({ room: "no" }, { signal: stopped }), {
   name: "AbortError",

@@ -148,20 +148,27 @@ DENIED = b'{"detail":"denied"}'
 
 
 async def stream_failure(
-    http_backend, source, *, status=200, content_type="text/event-stream"
+    http_backend,
+    source,
+    *,
+    status=200,
+    content_type="text/event-stream",
+    encoding="identity",
 ):
     http, sdk = http_backend
 
     def handler(request):
         return http.Response(
-            status, headers={"Content-Type": content_type}, stream=source
+            status,
+            headers={"Content-Type": content_type, "Content-Encoding": encoding},
+            stream=source,
         )
 
     async with (
         http.AsyncClient(transport=http.MockTransport(handler)) as native,
         sdk.Client("http://example.test", http_client=native) as client,
     ):
-        with pytest.raises(sdk.TransportError) as raised:
+        with pytest.raises(sdk.ClientError) as raised:
             _ = [
                 event async for event in client.agent_runs.stream_run_events(run_id="x")
             ]
@@ -217,9 +224,9 @@ async def test_backend_connect_error_is_transport_failure(http_backend):
 @pytest.mark.parametrize(
     ("chunks", "content_type", "expected"),
     [
-        ([b"\xff"], "text/event-stream", "TransportError"),
+        ([b"\xff"], "text/event-stream", "ProtocolError"),
         ([b'data: {"type":"unknown"}\n\n'], "text/event-stream", "StreamParseError"),
-        ([COMPLETED], "text/html", "TransportError"),
+        ([COMPLETED], "text/html", "ProtocolError"),
     ],
     ids=["utf8", "schema", "media"],
 )
@@ -230,6 +237,15 @@ async def test_backend_invalid_streams_close_the_response(
     source = _chunks(http, chunks)
     error = await stream_failure(http_backend, source, content_type=content_type)
     assert isinstance(error, getattr(sdk, expected))
+    assert source.closed
+
+
+async def test_backend_undecodable_stream_is_a_protocol_error(http_backend):
+    http, sdk = http_backend
+    source = _chunks(http, [b"not gzip"])
+    error = await stream_failure(http_backend, source, encoding="gzip")
+    assert isinstance(error, sdk.ProtocolError)
+    assert isinstance(error.__cause__, http.DecodingError)
     assert source.closed
 
 

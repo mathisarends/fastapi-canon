@@ -1,14 +1,19 @@
+from __future__ import annotations
+
 from itertools import chain
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi_canon.codegen.errors import UnsupportedContractError
 from fastapi_canon.codegen.schema_emitter import SharedModels
 
-from .layout import BODY_INDENT, call
+from .layout import BODY_INDENT, Code, call
 from .operations import Argument, SdkOperation, operation_doc
 from .schema import SchemaTypes
 from .transports import MODELS, SIGNAL, Transports, include_runtime
+
+if TYPE_CHECKING:
+    from fastapi_canon.websockets.codegen.ir import SocketDecl
 
 
 def websocket_transport(
@@ -90,7 +95,7 @@ def websocket_transport(
             passed = ", ".join(signature.arguments)
         else:
             imports.add("websocket")
-            method = "WebSocketClient" + "".join(f'["{part}"]' for part in path)
+            method = _client_method(path)
             returns = f"ReturnType<{method}>"
             arguments = (Argument(text=f"...args: Parameters<{method}>"),)
             passed = "...args"
@@ -125,5 +130,43 @@ def websocket_transport(
                     "" if isinstance(op, NotificationDecl) else op.description,
                     f"WebSocket {op.wire_name}",
                 ),
+                url=_socket_url(op, path) if isinstance(op, SocketDecl) else None,
             )
         )
+
+
+def _socket_url(op: SocketDecl, path: tuple[str, ...]) -> SdkOperation:
+    from fastapi_canon.websockets.codegen.typescript import (
+        input_value,
+        typescript_identifier,
+    )
+
+    inputs = (*op.call_variables, *op.query)
+    required = any(variable.required for variable in op.call_variables)
+    required = required or any(item.required for item in op.query)
+    optional = "" if required else "?"
+    values: list[str | dict[str, Code]] = ["input"] if inputs else []
+    if op.query:
+        values = [
+            {item.name: Code(text=input_value(item.name)) for item in group}
+            for group in (op.call_variables, op.query)
+        ]
+    socket = f"sockets.{typescript_identifier(op.wire_name)}"
+    return SdkOperation(
+        path=path,
+        source="websocket:" + op.wire_name,
+        arguments=tuple(
+            Argument(text=f"input{optional}: Parameters<{_client_method(path)}>[0]")
+            for _ in inputs[:1]
+        ),
+        returns="string",
+        body=(
+            call("return Resource.socketUrl", ["this", socket, *values], BODY_INDENT),
+        ),
+        imports=frozenset({"sockets", *(["websocket"] if inputs else [])}),
+        doc=f"URL of the WebSocket {op.wire_name}, for a connection you own",
+    )
+
+
+def _client_method(path: tuple[str, ...]) -> str:
+    return "WebSocketClient" + "".join(f'["{part}"]' for part in path)

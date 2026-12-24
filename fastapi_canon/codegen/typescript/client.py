@@ -34,7 +34,7 @@ def typescript_files(
         **transports.files,
         **package_files(target.options.get("package-name", "app-client")),
         **features(namespace(operations, names)),
-        **runtime_files(transports.flags),
+        **runtime_files(transports.flags, models),
         "src/models.ts": types.definitions(),
         "src/index.ts": index_module(documents, transports),
     }

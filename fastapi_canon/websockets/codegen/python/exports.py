@@ -81,12 +81,15 @@ def render_package_init(
     ]
     imports.add(
         runtime_module(options),
+        "ClientError",
         "Problem",
         "ProblemError",
         "ProtocolError",
         "TransportError",
     )
-    exported.extend(["Problem", "ProblemError", "ProtocolError", "TransportError"])
+    exported.extend(
+        ["ClientError", "Problem", "ProblemError", "ProtocolError", "TransportError"]
+    )
     error_names = [schema_name(name) + "Error" for name in named_error_codes(ir)]
     if error_names:
         imports.add(f"{options.package}.errors", *error_names)

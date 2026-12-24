@@ -12,15 +12,9 @@ export interface Problem {
   [key: string]: unknown;
 }
 
-export class ProblemError<P extends Problem = Problem> extends Error {
-  override readonly name: string = "ProblemError";
-  constructor(readonly problem: P) {
-    super(problem.detail ?? problem.title);
-  }
-}
-
-export class TransportError extends Error {
-  override name: string = "TransportError";
+/** Every failure a generated client reports. */
+export class ClientError extends Error {
+  override name: string = "ClientError";
   declare readonly cause?: unknown;
   constructor(message: string, options?: { readonly cause?: unknown }) {
     super(message);
@@ -34,7 +28,21 @@ export class TransportError extends Error {
   }
 }
 
-export class ProtocolError extends TransportError {
+/** The server answered with a declared problem. */
+export class ProblemError<P extends Problem = Problem> extends ClientError {
+  override readonly name: string = "ProblemError";
+  constructor(readonly problem: P) {
+    super(problem.detail ?? problem.title);
+  }
+}
+
+/** No usable answer arrived. */
+export class TransportError extends ClientError {
+  override name: string = "TransportError";
+}
+
+/** The server answered, but not in the contract's shape. */
+export class ProtocolError extends ClientError {
   override readonly name: string = "ProtocolError";
 }
 

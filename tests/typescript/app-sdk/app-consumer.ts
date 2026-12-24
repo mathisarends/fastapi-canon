@@ -1,6 +1,10 @@
 import {
+  ClientError,
   createClient,
   problemCodes,
+  problemFrom,
+  WebSocketConnectError,
+  WebSocketRemoteError,
   type Problem,
   type HttpProblem,
   type ProjectMissingProblem,
@@ -40,6 +44,33 @@ export async function useApplication(
   // @ts-expect-error Path parameters use their declared wire name.
   api.projects.get({ projectId: 1 });
   return { events, code };
+}
+
+export function readFailure(error: unknown) {
+  const missing = problemFrom(error, "project_missing");
+  const replacement: string | null | undefined = missing?.replacement;
+  const problem = problemFrom(error);
+  const generic: Problem | null = problem;
+  // @ts-expect-error Only a declared code narrows the problem.
+  problemFrom(error, "undeclared");
+  // @ts-expect-error Extensions of an unnarrowed problem are unknown.
+  const unknown: string | null | undefined = generic?.replacement;
+  switch (problem?.code) {
+    case "project_missing": {
+      const narrowed: string | null | undefined = problem.replacement;
+      return { narrowed };
+    }
+    case "request_validation_error":
+      return { pointer: problem.errors[0]?.pointer };
+    default: {
+      const other: Problem | null | undefined = problem;
+      if (other?.code === "from_another_service") return { other };
+    }
+  }
+  const stop = error instanceof WebSocketConnectError && error.permanent;
+  const rejected = error instanceof WebSocketRemoteError ? error.code : "";
+  const failed: boolean = error instanceof ClientError;
+  return { replacement, unknown, stop, rejected, failed };
 }
 
 export function checkProblems(

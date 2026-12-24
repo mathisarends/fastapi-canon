@@ -15,7 +15,9 @@ _RUNNER = """
 import {
   BinaryChannel,
   BinarySender,
+  ClientError,
   GreetingClient,
+  WebSocketClientError,
   WebSocketStreamClosed,
   WebSocketStreamFailed,
   WebSocketStreamRefused,
@@ -150,6 +152,8 @@ async function main(): Promise<void> {
   await hanging.send(encoder.encode("hang"));
   const timeout = await rejection(hanging.end({ timeoutMs: 10 }));
   assert(timeout instanceof WebSocketStreamTimeout, "end() gives up");
+  assert(timeout instanceof WebSocketClientError, "wrong WebSocket base");
+  assert(timeout instanceof ClientError, "wrong base");
   assert(timeout.timeoutMs === 10, `timeout ${timeout.timeoutMs}`);
   await hanging.close();
 

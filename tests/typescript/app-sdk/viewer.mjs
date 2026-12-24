@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createClient } from "./dist/index.js";
+import { ClientError, createClient, ViewerError } from "./dist/index.js";
 
 const paths = [];
 const api = createClient({
@@ -195,7 +195,13 @@ assert.equal(renewals, 0);
 const expired = client.cameras.listen();
 await tick();
 opened.at(-1).onclose({ code: 1008, reason: "credentials_expired" });
-await assert.rejects(expired, { code: 1008, reason: "credentials_expired" });
+await assert.rejects(expired, (error) => {
+  assert.ok(error instanceof ViewerError && error instanceof ClientError);
+  assert.equal(error.name, "ViewerError");
+  assert.equal(error.code, 1008);
+  assert.equal(error.reason, "credentials_expired");
+  return true;
+});
 const retry = client.cameras.listen();
 await tick();
 assert.equal(renewals, 1);

@@ -3,6 +3,7 @@
 // Regenerate it from the OpenRPC document instead.
 
 export {
+  ClientError,
   ProblemError,
   ProtocolError,
   TransportError,

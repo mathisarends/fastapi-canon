@@ -16,6 +16,7 @@ from fastapi_canon.sse.codegen import (
 from .http import PythonMethod
 
 PROBLEM_EXPORTS = (
+    "ClientError",
     "Problem",
     "ProblemError",
     "ProtocolError",

@@ -1,8 +1,8 @@
 import json
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Mapping, Set
+from dataclasses import dataclass, field
 from itertools import chain
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, Self
 
 from fastapi_canon.codegen.errors import (
     ClientNameError,
@@ -31,7 +31,7 @@ FEATURE_IMPORTS = {
     "collections.abc": ("AsyncIterable", "AsyncIterator", "Mapping"),
     "contextlib": ("AbstractAsyncContextManager", "asynccontextmanager"),
     "types": ("NoneType",),
-    "typing": ("TYPE_CHECKING", "Never"),
+    "typing": ("TYPE_CHECKING", "Literal", "Never"),
     "uuid": ("UUID",),
     "pydantic": ("JsonValue",),
     ".formats": ("DateTime",),
@@ -59,9 +59,12 @@ class PythonMethod:
     source: str
     path: tuple[str, ...]
     binding: str = ""
+    socket: str = ""
+    url: Self | None = None
     session: tuple[str, ...] = ()
     imports: frozenset[str] = frozenset()
     models: frozenset[str] = frozenset()
+    annotations: Mapping[str, Set[str]] = field(default_factory=dict)
     signature: tuple[str, ...] = ()
     returns: str = ""
     verb: str = ""
@@ -78,7 +81,7 @@ def python_string(value: str) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
-def _mapping(prefix: str, entries: list[str], *, indent: int = 12) -> str:
+def mapping(prefix: str, entries: list[str], *, indent: int = 12) -> str:
     flat = prefix + "{" + ", ".join(entries) + "}"
     if "\n" not in flat and indent + len(flat) + 1 <= 88:
         return flat
@@ -171,7 +174,7 @@ class _HttpMethod:
         for location, entries in parameters.items():
             if entries:
                 key = "query" if location == "query" else f"{location}_params"
-                arguments.append(_mapping(f"{key}=", entries))
+                arguments.append(mapping(f"{key}=", entries))
         if endpoint.request:
             self._body(
                 endpoint.request,
@@ -272,7 +275,7 @@ class _HttpMethod:
                 else:
                     media_types.append(f"{python_string(content.media)}: {decoder}")
             if media_types:
-                cases.append(_mapping(f"{status}: ", media_types, indent=16))
+                cases.append(mapping(f"{status}: ", media_types, indent=16))
         if downloads:
             if annotations:
                 raise UnsupportedContractError(
@@ -289,7 +292,7 @@ class _HttpMethod:
         return _ResponseShape(
             annotation=" | ".join(returns) or "Never",
             stream=downloads,
-            options=_mapping("responses=", cases),
+            options=mapping("responses=", cases),
         )
 
     def _runtime_type(self, annotation: str) -> str:

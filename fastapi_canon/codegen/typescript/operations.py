@@ -3,7 +3,7 @@ import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from itertools import chain
-from typing import Any
+from typing import Any, Self
 
 from fastapi_canon.codegen.errors import UnsupportedContractError, located
 from fastapi_canon.codegen.http_contract import (
@@ -38,6 +38,7 @@ class SdkOperation:
     imports: frozenset[str]
     doc: str = ""
     session: tuple[str, ...] | None = None
+    url: Self | None = None
 
 
 def operation_doc(*parts: str | None, deprecated: bool = False) -> str:

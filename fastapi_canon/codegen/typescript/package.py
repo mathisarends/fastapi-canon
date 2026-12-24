@@ -27,12 +27,13 @@ def index_module(documents: dict[str, Any], transports: Transports) -> str:
         ),
         'export type * from "./models.js";',
         'export { HttpError, type HttpOptions } from "./runtime/http.js";',
+        'export { problemFrom, type ProblemByCode } from "./problems.js";',
         *import_lines(
             [
+                "ClientError",
                 "ProblemError",
                 "ProtocolError",
                 "TransportError",
-                "problemFrom",
                 "type Problem",
             ],
             "./runtime/problem.js",
@@ -40,8 +41,10 @@ def index_module(documents: dict[str, Any], transports: Transports) -> str:
         ),
     ]
     if websocket:
-        lines.append(
-            'export { WebSocketClientError } from "./runtime/websocket/index.js";'
+        lines += import_lines(
+            ["WebSocketClientError", "WebSocketConnectError", "WebSocketRemoteError"],
+            "./runtime/websocket/index.js",
+            "export",
         )
     if "webrtc" in transports.flags:
         lines += import_lines(

@@ -310,6 +310,7 @@ def _assert_class_name(value: str, option: str) -> None:
 
 _RUNTIME_NAMES = frozenset(
     {
+        "ClientError",
         "Problem",
         "ProblemError",
         "ProtocolError",

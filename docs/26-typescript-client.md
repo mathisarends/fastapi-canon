@@ -55,6 +55,16 @@ WebSockets renew again only after a connection stayed open for `reconnectMaxDela
 five seconds by default, or after a minute. If a new connection closes with
 `credentials_expired` before that, the client stops reconnecting.
 
+Return `false` from `onCredentialsExpired` to keep the original 401, for example
+for the login request:
+
+```ts
+onCredentialsExpired: ({ url, signal }) =>
+  url.pathname.endsWith("/auth/login") ? false : renew(signal),
+```
+
+Declining applies to the HTTP or SSE request that asked. WebSockets ignore it.
+
 Allow write retries only for operations that can safely run twice. Sent WebSocket calls
 are never replayed.
 
@@ -91,9 +101,16 @@ is not retried.
 | Text or download | `string` or `Blob` |
 | Empty success | `undefined` |
 | Declared redirect | Fetch `Response`. Browsers hide the location and report status `0`. |
-| Canon problem | `ProblemError` with `error.problem` |
+| Canon problem | [`ProblemError`](#problems) |
 | Other HTTP error response | `HttpError` |
+| Undeclared media type or invalid JSON | `ProtocolError` |
 | Connection failure | `TransportError` with the original error in `cause` |
+
+Pass `headers`, `signal`, `keepalive` or `cache` for one request:
+
+```ts
+await api.sessions.end({ session_id: id }, { keepalive: true });
+```
 
 For several request media types, pass `body: { contentType, value }`.
 Multipart uploads accept `File` or `Blob`. Optional scalar parameters set
@@ -103,7 +120,27 @@ Declare explicit success status codes. Generation rejects `default` responses,
 success ranges, custom parameter styles and form encodings, structured URL
 parameters and external references.
 
-The root exports `HttpProblem` for HTTP responses and `Problem` for errors
-that can also occur inside a stream. Use `problemFrom(error)` to read either.
-WebSocket connection failures throw `WebSocketClientError`.
+To feed another generator with Canon's method names, read `operations` in
+`.canon-app-sdk.json`. It maps each operation to its route and client method.
+
+## Problems
+
+`problemFrom(error)` reads a problem received over HTTP, SSE or a WebSocket and
+returns `null` for other failures. Compare its `code` to get the declared extensions:
+
+```ts
+const problem = problemFrom(error);
+switch (problem?.code) {
+  case "home_rejected":
+    return show(problem.reason);
+  case "device_not_found":
+    return show(problem.device_id);
+}
+```
+
+For a single code, use `problemFrom(error, "home_rejected")?.reason`. Annotate the
+result as `Problem | null` to compare a code that your contract does not declare.
+
+`HttpProblem` always has a `status`. A problem inside a stream or WebSocket has none.
+See the [error tree](06-codegen.md#errors-in-clients) for the other classes.
 

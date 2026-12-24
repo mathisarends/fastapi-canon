@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping, Set
 from typing import Any
 
 from fastapi_canon.codegen import python_import
@@ -20,6 +21,10 @@ class Imports:
 
     def add_module(self, module: str) -> None:
         self._plain.add(module)
+
+    @property
+    def names(self) -> Mapping[str, Set[str]]:
+        return self._modules
 
     def render(self) -> str:
         groups: dict[int, list[str]] = {}

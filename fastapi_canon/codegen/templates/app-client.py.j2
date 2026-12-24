@@ -16,7 +16,7 @@ from contextlib import asynccontextmanager
 import {{ target.http_client }} as httpx
 
 from .auth import ClientAuth
-from .http import Http
+from .http import DEFAULT, Http, Timeout
 {% if "sse" in flags %}
 from .sse import Client as StreamClient
 {% endif %}
@@ -27,6 +27,9 @@ from .websocket import WebSocketClient
 from .websocket import WebSocketClient, ServerName
 {% endif %}
 from .websocket.internal import ClientConnection
+{% if "sockets" in flags %}
+from .websocket.sockets import SOCKETS, SocketName, resolve_socket_endpoint
+{% endif %}
 {% endif %}
 {% for feature, name in features.items() %}
 from .features.{{ feature }} import {{ name }}
@@ -40,8 +43,10 @@ class Context:
 {% if "websocket" in flags %}
         websocket_headers: Mapping[str, str] | None,
 {% endif %}
+        *,
+        timeout: Timeout,
     ) -> None:
-        self.http = Http(base_url, headers, http_client, auth)
+        self.http = Http(base_url, headers, http_client, auth, timeout)
 {% if "websocket" in flags %}
         self._websocket_headers = websocket_headers
 {% if "websocket_base" in flags %}
@@ -83,6 +88,21 @@ class Context:
             headers=self._websocket_headers, lazy=lazy, auth=self.http.auth,
         )
 {% endif %}
+{% if "sockets" in flags %}
+
+    def socket_url(
+        self,
+        name: str,
+        values: Mapping[str, str | None],
+        query: Mapping[str, object] | None = None,
+    ) -> str:
+        return resolve_socket_endpoint(
+            SOCKETS[SocketName(name)],
+            {{ '{"baseUrl": self._socket_url}' if "websocket_base" in flags else "None" }},
+            values,
+            query,
+        ).url
+{% endif %}
 {% if "sessions" in flags %}
 
     @asynccontextmanager
@@ -122,11 +142,18 @@ class {{ target.client_name }}:
         headers: Mapping[str, str] | None = None,
         http_client: httpx.AsyncClient | None = None,
         auth: ClientAuth | None = None,
+        timeout: Timeout = DEFAULT,
 {% if "websocket" in flags %}
         websocket_headers: Mapping[str, str] | None = None,
 {% endif %}
     ) -> None:
-        self._ctx = Context(base_url, headers, http_client, auth{% if "websocket" in flags %}, websocket_headers{% endif %})
+        self._ctx = Context(
+            base_url, headers, http_client, auth,
+{% if "websocket" in flags %}
+            websocket_headers,
+{% endif %}
+            timeout=timeout,
+        )
 {% for feature, name in features.items() %}
         self.{{ feature }} = {{ name }}(self._ctx)
 {% endfor %}

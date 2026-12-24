@@ -188,6 +188,7 @@ _RUNTIME_NAMES = frozenset(
         "WebSocketTransport",
         "WebSocketFactory",
         "WebSocketOptions",
+        "ClientError",
         "Problem",
         "ProblemError",
         "ProtocolError",

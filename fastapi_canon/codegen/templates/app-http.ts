@@ -1,8 +1,19 @@
 import { HttpError } from "./http-errors.js";
 export { HttpError } from "./http-errors.js";
-import { ProblemError, ProtocolError, problemFrom } from "./problem.js";
+import {
+  ProblemError,
+  ProtocolError,
+  TransportError,
+  problemFrom,
+} from "./problem.js";
 
-export type HttpOptions = { headers?: HeadersInit; signal?: AbortSignal };
+export type HttpOptions = {
+  headers?: HeadersInit;
+  signal?: AbortSignal;
+  /** Let the request outlive the page, for example on unload. */
+  keepalive?: boolean;
+  cache?: RequestCache;
+};
 export interface HttpConfig {
   baseUrl: string;
   headers?: HeadersInit;
@@ -89,6 +100,10 @@ export function createHttp(config: HttpConfig, lifetime: AbortSignal) {
       signal,
       redirect: "manual",
       ...(body === undefined ? {} : { body }),
+      ...(request.keepalive === undefined
+        ? {}
+        : { keepalive: request.keepalive }),
+      ...(request.cache === undefined ? {} : { cache: request.cache }),
       ...(config.credentials === undefined
         ? {}
         : { credentials: config.credentials }),
@@ -101,7 +116,13 @@ export function createHttp(config: HttpConfig, lifetime: AbortSignal) {
       return response as T;
     if (!response.ok && response.status !== 304) {
       const media = mediaType(response);
-      const text = await response.text();
+      let text: string;
+      try {
+        text = await response.text();
+      } catch (cause) {
+        signal.throwIfAborted();
+        throw new HttpError(response.status, undefined, response, { cause });
+      }
       let details: unknown = text;
       if (text && isJson(media)) {
         try {
@@ -117,7 +138,7 @@ export function createHttp(config: HttpConfig, lifetime: AbortSignal) {
       }
       throw error;
     }
-    return (await decoded(method, response, accept)) as T;
+    return (await decoded(method, response, { accept, signal })) as T;
   }
   const verb =
     (method: string) =>
@@ -137,7 +158,7 @@ export function createHttp(config: HttpConfig, lifetime: AbortSignal) {
 async function decoded(
   method: string,
   response: Response,
-  accept: string,
+  { accept, signal }: { accept: string; signal: AbortSignal },
 ): Promise<unknown> {
   const media = mediaType(response);
   // A success without a media type has no body to decode.
@@ -161,14 +182,25 @@ async function decoded(
   }
   const kind = mediaKind(match);
   if (kind === "json") {
-    const text = await response.text();
+    const text = await received(response.text(), signal);
     try {
       return JSON.parse(text);
     } catch (cause) {
       throw new ProtocolError("Invalid JSON success response", { cause });
     }
   }
-  return kind === "text" ? await response.text() : await response.blob();
+  return kind === "text"
+    ? await received(response.text(), signal)
+    : await received(response.blob(), signal);
+}
+
+async function received<T>(body: Promise<T>, signal: AbortSignal): Promise<T> {
+  try {
+    return await body;
+  } catch (cause) {
+    signal.throwIfAborted();
+    throw new TransportError("HTTP response read failed", { cause });
+  }
 }
 
 export function queryString(query: Record<string, unknown>): string {

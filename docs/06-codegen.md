@@ -73,6 +73,16 @@ OpenAPI `uuid` becomes `uuid.UUID`, and `date-time` becomes a timezone-aware `da
 HTTP and SSE share `headers` and a pool. Close any injected `http_client`
 yourself. For HTTPX, set `python-http-client = "httpx"`. Use `websocket_headers` for WebSockets.
 
+Set `timeout` in seconds to limit every HTTP call of a client on a shared pool:
+
+```python
+api = ProjectsClient(base_url, http_client=pool, timeout=10.0)
+await api.projects.get(project_id=1)
+await api.projects.get(project_id=1, timeout=120.0)
+```
+
+Without it, the pool's own timeout applies. SSE streams and WebSockets ignore it.
+
 For rotating credentials, pass async callbacks to the same client.
 
 ```python
@@ -139,6 +149,18 @@ TypeScript sessions expose `state`, `closed` and `close()`. Enable reconnection
 with `websocket: { reconnect: true }` for shared calls or `connect({ reconnect: true })`
 for a session.
 
+To let another library open a [socket](integrations/websockets/05-sockets.md), ask for its URL:
+
+```python
+url = api.browser.rfb_url(browser_id="one")
+```
+
+```ts
+const url = api.browser.rfbUrl({ browser_id: "one" });
+```
+
+You own that connection. The client's auth, reconnection and `close()` do not cover it.
+
 ## Names
 
 `projects.get` becomes `api.projects.get`. An undotted HTTP or SSE operation
@@ -161,10 +183,23 @@ union member, even if the server gives it a default.
 
 Catch `ProblemError` and inspect `error.problem.code`. For HTTP validation
 errors, Python exposes `RequestValidationError` and `error.problem.errors`.
-TypeScript's `problemFrom(error)` reads Canon problems across generated
-clients and returns `null` for unrelated failures.
-Both packages export `TransportError` for connection failures. The original
-HTTP error is available as `__cause__` in Python and `cause` in TypeScript.
+In TypeScript, use [`problemFrom(error)`](26-typescript-client.md#problems).
+
+Both packages export the same tree:
+
+| Error | Meaning |
+| --- | --- |
+| `ClientError` | Base of every error below |
+| `ProblemError` | The server answered with a problem |
+| `HttpError` | Another HTTP error status, for example from a proxy |
+| `ProtocolError` | The answer does not match the contract |
+| `TransportError` | No usable answer arrived |
+| `WebSocketClientError` | Any WebSocket failure other than a problem |
+| `WebSocketRemoteError` | The server rejected the call without a declared problem |
+| `WebSocketConnectError` | The socket did not open. Stop retrying if `error.permanent` is set. |
+
+`WebSocketConnectError` is also a `TransportError`. Read the original error from
+`__cause__` in Python or `cause` in TypeScript.
 
 ## Run
 

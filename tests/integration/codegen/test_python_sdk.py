@@ -17,6 +17,8 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.websockets import WebSocket
+from websockets import Subprotocol
+from websockets.asyncio.client import connect
 
 from examples.canonical_errors.app import create_app
 from fastapi_canon.codegen.cli import main
@@ -232,6 +234,34 @@ async def test_http_package_executes_typed_requests_and_releases_downloads(
         assert isinstance(failure.value.__cause__, httpx2.TransportError)
 
 
+async def test_python_client_timeout_applies_unless_a_call_overrides_it(
+    tmp_path: Path,
+) -> None:
+    server = FastAPI()
+
+    @server.get("/ping", operation_id="health.ping", response_model=int)
+    async def ping() -> int:
+        return 1
+
+    sdk = _http_sdk(tmp_path, server, "timeout_client")
+    timeouts = []
+
+    async def record(request: httpx2.Request) -> None:
+        timeouts.append(request.extensions["timeout"]["read"])
+
+    async with (
+        serve(server) as base,
+        httpx2.AsyncClient(timeout=7, event_hooks={"request": [record]}) as pool,
+    ):
+        url = base.replace("ws://", "http://")
+        limited = sdk.Service(url, http_client=pool, timeout=10)
+        await limited.health.ping()
+        await limited.health.ping(timeout=120)
+        await limited.health.ping(timeout=None)
+        await sdk.Service(url, http_client=pool).health.ping()
+    assert timeouts == [10, 120, None, 7]
+
+
 async def test_python_sdk_distinguishes_json_strings_from_plain_text(
     tmp_path: Path,
 ) -> None:
@@ -255,6 +285,48 @@ async def test_python_sdk_distinguishes_json_strings_from_plain_text(
     ):
         for mode in ("json", "text"):
             assert await api.documents.read(str="{mode}", mode=mode) == "{mode}"
+
+
+async def test_python_sdk_separates_answers_from_connection_failures(
+    tmp_path: Path,
+) -> None:
+    server = FastAPI()
+
+    @server.get("/counts/{mode}", operation_id="counts.read", response_model=int)
+    async def read(mode: str) -> Response:
+        if mode == "shape":
+            return JSONResponse({"count": "many"})
+        if mode.startswith("encoding"):
+            return Response(
+                b"not gzip",
+                status_code=503 if mode == "encoding-error" else 200,
+                media_type="application/json",
+                headers={"content-encoding": "gzip"},
+            )
+        return PlainTextResponse("down", status_code=503)
+
+    sdk = _http_sdk(tmp_path, server, "counts_client")
+    async with (
+        serve(server) as base,
+        sdk.Service(base.replace("ws://", "http://")) as api,
+    ):
+        with pytest.raises(sdk.ProtocolError) as shape:
+            await api.counts.read(mode="shape")
+        with pytest.raises(sdk.ProtocolError) as encoding:
+            await api.counts.read(mode="encoding")
+        with pytest.raises(sdk.HttpError) as unreadable:
+            await api.counts.read(mode="encoding-error")
+        with pytest.raises(sdk.HttpError) as status:
+            await api.counts.read(mode="status")
+    assert isinstance(shape.value.__cause__, ValidationError)
+    assert isinstance(encoding.value.__cause__, httpx2.DecodingError)
+    assert isinstance(unreadable.value.__cause__, httpx2.DecodingError)
+    assert unreadable.value.status == status.value.status == 503
+    for answer in (shape.value, status.value):
+        assert isinstance(answer, sdk.ClientError)
+        assert not isinstance(answer, sdk.TransportError)
+    assert issubclass(sdk.ProblemError, sdk.ClientError)
+    assert issubclass(sdk.TransportError, sdk.ClientError)
 
 
 async def test_python_sdk_keeps_http_imports_distinct_from_contract_names(
@@ -341,8 +413,12 @@ async def test_python_sdk_renews_a_shared_session(tmp_path: Path) -> None:
         await stream.aclose()
         assert project.id == event.sequence == 1
         assert expired in (["http"], ["sse"])
-        with pytest.raises(sdk.WebSocketClientError):
+        with pytest.raises(sdk.WebSocketClientError) as lost:
             await api.projects.cancel(project_id=1)
+        assert isinstance(lost.value, sdk.TransportError)
+        assert issubclass(sdk.WebSocketConnectError, sdk.TransportError)
+        assert not issubclass(sdk.WebSocketRemoteError, sdk.TransportError)
+        assert issubclass(sdk.WebSocketRemoteError, sdk.ClientError)
         assert expired[1:] == ["websocket"]
         assert seen[-2:] == [("/ws", "Bearer 1"), ("/ws", "Bearer 2")]
         await api.projects.cancel(project_id=1)
@@ -417,8 +493,8 @@ def test_python_consumer_sees_concrete_types_across_transports(tmp_path: Path) -
         tmp_path, "examples.canonical_errors.app:create_app", "acme.projects_client", ""
     )
     generate(load_config(config))
-    root = tmp_path / "clients"
-    (root / "consumer.py").write_text(
+    checked = _type_check(
+        tmp_path / "clients",
         """from typing import assert_type
 from acme.projects_client import Service, Project, ProjectEvent, RequestValidationError
 
@@ -431,20 +507,26 @@ async def use(api: Service) -> None:
     except RequestValidationError as error:
         assert_type(error.problem.errors[0].detail, str)
 """,
-        encoding="utf-8",
-    )
-    (root / "ty.toml").write_text(
-        '[environment]\npython-version = "3.12"\n', encoding="utf-8"
-    )
-    checked = subprocess.run(
-        [sys.executable, "-m", "ty", "check", "--python", sys.executable],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        timeout=30,
-        check=False,
     )
     assert checked.returncode == 0, checked.stdout + checked.stderr
+
+
+def test_python_socket_urls_type_their_query_inputs(tmp_path: Path) -> None:
+    config = _project(tmp_path, "tests.fixtures.app_sdk_sockets:app", "chat_urls", "")
+    generate(load_config(config))
+    checked = _type_check(
+        tmp_path / "clients",
+        """from typing import assert_type
+from chat_urls import Service
+
+def use(api: Service) -> None:
+    url = api.sessions.chat_url(room="lobby", loud=True, tone="asking")
+    assert_type(url, str)
+    api.sessions.chat_url(room="lobby", tone="unknown")
+""",
+    )
+    assert checked.returncode == 1
+    assert "Found 1 diagnostic" in checked.stdout, checked.stdout
 
 
 async def test_socket_only_python_sdk_uses_the_app_base_url(tmp_path: Path) -> None:
@@ -460,12 +542,21 @@ async def test_socket_only_python_sdk_uses_the_app_base_url(tmp_path: Path) -> N
         assert await socket.receive() == "lobby"
         await socket.send("hello")
         assert await socket.receive() == "hello"
+        url = api.sessions.chat_url(room="a?#b")
+        assert url == f"{base}/sessions/a%3F%23b"
+        async with connect(url, subprotocols=[Subprotocol("demo.v1")]) as own:
+            assert await own.recv() == "a?#b"
         with pytest.raises(TypeError):
             api.sessions.chat()
         with pytest.raises(TypeError):
             api.sessions.chat(room="lobby", base_url="ws://other")
         async with api.sessions.chat(room="a?#b", loud=True) as other:
             assert await other.receive() == "A?#B"
+        async with connect(
+            api.sessions.chat_url(room="lobby", loud=True, tone="asking"),
+            subprotocols=[Subprotocol("demo.v1")],
+        ) as loud:
+            assert await loud.recv() == "LOBBY?"
 
 
 @pytest.mark.asyncio
@@ -636,6 +727,21 @@ def test_invalid_python_selection_fails_before_writing(
     with pytest.raises(CanonError, match=message):
         generate(load_config(config))
     assert not (tmp_path / "clients").exists()
+
+
+def _type_check(root: Path, source: str) -> subprocess.CompletedProcess[str]:
+    (root / "consumer.py").write_text(source, encoding="utf-8")
+    (root / "ty.toml").write_text(
+        '[environment]\npython-version = "3.12"\n', encoding="utf-8"
+    )
+    return subprocess.run(
+        [sys.executable, "-m", "ty", "check", "--python", sys.executable],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
 
 
 def _http_sdk(root: Path, server: FastAPI, package: str) -> ModuleType:
