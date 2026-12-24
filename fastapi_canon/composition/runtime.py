@@ -28,7 +28,7 @@ from .installation import (
     pending_finalizers,
     validate_applied_composition,
 )
-from .routes import check_installed
+from .installed import check_installation
 from .scopes import Scoped
 
 
@@ -123,13 +123,7 @@ def check_app(app: FastAPI) -> CheckReport:
         raise FeatureConfigurationError(
             "Build a Composition into the app before checking it"
         )
-    logging = installed.logging
-    return check_installed(
-        app,
-        installed.description,
-        installed.features,
-        exclude_success=() if logging is None else logging.requests.exclude_success,
-    )
+    return check_installation(app, installed)
 
 
 def inspect_app(app: FastAPI) -> CompositionInfo:

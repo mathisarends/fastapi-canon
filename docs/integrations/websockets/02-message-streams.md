@@ -32,6 +32,24 @@ feature = Feature(name="jobs", sockets=[socket])
 Annotate the message type. `Any` is rejected. Streams support `Inject[T]`,
 `raises=`, `requires=` and middleware like methods do.
 
+## Database work in a stream
+
+A stream keeps its REQUEST scope until it ends. A service that holds the database
+session would keep one transaction and connection open that long. Canon warns with
+`canon.database.W001`. Inject `Scoped[T]` to commit each unit of work:
+
+```python
+@session.stream()
+async def run(
+    prompt: str, save: Inject[Scoped[SaveMessage]], model: Inject[Model]
+) -> AsyncIterator[Token]:
+    await save(prompt)
+    async for token in model.generate(prompt):
+        yield token
+```
+
+See [short scopes](../../09-database.md#short-scopes-for-workers-and-streams).
+
 ## Generated Python
 
 Open a stream as a context manager:

@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import ClassVar
 
+from fastapi_canon.diagnostics import MountInfo
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import (
     Installer,
@@ -18,6 +19,11 @@ from .options import McpOptions, MountOptions
 class Mcp(McpOptions):
     def prepare(self, context: IntegrationContext) -> Installer:
         try:
+            from .checks import (
+                check_authentication,
+                check_dependencies,
+                check_errors,
+            )
             from .configuration import prepare_runtime
             from .runtime import (
                 install_mcp,
@@ -63,10 +69,16 @@ class Mcp(McpOptions):
                 str(error),
                 "Use extensions with distinct identifiers that can produce an unbound clone.",
             ) from error
+        check_dependencies(context)
+        check_errors(context)
+        authenticated = runtime.auth is not None
+        if not authenticated:
+            check_authentication(context, self.path)
         return Installer(
             lambda app, container: install_mcp(
                 app, mounts, self, container=container, server=server
-            )
+            ),
+            mounts=(MountInfo("mcp", self.path, authenticated),),
         )
 
 

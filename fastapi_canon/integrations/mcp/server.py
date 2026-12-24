@@ -4,6 +4,7 @@ from typing import Any, overload
 
 from fastmcp import FastMCP
 from fastmcp.tools import FunctionTool, InputRequiredToolResult
+from fastmcp.utilities.components import FastMCPComponent
 from mcp.types import InputRequiredResult
 
 from fastapi_canon.error import AnyError
@@ -17,7 +18,29 @@ class McpServer(FastMCP):
         self, *args: Any, raises: Sequence[AnyError] = (), **options: Any
     ) -> None:
         self._raises = declared_errors(raises)
+        self._mounted: list[tuple[str | None, FastMCP]] = []
         super().__init__(*args, **options)
+
+    @property
+    def raises(self) -> tuple[AnyError, ...]:
+        return self._raises
+
+    @property
+    def mounted(self) -> tuple[tuple[str | None, FastMCP], ...]:
+        return tuple(self._mounted)
+
+    @property
+    def components(self) -> tuple[FastMCPComponent, ...]:
+        return tuple(self.local_provider._components.values())
+
+    def mount(
+        self,
+        server: FastMCP,
+        namespace: str | None = None,
+        tool_names: dict[str, str] | None = None,
+    ) -> None:
+        super().mount(server, namespace, tool_names)
+        self._mounted.append((namespace, server))
 
     def add_tool(self, tool: Any) -> Any:
         return super().add_tool(self._handler(tool) if callable(tool) else tool)

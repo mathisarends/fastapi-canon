@@ -111,6 +111,8 @@ def apply_composition(
         container=container,
         description=prepared.description,
         contract_routes=contract_routes,
+        report=prepared.report,
+        gate_types=prepared.gate_types,
     )
     setattr(app.state, INSTALLATION_STATE_KEY, completed)
     schema = prepared.schema

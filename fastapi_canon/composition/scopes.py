@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from inspect import getattr_static, iscoroutinefunction
 
 from dishka import AsyncContainer, DependencyKey, Provider, Scope
-from dishka.dependency_source import Factory
 from dishka.entities.factory_type import FactoryType
 from fastapi import APIRouter, Depends, FastAPI, Request, WebSocket
 from starlette.requests import HTTPConnection
@@ -14,6 +13,7 @@ from starlette.types import ASGIApp, Receive, Send
 from starlette.types import Scope as ASGIScope
 
 from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.integration import dependency_factory
 from fastapi_canon.routing import (
     GateValues,
     ScopeFactory,
@@ -154,7 +154,7 @@ def scoped_factories(
 def dependency_available(
     container: AsyncContainer | None, key: DependencyKey, through_scope: Scope
 ) -> bool:
-    return _dependency_factory(container, key, through_scope) is not None
+    return dependency_factory(container, key, through_scope) is not None
 
 
 def background_dependency_available(
@@ -167,7 +167,7 @@ def background_dependency_available(
         if (current, scope) in seen:
             continue
         seen.add((current, scope))
-        factory = _dependency_factory(container, current, scope)
+        factory = dependency_factory(container, current, scope)
         if factory is None:
             return False
         if isinstance(factory.source, _ScopedFactory):
@@ -213,28 +213,6 @@ class _SocketScopeMiddleware:
         ) as session:
             socket.state.dishka_container = session
             await self._app(scope, receive, send)
-
-
-def _dependency_factory(
-    container: AsyncContainer | None, key: DependencyKey, through_scope: Scope
-) -> Factory | None:
-    if container is None:
-        return None
-    parent: AsyncContainer | None = container
-    while parent is not None:
-        if (factory := parent.registry.get_factory(key)) is not None:
-            return factory
-        parent = parent.parent_container
-    if container.scope is through_scope:
-        return None
-    registry = container.registry.child_registry
-    while registry is not None:
-        if (factory := registry.get_factory(key)) is not None:
-            return factory
-        if registry.scope is through_scope:
-            break
-        registry = registry.child_registry
-    return None
 
 
 async def _http_request_scope(

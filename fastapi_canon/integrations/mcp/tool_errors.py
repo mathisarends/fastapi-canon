@@ -29,6 +29,8 @@ from fastapi_canon.error.types import JsonValue
 from fastapi_canon.error.validation import unique_instances
 from fastapi_canon.errors import ErrorConfigurationError
 
+_ERRORS = "__canon_mcp_errors__"
+
 
 class DeclaredToolError(ToolError):
     def __init__(self, error: AnyError, payload: dict[str, JsonValue]) -> None:
@@ -67,6 +69,7 @@ def map_errors(
         annotations["return"] = sig.return_annotation
     hints = get_type_hints(function, include_extras=True)
     annotations = {name: hints.get(name, value) for name, value in annotations.items()}
+    wrapper.__dict__[_ERRORS] = tuple(errors)
     wrapper.__name__ = getattr(function, "__name__", type(function).__name__)
     wrapper.__annotations__ = annotations
     parameters = [
@@ -78,6 +81,10 @@ def map_errors(
         return_annotation=annotations.get("return", Parameter.empty),
     )
     return wrapper
+
+
+def mapped_errors(handler: object) -> tuple[AnyError, ...]:
+    return getattr(handler, _ERRORS, ())
 
 
 def _wrapper(

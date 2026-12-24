@@ -23,6 +23,28 @@ All notable changes to `fastapi-canon` are documented in this file.
 - For a new `CAN003` on `.method`, `.stream`, `.socket`, `.tool`, `.resource` or
   `.prompt`, declare the Canon router, namespace or server at module level. If the
   object is not Canon's, annotate it with its type.
+- With `--fail-on warning`, resolve the new warnings `canon.errors.W001`,
+  `canon.mcp.W001` and `canon.database.W001`. Run `fastapi-canon explain CODE` for the fix.
+- Review apps that run `check composition --app` or call `check_app(app)`. The report now
+  includes skipped checks and warnings from `build()` and checks HTTP and WebSocket routes
+  added later. Bind the services it reports. With `--require-complete`, these are skipped
+  and exit with 2:
+  - Sockets and binary streams. Use WebSocket methods or message streams where they fit.
+  - Plain `FastMCP` servers. Use `McpServer`.
+  - Containers you install yourself. Register the providers on a `Feature`.
+  - Route classes with their own injection. Subclass `DishkaRoute` instead.
+
+  Otherwise drop `--require-complete`.
+
+- Bind every service injected with `Inject[T]` on a plain `APIRouter` or a custom route
+  class. A missing binding now fails `build()` with `canon.providers.E003`.
+- Register every service that MCP tools, resources and prompts inject. A missing binding
+  now fails `build()` with `canon.providers.E008` instead of the first call.
+- Allow `gates` on operations, `websocket_operations` on features and `mounts` in
+  `inspect_app()` and `fastapi-canon inspect --format json` results.
+- If you build an `IntegrationContext` yourself, pass `available=` and `log=`, or copy the
+  one you receive with `dataclasses.replace()`. Both are required. Forward `mounts` when
+  you wrap an `Installer`, and `check_route()` when you wrap an `Integration`.
 
 ### Added
 
@@ -36,6 +58,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 - Record a reviewed `check errors` finding under
   [`[[checks.errors.reviewed]]`](docs/07-error-checking.md#reviewed-findings).
   An entry that matches no finding of a complete operation fails the run.
+- `inspect_app(app)` and `fastapi-canon inspect` list the
+  [gates of each operation](docs/23-checks-and-diagnostics.md#test-which-operations-are-public),
+  WebSocket operations and MCP mounts with their authentication state.
+- Composition checks warn when an `Error` maps a broad built-in exception, when root
+  gates do not cover the MCP mount and when a message stream keeps a database session open.
 
 ### Changed
 

@@ -32,9 +32,10 @@ class OperationInfo:
     dependencies: tuple[DependencyInfo, ...] = ()
     errors: tuple[ErrorInfo, ...] = ()
     include_in_schema: bool = True
+    gates: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        _freeze_sequences(self, "methods", "dependencies", "errors")
+        _freeze_sequences(self, "methods", "dependencies", "errors", "gates")
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,9 +43,17 @@ class FeatureInfo:
     name: str
     operations: tuple[OperationInfo, ...]
     providers: tuple[str, ...]
+    websocket_operations: tuple[OperationInfo, ...] = ()
 
     def __post_init__(self) -> None:
-        _freeze_sequences(self, "operations", "providers")
+        _freeze_sequences(self, "operations", "providers", "websocket_operations")
+
+
+@dataclass(frozen=True, slots=True)
+class MountInfo:
+    kind: str
+    path: str
+    authenticated: bool
 
 
 class _EndpointIndex:
@@ -59,9 +68,10 @@ class CompositionInfo(_EndpointIndex):
     operations: tuple[OperationInfo, ...]
     endpoints: InitVar[tuple[Callable[..., object], ...]] = ()
     service: Service | None = None
+    mounts: tuple[MountInfo, ...] = ()
 
     def __post_init__(self, endpoints: tuple[Callable[..., object], ...]) -> None:
-        _freeze_sequences(self, "features", "operations")
+        _freeze_sequences(self, "features", "operations", "mounts")
         if endpoints and len(endpoints) != len(self.operations):
             raise ConfigurationError(
                 "Endpoint references must match the operation descriptions"

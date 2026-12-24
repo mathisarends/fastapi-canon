@@ -7,12 +7,14 @@ from typing import Any, NamedTuple
 from fastapi import APIRouter
 from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute
+from starlette.routing import WebSocketRoute
 
 from fastapi_canon.diagnostics import (
     CompositionInfo,
     DependencyInfo,
     ErrorInfo,
     FeatureInfo,
+    MountInfo,
     OperationInfo,
     qualified_name,
 )
@@ -23,9 +25,11 @@ from fastapi_canon.error.contracts import (
 )
 from fastapi_canon.error.openapi import inherited_contract
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.integration import attached_route
 from fastapi_canon.routing import (
     HttpRouter,
     RouteDependency,
+    gate_names,
     injected_resolver_dependency,
     route_provenance,
 )
@@ -46,6 +50,7 @@ def describe_composition(
     *,
     application_router: APIRouter,
     service: Service | None = None,
+    mounts: tuple[MountInfo, ...] = (),
 ) -> CompositionInfo:
     sources: list[_SourceRoute] = []
     for name, contributions, _ in features:
@@ -104,15 +109,19 @@ def describe_composition(
                 dependencies=dependencies,
                 errors=tuple(errors),
                 include_in_schema=route.include_in_schema,
+                gates=gate_names(route.dependencies),
             )
         )
+    sockets = _websocket_operations(features, prepared_router)
     return CompositionInfo(
         service=service,
+        mounts=mounts,
         features=tuple(
             FeatureInfo(
                 name,
                 tuple(op for op in operations if op.feature_name == name),
                 providers,
+                tuple(op for op in sockets if op.feature_name == name),
             )
             for name, _, providers in features
         ),
@@ -180,6 +189,46 @@ class HttpRoute:
     openapi_extra: Mapping[str, Any] | None
     original_route: APIRoute
     callbacks: tuple[object, ...] = ()
+
+
+def _websocket_operations(
+    features: Sequence[FeatureSource], prepared_router: APIRouter
+) -> tuple[OperationInfo, ...]:
+    owners: list[str] = []
+    for name, contributions, _ in features:
+        for router in contributions:
+            owners.extend(name for _ in _websocket_routes(router))
+    effective = list(_websocket_routes(prepared_router))
+    if len(owners) != len(effective):
+        raise FeatureConfigurationError(
+            "Prepared routers changed the number of WebSocket routes"
+        )
+    operations: list[OperationInfo] = []
+    for owner, (path, route) in zip(owners, effective, strict=True):
+        declared = attached_route(getattr(route, "endpoint", None))
+        names: tuple[str, ...] = getattr(declared, "operations", tuple)() or (
+            route.name,
+        )
+        own = getattr(declared, "operation_gates", {})
+        operations.extend(
+            OperationInfo(
+                owner,
+                name,
+                path,
+                ("WEBSOCKET",),
+                gates=gate_names(
+                    (*getattr(route, "dependencies", ()), *own.get(name, ()))
+                ),
+            )
+            for name in names
+        )
+    return tuple(operations)
+
+
+def _websocket_routes(router: APIRouter) -> Iterator[tuple[str, Any]]:
+    for path, route in iter_contract_routes(router.routes, include_mounts=False):
+        if isinstance(getattr(route, "original_route", route), WebSocketRoute):
+            yield path, route
 
 
 class _SourceRoute(NamedTuple):

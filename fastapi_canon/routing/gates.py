@@ -269,10 +269,24 @@ def supplied_types(
     return frozenset(sources)
 
 
+def gate_names(dependencies: Iterable[object]) -> tuple[str, ...]:
+    names: dict[int, str] = {}
+    for dependency in dependencies:
+        if isinstance(dependency, ValueDependency):
+            names[id(dependency)] = _name(dependency.source)
+            continue
+        check = getattr(dependency, "dependency", None)
+        name = getattr(check, _GATE_NAME, None)
+        if isinstance(name, str):
+            names[id(dependency)] = name
+    return tuple(names.values())
+
+
 class _ForbiddenError(Exception):
     pass
 
 
+_GATE_NAME = "__canon_gate__"
 _EMPTY_REQUIREMENTS = GateRequirements((), ())
 _FORBIDDEN = Error(error=_ForbiddenError, status=403, code="forbidden")
 
@@ -289,6 +303,7 @@ def _enforcer(check: _Check, denied: AnyError) -> Callable[..., Awaitable[None]]
             raise denied.exception()
 
     enforce.__name__ = enforce.__qualname__ = f"gate_{_name(check)}"
+    enforce.__dict__[_GATE_NAME] = _name(check)
     return enforce
 
 

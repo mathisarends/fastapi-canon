@@ -698,3 +698,148 @@ def test_invalid_pyproject_check_returns_a_json_diagnostic(
     )
     assert result.returncode == 2
     assert str(config) in json.loads(result.stdout)["error"]
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        pytest.param(["skipped_app:composition"], id="composition"),
+        pytest.param(["--app", "skipped_app:create_app"], id="app"),
+    ],
+)
+def test_cli_reports_the_same_coverage_for_a_composition_and_its_app(
+    tmp_path: Path, target: list[str]
+) -> None:
+    (tmp_path / "skipped_app.py").write_text(
+        dedent("""
+        from fastapi import FastAPI
+        from fastapi_canon import Composition, Feature, Router
+
+        router = Router(prefix="/projects")
+
+        @router.socket("/messages", name="messages")
+        async def messages(message: str) -> str:
+            return message
+
+        composition = Composition(features=[Feature(name="projects", routers=[router])])
+
+        def create_app():
+            return composition.build(FastAPI())
+        """),
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "fastapi_canon",
+            "check",
+            "composition",
+            *target,
+            "--require-complete",
+            "--format",
+            "json",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 2, result.stdout + result.stderr
+    report = json.loads(result.stdout)
+    assert report["complete"] is False
+    assert {
+        "name": "websocket.method_dependencies:projects:/projects/messages:messages",
+        "status": "skipped",
+    } in report["checks"]
+
+
+def _inspect_gated_app(tmp_path: Path, output: str) -> str:
+    (tmp_path / "gated_app.py").write_text(
+        dedent("""
+        from fastapi import FastAPI
+        from fastapi_canon import (
+            Composition, Error, Feature, Router, WebSocket, WebSocketNamespace, authenticated
+        )
+
+        class LoginRequired(Exception): ...
+        class User: ...
+
+        @authenticated(error=Error(error=LoginRequired, status=401, code="login_required"))
+        async def signed_in() -> User:
+            return User()
+
+        sessions = Router(prefix="/sessions", namespace="sessions", requires=signed_in)
+        options = Router(prefix="/options", namespace="llm")
+        channel = WebSocketNamespace("chat")
+
+        @sessions.get("")
+        async def list_sessions() -> list[str]:
+            return []
+
+        @options.get("")
+        async def list_options() -> list[str]:
+            return []
+
+        @channel.method()
+        async def read() -> str:
+            return "message"
+
+        sessions.include_websocket(WebSocket("/ws", namespaces=[channel]))
+        app = Composition(features=[
+            Feature(name="sessions", routers=[sessions]),
+            Feature(name="llm", routers=[options]),
+        ]).build(FastAPI())
+        """),
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "fastapi_canon",
+            "inspect",
+            "gated_app:app",
+            "--format",
+            output,
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    return result.stdout
+
+
+def test_cli_inspect_prints_the_gates_of_each_operation(tmp_path: Path) -> None:
+    output = _inspect_gated_app(tmp_path, "text")
+
+    described = [
+        line
+        for line in output.splitlines()
+        if not line.startswith(("    dependency:", "    error:"))
+    ]
+    assert described == [
+        "Feature sessions",
+        "  GET /sessions [sessions.list_sessions]",
+        "    gates: signed_in",
+        "  WEBSOCKET /sessions/ws [chat.read]",
+        "    gates: signed_in",
+        "Feature llm",
+        "  GET /options [llm.list_options]",
+        "    gates: none",
+    ]
+
+
+def test_cli_inspect_exports_the_gates_of_each_operation_as_json(
+    tmp_path: Path,
+) -> None:
+    sessions, llm = json.loads(_inspect_gated_app(tmp_path, "json"))["features"]
+
+    assert sessions["operations"][0]["gates"] == ["signed_in"]
+    assert sessions["websocket_operations"][0]["gates"] == ["signed_in"]
+    assert sessions["websocket_operations"][0]["operation_id"] == "chat.read"
+    assert llm["operations"][0]["gates"] == []

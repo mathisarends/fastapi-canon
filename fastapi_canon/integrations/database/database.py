@@ -36,8 +36,10 @@ from fastapi_canon.integration import (
     Installer,
     IntegrationContext,
     IntegrationPart,
+    IntegrationRoute,
     Parts,
     ProviderContext,
+    RouteContext,
 )
 
 from .locks import (
@@ -47,6 +49,7 @@ from .locks import (
 )
 from .migrations import AlembicMigrations
 from .schema import DatabaseSchema, compose_schema
+from .streams import check_stream_sessions
 from .testing import (
     TestSchema,
     postgres_test_engine,
@@ -151,6 +154,9 @@ class Database(DatabaseIntegration):
             return None
         installed = self.resolve(context.parts)
         return Installer(partial(self._install, installed), before_features=True)
+
+    def check_route(self, route: IntegrationRoute, context: RouteContext) -> None:
+        check_stream_sessions(route, context)
 
     def resolve(self, parts: Parts[DeclaredTables]) -> InstalledDatabase:
         migrations = self._migrations

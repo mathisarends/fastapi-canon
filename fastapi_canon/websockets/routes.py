@@ -22,6 +22,7 @@ from .endpoints import (
 from .namespace import WebSocketNamespace
 
 type DependencyRoots = Iterable[tuple[str, Sequence[Any] | None]]
+type StreamDependencies = tuple[tuple[str, tuple[type, ...]], ...]
 
 
 class OpenRpcExporter:
@@ -41,19 +42,34 @@ OPENRPC = OpenRpcExporter()
 
 
 class RegisteredRoute(IntegrationRoute):
-    __slots__ = ("_roots", "operation_gates")
+    __slots__ = ("_roots", "_streams", "operation_gates")
 
     def __init__(
         self,
         roots: Callable[[], DependencyRoots],
         operation_gates: Mapping[str, Sequence[Depends]],
+        *,
+        streams: Callable[[], StreamDependencies],
     ) -> None:
         self._roots = roots
+        self._streams = streams
         self.operation_gates = operation_gates
 
     @property
     def contract(self) -> OpenRpcExporter:
         return OPENRPC
+
+    def operations(self) -> tuple[str, ...]:
+        try:
+            return tuple(name for name, _ in self._roots())
+        except Exception:  # noqa: BLE001 -- user handler signatures may fail inspection
+            return ()
+
+    def streams(self) -> StreamDependencies:
+        try:
+            return self._streams()
+        except Exception:  # noqa: BLE001 -- user handler signatures may fail inspection
+            return ()
 
     def check(self, context: RouteContext) -> None:
         prefix = f"websocket.method_dependencies:{context.feature}:{context.path}"
