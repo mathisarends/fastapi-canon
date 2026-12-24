@@ -75,6 +75,7 @@ check was skipped or incomplete.
 | `canon.description.E001` | HTTP metadata does not match the error catalog. |
 | `canon.contracts.E001` | OpenAPI response contracts cannot be compiled. |
 | `canon.contracts.W001` | A raw GET success response has no documented content. |
+| `canon.logging.W001` | An `exclude_success` entry matches no route of the built app. |
 | `canon.checks.E001` | A feature check failed to return valid findings. |
 
 Run `fastapi-canon explain canon.routing.E002` for an example and a fix.

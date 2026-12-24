@@ -30,6 +30,7 @@ import fastapi_canon.cli as canon_cli
         "canon.providers.E005",
         "canon.description.E001",
         "canon.contracts.E001",
+        "canon.logging.W001",
         "canon.checks.E001",
     ],
 )

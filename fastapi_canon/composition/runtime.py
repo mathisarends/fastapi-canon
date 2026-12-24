@@ -123,7 +123,13 @@ def check_app(app: FastAPI) -> CheckReport:
         raise FeatureConfigurationError(
             "Build a Composition into the app before checking it"
         )
-    return check_installed(app, installed.description, installed.features)
+    logging = installed.logging
+    return check_installed(
+        app,
+        installed.description,
+        installed.features,
+        exclude_success=() if logging is None else logging.requests.exclude_success,
+    )
 
 
 def inspect_app(app: FastAPI) -> CompositionInfo:

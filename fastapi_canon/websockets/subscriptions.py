@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from contextlib import aclosing
 from contextvars import ContextVar
 from itertools import product
 from typing import Any, cast
@@ -213,11 +214,13 @@ class SubscriptionSession:
     async def _run(self, operation: AdmittedOperation, subscription_id: str) -> None:
         definition = operation.definition
         assert isinstance(definition, SubscriptionDefinition)
-        generator = None
         try:
-            async with call_scope(self._resolver) as resolver:
-                arguments = await operation.arguments(resolver)
-                generator = definition.function(**arguments)
+            async with (
+                call_scope(self._resolver) as resolver,
+                aclosing(
+                    definition.function(**await operation.arguments(resolver))
+                ) as generator,
+            ):
                 async for payload in generator:
                     value = adapter(definition.payload).validate_python(payload)
                     message = self._codec.encode(
@@ -242,9 +245,6 @@ class SubscriptionSession:
             await self._terminal(
                 definition.name, subscription_id, complete=False, error=failure.error
             )
-        finally:
-            if generator is not None:
-                await generator.aclose()
 
     async def _terminal(
         self,

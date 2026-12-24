@@ -246,6 +246,12 @@ _EXPLANATIONS = {
         "Declare response=CanonResponse.binary('application/pdf') or use CanonResponse.empty(status=200) for an intentionally bodyless response.",
         _DOCS + "08-file-transfers.md#downloads",
     ),
+    "canon.logging.W001": _Explanation(
+        "An exclude_success entry matches no installed route, so no access record is ever skipped for it.",
+        "RequestLogging(exclude_success=['/health']) while the route is mounted at /api/v1/health.",
+        "Use the full route template, including the Composition prefix, as shown in the OpenAPI or OpenRPC document.",
+        _DOCS + "10-observability.md#structured-logging",
+    ),
     "canon.checks.E001": _Explanation(
         "A synchronous feature check raised an exception or returned invalid findings, leaving its result incomplete.",
         "def check(context):\n    return None  # A list/tuple of CheckIssue values is required.",

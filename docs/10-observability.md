@@ -33,7 +33,8 @@ rest of that request, including the services it calls, and end with it.
 
 Canon WebSockets emit `websocket.connection` with a `connection_id` and
 `websocket.request` with a fresh `request_id` for each call. Handlers share these
-IDs. The access records use route templates and registered method names.
+IDs. The access records use registered method names and the full route template,
+including the `Composition` prefix.
 `slow_ms` applies to calls and HTTP requests. It excludes connection lifetimes.
 
 For development, switch to console output and set a slow request threshold.
@@ -53,8 +54,9 @@ app = Composition(service="tasks", logging=logs).build(FastAPI())
   default to `dependencies="WARNING"`. Use `overrides={"httpx": "INFO"}` to
   enable one logger and its children, or `"OFF"` to silence them.
 - `exclude_success` matches 2xx route templates, or the request path when a
-  response has no template, such as a mounted probe. Slow responses and aborted
-  requests log at warning level, 5xx responses at error level.
+  response has no template, such as a mounted probe. `check composition --app`
+  warns about an entry that matches no route. Slow responses and aborted requests log
+  at warning level, 5xx responses at error level.
 - Logging is process-wide while the app lifespan is active. You can build
   apps with different settings together and run them in separate
   `with TestClient(app):` blocks. Overlapping lifespans must share the same

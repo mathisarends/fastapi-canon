@@ -68,8 +68,26 @@ For the stream `jobs.progress`:
 | End | `{streamId, complete: true}` or `{streamId, complete: false, error}` |
 | Stop early | Call `jobs.progress.cancel` with `{streamId}` |
 
-The generator's `finally` block runs on cancellation and disconnect. Cancelling a
-stream does not cancel a job that your application runs elsewhere.
+The generator's `finally` block runs on cancellation and disconnect, while its
+injected services are still open. Wrap a generator you iterate yourself in
+`aclosing` so it closes first.
+
+```python
+from contextlib import aclosing
+
+
+@jobs.stream()
+async def watch(job_id: str, watchers: Inject[JobWatchers]) -> AsyncIterator[Progress]:
+    await watchers.register(job_id)
+    try:
+        async with aclosing(watchers.updates(job_id)) as updates:
+            async for update in updates:
+                yield update
+    finally:
+        await watchers.unregister(job_id)
+```
+
+Cancelling a stream does not cancel a job that your application runs elsewhere.
 `Limits.max_streams` allows 100 active streams per connection by default.
 
 ## Resilience and slow consumers

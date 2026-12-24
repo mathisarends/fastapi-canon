@@ -23,6 +23,7 @@ from fastapi_canon import (
 from fastapi_canon.diagnostics import CheckContext, CheckIssue, CheckReport
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Installer, Integration, IntegrationContext
+from fastapi_canon.logging import Logging, RequestLogging
 
 
 class MissingService:
@@ -615,3 +616,30 @@ def test_websocket_preflight_rejects_bindings_below_the_call_scope(
 
     assert issue.code == "canon.providers.E002"
     assert created == []
+
+
+def test_built_app_reports_exclude_success_entries_that_match_no_route() -> None:
+    tasks = WebSocketNamespace("tasks")
+    router = Router(prefix="/tasks")
+    router.get("/{task_id}")(lambda task_id: task_id)
+    router.include_websocket(WebSocket("/ws", namespaces=[tasks]))
+    composition = Composition(
+        prefix="/api/v1",
+        features=[Feature(name="tasks", routers=[router])],
+        service="tasks",
+        logging=Logging(
+            requests=RequestLogging(
+                exclude_success=[
+                    "/api/v1/tasks/{task_id}",
+                    "/api/v1/tasks/ws",
+                    "/probes/live",
+                    "/tasks/ws",
+                ]
+            )
+        ),
+    )
+    app = FastAPI()
+    app.mount("/probes", FastAPI())
+    (issue,) = composition.check(composition.build(app)).issues
+    assert (issue.code, issue.severity) == ("canon.logging.W001", "warning")
+    assert issue.locations == ("/tasks/ws",)

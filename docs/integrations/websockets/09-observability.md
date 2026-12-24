@@ -58,6 +58,8 @@ telemetry = OpenTelemetry(
 
 Each call starts its own trace, so you see it before the socket closes. If the client
 sends [trace context](#per-request-trace-context), the call joins that trace.
+Spans carry the full route template, including the `Composition` prefix, in
+`canon.websocket.route`.
 
 Canon never records payloads, header values, path values or query strings.
 `record_exceptions=True` adds exception messages and stack traces. To skip an

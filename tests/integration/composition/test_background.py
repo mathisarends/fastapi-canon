@@ -1,12 +1,15 @@
 import asyncio
 import json
+import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 
 import pytest
 import structlog
 from dishka import Provider, Scope, provide
 from fastapi import APIRouter, FastAPI
+from httpx import ASGITransport, AsyncClient
 
 from fastapi_canon import (
     Background,
@@ -866,3 +869,196 @@ async def test_each_pass_logs_in_a_fresh_context_including_its_failure(
     assert failed["event"] == f"Periodic task {reconcile.__qualname__} failed"
     assert started["job_id"] == failed["job_id"] != restarted["job_id"]
     assert failed["stale"] is True and "stale" not in restarted
+
+
+class UploadArrived(asyncio.Event):
+    pass
+
+
+async def test_event_subclass_wakeup_is_the_instance_request_handlers_set() -> None:
+    background = Background()
+    pending: list[str] = []
+    idle, processed = asyncio.Event(), asyncio.Event()
+
+    class Signals(Provider):
+        arrived = provide(UploadArrived, scope=Scope.APP)
+
+    async def claim() -> str | None:
+        if pending:
+            return pending.pop()
+        idle.set()
+        return None
+
+    @background.consume(claim, poll_seconds=60, wakeup=UploadArrived)
+    async def process(upload: str) -> None:
+        processed.set()
+
+    router = Router()
+
+    @router.post("/uploads")
+    async def upload(arrived: Inject[UploadArrived]) -> None:
+        pending.append("report")
+        arrived.set()
+
+    feature = Feature(
+        name="uploads", routers=[router], providers=[Signals], background=[background]
+    )
+    app = Composition(features=[feature]).build(FastAPI(), background=True)
+    async with asyncio.timeout(3), app.router.lifespan_context(app):
+        await idle.wait()
+        async with AsyncClient(
+            transport=ASGITransport(app), base_url="http://test"
+        ) as client:
+            assert (await client.post("/uploads")).status_code == 200
+        await processed.wait()
+    assert not pending
+
+
+@pytest.mark.parametrize("wakeup", [asyncio.Event, asyncio.Lock])
+def test_wakeup_rejects_a_class_that_is_not_an_event_subclass(wakeup: type) -> None:
+    background = Background()
+    with pytest.raises(FeatureConfigurationError, match="subclass"):
+        background.every(seconds=1, wakeup=wakeup)
+
+
+def test_event_subclass_wakeup_requires_a_provider() -> None:
+    background = Background()
+
+    @background.every(seconds=60, wakeup=UploadArrived)
+    async def refresh() -> None:
+        pass
+
+    composition = Composition(
+        features=[Feature(name="uploads", background=[background])]
+    )
+    with pytest.raises(FeatureConfigurationError, match=r"UploadArrived.*APP"):
+        composition.build(FastAPI(), background=True)
+    (issue,) = composition.check(FastAPI()).issues
+    assert "UploadArrived" in issue.message
+
+
+@dataclass(frozen=True, slots=True)
+class SyncSettings:
+    refresh_seconds: float
+    workers: int
+
+
+def refresh_interval(settings: Inject[SyncSettings]) -> float | None:
+    return settings.refresh_seconds or None
+
+
+def workers(settings: Inject[SyncSettings]) -> int | None:
+    return settings.workers or None
+
+
+def settings_provider(settings: SyncSettings) -> Provider:
+    provider = Provider(scope=Scope.APP)
+    provider.provide(lambda: settings, provides=SyncSettings)
+    return provider
+
+
+async def test_interval_and_concurrency_are_read_from_injected_settings() -> None:
+    background = Background()
+    items = [1, 2]
+    passes: list[int] = []
+    started: list[int] = []
+    repeated, together = asyncio.Event(), asyncio.Event()
+
+    @background.every(seconds=refresh_interval)
+    async def refresh() -> None:
+        passes.append(len(passes))
+        if len(passes) == 2:
+            repeated.set()
+
+    async def claim() -> int | None:
+        return items.pop() if items else None
+
+    @background.consume(claim, concurrency=workers, poll_seconds=refresh_interval)
+    async def run(item: int) -> None:
+        started.append(item)
+        if len(started) == 2:
+            together.set()
+        await together.wait()
+
+    feature = Feature(
+        name="sync",
+        providers=[settings_provider(SyncSettings(refresh_seconds=0.01, workers=2))],
+        background=[background],
+    )
+    app = Composition(features=[feature]).build(FastAPI(), background=True)
+    async with asyncio.timeout(3), app.router.lifespan_context(app):
+        await repeated.wait()
+        await together.wait()
+    assert sorted(started) == [1, 2]
+
+
+async def test_option_returning_none_disables_only_its_handler(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger="fastapi_canon.composition.background")
+    background = Background()
+    started: list[str] = []
+    ran = asyncio.Event()
+
+    @background.every(seconds=refresh_interval)
+    async def refresh() -> None:
+        started.append("refresh")
+
+    async def claim() -> int | None:
+        return 1
+
+    @background.consume(claim, concurrency=workers)
+    async def run(item: int) -> None:
+        started.append("run")
+
+    @background.every(seconds=60)
+    async def kept() -> None:
+        started.append("kept")
+        ran.set()
+
+    feature = Feature(
+        name="sync",
+        providers=[settings_provider(SyncSettings(refresh_seconds=0, workers=0))],
+        background=[background],
+    )
+    app = Composition(features=[feature]).build(FastAPI(), background=True)
+    async with asyncio.timeout(3), app.router.lifespan_context(app):
+        await ran.wait()
+    assert started == ["kept"]
+    disabled = [record.getMessage() for record in caplog.records]
+    assert [message.count("disabled") for message in disabled] == [1, 1]
+    assert "refresh" in disabled[0] and "run" in disabled[1]
+
+
+def test_option_dependencies_are_checked_before_startup() -> None:
+    background = Background()
+
+    @background.every(seconds=refresh_interval)
+    async def refresh() -> None:
+        pass
+
+    feature = Feature(name="sync", background=[background])
+    with pytest.raises(FeatureConfigurationError, match=r"refresh_interval.*APP"):
+        Composition(features=[feature]).build(FastAPI(), background=True)
+
+
+async def test_resolved_option_is_validated_when_the_app_starts() -> None:
+    background = Background()
+
+    @background.every(seconds=lambda: -1.0)
+    async def refresh() -> None:
+        pass
+
+    feature = Feature(name="sync", background=[background])
+    app = Composition(features=[feature]).build(FastAPI(), background=True)
+    with pytest.raises(ValueError, match="finite and positive"):
+        async with app.router.lifespan_context(app):
+            pass
+
+
+def test_option_factory_must_be_synchronous() -> None:
+    async def interval() -> float | None:
+        return 1.0
+
+    with pytest.raises(FeatureConfigurationError, match="synchronous"):
+        Background().every(seconds=interval)

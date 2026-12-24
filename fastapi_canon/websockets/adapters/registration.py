@@ -32,7 +32,7 @@ from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.options import MountOptions
 
 from .roots import attach_dependency_roots
-from .serving import endpoint_handler, observed_admission
+from .serving import LocateEndpoint, endpoint_handler, observed_admission
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -89,10 +89,11 @@ def mount_endpoint(
     source_namespaces: tuple[WebSocketNamespace, ...] = (),
 ) -> RegistryContributions:
     endpoint.service.freeze()
-    handler = endpoint_handler(endpoint)
+    locate = LocateEndpoint(endpoint)
+    handler = endpoint_handler(locate)
     registries = tuple(_error_registries(endpoint, mount.dependencies))
     setattr(handler, ENDPOINT_ATTRIBUTE, endpoint)
-    handler.__dict__["__canon_admission__"] = observed_admission(endpoint)
+    handler.__dict__["__canon_admission__"] = observed_admission(locate)
     if mount.name is None:
         handler.__dict__[DEFAULT_ENDPOINT_NAME_ATTRIBUTE] = True
     if source_namespaces:

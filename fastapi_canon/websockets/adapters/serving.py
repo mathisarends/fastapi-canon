@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager, suppress
+from dataclasses import replace
 from typing import cast
 
 from fastapi import WebSocket, WebSocketDisconnect
@@ -86,8 +87,25 @@ def add_websocket_middleware(scope: Scope, middleware: Middleware) -> None:
     scope.setdefault(_MIDDLEWARE_KEY, []).insert(0, middleware)
 
 
+class LocateEndpoint:
+    def __init__(self, endpoint: AnyEndpoint) -> None:
+        self._declared = endpoint
+        self._mounted: dict[str, AnyEndpoint] = {}
+
+    def __call__(self, scope: Scope) -> AnyEndpoint:
+        context = scope.get("fastapi", {}).get("effective_route_context")
+        template = getattr(context, "path_format", None) or getattr(
+            scope.get("route"), "path_format", None
+        )
+        if not isinstance(template, str) or template == self._declared.path:
+            return self._declared
+        if template not in self._mounted:
+            self._mounted[template] = replace(self._declared, path=template)
+        return self._mounted[template]
+
+
 def observed_admission(
-    endpoint: AnyEndpoint,
+    locate: LocateEndpoint,
 ) -> Callable[[WebSocket], AbstractAsyncContextManager[None]]:
     @asynccontextmanager
     async def admit(websocket: WebSocket) -> AsyncGenerator[None]:
@@ -97,7 +115,9 @@ def observed_admission(
         installed = websocket.scope.get(_MIDDLEWARE_KEY, ())
         async with (
             serving_scope(
-                endpoint, FastApiSocket(websocket), defaults=installed
+                locate(websocket.scope),
+                FastApiSocket(websocket),
+                defaults=installed,
             ) as state,
             admission_scope(websocket),
         ):
@@ -115,11 +135,11 @@ def observed_admission(
     return admit
 
 
-def endpoint_handler(endpoint: AnyEndpoint) -> Callable[..., Awaitable[None]]:
+def endpoint_handler(locate: LocateEndpoint) -> Callable[..., Awaitable[None]]:
     async def handler(websocket: WebSocket) -> None:
         await finish_admission(websocket)
         options = await application_options(websocket)
-        await serve_websocket(endpoint, websocket, options)
+        await serve_websocket(locate(websocket.scope), websocket, options)
 
     return handler
 

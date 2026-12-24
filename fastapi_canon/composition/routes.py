@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from inspect import iscoroutine
 from typing import TYPE_CHECKING, NamedTuple
@@ -20,7 +20,7 @@ from fastapi_canon.diagnostics import (
 )
 from fastapi_canon.error import ErrorCatalog
 from fastapi_canon.errors import ErrorConfigurationError, FeatureConfigurationError
-from fastapi_canon.traversal import iter_contract_routes
+from fastapi_canon.traversal import iter_contract_mounts, iter_contract_routes
 
 from .configuration import CompositionConfig
 from .introspection import FeatureSource, describe_composition, operation_headers
@@ -115,7 +115,11 @@ def validate_websocket_paths(
 
 
 def check_installed(
-    app: FastAPI, description: CompositionInfo | None, features: tuple[Feature, ...]
+    app: FastAPI,
+    description: CompositionInfo | None,
+    features: tuple[Feature, ...],
+    *,
+    exclude_success: Sequence[str] = (),
 ) -> CheckReport:
     if description is None:
         raise FeatureConfigurationError("Composition description is unavailable")
@@ -127,6 +131,7 @@ def check_installed(
     check_http_paths(
         app.router, None, (), known=description.operations, issues=issues, checks=checks
     )
+    issues.extend(_unmatched_exclusions(app.router, exclude_success))
     if any(
         check.name in {"http.operation_ids", "http.paths"} and check.status == "failed"
         for check in checks
@@ -372,3 +377,22 @@ class _HttpDispatch(NamedTuple):
 class _HttpClaim(NamedTuple):
     owner: str
     path: str
+
+
+def _unmatched_exclusions(
+    router: APIRouter, exclude_success: Sequence[str]
+) -> Iterator[CheckIssue]:
+    templates = {path for path, _ in iter_contract_routes(router.routes)}
+    mounts = [path for path, _ in iter_contract_mounts(router.routes)]
+    for entry in exclude_success:
+        if entry in templates or any(
+            entry == mount or entry.startswith(f"{mount}/") for mount in mounts
+        ):
+            continue
+        yield CheckIssue(
+            "canon.logging.W001",
+            f"exclude_success entry {entry!r} matches no installed route",
+            "Use the full route template, including the Composition prefix.",
+            severity="warning",
+            locations=(entry,),
+        )
