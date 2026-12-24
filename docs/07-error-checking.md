@@ -1,8 +1,7 @@
 # 7. Error checking
 
 Run the source checker to find application exceptions missing from the
-`raises=` declarations of `Router` operations, SSE streams and `WebSocket`
-methods:
+`raises=` declarations of your [operations](#transports):
 
 ```console
 fastapi-canon check errors src --strict --require-complete
@@ -11,15 +10,14 @@ fastapi-canon check errors src --strict --require-complete
 Pass Python import roots: for `src/app/features/...`, use `src`, not `src/app`.
 The checker parses source without importing the application, so it needs no
 annotations or running services. Run it in the application's environment so that
-installed dependencies can be located as libraries.
+installed dependencies are found.
 
 Pass code shared with another application, such as its `Error` definitions, with
 `--reference-root`. The checker follows its calls but ignores its routes,
 `raises=` lists and Dishka providers.
 
 With `Composition`, declaring an [error](02-errors.md) in `raises=` registers
-its mapping and documents it on the affected operations. The checker runs
-separately. Keep HTTP tests for important Problem Details responses.
+its mapping and documents it on the affected operations.
 
 ## Several applications
 
@@ -48,6 +46,22 @@ the highest of all applications.
 JSON output for several files nests each report:
 `{"schema_version": 1, "applications": [{"name": ..., "report": {...}}]}`.
 
+## Reviewed findings
+
+A finding is a possible path. Record one you have reviewed:
+
+```toml
+[[checks.errors.reviewed]]
+operations = ["app.router.start_turn"]
+errors = ["app.memory.MemoryConflict"]
+through = "app.replies.ReplyStream.produce"
+reason = "The detached task records the failure."
+```
+
+It accepts the `CAN001` or `CAN002` of each listed operation and error whose
+trace contains `through`, and the output lists it. An entry without a match
+fails the run, unless its operation is incomplete.
+
 ## Findings and CI
 
 ```text
@@ -60,6 +74,7 @@ service.py:24: CAN001 [app.router.complete_task] app.service.TaskNotFound: app.e
 | `CAN001` | An application exception is mapped in the catalog but missing from the operation's combined `raises`. |
 | `CAN002` | An application exception has no mapping in `raises` or the catalog. |
 | `CAN003` | A call or declaration could not be resolved; see [analysis boundaries](#analysis-boundaries). |
+| `CAN004` | A fully analyzed operation's own `raises=` lists an error that no path raises. A note, never a failure. |
 
 The catalog is every `Error` referenced by a `raises=` or `errors=` keyword in the
 scanned source. Gate, router and operation `raises` combine. The checker
@@ -67,36 +82,39 @@ follows named [gates](05-composition.md#access-gates) and their prerequisites,
 including `error=` and `denied=` references. Dynamic gate factories report CAN003.
 
 Default mode reports and exits zero. `--strict` exits one for CAN001/CAN002;
-`--require-complete` independently exits one for CAN003 or a scan without
+`--require-complete` exits one for CAN003 or a scan without
 supported operations. Invalid roots, duplicate modules and syntax errors exit two.
 The [quickstart](01-quickstart.md#step-6-check-for-drift-and-undeclared-errors) shows a minimal CI setup.
 
-For `CAN001`, follow the trace before changing the public contract. Add the existing
-error to `raises=` when clients are expected to handle it. Handle or translate
-internal failures where the application can distinguish them from public errors.
+For `CAN001`, follow the trace. Add the error to `raises=` when clients should
+handle it. Otherwise handle or translate the failure.
 
-Text output ends with the causes of incomplete analysis. Fix the top entries
-first, because they affect the most operations. Use `--format json` for tools.
+Text output ends with the causes of incomplete analysis, most affected
+first. Use `--format json` for tools.
 
 ## Transports
 
 | Declaration | Compared with |
 | --- | --- |
 | `@router.get(...)` and other HTTP methods | Endpoint and dependency failures against gate, router and operation `raises=`. |
-| `@router.get(..., response_class=EventSourceResponse)` | Dependency and stream body failures, including iterated service generators, against router and stream `raises=`. |
-| `@tasks.method` on a `WebSocketNamespace` | Method failures against the socket, namespace and method `raises=`. |
+| `@router.get(..., response_class=EventSourceResponse)` | The same, plus the stream body and generators it iterates. |
+| `@tasks.method` and `@tasks.stream` on a `WebSocketNamespace` | Failures against socket, namespace and operation `raises=`. |
+| `@router.stream(...)` and `@router.socket(...)` | Handler failures against router and handler `raises=`. Handshake failures also against gates and parent routers. |
+| `@webrtc(...)` | Gate and session failures against its `raises=`. |
+| `@server.tool`, `server.tool(f)` and `server.add_tool(f)` on an `McpServer` | Tool failures against server and tool `raises=`. |
+
+MCP resources and prompts take no `raises=` and report `CAN003`. Plain FastAPI
+routers and `FastMCP` servers are skipped.
 
 A single unconditional module-level mount passes the parent's `raises`,
-dependencies and `requires` to its children. Use `Router(include=[child])`
+dependencies and `requires` to its HTTP children. Use `Router(include=[child])`
 with a resolvable list or tuple, `parent.include_router(child)` or
-`parent.include_routers(first, second)`. Plain
-FastAPI routers are skipped.
+`parent.include_routers(first, second)`.
 
 ## How the check works
 
 For each operation, the checker follows every call and collects the application
-exceptions that can escape. It assumes that every branch may run. A finding is a
-possible path, not proof that a request reaches it.
+exceptions that can escape. It assumes that every branch may run.
 
 The checker assumes:
 
@@ -123,8 +141,8 @@ bind to it, without constructing a container:
 
 ```python
 class TaskProvider(Provider):
-    # The return annotation names the port; the returned value names the
-    # implementation. A returned parameter binds that parameter's type.
+    # The return annotation names the port, the returned value the
+    # implementation. A returned parameter binds its own type.
     @provide(scope=Scope.REQUEST)
     def task_repository(self, session: AsyncSession) -> TaskRepository:
         return SqlTaskRepository(session)
@@ -138,33 +156,31 @@ contribute the union of their errors.
 ### WebSocket namespaces
 
 Namespaces inherit the errors that every `WebSocket` listing them in `namespaces=`
-declares. Nested groups created with `tasks.namespace("admin")` also inherit their
-parent's errors. Errors on a parent `Router` do not cover methods.
+declares. Groups created with `tasks.namespace("admin")` also inherit their
+parent's errors. Errors on a parent `Router` do not cover them.
 
 When the socket has `raises=`, pass a list or tuple of named namespaces. A list built at
 runtime reports `CAN003`.
 
 <a name="websocket-namespace-subclasses"></a>
 
-Methods of statically resolved `WebSocketNamespace` subclasses are checked like methods of
-`WebSocketNamespace` itself. A supported subclass has one base, no type arguments, class
-decorators or metaclass keywords, and a body of only `pass` or a docstring.
+`WebSocketNamespace` subclasses are checked when they have one base, no type
+arguments, class decorators or metaclass keywords, and a body of only `pass` or a
+docstring.
 
 ### Direct local route factories
 
 A synchronous, undecorated factory without parameters may declare local routers or
-namespaces, their operations and helpers, and return them. The checker indexes these
-declarations without calling the factory; nested operations get names such as
-`app.create_router.<locals>.endpoint`.
+namespaces, their operations and helpers, and return them. Their operations get
+names such as `app.create_router.<locals>.endpoint`.
 
 ## Analysis boundaries
 
 These cases stay `CAN003`; the message names what to fix:
 
 - **Ambiguous calls:** a method that application classes define, called on a
-  receiver of unknown type, such as the untyped result of a library call. The
-  message lists candidates; annotate the receiver, for example
-  `payload: dict[str, object] = response.json()`.
+  receiver of unknown type. The message lists candidates; annotate the receiver,
+  for example `payload: dict[str, object] = response.json()`.
 - **Unknown callables:** a called parameter, attribute or `ContextVar` value that
   no scanned code supplies.
 - **Dynamic dispatch:** `getattr` with a computed name, calling the result of
@@ -180,11 +196,11 @@ These cases stay `CAN003`; the message names what to fix:
   implements.
 - **Dynamic contracts:** unresolved `raises`/`errors` sequences, reassigned or
   mutated declarations, conditional or repeated mounts with inherited contracts,
-  and WebSocket subclasses with custom logic.
+  and `Router`, `McpServer` or customized WebSocket subclasses.
 - **Unsupported route factories:** parameters, conditional setup, decorators,
   async or generator factories.
 
-Measure the checker on your own runner with
+Measure the checker with
 `uv run --locked python scripts/benchmark_errors.py --output dist/checker-benchmark.json`.
 
 ---

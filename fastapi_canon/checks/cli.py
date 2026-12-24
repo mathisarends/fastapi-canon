@@ -21,10 +21,10 @@ def main(
 ) -> int:
     parser = argparse.ArgumentParser(
         prog=prog,
-        description="Check explicit application exceptions against HTTP, SSE and WebSocket raises declarations without importing application code.",
+        description="Check explicit application exceptions against HTTP, SSE, WebSocket, WebRTC and MCP raises declarations without importing application code.",
         epilog="This is bounded source analysis, not proof of all runtime exception paths. "
         "Use --strict and --require-complete together to reject both contract gaps and incomplete analysis. "
-        "Exit codes: 0 selected policy passes; 1 policy findings; 2 invalid roots, configuration, source or arguments. "
+        "Exit codes: 0 selected policy passes; 1 policy findings or stale reviewed entries; 2 invalid roots, configuration, source or arguments. "
         "With several --config files, the highest status of any application.",
     )
     parser.add_argument(
@@ -97,7 +97,9 @@ def main(
         if args.format == "text" and len(applications) > 1:
             print(f"== {application.name} ({application.path})")
         try:
-            report = analyze_error_contracts(list(settings.roots), settings.references)
+            report = analyze_error_contracts(
+                list(settings.roots), settings.references, reviewed=settings.reviewed
+            )
         except _ANALYSIS_ERRORS as error:
             status = 2
             results.append({"name": application.name, "report": {"error": str(error)}})
@@ -132,6 +134,7 @@ def _status(report: ContractReport, *, strict: bool, complete: bool) -> int:
         bool(
             (strict and report.gaps)
             or (complete and (report.incomplete or not report.operations))
+            or report.stale
         )
     )
 
@@ -153,6 +156,18 @@ def _print(report: ContractReport) -> None:
         )
     if len(causes) > _ROOT_CAUSES:
         print(f"  ... and {len(causes) - _ROOT_CAUSES} more; use --format json")
+    if report.reviewed:
+        print("Accepted reviewed findings:")
+    for review in report.reviewed:
+        print(f"  {review.operation} {review.error} ({review.reason})")
+    for review in report.unverified:
+        print(
+            f"Reviewed entry not checked, {review.operation} is incomplete: {review.error} through {review.through}"
+        )
+    for review in report.stale:
+        print(
+            f"Stale reviewed entry matches no finding: {review.operation} {review.error} through {review.through}"
+        )
     print(
         f"Analyzed {len(report.operations)} operations; {report.gaps} contract gaps; {report.incomplete} incomplete operations."
     )

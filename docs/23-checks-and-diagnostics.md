@@ -217,7 +217,7 @@ to read. Unknown codes exit with 2. Your own codes are explained by their `hint`
 
 | Family | Guide |
 | --- | --- |
-| `CAN001`, `CAN002`, `CAN003` | [Error checking](07-error-checking.md) |
+| `CAN001` to `CAN004` | [Error checking](07-error-checking.md) |
 | `canon.*` | [Findings and coverage](#findings-and-coverage) |
 | `CANON-029-*` | [Upgrading to 0.29](24-upgrading.md#upgrade-to-0290) |
 | `CANON-030-SKILL-NAME` | [Upgrading to 0.30](24-upgrading.md#upgrade-to-0300) |

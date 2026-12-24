@@ -270,3 +270,143 @@ def test_invalid_configured_checks_exit_two_and_name_the_cause(
 
     assert status == 2
     assert cause in capsys.readouterr().err
+
+
+REVIEW = """
+[[{table}.reviewed]]
+operations = ["beta_app.endpoint"]
+errors = ["shared.Conflict"]
+through = "{through}"
+reason = "Conflicts are retried by the caller."
+"""
+
+
+def review(application: Path, *, through: str, name: str = "fastapi-canon.toml") -> str:
+    table = "checks.errors"
+    settings = (application / "fastapi-canon.toml").read_text(encoding="utf-8")
+    if name == "pyproject.toml":
+        table = f"tool.fastapi-canon.{table}"
+        settings = settings.replace("[checks.errors]", f"[{table}]")
+    (application / name).write_text(
+        settings + REVIEW.format(table=table, through=through), encoding="utf-8"
+    )
+    return str(application / name)
+
+
+@pytest.mark.parametrize("name", ["fastapi-canon.toml", "pyproject.toml"])
+def test_reviewed_entry_accepts_exactly_the_matching_finding(
+    repository: Path, capsys: pytest.CaptureFixture[str], name: str
+) -> None:
+    config = review(
+        repository / "beta", through="beta_app.BetaRepository.get", name=name
+    )
+    arguments = ["check", "errors", "--config", config, "--strict"]
+
+    status = canon_cli.main([*arguments, "--format", "json"])
+    report = json.loads(capsys.readouterr().out)
+    canon_cli.main(arguments)
+    text = capsys.readouterr().out
+
+    assert status == 0
+    assert report["operations"][0]["diagnostics"] == []
+    assert report["contract_gaps"] == 0 and report["stale_reviews"] == []
+    assert report["reviewed"] == [
+        {
+            "operation": "beta_app.endpoint",
+            "error": "shared.Conflict",
+            "through": "beta_app.BetaRepository.get",
+            "reason": "Conflicts are retried by the caller.",
+        }
+    ]
+    assert (
+        "beta_app.endpoint shared.Conflict (Conflicts are retried by the caller.)"
+    ) in text
+
+
+def test_stale_reviewed_entry_fails_the_run_and_is_named(
+    repository: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = review(repository / "beta", through="beta_app.BetaRepository.removed")
+
+    status = canon_cli.main(["check", "errors", "--config", config])
+
+    output = capsys.readouterr().out
+    assert status == 1
+    assert "CAN002 [beta_app.endpoint] shared.Conflict" in output
+    assert (
+        "Stale reviewed entry matches no finding: beta_app.endpoint shared.Conflict "
+        "through beta_app.BetaRepository.removed"
+    ) in output
+
+
+@pytest.mark.parametrize(
+    ("entry", "cause"),
+    [
+        ("reviewed = 1", "checks.errors.reviewed must be an array of tables"),
+        (
+            '[[checks.errors.reviewed]]\noperations = ["a"]\nerrors = ["b"]\nthrough = "c"',
+            "checks.errors.reviewed.reason must be a nonempty string",
+        ),
+        (
+            '[[checks.errors.reviewed]]\noperations = []\nerrors = ["b"]\nthrough = "c"\nreason = "d"',
+            "checks.errors.reviewed needs operations and errors",
+        ),
+        (
+            '[[checks.errors.reviewed]]\noperations = "a"\nerrors = ["b"]\nthrough = "c"\nreason = "d"',
+            "checks.errors.reviewed.operations must be unique nonempty strings",
+        ),
+        (
+            '[[checks.errors.reviewed]]\noperations = ["a"]\nerrors = ["*"]\nthrough = "c"\nreason = "d"\nid = "e"',
+            "unknown settings in checks.errors.reviewed: id",
+        ),
+    ],
+)
+def test_invalid_reviewed_entries_exit_two_and_name_the_cause(
+    repository: Path, capsys: pytest.CaptureFixture[str], entry: str, cause: str
+) -> None:
+    config = repository / "beta" / "fastapi-canon.toml"
+    config.write_text(
+        config.read_text(encoding="utf-8") + entry + "\n", encoding="utf-8"
+    )
+
+    with pytest.raises(SystemExit) as exited:
+        canon_cli.main(["check", "errors", "--config", str(config)])
+
+    assert exited.value.code == 2
+    assert cause in capsys.readouterr().err
+
+
+def test_reviewed_entry_of_an_incomplete_operation_is_not_stale(
+    repository: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    application = repository / "beta" / "src" / "beta_app.py"
+    application.write_text(
+        application.read_text(encoding="utf-8")
+        .replace(
+            "router = Router(", "EXTRA = [missing] if missing else []\nrouter = Router("
+        )
+        .replace("@router.get('/')", "@router.get('/', raises=EXTRA)"),
+        encoding="utf-8",
+    )
+    config = review(repository / "beta", through="beta_app.BetaRepository.get")
+    settings = Path(config)
+    settings.write_text(
+        settings.read_text(encoding="utf-8").replace("require-complete = true\n", ""),
+        encoding="utf-8",
+    )
+    arguments = ["check", "errors", "--config", config, "--strict"]
+
+    status = canon_cli.main([*arguments, "--format", "json"])
+    report = json.loads(capsys.readouterr().out)
+    canon_cli.main(arguments)
+    text = capsys.readouterr().out
+
+    assert status == 0
+    assert report["incomplete_operations"] == 1
+    assert report["stale_reviews"] == [] and report["reviewed"] == []
+    assert [item["operation"] for item in report["unverified_reviews"]] == [
+        "beta_app.endpoint"
+    ]
+    assert (
+        "Reviewed entry not checked, beta_app.endpoint is incomplete: shared.Conflict"
+    ) in text

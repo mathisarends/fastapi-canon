@@ -233,6 +233,8 @@ When the tool raises `PortfolioMissing`, its request scope rolls back and the
 agent reads `{"code": "portfolio_missing", "detail": "Portfolio missing"}` plus
 the error's extensions. `detail` falls back to the title.
 
+- [`check errors`](07-error-checking.md#transports) reports tool failures missing
+  from `raises=`.
 - `McpServer("Portfolio", raises=[...])` shares errors between its tools; a
   tool's own error for the same exception wins.
 - Code that runs tools itself catches `DeclaredToolError` and reads `payload`.

@@ -13,6 +13,7 @@ import fastapi_canon.cli as canon_cli
         "CAN001",
         "CAN002",
         "CAN003",
+        "CAN004",
         "canon.composition.E001",
         "canon.routing.E001",
         "canon.routing.E002",
