@@ -52,7 +52,7 @@ mcp-tasks = ["fastapi-canon[mcp]==0.44.0", "fastmcp[tasks]>=4.2.0,<5"]
 fastapi-canon = "fastapi_canon.cli:main"
 
 [project.entry-points."fastapi_canon.commands"]
-db = "fastapi_canon.integrations.database.cli:main"
+db = "fastapi_canon.cli.database:main"
 
 [project.entry-points."fastapi_canon.generators"]
 app-sdk = "fastapi_canon.codegen.app_sdk:GENERATOR"

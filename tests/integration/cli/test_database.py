@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from fastapi_canon.integrations.database.cli import main
+from fastapi_canon.cli.database import main
 
 
 def test_offline_tables_include_schema_owners_outside_the_worker(
@@ -57,10 +57,11 @@ def test_partial_runtime_cannot_accidentally_generate_a_drop(
         "    table = Table(name, MetaData(), Column('id', Integer, primary_key=True))\n"
         "    return Feature(name=name, tables=[table])\n"
         "items, notes, users = feature('items'), feature('notes'), feature('users')\n"
-        "migrations = AlembicMigrations(directory='migrations')\n"
-        "full = Database(url='sqlite:///shared.db', migrations=migrations, schema_features=[items, notes, users])\n"
+        f"migrations = AlembicMigrations(directory={str(tmp_path / 'migrations')!r})\n"
+        f"url = {'sqlite:///' + str(tmp_path / 'shared.db')!r}\n"
+        "full = Database(url=url, migrations=migrations, schema_features=[items, notes, users])\n"
         "worker = Composition(features=[items], database=full).build(FastAPI())\n"
-        "partial = Database(url='sqlite:///shared.db', migrations=migrations)\n"
+        "partial = Database(url=url, migrations=migrations)\n"
         "app = Composition(features=[items], database=partial).build(FastAPI())\n",
         encoding="utf-8",
     )
@@ -106,13 +107,17 @@ def test_partial_runtime_cannot_accidentally_generate_a_drop(
         ).fetchall() == [("items",)]
 
 
-def test_installed_command_creates_and_applies_real_revisions(tmp_path: Path) -> None:
-    configuration = tmp_path / "pyproject.toml"
+def test_installed_command_keeps_the_working_directory(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    working_directory = tmp_path / "elsewhere"
+    project.mkdir()
+    working_directory.mkdir()
+    configuration = project / "pyproject.toml"
     configuration.write_text(
         '[tool.fastapi-canon.database]\ntarget = "db_config:database"\n',
         encoding="utf-8",
     )
-    (tmp_path / "db_config.py").write_text(
+    (project / "db_config.py").write_text(
         "from contextlib import contextmanager\n"
         "from pathlib import Path\n"
         "from sqlalchemy import MetaData, Table, Column, String, event\n"
@@ -134,107 +139,176 @@ def test_installed_command_creates_and_applies_real_revisions(tmp_path: Path) ->
         f"database = Database(url={'sqlite:///' + str(tmp_path / 'cli.db')!r}, "
         "check_migrations_on_startup=False, "
         "engine_context=engine_context, "
-        "migrations=AlembicMigrations(directory='migrations', metadata=metadata))\n",
+        "migrations=AlembicMigrations(directory=Path(__file__).parent / 'migrations', metadata=metadata))\n",
         encoding="utf-8",
     )
-    command = [
-        sys.executable,
-        "-m",
-        "fastapi_canon",
-        "db",
-        "--config",
-        str(configuration),
-    ]
-    initialized = subprocess.run(
-        [*command, "init"],
-        cwd=tmp_path.parent,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    assert initialized.returncode == 0, initialized.stderr
-    revision = subprocess.run(
-        [*command, "revision", "--autogenerate", "-m", "initial"],
-        cwd=tmp_path.parent,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    assert revision.returncode == 0, revision.stderr
-    pending = subprocess.run(
-        [*command, "check"],
-        cwd=tmp_path.parent,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
+
+    def run(*arguments: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "fastapi_canon",
+                "db",
+                "--config",
+                str(configuration),
+                *arguments,
+            ],
+            cwd=working_directory,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+
+    def succeed(*arguments: str) -> None:
+        completed = run(*arguments)
+        assert completed.returncode == 0, completed.stderr
+
+    succeed("init")
+    succeed("revision", "--autogenerate", "-m", "initial")
+    (revision,) = (project / "migrations/versions").glob("*.py")
+    head = revision.name.partition("_")[0]
+    pending = run("check")
     assert pending.returncode == 2
-    assert "pending" in pending.stderr
-    upgraded = subprocess.run(
-        [*command, "upgrade", "head"],
-        cwd=tmp_path.parent,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    assert upgraded.returncode == 0, upgraded.stderr
-    checked = subprocess.run(
-        [*command, "check"],
-        cwd=tmp_path.parent,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    assert checked.returncode == 0, checked.stderr
-    downgraded = subprocess.run(
-        [*command, "downgrade", "base"],
-        cwd=tmp_path.parent,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    assert downgraded.returncode == 0, downgraded.stderr
-    behind = subprocess.run(
-        [*command, "check"],
-        cwd=tmp_path.parent,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
+    assert f"Database is at base, head is {head}" in pending.stderr
+    succeed("upgrade", "head")
+    succeed("check")
+    succeed("downgrade", "base")
+    behind = run("check")
     assert behind.returncode == 2
-    assert "pending" in behind.stderr
-    restored = subprocess.run(
-        [*command, "upgrade", "head"],
-        cwd=tmp_path.parent,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    assert restored.returncode == 0, restored.stderr
-    missing_target = subprocess.run(
-        [*command, "downgrade"],
-        cwd=tmp_path.parent,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
+    assert f"Database is at base, head is {head}" in behind.stderr
+    succeed("upgrade", "head")
+    missing_target = run("downgrade")
     assert missing_target.returncode == 2
     assert "revision" in missing_target.stderr
-    invalid_target = subprocess.run(
-        [*command, "downgrade", "unknown_revision"],
-        cwd=tmp_path.parent,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
+    invalid_target = run("downgrade", "unknown_revision")
     assert invalid_target.returncode == 2
     assert "unknown_revision" in invalid_target.stderr
-    assert (tmp_path / "engine-lifecycle.txt").read_text().splitlines() == [
+    assert (working_directory / "engine-lifecycle.txt").read_text().splitlines() == [
         "enter",
         "exit",
         "dispose",
     ] * 8
-    assert len(list((tmp_path / "migrations/versions").glob("*.py"))) == 1
+    assert not (project / "engine-lifecycle.txt").exists()
+
+
+def test_shared_configuration_names_the_target_and_ordered_revisions(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "fastapi-canon.toml").write_text(
+        '[database]\ntarget = "ordered:database"\n', encoding="utf-8"
+    )
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.fastapi-canon.database]\ntarget = "unused:database"\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "ordered.py").write_text(
+        "from sqlalchemy import Column, MetaData, String, Table\n"
+        "from fastapi_canon.integrations.database import AlembicMigrations, Database\n"
+        "metadata = MetaData()\n"
+        'Table("items", metadata, Column("name", String, primary_key=True))\n'
+        f"database = Database(url={'sqlite:///' + str(tmp_path / 'ordered.db')!r}, "
+        "migrations=AlembicMigrations(directory='migrations', metadata=metadata))\n",
+        encoding="utf-8",
+    )
+
+    def run(*arguments: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, "-m", "fastapi_canon", "db", *arguments],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+
+    def succeed(*arguments: str) -> None:
+        completed = run(*arguments)
+        assert completed.returncode == 0, completed.stderr
+
+    succeed("init")
+    succeed("revision", "--autogenerate", "-m", "create items", "--rev-id", "0001")
+    succeed("upgrade", "head")
+    succeed("revision", "-m", "add notes", "--rev-id", "0002")
+    pending = run("check")
+
+    assert sorted(
+        path.name for path in (tmp_path / "migrations/versions").glob("*.py")
+    ) == ["0001_create_items.py", "0002_add_notes.py"]
+    assert pending.returncode == 2
+    assert "Database is at 0001, head is 0002" in pending.stderr
+
+
+def test_unrelated_settings_and_a_retired_column_do_not_block_the_command(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    configuration = tmp_path / "fastapi-canon.toml"
+    configuration.write_text(
+        'name = 1\n[database]\ntarget = "contracted:before"\n'
+        '[checks.errors]\nroots = ["src"]\nreference-roots = ["tests"]\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "contracted.py").write_text(
+        "from sqlalchemy import Column, Integer, MetaData, String, Table\n"
+        "from fastapi_canon.integrations.database import AlembicMigrations, Database\n"
+        "def database(*columns):\n"
+        "    metadata = MetaData()\n"
+        "    Table('users', metadata, Column('id', Integer, primary_key=True), *columns)\n"
+        f"    return Database(url={'sqlite:///' + str(tmp_path / 'users.db')!r},\n"
+        f"        migrations=AlembicMigrations(directory={str(tmp_path / 'migrations')!r},\n"
+        "            metadata=metadata))\n"
+        "before = database(Column('nickname', String(80)))\n"
+        "after = database()\n",
+        encoding="utf-8",
+    )
+
+    def run(*arguments: str) -> int:
+        return main(["--config", str(configuration), *arguments])
+
+    drop = (
+        "--database",
+        "contracted:after",
+        "revision",
+        "--autogenerate",
+        "-m",
+        "drop nickname",
+    )
+    assert run("init") == 0
+    assert run("revision", "--autogenerate", "-m", "initial") == 0
+    assert run("upgrade") == 0
+    assert run(*drop) == 2
+    assert "--allow-drop-column" in capsys.readouterr().err
+    assert run(*drop, "--allow-drop-column", "users.nickname") == 0
+    assert run("--database", "contracted:after", "upgrade") == 0
+    with closing(sqlite3.connect(tmp_path / "users.db")) as connection:
+        columns = connection.execute("PRAGMA table_info(users)").fetchall()
+    assert [column[1] for column in columns] == ["id"]
+
+
+@pytest.mark.parametrize(
+    ("configuration", "message"),
+    [
+        pytest.param("", "[database] target", id="missing-target"),
+        pytest.param(
+            "[database]\ntarget = 3\n", "[database] target", id="invalid-target"
+        ),
+        pytest.param(
+            '[database]\ntarget = "app:database"\nurl = "sqlite://"\n',
+            "unknown settings in database: url",
+            id="unknown-setting",
+        ),
+    ],
+)
+def test_configuration_without_a_usable_target_is_rejected(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    configuration: str,
+    message: str,
+) -> None:
+    path = tmp_path / "fastapi-canon.toml"
+    path.write_text(configuration, encoding="utf-8")
+
+    assert main(["--config", str(path), "tables"]) == 2
+    assert message in capsys.readouterr().err
 
 
 def test_application_target_migrates_the_tables_its_features_contribute(

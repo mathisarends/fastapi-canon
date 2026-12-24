@@ -44,25 +44,28 @@ def load_applications(paths: Sequence[Path]) -> tuple[ApplicationConfig, ...]:
     return applications
 
 
+def load_database_target(path: Path) -> str:
+    path = path.resolve()
+    database = _settings(path).database
+    _keys(database, {"target"}, owner="database", path=path)
+    assert isinstance(database, dict)
+    target = database.get("target")
+    if not isinstance(target, str) or not target:
+        raise ConfigurationError(
+            f"{path}: name the app or Database in [database] target, or pass --database"
+        )
+    return target
+
+
 def _load(path: Path) -> ApplicationConfig:
     path = path.resolve()
-    try:
-        document = tomllib.loads(path.read_text(encoding="utf-8"))
-    except tomllib.TOMLDecodeError as error:
-        raise ConfigurationError(f"{path}: {error}") from None
-    raw = document
-    if path.name == "pyproject.toml":
-        raw = document.get("tool", {})
-        if not isinstance(raw, dict):
-            raise ConfigurationError(f"{path}: tool must be a table")
-        raw = raw.get("fastapi-canon", {})
-        if not isinstance(raw, dict):
-            raise ConfigurationError(f"{path}: tool.fastapi-canon must be a table")
-    name = raw.get("name", path.parent.name)
+    raw = _settings(path)
+    name = raw.name
     if not isinstance(name, str) or not name:
         raise ConfigurationError(f"{path}: name must be a nonempty string")
-    checks = raw.get("checks", {})
+    checks = raw.checks
     _keys(checks, {"errors", "composition"}, owner="checks", path=path)
+    assert isinstance(checks, dict)
     errors = checks.get("errors")
     composition = checks.get("composition", {})
     _keys(
@@ -71,7 +74,7 @@ def _load(path: Path) -> ApplicationConfig:
         owner="checks.composition",
         path=path,
     )
-    codegen = raw.get("codegen", {})
+    codegen = raw.codegen
     app = composition.get(
         "app", codegen.get("app") if isinstance(codegen, dict) else None
     )
@@ -95,6 +98,35 @@ def _load(path: Path) -> ApplicationConfig:
             require_complete=_flag(composition, "require-complete", path),
             fail_on_warning=threshold == "warning",
         ),
+    )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Settings:
+    name: object
+    checks: object
+    codegen: object
+    database: object
+
+
+def _settings(path: Path) -> _Settings:
+    try:
+        document = tomllib.loads(path.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as error:
+        raise ConfigurationError(f"{path}: {error}") from None
+    raw = document
+    if path.name == "pyproject.toml":
+        raw = document.get("tool", {})
+        if not isinstance(raw, dict):
+            raise ConfigurationError(f"{path}: tool must be a table")
+        raw = raw.get("fastapi-canon", {})
+        if not isinstance(raw, dict):
+            raise ConfigurationError(f"{path}: tool.fastapi-canon must be a table")
+    return _Settings(
+        name=raw.get("name", path.parent.name),
+        checks=raw.get("checks", {}),
+        codegen=raw.get("codegen", {}),
+        database=raw.get("database", {}),
     )
 
 

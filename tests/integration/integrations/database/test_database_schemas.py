@@ -10,8 +10,11 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from fastapi_canon import Composition, Feature
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.integrations.database import Database
-from fastapi_canon.integrations.database.database import installed_database
+from fastapi_canon.integrations.database import (
+    Database,
+    InstalledDatabase,
+    installed_database,
+)
 
 
 class Schema(DeclarativeBase):
@@ -94,7 +97,8 @@ async def test_original_mappings_join_across_flattened_schemas(
         database=Database(url="postgresql://localhost/test"),
     ).build(FastAPI())
     installed = installed_database(app)
-    assert installed is not None and installed.schema is not None
+    assert isinstance(installed, InstalledDatabase)
+    assert installed.schema is not None
     assert set(installed.schema.metadata.tables) == {
         "users",
         "sales.orders",

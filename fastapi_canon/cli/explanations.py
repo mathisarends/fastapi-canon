@@ -164,7 +164,7 @@ _EXPLANATIONS = {
     "canon.database.E001": _Explanation(
         "The declared tables cannot form a consistent database schema.",
         "Two features own orders, or orders.user_id references a missing users.id.",
-        "Include each table and its foreign key targets once, with one naming convention. Check schema_features and keep metadata= separate from feature tables.",
+        "Include each table and its foreign key targets once, with one naming convention. Check schema_features. With AlembicMigrations(metadata=...), include every feature table and column in it.",
         _DOCS + "09-database.md#configuration-and-ownership",
     ),
     "canon.mcp.E001": _Explanation(

@@ -1,10 +1,12 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from sqlalchemy import ForeignKeyConstraint, MetaData, Table
+from sqlalchemy import Dialect, ForeignKeyConstraint, MetaData, Table
 from sqlalchemy.exc import NoReferenceError
 
 from fastapi_canon.integration import IntegrationError, Parts
+
+from .declarations import missing_declarations
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,19 +20,13 @@ def compose_schema(
     *,
     declared: Parts[Table] | None = None,
     metadata: MetaData | None = None,
+    dialect: Dialect,
 ) -> DatabaseSchema | None:
     if declared is not None:
         _check_membership(tables, declared)
         tables = declared
     if not tables:
         return DatabaseSchema(metadata, {}) if metadata is not None else None
-    if metadata is not None:
-        raise IntegrationError(
-            "canon.database.E001",
-            "AlembicMigrations declares metadata=, but features "
-            f"{', '.join(repr(feature) for feature, _ in tables)} contribute tables",
-            "Remove metadata= or omit tables= from the features.",
-        )
     convention = tables[0][1].metadata.naming_convention
     composed = MetaData(naming_convention=convention)
     owners: dict[str, str] = {}
@@ -68,7 +64,36 @@ def compose_schema(
                     "Check the target column and include its owning feature "
                     "in the composition or Database(schema_features=...).",
                 ) from error
-    return DatabaseSchema(composed, owners)
+    if metadata is None:
+        return DatabaseSchema(composed, owners)
+    _check_migrated(composed, owners, metadata, dialect=dialect)
+    return DatabaseSchema(metadata, owners)
+
+
+def _check_migrated(
+    composed: MetaData,
+    owners: Mapping[str, str],
+    metadata: MetaData,
+    *,
+    dialect: Dialect,
+) -> None:
+    if metadata.naming_convention != composed.naming_convention:
+        raise IntegrationError(
+            "canon.database.E001",
+            "AlembicMigrations(metadata=...) and the feature tables use different "
+            "SQLAlchemy naming conventions",
+            "Create metadata= with the naming_convention of the feature tables.",
+        )
+    for key, table in composed.tables.items():
+        missing = missing_declarations(table, metadata.tables.get(key), dialect=dialect)
+        if missing:
+            raise IntegrationError(
+                "canon.database.E001",
+                f"Feature {owners[key]!r} declares {'; '.join(missing)}, which "
+                "AlembicMigrations(metadata=...) omits or declares differently",
+                "Copy the feature tables into metadata= and only add to them, or "
+                "remove metadata= to migrate the feature tables.",
+            )
 
 
 def _check_membership(runtime: Parts[Table], declared: Parts[Table]) -> None:

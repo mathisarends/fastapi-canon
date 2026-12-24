@@ -7,22 +7,27 @@ import pytest
 from dishka import Scope
 from fastapi import FastAPI
 from sqlalchemy import (
+    CheckConstraint,
     Column,
     Enum,
     ForeignKey,
+    Index,
     Integer,
     MetaData,
     Sequence,
     String,
     Table,
+    UniqueConstraint,
     inspect,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.schema import DropSchema
 
 from fastapi_canon import Composition, Feature
+from fastapi_canon.diagnostics import CheckReport
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.integrations.database import (
     AlembicMigrations,
@@ -46,6 +51,17 @@ class Note(Schema):
     __tablename__ = "notes"
 
     text: Mapped[str] = mapped_column(String(80), primary_key=True)
+
+
+ITEMS_ONLY = MetaData()
+Schema.metadata.tables["items"].to_metadata(ITEMS_ONLY)
+NOTES_WITHOUT_TEXT = MetaData()
+Schema.metadata.tables["items"].to_metadata(NOTES_WITHOUT_TEXT)
+Table("notes", NOTES_WITHOUT_TEXT, Column("id", Integer, primary_key=True))
+
+CONVENTIONAL_SCHEMA = MetaData(naming_convention={"pk": "pk_%(table_name)s"})
+for table in Schema.metadata.tables.values():
+    table.to_metadata(CONVENTIONAL_SCHEMA)
 
 
 class Conventional(DeclarativeBase):
@@ -103,10 +119,18 @@ async def test_startup_requires_the_tables_of_every_installed_feature(
     ("metadata", "second", "message"),
     [
         (None, Item, "'items' and 'copies'"),
-        (Schema.metadata, Note, "declares metadata="),
+        (ITEMS_ONLY, Note, "declares table notes, which AlembicMigrations"),
+        (NOTES_WITHOUT_TEXT, Note, "column notes.text VARCHAR(80) NOT NULL"),
         (None, Tag, "naming conventions"),
+        (CONVENTIONAL_SCHEMA, Note, "naming conventions"),
     ],
-    ids=["duplicate-table", "explicit-metadata", "naming-conventions"],
+    ids=[
+        "duplicate-table",
+        "table-outside-migration-metadata",
+        "column-outside-migration-metadata",
+        "naming-conventions",
+        "migration-metadata-naming-convention",
+    ],
 )
 def test_conflicting_table_declarations_fail_the_composition_check(
     tmp_path: Path, metadata: MetaData | None, second: type, message: str
@@ -127,6 +151,134 @@ def test_conflicting_table_declarations_fail_the_composition_check(
 
     assert [issue.code for issue in report.issues] == ["canon.database.E001"]
     assert message in report.issues[0].message
+
+
+def _users(name: Column[str], *constraints: UniqueConstraint) -> MetaData:
+    metadata = MetaData()
+    Table(
+        "users",
+        metadata,
+        Column("id", Integer, primary_key=True),
+        name,
+        Column("email", String(80)),
+        *constraints,
+    )
+    return metadata
+
+
+@pytest.mark.parametrize(
+    ("weaker", "message"),
+    [
+        pytest.param(
+            _users(
+                Column("name", String(10), nullable=False, index=True),
+                UniqueConstraint("email"),
+            ),
+            "column users.name VARCHAR(80) NOT NULL",
+            id="type",
+        ),
+        pytest.param(
+            _users(Column("name", String(80), index=True), UniqueConstraint("email")),
+            "column users.name VARCHAR(80) NOT NULL",
+            id="nullability",
+        ),
+        pytest.param(
+            _users(
+                Column("name", String(80), nullable=False), UniqueConstraint("email")
+            ),
+            "index ix_users_name on users (users.name)",
+            id="index",
+        ),
+        pytest.param(
+            _users(Column("name", String(80), nullable=False, index=True)),
+            "unique constraint on users (email)",
+            id="unique",
+        ),
+        pytest.param(
+            _users(
+                Column("name", String(80), index=True, primary_key=True),
+                UniqueConstraint("email"),
+            ),
+            "primary key on users (id)",
+            id="primary-key",
+        ),
+    ],
+)
+@pytest.mark.parametrize("url", ["sqlite://", "postgresql://localhost/unused"])
+def test_migration_metadata_cannot_weaken_a_feature_table(
+    tmp_path: Path, url: str, weaker: MetaData, message: str
+) -> None:
+    source = _users(
+        Column("name", String(80), nullable=False, index=True),
+        UniqueConstraint("email"),
+    )
+
+    report = _check(url, tmp_path, [source.tables["users"]], weaker)
+
+    assert [issue.code for issue in report.issues] == ["canon.database.E001"]
+    assert message in report.issues[0].message
+
+
+@pytest.mark.parametrize(
+    ("reference", "accepted"),
+    [
+        pytest.param(ForeignKey("teams.id", ondelete="CASCADE"), True, id="same"),
+        pytest.param(ForeignKey("teams.id"), False, id="other-rule"),
+        pytest.param(None, False, id="missing"),
+    ],
+)
+def test_migration_metadata_keeps_types_and_foreign_keys_of_feature_tables(
+    tmp_path: Path, reference: ForeignKey | None, accepted: bool
+) -> None:
+    source = MetaData()
+    teams = Table("teams", source, Column("id", Integer, primary_key=True))
+    users = Table(
+        "users",
+        source,
+        Column("id", Integer, primary_key=True),
+        Column("kind", Enum("admin", "guest", name="kind", create_constraint=True)),
+        Column("settings", JSONB),
+        Column("team_id", ForeignKey("teams.id", ondelete="CASCADE")),
+        CheckConstraint("id > 0", name="positive_id"),
+        Index("ix_admins", "kind", postgresql_where=text("kind = 'admin'")),
+    )
+    full = MetaData()
+    teams.to_metadata(full)
+    Table(
+        "users",
+        full,
+        Column("id", Integer, primary_key=True),
+        Column("kind", Enum("admin", "guest", name="kind", create_constraint=True)),
+        Column("settings", JSONB),
+        Column("team_id", Integer, *([reference] if reference is not None else [])),
+        Column("nickname", String(80), index=True),
+        CheckConstraint("id > 0", name="positive_id"),
+        Index("ix_admins", "kind", postgresql_where=text("kind = 'admin'")),
+    )
+
+    report = _check("postgresql://localhost/unused", tmp_path, [teams, users], full)
+
+    assert [issue.message for issue in report.issues] == (
+        []
+        if accepted
+        else [
+            "Feature 'users' declares foreign key on users (team_id) to teams.id "
+            "ON DELETE CASCADE, which AlembicMigrations(metadata=...) omits or "
+            "declares differently"
+        ]
+    )
+
+
+def _check(
+    url: str, directory: Path, tables: list[Table], metadata: MetaData
+) -> CheckReport:
+    return Composition(
+        features=[Feature(name="users", tables=tables)],
+        database=Database(
+            url=url,
+            migrations=AlembicMigrations(directory=directory, metadata=metadata),
+        ),
+    ).check(FastAPI())
 
 
 def test_ownership_is_checked_without_migrations() -> None:
