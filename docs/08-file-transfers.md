@@ -101,6 +101,34 @@ cut it short. For a `StreamingResponse`, open [short scopes](09-database.md#auth
 inside the iterator when you need database access. More response contracts are in the
 [router reference](20-routers.md#success-response-contracts).
 
+## Stop work when the client disconnects
+
+A plain handler keeps running after the client has gone. To stop long work, wait
+for the `http.disconnect` message instead of polling `is_disconnected()`:
+
+```python
+async def disconnected(request: Request) -> None:
+    while (await request.receive())["type"] != "http.disconnect":
+        pass
+
+
+@router.post("/exports", raises=[client_gone])
+async def export(request: Request, build: Inject[BuildExport]) -> Export:
+    work = asyncio.create_task(build())
+    gone = asyncio.create_task(disconnected(request))
+    try:
+        await asyncio.wait([work, gone], return_when=asyncio.FIRST_COMPLETED)
+        if not work.done():
+            raise ClientGone
+        return work.result()
+    finally:
+        work.cancel()
+        gone.cancel()
+```
+
+Raising the declared `ClientGone` rolls back the request's transaction. SSE and
+`StreamingResponse` generators are cancelled on disconnect without this.
+
 Runnable: [`examples/uploads`](../examples/uploads/app.py)
 (`uv run --frozen uvicorn examples.uploads.app:app --reload`).
 

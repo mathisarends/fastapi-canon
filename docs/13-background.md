@@ -182,6 +182,29 @@ On shutdown, Canon:
 Let `CancelledError` propagate, and allow extra time for cleanup and HTTP
 shutdown. Make claims recoverable in your source to survive a process crash.
 
+### Threads and subprocesses
+
+Cancellation cannot stop a thread. Work in `asyncio.to_thread` keeps running
+after the deadline. Run blocking work in a subprocess and terminate it when the
+handler is cancelled.
+
+```python
+@background.consume(claim_render)
+async def render(job: RenderJob) -> None:
+    process = await asyncio.create_subprocess_exec(
+        "ffmpeg", "-i", job.source, job.target
+    )
+    try:
+        await process.wait()
+    finally:
+        if process.returncode is None:
+            process.terminate()
+            await process.wait()
+```
+
+Acknowledge the claim only after the process succeeded, so another worker can
+take over an interrupted job.
+
 ## Scale across processes
 
 Every replica starts its registered handlers by default. For a single scheduler, keep the

@@ -1,29 +1,59 @@
 # 24. Upgrading
 
-Apply upgrades oldest first.
+The sections run from newest to oldest. From 0.31 or later, apply the table
+below. Then read the sections above your version, oldest first, for behavior
+that changed.
+
+## From 0.31 or later
+
+| Area | Before | Now |
+| --- | --- | --- |
+| HTTP | `APIRouter` from `fastapi_canon` | `Router` |
+| HTTP | `Error(Missing, ...)`, `exception=` | `Error(error=Missing, ...)` |
+| HTTP | `policy=RouterPolicy(...)` | `requires=`, `dependencies=` and `raises=` on the router |
+| HTTP | `authenticated(User, error=...)` | [`@authenticated(error=...)`](05-composition.md#access-gates) on a function that returns `User` |
+| HTTP | `ErrorRegistry(errors=[...]).install(app)` | `Feature(errors=[...])` and `Composition(errors=ErrorOptions(...))` |
+| HTTP | `registry.responses(error)` on a FastAPI router | [`Router(include=[router], raises=[error])`](20-routers.md#include-a-fastapi-router) |
+| HTTP | `install_openapi_contracts(app)` | Remove the call |
+| HTTP | A `@gate` function without a return annotation | `-> bool` or the class it returns |
+| HTTP | `schema=` on `CanonResponse.binary()` and `.stream()` | `CanonResponse(media_type=..., schema=..., description=...)` |
+| Composition | `integrations=[Database(...)]`, `AppIntegrations(database=db)` | `database=db`, likewise `telemetry=`, `mcp=` and `webrtc=` |
+| Composition | Your own entries, `custom=[item]` | `integrations=[item]` |
+| Composition | `feature.integrations.parts`, `composition.integrations.enabled` | `feature.all_integrations`, `composition.all_integrations` |
+| Database | `integrations=[Tables(Order, Line)]`, `FeatureIntegrations(tables=[...])` | `tables=[Order, Line]` on `Feature` |
+| Telemetry | `instrument(A, B, expected=errors)` | `instrumentation=[Instrumentation(A, expected=errors), Instrumentation(B, expected=errors)]` |
+| Logging | `Logging(service="tasks")`, `console(service_name="tasks")` | `Composition(service="tasks")` |
+| Logging | `logs.activate(service=...)`, `logs.uvicorn_config(service=...)` | `activate_logging(logs, service=...)`, `uvicorn_config(logs, service=...)` |
+| Background | `Workers`, `@workers.worker()`, `Feature(workers=...)`, `run_workers()` | `Background`, `@background.task()`, `Feature(background=...)`, `run_background()` |
+| Background | `workers=True` | Remove it. Pass `background=False` to `build()` in API-only processes. |
+| MCP | `integrations=[McpMount(...)]`, `Inject` from `fastapi_canon.integrations.mcp` | `mcp=[McpMount(...)]` on `Feature`, `Inject` from `fastapi_canon` |
+| Install | The `sse` and `websockets` extras | Remove them. The base install includes both. |
+| Clients | `sse` and `websockets` commands, `rpcgen.toml` | [`fastapi-canon generate`](#move-standalone-clients-to-generate) |
+| Clients | A short `package` on a Python target | The full import path, such as `acme.projects_client` |
+| WebSockets | `RpcChannel`, `WebSocketChannel`, `include_channel()`, `CanonWebSocketRouter` | [`WebSocket` and `WebSocketNamespace`](#update-websocket-applications) |
+
+Then regenerate contracts and clients and
+[replace the RPC names](integrations/websockets/11-migration.md#replace-rpc-names).
+
+Update your Smelt rules too. A rule that matches `fastapi_canon.APIRouter` stops
+matching after the rename, without an error.
+
+## From 0.28 or earlier
+
+Apply these rows, then the table above. With WebSockets, skip the renames in
+between and [replace the standalone server API](integrations/websockets/11-migration.md#replace-the-standalone-server-api).
+
+| Before | Now |
+| --- | --- |
+| `CanonRouter` | `Router` |
+| `composition.apply(app)` | `composition.build(app)` |
+| `python -m fastapi_canon.check_error_contracts src` | `fastapi-canon check errors src` |
+| `@channel.event()` | `@tasks.stream()` on a namespace, [opened by the client](integrations/websockets/02-message-streams.md) |
+| `RpcError` subclass with `rpc_code` | [`Error`](integrations/websockets/07-errors.md) in `raises=`. The numeric code is always `-32000`. |
 
 ## Upgrade to 0.44.0
 
 Review [log and WebSocket changes](../CHANGELOG.md#0440---2026-12-23).
-
-### Update integration settings
-
-```python
-tasks = Feature(
-    name="tasks",
-    tables=[TaskRow],
-    instrumentation=[TaskRepository],
-)
-app = Composition(features=[tasks], database=database, telemetry=Telemetry())
-```
-
-| Previous | Replacement |
-| --- | --- |
-| `integrations=FeatureIntegrations(tables=[Row])` | `tables=[Row]`, likewise `instrumentation=`, `mcp=` and `webrtc=` |
-| `integrations=AppIntegrations(database=db)` | `database=db`, likewise `telemetry=`, `mcp=` and `webrtc=` |
-| `custom=[item]` in either class | `integrations=[item]` |
-| `feature.integrations.parts` | `feature.all_integrations` |
-| `composition.integrations.enabled` | `composition.all_integrations` |
 
 `for_test()` inherits omitted integrations. Disable the production database explicitly.
 
@@ -32,10 +62,6 @@ composition.for_test(features=["tasks"], database=None, telemetry=Telemetry.disa
 ```
 
 Pass `integrations=[]` to disable your own.
-
-### Replace RPC names
-
-Regenerate contracts and clients, then [rename RPC symbols](integrations/websockets/11-migration.md#replace-rpc-names).
 
 ## Upgrade to 0.43.0
 
@@ -113,12 +139,8 @@ scope and outcome types. These names change further:
 
 ### Assemble with Composition
 
-| Previous | Replacement |
-| --- | --- |
-| `ErrorRegistry(errors=[...]).install(app)` | [`Feature(errors=[...])`](05-composition.md) and `Composition(errors=ErrorOptions(...))` |
-| `registry.responses(error)` on a FastAPI router | [`Router(include=[router], raises=[error])`](20-routers.md#include-a-fastapi-router) |
-| `install_openapi_contracts(app)` | Remove the call |
-| `fastapi_canon.integrations.mcp.Inject` | `fastapi_canon.Inject` |
+Build every app with [`Composition`](05-composition.md) and apply the
+[HTTP rows](#from-031-or-later).
 
 ### Move standalone clients to generate
 
@@ -159,21 +181,6 @@ failure, catch its exception. `fastapi_canon.errors.CanonError` covers all.
 | Client generation | `GenerationError` from `fastapi_canon.codegen` |
 | Missing optional dependency | `MissingDependencyError` from `fastapi_canon.errors` |
 
-### Activate logging with functions
-
-In workers, commands and Uvicorn startup, pass your `Logging` settings to
-`activate_logging` and `uvicorn_config`.
-
-```python
-from fastapi_canon.logging import Logging, activate_logging, uvicorn_config
-
-logs = Logging()
-with activate_logging(logs, service="worker"):
-    run_worker()
-
-log_config = uvicorn_config(logs, service="api")
-```
-
 ### Update log context
 
 With `Logging`, requests, WebSocket connections and background jobs no longer
@@ -183,50 +190,11 @@ middleware or dependencies. Accept `job_name` and `job_id` in background records
 
 ## Upgrade to 0.42.0
 
-### Rename Canon routers
-
-Import `Router` from `fastapi_canon` and update constructor calls and type
-annotations. If you also use FastAPI routers, you can drop the import alias.
-
-```python
-from fastapi import APIRouter
-from fastapi_canon import Router
-
-legacy = APIRouter()
-router = Router(prefix="/projects", include=[legacy])
-```
-
-### Integration settings
-
-Replace lists passed to `integrations=` with
-[direct settings](#update-integration-settings).
-
-| Previous entry | On `Feature` | On `Composition` |
-| --- | --- | --- |
-| `Tables(Order, Line)` | `tables=[Order, Line]` | `database=db` |
-| `instrument(Service, expected=errors)` | `instrumentation=[Instrumentation(Service, expected=errors)]` | `telemetry=Telemetry()` |
-| `McpMount(...)` | `mcp=[mount]` | `mcp=Mcp()` |
-| `@webrtc` session | `webrtc=[session]` | `webrtc=WebRTC(...)` for custom settings |
-
-Split grouped ports into one entry per port, keeping `expected=` and `component=`
-on each. Read `spec.port` in place of `spec.ports`.
+Keep `fastapi.APIRouter` unchanged. Give each instrumented port its own
+`Instrumentation` entry with its `expected=` and `component=`, and read
+`spec.port` in place of `spec.ports`.
 
 ## Upgrade to 0.41.0
-
-Move the service name from `Logging(service=...)` and `console(service_name=...)`
-to `Composition(service=...)`. Keep only the integrations you use.
-
-```python
-from fastapi_canon import Composition
-from fastapi_canon.integrations.opentelemetry import Telemetry, console
-from fastapi_canon.logging import Logging
-
-composition = Composition(
-    service="tasks",
-    logging=Logging(),
-    integrations=[Telemetry(sdk=console())],
-)
-```
 
 - Allow `service_instance_id` in JSON logs. Canon masks common credentials and
   formatted exception text in its output. Use `Logging(include_extra=["attempt"])`
@@ -266,50 +234,27 @@ Close PostgreSQL transactions before [test teardown](09-database.md#isolated-tes
 ### WebSocket endpoints
 
 Move the path from `router.include_channel` to `WebSocket` and pass the group in
-`namespaces=`. Keep the existing handler decorators. Register the socket after
-declaring its handlers.
+`namespaces=`. Register the socket after declaring its handlers, as in
+[the current replacements](#update-websocket-applications).
 
-```python
-from fastapi_canon import Feature, WebSocket, WebSocketNamespace
-
-tasks = WebSocketNamespace("tasks")
-
-
-@tasks.method()
-async def count() -> int:
-    return 3
-
-
-socket = WebSocket("/ws", namespaces=[tasks], requires=signed_in)
-feature = Feature(name="tasks", sockets=[socket])
-```
-
-- To keep a router's prefix and gates, replace `router.include_channel` with
-  `router.include_websocket(socket)` and keep `Feature(routers=[router])`.
+- To keep a router's prefix and gates, use `router.include_websocket(socket)`
+  and keep `Feature(routers=[router])`.
 - Remove unmatched braces from RPC paths. For example, change `/{id}}` to
   `/{id}`.
-- For `CanonWebSocketRouter.socket`, pass the endpoint's channels with
-  `router.socket(socket.path, channels=socket.channels)`.
 - Use `WebSocketNamespace("projects")` for `projects.rename` and
   `WebSocketNamespace("tasks.projects")` if the existing name is
   `tasks.projects.rename`.
 - Replace `include_channels` with one `WebSocket` that lists
   [every group](04-websockets.md#share-a-socket-across-namespaces) in `namespaces=`.
-- Move connection options to `WebSocket`. Use `raises=` for shared errors. Keep the
-  same path, namespace and endpoint name to preserve generated clients.
+- Keep the same path, namespace and endpoint name to preserve generated clients.
 - If you also use FastAPI's connection type, import it as
   `from fastapi import WebSocket as FastAPIWebSocket`.
 
 ### Background handlers
 
-Replace `Workers` with [`Background`](13-background.md). Rename
-`@workers.worker()` to `@background.task()`, `Feature(workers=...)` to
-`Feature(background=...)` and `run_workers()` to `run_background()`.
-Keep `.every()` and `.consume()`.
-
-Registered handlers now start automatically with the FastAPI lifespan.
-Remove `workers=True`. Pass `background=False` in API-only processes,
-including tests that must keep real consumers stopped.
+Registered [handlers](13-background.md) now start with the FastAPI lifespan.
+Pass `background=False` in API-only processes, including tests that must keep
+real consumers stopped.
 
 [Background groups](13-background.md#failures-and-shutdown) now share five
 seconds to finish running deliveries and periodic passes during shutdown.
@@ -324,7 +269,7 @@ to `build()` or `grace_seconds=0` to `run_background()` or `group.run()`.
 - Catch `RpcRemoteError` for unexpected RPC failures (`-32603`, `internal_error`),
   even on methods with `raises=`. Keep `ProblemError` for declared problems.
 - Rerun `check errors` before enabling strict CI. It now follows
-  `APIRouter(include=[child])`, including inherited gates and dependencies.
+  `Router(include=[child])`, including inherited gates and dependencies.
 
 ## Upgrade to 0.39.0
 
@@ -334,15 +279,8 @@ keep using your handlers.
 
 ### Transports
 
-Remove the `sse` and `websockets` extras. The base install requires
-`pydantic>=2.11.2,<3`, `pydantic-core>=2.33` and `typing-extensions>=4.12.2`. Keep `[codegen]` for client generation.
-
-```python
-from fastapi_canon import APIRouter, WebSocketChannel
-from fastapi_canon.websockets import Socket
-
-router = APIRouter()
-```
+The base install requires `pydantic>=2.11.2,<3`, `pydantic-core>=2.33` and
+`typing-extensions>=4.12.2`. Keep `[codegen]` for client generation.
 
 Replace the prefixes `fastapi_canon.integrations.websockets` and
 `fastapi_canon.integrations.sse` with `fastapi_canon.websockets` and
@@ -353,7 +291,7 @@ Existing SSE routes still use `fastapi.sse.EventSourceResponse`.
 ### WebSocket imports and router options
 
 Remove `websocket_policy=WebSocketPolicy(...)` and the interim
-`websocket=WebSocketOptions(...)` from `APIRouter`. Remove reads of
+`websocket=WebSocketOptions(...)` from the router. Remove reads of
 `router.websocket_policy` or `router.websocket_options` and calls to `extend()`.
 Native `@router.websocket` remains available on routers without gates.
 
@@ -375,15 +313,8 @@ Drop the `Rpc` prefix from `RpcSocket`, `RpcSocketMessage`, `RpcSocketProtocol`,
 
 ### Error mappings
 
-Pass the exception class by keyword in every [error mapping](02-errors.md):
-
-| Before | After |
-| --- | --- |
-| `Error(ProjectMissing, status=404, code="project_missing")` | `Error(error=ProjectMissing, status=404, code="project_missing")` |
-| `exception=` in calls, wrappers and `dataclasses.replace()` | `error=` |
-| `case Error(exception=exc)` | `case Error(error=exc)` |
-
-Reading `mapping.exception` still works.
+Use `error=` in wrappers, `dataclasses.replace()` and `case Error(error=exc)`
+too. Reading `mapping.exception` still works.
 
 Regenerate Python SSE clients. When opening a stream, branch on
 `isinstance(error.problem, YourProblem)` for known HTTP problems.
@@ -391,11 +322,10 @@ Catch `ProtocolError` when a declared response fails schema validation.
 
 ### Access gates
 
-- Move the authentication provider into a typed
-  [`@authenticated(error=...)`](05-composition.md#access-gates) function.
-  Remove the binding for its return type. Keep injecting that type with `Inject[T]`.
-- Replace `policy=` and `RouterPolicy` with `requires=`, `dependencies=` and
-  `raises=` directly on `APIRouter`. Use `router_factory` for application defaults.
+- Move credential extraction into the
+  [`@authenticated`](05-composition.md#access-gates) function. Remove the
+  binding for its return type. Keep injecting that type with `Inject[T]`.
+- Use `router_factory` for application defaults that `RouterPolicy` set.
 - Replace `WebSocketPolicy.rejects` and `.rejections` with `raises=` on each mount and
   `requires=` for shared [access checks](20-routers.md#protect-websocket-operations).
 
@@ -409,7 +339,7 @@ at `Scope.REQUEST` or a longer lifetime.
 If your factory only sets a prefix, you can simplify it to
 `Composition(features=features, prefix="/api/v1")`. For a custom policy, keep
 `router_factory` and set the prefix there. Wrappers should forward `prefix=` to
-`Composition`, `include=` to `APIRouter` and `requires=` to routers and HTTP
+`Composition`, `include=` to `Router` and `requires=` to routers and HTTP
 decorators. [Access gates](05-composition.md#access-gates) are optional.
 
 ### Regenerate application SDKs
@@ -432,27 +362,19 @@ links each operation to its generated method.
 
 ## Upgrade to 0.37.0
 
-Canon 0.37.0 no longer includes WebRTC. Stay on 0.36.0 or move media
-sessions to a dedicated WebRTC library or service; a Canon HTTP route can still
-issue its session tokens with typed errors.
+The WebRTC sessions of 0.36.0 are gone. Declare
+[`@webrtc` endpoints](11-webrtc.md) on features with an application-owned peer.
 
-- Remove the `webrtc` and `aiortc` extras, `fastapi_canon.integrations.webrtc`
-  imports and `fastapi-canon webrtc` commands.
-- Delete `generator = "webrtc"` targets, `rtc:` operation names and
-  `contracts/webrtc.json`, then regenerate the TypeScript `app-sdk`. It no
-  longer exports `RtcError` or accepts the `rtc` option, and
-  `AuthContext.transport` no longer includes `"webrtc"`.
+- Remove the `webrtc` and `aiortc` extras and `fastapi-canon webrtc` commands.
+- Delete `generator = "webrtc"` targets and `rtc:` operation names, then
+  regenerate the TypeScript `app-sdk`. It no longer exports `RtcError` or
+  accepts the `rtc` option.
 
 ### WebSocket channels
 
-| Before | Now |
-| --- | --- |
-| `fastapi_canon.integrations.websockets.RpcChannel` | Import `WebSocketChannel` from the same module |
-| `@channel.event()` | `@channel.stream()`, opened explicitly by the client |
-| `@router.binary_stream("/screencast")` | `@router.stream("/screencast")` with the same options |
-
-Keep `@channel.method()`, `router.include_channel(...)` and `@router.socket(path)`.
-Binary endpoints keep their URLs, framing, content types and transfer directions.
+Rename `@router.binary_stream(path)` to `@router.stream(path)`. Binary endpoints
+keep their URLs, framing, content types and transfer directions. Events become
+streams that the client opens explicitly.
 
 For former events:
 
@@ -463,8 +385,7 @@ For former events:
   `notification_dropped` middleware callback.
 - Handle errors on the iterator. The channel stays open when a stream ends.
 - If only the newest value matters, drop older ones in your source.
-- Replace `channel.events` with `channel.subscriptions` and
-  `protocol.notifications` with `protocol.subscriptions`.
+- Replace `channel.events` with `namespace.streams`.
 
 Regenerate clients and upgrade them with the server. A parameterless stream
 can stay open for the entire session.
@@ -597,12 +518,13 @@ up to 0.26.0. Then continue with the steps on this page.
 ## Installation
 
 If you still depend on `fastapi-streams` or `fastapi-rpckit`, replace them with
-the [extras](21-public-api.md#package-and-dependencies) you use. Rename the old
-`streams` extra to `sse`. Canon has no replacement for `fastapi-webrtc`.
+`fastapi-canon` and the [extras](21-public-api.md#package-and-dependencies) you
+use. The base install includes SSE and WebSockets.
+Canon has no replacement for `fastapi-webrtc`.
 
 ```console
-uv add "fastapi-canon[sse,websockets]"
-uv add --dev "fastapi-canon[codegen]"
+uv add "fastapi-canon~=0.44.0"
+uv add --dev "fastapi-canon[codegen]~=0.44.0"
 ```
 
 Install the selected HTTP backend and `websockets` in Python projects that use

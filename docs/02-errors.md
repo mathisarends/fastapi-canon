@@ -36,6 +36,16 @@ extensions for public information. Exception messages stay private.
 Map exceptions your application owns. Internal bugs also raise `ValueError` or
 `KeyError`, so mapping one reports a bug as the caller's mistake, and `detail=str`
 publishes its message. Canon warns with `canon.errors.W001`.
+To describe one occurrence, pass a function to `detail=`:
+
+```python
+project_missing = Error(
+    error=ProjectMissing,
+    status=404,
+    code="project_missing",
+    detail=lambda error: f"Project {error.project_id} does not exist.",
+)
+```
 
 ## Add fields
 
@@ -103,6 +113,32 @@ Composition(
     features=..., errors=ErrorOptions(type_base="https://api.example.com/problems")
 )
 ```
+
+Canon also turns validation errors, `HTTPException` and unhandled exceptions
+into problems. Switch one off on `ErrorOptions` to keep FastAPI's response or
+your own handler:
+
+| Flag | With `False` |
+| --- | --- |
+| `include_validation_error` | FastAPI's 422 response |
+| `include_http_exceptions` | FastAPI's `HTTPException` response |
+| `include_unhandled_error` | No handler for `Exception` |
+
+## A readiness 503
+
+A readiness route answers 503 with its own body. Declare it, or OpenAPI and
+generated clients only know the 200:
+
+```python
+@health.get("/ready", responses={503: {"model": Health}})
+async def ready(response: Response, probe: Inject[DatabaseProbe]) -> Health:
+    if await probe.reachable():
+        return Health(status="ok")
+    response.status_code = 503
+    return Health(status="unavailable")
+```
+
+Mount it [outside the shared prefix](05-composition.md#health-and-readiness-routes).
 
 ## What the client receives
 

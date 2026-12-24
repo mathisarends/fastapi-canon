@@ -229,7 +229,8 @@ With `credentials`, the client stops after three failed attempts unless you set
 ### Security checklist
 
 - Use `wss://` in production.
-- With cookies, allow only exact Origins and set `Secure`, `HttpOnly` and
+- With cookies, allow only exact Origins
+  [in a gate](../../05-composition.md#trusted-origins) and set `Secure`, `HttpOnly` and
   `SameSite`. A cookie alone does not prove which site opened the connection.
 - Remove tickets from proxy and access logs. Never put a long-lived token in a URL.
 - Never put credentials in a close reason or error detail.

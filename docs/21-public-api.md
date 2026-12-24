@@ -52,7 +52,7 @@ scope.
 | HTTP client and engine instrumentation | `HttpxClients`, `instrument_httpx` in `.opentelemetry.httpx`; `SqlAlchemyEngines`, `instrument_sqlalchemy` in `.opentelemetry.sqlalchemy` | [Resources](10-observability.md#useful-options) |
 | MCP features | `fastapi_canon.integrations.mcp.McpServer`, `McpMount`, `McpScope`, `Mcp`, `DeclaredToolError` | [MCP](12-mcp.md) |
 | Integration settings | `tables=`, `instrumentation=`, `mcp=`, `webrtc=` on `Feature`; `database=`, `telemetry=`, `mcp=`, `webrtc=` on `Composition` | [Integrations](05-composition.md#integrations) |
-| Custom integrations | `fastapi_canon.integration.Integration`, `IntegrationPart`, `IntegrationContext`, `Installer`, `IntegrationError`, `IntegrationRoute`, `RouteContext`, `ContractExporter`, `attach_route` | [Integrations](05-composition.md#integrations) |
+| Custom integrations | `fastapi_canon.integration.Integration`, `IntegrationPart`, `IntegrationContext`, `Installer`, `IntegrationError`, `IntegrationRoute`, `RouteContext`, `ContractExporter`, `attach_route` | [Custom integrations](#custom-integrations) |
 | Generator extensions | `fastapi_canon.codegen.generators.Generator`, `TargetConfig`, `Rendering` | [Generator registration](22-contracts.md#client-generation) |
 
 Import application-building names from `fastapi_canon`, specialized socket types
@@ -73,6 +73,17 @@ See [composition](05-composition.md) and the integration guides for lifecycle ru
 
 Only `None` selects a default. Explicit empty values such as `message=""`
 keep their meaning.
+
+## Custom integrations
+
+Register your own `Integration` with
+[`integrations=`](05-composition.md#integrations) on `Feature` and `Composition`.
+
+- If the subclass takes no arguments, set `auto_enable: ClassVar[bool] = True`
+  to let Canon create one shared instance when a feature needs it. Explicit
+  configuration takes precedence.
+- If it adds routes, apply the `prefix` and `dependencies` of
+  `context.root_router` to keep the shared gates.
 
 ## Commands and generated artifacts
 

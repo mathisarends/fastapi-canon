@@ -45,7 +45,8 @@ Declare [gates](05-composition.md#access-gates) on `@webrtc`. Endpoints also
 inherit the composition's [shared prefix and root gates](05-composition.md#a-shared-prefix).
 They run before ICE credentials are issued or the subscription opens.
 
-Check the browser Origin when using cookies. Declare application errors with `raises=`
+Check the browser Origin [in a gate](05-composition.md#trusted-origins) when
+using cookies. Declare application errors with `raises=`
 to reject the handshake with their HTTP status where the ASGI server supports it.
 A generator that does not yield within the connection timeout rejects it with 503.
 

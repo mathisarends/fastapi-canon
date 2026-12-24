@@ -168,8 +168,7 @@ activates logging in its app lifespan and in `composition.container()`.
 
 ## Uvicorn
 
-Pass the same settings to Uvicorn at startup to include server lifecycle
-and error messages, including those outside the app lifespan.
+Pass the same settings to Uvicorn to include its messages outside the app lifespan.
 
 ```python
 import uvicorn
@@ -185,7 +184,13 @@ if __name__ == "__main__":
 
 Use this with Canon request logging. It replaces Uvicorn's raw HTTP access
 lines and removes the request target from Uvicorn's WebSocket handshake
-messages. Each reload or worker process gets its own instance ID.
+messages.
+
+### Startup failures
+
+Under `uvicorn app.main:app`, Canon's logging ends with the app lifespan. Uvicorn
+then prints a failed startup unmasked, including a database password. In
+production, run `python -m app.main` as above.
 
 ## Tracing
 

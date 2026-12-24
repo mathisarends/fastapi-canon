@@ -311,4 +311,12 @@ Field names are sent as written, so `project_id` stays `project_id`. For camelCa
 give your models a shared base with `alias_generator=to_camel` and regenerate the
 clients. See [shared DTOs](../../06-codegen.md).
 
+Named parameters have no alias generator. Take a single params model to accept
+`projectId`:
+
+```python
+@tasks.method()
+async def archive(params: ArchiveTask) -> None: ...
+```
+
 [Back to documentation](../../04-websockets.md)

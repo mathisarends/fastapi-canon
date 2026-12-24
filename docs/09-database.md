@@ -103,11 +103,30 @@ Repositories take an `AsyncSession`. Every dependency in a request shares it.
 The request commits on success and rolls back when an exception escapes,
 including declared errors.
 
+### Keep a write when you raise
+
+Run it as a [`Scoped[T]`](#short-scopes-for-workers-and-streams) use case. It
+commits before returning.
+
+```python
+@router.post("/connections/{connection_id}/use", raises=[connection_revoked])
+async def use(connection_id: int, revoke: Inject[Scoped[RevokeConnection]]) -> None:
+    await revoke(connection_id)
+    raise ConnectionRevoked
+```
+
+Test it with [`Database.for_test()`](#isolated-tests). Fakes never roll back.
+
+```python
+assert client.post("/connections/1/use").status_code == 410
+assert client.get("/connections").json() == []
+```
+
 ## Short scopes for workers and streams
 
 To release the database connection before waiting for a model, a client or
 the next event, register a use case with an async `__call__` at REQUEST scope.
-Inject it as `Inject[Scoped[T]]`. `Composition` supplies the wrapper automatically.
+Inject it as `Inject[Scoped[T]]`.
 
 ```python
 from dishka import Provider, Scope, provide
@@ -139,7 +158,7 @@ async def process_turn(
 Each call opens a fresh REQUEST scope. The session commits and closes before
 `prepare` returns. An exception or cancellation rolls back that call. Return
 data you can use after the session closes. A later failure in `engine.run`
-cannot undo the committed work.
+cannot undo it.
 
 Use `Inject[T]` when the operation should share the handler's transaction.
 In a provider or service constructor, annotate the dependency as `Scoped[T]`.
@@ -183,8 +202,6 @@ router.include_websocket(socket)
 Close the scope before yielding or waiting for the
 [next message](integrations/websockets/02-message-streams.md#database-work-in-a-stream).
 The factory carries verified identities only. Recheck changing permissions in the service.
-[Background handlers](13-background.md) receive no request identity. Pass
-business IDs in the job.
 
 ## Transactional outbox
 
@@ -206,10 +223,9 @@ class DeleteProject:
 ```
 
 `Projects` and `ProjectEvents` are [application interfaces](../examples/database/projects.py).
-Your store must commit both changes atomically. Bind both adapters to the
-same transaction in your [request provider](../examples/database/outbox.py).
-If you use Canon's optional `Database` integration, inject the same
-REQUEST-scoped `AsyncSession` into both.
+Bind both adapters to the same transaction in your
+[request provider](../examples/database/outbox.py). With Canon's `Database`,
+inject the same REQUEST-scoped `AsyncSession` into both.
 
 ```python
 @router.delete("/projects/{project_id}")
@@ -218,9 +234,7 @@ async def remove(project_id: int, delete_project: Inject[DeleteProject]) -> bool
     return await delete_project(project_id)
 ```
 
-Canon resolves the service for each HTTP request or WebSocket call. Your
-application owns the connection, schema, event format and delivery policy.
-Canon requires no particular database, outbox table or worker.
+Your application owns the connection, schema, event format and delivery policy.
 
 After commit, a separate process reads pending events and acknowledges each
 one only after its work succeeded. A crash in between can repeat the effect.

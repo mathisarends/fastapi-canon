@@ -4,9 +4,12 @@ Build a small Projects API with one HTTP route, one SSE stream and one WebSocket
 method that share an error. Then generate typed clients for it.
 
 ```console
-uv add fastapi-canon
-uv add --dev "fastapi-canon[codegen]" uvicorn
+uv add "fastapi-canon~=0.44.0"
+uv add --dev "fastapi-canon[codegen]~=0.44.0" uvicorn
 ```
+
+The bound keeps a fresh install on the minor version you tested. Raise it
+with the [upgrade guide](24-upgrading.md).
 
 Put everything below in `src/app.py` (and an empty `src/__init__.py`). The
 finished version is the [Projects example](../examples/canonical_errors/README.md).

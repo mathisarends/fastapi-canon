@@ -55,6 +55,24 @@ Declare public generator failures in `raises=` and let Canon send the terminal
 event. A registered error missing from the stream's `raises=` sends a generic
 `internal_server_error`; the server log identifies the missing declaration.
 
+## Report a failed job
+
+When the stream works but the job it reports on failed, send the failure as an
+event of your own. Catch only the job's exception:
+
+```python
+@router.get("/{run_id}/log", response_class=EventSourceResponse)
+async def log(run_id: str, runs: Inject[Runs]) -> AsyncIterator[RunEvent | RunFailed]:
+    try:
+        async for event in runs.follow(run_id):
+            yield event
+    except RunError as error:
+        yield RunFailed(reason=error.reason)
+```
+
+Every other exception still ends the stream with `canon.problem` and reaches the
+log. Catching `Exception` here would hide your own bugs behind a normal event.
+
 ## POST streams
 
 Use `@router.post` when the request needs a JSON body, as most chat and agent

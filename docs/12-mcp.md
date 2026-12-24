@@ -246,6 +246,38 @@ the error's extensions. `detail` falls back to the title.
   `mask_error_details=True` so internal exception text stays private.
   `Mcp(mask_error_details=True)` refuses to start until every mounted server does.
 
+## Test a tool
+
+Connect FastMCP's client to the app in memory. The helper starts the lifespan
+and serves `/mcp` without a network.
+
+```python
+import httpx2
+from fastmcp import Client
+from fastmcp.client.transports import StreamableHttpTransport
+from fastmcp.utilities.asgi_transport import StreamingASGITransport
+
+
+@asynccontextmanager
+async def connected(app: FastAPI) -> AsyncIterator[Client]:
+    transport = StreamableHttpTransport(
+        "http://testserver/mcp",
+        httpx_client_factory=lambda **options: httpx2.AsyncClient(
+            transport=StreamingASGITransport(app), **options
+        ),
+    )
+    async with app.router.lifespan_context(app), Client(transport) as client:
+        yield client
+
+
+async def test_get_portfolio() -> None:
+    async with connected(app) as client:
+        result = await client.call_tool(
+            "portfolio_get_portfolio", {"portfolio_id": "p1"}
+        )
+    assert result.data == {"id": "p1"}
+```
+
 ## Good to know
 
 - `Mcp(name="Agent API", path="/agent")` changes the server name and path.

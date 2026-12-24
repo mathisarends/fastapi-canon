@@ -152,6 +152,9 @@ class AuthenticationProvider(Provider):
   `backend.application:create_app`.
 - Export with the same features and error types as the deployed app.
 - Do not use placeholder secrets or disable authentication for the export.
+- `Database(url=...)` parses its URL when you construct it, so the factory needs
+  one. Give that setting a default without credentials, such as
+  `postgresql://localhost/app`. Export never connects.
 
 ## Client generation
 

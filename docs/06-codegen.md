@@ -226,8 +226,8 @@ clients/web/** text eol=lf
 
 ## Several services in one repository
 
-Give each service its own configuration and pass them together. Each one runs in
-its own process, and the highest exit code wins. `--target` needs a single `--config`.
+Give each service its own configuration and pass them together. The highest exit
+code wins. `--target` needs a single `--config`.
 
 ```console
 uv run fastapi-canon generate --check --config kernel/fastapi-canon.toml --config browser/fastapi-canon.toml --config browser/kernel.toml
@@ -251,10 +251,14 @@ client-name = "KernelClient"
 ```
 
 Python targets of different configurations may share an `output` when their packages
-differ, side by side or nested like `browser_client` and `browser_client.kernel`. Each
-package keeps its own `.canon-app-sdk.json`.
+differ, side by side or nested like `browser_client` and `browser_client.kernel`.
 
 For a client without the app's sockets, set `include-bundles` to the bundles it needs.
+
+Two apps in one package keep their configuration files side by side, each with its
+own `name`, `contracts` and `output`. `check composition` and
+[`check errors`](07-error-checking.md#several-applications) also accept `--config`
+several times.
 
 ## Go deeper
 
