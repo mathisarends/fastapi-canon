@@ -28,6 +28,9 @@ _LOST_CONNECTIONS = (1006, 1015)
 class SignalingPeer:
     def __init__(self, hello: Hello, send: _Send, receive: _Receive) -> None:
         self.ice_servers: tuple[IceServer, ...] = tuple(hello.ice_servers)
+        self.offerer = hello.offerer
+        self.audio = hello.audio
+        self.video = hello.video
         self._send = send
         self._receive = receive
 

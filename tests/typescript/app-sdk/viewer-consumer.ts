@@ -1,4 +1,8 @@
-import { createClient, type ViewerSession } from "./dist/index.js";
+import {
+  createClient,
+  type ViewerSession,
+  type ViewerVideoStats,
+} from "./dist/index.js";
 
 const api = createClient({ baseUrl: "/" });
 
@@ -8,6 +12,8 @@ async function watch(video: HTMLVideoElement, signal: AbortSignal) {
     quality: "hd",
   });
   video.srcObject = session.stream;
+  await session.waitForFirstFrame({ timeoutMs: 5000, signal });
+  const sample: ViewerVideoStats | undefined = await session.videoStats();
   await session.close();
 
   await using viewer = await api.sessions.video(
@@ -31,6 +37,7 @@ async function watch(video: HTMLVideoElement, signal: AbortSignal) {
     track,
     receiver,
     stats,
+    sample,
     state,
     code,
     reason,

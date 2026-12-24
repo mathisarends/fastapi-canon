@@ -53,6 +53,7 @@ def index_module(documents: dict[str, Any], transports: Transports) -> str:
                 "type ViewerOptions",
                 "type ViewerSession",
                 "type ViewerClose",
+                "type ViewerVideoStats",
             ],
             "./runtime/webrtc.js",
             "export",

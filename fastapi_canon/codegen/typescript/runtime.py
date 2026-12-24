@@ -22,6 +22,7 @@ def runtime_files(flags: Set[str], models: SdkModels) -> dict[str, str]:
     }
     if "webrtc" in flags:
         files["src/runtime/webrtc.ts"] = env.get_template("app-webrtc.ts").render()
+        files["src/runtime/video.ts"] = env.get_template("app-video.ts").render()
     if "notifications" in flags:
         files["src/runtime/observe.ts"] = env.get_template("app-observe.ts").render()
     return files

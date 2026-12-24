@@ -48,14 +48,18 @@ They run before ICE credentials are issued or the subscription opens.
 Check the browser Origin [in a gate](05-composition.md#trusted-origins) when
 using cookies. Declare application errors with `raises=`
 to reject the handshake with their HTTP status where the ASGI server supports it.
-A generator that does not yield within the connection timeout rejects it with 503.
+
+After the gates pass, one timeout covers issuing ICE credentials, opening
+the peer and connecting it. Expiry rejects the handshake with HTTP 503 or
+closes an accepted socket with 1013. Each disconnect after connecting gets a
+fresh recovery timeout.
 
 Use APP or SESSION services in the generator. Gates and ICE providers can
 use a short REQUEST scope. The build fails if one of them needs a missing service.
 
-On disconnect, timeout, failure or cancellation, release just this viewer in
-`finally` or `async with`. Give remote leases an expiry so they also recover
-from process failure.
+Make peer calls cancellable. When the viewer leaves, Canon cancels pending
+work. Release this viewer in `finally` or `async with` and give remote leases
+an expiry.
 
 ## Watch from TypeScript
 
@@ -66,6 +70,9 @@ For the tracker above, give an autoplaying video element the session stream.
 const session = await api.trackers.video({ tracker_id: 42 });
 video.srcObject = session.stream;
 stop.onclick = () => void session.close();
+await session.waitForFirstFrame({ timeoutMs: 5000 });
+const stats = await session.videoStats();
+console.log(stats?.codec, stats?.width, stats?.height);
 ```
 
 The browser only receives media, including when the peer declares `sendrecv`.
@@ -82,9 +89,19 @@ The call resolves when both peers connect and the primary track arrives
 (video when declared, otherwise audio). Use `session.tracks` and
 `session.receivers` for all tracks or `onTrack` for early receiver settings.
 
-Use `session.getStats()` to check `framesDecoded` for first-frame and stall
-detection. Read `session.state` or await `session.closed` for the close code and
-reason. Aborting the signal or closing the client also closes the viewer.
+Use `waitForFirstFrame()` to wait for decoding on the primary video track.
+Its timer defaults to the setup duration. A timeout or abort via its own
+`signal` ends only the wait. Audio-only sessions reject with `NotSupportedError`.
+Use the video element's `requestVideoFrameCallback()` to check presentation.
+
+Call `videoStats()` for a snapshot. It returns `undefined` until video stats
+exist. Compare `framesDecoded` to detect stalls. Read `megabitsPerSecond`,
+`bufferMs` and `decodeMs` from consecutive samples. Use `relayed` and
+`roundTripMs` to inspect the path. Unavailable fields are `undefined`.
+
+Use `getStats()` for the full report. Await `session.closed` for the close
+code and reason. Aborting the viewer signal or closing the client also closes
+the viewer.
 
 ## Implement a peer
 
@@ -101,9 +118,8 @@ The peer offers by default. Set `offerer="browser"` for an answering backend.
 `audio` and `video` describe the intended directions: `sendonly`, `recvonly`,
 `sendrecv` or the default `inactive`. The peer must enforce them.
 
-Report `ConnectionState.CONNECTED` from the engine once connected. The connection
-timeout also bounds recovery from `disconnected`. Open a new session after a
-failure, because each connection supports one offer/answer exchange.
+Report `ConnectionState.CONNECTED` from the engine once connected. Open a new
+session after a failure. Each connection supports one offer/answer exchange.
 
 Give engine calls a shorter timeout than the connection. Errors they raise,
 including `TimeoutError`, close signaling with 1011 and reach the server log.
@@ -125,7 +141,11 @@ async def view(session_id: int, workers: Inject[Workers]) -> AsyncIterator[Peer]
         yield await signaling_peer(send=worker.send, receive=worker.recv)
 ```
 
-`peer.ice_servers` holds the servers of the greeting. `events()` ends after
+Match the upstream `offerer`, `audio` and `video` on your relay. A mismatch
+rejects the handshake with HTTP 502. Configure the viewer's ICE servers
+separately. `peer.ice_servers` holds the upstream servers.
+
+`events()` ends after
 `closed`, `failed` or a normal close. Any other close raises `WebSocketException`
 with the upstream `code` and `reason`, which a relay passes on to its viewer.
 A lost connection raises the transport's own error.

@@ -83,7 +83,7 @@ globalThis.RTCPeerConnection = class {
     this.remoteDescription = description;
     this.ontrack({
       track: {
-        kind: "video",
+        kind: this.kind ?? "video",
         stop() {
           this.stopped = true;
         },
@@ -108,6 +108,96 @@ globalThis.RTCPeerConnection = class {
 };
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+async function checkVideo(session, peer) {
+  const report = new Map([
+    ["audio", { type: "inbound-rtp", kind: "audio" }],
+    ["codec", { mimeType: "video/H264" }],
+    ["transport", { selectedCandidatePairId: "pair" }],
+    ["other", { type: "candidate-pair", nominated: true }],
+    [
+      "pair",
+      {
+        localCandidateId: "local",
+        remoteCandidateId: "remote",
+        currentRoundTripTime: 0.02,
+      },
+    ],
+    ["local", { candidateType: "host" }],
+    ["remote", { candidateType: "relay" }],
+  ]);
+  peer.getStats = async (track) => {
+    assert.equal(track, session.track);
+    return report;
+  };
+  assert.equal(await session.videoStats(), undefined);
+  const firstFrame = session.waitForFirstFrame({ timeoutMs: 2000 });
+  await tick();
+  const inbound = {
+    id: "stream",
+    type: "inbound-rtp",
+    kind: "video",
+    codecId: "codec",
+    transportId: "transport",
+    framesDecoded: 0,
+    timestamp: 1000,
+    bytesReceived: 0,
+    jitterBufferDelay: 0,
+    jitterBufferEmittedCount: 0,
+    totalDecodeTime: 0,
+  };
+  report.set("stream", inbound);
+  const initial = await session.videoStats();
+  assert.equal(initial.megabitsPerSecond, undefined);
+  assert.equal(initial.decodeMs, undefined);
+  await assert.rejects(session.waitForFirstFrame({ timeoutMs: 10 }), {
+    name: "TimeoutError",
+  });
+  await assert.rejects(session.waitForFirstFrame({ timeoutMs: 0 }), RangeError);
+  const cancel = new AbortController();
+  const wait = session.waitForFirstFrame({ signal: cancel.signal });
+  cancel.abort();
+  await assert.rejects(wait, { name: "AbortError" });
+  report.set("stream", {
+    ...inbound,
+    framesDecoded: 20,
+    timestamp: 2000,
+    bytesReceived: 500_000,
+    framesPerSecond: 20,
+    frameWidth: 1600,
+    frameHeight: 900,
+    jitterBufferDelay: 0.5,
+    jitterBufferEmittedCount: 20,
+    totalDecodeTime: 0.04,
+  });
+  await firstFrame;
+  assert.deepEqual(await session.videoStats(), {
+    framesDecoded: 20,
+    framesPerSecond: 20,
+    width: 1600,
+    height: 900,
+    codec: "H264",
+    relayed: true,
+    roundTripMs: 20,
+    megabitsPerSecond: 4,
+    bufferMs: 25,
+    decodeMs: 2,
+  });
+  report.set("remote", { candidateType: "host" });
+  const same = await session.videoStats();
+  assert.equal(same.relayed, false);
+  assert.equal(same.decodeMs, undefined);
+  assert.equal(same.megabitsPerSecond, undefined);
+  report.set("stream", {
+    ...inbound,
+    id: "replacement",
+    timestamp: 3000,
+    bytesReceived: 600_000,
+  });
+  assert.equal((await session.videoStats()).megabitsPerSecond, undefined);
+  assert.equal(session.state, "connected");
+}
+
 let renewals = 0;
 const client = createClient({
   baseUrl: "https://example.test",
@@ -177,8 +267,16 @@ for (const offerer of ["browser", "peer"]) {
   assert.equal(session.stream.getTracks()[0], session.track);
   assert.equal((await session.getStats()).get("video").framesDecoded, 7);
   const local = offerer === "browser";
+  if (local) await checkVideo(session, peer);
+  peer.getStats = () => new Promise(() => {});
+  const waiting = session.waitForFirstFrame();
   if (local) controller.abort();
   else socket.onclose({ code: 1011, reason: "upstream" });
+  await assert.rejects(waiting, {
+    name: "ViewerError",
+    ...(await session.closed),
+  });
+  await assert.rejects(session.waitForFirstFrame(), ViewerError);
   assert.deepEqual(
     await session.closed,
     local
@@ -218,6 +316,27 @@ last.emit({
 last.emit({ type: "candidate", candidate: "early" });
 await assert.rejects(retry, { name: "InvalidStateError" });
 assert.equal(last.closes, 1);
+const radio = client.cameras.listen();
+await tick();
+const radioSocket = opened.at(-1);
+radioSocket.emit({
+  type: "session",
+  offerer: "peer",
+  audio: "sendonly",
+  video: "inactive",
+  iceServers,
+});
+await tick();
+const radioPeer = peers.at(-1);
+radioPeer.kind = "audio";
+radioPeer.connectionState = "connected";
+radioSocket.emit({ type: "offer", sdp: "radio" });
+radioSocket.emit({ type: "state", state: "connected" });
+const listener = await radio;
+assert.equal(await listener.videoStats(), undefined);
+await assert.rejects(listener.waitForFirstFrame(), {
+  name: "NotSupportedError",
+});
 await client.close();
 
 const conflict = createClient({

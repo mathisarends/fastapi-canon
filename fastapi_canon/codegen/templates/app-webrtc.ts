@@ -1,6 +1,9 @@
 import type { sessionAuth } from "./auth.js";
 import { queryString, type HttpPath } from "./http.js";
 import { ClientError } from "./problem.js";
+import { checkTimeout, videoReceiver, type VideoReceiver } from "./video.js";
+
+export type { ViewerVideoStats } from "./video.js";
 
 export interface ViewerRequest {
   readonly path: HttpPath;
@@ -30,7 +33,7 @@ export class ViewerError extends ClientError implements ViewerClose {
   }
 }
 
-export interface ViewerSession extends AsyncDisposable {
+export interface ViewerSession extends AsyncDisposable, VideoReceiver {
   readonly stream: MediaStream;
   readonly tracks: readonly MediaStreamTrack[];
   readonly receivers: readonly RTCRtpReceiver[];
@@ -69,12 +72,7 @@ export function viewers(
   ): Promise<ViewerSession> => {
     const { path, query } = request;
     const timeoutMs = options.timeoutMs ?? request.timeoutMs;
-    if (
-      !Number.isFinite(timeoutMs) ||
-      timeoutMs <= 0 ||
-      timeoutMs > 2_147_483_647
-    )
-      throw new RangeError("timeoutMs must be a positive timer duration");
+    checkTimeout(timeoutMs);
     const url = new URL(baseUrl);
     const suffix = typeof path === "string" ? path : path();
     if (suffix.split("/").some((part) => /^(?:\.|%2e){1,2}$/i.test(part)))
@@ -108,7 +106,7 @@ export function viewers(
           throw new TypeError(`Credential conflicts with query input ${name}`);
         url.searchParams.set(name, entry);
       }
-      return await negotiate(url, signal, options, () =>
+      return await negotiate(url, signal, options, timeoutMs, () =>
         auth.renew(context, version),
       );
     } finally {
@@ -121,11 +119,13 @@ function negotiate(
   url: URL,
   signal: AbortSignal,
   options: ViewerOptions,
+  timeoutMs: number,
   renew: () => Promise<void>,
 ): Promise<ViewerSession> {
   return new Promise((resolve, reject) => {
     const stream = new MediaStream();
     const receivers = new Set<RTCRtpReceiver>();
+    const lifetime = new AbortController();
     const socket = new WebSocket(url);
     let pc: RTCPeerConnection | undefined;
     let primary: RTCTrackEvent | undefined;
@@ -147,7 +147,8 @@ function negotiate(
       pc?.close();
       for (const track of stream.getTracks()) track.stop();
       finish({ code, reason });
-      if (!ready) reject(error ?? new ViewerError(code, reason));
+      if (ready) lifetime.abort(new ViewerError(code, reason));
+      else reject(error ?? new ViewerError(code, reason));
     }
 
     function abort() {
@@ -170,6 +171,7 @@ function negotiate(
       ready = true;
       const peer = pc;
       resolve({
+        ...videoReceiver(peer, primary.track, lifetime.signal, timeoutMs),
         stream,
         get tracks() {
           return stream.getTracks();
