@@ -47,6 +47,7 @@ They run before ICE credentials are issued or the subscription opens.
 
 Check the browser Origin when using cookies. Declare application errors with `raises=`
 to reject the handshake with their HTTP status where the ASGI server supports it.
+A generator that does not yield within the connection timeout rejects it with 503.
 
 Use APP or SESSION services in the generator. Gates and ICE providers can
 use a short REQUEST scope. The build fails if one of them needs a missing service.
@@ -105,6 +106,44 @@ failure, because each connection supports one offer/answer exchange.
 
 Give engine calls a shorter timeout than the connection. Errors they raise,
 including `TimeoutError`, close signaling with 1011 and reach the server log.
+
+## Relay and test from Python
+
+`signaling_peer` speaks this signaling as a `Peer` over any pair of send and
+receive functions. Yield it to relay the session of another Canon endpoint:
+
+```python
+from websockets.asyncio.client import connect
+
+from fastapi_canon.integrations.webrtc import signaling_peer
+
+
+@webrtc("/sessions/{session_id}/view", video="sendonly")
+async def view(session_id: int, workers: Inject[Workers]) -> AsyncIterator[Peer]:
+    async with connect(workers.signaling_url(session_id)) as worker:
+        yield await signaling_peer(send=worker.send, receive=worker.recv)
+```
+
+`peer.ice_servers` holds the servers of the greeting. `events()` ends after
+`closed`, `failed` or a normal close. Any other close raises `WebSocketException`
+with the upstream `code` and `reason`, which a relay passes on to its viewer.
+A lost connection raises the transport's own error.
+
+Test a route in process with the same peer and
+[`InMemorySocketFactory`](integrations/websockets/13-transports.md#simulate-failures):
+
+```python
+from fastapi_canon.integrations.webrtc import Answer, Offer, signaling_peer
+from fastapi_canon.websockets.testing import InMemorySocketFactory
+
+
+async def check_video() -> None:
+    async with InMemorySocketFactory(app) as connect:
+        socket = await connect("/trackers/42")
+        peer = await signaling_peer(send=socket.send, receive=socket.recv)
+        assert isinstance(await anext(peer.events()), Offer)
+        await peer.set_remote_description(Answer(sdp="v=0"))
+```
 
 ## Connect a browser
 

@@ -4,7 +4,7 @@ from time import time
 from typing import Annotated, Any
 
 from dishka import DependencyKey, Scope
-from fastapi import Depends, WebSocket, WebSocketException
+from fastapi import Depends, HTTPException, WebSocket, WebSocketException
 from fastapi.dependencies.models import Dependant
 from fastapi.dependencies.utils import (
     get_dependant,
@@ -76,6 +76,16 @@ def resolver_after_gates(
         return result(**solved.values)
 
     return resolve
+
+
+async def open_within[T](opening: Awaitable[T], timeout_seconds: float) -> T:
+    try:
+        async with asyncio.timeout(timeout_seconds) as deadline:
+            return await opening
+    except TimeoutError:
+        if deadline.expired():
+            raise HTTPException(503, "The WebRTC peer did not open in time") from None
+        raise
 
 
 def credential_deadline(socket: WebSocket) -> float | None:

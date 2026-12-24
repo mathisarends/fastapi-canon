@@ -121,6 +121,10 @@ All notable changes to `fastapi-canon` are documented in this file.
   the document uses a 3.2 field, such as the `itemSchema` of SSE and JSON Lines
   streams. It also drops FastAPI's unused `HTTPValidationError` and `ValidationError`
   schemas.
+- `IceServer` omits an unset `username` and `credential` instead of sending `null`.
+  If your own messages contain it, read both as optional and regenerate their clients.
+- A `@webrtc` generator must yield its peer within `connection_timeout_seconds`, or the
+  handshake fails with 503. Raise the setting if opening a peer takes longer.
 
 ### Added
 
@@ -183,6 +187,8 @@ Regenerate your clients to use these additions.
 - `fastapi-canon generate` accepts `--config` several times for
   [several services](docs/06-codegen.md#several-services-in-one-repository). Python
   app SDKs of different configurations can share an output directory.
+- `signaling_peer` drives a `@webrtc` endpoint from Python, for
+  [relays and tests](docs/11-webrtc.md#relay-and-test-from-python).
 
 ### Changed
 
