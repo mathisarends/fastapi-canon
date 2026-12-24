@@ -11,14 +11,23 @@ from fastapi_canon.websockets import Socket, SocketProtocol
 router = Router(namespace="sessions")
 
 
+class Tone(StrEnum):
+    PLAIN = "plain"
+    ASKING = "asking"
+
+
 @dataclass(frozen=True)
 class Voice:
     loud: bool
+    tone: Tone
 
 
 @gate
-def voice(loud: Annotated[bool, Query()] = False) -> Voice:
-    return Voice(loud)
+def voice(
+    loud: Annotated[bool, Query()] = False,
+    tone: Annotated[Tone, Query()] = Tone.PLAIN,
+) -> Voice:
+    return Voice(loud, tone)
 
 
 @router.socket(
@@ -28,7 +37,8 @@ def voice(loud: Annotated[bool, Query()] = False) -> Voice:
     requires=voice,
 )
 async def chat(room: str, socket: Inject[Socket], voice: Inject[Voice]) -> None:
-    await socket.send(room.upper() if voice.loud else room)
+    greeting = f"{room}?" if voice.tone is Tone.ASKING else room
+    await socket.send(greeting.upper() if voice.loud else greeting)
     async for message in socket:
         await socket.send(message)
 

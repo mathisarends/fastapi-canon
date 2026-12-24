@@ -55,7 +55,7 @@ export interface Context {
   websocket(): Promise<WebSocketClient>;
   connect(options?: WebSocketConnectOptions): Promise<Connection>;
 {% if "sockets" in flags %}
-  socketUrl(socket: SocketInfo, values?: SocketVariables): string;
+  socketUrl(socket: SocketInfo, values?: SocketVariables, query?: Readonly<Record<string, unknown>>): string;
 {% endif %}
 {% endif %}
 }
@@ -100,8 +100,8 @@ export abstract class Resource {
   }
 {% if "sockets" in flags %}
 
-  protected static socketUrl(resource: Resource, socket: SocketInfo, values?: SocketVariables): string {
-    return resource.#context.socketUrl(socket, values);
+  protected static socketUrl(resource: Resource, socket: SocketInfo, values?: SocketVariables, query?: Readonly<Record<string, unknown>>): string {
+    return resource.#context.socketUrl(socket, values, query);
   }
 {% endif %}
 {% endif %}
@@ -157,9 +157,9 @@ export function makeContext(options: ClientOptions): Context {
   const socketBase = { baseUrl: config.baseUrl.replace(/^http/i, "ws").replace(/\/$/, "") };
 {% endif %}
 {% if "sockets" in flags %}
-  function socketUrl(socket: SocketInfo, values?: SocketVariables): string {
+  function socketUrl(socket: SocketInfo, values?: SocketVariables, query?: Readonly<Record<string, unknown>>): string {
     const connected = { {{ "...socketBase, " if "websocketBase" in flags }}...config.websocket } as unknown as SocketVariables;
-    return String(resolveSocketEndpoint(socket, connected, values).url);
+    return String(resolveSocketEndpoint(socket, connected, values, query).url);
   }
 {% endif %}
 {% if "websocket" in flags %}

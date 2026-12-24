@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 from fastapi_canon.codegen.errors import UnsupportedContractError
 from fastapi_canon.codegen.schema_emitter import SharedModels
 
-from .layout import BODY_INDENT, call
+from .layout import BODY_INDENT, Code, call
 from .operations import Argument, SdkOperation, operation_doc
 from .schema import SchemaTypes
 from .transports import MODELS, SIGNAL, Transports, include_runtime
@@ -136,23 +136,34 @@ def websocket_transport(
 
 
 def _socket_url(op: SocketDecl, path: tuple[str, ...]) -> SdkOperation:
-    from fastapi_canon.websockets.codegen.typescript import typescript_identifier
+    from fastapi_canon.websockets.codegen.typescript import (
+        input_value,
+        typescript_identifier,
+    )
 
-    values = ["input"] if op.call_variables else []
-    optional = "" if any(v.required for v in op.call_variables) else "?"
+    inputs = (*op.call_variables, *op.query)
+    required = any(variable.required for variable in op.call_variables)
+    required = required or any(item.required for item in op.query)
+    optional = "" if required else "?"
+    values: list[str | dict[str, Code]] = ["input"] if inputs else []
+    if op.query:
+        values = [
+            {item.name: Code(text=input_value(item.name)) for item in group}
+            for group in (op.call_variables, op.query)
+        ]
     socket = f"sockets.{typescript_identifier(op.wire_name)}"
     return SdkOperation(
         path=path,
         source="websocket:" + op.wire_name,
         arguments=tuple(
-            Argument(text=f"{name}{optional}: Parameters<{_client_method(path)}>[0]")
-            for name in values
+            Argument(text=f"input{optional}: Parameters<{_client_method(path)}>[0]")
+            for _ in inputs[:1]
         ),
         returns="string",
         body=(
             call("return Resource.socketUrl", ["this", socket, *values], BODY_INDENT),
         ),
-        imports=frozenset({"sockets", *(["websocket"] if values else [])}),
+        imports=frozenset({"sockets", *(["websocket"] if inputs else [])}),
         doc=f"URL of the WebSocket {op.wire_name}, for a connection you own",
     )
 

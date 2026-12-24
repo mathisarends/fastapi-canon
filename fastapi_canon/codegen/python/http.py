@@ -1,6 +1,6 @@
 import json
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Mapping, Set
+from dataclasses import dataclass, field
 from itertools import chain
 from typing import Any, NamedTuple, Self
 
@@ -64,6 +64,7 @@ class PythonMethod:
     session: tuple[str, ...] = ()
     imports: frozenset[str] = frozenset()
     models: frozenset[str] = frozenset()
+    annotations: Mapping[str, Set[str]] = field(default_factory=dict)
     signature: tuple[str, ...] = ()
     returns: str = ""
     verb: str = ""

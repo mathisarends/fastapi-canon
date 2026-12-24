@@ -60,10 +60,16 @@ class _FeatureImports:
     def __init__(self) -> None:
         self.used = {"TYPE_CHECKING"}
         self.models: set[str] = set()
+        self.annotations: dict[str, set[str]] = {}
 
     def add(self, method: PythonMethod) -> None:
         self.used.update(method.imports)
         self.models.update(method.models)
+        for module, names in method.annotations.items():
+            shared = names & set(FEATURE_IMPORTS.get(module, ()))
+            self.used.update(shared)
+            if names - shared:
+                self.annotations.setdefault(module, set()).update(names - shared)
 
     def render(self, package: str) -> str:
         lines = [
@@ -103,6 +109,10 @@ class _FeatureImports:
         lines.extend(["", "if TYPE_CHECKING:"])
         if "sessions" in self.used:
             lines.extend(["    from asyncio import Future", ""])
+        lines.extend(
+            "    " + python_import(module, sorted(names)).replace("\n", "\n    ")
+            for module, names in sorted(self.annotations.items())
+        )
         lines.append(f"    from {package}.client import Context")
         if "sessions" in self.used:
             lines.append(

@@ -493,8 +493,8 @@ def test_python_consumer_sees_concrete_types_across_transports(tmp_path: Path) -
         tmp_path, "examples.canonical_errors.app:create_app", "acme.projects_client", ""
     )
     generate(load_config(config))
-    root = tmp_path / "clients"
-    (root / "consumer.py").write_text(
+    checked = _type_check(
+        tmp_path / "clients",
         """from typing import assert_type
 from acme.projects_client import Service, Project, ProjectEvent, RequestValidationError
 
@@ -507,20 +507,26 @@ async def use(api: Service) -> None:
     except RequestValidationError as error:
         assert_type(error.problem.errors[0].detail, str)
 """,
-        encoding="utf-8",
-    )
-    (root / "ty.toml").write_text(
-        '[environment]\npython-version = "3.12"\n', encoding="utf-8"
-    )
-    checked = subprocess.run(
-        [sys.executable, "-m", "ty", "check", "--python", sys.executable],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        timeout=30,
-        check=False,
     )
     assert checked.returncode == 0, checked.stdout + checked.stderr
+
+
+def test_python_socket_urls_type_their_query_inputs(tmp_path: Path) -> None:
+    config = _project(tmp_path, "tests.fixtures.app_sdk_sockets:app", "chat_urls", "")
+    generate(load_config(config))
+    checked = _type_check(
+        tmp_path / "clients",
+        """from typing import assert_type
+from chat_urls import Service
+
+def use(api: Service) -> None:
+    url = api.sessions.chat_url(room="lobby", loud=True, tone="asking")
+    assert_type(url, str)
+    api.sessions.chat_url(room="lobby", tone="unknown")
+""",
+    )
+    assert checked.returncode == 1
+    assert "Found 1 diagnostic" in checked.stdout, checked.stdout
 
 
 async def test_socket_only_python_sdk_uses_the_app_base_url(tmp_path: Path) -> None:
@@ -546,6 +552,11 @@ async def test_socket_only_python_sdk_uses_the_app_base_url(tmp_path: Path) -> N
             api.sessions.chat(room="lobby", base_url="ws://other")
         async with api.sessions.chat(room="a?#b", loud=True) as other:
             assert await other.receive() == "A?#B"
+        async with connect(
+            api.sessions.chat_url(room="lobby", loud=True, tone="asking"),
+            subprotocols=[Subprotocol("demo.v1")],
+        ) as loud:
+            assert await loud.recv() == "LOBBY?"
 
 
 @pytest.mark.asyncio
@@ -716,6 +727,21 @@ def test_invalid_python_selection_fails_before_writing(
     with pytest.raises(CanonError, match=message):
         generate(load_config(config))
     assert not (tmp_path / "clients").exists()
+
+
+def _type_check(root: Path, source: str) -> subprocess.CompletedProcess[str]:
+    (root / "consumer.py").write_text(source, encoding="utf-8")
+    (root / "ty.toml").write_text(
+        '[environment]\npython-version = "3.12"\n', encoding="utf-8"
+    )
+    return subprocess.run(
+        [sys.executable, "-m", "ty", "check", "--python", sys.executable],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
 
 
 def _http_sdk(root: Path, server: FastAPI, package: str) -> ModuleType:

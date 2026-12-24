@@ -90,11 +90,17 @@ class Context:
 {% endif %}
 {% if "sockets" in flags %}
 
-    def socket_url(self, name: str, values: Mapping[str, str | None]) -> str:
+    def socket_url(
+        self,
+        name: str,
+        values: Mapping[str, str | None],
+        query: Mapping[str, object] | None = None,
+    ) -> str:
         return resolve_socket_endpoint(
             SOCKETS[SocketName(name)],
             {{ '{"baseUrl": self._socket_url}' if "websocket_base" in flags else "None" }},
             values,
+            query,
         ).url
 {% endif %}
 {% if "sessions" in flags %}
