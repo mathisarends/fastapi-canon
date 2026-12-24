@@ -267,21 +267,10 @@ def validate_unique_feature_names(features: tuple[Feature, ...]) -> None:
         seen[feature.name] = index
 
 
-def extend_overrides(
-    existing: Sequence[Provider | Callable[[], Provider]],
-    providers: Sequence[Provider | Callable[[], Provider]],
-) -> tuple[Provider | Callable[[], Provider], ...]:
-    if not providers:
-        raise FeatureConfigurationError("override expects at least one provider")
-    return unique_provider_sources(
-        (*existing, *providers), owner="Composition overrides"
-    )
-
-
-def unique_provider_sources(
-    values: Sequence[Provider | Callable[[], Provider]], *, owner: str
-) -> tuple[Provider | Callable[[], Provider], ...]:
-    result: list[Provider | Callable[[], Provider]] = []
+def unique_provider_sources[SourceT](
+    values: Sequence[SourceT], *, owner: str
+) -> tuple[SourceT, ...]:
+    result: list[SourceT] = []
     seen: set[int] = set()
     for index, value in enumerate(values):
         raw_value: object = value

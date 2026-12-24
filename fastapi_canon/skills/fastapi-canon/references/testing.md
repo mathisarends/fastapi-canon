@@ -12,7 +12,8 @@ Run the relevant `fastapi-canon` commands with the project's import root and tar
 Use `explain <code>` for findings. Exercise routes inside
 `with TestClient(create_app()) as client:`. Select features with
 `composition.for_test(features=["projects"])` or replace bindings with
-`composition.override(FakeProjectProvider)`.
+`composition.override(FakeProjectProvider)`. Sign a user in with
+`composition.override(signed_in.returning(user))`.
 
 For OpenAPI and OpenRPC, use `contracts export`. For Python or TypeScript SDKs,
 configure `[codegen]` in `fastapi-canon.toml`, run `generate` and check drift

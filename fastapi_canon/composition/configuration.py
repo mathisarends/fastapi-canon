@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
@@ -18,13 +20,16 @@ from fastapi_canon.integration import (
     integration_kind,
 )
 from fastapi_canon.logging import Logging
+from fastapi_canon.routing import Gate, GateResult
 from fastapi_canon.routing.api_router import Router
 from fastapi_canon.service import Service, as_service
 
 from .background import Background, BackgroundPlan
 from .bundle import Bundle
-from .feature import ErrorOptions, Feature
+from .feature import ErrorOptions, Feature, unique_provider_sources
 from .settings import contribution_name, enabled_kinds, missing_integration_hint
+
+type OverrideSource = Provider | Callable[[], Provider] | GateResult
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -43,9 +48,41 @@ class CompositionConfig:
     service: Service | None
     logging: Logging | None
     request_logging: bool
-    overrides: tuple[Provider | Callable[[], Provider], ...]
+    overrides: tuple[OverrideSource, ...]
     middleware: tuple[Middleware, ...]
     outer_middleware: tuple[Middleware, ...]
+    declared: CompositionConfig | None = field(init=False, repr=False, compare=False)
+
+
+def extend_overrides(
+    existing: Sequence[OverrideSource], sources: Sequence[OverrideSource]
+) -> tuple[OverrideSource, ...]:
+    if not sources:
+        raise FeatureConfigurationError(
+            "override expects at least one provider or gate result"
+        )
+    return unique_overrides((*existing, *sources))
+
+
+def unique_overrides(sources: Sequence[OverrideSource]) -> tuple[OverrideSource, ...]:
+    for source in sources:
+        raw_source: object = source
+        if isinstance(raw_source, Gate):
+            raise FeatureConfigurationError(
+                f"Composition overrides contain gate {raw_source.name!r} without a "
+                f"result. Pass {raw_source.name}.returning(value) instead."
+            )
+    return unique_provider_sources(sources, owner="Composition overrides")
+
+
+def gate_results(overrides: Sequence[OverrideSource]) -> tuple[GateResult, ...]:
+    return tuple(source for source in overrides if isinstance(source, GateResult))
+
+
+def provider_overrides(
+    overrides: Sequence[OverrideSource],
+) -> tuple[Provider | Callable[[], Provider], ...]:
+    return tuple(source for source in overrides if not isinstance(source, GateResult))
 
 
 def background_plan(composition: CompositionConfig) -> BackgroundPlan:

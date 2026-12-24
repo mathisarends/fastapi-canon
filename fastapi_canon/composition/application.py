@@ -4,7 +4,7 @@ from collections.abc import Callable, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, fields, replace
 
-from dishka import AsyncContainer, Provider
+from dishka import AsyncContainer
 from fastapi import APIRouter, FastAPI
 from starlette.middleware import Middleware
 
@@ -30,17 +30,18 @@ from .bundle import (
 )
 from .configuration import (
     CompositionConfig,
+    OverrideSource,
     composition_service,
     error_options,
+    extend_overrides,
     requested_integrations,
     root_factory,
+    unique_overrides,
 )
 from .feature import (
     ErrorOptions,
     Feature,
-    extend_overrides,
     unique_instances,
-    unique_provider_sources,
     validate_bool,
 )
 from .runtime import (
@@ -66,7 +67,7 @@ class Composition(CompositionConfig):
         service: str | Service | None = None,
         logging: Logging | None = None,
         request_logging: bool = False,
-        overrides: Sequence[Provider | Callable[[], Provider]] = (),
+        overrides: Sequence[OverrideSource] = (),
         middleware: Sequence[Middleware] = (),
         outer_middleware: Sequence[Middleware] = (),
         prefix: str = "",
@@ -108,11 +109,12 @@ class Composition(CompositionConfig):
         object.__setattr__(
             self,
             "overrides",
-            unique_provider_sources(overrides, owner="Composition overrides"),
+            unique_overrides(overrides),
         )
         object.__setattr__(
             self, "middleware", unique_instances(middleware, Middleware, "middleware")
         )
+        object.__setattr__(self, "declared", None)
         object.__setattr__(
             self,
             "outer_middleware",
@@ -138,8 +140,8 @@ class Composition(CompositionConfig):
     ) -> None:
         await run_background_jobs(self, grace_seconds)
 
-    def override(self, *providers: Provider | Callable[[], Provider]) -> Composition:
-        overrides = extend_overrides(self.overrides, providers)
+    def override(self, *sources: OverrideSource) -> Composition:
+        overrides = extend_overrides(self.overrides, sources)
         copy = object.__new__(Composition)
         for name in Composition.__dataclass_fields__:
             object.__setattr__(copy, name, getattr(self, name))
@@ -171,7 +173,7 @@ class Composition(CompositionConfig):
         services = app_services(settings)
         enabled = enabled_kinds(services.all_integrations)
         projection = ProjectSelection(selected, enabled)
-        return replace(
+        selection = replace(
             self,
             bundles=tuple(map(projection.bundle, self.bundles)),
             features=tuple(map(projection.feature, self.features)),
@@ -181,6 +183,10 @@ class Composition(CompositionConfig):
             webrtc=services.webrtc,
             integrations=services.integrations,
         )
+        object.__setattr__(
+            selection, "declared", self if self.declared is None else self.declared
+        )
+        return selection
 
     def container(self) -> AbstractAsyncContextManager[AsyncContainer]:
         return standalone_container(self)

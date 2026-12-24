@@ -231,38 +231,10 @@ when a feature needs it. Explicit configuration takes precedence.
 If it adds routes, apply the `prefix` and `dependencies` of
 `context.root_router` to keep the shared gates.
 
-## Overriding providers in tests
+## Testing
 
-```python
-def test_lists_projects() -> None:
-    app = composition.override(FakeProjectProvider).build(FastAPI())
-    with TestClient(app) as client:
-        assert client.get("/projects").json() == []
-```
-
-Overrides replace bindings from features or an integration's `providers()`.
-Use a Dishka decorator in `final_providers()` to wrap an effective binding.
-Rebinding an existing dependency in this phase fails preflight.
-
-## Testing selected features
-
-```python
-app = composition.for_test(
-    features=["watchlist"],
-    database=Database.for_test(),
-    telemetry=None,
-).build(FastAPI())
-```
-
-Named features contribute their routes, lifespans, checks and parts for enabled
-integrations. Every feature contributes its providers, errors and exception
-handlers.
-
-Integrations you omit keep their settings, including the production database.
-Pass a value to replace one or `None` to disable it. Use `[]` for your own.
-
-Unknown names fail immediately and missing providers fail at build.
-Combine it with `.override(...)`; the original composition stays unchanged.
+Select features, replace providers and gate results, and run the app as shown in
+[Testing](14-testing.md).
 
 ## Outside the app
 

@@ -13,6 +13,7 @@ from fastapi_canon.diagnostics import CheckReport
 from fastapi_canon.integration import (
     CheckLog,
     Integration,
+    IntegrationError,
     IntegrationRoute,
     RouteContext,
     attached_route,
@@ -25,7 +26,7 @@ from fastapi_canon.routing import (
 from fastapi_canon.traversal import iter_contract_routes
 
 from .bindings import Availability, uses_external_container
-from .configuration import CompositionConfig
+from .configuration import CompositionConfig, gate_results
 from .installation import Installation
 
 
@@ -126,6 +127,45 @@ def gate_types(
                     and not isinstance(gate, AuthenticationDependency)
                 )
     return GateTypes(frozenset(supplied), frozenset(per_call))
+
+
+def reject_unmatched_gates(
+    composition: CompositionConfig, routers: tuple[APIRouter, ...]
+) -> None:
+    results = gate_results(composition.overrides)
+    if not results:
+        return
+    required = _required_gates(composition, routers)
+    for result in results:
+        if result.step.dependency not in required:
+            raise IntegrationError(
+                "canon.providers.E001",
+                f"override replaces gate {result.name!r}, which no operation requires",
+                "Override a gate that a router, route or WebSocket lists in "
+                "requires=, or remove the override.",
+            )
+
+
+def _required_gates(
+    composition: CompositionConfig, routers: tuple[APIRouter, ...]
+) -> frozenset[Depends]:
+    declared = composition if composition.declared is None else composition.declared
+    required: set[Depends] = set()
+    if declared.router_factory is not None:
+        required.update(declared.router_factory().dependencies)
+    for feature in declared.all_features:
+        routers = (*routers, *feature.all_routers)
+        for part in feature.all_integrations:
+            if isinstance(part, IntegrationRoute):
+                required.update(getattr(part, "dependencies", ()))
+    for router in routers:
+        required.update(router.dependencies)
+        for _, route in iter_contract_routes(router.routes, include_mounts=False):
+            required.update(getattr(route, "dependencies", ()))
+            integration = attached_route(getattr(route, "endpoint", None))
+            for gates in getattr(integration, "operation_gates", {}).values():
+                required.update(gates)
+    return frozenset(required)
 
 
 def _attached_entries(

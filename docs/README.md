@@ -14,7 +14,7 @@ not released yet.
 | 2 | [Errors](02-errors.md) | Public errors, fields, headers and what clients receive |
 | 3 | [Streaming](03-streaming.md) | Typed SSE, the check-before-you-stream rule, POST streams |
 | 4 | [WebSockets](04-websockets.md) | WebSocket calls and client-opened streams |
-| 5 | [Composition](05-composition.md) | Features, Dishka services, policies and tests |
+| 5 | [Composition](05-composition.md) | Features, Dishka services and policies |
 | 6 | [Client generation](06-codegen.md) | Python and TypeScript app SDKs, drift checks |
 | 7 | [Error checking](07-error-checking.md) | Finding undeclared errors before runtime |
 
@@ -28,6 +28,7 @@ not released yet.
 | 11 | [WebRTC](11-webrtc.md) | Signal a connection to an external peer |
 | 12 | [MCP](12-mcp.md) | Tools for AI agents |
 | 13 | [Background](13-background.md) | Events, periodic work and queues |
+| 14 | [Testing](14-testing.md) | Running the app, signed-in users and replacements |
 
 ## Look up
 

@@ -59,6 +59,16 @@ class GateStep:
         return None
 
 
+@dataclass(frozen=True, slots=True, eq=False)
+class GateResult:
+    name: str
+    step: GateStep
+    value: object
+
+    def __call__(self) -> object:
+        return self.value
+
+
 @dataclass(frozen=True, slots=True)
 class Gate:
     name: str
@@ -67,6 +77,15 @@ class Gate:
     def __post_init__(self) -> None:
         if not self._steps:
             raise ConfigurationError("Create a gate with authenticated() or @gate")
+
+    def returning(self, value: object) -> GateResult:
+        step = self._steps[-1]
+        expected = bool if step.value_type is None else step.value_type
+        if not isinstance(value, expected):
+            raise ConfigurationError(
+                f"Gate {self.name!r} must return an instance of {expected.__name__}"
+            )
+        return GateResult(self.name, step, value)
 
 
 type Requirements = Gate | Sequence[Gate]

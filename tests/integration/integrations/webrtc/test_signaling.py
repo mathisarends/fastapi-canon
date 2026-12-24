@@ -176,6 +176,25 @@ async def test_viewer_admission_trickle_and_disconnect() -> None:
     assert lifecycle[-1] == "released"
 
 
+async def test_replaced_gates_admit_a_viewer() -> None:
+    @gate(requires=signed_in)
+    def owns_tracker(tracker_id: int, user: Inject[User]) -> bool:
+        return tracker_id == user.tracker_id
+
+    @webrtc("/watch/{tracker_id}", video="sendonly", requires=owns_tracker)
+    async def watch(tracker_id: int) -> AsyncIterator[Peer]:
+        yield Viewer()
+
+    composition = Composition(features=[Feature(name="tracker", webrtc=[watch])])
+    app = composition.override(signed_in.returning(User(7))).build(FastAPI())
+    async with asyncio.timeout(10), serve(app) as base:
+        with pytest.raises(InvalidStatus) as denied:
+            await connect(f"{base}/watch/42")
+        assert denied.value.response.status_code == 403
+        async with connect(f"{base}/watch/7") as client:
+            assert json.loads(await client.recv())["type"] == "session"
+
+
 @pytest.mark.parametrize(
     ("terminal", "code"),
     [(ConnectionState.CLOSED, 1000), (ConnectionState.FAILED, 1011)],

@@ -202,4 +202,4 @@ For independent consumers across replicas, use atomic database claims.
 
 ---
 
-Previous: [12. MCP](12-mcp.md) · [Learning path](README.md) · Next: [20. Routers](20-routers.md)
+Previous: [12. MCP](12-mcp.md) · [Learning path](README.md) · Next: [14. Testing](14-testing.md)
