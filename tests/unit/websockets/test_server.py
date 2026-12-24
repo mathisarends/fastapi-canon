@@ -5,12 +5,13 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 import pytest
-from fastapi_canon import Error, WebSocketNamespace
+from fastapi_canon import Error
 from fastapi_canon.websockets import Limits, Middleware
 from fastapi_canon.websockets.envelopes import CallFailure, CallSuccess
 from fastapi_canon.websockets.errors import (
     CallErrorCode,
 )
+from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.server import WebSocketServer
 from pydantic import BaseModel
 

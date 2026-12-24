@@ -65,39 +65,32 @@ def test_cli_inspect_websocket_reports_methods_for_each_mounted_snapshot(
     (tmp_path / "websocket_app.py").write_text(
         dedent("""
         from fastapi import FastAPI
-        from fastapi_canon import (
-            Composition, Feature, Router, WebSocket, WebSocketNamespace
-        )
+        from fastapi_canon import Composition, Feature, Router, WebSocket
 
         from collections.abc import AsyncIterator
 
-        channel = WebSocketNamespace("projects")
-        tasks = WebSocketNamespace("tasks")
-        router = Router(prefix="/projects")
+        tasks = Router(namespace="tasks")
+        projects = Router(namespace="projects", websocket=WebSocket("/first"))
+        members = Router(namespace="members", websocket=WebSocket("/second"))
 
-        @channel.stream()
+        @projects.ws.stream()
         async def updates() -> AsyncIterator[int]:
             yield 1
 
-        @channel.method()
+        @projects.ws.method()
         async def read() -> str:
             return "first"
 
-        @tasks.method()
+        @tasks.ws.method()
         async def list_tasks() -> str:
             return "list"
 
-        router.include_websocket(WebSocket("/first", namespaces=[tasks, channel]))
+        @members.ws.method()
+        async def invite() -> str:
+            return "invited"
 
-        @channel.method()
-        async def update() -> str:
-            return "second"
-
-        @tasks.method()
-        async def archive() -> str:
-            return "archived"
-
-        router.include_websocket(WebSocket("/second", namespaces=[channel]))
+        projects.include_router(tasks)
+        router = Router(prefix="/projects", include=[projects, members])
 
         @router.socket("/messages")
         async def messages(message: str) -> str:
@@ -107,8 +100,18 @@ def test_cli_inspect_websocket_reports_methods_for_each_mounted_snapshot(
         async def frames() -> AsyncIterator[bytes]:
             yield b"frame"
 
+        feature = Feature(name="projects", routers=[router])
+
+        @projects.ws.method()
+        async def update() -> str:
+            return "second"
+
+        @tasks.ws.method()
+        async def archive() -> str:
+            return "archived"
+
         composition = Composition(
-            features=[Feature(name="projects", routers=[router])],
+            features=[feature],
             router_factory=lambda: Router(prefix="/api"),
         )
 
@@ -147,9 +150,9 @@ def test_cli_inspect_websocket_reports_methods_for_each_mounted_snapshot(
             },
             {
                 "kind": "namespace",
-                "streams": ["projects.updates"],
+                "streams": [],
                 "path": "/api/projects/second",
-                "methods": ["projects.read", "projects.update"],
+                "methods": ["members.invite"],
                 "methods_added_after_mount": [],
             },
             {
@@ -808,7 +811,7 @@ def _inspect_gated_app(tmp_path: Path, output: str) -> str:
         dedent("""
         from fastapi import FastAPI
         from fastapi_canon import (
-            Composition, Error, Feature, Router, WebSocket, WebSocketNamespace, authenticated
+            Composition, Error, Feature, Router, WebSocket, authenticated
         )
 
         class LoginRequired(Exception): ...
@@ -820,7 +823,7 @@ def _inspect_gated_app(tmp_path: Path, output: str) -> str:
 
         sessions = Router(prefix="/sessions", namespace="sessions", requires=signed_in)
         options = Router(prefix="/options", namespace="llm")
-        channel = WebSocketNamespace("chat")
+        chat = Router(namespace="chat", websocket=WebSocket("/ws"))
 
         @sessions.get("")
         async def list_sessions() -> list[str]:
@@ -830,11 +833,11 @@ def _inspect_gated_app(tmp_path: Path, output: str) -> str:
         async def list_options() -> list[str]:
             return []
 
-        @channel.method()
+        @chat.ws.method()
         async def read() -> str:
             return "message"
 
-        sessions.include_websocket(WebSocket("/ws", namespaces=[channel]))
+        sessions.include_router(chat)
         app = Composition(features=[
             Feature(name="sessions", routers=[sessions]),
             Feature(name="llm", routers=[options]),

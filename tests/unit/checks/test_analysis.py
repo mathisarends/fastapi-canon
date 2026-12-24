@@ -837,8 +837,7 @@ def test_nested_gates_declare_predicate_failures_for_http_and_websocket(
         PRELUDE
         + """
 from fastapi_canon import gate
-from fastapi_canon import WebSocketNamespace
-channel = WebSocketNamespace()
+channel = Router(namespace='projects')
 @gate(raises=[missing])
 def visible():
     raise Missing()
@@ -847,7 +846,7 @@ def owner():
     return True
 @router.get('/', requires=owner)
 def endpoint(): return True
-@channel.method(requires=owner)
+@channel.ws.method(requires=owner)
 async def view(): return True
 """,
     )

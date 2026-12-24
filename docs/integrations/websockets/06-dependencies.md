@@ -4,7 +4,7 @@ Mark application services with `Inject[T]`. Canon resolves them by type and keep
 them out of the public contract.
 
 ```python
-from fastapi_canon import Inject, WebSocket, WebSocketNamespace
+from fastapi_canon import Inject, Router
 
 
 class TaskStore:
@@ -12,15 +12,12 @@ class TaskStore:
         return 1
 
 
-tasks = WebSocketNamespace("tasks")
+tasks = Router(namespace="tasks")
 
 
-@tasks.method()
+@tasks.ws.method()
 async def create(title: str, store: Inject[TaskStore]) -> int:
     return await store.create(title)
-
-
-socket = WebSocket("/ws", namespaces=[tasks])
 ```
 
 Clients only send `title`.
@@ -30,9 +27,9 @@ Clients only send `title`.
 | Value | Declare it with | When it runs |
 | --- | --- | --- |
 | A service, such as a repository | A Dishka provider | When a handler asks for it |
-| The signed-in user | [`requires=`](../../20-routers.md#protect-websocket-operations) | Before acceptance |
+| The signed-in user | [`requires=`](../../20-routers.md#protect-websocket-operations) on the router that owns the connection | Before acceptance |
 | A value for the connection, such as a project | [A gate that returns it](../../05-composition.md#access-gates), on the `WebSocket` | Once per WebSocket, before acceptance |
-| A value for one call | The same gate on the method | Before each call |
+| A value for one call | The same gate on the method, or on a router that joins a connection | Before each call |
 
 ## Dishka
 
@@ -43,7 +40,7 @@ several calls need it:
 from dataclasses import dataclass
 
 from dishka import Provider, Scope, from_context, provide
-from fastapi_canon import Inject, WebSocket, gate
+from fastapi_canon import Inject, Router, WebSocket, gate
 
 
 @dataclass(frozen=True)
@@ -64,8 +61,9 @@ class Resources(Provider):
         return Feed(project.key)
 
 
-events = WebSocket(
-    "/projects/{project_id}", namespaces=[tasks], requires=accessible_project
+events = Router(
+    websocket=WebSocket("/projects/{project_id}", requires=accessible_project),
+    include=[tasks],
 )
 ```
 
@@ -83,7 +81,8 @@ share them.
 Return plain data from it, not a session or another open resource.
 
 To run code around the whole connection, pass a `yield` dependency to
-[`Router(dependencies=...)`](01-services.md#capacity-across-connections).
+[`Router(dependencies=...)`](01-services.md#capacity-across-connections) on the
+router that owns it.
 
 ## Authenticated connections
 

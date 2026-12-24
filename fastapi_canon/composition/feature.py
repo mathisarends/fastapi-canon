@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
 from inspect import iscoroutinefunction
-from typing import TYPE_CHECKING
 
 from dishka import (
     Provider,
@@ -27,6 +26,7 @@ from fastapi_canon.integration import (
     TelemetryPart,
     WebRtcIntegration,
     WebRtcPart,
+    WebSocketSettings,
     integration_kind,
 )
 
@@ -37,18 +37,14 @@ from .errors import (
     feature_error_registry,
 )
 from .lifespans import DeclaredLifespan, lifespan_injection
-from .settings import feature_contributions
-from .sockets import socket_router, websocket_type
-
-if TYPE_CHECKING:
-    from fastapi_canon.websockets.namespace import WebSocket
+from .routers import mount_websockets, shared_socket
+from .settings import SharedWebSocket, feature_contributions
 
 
 @dataclass(frozen=True, slots=True, init=False)
 class Feature:
     name: str
     routers: tuple[APIRouter, ...]
-    sockets: tuple[WebSocket, ...]
     all_routers: tuple[APIRouter, ...] = field(init=False, repr=False, compare=False)
     background: tuple[Background, ...]
     providers: tuple[Provider | Callable[[], Provider], ...]
@@ -71,7 +67,6 @@ class Feature:
         *,
         name: str,
         routers: Sequence[APIRouter] = (),
-        sockets: Sequence[WebSocket] = (),
         background: Sequence[Background] = (),
         providers: Sequence[Provider | Callable[[], Provider]] = (),
         errors: Sequence[AnyError] = (),
@@ -88,12 +83,11 @@ class Feature:
         feature_name = _validate_feature_name(name)
         owner = f"feature {feature_name!r}"
         declared_routers = unique_instances(routers, APIRouter, f"{owner} routers")
-        declared_sockets = _declared_sockets(sockets, owner=owner)
-        all_routers = (*declared_routers, *map(socket_router, declared_sockets))
+        mount_websockets(declared_routers)
+        all_routers = declared_routers
         declared = declared_errors(errors, owner=owner)
         object.__setattr__(self, "name", feature_name)
         object.__setattr__(self, "routers", declared_routers)
-        object.__setattr__(self, "sockets", declared_sockets)
         object.__setattr__(self, "all_routers", all_routers)
         object.__setattr__(
             self,
@@ -172,6 +166,13 @@ class ErrorOptions:
         object.__setattr__(self, "include_unhandled_error", include_unhandled_error)
 
 
+def shared_connection(
+    features: Sequence[Feature], websocket: WebSocketSettings | None
+) -> SharedWebSocket | None:
+    routers = [(feature.name, feature.all_routers) for feature in features]
+    return shared_socket(routers, websocket)
+
+
 def feature_for_test(
     feature: Feature, *, selected: bool, enabled: frozenset[type[Integration]]
 ) -> Feature:
@@ -201,14 +202,6 @@ def feature_for_test(
         errors=tuple(registry) if registry is not None else (),
         exception_handlers=feature.exception_handlers,
     )
-
-
-def _declared_sockets(
-    sockets: Sequence[WebSocket], *, owner: str
-) -> tuple[WebSocket, ...]:
-    if not sockets:
-        return ()
-    return unique_instances(sockets, websocket_type(), f"{owner} sockets")
 
 
 def _validate_lifespan(

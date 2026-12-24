@@ -1,6 +1,6 @@
 import ast
 from collections import deque
-from collections.abc import Container, Iterator
+from collections.abc import Iterator
 
 type FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
 ROUTER_INCLUDES = frozenset({"include_router", "include_routers"})
@@ -14,8 +14,10 @@ def mounts_router(node: ast.Call) -> bool:
     )
 
 
-def mounts_namespaces(node: ast.Call) -> bool:
-    return any(item.arg == "namespaces" for item in node.keywords)
+def is_dotted(node: ast.expr) -> bool:
+    while isinstance(node, ast.Attribute):
+        node = node.value
+    return isinstance(node, ast.Name)
 
 
 def has_parameters(args: ast.arguments) -> bool:
@@ -192,12 +194,6 @@ def bound_value(
         values = bindings[node.id]
         return values[0] if len(values) == 1 else None
     return node
-
-
-def uses_names(node: ast.expr, names: Container[str]) -> bool:
-    return any(
-        isinstance(item, ast.Name) and item.id in names for item in ast.walk(node)
-    )
 
 
 def is_super_call(node: ast.expr) -> bool:

@@ -52,6 +52,7 @@ def describe_composition(
     application_router: APIRouter,
     service: Service | None = None,
     mounts: tuple[MountInfo, ...] = (),
+    shared_websocket: APIRouter | None = None,
 ) -> CompositionInfo:
     sources: list[_SourceRoute] = []
     for name, contributions, *_ in features:
@@ -113,7 +114,7 @@ def describe_composition(
                 gates=gate_names(route.dependencies),
             )
         )
-    sockets = _websocket_operations(features, prepared_router)
+    sockets = _websocket_operations(features, prepared_router, shared_websocket)
     return CompositionInfo(
         service=service,
         mounts=mounts,
@@ -194,12 +195,16 @@ class HttpRoute:
 
 
 def _websocket_operations(
-    features: Sequence[FeatureSource], prepared_router: APIRouter
+    features: Sequence[FeatureSource],
+    prepared_router: APIRouter,
+    shared_websocket: APIRouter | None,
 ) -> tuple[OperationInfo, ...]:
     owners: list[str] = []
     for name, contributions, *_ in features:
         for router in contributions:
             owners.extend(name for _ in _websocket_routes(router))
+    if shared_websocket is not None:
+        owners.extend("" for _ in _websocket_routes(shared_websocket))
     effective = list(_websocket_routes(prepared_router))
     if len(owners) != len(effective):
         raise FeatureConfigurationError(
@@ -212,9 +217,10 @@ def _websocket_operations(
             route.name,
         )
         own = getattr(declared, "operation_gates", {})
+        features_by_operation = getattr(declared, "operation_owners", {})
         operations.extend(
             OperationInfo(
-                owner,
+                features_by_operation.get(name, owner),
                 name,
                 path,
                 ("WEBSOCKET",),

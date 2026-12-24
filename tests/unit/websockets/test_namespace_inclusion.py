@@ -1,9 +1,14 @@
 from collections.abc import AsyncIterator
 
 import pytest
-from fastapi_canon import WebSocketNamespace
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
-from fastapi_canon.websockets.namespace import combine_namespaces
+from fastapi_canon.websockets.namespace import WebSocketNamespace, combine_snapshots
+
+
+def _combined(*namespaces: WebSocketNamespace) -> WebSocketNamespace:
+    return combine_snapshots(
+        [namespace.snapshot(raises=()) for namespace in namespaces], raises=()
+    )
 
 
 def test_anonymous_groups_have_unprefixed_operations() -> None:
@@ -29,7 +34,7 @@ def test_combined_namespaces_keep_their_names() -> None:
     async def create() -> None:
         return None
 
-    session = combine_namespaces([projects])
+    session = _combined(projects)
     assert [method.name for method in session.freeze().methods] == [
         "projects.rename",
         "projects.tasks.create",
@@ -43,7 +48,7 @@ def test_combining_snapshots_without_freezing_the_source() -> None:
     async def first() -> None:
         return None
 
-    session = combine_namespaces([source])
+    session = _combined(source)
 
     @source.method("later")
     async def later() -> None:
@@ -64,7 +69,7 @@ def test_a_namespace_cannot_be_listed_twice() -> None:
         return None
 
     with pytest.raises(ProtocolDefinitionError, match="Duplicate WebSocket route"):
-        combine_namespaces([source, source])
+        _combined(source, source)
 
 
 def test_operations_cannot_become_included_namespaces() -> None:
@@ -81,7 +86,7 @@ def test_operations_cannot_become_included_namespaces() -> None:
         return None
 
     with pytest.raises(ProtocolDefinitionError, match="operation namespace"):
-        combine_namespaces([session, source])
+        _combined(session, source)
 
 
 def test_message_stream_names_and_controls_are_composed() -> None:
@@ -91,7 +96,7 @@ def test_message_stream_names_and_controls_are_composed() -> None:
     async def events() -> AsyncIterator[str]:
         yield "updated"
 
-    session = combine_namespaces([source])
+    session = _combined(source)
     assert [stream.name for stream in session.freeze().subscriptions] == [
         "projects.events"
     ]
@@ -103,7 +108,7 @@ def test_message_stream_names_and_controls_are_composed() -> None:
         return None
 
     with pytest.raises(ProtocolDefinitionError, match="operation namespace"):
-        combine_namespaces([source, controls])
+        _combined(source, controls)
 
 
 @pytest.mark.parametrize("namespace", [None, 4, "bad/name", "two..parts"])

@@ -42,9 +42,10 @@ app starts.
 `Inject[T]` works in routes, SSE streams, WebSocket methods and ordinary FastAPI
 dependencies, without `@inject`.
 
-Register [WebSockets](04-websockets.md) with `Feature(sockets=[socket])` and
-[background handlers](13-background.md) with `Feature(background=[background])`.
-A router's prefix and gates apply only to sockets registered on that router.
+[WebSocket operations](04-websockets.md) declared on a feature's routers share
+one connection at `/ws`. Configure it with `Composition(websocket=WebSocket(...))`.
+Register [background handlers](13-background.md) with
+`Feature(background=[background])`.
 
 ### Export the composition
 

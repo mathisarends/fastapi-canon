@@ -10,7 +10,7 @@ import fastapi_canon.cli as canon_cli
 
 PRELUDE = """
 from collections.abc import AsyncIterator
-from fastapi_canon import Error, Feature, Router, WebSocket, WebSocketNamespace, gate
+from fastapi_canon import Error, Feature, Router, gate
 from fastapi_canon.integrations.mcp import McpServer
 from fastapi_canon.integrations.webrtc import Peer, webrtc
 
@@ -19,16 +19,14 @@ class Missing(Exception):
 
 missing = Error(error=Missing, status=404, code="missing")
 router = Router(namespace="media")
-jobs = WebSocketNamespace("jobs")
+jobs = Router(namespace="jobs")
 tools = McpServer("Jobs")
-feature = Feature(
-    name="jobs", sockets=[WebSocket("/ws", namespaces=[jobs])], errors=[missing]
-)
+feature = Feature(name="jobs", routers=[jobs], errors=[missing])
 """
 
 HANDLERS = {
     "message stream": """
-@jobs.stream({raises})
+@jobs.ws.stream({raises})
 async def handler(job_id: str) -> AsyncIterator[int]:
     raise Missing()
     yield 0
@@ -64,7 +62,7 @@ TRANSPORTS = {
     "tool": "mcp",
 }
 OWNERS = {
-    "message stream": 'WebSocketNamespace("jobs"',
+    "message stream": 'Router(namespace="jobs"',
     "binary stream": 'Router(namespace="media"',
     "socket": 'Router(namespace="media"',
     "tool": 'McpServer("Jobs"',
@@ -337,12 +335,12 @@ def create() -> McpServer:
 
     return local
 
-def register(server: McpServer, namespace: WebSocketNamespace, other: Registry) -> None:
+def register(server: McpServer, owner: Router, other: Registry) -> None:
     @server.tool
     def tool() -> None:
         raise Missing()
 
-    @namespace.method
+    @owner.ws.method
     async def method() -> None:
         raise Missing()
 

@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
-from functools import partial
 
 from dishka import Provider
 from fastapi import APIRouter
@@ -17,17 +16,23 @@ from fastapi_canon.integration import (
     McpIntegration,
     TelemetryIntegration,
     WebRtcIntegration,
+    WebSocketSettings,
     integration_kind,
 )
 from fastapi_canon.logging import Logging
 from fastapi_canon.routing import Gate, GateResult
-from fastapi_canon.routing.api_router import Router
 from fastapi_canon.service import Service, as_service
 
 from .background import Background, BackgroundPlan
 from .bundle import Bundle
 from .feature import ErrorOptions, Feature, unique_provider_sources
-from .settings import contribution_name, enabled_kinds, missing_integration_hint
+from .routers import prefixed_router
+from .settings import (
+    SharedWebSocket,
+    contribution_name,
+    enabled_kinds,
+    missing_integration_hint,
+)
 
 type OverrideSource = Provider | Callable[[], Provider] | GateResult
 
@@ -39,6 +44,10 @@ class CompositionConfig:
     all_features: tuple[Feature, ...] = field(init=False, repr=False)
     errors: ErrorOptions
     router_factory: Callable[[], APIRouter] | None
+    websocket: WebSocketSettings | None
+    shared_websocket: SharedWebSocket | None = field(
+        init=False, repr=False, compare=False
+    )
     database: DatabaseIntegration | None
     telemetry: TelemetryIntegration | None
     mcp: McpIntegration | None
@@ -52,6 +61,27 @@ class CompositionConfig:
     middleware: tuple[Middleware, ...]
     outer_middleware: tuple[Middleware, ...]
     declared: CompositionConfig | None = field(init=False, repr=False, compare=False)
+
+
+def composition_routers(composition: CompositionConfig) -> tuple[APIRouter, ...]:
+    return tuple(router for _, router in owned_routers(composition))
+
+
+def owned_routers(
+    composition: CompositionConfig,
+) -> tuple[tuple[Feature, APIRouter], ...]:
+    owned: list[tuple[Feature, APIRouter]] = []
+    for feature in composition.all_features:
+        owned.extend((feature, router) for router in feature.all_routers)
+    shared = composition.shared_websocket
+    if shared is not None:
+        host = shared.features[0]
+        owned.extend(
+            (feature, shared.router)
+            for feature in composition.all_features
+            if feature.name == host
+        )
+    return tuple(owned)
 
 
 def extend_overrides(
@@ -168,5 +198,5 @@ def root_factory(
     if prefix:
         if router_factory is not None:
             raise FeatureConfigurationError("Use either prefix or router_factory")
-        return partial(Router, prefix=prefix)
+        return prefixed_router(prefix)
     return router_factory

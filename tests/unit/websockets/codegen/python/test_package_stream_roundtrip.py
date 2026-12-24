@@ -7,7 +7,7 @@ from typing import Self
 from uuid import UUID
 
 import pytest
-from fastapi_canon import Inject, WebSocketNamespace
+from fastapi_canon import Inject
 from fastapi_canon.websockets import (
     BinaryInput,
     BinaryOutput,
@@ -17,7 +17,7 @@ from fastapi_canon.websockets import (
 from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
 from fastapi_canon.websockets.connection import Disconnect
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import binary_stream
+from fastapi_canon.websockets.namespace import WebSocketNamespace, binary_stream
 from fastapi_canon.websockets.testing import (
     InMemoryClientSocket,
     InMemorySocketFactory,

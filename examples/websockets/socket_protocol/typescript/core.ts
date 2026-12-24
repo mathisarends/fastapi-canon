@@ -393,7 +393,7 @@ function handshakeRefused(
  * One transport per server, opened on first use.
  *
  * A client that only talks to one server never opens the sockets of the
- * others; `openAll` connects them up front instead, in parallel.
+ * others; `openAll` connects them, or the named ones, up front in parallel.
  */
 export class WebSocketTransportPool implements WebSocketTransportSource {
   readonly #endpoints: ReadonlyMap<string, PoolEndpoint>;
@@ -766,11 +766,11 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
     });
   }
 
-  async openAll(): Promise<void> {
+  async openAll(
+    names: Iterable<string> = this.#endpoints.keys(),
+  ): Promise<void> {
     try {
-      await Promise.all(
-        [...this.#endpoints.keys()].map((name) => this.get(name)),
-      );
+      await Promise.all([...names].map((name) => this.get(name)));
     } catch (error) {
       await this.close();
       throw error;

@@ -1,7 +1,7 @@
 import json
 
-from fastapi_canon import WebSocketNamespace
 from fastapi_canon.websockets.definition import ServiceDefinition
+from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.openrpc import render_openrpc
 from fastapi_canon.websockets.protocol import ServiceProtocol
 from tests.fixtures.contracts import contract_of

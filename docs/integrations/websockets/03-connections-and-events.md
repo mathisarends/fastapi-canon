@@ -4,18 +4,15 @@ Inject `Connection` in a method or stream to read connection metadata or to clos
 the connection.
 
 ```python
-from fastapi_canon import Inject, WebSocket, WebSocketNamespace
+from fastapi_canon import Inject, Router
 from fastapi_canon.websockets import Connection
 
-tasks = WebSocketNamespace("tasks")
+tasks = Router(namespace="tasks")
 
 
-@tasks.method()
+@tasks.ws.method()
 async def connection_path(connection: Inject[Connection]) -> str:
     return connection.path
-
-
-socket = WebSocket("/ws", namespaces=[tasks])
 ```
 
 It also has `headers`, `path_params`, `query_params`, `client`, `closed`,
@@ -25,7 +22,7 @@ It also has `headers`, `path_params`, `query_params`, `client`, `closed`,
 from fastapi_canon.websockets import Connection, ConnectionClose
 
 
-@tasks.method()
+@tasks.ws.method()
 async def sign_out(connection: Inject[Connection]) -> None:
     await connection.close(ConnectionClose.NORMAL, reason="Signed out")
 ```
@@ -39,7 +36,7 @@ Declare failures with `raises=`, like on an HTTP route. Raise the domain excepti
 a gate, a dependency or the handler:
 
 ```python
-from fastapi_canon import Error, Inject, WebSocket, gate
+from fastapi_canon import Error, Inject, Router, WebSocket, gate
 
 session_not_found = Error(error=SessionNotFound, status=404, code="session_not_found")
 
@@ -49,8 +46,10 @@ async def open_session(session_id: str, sessions: Inject[Sessions]) -> Session:
     return await sessions.open(session_id)
 
 
-session_events = WebSocket(
-    "/sessions/{session_id}/events", namespaces=[tasks], requires=open_session
+session_events = Router(
+    prefix="/sessions/{session_id}",
+    websocket=WebSocket("/events", requires=open_session),
+    include=[tasks],
 )
 ```
 
@@ -79,6 +78,7 @@ available when the block ends:
 ```python
 from contextlib import asynccontextmanager
 
+from fastapi_canon import Composition, Feature, WebSocket
 from fastapi_canon.websockets import Middleware
 
 
@@ -108,8 +108,10 @@ class GatewayMetrics(Middleware):
         logger.info("websocket connected endpoint=%s", connection.endpoint)
 
 
-tasks = WebSocketNamespace("tasks")
-socket = WebSocket("/ws", namespaces=[tasks], middleware=[GatewayMetrics()])
+composition = Composition(
+    features=[Feature(name="tasks", routers=[tasks])],
+    websocket=WebSocket(middleware=[GatewayMetrics()]),
+)
 ```
 
 Errors in middleware are logged and do not affect the request. See
@@ -158,7 +160,7 @@ Verify credentials with an [access gate](../../05-composition.md#access-gates). 
 `expires_at=` to close the connection when the login expires:
 
 ```python
-from fastapi_canon import Error, Inject, Router, authenticated
+from fastapi_canon import Error, Inject, Router, WebSocket, authenticated
 from starlette.requests import HTTPConnection
 
 
@@ -173,7 +175,10 @@ async def signed_in(connection: HTTPConnection, sessions: Inject[Sessions]) -> L
     return login
 
 
-router = Router(requires=[trusted_origin, signed_in])
+account = Router(
+    namespace="account",
+    websocket=WebSocket("/ws", requires=[trusted_origin, signed_in]),
+)
 ```
 
 `expires_at` returns a Unix timestamp in seconds. It only affects WebSockets, so

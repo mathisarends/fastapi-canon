@@ -39,10 +39,11 @@ scopes complete, and it owns one drain for all WebSocket connections.
 - Handlers: `Socket`, `TextSocket`, `BinarySocket`, `SocketMessage`, `BinaryInput`,
   `BinaryOutput`, `Connection` and `ConnectionClose`.
 - Settings: `SocketProtocol`, `Limits` and `Drain`.
+- Annotations: `WebSocketRoutes`, the type of `router.ws`.
 - Middleware: `Middleware`, `ConnectionScope`, `RequestScope`, `StreamScope` and the
   matching `ConnectionOutcome`, `RequestOutcome` and `StreamOutcome`.
 
-Import `WebSocket` and `WebSocketNamespace` from `fastapi_canon` only. JSON-RPC stays
+Import `WebSocket` from `fastapi_canon` only. JSON-RPC stays
 the wire format, but server code no longer names it.
 
 `CanonResponse` keeps its prefix, because `Response` would hide FastAPI's class.

@@ -31,7 +31,6 @@ APPLICATION_NAMES = {
     "Service",
     "ServiceScope",
     "WebSocket",
-    "WebSocketNamespace",
     "__version__",
     "authenticated",
     "check_app",
@@ -53,7 +52,7 @@ def test_root_exports_only_application_building_names() -> None:
     assert set(dir(fastapi_canon)) >= APPLICATION_NAMES
     assert all(hasattr(fastapi_canon, name) for name in APPLICATION_NAMES)
     assert not hasattr(fastapi_canon, "APIRouter")
-    assert not {"WebSocket", "WebSocketNamespace"} & set(dir(websockets))
+    assert "WebSocket" not in dir(websockets)
 
 
 def test_canon_response_can_be_the_first_canon_import() -> None:

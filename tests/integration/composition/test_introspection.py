@@ -22,7 +22,6 @@ from fastapi_canon import (
     Inject,
     Router,
     WebSocket,
-    WebSocketNamespace,
     authenticated,
     gate,
     inspect_app,
@@ -520,7 +519,7 @@ def test_operations_list_their_effective_gates_on_every_transport() -> None:
 
     router = Router(prefix="/projects", namespace="projects")
     public = Router(prefix="/health", namespace="health")
-    channel = WebSocketNamespace("chat")
+    chat = Router(namespace="chat", websocket=WebSocket("/ws"))
 
     @router.get("", requires=admin)
     async def list_projects() -> list[str]:
@@ -534,11 +533,11 @@ def test_operations_list_their_effective_gates_on_every_transport() -> None:
     async def messages(message: str) -> str:
         return message
 
-    @channel.method(requires=admin)
+    @chat.ws.method(requires=admin)
     async def write() -> str:
         return "written"
 
-    @channel.stream()
+    @chat.ws.stream()
     async def updates() -> AsyncIterator[int]:
         yield 1
 
@@ -546,7 +545,7 @@ def test_operations_list_their_effective_gates_on_every_transport() -> None:
     async def get() -> str:
         return "ok"
 
-    router.include_websocket(WebSocket("/ws", namespaces=[channel]))
+    router.include_router(chat)
     app = Composition(
         features=[
             Feature(name="projects", routers=[router]),

@@ -9,7 +9,6 @@ from fastapi_canon import (
     Inject,
     Router,
     WebSocket,
-    WebSocketNamespace,
 )
 from fastapi_canon.websockets import (
     BinaryInput,
@@ -51,23 +50,36 @@ BROWSER_NOT_FOUND = Error(
 )
 
 
-tasks = WebSocketNamespace("tasks")
+tasks = Router(
+    namespace="tasks",
+    websocket=WebSocket("/automation/ws", name="production"),
+)
 # Declared for the contract; clients without a binding get a generic socket.
 CDP = SocketProtocol(name="cdp", version="1.3")
 
-tabs = WebSocketNamespace("browser.tabs")
-screencast = WebSocketNamespace("browser.screencast")
+tabs = Router(
+    namespace="browser.tabs",
+    websocket=WebSocket("/browser/ws", name="browser"),
+)
+screencast = Router(
+    namespace="browser.screencast",
+    websocket=WebSocket(
+        "/browser/stream",
+        name="streaming",
+        subprotocol="fastapi_canon.integrations.websockets.jsonrpc",
+    ),
+)
 
 _tasks: dict[str, Task] = {}
 _subscribers: set[asyncio.Queue[Task]] = set()
 
 
-@tasks.method("list", summary="List all tasks.")
+@tasks.ws.method("list", summary="List all tasks.")
 async def list_tasks() -> TaskList:
     return TaskList(tasks=list(_tasks.values()))
 
 
-@tasks.method(summary="Create a task.")
+@tasks.ws.method(summary="Create a task.")
 async def create(title: str) -> Task:
     task = Task(id=str(len(_tasks) + 1), title=title)
     _tasks[task.id] = task
@@ -78,12 +90,12 @@ async def create(title: str) -> Task:
     return task
 
 
-@tasks.method(summary="Delete a task.")
+@tasks.ws.method(summary="Delete a task.")
 async def delete(task_id: str) -> bool:
     return _tasks.pop(task_id, None) is not None
 
 
-@tasks.stream(summary="Stream task updates.")
+@tasks.ws.stream(summary="Stream task updates.")
 async def updated() -> AsyncIterator[TaskUpdated]:
     # Each reader keeps the latest creation while it is busy.
     queue: asyncio.Queue[Task] = asyncio.Queue(maxsize=1)
@@ -95,12 +107,12 @@ async def updated() -> AsyncIterator[TaskUpdated]:
         _subscribers.remove(queue)
 
 
-@tabs.method(summary="Open a browser tab.")
+@tabs.ws.method(summary="Open a browser tab.")
 async def open(url: str) -> Tab:
     return Tab(id="tab-1", url=url)
 
 
-@screencast.method(summary="Start the browser screencast.")
+@screencast.ws.method(summary="Start the browser screencast.")
 async def start(quality: int = 80) -> None:
     return None
 
@@ -159,20 +171,11 @@ async def cdp(socket: Inject[TextSocket]) -> None:
         await socket.send(message)
 
 
-tasks_socket = WebSocket("/automation/ws", namespaces=[tasks], name="production")
-tabs_socket = WebSocket("/browser/ws", namespaces=[tabs], name="browser")
-screencast_socket = WebSocket(
-    "/browser/stream",
-    namespaces=[screencast],
-    name="streaming",
-    subprotocol="fastapi_canon.integrations.websockets.jsonrpc",
-)
 app = Composition(
     features=[
         Feature(
             name="automation",
-            routers=[frames_router, cdp_router],
-            sockets=[tasks_socket, tabs_socket, screencast_socket],
+            routers=[frames_router, cdp_router, tasks, tabs, screencast],
         ),
     ]
 ).build(FastAPI(title="Automation", description="Typed JSON-RPC API."))

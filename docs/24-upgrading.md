@@ -30,7 +30,8 @@ that changed.
 | Install | The `sse` and `websockets` extras | Remove them. The base install includes both. |
 | Clients | `sse` and `websockets` commands, `rpcgen.toml` | [`fastapi-canon generate`](#move-standalone-clients-to-generate) |
 | Clients | A short `package` on a Python target | The full import path, such as `acme.projects_client` |
-| WebSockets | `RpcChannel`, `WebSocketChannel`, `include_channel()`, `CanonWebSocketRouter` | [`WebSocket` and `WebSocketNamespace`](#update-websocket-applications) |
+| WebSockets | `RpcChannel`, `WebSocketChannel`, `include_channel()`, `CanonWebSocketRouter` | [`Router` and `WebSocket`](#update-websocket-applications) |
+| WebSockets | `WebSocketNamespace`, `Feature(sockets=...)`, `router.include_websocket()` | [`@router.ws.method()` and `Router(websocket=...)`](#move-websocket-operations-onto-routers) |
 
 Then regenerate contracts and clients and
 [replace the RPC names](integrations/websockets/11-migration.md#replace-rpc-names).
@@ -48,8 +49,18 @@ between and [replace the standalone server API](integrations/websockets/11-migra
 | `CanonRouter` | `Router` |
 | `composition.apply(app)` | `composition.build(app)` |
 | `python -m fastapi_canon.check_error_contracts src` | `fastapi-canon check errors src` |
-| `@channel.event()` | `@tasks.stream()` on a namespace, [opened by the client](integrations/websockets/02-message-streams.md) |
+| `@channel.event()` | `@tasks.ws.stream()` on a router, [opened by the client](integrations/websockets/02-message-streams.md) |
 | `RpcError` subclass with `rpc_code` | [`Error`](integrations/websockets/07-errors.md) in `raises=`. The numeric code is always `-32000`. |
+
+## Move WebSocket operations onto routers
+
+Apply the [replacements](integrations/websockets/11-migration.md#move-operations-onto-routers), then:
+
+- Keep paths and operation names to preserve generated clients.
+- Router `requires=` runs [for each call or at the handshake](20-routers.md#protect-websocket-operations),
+  and operations inherit router `raises=`.
+- Replace `dependencies=` with `requires=` on a router that joins a connection
+  declared above it.
 
 ## Upgrade to 0.45.0
 
@@ -100,11 +111,10 @@ Then replace:
 
 | Previous | Replacement |
 | --- | --- |
-| `CanonWebSocketRouter(path, namespaces=...)` | `WebSocket(path, namespaces=...)` in `Feature(sockets=...)` or `router.include_websocket(socket)` |
-| `WebSocket(path, default_namespace="tasks")`, `socket.namespace("tasks")` | [`tasks = WebSocketNamespace("tasks")`](integrations/websockets/01-services.md#namespaces) and `WebSocket(path, namespaces=[tasks])` |
-| `@socket.method()`, `@socket.stream()` | `@tasks.method()`, `@tasks.stream()`. Use `WebSocketNamespace()` for names without a prefix. |
-| `connection=` on `WebSocket` | `connection=` on `WebSocketNamespace` |
-| `group.include_namespace(tasks)` | `group.namespace("tasks")`, or the full name in `WebSocketNamespace("group.tasks")` |
+| `CanonWebSocketRouter(path, namespaces=...)` | [`Router(websocket=WebSocket(path))`](20-routers.md#give-a-router-its-own-websocket) |
+| `WebSocket(path, default_namespace="tasks")`, `socket.namespace("tasks")` | `tasks = Router(namespace="tasks")` |
+| `@socket.method()`, `@socket.stream()` | `@tasks.ws.method()`, `@tasks.ws.stream()`. Omit `namespace=` for names without a prefix. |
+| `group.include_namespace(tasks)` | `Router(namespace="group.tasks")`, included in the `group` router |
 | `router.stream(...)` and `router.socket(...)` on it | [`@router.stream`](integrations/websockets/04-streams.md) and [`@router.socket`](integrations/websockets/05-sockets.md) on a Canon `Router` |
 | `RpcError` subclass, `RpcErrorBinding` | [`Error`](integrations/websockets/07-errors.md) with `extensions=` for typed fields |
 | `rejects=`, `closes=`, `rejections=`, `error_mapper=` | [`raises=`](integrations/websockets/03-connections-and-events.md#report-connection-failures) |
@@ -136,7 +146,7 @@ Then check clients, dashboards and tests:
 - Pass the composed app to the in-memory test clients. A refused handshake raises
   `HandshakeRejected` when you enter the client.
 
-Import `WebSocket` and `WebSocketNamespace` from `fastapi_canon` only. In
+Import `WebSocket` from `fastapi_canon` only. In
 `fastapi_canon.websockets`, drop the `Rpc` prefix from `RpcConnectionClose` and the
 scope and outcome types. These names change further:
 
@@ -247,19 +257,16 @@ Close PostgreSQL transactions before [test teardown](09-database.md#isolated-tes
 
 ### WebSocket endpoints
 
-Move the path from `router.include_channel` to `WebSocket` and pass the group in
-`namespaces=`. Register the socket after declaring its handlers, as in
+Move the path from `router.include_channel` to `Router(websocket=WebSocket(path))`
+and declare the handlers on that router, as in
 [the current replacements](#update-websocket-applications).
 
-- To keep a router's prefix and gates, use `router.include_websocket(socket)`
-  and keep `Feature(routers=[router])`.
 - Remove unmatched braces from RPC paths. For example, change `/{id}}` to
   `/{id}`.
-- Use `WebSocketNamespace("projects")` for `projects.rename` and
-  `WebSocketNamespace("tasks.projects")` if the existing name is
+- Use `Router(namespace="projects")` for `projects.rename` and
+  `Router(namespace="tasks.projects")` if the existing name is
   `tasks.projects.rename`.
-- Replace `include_channels` with one `WebSocket` that lists
-  [every group](04-websockets.md#share-a-socket-across-namespaces) in `namespaces=`.
+- Replace `include_channels` with one router that includes every group.
 - Keep the same path, namespace and endpoint name to preserve generated clients.
 - If you also use FastAPI's connection type, import it as
   `from fastapi import WebSocket as FastAPIWebSocket`.

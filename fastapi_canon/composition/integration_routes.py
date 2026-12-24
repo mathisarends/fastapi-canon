@@ -26,7 +26,12 @@ from fastapi_canon.routing import (
 from fastapi_canon.traversal import iter_contract_routes
 
 from .bindings import Availability, uses_external_container
-from .configuration import CompositionConfig, gate_results
+from .configuration import (
+    CompositionConfig,
+    composition_routers,
+    gate_results,
+    owned_routers,
+)
 from .installation import Installation
 
 
@@ -153,8 +158,8 @@ def _required_gates(
     required: set[Depends] = set()
     if declared.router_factory is not None:
         required.update(declared.router_factory().dependencies)
+    routers = (*routers, *composition_routers(declared))
     for feature in declared.all_features:
-        routers = (*routers, *feature.all_routers)
         for part in feature.all_integrations:
             if isinstance(part, IntegrationRoute):
                 required.update(getattr(part, "dependencies", ()))
@@ -177,15 +182,12 @@ def _attached_entries(
         if attached_route(getattr(route, "endpoint", None)) is not None
     ]
     owners: list[str] = []
-    for feature in composition.all_features:
-        for router in feature.all_routers:
-            owners.extend(
-                feature.name
-                for _, route in iter_contract_routes(
-                    router.routes, include_mounts=False
-                )
-                if attached_route(getattr(route, "endpoint", None)) is not None
-            )
+    for feature, router in owned_routers(composition):
+        owners.extend(
+            feature.name
+            for _, route in iter_contract_routes(router.routes, include_mounts=False)
+            if attached_route(getattr(route, "endpoint", None)) is not None
+        )
     if owners:
         wrapper = APIRouter(prefix=app.router.prefix)
         for router in routers:

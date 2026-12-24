@@ -23,7 +23,7 @@ from fastapi_canon.error import ErrorCatalog
 from fastapi_canon.errors import ErrorConfigurationError, FeatureConfigurationError
 from fastapi_canon.traversal import iter_contract_mounts, iter_contract_routes
 
-from .configuration import CompositionConfig
+from .configuration import CompositionConfig, composition_routers, owned_routers
 from .introspection import FeatureSource, describe_composition, operation_headers
 from .providers import reject_duplicate_contributions
 from .responses import raw_get_response_issues
@@ -39,9 +39,9 @@ def prepare_feature_routers(
 ) -> tuple[APIRouter, ...]:
     reject_duplicate_contributions(composition.all_features, "routers", "router")
     return prepare_routers(
-        flatten_routers(composition.all_features),
+        composition_routers(composition),
         composition.router_factory,
-        lambda prefix: validate_websocket_paths(app, composition.all_features, prefix),
+        lambda prefix: validate_websocket_paths(app, composition, prefix),
     )
 
 
@@ -74,22 +74,14 @@ def prepare_routers(
     return (wrapper,)
 
 
-def flatten_routers(features: tuple[Feature, ...]) -> tuple[APIRouter, ...]:
-    routers: list[APIRouter] = []
-    for feature in features:
-        routers.extend(feature.all_routers)
-    return tuple(routers)
-
-
 def validate_websocket_paths(
-    app: FastAPI, features: tuple[Feature, ...], prefix: str
+    app: FastAPI, composition: CompositionConfig, prefix: str
 ) -> None:
     sources = [("<application>", "", app.router)]
-    for feature in features:
-        sources.extend(
-            (feature.name, app.router.prefix + prefix, router)
-            for router in feature.all_routers
-        )
+    sources.extend(
+        (feature.name, app.router.prefix + prefix, router)
+        for feature, router in owned_routers(composition)
+    )
     seen: dict[str, _WebSocketClaim] = {}
     for owner, shared_prefix, router in sources:
         for path, route in iter_contract_routes(router.routes, include_mounts=False):
@@ -186,6 +178,11 @@ def describe_features(
         application_router=app.router,
         service=composition.service,
         mounts=mounts,
+        shared_websocket=(
+            None
+            if composition.shared_websocket is None
+            else composition.shared_websocket.router
+        ),
     )
 
 
@@ -261,7 +258,7 @@ def check_http_paths(
     if prepared_router is not None:
         owners: list[str] = []
         for feature in features:
-            for router in feature.all_routers:
+            for router in feature.routers:
                 owners.extend(
                     feature.name
                     for _, route in iter_contract_routes(

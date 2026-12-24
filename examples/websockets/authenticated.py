@@ -8,8 +8,8 @@ from fastapi_canon import (
     Error,
     Feature,
     Inject,
+    Router,
     WebSocket,
-    WebSocketNamespace,
     authenticated,
     gate,
 )
@@ -68,17 +68,19 @@ async def signed_in(connection: HTTPConnection, sessions: Inject[Sessions]) -> L
     return login
 
 
-account = WebSocketNamespace("account")
+account = Router(
+    namespace="account",
+    websocket=WebSocket("/ws", requires=[trusted_origin, signed_in]),
+)
 
 
-@account.method()
+@account.ws.method()
 async def whoami(identity: Inject[RequestIdentity]) -> str:
     return identity.login.user
 
 
 def create_app() -> FastAPI:
-    ws = WebSocket("/ws", namespaces=[account], requires=[trusted_origin, signed_in])
-    feature = Feature(name="account", sockets=[ws], providers=[Dependencies])
+    feature = Feature(name="account", routers=[account], providers=[Dependencies])
     return Composition(features=(feature,)).build(FastAPI())
 
 

@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi_canon import Composition, Feature, WebSocket, WebSocketNamespace
+from fastapi_canon import Composition, Feature, Router
 from fastapi_canon.websockets.testing import (
     InMemoryClientSocket,
     InMemorySocketFactory,
@@ -54,27 +54,26 @@ class _Report(BaseModel):
     results: list[_RequestResult]
 
 
-bench = WebSocketNamespace("bench")
+def _application() -> FastAPI:
+    bench = Router(namespace="bench")
+
+    @bench.ws.method()
+    async def echo(params: Echo) -> Echo:
+        return params
+
+    @bench.ws.method()
+    async def plain(params: PlainEcho) -> PlainEcho:
+        return params
+
+    @bench.ws.method()
+    async def items(params: Echo) -> list[Echo]:
+        return [params] * 10
+
+    composition = Composition(features=[Feature(name="bench", routers=[bench])])
+    return composition.build(FastAPI())
 
 
-@bench.method()
-async def echo(params: Echo) -> Echo:
-    return params
-
-
-@bench.method()
-async def plain(params: PlainEcho) -> PlainEcho:
-    return params
-
-
-@bench.method()
-async def items(params: Echo) -> list[Echo]:
-    return [params] * 10
-
-
-endpoint = WebSocket("/ws", namespaces=[bench])
-composition = Composition(features=[Feature(name="bench", sockets=[endpoint])])
-app = composition.build(FastAPI())
+app = _application()
 
 
 def _frame(request_id: int, method: str, length: int) -> str:

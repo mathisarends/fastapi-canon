@@ -1,4 +1,4 @@
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import chain
 from typing import Any
@@ -9,7 +9,11 @@ from fastapi.params import Depends
 from pydantic import JsonValue
 
 from fastapi_canon.diagnostics import CheckIssue, CheckResult, qualified_name
-from fastapi_canon.integration import IntegrationRoute, RouteContext
+from fastapi_canon.integration import (
+    IntegrationRoute,
+    RouteContext,
+    attached_route,
+)
 from fastapi_canon.traversal import iter_contract_routes
 
 from .endpoints import (
@@ -37,12 +41,33 @@ class OpenRpcExporter:
             app, base_url=base_url, registered_routes=routes
         )
 
+    def export_features(
+        self,
+        app: FastAPI,
+        routes: Sequence[tuple[str, Any]],
+        *,
+        base_url: str,
+        features: Collection[str],
+    ) -> dict[str, JsonValue] | None:
+        from .schema import export_websocket_contract
+
+        hidden: dict[str, frozenset[str]] = {}
+        for path, route in routes:
+            declared = attached_route(getattr(route, "endpoint", None))
+            owners = getattr(declared, "operation_owners", {})
+            hidden[path] = frozenset(
+                name for name, owner in owners.items() if owner not in features
+            )
+        return export_websocket_contract(
+            app, base_url=base_url, registered_routes=routes, hidden=hidden
+        )
+
 
 OPENRPC = OpenRpcExporter()
 
 
 class RegisteredRoute(IntegrationRoute):
-    __slots__ = ("_roots", "_streams", "operation_gates")
+    __slots__ = ("_roots", "_streams", "operation_gates", "operation_owners")
 
     def __init__(
         self,
@@ -54,6 +79,7 @@ class RegisteredRoute(IntegrationRoute):
         self._roots = roots
         self._streams = streams
         self.operation_gates = operation_gates
+        self.operation_owners: Mapping[str, str] = {}
 
     @property
     def contract(self) -> OpenRpcExporter:
@@ -105,7 +131,9 @@ class RegisteredRoute(IntegrationRoute):
                         f"WebSocket method {method!r} injects {qualified} without an "
                         "APP/SESSION/REQUEST binding",
                         "Register the default-component service in a feature provider.",
-                        feature_names=(context.feature,),
+                        feature_names=(
+                            self.operation_owners.get(method, context.feature),
+                        ),
                         locations=(f"WEBSOCKET {context.path} ({method})", qualified),
                     )
                 )

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi_canon import Error, Inject, WebSocketNamespace
+from fastapi_canon import Error, Inject
 from fastapi_canon.error import ErrorRegistry
 from fastapi_canon.websockets import BinaryInput, BinaryOutput
 from fastapi_canon.websockets.codegen import (
@@ -18,7 +18,7 @@ from fastapi_canon.websockets.codegen import (
 )
 from fastapi_canon.websockets.codegen.writer import MANIFEST
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import binary_stream
+from fastapi_canon.websockets.namespace import WebSocketNamespace, binary_stream
 
 from tests.fixtures.contracts import WEBSOCKET_SERVER, contract_of
 from tests.fixtures.websockets import CamelModel

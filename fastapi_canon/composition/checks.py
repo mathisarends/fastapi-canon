@@ -42,6 +42,7 @@ from .bindings import (
 from .configuration import (
     CompositionConfig,
     background_plan,
+    composition_routers,
     require_enabled_integrations,
 )
 from .integration_routes import (
@@ -69,7 +70,6 @@ from .routes import (
     check_http_paths,
     check_operation_ids,
     describe_features,
-    flatten_routers,
     prepare_feature_routers,
     run_feature_checks,
     validated_schema,
@@ -367,7 +367,7 @@ class _CheckComposition:
         routers = (
             self.routers
             if self.routers is not None
-            else flatten_routers(self.composition.all_features)
+            else composition_routers(self.composition)
         )
         if self._app is not None:
             routers = (self.app.router, *routers)

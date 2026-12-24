@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import TypedDict, cast
 
+from fastapi import APIRouter
+
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import (
     BuiltinIntegration,
@@ -39,6 +41,16 @@ class FeatureContributions:
     webrtc: tuple[WebRtcPart, ...]
     integrations: tuple[IntegrationPart, ...]
     all_integrations: tuple[IntegrationPart, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SharedWebSocket:
+    router: APIRouter
+    owners: Mapping[str, str]
+
+    @property
+    def features(self) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(self.owners.values()))
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

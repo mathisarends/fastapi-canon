@@ -9,6 +9,7 @@ from .middleware import (
     StreamOutcome,
     StreamScope,
 )
+from .operations import WebSocketRoutes
 from .sockets import BinarySocket, Socket, SocketMessage, SocketProtocol, TextSocket
 from .streams import BinaryInput, BinaryOutput
 
@@ -31,4 +32,5 @@ __all__ = [
     "StreamOutcome",
     "StreamScope",
     "TextSocket",
+    "WebSocketRoutes",
 ]

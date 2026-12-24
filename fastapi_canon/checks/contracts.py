@@ -12,17 +12,12 @@ from .analysis import (
     HTTP_ROUTE_METHODS,
     MESSAGE_STREAM,
     WEBSOCKET_METHOD,
+    WEBSOCKET_OPERATIONS,
     ContractAnalyzer,
     ExceptionFlow,
     UnknownValue,
 )
-from .source import (
-    NAMESPACE_DECLARATIONS,
-    NamespaceMount,
-    SourceDefinition,
-    SourceIndex,
-    ToolRegistration,
-)
+from .source import SourceDefinition, SourceIndex, ToolRegistration
 from .syntax import keyword_value
 
 _API_ROUTERS = frozenset(
@@ -42,9 +37,10 @@ _MCP_SERVERS = frozenset(
 )
 _MCP_TOOL = "tool"
 _MCP_EXCEPTIONS = ("fastmcp.exceptions.FastMCPError", "mcp.MCPError")
+_SOCKET_OPERATIONS = frozenset({"fastapi_canon.websockets.operations.WebSocketRoutes"})
 _HANDLER_OWNERS = {
-    WEBSOCKET_METHOD: NAMESPACE_DECLARATIONS,
-    MESSAGE_STREAM: NAMESPACE_DECLARATIONS | _API_ROUTERS,
+    WEBSOCKET_METHOD: _SOCKET_OPERATIONS,
+    MESSAGE_STREAM: _SOCKET_OPERATIONS | _API_ROUTERS,
     "socket": _API_ROUTERS,
     _MCP_TOOL: _MCP_SERVERS,
     "resource": _MCP_SERVERS,
@@ -170,6 +166,13 @@ class ContractReport:
             "unverified_reviews": [asdict(item) for item in self.unverified],
             "root_causes": [asdict(item) for item in self.root_causes],
         }
+
+
+def _declared(node: ast.Call, name: str) -> ast.expr | None:
+    value = keyword_value(node, name)
+    if isinstance(value, ast.Constant) and value.value is None:
+        return None
+    return value
 
 
 def _error_class(node: ast.Call) -> ast.expr | None:
@@ -330,17 +333,16 @@ class CheckContracts:
             function, decorator, "mcp" if mcp else "websocket"
         )
         if not nested:
-            contract = (
-                self.source.namespace_contract(target.value, function.module)
-                if owners >= NAMESPACE_DECLARATIONS
+            scope, owner = self.source.value(target.value, function.module)
+            router = (
+                self._operations_router(owner, scope)
+                if owners >= _SOCKET_OPERATIONS
                 else None
             )
-            if contract is not None:
-                self._websocket_operation(
-                    operation, function, decorator, contract=contract
-                )
+            if router is not None:
+                self.source.record_usage(frozenset({scope, router[0]}))
+                self._websocket_operation(operation, function, decorator, router=router)
                 return operation
-            scope, owner = self.source.value(target.value, function.module)
             if (
                 isinstance(owner, ast.Call)
                 and self.source.resolve(owner.func, scope) in owners
@@ -372,9 +374,14 @@ class CheckContracts:
         definition = self.source.definition(name or "")
         if definition is not None and definition.owner is None:
             return True
-        receiver = self.source.receiver(
-            target.value, function.module, function.enclosing
-        )
+        subject = target.value
+        if (
+            owners >= _SOCKET_OPERATIONS
+            and isinstance(subject, ast.Attribute)
+            and subject.attr == WEBSOCKET_OPERATIONS
+        ):
+            subject, owners = subject.value, _API_ROUTERS
+        receiver = self.source.receiver(subject, function.module, function.enclosing)
         order = self.source.mro(receiver) if receiver else None
         return order is not None and not owners.intersection(order)
 
@@ -433,71 +440,105 @@ class CheckContracts:
             and self.source.resolve(response_class, module) in _EVENT_STREAM_RESPONSES
         )
 
+    def _operations_router(
+        self, owner: ast.expr, module: str
+    ) -> tuple[str, ast.Call] | None:
+        module, owner = self.source.aliased(owner, module)
+        if not isinstance(owner, ast.Attribute) or owner.attr != WEBSOCKET_OPERATIONS:
+            return None
+        scope, router = self.source.value(owner.value, module)
+        if (
+            isinstance(router, ast.Call)
+            and self.source.resolve(router.func, scope) in _API_ROUTERS
+        ):
+            return scope, router
+        return None
+
     def _websocket_operation(
         self,
         operation: _CheckOperation,
         function: SourceDefinition,
         decorator: ast.expr,
         *,
-        contract: tuple[str, list[tuple[str, ast.Call]]],
+        router: tuple[str, ast.Call],
     ) -> None:
-        declaration, namespaces = contract
-        self.source.record_usage(frozenset({namespaces[-1][0]}))
-        if declaration == "incomplete":
-            self._unknown(
-                operation,
-                "WebSocket namespace subclass contracts require runtime class or constructor execution",
-            )
-            return
         call = decorator if isinstance(decorator, ast.Call) else None
         target = call.func if call is not None else decorator
+        iterated = isinstance(target, ast.Attribute) and target.attr == MESSAGE_STREAM
+        routers = [*self._router_ancestors(router[1], operation), router]
+        owner = max(
+            (
+                index
+                for index, (_, layer) in enumerate(routers)
+                if _declared(layer, "websocket") is not None
+            ),
+            default=None,
+        )
+        if owner is None:
+            self._operation(
+                operation,
+                function,
+                call,
+                layers=routers,
+                admission=routers,
+                inherited=self._shared_errors(operation),
+                iterated=iterated,
+            )
+            return
+        scope, declaration = routers[owner]
+        socket = self._socket(_declared(declaration, "websocket"), scope, operation)
         self._operation(
             operation,
             function,
             call,
-            layers=namespaces,
-            inherited=self._socket_errors(namespaces, operation),
-            iterated=isinstance(target, ast.Attribute)
-            and target.attr == MESSAGE_STREAM,
+            layers=[*socket, *routers],
+            admission=routers[owner + 1 :],
+            connection=[*routers[: owner + 1], *socket],
+            iterated=iterated,
         )
 
-    def _socket_errors(
-        self, namespaces: Sequence[tuple[str, ast.Call]], operation: _CheckOperation
-    ) -> dict[str, str]:
-        for mount in self.source.unresolved_namespaces:
-            if self._mounted_errors(mount, operation):
-                operation.report(
-                    _Diagnostic(
-                        "CAN003",
-                        "namespaces= could not be resolved; list the namespaces",
-                        str(self.source.paths[mount.module]),
-                        mount.socket.lineno,
-                    )
-                )
-        declarations = [declaration for _, declaration in namespaces]
-        mounts = self.source.namespace_mounts(declarations)
-        if not mounts:
+    def _shared_errors(self, operation: _CheckOperation) -> dict[str, str]:
+        declared: list[dict[str, str]] = []
+        for shared in self.source.shared_sockets:
+            touched = self.source.touched
+            self._expanded(shared.composition, operation)
+            value = _declared(shared.composition, "websocket")
+            socket = self._socket(value, shared.module, operation)
+            errors: dict[str, str] = {}
+            for scope, layer in socket:
+                errors = self._errors(keyword_value(layer, "raises"), scope, operation)
+            if errors:
+                self.source.record_usage(frozenset({shared.module}))
+            else:
+                self.source.reset_usage(set(touched))
+            declared.append(errors)
+        if not declared:
             return {}
-        first, *others = [self._mounted_errors(mount, operation) for mount in mounts]
+        first, *others = declared
         return {
             exception: error
             for exception, error in first.items()
             if all(exception in errors for errors in others)
         }
 
-    def _mounted_errors(
-        self, mount: NamespaceMount, operation: _CheckOperation
-    ) -> dict[str, str]:
-        touched = self.source.touched
-        self._expanded(mount.socket, operation)
-        errors = self._errors(
-            keyword_value(mount.socket, "raises"), mount.module, operation
-        )
-        if errors:
-            self.source.record_usage(frozenset({mount.module}))
-        else:
-            self.source.reset_usage(set(touched))
-        return errors
+    def _socket(
+        self, node: ast.expr | None, module: str, operation: _CheckOperation
+    ) -> list[tuple[str, ast.Call]]:
+        if node is None:
+            return []
+        socket = self.source.socket_declaration(node, module)
+        if socket is None:
+            operation.report(
+                _Diagnostic(
+                    "CAN003",
+                    "websocket= could not be resolved; pass WebSocket(...)",
+                    str(self.source.paths[module]),
+                    node.lineno,
+                )
+            )
+            return []
+        self._expanded(socket[1], operation)
+        return [socket]
 
     def _operation(
         self,
@@ -507,6 +548,7 @@ class CheckContracts:
         *,
         layers: Sequence[tuple[str, ast.Call]],
         admission: Sequence[tuple[str, ast.Call]] = (),
+        connection: Sequence[tuple[str, ast.Call]] = (),
         inherited: Mapping[str, str] = MappingProxyType({}),
         module: str | None = None,
         handshake: bool = False,
@@ -530,6 +572,13 @@ class CheckContracts:
             own = self._errors(keyword_value(decorator, "raises"), module, operation)
             declared.update(own)
         gate_flow = ExceptionFlow()
+        accepted: dict[str, str] = {}
+        for scope, layer in connection:
+            requirement = keyword_value(layer, "requires")
+            if requirement is not None:
+                gate_flow.extend(
+                    self._gates(requirement, scope, operation, declared=accepted)
+                )
         declarations = list(admission)
         if decorator is not None:
             declarations.append((module, decorator))
@@ -547,13 +596,14 @@ class CheckContracts:
             )
         if not handshake:
             declared = admitted
+        admitted = {**admitted, **accepted}
         catalog.update(admitted)
         contracts_known = not operation.diagnostics
         flow = self._analyzer.function(
             function, iterated=iterated, dependency_transport=operation.transport
         )
         flow.extend(self._dependencies(function, transport=operation.transport))
-        for scope, layer in declarations:
+        for scope, layer in (*connection, *declarations):
             gate_flow.extend(self._router_dependencies(layer, scope, operation))
         contracts_known = contracts_known and not any(
             self.source.uncertainties(scope) for scope in self.source.touched

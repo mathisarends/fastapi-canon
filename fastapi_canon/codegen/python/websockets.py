@@ -94,8 +94,10 @@ def websocket_transport(
     ):
         path = python_path(op)
         session: tuple[str, ...] = ()
+        server = ""
         if isinstance(op, RouteDecl | NotificationDecl) and op.session:
             session = path[: len(op.session.split("."))]
+            server = op.server or ""
             transports.flags.add("sessions")
         transports.methods.append(
             PythonMethod(
@@ -104,6 +106,7 @@ def websocket_transport(
                 binding=("websocket." if session else "ctx.websocket.")
                 + ".".join(path),
                 session=session,
+                server=server,
                 url=_url_method(op, path) if isinstance(op, SocketDecl) else None,
             )
         )

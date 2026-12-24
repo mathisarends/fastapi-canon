@@ -75,7 +75,9 @@ export class {{ client_name }} {
 {% endfor %}{% if servers | length == 1 %}      readonly url?: string | URL | undefined;
 {% endif %}{% if servers %}      readonly servers?: EndpointOverrides | undefined;
 {% endif %}      readonly lazy?: boolean | undefined;
-      /** Cancels eager connection establishment. */
+{% if app_sdk %}      /** Servers to open up front instead of all of them. */
+      readonly openServers?: readonly {{ "ServerName" if servers else "string" }}[] | undefined;
+{% endif %}      /** Cancels eager connection establishment. */
       readonly signal?: AbortSignal | undefined;
       readonly requestTimeoutMs?: number | null | undefined;
       readonly heartbeatIntervalMs?: number | null | undefined;
@@ -168,7 +170,7 @@ export class {{ client_name }} {
       options.signal?.addEventListener("abort", abort, { once: true });
       try {
         options.signal?.throwIfAborted();
-        await pool.openAll();
+        await pool.openAll({% if app_sdk %}options.openServers{% endif %});
         options.signal?.throwIfAborted();
       } catch (error) {
         await pool.close();

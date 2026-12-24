@@ -124,6 +124,7 @@ architecture:
         - fastapi_canon.composition
         - fastapi_canon.routing.api_router
         - fastapi_canon.routing.websocket_router
+        - fastapi_canon.routing.connections
         - fastapi_canon.routing.injected_route
     analysis:
       may_depend_on: [values]

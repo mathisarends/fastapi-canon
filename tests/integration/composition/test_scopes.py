@@ -28,7 +28,6 @@ from fastapi_canon import (
     Scoped,
     ServiceScope,
     WebSocket,
-    WebSocketNamespace,
     authenticated,
 )
 from fastapi_canon.errors import FeatureConfigurationError
@@ -82,11 +81,10 @@ def test_overlapping_streams_open_fresh_scopes_with_their_own_actor() -> None:
         def reads(self, container: AsyncContainer) -> ServiceScope[Read]:
             return ServiceScope(container, Read)
 
-    router = Router(requires=signed_in)
-    channel = WebSocketNamespace()
+    router = Router(requires=signed_in, websocket=WebSocket("/ws"))
 
     @router.get("/events", response_class=EventSourceResponse)
-    @channel.stream()
+    @router.ws.stream()
     async def events(
         reads: Inject[ServiceScope[Read]], read: Inject[Scoped[Read]]
     ) -> AsyncIterator[str]:
@@ -102,8 +100,6 @@ def test_overlapping_streams_open_fresh_scopes_with_their_own_actor() -> None:
             resume.set()
         yield await read()
 
-    endpoint = WebSocket("/ws", namespaces=[channel])
-    router.include_websocket(endpoint)
     app = Composition(
         features=[Feature(name="events", routers=[router], providers=[Services])]
     ).build(FastAPI())

@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 from fastapi import FastAPI
-from fastapi_canon import Router, WebSocket, WebSocketNamespace, export_contracts
+from fastapi_canon import Composition, Feature, Router, export_contracts
 from fastapi_canon.websockets.codegen import (
     TypeScriptClientOptions,
     generate_typescript_client,
@@ -16,6 +16,7 @@ from fastapi_canon.websockets.codegen import (
 )
 from fastapi_canon.websockets.codegen.writer import MANIFEST
 from fastapi_canon.websockets.definition import ServiceDefinition
+from fastapi_canon.websockets.namespace import WebSocketNamespace
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
 from tests.fixtures.contracts import contract_of
@@ -555,29 +556,26 @@ def test_default_model_and_directional_aliases_compile_for_both_websocket_calls(
         model_config = ConfigDict(validate_by_name=True, validate_by_alias=False)
         limit: int = Field(alias="maxItems")
 
-    channel = WebSocketNamespace("tasks")
+    tasks = Router(namespace="tasks")
     default_page = Page(limit=10)
 
     class Counts(RootModel[dict[str, int]]):
         pass
 
-    @channel.method()
+    @tasks.ws.method()
     async def totals(counts: Counts) -> Counts:
         return counts
 
-    @channel.method()
+    @tasks.ws.method()
     async def search(page: Page = default_page) -> Page:
         return page
 
-    @channel.stream()
+    @tasks.ws.stream()
     async def pages(page: Page = default_page) -> AsyncIterator[Page]:
         yield page
 
-    router = Router()
-    socket = WebSocket("/ws", namespaces=[channel])
-    router.include_websocket(socket)
-    app = FastAPI()
-    app.include_router(router)
+    feature = Feature(name="tasks", routers=[tasks])
+    app = Composition(features=[feature]).build(FastAPI())
     document = export_contracts(app, kinds=["openrpc"]).openrpc
     assert document is not None
     generate_typescript_client(

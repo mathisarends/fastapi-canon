@@ -38,6 +38,7 @@ class SdkOperation:
     imports: frozenset[str]
     doc: str = ""
     session: tuple[str, ...] | None = None
+    server: str | None = None
     url: Self | None = None
 
 

@@ -2,8 +2,8 @@ from collections.abc import AsyncIterator
 from typing import Annotated, Literal, TypeAliasType
 
 import pytest
-from fastapi_canon import WebSocketNamespace
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
+from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.openrpc import render_openrpc
 from pydantic import AliasPath, BaseModel, Field, create_model
 

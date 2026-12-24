@@ -28,6 +28,7 @@ from .websocket_router import WebSocketRouter
 if TYPE_CHECKING:
     from fastapi_canon.error import AnyError
     from fastapi_canon.response import CanonResponse
+    from fastapi_canon.websockets.namespace import WebSocket
 
 
 class Router(WebSocketRouter):
@@ -35,10 +36,11 @@ class Router(WebSocketRouter):
         self,
         *,
         include: Sequence[FastAPIRouter] = (),
+        websocket: WebSocket | None = None,
         **kwargs: Unpack[RouterOptions],
     ) -> None:
         kwargs.setdefault("route_class", InjectedRoute)
-        super().__init__(**kwargs)
+        super().__init__(websocket=websocket, **kwargs)
         if self.gate_dependencies:
             self.dependencies.insert(0, admission_dependency(self.raises))
         if include:

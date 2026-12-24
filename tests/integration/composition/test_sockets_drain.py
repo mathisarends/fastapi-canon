@@ -6,14 +6,7 @@ from dishka import Provider, Scope
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from fastapi_canon import (
-    Composition,
-    Feature,
-    Inject,
-    Router,
-    WebSocket,
-    WebSocketNamespace,
-)
+from fastapi_canon import Composition, Feature, Inject, Router, WebSocket
 from fastapi_canon.errors import ContainerUnavailableError, FeatureConfigurationError
 from fastapi_canon.websockets import Drain
 from fastapi_canon.websockets.testing import WebSocketTestClient
@@ -24,14 +17,13 @@ class Settings:
 
 
 def websocket_feature(path: str = "/ws") -> Feature:
-    system = WebSocketNamespace("system")
+    system = Router(namespace="system", websocket=WebSocket(path))
 
-    @system.method()
+    @system.ws.method()
     async def ping() -> str:
         return "pong"
 
-    socket = WebSocket(path, namespaces=[system])
-    return Feature(name=path.strip("/"), sockets=[socket])
+    return Feature(name=path.strip("/"), routers=[system])
 
 
 def operations_feature() -> Feature:

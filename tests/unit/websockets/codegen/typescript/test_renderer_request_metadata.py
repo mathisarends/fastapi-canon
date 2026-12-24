@@ -3,12 +3,12 @@ import subprocess
 from copy import deepcopy
 from textwrap import dedent
 
-from fastapi_canon import WebSocketNamespace
 from fastapi_canon.websockets.adapters.opentelemetry import OpenTelemetry
 from fastapi_canon.websockets.codegen import (
     TypeScriptClientOptions,
     render_typescript_client,
 )
+from fastapi_canon.websockets.namespace import WebSocketNamespace
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter

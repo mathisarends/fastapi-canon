@@ -5,7 +5,6 @@ from pathlib import Path
 from typing import Annotated
 
 import pytest
-from fastapi_canon import WebSocketNamespace
 from fastapi_canon.websockets import SocketProtocol
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
@@ -17,6 +16,7 @@ from fastapi_canon.websockets.codegen import (
 )
 from fastapi_canon.websockets.codegen.bindings import bind_sockets
 from fastapi_canon.websockets.definition import ServiceDefinition
+from fastapi_canon.websockets.namespace import WebSocketNamespace
 from pydantic import Field
 
 from tests.fixtures.contracts import contract_of

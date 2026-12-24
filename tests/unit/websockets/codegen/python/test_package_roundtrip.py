@@ -6,11 +6,11 @@ from types import ModuleType
 from typing import Annotated, Any, Literal
 
 import pytest
-from fastapi_canon import WebSocketNamespace
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     generate_python_client,
 )
+from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.openrpc import render_openrpc
 from fastapi_canon.websockets.server import WebSocketServer
 from pydantic import BaseModel, ConfigDict, Field, RootModel

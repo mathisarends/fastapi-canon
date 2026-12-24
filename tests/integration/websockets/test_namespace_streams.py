@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 import uvicorn
 
-from fastapi_canon import Router, WebSocket, WebSocketNamespace, export_contracts
+from fastapi_canon import Router, export_contracts
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     TypeScriptClientOptions,
@@ -31,9 +31,9 @@ async def test_context_opens_before_first_value_and_closes_its_generator(
     tmp_path: Path,
 ) -> None:
     started, stopped = (asyncio.Event(), asyncio.Event())
-    channel = WebSocketNamespace("jobs")
+    router = Router(namespace="jobs")
 
-    @channel.stream()
+    @router.ws.stream()
     async def progress(params: Params) -> AsyncIterator[int]:
         started.set()
         try:
@@ -42,9 +42,6 @@ async def test_context_opens_before_first_value_and_closes_its_generator(
         finally:
             stopped.set()
 
-    router = Router()
-    socket = WebSocket("/ws", namespaces=[channel])
-    router.include_websocket(socket)
     async with asyncio.timeout(5), _client(tmp_path, router) as client:
         async with client.jobs.progress(value=1):
             await started.wait()
@@ -55,16 +52,12 @@ async def test_context_opens_before_first_value_and_closes_its_generator(
 async def test_message_and_binary_streams_share_context_iteration(
     tmp_path: Path,
 ) -> None:
-    channel = WebSocketNamespace("results")
+    router = Router(namespace="results")
 
-    @channel.stream()
+    @router.ws.stream()
     async def numbers(params: Params) -> AsyncIterator[int]:
         yield params.value
         yield (params.value + 1)
-
-    router = Router(namespace="results")
-    socket = WebSocket("/ws", namespaces=[channel])
-    router.include_websocket(socket)
 
     @router.stream("/frames", content_type="application/octet-stream")
     async def frames() -> AsyncIterator[bytes]:
@@ -82,9 +75,9 @@ async def test_closing_stream_interrupts_a_pending_read_and_cleans_up(
     tmp_path: Path,
 ) -> None:
     stopped = asyncio.Event()
-    channel = WebSocketNamespace("jobs")
+    router = Router(namespace="jobs")
 
-    @channel.stream()
+    @router.ws.stream()
     async def progress() -> AsyncIterator[int]:
         try:
             yield 1
@@ -92,9 +85,6 @@ async def test_closing_stream_interrupts_a_pending_read_and_cleans_up(
         finally:
             stopped.set()
 
-    router = Router()
-    socket = WebSocket("/ws", namespaces=[channel])
-    router.include_websocket(socket)
     async with asyncio.timeout(5), _client(tmp_path, router) as client:
         async with client.jobs.progress() as stream:
             assert await anext(stream) == 1
@@ -119,13 +109,13 @@ async def test_client_close_cancels_stream_without_closing_borrowed_transport(
     tmp_path: Path,
 ) -> None:
     started, stopped = (asyncio.Event(), asyncio.Event())
-    channel = WebSocketNamespace("jobs")
+    router = Router(namespace="jobs")
 
-    @channel.method()
+    @router.ws.method()
     async def ping() -> str:
         return "pong"
 
-    @channel.stream()
+    @router.ws.stream()
     async def progress() -> AsyncIterator[int]:
         started.set()
         try:
@@ -134,9 +124,6 @@ async def test_client_close_cancels_stream_without_closing_borrowed_transport(
         finally:
             stopped.set()
 
-    router = Router()
-    socket = WebSocket("/ws", namespaces=[channel])
-    router.include_websocket(socket)
     async with asyncio.timeout(5), _client(tmp_path, router):
         sdk = importlib.import_module("stream_integration_client")
         document = json.loads((tmp_path / "openrpc.json").read_text("utf-8"))
@@ -159,9 +146,9 @@ async def test_stream_overflow_reports_failure_and_keeps_diagnostics(
 ) -> None:
     overflow, stopped = (asyncio.Event(), asyncio.Event())
     observations = []
-    channel = WebSocketNamespace("jobs")
+    router = Router(namespace="jobs")
 
-    @channel.stream()
+    @router.ws.stream()
     async def progress() -> AsyncIterator[int]:
         try:
             for value in range(12):
@@ -174,9 +161,6 @@ async def test_stream_overflow_reports_failure_and_keeps_diagnostics(
         observations.append((method, dropped, source))
         overflow.set()
 
-    router = Router()
-    socket = WebSocket("/ws", namespaces=[channel])
-    router.include_websocket(socket)
     options = {"notification_queue_size": 1, "on_overflow": record}
     async with (
         asyncio.timeout(5),
@@ -202,9 +186,9 @@ async def test_typescript_stream_disposal_cleans_up_a_real_server(
     if pnpm is None or node is None:
         pytest.skip("Node.js and pnpm are required")
     stopped = asyncio.Event()
-    channel = WebSocketNamespace("jobs")
+    router = Router(namespace="jobs")
 
-    @channel.stream()
+    @router.ws.stream()
     async def progress(params: Params) -> AsyncIterator[int]:
         try:
             yield params.value
@@ -213,9 +197,6 @@ async def test_typescript_stream_disposal_cleans_up_a_real_server(
         finally:
             stopped.set()
 
-    router = Router()
-    socket = WebSocket("/ws", namespaces=[channel])
-    router.include_websocket(socket)
     async with asyncio.timeout(20), _client(tmp_path, router):
         document = json.loads((tmp_path / "openrpc.json").read_text("utf-8"))
         output = tmp_path / "typescript"

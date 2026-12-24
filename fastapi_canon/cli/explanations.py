@@ -80,7 +80,7 @@ _EXPLANATIONS = {
     "CANON-029-WEBSOCKET-CHANNEL-ROUTING": _Explanation(
         "APIRouter.channel() and RpcChannel.socket() were removed.",
         "router.channel('/ws', namespace='tasks')",
-        "Declare handlers on tasks = WebSocketNamespace('tasks') and ws = WebSocket('/ws', namespaces=[tasks]), then call router.include_websocket(ws). Declare sockets with @router.socket() and use Annotated[T, Path()] in place of path_model=.",
+        "Declare handlers with @tasks.ws.method on tasks = Router(namespace='tasks'). Pass websocket=WebSocket('/ws') to the router for its own URL. Declare sockets with @router.socket() and use Annotated[T, Path()] in place of path_model=.",
         _UPGRADE_029,
     ),
     "CANON-029-WEBSOCKET-PATH-DECLARATIONS": _Explanation(
@@ -90,9 +90,9 @@ _EXPLANATIONS = {
         _UPGRADE_029,
     ),
     "CANON-029-WEBSOCKET-CHANNEL-NAMESPACE": _Explanation(
-        "Declare reusable WebSocket namespaces with WebSocketNamespace.",
+        "Declare WebSocket operations on a router with a namespace.",
         "RpcChannel('tasks')",
-        "Use WebSocketNamespace('tasks') and pass it in WebSocket('/ws', namespaces=[tasks]).",
+        "Use tasks = Router(namespace='tasks') and declare operations with @tasks.ws.method.",
         _UPGRADE_029,
     ),
     "CANON-029-BODY-LIMIT-PROBLEMS": _Explanation(
@@ -104,7 +104,7 @@ _EXPLANATIONS = {
     "CANON-029-WEBSOCKETS-FACADE": _Explanation(
         "Several imports moved out of the WebSocket facade.",
         "from fastapi_canon.websockets import Inject",
-        "Import Inject, WebSocket and WebSocketNamespace from fastapi_canon. Declare endpoints with @router.socket, @router.stream or WebSocket.",
+        "Import Inject and WebSocket from fastapi_canon. Declare endpoints with @router.ws.method, @router.ws.stream, @router.socket or @router.stream.",
         _UPGRADE_029,
     ),
     "CANON-029-COMPLETE-ERROR-CHECK": _Explanation(
@@ -144,7 +144,7 @@ _EXPLANATIONS = {
         _CHECKS,
     ),
     "canon.routing.E004": _Explanation(
-        "WebSocket contributions share an effective path, including native routes and WebSocket namespaces.",
+        "WebSocket contributions share an effective path, including native routes and the shared connection.",
         "Two features include WebSocket endpoints at /projects/{project_id}/ws after router prefixes are applied.",
         "Assign distinct effective WebSocket paths or remove duplicate registration. HTTP and WebSocket routes have separate ASGI scopes.",
         _CHECKS,

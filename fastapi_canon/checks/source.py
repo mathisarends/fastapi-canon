@@ -5,10 +5,10 @@ import sys
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from itertools import chain, product
+from itertools import product
 from pathlib import Path
 from types import MappingProxyType
-from typing import Literal, NamedTuple, Self
+from typing import NamedTuple, Self
 
 from fastapi_canon.errors import ConfigurationError
 
@@ -19,23 +19,21 @@ from .syntax import (
     assigned_names,
     bound_value,
     has_parameters,
+    is_dotted,
     keyword_value,
     local_bindings,
-    mounts_namespaces,
     mounts_router,
     nested_statements,
     parameter_defaults,
     reference_positions,
     scope_nodes,
     union_members,
-    uses_names,
     walk_executed,
     walk_scopes,
 )
 
 type SymbolEnvironment = dict[str, SymbolValue]
 type _FactoryEnvironment = dict[str, tuple[str | None, ...]]
-type _WebSocketStatus = Literal["supported", "incomplete"]
 
 _PROPERTIES = frozenset({"builtins.property", "functools.cached_property"})
 _DYNAMIC = frozenset(
@@ -202,21 +200,27 @@ _ITERATORS = frozenset(
 _SOCKET_DECLARATIONS = frozenset(
     {"fastapi_canon.WebSocket", "fastapi_canon.websockets.namespace.WebSocket"}
 )
-NAMESPACE_DECLARATIONS = frozenset(
-    {
-        "fastapi_canon.WebSocketNamespace",
-        "fastapi_canon.websockets.namespace.WebSocketNamespace",
-    }
-)
 _API_ROUTERS = frozenset(
     {"fastapi_canon.Router", "fastapi_canon.routing.api_router.Router"}
 )
-_ROUTER_DECLARATIONS = _SOCKET_DECLARATIONS | NAMESPACE_DECLARATIONS | _API_ROUTERS
-_FACTORY_DECLARATIONS = _ROUTER_DECLARATIONS | {
-    "fastapi_canon.Error",
-    "fastapi_canon.error.Error",
-    "fastapi_canon.error.error.Error",
-}
+_COMPOSITIONS = frozenset(
+    {
+        "fastapi_canon.Composition",
+        "fastapi_canon.composition.application.Composition",
+    }
+)
+_INHERITED_OPTIONS = frozenset(
+    {"requires", "raises", "http_statuses", "dependencies", "websocket"}
+)
+_FACTORY_DECLARATIONS = (
+    _API_ROUTERS
+    | _SOCKET_DECLARATIONS
+    | {
+        "fastapi_canon.Error",
+        "fastapi_canon.error.Error",
+        "fastapi_canon.error.error.Error",
+    }
+)
 
 _REQUESTS = frozenset(
     {"fastapi.Request", "fastapi.requests.Request", "starlette.requests.Request"}
@@ -325,9 +329,10 @@ class _MountCall(NamedTuple):
     owner: ast.AST | None
 
 
-class NamespaceMount(NamedTuple):
+class SharedSocket(NamedTuple):
     module: str
-    socket: ast.Call
+    composition: ast.Call
+    declaration: ast.expr | None
 
 
 class ToolRegistration(NamedTuple):
@@ -376,8 +381,7 @@ class SourceIndex:
         self._unresolved_mounts: list[tuple[str, int]] = []
         self._router_parents: dict[ast.expr, list[_RouterInclude]] = {}
         self._feature_routers: set[ast.expr] = set()
-        self._namespace_mounts: dict[ast.expr, list[NamespaceMount]] = {}
-        self._unresolved_namespaces: list[NamespaceMount] = []
+        self._shared_sockets: tuple[SharedSocket, ...] | None = None
         self._error_declarations: list[tuple[str, ast.expr]] = []
         self._tool_registrations: list[ToolRegistration] = []
         self._roots: list[Path] = []
@@ -435,19 +439,37 @@ class SourceIndex:
         layers.reverse()
         return layers, unresolved
 
-    def namespace_mounts(
-        self, declarations: Sequence[ast.Call]
-    ) -> tuple[NamespaceMount, ...]:
-        return tuple(
-            chain.from_iterable(
-                self._namespace_mounts.get(declaration, ())
-                for declaration in declarations
-            )
-        )
-
     @property
-    def unresolved_namespaces(self) -> tuple[NamespaceMount, ...]:
-        return tuple(dict.fromkeys(self._unresolved_namespaces))
+    def shared_sockets(self) -> tuple[SharedSocket, ...]:
+        if self._shared_sockets is None:
+            touched = set(self._touched)
+            found: list[SharedSocket] = []
+            for module, tree in self._trees.items():
+                if module not in self._references:
+                    found.extend(self._compositions(module, tree))
+            self._shared_sockets = tuple(found)
+            self._touched = touched
+        return self._shared_sockets
+
+    def _compositions(self, module: str, tree: ast.Module) -> Iterator[SharedSocket]:
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and is_dotted(node.func)
+                and self.resolve(node.func, module) in _COMPOSITIONS
+            ):
+                yield SharedSocket(module, node, keyword_value(node, "websocket"))
+
+    def socket_declaration(
+        self, node: ast.expr, module: str
+    ) -> tuple[str, ast.Call] | None:
+        scope, value = self.value(node, module)
+        if (
+            isinstance(value, ast.Call)
+            and self.resolve(value.func, scope) in _SOCKET_DECLARATIONS
+        ):
+            return scope, value
+        return None
 
     def referenced(self, module: str) -> bool:
         return module in self._references
@@ -523,7 +545,6 @@ class SourceIndex:
     def read(cls, roots: list[Path], references: Sequence[Path] = ()) -> Self:
         source = cls()
         calls: list[_MountCall] = []
-        sockets: list[_MountCall] = []
         for root, reference in [
             *((item, False) for item in roots),
             *((item, True) for item in references),
@@ -586,10 +607,6 @@ class SourceIndex:
                                     calls.append(
                                         _MountCall(module, node, direct, owner)
                                     )
-                                if mounts_namespaces(node):
-                                    sockets.append(
-                                        _MountCall(module, node, None, owner)
-                                    )
                             case ast.FunctionDef() | ast.AsyncFunctionDef() if (
                                 id(node) not in indexed
                             ):
@@ -604,8 +621,6 @@ class SourceIndex:
         for module, call, direct, _ in calls:
             source._index_mount(call, module, unconditional=direct)
         source._index_route_factories()
-        for module, call, _, owner in sockets:
-            source._index_socket(call, module, owner)
         return source
 
     def _index_mount(
@@ -630,10 +645,7 @@ class SourceIndex:
                 sequence.elts if isinstance(sequence, ast.List | ast.Tuple) else [None]
             )
         else:
-            if target in {
-                "fastapi_canon.Composition",
-                "fastapi_canon.composition.application.Composition",
-            }:
+            if target in _COMPOSITIONS:
                 factory = keyword_value(call, "router_factory")
                 if factory is not None and self._extends_included_routes(
                     factory, module, set()
@@ -661,15 +673,14 @@ class SourceIndex:
             child_scope, declaration = self.value(child, children_module)
             if (
                 not isinstance(declaration, ast.Call)
-                or self.resolve(declaration.func, child_scope)
-                not in _ROUTER_DECLARATIONS
+                or self.resolve(declaration.func, child_scope) not in _API_ROUTERS
             ):
                 unresolved = True
                 continue
             known = (
                 unconditional
                 and isinstance(parent, ast.Call)
-                and self.resolve(parent.func, scope) in _ROUTER_DECLARATIONS
+                and self.resolve(parent.func, scope) in _API_ROUTERS
             )
             self._router_parents.setdefault(declaration, []).append(
                 _RouterInclude(module, call.lineno, scope, parent, extends, known)
@@ -695,39 +706,6 @@ class SourceIndex:
             ToolRegistration(module, registration, target.value, handler, owner)
         )
 
-    def _index_socket(self, call: ast.Call, module: str, owner: ast.AST | None) -> None:
-        if (
-            self._websocket(self.resolve(call.func, module), _SOCKET_DECLARATIONS)
-            is None
-        ):
-            return
-        bindings = local_bindings(owner) if owner is not None else {}
-        if isinstance(owner, ast.FunctionDef):
-            factory = f"{module}.{owner.name}.<locals>"
-            if factory in self._paths:
-                module, bindings = factory, {}
-        mount = NamespaceMount(module, call)
-        included = bound_value(keyword_value(call, "namespaces"), bindings)
-        scope, sequence = (
-            self.value(included, module) if included is not None else (module, None)
-        )
-        children = (
-            sequence.elts if isinstance(sequence, ast.List | ast.Tuple) else [None]
-        )
-        for element in children:
-            child = bound_value(element, bindings)
-            contract = (
-                self.namespace_contract(child, scope)
-                if child is not None and not uses_names(child, bindings)
-                else None
-            )
-            if contract is None:
-                self._unresolved_namespaces.append(mount)
-                continue
-            _, layers = contract
-            _, declaration = layers[-1]
-            self._namespace_mounts.setdefault(declaration, []).append(mount)
-
     def _extends_included_routes(
         self, node: ast.expr, module: str, seen: set[int]
     ) -> bool:
@@ -746,11 +724,11 @@ class SourceIndex:
                 name = self.resolve(node, module)
             case _:
                 return False
-        if name in _ROUTER_DECLARATIONS:
+        if name in _API_ROUTERS:
             return any(
                 item.arg is None
                 or (
-                    item.arg in {"requires", "raises", "http_statuses", "dependencies"}
+                    item.arg in _INHERITED_OPTIONS
                     and not (
                         isinstance(item.value, ast.Constant)
                         and item.value.value is None
@@ -847,9 +825,9 @@ class SourceIndex:
             for item in returns:
                 assert item is not None
                 module, value = self.value(item, scope)
-                if not isinstance(value, ast.Call) or (
-                    self.resolve(value.func, module) not in _ROUTER_DECLARATIONS
-                    and self.namespace_contract(value, module) is None
+                if (
+                    not isinstance(value, ast.Call)
+                    or self.resolve(value.func, module) not in _API_ROUTERS
                 ):
                     valid_values = False
             if not valid_values:
@@ -895,12 +873,8 @@ class SourceIndex:
                 ) and self._route_factory_value(value, scope, seen)
             case ast.Call():
                 constructor = self.resolve(node.func, module)
-                declaration = (
-                    constructor in _FACTORY_DECLARATIONS
-                    or self.namespace_contract(node, module) is not None
-                )
                 arguments = [*node.args, *(item.value for item in node.keywords)]
-                return declaration and all(
+                return constructor in _FACTORY_DECLARATIONS and all(
                     self._route_factory_value(value, module, seen)
                     for value in arguments
                 )
@@ -1062,81 +1036,6 @@ class SourceIndex:
                 elif value is not None:
                     env[name] = self.infer(value, module, env)
         return self.infer(node, module, env).name
-
-    def namespace_contract(
-        self, node: ast.expr, module: str
-    ) -> tuple[_WebSocketStatus, list[tuple[str, ast.Call]]] | None:
-        scope, declaration = self.value(node, module)
-        layers: list[tuple[str, ast.Call]] = []
-        visited: set[ast.Call] = set()
-        while isinstance(declaration, ast.Call) and declaration not in visited:
-            visited.add(declaration)
-            layers.append((scope, declaration))
-            constructor = declaration.func
-            status = self._websocket(
-                self.resolve(constructor, scope), NAMESPACE_DECLARATIONS
-            )
-            if status is not None:
-                layers.reverse()
-                return status, layers
-            if (
-                not isinstance(constructor, ast.Attribute)
-                or constructor.attr != "namespace"
-            ):
-                break
-            scope, declaration = self.value(constructor.value, scope)
-        return None
-
-    def _websocket(
-        self, name: str | None, declarations: frozenset[str]
-    ) -> _WebSocketStatus | None:
-        pending = [name]
-        seen: set[str] = set()
-        recognized, supported = False, True
-        while pending:
-            current = pending.pop()
-            if current in declarations:
-                recognized = True
-                continue
-            if current is None or current in seen:
-                supported = False
-                continue
-            seen.add(current)
-            definition = self._definitions.get(current)
-            if definition is None or not isinstance(definition.node, ast.ClassDef):
-                supported = False
-                continue
-            self._touched.add(definition.module)
-            node = definition.node
-            pending.extend(
-                self.resolve(
-                    base.value if isinstance(base, ast.Subscript) else base,
-                    definition.module,
-                )
-                for base in node.bases
-            )
-            if (
-                len(node.bases) != 1
-                or isinstance(node.bases[0], ast.Subscript)
-                or node.decorator_list
-                or node.keywords
-                or node.type_params
-            ):
-                supported = False
-                continue
-            if not all(
-                isinstance(statement, ast.Pass)
-                or (
-                    isinstance(statement, ast.Expr)
-                    and isinstance(statement.value, ast.Constant)
-                    and isinstance(statement.value.value, str)
-                )
-                for statement in node.body
-            ):
-                supported = False
-        if not recognized:
-            return None
-        return "supported" if supported else "incomplete"
 
     def exception(self, name: str) -> bool:
         order = self.mro(name) or ()
@@ -2260,6 +2159,22 @@ class SourceIndex:
             if binding is None or isinstance(binding, str):
                 break
             module, node = binding
+        return module, node
+
+    def aliased(self, node: ast.expr, module: str) -> tuple[str, ast.expr]:
+        seen: set[str] = set()
+        name = f"{module}.{node.id}" if isinstance(node, ast.Name) else ""
+        while name and name not in seen:
+            seen.add(name)
+            binding = self._bindings.get(name)
+            if binding is None:
+                break
+            if isinstance(binding, str):
+                name = binding
+                continue
+            module, node = binding
+            self._touched.add(module)
+            name = f"{module}.{node.id}" if isinstance(node, ast.Name) else ""
         return module, node
 
     def typed(

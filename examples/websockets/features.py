@@ -2,8 +2,8 @@ from fastapi import FastAPI
 from fastapi_canon import (
     Composition,
     Feature,
+    Router,
     WebSocket,
-    WebSocketNamespace,
     export_contracts,
 )
 from pydantic import BaseModel
@@ -17,24 +17,24 @@ class ProfileResult(BaseModel):
     name: str
 
 
-system = WebSocketNamespace("system")
-account = WebSocketNamespace("account")
+system = Router(namespace="system")
+account = Router(namespace="account")
 
 
-@system.method()
+@system.ws.method()
 async def status() -> StatusResult:
     return StatusResult(status="ready")
 
 
-@account.method(summary="Return the current profile.")
+@account.ws.method(summary="Return the current profile.")
 async def profile() -> ProfileResult:
     return ProfileResult(name="Mathis")
 
 
-session = WebSocket("/ws", namespaces=[system, account], version=2)
-app = Composition(features=[Feature(name="service", sockets=[session])]).build(
-    FastAPI(title="Service")
-)
+app = Composition(
+    features=[Feature(name="service", routers=[system, account])],
+    websocket=WebSocket(version=2),
+).build(FastAPI(title="Service"))
 
 
 def main() -> None:

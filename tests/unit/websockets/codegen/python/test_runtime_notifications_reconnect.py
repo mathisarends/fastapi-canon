@@ -3,9 +3,10 @@ import json
 from contextlib import aclosing
 
 import pytest
-from fastapi_canon import Inject, WebSocketNamespace
+from fastapi_canon import Inject
 from fastapi_canon.websockets import Socket
 from fastapi_canon.websockets.definition import ServiceDefinition
+from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 from pydantic import BaseModel, TypeAdapter
 

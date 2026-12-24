@@ -3,14 +3,7 @@ from collections.abc import AsyncIterator
 
 import pytest
 from fastapi import FastAPI
-from fastapi_canon import (
-    Composition,
-    Error,
-    Feature,
-    Inject,
-    WebSocket,
-    WebSocketNamespace,
-)
+from fastapi_canon import Composition, Error, Feature, Inject, Router
 from fastapi_canon.websockets import Connection, ConnectionClose
 from fastapi_canon.websockets.testing import (
     CallFailed,
@@ -34,9 +27,9 @@ def stopped() -> list[int]:
 
 @pytest.fixture
 def app(stopped: list[int]) -> FastAPI:
-    feed = WebSocketNamespace("feed")
+    feed = Router(namespace="feed")
 
-    @feed.stream()
+    @feed.ws.stream()
     async def numbers(first: int) -> AsyncIterator[int]:
         try:
             yield first
@@ -45,22 +38,21 @@ def app(stopped: list[int]) -> FastAPI:
         finally:
             stopped.append(first)
 
-    @feed.stream()
+    @feed.ws.stream()
     async def letters() -> AsyncIterator[str]:
         yield "a"
         yield "b"
 
-    @feed.stream(raises=[MISSING])
+    @feed.ws.stream(raises=[MISSING])
     async def broken() -> AsyncIterator[int]:
         yield 1
         raise Missing()
 
-    @feed.method()
+    @feed.ws.method()
     async def leave(connection: Inject[Connection]) -> None:
         await connection.close(ConnectionClose.NORMAL, reason="left")
 
-    socket = WebSocket("/ws", namespaces=[feed])
-    feature = Feature(name="feed", sockets=[socket])
+    feature = Feature(name="feed", routers=[feed])
     return Composition(features=[feature]).build(FastAPI())
 
 

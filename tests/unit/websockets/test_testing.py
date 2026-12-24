@@ -2,17 +2,11 @@ import asyncio
 
 import pytest
 from fastapi import FastAPI
-from fastapi_canon import (
-    Composition,
-    Error,
-    Feature,
-    WebSocket,
-    WebSocketNamespace,
-    gate,
-)
+from fastapi_canon import Composition, Error, Feature, Router, WebSocket, gate
 from fastapi_canon.websockets import ConnectionClose
 from fastapi_canon.websockets.connection import Disconnect
 from fastapi_canon.websockets.definition import ServiceDefinition
+from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.testing import (
     HandshakeRejected,
     InMemorySocket,
@@ -257,8 +251,8 @@ class Login:
 
 
 def control_app(requires):
-    control = WebSocket("/ws", namespaces=[control_channel], requires=requires)
-    feature = Feature(name="control", sockets=[control])
+    control = Router(namespace="control", websocket=WebSocket("/ws", requires=requires))
+    feature = Feature(name="control", routers=[control])
     return Composition(features=[feature]).build(FastAPI())
 
 

@@ -17,7 +17,6 @@ from fastapi_canon import (
     Inject,
     Router,
     WebSocket,
-    WebSocketNamespace,
     authenticated,
 )
 from fastapi_canon.errors import ConfigurationError
@@ -72,20 +71,17 @@ async def signed_in(connection: HTTPConnection) -> User:
 @pytest.mark.parametrize("kind", ["channel", "socket", "stream"])
 def test_gates_admit_each_connection_before_accepting_it(kind: str) -> None:
     events: list[str] = []
-    router = Router(prefix="/me", namespace="me")
     endpoint = {
         "requires": signed_in,
         "middleware": [Recorder("first", events), Recorder("second", events)],
     }
+    session = WebSocket("/session", **endpoint) if kind == "channel" else None
+    router = Router(prefix="/me", namespace="me", websocket=session)
     if kind == "channel":
-        me = WebSocketNamespace("me")
 
-        @me.method()
+        @router.ws.method()
         async def name(user: Inject[User]) -> str:
             return user.name
-
-        session = WebSocket("/session", namespaces=[me], **endpoint)
-        router.include_websocket(session)
 
     elif kind == "socket":
 

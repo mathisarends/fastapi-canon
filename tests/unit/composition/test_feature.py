@@ -37,25 +37,22 @@ def test_feature_copies_inputs_and_is_frozen() -> None:
         feature.routers = ()  # type: ignore[misc]  # Frozen value under test.
 
 
-def test_feature_copies_sockets_and_keeps_them_separate_from_http_routers() -> None:
-    socket = WebSocket("/ws", namespaces=[])
-    sockets = [socket]
-    feature = Feature(name="tasks", sockets=sockets)
-    sockets.clear()
-    assert feature.sockets == (socket,)
-    assert feature.routers == ()
-    assert replace(feature, sockets=()).all_routers == ()
+def test_feature_mounts_the_websocket_of_its_router() -> None:
+    router = Router(websocket=WebSocket("/ws"))
+    feature = Feature(name="tasks", routers=[router])
+    assert feature.routers == (router,)
+    assert [getattr(route, "path", None) for route in router.routes] == ["/ws"]
 
 
-def test_feature_rejects_repeated_sockets() -> None:
-    socket = WebSocket("/ws", namespaces=[])
-    with pytest.raises(FeatureConfigurationError, match=r"sockets\[1\] duplicates"):
-        Feature(name="tasks", sockets=[socket, socket])
+def test_feature_rejects_repeated_routers() -> None:
+    router = Router(websocket=WebSocket("/ws"))
+    with pytest.raises(FeatureConfigurationError, match=r"routers\[1\] duplicates"):
+        Feature(name="tasks", routers=[router, router])
 
 
-def test_feature_rejects_an_http_router_as_a_socket() -> None:
-    with pytest.raises(FeatureConfigurationError, match=r"sockets\[0\].*WebSocket"):
-        Feature(name="tasks", sockets=[APIRouter()])  # type: ignore[list-item]  # Invalid socket under test.
+def test_feature_rejects_a_websocket_as_a_router() -> None:
+    with pytest.raises(FeatureConfigurationError, match=r"routers\[0\].*APIRouter"):
+        Feature(name="tasks", routers=[WebSocket("/ws")])  # type: ignore[list-item]  # Invalid router under test.
 
 
 @pytest.mark.parametrize("name", ["", "   ", "two\nlines"])

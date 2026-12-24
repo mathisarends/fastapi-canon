@@ -11,8 +11,6 @@ from fastapi_canon import (
     Feature,
     Inject,
     Router,
-    WebSocket,
-    WebSocketNamespace,
     gate,
 )
 
@@ -43,7 +41,6 @@ project_missing = Error(
     extensions={"replacement": None},
 )
 router = Router(namespace="projects")
-projects = WebSocketNamespace("projects")
 
 
 @gate(raises=[project_missing])
@@ -71,13 +68,12 @@ async def events(project: Inject[Project]) -> AsyncIterator[ProjectEvent]:
         raise ProjectMissing("private database information")
 
 
-@projects.method(requires=accessible_project)
+@router.ws.method(requires=accessible_project)
 async def cancel(project_id: int, project: Inject[Project]) -> None:
     print(f"Cancelled project {project.id}")
 
 
-socket = WebSocket("/ws", namespaces=[projects])
-feature = Feature(name="projects", routers=[router], sockets=[socket])
+feature = Feature(name="projects", routers=[router])
 
 
 def create_app() -> FastAPI:

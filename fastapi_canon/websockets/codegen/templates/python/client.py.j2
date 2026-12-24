@@ -100,7 +100,8 @@
 {% endif %}{% if sockets %}        socket_connection_factory: SocketConnectionFactory | None = None,
 {% endif %}        middleware: Iterable[WebSocketClientMiddleware] = (),
         lazy: bool = False,
-        reconnect: bool = False,
+{% if app_sdk %}        open_servers: Iterable[{{ "ServerName" if servers else "str" }}] | None = None,
+{% endif %}        reconnect: bool = False,
         reconnect_initial_delay: float = 0.25,
         reconnect_max_delay: float = 5.0,
         reconnect_max_attempts: int | None = None,
@@ -199,7 +200,8 @@
 {% endif %}            ),
             pool=pool,
             eager=not lazy,
-        )
+{% if app_sdk %}            servers=open_servers,
+{% endif %}        )
 {% for route in operations %}
 {{ operation(route) }}{% endfor %}{% for event in notifications %}
 {{ notification(event) }}{% endfor %}{% for item in streams %}

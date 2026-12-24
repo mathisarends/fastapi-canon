@@ -1,7 +1,7 @@
 # JSON-RPC protocol
 
-Endpoints with `namespaces=` speak JSON-RPC 2.0. You only need this page to write your own client
-or transport.
+Connections that serve `ws.method` and `ws.stream` operations speak JSON-RPC 2.0.
+You only need this page to write your own client or transport.
 
 - `params` is always an object. Positional arrays are rejected.
 - A request has an integer or string `id` and gets one response.

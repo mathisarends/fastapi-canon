@@ -1,3 +1,5 @@
+import json
+
 from fastapi_canon.codegen.errors import ClientNameError
 from fastapi_canon.codegen.schema_emitter import typescript_doc
 
@@ -133,7 +135,7 @@ def _connect(
         returns=f"Promise<{name}>",
         body=(
             call(
-                "return Resource.connection(this, options).then",
+                f"return Resource.connection(this, {_servers(session.members)}, options).then",
                 [f"(c) => new {name}(c)"],
                 BODY_INDENT,
             ),
@@ -141,6 +143,25 @@ def _connect(
         imports=frozenset({"session"}),
         doc="Open a session on a dedicated WebSocket connection.",
     )
+
+
+def _servers(members: Namespace) -> str:
+    return json.dumps(sorted(_session_servers(members)))
+
+
+def _session_servers(members: Namespace) -> set[str]:
+    servers: set[str] = set()
+    for member in members.values():
+        match member:
+            case SessionNamespace():
+                servers |= _session_servers(member.members)
+            case SdkOperation(server=str(server)):
+                servers.add(server)
+            case SdkOperation():
+                continue
+            case _:
+                servers |= _session_servers(member)
+    return servers
 
 
 def _class_name(path: tuple[str, ...]) -> str:

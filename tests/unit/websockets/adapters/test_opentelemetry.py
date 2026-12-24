@@ -6,14 +6,7 @@ from collections.abc import AsyncIterator
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from fastapi_canon import (
-    Composition,
-    Error,
-    Feature,
-    Inject,
-    WebSocket,
-    WebSocketNamespace,
-)
+from fastapi_canon import Composition, Error, Feature, Inject, Router, WebSocket
 from fastapi_canon.websockets import (
     BinaryInput,
     BinaryOutput,
@@ -24,7 +17,7 @@ from fastapi_canon.websockets import (
 )
 from fastapi_canon.websockets.adapters.opentelemetry import OpenTelemetry
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import binary_stream
+from fastapi_canon.websockets.namespace import WebSocketNamespace, binary_stream
 from opentelemetry import baggage, trace
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
@@ -568,19 +561,17 @@ async def test_excluded_connections_are_isolated(providers):
 
 def test_composed_apps_add_real_websocket_spans_and_clean_up(providers):
     tracer, meter, exporter, reader = providers
-    demo = WebSocketNamespace("demo")
+    demo = Router(namespace="demo")
 
-    @demo.method()
+    @demo.ws.method()
     async def ping() -> str:
         return "pong"
 
     endpoint = WebSocket(
-        "/ws",
-        namespaces=[demo],
-        middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)],
+        middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)]
     )
-    feature = Feature(name="demo", sockets=[endpoint])
-    web = Composition(features=[feature]).build(FastAPI())
+    feature = Feature(name="demo", routers=[demo])
+    web = Composition(features=[feature], websocket=endpoint).build(FastAPI())
     with TestClient(web) as client, client.websocket_connect("/ws") as socket:
         socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "demo.ping"})
         assert socket.receive_json()["result"] == "pong"

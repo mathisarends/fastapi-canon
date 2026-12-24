@@ -2,10 +2,10 @@ from collections.abc import AsyncIterator
 from typing import Annotated, Any
 
 import pytest
-from fastapi_canon import Error, WebSocket, WebSocketNamespace
+from fastapi_canon import Error, WebSocket
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
-from fastapi_canon.websockets.namespace import binary_stream
+from fastapi_canon.websockets.namespace import WebSocketNamespace, binary_stream
 from fastapi_canon.websockets.server import WebSocketServer
 from pydantic import Field
 
@@ -17,19 +17,18 @@ from tests.fixtures.websockets import CamelModel
 @pytest.mark.parametrize("path", ["relative", "/ws?token", "/{id}/{id}", "/{id}}"])
 def test_endpoint_rejects_invalid_paths_at_declaration(path: str) -> None:
     with pytest.raises(ProtocolDefinitionError, match="path"):
-        WebSocket(path, namespaces=[])
+        WebSocket(path)
 
 
-@pytest.mark.parametrize("option", ["namespace", "default_namespace", "connection"])
-def test_websocket_takes_namespaces_only_as_a_list(option: str) -> None:
+@pytest.mark.parametrize("option", ["namespace", "default_namespace", "namespaces"])
+def test_websocket_takes_no_operation_groups(option: str) -> None:
     with pytest.raises(TypeError, match=f"Unexpected WebSocket option '{option}'"):
-        WebSocket("/ws", namespaces=[], **{option: "tasks"})
+        WebSocket("/ws", **{option: "tasks"})
 
 
-def test_an_endpoint_cannot_be_mounted_as_a_group() -> None:
-    first = WebSocket("/first", namespaces=[])
-    with pytest.raises(ProtocolDefinitionError, match="WebSocketNamespace"):
-        WebSocket("/second", namespaces=[first])
+def test_websocket_connection_is_shared_or_dedicated() -> None:
+    with pytest.raises(ProtocolDefinitionError, match=r"shared.*dedicated"):
+        WebSocket("/ws", connection="tasks")
 
 
 SHARED_ERROR = Error(error=LookupError, status=404, code="shared")

@@ -236,9 +236,9 @@ fastapi-canon inspect app.main:app --websockets
 ```
 
 Each Canon WebSocket path has a `kind` of `namespace`, `socket` or `binary_stream`.
-Namespace entries list methods and message streams, plus methods registered
-after `Feature(sockets=[socket])` or `router.include_websocket(socket)`.
-Register those methods before mounting so clients can call them.
+Namespace entries list methods and message streams, plus methods declared
+after their `Feature` or `Composition` was created. Declare those methods
+earlier so clients can call them.
 
 ## Explain diagnostic codes
 

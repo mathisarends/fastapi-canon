@@ -1,8 +1,9 @@
 import asyncio
 
 import pytest
-from fastapi_canon import Error, WebSocketNamespace, authenticated
+from fastapi_canon import Error, authenticated
 from fastapi_canon.websockets.definition import ServiceDefinition
+from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 from pydantic import BaseModel
 from starlette.requests import HTTPConnection

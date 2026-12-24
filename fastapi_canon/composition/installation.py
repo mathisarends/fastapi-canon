@@ -13,7 +13,7 @@ from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration, attached_route
 from fastapi_canon.traversal import iter_contract_mounts, iter_contract_routes
 
-from .configuration import CompositionConfig
+from .configuration import CompositionConfig, owned_routers
 
 if TYPE_CHECKING:
     from fastapi_canon.logging import Logging
@@ -145,12 +145,11 @@ def include_feature_routes(
     previous_routes = len(tuple(iter_contract_routes(app.routes)))
     _include_routes_without_event_handlers(app, routers)
     owners: list[Feature] = []
-    for feature in composition.all_features:
-        for router in feature.all_routers:
-            owners.extend(feature for _ in iter_contract_routes(router.routes))
+    for feature, router in owned_routers(composition):
+        owners.extend(feature for _ in iter_contract_routes(router.routes))
     registered = tuple(iter_contract_routes(app.routes))[previous_routes:]
     bundles = _bundles_by_feature(composition)
-    return tuple(
+    routes = [
         ContractRoute(
             feature,
             path,
@@ -158,7 +157,20 @@ def include_feature_routes(
             bundles.get(feature.name),
         )
         for feature, (path, route) in zip(owners, registered, strict=True)
-    )
+    ]
+    shared = composition.shared_websocket
+    if shared is not None:
+        mounted = len(tuple(iter_contract_routes(shared.router.routes)))
+        shared_routes = routes[-mounted:]
+        contributors = shared.features[1:]
+        for feature in composition.all_features:
+            if feature.name in contributors:
+                bundle = bundles.get(feature.name)
+                routes.extend(
+                    entry._replace(feature=feature, bundle=bundle)
+                    for entry in shared_routes
+                )
+    return tuple(routes)
 
 
 def integration_contract_routes(

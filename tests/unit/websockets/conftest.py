@@ -5,7 +5,8 @@ from typing import Literal
 
 import fastapi_canon.websockets.connection as connection_module
 import pytest
-from fastapi_canon import Error, Inject, WebSocketNamespace
+from fastapi_canon import Error, Inject
+from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.protocol import ServiceProtocol
 from pydantic import BaseModel
 

@@ -1,5 +1,17 @@
 # Migrate WebSocket applications to Canon
 
+## Move operations onto routers
+
+| Previous | Replacement |
+| --- | --- |
+| `tasks = WebSocketNamespace("tasks")`, `@tasks.method()` | `tasks = Router(namespace="tasks")`, `@tasks.ws.method()` |
+| `WebSocket("/ws", namespaces=[...])` in `Feature(sockets=[socket])` | Remove both. Routers share `/ws`. |
+| Settings or another path on that socket | [`Composition(websocket=WebSocket(...))`](../../04-websockets.md#one-connection-for-the-application) |
+| `router.include_websocket(socket)` | [`Router(websocket=WebSocket(path))`](../../20-routers.md#give-a-router-its-own-websocket) |
+| `tasks.namespace("admin")` | `Router(namespace="tasks.admin")`, included in `tasks` |
+| `connection="dedicated"` on the namespace | `connection="dedicated"` on the router's `WebSocket` |
+| Two sockets on one router | One router per connection |
+
 ## Replace RPC names
 
 Regenerate your contracts and clients, then update your code. JSON-RPC messages,
@@ -42,13 +54,13 @@ Update your tools:
 
 ## Update WebSocket namespaces and clients
 
-1. Declare each endpoint with `WebSocket`. Replace `WebSocketChannel(namespace="tasks")`
-   with `WebSocketNamespace("tasks")` and `ChannelOptions` with `WebSocketOptions`.
-   Import all three from `fastapi_canon`.
-2. Change `channels=` and `.channels` to `namespaces=` and `.namespaces`. Replace `.child()` with `.namespace()` and
-   `.include_channel()` with the full name in `WebSocketNamespace("group.tasks")`.
-   Read the group name from `.name`.
-   See [reusable namespaces](01-services.md#namespaces).
+1. Replace `WebSocketChannel(namespace="tasks")` with `Router(namespace="tasks")`
+   and declare its operations with `@tasks.ws.method()` and `@tasks.ws.stream()`.
+   Replace `ChannelOptions` with `WebSocketOptions`. Import both from `fastapi_canon`.
+2. Replace `channels=` with `Feature(routers=[...])`. Replace `.child()` and
+   `.include_channel()` with a router that carries the full name, such as
+   `Router(namespace="group.tasks")`, and include it in its parent.
+   See [namespaces](01-services.md#namespaces).
 3. Re-export the contract. Update schema readers from `x-rpckit-*` and `x-rpc-*` to `x-canon-*`.
    For example, read `x-canon-sockets` even when `servers` is empty.
 4. [Move the standalone configuration](../../24-upgrading.md#move-standalone-clients-to-generate)
@@ -60,24 +72,27 @@ Update your tools:
 
 ## Replace the standalone server API
 
-Declare endpoints on a `WebSocket` or `Router`, and build the app with `Composition`:
+Declare operations on a `Router`, and build the app with `Composition`:
 
 ```python
 from fastapi import FastAPI
-from fastapi_canon import (
-    Composition,
-    Feature,
-    WebSocket,
-    WebSocketNamespace,
-    export_contracts,
-)
+from fastapi_canon import Composition, Feature, Router, export_contracts
 
-tasks = WebSocketNamespace("tasks")
-socket = WebSocket("/ws", namespaces=[tasks])
-feature = Feature(name="tasks", sockets=[socket], providers=[TaskProvider])
+tasks = Router(namespace="tasks")
+
+
+@tasks.ws.method()
+async def count() -> int:
+    return 3
+
+
+feature = Feature(name="tasks", routers=[tasks], providers=[TaskProvider])
 app = Composition(features=[feature]).build(FastAPI())
 contract = export_contracts(app).openrpc
 ```
+
+Clients call `tasks.count` on `/ws`. Set another path with
+[`websocket=`](01-services.md#connections).
 
 This replaces `RpcRouter`, `CanonWebSocketRouter`, `RpcService`, `RpcRoutes`,
 `create_router` and `dishka_router`. The

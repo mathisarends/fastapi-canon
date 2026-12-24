@@ -2,7 +2,7 @@ import logging
 from collections.abc import AsyncIterator
 
 import pytest
-from fastapi_canon import Error, WebSocketNamespace
+from fastapi_canon import Error
 from fastapi_canon.errors import ErrorConfigurationError
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.envelopes import CallFailure
@@ -17,7 +17,7 @@ from fastapi_canon.websockets.errors import (
     RequestTimeoutError,
     ServerShuttingDownError,
 )
-from fastapi_canon.websockets.namespace import combine_namespaces
+from fastapi_canon.websockets.namespace import WebSocketNamespace, combine_snapshots
 from pydantic import BaseModel, ValidationError
 
 from tests.fixtures.contracts import contract_of
@@ -307,7 +307,9 @@ async def test_errors_of_a_child_namespace_do_not_reach_its_parent() -> None:
 
 def test_combined_namespaces_inherit_the_errors_of_the_socket() -> None:
     source = _nested_namespaces()
-    session = combine_namespaces([source], raises=[TASK_LOCKED])
+    session = combine_snapshots(
+        [source.snapshot(raises=[TASK_LOCKED])], raises=[TASK_LOCKED]
+    )
 
     errors = {method.name: method.raises for method in session.freeze().methods}
     assert errors == {

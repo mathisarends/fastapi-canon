@@ -1,7 +1,7 @@
 # WebSocket methods and namespaces
 
-Use `WebSocket` to declare the path clients connect to. Group the methods and
-streams on that path by namespace.
+Declare methods and streams on a `Router`. Its `namespace=` prefixes their names,
+and a `Feature` serves them.
 
 ## Define a method
 
@@ -10,7 +10,7 @@ Methods are async free functions. As in FastAPI, the signature is the contract:
 - Named parameters form the `params` object. Defaults make them optional, and
   unknown names are rejected.
 - A single Pydantic model parameter is the whole `params` object.
-- `Annotated[T, Path()]` reads a path variable; see [mount endpoints](#mount-endpoints).
+- `Annotated[T, Path()]` reads a path variable; see [connections](#connections).
 - `Inject[T]` parameters are dependencies; see [dependency injection](06-dependencies.md).
 
 The return annotation describes the result.
@@ -19,13 +19,7 @@ The return annotation describes the result.
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from fastapi_canon import (
-    Composition,
-    Feature,
-    export_contracts,
-    WebSocket,
-    WebSocketNamespace,
-)
+from fastapi_canon import Composition, Feature, Router, export_contracts
 
 
 class Task(BaseModel):
@@ -33,32 +27,31 @@ class Task(BaseModel):
     title: str
 
 
-tasks = WebSocketNamespace("tasks")
+tasks = Router(namespace="tasks")
 
 
-@tasks.method()
+@tasks.ws.method()
 async def create(title: str, done: bool = False) -> Task:
     return Task(id=1, title=title)
 
 
-@tasks.method()
+@tasks.ws.method()
 async def health() -> None:
     return None
 
 
-socket = WebSocket("/ws", namespaces=[tasks])
-feature = Feature(name="tasks", sockets=[socket])
+feature = Feature(name="tasks", routers=[tasks])
 app = Composition(features=(feature,)).build(FastAPI(title="Tasks"))
 contract = export_contracts(
     app, kinds=("openrpc",), base_url="wss://api.example.com"
 ).openrpc
 ```
 
-The methods are exposed as `tasks.create` and `tasks.health`. Use an explicit
-decorator name when the Python and wire names should differ:
+The methods are exposed as `tasks.create` and `tasks.health` on `/ws`. Use an
+explicit decorator name when the Python and wire names should differ:
 
 ```python
-@tasks.method("list", summary="List the current tasks.")
+@tasks.ws.method("list", summary="List the current tasks.")
 async def list_tasks() -> list[Task]:
     return []
 ```
@@ -68,80 +61,84 @@ contract summary.
 
 ## Namespaces
 
-A namespace holds the handlers and prefixes their names. List every namespace that
-shares an endpoint in `namespaces=`:
+`Router(namespace=...)` prefixes the names of the router's operations. Routers
+without `websocket=` share one connection:
 
 ```python
-tasks = WebSocketNamespace("tasks")
-admin = WebSocketNamespace("internal.admin")
+tasks = Router(namespace="tasks")
+admin = Router(namespace="internal.admin")
 
 
-@tasks.method()
+@tasks.ws.method()
 async def count() -> int:
     return 3
 
 
-@admin.method()
+@admin.ws.method()
 async def health() -> None:
     return None
 
 
-socket = WebSocket("/ws", namespaces=[tasks, admin])
+feature = Feature(name="tasks", routers=[tasks, admin])
 ```
 
 The client can call `tasks.count` and `internal.admin.health` on `/ws`.
-Names must be unique within an endpoint. An operation cannot also be the
-prefix of another one.
-
-Use `WebSocketNamespace()` for unprefixed operations. The same namespace can be listed
-on several endpoints. On each one it inherits the [errors](07-errors.md#share-errors)
-in the socket's `raises=`.
+Names must be unique within a connection. An operation cannot also be the
+prefix of another one. A router without `namespace=` declares unprefixed operations.
 
 ### Nested namespaces
 
-Nest a group with `namespace()`. It inherits the errors of its parent:
+Give a child router the full name and include it in its parent. It inherits the
+parent's gates and [errors](07-errors.md#share-errors):
 
 ```python
-tasks = WebSocketNamespace("tasks")
-admin = tasks.namespace("admin")
+admin = Router(namespace="tasks.admin")
 
 
-@admin.method
+@admin.ws.method
 async def count() -> int:
     return 3
 
 
-socket = WebSocket("/ws", namespaces=[tasks])
+tasks = Router(namespace="tasks", include=[admin])
 ```
 
-`admin.name` is `"tasks.admin"`. Clients call `tasks.admin.count` on `/ws`. List only
-the parent on the socket. For a single nested operation, put the dot in its name:
+Clients call `tasks.admin.count`. Register only the parent with the feature. For a
+single nested operation, put the dot in its name:
 
 ```python
-@tasks.method("settings.update")
+@tasks.ws.method("settings.update")
 async def update_settings() -> None: ...  # tasks.settings.update
 ```
 
-## Mount endpoints
+## Connections
 
-Pass the socket to `Feature(sockets=[socket])` after declaring the handlers.
-To inherit a router's prefix and gates, use
-[`router.include_websocket(socket)`](../../20-routers.md#mount-a-websocket-on-a-router).
+Declare every operation before you create the `Feature`.
 [Inspect the mounts](../../23-checks-and-diagnostics.md#inspect-websocket-mounts)
 if a method is missing.
 
-Set the endpoint name, subprotocol, summary and version on the socket.
-A [gate](06-dependencies.md#dishka) in `requires=` can supply a value once per connection.
+| Declaration | Connection |
+| --- | --- |
+| No `websocket=` | One for the application, at `/ws` below `Composition(prefix=...)` |
+| `Composition(websocket=WebSocket(...))` | The same one, with your path and settings |
+| `Router(websocket=WebSocket(...))` | One for this router and the routers it includes |
+
+A router's path continues its prefix. Set the endpoint name, subprotocol, summary
+and version on the `WebSocket`. A [gate](06-dependencies.md#dishka) in `requires=`
+can supply a value once per connection.
 
 ```python
-tasks = WebSocketNamespace("tasks")
-project = WebSocket(
-    "/projects/{project_id}/ws",
-    namespaces=[tasks],
-    name="project",
-    subprotocol="ws.v2",
-    summary="Project control API.",
-    version=2,
+tasks = Router(namespace="tasks")
+project = Router(
+    prefix="/projects/{project_id}",
+    websocket=WebSocket(
+        "/ws",
+        name="project",
+        subprotocol="ws.v2",
+        summary="Project control API.",
+        version=2,
+    ),
+    include=[tasks],
 )
 ```
 
@@ -154,20 +151,23 @@ from typing import Annotated
 from fastapi import Path
 
 
-@tasks.method()
+@tasks.ws.method()
 async def archive(task_id: int, project_id: Annotated[int, Path()]) -> None: ...
 ```
 
 ## Dedicated connections
 
-Use `connection="dedicated"` on a namespace when its server state lives as long as
-the connection, such as a terminal. Its operations, including its children's,
-then share one connection that the client opens per session:
+Use `connection="dedicated"` when the server state lives as long as the connection,
+such as a terminal. The client then opens one connection per session:
 
 ```python
-terminal = WebSocketNamespace("terminal", connection="dedicated")
-socket = WebSocket("/ws", namespaces=[terminal])
+terminal = Router(
+    namespace="terminal",
+    websocket=WebSocket("/terminal", connection="dedicated"),
+)
 ```
+
+The router needs a namespace. Name the routers it includes `terminal.<name>`.
 
 The [`app-sdk`](../../06-codegen.md#websocket-connections) offers these operations only
 on a session from `api.terminal.connect()`. With the standalone clients, open a
@@ -175,34 +175,34 @@ separate client for each session.
 
 ## Protocol version
 
-Pass `version=2` to `WebSocket` when you change the wire contract. It appears
+Pass `version=2` to the `WebSocket` when you change the wire contract. It appears
 as `2.0.0` in OpenRPC.
 
 ## Request deadlines
 
-Requests run without a limit by default. Set one for the mount and override it per
-method. `None` disables it:
+Requests run without a limit by default. Set one for the connection and override
+it per method. `None` disables it:
 
 ```python
 from fastapi_canon.websockets import Limits
 
-tasks = WebSocketNamespace("tasks")
+tasks = Router(namespace="tasks")
 
 
-@tasks.method(timeout_seconds=5.0)
+@tasks.ws.method(timeout_seconds=5.0)
 async def quick_lookup() -> str:
     return "ready"
 
 
-@tasks.method(timeout_seconds=None)
+@tasks.ws.method(timeout_seconds=None)
 async def long_running() -> None:
     await finish_long_running_work()
 
 
-socket = WebSocket(
-    "/ws", namespaces=[tasks], limits=Limits(request_timeout_seconds=30.0)
+composition = Composition(
+    features=[Feature(name="tasks", routers=[tasks])],
+    websocket=WebSocket(limits=Limits(request_timeout_seconds=30.0)),
 )
-feature = Feature(name="tasks", sockets=[socket])
 ```
 
 The deadline includes waiting for a free slot, middleware and dependencies. On
@@ -270,25 +270,21 @@ class SharedCapacity(Middleware):
                 self.active_requests -= 1
 ```
 
-Take the slot on the router and declare its error there:
+Take the slot on the router that owns the connection and declare its error there:
 
 ```python
 from fastapi import Depends
-from fastapi_canon import Router
+from fastapi_canon import Router, WebSocket
 
 capacity = SharedCapacity(connections=200, requests=64)
-tasks = WebSocketNamespace("tasks")
-
-router = Router(
-    dependencies=[Depends(capacity.connection_slot)], raises=[capacity_reached]
+tasks = Router(
+    namespace="tasks",
+    dependencies=[Depends(capacity.connection_slot)],
+    raises=[capacity_reached],
+    websocket=WebSocket(
+        "/ws", middleware=[capacity], limits=Limits(max_pending_requests=128)
+    ),
 )
-socket = WebSocket(
-    "/ws",
-    namespaces=[tasks],
-    middleware=[capacity],
-    limits=Limits(max_pending_requests=128),
-)
-router.include_websocket(socket)
 ```
 
 The slot stays taken until the connection ends. Above the limit, Canon answers the
@@ -301,7 +297,7 @@ only counts method calls.
 
 ## Idempotent methods
 
-Declare `@tasks.method(idempotent=True)` when running a method twice has the same
+Declare `@tasks.ws.method(idempotent=True)` when running a method twice has the same
 effect as running it once. Clients may then [retry](08-clients.md#retry-calls) it
 after an uncertain delivery. Canon does not deduplicate requests.
 
@@ -315,7 +311,7 @@ Named parameters have no alias generator. Take a single params model to accept
 `projectId`:
 
 ```python
-@tasks.method()
+@tasks.ws.method()
 async def archive(params: ArchiveTask) -> None: ...
 ```
 

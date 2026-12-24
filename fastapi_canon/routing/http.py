@@ -23,7 +23,7 @@ from fastapi_canon.errors import ConfigurationError, ResponseConfigurationError
 from fastapi_canon.response import CanonResponse
 
 from .declarations import normalize_raises
-from .gates import Requirements, gate_requirements
+from .gates import Requirements, gate_requirements, gate_steps
 
 if TYPE_CHECKING:
     # smelt: ignore-next[architecture/forbidden-layer-dependency] -- TypeForm is only in typing from Python 3.15.
@@ -141,11 +141,13 @@ class HttpRouter(APIRouter):
         self.namespace = namespace
         gates = gate_requirements(requires, path=kwargs.get("prefix", ""))
         self.gate_dependencies = gates.dependencies
+        self.gate_steps = gate_steps(requires)
         self.gate_errors = gates.raises
         self.error_registry: ErrorRegistry | None = None
         self._included_error_registries: list[ErrorRegistry] = []
         self.raises = normalize_raises(raises, parameter="raises")
         self.http_statuses = _normalize_http_statuses(http_statuses)
+        self.declared_dependencies = tuple(kwargs.get("dependencies") or ())
         if gates.dependencies:
             self.raises = distinct_errors((*gates.raises, *self.raises))
             kwargs["dependencies"] = [

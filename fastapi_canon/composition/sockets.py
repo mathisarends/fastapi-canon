@@ -3,34 +3,13 @@ from __future__ import annotations
 import sys
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING
 
 from dishka import AsyncContainer, Provider, Scope
 from fastapi import APIRouter, FastAPI
 
-from fastapi_canon.routing import (
-    HttpRouter,
-)
 from fastapi_canon.traversal import iter_contract_routes
 
 from .lifespans import ApplicationLifespan
-
-if TYPE_CHECKING:
-    from fastapi_canon.websockets.namespace import WebSocket
-
-
-def websocket_type() -> type[WebSocket]:
-    from fastapi_canon.websockets.namespace import WebSocket
-
-    return WebSocket
-
-
-def socket_router(socket: WebSocket) -> APIRouter:
-    from fastapi_canon.websockets.adapters import mount_websocket
-
-    router = HttpRouter()
-    mount_websocket(router, socket)
-    return router
 
 
 def serves_websockets(routers: tuple[APIRouter, ...]) -> bool:

@@ -100,18 +100,12 @@ silently closed connection.
 ## Step 3: a WebSocket method
 
 ```python
-from fastapi_canon import WebSocket, WebSocketNamespace
-
-projects = WebSocketNamespace("projects")
-
-
-@projects.method(requires=accessible_project)
+@router.ws.method(requires=accessible_project)
 async def cancel(project_id: int, project: Inject[Project]) -> None:
     print(f"Cancelled project {project.id}")
-
-
-socket = WebSocket("/ws", namespaces=[projects])
 ```
+
+Clients call `projects.cancel` on the WebSocket at `/ws`.
 
 The same gate and `project_missing` error now cover HTTP, SSE and WebSockets.
 
@@ -119,7 +113,7 @@ The same gate and `project_missing` error now cover HTTP, SSE and WebSockets.
 
 ```python
 app = Composition(
-    features=(Feature(name="projects", routers=[router], sockets=[socket]),),
+    features=(Feature(name="projects", routers=[router]),),
     errors=ErrorOptions(type_base="https://api.example.com/problems"),
 ).build(FastAPI())
 ```
