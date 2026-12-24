@@ -16,7 +16,6 @@ from fastapi_canon import (
     Inject,
     Router,
     WebSocket,
-    WebSocketNamespace,
     authenticated,
     gate,
 )
@@ -82,21 +81,22 @@ async def test_composed_asgi_client_runs_auth_di_errors_and_cleanup(
         events.append(socket.query_params["client"])
         return f"owner-{admission}"
 
-    channel = WebSocketNamespace("items")
+    router = Router(
+        namespace="items",
+        prefix="/api",
+        websocket=WebSocket("/ws", requires=authenticate),
+    )
 
-    @channel.method(raises=[missing])
+    @router.ws.method(raises=[missing])
     async def read(params: ReadParams, resource: Inject[Resource]) -> str:
         if params.fail:
             raise Missing()
         return resource.value
 
-    @channel.method
+    @router.ws.method
     async def role(owner: Inject[str]) -> str:
         return owner
 
-    router = Router(prefix="/api")
-    endpoint = WebSocket("/ws", namespaces=[channel], requires=authenticate)
-    router.include_websocket(endpoint)
     app = Composition(
         features=[
             Feature(name="items", routers=[router], providers=[Resources(events)])
@@ -149,8 +149,7 @@ async def test_http_handshake_denial_keeps_the_production_status_and_body() -> N
     async def deny() -> bool:
         raise HTTPException(401, "sign in")
 
-    router = Router()
-    router.include_websocket(WebSocket("/ws", namespaces=[], requires=deny))
+    router = Router(websocket=WebSocket("/ws", requires=deny))
     app = app_with(router)
 
     async with asyncio.timeout(5), app.router.lifespan_context(app):
@@ -164,16 +163,13 @@ async def test_http_handshake_denial_keeps_the_production_status_and_body() -> N
 
 
 async def test_websocket_error_propagates_through_the_application_lifespan() -> None:
-    channel = WebSocketNamespace("items")
+    router = Router(namespace="items")
     missing = Error(error=Missing, status=404, code="missing", title="Missing")
 
-    @channel.method(raises=[missing])
+    @router.ws.method(raises=[missing])
     async def read() -> str:
         raise Missing()
 
-    router = Router()
-    socket = WebSocket("/ws", namespaces=[channel])
-    router.include_websocket(socket)
     app = app_with(router)
     with pytest.raises(CallFailed) as caught:
         async with (
@@ -192,8 +188,7 @@ async def test_asgi_application_failure_ends_the_handshake() -> None:
     async def broken() -> bool:
         raise RuntimeError("broken admission")
 
-    router = Router()
-    router.include_websocket(WebSocket("/ws", namespaces=[], requires=broken))
+    router = Router(websocket=WebSocket("/ws", requires=broken))
     app = app_with(router)
     async with asyncio.timeout(5), app.router.lifespan_context(app):
         with pytest.raises(RuntimeError, match="broken admission"):

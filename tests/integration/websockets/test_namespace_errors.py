@@ -1,17 +1,11 @@
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
+from typing import Any
 
 import pytest
 from fastapi import FastAPI
 
-from fastapi_canon import (
-    Composition,
-    Error,
-    Feature,
-    Router,
-    WebSocket,
-    WebSocketNamespace,
-)
+from fastapi_canon import Composition, Error, Feature, Router, WebSocket
 from fastapi_canon.contracts import export_contracts
 from fastapi_canon.errors import ErrorConfigurationError
 from fastapi_canon.websockets.testing import CallFailed, WebSocketTestClient
@@ -29,38 +23,31 @@ MISSING = Error(error=Missing, status=404, code="missing")
 LOCKED = Error(error=Locked, status=409, code="locked")
 
 
-@pytest.fixture
-def tasks() -> WebSocketNamespace:
-    namespace = WebSocketNamespace("tasks")
-    admin = namespace.namespace("admin")
+def _tasks(socket: WebSocket, raises: Sequence[Error[Any]] = ()) -> Router:
+    admin = Router(namespace="tasks.admin")
+    tasks = Router(namespace="tasks", raises=raises, websocket=socket)
 
-    @namespace.method
+    @tasks.ws.method
     async def read() -> None:
         raise Missing()
 
-    @admin.method
+    @admin.ws.method
     async def purge() -> None:
         raise Missing()
 
-    @namespace.stream
+    @tasks.ws.stream
     async def events() -> AsyncIterator[int]:
         raise Missing()
         yield 1
 
-    return namespace
+    tasks.include_router(admin)
+    return tasks
 
 
-def _compose(router: Router) -> FastAPI:
-    return Composition(features=[Feature(name="tasks", routers=[router])]).build(
+def _compose(*routers: Router) -> FastAPI:
+    return Composition(features=[Feature(name="tasks", routers=routers)]).build(
         FastAPI()
     )
-
-
-def _mount(*sockets: WebSocket) -> FastAPI:
-    router = Router()
-    for socket in sockets:
-        router.include_websocket(socket)
-    return _compose(router)
 
 
 async def _failure(app: FastAPI, path: str, method: str) -> str:
@@ -75,17 +62,13 @@ async def _failure(app: FastAPI, path: str, method: str) -> str:
 
 
 @pytest.mark.parametrize("method", ["tasks.read", "tasks.admin.purge"])
-async def test_included_namespaces_answer_with_the_errors_of_the_socket(
-    tasks: WebSocketNamespace, method: str
-) -> None:
-    app = _mount(WebSocket("/ws", namespaces=[tasks], raises=[MISSING]))
+async def test_operations_answer_with_the_errors_of_the_socket(method: str) -> None:
+    app = _compose(_tasks(WebSocket("/ws", raises=[MISSING])))
     assert await _failure(app, "/ws", method) == "missing"
 
 
-async def test_included_streams_end_with_the_errors_of_the_socket(
-    tasks: WebSocketNamespace,
-) -> None:
-    app = _mount(WebSocket("/ws", namespaces=[tasks], raises=[MISSING]))
+async def test_streams_end_with_the_errors_of_the_socket() -> None:
+    app = _compose(_tasks(WebSocket("/ws", raises=[MISSING])))
     async with (
         asyncio.timeout(5),
         app.router.lifespan_context(app),
@@ -96,10 +79,8 @@ async def test_included_streams_end_with_the_errors_of_the_socket(
     assert ended["error"]["data"]["problem"]["code"] == "missing"
 
 
-def test_the_contract_lists_the_errors_of_the_socket_for_included_namespaces(
-    tasks: WebSocketNamespace,
-) -> None:
-    app = _mount(WebSocket("/ws", namespaces=[tasks], raises=[MISSING]))
+def test_the_contract_lists_the_errors_of_the_socket_for_its_operations() -> None:
+    app = _compose(_tasks(WebSocket("/ws", raises=[MISSING])))
     document = export_contracts(app, kinds=["openrpc"]).documents["openrpc"]
     operations = [*document["methods"], *document["x-canon-streams"]]
     assert {
@@ -112,37 +93,34 @@ def test_the_contract_lists_the_errors_of_the_socket_for_included_namespaces(
     }
 
 
-async def test_a_reused_namespace_keeps_the_errors_of_each_socket_apart(
-    tasks: WebSocketNamespace,
-) -> None:
-    app = _mount(
-        WebSocket("/declared", namespaces=[tasks], raises=[MISSING]),
-        WebSocket("/other", namespaces=[tasks], raises=[LOCKED]),
+async def test_sockets_with_the_same_namespace_keep_their_errors_apart() -> None:
+    app = _compose(
+        _tasks(WebSocket("/declared", raises=[MISSING])),
+        _tasks(WebSocket("/other", raises=[LOCKED])),
     )
     assert await _failure(app, "/declared", "tasks.read") == "missing"
     assert await _failure(app, "/other", "tasks.read") == "internal_error"
-    assert tasks.raises == ()
 
 
-async def test_router_errors_do_not_reach_the_methods_of_a_socket(
-    tasks: WebSocketNamespace,
-) -> None:
-    router = Router(raises=[MISSING])
-    router.include_websocket(WebSocket("/ws", namespaces=[tasks]))
-    assert await _failure(_compose(router), "/ws", "tasks.read") == "internal_error"
+@pytest.mark.parametrize("method", ["tasks.read", "tasks.admin.purge"])
+async def test_router_errors_reach_the_operations_of_its_socket(method: str) -> None:
+    app = _compose(_tasks(WebSocket("/ws"), raises=[MISSING]))
+    assert await _failure(app, "/ws", method) == "missing"
 
 
-@pytest.mark.parametrize("declared_on", ["namespace", "method"])
+@pytest.mark.parametrize("declared_on", ["router", "method"])
 def test_a_second_error_for_an_exception_of_the_socket_is_rejected(
     declared_on: str,
 ) -> None:
     gone = Error(error=Missing, status=410, code="gone")
-    namespace = WebSocketNamespace(
-        "tasks", raises=[gone] if declared_on == "namespace" else []
+    tasks = Router(
+        namespace="tasks",
+        raises=[gone] if declared_on == "router" else [],
+        websocket=WebSocket("/ws", raises=[MISSING]),
     )
 
-    @namespace.method(raises=[gone])
+    @tasks.ws.method(raises=[gone])
     async def read() -> None: ...
 
     with pytest.raises(ErrorConfigurationError, match=r"Missing.*missing.*gone"):
-        _mount(WebSocket("/ws", namespaces=[namespace], raises=[MISSING]))
+        _compose(tasks)

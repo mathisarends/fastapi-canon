@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, ClassVar, Protocol
+from typing import TYPE_CHECKING, Any, ClassVar, Protocol, runtime_checkable
 
 from dishka import Scope
 
@@ -69,6 +69,10 @@ class McpIntegration(BuiltinIntegration):
 
 
 class WebRtcIntegration(BuiltinIntegration):
+    __slots__ = ()
+
+
+class WebSocketSettings:
     __slots__ = ()
 
 
@@ -190,6 +194,23 @@ class ContractExporter(Protocol):
         self, app: FastAPI, routes: Sequence[tuple[str, Any]], *, base_url: str
     ) -> dict[str, Any] | None:
         """Return the document for *routes*, or ``None`` when none apply."""
+        ...
+
+
+@runtime_checkable
+class FeatureContractExporter(Protocol):
+    """Export routes that several features share for a selection of them."""
+
+    # smelt: ignore-next[typing/untyped-dict-return] -- public contract document
+    def export_features(
+        self,
+        app: FastAPI,
+        routes: Sequence[tuple[str, Any]],
+        *,
+        base_url: str,
+        features: Collection[str],
+    ) -> dict[str, Any] | None:
+        """Return the document for the operations that *features* declare."""
         ...
 
 

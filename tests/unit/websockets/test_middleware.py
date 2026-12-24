@@ -10,14 +10,7 @@ import fastapi_canon.websockets.server as server_module
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from fastapi_canon import (
-    Composition,
-    Error,
-    Feature,
-    WebSocket,
-    WebSocketNamespace,
-    gate,
-)
+from fastapi_canon import Composition, Error, Feature, Router, WebSocket, gate
 from fastapi_canon.websockets import (
     ConnectionClose,
     ConnectionScope,
@@ -26,7 +19,7 @@ from fastapi_canon.websockets import (
     StreamScope,
 )
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import binary_stream
+from fastapi_canon.websockets.namespace import WebSocketNamespace, binary_stream
 from fastapi_canon.websockets.options import ServeOptions
 from starlette.testclient import WebSocketDenialResponse
 
@@ -136,15 +129,9 @@ ACCESS_DENIED = Error(error=ValueError, status=403, code="access_denied")
 
 
 def refusing_app(path, requires, *, middleware=()):
-    demo = WebSocketNamespace("demo")
-    socket = WebSocket(
-        path,
-        namespaces=[demo],
-        name="websocket",
-        requires=requires,
-        middleware=middleware,
-    )
-    feature = Feature(name="demo", sockets=[socket])
+    socket = WebSocket(path, name="websocket", requires=requires, middleware=middleware)
+    demo = Router(namespace="demo", websocket=socket)
+    feature = Feature(name="demo", routers=[demo])
     return Composition(features=[feature]).build(FastAPI())
 
 

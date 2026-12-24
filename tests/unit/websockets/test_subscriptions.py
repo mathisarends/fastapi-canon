@@ -5,9 +5,10 @@ from contextlib import asynccontextmanager
 from typing import cast
 
 import pytest
-from fastapi_canon import Error, WebSocketNamespace
+from fastapi_canon import Error
 from fastapi_canon.websockets import Limits, Middleware
 from fastapi_canon.websockets.definition import ServiceDefinition
+from fastapi_canon.websockets.namespace import WebSocketNamespace
 
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.lifetimes import cancelling, closed_after

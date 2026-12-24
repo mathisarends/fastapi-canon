@@ -2,10 +2,10 @@ import asyncio
 from contextlib import asynccontextmanager
 
 import pytest
-from fastapi_canon import WebSocketNamespace
 from fastapi_canon.websockets import Middleware
 from fastapi_canon.websockets.codegen import build_ir
 from fastapi_canon.websockets.envelopes import RequestEnvelope
+from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.request_metadata import (
     REQUEST_METADATA_CAPABILITY,
     validate_request_metadata,

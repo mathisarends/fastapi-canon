@@ -1,7 +1,8 @@
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 from itertools import chain
+from types import MappingProxyType
 from typing import Any
 
 from fastapi import FastAPI
@@ -41,9 +42,10 @@ def export_websocket_contract(
     *,
     base_url: str = "{baseUrl}",
     registered_routes: Sequence[tuple[str, Any]] | None = None,
+    hidden: Mapping[str, Collection[str]] = MappingProxyType({}),
 ) -> JsonObject | None:
     contract = application_websocket_contract(
-        app, base_url=base_url, registered_routes=registered_routes
+        app, base_url=base_url, registered_routes=registered_routes, hidden=hidden
     )
     if contract is None:
         return None
@@ -57,6 +59,7 @@ def application_websocket_contract(
     *,
     base_url: str = "{baseUrl}",
     registered_routes: Sequence[tuple[str, Any]] | None = None,
+    hidden: Mapping[str, Collection[str]] = MappingProxyType({}),
 ) -> WebSocketContract | None:
     endpoints: list[AnyEndpoint] = []
     paths: dict[str, str] = {}
@@ -118,6 +121,7 @@ def application_websocket_contract(
     for endpoint in sorted(endpoints, key=lambda item: item.name):
         match endpoint:
             case MethodEndpoint():
+                skipped = hidden.get(endpoint.path, ())
                 for namespace in endpoint.namespaces:
                     protocol = namespace.freeze()
                     methods.extend(
@@ -127,10 +131,12 @@ def application_websocket_contract(
                             request_name=request_name(item.name),
                         )
                         for item in protocol.methods
+                        if item.name not in skipped
                     )
                     subscriptions.extend(
                         replace(item, server=endpoint.name)
                         for item in protocol.subscriptions
+                        if item.name not in skipped
                     )
             case StreamEndpoint():
                 streams.append(replace(endpoint.stream, server=endpoint.name))

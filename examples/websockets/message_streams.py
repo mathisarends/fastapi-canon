@@ -7,8 +7,7 @@ from fastapi_canon import (
     Composition,
     Feature,
     Inject,
-    WebSocket,
-    WebSocketNamespace,
+    Router,
     export_contracts,
 )
 from pydantic import BaseModel
@@ -27,7 +26,7 @@ class JobFinished(BaseModel):
 
 type JobUpdate = JobStarted | JobFinished
 
-jobs = WebSocketNamespace("jobs")
+jobs = Router(namespace="jobs")
 
 
 class JobEvents:
@@ -35,7 +34,7 @@ class JobEvents:
         yield JobStarted(job_id="job-42")
 
 
-@jobs.stream(
+@jobs.ws.stream(
     "changed",
     summary="Publish job lifecycle changes.",
 )
@@ -46,9 +45,8 @@ async def job_changes(events: Inject[JobEvents]) -> AsyncIterator[JobUpdate]:
 
 providers = Provider()
 providers.provide(JobEvents, scope=Scope.APP)
-socket = WebSocket("/ws", namespaces=[jobs])
 app = Composition(
-    features=[Feature(name="jobs", sockets=[socket], providers=[providers])]
+    features=[Feature(name="jobs", routers=[jobs], providers=[providers])]
 ).build(FastAPI(title="Jobs"))
 
 

@@ -8,11 +8,11 @@ from types import SimpleNamespace
 import httpx
 import pytest
 import uvicorn
-from fastapi_canon import Error, Inject, Router, WebSocketNamespace, authenticated
+from fastapi_canon import Error, Inject, Router, authenticated
 from fastapi_canon.websockets import ConnectionClose, Drain, Middleware, Socket
 from fastapi_canon.websockets.connection import Disconnect
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import binary_stream
+from fastapi_canon.websockets.namespace import WebSocketNamespace, binary_stream
 from fastapi_canon.websockets.options import ServeOptions
 from fastapi_canon.websockets.testing import (
     HandshakeRejected,

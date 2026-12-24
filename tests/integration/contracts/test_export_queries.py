@@ -12,7 +12,6 @@ from fastapi_canon import (
     Inject,
     Router,
     WebSocket,
-    WebSocketNamespace,
     export_contracts,
     gate,
 )
@@ -108,15 +107,13 @@ def test_export_accepts_a_required_query_kept_out_of_the_schema() -> None:
 
 
 def _calls(*gates: Gate) -> Router:
-    calls = WebSocketNamespace("calls")
+    calls = Router(namespace="calls", websocket=WebSocket("/calls", requires=gates))
 
-    @calls.method()
+    @calls.ws.method()
     async def ping() -> str:
         return "pong"
 
-    router = Router()
-    router.include_websocket(WebSocket("/calls", namespaces=[calls], requires=gates))
-    return router
+    return calls
 
 
 def _openrpc(router: Router) -> dict[str, Any]:

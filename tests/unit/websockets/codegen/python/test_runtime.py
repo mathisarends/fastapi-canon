@@ -350,7 +350,7 @@ async def test_abandoned_call_cancels_server_once_and_preserves_local_outcome(
     websocket_runtime, monkeypatch, abandon
 ):
     async with asyncio.timeout(10):
-        from fastapi_canon import WebSocketNamespace
+        from fastapi_canon.websockets.namespace import WebSocketNamespace
         from fastapi_canon.websockets.testing import InMemorySocketFactory
 
         before = asyncio.all_tasks()
@@ -490,7 +490,7 @@ async def test_late_response_from_a_served_endpoint_keeps_the_client_usable(
     websocket_runtime: ModuleType,
 ) -> None:
     async with asyncio.timeout(10):
-        from fastapi_canon import WebSocketNamespace
+        from fastapi_canon.websockets.namespace import WebSocketNamespace
         from fastapi_canon.websockets.testing import InMemorySocketFactory
 
         baseline = asyncio.all_tasks()
@@ -771,8 +771,9 @@ async def test_served_close_preserves_code_in_requests_notifications_and_closed(
     websocket_runtime,
 ):
     async with asyncio.timeout(10):
-        from fastapi_canon import Inject, WebSocketNamespace
+        from fastapi_canon import Inject
         from fastapi_canon.websockets import Connection, ConnectionClose
+        from fastapi_canon.websockets.namespace import WebSocketNamespace
         from fastapi_canon.websockets.testing import InMemorySocketFactory
 
         channel = WebSocketNamespace("disconnect")
@@ -809,8 +810,8 @@ async def test_served_close_preserves_code_in_requests_notifications_and_closed(
 async def test_simultaneous_interrupted_sends_keep_their_own_delivery_state(
     websocket_runtime,
 ):
-    from fastapi_canon import WebSocketNamespace
     from fastapi_canon.websockets import ConnectionClose
+    from fastapi_canon.websockets.namespace import WebSocketNamespace
     from fastapi_canon.websockets.testing import (
         InMemoryClientSocket,
         InMemorySocketFactory,

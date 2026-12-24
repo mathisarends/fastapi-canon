@@ -13,7 +13,6 @@ from fastapi_canon import (
     Inject,
     Router,
     WebSocket,
-    WebSocketNamespace,
     authenticated,
     gate,
 )
@@ -66,22 +65,21 @@ def _composition(*, socket_gate: Gate | tuple[Gate, ...] = ()) -> Composition:
     async def admin() -> str:
         return "welcome"
 
-    rooms = WebSocketNamespace("rooms")
+    rooms = Router(namespace="rooms", websocket=WebSocket("/ws", requires=socket_gate))
 
-    @rooms.method(requires=signed_in)
+    @rooms.ws.method(requires=signed_in)
     async def whoami(identity: Inject[Identity]) -> str:
         return identity.name
 
-    @rooms.method(requires=open_room)
+    @rooms.ws.method(requires=open_room)
     async def enter(room: str, opened: Inject[Room]) -> str:
         return opened.name
 
-    @rooms.method(requires=is_admin)
+    @rooms.ws.method(requires=is_admin)
     async def close() -> str:
         return "closed"
 
-    socket = WebSocket("/ws", namespaces=[rooms], requires=socket_gate)
-    feature = Feature(name="rooms", routers=[router], sockets=[socket])
+    feature = Feature(name="rooms", routers=[router, rooms])
     return Composition(features=[feature])
 
 

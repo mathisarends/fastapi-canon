@@ -350,11 +350,10 @@ class ContractAnalyzer:
         return flow
 
     def _message_stream(self, target: ast.expr, module: str) -> bool:
-        return (
-            isinstance(target, ast.Attribute)
-            and target.attr == MESSAGE_STREAM
-            and self.source.namespace_contract(target.value, module) is not None
-        )
+        if not isinstance(target, ast.Attribute) or target.attr != MESSAGE_STREAM:
+            return False
+        _, owner = self.source.value(target.value, module)
+        return isinstance(owner, ast.Attribute) and owner.attr == WEBSOCKET_OPERATIONS
 
     def _statement(
         self,
@@ -2092,6 +2091,7 @@ HTTP_ROUTE_METHODS = frozenset(
 )
 WEBSOCKET_METHOD = "method"
 MESSAGE_STREAM = "stream"
+WEBSOCKET_OPERATIONS = "ws"
 
 
 def _operation_decorator(decorator: ast.expr) -> bool:

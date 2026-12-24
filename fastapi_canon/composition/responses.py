@@ -11,6 +11,7 @@ from fastapi_canon.diagnostics import CheckIssue
 from fastapi_canon.error import ErrorRegistry, installed_catalog
 from fastapi_canon.error.broad import broad_error_issue
 from fastapi_canon.error.contracts import DEFAULT_TYPE_BASE, SUCCESS_EXTENSION
+from fastapi_canon.error.contributions import error_registries
 from fastapi_canon.errors import ErrorConfigurationError, FeatureConfigurationError
 from fastapi_canon.routing import (
     HttpRouter,
@@ -32,6 +33,15 @@ def prepare_registry(
         for feature in composition.all_features
         if (feature_registry := feature.error_registry) is not None
     )
+    shared = composition.shared_websocket
+    if shared is not None:
+        registries = (
+            *registries,
+            *(
+                (shared.features[0], shared_registry)
+                for shared_registry in error_registries(shared.router)
+            ),
+        )
     if composition.router_factory is not None and routers:
         root = routers[0]
         if isinstance(root, HttpRouter) and root.error_registry is not None:

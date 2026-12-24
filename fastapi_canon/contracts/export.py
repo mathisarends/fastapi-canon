@@ -11,7 +11,11 @@ from fastapi_canon.composition import Bundle, Feature
 from fastapi_canon.composition.bundle import select_bundles
 from fastapi_canon.composition.installation import installed_contract_routes
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.integration import ContractExporter, attached_route
+from fastapi_canon.integration import (
+    ContractExporter,
+    FeatureContractExporter,
+    attached_route,
+)
 from fastapi_canon.openapi import export_openapi
 from fastapi_canon.traversal import iter_contract_routes
 
@@ -73,7 +77,11 @@ def export_contracts(
         )
     if selection is not None and not isinstance(selection, ContractSelection):
         raise TypeError("selection must be a ContractSelection")
-    routes = _select_routes(app, selected, selection) if selection is not None else None
+    routes, features = (
+        _select_routes(app, selected, selection)
+        if selection is not None
+        else (None, None)
+    )
     candidates = tuple(iter_contract_routes(app.routes)) if routes is None else routes
     documents: dict[str, dict[str, Any]] = {}
     if selected is None or OPENAPI in selected:
@@ -86,7 +94,11 @@ def export_contracts(
         owned = tuple(
             (path, route) for path, route in candidates if _exporter_kind(route) == kind
         )
-        exported = exporter.export(app, owned, base_url=base_url)
+        exported = (
+            exporter.export_features(app, owned, base_url=base_url, features=features)
+            if features is not None and isinstance(exporter, FeatureContractExporter)
+            else exporter.export(app, owned, base_url=base_url)
+        )
         if exported is not None:
             documents[kind] = exported
     return Contracts(documents)
@@ -159,7 +171,7 @@ def _path_selection(values: Sequence[str] | None) -> tuple[str, ...] | None:
 
 def _select_routes(
     app: FastAPI, kinds: tuple[str, ...] | None, selection: ContractSelection
-) -> tuple[tuple[str, Any], ...]:
+) -> tuple[tuple[tuple[str, Any], ...], frozenset[str] | None]:
     installed = installed_contract_routes(app)
     bundles = select_bundles(installed.bundles, selection.bundles or ())
     requested = {id(feature) for feature in selection.features or ()}
@@ -174,11 +186,17 @@ def _select_routes(
             + ", ".join(foreign)
             + "; use the exact Feature instances passed to Composition"
         )
-    owned_keys = {
-        (entry.path, id(entry.route))
+    owned = [
+        entry
         for entry in installed.routes
         if id(entry.feature) in requested or entry.bundle in bundles
-    }
+    ]
+    owned_keys = {(entry.path, id(entry.route)) for entry in owned}
+    features = (
+        frozenset(entry.feature.name for entry in owned)
+        if requested or bundles
+        else None
+    )
     root_http = {
         _route_key(path, route)
         for path, route in iter_contract_routes(app.routes, include_mounts=False)
@@ -210,7 +228,7 @@ def _select_routes(
         raise ConfigurationError(
             "Contract selection matches no documented registered routes"
         )
-    return chosen
+    return chosen, features
 
 
 def _route_key(path: str, route: Any) -> tuple[str, int]:

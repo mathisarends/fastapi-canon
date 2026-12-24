@@ -98,7 +98,7 @@ first. Use `--format json` for tools.
 | --- | --- |
 | `@router.get(...)` and other HTTP methods | Endpoint and dependency failures against gate, router and operation `raises=`. |
 | `@router.get(..., response_class=EventSourceResponse)` | The same, plus the stream body and generators it iterates. |
-| `@tasks.method` and `@tasks.stream` on a `WebSocketNamespace` | Failures against socket, namespace and operation `raises=`. |
+| `@tasks.ws.method` and `@tasks.ws.stream` on a `Router` | Failures against connection, router and operation `raises=`. |
 | `@router.stream(...)` and `@router.socket(...)` | Handler failures against router and handler `raises=`. Handshake failures also against gates and parent routers. |
 | `@webrtc(...)` | Gate and session failures against its `raises=`. |
 | `@server.tool`, `server.tool(f)` and `server.add_tool(f)` on an `McpServer` | Tool failures against server and tool `raises=`. |
@@ -153,25 +153,20 @@ class TaskProvider(Provider):
 Several bindings of one port, including `override=True` and test providers,
 contribute the union of their errors.
 
-### WebSocket namespaces
+### WebSocket operations
 
-Namespaces inherit the errors that every `WebSocket` listing them in `namespaces=`
-declares. Groups created with `tasks.namespace("admin")` also inherit their
-parent's errors. Errors on a parent `Router` do not cover them.
+Operations inherit `raises=` from their router, its parents and the `WebSocket`
+of the router that owns their connection. Operations on the application
+connection inherit the errors of `Composition(websocket=WebSocket(...))`. With
+several compositions, only errors that all of them declare count.
 
-When the socket has `raises=`, pass a list or tuple of named namespaces. A list built at
-runtime reports `CAN003`.
-
-<a name="websocket-namespace-subclasses"></a>
-
-`WebSocketNamespace` subclasses are checked when they have one base, no type
-arguments, class decorators or metaclass keywords, and a body of only `pass` or a
-docstring.
+Pass `WebSocket(...)` to `websocket=` directly or as a module-level name.
+Anything else reports `CAN003`.
 
 ### Direct local route factories
 
-A synchronous, undecorated factory without parameters may declare local routers or
-namespaces, their operations and helpers, and return them. Their operations get
+A synchronous, undecorated factory without parameters may declare local routers,
+their operations and helpers, and return them. Their operations get
 names such as `app.create_router.<locals>.endpoint`.
 
 ## Analysis boundaries

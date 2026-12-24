@@ -80,12 +80,18 @@ class Context:
 {% endif %}
 {% if "websocket" in flags %}
 
-    def _connect(self, *, lazy: bool) -> ClientConnection[WebSocketClient, {{ "str" if "dedicated_only" in flags else "ServerName" }}]:
+    def _connect(
+        self,
+        *,
+        lazy: bool,
+        open_servers: tuple[{{ "str" if "dedicated_only" in flags else "ServerName" }}, ...] | None = None,
+    ) -> ClientConnection[WebSocketClient, {{ "str" if "dedicated_only" in flags else "ServerName" }}]:
         return WebSocketClient.connect(
 {% if "websocket_base" in flags %}
             base_url=self._socket_url,
 {% endif %}
             headers=self._websocket_headers, lazy=lazy, auth=self.http.auth,
+            open_servers=open_servers,
         )
 {% endif %}
 {% if "sockets" in flags %}
@@ -106,10 +112,10 @@ class Context:
 {% if "sessions" in flags %}
 
     @asynccontextmanager
-    async def session(self) -> AsyncIterator[WebSocketClient]:
+    async def session(self, servers: tuple[{{ "str" if "dedicated_only" in flags else "ServerName" }}, ...]) -> AsyncIterator[WebSocketClient]:
         if self.http.closed:
             raise RuntimeError("The client is closed")
-        async with self._connect(lazy=False) as websocket:
+        async with self._connect(lazy=False, open_servers=servers) as websocket:
             if self.http.closed:
                 raise RuntimeError("The client is closed")
             self._sessions.add(websocket)

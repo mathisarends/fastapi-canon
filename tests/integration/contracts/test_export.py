@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -16,7 +16,6 @@ from fastapi_canon import (
     Inject,
     Router,
     WebSocket,
-    WebSocketNamespace,
     export_contracts,
 )
 from fastapi_canon.contracts import ContractSelection
@@ -26,44 +25,63 @@ from fastapi_canon.websockets.errors import ProtocolDefinitionError
 
 
 def test_export_resolves_generated_params_names_across_mounted_namespaces() -> None:
-    async def watch(limit: int) -> AsyncIterator[int]:
-        yield limit
+    def tasks(namespace: str) -> Router:
+        router = Router(namespace=f"{namespace}.tasks")
 
-    dotted = WebSocketNamespace("draft.team")
-    dotted.namespace("tasks").stream()(watch)
+        @router.ws.stream()
+        async def watch(limit: int) -> AsyncIterator[int]:
+            yield limit
 
-    @dotted.method("tasks.rename")
-    async def rename_title(title: str) -> str:
-        return title
+        return router
 
-    underscored = WebSocketNamespace("draft_team")
-    underscored.namespace("tasks").stream()(watch)
+    def dotted(path: str) -> Router:
+        router = Router(
+            namespace="draft.team",
+            websocket=WebSocket(path),
+            include=[tasks("draft.team")],
+        )
 
-    @underscored.method("tasks.rename")
-    async def rename_number(number: int) -> int:
-        return number
+        @router.ws.method("tasks.rename")
+        async def rename_title(title: str) -> str:
+            return title
 
-    published = WebSocketNamespace("published")
+        return router
 
-    @published.method()
-    async def archive(force: bool) -> bool:
-        return force
+    def underscored(path: str) -> Router:
+        router = Router(
+            namespace="draft_team",
+            websocket=WebSocket(path),
+            include=[tasks("draft_team")],
+        )
 
-    socket = WebSocket("/published", namespaces=[published])
+        @router.ws.method("tasks.rename")
+        async def rename_number(number: int) -> int:
+            return number
 
-    def export(first: WebSocketNamespace, second: WebSocketNamespace) -> dict[str, Any]:
-        router = Router()
-        router.include_websocket(WebSocket("/first", namespaces=[first]))
-        router.include_websocket(WebSocket("/second", namespaces=[second]))
-        router.include_websocket(socket)
-        app = FastAPI()
-        app.include_router(router)
+        return router
+
+    def published(path: str) -> Router:
+        router = Router(namespace="published", websocket=WebSocket(path))
+
+        @router.ws.method()
+        async def archive(force: bool) -> bool:
+            return force
+
+        return router
+
+    def export(*routers: Callable[[str], Router]) -> dict[str, Any]:
+        paths = ("/first", "/second", "/published")
+        drafts = Feature(
+            name="drafts",
+            routers=[router(path) for router, path in zip(routers, paths, strict=True)],
+        )
+        app = Composition(features=[drafts]).build(FastAPI())
         document = export_contracts(app).openrpc
         assert document is not None
         return document
 
-    document = export(dotted, underscored)
-    reordered = export(underscored, dotted)
+    document = export(dotted, underscored, published)
+    reordered = export(underscored, dotted, published)
 
     methods = {method["name"]: method for method in document["methods"]}
     assert set(methods) == {
@@ -102,15 +120,13 @@ def test_export_resolves_generated_params_names_across_mounted_namespaces() -> N
 
 
 def test_export_matches_registered_http_sse_and_websocket_paths() -> None:
-    channel = WebSocketNamespace("control")
+    websocket = Router(
+        namespace="control", websocket=WebSocket("/control", name="control")
+    )
 
-    @channel.method()
+    @websocket.ws.method()
     async def ping() -> str:
         return "pong"
-
-    websocket = Router(namespace="control")
-    endpoint = WebSocket("/control", namespaces=[channel], name="control")
-    websocket.include_websocket(endpoint)
 
     @websocket.stream("/frames", content_type="image/jpeg")
     async def frames() -> AsyncIterator[bytes]:
@@ -172,44 +188,38 @@ def test_export_matches_registered_http_sse_and_websocket_paths() -> None:
 
 
 def test_export_omits_websockets_that_are_not_installed() -> None:
-    public = WebSocketNamespace("public")
-    private = WebSocketNamespace("private")
+    public = Router(namespace="public", websocket=WebSocket("/ws"))
+    private = Router(namespace="private", websocket=WebSocket("/private"))
 
-    @public.method()
+    @public.ws.method()
     async def ping() -> str:
         return "pong"
 
-    @private.method()
+    @private.ws.method()
     async def secret() -> str:
         return "private"
 
-    installed, omitted = Router(), Router()
-    socket = WebSocket("/ws", namespaces=[public])
-    installed.include_websocket(socket)
-    endpoint = WebSocket("/private", namespaces=[private])
-    omitted.include_websocket(endpoint)
-    app = FastAPI()
-    app.include_router(installed, prefix="/api")
+    installed = Feature(name="public", routers=[public])
+    omitted = Feature(name="private", routers=[private])
+    app = Composition(prefix="/api", features=[installed]).build(FastAPI())
 
     document = export_contracts(app, kinds=["openrpc"]).openrpc
 
     assert document is not None
     assert [method["name"] for method in document["methods"]] == ["public.ping"]
     assert [server["url"] for server in document["servers"]] == ["{baseUrl}/api/ws"]
+    assert len(omitted.routers[0].routes) == 1
 
 
 def test_export_reads_mounted_subapplications() -> None:
-    channel = WebSocketNamespace("custom")
+    routes = Router(namespace="custom", websocket=WebSocket("/ws", name="custom"))
 
-    @channel.method()
+    @routes.ws.method()
     async def ping() -> None:
         return None
 
-    routes = Router()
-    socket = WebSocket("/ws", namespaces=[channel], name="custom")
-    routes.include_websocket(socket)
-    child = FastAPI()
-    child.include_router(routes, prefix="/v1")
+    custom = Feature(name="custom", routers=[routes])
+    child = Composition(prefix="/v1", features=[custom]).build(FastAPI())
     app = FastAPI()
     app.mount("/backend", child)
 
@@ -220,24 +230,28 @@ def test_export_reads_mounted_subapplications() -> None:
 
 
 def test_export_disambiguates_default_websocket_names_using_mount_prefixes() -> None:
-    app = FastAPI()
+    mounts: list[APIRouter] = []
 
     for namespace, explicit_name in (
         ("tasks", None),
         ("users", None),
         ("health", "probe"),
     ):
-        channel = WebSocketNamespace(namespace)
+        router = Router(
+            namespace=namespace, websocket=WebSocket("/ws", name=explicit_name)
+        )
 
-        @channel.method()
+        @router.ws.method()
         async def ping() -> str:
             return "pong"
 
-        router = Router()
-        socket = WebSocket("/ws", namespaces=[channel], name=explicit_name)
-        router.include_websocket(socket)
-        app.include_router(router, prefix=f"/{namespace}")
+        mount = APIRouter(prefix=f"/{namespace}")
+        mount.include_router(router)
+        mounts.append(mount)
 
+    app = Composition(features=[Feature(name="probes", routers=mounts)]).build(
+        FastAPI()
+    )
     document = export_contracts(app, kinds=["openrpc"]).openrpc
     assert document is not None
     assert {
@@ -251,18 +265,16 @@ def test_export_disambiguates_default_websocket_names_using_mount_prefixes() -> 
 
 
 def test_export_rejects_ambiguous_multiple_mounts_with_both_paths() -> None:
-    channel = WebSocketNamespace("jobs")
+    router = Router(namespace="jobs", websocket=WebSocket("/ws", name="jobs"))
 
-    @channel.method()
+    @router.ws.method()
     async def ping() -> None:
         return None
 
-    router = Router()
-    socket = WebSocket("/ws", namespaces=[channel], name="jobs")
-    router.include_websocket(socket)
-    app = FastAPI()
-    app.include_router(router, prefix="/v1")
-    app.include_router(router, prefix="/v2")
+    mounts = [APIRouter(prefix="/v1"), APIRouter(prefix="/v2")]
+    for mount in mounts:
+        mount.include_router(router)
+    app = Composition(features=[Feature(name="jobs", routers=mounts)]).build(FastAPI())
 
     with pytest.raises(ProtocolDefinitionError, match="'/v1/ws' and '/v2/ws'"):
         export_contracts(app, kinds=["openrpc"])
@@ -297,15 +309,13 @@ def test_export_preserves_raw_sockets_and_composed_error_catalog(
         pass
 
     missing = Error(error=Missing, status=404, code="missing", title="Missing")
-    channel = WebSocketNamespace("browser")
+    routes = Router(
+        namespace="browser", websocket=WebSocket("/control", name="control")
+    )
 
-    @channel.method(raises=[missing])
+    @routes.ws.method(raises=[missing])
     async def open() -> None:
         raise Missing()
-
-    routes = Router(namespace="browser")
-    endpoint = WebSocket("/control", namespaces=[channel], name="control")
-    routes.include_websocket(endpoint)
 
     @routes.socket("/frames")
     async def frames(socket: Inject[Socket]) -> None:

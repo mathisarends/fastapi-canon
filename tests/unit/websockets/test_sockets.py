@@ -4,7 +4,7 @@ from uuid import UUID
 
 import pytest
 from dishka import Scope
-from fastapi_canon import Error, Inject, WebSocketNamespace, gate
+from fastapi_canon import Error, Inject, gate
 from fastapi_canon.websockets import (
     BinarySocket,
     ConnectionClose,
@@ -17,6 +17,7 @@ from fastapi_canon.websockets import (
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.endpoints import SocketEndpoint
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
+from fastapi_canon.websockets.namespace import WebSocketNamespace
 from pydantic import BaseModel
 
 from tests.fixtures.contracts import contract_of

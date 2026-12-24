@@ -11,6 +11,7 @@ from types import FunctionType
 from typing import Any, Unpack, overload
 
 from fastapi_canon.error import AnyError, ErrorRegistry
+from fastapi_canon.integration import WebSocketSettings
 from fastapi_canon.routing import (
     GateStep,
     Requirements,
@@ -19,6 +20,7 @@ from fastapi_canon.routing import (
     normalize_raises,
 )
 
+from .access import call_gates
 from .errors import ProtocolDefinitionError
 from .options import (
     NamespaceConnection,
@@ -231,7 +233,7 @@ class WebSocketNamespace:
                 or stream_payload(function) is bytes
             ):
                 raise ProtocolDefinitionError(
-                    "Declare binary streams on @router.stream, not @namespace.stream"
+                    "Declare binary streams on @router.stream, not @router.ws.stream"
                 )
             merged_raises = namespace.merge_raises(raises)
             message_stream = subscription_definition(
@@ -344,23 +346,38 @@ class WebSocketNamespace:
             raise ProtocolDefinitionError(f"Duplicate WebSocket route: {name}")
         self._names.add(name)
 
-    def snapshot(self, *, raises: tuple[AnyError, ...]) -> WebSocketNamespace:
+    def snapshot(
+        self, *, raises: Sequence[AnyError], gates: tuple[GateStep, ...] = ()
+    ) -> WebSocketNamespace:
         snapshot = WebSocketNamespace(
             self.name, raises=raises, connection=self.connection
         )
         snapshot._raises = snapshot.merge_raises(self.raises)
         snapshot._routes = [
-            replace(route, raises=snapshot.merge_raises(route.raises))
+            replace(
+                route,
+                raises=snapshot.merge_raises(route.raises),
+                gates=(*gates, *route.gates),
+            )
             for route in self.routes
         ]
         snapshot._streams = [
-            replace(stream, raises=snapshot.merge_raises(stream.raises))
+            replace(
+                stream,
+                raises=snapshot.merge_raises(stream.raises),
+                gates=(
+                    *call_gates(gates, stream.function, operation=stream.name),
+                    *stream.gates,
+                ),
+            )
             for stream in self.streams
         ]
         snapshot._binary_streams = list(self._binary_streams)
         snapshot._sockets = list(self.sockets)
         snapshot._names = set(self._names)
-        snapshot._children = [child.snapshot(raises=raises) for child in self.children]
+        snapshot._children = [
+            child.snapshot(raises=raises, gates=gates) for child in self.children
+        ]
         return snapshot
 
     def validate_function(self, function: Any, kind: str, *, coroutine: bool) -> None:
@@ -381,23 +398,27 @@ class WebSocketNamespace:
             )
 
 
-class WebSocket:
+class WebSocket(WebSocketSettings):
     def __init__(
         self,
-        path: str,
+        path: str = "/ws",
         *,
-        namespaces: Sequence[WebSocketNamespace],
         name: str | None = None,
         summary: str | None = None,
         subprotocol: str | None = None,
+        connection: NamespaceConnection = "shared",
         **options: Unpack[SocketDeclarationOptions],
     ) -> None:
         _validate_socket(path, options)
+        if connection not in ("shared", "dedicated"):
+            raise ProtocolDefinitionError(
+                'WebSocket connection must be "shared" or "dedicated"'
+            )
         self._path = path
-        self._namespaces = _socket_namespaces(namespaces)
         self.name = name
         self.summary = summary
         self.subprotocol = subprotocol
+        self.connection = connection
         self.raises = WebSocketNamespace(raises=options.get("raises", ())).raises
         self.requires = options.get("requires", ())
         self.version = options.get("version", 1)
@@ -408,18 +429,13 @@ class WebSocket:
     def path(self) -> str:
         return self._path
 
-    @property
-    def namespaces(self) -> tuple[WebSocketNamespace, ...]:
-        return self._namespaces
 
-
-def combine_namespaces(
-    namespaces: Sequence[WebSocketNamespace], *, raises: Sequence[AnyError] = ()
+def combine_snapshots(
+    snapshots: Sequence[WebSocketNamespace], *, raises: Sequence[AnyError] = ()
 ) -> WebSocketNamespace:
     combined = WebSocketNamespace(raises=raises)
     names: set[str] = set()
-    for namespace in namespaces:
-        snapshot = namespace.snapshot(raises=combined.raises)
+    for snapshot in snapshots:
         included = _namespace_names(snapshot)
         if duplicates := names.intersection(included):
             raise ProtocolDefinitionError(
@@ -434,6 +450,18 @@ def combine_namespaces(
                 f"WebSocket name {name!r} conflicts with an operation namespace"
             )
     return combined
+
+
+def adopt_snapshots(
+    session: WebSocketNamespace, members: Sequence[WebSocketNamespace]
+) -> None:
+    for member in members:
+        if not member.name.startswith(f"{session.name}."):
+            raise ProtocolDefinitionError(
+                f"WebSocket namespace {member.name!r} shares the dedicated connection "
+                f"of {session.name!r}; name it {session.name}.<name>"
+            )
+        session._children.append(member)
 
 
 def endpoint_path_variables(path: str) -> tuple[str, ...]:
@@ -554,17 +582,6 @@ def _validate_socket(path: str, options: SocketDeclarationOptions) -> None:
     unknown = options.keys() - SocketDeclarationOptions.__optional_keys__
     if unknown:
         raise TypeError(f"Unexpected WebSocket option {min(unknown)!r}")
-
-
-def _socket_namespaces(
-    namespaces: Sequence[WebSocketNamespace],
-) -> tuple[WebSocketNamespace, ...]:
-    groups = tuple(namespaces)
-    if any(not isinstance(namespace, WebSocketNamespace) for namespace in groups):
-        raise ProtocolDefinitionError(
-            "namespaces must contain WebSocketNamespace objects"
-        )
-    return groups
 
 
 def _validate_timeout(timeout_seconds: object) -> None:

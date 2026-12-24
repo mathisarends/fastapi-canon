@@ -8,16 +8,7 @@ from uuid import UUID
 
 import pytest
 from fastapi import Depends, FastAPI
-from fastapi_canon import (
-    Composition,
-    Error,
-    Feature,
-    Inject,
-    Router,
-    WebSocket,
-    WebSocketNamespace,
-    gate,
-)
+from fastapi_canon import Composition, Error, Feature, Inject, Router, WebSocket, gate
 from fastapi_canon.error import ErrorConfigurationError
 from fastapi_canon.websockets import Connection, ConnectionClose, Limits, Middleware
 from fastapi_canon.websockets.connection import Disconnect
@@ -29,7 +20,7 @@ from fastapi_canon.websockets.errors import (
     RequestCancelledError,
     RequestTimeoutError,
 )
-from fastapi_canon.websockets.namespace import binary_stream
+from fastapi_canon.websockets.namespace import WebSocketNamespace, binary_stream
 from fastapi_canon.websockets.options import ServeOptions
 from fastapi_canon.websockets.testing import (
     HandshakeRejected,
@@ -1039,20 +1030,19 @@ async def test_documented_shared_capacity_releases_worker_permits(end):
         capacity = Capacity(connections=2, requests=1)
         started = asyncio.Queue()
         release = asyncio.Event()
-        shared = WebSocketNamespace("shared")
+        router = Router(
+            namespace="shared",
+            dependencies=[Depends(capacity.connection_slot)],
+            raises=[namespace["capacity_reached"]],
+            websocket=WebSocket("/ws", middleware=[capacity]),
+        )
 
-        @shared.method
+        @router.ws.method
         async def wait(params: Params) -> None:
             started.put_nowait(params.value)
             await release.wait()
             raise InvalidParamsError(message="controlled failure")
 
-        router = Router(
-            dependencies=[Depends(capacity.connection_slot)],
-            raises=[namespace["capacity_reached"]],
-        )
-        socket = WebSocket("/ws", namespaces=[shared], middleware=[capacity])
-        router.include_websocket(socket)
         feature = Feature(name="shared", routers=[router])
         app = TrackedApp(Composition(features=[feature]).build(FastAPI()))
         async with InMemorySocketFactory(app) as factory, released(release):
@@ -1172,9 +1162,10 @@ def session_app(**error):
     async def open_session() -> Login:
         raise SessionNotFound("internal lookup detail")
 
-    sessions = WebSocketNamespace("sessions")
-    socket = WebSocket("/ws", namespaces=[sessions], requires=open_session)
-    feature = Feature(name="sessions", sockets=[socket])
+    sessions = Router(
+        namespace="sessions", websocket=WebSocket("/ws", requires=open_session)
+    )
+    feature = Feature(name="sessions", routers=[sessions])
     return Composition(features=[feature]).build(FastAPI())
 
 
@@ -1257,7 +1248,7 @@ async def test_stream_failures_before_the_first_frame_use_declared_errors() -> N
 )
 def test_raises_takes_one_error_per_exception(raises, message) -> None:
     with pytest.raises(ErrorConfigurationError, match=message):
-        WebSocket("/ws", namespaces=[], raises=raises)
+        WebSocket("/ws", raises=raises)
 
 
 async def test_request_envelope_is_validated_once(monkeypatch) -> None:

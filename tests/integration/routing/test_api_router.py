@@ -24,7 +24,6 @@ from fastapi_canon import (
     Inject,
     Router,
     WebSocket,
-    WebSocketNamespace,
     export_contracts,
     gate,
 )
@@ -117,20 +116,15 @@ def test_feature_collects_errors_from_websocket_methods_declared_after_it(
     feature_first: bool,
 ) -> None:
     def declare(router: Router) -> None:
-        channel = WebSocketNamespace()
-
-        @channel.method(raises=[MISSING_PROJECT])
+        @router.ws.method(raises=[MISSING_PROJECT])
         async def project() -> None:
             raise MissingProject("Private WebSocket details")
-
-        socket = WebSocket("/project", namespaces=[channel])
-        router.include_websocket(socket)
 
     feature, app = projects_app(feature_first, declare)
     assert tuple(feature.error_registry or ()) == (MISSING_PROJECT,)
     with (
         TestClient(app, raise_server_exceptions=False) as client,
-        client.websocket_connect("/project") as socket,
+        client.websocket_connect("/ws") as socket,
     ):
         socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "project"})
         payload = socket.receive_json()["error"]["data"]["problem"]
@@ -155,15 +149,12 @@ def test_composed_channels_resolve_services_and_close_their_scopes(
             finally:
                 closed.append(identifier)
 
-    channel = WebSocketNamespace()
+    router = Router(websocket=WebSocket("/session"))
 
-    @channel.method("read")
+    @router.ws.method("read")
     async def read(store: Inject[Store]) -> int:
         return store.identifier
 
-    router = Router()
-    socket = WebSocket("/session", namespaces=[channel])
-    router.include_websocket(socket)
     composition = Composition(
         features=[Feature(name="stores", routers=[router], providers=[Stores()])]
     )
@@ -200,15 +191,12 @@ def test_websocket_preflight_accepts_gate_values_without_providers() -> None:
         events.append("gate")
         return Rename(title=str(store.identifier))
 
-    channel = WebSocketNamespace()
+    router = Router(websocket=WebSocket("/session", requires=prepare))
 
-    @channel.method("read")
+    @router.ws.method("read")
     async def read(data: Inject[Rename], connection: Inject[Connection]) -> str:
         return f"{data.title}:{connection.path}"
 
-    router = Router()
-    socket = WebSocket("/session", namespaces=[channel], requires=prepare)
-    router.include_websocket(socket)
     composition = Composition(features=[Feature(name="stores", routers=[router])])
     app = FastAPI()
     report = composition.check(app)
@@ -261,20 +249,22 @@ def test_composition_rejects_competing_router_configuration() -> None:
 
 
 def test_composed_channels_share_one_connection_and_keep_path_context() -> None:
-    projects = WebSocketNamespace("projects")
-    tasks = WebSocketNamespace("tasks")
+    projects = Router(namespace="projects")
+    tasks = Router(namespace="tasks")
 
-    @projects.method("rename")
+    @projects.ws.method("rename")
     async def rename(title: str, project_id: Annotated[int, Path()]) -> str:
         return f"{project_id}: {title}"
 
-    @tasks.method("create")
+    @tasks.ws.method("create")
     async def create() -> str:
         return "created"
 
-    router = Router(prefix="/projects")
-    session = WebSocket("/{project_id}/session", namespaces=[projects, tasks])
-    router.include_websocket(session)
+    router = Router(
+        prefix="/projects",
+        websocket=WebSocket("/{project_id}/session"),
+        include=[projects, tasks],
+    )
     app = Composition(features=[Feature(name="projects", routers=[router])]).build(
         FastAPI()
     )
@@ -300,22 +290,27 @@ def test_composed_channels_share_one_connection_and_keep_path_context() -> None:
     assert asyncio.run(scenario()) == ("42: Updated", "created")
 
 
-def test_mounting_snapshots_and_reuses_a_channel_at_different_paths() -> None:
-    source = WebSocketNamespace("tasks")
+def test_mounting_snapshots_and_reuses_a_router_at_different_paths() -> None:
+    source = Router(namespace="tasks")
 
-    @source.method("first")
+    @source.ws.method("first")
     async def first() -> str:
         return "first"
 
-    router = Router()
-    router.include_websocket(WebSocket("/first", namespaces=[source]))
+    early = Feature(
+        name="early",
+        routers=[Router(websocket=WebSocket("/first"), include=[source])],
+    )
 
-    @source.method("later")
+    @source.ws.method("later")
     async def later() -> str:
         return "later"
 
-    router.include_websocket(WebSocket("/second", namespaces=[source]))
-    app = composed(router)
+    late = Feature(
+        name="late",
+        routers=[Router(websocket=WebSocket("/second"), include=[source])],
+    )
+    app = Composition(features=[early, late]).build(FastAPI())
 
     async def scenario() -> tuple[dict[str, Any], dict[str, Any]]:
         async with _connection(app, "/first") as (incoming, outgoing):
@@ -332,16 +327,15 @@ def test_mounting_snapshots_and_reuses_a_channel_at_different_paths() -> None:
 
 @pytest.mark.parametrize("include_prefix", [False, True])
 def test_typed_channel_paths_include_the_router_prefix(include_prefix: bool) -> None:
-    channel = WebSocketNamespace()
+    prefix = "/projects/{project_id}"
+    router = Router(
+        prefix="" if include_prefix else prefix, websocket=WebSocket("/session")
+    )
 
-    @channel.method("read")
+    @router.ws.method("read")
     async def read(project_id: Annotated[UUID, Path()]) -> UUID:
         return project_id
 
-    prefix = "/projects/{project_id}"
-    router = Router(prefix="" if include_prefix else prefix)
-    socket = WebSocket("/session", namespaces=[channel])
-    router.include_websocket(socket)
     app = composed(router, prefix=prefix if include_prefix else "")
     project_id = "43fcb13b-d963-4a25-9bd1-e14114124378"
 
@@ -363,19 +357,16 @@ def test_nested_channel_errors_are_collected_and_do_not_close_the_connection() -
         code="project_missing",
         title="Project missing",
     )
-    projects = WebSocketNamespace("projects")
+    router = Router(namespace="projects", websocket=WebSocket("/session"))
 
-    @projects.method("read", raises=[missing])
+    @router.ws.method("read", raises=[missing])
     async def read() -> None:
         raise MissingProject("private database context")
 
-    @projects.method("ping")
+    @router.ws.method("ping")
     async def ping() -> str:
         return "pong"
 
-    session = WebSocket("/session", namespaces=[projects])
-    router = Router()
-    router.include_websocket(session)
     parent = Router(prefix="/api")
     parent.include_router(router)
     app = Composition(features=[Feature(name="projects", routers=[parent])]).build(
@@ -400,9 +391,9 @@ def test_nested_channel_errors_are_collected_and_do_not_close_the_connection() -
 
 def test_message_stream_cancel_keeps_methods_available_and_cleans_up() -> None:
     cleaned = asyncio.Event()
-    projects = WebSocketNamespace("projects")
+    router = Router(namespace="projects", websocket=WebSocket("/session"))
 
-    @projects.stream("events")
+    @router.ws.stream("events")
     async def events() -> AsyncIterator[str]:
         try:
             yield "updated"
@@ -410,13 +401,10 @@ def test_message_stream_cancel_keeps_methods_available_and_cleans_up() -> None:
         finally:
             cleaned.set()
 
-    @projects.method("ping")
+    @router.ws.method("ping")
     async def ping() -> str:
         return "pong"
 
-    session = WebSocket("/session", namespaces=[projects])
-    router = Router()
-    router.include_websocket(session)
     app = composed(router)
 
     async def scenario() -> str:
@@ -443,9 +431,9 @@ def test_message_stream_cancel_keeps_methods_available_and_cleans_up() -> None:
 
 def test_disconnect_closes_an_active_message_stream() -> None:
     cleaned = asyncio.Event()
-    channel = WebSocketNamespace()
+    router = Router(websocket=WebSocket("/session"))
 
-    @channel.stream("events")
+    @router.ws.stream("events")
     async def events() -> AsyncIterator[str]:
         try:
             yield "ready"
@@ -453,9 +441,6 @@ def test_disconnect_closes_an_active_message_stream() -> None:
         finally:
             cleaned.set()
 
-    router = Router()
-    socket = WebSocket("/session", namespaces=[channel])
-    router.include_websocket(socket)
     app = composed(router)
 
     async def scenario() -> None:
@@ -475,8 +460,10 @@ def test_nested_router_dependencies_run_once_before_accept() -> None:
     async def authorize(project_id: str) -> None:
         calls.append(project_id)
 
-    sessions = Router(dependencies=[Depends(authorize)])
-    sessions.include_websocket(WebSocket("/{project_id}/session", namespaces=[]))
+    sessions = Router(
+        dependencies=[Depends(authorize)],
+        websocket=WebSocket("/{project_id}/session"),
+    )
     router = Router(prefix="/projects", dependencies=[Depends(authorize)])
     router.include_router(sessions)
     app = composed(router)
@@ -489,24 +476,21 @@ def test_nested_router_dependencies_run_once_before_accept() -> None:
 
 
 def test_methods_execute_concurrently_on_the_same_connection() -> None:
-    channel = WebSocketNamespace()
+    router = Router(websocket=WebSocket("/session"))
     entered = asyncio.Event()
     release = asyncio.Event()
 
-    @channel.method("slow")
+    @router.ws.method("slow")
     async def slow() -> str:
         entered.set()
         await release.wait()
         return "slow finished"
 
-    @channel.method("fast")
+    @router.ws.method("fast")
     async def fast() -> str:
         release.set()
         return "fast finished"
 
-    router = Router()
-    socket = WebSocket("/session", namespaces=[channel])
-    router.include_websocket(socket)
     app = composed(router)
 
     async def scenario() -> dict[int, str]:
@@ -676,17 +660,15 @@ def test_binary_streams_and_typed_sockets_are_declared_on_the_router() -> None:
     ] == [("projects.rename", "{baseUrl}/projects/{project_id}/rename")]
 
 
-def test_binary_stream_rejected_by_namespace_can_be_mounted_on_router() -> None:
-    namespace = WebSocketNamespace("media")
+def test_binary_stream_rejected_as_an_operation_can_be_mounted_on_router() -> None:
+    router = Router(namespace="media")
 
     async def preview() -> AsyncIterator[bytes]:
         yield b"frame"
 
     with pytest.raises(ConfigurationError, match=r"@router\.stream"):
-        namespace.stream()(preview)
-    assert namespace.streams == ()
+        router.ws.stream()(preview)
 
-    router = Router()
     router.stream("/media", content_type="application/octet-stream")(preview)
     with (
         TestClient(composed(router)) as client,
@@ -696,7 +678,7 @@ def test_binary_stream_rejected_by_namespace_can_be_mounted_on_router() -> None:
 
 
 def test_duplicate_websocket_paths_fail_before_mutating_routes() -> None:
-    router = Router(prefix="/projects")
+    router = Router(prefix="/projects", websocket=WebSocket("/{other_id}/session"))
 
     @router.websocket("/{project_id}/session")
     async def raw(websocket: FastAPIWebSocket) -> None:
@@ -704,22 +686,18 @@ def test_duplicate_websocket_paths_fail_before_mutating_routes() -> None:
 
     routes = tuple(router.routes)
     with pytest.raises(ConfigurationError, match="Duplicate WebSocket path"):
-        router.include_websocket(WebSocket("/{other_id}/session", namespaces=[]))
+        Feature(name="projects", routers=[router])
     assert tuple(router.routes) == routes
 
 
 def test_separate_websocket_urls_and_shared_http_urls_remain_reachable() -> None:
-    first = Router()
+    first = Router(websocket=WebSocket("/one"))
     second = Router()
     first.get("/one", operation_id="http.one")(lambda: "http")
-    channel = WebSocketNamespace()
 
-    @channel.method("read")
+    @first.ws.method("read")
     async def read() -> str:
         return "websocket"
-
-    socket = WebSocket("/one", namespaces=[channel])
-    first.include_websocket(socket)
 
     @second.websocket("/two")
     async def native(websocket: FastAPIWebSocket) -> None:
@@ -814,13 +792,17 @@ async def _receive(outgoing: asyncio.Queue[Message]) -> Any:
 
 
 async def test_channel_path_parameters_are_validated_before_accepting() -> None:
-    channel = WebSocketNamespace("projects")
+    router = Router(
+        prefix="/projects",
+        namespace="projects",
+        websocket=WebSocket("/{project_id}/session"),
+    )
 
-    @channel.method()
+    @router.ws.method()
     async def read(project_id: Annotated[int, Path(gt=0)]) -> int:
         return project_id
 
-    @channel.method()
+    @router.ws.method()
     async def write(
         project_id: Annotated[
             int, Path(alias="id", validation_alias="project_id", gt=0)
@@ -828,9 +810,6 @@ async def test_channel_path_parameters_are_validated_before_accepting() -> None:
     ) -> int:
         return project_id
 
-    router = Router(prefix="/projects")
-    socket = WebSocket("/{project_id}/session", namespaces=[channel])
-    router.include_websocket(socket)
     app = composed(router)
 
     with TestClient(app) as client:
@@ -864,20 +843,17 @@ async def test_channel_path_parameters_are_validated_before_accepting() -> None:
 async def test_channel_reads_aliased_path_parameters_from_the_mounted_url(
     validation_alias: AliasChoices | None,
 ) -> None:
-    channel = WebSocketNamespace("projects")
+    router = Router(namespace="projects", websocket=WebSocket("/ws"))
     parameter = Path(alias="projectId", validation_alias=validation_alias, gt=0)
 
-    @channel.method()
+    @router.ws.method()
     async def read(project_id: Annotated[int, parameter]) -> int:
         return project_id
 
-    @channel.method()
+    @router.ws.method()
     async def count(project_key: Annotated[int, parameter]) -> int:
         return project_key + 1
 
-    router = Router()
-    socket = WebSocket("/ws", namespaces=[channel])
-    router.include_websocket(socket)
     app = composed(router, prefix="/projects/{projectId}")
 
     async with _connection(app, "/projects/42/ws") as (incoming, outgoing):
@@ -896,48 +872,42 @@ async def test_channel_reads_aliased_path_parameters_from_the_mounted_url(
 
 
 def test_channel_rejects_nested_alias_for_a_url_path_parameter() -> None:
-    channel = WebSocketNamespace("projects")
+    router = Router(namespace="projects", websocket=WebSocket("/projects/{project}/ws"))
     parameter = Path(validation_alias=AliasPath("project", "id"))
 
-    @channel.method()
+    @router.ws.method()
     async def read(project_id: Annotated[int, parameter]) -> int:
         return project_id
 
-    socket = WebSocket("/projects/{project}/ws", namespaces=[channel])
     with pytest.raises(ConfigurationError, match=r"project_id.*flat"):
-        Router().include_websocket(socket)
+        Feature(name="projects", routers=[router])
 
 
 def test_export_rejects_websocket_path_parameters_missing_from_the_mount() -> None:
-    channel = WebSocketNamespace("projects")
+    router = Router(namespace="projects", websocket=WebSocket("/session"))
 
-    @channel.method()
+    @router.ws.method()
     async def read(project_id: Annotated[int, Path()]) -> int:
         return project_id
 
-    router = Router()
-    socket = WebSocket("/session", namespaces=[channel])
-    router.include_websocket(socket)
     app = composed(router, prefix="/projects")
     with pytest.raises(ConfigurationError, match=r"'project_id'.*'/projects/session'"):
         export_contracts(app, kinds=["openrpc"])
 
 
 def test_channel_rejects_conflicting_path_parameter_types() -> None:
-    channel = WebSocketNamespace("projects")
+    router = Router(namespace="projects", websocket=WebSocket("/{project_id}/session"))
 
-    @channel.method()
+    @router.ws.method()
     async def read(project_id: Annotated[int, Path()]) -> str:
         return str(project_id)
 
-    @channel.method()
+    @router.ws.method()
     async def write(project_id: Annotated[str, Path()]) -> str:
         return str(project_id)
 
-    router = Router()
-    socket = WebSocket("/{project_id}/session", namespaces=[channel])
     with pytest.raises(ConfigurationError, match="different types"):
-        router.include_websocket(socket)
+        Feature(name="projects", routers=[router])
     assert router.routes == []
 
 
@@ -945,89 +915,82 @@ def test_channel_rejects_conflicting_path_parameter_types() -> None:
 def test_channel_rejects_conflicting_path_validation_aliases(
     first_alias: str | None, second_alias: str | None
 ) -> None:
-    channel = WebSocketNamespace("projects")
+    router = Router(namespace="projects", websocket=WebSocket("/{project_id}/ws"))
 
-    @channel.method()
+    @router.ws.method()
     async def read(
         project_id: Annotated[int, Path(validation_alias=first_alias)],
     ) -> int:
         return project_id
 
-    @channel.method()
+    @router.ws.method()
     async def write(project_id: Annotated[int, Path(alias=second_alias)]) -> int:
         return project_id
 
-    router = Router()
-    socket = WebSocket("/{project_id}/ws", namespaces=[channel])
     with pytest.raises(
         ConfigurationError,
         match=r"projects\.read and projects\.write declare path parameter "
         r"'project_id' with different input aliases",
     ):
-        router.include_websocket(socket)
+        Feature(name="projects", routers=[router])
     assert router.routes == []
 
 
 def test_channel_rejects_conflicting_path_constraints() -> None:
-    channel = WebSocketNamespace("projects")
+    router = Router(namespace="projects", websocket=WebSocket("/{project_id}/ws"))
 
-    @channel.method()
+    @router.ws.method()
     async def read(project_id: Annotated[int, Path()]) -> int:
         return project_id
 
-    @channel.method()
+    @router.ws.method()
     async def write(project_id: Annotated[int, Path(gt=0)]) -> int:
         return project_id
 
-    router = Router()
-    socket = WebSocket("/{project_id}/ws", namespaces=[channel])
     with pytest.raises(ConfigurationError, match="different constraints"):
-        router.include_websocket(socket)
+        Feature(name="projects", routers=[router])
     assert router.routes == []
 
 
 def test_channel_rejects_conflicting_constraints_for_a_shared_alias() -> None:
-    channel = WebSocketNamespace("projects")
+    router = Router(namespace="projects", websocket=WebSocket("/{projectId}/ws"))
 
-    @channel.method()
+    @router.ws.method()
     async def read(project_id: Annotated[int, Path(alias="projectId")]) -> int:
         return project_id
 
-    @channel.method()
+    @router.ws.method()
     async def write(project_key: Annotated[int, Path(alias="projectId", gt=0)]) -> int:
         return project_key
 
-    router = Router()
-    socket = WebSocket("/{projectId}/ws", namespaces=[channel])
     with pytest.raises(
         ConfigurationError, match="'projectId' with different constraints"
     ):
-        router.include_websocket(socket)
+        Feature(name="projects", routers=[router])
     assert router.routes == []
 
 
-async def test_default_and_explicit_namespaces_share_one_connection() -> None:
-    tasks = WebSocketNamespace("tasks")
-    projects = WebSocketNamespace("projects")
+async def test_routers_of_a_feature_share_the_application_connection() -> None:
+    tasks = Router(namespace="tasks")
+    projects = Router(namespace="projects")
     opened = 0
 
-    @tasks.method()
+    @tasks.ws.method()
     async def complete() -> int:
         return opened
 
-    @tasks.stream()
+    @tasks.ws.stream()
     async def history() -> AsyncIterator[Rename]:
         nonlocal opened
         opened += 1
         yield Rename(title="done")
 
-    @projects.method()
+    @projects.ws.method()
     async def rename(title: str) -> str:
         return title
 
-    socket = WebSocket("/ws", namespaces=[tasks, projects])
     app = Composition(
-        prefix="/api", features=[Feature(name="workspace", sockets=[socket])]
+        prefix="/api", features=[Feature(name="workspace", routers=[tasks, projects])]
     ).build(FastAPI())
 
     async with _connection(app, "/api/ws") as (incoming, outgoing):
@@ -1094,17 +1057,14 @@ def test_message_stream_distinguishes_omitted_params_from_an_empty_object() -> N
     class Page(BaseModel):
         size: int = 100
 
-    channel = WebSocketNamespace()
+    router = Router(websocket=WebSocket("/pages"))
 
     default_page = Page(size=10)
 
-    @channel.stream()
+    @router.ws.stream()
     async def sizes(page: Page = default_page) -> AsyncIterator[int]:
         yield page.size
 
-    router = Router()
-    endpoint = WebSocket("/pages", namespaces=[channel])
-    router.include_websocket(endpoint)
     app = composed(router)
     with TestClient(app) as client, client.websocket_connect("/pages") as socket:
         for identifier, params, expected in [(1, {}, 10), (2, {"params": {}}, 100)]:

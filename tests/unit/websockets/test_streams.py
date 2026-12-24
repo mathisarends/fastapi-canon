@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from uuid import UUID
 
 import pytest
-from fastapi_canon import Error, Inject, WebSocketNamespace
+from fastapi_canon import Error, Inject
 from fastapi_canon.websockets import (
     BinaryInput,
     BinaryOutput,
@@ -14,7 +14,7 @@ from fastapi_canon.websockets import (
 )
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
-from fastapi_canon.websockets.namespace import binary_stream
+from fastapi_canon.websockets.namespace import WebSocketNamespace, binary_stream
 from fastapi_canon.websockets.streams import (
     InputEnded,
     StreamDirection,

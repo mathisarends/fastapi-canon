@@ -4,14 +4,7 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 
-from fastapi_canon import (
-    Bundle,
-    Composition,
-    Feature,
-    Router,
-    WebSocket,
-    WebSocketNamespace,
-)
+from fastapi_canon import Bundle, Composition, Feature, Router, WebSocket
 from fastapi_canon.codegen import GenerationError
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
@@ -21,7 +14,7 @@ from fastapi_canon.errors import ConfigurationError
 def create_app() -> FastAPI:
     public = Router()
     internal = Router()
-    channel = WebSocketNamespace("audit")
+    channel = Router(namespace="audit", websocket=WebSocket("/ws", name="audit"))
 
     @public.get("/orders", operation_id="orders.list")
     async def orders() -> list[str]:
@@ -31,15 +24,14 @@ def create_app() -> FastAPI:
     async def reports() -> str:
         return "report"
 
-    @channel.method()
+    @channel.ws.method()
     async def ping() -> str:
         return "pong"
 
     sales = Bundle(name="sales", features=[Feature(name="orders", routers=[public])])
-    socket = WebSocket("/ws", namespaces=[channel], name="audit")
     admin = Bundle(
         name="admin",
-        features=[Feature(name="reports", routers=[internal], sockets=[socket])],
+        features=[Feature(name="reports", routers=[internal, channel])],
     )
     return Composition(bundles=[sales, admin]).build(FastAPI())
 

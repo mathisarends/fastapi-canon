@@ -594,9 +594,16 @@ async def test_dedicated_websocket_sessions_are_scoped_to_the_python_client(
     )
     generate(load_config(config))
     sdk = _import(tmp_path, "terminal_client")
+    opened: list[str] = []
+
+    async def counted(scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "websocket":
+            opened.append(scope["path"])
+        await sessions(scope, receive, send)
+
     async with (
         asyncio.timeout(15),
-        serve(sessions) as base,
+        serve(counted) as base,
         sdk.Service(base.replace("ws://", "http://")) as api,
     ):
         assert await api.terminal.history() == ["ls"]
@@ -606,6 +613,7 @@ async def test_dedicated_websocket_sessions_are_scoped_to_the_python_client(
         assert not hasattr(api.terminal, "write")
         async with api.terminal.connect() as session:
             assert await session.write(data="hello") == "hello"
+            assert opened == ["/ws", "/terminal"]
             async with session.output() as output:
                 assert await anext(output) == sdk.Chunk(data="$ ")
             assert await session.tabs.count() == 1

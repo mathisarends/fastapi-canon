@@ -224,7 +224,7 @@ def _class(
                         "",
                         "    @asynccontextmanager",
                         f"    async def connect(self) -> AsyncIterator[{child}]:",
-                        "        async with self._ctx.session() as websocket:",
+                        f"        async with self._ctx.session({_servers(entry)}) as websocket:",
                         f"            yield {child}(websocket)",
                     ]
                 )
@@ -254,6 +254,21 @@ def _class(
         )
     lines.extend(methods)
     return name
+
+
+def _servers(group: _Group) -> str:
+    names = sorted(_session_servers(group))
+    return "(" + "".join(python_string(name) + ", " for name in names) + ")"
+
+
+def _session_servers(group: _Group) -> set[str]:
+    servers: set[str] = set()
+    for entry in group.values():
+        if isinstance(entry, dict):
+            servers |= _session_servers(entry)
+        elif entry.server:
+            servers.add(entry.server)
+    return servers
 
 
 def _url_method(name: str, method: PythonMethod) -> list[str]:

@@ -7,7 +7,7 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
-from fastapi_canon import Error, Inject, WebSocketNamespace
+from fastapi_canon import Error, Inject
 from fastapi_canon.websockets import (
     BinarySocket,
     ConnectionClose,
@@ -17,6 +17,7 @@ from fastapi_canon.websockets import (
 )
 from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
 from fastapi_canon.websockets.definition import ServiceDefinition
+from fastapi_canon.websockets.namespace import WebSocketNamespace
 
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websocket_calls import socket_of

@@ -1,9 +1,8 @@
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from fastapi_canon import WebSocketNamespace
 from fastapi_canon.websockets import Limits, Middleware
-from fastapi_canon.websockets.namespace import declare_socket
+from fastapi_canon.websockets.namespace import WebSocketNamespace, declare_socket
 from fastapi_canon.websockets.server import WebSocketServer
 from tests.fixtures.websockets import Services
 

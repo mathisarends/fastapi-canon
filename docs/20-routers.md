@@ -6,7 +6,7 @@ Group routes with `Router` and `WebSocket` from `fastapi_canon`.
 | --- | --- |
 | `@router.get(...)`, `post(...)`, etc. | HTTP with Canon error/success contracts |
 | `@router.get(..., response_class=EventSourceResponse)` | Typed HTTP event stream, terminal problems and completion |
-| `router.include_websocket(socket)` | JSON-RPC methods and message streams over one WebSocket |
+| `@router.ws.method()`, `@router.ws.stream()` | JSON-RPC methods and message streams over one WebSocket |
 | `@router.stream(path)` | A binary stream on its own WebSocket; the signature sets the direction |
 | `@router.socket(path)` | A typed or raw message socket on its own WebSocket |
 | `@router.websocket(...)` | Native FastAPI WebSocket handler and application protocol |
@@ -148,39 +148,41 @@ fastapi-canon check composition app:composition
 A route with `response_class=EventSourceResponse` infers its event model, so it
 rejects `response_model=` and `response=`.
 
-## Mount a WebSocket on a router
+## Give a router its own WebSocket
 
-Use `router.include_websocket(socket)` to inherit the
-router's prefix, dependencies and access gates. Register the router once
-with the feature. For an independent path, use
-[`Feature(sockets=[socket])`](04-websockets.md).
+[WebSocket operations](04-websockets.md) share the connection at `/ws`. Pass
+`websocket=` to serve a router and the routers it includes on their own
+connection.
 
 ```python
 from typing import Annotated
 
 from fastapi import FastAPI, Path
 
-from fastapi_canon import Composition, Feature, Router, WebSocket, WebSocketNamespace
+from fastapi_canon import Composition, Feature, Router, WebSocket
 
-projects = WebSocketNamespace("projects")
-tasks = WebSocketNamespace("tasks")
-
-
-@projects.method()
-async def rename(title: str, project_id: Annotated[int, Path()]) -> str:
-    return f"{project_id}: {title}"
+tasks = Router(namespace="tasks")
 
 
-@tasks.method()
+@tasks.ws.method()
 async def create() -> str:
     return "created"
 
 
-router = Router(prefix="/projects")
-socket = WebSocket("/{project_id}/session", namespaces=[projects, tasks])
-router.include_websocket(socket)
+projects = Router(
+    namespace="projects",
+    prefix="/projects",
+    websocket=WebSocket("/{project_id}/session"),
+    include=[tasks],
+)
 
-app = Composition(features=[Feature(name="projects", routers=[router])]).build(
+
+@projects.ws.method()
+async def rename(title: str, project_id: Annotated[int, Path()]) -> str:
+    return f"{project_id}: {title}"
+
+
+app = Composition(features=[Feature(name="projects", routers=[projects])]).build(
     FastAPI()
 )
 ```
@@ -196,25 +198,18 @@ One connection to `/projects/42/session` provides `projects.rename` and
 accepting the connection. Other arguments follow the
 [WebSocket parameter rules](integrations/websockets/01-services.md#define-a-method).
 
-For separate paths, give each namespace its own socket.
+- An included router without `websocket=` joins its nearest parent's connection.
+- For a second path, declare `websocket=` on another router.
+- Pass `name=` for a stable endpoint name in contracts.
 
-```python
-projects = WebSocketNamespace("projects")
-socket = WebSocket("/{project_id}/session", namespaces=[projects])
-tasks = WebSocketNamespace("tasks")
-tasks_socket = WebSocket("/{project_id}/tasks/session", namespaces=[tasks])
-```
-
-Each connection has its own limits, pending requests and message streams. Pass
-`name=` when a contract needs a stable endpoint name. See
-[dependency lifetimes](integrations/websockets/06-dependencies.md).
+See [dependency lifetimes](integrations/websockets/06-dependencies.md).
 
 ## Message streams on the same connection
 
-Declare JSON streams before including the socket.
+Declare JSON streams with `ws.stream`.
 
 ```python
-@projects.stream("events")
+@projects.ws.stream("events")
 async def project_events() -> AsyncIterator[str]:
     yield "updated"
 ```
@@ -223,11 +218,11 @@ Cancelling one stream leaves the other streams and methods available. Declare
 binary transfers and sockets on the router, each with its own path:
 
 ```python
-@router.stream("/{project_id}/preview", content_type="image/jpeg")
+@projects.stream("/{project_id}/preview", content_type="image/jpeg")
 async def preview(project_id: int) -> AsyncIterator[bytes]: ...
 
 
-@router.socket("/{project_id}/terminal")
+@projects.socket("/{project_id}/terminal")
 async def terminal(message: Command) -> Output: ...
 ```
 
@@ -237,7 +232,12 @@ Reuse [the project gates](05-composition.md#access-gates) across
 HTTP, binary streams, sockets and WebSocket methods.
 
 ```python
-router = Router(prefix="/projects", requires=signed_in)
+router = Router(
+    namespace="projects",
+    prefix="/projects",
+    requires=signed_in,
+    websocket=WebSocket("/ws"),
+)
 
 
 @router.stream("/{project_id}/video", requires=can_manage)
@@ -251,33 +251,30 @@ async def live(socket: Inject[Socket], user: Inject[CurrentUser]) -> None:
     await socket.send(user.name)
 
 
-projects = WebSocketNamespace("projects")
-
-
-@projects.method(requires=accessible_project)
+@router.ws.method(requires=accessible_project)
 async def name(project_id: int, project: Inject[Project]) -> str:
     return project.name
 
 
-@projects.stream(requires=can_manage)
+@router.ws.stream(requires=can_manage)
 async def changes(project_id: int) -> AsyncIterator[ProjectEvent]:
     async for event in project_events(project_id):
         yield event
-
-
-socket = WebSocket("/ws", namespaces=[projects])
-router.include_websocket(socket)
 ```
 
 | Gate on | Runs | Its value lives for |
 | --- | --- | --- |
 | HTTP or SSE route | Before the handler | One request, including the SSE generator |
-| `WebSocket`, its parent router, `@router.socket` or `@router.stream` | Before accepting the WebSocket | One connection |
-| `socket.method` | On every call, after parameter validation | One call |
-| `socket.stream` | On each open, before issuing a stream ID | One subscription |
+| `WebSocket`, the router that declares it, its parents, `@router.socket` or `@router.stream` | Before accepting the WebSocket | One connection |
+| A router that joins a parent's or the application's connection | With each call and subscription | One call or subscription |
+| `ws.method` | On every call, after parameter validation | One call |
+| `ws.stream` | On each open, before issuing a stream ID | One subscription |
 
 Denying a call or subscription leaves the connection open. Long-running handlers
 must recheck permissions that can change.
+
+Canon rejects `dependencies=` on a router that joins such a connection. Use
+`requires=`.
 
 ### Write gates that also work for WebSockets
 
@@ -298,21 +295,19 @@ native `@router.websocket` handlers on a separate router.
 
 ## Share WebSocket connection options
 
-Included routers inherit access checks, but each mount has its own transport
-settings. Share them with a `WebSocketOptions` dictionary:
+Each connection has its own transport settings. Share them with a
+`WebSocketOptions` dictionary:
 
 ```python
-from fastapi_canon import WebSocketOptions, WebSocket, WebSocketNamespace
+from fastapi_canon import Router, WebSocket, WebSocketOptions
 from fastapi_canon.websockets import Limits
 
 shared: WebSocketOptions = {"limits": Limits(), "middleware": [audit]}
-projects = WebSocketNamespace("projects")
-socket = WebSocket("/session", namespaces=[projects], **shared)
-tasks = WebSocketNamespace("tasks")
-tasks_socket = WebSocket("/tasks/session", namespaces=[tasks], **shared)
+projects = Router(namespace="projects", websocket=WebSocket("/session", **shared))
+tasks = Router(namespace="tasks", websocket=WebSocket("/tasks/session", **shared))
 ```
 
-A [gate on the mount](integrations/websockets/06-dependencies.md#dishka) prepares a typed
+A [gate on the connection](integrations/websockets/06-dependencies.md#dishka) prepares a typed
 value once per connection. See the [WebSocket guide](04-websockets.md) for limits and errors.
 
 ## Typed SSE in the same feature

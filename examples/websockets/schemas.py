@@ -4,8 +4,8 @@ from fastapi import FastAPI
 from fastapi_canon import (
     Composition,
     Feature,
+    Router,
     WebSocket,
-    WebSocketNamespace,
     export_contracts,
 )
 from pydantic import BaseModel
@@ -16,18 +16,18 @@ class SearchResult(BaseModel):
     next_page_token: str | None = None
 
 
-search = WebSocketNamespace("search")
+search = Router(namespace="search")
 
 
-@search.method()
+@search.ws.method()
 async def run(project_id: str, query: str, max_results: int = 10) -> SearchResult:
     return SearchResult(items=[])
 
 
-socket = WebSocket("/ws", namespaces=[search], version=3)
-app = Composition(features=[Feature(name="search", sockets=[socket])]).build(
-    FastAPI(title="Search API")
-)
+app = Composition(
+    features=[Feature(name="search", routers=[search])],
+    websocket=WebSocket(version=3),
+).build(FastAPI(title="Search API"))
 
 
 def main() -> None:

@@ -5,14 +5,7 @@ from uuid import UUID
 from dishka import Provider
 from fastapi import FastAPI
 
-from fastapi_canon import (
-    Composition,
-    Feature,
-    Inject,
-    Router,
-    WebSocket,
-    WebSocketNamespace,
-)
+from fastapi_canon import Composition, Feature, Inject, Router
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,16 +38,13 @@ class DeleteProject:
 
 def create_app(services: Provider) -> FastAPI:
     router = Router()
-    projects = WebSocketNamespace("projects")
+    projects = Router(namespace="projects")
 
     @router.delete("/projects/{project_id}")
-    @projects.method()
+    @projects.ws.method()
     async def remove(project_id: int, delete_project: Inject[DeleteProject]) -> bool:
         return await delete_project(project_id)
 
-    ws = WebSocket("/ws", namespaces=[projects])
-    feature = Feature(
-        name="projects", routers=[router], sockets=[ws], providers=[services]
-    )
+    feature = Feature(name="projects", routers=[router, projects], providers=[services])
     composition = Composition(features=[feature])
     return composition.build(FastAPI())

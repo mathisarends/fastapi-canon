@@ -308,8 +308,11 @@ class WebSocketTransportPool[ServerT: str]:
             sent=False, reason="The WebSocket client is closed"
         )
 
-    async def open_all(self) -> None:
-        waiters = [asyncio.create_task(self.get(server)) for server in self._endpoints]
+    async def open_all(self, servers: Iterable[ServerT] | None = None) -> None:
+        waiters = [
+            asyncio.create_task(self.get(server))
+            for server in (self._endpoints if servers is None else servers)
+        ]
         try:
             await asyncio.gather(*waiters)
         except BaseException:
@@ -366,17 +369,19 @@ class ClientConnection[ClientT: _Closable, ServerT: str]:
         client_factory: Callable[[WebSocketTransportPool[ServerT]], ClientT],
         pool: WebSocketTransportPool[ServerT],
         eager: bool = False,
+        servers: Iterable[ServerT] | None = None,
     ) -> None:
         self._client_factory = client_factory
         self._pool = pool
         self._eager = eager
+        self._servers = servers
         self._client: ClientT | None = None
 
     async def open(self) -> ClientT:
         if self._client is not None:
             raise RuntimeError("A client connection cannot be opened more than once")
         if self._eager:
-            await self._pool.open_all()
+            await self._pool.open_all(self._servers)
         self._client = self._client_factory(self._pool)
         return self._client
 

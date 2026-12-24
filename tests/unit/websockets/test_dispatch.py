@@ -1,13 +1,13 @@
 from decimal import Decimal
 
 import pytest
-from fastapi_canon import WebSocketNamespace
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.dispatch import Dispatcher
 from fastapi_canon.websockets.errors import (
     InvalidParamsError,
     MethodNotFoundError,
 )
+from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.protocol import ServiceProtocol
 from fastapi_canon.websockets.testing import WebSocketTestClient
 from pydantic import BaseModel, Field

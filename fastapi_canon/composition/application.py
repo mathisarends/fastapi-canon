@@ -15,6 +15,7 @@ from fastapi_canon.integration import (
     McpIntegration,
     TelemetryIntegration,
     WebRtcIntegration,
+    WebSocketSettings,
 )
 from fastapi_canon.logging import Logging
 from fastapi_canon.service import Service
@@ -41,6 +42,7 @@ from .configuration import (
 from .feature import (
     ErrorOptions,
     Feature,
+    shared_connection,
     unique_instances,
     validate_bool,
 )
@@ -72,6 +74,7 @@ class Composition(CompositionConfig):
         outer_middleware: Sequence[Middleware] = (),
         prefix: str = "",
         router_factory: Callable[[], APIRouter] | None = None,
+        websocket: WebSocketSettings | None = None,
         database: DatabaseIntegration | None = None,
         telemetry: TelemetryIntegration | None = None,
         mcp: McpIntegration | None = None,
@@ -88,6 +91,9 @@ class Composition(CompositionConfig):
         object.__setattr__(self, "bundles", groups)
         object.__setattr__(self, "features", standalone)
         object.__setattr__(self, "all_features", all_features)
+        object.__setattr__(self, "websocket", websocket)
+        shared = shared_connection(all_features, websocket)
+        object.__setattr__(self, "shared_websocket", shared)
         settings = AppSettings(
             database=database,
             telemetry=telemetry,

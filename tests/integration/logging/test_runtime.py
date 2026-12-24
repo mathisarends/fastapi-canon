@@ -18,15 +18,7 @@ from pydantic import BaseModel, SecretBytes, SecretStr
 from starlette.responses import PlainTextResponse
 from structlog.contextvars import bind_contextvars, bound_contextvars, get_contextvars
 
-from fastapi_canon import (
-    Composition,
-    Feature,
-    Router,
-    Service,
-    WebSocket,
-    WebSocketNamespace,
-    inspect_app,
-)
+from fastapi_canon import Composition, Feature, Router, Service, WebSocket, inspect_app
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration
 from fastapi_canon.integrations.opentelemetry import Telemetry
@@ -234,20 +226,19 @@ def test_websocket_logging_and_telemetry_follow_the_application(
         telemetry = Telemetry(
             tracer_provider=capture.provider, metrics=False, logs=False
         )
-        tasks = WebSocketNamespace("tasks")
+        endpoint = WebSocket(
+            "/ws",
+            middleware=[telemetry.websocket_middleware()] if explicit else [],
+        )
+        tasks = Router(namespace="tasks", websocket=endpoint)
 
-        @tasks.method()
+        @tasks.ws.method()
         async def create(title: str) -> str:
             logger.info("task.created")
             return title
 
-        endpoint = WebSocket(
-            "/ws",
-            namespaces=[tasks],
-            middleware=[telemetry.websocket_middleware()] if explicit else [],
-        )
         app = Composition(
-            features=[Feature(name="tasks", sockets=[endpoint])],
+            features=[Feature(name="tasks", routers=[tasks])],
             service="tasks",
             logging=Logging(),
             telemetry=telemetry,
@@ -297,20 +288,20 @@ class Ping(BaseModel):
 def test_websocket_routes_carry_the_composition_prefix(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    tasks = WebSocketNamespace("tasks")
-
-    @tasks.method()
-    async def ping() -> str:
-        return "pong"
-
     with SpanCapture() as capture:
         tracing = OpenTelemetry(
             tracer_provider=capture.provider, metrics=False, connection_spans=True
         )
-        router = Router(prefix="/media", namespace="media")
-        router.include_websocket(
-            WebSocket("/ws/{tenant}", namespaces=[tasks], middleware=[tracing])
+        tasks = Router(
+            namespace="tasks",
+            websocket=WebSocket("/ws/{tenant}", middleware=[tracing]),
         )
+
+        @tasks.ws.method()
+        async def ping() -> str:
+            return "pong"
+
+        router = Router(prefix="/media", namespace="media", include=[tasks])
 
         @router.stream(
             "/frames", content_type="application/octet-stream", middleware=[tracing]
@@ -356,20 +347,19 @@ def test_websocket_routes_carry_the_composition_prefix(
 
 
 def test_excluded_websocket_does_not_create_websocket_spans() -> None:
-    tasks = WebSocketNamespace("tasks")
+    tasks = Router(namespace="tasks")
 
-    @tasks.method()
+    @tasks.ws.method()
     async def ping() -> str:
         return "pong"
 
-    endpoint = WebSocket("/ws", namespaces=[tasks])
     with SpanCapture() as capture:
         telemetry = Telemetry(
             tracer_provider=capture.provider,
             exclude=lambda scope: scope["type"] == "websocket",
         )
         app = Composition(
-            features=[Feature(name="tasks", sockets=[endpoint])],
+            features=[Feature(name="tasks", routers=[tasks])],
             telemetry=telemetry,
         ).build(FastAPI())
         with TestClient(app) as client, client.websocket_connect("/ws") as socket:
@@ -605,16 +595,15 @@ async def test_requests_neither_inherit_nor_leak_context(
 async def test_websockets_do_not_inherit_context(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    tasks = WebSocketNamespace("tasks")
+    tasks = Router(namespace="tasks")
 
-    @tasks.method()
+    @tasks.ws.method()
     async def ping() -> str:
         logger.info("pinged")
         return "pong"
 
-    endpoint = WebSocket("/ws", namespaces=[tasks])
     app = Composition(
-        features=[Feature(name="tasks", sockets=[endpoint])],
+        features=[Feature(name="tasks", routers=[tasks])],
         service="tasks",
         logging=Logging(),
     ).build(FastAPI())

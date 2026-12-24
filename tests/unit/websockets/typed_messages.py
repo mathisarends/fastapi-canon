@@ -1,7 +1,8 @@
 from typing import Literal
 
-from fastapi_canon import Inject, WebSocketNamespace
+from fastapi_canon import Inject
 from fastapi_canon.websockets import Socket
+from fastapi_canon.websockets.namespace import WebSocketNamespace
 from pydantic import BaseModel, ConfigDict, Field
 
 from tests.fixtures.websocket_calls import socket_of

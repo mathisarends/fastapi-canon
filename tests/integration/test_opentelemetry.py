@@ -19,15 +19,7 @@ from opentelemetry.trace import SpanKind, StatusCode
 from starlette.types import Scope as ASGIScope
 
 import fastapi_canon.integrations.opentelemetry as telemetry_api
-from fastapi_canon import (
-    Composition,
-    Error,
-    ErrorOptions,
-    Feature,
-    Router,
-    WebSocket,
-    WebSocketNamespace,
-)
+from fastapi_canon import Composition, Error, ErrorOptions, Feature, Router, WebSocket
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations.opentelemetry import (
     Instrumentation,
@@ -682,20 +674,18 @@ def test_duplicate_instrumentation_is_rejected(
 def test_websocket_controllers_export_independent_traces_before_disconnect() -> None:
     with SpanCapture() as capture:
         options = Telemetry(tracer_provider=capture.provider)
-        channel = WebSocketNamespace("tasks")
+        router = Router(
+            namespace="tasks",
+            websocket=WebSocket("/ws", middleware=(options.websocket_middleware(),)),
+        )
         tracer = capture.provider.get_tracer("application")
 
-        @channel.method("ping")
+        @router.ws.method("ping")
         async def ping() -> str:
             with tracer.start_as_current_span("controller.work"):
                 await asyncio.sleep(0)
             return "pong"
 
-        router = Router()
-        socket = WebSocket(
-            "/ws", namespaces=[channel], middleware=(options.websocket_middleware(),)
-        )
-        router.include_websocket(socket)
         app = Composition(
             features=(Feature(name="websocket", routers=[router]),),
             telemetry=options,

@@ -3,19 +3,12 @@ from collections.abc import AsyncIterator
 from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
 
-from fastapi_canon import (
-    Composition,
-    Feature,
-    Router,
-    WebSocket,
-    WebSocketNamespace,
-    export_contracts,
-)
+from fastapi_canon import Composition, Feature, Router, WebSocket, export_contracts
 
 
 def test_one_router_exports_http_sse_and_websocket_with_effective_paths() -> None:
     called: list[str] = []
-    router = Router(prefix="/projects")
+    router = Router(prefix="/projects", websocket=WebSocket("/{project_id}/session"))
 
     @router.get("/{project_id}", operation_id="get_project")
     async def project(project_id: str) -> str:
@@ -31,19 +24,18 @@ def test_one_router_exports_http_sse_and_websocket_with_effective_paths() -> Non
         called.append("sse")
         yield project_id
 
-    projects = WebSocketNamespace("projects")
-    tasks = WebSocketNamespace("tasks")
+    projects = Router(namespace="projects")
+    tasks = Router(namespace="tasks")
 
-    @projects.method("rename")
+    @projects.ws.method("rename")
     async def rename() -> None:
         called.append("websocket")
 
-    @tasks.method("create")
+    @tasks.ws.method("create")
     async def create() -> None:
         called.append("websocket")
 
-    session = WebSocket("/{project_id}/session", namespaces=[projects, tasks])
-    router.include_websocket(session)
+    router.include_routers(projects, tasks)
 
     parent = Router(prefix="/v1")
     parent.include_router(router)
@@ -70,24 +62,28 @@ def test_one_router_exports_http_sse_and_websocket_with_effective_paths() -> Non
 
 
 def test_multiple_channel_endpoints_with_the_same_suffix_export_separately() -> None:
-    projects = WebSocketNamespace("projects")
-    tasks = WebSocketNamespace("tasks")
+    projects = Router(
+        prefix="/projects",
+        namespace="projects",
+        websocket=WebSocket("/{project_id}/session"),
+    )
+    tasks = Router(
+        prefix="/projects",
+        namespace="tasks",
+        websocket=WebSocket("/{project_id}/tasks/session"),
+    )
 
-    @projects.method("rename")
+    @projects.ws.method("rename")
     async def rename() -> None:
         return None
 
-    @tasks.method("create")
+    @tasks.ws.method("create")
     async def create() -> None:
         return None
 
-    router = Router(prefix="/projects")
-    socket = WebSocket("/{project_id}/session", namespaces=[projects])
-    router.include_websocket(socket)
-    endpoint = WebSocket("/{project_id}/tasks/session", namespaces=[tasks])
-    router.include_websocket(endpoint)
-    app = FastAPI()
-    app.include_router(router)
+    app = Composition(
+        features=[Feature(name="projects", routers=[projects, tasks])]
+    ).build(FastAPI())
     contract = export_contracts(app, kinds=["openrpc"]).openrpc
     assert contract is not None
     assert {server["url"] for server in contract["servers"]} == {

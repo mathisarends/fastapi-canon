@@ -1,17 +1,20 @@
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from typing import Any, Unpack
 
 from pydantic import BaseModel, create_model
 from pydantic.fields import FieldInfo
 
+from fastapi_canon.error import AnyError
 from fastapi_canon.error.contributions import RegistryContributions
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.routing import HttpRouter
+from fastapi_canon.routing import GateStep, HttpRouter
 from fastapi_canon.websockets.namespace import (
     WebSocket,
     WebSocketNamespace,
+    adopt_snapshots,
     binary_stream,
-    combine_namespaces,
+    combine_snapshots,
     declare_socket,
 )
 from fastapi_canon.websockets.options import SocketDeclaration
@@ -24,17 +27,36 @@ from fastapi_canon.websockets.protocol import ServiceProtocol
 from .registration import RouterMount, mount_endpoint
 
 
-def mount_websocket(router: HttpRouter, endpoint: WebSocket) -> RegistryContributions:
-    if not isinstance(endpoint, WebSocket):
-        raise ConfigurationError("include_websocket expects a WebSocket")
-    path = endpoint.path
-    snapshot = combine_namespaces(endpoint.namespaces, raises=endpoint.raises)
-    protocol = snapshot.freeze()
-    if protocol.streams or protocol.sockets:
-        raise ConfigurationError(
-            "WebSocket accepts JSON-RPC methods and message streams; "
-            "declare binary streams with @router.stream and sockets with @router.socket"
+@dataclass(frozen=True, slots=True)
+class RouterOperations:
+    group: WebSocketNamespace
+    gates: tuple[GateStep, ...]
+    raises: tuple[AnyError, ...]
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        return (
+            *(route.name for route in self.group.routes),
+            *(stream.name for stream in self.group.streams),
         )
+
+
+def mount_websocket(
+    router: HttpRouter, endpoint: WebSocket, operations: Sequence[RouterOperations]
+) -> RegistryContributions:
+    path = endpoint.path
+    snapshots = [
+        entry.group.snapshot(
+            raises=(*endpoint.raises, *entry.raises), gates=entry.gates
+        )
+        for entry in operations
+    ]
+    if endpoint.connection == "dedicated":
+        session, *members = snapshots
+        adopt_snapshots(session, members)
+        snapshots = [session]
+    snapshot = combine_snapshots(snapshots, raises=endpoint.raises)
+    protocol = snapshot.freeze()
     mount = RouterMount.declare(
         router,
         path,
@@ -54,7 +76,12 @@ def mount_websocket(router: HttpRouter, endpoint: WebSocket) -> RegistryContribu
         subprotocol=mount.subprotocol,
         summary=endpoint.summary,
     )
-    return mount_endpoint(router, mounted, mount, source_namespaces=endpoint.namespaces)
+    return mount_endpoint(
+        router,
+        mounted,
+        mount,
+        source_namespaces=tuple(entry.group for entry in operations),
+    )
 
 
 def mount_stream(

@@ -78,12 +78,12 @@ def test_text_explanations_keep_existing_code_names(
         ),
         (
             "CANON-029-WEBSOCKET-CHANNEL-ROUTING",
-            "router.include_websocket(",
+            "websocket=WebSocket('/ws')",
             "upgrade-to-0290",
         ),
         (
             "CANON-029-WEBSOCKETS-FACADE",
-            "Import Inject, WebSocket and WebSocketNamespace from fastapi_canon.",
+            "Import Inject and WebSocket from fastapi_canon.",
             "upgrade-to-0290",
         ),
         (

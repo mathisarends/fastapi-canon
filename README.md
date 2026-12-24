@@ -90,27 +90,19 @@ A stream ends with a completion event or a typed problem, so clients can tell
 Expose `tasks.complete` and `tasks.history` on one WebSocket at `/ws`.
 
 ```python
-from fastapi_canon import WebSocket, WebSocketNamespace
-
-tasks = WebSocketNamespace("tasks")
-
-
-@tasks.method(raises=[task_missing])
+@router.ws.method(raises=[task_missing])
 async def complete(task_id: int, service: Inject[TaskService]) -> Task:
     return await service.complete(task_id)
 
 
-@tasks.stream()
+@router.ws.stream()
 async def history(task_id: int, feed: Inject[TaskEvents]) -> AsyncIterator[TaskUpdated]:
     async for update in feed.watch(task_id):
         yield update
-
-
-socket = WebSocket("/ws", namespaces=[tasks])
 ```
 
-Add more namespaces to share the connection. To authenticate the
-handshake, pass `requires=signed_in` to `WebSocket`. [WebSockets guide →](https://github.com/mathisarends/fastapi-canon/blob/main/docs/04-websockets.md)
+All routers share this connection, and the router's gate checks each call. To
+give a router its own connection, pass `websocket=WebSocket("/session")`. [WebSockets guide →](https://github.com/mathisarends/fastapi-canon/blob/main/docs/04-websockets.md)
 
 ## Clients
 
@@ -132,9 +124,7 @@ catch drift. [Client generation guide →](https://github.com/mathisarends/fasta
 A feature bundles its routes and services. Canon assembles the app.
 
 ```python
-tasks = Feature(
-    name="tasks", routers=[router], sockets=[socket], providers=[TaskProvider]
-)
+tasks = Feature(name="tasks", routers=[router], providers=[TaskProvider])
 app = Composition(features=[tasks]).build(FastAPI())
 ```
 

@@ -1,18 +1,17 @@
 # Examples
 
-Declare WebSocket handlers on a `WebSocketNamespace` and list it on a `WebSocket`.
+Declare WebSocket handlers on a `Router`. The application serves them at `/ws`.
 
 ```python
-tasks = WebSocketNamespace("tasks")
+tasks = Router(namespace="tasks")
 
 
-@tasks.method()
+@tasks.ws.method()
 async def count() -> int:
     return 3
 
 
-socket = WebSocket("/ws", namespaces=[tasks])
-feature = Feature(name="tasks", sockets=[socket])
+feature = Feature(name="tasks", routers=[tasks])
 ```
 
 Binary streams and sockets use `@router.stream()` and `@router.socket()`.
@@ -23,7 +22,7 @@ Each file is standalone and executable.
   the credentials expire.
 - [`basic.py`](basic.py) declares a typed method with an injected service, sends
   one JSON-RPC request and prints the response.
-- [`features.py`](features.py) combines two namespaces on one versioned
+- [`features.py`](features.py) combines two routers on one versioned
   endpoint.
 - [`message_streams.py`](message_streams.py) exposes a typed stream of job changes
   that the client opens explicitly.

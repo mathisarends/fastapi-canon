@@ -22,7 +22,6 @@ from fastapi_canon import (
     Inject,
     Router,
     WebSocket,
-    WebSocketNamespace,
     export_contracts,
     gate,
 )
@@ -183,7 +182,7 @@ def test_nested_plain_router_keeps_declarations_isolated_between_applications() 
     with TestClient(first) as client:
         response = client.get("/nested/projects/0")
         terminal = client.get("/nested/projects/2/events")
-        with client.websocket_connect("/nested/ws") as socket:
+        with client.websocket_connect("/ws") as socket:
             socket.send_json(
                 {
                     "jsonrpc": "2.0",
@@ -216,27 +215,28 @@ async def test_websocket_router_contributes_catalog_and_uses_composition_type_ba
 
     from tests.fixtures.server import serve
 
-    system = WebSocketNamespace("system")
+    system = Router(namespace="system")
 
     @gate
     async def session(tenant: str) -> str:
         return tenant
 
-    channel = WebSocketNamespace("projects")
+    projects = Router(namespace="projects")
 
-    @channel.method(raises=[project_missing])
+    @projects.ws.method(raises=[project_missing])
     async def missing() -> None:
         from examples.canonical_errors.app import ProjectMissing
 
         raise ProjectMissing("secret")
 
-    @system.method()
+    @system.ws.method()
     async def whoami(tenant: Inject[str]) -> str:
         return tenant
 
-    router = Router()
-    endpoint = WebSocket("/ws/{tenant}", namespaces=[channel, system], requires=session)
-    router.include_websocket(endpoint)
+    router = Router(
+        websocket=WebSocket("/ws/{tenant}", requires=session),
+        include=[projects, system],
+    )
     app = Composition(
         features=(Feature(name="projects", routers=[router]),),
         errors=ErrorOptions(type_base="urn:application:problems"),
@@ -277,15 +277,13 @@ async def test_websocket_router_serves_all_endpoint_kinds_with_one_contract() ->
     from fastapi_canon.websockets import Socket
     from tests.fixtures.server import serve
 
-    channel = WebSocketNamespace("demo")
+    router = Router(
+        prefix="/api", namespace="demo", websocket=WebSocket("/ws", version=2)
+    )
 
-    @channel.method()
+    @router.ws.method()
     async def ping() -> str:
         return "pong"
-
-    router = Router(prefix="/api", namespace="demo")
-    endpoint = WebSocket("/ws", namespaces=[channel], version=2)
-    router.include_websocket(endpoint)
 
     @router.stream("/frames", version=2)
     async def frames() -> AsyncIterator[bytes]:
@@ -347,15 +345,12 @@ def test_nested_public_extensions_keep_aliases_and_valid_contract_references() -
         extensions_model=PublicFields,
         extensions=public_fields,
     )
-    channel = WebSocketNamespace("items")
+    router = Router(namespace="items")
 
-    @channel.method(raises=[error])
+    @router.ws.method(raises=[error])
     async def missing() -> None:
         raise Missing("private")
 
-    router = Router()
-    endpoint = WebSocket("/ws", namespaces=[channel])
-    router.include_websocket(endpoint)
     app = Composition(
         features=[Feature(name="items", routers=[router])],
         errors=ErrorOptions(type_base="urn:test:problems"),

@@ -1,14 +1,13 @@
 # Message streams
 
 A message stream keeps sending typed JSON messages until it ends or the client
-cancels it. Each open starts its own generator. Read the declarations from
-`namespace.streams`. For bytes or binary input and output ports, use
-[`@router.stream(path)`](04-streams.md).
+cancels it. Each open starts its own generator. For bytes or binary input and
+output ports, use [`@router.stream(path)`](04-streams.md).
 
 ```python
 from collections.abc import AsyncIterator
 
-from fastapi_canon import Feature, WebSocket, WebSocketNamespace
+from fastapi_canon import Feature, Router
 from pydantic import BaseModel
 
 
@@ -16,17 +15,16 @@ class Progress(BaseModel):
     percent: int
 
 
-jobs = WebSocketNamespace("jobs")
+jobs = Router(namespace="jobs")
 
 
-@jobs.stream()
+@jobs.ws.stream()
 async def progress(job_id: str) -> AsyncIterator[Progress]:
     yield Progress(percent=0)
     yield Progress(percent=100)
 
 
-socket = WebSocket("/ws", namespaces=[jobs])
-feature = Feature(name="jobs", sockets=[socket])
+feature = Feature(name="jobs", routers=[jobs])
 ```
 
 Annotate the message type. `Any` is rejected. Streams support `Inject[T]`,
@@ -39,7 +37,7 @@ session would keep one transaction and connection open that long. Canon warns wi
 `canon.database.W001`. Inject `Scoped[T]` to commit each unit of work:
 
 ```python
-@session.stream()
+@session.ws.stream()
 async def run(
     prompt: str, save: Inject[Scoped[SaveMessage]], model: Inject[Model]
 ) -> AsyncIterator[Token]:
@@ -62,7 +60,7 @@ class Finished(BaseModel):
 type JobEvent = Progress | Finished
 
 
-@jobs.stream()
+@jobs.ws.stream()
 async def events(job_id: str) -> AsyncIterator[JobEvent]:
     yield Progress(percent=100)
     yield Finished(result="report.pdf")
@@ -116,7 +114,7 @@ injected services are still open. Wrap a generator you iterate yourself in
 from contextlib import aclosing
 
 
-@jobs.stream()
+@jobs.ws.stream()
 async def watch(job_id: str, watchers: Inject[JobWatchers]) -> AsyncIterator[Progress]:
     await watchers.register(job_id)
     try:

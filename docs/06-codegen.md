@@ -132,7 +132,7 @@ requests and streams.
 ## WebSocket connections
 
 Shared WebSocket calls open a socket on first use. For a
-[dedicated namespace](integrations/websockets/01-services.md#dedicated-connections),
+[dedicated connection](integrations/websockets/01-services.md#dedicated-connections),
 open a session first. Closing the client also closes its sessions.
 
 ```python

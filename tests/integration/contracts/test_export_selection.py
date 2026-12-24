@@ -17,7 +17,6 @@ from fastapi_canon import (
     Feature,
     Router,
     WebSocket,
-    WebSocketNamespace,
     export_contracts,
 )
 from fastapi_canon.contracts import ContractSelection
@@ -367,16 +366,16 @@ def test_openapi_selection_preserves_discriminator_mapping_schema_references() -
 def _websocket_feature(
     name: str, path: str, *, endpoint: str, version: int = 1
 ) -> Feature:
-    channel = WebSocketNamespace("control")
+    control = Router(
+        namespace="control",
+        websocket=WebSocket(path, name=endpoint, version=version),
+    )
 
-    @channel.method()
+    @control.ws.method()
     async def ping() -> str:
         return "pong"
 
-    router = Router()
-    socket = WebSocket(path, namespaces=[channel], name=endpoint, version=version)
-    router.include_websocket(socket)
-    return Feature(name=name, routers=(router,))
+    return Feature(name=name, routers=(control,))
 
 
 async def _plain_text(request: Request) -> PlainTextResponse:

@@ -6,12 +6,13 @@ from textwrap import dedent
 from typing import Annotated, Literal
 
 import pytest
-from fastapi_canon import Error, WebSocketNamespace
+from fastapi_canon import Error
 from fastapi_canon.websockets.codegen import (
     TypeScriptClientOptions,
     generate_typescript_client,
 )
 from fastapi_canon.websockets.definition import ServiceDefinition
+from fastapi_canon.websockets.namespace import WebSocketNamespace
 from pydantic import Field
 
 from tests.fixtures.contracts import contract_of

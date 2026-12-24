@@ -67,7 +67,6 @@ def _main() -> None:
         Inject,
         Router,
         WebSocket,
-        WebSocketNamespace,
         gate,
     )
 
@@ -106,15 +105,11 @@ def _main() -> None:
     routers.append(streams)
     from fastapi_canon.websockets import Middleware, Socket
 
-    system = WebSocketNamespace("health")
+    sockets = Router(namespace="health", websocket=WebSocket("/ws", name="methods"))
 
-    @system.method("ping")
+    @sockets.ws.method("ping")
     async def ping() -> str:
         return "pong"
-
-    sockets = Router(namespace="health")
-    endpoint = WebSocket("/ws", namespaces=[system], name="methods")
-    sockets.include_websocket(endpoint)
 
     @sockets.socket("/messages", name="messages")
     async def messages(message: SocketInput) -> SocketOutput:

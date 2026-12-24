@@ -39,11 +39,9 @@ def test_core_router_import_keeps_transports_lazy() -> None:
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_invalid_endpoint_does_not_change_routes() -> None:
-    router = Router()
-    with pytest.raises(ConfigurationError, match="WebSocket"):
-        router.include_websocket(object())  # type: ignore[arg-type]  # Invalid argument under test.
-    assert router.routes == []
+def test_router_rejects_a_websocket_of_another_type() -> None:
+    with pytest.raises(ConfigurationError, match="expects a WebSocket"):
+        Router(websocket=object())  # type: ignore[arg-type]  # Invalid argument under test.
 
 
 def test_router_and_websocket_declarations_share_their_mount_options() -> None:
@@ -56,10 +54,9 @@ def test_router_and_websocket_declarations_share_their_mount_options() -> None:
         assert "dependencies" not in _keywords(decorator)
 
 
-def test_native_decorator_remains_available_without_router_options() -> None:
+def test_native_decorator_remains_available_beside_the_websocket_option() -> None:
     assert callable(Router().websocket)
-    with pytest.raises(TypeError, match="websocket"):
-        Router(websocket=object())  # type: ignore[call-arg]  # Removed keyword.
+    assert callable(Router(websocket=WebSocket("/session")).websocket)
 
 
 @pytest.mark.parametrize(
@@ -76,11 +73,9 @@ def test_native_decorator_remains_available_without_router_options() -> None:
     ],
 )
 def test_adapter_options_are_rejected_before_registration(name: str) -> None:
-    router = Router()
     options: dict[str, Any] = {name: None}
     with pytest.raises(TypeError, match=name):
-        router.include_websocket(WebSocket("/session", namespaces=[], **options))
-    assert router.routes == []
+        WebSocket("/session", **options)
 
 
 @pytest.mark.parametrize(

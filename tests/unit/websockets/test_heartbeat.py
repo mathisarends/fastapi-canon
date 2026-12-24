@@ -2,9 +2,9 @@ import asyncio
 import json
 from contextlib import asynccontextmanager
 
-from fastapi_canon import WebSocketNamespace
 from fastapi_canon.websockets import Limits, Middleware
 from fastapi_canon.websockets.definition import ServiceDefinition
+from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 
 from tests.fixtures.websockets import app_for

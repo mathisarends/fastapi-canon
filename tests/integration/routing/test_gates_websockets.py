@@ -17,13 +17,13 @@ from fastapi_canon import (
     Inject,
     Router,
     WebSocket,
-    WebSocketNamespace,
     authenticated,
     export_contracts,
     gate,
 )
 from fastapi_canon.websockets import Connection, Socket
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
+from fastapi_canon.websockets.namespace import WebSocketNamespace
 from tests.fixtures.websocket_calls import server_for
 
 
@@ -81,14 +81,12 @@ async def configured(connection: HTTPConnection) -> Account:
 
 
 def test_authentication_declares_its_further_failures_on_every_transport() -> None:
-    channel = WebSocketNamespace()
+    public = Router(websocket=WebSocket("/calls"))
 
-    @channel.method(requires=configured)
+    @public.ws.method(requires=configured)
     async def me(user: Inject[Account]) -> str:
         return user.name
 
-    public = Router()
-    public.include_websocket(WebSocket("/calls", namespaces=[channel]))
     private = Router(requires=configured)
 
     @private.get("/me")
@@ -135,8 +133,11 @@ def test_authentication_declares_its_further_failures_on_every_transport() -> No
     ],
 )
 def test_router_and_endpoint_gates_run_before_accept(kind: str, section: str) -> None:
-    child = Router(prefix="/projects/{project_id}")
     path = "/live"
+    child = Router(
+        prefix="/projects/{project_id}",
+        websocket=WebSocket(path, requires=owner) if kind == "channel" else None,
+    )
     if kind == "socket":
 
         @child.socket(path, requires=owner)
@@ -150,14 +151,10 @@ def test_router_and_endpoint_gates_run_before_accept(kind: str, section: str) ->
             yield user.name.encode()
 
     else:
-        channel = WebSocketNamespace()
 
-        @channel.method()
+        @child.ws.method()
         async def name(user: Inject[Account]) -> str:
             return user.name
-
-        socket = WebSocket(path, namespaces=[channel], requires=owner)
-        child.include_websocket(socket)
 
     parent = Router(requires=signed_in, include=[child])
     app = _app(parent)
@@ -245,21 +242,20 @@ def test_mixed_router_shares_identity_and_releases_gate_resources_before_serving
 
 def test_call_gates_check_each_call_and_open_before_acknowledgement() -> None:
     invoked: list[int] = []
-    router = Router(requires=signed_in)
-    channel = WebSocketNamespace("projects")
+    router = Router(
+        namespace="projects", requires=signed_in, websocket=WebSocket("/ws")
+    )
 
-    @channel.method(requires=owner)
+    @router.ws.method(requires=owner)
     async def read(project_id: int, user: Inject[Account]) -> str:
         invoked.append(project_id)
         return user.name
 
-    @channel.stream(requires=owner)
+    @router.ws.stream(requires=owner)
     async def events(project_id: int) -> AsyncIterator[int]:
         invoked.append(project_id)
         yield project_id
 
-    endpoint = WebSocket("/ws", namespaces=[channel])
-    router.include_websocket(endpoint)
     app = _app(router)
     with TestClient(app) as client:
         with (
@@ -312,15 +308,12 @@ def test_call_gates_check_each_call_and_open_before_acknowledgement() -> None:
 
 
 def test_websocket_gate_uses_validated_path_and_rejects_spoofed_parameters() -> None:
-    router = Router(requires=signed_in)
-    channel = WebSocketNamespace()
+    router = Router(requires=signed_in, websocket=WebSocket("/projects/{project_id}"))
 
-    @channel.method(requires=owner)
+    @router.ws.method(requires=owner)
     async def view(project_id: Annotated[int, Path()]) -> int:
         return project_id
 
-    endpoint = WebSocket("/projects/{project_id}", namespaces=[channel])
-    router.include_websocket(endpoint)
     with (
         TestClient(_app(router)) as client,
         client.websocket_connect(
@@ -335,19 +328,16 @@ def test_websocket_gate_uses_validated_path_and_rejects_spoofed_parameters() -> 
 
 
 def test_websocket_preflight_sees_injections_used_only_for_stream_admission() -> None:
-    channel = WebSocketNamespace()
+    router = Router(websocket=WebSocket("/ws"))
 
     @gate
     def needs_service(service: Inject[Account]) -> bool:
         return service.name == "alice"
 
-    @channel.stream(requires=needs_service)
+    @router.ws.stream(requires=needs_service)
     async def changes(project_id: int) -> AsyncIterator[int]:
         yield project_id
 
-    router = Router()
-    socket = WebSocket("/ws", namespaces=[channel])
-    router.include_websocket(socket)
     composition = Composition(features=[Feature(name="projects", routers=[router])])
     [issue] = composition.check(FastAPI()).issues
     assert issue.code == "canon.providers.E002"
@@ -375,14 +365,15 @@ async def test_standalone_websocket_rejection_uses_the_declared_error() -> None:
 
 
 def test_missing_websocket_gate_argument_is_a_configuration_error() -> None:
-    channel = WebSocketNamespace()
+    router = Router(websocket=WebSocket("/ws"))
 
-    @channel.method(requires=owner)
+    @router.ws.method(requires=owner)
     async def view(other_id: int) -> int:
         return other_id
 
     with pytest.raises(ProtocolDefinitionError, match="project_id"):
-        channel.freeze()
+        Feature(name="projects", routers=[router])
+    assert router.routes == []
 
 
 def test_socket_raises_maps_failure_after_accept_to_close() -> None:
@@ -434,23 +425,20 @@ def test_websocket_service_and_stream_reuse_one_authenticated_account(
     def allowed(user: Inject[Account]) -> bool:
         return user is logins[-1]
 
-    channel = WebSocketNamespace()
+    router = Router(requires=login if at_handshake else (), websocket=WebSocket("/ws"))
 
-    @channel.method(requires=allowed)
+    @router.ws.method(requires=allowed)
     async def me(user: Inject[Account], service: Inject[Service]) -> str:
         assert service.actor is user is logins[-1]
         return user.name
 
-    @channel.stream(requires=allowed)
+    @router.ws.stream(requires=allowed)
     async def events(
         user: Inject[Account], service: Inject[Service]
     ) -> AsyncIterator[str]:
         assert service.actor is user is logins[-1]
         yield user.name
 
-    router = Router(requires=login if at_handshake else ())
-    endpoint = WebSocket("/ws", namespaces=[channel])
-    router.include_websocket(endpoint)
     app = Composition(
         features=[Feature(name="test", routers=[router], providers=[services])]
     ).build(FastAPI())
@@ -467,15 +455,12 @@ def test_websocket_service_and_stream_reuse_one_authenticated_account(
 
 
 def test_public_socket_denies_unauthenticated_websocket_calls_before_dispatch() -> None:
-    channel = WebSocketNamespace()
+    router = Router(websocket=WebSocket("/ws"))
 
-    @channel.method(requires=signed_in)
+    @router.ws.method(requires=signed_in)
     async def me(user: Inject[Account]) -> str:
         return user.name
 
-    router = Router()
-    endpoint = WebSocket("/ws", namespaces=[channel])
-    router.include_websocket(endpoint)
     with TestClient(_app(router)) as client, client.websocket_connect("/ws") as socket:
         socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "me"})
         assert (
@@ -500,20 +485,17 @@ def test_lazy_websocket_login_keeps_the_earliest_connection_deadline(
     def authorize_device() -> str:
         return "device"
 
-    channel = WebSocketNamespace()
+    router = Router(websocket=WebSocket("/ws"))
 
-    @channel.method(requires=login)
+    @router.ws.method(requires=login)
     async def deadline(connection: Inject[Connection]) -> float | None:
         return connection.expires_at
 
-    @channel.stream(requires=authorize_device)
+    @router.ws.stream(requires=authorize_device)
     async def events(connection: Inject[Connection]) -> AsyncIterator[float]:
         assert connection.expires_at is not None
         yield connection.expires_at
 
-    router = Router()
-    endpoint = WebSocket("/ws", namespaces=[channel])
-    router.include_websocket(endpoint)
     with TestClient(_app(router)) as client, client.websocket_connect("/ws") as socket:
         socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "deadline"})
         assert socket.receive_json()["result"] == first

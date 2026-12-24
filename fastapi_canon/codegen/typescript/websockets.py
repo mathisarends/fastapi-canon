@@ -113,7 +113,9 @@ def websocket_transport(
                 [f"() => this.websocket().then((c) => c.{member}())", SIGNAL],
                 BODY_INDENT,
             )
-        session = op.session if isinstance(op, RouteDecl | NotificationDecl) else None
+        session = server = None
+        if isinstance(op, RouteDecl | NotificationDecl) and op.session:
+            session, server = op.session, op.server
         result.operations.append(
             SdkOperation(
                 path=path if len(path) > 1 else ("websocket", *path),
@@ -121,6 +123,7 @@ def websocket_transport(
                 session=None
                 if session is None
                 else tuple(map(typescript_identifier, session.split("."))),
+                server=server,
                 arguments=arguments,
                 returns=returns,
                 body=(body,),

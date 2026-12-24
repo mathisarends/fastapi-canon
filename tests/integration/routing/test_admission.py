@@ -20,7 +20,6 @@ from fastapi_canon import (
     Inject,
     Router,
     WebSocket,
-    WebSocketNamespace,
     authenticated,
     gate,
 )
@@ -121,19 +120,19 @@ def test_admission_runs_in_order_and_closes_resources_before_accepting(
         events.append("session")
         return Session(first)
 
-    router = Router(dependencies=[Depends(audit)])
     path = "/projects/{project_id}"
     requires = [allowed, open_session]
+    endpoint = WebSocket(path, requires=requires) if kind == "websocket" else None
+    router = Router(
+        namespace="projects", dependencies=[Depends(audit)], websocket=endpoint
+    )
     if kind == "websocket":
-        channel = WebSocketNamespace("projects")
 
-        @channel.method()
+        @router.ws.method()
         async def identifier(session: Inject[Session]) -> int:
             assert resources[-1].closed
             return session.access.project_id
 
-        endpoint = WebSocket(path, namespaces=[channel], requires=requires)
-        router.include_websocket(endpoint)
     elif kind == "stream":
 
         @router.stream(path, requires=requires)

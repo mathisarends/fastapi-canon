@@ -2,8 +2,8 @@ import importlib.util
 
 import fastapi_canon.websockets
 import pytest
-from fastapi_canon import WebSocketNamespace
 from fastapi_canon.websockets.definition import ServiceDefinition
+from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.server import WebSocketServer
 
 

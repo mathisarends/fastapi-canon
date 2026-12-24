@@ -16,7 +16,7 @@ from collections.abc import AsyncIterator
 from fastapi import Depends
 from fastapi.sse import EventSourceResponse
 from fastapi_canon import Router, Error, Feature, Inject
-from fastapi_canon import WebSocketNamespace
+from fastapi_canon import Composition, WebSocket
 
 class Missing(Exception):
     pass
@@ -26,7 +26,7 @@ class Unmapped(Exception):
 
 missing = Error(error=Missing, status=404, code="missing", title="Missing")
 router = Router()
-channel = WebSocketNamespace("projects")
+channel = Router(namespace="projects")
 feature = Feature(name="projects", routers=[router], errors=[missing])
 """
 
@@ -151,9 +151,9 @@ async def events(service: Inject[Service]) -> AsyncIterator[int]:
 @pytest.mark.parametrize(
     ("shared", "decorator", "expected"),
     [
-        (False, "@channel.method", [("websocket", "CAN001", "raises")]),
-        (False, "@channel.method(raises=[missing])", []),
-        (True, "@channel.method", []),
+        (False, "@channel.ws.method", [("websocket", "CAN001", "raises")]),
+        (False, "@channel.ws.method(raises=[missing])", []),
+        (True, "@channel.ws.method", []),
     ],
 )
 def test_websocket_method_errors_need_raises(
@@ -164,8 +164,8 @@ def test_websocket_method_errors_need_raises(
 ) -> None:
     prelude = (
         PRELUDE.replace(
-            'WebSocketNamespace("projects")',
-            'WebSocketNamespace("projects", raises=[missing])',
+            'Router(namespace="projects")',
+            'Router(namespace="projects", raises=[missing])',
         )
         if shared
         else PRELUDE
@@ -204,7 +204,7 @@ def test_websocket_method_declarations_cover_exception_subclasses(
 class Archived(Missing):
     pass
 
-@channel.method(raises={raises})
+@channel.ws.method(raises={raises})
 async def find() -> int:
     raise Archived()
 """,
@@ -217,7 +217,7 @@ async def find() -> int:
 def test_websocket_unmapped_exception(analyze: Callable[..., dict[str, Any]]) -> None:
     report = analyze(
         """
-@channel.method
+@channel.ws.method
 async def find() -> int:
     raise Unmapped()
 """,
@@ -232,17 +232,69 @@ def test_socket_handshake_errors_do_not_cover_method_failures(
     analyze: Callable[..., dict[str, Any]],
 ) -> None:
     report = analyze("""
-from fastapi_canon import WebSocket, gate
+from fastapi_canon import gate
 
 @gate(raises=[missing])
 def admit() -> bool:
     return True
 
-socket = WebSocket("/ws", namespaces=[channel], requires=admit)
+sessions = Router(namespace="sessions", websocket=WebSocket("/s", requires=admit))
 
-@channel.method()
+@sessions.ws.method()
 async def read() -> None:
     raise Missing()
+""")
+    assert findings(report) == [("websocket", "CAN001", "raises")]
+
+
+@pytest.mark.parametrize(
+    ("declaration", "expected"),
+    [
+        ("Router(requires=admit, include=[channel])", []),
+        (
+            'Router(websocket=WebSocket("/s"), requires=admit, include=[channel])',
+            [("websocket", "CAN001", "raises")],
+        ),
+    ],
+    ids=["shared-connection", "own-connection"],
+)
+def test_router_gate_errors_cover_calls_only_below_the_connection(
+    analyze: Callable[..., dict[str, Any]],
+    declaration: str,
+    expected: list[tuple[str, str, str]],
+) -> None:
+    report = analyze(f"""
+from fastapi_canon import gate
+
+@gate(raises=[missing])
+def admit() -> bool:
+    return True
+
+parent = {declaration}
+
+@channel.ws.method()
+async def read() -> None:
+    raise Missing()
+""")
+    assert findings(report) == expected
+    assert report["incomplete_operations"] == 0
+
+
+def test_connection_gates_are_followed(
+    analyze: Callable[..., dict[str, Any]],
+) -> None:
+    report = analyze("""
+from fastapi_canon import gate
+
+@gate()
+def admit() -> bool:
+    raise Missing()
+
+sessions = Router(namespace="sessions", websocket=WebSocket("/s", requires=admit))
+
+@sessions.ws.stream()
+async def watch() -> AsyncIterator[int]:
+    yield 1
 """)
     assert findings(report) == [("websocket", "CAN001", "raises")]
 
@@ -274,7 +326,7 @@ async def accessible_project(project_id: int, projects: Inject[Projects]) -> Pro
 async def archive(project: Inject[Project]) -> None:
     await project.archive()
 
-@channel.method(requires=accessible_project)
+@channel.ws.method(requires=accessible_project)
 async def cancel(project_id: int, project: Inject[Project]) -> None:
     await project.archive()
 """)
@@ -287,39 +339,36 @@ async def cancel(project_id: int, project: Inject[Project]) -> None:
     assert [item["transport"] for item in report["operations"]] == ["http", "websocket"]
 
 
-def test_websocket_child_methods_use_inherited_and_local_raises(
+def test_websocket_operations_use_inherited_and_local_raises(
     analyze: Callable[..., dict[str, Any]],
 ) -> None:
     report = analyze(
         """
-from fastapi_canon import WebSocket
-
 class ChildFailed(Exception):
     pass
 
 child_failed = Error(error=ChildFailed, status=409, code="child_failed")
 
-projects = WebSocketNamespace("projects", raises=[missing])
-tasks = projects.namespace("tasks", raises=[child_failed])
-reviews = tasks.namespace("reviews")
+reviews = Router(namespace="reviews")
+tasks = Router(namespace="tasks", raises=[child_failed], include=[reviews])
+projects = Router(namespace="projects", raises=[missing], include=[tasks])
 
-@projects.method()
+@projects.ws.method()
 async def ping() -> int:
     return 1
 
-@reviews.method()
+@reviews.ws.method()
 async def inherited() -> int:
     raise Missing()
 
-@reviews.method()
-async def local() -> int:
+@reviews.ws.stream()
+async def local() -> AsyncIterator[int]:
+    yield 1
     raise ChildFailed()
 
-@reviews.method()
+@reviews.ws.method()
 async def unmapped() -> int:
     raise Unmapped()
-
-router.include_websocket(WebSocket("/ws", namespaces=[projects]))
 """,
     )
 
@@ -338,120 +387,105 @@ router.include_websocket(WebSocket("/ws", namespaces=[projects]))
     assert all(operation["complete"] for operation in operations.values())
 
 
-INCLUDED = """
-from fastapi_canon import WebSocket
-
-reviews = channel.namespace("reviews")
-
-@reviews.method
+OPERATION = """
+@channel.ws.method
 async def approve() -> None:
     raise Missing()
 """
+RAISING = "WebSocket(raises=[missing])"
 
 
 @pytest.mark.parametrize(
-    "mounts, expected",
+    "declarations, expected",
     [
-        ('WebSocket("/a", namespaces=[channel], raises=[missing])', []),
-        ('WebSocket("/a", namespaces=(reviews,), raises=[missing])', []),
+        (f"Composition(features=[feature], websocket={RAISING})", []),
         (
-            'groups = [channel]\nWebSocket("/a", namespaces=groups, raises=[missing])',
+            f"socket = {RAISING}\nComposition(features=[feature], websocket=socket)",
             [],
         ),
         (
             "def create(settings):\n"
-            '    return WebSocket("/a", namespaces=[channel], raises=[missing])',
+            f"    return Composition(features=[feature], websocket={RAISING})",
             [],
         ),
         (
-            "def create(settings):\n"
-            '    own = WebSocketNamespace("own")\n'
-            "    groups = [own, channel]\n"
-            '    return WebSocket("/a", namespaces=groups, raises=[missing])',
+            f"Composition(features=[feature], websocket={RAISING})\n"
+            f"Composition(features=[], websocket={RAISING})",
             [],
         ),
         (
-            'WebSocket("/a", namespaces=[channel], raises=[missing])\n'
-            'WebSocket("/b", namespaces=[channel], raises=[missing])',
-            [],
-        ),
-        (
-            'WebSocket("/a", namespaces=[channel], raises=[missing])\n'
-            'WebSocket("/b", namespaces=[channel])',
+            f"Composition(features=[feature], websocket={RAISING})\n"
+            "Composition(features=[])",
             ["CAN001"],
         ),
-        ('WebSocket("/a", namespaces=[channel])', ["CAN001"]),
+        ('Composition(features=[feature], websocket=WebSocket("/a"))', ["CAN001"]),
+        ("Composition(features=[feature], websocket=None)", ["CAN001"]),
+        ("Router(raises=[missing], include=[channel])", []),
+        ('Router(websocket=WebSocket("/a", raises=[missing]), include=[channel])', []),
         (
-            'socket = WebSocket("/a", namespaces=[channel])\n'
-            "Router(raises=[missing]).include_websocket(socket)",
+            'Router(websocket=WebSocket("/a"), include=[channel])\n'
+            f"Composition(features=[feature], websocket={RAISING})",
             ["CAN001"],
         ),
     ],
     ids=[
-        "socket",
-        "child",
+        "composition",
         "variable",
         "function",
-        "function-variables",
-        "every-socket",
-        "one-of-two-sockets",
+        "every-composition",
+        "one-of-two-compositions",
         "no-errors",
-        "router",
+        "no-socket",
+        "parent-router",
+        "parent-connection",
+        "other-connection",
     ],
 )
-def test_included_namespaces_inherit_the_errors_of_every_mount(
-    analyze: Callable[..., dict[str, Any]], mounts: str, expected: list[str]
+def test_operations_inherit_the_errors_of_their_connection(
+    analyze: Callable[..., dict[str, Any]], declarations: str, expected: list[str]
 ) -> None:
-    report = analyze(f"{INCLUDED}\n{mounts}\n")
+    report = analyze(f"{OPERATION}\n{declarations}\n")
     [operation] = report["operations"]
     assert operation["complete"]
     assert [item["code"] for item in operation["diagnostics"]] == expected
 
 
 @pytest.mark.parametrize(
-    "mounts, complete",
+    "declarations",
     [
-        (
-            "def groups(): return [channel]\n"
-            'WebSocket("/a", namespaces=groups(), raises=[missing])',
-            False,
-        ),
-        (
-            "def create(channel):\n"
-            '    return WebSocket("/a", namespaces=[channel], raises=[missing])',
-            False,
-        ),
-        (
-            'options = {"raises": [missing]}\n'
-            'WebSocket("/a", namespaces=[channel], **options)',
-            False,
-        ),
-        (
-            'def groups(): return [channel]\nWebSocket("/a", namespaces=groups())',
-            True,
-        ),
+        f"def settings(): return {RAISING}\n"
+        "Composition(features=[feature], websocket=settings())",
+        "def create(socket):\n"
+        "    return Composition(features=[feature], websocket=socket)",
+        'options = {"raises": [missing]}\n'
+        "Composition(features=[feature], websocket=WebSocket(**options))",
+        "options = {}\nComposition(features=[feature], **options)",
+        "def settings(): return WebSocket()\n"
+        "Router(websocket=settings(), include=[channel])",
     ],
-    ids=["unknown-children", "parameter", "expanded-options", "no-errors"],
+    ids=["call", "parameter", "expanded-socket", "expanded-composition", "router"],
 )
-def test_unresolved_inclusions_are_incomplete_when_the_socket_declares_errors(
-    analyze: Callable[..., dict[str, Any]], mounts: str, complete: bool
+def test_unresolved_connections_are_incomplete(
+    analyze: Callable[..., dict[str, Any]], declarations: str
 ) -> None:
-    report = analyze(f"{INCLUDED}\n{mounts}\n")
+    report = analyze(f"{OPERATION}\n{declarations}\n")
     [operation] = report["operations"]
-    assert operation["complete"] is complete
+    assert not operation["complete"]
 
 
-def test_sockets_resolve_namespaces_of_other_modules(
+def test_compositions_of_other_modules_share_their_connection_errors(
     analyze: Callable[..., dict[str, Any]], tmp_path: Path
 ) -> None:
     (tmp_path / "assembly.py").write_text(
         "import api\n"
         "from api import missing\n"
-        "from fastapi_canon import WebSocket\n"
-        'socket = WebSocket("/a", namespaces=[api.channel], raises=[missing])\n',
+        "from fastapi_canon import Composition, WebSocket\n"
+        "app = Composition(\n"
+        "    features=[api.feature], websocket=WebSocket(raises=[missing])\n"
+        ")\n",
         encoding="utf-8",
     )
-    report = analyze(INCLUDED)
+    report = analyze(OPERATION)
     assert findings(report) == []
     assert report["incomplete_operations"] == 0
 
@@ -550,7 +584,7 @@ def unused(report: dict[str, Any]) -> list[str]:
     "declaration",
     [
         "@router.get('/items', raises=[missing, invalid, protected])",
-        "@channel.method(raises=[missing, invalid, protected])",
+        "@channel.ws.method(raises=[missing, invalid, protected])",
     ],
 )
 def test_declared_errors_that_no_path_raises_are_noted(
@@ -586,7 +620,7 @@ def test_shared_declarations_are_not_noted(
     report = analyze(
         UNUSED
         + """
-from fastapi_canon import WebSocket, gate
+from fastapi_canon import gate
 from fastapi_canon.integrations.mcp import McpServer
 
 @gate(denied=protected, raises=[invalid])
@@ -594,15 +628,16 @@ def admit() -> bool:
     return True
 
 shared = Router(raises=[invalid])
-named = WebSocketNamespace("named", raises=[invalid])
-socket = WebSocket("/ws", namespaces=[named], raises=[protected])
+named = Router(
+    namespace="named", raises=[invalid], websocket=WebSocket(raises=[protected])
+)
 tools = McpServer("Tools", raises=[invalid])
 
 @shared.get("/items", requires=admit, raises=[protected])
 async def read() -> None:
     return None
 
-@named.method
+@named.ws.method
 async def call() -> None:
     return None
 

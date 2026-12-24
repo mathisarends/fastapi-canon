@@ -7,7 +7,6 @@ from fastapi_canon import (
     Inject,
     Router,
     WebSocket,
-    WebSocketNamespace,
 )
 from fastapi_canon.websockets import Socket
 from pydantic import BaseModel, ConfigDict
@@ -25,18 +24,16 @@ class Pong(BaseModel):
     value: int
 
 
-messages = WebSocketNamespace("messages")
+router = Router(
+    namespace="messages",
+    websocket=WebSocket("/ws", name="websocket"),
+)
 type PingSocket = Socket[Ping, Pong]
 
 
-@messages.method()
+@router.ws.method()
 async def health() -> bool:
     return True
-
-
-router = Router(namespace="messages")
-messages_socket = WebSocket("/ws", namespaces=[messages], name="websocket")
-router.include_websocket(messages_socket)
 
 
 @router.socket("/messages/ping", name="ping")

@@ -1,4 +1,4 @@
-"""A socket that speaks its own small protocol, next to a JSON-WebSocket namespace.
+"""A socket that speaks its own small protocol, next to a router's WebSocket methods.
 
 ``calc`` is shaped like the Chrome DevTools Protocol: every command carries an
 ``id`` and its reply repeats it, so several commands can be in flight at once::
@@ -21,7 +21,6 @@ from fastapi_canon import (
     Inject,
     Router,
     WebSocket,
-    WebSocketNamespace,
 )
 from fastapi_canon.websockets import SocketProtocol, TextSocket
 
@@ -32,17 +31,16 @@ OPERATIONS: dict[str, Callable[[float, float], float]] = {
     "multiply": lambda a, b: a * b,
 }
 
-calculator = WebSocketNamespace("calculator")
+router = Router(
+    prefix="/calculator",
+    namespace="calculator",
+    websocket=WebSocket("/ws", name="websocket"),
+)
 
 
-@calculator.method(summary="List the operations the calc protocol supports.")
+@router.ws.method(summary="List the operations the calc protocol supports.")
 async def operations() -> list[str]:
     return sorted(OPERATIONS)
-
-
-router = Router(prefix="/calculator", namespace="calculator")
-calculator_socket = WebSocket("/ws", namespaces=[calculator], name="websocket")
-router.include_websocket(calculator_socket)
 
 
 @router.socket(

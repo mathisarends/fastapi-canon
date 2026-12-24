@@ -1,8 +1,9 @@
 from dataclasses import dataclass, field
 
-from fastapi_canon import Inject, WebSocketNamespace
+from fastapi_canon import Inject
 from fastapi_canon.websockets import Socket, SocketProtocol, TextSocket
 from fastapi_canon.websockets.codegen.bindings import BindingContext, SocketBinding
+from fastapi_canon.websockets.namespace import WebSocketNamespace
 
 from tests.fixtures.websocket_calls import socket_of
 

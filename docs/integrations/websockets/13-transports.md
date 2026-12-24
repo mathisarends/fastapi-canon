@@ -55,19 +55,18 @@ routes, including authentication, middleware and Dishka scopes:
 
 ```python
 from fastapi import FastAPI
-from fastapi_canon import Composition, Feature, WebSocket, WebSocketNamespace
+from fastapi_canon import Composition, Feature, Router
 from fastapi_canon.websockets.testing import WebSocketTestClient
 
-system = WebSocketNamespace("system")
+system = Router(namespace="system")
 
 
-@system.method()
+@system.ws.method()
 async def ping() -> str:
     return "pong"
 
 
-socket = WebSocket("/ws", namespaces=[system])
-feature = Feature(name="system", sockets=[socket])
+feature = Feature(name="system", routers=[system])
 app = Composition(features=[feature]).build(FastAPI())
 
 

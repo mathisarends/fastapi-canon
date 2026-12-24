@@ -19,7 +19,6 @@ from fastapi_canon import (
     Router,
     Scoped,
     WebSocket,
-    WebSocketNamespace,
     authenticated,
     gate,
 )
@@ -136,7 +135,11 @@ def test_http_and_sse_share_the_opened_project_with_gates_and_services() -> None
 
 @pytest.mark.parametrize("kind", ["socket", "stream", "websocket"])
 def test_connections_open_the_project_once_before_acceptance(kind: str) -> None:
-    router = Router(prefix="/projects/{project_id}", requires=accessible_project)
+    router = Router(
+        prefix="/projects/{project_id}",
+        requires=accessible_project,
+        websocket=WebSocket("/live", requires=small) if kind == "websocket" else None,
+    )
     if kind == "socket":
 
         @router.socket("/live", requires=small)
@@ -156,15 +159,11 @@ def test_connections_open_the_project_once_before_acceptance(kind: str) -> None:
             yield (await rename()).encode()
 
     else:
-        channel = WebSocketNamespace()
 
-        @channel.method()
+        @router.ws.method()
         async def name(project: Inject[Project], rename: Inject[Rename]) -> str:
             assert rename.project is project
             return await rename()
-
-        socket = WebSocket("/live", namespaces=[channel], requires=small)
-        router.include_websocket(socket)
 
     app = _app(router)
     with _client(app) as client:
@@ -189,9 +188,9 @@ def test_connections_open_the_project_once_before_acceptance(kind: str) -> None:
 
 
 def test_websocket_calls_on_one_connection_receive_their_own_project() -> None:
-    channel = WebSocketNamespace()
+    router = Router()
 
-    @channel.method(requires=small)
+    @router.ws.method(requires=small)
     async def rename(
         project_id: int,
         project: Inject[Project],
@@ -201,15 +200,14 @@ def test_websocket_calls_on_one_connection_receive_their_own_project() -> None:
         assert now.project is project
         return [await now(), await later()]
 
-    @channel.stream(requires=small)
+    @router.ws.stream(requires=small)
     async def changes(
         project_id: int, project: Inject[Project], service: Inject[Rename]
     ) -> AsyncIterator[str]:
         assert service.project is project
         yield await service()
 
-    endpoint = WebSocket("/ws", namespaces=[channel])
-    app = _app(Router(), endpoint)
+    app = _app(router)
     with _client(app) as client:
         with client.websocket_connect("/ws") as socket:
             for project_id in (7, 8):
@@ -245,20 +243,20 @@ def test_session_services_build_on_the_project_of_every_transport() -> None:
             yield Feed(f"feed-{project.id}")
             lifecycle.append(f"close {project.id}")
 
-    router = Router(prefix="/projects/{project_id}", requires=accessible_project)
+    router = Router(
+        prefix="/projects/{project_id}",
+        requires=accessible_project,
+        websocket=WebSocket("/live"),
+    )
 
     @router.get("/feed")
     async def read(feed: Inject[Feed], project: Inject[Project]) -> str:
         return f"{feed.name} {project.id}"
 
-    channel = WebSocketNamespace()
-
-    @channel.method()
+    @router.ws.method()
     async def current(feed: Inject[Feed]) -> str:
         return feed.name
 
-    endpoint = WebSocket("/live", namespaces=[channel])
-    router.include_websocket(endpoint)
     app = _app(router, providers=[Services, Feeds])
     with _client(app) as client:
         assert client.get("/projects/3/feed").json() == "feed-3 3"
@@ -303,14 +301,11 @@ def test_startup_reports_operations_without_the_gate() -> None:
     async def latest(project: Inject[Project]) -> int:
         return project.id
 
-    channel = WebSocketNamespace()
-
-    @channel.method()
+    @router.ws.method()
     async def current(project: Inject[Project]) -> int:
         return project.id
 
-    socket = WebSocket("/ws", namespaces=[channel])
-    report = _composition(router, socket).check(FastAPI())
+    report = _composition(router).check(FastAPI())
     assert [(issue.code, issue.locations[0]) for issue in report.issues] == [
         ("canon.providers.E002", "WEBSOCKET /ws (current)"),
         ("canon.providers.E003", "GET /latest"),
@@ -319,19 +314,20 @@ def test_startup_reports_operations_without_the_gate() -> None:
 
 @pytest.mark.parametrize("transport", ["http", "websocket"])
 def test_two_gates_cannot_supply_one_type_to_an_operation(transport: str) -> None:
-    router = Router(prefix="/projects/{project_id}", requires=accessible_project)
+    router = Router(
+        prefix="/projects/{project_id}",
+        requires=accessible_project,
+        websocket=WebSocket("/live") if transport == "websocket" else None,
+    )
     if transport == "http":
         router.get("/settings", requires=other_project)(lambda: True)
         operation = "/projects/{project_id}/settings"
     else:
-        channel = WebSocketNamespace()
 
-        @channel.method(requires=other_project)
+        @router.ws.method(requires=other_project)
         async def current() -> bool:
             return True
 
-        socket = WebSocket("/live", namespaces=[channel])
-        router.include_websocket(socket)
         operation = "/projects/{project_id}/live (current)"
     [issue] = _composition(router).check(FastAPI()).issues
     assert "'accessible_project' and 'other_project'" in issue.message
@@ -358,20 +354,15 @@ def test_a_provider_cannot_hide_the_value_of_a_gate(
 ) -> None:
     bindings = Provider()
     bindings.from_context(Project, scope=scope)
-    channel = WebSocketNamespace()
+    router = Router(
+        websocket=WebSocket("/projects/{project_id}", requires=accessible_project)
+    )
 
-    @channel.method(requires=requires)
+    @router.ws.method(requires=requires)
     async def current(project_id: int) -> int:
         return project_id
 
-    socket = WebSocket(
-        "/projects/{project_id}", namespaces=[channel], requires=accessible_project
-    )
-    composition = Composition(
-        features=[
-            Feature(name="projects", sockets=[socket], providers=[Services, bindings])
-        ]
-    )
+    composition = _composition(router, providers=[Services, bindings])
     [issue] = composition.check(FastAPI()).issues
     assert "Project" in issue.message
     assert message in issue.message
@@ -392,15 +383,14 @@ def test_a_wrong_value_never_reaches_a_route() -> None:
 
 
 def test_a_wrong_value_never_reaches_a_method() -> None:
-    channel = WebSocketNamespace()
+    router = Router()
 
-    @channel.method(requires=broken)
+    @router.ws.method(requires=broken)
     async def read(project: Inject[Project]) -> str:
         pytest.fail("The handler ran without a project")
 
-    endpoint = WebSocket("/ws", namespaces=[channel])
     with (
-        _client(_app(Router(), endpoint, providers=())) as client,
+        _client(_app(router, providers=())) as client,
         client.websocket_connect("/ws") as socket,
     ):
         assert _call(socket, 1, "read")["error"]["code"] == -32603
@@ -414,20 +404,14 @@ def _call(socket: Any, request_id: int, method: str, **params: object) -> Any:
     return reply
 
 
-def _composition(
-    router: Router, *sockets: WebSocket, providers: Any = (Services,)
-) -> Composition:
+def _composition(router: Router, *, providers: Any = (Services,)) -> Composition:
     return Composition(
-        features=[
-            Feature(
-                name="projects", routers=[router], sockets=sockets, providers=providers
-            )
-        ]
+        features=[Feature(name="projects", routers=[router], providers=providers)]
     )
 
 
-def _app(router: Router, *sockets: WebSocket, providers: Any = (Services,)) -> FastAPI:
-    return _composition(router, *sockets, providers=providers).build(FastAPI())
+def _app(router: Router, *, providers: Any = (Services,)) -> FastAPI:
+    return _composition(router, providers=providers).build(FastAPI())
 
 
 def _client(app: FastAPI) -> Any:

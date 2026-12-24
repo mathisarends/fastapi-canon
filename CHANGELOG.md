@@ -6,6 +6,24 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+- Declare WebSocket methods and streams with `@router.ws.method()` and
+  `@router.ws.stream()`. `WebSocketNamespace`, `WebSocket(namespaces=...)`,
+  `Feature(sockets=...)` and `router.include_websocket()` are removed. Apply the
+  [replacement table](docs/24-upgrading.md#move-websocket-operations-onto-routers).
+- Routers share one connection at `/ws`. Move its settings to
+  `Composition(websocket=WebSocket(...))`, or pass `websocket=WebSocket(path)` to
+  a router to keep its own path.
+- Review `requires=` and `raises=` on routers that now declare WebSocket
+  operations. Gates run for each call, or at the handshake of the router's own
+  connection, and operations inherit the errors.
+- Replace `dependencies=` with `requires=` on a router that joins a connection
+  declared above it. Canon now rejects such dependencies.
+- Rerun `fastapi-canon check errors src --strict --require-complete`. It follows
+  `@router.ws.method` and `@router.ws.stream` and reports `CAN003` for a
+  `websocket=` that is not a `WebSocket(...)` call or a module-level name.
+- Regenerate clients. A session opens only the connection of its own namespace,
+  and a feature or bundle selection exports only its own operations on the shared
+  connection.
 - Allow time in `connection_timeout_seconds` for the ICE provider, peer opening
   and negotiation together. Increase the timeout if their combined duration
   exceeds it. Recovery after connecting still gets the full timeout.

@@ -1,9 +1,10 @@
 import pytest
-from fastapi_canon import Error, WebSocketNamespace
+from fastapi_canon import Error
 from fastapi_canon.errors import ErrorConfigurationError
 from fastapi_canon.websockets import Limits
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
+from fastapi_canon.websockets.namespace import WebSocketNamespace
 
 
 def test_endpoints_match_and_decode_their_path() -> None:

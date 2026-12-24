@@ -1,8 +1,8 @@
 from collections.abc import AsyncIterator
 
-from fastapi_canon import Error, WebSocketNamespace
+from fastapi_canon import Error
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import binary_stream
+from fastapi_canon.websockets.namespace import WebSocketNamespace, binary_stream
 from fastapi_canon.websockets.openrpc import render_openrpc
 
 from tests.fixtures.contracts import contract_of
