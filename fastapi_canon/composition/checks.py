@@ -43,6 +43,7 @@ from .configuration import (
     CompositionConfig,
     background_plan,
     composition_routers,
+    owned_routers,
     require_enabled_integrations,
 )
 from .integration_routes import (
@@ -417,6 +418,10 @@ class _CheckComposition:
                 service=self.composition.service,
                 available=partial(self._availability, frozenset()),
                 log=self._log,
+                feature_routers=tuple(
+                    (feature.name, router)
+                    for feature, router in owned_routers(self.composition)
+                ),
             )
         )
         if installer is not None:

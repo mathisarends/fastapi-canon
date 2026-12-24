@@ -20,7 +20,7 @@ from fastapi_canon.integration import (
     integration_kind,
 )
 from fastapi_canon.logging import Logging
-from fastapi_canon.routing import Gate, GateResult
+from fastapi_canon.routing import Gate, GateResult, declares_mcp
 from fastapi_canon.service import Service, as_service
 
 from .background import Background, BackgroundPlan
@@ -177,6 +177,16 @@ def require_enabled_integrations(composition: CompositionConfig) -> None:
                 f"Feature {feature.name!r} declares {contribution_name(part)}, but "
                 "the composition does not enable its integration",
                 missing_integration_hint(kind),
+            )
+    if composition.mcp is not None or composition.declared is not None:
+        return
+    for feature in composition.all_features:
+        if declares_mcp(feature.all_routers):
+            raise IntegrationError(
+                "canon.integrations.E001",
+                f"Feature {feature.name!r} declares MCP operations on a router, "
+                "but the composition does not enable its integration",
+                missing_integration_hint(McpIntegration),
             )
 
 

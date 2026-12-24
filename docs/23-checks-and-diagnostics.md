@@ -68,7 +68,7 @@ check was skipped or incomplete.
 | `canon.mcp.E001` | An HTTP route shadows the MCP endpoint. |
 | `canon.mcp.E002` | An MCP auth or middleware factory failed. |
 | `canon.mcp.E003` | An MCP extension cannot be configured. |
-| `canon.mcp.W001` | The root router has gates, but the MCP mount has [no authentication](12-mcp.md#authentication). |
+| `canon.mcp.W001` | The root router has gates, but a mounted MCP server has [no authentication](12-mcp.md#authentication). |
 | `canon.handlers.E001` | Exception handlers conflict. |
 | `canon.errors.E001` | Error catalogs are incompatible. |
 | `canon.errors.W001` | An `Error` maps a [broad built-in exception](02-errors.md#define-an-error). |

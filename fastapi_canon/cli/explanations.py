@@ -150,7 +150,7 @@ _EXPLANATIONS = {
         _CHECKS,
     ),
     "canon.integrations.E001": _Explanation(
-        "A feature contributes a part to an integration that the composition does not enable.",
+        "A feature contributes a part or router MCP operations to an integration that the composition does not enable.",
         "Feature(name='tools', mcp=[McpMount(server=server, namespace='tools')]) requires Composition(mcp=Mcp()).",
         "Enable the owning integration explicitly, for example Composition(mcp=Mcp(path='/mcp')), or remove the part from the feature.",
         _DOCS + "05-composition.md#integrations",
@@ -186,9 +186,9 @@ _EXPLANATIONS = {
         _CHECKS,
     ),
     "canon.mcp.W001": _Explanation(
-        "The root router declares gates, but the MCP endpoint is mounted outside it and has no authentication.",
-        "Composition(router_factory=lambda: Router(requires=signed_in), mcp=Mcp()) serves /mcp without a login.",
-        "Pass Mcp(auth=...) or Mcp(auth_factory=...) so the MCP endpoint verifies its callers.",
+        "The root router declares gates, but a feature mounts an MCP server that they do not protect and MCP has no authentication.",
+        "Composition(router_factory=lambda: Router(requires=signed_in), mcp=Mcp()) serves the tools of Feature(mcp=[McpMount(...)]) without a login.",
+        "Declare the tools with @router.mcp.tool so the gates run, or pass Mcp(auth=...) or Mcp(auth_factory=...).",
         _DOCS + "12-mcp.md#authentication",
     ),
     "canon.database.W001": _Explanation(
@@ -254,9 +254,9 @@ _EXPLANATIONS = {
         _DOCS + "05-composition.md#middleware",
     ),
     "canon.providers.E008": _Explanation(
-        "A tool, resource or prompt of a mounted McpServer injects a service that the prepared container cannot supply in a REQUEST scope.",
-        "@server.tool\nasync def play(config: Inject[Config]) -> str: ...  # No feature provides Config.",
-        "Register the service in Feature(providers=[...]) at APP or REQUEST scope. Values from gates are not available to MCP handlers.",
+        "An MCP tool, resource or prompt, or one of its gates, injects a service that the prepared container cannot supply in a REQUEST scope.",
+        "@router.mcp.tool\nasync def play(config: Inject[Config]) -> str: ...  # No feature provides Config.",
+        "Register the service in Feature(providers=[...]) at APP or REQUEST scope, or supply it with a gate in requires=. Handlers of a mounted McpServer receive no gate values.",
         _DOCS + "12-mcp.md#a-tool",
     ),
     "canon.description.E001": _Explanation(

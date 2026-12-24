@@ -21,6 +21,7 @@ from fastapi_canon.integration import (
 from fastapi_canon.routing import (
     AuthenticationDependency,
     ValueDependency,
+    mcp_groups,
     supplied_types,
 )
 from fastapi_canon.traversal import iter_contract_routes
@@ -131,6 +132,8 @@ def gate_types(
                     if isinstance(gate, ValueDependency)
                     and not isinstance(gate, AuthenticationDependency)
                 )
+    for label, gates in _mcp_gates(composition, root):
+        supplied |= supplied_types(gates, operation=label)
     return GateTypes(frozenset(supplied), frozenset(per_call))
 
 
@@ -170,7 +173,24 @@ def _required_gates(
             integration = attached_route(getattr(route, "endpoint", None))
             for gates in getattr(integration, "operation_gates", {}).values():
                 required.update(gates)
+    for _, gates in _mcp_gates(declared, None):
+        required.update(gates)
     return frozenset(required)
+
+
+def _mcp_gates(
+    composition: CompositionConfig, root: APIRouter | None
+) -> list[tuple[str, tuple[Depends, ...]]]:
+    if composition.mcp is None:
+        return []
+    routers = composition_routers(composition) if root is None else (root,)
+    gates: list[tuple[str, tuple[Depends, ...]]] = []
+    for group in mcp_groups(routers):
+        gates.extend(
+            (operation.label, group.dependencies(operation))
+            for operation in group.operations
+        )
+    return gates
 
 
 def _attached_entries(

@@ -10,6 +10,7 @@ Group routes with `Router` and `WebSocket` from `fastapi_canon`.
 | `@router.stream(path)` | A binary stream on its own WebSocket; the signature sets the direction |
 | `@router.socket(path)` | A typed or raw message socket on its own WebSocket |
 | `@router.websocket(...)` | Native FastAPI WebSocket handler and application protocol |
+| `@router.mcp.tool`, `resource`, `prompt` | [MCP](12-mcp.md) operations |
 
 ## Include several routers
 
@@ -131,15 +132,15 @@ async def events(project_id: int) -> AsyncIterator[int]:
 These operations are named `projects.get` and `projects.events`. In generated
 clients they become `client.projects.get()` and `client.projects.events()`.
 
-- An explicit `operation_id=` always wins. Set one when the public name must
+- An explicit `operation_id=` wins. Set one when the public name must
   survive a Python rename.
 - Without a namespace, the ID is the function name.
 - URL prefixes, methods, tags and `Feature.name` do not affect the ID.
 - Included Canon routers keep their own namespace.
 - A custom `generate_unique_id_function=` replaces this rule.
 
-IDs must be unique. Canon rejects duplicates when you build the app instead of
-adding suffixes. Find them early with:
+Canon rejects duplicate IDs when you build the app instead of adding
+suffixes. Find them early with:
 
 ```console
 fastapi-canon check composition app:composition
@@ -214,7 +215,7 @@ async def project_events() -> AsyncIterator[str]:
     yield "updated"
 ```
 
-Cancelling one stream leaves the other streams and methods available. Declare
+Cancelling one stream leaves other streams and methods available. Declare
 binary transfers and sockets on the router, each with its own path:
 
 ```python
@@ -312,7 +313,7 @@ value once per connection. See the [WebSocket guide](04-websockets.md) for limit
 
 ## Typed SSE in the same feature
 
-Add an event stream to the project router.
+Add an event stream to the router.
 
 ```python
 from fastapi.sse import EventSourceResponse
@@ -418,7 +419,7 @@ async def document(document_id: UUID) -> StreamingResponse:
     )
 ```
 
-Errors still use `application/problem+json`.
+Errors use `application/problem+json`.
 
 ## Include a FastAPI router
 
@@ -440,4 +441,4 @@ router = Router(
 )
 ```
 
-Every included route then documents and returns these problems.
+Every included route documents and returns these problems.

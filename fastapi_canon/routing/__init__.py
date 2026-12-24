@@ -24,6 +24,7 @@ from .gates import (
     gate_requirements,
     gate_steps,
     supplied_types,
+    unbound_inputs,
 )
 from .http import (
     APIRouteOptions,
@@ -47,6 +48,16 @@ from .injection import (
     injected_resolver_dependency,
     is_scope_factory,
 )
+from .mcp_groups import (
+    McpGroup,
+    declares_mcp,
+    mcp_groups,
+)
+from .mcp_routes import (
+    McpKind,
+    McpOperation,
+    McpRoutes,
+)
 
 __all__ = [
     "ADMISSION",
@@ -62,6 +73,10 @@ __all__ = [
     "HttpRouter",
     "IncludeRouterOptions",
     "Inject",
+    "McpGroup",
+    "McpKind",
+    "McpOperation",
+    "McpRoutes",
     "Requirements",
     "RouteDependency",
     "RouteOptions",
@@ -73,6 +88,7 @@ __all__ = [
     "admission_scope",
     "authenticated",
     "bind_gate_values",
+    "declares_mcp",
     "finish_admission",
     "gate",
     "gate_errors",
@@ -83,7 +99,9 @@ __all__ = [
     "injected_dependency",
     "injected_resolver_dependency",
     "is_scope_factory",
+    "mcp_groups",
     "normalize_raises",
     "route_provenance",
     "supplied_types",
+    "unbound_inputs",
 ]

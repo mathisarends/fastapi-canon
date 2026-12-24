@@ -1,7 +1,7 @@
 # 12. MCP
 
-Expose application services as tools for AI agents, with the same Dishka
-services your routes use. Install `fastapi-canon[mcp]`.
+Expose application services as tools for AI agents, with the Dishka services,
+gates and errors your routes use. Install `fastapi-canon[mcp]`.
 
 ## A tool
 
@@ -9,8 +9,8 @@ services your routes use. Install `fastapi-canon[mcp]`.
 from dishka import Provider, Scope, provide
 from fastapi import FastAPI
 
-from fastapi_canon import Composition, Feature, Inject
-from fastapi_canon.integrations.mcp import Mcp, McpMount, McpServer
+from fastapi_canon import Composition, Feature, Inject, Router
+from fastapi_canon.integrations.mcp import Mcp
 
 
 class PortfolioService:
@@ -22,10 +22,11 @@ class PortfolioProvider(Provider):
     service = provide(PortfolioService, scope=Scope.REQUEST)
 
 
-portfolio_mcp = McpServer("Portfolio")
+router = Router(namespace="portfolio", prefix="/portfolios")
+mcp = router.mcp
 
 
-@portfolio_mcp.tool
+@mcp.tool
 async def get_portfolio(
     portfolio_id: str,
     service: Inject[PortfolioService],
@@ -36,8 +37,8 @@ async def get_portfolio(
 
 portfolio_feature = Feature(
     name="portfolio",
+    routers=[router],
     providers=[PortfolioProvider],
-    mcp=[McpMount(server=portfolio_mcp, namespace="portfolio")],
 )
 
 app = Composition(
@@ -47,30 +48,43 @@ app = Composition(
 ```
 
 Agents see one endpoint at `/mcp` with the tool `portfolio_get_portfolio`;
-injected parameters are hidden from the input schema. Each tool call gets its
-own request scope. Mounts never open an endpoint on their own: `Mcp()` must be
-enabled on the composition, which is also where authentication lives.
+injected parameters are hidden from the input schema. Each call gets its own
+request scope. The endpoint opens only when the composition enables `Mcp()`.
+
+`@mcp.resource("portfolio://{portfolio_id}")` and `@mcp.prompt` declare resources
+and prompts. The router namespace prefixes tool and prompt names and leads
+resource paths: `portfolio://portfolio/{portfolio_id}`.
 
 ## Ship a skill with your tools
 
-Register a FastMCP skill provider on your feature server. Load a skill shipped
-as Python package data with `Skill.from_package()`.
+Mount a FastMCP server that carries a skill provider. Load a skill shipped as
+Python package data with `Skill.from_package()`.
 
 ```python
 from fastmcp import Skill
 from fastmcp.skills.provider import SkillCatalogProvider
 
-from fastapi_canon.integrations.mcp import McpServer
+from fastapi_canon.integrations.mcp import McpMount, McpServer
 
 review = Skill.from_package("myapp.portfolio", "skills/portfolio-review")
-portfolio_mcp = McpServer("Portfolio", providers=[SkillCatalogProvider([review])])
+skills = McpServer("Portfolio", providers=[SkillCatalogProvider([review])])
+
+portfolio_feature = Feature(
+    name="portfolio",
+    routers=[router],
+    providers=[PortfolioProvider],
+    mcp=[McpMount(server=skills, namespace="portfolio")],
+)
 ```
 
-With the `portfolio` mount above, a skills-aware client discovers
-`skill://portfolio/portfolio-review/SKILL.md` at `/mcp`. Use the mounted tool
-name (`portfolio_get_portfolio`) in the instructions. For an on-disk skill,
-use `Skill.from_directory(...)`. For a caller-specific catalog, override
-`SkillCatalogProvider.load_skills()`. See [Skills over MCP](https://gofastmcp.com/docs/servers/skills).
+A skills-aware client discovers `skill://portfolio/portfolio-review/SKILL.md` at
+`/mcp`. Use the mounted tool name (`portfolio_get_portfolio`) in the
+instructions. For an on-disk skill, use `Skill.from_directory(...)`. For a
+caller-specific catalog, override `SkillCatalogProvider.load_skills()`. See
+[Skills over MCP](https://gofastmcp.com/docs/servers/skills).
+
+`McpMount` mounts any `McpServer` or plain `FastMCP` server the same way. Router
+gates and errors do not apply to its tools.
 
 ## Ask the user
 
@@ -88,7 +102,7 @@ from mcp.types import (
 )
 
 
-@portfolio_mcp.tool
+@mcp.tool
 async def export_portfolio(
     portfolio_id: str, ctx: Context, service: Inject[PortfolioService]
 ) -> dict[str, str] | InputRequiredResult:
@@ -129,7 +143,7 @@ extension.
 from fastmcp_tasks import TasksExtension
 
 
-@portfolio_mcp.tool(task=True)
+@mcp.tool(task=True)
 async def build_report(
     portfolio_id: str, service: Inject[PortfolioService]
 ) -> dict[str, str]:
@@ -145,15 +159,35 @@ roll back.
 
 The worker runs inside your application. Use `TasksExtension(url="redis://...")`
 to share the queue between replicas. A separate worker process cannot resolve
-`Inject[T]`.
+`Inject[T]`. A background tool cannot have gates, so declare it on a router
+without `requires=`.
 
 ## Authentication
 
-FastAPI dependencies and router gates do not protect MCP routes. Canon warns with
-[`canon.mcp.W001`](23-checks-and-diagnostics.md#findings-and-coverage) when the root
-router has gates and MCP has no authentication.
+`requires=` on a router or an operation runs before every tool call, resource
+read and prompt. Reuse [the gates](05-composition.md#access-gates) of your HTTP
+routes:
 
-Pass a FastMCP auth provider with `Mcp(auth=...)`, or build one from your services:
+```python
+router = Router(namespace="portfolio", prefix="/portfolios", requires=signed_in)
+mcp = router.mcp
+
+
+@mcp.tool(requires=accessible_portfolio)
+async def rename_portfolio(
+    portfolio_id: str, name: str, portfolio: Inject[Portfolio]
+) -> str:
+    return portfolio.rename(name)
+```
+
+- A gate reads tool arguments by name, the MCP request through `Header()`,
+  `Cookie()`, `Depends(...)` or `HTTPConnection`, and services with `Inject[T]`.
+- A failing gate answers the call with its [declared error](#errors), not with
+  an HTTP status. Gates do not filter listings.
+- Canon rejects router `dependencies=` above MCP operations. Use `requires=`.
+
+To reject callers at the endpoint, pass a FastMCP auth provider with
+`Mcp(auth=...)`, or build one from your services:
 
 ```python
 from abc import ABC, abstractmethod
@@ -183,12 +217,15 @@ class PortfolioVerifier(TokenVerifier):
 options = Mcp(auth_factory=PortfolioVerifier)
 ```
 
-Routes added with FastMCP's `@server.custom_route` are public, even with MCP
-authentication. Use a FastAPI route instead.
+Gates do not cover mounted servers. Canon warns with
+[`canon.mcp.W001`](23-checks-and-diagnostics.md#findings-and-coverage) when the
+root router has gates, a feature mounts a server and MCP has no authentication.
+Routes added with FastMCP's `@server.custom_route` are always public. Use a
+FastAPI route instead.
 
 ## Middleware
 
-Run the same FastMCP middleware for every mounted server. It sees the names
+Run the same FastMCP middleware for every operation. It sees the names
 clients use, such as `portfolio_get_portfolio`:
 
 ```python
@@ -214,7 +251,7 @@ middleware without Dishka services.
 
 ## Errors
 
-Declare the errors a tool may raise:
+Declare the errors an operation may raise:
 
 ```python
 from fastapi_canon import Error
@@ -226,7 +263,7 @@ class PortfolioMissing(Exception): ...
 portfolio_missing = Error(error=PortfolioMissing, status=404, code="portfolio_missing")
 
 
-@portfolio_mcp.tool(raises=[portfolio_missing])
+@mcp.tool(raises=[portfolio_missing])
 async def archive_portfolio(
     portfolio_id: str, service: Inject[PortfolioService]
 ) -> None: ...
@@ -236,15 +273,16 @@ When the tool raises `PortfolioMissing`, its request scope rolls back and the
 agent reads `{"code": "portfolio_missing", "detail": "Portfolio missing"}` plus
 the error's extensions. `detail` falls back to the title.
 
-- [`check errors`](07-error-checking.md#transports) reports tool failures missing
+- [`check errors`](07-error-checking.md#transports) reports failures missing
   from `raises=`.
-- `McpServer("Portfolio", raises=[...])` shares errors between its tools; a
-  tool's own error for the same exception wins.
+- Operations inherit `raises=` from their routers. The nearest declaration for
+  an exception wins.
+- Resources and prompts report the same payload as their error message.
 - Code that runs tools itself catches `DeclaredToolError` and reads `payload`.
 - Everything undeclared keeps FastMCP's handling. Raise
-  `fastmcp.exceptions.ToolError` for one-off messages, and create servers with
-  `mask_error_details=True` so internal exception text stays private.
-  `Mcp(mask_error_details=True)` refuses to start until every mounted server does.
+  `fastmcp.exceptions.ToolError` for one-off messages.
+- `Mcp(mask_error_details=True)` keeps internal exception text private. It
+  refuses to start until every mounted server sets the option too.
 
 ## Test a tool
 
@@ -282,7 +320,7 @@ async def test_get_portfolio() -> None:
 
 - `Mcp(name="Agent API", path="/agent")` changes the server name and path.
 - `Mcp(instructions=..., version=..., icons=..., website_url=...)` describes
-  the server to clients. Instructions of a mounted feature server are not sent.
+  the server to clients. Instructions of a mounted server are not sent.
 - `Mcp(stateless_http=True)` for deployments without session affinity.
 - `Mcp(cache_ttl=60)` lets clients cache lists and resource reads for a minute;
   `cache_scope="public"` shares them between callers.
@@ -290,10 +328,10 @@ async def test_get_portfolio() -> None:
   tools. Canon clones each extension for the app. Override
   `ServerExtension.clone()` if the extension holds objects that cannot be
   deep-copied.
-- Share `UserSession` state between replicas with
+- A mounted server shares `UserSession` state between replicas with
   `McpServer("Name", session_state_store=store)`.
 - Work that outlives a request enters its own scope with `McpScope`.
-- A plain `FastMCP` server can be mounted too; it uses FastMCP's own dependencies.
+- A mounted plain `FastMCP` server uses FastMCP's own dependencies.
 
 ---
 
