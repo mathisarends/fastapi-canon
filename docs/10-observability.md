@@ -114,9 +114,9 @@ logs = Logging(
 )
 ```
 
-- `secrets` takes `SecretStr` and `SecretBytes` values of at least 8 characters.
-  Leave out unset or shorter ones. Matching covers URL, HTML, JSON and `repr`
-  escaping.
+- `secrets` takes `SecretStr` and `SecretBytes` values and skips `None`. A secret
+  shorter than 8 characters fails at startup. Matching covers URL, HTML, JSON and
+  `repr` escaping.
 - Without configuration, Canon masks fields whose names end in `password`,
   `secret`, `token`, `api_key`, `private_key`, `cookie` or a similar term, in any
   case style. Counts such as `max_tokens` and cursors such as `page_token` stay
@@ -200,7 +200,7 @@ tasks = Feature(
     providers=[TaskProvider],
     instrumentation=[
         TaskRepository,
-        Instrumentation(TaskService, expected=[TaskNotFound]),
+        Instrumentation(TaskService, expected=[CacheMiss]),
     ],
 )
 app = Composition(
@@ -215,13 +215,21 @@ Every public `async` method of an instrumented port gets a span, nested under
 FastAPI's HTTP span. Declared errors below 500 and `expected=` exceptions are not
 recorded as failures.
 
+**List a class in `expected=` only when it is not a declared `Error` below 500.**
+
+`fastapi-canon inspect` and `inspect_app(app)` list each feature's
+`uninstrumented_ports`: classes with `async` methods that it provides without
+instrumentation. The value is `None` when the composition has no `telemetry=`.
+Classes from installed libraries are left out.
+
 `console()` prints spans as JSON using the composition's service identity.
-For a custom SDK factory, set resource attributes on your providers.
+A custom SDK factory may take the `Service`. `service_resource(service)` gives
+its spans the identity of your logs.
 
 ```python
 @contextmanager
-def otlp() -> Iterator[SdkProviders]:
-    provider = TracerProvider(resource=Resource.create({"service.name": "tasks"}))
+def otlp(service: Service) -> Iterator[SdkProviders]:
+    provider = TracerProvider(resource=service_resource(service))
     provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
     try:
         yield SdkProviders(tracer_provider=provider)

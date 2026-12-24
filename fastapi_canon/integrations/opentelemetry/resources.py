@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from importlib.metadata import entry_points
+from functools import cache
+from importlib.metadata import EntryPoint, entry_points
 from threading import Lock
 from typing import TYPE_CHECKING, Any
 from weakref import WeakKeyDictionary
@@ -46,12 +47,17 @@ def is_claimed(resource: object) -> bool:
 
 def default_resources() -> tuple[ResourceInstrumentation, ...]:
     adapters = []
-    for entry in sorted(entry_points(group=RESOURCE_GROUP), key=lambda item: item.name):
+    for entry in _entries():
         try:
             adapters.append(entry.load()())
         except ModuleNotFoundError:
             continue
     return tuple(adapters)
+
+
+@cache
+def _entries() -> tuple[EntryPoint, ...]:
+    return tuple(sorted(entry_points(group=RESOURCE_GROUP), key=lambda item: item.name))
 
 
 def resource_providers(

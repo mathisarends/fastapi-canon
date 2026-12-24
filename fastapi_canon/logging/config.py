@@ -50,7 +50,7 @@ _RESERVED = frozenset(
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Redaction:
-    secrets: Sequence[SecretStr | SecretBytes] = ()
+    secrets: Sequence[SecretStr | SecretBytes | None] = ()
     keys: Sequence[str] = ()
     query_params: Sequence[str] = ()
     patterns: Sequence[re.Pattern[str]] = ()

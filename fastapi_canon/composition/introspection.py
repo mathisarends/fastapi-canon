@@ -41,6 +41,7 @@ class FeatureSource(NamedTuple):
     name: str
     routers: tuple[APIRouter, ...]
     providers: tuple[str, ...]
+    uninstrumented_ports: tuple[str, ...] | None = None
 
 
 def describe_composition(
@@ -53,7 +54,7 @@ def describe_composition(
     mounts: tuple[MountInfo, ...] = (),
 ) -> CompositionInfo:
     sources: list[_SourceRoute] = []
-    for name, contributions, _ in features:
+    for name, contributions, *_ in features:
         for router in contributions:
             sources.extend(
                 _SourceRoute(name, router, route) for route in http_routes(router)
@@ -122,8 +123,9 @@ def describe_composition(
                 tuple(op for op in operations if op.feature_name == name),
                 providers,
                 tuple(op for op in sockets if op.feature_name == name),
+                uninstrumented_ports,
             )
-            for name, _, providers in features
+            for name, _, providers, uninstrumented_ports in features
         ),
         operations=tuple(operations),
         endpoints=tuple(
@@ -195,7 +197,7 @@ def _websocket_operations(
     features: Sequence[FeatureSource], prepared_router: APIRouter
 ) -> tuple[OperationInfo, ...]:
     owners: list[str] = []
-    for name, contributions, _ in features:
+    for name, contributions, *_ in features:
         for router in contributions:
             owners.extend(name for _ in _websocket_routes(router))
     effective = list(_websocket_routes(prepared_router))

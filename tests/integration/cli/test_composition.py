@@ -201,6 +201,54 @@ def test_cli_inspect_accepts_a_factory_and_its_compatibility_flag(
     assert "GET /projects/{project_id} [projects.get]" in result.stdout
 
 
+def test_cli_inspect_lists_ports_without_loading_adapters_of_disabled_telemetry(
+    tmp_path: Path,
+) -> None:
+    distribution = tmp_path / "broken_adapter-1.0.dist-info"
+    distribution.mkdir()
+    (distribution / "METADATA").write_text(
+        "Metadata-Version: 2.1\nName: broken-adapter\nVersion: 1.0\n",
+        encoding="utf-8",
+    )
+    (distribution / "entry_points.txt").write_text(
+        "[fastapi_canon.telemetry_resources]\nbroken = broken_adapter:Adapter\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "broken_adapter.py").write_text(
+        "raise RuntimeError('adapter loaded')\n", encoding="utf-8"
+    )
+    (tmp_path / "traced_app.py").write_text(
+        dedent("""
+        from dishka import Provider, Scope
+        from fastapi import FastAPI
+        from fastapi_canon import Composition, Feature
+        from fastapi_canon.integrations.opentelemetry import Telemetry
+
+        class Quotes:
+            async def latest(self) -> None:
+                pass
+
+        ports = Provider(scope=Scope.APP)
+        ports.provide(Quotes)
+        app = Composition(
+            features=[Feature(name="trading", providers=[ports])],
+            telemetry=Telemetry.disabled(),
+        ).build(FastAPI())
+    """),
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [sys.executable, "-m", "fastapi_canon", "inspect", "traced_app:app"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "  port without instrumentation: traced_app.Quotes" in result.stdout
+
+
 @pytest.mark.parametrize(
     ("options", "expected"), [([], 0), (["--fail-on", "warning"], 1)]
 )

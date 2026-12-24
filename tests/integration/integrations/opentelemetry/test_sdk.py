@@ -1,6 +1,9 @@
-from collections.abc import AsyncIterator, Iterator
+import json
+import sys
+from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager
-from typing import Any
+from functools import partial
+from typing import TYPE_CHECKING, Any, cast
 
 import httpx
 import pytest
@@ -13,13 +16,18 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
     InMemorySpanExporter,
 )
 
-from fastapi_canon import Composition, Feature, Router, export_contracts
+from fastapi_canon import Composition, Feature, Router, Service, export_contracts
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations.opentelemetry import (
     Instrumentation,
     SdkProviders,
     Telemetry,
+    service_resource,
 )
+from fastapi_canon.logging import Logging
+
+if TYPE_CHECKING:
+    import fastapi_canon as typing_only
 
 
 class RecordingSdk:
@@ -267,6 +275,153 @@ def test_sdk_rejects_a_string_instead_of_a_factory() -> None:
         FeatureConfigurationError, match="sdk must be a factory or None"
     ):
         Telemetry(sdk="console")  # type: ignore[arg-type]  # Invalid on purpose.
+
+
+async def test_factory_taking_the_service_shares_its_identity_with_logs(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    exporter = InMemorySpanExporter()
+
+    @contextmanager
+    def sdk(service: Service) -> Iterator[SdkProviders]:
+        provider = TracerProvider(resource=service_resource(service))
+        provider.add_span_processor(SimpleSpanProcessor(exporter))
+        try:
+            yield SdkProviders(tracer_provider=provider)
+        finally:
+            provider.shutdown()
+
+    app = Composition(
+        service=Service(name="orders", version="1.4.0", environment="prod"),
+        features=[orders()],
+        logging=Logging(),
+        telemetry=Telemetry(sdk=sdk),
+    ).build(FastAPI())
+
+    async with app.router.lifespan_context(app):
+        await get_orders(app)
+
+    record = json.loads(capsys.readouterr().out.splitlines()[-1])
+    attributes = exporter.get_finished_spans()[0].resource.attributes
+    assert attributes["service.name"] == record["service"] == "orders"
+    assert attributes["service.version"] == record["service_version"] == "1.4.0"
+    assert attributes["deployment.environment.name"] == record["environment"] == "prod"
+    assert attributes["service.instance.id"] == record["service_instance_id"]
+
+
+def test_factory_taking_the_service_requires_one_on_the_composition() -> None:
+    @contextmanager
+    def sdk(service: Service) -> Iterator[SdkProviders]:
+        yield SdkProviders()
+
+    with pytest.raises(FeatureConfigurationError, match="pass service= to Composition"):
+        Composition(telemetry=Telemetry(sdk=sdk)).build(FastAPI())
+
+
+@contextmanager
+def _two_required(service: Service, endpoint: str) -> Iterator[SdkProviders]:
+    yield SdkProviders()
+
+
+@contextmanager
+def _other_type(endpoint: str) -> Iterator[SdkProviders]:
+    yield SdkProviders()
+
+
+@contextmanager
+def _keyword_only(*, service: Service) -> Iterator[SdkProviders]:
+    yield SdkProviders()
+
+
+@pytest.mark.parametrize(
+    ("sdk", "parameter"),
+    [
+        pytest.param(_two_required, "endpoint", id="second-parameter"),
+        pytest.param(_other_type, "endpoint", id="other-type"),
+        pytest.param(_keyword_only, "service", id="keyword-only"),
+    ],
+)
+def test_sdk_rejects_a_factory_that_requires_more_than_the_service(
+    sdk: Any, parameter: str
+) -> None:
+    with pytest.raises(FeatureConfigurationError, match=f"sdk requires '{parameter}'"):
+        Telemetry(sdk=sdk)
+
+
+class ServiceSpy:
+    def __init__(self) -> None:
+        self.received: list[object] = []
+
+    @contextmanager
+    def optional(self, service: Service | None = None) -> Iterator[SdkProviders]:
+        self.received.append(service)
+        yield SdkProviders()
+
+    @contextmanager
+    def quoted(self, service: "Service") -> Iterator[SdkProviders]:
+        self.received.append(service)
+        yield SdkProviders()
+
+    @contextmanager
+    def hidden(self, service: "typing_only.Service") -> Iterator[SdkProviders]:
+        self.received.append(service)
+        yield SdkProviders()
+
+    @contextmanager
+    def unannotated(self, service) -> Iterator[SdkProviders]:  # type: ignore[no-untyped-def]  # Missing annotation under test.
+        self.received.append(service)
+        yield SdkProviders()
+
+    @contextmanager
+    def configured(self, service: Service, endpoint: str) -> Iterator[SdkProviders]:
+        self.received.append((service, endpoint))
+        yield SdkProviders()
+
+    @contextmanager
+    def defaults(self, endpoint: str = "local") -> Iterator[SdkProviders]:
+        self.received.append(endpoint)
+        yield SdkProviders()
+
+
+_ORDERS = Service(name="orders")
+
+
+@pytest.mark.parametrize(
+    ("select", "received"),
+    [
+        pytest.param(lambda spy: spy.optional, _ORDERS, id="optional"),
+        pytest.param(lambda spy: spy.quoted, _ORDERS, id="quoted"),
+        pytest.param(lambda spy: spy.hidden, _ORDERS, id="unresolvable"),
+        pytest.param(lambda spy: spy.unannotated, _ORDERS, id="unannotated"),
+        pytest.param(
+            lambda spy: partial(spy.configured, endpoint="remote"),
+            (_ORDERS, "remote"),
+            id="partial",
+        ),
+        pytest.param(lambda spy: spy.defaults, "local", id="other-default"),
+    ],
+)
+async def test_sdk_factory_receives_the_service_it_declares(
+    select: Callable[[ServiceSpy], Any], received: object
+) -> None:
+    spy = ServiceSpy()
+    telemetry = Telemetry(sdk=select(spy))
+    app = Composition(service=_ORDERS, telemetry=telemetry).build(FastAPI())
+
+    async with app.router.lifespan_context(app):
+        assert spy.received == [received]
+
+
+@pytest.mark.skipif(
+    sys.version_info < (3, 14), reason="Annotations are evaluated on definition"
+)
+def test_sdk_factory_may_import_its_annotations_for_type_checking_only() -> None:
+    @contextmanager
+    def sdk(service: typing_only.Service) -> Iterator[typing_only.Service]:
+        yield service
+
+    with pytest.raises(FeatureConfigurationError, match="pass service= to Composition"):
+        Composition(telemetry=Telemetry(sdk=cast(Any, sdk))).build(FastAPI())
 
 
 def test_sdk_does_not_configure_websocket_middleware() -> None:

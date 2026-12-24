@@ -28,6 +28,9 @@ from fastapi_canon.integration import (
 )
 from fastapi_canon.service import Service
 
+from .factories import takes_service
+from .listing import undeclared_ports
+
 if TYPE_CHECKING:
     from dishka import Provider
     from opentelemetry._logs import LoggerProvider
@@ -109,12 +112,10 @@ class SdkProviders:
     logger_provider: LoggerProvider | None = None
 
 
-type SdkFactory = Callable[[], AbstractContextManager[SdkProviders]]
-
-
-@dataclass(frozen=True, slots=True)
-class ServiceSdk:
-    open: Callable[[Service], AbstractContextManager[SdkProviders]]
+type SdkFactory = (
+    Callable[[], AbstractContextManager[SdkProviders]]
+    | Callable[[Service], AbstractContextManager[SdkProviders]]
+)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -132,7 +133,7 @@ class Telemetry(TelemetryIntegration):
     logger_provider: LoggerProvider | None = None
     resources: Sequence[ResourceInstrumentation] | None = None
     shutdown: Callable[[], None] | None = None
-    sdk: SdkFactory | ServiceSdk | None = None
+    sdk: SdkFactory | None = None
 
     def __post_init__(self) -> None:
         self._validate_options()
@@ -153,14 +154,11 @@ class Telemetry(TelemetryIntegration):
             provider.provide(lambda: self, provides=Telemetry, scope=Scope.APP)
             return provider
         if component == "":
-            sdk = self.sdk
-            if isinstance(sdk, ServiceSdk):
-                if service is None:
-                    raise FeatureConfigurationError(
-                        "console() requires a service on Composition"
-                    )
-                sdk = partial(sdk.open, service)
-            provider.provide(_sdk_resource(sdk), provides=SdkProviders, scope=Scope.APP)
+            provider.provide(
+                _sdk_resource(_opener(self.sdk, service)),
+                provides=SdkProviders,
+                scope=Scope.APP,
+            )
         provider.provide(_owned(self), provides=Telemetry, scope=Scope.APP)
         return provider
 
@@ -204,6 +202,21 @@ class Telemetry(TelemetryIntegration):
             ),
         )
 
+    def uninstrumented_ports(
+        self,
+        parts: Parts[Instrumentation | DeclaredPort],
+        providers: Parts[Provider],
+    ) -> Parts[type[Any]]:
+        specs = tuple(_instrumentation(part) for _, part in parts)
+        declared = frozenset((spec.component, spec.port) for spec in specs)
+        ports = dict.fromkeys(undeclared_ports(providers, declared))
+        adapters = self._resource_adapters() if ports else ()
+        return tuple(
+            (feature, port)
+            for feature, port in ports
+            if not any(adapter.accepts(port) for adapter in adapters)
+        )
+
     def prepare(self, context: IntegrationContext) -> Installer | None:
         if not (self.tracing or self.metrics or self.logs or self.port_metrics):
             return None
@@ -244,25 +257,29 @@ class Telemetry(TelemetryIntegration):
             value = getattr(self, name)
             if value is not None and not callable(value):
                 raise FeatureConfigurationError(f"{name} must be callable or None")
-        if (
-            self.sdk is not None
-            and not isinstance(self.sdk, ServiceSdk)
-            and not callable(self.sdk)
-        ):
-            raise FeatureConfigurationError("sdk must be a factory or None")
+        if self.sdk is not None:
+            if not callable(self.sdk):
+                raise FeatureConfigurationError("sdk must be a factory or None")
+            takes_service(self.sdk)
 
     def _resource_providers(
         self, providers: tuple[Provider, ...]
     ) -> tuple[Provider, ...]:
-        if not (self.tracing or self.metrics) or self.resources == ():
+        adapters = self._resource_adapters()
+        if not adapters:
             return ()
-        from .resources import (
-            default_resources,
-            resource_providers,
-        )
+        from .resources import resource_providers
 
-        adapters = default_resources() if self.resources is None else self.resources
         return resource_providers(providers, adapters)
+
+    def _resource_adapters(self) -> Sequence[ResourceInstrumentation]:
+        if not (self.tracing or self.metrics):
+            return ()
+        if self.resources is not None:
+            return self.resources
+        from .resources import default_resources
+
+        return default_resources()
 
 
 def instrumentation_providers(
@@ -333,7 +350,21 @@ def _reject_borrowed_with_sdk(options: Telemetry) -> None:
         )
 
 
-def _sdk_resource(sdk: SdkFactory) -> Callable[[], Iterator[SdkProviders]]:
+def _opener(
+    sdk: Callable[..., AbstractContextManager[SdkProviders]], service: Service | None
+) -> Callable[[], AbstractContextManager[SdkProviders]]:
+    if not takes_service(sdk):
+        return sdk
+    if service is None:
+        raise FeatureConfigurationError(
+            "this Telemetry sdk takes the Service; pass service= to Composition"
+        )
+    return partial(sdk, service)
+
+
+def _sdk_resource(
+    sdk: Callable[[], AbstractContextManager[SdkProviders]],
+) -> Callable[[], Iterator[SdkProviders]]:
     def enter() -> Iterator[SdkProviders]:
         with sdk() as providers:
             if not isinstance(providers, SdkProviders):

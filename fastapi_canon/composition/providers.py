@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -40,7 +40,7 @@ def prepare_container(
     gates: GateTypes,
     *,
     routers: tuple[APIRouter, ...],
-) -> AsyncContainer | None:
+) -> PreparedContainer:
     reject_duplicate_contributions(
         composition.all_features, "providers", "provider source"
     )
@@ -104,7 +104,27 @@ def prepare_container(
     if gates.supplied:
         session = session_gate_types(gates, providers, owners)
         providers = (*providers, gate_value_provider(gates.supplied, session=session))
-    return make_container(providers)
+    return PreparedContainer(
+        make_container(providers), uninstrumented_ports(composition, materialized)
+    )
+
+
+def uninstrumented_ports(
+    composition: CompositionConfig, materialized: tuple[MaterializedProvider, ...]
+) -> Mapping[str, tuple[str, ...]] | None:
+    telemetry = composition.telemetry
+    if telemetry is None:
+        return None
+    listed = telemetry.uninstrumented_ports(
+        integration_parts(composition, telemetry),
+        tuple((item.feature_name, item.provider) for item in materialized),
+    )
+    if listed is None:
+        return None
+    ports: dict[str, tuple[str, ...]] = {}
+    for feature, port in listed:
+        ports[feature] = (*ports.get(feature, ()), qualified_name(port))
+    return ports
 
 
 def session_gate_types(
@@ -298,3 +318,9 @@ def _declared_for_session(key: DependencyKey, providers: tuple[Provider, ...]) -
 class MaterializedProvider:
     feature_name: str
     provider: Provider
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedContainer:
+    container: AsyncContainer | None
+    uninstrumented_ports: Mapping[str, tuple[str, ...]] | None
