@@ -178,6 +178,54 @@ async def test_initial_failure_is_terminal_and_never_retried(pool_runtime, perma
     await source.close()
 
 
+async def test_lazy_reconnect_retries_a_transient_first_connection(pool_runtime):
+    transport = Transport()
+    transient = pool_runtime.WebSocketConnectError("starting")
+    states = []
+    calls = 0
+
+    async def factory(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls < 3:
+            raise transient
+        return transport
+
+    source = pool(
+        pool_runtime,
+        factory,
+        reconnect=True,
+        lazy=True,
+        reconnect_random=lambda: 0,
+        on_state_change=lambda *event: states.append(event[1:]),
+    )
+    async with asyncio.timeout(10):
+        assert await source.get("a") is transport
+    assert states == [
+        ("connecting", None),
+        ("reconnecting", transient),
+        ("connected", None),
+    ]
+    await source.close()
+
+
+async def test_lazy_reconnect_stops_at_a_permanent_first_failure(pool_runtime):
+    denied = pool_runtime.WebSocketConnectError("denied", permanent=True, status=403)
+    calls = 0
+
+    async def factory(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        raise denied
+
+    source = pool(pool_runtime, factory, reconnect=True, lazy=True)
+    with pytest.raises(pool_runtime.WebSocketConnectError) as raised:
+        await source.get("a")
+    assert raised.value is denied
+    assert calls == 1 and source.state == "closed"
+    await source.close()
+
+
 async def test_eager_failure_interrupts_other_openers(pool_runtime):
     error = pool_runtime.WebSocketConnectError(
         "unauthorized", permanent=True, status=401

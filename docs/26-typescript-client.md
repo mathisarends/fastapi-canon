@@ -45,9 +45,43 @@ When credentials expire:
 | HTTP and SSE after a 401 | Concurrent requests share one refresh. GET and HEAD then retry once. |
 | Other HTTP methods | Return the original 401 unless `auth.allowWriteRetry({ transport, method, url })` allows the retry. |
 | WebSocket closed with 1008 `credentials_expired` | The next call renews and reconnects, or at once with automatic reconnect. |
+| Shared or session WebSocket refused with 401, or without a visible status | Renews once and retries the handshake once. |
+
+Browsers and Node's built-in `WebSocket` hide why a handshake failed. The callback
+then runs with `confirmed: false`, also when the server is down or answers 403. Renew,
+but do not sign the user out on that alone.
+
+WebSockets renew again only after a connection stayed open for `reconnectMaxDelayMs`,
+five seconds by default, or after a minute. If a new connection closes with
+`credentials_expired` before that, the client stops reconnecting.
 
 Allow write retries only for operations that can safely run twice. Sent WebSocket calls
 are never replayed.
+
+## Reconnect
+
+```ts
+const api = createClient({
+  baseUrl,
+  auth,
+  websocket: { reconnect: true, reconnectMaxAttempts: 20 },
+});
+for await (const event of await api.home.watch({ signal })) apply(event);
+```
+
+Shared calls open their socket on first use, so reconnecting covers the first
+connection too. A call waits for the server up to its `requestTimeoutMs`, or without
+a limit if you pass `null`. A stream waits until you abort its `signal` or
+`reconnectMaxAttempts` is used up.
+
+With `auth`, the limit defaults to three attempts and the retry after a renewal uses
+one. Raise it to wait for a server that restarts. Without `auth`, or with `null`,
+there is no limit.
+
+A policy close or a visible 401, 403 or 404 fails at once. Browsers and Node's
+built-in `WebSocket` hide the status, so there a server that always refuses is retried
+until the limit. The first connection of a session from `connect({ reconnect: true })`
+is not retried.
 
 ## HTTP
 

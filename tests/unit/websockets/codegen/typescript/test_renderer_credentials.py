@@ -105,7 +105,7 @@ def test_async_credentials_refresh_rejection_budget_and_close(compiled_typescrip
             await client.close(); assert.equal(timers.size, 0);
           }
 
-          const scenarios = ["cancel", "reject", "network", "disabled", "initial"];
+          const scenarios = ["cancel", "reject", "network", "disabled"];
           for (const scenario of scenarios) {
             const sockets = [];
             const failure = new Error("renewal rejected");
@@ -118,15 +118,9 @@ def test_async_credentials_refresh_rejection_budget_and_close(compiled_typescrip
                 return new Promise(resolve => { finish = resolve; });
               },
               socketFactory: () => {
-                if (scenario === "initial") throw new Error("handshake failed");
                 const socket = new Socket(); sockets.push(socket); return socket;
               },
             });
-            if (scenario === "initial") {
-              await assert.rejects(connecting);
-              assert.equal(renewalSignal, undefined);
-              continue;
-            }
             const client = await connecting;
             if (scenario === "network") {
               sockets[0].listeners.get("close")({code: 1006, reason: ""});

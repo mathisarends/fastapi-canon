@@ -87,7 +87,7 @@ def render_files(
             problem_runtime("typescript").split("\n", 1)[1].strip()
         ),
         "core.ts": renderer.core(app_sdk=shared_models is not None),
-        "client.ts": renderer.client(),
+        "client.ts": renderer.client(app_sdk=shared_models is not None),
         "index.ts": renderer.index(),
     }
     if ir.declarations:
@@ -308,7 +308,7 @@ class _Renderer:
         )
         return self.module(body)
 
-    def client(self) -> str:
+    def client(self, *, app_sdk: bool) -> str:
         core_imports = [
             "WebSocketClientCore",
             "type WebSocketClientMiddleware",
@@ -405,6 +405,7 @@ class _Renderer:
             imports.append(value_import(api_classes, "./namespaces"))
         body = self._template(
             "client",
+            app_sdk=app_sdk,
             imports=imports,
             client_name=self._client_name,
             servers=self._ir.servers,
@@ -600,7 +601,7 @@ class _Renderer:
         arguments = [
             f"notifications.{route_key(event)}",
             "params" if event.params_model is not None else "undefined",
-            "options?.signal",
+            "options",
         ]
         statement = f"    return {receiver}.openMessageStream"
         inline = f"{statement}({', '.join(arguments)});"

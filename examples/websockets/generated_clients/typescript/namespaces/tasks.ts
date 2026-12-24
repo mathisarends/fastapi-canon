@@ -44,13 +44,14 @@ export class Tasks {
   }
 
   /** Stream task updates. */
-  updated(
-    options?: { readonly signal?: AbortSignal },
-  ): Promise<WebSocketStream<TaskUpdated>> {
+  updated(options?: {
+    readonly signal?: AbortSignal;
+    readonly onReopen?: () => void | Promise<void>;
+  }): Promise<WebSocketStream<TaskUpdated>> {
     return this.#core.openMessageStream(
       notifications.tasksUpdated,
       undefined,
-      options?.signal,
+      options,
     );
   }
 }

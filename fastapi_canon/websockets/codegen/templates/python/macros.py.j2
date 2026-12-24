@@ -1,9 +1,10 @@
-{% macro param_signature(call, receiver) %}{% if not call.params and not call.accepts_extra_params %}{{ receiver }}{% else %}
+{% macro param_signature(call, receiver, reopen="") %}{% if not call.params and not call.accepts_extra_params and not reopen %}{{ receiver }}{% else %}
         {{ receiver }},
 {% if call.accepts_extra_params %}        /,
-{% endif %}{% if call.params %}        *,
+{% endif %}{% if call.params or reopen %}        *,
 {% for parameter in call.params %}        {{ parameter.name | identifier }}: {{ parameter | parameter_annotation(call.params_optional) }},
-{% endfor %}{% endif %}{% if call.accepts_extra_params %}        **_extra: object,
+{% endfor %}{% endif %}{% if reopen %}        {{ reopen }}: Callable[[], Awaitable[None] | None] | None = None,
+{% endif %}{% if call.accepts_extra_params %}        **_extra: object,
 {% endif %}    {% endif %}{% endmacro %}
 
 {% macro params_body(call, names) %}{% if call.params_model is not none %}{% set values = "_values" if "values" in names else "values" %}        {{ values }}: dict[str, object] = {{ "_extra" if call.accepts_extra_params else "{}" }}
@@ -21,9 +22,13 @@
 {% endif %}        )
 {% endmacro %}
 
-{% macro notification(event) %}{% if event.subscription %}{% set names = event.params | map(attribute="name") | map("identifier") | list %}{% set receiver = "_self" if "self" in names or event.accepts_extra_params else "self" %}    def {{ event.operation_name | identifier }}({{ param_signature(event, receiver) }}) -> WebSocketStream[{{ event.payload | annotation }}]:
+{% macro notification(event) %}{% if event.subscription %}{% set names = event.params | map(attribute="name") | map("identifier") | list %}{% set receiver = "_self" if "self" in names or event.accepts_extra_params else "self" %}{% set reopen = "_on_reopen" if "on_reopen" in names else "on_reopen" %}    def {{ event.operation_name | identifier }}({{ param_signature(event, receiver, reopen) }}) -> WebSocketStream[{{ event.payload | annotation }}]:
 {% if event.summary %}        """{{ event.summary | docstring }}"""
-{% endif %}{{ params_body(event, names) }}        return {{ receiver }}._core.open_message_stream({{ event.wire_name | constant }}{% if event.params_model is not none %}, params=params{% endif %})
+{% endif %}{{ params_body(event, names) }}        return {{ receiver }}._core.open_message_stream(
+            {{ event.wire_name | constant }},
+{% if event.params_model is not none %}            params=params,
+{% endif %}            on_reopen={{ reopen }},
+        )
 {% else %}    def {{ event.operation_name | identifier }}(self) -> AsyncIterator[{{ event.payload | annotation }}]:
 {% if event.summary %}        """{{ event.summary | docstring }}"""
 {% endif %}        return self._core.subscribe({{ event.wire_name | constant }})

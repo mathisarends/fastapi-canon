@@ -53,3 +53,39 @@ try {
 } finally {
   await api.close();
 }
+
+// Sessions refused together share one renewal, even if one stops waiting.
+let refusals = 2;
+let renewals = 0;
+let renewed;
+const renewing = new Promise((resolve) => (renewed = resolve));
+const recovering = createClient({
+  baseUrl: process.argv[2],
+  auth: {
+    onCredentialsExpired: () => {
+      renewals++;
+      return renewing;
+    },
+  },
+  websocket: {
+    socketFactory: (url, protocols) => {
+      if (refusals-- <= 0) return new WebSocket(url, protocols);
+      const socket = Object.assign(new EventTarget(), { readyState: 0, close() {} });
+      queueMicrotask(() => socket.dispatchEvent(new Event("error")));
+      return socket;
+    },
+  },
+});
+try {
+  const abandoned = new AbortController();
+  const first = recovering.terminal.connect({ signal: abandoned.signal });
+  const second = recovering.terminal.connect();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  abandoned.abort();
+  await assert.rejects(first, { name: "AbortError" });
+  renewed();
+  assert.equal(await (await second).write({ data: "ls" }), "ls");
+  assert.equal(renewals, 1);
+} finally {
+  await recovering.close();
+}

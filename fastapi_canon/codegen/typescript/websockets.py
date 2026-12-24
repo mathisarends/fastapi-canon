@@ -81,7 +81,11 @@ def websocket_transport(
                 payload = op.payload
             if signature.params is not None or named_types(payload):
                 imports.add("models")
-            arguments = tuple(Argument(text=p) for p in signature.parameters)
+            *leading, options = signature.parameters
+            arguments = (
+                *(Argument(text=p) for p in leading),
+                Argument(text=options, wrapped=signature.wrapped_options),
+            )
             returns = signature.returns
             passed = ", ".join(signature.arguments)
         else:

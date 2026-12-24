@@ -202,6 +202,7 @@ def _add_notification_imports(
 ) -> None:
     if event.subscription:
         imports.add(runtime_module(options), "WebSocketStream")
+        imports.add("collections.abc", "Awaitable", "Callable")
     else:
         imports.add("collections.abc", "AsyncIterator")
     imports.add(f"{options.package}.models", *model_names(event.payload))

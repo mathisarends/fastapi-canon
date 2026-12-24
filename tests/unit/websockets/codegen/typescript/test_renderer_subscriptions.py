@@ -143,8 +143,17 @@ def test_generated_typescript_subscription(tmp_path: Path) -> None:
               };
               const failingClient = SessionClient.withTransports(failingTransport);
               let caught = false;
+              let reopens = 0;
+              const reopened = (): number => reopens;
+              const onReopen = async (): Promise<void> => {
+                await new Promise((resolve) => setTimeout(resolve, 1));
+                reopens++;
+              };
               try {
-                const stream = await failingClient.session.events({ sessionId: "abc" });
+                const stream = await failingClient.session.events(
+                  { sessionId: "abc" },
+                  { onReopen },
+                );
                 for await (const event of stream) {
                   throw new Error(`unexpected event: ${event.value}`);
                 }
@@ -158,6 +167,7 @@ def test_generated_typescript_subscription(tmp_path: Path) -> None:
                 await failingClient.close();
               }
               if (!caught) throw new Error("missing subscription failure");
+              if (reopened() !== 0) throw new Error("a declared error reopened");
 
               type Listener = (...args: any[]) => void;
               class FakeSocket {
@@ -218,19 +228,46 @@ def test_generated_typescript_subscription(tmp_path: Path) -> None:
                   return socket;
                 },
               });
-              const events = await reconnecting.session.events({ sessionId: "abc" });
-              if ((await events.next()).value?.value !== "1") {
+              const events = await reconnecting.session.events(
+                { sessionId: "abc" },
+                { onReopen },
+              );
+              if ((await events.next()).value?.value !== "1" || reopened() !== 0) {
                 throw new Error("first event missing");
               }
               sockets[0].disconnect();
-              if ((await events.next()).value?.value !== "2") {
-                throw new Error("reconnected event missing");
+              if ((await events.next()).value?.value !== "2" || reopened() !== 1) {
+                throw new Error("the reopen was not reported before its event");
               }
               await events.return?.();
+              if (reopened() !== 1) throw new Error("the reopen was reported twice");
+              const failing = await reconnecting.session.events(
+                { sessionId: "abc" },
+                { onReopen: () => { throw new Error("snapshot failed"); } },
+              );
+              await failing.next();
+              sockets[1].disconnect();
+              const failure = await failing.next().catch((error: unknown) => error);
+              if (!(failure instanceof Error) || failure.message !== "snapshot failed")
+                throw new Error("the callback failure was lost");
               await reconnecting.close();
-              if (sockets.length !== 2) {
+              if (sockets.length !== 3) {
                 throw new Error("subscription was not reconnected");
               }
+
+              const waiting = await SessionClient.connect({
+                lazy: true,
+                reconnect: true,
+                socketFactory: () => { throw new Error("server is down"); },
+              });
+              const waitingAbort = new AbortController();
+              const opening = waiting.session
+                .events({ sessionId: "abc" }, { signal: waitingAbort.signal })
+                .catch((error: unknown) => error);
+              setTimeout(() => waitingAbort.abort("stop waiting"), 5);
+              if ((await opening) !== "stop waiting")
+                throw new Error("abort did not end the wait");
+              await waiting.close();
             }
             void main();
             """

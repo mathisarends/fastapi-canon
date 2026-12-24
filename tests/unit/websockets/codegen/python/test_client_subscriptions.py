@@ -1,7 +1,7 @@
 import asyncio
 import json
 from collections.abc import AsyncIterator
-from contextlib import aclosing
+from contextlib import aclosing, asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any, Literal, get_args, get_type_hints
 
@@ -81,12 +81,18 @@ async def test_generated_python_subscription_errors_are_typed(
                 InMemorySocketFactory(app_for(service)) as socket_factory,
                 module.SessionClient.connect(socket_factory=socket_factory) as client,
             ):
-                stream = client.session.events()
+                reopened = asyncio.Event()
+
+                async def on_reopen() -> None:
+                    reopened.set()
+
+                stream = client.session.events(on_reopen=on_reopen)
                 async with aclosing(stream):
                     assert (await asyncio.wait_for(anext(stream), 1)).value == "first"
                     with pytest.raises(getattr(module, error_name)) as caught:
                         await asyncio.wait_for(anext(stream), 1)
                     assert caught.value.code == code
+                    assert not reopened.is_set()
                     problem = getattr(caught.value, "problem", None)
                     assert getattr(problem, "resource_id", None) == resource_id
 
@@ -176,7 +182,43 @@ async def test_generated_python_subscription_roundtrip(tmp_path: Path) -> None:
                 await asyncio.wait_for(stopped.wait(), 1)
 
 
-async def test_subscription_resubscribes_after_reconnect(tmp_path: Path) -> None:
+class ReconnectingSocket:
+    def __init__(self, generation: int) -> None:
+        self.generation = generation
+        self.frames: asyncio.Queue[str | BaseException] = asyncio.Queue()
+        self.methods: list[str] = []
+
+    async def send(self, raw: str) -> None:
+        request = json.loads(raw)
+        method = request["method"]
+        self.methods.append(method)
+        opening = method.endswith(".open")
+        result = {"streamId": "1"} if opening else None
+        self.frames.put_nowait(
+            json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": result})
+        )
+        if opening:
+            self.notify(payload={"value": str(self.generation)})
+
+    def notify(self, **values: object) -> None:
+        params = {"streamId": "1", **values}
+        self.frames.put_nowait(
+            json.dumps({"jsonrpc": "2.0", "method": "session.events", "params": params})
+        )
+
+    async def recv(self) -> str:
+        frame = await self.frames.get()
+        if isinstance(frame, BaseException):
+            raise frame
+        return frame
+
+    async def close(self) -> None: ...
+
+
+@asynccontextmanager
+async def _reconnecting_client(
+    tmp_path: Path,
+) -> AsyncIterator[tuple[Any, list[ReconnectingSocket]]]:
     channel = WebSocketNamespace("session")
 
     @channel.stream()
@@ -189,69 +231,73 @@ async def test_subscription_resubscribes_after_reconnect(tmp_path: Path) -> None
     generate_python_client(
         contract_of(service, title="Session", base_url="ws://localhost").to_openrpc(),
         tmp_path / package,
-        PythonClientOptions(
-            package=package,
-            client_name="SessionClient",
-        ),
+        PythonClientOptions(package=package, client_name="SessionClient"),
     )
+    sockets: list[ReconnectingSocket] = []
 
-    class Socket:
-        def __init__(self, generation: int) -> None:
-            self.generation = generation
-            self.frames: asyncio.Queue[str | BaseException] = asyncio.Queue()
-            self.methods: list[str] = []
-
-        async def send(self, raw: str) -> None:
-            request = json.loads(raw)
-            method = request["method"]
-            self.methods.append(method)
-            result: Any = None
-            if method.endswith(".open"):
-                result = {"streamId": "1"}
-            self.frames.put_nowait(
-                json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": result})
-            )
-            if method.endswith(".open"):
-                self.frames.put_nowait(
-                    json.dumps(
-                        {
-                            "jsonrpc": "2.0",
-                            "method": "session.events",
-                            "params": {
-                                "streamId": "1",
-                                "payload": {"value": str(self.generation)},
-                            },
-                        }
-                    )
-                )
-
-        async def recv(self) -> str:
-            frame = await self.frames.get()
-            if isinstance(frame, BaseException):
-                raise frame
-            return frame
-
-        async def close(self) -> None: ...
-
-    sockets: list[Socket] = []
-
-    async def socket_factory(*_: object, **__: object) -> Socket:
-        socket = Socket(len(sockets) + 1)
-        sockets.append(socket)
-        return socket
+    async def socket_factory(*_: object, **__: object) -> ReconnectingSocket:
+        sockets.append(ReconnectingSocket(len(sockets) + 1))
+        return sockets[-1]
 
     with imported_package(tmp_path, package) as module:
-        async with module.SessionClient.connect(
-            socket_factory=socket_factory,
-            reconnect=True,
-            reconnect_initial_delay=0.001,
-        ) as client:
-            stream = client.session.events(session_id="abc")
-            async with aclosing(stream):
-                assert (await asyncio.wait_for(anext(stream), 1)).value == "1"
-                sockets[0].frames.put_nowait(ConnectionResetError("dropped"))
-                assert (await asyncio.wait_for(anext(stream), 1)).value == "2"
-            assert sockets[1].methods == [
-                "session.events.open",
-                "session.events.cancel",
-            ]
+        async with (
+            asyncio.timeout(10),
+            module.SessionClient.connect(
+                socket_factory=socket_factory,
+                reconnect=True,
+                reconnect_initial_delay=0.001,
+            ) as client,
+        ):
+            yield client, sockets
+
+
+@pytest.mark.parametrize("asynchronous", [True, False], ids=["async", "sync"])
+async def test_subscription_reports_a_reopen_before_its_next_message(
+    tmp_path: Path, asynchronous: bool
+) -> None:
+    async with _reconnecting_client(tmp_path) as (client, sockets):
+        reopened: list[int] = []
+
+        def refresh() -> None:
+            reopened.append(len(sockets))
+
+        async def refresh_later() -> None:
+            await asyncio.sleep(0)
+            refresh()
+
+        stream = client.session.events(
+            session_id="abc", on_reopen=refresh_later if asynchronous else refresh
+        )
+        async with aclosing(stream):
+            assert (await anext(stream)).value == "1"
+            assert reopened == []
+            sockets[0].frames.put_nowait(ConnectionResetError("dropped"))
+            assert (await anext(stream)).value == "2"
+            assert reopened == [2]
+        assert reopened == [2]
+        assert sockets[1].methods == ["session.events.open", "session.events.cancel"]
+
+
+async def test_subscription_surfaces_a_failing_reopen_callback(tmp_path: Path) -> None:
+    async def fail() -> None:
+        raise LookupError("snapshot failed")
+
+    async with _reconnecting_client(tmp_path) as (client, sockets):
+        stream = client.session.events(session_id="abc", on_reopen=fail)
+        async with aclosing(stream):
+            assert (await anext(stream)).value == "1"
+            sockets[0].frames.put_nowait(ConnectionResetError("dropped"))
+            with pytest.raises(LookupError, match="snapshot failed"):
+                await anext(stream)
+
+
+async def test_completed_subscription_does_not_report_a_reopen(tmp_path: Path) -> None:
+    reopened = asyncio.Event()
+
+    async with _reconnecting_client(tmp_path) as (client, sockets):
+        stream = client.session.events(session_id="abc", on_reopen=reopened.set)
+        async with aclosing(stream):
+            assert (await anext(stream)).value == "1"
+            sockets[0].notify(complete=True)
+            assert [event async for event in stream] == []
+    assert not reopened.is_set()

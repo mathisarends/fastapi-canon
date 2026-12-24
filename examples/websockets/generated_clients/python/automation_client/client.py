@@ -196,6 +196,7 @@ class AutomationClient:
             notification_queue_size=notification_queue_size,
             notification_overflow=notification_overflow,
             reconnect=reconnect,
+            lazy=lazy,
             reconnect_initial_delay=reconnect_initial_delay,
             reconnect_max_delay=reconnect_max_delay,
             reconnect_max_attempts=reconnect_max_attempts,

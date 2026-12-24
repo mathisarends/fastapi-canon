@@ -127,18 +127,17 @@ close it.
 
 | Event | With reconnect enabled |
 | --- | --- |
-| First connection fails | Fails at once |
+| First connection fails | Fails at once. With `lazy`, retries like a lost connection |
 | Connection lost, or closed with 1001, 1012 or 1013 | Reconnects with increasing delays |
 | Closed with 1008 `credentials_expired` | Renews the credentials and reconnects |
 | HTTP 401, 403 or 404, or any other policy or protocol close | Stops |
 
 Override the decision with `reconnect_should_retry(error)` or
-`reconnectShouldRetry(error)`. Browsers hide the HTTP status, so set a maximum
-number of attempts there.
+`reconnectShouldRetry(error)`. Browsers and Node's built-in `WebSocket` hide the HTTP
+status and retry a refused handshake. Set a maximum number of attempts there.
 
-Message streams reopen after a reconnect but can miss updates.
-[Refresh your state](02-message-streams.md#resilience-and-slow-consumers) when the
-client is connected again.
+Message streams reopen after a reconnect but can miss updates. Pass `on_reopen` or
+`onReopen` to [refresh your state](02-message-streams.md#resilience-and-slow-consumers).
 
 TypeScript clients with cookies can renew the session first:
 
@@ -148,6 +147,10 @@ const client = await TasksClient.connect({
   onCredentialsExpired: ({ signal }) => renewSession(signal),
 });
 ```
+
+It also renews after a refused handshake. With `confirmed: false` the status was
+hidden, so the server may only be down. See
+[when clients renew](../../26-typescript-client.md#authentication).
 
 ## Retry calls
 

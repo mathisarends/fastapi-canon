@@ -133,8 +133,27 @@ Cancelling a stream does not cancel a job that your application runs elsewhere.
 ## Resilience and slow consumers
 
 With `reconnect` enabled, a dropped stream reopens with the same parameters. It
-starts from the beginning of your generator and can miss updates. Refresh a
-snapshot after a reconnect, or accept a cursor as a parameter.
+starts from the beginning of your generator and can miss updates. Load a snapshot
+after opening the stream and again in `on_reopen` or `onReopen`:
+
+```python
+async with client.jobs.progress(job_id="report", on_reopen=load_snapshot) as updates:
+    await load_snapshot()
+    async for update in updates:
+        apply(update)
+```
+
+```typescript
+await using updates = await client.jobs.progress(
+  { job_id: "report" },
+  { onReopen: loadSnapshot },
+);
+await loadSnapshot();
+for await (const update of updates) apply(update);
+```
+
+The callback runs once per reopen. The stream waits for it before it delivers the
+next message. Alternatively, accept a cursor as a parameter.
 
 A client that reads too slowly gets an error instead of silently losing messages.
 

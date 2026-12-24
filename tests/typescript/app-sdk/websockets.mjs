@@ -61,3 +61,83 @@ try {
 } finally {
   await api.close();
 }
+
+// A browser reports a refused handshake as an error without a status.
+function refused(status) {
+  const socket = Object.assign(new EventTarget(), { readyState: 0, close() {} });
+  const event = Object.assign(new Event("error"), { status });
+  queueMicrotask(() => socket.dispatchEvent(event));
+  return socket;
+}
+
+// Shared calls reject with the failure that ended their connection.
+for (const [socketFactory, expected] of [
+  [() => refused(403), { name: "WebSocketConnectError", permanent: true }],
+  [
+    () => {
+      const socket = Object.assign(new EventTarget(), { readyState: 1, close() {} });
+      socket.send = () =>
+        queueMicrotask(() => socket.dispatchEvent(new Event("close")));
+      return socket;
+    },
+    { name: "WebSocketConnectionLostError", sent: true },
+  ],
+]) {
+  const failing = createClient({
+    baseUrl: process.argv[2],
+    websocket: { socketFactory },
+  });
+  await assert.rejects(failing.tasks.list(), expected);
+  await assert.rejects(failing.tasks.list(), expected);
+  await failing.close();
+}
+let refusals = 2;
+let renewals = 0;
+const starting = createClient({
+  baseUrl: process.argv[2],
+  auth: { onCredentialsExpired: () => void renewals++ },
+  websocket: {
+    reconnect: true,
+    reconnectRandom: () => 0,
+    socketFactory: (url, protocols) =>
+      refusals-- > 0 ? refused() : new WebSocket(url, protocols),
+  },
+});
+try {
+  await using updates = await starting.tasks.updated();
+  await starting.tasks.create({ title: "late" });
+  assert.equal((await updates.next()).value.task.title, "late");
+  assert.equal(renewals, 1);
+} finally {
+  await starting.close();
+}
+
+// Polling during an outage renews once, not once per call.
+let handshakes = 0;
+let down = true;
+const confirmations = [];
+const polling = createClient({
+  baseUrl: process.argv[2],
+  auth: {
+    onCredentialsExpired: ({ confirmed }) => void confirmations.push(confirmed),
+  },
+  websocket: {
+    socketFactory: (url, protocols) => {
+      handshakes++;
+      return down ? refused() : new WebSocket(url, protocols);
+    },
+  },
+});
+try {
+  for (let call = 0; call < 5; call++) {
+    await assert.rejects(polling.tasks.list(), { name: "WebSocketConnectError" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  assert.deepEqual(confirmations, [false]);
+  assert.equal(handshakes, 6);
+  down = false;
+  await polling.tasks.list();
+  assert.equal(handshakes, 7);
+} finally {
+  await polling.close();
+}

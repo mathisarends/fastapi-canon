@@ -58,6 +58,7 @@ class WebSocketTransportPool[ServerT: str]:
         notification_queue_size: int = 100,
         notification_overflow: str = "drop_oldest",
         reconnect: bool = False,
+        lazy: bool = False,
         reconnect_initial_delay: float = 0.25,
         reconnect_max_delay: float = 5.0,
         reconnect_max_attempts: int | None = None,
@@ -88,6 +89,7 @@ class WebSocketTransportPool[ServerT: str]:
         self._notification_queue_size = notification_queue_size
         self._notification_overflow = notification_overflow
         self.reconnect = reconnect
+        self._lazy = lazy
         self._reconnect_initial_delay = reconnect_initial_delay
         self._reconnect_max_delay = reconnect_max_delay
         self._max_attempts = reconnect_max_attempts
@@ -285,7 +287,7 @@ class WebSocketTransportPool[ServerT: str]:
                     mapped.__cause__ = error
                     error = mapped
                 if (
-                    not recovering
+                    not (recovering or self._lazy)
                     or not self.reconnect
                     or not self._retryable(error)
                     or (
@@ -302,6 +304,7 @@ class WebSocketTransportPool[ServerT: str]:
                     )
                     self._terminal(name, error)
                     raise error
+                self._transition(name, WebSocketConnectionState.RECONNECTING, error)
                 await asyncio.sleep(fraction * delay)
                 delay = min(self._reconnect_max_delay, delay * 2)
                 continue

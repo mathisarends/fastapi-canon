@@ -108,6 +108,12 @@ export type WebSocketRequestOptions = {
   readonly metadata?: Readonly<Record<string, string>> | undefined;
 };
 
+type MessageStreamOptions = {
+  readonly signal?: AbortSignal | undefined;
+  /** Runs after a reconnect reopened the stream, before its next message. */
+  readonly onReopen?: (() => void | Promise<void>) | undefined;
+};
+
 export type WebSocketConnectionState =
   "connecting" | "connected" | "reconnecting" | "closed";
 
@@ -281,13 +287,99 @@ type PoolEndpoint = {
 type WebSocketCredentialRenewal = (context: {
   readonly endpoint: PoolEndpoint;
   readonly signal: AbortSignal;
+  /**
+   * False when a handshake failed without a visible status. The credentials
+   * may have expired, or the server may be down or refuse for another reason.
+   */
+  readonly confirmed: boolean;
 }) => void | Promise<void>;
+
+const RENEWAL_INTERVAL_MS = 60_000;
+
+type Renewal = {
+  readonly done: Promise<void>;
+  settledAt?: number | undefined;
+  helped: boolean;
+};
+
+/**
+ * Renews again for a server only after a connection stayed open or a minute
+ * passed. Clients that replace each other share it, so an outage does not
+ * renew once per call.
+ */
+export class WebSocketRenewals {
+  readonly #latest = new Map<string, Renewal>();
+
+  /** The renewal whose credentials the next handshake uses. */
+  applied(server: string): Renewal | undefined {
+    const latest = this.#latest.get(server);
+    return latest?.settledAt === undefined ? undefined : latest;
+  }
+
+  /** Whether renewing can help a connection that used `applied`. */
+  available(server: string, applied: Renewal | undefined): boolean {
+    const latest = this.#latest.get(server);
+    return (
+      latest === undefined ||
+      latest !== applied ||
+      latest.helped ||
+      performance.now() - latest.settledAt! >= RENEWAL_INTERVAL_MS
+    );
+  }
+
+  /** Joins a renewal that is newer than `applied`, or starts one. */
+  renew(
+    server: string,
+    applied: Renewal | undefined,
+    run: () => void | Promise<void>,
+  ): Promise<void> {
+    const latest = this.#latest.get(server);
+    if (latest !== undefined && latest !== applied) return latest.done;
+    const renewal: Renewal = {
+      helped: false,
+      done: Promise.resolve()
+        .then(run)
+        .finally(() => {
+          renewal.settledAt = performance.now();
+        }),
+    };
+    this.#latest.set(server, renewal);
+    return renewal.done;
+  }
+
+  stayedOpen(server: string): void {
+    const latest = this.#latest.get(server);
+    if (latest !== undefined) latest.helped = true;
+  }
+}
 
 function credentialsExpired(error: unknown): boolean {
   return (
     error instanceof WebSocketConnectionLostError &&
     error.code === 1008 &&
     error.reason === "credentials_expired"
+  );
+}
+
+const handshakeFailures = new WeakSet<WebSocketConnectError>();
+
+/** Tells a failed handshake apart from an attempt that never sent one. */
+export function handshakeFailed(event: unknown): WebSocketConnectError {
+  const error = WebSocketConnectError.fromCause(event);
+  handshakeFailures.add(error);
+  return error;
+}
+
+/** A browser reports a refused handshake without a status or close code. */
+function handshakeRefused(
+  error: WebSocketClientError,
+): error is WebSocketConnectError {
+  return (
+    error instanceof WebSocketConnectError &&
+    handshakeFailures.has(error) &&
+    (error.status === 401 ||
+      (error.status === undefined &&
+        (error.code === undefined || error.code === 1006)))
   );
 }
 
@@ -308,11 +400,13 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
   readonly #controllers = new Map<string, AbortController>();
   readonly #failed = new WeakSet<ClientTransport>();
   readonly #everConnected = new Set<string>();
-  readonly #pendingRenewals = new Set<string>();
+  readonly #pendingRenewals = new Map<string, Renewal | undefined>();
+  readonly #renewals: WebSocketRenewals;
   readonly #onCredentialsExpired?: WebSocketCredentialRenewal | undefined;
   readonly #states = new Map<string, WebSocketConnectionState>();
   readonly #failures = new Map<string, unknown>();
   readonly reconnect: boolean;
+  readonly #lazy: boolean;
   readonly requestTimeoutMs?: number | undefined;
   readonly #initialDelayMs: number;
   readonly #maxDelayMs: number;
@@ -351,7 +445,11 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
       signal: AbortSignal,
     ) => Promise<ClientTransport>;
     readonly reconnect?: boolean | undefined;
+    /** Sockets open on first use, so reconnecting covers the first connection. */
+    readonly lazy?: boolean | undefined;
     readonly onCredentialsExpired?: WebSocketCredentialRenewal | undefined;
+    /** Shared by clients that replace each other. */
+    readonly renewals?: WebSocketRenewals | undefined;
     readonly reconnectInitialDelayMs?: number | undefined;
     readonly reconnectMaxDelayMs?: number | undefined;
     readonly reconnectMaxAttempts?: number | null | undefined;
@@ -371,7 +469,9 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
     );
     this.#open = options.open;
     this.reconnect = options.reconnect ?? false;
+    this.#lazy = options.lazy ?? false;
     this.#onCredentialsExpired = options.onCredentialsExpired;
+    this.#renewals = options.renewals ?? new WebSocketRenewals();
     this.requestTimeoutMs =
       options.requestTimeoutMs === null
         ? undefined
@@ -463,13 +563,22 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
     this.#transition(name, "closed", error);
   }
 
-  #drop(name: string, transport: ClientTransport, error?: unknown): void {
+  #drop(
+    name: string,
+    transport: ClientTransport,
+    applied: Renewal | undefined,
+    error?: unknown,
+  ): void {
     if (this.#closed || this.#live.get(name) !== transport) return;
     this.#failed.add(transport);
     this.#live.delete(name);
     this.#transports.delete(name);
+    const expired =
+      this.#onCredentialsExpired !== undefined && credentialsExpired(error);
+    const renewable = expired && this.#renewals.available(name, applied);
     if (
       error === undefined ||
+      expired !== renewable ||
       !this.reconnect ||
       !this.#retryable(error) ||
       this.#maxAttempts === 0
@@ -477,8 +586,7 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
       this.#terminal(name, error);
       return;
     }
-    if (this.#onCredentialsExpired && credentialsExpired(error))
-      this.#pendingRenewals.add(name);
+    if (renewable) this.#pendingRenewals.set(name, applied);
     this.#transition(name, "reconnecting", error);
     if (!this.#closed) this.#start(name);
   }
@@ -530,17 +638,14 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
     let delay = this.#initialDelayMs;
     let attempts = 0;
     try {
-      if (this.#pendingRenewals.delete(name) && this.#onCredentialsExpired) {
-        const renew = this.#onCredentialsExpired;
-        const signal = closing.signal;
-        const renewal = Promise.resolve().then(() => {
-          signal.throwIfAborted();
-          return renew({ endpoint, signal });
-        });
-        await withTimeout(renewal, undefined, name, signal);
+      if (this.#pendingRenewals.has(name)) {
+        const expired = this.#pendingRenewals.get(name);
+        this.#pendingRenewals.delete(name);
+        await this.#renew(endpoint, expired, true, closing.signal);
       }
       while (!this.#closed) {
         attempts++;
+        const applied = this.#renewals.applied(name);
         const attempt = new AbortController();
         let opened: ClientTransport | undefined;
         try {
@@ -571,10 +676,13 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
           this.#everConnected.add(name);
           this.#transition(name, "connected");
           const live = opened;
-          void live.closed?.then(
-            (error) => this.#drop(name, live, error),
-            (error) => this.#drop(name, live, error),
-          );
+          const openedAt = performance.now();
+          const dropped = (error?: unknown) => {
+            if (performance.now() - openedAt >= this.#maxDelayMs)
+              this.#renewals.stayedOpen(name);
+            this.#drop(name, live, applied, error);
+          };
+          void live.closed?.then(dropped, dropped);
           return opened;
         } catch (cause) {
           if (this.#closed) throw this.#closedError();
@@ -584,7 +692,20 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
               ? cause
               : WebSocketConnectError.fromCause(cause);
           if (
-            !recovering ||
+            this.#onCredentialsExpired &&
+            handshakeRefused(error) &&
+            this.#renewals.available(name, applied)
+          ) {
+            const confirmed = error.status !== undefined;
+            try {
+              await this.#renew(endpoint, applied, confirmed, closing.signal);
+              continue;
+            } catch {
+              if (this.#closed) throw this.#closedError();
+            }
+          }
+          if (
+            (!recovering && !this.#lazy) ||
             !this.reconnect ||
             !this.#retryable(error) ||
             (this.#maxAttempts !== undefined && attempts >= this.#maxAttempts)
@@ -598,6 +719,7 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
               "reconnectRandom must return a value between 0 and 1",
             );
           }
+          this.#transition(name, "reconnecting", error);
           await this.#pause(delay * fraction, closing.signal);
           delay = Math.min(this.#maxDelayMs, delay * 2);
         }
@@ -607,6 +729,19 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
       if (this.#controllers.get(name) === closing)
         this.#controllers.delete(name);
     }
+  }
+
+  #renew(
+    endpoint: PoolEndpoint,
+    applied: Renewal | undefined,
+    confirmed: boolean,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const renewal = this.#renewals.renew(endpoint.server, applied, () => {
+      signal.throwIfAborted();
+      return this.#onCredentialsExpired?.({ endpoint, signal, confirmed });
+    });
+    return withTimeout(renewal, undefined, endpoint.server, signal);
   }
 
   #pause(delay: number, signal: AbortSignal): Promise<void> {
@@ -1312,8 +1447,9 @@ export class WebSocketClientCore {
   async openMessageStream<Payload>(
     route: WebSocketNotificationInfo<Payload>,
     params?: object,
-    signal?: AbortSignal,
+    options?: MessageStreamOptions,
   ): Promise<WebSocketStream<Payload>> {
+    const signal = options?.signal;
     const iterator = cancellableNotifications((closing) =>
       this.#remoteValues(
         route,
@@ -1323,10 +1459,12 @@ export class WebSocketClientCore {
             ? [signal, closing, this.#closing.signal]
             : [closing, this.#closing.signal],
         ),
+        options?.onReopen,
       ),
     )[Symbol.asyncIterator]();
     try {
       const opened = await iterator.next();
+      signal?.throwIfAborted();
       if (opened.done || opened.value !== streamOpened)
         throw new WebSocketTransportError("Invalid stream opening");
       const stream = new WebSocketStream<Payload>(iterator);
@@ -1349,8 +1487,9 @@ export class WebSocketClientCore {
 
   async *#remoteValues<Payload>(
     route: WebSocketNotificationInfo<Payload>,
-    params?: object,
-    signal?: AbortSignal,
+    params: object | undefined,
+    signal: AbortSignal,
+    onReopen?: () => void | Promise<void>,
   ): AsyncGenerator<Payload | typeof streamOpened> {
     let opened = false;
     const overflow = { dropped: 0, warned: false };
@@ -1406,6 +1545,14 @@ export class WebSocketClientCore {
         if (!opened) {
           opened = true;
           yield streamOpened;
+        } else if (onReopen !== undefined) {
+          if (signal.aborted) return;
+          await withTimeout(
+            (async () => onReopen())(),
+            undefined,
+            route.method,
+            signal,
+          );
         }
         for await (const message of subscriber.queue.iterate(signal)) {
           if (this.#closed) return;

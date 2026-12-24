@@ -8,13 +8,14 @@ import { createClient as createStreams } from "./runtime/sse/client.js";
 {% endif %}
 {% if "websocket" in flags %}
 import { WebSocketClient } from "./runtime/websocket/client.js";
+import { WebSocketRenewals } from "./runtime/websocket/core.js";
 import type { WebSocketConnectionState } from "./runtime/websocket/index.js";
 {% endif %}
 
 export interface ClientOptions extends HttpConfig {
   auth?: ClientAuth;
 {% if "websocket" in flags %}
-  websocket?: Omit<ConnectionOptions, "lazy" | "signal" | "credentials" | "onCredentialsExpired">;
+  websocket?: Omit<ConnectionOptions, "lazy" | "signal" | "credentials" | "onCredentialsExpired" | "renewals">;
 {% endif %}
 }
 {% if "websocket" in flags %}
@@ -141,13 +142,14 @@ export function makeContext(options: ClientOptions): Context {
   const auth = sessionAuth(config, config.auth, life.signal);
   const http = createHttp({...config, fetch: auth.fetchFor("http")}, life.signal);
 {% if "websocket" in flags %}
+  const renewals = new WebSocketRenewals();
   function openWebSocket(lifetime: AbortSignal, options: Pick<ConnectionOptions, "lazy" | "reconnect" | "onStateChange">): Promise<WebSocketClient> {
     const versions = new Map<string, number>();
     return WebSocketClient.connect({
 {% if "websocketBase" in flags %}
       baseUrl: config.baseUrl.replace(/^http/i, "ws").replace(/\/$/, ""),
 {% endif %}
-      ...config.websocket, ...options, signal: lifetime,
+      ...config.websocket, ...options, signal: lifetime, renewals,
       ...(config.auth && {
         credentials: async (endpoint, openingSignal) => {
           const signal = openingSignal ? AbortSignal.any([openingSignal, lifetime]) : lifetime;
@@ -157,10 +159,12 @@ export function makeContext(options: ClientOptions): Context {
           for (const [key, entry] of Object.entries(value.query ?? {})) url.searchParams.set(key, entry);
           return {url, subprotocols: [...new Set([...(endpoint.subprotocols ?? []), ...(value.subprotocols ?? [])])]};
         },
-        ...(config.auth.onCredentialsExpired && {onCredentialsExpired: ({endpoint, signal}) =>
+        // Other connections wait for the same renewal, so only the client's own end cancels it.
+        ...(config.auth.onCredentialsExpired && {onCredentialsExpired: ({endpoint, confirmed}) =>
           auth.renew(
-            {transport:"websocket", url:new URL(endpoint.url), signal: AbortSignal.any([signal,lifetime])},
+            {transport:"websocket", url:new URL(endpoint.url), signal: life.signal},
             versions.get(new URL(endpoint.url).href),
+            confirmed,
           )}),
       }),
 {% for flag, prop in [("sockets", "socketConnectionFactory"), ("binary", "streamSocketFactory")] %}
@@ -191,6 +195,8 @@ export function makeContext(options: ClientOptions): Context {
       void pending.then(async client => {
         await client.closed;
         if (opening === pending) opening = undefined;
+        // Closing aborts calls, so let them settle with the failure that ended the connection.
+        await new Promise(resolve => setTimeout(resolve));
         await client.close();
       }).catch(() => {});
     }
