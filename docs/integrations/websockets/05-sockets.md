@@ -132,7 +132,8 @@ async def cdp(socket: Inject[Socket], browsers: Inject[BrowserService]) -> None:
 ```
 
 Parameters without `Inject[...]` are
-[path variables](04-streams.md#path-variables). Restrict the accepted messages with
+[path variables](04-streams.md#path-variables). Read
+[query inputs](04-streams.md#query-inputs) in a gate. Restrict the accepted messages with
 `messages=(MessageType.TEXT,)`. Others close the socket with 1002.
 
 ## Declare the protocol

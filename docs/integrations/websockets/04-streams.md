@@ -103,6 +103,26 @@ async def media(
 Use scalar types such as `str`, `int`, `UUID` or an `Enum`. An invalid value rejects
 the handshake with 404.
 
+## Query inputs
+
+Read query parameters in a [gate](../../05-composition.md#access-gates):
+
+```python
+@gate
+def preview_options(
+    quality: Annotated[Quality, Query()] = Quality.LOW,
+) -> PreviewOptions:
+    return PreviewOptions(quality)
+
+
+@router.stream("/preview", content_type="image/jpeg", requires=preview_options)
+async def preview(options: Inject[PreviewOptions]) -> AsyncIterator[bytes]: ...
+```
+
+Generated clients accept them with the path variables, such as
+`client.media.preview(quality="high")`. Set `include_in_schema=False` on `Query()` to
+leave one out.
+
 ## Lifecycle
 
 The socket closes when the handler finishes. If the client disconnects, Canon

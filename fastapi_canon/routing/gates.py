@@ -1,5 +1,11 @@
 import inspect
-from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable, Sequence
+from collections.abc import (
+    AsyncGenerator,
+    Awaitable,
+    Callable,
+    Iterable,
+    Sequence,
+)
 from dataclasses import dataclass
 from functools import partial
 from math import isfinite
@@ -19,6 +25,7 @@ from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 
 from .declarations import normalize_raises
 from .injection import gate_scope
+from .inputs import declared_queries, input_validator
 
 type _Check = Callable[..., object]
 
@@ -92,9 +99,15 @@ type Requirements = Gate | Sequence[Gate]
 
 
 def authenticated(
-    *, error: AnyError, expires_at: Callable[[Any], float] | None = None
+    *,
+    error: AnyError,
+    expires_at: Callable[[Any], float] | None = None,
+    raises: Sequence[AnyError] = (),
 ) -> Callable[[Callable[..., object]], Gate]:
     _validate_error(error, status=401)
+    declared = tuple(
+        dict.fromkeys((error, *normalize_raises(raises, parameter="raises")))
+    )
     if expires_at is not None and (
         not callable(expires_at) or inspect.iscoroutinefunction(expires_at)
     ):
@@ -134,7 +147,7 @@ def authenticated(
             source=authenticate,
             expires_at=expiry,
         )
-        step = GateStep(dependency, authenticate, raises=(error,))
+        step = GateStep(dependency, authenticate, raises=declared)
         return Gate(authenticate.__name__, (step,))
 
     return decorate
@@ -317,7 +330,10 @@ def _distinct_steps(steps: Sequence[GateStep]) -> tuple[GateStep, ...]:
 
 
 def _enforcer(check: _Check, denied: AnyError) -> Callable[..., Awaitable[None]]:
-    async def enforce(result: Annotated[object, Depends(check)]) -> None:
+    async def enforce(
+        valid: Annotated[None, Depends(input_validator(check))],
+        result: Annotated[object, Depends(check)],
+    ) -> None:
         if result is not True:
             raise denied.exception()
 
@@ -333,7 +349,9 @@ def _supplier(
     expires_at: Callable[[Any], float] | None = None,
 ) -> Callable[..., Awaitable[None]]:
     async def supply(
-        connection: HTTPConnection, value: Annotated[object, Depends(source)]
+        connection: HTTPConnection,
+        valid: Annotated[None, Depends(input_validator(source))],
+        value: Annotated[object, Depends(source)],
     ) -> None:
         gate_scope(connection).bind(value_type, source, value, expires_at=expires_at)
 
@@ -363,16 +381,16 @@ def _concrete_class(annotation: object) -> type | None:
 def _validate_inputs(check: Callable[..., object], path: str) -> None:
     _, path_format, _ = compile_path(path)
     predicate = get_dependant(path=path_format, call=check)
-    fields = [
-        *predicate.query_params,
+    declared = declared_queries(check)
+    unbound = [
+        *(field for field in predicate.query_params if field.name not in declared),
         *predicate.body_params,
-        *predicate.header_params,
-        *predicate.cookie_params,
     ]
-    if fields:
+    if unbound:
         raise ConfigurationError(
-            f"Gate {_name(check)!r} on {path!r} cannot bind {fields[0].name!r}. "
-            "Use a matching path parameter or an explicit dependency."
+            f"Gate {_name(check)!r} on {path!r} cannot bind {unbound[0].name!r}. "
+            "Use a matching path parameter, Query(), Header(), Cookie() or an "
+            "explicit dependency."
         )
 
 

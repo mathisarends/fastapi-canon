@@ -16,6 +16,7 @@ from .documents import (
     ConnectionDetails,
     HandshakeError,
     JsonObject,
+    QueryDocument,
     ServerDocument,
     SocketDetails,
     SocketDocument,
@@ -84,6 +85,7 @@ def contract_from_endpoints(
     base_url: str,
     description: str,
     handshakes: Mapping[str, tuple[AnyError, ...]] | None = None,
+    query: Mapping[str, Mapping[str, QueryDocument]] = {},
     registry: ErrorCatalog | None = None,
 ) -> WebSocketContract:
     if (
@@ -125,16 +127,18 @@ def contract_from_endpoints(
         documented: dict[str, JsonObject] = {
             name: {"default": f"{{{name}}}"} for name in names
         }
+        inputs = _query(endpoint.path, names, query.get(endpoint.path, {}))
         document: ServerDocument | BinaryStreamDocument | SocketDocument
         match endpoint:
             case MethodEndpoint():
+                _reject_required(endpoint.path, inputs)
                 document = _server(endpoint, url, documented)
                 servers.append(document)
             case StreamEndpoint():
-                document = _binary_stream(endpoint, url, documented)
+                document = _binary_stream(endpoint, url, documented, query=inputs)
                 streams.append(document)
             case SocketEndpoint():
-                document = _socket(endpoint, url, documented)
+                document = _socket(endpoint, url, documented, query=inputs)
                 sockets.append(document)
         if handshakes is not None and endpoint.path in handshakes:
             document["x-canon-handshake-errors"] = [
@@ -174,8 +178,33 @@ def _server(
     return document
 
 
+def _query(
+    path: str, variables: tuple[str, ...], inputs: Mapping[str, QueryDocument]
+) -> dict[str, QueryDocument]:
+    repeated = sorted(set(variables) & set(inputs))
+    if repeated:
+        raise ProtocolDefinitionError(
+            f"Query input {repeated[0]!r} is also a URL variable of {path!r}"
+        )
+    return dict(inputs)
+
+
+def _reject_required(path: str, inputs: Mapping[str, QueryDocument]) -> None:
+    for name, item in inputs.items():
+        if item["required"]:
+            raise ProtocolDefinitionError(
+                f"WebSocket {path!r} requires query input {name!r}, which generated "
+                "clients cannot send. Give it a default, or set "
+                "include_in_schema=False on Query() and add it when connecting."
+            )
+
+
 def _binary_stream(
-    endpoint: StreamEndpoint, url: str, variables: dict[str, JsonObject]
+    endpoint: StreamEndpoint,
+    url: str,
+    variables: dict[str, JsonObject],
+    *,
+    query: dict[str, QueryDocument],
 ) -> BinaryStreamDocument:
     stream = endpoint.stream
     content_types: StreamContentTypes = {}
@@ -190,13 +219,17 @@ def _binary_stream(
         "direction": stream.direction.value,
         **content_types,
         "frameType": "binary",
-        **_connection_details(summary, variables, endpoint.subprotocol),
+        **_connection_details(summary, variables, endpoint.subprotocol, query=query),
         **_closes(endpoint.raises),
     }
 
 
 def _socket(
-    endpoint: SocketEndpoint, url: str, variables: dict[str, JsonObject]
+    endpoint: SocketEndpoint,
+    url: str,
+    variables: dict[str, JsonObject],
+    *,
+    query: dict[str, QueryDocument],
 ) -> SocketDocument:
     definition = endpoint.socket
     details: SocketDetails = {}
@@ -207,20 +240,26 @@ def _socket(
         "name": definition.name,
         "url": url,
         "messageTypes": [item.value for item in definition.messages],
-        **_connection_details(summary, variables, endpoint.subprotocol),
+        **_connection_details(summary, variables, endpoint.subprotocol, query=query),
         **_closes(endpoint.raises),
         **details,
     }
 
 
 def _connection_details(
-    summary: str | None, variables: dict[str, JsonObject], subprotocol: str | None
+    summary: str | None,
+    variables: dict[str, JsonObject],
+    subprotocol: str | None,
+    *,
+    query: dict[str, QueryDocument],
 ) -> ConnectionDetails:
     details: ConnectionDetails = {}
     if summary:
         details["summary"] = summary
     if variables:
         details["variables"] = variables
+    if query:
+        details["query"] = query
     if subprotocol:
         details["subprotocols"] = [subprotocol]
     return details

@@ -29,11 +29,12 @@
 {% endif %}        return self._core.subscribe({{ event.wire_name | constant }})
 {% endif %}{% endmacro %}
 
-{% macro stream(item) %}{% set inline_signature = "    def " ~ (item.operation_name | identifier) ~ "(self) -> AbstractAsyncContextManager[" ~ (item | stream_connection) ~ "]:" %}{% if not item.call_variables and inline_signature | length <= 88 %}{{ inline_signature }}
+{% macro stream(item) %}{% set inline_signature = "    def " ~ (item.operation_name | identifier) ~ "(self) -> AbstractAsyncContextManager[" ~ (item | stream_connection) ~ "]:" %}{% if not item.call_variables and not item.query and inline_signature | length <= 88 %}{{ inline_signature }}
 {% else %}    def {{ item.operation_name | identifier }}(
         self,
-{% if item.call_variables %}        *,
+{% if item.call_variables or item.query %}        *,
 {% for variable in item.call_variables %}        {{ variable.name | identifier }}: {{ variable | variable_annotation }}{% if not variable.required %} | None = None{% endif %},
+{% endfor %}{% for input in item.query %}        {{ input.name | identifier }}: {{ input.type | annotation }}{% if not input.required %} | None = None{% endif %},
 {% endfor %}{% endif %}    ) -> AbstractAsyncContextManager[{{ item | stream_connection }}]:
 {% endif %}{% if item.summary %}        """{{ item.summary | docstring }}"""
 {% endif %}        return open_binary_stream(
@@ -43,17 +44,21 @@
 {% if item.call_variables %}                {
 {% for variable in item.call_variables %}                    {{ variable.name | literal }}: {{ variable.name | identifier }},
 {% endfor %}                },
+{% endif %}{% if item.query %}                query={
+{% for input in item.query %}                    {{ input.name | literal }}: {{ input.name | identifier }},
+{% endfor %}                },
 {% endif %}            ),
             self._core.stream_opener,
             {{ item | stream_connection }},
         )
 {% endmacro %}
 
-{% macro socket_method(item) %}{% set binding = item | socket_binding %}{% set binding_module = "_socket_binding_" ~ binding.module if binding else "" %}{% set returns = binding_module ~ "." ~ binding.session if binding else item | socket_return_type %}{% set inline_signature = "    def " ~ (item.operation_name | identifier) ~ "(self) -> AbstractAsyncContextManager[" ~ returns ~ "]:" %}{% if not item.call_variables and inline_signature | length <= 88 %}{{ inline_signature }}
+{% macro socket_method(item) %}{% set binding = item | socket_binding %}{% set binding_module = "_socket_binding_" ~ binding.module if binding else "" %}{% set returns = binding_module ~ "." ~ binding.session if binding else item | socket_return_type %}{% set inline_signature = "    def " ~ (item.operation_name | identifier) ~ "(self) -> AbstractAsyncContextManager[" ~ returns ~ "]:" %}{% if not item.call_variables and not item.query and inline_signature | length <= 88 %}{{ inline_signature }}
 {% else %}    def {{ item.operation_name | identifier }}(
         self,
-{% if item.call_variables %}        *,
+{% if item.call_variables or item.query %}        *,
 {% for variable in item.call_variables %}        {{ variable.name | identifier }}: {{ variable | variable_annotation }}{% if not variable.required %} | None = None{% endif %},
+{% endfor %}{% for input in item.query %}        {{ input.name | identifier }}: {{ input.type | annotation }}{% if not input.required %} | None = None{% endif %},
 {% endfor %}{% endif %}{% if ("    ) -> AbstractAsyncContextManager[" ~ returns ~ "]:") | length > 88 %}    ) -> AbstractAsyncContextManager[
         {{ returns }}
     ]:
@@ -68,6 +73,9 @@
 {% if item.call_variables %}                    {
 {% for variable in item.call_variables %}                        {{ variable.name | literal }}: {{ variable.name | identifier }},
 {% endfor %}                    },
+{% endif %}{% if item.query %}                    query={
+{% for input in item.query %}                        {{ input.name | literal }}: {{ input.name | identifier }},
+{% endfor %}                    },
 {% endif %}                ),
                 self._core.socket_opener,
             )
@@ -78,6 +86,9 @@
                 self._core.variables,
 {% if item.call_variables %}                {
 {% for variable in item.call_variables %}                    {{ variable.name | literal }}: {{ variable.name | identifier }},
+{% endfor %}                },
+{% endif %}{% if item.query %}                query={
+{% for input in item.query %}                    {{ input.name | literal }}: {{ input.name | identifier }},
 {% endfor %}                },
 {% endif %}            ),
             self._core.socket_opener,

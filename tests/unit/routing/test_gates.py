@@ -94,6 +94,21 @@ def test_missing_path_input_cannot_be_supplied_by_query() -> None:
         router.get("/projects/{id}", requires=editor)
 
 
+def test_gate_cannot_read_the_request_body() -> None:
+    @gate
+    def large(payload: dict[str, int]) -> bool:
+        return bool(payload)
+
+    with pytest.raises(ConfigurationError, match="cannot bind 'payload'"):
+        Router().post("/projects", requires=large)
+
+
+def test_authentication_raises_rejects_values_that_are_not_errors() -> None:
+    error = Error(error=ValueError, status=401, code="invalid")
+    with pytest.raises(ConfigurationError, match="raises"):
+        authenticated(error=error, raises=[KeyError])  # type: ignore[list-item]  # Invalid declaration under test.
+
+
 def test_websocket_cannot_silently_inherit_http_gate() -> None:
     @gate
     def staff() -> bool:

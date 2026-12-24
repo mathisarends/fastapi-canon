@@ -4,9 +4,11 @@ import keyword
 from itertools import chain
 
 from fastapi_canon.websockets.codegen.ir import (
+    BinaryStreamDecl,
     ClientIr,
     NotificationDecl,
     RouteDecl,
+    SocketDecl,
     UnsupportedSchemaError,
     connect_variables,
 )
@@ -156,6 +158,18 @@ def validate(
             (
                 NameBinding(parameter.name, identifier(parameter.name))
                 for parameter in route.params
+            ),
+        )
+    for connection in chain[BinaryStreamDecl | SocketDecl](
+        ir.binary_streams, ir.sockets
+    ):
+        inputs = [item.name for item in connection.call_variables]
+        inputs.extend(item.name for item in connection.query)
+        assert_unique_names(
+            f"connection {connection.wire_name}",
+            (
+                NameBinding("<receiver>", "self"),
+                *(NameBinding(name, identifier(name)) for name in inputs),
             ),
         )
     client_members = [

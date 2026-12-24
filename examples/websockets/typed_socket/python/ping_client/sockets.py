@@ -70,6 +70,7 @@ def resolve_socket_endpoint(
     socket: SocketInfo,
     connected: Mapping[str, str] | None = None,
     values: Mapping[str, str | None] | None = None,
+    query: Mapping[str, object] | None = None,
 ) -> SocketEndpoint:
     """Fill a socket URL from the call's values, then the client's connect values."""
     supplied = {
@@ -88,6 +89,7 @@ def resolve_socket_endpoint(
             socket.variables,
             supplied,
             path_values=values,
+            query=query,
         ),
         message_types=socket.message_types,
         subprotocols=socket.subprotocols,

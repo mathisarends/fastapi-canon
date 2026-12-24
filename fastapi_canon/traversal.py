@@ -1,8 +1,15 @@
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Container, Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
+from itertools import chain
 from typing import Any
 
+from fastapi.dependencies.models import Dependant
+from fastapi.dependencies.utils import get_flat_params
 from fastapi.routing import iter_route_contexts
+from pydantic import JsonValue, TypeAdapter
 from starlette.routing import BaseRoute, Mount
+
+from .errors import ConfigurationError
 
 
 def iter_contract_routes(
@@ -30,3 +37,61 @@ def iter_contract_mounts(
         original = getattr(route, "original_route", route)
         if isinstance(original, Mount):
             yield route.path, original.app
+
+
+@dataclass(frozen=True, slots=True)
+class QueryInput:
+    schema: Mapping[str, JsonValue]
+    required: bool
+
+
+def query_inputs(*dependants: Dependant) -> dict[str, QueryInput]:
+    declared = Dependant()
+    for dependant in chain.from_iterable(map(iter_dependants, dependants)):
+        declared.query_params.extend(
+            field
+            for field in dependant.query_params
+            if getattr(field.field_info, "include_in_schema", True)
+        )
+    inputs: dict[str, QueryInput] = {}
+    for field in get_flat_params(declared):
+        info = field.field_info
+        if not getattr(info, "include_in_schema", True):
+            continue
+        adapter = TypeAdapter[Any](info.rebuild_annotation())
+        document = adapter.json_schema()
+        schema: dict[str, JsonValue] = _inlined(document, document.get("$defs", {}))
+        default = info.get_default()
+        required = info.is_required() or default is ...
+        if not required and default is not None:
+            schema["default"] = adapter.dump_python(default, mode="json")
+        declaration = QueryInput(schema, required)
+        if inputs.setdefault(field.alias, declaration) != declaration:
+            raise ConfigurationError(f"Ambiguous query input {field.alias!r}")
+    return inputs
+
+
+def iter_dependants(
+    dependant: Dependant, *, skip: Container[object] = ()
+) -> Iterator[Dependant]:
+    if dependant.call in skip:
+        return
+    yield dependant
+    for child in dependant.dependencies:
+        yield from iter_dependants(child, skip=skip)
+
+
+def _inlined(value: Any, definitions: dict[str, Any]) -> Any:
+    match value:
+        case {"$ref": str() as reference, **keywords}:
+            target = definitions[reference.removeprefix("#/$defs/")]
+            return {**_inlined(target, definitions), **_inlined(keywords, definitions)}
+        case dict():
+            return {
+                key: _inlined(item, definitions)
+                for key, item in value.items()
+                if key != "$defs"
+            }
+        case list():
+            return [_inlined(item, definitions) for item in value]
+    return value

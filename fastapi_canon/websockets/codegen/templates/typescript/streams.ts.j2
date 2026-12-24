@@ -219,10 +219,17 @@ export function resolveStreamEndpoint(
   stream: BinaryStreamInfo,
   connected: StreamVariables = {},
   values: StreamVariables = {},
+  query: Readonly<Record<string, unknown>> = {},
 ): BinaryStreamEndpoint {
   return {
     name: stream.name,
-    url: resolveEndpointUrl(stream.url, stream.variables, connected, values),
+    url: resolveEndpointUrl(
+      stream.url,
+      stream.variables,
+      connected,
+      values,
+      query,
+    ),
     direction: stream.direction,
     contentType: stream.contentType,
     inputContentType: stream.inputContentType,

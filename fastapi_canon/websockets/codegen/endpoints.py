@@ -9,6 +9,9 @@ from urllib.parse import urlsplit
 from .ir import (
     BinaryStreamDecl,
     NotificationDecl,
+    ParamDecl,
+    Primitive,
+    PrimitiveType,
     RouteDecl,
     ServerDecl,
     ServerVariableDecl,
@@ -16,6 +19,7 @@ from .ir import (
     SocketProtocolDecl,
     TransportDecl,
     TypeExpr,
+    UnionType,
     UnsupportedSchemaError,
     ref_name,
     type_expression,
@@ -122,6 +126,7 @@ def parse_binary_streams(
                 direction=direction,
                 input_content_type=input_content_type,
                 call_variables=_call_variables(url, declared, server_variables),
+                query=_query(value, f"Binary stream {name!r}", declared),
             )
         )
     return tuple(streams)
@@ -190,6 +195,7 @@ def parse_sockets(
                 if messages
                 else None,
                 call_variables=_call_variables(url, declared, server_variables),
+                query=_query(value, f"Socket {name!r}", declared),
             )
         )
     return tuple(sockets)
@@ -333,6 +339,41 @@ def _call_variables(
         if variable.name not in server_variables
         and f"{{{variable.name}}}" not in authority
     )
+
+
+def _query(
+    value: dict[str, Any], owner: str, variables: tuple[ServerVariableDecl, ...]
+) -> tuple[ParamDecl, ...]:
+    query = value.get("query", {})
+    if not isinstance(query, dict) or any(
+        not isinstance(item, dict) or not isinstance(item.get("schema"), dict)
+        for item in query.values()
+    ):
+        raise UnsupportedSchemaError(f"{owner} query inputs need a schema")
+    repeated = sorted({variable.name for variable in variables} & set(query))
+    if repeated:
+        raise UnsupportedSchemaError(
+            f"{owner} query input {repeated[0]!r} is also a URL variable"
+        )
+    return tuple(
+        ParamDecl(
+            name=name,
+            type=_sendable(type_expression(item["schema"])),
+            required=item.get("required") is True,
+        )
+        for name, item in query.items()
+    )
+
+
+def _sendable(expression: TypeExpr) -> TypeExpr:
+    if not isinstance(expression, UnionType):
+        return expression
+    members = tuple(
+        member
+        for member in expression.members
+        if member != PrimitiveType(Primitive.NULL)
+    )
+    return members[0] if len(members) == 1 else UnionType(members)
 
 
 def _url_variables(value: dict[str, Any], owner: str) -> tuple[ServerVariableDecl, ...]:

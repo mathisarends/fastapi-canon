@@ -154,10 +154,17 @@ export function resolveSocketEndpoint(
   socket: SocketInfo,
   connected: SocketVariables = {},
   values: SocketVariables = {},
+  query: Readonly<Record<string, unknown>> = {},
 ): SocketEndpoint {
   return {
     name: socket.name,
-    url: resolveEndpointUrl(socket.url, socket.variables, connected, values),
+    url: resolveEndpointUrl(
+      socket.url,
+      socket.variables,
+      connected,
+      values,
+      query,
+    ),
     messageTypes: socket.messageTypes,
     subprotocols: socket.subprotocols,
     protocol: socket.protocol,

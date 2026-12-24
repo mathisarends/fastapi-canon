@@ -33,10 +33,10 @@ await assert.rejects(api.sessions.chat(), /room/);
 assert.equal(opened.length, 1);
 const controller = new AbortController();
 const other = await api.sessions.chat(
-  { room: "a?#b" },
+  { room: "a?#b", loud: true },
   { signal: controller.signal },
 );
-assert.equal(await other.receive(), "a?#b");
+assert.equal(await other.receive(), "A?#B");
 const pending = assert.rejects(other.receive());
 controller.abort();
 await pending;
@@ -47,6 +47,18 @@ if (process.argv[3] === "True") {
   );
   const frames = await api.screen.snapshots({ room: "a?#b" });
   assert.equal(new TextDecoder().decode(await frames.receive()), "a?#b");
+  assert.equal(new TextDecoder().decode(await frames.receive()), "jpeg");
   await frames.close();
+  const tagged = await api.screen.snapshots({
+    room: "lobby",
+    mode: "png",
+    frameTag: ["a&b", "c"],
+    "max-width": 80,
+    class: "old",
+  });
+  await tagged.receive();
+  assert.equal(new TextDecoder().decode(await tagged.receive()), "png,a&b,c");
+  assert.equal(new TextDecoder().decode(await tagged.receive()), "80,old");
+  await tagged.close();
 }
 await api.close();
