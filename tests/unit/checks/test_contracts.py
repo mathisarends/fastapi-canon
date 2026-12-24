@@ -387,6 +387,34 @@ async def unmapped() -> int:
     assert all(operation["complete"] for operation in operations.values())
 
 
+def test_assigned_websocket_routes_are_followed(
+    analyze: Callable[..., dict[str, Any]], tmp_path: Path
+) -> None:
+    (tmp_path / "realtime.py").write_text(
+        "from api import Missing, ws\n\n"
+        "@ws.method()\n"
+        "async def find() -> int:\n"
+        "    raise Missing()\n",
+        encoding="utf-8",
+    )
+    report = analyze(
+        """
+ws = channel.ws
+
+@ws.stream()
+async def watch() -> AsyncIterator[int]:
+    yield 1
+    raise Unmapped()
+""",
+    )
+
+    assert {
+        operation["function"]: [item["code"] for item in operation["diagnostics"]]
+        for operation in report["operations"]
+    } == {"api.watch": ["CAN002"], "realtime.find": ["CAN001"]}
+    assert report["incomplete_operations"] == 0
+
+
 OPERATION = """
 @channel.ws.method
 async def approve() -> None:

@@ -75,9 +75,8 @@ def _mount(owner: WebSocketRouter, inherited: tuple[AnyError, ...]) -> None:
     if socket is None or owner.websocket_mounted:
         return
     operations: list[RouterOperations] = []
-    declared = owner.websocket_operations
-    if socket.connection == "dedicated" or (declared and declared.declared):
-        operations.append(RouterOperations(owner.ws.group, (), inherited))
+    if socket.connection == "dedicated" or owner.declares_operations:
+        operations.append(RouterOperations(owner.websocket_group, (), inherited))
     for child, guarded in owner.websocket_children:
         operations.extend(_operations(child, guarded, gates=(), raises=inherited))
     owner.mounted_websocket(mount_websocket(owner, socket, operations))
@@ -94,10 +93,9 @@ def _operations(
         return
     gates = (*gates, *router.gate_steps)
     raises = (*raises, *router.raises)
-    declared = router.websocket_operations
     entries: list[RouterOperations] = []
-    if declared is not None and declared.declared:
-        entries.append(RouterOperations(declared.group, gates, raises))
+    if router.declares_operations:
+        entries.append(RouterOperations(router.websocket_group, gates, raises))
     guarded = guarded or bool(router.declared_dependencies)
     for child, dependencies in router.websocket_children:
         entries.extend(

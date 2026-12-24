@@ -16,9 +16,13 @@ from .http import HttpRouter, IncludeRouterOptions, RouteDependency, RouterOptio
 
 if TYPE_CHECKING:
     from fastapi_canon.error import AnyError, ErrorRegistry
-    from fastapi_canon.websockets import Limits, Middleware, SocketProtocol
-    from fastapi_canon.websockets.namespace import WebSocket
-    from fastapi_canon.websockets.operations import WebSocketOperations
+    from fastapi_canon.websockets import (
+        Limits,
+        Middleware,
+        SocketProtocol,
+        WebSocketRoutes,
+    )
+    from fastapi_canon.websockets.namespace import WebSocket, WebSocketNamespace
 
 
 class WebSocketOptions(TypedDict, total=False):
@@ -36,31 +40,38 @@ class WebSocketRouter(HttpRouter):
     ) -> None:
         self.owned_websocket = _declared_websocket(websocket, kwargs.get("namespace"))
         self.websocket_mounted = False
-        self._operations: WebSocketOperations | None = None
+        self._websocket_routes: WebSocketRoutes | None = None
+        self._group: WebSocketNamespace | None = None
         self._included: list[FastAPIRouter] = []
         super().__init__(**kwargs)
 
     @property
-    def ws(self) -> WebSocketOperations:
-        if self._operations is None:
+    def ws(self) -> WebSocketRoutes:
+        if self._websocket_routes is None:
+            from fastapi_canon.websockets import WebSocketRoutes
+
+            self._websocket_routes = WebSocketRoutes(self.websocket_group)
+        return self._websocket_routes
+
+    @property
+    def websocket_group(self) -> WebSocketNamespace:
+        if self._group is None:
             from fastapi_canon.websockets.namespace import WebSocketNamespace
-            from fastapi_canon.websockets.operations import WebSocketOperations
 
             dedicated = (
                 self.owned_websocket is not None
                 and self.owned_websocket.connection == "dedicated"
             )
-            self._operations = WebSocketOperations(
-                WebSocketNamespace(
-                    self.namespace or "",
-                    connection="dedicated" if dedicated else "shared",
-                )
+            self._group = WebSocketNamespace(
+                self.namespace or "",
+                connection="dedicated" if dedicated else "shared",
             )
-        return self._operations
+        return self._group
 
     @property
-    def websocket_operations(self) -> WebSocketOperations | None:
-        return self._operations
+    def declares_operations(self) -> bool:
+        group = self._group
+        return group is not None and bool(group.routes or group.streams)
 
     @property
     def websocket_children(self) -> tuple[IncludedRouter, ...]:
@@ -70,15 +81,15 @@ class WebSocketRouter(HttpRouter):
     def declares_websocket(self) -> bool:
         return (
             self.owned_websocket is not None
-            or self._operations is not None
+            or self._group is not None
             or any(child.router.declares_websocket for child in self.websocket_children)
         )
 
     @property
     def error_registries(self) -> tuple[ErrorRegistry, ...]:
         registries = super().error_registries
-        operations = self._operations
-        registry = None if operations is None else operations.group.error_registry
+        group = self._group
+        registry = None if group is None else group.error_registry
         if registry is None or any(registry is item for item in registries):
             return registries
         return (*registries, registry)

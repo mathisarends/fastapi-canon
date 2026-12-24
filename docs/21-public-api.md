@@ -41,7 +41,7 @@ scope.
 | HTTP routes and contracts | `fastapi_canon.Router`, `Error`, `ErrorOptions`, `CanonResponse` | [HTTP contracts](02-errors.md) |
 | Streaming HTTP request bodies | `fastapi_canon.BinaryBody` | [File uploads](08-file-transfers.md#streaming-uploads) |
 | Typed SSE | `Router.get(..., response_class=EventSourceResponse)` | [SSE contracts](03-streaming.md) |
-| WebSocket methods and message streams | `@router.ws.method()`, `@router.ws.stream()` | [WebSockets](04-websockets.md) |
+| WebSocket methods and message streams | `@router.ws.method()`, `@router.ws.stream()`; `fastapi_canon.websockets.WebSocketRoutes` for annotations | [WebSockets](04-websockets.md) |
 | WebSocket connections | `Router(websocket=WebSocket(...))`, `Composition(websocket=WebSocket(...))` with `fastapi_canon.WebSocket` | [Connections](04-websockets.md#a-connection-for-one-router) |
 | Typed or raw WebSocket messages and binary streams | `@router.socket(path)`, `@router.stream(path)`; `Socket` | [Sockets](integrations/websockets/05-sockets.md), [binary streams](integrations/websockets/04-streams.md) |
 | WebSocket mount settings | `fastapi_canon.WebSocketOptions` | [Connection options](20-routers.md#share-websocket-connection-options) |

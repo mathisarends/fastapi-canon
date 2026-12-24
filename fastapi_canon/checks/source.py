@@ -2161,6 +2161,22 @@ class SourceIndex:
             module, node = binding
         return module, node
 
+    def aliased(self, node: ast.expr, module: str) -> tuple[str, ast.expr]:
+        seen: set[str] = set()
+        name = f"{module}.{node.id}" if isinstance(node, ast.Name) else ""
+        while name and name not in seen:
+            seen.add(name)
+            binding = self._bindings.get(name)
+            if binding is None:
+                break
+            if isinstance(binding, str):
+                name = binding
+                continue
+            module, node = binding
+            self._touched.add(module)
+            name = f"{module}.{node.id}" if isinstance(node, ast.Name) else ""
+        return module, node
+
     def typed(
         self,
         node: ast.expr,

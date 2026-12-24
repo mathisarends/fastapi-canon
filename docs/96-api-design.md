@@ -39,6 +39,7 @@ scopes complete, and it owns one drain for all WebSocket connections.
 - Handlers: `Socket`, `TextSocket`, `BinarySocket`, `SocketMessage`, `BinaryInput`,
   `BinaryOutput`, `Connection` and `ConnectionClose`.
 - Settings: `SocketProtocol`, `Limits` and `Drain`.
+- Annotations: `WebSocketRoutes`, the type of `router.ws`.
 - Middleware: `Middleware`, `ConnectionScope`, `RequestScope`, `StreamScope` and the
   matching `ConnectionOutcome`, `RequestOutcome` and `StreamOutcome`.
 

@@ -10,17 +10,9 @@ from fastapi_canon.routing import Requirements
 from .namespace import WebSocketNamespace
 
 
-class WebSocketOperations:
+class WebSocketRoutes:
     def __init__(self, group: WebSocketNamespace) -> None:
         self._group = group
-
-    @property
-    def declared(self) -> bool:
-        return bool(self._group.routes or self._group.streams)
-
-    @property
-    def group(self) -> WebSocketNamespace:
-        return self._group
 
     @overload
     def method[Handler: Callable[..., Any]](self, function: Handler, /) -> Handler: ...

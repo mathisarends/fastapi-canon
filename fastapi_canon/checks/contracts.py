@@ -37,9 +37,7 @@ _MCP_SERVERS = frozenset(
 )
 _MCP_TOOL = "tool"
 _MCP_EXCEPTIONS = ("fastmcp.exceptions.FastMCPError", "mcp.MCPError")
-_SOCKET_OPERATIONS = frozenset(
-    {"fastapi_canon.websockets.operations.WebSocketOperations"}
-)
+_SOCKET_OPERATIONS = frozenset({"fastapi_canon.websockets.operations.WebSocketRoutes"})
 _HANDLER_OWNERS = {
     WEBSOCKET_METHOD: _SOCKET_OPERATIONS,
     MESSAGE_STREAM: _SOCKET_OPERATIONS | _API_ROUTERS,
@@ -445,6 +443,7 @@ class CheckContracts:
     def _operations_router(
         self, owner: ast.expr, module: str
     ) -> tuple[str, ast.Call] | None:
+        module, owner = self.source.aliased(owner, module)
         if not isinstance(owner, ast.Attribute) or owner.attr != WEBSOCKET_OPERATIONS:
             return None
         scope, router = self.source.value(owner.value, module)

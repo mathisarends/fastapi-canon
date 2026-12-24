@@ -27,6 +27,7 @@ def test_facade_exports_only_names_that_handlers_and_middleware_use() -> None:
         "StreamOutcome",
         "StreamScope",
         "TextSocket",
+        "WebSocketRoutes",
     }
     assert set(fastapi_canon.websockets.__all__) == names
     exported = {name for name in vars(fastapi_canon.websockets) if name[0].isupper()}

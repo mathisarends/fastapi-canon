@@ -352,7 +352,8 @@ class ContractAnalyzer:
     def _message_stream(self, target: ast.expr, module: str) -> bool:
         if not isinstance(target, ast.Attribute) or target.attr != MESSAGE_STREAM:
             return False
-        _, owner = self.source.value(target.value, module)
+        scope, owner = self.source.value(target.value, module)
+        _, owner = self.source.aliased(owner, scope)
         return isinstance(owner, ast.Attribute) and owner.attr == WEBSOCKET_OPERATIONS
 
     def _statement(
