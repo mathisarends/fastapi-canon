@@ -104,18 +104,19 @@ async def serve(
     peer: Peer,
     hello: Hello,
     *,
+    connect_by: float,
     timeout_seconds: float,
     expires_at: float | None,
 ) -> None:
-    await socket.accept()
+    expiry = asyncio.timeout_at(expires_at)
+    deadline = asyncio.timeout_at(connect_by)
     try:
-        async with asyncio.timeout_at(expires_at) as expiry:
-            async with asyncio.timeout(timeout_seconds) as deadline:
-                await socket.send_text(encode(hello))
-                exchange = _ExchangeSignals(
-                    socket, peer, hello.offerer, deadline, timeout_seconds
-                )
-                await exchange()
+        async with expiry, deadline:
+            await socket.send_text(encode(hello))
+            exchange = _ExchangeSignals(
+                socket, peer, hello.offerer, deadline, timeout_seconds
+            )
+            await exchange()
     except WebSocketDisconnect:
         await _close(socket, 1011, "peer_failure")
     except TimeoutError:
@@ -152,12 +153,14 @@ class _ExchangeSignals:
         self._peer = peer
         self._deadline = deadline
         self._timeout_seconds = timeout_seconds
+        self._incoming = asyncio.Queue[Signal](maxsize=_MAX_CANDIDATES + 1)
         self._browser = _ForwardSignals(offerer == "browser", self._apply)
         self._backend = _ForwardSignals(offerer == "peer", self._send)
 
     async def __call__(self) -> None:
         tasks = (
             asyncio.create_task(self._receive()),
+            asyncio.create_task(self._forward()),
             asyncio.create_task(self._events()),
         )
         try:
@@ -177,7 +180,14 @@ class _ExchangeSignals:
             message = await self._socket.receive()
             if message["type"] == "websocket.disconnect":
                 raise WebSocketDisconnect(message["code"])
-            signal = _decode(message.get("text"))
+            try:
+                self._incoming.put_nowait(_decode(message.get("text")))
+            except asyncio.QueueFull:
+                raise WebSocketException(1008, "candidate_limit") from None
+
+    async def _forward(self) -> None:
+        while True:
+            signal = await self._incoming.get()
             async with asyncio.timeout(self._timeout_seconds):
                 await self._browser(signal, self._backend)
 

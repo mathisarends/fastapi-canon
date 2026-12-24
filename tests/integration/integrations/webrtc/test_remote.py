@@ -133,6 +133,38 @@ async def test_peer_relays_between_two_endpoints() -> None:
     assert (socket.close_code, socket.close_reason) == (1011, "connection_failed")
 
 
+@pytest.mark.parametrize("mismatch", ["offerer", "video", "audio"])
+async def test_relay_rejects_an_incompatible_worker_before_accept(
+    mismatch: str,
+) -> None:
+    worker = _tracker(Viewer())
+    released = asyncio.Event()
+
+    @webrtc(
+        "/view",
+        offerer="browser" if mismatch == "offerer" else "peer",
+        audio="sendonly" if mismatch == "audio" else "inactive",
+        video="recvonly" if mismatch == "video" else "sendonly",
+    )
+    async def view() -> AsyncIterator[Peer]:
+        try:
+            async with InMemorySocketFactory(worker) as connect:
+                upstream = await connect("/watch/42")
+                yield await signaling_peer(send=upstream.send, receive=upstream.recv)
+        finally:
+            released.set()
+
+    relay = Composition(features=[Feature(name="viewer", webrtc=[view])]).build(
+        FastAPI()
+    )
+    async with asyncio.timeout(5), InMemorySocketFactory(relay) as connect:
+        with pytest.raises(HandshakeRejected) as rejected:
+            await connect("/view")
+        assert rejected.value.status_code == 502
+        assert not connect.sockets[0].accepted
+        await released.wait()
+
+
 async def test_refused_signal_closes_the_transport() -> None:
     viewer = Viewer()
     async with asyncio.timeout(10), InMemorySocketFactory(_tracker(viewer)) as connect:

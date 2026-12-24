@@ -36,6 +36,8 @@ from fastapi_canon.integrations.webrtc import (
     WebRTC,
     webrtc,
 )
+from fastapi_canon.websockets.connection import Disconnect
+from fastapi_canon.websockets.testing import HandshakeRejected, InMemorySocketFactory
 from tests.fixtures.server import serve
 from tests.fixtures.webrtc import Viewer
 
@@ -513,6 +515,134 @@ async def test_browser_leaving_during_a_peer_call_ends_the_session_normally() ->
             await applying.wait()
         left.set()
         assert await completed.get()
+
+
+@pytest.mark.parametrize(
+    ("stop", "code", "reason"),
+    [("disconnect", 1000, ""), ("overflow", 1008, "candidate_limit")],
+)
+async def test_busy_ice_is_cancelled_and_the_backlog_discarded(
+    stop: str, code: int, reason: str
+) -> None:
+    applied: list[IceCandidate | None] = []
+    started = asyncio.Event()
+    released = asyncio.Event()
+
+    class BusyPeer(Viewer):
+        async def add_ice_candidate(self, candidate: IceCandidate | None) -> None:
+            applied.append(candidate)
+            started.set()
+            await asyncio.Event().wait()
+
+    peer = BusyPeer()
+
+    @webrtc("/watch", offerer="browser")
+    async def watch() -> AsyncIterator[Peer]:
+        try:
+            yield peer
+        finally:
+            released.set()
+
+    app = Composition(features=[Feature(name="tracker", webrtc=[watch])]).build(
+        FastAPI()
+    )
+    async with asyncio.timeout(3), InMemorySocketFactory(app) as connect:
+        socket = await connect("/watch")
+        await socket.recv()
+        await socket.send('{"type":"offer","sdp":"browser"}')
+        assert await peer.incoming.get() == Offer(sdp="browser")
+        peer.outgoing.put_nowait(Answer(sdp="peer"))
+        peer.outgoing.put_nowait(ConnectionState.CONNECTED)
+        await socket.recv()
+        assert json.loads(await socket.recv())["state"] == "connected"
+        await socket.send('{"type":"candidate","candidate":"first","sdpMid":"0"}')
+        await started.wait()
+        if stop == "disconnect":
+            await socket.send('{"type":"ice_complete"}')
+            await socket.close()
+        else:
+            for _ in range(258):
+                await socket.send(
+                    '{"type":"candidate","candidate":"more","sdpMid":"0"}'
+                )
+        await released.wait()
+        assert (socket.close_code, socket.close_reason) == (code, reason)
+        assert peer.closed.is_set()
+        assert applied == [IceCandidate(candidate="first", sdp_mid="0")]
+
+
+async def test_ice_provider_cannot_hold_the_handshake_open() -> None:
+    cancelled = asyncio.Event()
+
+    async def servers() -> list[IceServer]:
+        try:
+            await asyncio.Event().wait()
+            return []
+        finally:
+            cancelled.set()
+
+    @webrtc("/watch")
+    async def watch() -> AsyncIterator[Peer]:
+        yield Viewer()
+
+    app = Composition(
+        features=[Feature(name="tracker", webrtc=[watch])],
+        webrtc=WebRTC(ice_servers=servers, connection_timeout_seconds=0.1),
+    ).build(FastAPI())
+    async with asyncio.timeout(3), InMemorySocketFactory(app) as connect:
+        with pytest.raises(HandshakeRejected) as rejected:
+            await connect("/watch")
+        assert rejected.value.status_code == 503
+        assert cancelled.is_set()
+
+
+def _delayed_watch(peer: Viewer) -> FastAPI:
+    @webrtc("/watch", offerer="browser")
+    async def watch() -> AsyncIterator[Peer]:
+        await asyncio.sleep(0.35)
+        yield peer
+
+    return Composition(
+        features=[Feature(name="tracker", webrtc=[watch])],
+        webrtc=WebRTC(connection_timeout_seconds=0.6),
+    ).build(FastAPI())
+
+
+async def test_negotiation_uses_remaining_setup_budget() -> None:
+    async with (
+        asyncio.timeout(3),
+        InMemorySocketFactory(_delayed_watch(Viewer())) as connect,
+    ):
+        socket = await connect("/watch")
+        await socket.recv()
+        async with asyncio.timeout(0.45):
+            with pytest.raises(Disconnect):
+                await socket.recv()
+        assert (socket.close_code, socket.close_reason) == (1013, "connection_timeout")
+
+
+async def test_recovery_gets_a_fresh_connection_timeout() -> None:
+    peer = Viewer()
+    async with (
+        asyncio.timeout(3),
+        InMemorySocketFactory(_delayed_watch(peer)) as connect,
+    ):
+        socket = await connect("/watch")
+        await socket.recv()
+        await socket.send('{"type":"offer","sdp":"browser"}')
+        assert await peer.incoming.get() == Offer(sdp="browser")
+        peer.outgoing.put_nowait(Answer(sdp="peer"))
+        peer.outgoing.put_nowait(ConnectionState.CONNECTED)
+        peer.outgoing.put_nowait(ConnectionState.DISCONNECTED)
+        await socket.recv()
+        assert json.loads(await socket.recv())["state"] == "connected"
+        assert json.loads(await socket.recv())["state"] == "disconnected"
+        with pytest.raises(TimeoutError):
+            async with asyncio.timeout(0.4):
+                await socket.recv()
+        with pytest.raises(Disconnect):
+            await socket.recv()
+        assert (socket.close_code, socket.close_reason) == (1013, "connection_timeout")
 
 
 def test_root_dependencies_can_use_request_services() -> None:

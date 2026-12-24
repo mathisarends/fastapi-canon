@@ -1,5 +1,6 @@
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from time import time
 from typing import Annotated, Any
 
@@ -20,6 +21,10 @@ from fastapi_canon.routing import (
     gate_scope,
     injected_resolver_dependency,
 )
+
+from .peer import Peer
+from .remote import SignalingPeer
+from .signaling import Hello
 
 _HINTS = {
     Scope.SESSION: "Provide the service at APP or SESSION scope or inject a short service scope.",
@@ -78,14 +83,31 @@ def resolver_after_gates(
     return resolve
 
 
-async def open_within[T](opening: Awaitable[T], timeout_seconds: float) -> T:
+@asynccontextmanager
+async def opening(timeout_seconds: float) -> AsyncGenerator[float, None]:
+    connect_by = asyncio.get_running_loop().time() + timeout_seconds
+    deadline = asyncio.timeout_at(connect_by)
     try:
-        async with asyncio.timeout(timeout_seconds) as deadline:
-            return await opening
+        async with deadline:
+            yield connect_by
     except TimeoutError:
         if deadline.expired():
-            raise HTTPException(503, "The WebRTC peer did not open in time") from None
+            raise HTTPException(
+                503, "The WebRTC session did not open in time"
+            ) from None
         raise
+
+
+async def accept_peer(socket: WebSocket, peer: Peer, hello: Hello) -> float | None:
+    if isinstance(peer, SignalingPeer) and (
+        peer.offerer != hello.offerer
+        or peer.audio != hello.audio
+        or peer.video != hello.video
+    ):
+        raise HTTPException(502, "Incompatible upstream WebRTC session")
+    expires_at = credential_deadline(socket)
+    await socket.accept()
+    return expires_at
 
 
 def credential_deadline(socket: WebSocket) -> float | None:

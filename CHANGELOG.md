@@ -2,6 +2,21 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Breaking changes
+
+- Allow time in `connection_timeout_seconds` for the ICE provider, peer opening
+  and negotiation together. Increase the timeout if their combined duration
+  exceeds it. Recovery after connecting still gets the full timeout.
+- When yielding `signaling_peer()`, match `offerer`, `audio` and `video` on both
+  endpoints. An incompatible upstream now rejects the handshake with HTTP 502.
+- Make peer methods cancellation-safe and release resources in `finally`.
+  A disconnect can now cancel an in-flight call and discard queued signals.
+- Regenerate the TypeScript app SDK and add `waitForFirstFrame()` and
+  `videoStats()` to any custom implementations of `ViewerSession`. See the
+  [viewer guide](docs/11-webrtc.md#watch-from-typescript).
+
 ## 0.45.0 - 2026-12-24
 
 ### Breaking changes

@@ -33,9 +33,10 @@ from fastapi_canon.routing import (
 from fastapi_canon.traversal import iter_contract_routes
 
 from .admission import (
+    accept_peer,
     check_session,
     credential_deadline,
-    open_within,
+    opening,
     resolver_after_gates,
 )
 from .contract import MountedSession
@@ -154,22 +155,25 @@ def _mount(
     open_peer = resolver_after_gates(path, part.factory)
 
     async def endpoint(socket: WebSocket) -> None:
-        servers = await issue_servers(socket)
-        await finish_admission(socket)
-        credential_deadline(socket)
-        peer = await open_within(open_peer(socket), options.connection_timeout_seconds)
-        hello = Hello(
-            offerer=part.offerer,
-            audio=part.audio,
-            video=part.video,
-            ice_servers=servers,
-        )
+        async with opening(options.connection_timeout_seconds) as connect_by:
+            servers = await issue_servers(socket)
+            await finish_admission(socket)
+            credential_deadline(socket)
+            hello = Hello(
+                offerer=part.offerer,
+                audio=part.audio,
+                video=part.video,
+                ice_servers=servers,
+            )
+            peer = await open_peer(socket)
+            expires_at = await accept_peer(socket, peer, hello)
         await serve(
             socket,
             peer,
             hello,
+            connect_by=connect_by,
             timeout_seconds=options.connection_timeout_seconds,
-            expires_at=credential_deadline(socket),
+            expires_at=expires_at,
         )
 
     endpoint.__dict__["__canon_admission__"] = admission_scope
