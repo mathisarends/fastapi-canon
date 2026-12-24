@@ -101,10 +101,8 @@ first. Use `--format json` for tools.
 | `@tasks.ws.method` and `@tasks.ws.stream` on a `Router` | Failures against connection, router and operation `raises=`. |
 | `@router.stream(...)` and `@router.socket(...)` | Handler failures against router and handler `raises=`. Handshake failures also against gates and parent routers. |
 | `@webrtc(...)` | Gate and session failures against its `raises=`. |
-| `@jobs.mcp.tool`, `resource` and `prompt` on a `Router` | Gate and handler failures against router and operation `raises=`. |
-| `@server.tool`, `server.tool(f)` and `server.add_tool(f)` on an `McpServer` | Tool failures against server and tool `raises=`. |
+| `@jobs.mcp.tool`, `resource`, `prompt` and `jobs.mcp.tool(f)` on a `Router` | Gate and handler failures against router and operation `raises=`. |
 
-Resources and prompts of an `McpServer` take no `raises=` and report `CAN003`.
 Plain FastAPI routers and `FastMCP` servers are skipped.
 
 A single unconditional module-level mount passes the parent's `raises`,
@@ -192,7 +190,7 @@ These cases stay `CAN003`; the message names what to fix:
   implements.
 - **Dynamic contracts:** unresolved `raises`/`errors` sequences, reassigned or
   mutated declarations, conditional or repeated mounts with inherited contracts,
-  and `Router`, `McpServer` or customized WebSocket subclasses.
+  and `Router` or customized WebSocket subclasses.
 - **Unsupported route factories:** parameters, conditional setup, decorators,
   async or generator factories.
 

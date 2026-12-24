@@ -75,7 +75,7 @@ class Mcp(McpOptions):
                 "Use extensions with distinct identifiers that can produce an unbound clone.",
             ) from error
         mounted = declared_mounts(context)
-        declared = (*mounted, *router_mounts(context, masked=self.mask_error_details))
+        declared = (*mounted, *router_mounts(context, self))
         check_dependencies(context, declared)
         check_errors(context, declared)
         authenticated = runtime.auth is not None

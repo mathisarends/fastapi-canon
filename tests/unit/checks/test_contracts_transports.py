@@ -11,7 +11,6 @@ import fastapi_canon.cli as canon_cli
 PRELUDE = """
 from collections.abc import AsyncIterator
 from fastapi_canon import Error, Feature, Router, gate
-from fastapi_canon.integrations.mcp import McpServer
 from fastapi_canon.integrations.webrtc import Peer, webrtc
 
 class Missing(Exception):
@@ -20,7 +19,6 @@ class Missing(Exception):
 missing = Error(error=Missing, status=404, code="missing")
 router = Router(namespace="media")
 jobs = Router(namespace="jobs")
-tools = McpServer("Jobs")
 feature = Feature(name="jobs", routers=[jobs], errors=[missing])
 """
 
@@ -49,8 +47,18 @@ async def handler() -> AsyncIterator[Peer]:
     yield
 """,
     "tool": """
-@tools.tool({raises})
+@jobs.mcp.tool({raises})
 async def handler(job_id: str) -> int:
+    raise Missing()
+""",
+    "resource": """
+@jobs.mcp.resource("jobs://{{job_id}}", {raises})
+async def handler(job_id: str) -> str:
+    raise Missing()
+""",
+    "prompt": """
+@jobs.mcp.prompt({raises})
+async def handler(job_id: str) -> str:
     raise Missing()
 """,
 }
@@ -60,12 +68,14 @@ TRANSPORTS = {
     "socket": "websocket",
     "webrtc": "webrtc",
     "tool": "mcp",
+    "resource": "mcp",
+    "prompt": "mcp",
 }
 OWNERS = {
     "message stream": 'Router(namespace="jobs"',
     "binary stream": 'Router(namespace="media"',
     "socket": 'Router(namespace="media"',
-    "tool": 'McpServer("Jobs"',
+    "tool": 'Router(namespace="jobs"',
 }
 
 
@@ -161,80 +171,11 @@ def admit() -> bool:
     assert [code for _, code, _ in gaps(report)] == ["CAN001"]
 
 
-@pytest.mark.parametrize(
-    "declaration", ['@tools.resource("jobs://all")', "@tools.prompt"]
-)
-def test_resources_and_prompts_are_incomplete(
-    analyze: Callable[..., dict[str, Any]], declaration: str
-) -> None:
-    report = analyze(f"""
-{declaration}
-def handler() -> str:
-    raise Missing()
-""")
-
-    assert [(item["transport"], item["complete"]) for item in report["operations"]] == [
-        ("mcp", False)
-    ]
-    assert report["contract_gaps"] == 0
-
-
-ROUTER_OPERATIONS = {
-    "tool": "@jobs.mcp.tool({raises})",
-    "resource": '@jobs.mcp.resource("jobs://all", {raises})',
-    "prompt": "@jobs.mcp.prompt({raises})",
-}
-ROUTER_HANDLER = """
-{declaration}
-async def handler() -> str:
-    raise Missing()
-"""
-
-
-def router_operation(form: str, raises: str = "") -> str:
-    declaration = ROUTER_OPERATIONS[form].format(raises=raises)
-    return ROUTER_HANDLER.format(declaration=declaration)
-
-
-@pytest.mark.parametrize("form", ROUTER_OPERATIONS)
-def test_router_mcp_operations_report_undeclared_errors(
-    analyze: Callable[..., dict[str, Any]], form: str
-) -> None:
-    report = analyze(router_operation(form))
-
-    assert gaps(report) == [
-        ("mcp", "CAN001", "api.Missing: api.missing is missing from raises")
-    ]
-    assert report["incomplete_operations"] == 0
-
-
-@pytest.mark.parametrize("form", ROUTER_OPERATIONS)
-def test_router_mcp_operations_accept_their_own_errors(
-    analyze: Callable[..., dict[str, Any]], form: str
-) -> None:
-    report = analyze(router_operation(form, "raises=[missing]"))
-
-    assert gaps(report) == []
-    assert [item["function"] for item in report["operations"]] == ["api.handler"]
-
-
-def test_router_errors_cover_mcp_operations(
-    analyze: Callable[..., dict[str, Any]],
-) -> None:
-    owner = 'Router(namespace="jobs"'
-    prelude = PRELUDE.replace(owner, f"{owner}, raises=[missing]")
-
-    report = analyze(router_operation("tool"), prelude)
-
-    assert gaps(report) == []
-    assert report["incomplete_operations"] == 0
-
-
 def test_parent_router_errors_cover_mcp_operations(
     analyze: Callable[..., dict[str, Any]],
 ) -> None:
     report = analyze(
-        router_operation("tool").replace("@jobs.", "@router.")
+        HANDLERS["tool"].format(raises="").replace("@jobs.", "@router.")
         + "\nparent = Router(raises=[missing], include=[router])\n"
     )
 
@@ -335,8 +276,8 @@ def fourth() -> None:
         ("Custom()", '@owner.socket("/ping")'),
         ("create_router()", '@owner.stream("/frames")'),
         ("untyped()", '@owner.socket("/ping")'),
-        ('CustomServer("Jobs")', "@owner.tool"),
-        ("create_server()", "@owner.tool"),
+        ("Custom()", "@owner.mcp.tool"),
+        ("create_router()", "@owner.mcp.tool"),
     ],
 )
 def test_handlers_of_indirect_owners_are_incomplete(
@@ -346,14 +287,8 @@ def test_handlers_of_indirect_owners_are_incomplete(
 class Custom(Router):
     pass
 
-class CustomServer(McpServer):
-    pass
-
 def create_router() -> Router:
     return Router()
-
-def create_server() -> McpServer:
-    return McpServer("Jobs")
 
 def untyped():
     return Router()
@@ -382,7 +317,7 @@ def register(path: str) -> None:
     async def video() -> AsyncIterator[Peer]:
         yield
 
-    @tools.tool
+    @jobs.mcp.tool
     async def job() -> int:
         return 1
 """)
@@ -441,17 +376,17 @@ def test_nested_handlers_follow_local_owners(
 class Registry:
     def tool(self, function): return function
 
-def create() -> McpServer:
-    local = McpServer("Local")
+def create() -> Router:
+    local = Router(namespace="local")
 
-    @local.tool
+    @local.mcp.tool
     def created() -> None:
         raise Missing()
 
     return local
 
-def register(server: McpServer, owner: Router, other: Registry) -> None:
-    @server.tool
+def register(owner: Router, other: Registry) -> None:
+    @owner.mcp.tool
     def tool() -> None:
         raise Missing()
 
@@ -471,7 +406,7 @@ def register(server: McpServer, owner: Router, other: Registry) -> None:
         "tool",
         "method",
     ]
-    assert report["incomplete_operations"] == 3
+    assert [item["complete"] for item in report["operations"]] == [True, False, False]
 
 
 def test_registered_tools_are_compared_like_decorated_tools(
@@ -481,20 +416,16 @@ def test_registered_tools_are_compared_like_decorated_tools(
 def handler() -> None:
     raise Missing()
 
-tools.add_tool(handler)
-tools.tool(handler, name="undeclared")
-tools.tool("named")(handler)
-tools.tool(handler, raises=[missing])
-tools.tool("declared", raises=[missing])(handler)
+jobs.mcp.tool(handler)
+jobs.mcp.tool("named")(handler)
+jobs.mcp.tool(raises=[missing])(handler)
+jobs.mcp.tool("declared", raises=[missing])(handler)
 """)
 
     assert [
         (item["function"], item["transport"], [d["code"] for d in item["diagnostics"]])
         for item in report["operations"]
-    ] == [
-        ("api.handler", "mcp", codes)
-        for codes in (["CAN001"], ["CAN001"], ["CAN001"], [], [])
-    ]
+    ] == [("api.handler", "mcp", codes) for codes in (["CAN001"], ["CAN001"], [], [])]
     assert report["incomplete_operations"] == 0
 
 
@@ -502,25 +433,25 @@ def test_tools_registered_with_unresolved_values_are_incomplete(
     analyze: Callable[..., dict[str, Any]],
 ) -> None:
     report = analyze("""
-from fastmcp.tools import FunctionTool
+from functools import partial
 
 class Registry:
-    def add_tool(self, function): return function
+    def tool(self, function): return function
 
 def handler() -> None:
     raise Missing()
 
 registry = Registry()
-registry.add_tool(handler)
-tools.add_tool(FunctionTool.from_function(handler))
+registry.tool(handler)
+jobs.mcp.tool(partial(handler))
 
-def register(server: McpServer, other: Registry) -> None:
-    server.add_tool(handler)
-    other.add_tool(handler)
+def register(owner: Router, other: Registry) -> None:
+    owner.mcp.tool(handler)
+    other.tool(handler)
 
 NAME = "named"
 
-@tools.tool(NAME)
+@jobs.mcp.tool(NAME)
 def named() -> None:
     return None
 """)

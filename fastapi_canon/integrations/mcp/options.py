@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from fastmcp.server.auth import AuthProvider
     from fastmcp.server.extensions import ServerExtension
     from fastmcp.server.middleware import Middleware
+    from key_value.aio.protocols import AsyncKeyValue
     from mcp.server.request_state import RequestStateSecurity
     from mcp.types import Icon
 
@@ -42,6 +43,7 @@ class McpOptions(McpIntegration):
     auth_factory: Callable[[AsyncContainer], AuthProvider] | None = None
     middleware_factory: Callable[[AsyncContainer], Sequence[Middleware]] | None = None
     request_state_security: RequestStateSecurity | None = None
+    session_state_store: AsyncKeyValue | None = None
     cache_ttl: int | None = None
     cache_scope: Literal["public", "private"] | None = None
     extensions: tuple[ServerExtension, ...] = ()

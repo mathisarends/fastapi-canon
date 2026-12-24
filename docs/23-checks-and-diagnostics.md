@@ -78,7 +78,7 @@ check was skipped or incomplete.
 | `canon.providers.E005` | A feature lifespan injects a service without an APP binding. |
 | `canon.providers.E006` | An integration binds a dependency that is already supplied. |
 | `canon.providers.E007` | A composition middleware injects a service without an APP binding, or also receives it explicitly. |
-| `canon.providers.E008` | An MCP tool, resource or prompt injects a service without a binding. |
+| `canon.providers.E008` | An MCP tool, resource, prompt or gate injects a service without a binding. |
 | `canon.description.E001` | HTTP metadata does not match the error catalog. |
 | `canon.contracts.E001` | OpenAPI response contracts cannot be compiled. |
 | `canon.contracts.W001` | A raw GET success response has no documented content. |
@@ -130,8 +130,8 @@ Binary streams and sockets are `skipped`.
 
 ## MCP dependency preflight
 
-Every service a tool, resource or prompt of an `McpServer` injects needs an APP,
-SESSION or REQUEST binding. Plain `FastMCP` servers are `skipped`.
+Every service an MCP tool, resource, prompt or one of its gates injects needs an
+APP, SESSION or REQUEST binding. Mounted `FastMCP` servers are not checked.
 
 ## Explain the installed HTTP composition
 

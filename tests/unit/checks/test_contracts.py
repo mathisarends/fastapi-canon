@@ -649,7 +649,6 @@ def test_shared_declarations_are_not_noted(
         UNUSED
         + """
 from fastapi_canon import gate
-from fastapi_canon.integrations.mcp import McpServer
 
 @gate(denied=protected, raises=[invalid])
 def admit() -> bool:
@@ -659,7 +658,7 @@ shared = Router(raises=[invalid])
 named = Router(
     namespace="named", raises=[invalid], websocket=WebSocket(raises=[protected])
 )
-tools = McpServer("Tools", raises=[invalid])
+tools = Router(namespace="tools", raises=[invalid])
 
 @shared.get("/items", requires=admit, raises=[protected])
 async def read() -> None:
@@ -669,7 +668,7 @@ async def read() -> None:
 async def call() -> None:
     return None
 
-@tools.tool
+@tools.mcp.tool
 async def tool() -> None:
     return None
 """

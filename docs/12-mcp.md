@@ -61,13 +61,13 @@ Mount a FastMCP server that carries a skill provider. Load a skill shipped as
 Python package data with `Skill.from_package()`.
 
 ```python
-from fastmcp import Skill
+from fastmcp import FastMCP, Skill
 from fastmcp.skills.provider import SkillCatalogProvider
 
-from fastapi_canon.integrations.mcp import McpMount, McpServer
+from fastapi_canon.integrations.mcp import McpMount
 
 review = Skill.from_package("myapp.portfolio", "skills/portfolio-review")
-skills = McpServer("Portfolio", providers=[SkillCatalogProvider([review])])
+skills = FastMCP("Portfolio", providers=[SkillCatalogProvider([review])])
 
 portfolio_feature = Feature(
     name="portfolio",
@@ -83,8 +83,8 @@ instructions. For an on-disk skill, use `Skill.from_directory(...)`. For a
 caller-specific catalog, override `SkillCatalogProvider.load_skills()`. See
 [Skills over MCP](https://gofastmcp.com/docs/servers/skills).
 
-`McpMount` mounts any `McpServer` or plain `FastMCP` server the same way. Router
-gates and errors do not apply to its tools.
+`McpMount` mounts any `FastMCP` server the same way. Its tools use FastMCP's own
+dependencies, without router gates, errors or `Inject[T]`.
 
 ## Ask the user
 
@@ -278,7 +278,7 @@ the error's extensions. `detail` falls back to the title.
 - Operations inherit `raises=` from their routers. The nearest declaration for
   an exception wins.
 - Resources and prompts report the same payload as their error message.
-- Code that runs tools itself catches `DeclaredToolError` and reads `payload`.
+- Middleware catches `DeclaredToolError` and reads `payload`.
 - Everything undeclared keeps FastMCP's handling. Raise
   `fastmcp.exceptions.ToolError` for one-off messages.
 - `Mcp(mask_error_details=True)` keeps internal exception text private. It
@@ -328,10 +328,8 @@ async def test_get_portfolio() -> None:
   tools. Canon clones each extension for the app. Override
   `ServerExtension.clone()` if the extension holds objects that cannot be
   deep-copied.
-- A mounted server shares `UserSession` state between replicas with
-  `McpServer("Name", session_state_store=store)`.
+- `Mcp(session_state_store=store)` shares `UserSession` state between replicas.
 - Work that outlives a request enters its own scope with `McpScope`.
-- A mounted plain `FastMCP` server uses FastMCP's own dependencies.
 
 ---
 

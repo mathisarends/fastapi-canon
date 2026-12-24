@@ -6,6 +6,24 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+- Declare MCP tools, resources and prompts on a router. `McpServer` is removed:
+
+  | Before | After |
+  | --- | --- |
+  | `McpServer("Portfolio")` in `McpMount(namespace="portfolio")` | `Router(namespace="portfolio")` in `Feature(routers=[...])` |
+  | `@server.tool`, `@server.resource(uri)`, `@server.prompt` | `@router.mcp.tool`, `@router.mcp.resource(uri)`, `@router.mcp.prompt` |
+  | `server.add_tool(f)`, `server.tool(f, name="x")` | `router.mcp.tool(f)`, `router.mcp.tool("x")(f)` |
+  | `@server.tool(timeout=5)` | `@router.mcp.tool(timeout_seconds=5)` |
+  | `McpServer(raises=[...])` | `Router(raises=[...])` |
+  | `McpServer(mask_error_details=True)` | `Mcp(mask_error_details=True)` |
+  | `McpServer(session_state_store=store)` | `Mcp(session_state_store=store)` |
+  | `McpServer(providers=[...])` for skills, `lifespan=`, `server.mount(...)` | `FastMCP(...)` in `McpMount` |
+
+- Move tools that use `Inject[T]` or `raises=` off mounted servers. `McpMount`
+  serves a `FastMCP` server with FastMCP's own dependencies.
+- Catch `DeclaredToolError` in MCP middleware instead of around `server.call_tool()`.
+- Rerun `fastapi-canon check errors src --strict --require-complete`. It follows
+  `@router.mcp.*` and skips every `FastMCP` server.
 - Declare WebSocket methods and streams with `@router.ws.method()` and
   `@router.ws.stream()`. `WebSocketNamespace`, `WebSocket(namespaces=...)`,
   `Feature(sockets=...)` and `router.include_websocket()` are removed. Apply the
@@ -40,7 +58,8 @@ All notable changes to `fastapi-canon` are documented in this file.
 - Declare MCP tools, resources and prompts on a router with
   [`@router.mcp.tool`, `resource` and `prompt`](docs/12-mcp.md#a-tool). They use
   the router's namespace, [gates](docs/12-mcp.md#authentication) and errors.
-- `check errors` follows MCP operations declared on routers.
+- `Mcp(session_state_store=...)` shares `UserSession` state between replicas.
+- `check composition` no longer reports mounted `FastMCP` servers as `skipped`.
 
 ### Changed
 
