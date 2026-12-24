@@ -2,9 +2,11 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## Unreleased
+## 0.45.0 - 2026-12-24
 
 ### Breaking changes
+
+Start with the [upgrade guide](docs/24-upgrading.md#upgrade-to-0450).
 
 - In tests, omit `headers=`, `query_params=` and `params` of `InMemorySocket` and
   `WebSocketTestClient` instead of passing `None`. They now default to an empty mapping.

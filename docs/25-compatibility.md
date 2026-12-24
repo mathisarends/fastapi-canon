@@ -15,7 +15,7 @@ to the minor version you tested, and raise it with the
 [upgrade guide](24-upgrading.md):
 
 ```console
-uv add "fastapi-canon~=0.44.0"
+uv add "fastapi-canon~=0.45.0"
 ```
 
 | Dependency | Supported range |

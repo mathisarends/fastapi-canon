@@ -51,6 +51,20 @@ between and [replace the standalone server API](integrations/websockets/11-migra
 | `@channel.event()` | `@tasks.stream()` on a namespace, [opened by the client](integrations/websockets/02-message-streams.md) |
 | `RpcError` subclass with `rpc_code` | [`Error`](integrations/websockets/07-errors.md) in `raises=`. The numeric code is always `-32000`. |
 
+## Upgrade to 0.45.0
+
+Review the [breaking changes](../CHANGELOG.md#0450---2026-12-24), then check
+your app and regenerate its clients.
+
+```console
+fastapi-canon check composition --app app.main:create_app
+fastapi-canon check errors src --strict --require-complete
+fastapi-canon generate
+```
+
+In generated clients, catch `HttpError` for HTTP error responses,
+`TransportError` for connection failures and `ClientError` for both.
+
 ## Upgrade to 0.44.0
 
 Review [log and WebSocket changes](../CHANGELOG.md#0440---2026-12-23).
@@ -523,8 +537,8 @@ use. The base install includes SSE and WebSockets.
 Canon has no replacement for `fastapi-webrtc`.
 
 ```console
-uv add "fastapi-canon~=0.44.0"
-uv add --dev "fastapi-canon[codegen]~=0.44.0"
+uv add "fastapi-canon~=0.45.0"
+uv add --dev "fastapi-canon[codegen]~=0.45.0"
 ```
 
 Install the selected HTTP backend and `websockets` in Python projects that use
