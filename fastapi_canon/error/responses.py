@@ -193,16 +193,25 @@ def identify_problem_types(
     schema["discriminator"] = {"propertyName": "type", "mapping": mapping}
 
 
-def replace_default_validation_response(responses: dict[str, Any]) -> None:
+def replace_default_validation_response(responses: dict[str, Any]) -> bool:
     response = responses.get("422")
     if not isinstance(response, dict) or not is_default_validation_response(response):
-        return
+        return False
     content = response["content"]
     content.pop("application/json")
     content[PROBLEM_MEDIA_TYPE] = {
         "schema": {"$ref": "#/components/schemas/RequestValidationProblem"}
     }
     response["description"] = "Request validation failed"
+    return True
+
+
+def drop_unreferenced_validation_schemas(document: dict[str, Any]) -> None:
+    schemas = document["components"]["schemas"]
+    for name in ("HTTPValidationError", "ValidationError"):
+        reference = f"#/components/schemas/{name}"
+        if name in schemas and not _references(document, reference, schemas[name]):
+            del schemas[name]
 
 
 def is_default_validation_response(response: Any) -> bool:
@@ -268,3 +277,17 @@ def add_builtin_response(
         identity = components[component]["properties"][property_name]["const"]
         schema["oneOf"].append({"$ref": reference})
         mapping[identity] = reference
+
+
+def _references(node: object, reference: str, ignored: object) -> bool:
+    if node is ignored:
+        return False
+    match node:
+        case dict():
+            return node.get("$ref") == reference or any(
+                _references(value, reference, ignored) for value in node.values()
+            )
+        case list():
+            return any(_references(value, reference, ignored) for value in node)
+        case _:
+            return False

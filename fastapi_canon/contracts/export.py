@@ -1,5 +1,6 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from types import MappingProxyType
 from typing import Any
 
@@ -76,10 +77,9 @@ def export_contracts(
     candidates = tuple(iter_contract_routes(app.routes)) if routes is None else routes
     documents: dict[str, dict[str, Any]] = {}
     if selected is None or OPENAPI in selected:
-        document = export_openapi(app)
-        if routes is not None:
-            _select_openapi(document, routes)
-        documents[OPENAPI] = document
+        documents[OPENAPI] = export_openapi(
+            app, None if routes is None else partial(_select_openapi, routes=routes)
+        )
     for kind, exporter in route_exporters(candidates).items():
         if selected is not None and kind not in selected:
             continue

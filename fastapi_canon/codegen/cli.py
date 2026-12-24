@@ -1,11 +1,13 @@
 import argparse
 import io
 import json
+import subprocess
 import sys
 from collections.abc import Sequence
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import asdict
 from pathlib import Path
+from typing import Any
 
 from fastapi_canon.errors import CanonError
 
@@ -17,18 +19,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="fastapi-canon generate",
         description="Export contracts once and run specialized or external client generators.",
-        epilog="Live sources import application code; lifespan is never entered. Without codegen.app, saved contracts are read. Exit codes: 0 success; 1 drift; 2 invalid configuration or generator error. Check/diff never writes Canon-owned files. External check commands must be read-only.",
+        epilog="Live sources import application code; lifespan is never entered. Without codegen.app, saved contracts are read. Exit codes: 0 success; 1 drift; 2 invalid configuration or generator error. With several --config files, the highest status of any configuration. Check/diff never writes Canon-owned files. External check commands must be read-only.",
     )
     parser.add_argument(
         "--config",
+        action="append",
+        default=[],
         type=Path,
-        help="Version-2 configuration (default: fastapi-canon.toml, otherwise pyproject.toml)",
+        dest="configs",
+        help="Version-2 configuration (default: fastapi-canon.toml, otherwise pyproject.toml); "
+        "one service each, generated in its own process when repeated",
     )
     parser.add_argument(
         "--target",
         action="append",
         default=[],
-        help="Select a target; repeat for several targets (default: all targets)",
+        help="Select a target; repeat for several targets (default: all targets); needs a single --config",
     )
     parser.add_argument(
         "--native",
@@ -57,15 +63,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Text (default) summary or versioned JSON report",
     )
     args = parser.parse_args(argv)
+    if len(args.configs) > 1:
+        return _generate_each(args)
     captured = io.StringIO()
     offline = args.offline
     try:
         with redirect_stdout(captured), redirect_stderr(captured):
-            path = args.config or (
-                Path("fastapi-canon.toml")
-                if Path("fastapi-canon.toml").exists()
-                else Path("pyproject.toml")
-            )
+            if args.configs:
+                path = args.configs[0]
+            elif Path("fastapi-canon.toml").exists():
+                path = Path("fastapi-canon.toml")
+            else:
+                path = Path("pyproject.toml")
             config = load_config(path)
             offline = offline or config.app is None
             results = generate(
@@ -86,23 +95,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 message = str(error)
             case _:
                 message = f"Generation failed ({type(error).__name__}); check configuration and application export"
-        if args.format == "json":
-            print(
-                json.dumps(
-                    {
-                        "schema_version": 2,
-                        "status": "error",
-                        "error": message,
-                        "check": args.check or args.diff,
-                        "offline": offline,
-                        "diagnostics": captured.getvalue(),
-                        "steps": [],
-                    }
-                )
-            )
-        else:
-            print(f"fastapi-canon generate: {message}", file=sys.stderr)
-        return 2
+        return _fail(args, message, offline=offline, diagnostics=captured.getvalue())
     code = (
         2
         if any(item.status == "error" for item in results)
@@ -140,3 +133,75 @@ def main(argv: Sequence[str] | None = None) -> int:
             if item.output:
                 print(item.output, end="" if item.output.endswith("\n") else "\n")
     return code
+
+
+def _generate_each(args: argparse.Namespace) -> int:
+    if args.target:
+        return _fail(args, "--target needs a single --config", offline=args.offline)
+    flags = [
+        flag
+        for flag, enabled in (
+            ("--native", args.native),
+            ("--offline", args.offline),
+            ("--check", args.check),
+            ("--diff", args.diff),
+        )
+        if enabled
+    ]
+    status = 0
+    reports: list[dict[str, Any]] = []
+    for path in args.configs:
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "fastapi_canon",
+                "generate",
+                "--config",
+                str(path),
+                "--format",
+                args.format,
+                *flags,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        status = max(status, result.returncode if result.returncode in (0, 1) else 2)
+        print(result.stderr, file=sys.stderr, end="")
+        if args.format == "text":
+            print(f"== {path.as_posix()}")
+            print(result.stdout, end="")
+            continue
+        try:
+            report = json.loads(result.stdout)
+        except ValueError:
+            status = 2
+            report = {"status": "error", "error": "missing JSON report"}
+        report.pop("schema_version", None)
+        reports.append({"config": path.as_posix(), "report": report})
+    if args.format == "json":
+        print(json.dumps({"schema_version": 2, "configurations": reports}, indent=2))
+    return status
+
+
+def _fail(
+    args: argparse.Namespace, message: str, *, offline: bool, diagnostics: str = ""
+) -> int:
+    if args.format == "json":
+        print(
+            json.dumps(
+                {
+                    "schema_version": 2,
+                    "status": "error",
+                    "error": message,
+                    "check": args.check or args.diff,
+                    "offline": offline,
+                    "diagnostics": diagnostics,
+                    "steps": [],
+                }
+            )
+        )
+    else:
+        print(f"fastapi-canon generate: {message}", file=sys.stderr)
+    return 2

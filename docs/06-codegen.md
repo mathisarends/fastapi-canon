@@ -165,7 +165,7 @@ You own that connection. The client's auth, reconnection and `close()` do not co
 
 `projects.get` becomes `api.projects.get`. An undotted HTTP or SSE operation
 uses its first tag, falling back to `http` or `streams`. Override names per target.
-Inspect `operations` in the target's `.canon-app-sdk.json` to trace a route
+Inspect `operations` in the package's `.canon-app-sdk.json` to trace a route
 and operation ID to its generated method. Use the same keys for overrides.
 
 ```toml
@@ -223,6 +223,38 @@ contracts/** text eol=lf
 clients/python/** text eol=lf
 clients/web/** text eol=lf
 ```
+
+## Several services in one repository
+
+Give each service its own configuration and pass them together. Each one runs in
+its own process, and the highest exit code wins. `--target` needs a single `--config`.
+
+```console
+uv run fastapi-canon generate --check --config kernel/fastapi-canon.toml --config browser/fastapi-canon.toml --config browser/kernel.toml
+```
+
+To generate a client from another service's contracts, add a configuration without
+`app` and point `contracts` at that service's committed directory.
+
+```toml
+# browser/kernel.toml
+[codegen]
+version = 2
+contracts = "../kernel/contracts"
+
+[codegen.targets.kernel]
+generator = "app-sdk"
+language = "python"
+output = "clients"
+package = "browser_client.kernel"
+client-name = "KernelClient"
+```
+
+Python targets of different configurations may share an `output` when their packages
+differ, side by side or nested like `browser_client` and `browser_client.kernel`. Each
+package keeps its own `.canon-app-sdk.json`.
+
+For a client without the app's sockets, set `include-bundles` to the bundles it needs.
 
 ## Go deeper
 

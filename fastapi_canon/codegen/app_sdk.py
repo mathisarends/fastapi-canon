@@ -1,3 +1,4 @@
+import json
 from collections.abc import Mapping
 from functools import partial
 from pathlib import Path
@@ -71,21 +72,51 @@ class AppSdkGenerator:
                 names=names,
             )
         names.validate()
-        files[_MANIFEST] = json_file(
-            {"files": sorted([*files, _MANIFEST]), "operations": names.entries}
+        manifest = _MANIFEST
+        if target.language == "python":
+            manifest = f"{target.package.replace('.', '/')}/{_MANIFEST}"
+        files[manifest] = json_file(
+            {"files": sorted([*files, manifest]), "operations": names.entries}
         )
         assert target.output is not None
         return Rendering(
-            files=files,
-            write=partial(
-                write_generated_files,
-                target.output,
-                files,
-                manifest=_MANIFEST,
-                protect_unowned=True,
-                remove_empty_directories=True,
-            ),
+            files=files, write=partial(_write, target.output, files, manifest)
         )
+
+
+def _write(
+    output: Path, files: Mapping[str, str], manifest: str, *, check: bool = False
+) -> tuple[Path, ...]:
+    return write_generated_files(
+        output,
+        files,
+        manifest=manifest,
+        legacy_manifests=_previous_manifests(output, manifest),
+        check=check,
+        protect_unowned=True,
+        remove_empty_directories=True,
+    )
+
+
+def _previous_manifests(output: Path, manifest: str) -> tuple[str, ...]:
+    package = manifest.removesuffix(_MANIFEST)
+    try:
+        previous = json.loads((output / _MANIFEST).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ()
+    names = previous.get("files") if isinstance(previous, dict) else None
+    if (
+        not package
+        or not isinstance(names, list)
+        or f"{package}__init__.py" not in names
+    ):
+        return ()
+    foreign = [
+        name
+        for name in names
+        if name != _MANIFEST and not str(name).startswith(package)
+    ]
+    return () if foreign else (_MANIFEST,)
 
 
 GENERATOR = AppSdkGenerator()

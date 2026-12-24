@@ -269,6 +269,47 @@ def test_request_validation_contract_replaces_fastapi_default() -> None:
     Draft202012Validator(schema).validate(runtime.json())
 
 
+def test_replaced_validation_response_drops_the_fastapi_schemas() -> None:
+    app, registry = installed_app()
+
+    @app.get("/resource")
+    async def endpoint(limit: int = Query(gt=0)) -> None:
+        return None
+
+    registry.install(app)
+    document = app.openapi()
+
+    validate(document)
+    assert not {"HTTPValidationError", "ValidationError"} & set(
+        document["components"]["schemas"]
+    )
+
+
+@pytest.mark.parametrize("status", ["400", "422"])
+def test_fastapi_validation_schemas_stay_while_a_response_references_them(
+    status: str,
+) -> None:
+    app, registry = installed_app()
+    reference = {"$ref": "#/components/schemas/HTTPValidationError"}
+
+    @app.get(
+        "/resource",
+        responses={400: {"content": {"application/json": {"schema": reference}}}},
+    )
+    async def endpoint(limit: int = Query(gt=0)) -> None:
+        return None
+
+    registry.install(app, include_validation_error=status == "400")
+    document = app.openapi()
+
+    validate(document)
+    content = document["paths"]["/resource"]["get"]["responses"][status]["content"]
+    assert content["application/json"]["schema"] == reference
+    assert {"HTTPValidationError", "ValidationError"} <= set(
+        document["components"]["schemas"]
+    )
+
+
 def test_registry_responses_supports_stock_api_router() -> None:
     missing = make_error()
     app, registry = installed_app(missing)
