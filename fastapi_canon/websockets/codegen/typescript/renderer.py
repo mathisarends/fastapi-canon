@@ -45,6 +45,7 @@ from .signatures import (
     method_signature,
     socket_handle_endpoint,
     socket_signature,
+    socket_type,
     stream_connection,
     stream_connections,
     stream_endpoint,
@@ -546,16 +547,10 @@ class _Renderer:
     def _socket_handle_signature(self, socket: SocketDecl) -> str:
         binding = self._socket_binding(socket)
         session = (
-            "Socket"
+            socket_type(socket)
             if binding is None
             else f"socketBinding_{binding.module}.{binding.session}"
         )
-        if binding is None and socket.client_message is not None:
-            assert socket.server_message is not None
-            session = (
-                f"Socket<{ts_type(socket.server_message)}, "
-                f"{ts_type(socket.client_message)}>"
-            )
         options = (
             None
             if binding is None or binding.options is None
@@ -565,23 +560,24 @@ class _Renderer:
 
     def _socket_handle_connect(self, socket: SocketDecl) -> str:
         binding = self._socket_binding(socket)
-        create = "new Socket(transport, endpoint)"
+        constructor = "new Socket"
+        parameters = ["transport", "endpoint"]
         if socket.client_message is not None:
-            assert socket.server_message is not None
-            create = (
-                f"new Socket<{ts_type(socket.server_message)}, "
-                f"{ts_type(socket.client_message)}>(transport, endpoint, true)"
-            )
+            constructor = f"new {socket_type(socket)}"
+            parameters.append("true")
+        elif binding is None:
+            constructor = f"new {socket_type(socket)}"
+        create = f"{constructor}({', '.join(parameters)})"
         if binding is None:
             inline = f"      (transport, endpoint) => {create},"
             if len(inline) <= TS_WIDTH:
                 return inline
             if len(f"        {create},") <= TS_WIDTH:
                 return f"      (transport, endpoint) =>\n        {create},"
-            constructor = create.removesuffix("(transport, endpoint, true)")
+            wrapped = "".join(f"          {item},\n" for item in parameters)
             return (
                 f"      (transport, endpoint) =>\n        {constructor}(\n"
-                "          transport,\n          endpoint,\n          true,\n        ),"
+                f"{wrapped}        ),"
             )
         open_binding = f"socketBinding_{binding.module}.{binding.open}"
         args = [create] if binding.options is None else [create, "options"]

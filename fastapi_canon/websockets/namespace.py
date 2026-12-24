@@ -36,10 +36,7 @@ from .protocol import (
     stream_payload,
     subscription_definition,
 )
-from .sockets import (
-    MessageType,
-    SocketProtocol,
-)
+from .sockets import SocketProtocol
 from .streams import (
     BinaryInput,
     BinaryOutput,
@@ -506,28 +503,15 @@ def declare_socket(
     namespace.ensure_mutable()
     name = declaration.get("name")
     protocol = declaration.get("protocol")
-    messages = declaration.get("messages")
     summary = declaration.get("summary")
     if protocol is not None and not isinstance(protocol, SocketProtocol):
         raise ProtocolDefinitionError("WebSocket protocol must be a SocketProtocol")
-    if messages is None:
-        messages = tuple(MessageType)
-    try:
-        declared = frozenset(MessageType(item) for item in messages)
-    except ValueError as error:
-        raise ProtocolDefinitionError(
-            "WebSocket messages must be MessageType values"
-        ) from error
-    if not declared:
-        raise ProtocolDefinitionError("WebSocket needs at least one message type")
-    message_types = tuple(item for item in MessageType if item in declared)
     namespace.validate_function(function, "socket", coroutine=False)
     local = _name(name if name is not None else function.__name__, "socket name")
     wire_name = join_wire_name(namespace.name, local)
     definition = socket_definition(
         name=wire_name,
         function=function,
-        messages=message_types,
         protocol=protocol,
         summary=summary if summary is not None else _docstring_summary(function),
     )

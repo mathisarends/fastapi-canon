@@ -133,6 +133,14 @@ def socket_signature(
     return f"  {name}(\n{params}  ): {returns} {{"
 
 
+def socket_type(socket: SocketDecl) -> str:
+    if socket.client_message is None or socket.server_message is None:
+        return _UNTYPED_SOCKETS.get(socket.message_types, "Socket")
+    incoming = ts_type(socket.server_message)
+    outgoing = ts_type(socket.client_message)
+    return f"Socket<{incoming}, {outgoing}>"
+
+
 def bound_socket(socket: SocketDecl) -> str:
     assert socket.server_message is not None
     assert socket.client_message is not None
@@ -251,6 +259,11 @@ def _input_value(name: str) -> str:
     key = property_key(name)
     return f"input?.{name}" if key == name else f"input?.[{key}]"
 
+
+_UNTYPED_SOCKETS: dict[tuple[str, ...], str] = {
+    ("text",): "Socket<string, string>",
+    ("binary",): "Socket<ArrayBuffer, ArrayBuffer | ArrayBufferView>",
+}
 
 _PRIMITIVES = {
     Primitive.STRING: "string",

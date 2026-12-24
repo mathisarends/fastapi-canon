@@ -11,13 +11,13 @@ def test_facade_exports_only_names_that_handlers_and_middleware_use() -> None:
     names = {
         "BinaryInput",
         "BinaryOutput",
+        "BinarySocket",
         "Connection",
         "ConnectionClose",
         "ConnectionOutcome",
         "ConnectionScope",
         "Drain",
         "Limits",
-        "MessageType",
         "Middleware",
         "RequestOutcome",
         "RequestScope",
@@ -26,6 +26,7 @@ def test_facade_exports_only_names_that_handlers_and_middleware_use() -> None:
         "SocketProtocol",
         "StreamOutcome",
         "StreamScope",
+        "TextSocket",
     }
     assert set(fastapi_canon.websockets.__all__) == names
     exported = {name for name in vars(fastapi_canon.websockets) if name[0].isupper()}

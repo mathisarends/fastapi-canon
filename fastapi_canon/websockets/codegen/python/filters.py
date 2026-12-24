@@ -21,6 +21,11 @@ from .annotations import parameter_annotation, type_alias, type_annotation
 from .naming import api_class_name, constant, identifier, schema_name
 from .source import Imports, docstring, literal, tuple_literal
 
+UNTYPED_SOCKETS: dict[tuple[str, ...], str] = {
+    ("text",): "Socket[str, str]",
+    ("binary",): "Socket[bytes, bytes | bytearray | memoryview]",
+}
+
 
 def socket_binding(
     socket: SocketDecl, bound: Mapping[SocketProtocolName, SocketBinding]
@@ -39,7 +44,7 @@ def template_filters(
             f"Socket[{type_annotation(socket.server_message, imports)}, "
             f"{type_annotation(socket.client_message, imports)}]"
             if socket.client_message is not None
-            else "Socket"
+            else UNTYPED_SOCKETS.get(socket.message_types, "Socket")
         ),
         annotation=lambda expression: type_annotation(expression, imports),
         api_class=api_class_name,

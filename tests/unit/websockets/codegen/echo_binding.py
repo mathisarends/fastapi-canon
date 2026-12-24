@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 
 from fastapi_canon import Inject, WebSocketNamespace
-from fastapi_canon.websockets import MessageType, Socket, SocketProtocol
+from fastapi_canon.websockets import Socket, SocketProtocol, TextSocket
 from fastapi_canon.websockets.codegen.bindings import BindingContext, SocketBinding
 
 from tests.fixtures.websocket_calls import socket_of
@@ -13,11 +13,9 @@ echo = WebSocketNamespace("echo")
     echo,
     "session",
     protocol=SocketProtocol("echo", version="1", schemas=("echo.json",)),
-    messages=(MessageType.TEXT,),
 )
-async def session(socket: Inject[Socket]) -> None:
+async def session(socket: Inject[TextSocket]) -> None:
     async for message in socket:
-        assert isinstance(message, str)
         await socket.send(f"echo:{message}")
 
 

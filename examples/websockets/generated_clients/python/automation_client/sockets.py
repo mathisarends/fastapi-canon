@@ -6,7 +6,9 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from enum import StrEnum
 from types import MappingProxyType
-from typing import Literal, Protocol, Self
+from typing import Any, Generic, Literal, Protocol, Self, cast
+
+from typing_extensions import TypeVar
 
 from automation_client.internal import (
     WebSocketServerVariable,
@@ -104,32 +106,37 @@ class SocketTransport(Protocol):
 type SocketOpener = Callable[[SocketEndpoint], Awaitable[SocketTransport]]
 
 
-class Socket:
+_IncomingT = TypeVar("_IncomingT", default=SocketMessage)
+_OutgoingT = TypeVar("_OutgoingT", default=str | bytes | bytearray | memoryview)
+
+
+class Socket(Generic[_IncomingT, _OutgoingT]):
     """Sends and receives messages, optionally decoded as typed JSON."""
 
     def __init__(self, transport: SocketTransport, endpoint: SocketEndpoint) -> None:
         self._transport = transport
         self.endpoint = endpoint
 
-    async def receive(self) -> SocketMessage:
-        return await self._transport.receive()
+    async def receive(self) -> _IncomingT:
+        return cast(_IncomingT, await self._transport.receive())
 
     def __aiter__(self) -> Self:
         return self
 
-    async def __anext__(self) -> SocketMessage:
+    async def __anext__(self) -> _IncomingT:
         try:
             return await self.receive()
         except WebSocketStreamClosed:
             raise StopAsyncIteration from None
 
-    async def send(self, message: str | bytes | bytearray | memoryview) -> None:
+    async def send(self, message: _OutgoingT) -> None:
         """Send one message, encoding typed payloads as JSON text."""
-        if isinstance(message, str):
+        frame: Any = message
+        if isinstance(frame, str):
             message_type: SocketMessageType = "text"
-        elif isinstance(message, bytes | bytearray | memoryview):
+        elif isinstance(frame, bytes | bytearray | memoryview):
             message_type = "binary"
-            message = bytes(message)
+            frame = bytes(frame)
         else:
             raise TypeError("Socket.send() expects str or bytes")
         if message_type not in self.endpoint.message_types:
@@ -137,7 +144,7 @@ class Socket:
                 f"The socket {self.endpoint.name.value!r} does not accept "
                 f"{message_type} messages"
             )
-        await self._transport.send(message)
+        await self._transport.send(frame)
 
     async def close(self) -> None:
         await self._transport.close()
@@ -152,7 +159,7 @@ class Socket:
 @asynccontextmanager
 async def open_socket(
     endpoint: SocketEndpoint, opener: SocketOpener | None
-) -> AsyncGenerator[Socket, None]:
+) -> AsyncGenerator[Socket[Any, Any], None]:
     """Open a socket for one ``async with`` block and close it when it ends."""
     if opener is None:
         raise WebSocketStreamsUnavailableError(

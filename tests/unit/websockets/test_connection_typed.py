@@ -10,7 +10,6 @@ import pytest
 from fastapi_canon import Inject, WebSocketNamespace
 from fastapi_canon.websockets import (
     ConnectionClose,
-    MessageType,
     Socket,
     SocketProtocol,
 )
@@ -136,7 +135,7 @@ def test_typed_connection_exports_directional_schemas() -> None:
     ]
 
 
-def test_typed_connections_require_concrete_types_and_json_text() -> None:
+def test_typed_connections_require_concrete_types_and_json() -> None:
     with pytest.raises(ProtocolDefinitionError, match="concrete"):
 
         @socket_of(WebSocketNamespace("unknown"))
@@ -146,11 +145,6 @@ def test_typed_connections_require_concrete_types_and_json_text() -> None:
 
         @socket_of(WebSocketNamespace("unknown"))
         async def unknown_output(socket: Inject[Socket[Ping, Any]]) -> None: ...
-
-    with pytest.raises(ProtocolDefinitionError, match="text"):
-
-        @socket_of(WebSocketNamespace("binary"), messages=(MessageType.BINARY,))
-        async def binary(socket: Inject[SessionSocket]) -> None: ...
 
     with pytest.raises(ProtocolDefinitionError, match="encoding"):
 
@@ -170,7 +164,7 @@ def test_connection_annotations_preserve_ide_types_and_reject_wrong_sends(
 from typing import assert_type
 from pydantic import BaseModel
 from fastapi_canon import Router, Inject
-from fastapi_canon.websockets import Socket
+from fastapi_canon.websockets import BinarySocket, Socket, TextSocket
 
 class Ping(BaseModel):
     value: int
@@ -190,6 +184,18 @@ async def session(socket: Inject[Session]) -> None:
 async def raw(socket: Socket) -> None:
     assert_type(await socket.receive(), str | bytes)
     await socket.send(b"opaque")
+
+async def text(socket: TextSocket) -> None:
+    async for message in socket:
+        assert_type(message, str)
+    await socket.send("text")
+    await socket.send(b"opaque")
+
+async def binary(socket: BinarySocket) -> None:
+    async for frame in socket:
+        assert_type(frame, bytes)
+    await socket.send(b"opaque")
+    await socket.send("text")
 """,
         encoding="utf-8",
     )
@@ -215,6 +221,9 @@ async def raw(socket: Socket) -> None:
         for item in json.loads(result.stdout)["generalDiagnostics"]
         if item["severity"] == "error"
     ]
-    assert len(errors) == 1, result.stdout
-    assert errors[0]["rule"] == "reportArgumentType"
+    assert [item["rule"] for item in errors] == ["reportArgumentType"] * 3, (
+        result.stdout
+    )
     assert "Ping" in errors[0]["message"] and "Pong" in errors[0]["message"]
+    assert 'b"opaque"' in errors[1]["message"]
+    assert "Literal['text']" in errors[2]["message"]

@@ -49,6 +49,28 @@ async def run(
 ```
 
 See [short scopes](../../09-database.md#short-scopes-for-workers-and-streams).
+## Name a union of messages
+
+Declare the union with `type`. The contract and the generated clients export it
+under that name.
+
+```python
+class Finished(BaseModel):
+    result: str
+
+
+type JobEvent = Progress | Finished
+
+
+@jobs.stream()
+async def events(job_id: str) -> AsyncIterator[JobEvent]:
+    yield Progress(percent=100)
+    yield Finished(result="report.pdf")
+```
+
+```typescript
+import type { JobEvent } from "./generated";
+```
 
 ## Generated Python
 

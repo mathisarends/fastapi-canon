@@ -9,19 +9,19 @@ from .middleware import (
     StreamOutcome,
     StreamScope,
 )
-from .sockets import MessageType, Socket, SocketMessage, SocketProtocol
+from .sockets import BinarySocket, Socket, SocketMessage, SocketProtocol, TextSocket
 from .streams import BinaryInput, BinaryOutput
 
 __all__ = [
     "BinaryInput",
     "BinaryOutput",
+    "BinarySocket",
     "Connection",
     "ConnectionClose",
     "ConnectionOutcome",
     "ConnectionScope",
     "Drain",
     "Limits",
-    "MessageType",
     "Middleware",
     "RequestOutcome",
     "RequestScope",
@@ -30,4 +30,5 @@ __all__ = [
     "SocketProtocol",
     "StreamOutcome",
     "StreamScope",
+    "TextSocket",
 ]

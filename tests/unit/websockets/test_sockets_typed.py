@@ -8,7 +8,7 @@ from typing import Annotated, Any
 
 import pytest
 from fastapi_canon import Error, Inject, WebSocketNamespace
-from fastapi_canon.websockets import ConnectionClose, MessageType, SocketProtocol
+from fastapi_canon.websockets import ConnectionClose, SocketProtocol
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 from pydantic import BaseModel, Field, field_serializer
@@ -283,12 +283,7 @@ async def test_serialization_aliases_and_serializers_define_the_output() -> None
         assert await client.next_message() == '{"wireValue":"3"}'
 
 
-def test_typed_sockets_reject_incompatible_framing_and_encoding() -> None:
-    with pytest.raises(ProtocolDefinitionError, match="text"):
-
-        @socket_of(WebSocketNamespace("binary"), messages=(MessageType.BINARY,))
-        async def binary(message: Ping) -> Pong: ...
-
+def test_typed_sockets_reject_incompatible_encoding() -> None:
     with pytest.raises(ProtocolDefinitionError, match="JSON"):
 
         @socket_of(

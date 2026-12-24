@@ -96,10 +96,12 @@ export class Browser {
   }
 
   /** Proxy the Chrome DevTools Protocol unchanged. */
-  cdp(options?: { readonly signal?: AbortSignal }): Promise<Socket> {
+  cdp(options?: {
+    readonly signal?: AbortSignal;
+  }): Promise<Socket<string, string>> {
     return this.#core.openSocket(
       resolveSocketEndpoint(sockets.browserCdp, this.#core.variables),
-      (transport, endpoint) => new Socket(transport, endpoint),
+      (transport, endpoint) => new Socket<string, string>(transport, endpoint),
       options?.signal,
     );
   }

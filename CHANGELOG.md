@@ -74,6 +74,18 @@ All notable changes to `fastapi-canon` are documented in this file.
   before later gates run, and the problem lists only that gate's errors.
 - In tests, expect the query string in `handshake.path` of sockets opened through
   `InMemorySocketFactory`.
+- Remove `messages=` from `@router.socket`. Inject `TextSocket` in place of
+  `messages=(MessageType.TEXT,)` and `BinarySocket` in place of
+  `messages=(MessageType.BINARY,)`. `MessageType` and `Socket.messages` are gone.
+- Re-export contracts and regenerate clients. A stream that yields a `type` alias of
+  a union or of a container such as `list[Model]` now refers to a schema of that
+  name, and generated clients export it.
+- In Python clients, compare the tag of such a union discriminated by `type` with
+  its generated enum. Replace `event.type == "lamp.changed"` with
+  `event.type == HomeEventType.LAMP_CHANGED`.
+- Generated clients type text-only and binary-only sockets by their message type. In
+  Python, annotate them as `Socket[str, str]` or
+  `Socket[bytes, bytes | bytearray | memoryview]` instead of `Socket`.
 
 ### Added
 
@@ -116,6 +128,9 @@ All notable changes to `fastapi-canon` are documented in this file.
 - Declare `Header()`, `Cookie()` and `Query()` parameters directly on gates.
 - Pass `raises=` to `@authenticated` to document and map failures besides the 401.
 - Pass query inputs to binary streams and sockets in generated clients.
+- `TextSocket` and `BinarySocket` type the messages of an
+  [untyped socket](docs/integrations/websockets/05-sockets.md#accept-one-message-type)
+  as `str` or `bytes`.
 
 ### Changed
 

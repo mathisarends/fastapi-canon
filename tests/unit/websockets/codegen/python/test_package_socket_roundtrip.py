@@ -1,15 +1,19 @@
 import importlib
+import json
+import subprocess
 import sys
 from collections.abc import Iterator
+from pathlib import Path
 from types import ModuleType
 
 import pytest
 from fastapi_canon import Error, Inject, WebSocketNamespace
 from fastapi_canon.websockets import (
+    BinarySocket,
     ConnectionClose,
-    MessageType,
     Socket,
     SocketProtocol,
+    TextSocket,
 )
 from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
 from fastapi_canon.websockets.definition import ServiceDefinition
@@ -48,15 +52,21 @@ async def cdp(socket: Inject[Socket]) -> None:
     tabs,
     "cdp",
     protocol=SocketProtocol("cdp", version="1.3", schemas=("cdp.json",)),
-    messages=(MessageType.TEXT,),
 )
-async def tab_cdp(tab_id: str, socket: Inject[Socket]) -> None:
+async def tab_cdp(tab_id: str, socket: Inject[TextSocket]) -> None:
     await socket.send(tab_id)
+
+
+@socket_of(WebSocketNamespace("display"), "rfb")
+async def rfb(socket: Inject[BinarySocket]) -> None:
+    async for frame in socket:
+        await socket.send(frame[::-1])
 
 
 service = ServiceDefinition()
 service.socket("/browser/cdp", cdp, raises=(BROWSER_NOT_FOUND,))
 service.socket("/browser/tabs/{tab_id}/cdp", tab_cdp, name="tab-cdp")
+service.socket("/display/rfb", rfb)
 
 
 @pytest.fixture(scope="module")
@@ -156,6 +166,76 @@ async def test_call_variables_fill_the_socket_url(client_package: ModuleType) ->
     assert endpoint.protocol == client_package.SocketProtocol(
         name="cdp", version="1.3", schemas=("cdp.json",)
     )
+
+
+async def test_binary_sockets_exchange_only_bytes(client_package: ModuleType) -> None:
+    opened: list = []
+    client = _client(client_package, opened)
+
+    async with client.display.rfb() as socket:
+        await socket.send(b"\x00\xff")
+        assert await socket.receive() == b"\xff\x00"
+        with pytest.raises(TypeError, match="text"):
+            await socket.send("text")
+
+    endpoint, _ = opened[0]
+    assert endpoint.message_types == ("binary",)
+
+
+def test_single_type_sockets_are_typed_by_their_message_type(
+    client_package: ModuleType, tmp_path: Path
+) -> None:
+    consumer = tmp_path / "consumer.py"
+    consumer.write_text(
+        """\
+from typing import assert_type
+from browser_client import BrowserClient
+
+async def use(client: BrowserClient) -> None:
+    async with client.browser.cdp() as mixed:
+        assert_type(await mixed.receive(), str | bytes)
+    async with client.browser.tabs.cdp(tab_id="tab-7") as text:
+        async for message in text:
+            assert_type(message, str)
+        await text.send("text")
+        await text.send(b"frame")
+    async with client.display.rfb() as binary:
+        async for frame in binary:
+            assert_type(frame, bytes)
+        await binary.send(b"frame")
+        await binary.send("text")
+""",
+        encoding="utf-8",
+    )
+    assert client_package.__file__ is not None
+    checked = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pyright",
+            "--pythonpath",
+            sys.executable,
+            "--pythonversion",
+            "3.12",
+            "--outputjson",
+            str(consumer),
+        ],
+        cwd=Path(client_package.__file__).parents[1],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+    )
+    errors = [
+        item
+        for item in json.loads(checked.stdout)["generalDiagnostics"]
+        if item["severity"] == "error"
+    ]
+    assert [item["rule"] for item in errors] == ["reportArgumentType"] * 2, (
+        checked.stdout
+    )
+    assert 'b"frame"' in errors[0]["message"]
+    assert "Literal['text']" in errors[1]["message"]
 
 
 async def test_clients_without_an_opener_report_unavailable_sockets(

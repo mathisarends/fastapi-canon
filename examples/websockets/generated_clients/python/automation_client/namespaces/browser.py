@@ -106,7 +106,7 @@ class Browser:
         self.tabs = BrowserTabs(core)
         self.screencast = BrowserScreencast(core)
 
-    def cdp(self) -> AbstractAsyncContextManager[Socket]:
+    def cdp(self) -> AbstractAsyncContextManager[Socket[str, str]]:
         """Proxy the Chrome DevTools Protocol unchanged."""
         return open_socket(
             resolve_socket_endpoint(

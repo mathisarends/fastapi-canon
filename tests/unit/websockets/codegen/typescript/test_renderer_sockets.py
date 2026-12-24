@@ -137,10 +137,22 @@ async function main(): Promise<void> {
 
   const tab = await client.browser.tabs.cdp({ tabId: "tab-7" });
   assert(sockets.at(-1)!.url === "wss://api/tabs/tab-7/cdp", "call variables");
+  await tab.send("page");
+  const page: string = await tab.receive();
+  assert(page === "page", "text sockets receive strings");
+  // @ts-expect-error text sockets send only strings
   const textOnly = await rejection(tab.send(encoder.encode("binary")));
   assert(textOnly instanceof TypeError, "undeclared message types fail");
   await tab.close();
   assert(sockets.at(-1)!.closedByClient, "close() closes the socket");
+
+  await using display = await client.display.rfb();
+  await display.send(encoder.encode("frame"));
+  const frame: ArrayBuffer = await display.receive();
+  assert(decoder.decode(frame) === "frame", "binary sockets receive buffers");
+  // @ts-expect-error binary sockets send only bytes
+  const binaryOnly = await rejection(display.send("text"));
+  assert(binaryOnly instanceof TypeError, "undeclared message types fail");
 
   const custom = GreetingClient.withTransports({
     request: async () => undefined,
@@ -193,6 +205,11 @@ def deployed(document: dict[str, Any]) -> dict[str, Any]:
             "messageTypes": ["text"],
             "variables": {"tabId": {"default": "{tabId}"}},
             "x-canon-protocol": {"name": "cdp", "schemas": ["./cdp.json"]},
+        },
+        {
+            "name": "display.rfb",
+            "url": "wss://api/display/rfb",
+            "messageTypes": ["binary"],
         },
     ]
     return deployed

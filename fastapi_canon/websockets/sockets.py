@@ -146,10 +146,6 @@ class Socket(Generic[_IncomingT, _OutgoingT]):
         return self
 
     @property
-    def messages(self) -> tuple[MessageType, ...]:
-        return self._messages
-
-    @property
     def protocol(self) -> SocketProtocol | None:
         return self._protocol
 
@@ -242,3 +238,11 @@ class Socket(Generic[_IncomingT, _OutgoingT]):
                 return False
         await self._queue.put(cast(_IncomingT, value))
         return True
+
+
+class TextSocket(Socket[str, str]):
+    __slots__ = ()
+
+
+class BinarySocket(Socket[bytes, bytes | bytearray | memoryview]):
+    __slots__ = ()
