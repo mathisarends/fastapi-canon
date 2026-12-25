@@ -5,7 +5,7 @@ from fastapi import APIRouter
 
 from fastapi_canon.error import AnyError
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
-from fastapi_canon.integration import WebSocketSettings, attached_route
+from fastapi_canon.integration import attached_route
 from fastapi_canon.traversal import iter_contract_routes
 from fastapi_canon.websockets.adapters import RouterOperations, mount_websocket
 from fastapi_canon.websockets.routes import RegisteredRoute
@@ -27,7 +27,7 @@ def mount_router_websockets(routers: Sequence[APIRouter]) -> None:
 
 def shared_websocket(
     features: Sequence[tuple[str, Sequence[APIRouter]]],
-    settings: WebSocketSettings | None,
+    settings: WebSocket | None,
 ) -> SharedConnection | None:
     endpoint = _shared_endpoint(settings)
     operations: list[RouterOperations] = []
@@ -49,7 +49,7 @@ def shared_websocket(
     return SharedConnection(router, owners)
 
 
-def _shared_endpoint(settings: WebSocketSettings | None) -> WebSocket:
+def _shared_endpoint(settings: object) -> WebSocket:
     if settings is None:
         return WebSocket()
     if not isinstance(settings, WebSocket):

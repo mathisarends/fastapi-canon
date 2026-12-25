@@ -22,6 +22,7 @@ from fastapi_canon.integration import (
     Integration,
     IntegrationError,
     ProviderContext,
+    TelemetryIntegration,
     integration_kind,
 )
 from fastapi_canon.routing import GateResult
@@ -114,7 +115,7 @@ def prepare_container(
 def uninstrumented_ports(
     composition: CompositionConfig, materialized: tuple[MaterializedProvider, ...]
 ) -> Mapping[str, tuple[str, ...]] | None:
-    telemetry = composition.telemetry
+    telemetry: TelemetryIntegration | None = composition.telemetry
     if telemetry is None:
         return None
     listed = telemetry.uninstrumented_ports(

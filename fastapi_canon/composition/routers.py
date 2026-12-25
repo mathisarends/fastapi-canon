@@ -18,7 +18,9 @@ from fastapi_canon.routing.websocket_router import (
 from .settings import SharedWebSocket
 
 if TYPE_CHECKING:
-    from fastapi_canon.integration import IntegrationPart, WebSocketSettings
+    from fastapi_canon.integration import IntegrationPart
+
+from .inputs import WebSocket
 
 
 def has_operations(router: APIRouter) -> bool:
@@ -47,7 +49,7 @@ def router_contributions(routers: Sequence[APIRouter]) -> tuple[IntegrationPart,
 
 def shared_socket(
     features: Sequence[tuple[str, Sequence[APIRouter]]],
-    settings: WebSocketSettings | None,
+    settings: WebSocket | None,
 ) -> SharedWebSocket | None:
     declared = any(_declare_websockets(routers) for _, routers in features)
     if settings is None and not declared:

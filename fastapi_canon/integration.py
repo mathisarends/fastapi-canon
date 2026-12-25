@@ -78,10 +78,6 @@ class WebRTCIntegration(BuiltinIntegration):
     __slots__ = ()
 
 
-class WebSocketSettings:
-    __slots__ = ()
-
-
 class TelemetryPart:
     __slots__ = ()
     integration: ClassVar[type[Integration]] = TelemetryIntegration

@@ -20,12 +20,9 @@ from fastapi_canon.integration import (
     Integration,
     IntegrationPart,
     McpIntegration,
-    McpPart,
     SqlTable,
     TelemetryIntegration,
-    TelemetryPart,
     WebRTCIntegration,
-    WebSocketSettings,
     integration_kind,
 )
 
@@ -35,6 +32,7 @@ from .errors import (
     exception_handler_map,
     feature_error_registry,
 )
+from .inputs import Instrumentation, McpMount, WebSocket
 from .lifespans import DeclaredLifespan, lifespan_injection
 from .routers import router_contributions, shared_socket
 from .settings import SharedWebSocket, feature_contributions, sequence_items
@@ -47,8 +45,8 @@ class Feature:
     jobs: tuple[Background, ...]
     providers: tuple[Provider | Callable[[], Provider], ...]
     tables: tuple[type | SqlTable, ...]
-    instrumentation: tuple[type | TelemetryPart, ...]
-    mcp_mounts: tuple[McpPart, ...]
+    instrumentation: tuple[type | Instrumentation, ...]
+    mcp_mounts: tuple[McpMount, ...]
     integrations: tuple[IntegrationPart, ...]
     all_integrations: tuple[IntegrationPart, ...] = field(
         init=False, repr=False, compare=False
@@ -71,8 +69,8 @@ class Feature:
         lifespan: DeclaredLifespan | None = None,
         checks: Sequence[FeatureCheck] = (),
         tables: Sequence[type | SqlTable] = (),
-        instrumentation: Sequence[type | TelemetryPart] = (),
-        mcp_mounts: Sequence[McpPart] = (),
+        instrumentation: Sequence[type | Instrumentation] = (),
+        mcp_mounts: Sequence[McpMount] = (),
         integrations: Sequence[IntegrationPart] = (),
     ) -> None:
         object.__setattr__(self, "checks", _normalize_checks(checks))
@@ -158,7 +156,7 @@ class ErrorOptions:
 
 
 def shared_connection(
-    features: Sequence[Feature], websocket: WebSocketSettings | None
+    features: Sequence[Feature], websocket: WebSocket | None
 ) -> SharedWebSocket | None:
     routers = [(feature.name, feature.routers) for feature in features]
     return shared_socket(routers, websocket)
