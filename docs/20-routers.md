@@ -197,15 +197,15 @@ One connection to `/projects/42/session` provides `projects.rename` and
 
 `Path()` reads a variable from the mounted URL. Canon validates it before
 accepting the connection. Other arguments follow the
-[WebSocket parameter rules](integrations/websockets/01-services.md#define-a-method).
+[WebSocket parameter rules](integrations/websockets/01-methods-and-namespaces.md#define-a-method).
 
 - An included router without `websocket=` joins its nearest parent's connection.
 - For a second path, declare `websocket=` on another router.
 - `name=` sets a stable connection name in contracts.
-- Add [`session=True`](integrations/websockets/01-services.md#session-connections)
+- Add [`session=True`](integrations/websockets/01-methods-and-namespaces.md#session-connections)
   for one connection per session.
 
-See [dependency lifetimes](integrations/websockets/06-dependencies.md).
+See [dependency lifetimes](integrations/websockets/06-dependency-injection.md).
 
 ## Message streams on the same connection
 
@@ -294,8 +294,6 @@ Declare a gate's errors with `raises=`. A refused handshake answers with
 [Problem Details](02-errors.md#what-the-client-receives), like an HTTP route. Keep
 native `@router.websocket` handlers on a separate router.
 
-<a id="share-websocket-connection-policy"></a>
-
 ## Share WebSocket connection options
 
 Share transport settings between connections with `WebSocketOptions`:
@@ -309,7 +307,7 @@ projects = Router(namespace="projects", websocket=WebSocket("/session", **shared
 tasks = Router(namespace="tasks", websocket=WebSocket("/tasks/session", **shared))
 ```
 
-A [gate on the connection](integrations/websockets/06-dependencies.md#dishka) prepares a typed
+A [gate on the connection](integrations/websockets/06-dependency-injection.md#dishka) prepares a typed
 value once per connection. The [WebSocket guide](04-websockets.md) covers limits and errors.
 
 ## Typed SSE in the same feature

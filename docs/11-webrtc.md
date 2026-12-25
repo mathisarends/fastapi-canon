@@ -151,7 +151,7 @@ with the upstream `code` and `reason`, which a relay passes on to its viewer.
 A lost connection raises the transport's own error.
 
 Test a route in process with the same peer and
-[`InMemorySocketFactory`](integrations/websockets/13-transports.md#simulate-failures):
+[`InMemorySocketFactory`](integrations/websockets/13-deployment-and-testing.md#simulate-failures):
 
 ```python
 from fastapi_canon.integrations.webrtc import Answer, Offer, signaling_peer

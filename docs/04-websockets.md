@@ -109,7 +109,7 @@ terminal = Router(
 ```
 
 Each `api.terminal.connect()` then opens a new connection. See
-[session connections](integrations/websockets/01-services.md#session-connections).
+[session connections](integrations/websockets/01-methods-and-namespaces.md#session-connections).
 
 ## Protect operations
 
@@ -131,21 +131,21 @@ connection.
 
 | Need | Use | Guide |
 | --- | --- | --- |
-| One result per call | `@tasks.ws.method()` | [Methods](integrations/websockets/01-services.md) |
+| One result per call | `@tasks.ws.method()` | [Methods](integrations/websockets/01-methods-and-namespaces.md) |
 | Finite or live JSON updates | `@tasks.ws.stream()` | [Message streams](integrations/websockets/02-message-streams.md) |
-| Binary download, upload or duplex | `@router.stream(path)` | [Binary streams](integrations/websockets/04-streams.md) |
+| Binary download, upload or duplex | `@router.stream(path)` | [Binary streams](integrations/websockets/04-binary-streams.md) |
 | Independent send and receive loops | `@router.socket(path)` | [Sockets](integrations/websockets/05-sockets.md) |
 
 ## Go deeper
 
-[Authentication](integrations/websockets/06-dependencies.md) ·
+[Dependency injection](integrations/websockets/06-dependency-injection.md) ·
 [errors](integrations/websockets/07-errors.md) ·
 [clients](integrations/websockets/08-clients.md) ·
 [telemetry](integrations/websockets/09-observability.md) ·
-[hardening](integrations/websockets/10-hardening-overview.md) ·
+[production checklist](integrations/websockets/10-production-checklist.md) ·
 [migration](integrations/websockets/11-migration.md) ·
 [wire protocol](integrations/websockets/12-protocol.md) ·
-[deployment and testing](integrations/websockets/13-transports.md)
+[deployment and testing](integrations/websockets/13-deployment-and-testing.md)
 
 ---
 

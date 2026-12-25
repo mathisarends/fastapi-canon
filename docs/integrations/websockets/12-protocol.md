@@ -51,7 +51,7 @@ A request can carry tracing data in a top-level `meta` object. See
 | `x-canon-request-metadata` | Support for `meta` |
 | `x-canon-heartbeat` | Support for `$/ping` |
 | `x-canon-streams` | [Message streams](02-message-streams.md) |
-| `x-canon-binary-streams` | [Binary streams](04-streams.md) |
+| `x-canon-binary-streams` | [Binary streams](04-binary-streams.md) |
 | `x-canon-sockets` | [Sockets](05-sockets.md) |
 
 [Back to documentation](../../04-websockets.md)

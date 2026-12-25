@@ -60,7 +60,7 @@ Update your tools:
 2. Replace `channels=` with `Feature(routers=[...])`. Replace `.child()` and
    `.include_channel()` with a router that carries the full name, such as
    `Router(namespace="group.tasks")`, and include it in its parent.
-   See [namespaces](01-services.md#namespaces).
+   See [namespaces](01-methods-and-namespaces.md#namespaces).
 3. Re-export the contract. Update schema readers from `x-rpckit-*` and `x-rpc-*` to `x-canon-*`.
    For example, read `x-canon-sockets` even when `servers` is empty.
 4. [Move the standalone configuration](../../24-upgrading.md#move-standalone-clients-to-generate)
@@ -92,7 +92,7 @@ contract = export_contracts(app).openrpc
 ```
 
 Clients call `tasks.count` on `/ws`. Set another path with
-[`websocket=`](01-services.md#connections).
+[`websocket=`](01-methods-and-namespaces.md#connections).
 
 This replaces `RpcRouter`, `CanonWebSocketRouter`, `RpcService`, `RpcRoutes`,
 `create_router` and `dishka_router`. The

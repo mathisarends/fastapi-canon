@@ -1,6 +1,6 @@
 # Projects API
 
-Try the [quickstart](../../docs/01-quickstart.md) with HTTP, SSE and WebSocket
+Try the [quickstart](../../docs/01-quickstart.md) with HTTP, SSE and
 WebSockets. Start the server from the repository root.
 
 ```console

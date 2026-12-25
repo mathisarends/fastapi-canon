@@ -51,7 +51,7 @@ async def test_lists_orders(app: FastAPI, services: Services) -> None:
 Use `running(app)` with an async client and `with TestClient(app)` in synchronous
 tests. Never combine them on one app, because both run its startup and shutdown.
 
-Test WebSockets with [`WebSocketTestClient`](integrations/websockets/13-transports.md#test-the-application).
+Test WebSockets with [`WebSocketTestClient`](integrations/websockets/13-deployment-and-testing.md#test-the-application).
 
 ## Replace a gate's result
 

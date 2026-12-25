@@ -86,7 +86,7 @@ All notable changes to `fastapi-canon` are documented in this file.
 - `fastapi-canon explain` uses current API names and working guide links, for
   example `fastapi-canon explain canon.providers.E002`, which now covers WebRTC sessions.
 - Sockets, binary streams and router-owned connections without `version=` use the
-  [contract version](docs/integrations/websockets/01-services.md#contract-version)
+  [contract version](docs/integrations/websockets/01-methods-and-namespaces.md#contract-version)
   of `Composition(websocket=WebSocket(version=2))`. Regenerate clients whose version changes.
 
 ## 0.46.0 - 2026-12-25
@@ -306,7 +306,7 @@ Start with the [upgrade guide](docs/24-upgrading.md#upgrade-to-0450).
   no instrumentation. It is `None` without `telemetry=`.
 - Replace what a gate returns with `composition.override(signed_in.returning(user))`.
 - Read a message stream in tests with
-  [`WebSocketTestClient.stream()`](docs/integrations/websockets/13-transports.md#test-the-application).
+  [`WebSocketTestClient.stream()`](docs/integrations/websockets/13-deployment-and-testing.md#test-the-application).
 - Wrap a test in `async with running(app) as services:` from `fastapi_canon.testing`
   to [run the app and resolve its services](docs/14-testing.md).
   `services.request(identity)` opens a REQUEST scope with the values of your gates.
@@ -492,14 +492,14 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0430).
   [replacements](docs/24-upgrading.md#update-websocket-applications).
 - Remove `dependencies=` from `WebSocket`, `@router.socket` and `@router.stream`. Use
   `requires=` for checks and
-  [`Router(dependencies=...)`](docs/integrations/websockets/01-services.md#capacity-across-connections)
+  [`Router(dependencies=...)`](docs/integrations/websockets/01-methods-and-namespaces.md#capacity-across-connections)
   for setup and cleanup. Router dependencies run before the gates of a mount, so move
   those gates to `requires=` on the router.
 - Namespaces passed in `namespaces=` now inherit the
   [errors](docs/integrations/websockets/07-errors.md#share-errors) in the socket's
   `raises=`. Regenerate contracts and clients, and handle the added error codes.
 - Remove `drain=` from sockets and mounts. Inject the application's drain with
-  [`Inject[Drain]`](docs/integrations/websockets/03-connections-and-events.md#draining-connections)
+  [`Inject[Drain]`](docs/integrations/websockets/03-connections-and-lifecycle.md#draining-connections)
   and remove your own `RpcDrain` provider and shutdown code. A `Composition` now closes
   open WebSockets when the app shuts down. WebSocket routes need a `Composition`.
 - `fastapi_canon.websockets` exports only what handlers, settings and middleware use.
@@ -770,7 +770,7 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0410).
 
 ### Added
 
-- Set `expires_at=` on [`@authenticated`](docs/integrations/websockets/03-connections-and-events.md#authentication-and-credential-expiry)
+- Set `expires_at=` on [`@authenticated`](docs/integrations/websockets/03-connections-and-lifecycle.md#authentication-and-credential-expiry)
   to close WebSockets when credentials expire.
 - Enable [structured logging](docs/10-observability.md#structured-logging)
   with `logging=Logging(service="tasks")`. Application events and HTTP access
@@ -894,7 +894,7 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0340).
 ### Added
 
 - Mark an RPC channel
-  [`connection="dedicated"`](docs/integrations/websockets/01-services.md#session-connections)
+  [`connection="dedicated"`](docs/integrations/websockets/01-methods-and-namespaces.md#session-connections)
   when its server state lives as long as the connection, such as a terminal
   ([#304](https://github.com/mathisarends/fastapi-canon/issues/304)). OpenRPC
   names its namespace in `x-rpc-session`, and `app-sdk` offers its operations

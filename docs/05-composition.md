@@ -191,7 +191,7 @@ and register it at `Scope.REQUEST`, as the reference service's
   All router and operation gates must pass.
   Use a separate router for public routes. Raw Starlette routes cannot run gates.
 - To end a WebSocket when a login expires, set
-  [`expires_at=`](integrations/websockets/03-connections-and-events.md#authentication-and-credential-expiry)
+  [`expires_at=`](integrations/websockets/03-connections-and-lifecycle.md#authentication-and-credential-expiry)
   on `@authenticated`.
 - To renew tokens, follow
   [Bearer authentication](../examples/reference-service/src/app/authentication/presentation/gates.py).
