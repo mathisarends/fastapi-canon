@@ -25,10 +25,10 @@ _CLIENTS = _ROOT / "tests/typescript/app-sdk"
 @pytest.fixture(scope="module")
 def sdk(tmp_path_factory: pytest.TempPathFactory) -> ModuleType:
     root = tmp_path_factory.mktemp("python")
-    _generate(root, 'language = "python"\npackage = "projects_client"')
+    _generate(root, 'language = "python"\npackage = "connection_variables_client"')
     sys.path.insert(0, str(root / "sdk"))
     try:
-        return importlib.import_module("projects_client")
+        return importlib.import_module("connection_variables_client")
     finally:
         sys.path.pop(0)
 
@@ -116,11 +116,11 @@ async def test_python_client_fills_an_overridden_connection_url(
 
 
 def test_python_client_types_the_connection_variables(tmp_path: Path) -> None:
-    _generate(tmp_path, 'language = "python"\npackage = "projects_client"')
+    _generate(tmp_path, 'language = "python"\npackage = "connection_variables_client"')
     root = tmp_path / "sdk"
     (root / "consumer.py").write_text(
         """from typing import assert_type
-from projects_client import ApiClient, WebSocketOptions
+from connection_variables_client import ApiClient, WebSocketOptions
 
 async def use(api: ApiClient) -> None:
     async with api.projects.connect(project_id="42", reconnect=True) as project:
