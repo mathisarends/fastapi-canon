@@ -546,3 +546,62 @@ async def test_pre_ack_overflow_is_scoped_to_the_confirmed_id(
             else left_result.data
         )
         assert observed == expected
+
+
+@pytest.mark.parametrize("close_earlier_session", [True, False])
+async def test_two_sessions_share_one_reader_without_sharing_stream_lifetimes(
+    sdk: ModuleType, close_earlier_session: bool
+) -> None:
+    transport = StreamAdapter()
+    adapter = sdk.WebSocketAdapter(transports=transport)
+    async with (
+        asyncio.timeout(5),
+        sdk.ApiClient("https://unused.test", websocket=adapter) as api,
+        api.terminal.connect() as first,
+        api.terminal.connect() as second,
+    ):
+        sessions = (first, second)
+        streams = (first.output(), second.output())
+        pending = []
+        ids = []
+        for stream in streams:
+            pending.append(asyncio.create_task(anext(stream)))
+            stream_id = await transport.opened.get()
+            ids.append(stream_id)
+            transport.acknowledge[stream_id].set()
+
+        assert transport.readers == 1
+        await transport.publish(ids[1], "second", "terminal.output")
+        await transport.publish(ids[0], "first", "terminal.output")
+        assert [(await item).data for item in pending] == ["first", "second"]
+
+        closed, live = (0, 1) if close_earlier_session else (1, 0)
+        await sessions[closed].aclose()
+        assert transport.cancellations == [ids[closed]]
+        assert transport.readers == 1
+        await transport.publish(ids[live], "alive", "terminal.output")
+        assert (await anext(streams[live])).data == "alive"
+        await sessions[live].aclose()
+        assert transport.readers == 0
+        assert sorted(transport.cancellations) == ["1", "2"]
+        assert await api.ping() == "from adapter"
+    assert not transport.closes
+
+
+@pytest.mark.parametrize(
+    "options",
+    [{"reconnect": True}, {"on_state_change": lambda *args: None}],
+    ids=["reconnect", "state-callback"],
+)
+async def test_dedicated_session_rejects_connection_options_for_shared_transports(
+    sdk: ModuleType, options: dict[str, Any]
+) -> None:
+    transport = Adapter()
+    adapter = sdk.WebSocketAdapter(transports=transport)
+    async with sdk.ApiClient("https://unused.test", websocket=adapter) as api:
+        with pytest.raises(ValueError, match="WebSocketAdapter"):
+            async with api.terminal.connect(**options):
+                pytest.fail(
+                    "The supplied transport cannot implement connection options"
+                )
+        assert await api.ping() == "from adapter"

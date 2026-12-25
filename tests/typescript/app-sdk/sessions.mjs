@@ -277,3 +277,101 @@ for (const streamOverflow of ["error", "drop_oldest"]) {
   assert.deepEqual(overflows, [["jobs.updates", 1, "subscriber"]]);
   await client.close();
 }
+
+for (const closed of [0, 1]) {
+  const transport = streamAdapter();
+  const client = createClient({
+    baseUrl: "https://unused.test",
+    websocket: { transports: transport },
+  });
+  const sessions = [
+    await client.terminal.connect(),
+    await client.terminal.connect(),
+  ];
+  const streams = [];
+  const ids = [];
+  for (const session of sessions) {
+    const pending = session.output();
+    const { streamId, acknowledge } = await transport.opening();
+    ids.push(streamId);
+    acknowledge();
+    streams.push(await pending);
+  }
+  assert.equal(transport.readers, 1);
+  await transport.publish(ids[1], "second", "terminal.output");
+  await transport.publish(ids[0], "first", "terminal.output");
+  assert.deepEqual(
+    await Promise.all(
+      streams.map(async (stream) => (await stream.next()).value.data),
+    ),
+    ["first", "second"],
+  );
+
+  const live = 1 - closed;
+  await sessions[closed].close();
+  assert.deepEqual(transport.cancellations, [ids[closed]]);
+  assert.equal(transport.readers, 1);
+  await transport.publish(ids[live], "alive", "terminal.output");
+  assert.equal((await streams[live].next()).value.data, "alive");
+  await sessions[live].close();
+  assert.equal(transport.readers, 0);
+  assert.deepEqual(transport.cancellations.sort(), ["1", "2"]);
+  await assert.rejects(
+    client.terminal.connect({ reconnect: true }),
+    /WebSocketAdapter/,
+  );
+  await assert.rejects(
+    client.terminal.connect({ onStateChange() {} }),
+    /WebSocketAdapter/,
+  );
+  await client.close();
+}
+
+{
+  const transport = streamAdapter();
+  const request = transport.request;
+  let cancelled;
+  transport.request = async (method, params, options) => {
+    if (method.endsWith(".cancel")) {
+      cancelled = options.signal;
+      return new Promise(() => {});
+    }
+    return request(method, params, options);
+  };
+  const client = createClient({
+    baseUrl: "https://unused.test",
+    websocket: { transports: transport },
+  });
+  const session = await client.terminal.connect();
+  const pending = session.output();
+  (await transport.opening()).acknowledge();
+  await pending;
+  let timer;
+  try {
+    await Promise.race([
+      session.close(),
+      new Promise((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("blocked stream cancellation")),
+          2000,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+  assert.equal(cancelled.aborted, true);
+  assert.equal(transport.readers, 0);
+  await client.close();
+}
+
+for (const options of [{ reconnect: true }, { onStateChange() {} }]) {
+  assert.throws(
+    () =>
+      createClient({
+        baseUrl: "https://unused.test",
+        websocket: { transports: streamAdapter(), ...options },
+      }),
+    /WebSocketAdapter/,
+  );
+}

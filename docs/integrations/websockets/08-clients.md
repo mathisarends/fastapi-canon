@@ -270,10 +270,12 @@ async with TasksClient(base_url, websocket=WebSocketAdapter(transports=fake)) as
     await api.tasks.list()
 ```
 
-In TypeScript, pass `websocket: { transports: fake }`. Sessions reuse the
-supplied transports. Use a socket factory for fresh connections and built-in
-authentication. To close adapters with the client, set `close_transport=True`
-or `closeTransport: true`.
+In TypeScript, pass `websocket: { transports: fake }`. Sessions share one reader
+per transport. To close adapters with the client, set `close_transport=True` or
+`closeTransport: true`.
+
+Use a socket factory for session reconnects, connection state callbacks, fresh
+connections or built-in authentication.
 
 Supply `stream_messages()` or `streamMessages(signal)` as an async iterator
 of JSON-RPC messages with a `params.streamId`. Start receiving before the open

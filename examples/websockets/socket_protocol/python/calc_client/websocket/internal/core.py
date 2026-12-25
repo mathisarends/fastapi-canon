@@ -18,6 +18,7 @@ from time import perf_counter
 from types import MappingProxyType
 from typing import Any, Protocol, cast
 from uuid import uuid4
+from weakref import WeakValueDictionary
 
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
@@ -78,7 +79,10 @@ class _RequestState:
 class _Subscriber:
     """One consumer of a message stream."""
 
-    def __init__(self, method: str, queue_size: int) -> None:
+    def __init__(
+        self, owner: "WebSocketClientCore", method: str, queue_size: int
+    ) -> None:
+        self.owner = owner
         self.method = method
         self.stream_id: str | None = None
         self.queue: asyncio.Queue[object] = asyncio.Queue(queue_size)
@@ -121,9 +125,19 @@ class _StreamHub:
 
     def __init__(self, transport: ClientTransport) -> None:
         self.transport = transport
+        self.owners: set[WebSocketClientCore] = set()
         self.subscribers: list[_Subscriber] = []
         self.task: asyncio.Task[None] | None = None
         self.early: dict[tuple[str, str], _EarlyMessages] = {}
+
+    def retire(self) -> None:
+        key = id(self.transport)
+        if _STREAM_HUBS.get(key) is self:
+            del _STREAM_HUBS[key]
+        for owner in self.owners:
+            if owner._hubs.get(key) is self:
+                del owner._hubs[key]
+        self.owners.clear()
 
     def route(self, message: dict[str, Any], stream_id: str) -> _Subscriber | None:
         method = message.get("method")
@@ -152,6 +166,9 @@ class _StreamHub:
             for key in tuple(self.early):
                 if key[0] == method:
                     del self.early[key]
+
+
+_STREAM_HUBS = WeakValueDictionary[int, _StreamHub]()
 
 
 class WebSocketTransportSource(Protocol):
@@ -670,25 +687,28 @@ class WebSocketClientCore:
             raise WebSocketConnectionLostError(
                 sent=False, reason="The WebSocket client is closed"
             )
-        subscriber = _Subscriber(route.method, self._stream_queue_size)
+        subscriber = _Subscriber(self, route.method, self._stream_queue_size)
         opened = False
         while not self._closing.is_set():
             transport = await self._stream_transport(route.connection)
             if transport is None:
                 return
-            hub = self._hubs.get(id(transport))
+            key = id(transport)
+            hub = _STREAM_HUBS.get(key)
             if hub is None:
-                hub = _StreamHub(transport)
-                self._hubs[id(transport)] = hub
-            subscriber.terminal = None
-            subscriber.stream_id = None
-            hub.subscribers.append(subscriber)
-            if hub.task is None:
                 start_stream_messages = getattr(
                     transport, "start_stream_messages", None
                 )
                 if start_stream_messages is not None:
                     start_stream_messages()
+                hub = _StreamHub(transport)
+                _STREAM_HUBS[key] = hub
+            self._hubs[key] = hub
+            hub.owners.add(self)
+            subscriber.terminal = None
+            subscriber.stream_id = None
+            hub.subscribers.append(subscriber)
+            if hub.task is None:
                 hub.task = asyncio.create_task(self._pump_stream_messages(hub))
             subscription_id: str | None = None
             try:
@@ -866,7 +886,8 @@ class WebSocketClientCore:
         subscriber.ready.set()
         return True
 
-    async def _pump_stream_messages(self, hub: _StreamHub) -> None:
+    @staticmethod
+    async def _pump_stream_messages(hub: _StreamHub) -> None:
         terminal: object = _STREAM_ENDED
         try:
             async for message in hub.transport.stream_messages():
@@ -879,7 +900,8 @@ class WebSocketClientCore:
                 if subscriber is not None and subscriber.terminal is None:
                     if subscriber.queue.full():
                         await asyncio.sleep(0)
-                    self._deliver(subscriber, message)
+                    if subscriber in hub.subscribers:
+                        subscriber.owner._deliver(subscriber, message)
                 await asyncio.sleep(0)
         except asyncio.CancelledError:
             raise
@@ -892,8 +914,7 @@ class WebSocketClientCore:
         finally:
             for subscriber in tuple(hub.subscribers):
                 subscriber.finish(terminal)
-            if self._hubs.get(id(hub.transport)) is hub:
-                self._hubs.pop(id(hub.transport), None)
+            hub.retire()
 
     async def aclose(self) -> None:
         if self._closed:
@@ -908,9 +929,15 @@ class WebSocketClientCore:
             *(stream.aclose() for stream in tuple(self._message_streams)),
             return_exceptions=True,
         )
-        tasks = tuple(hub.task for hub in self._hubs.values() if hub.task is not None)
-        for task in tasks:
-            task.cancel()
+        tasks = []
+        for hub in tuple(self._hubs.values()):
+            hub.owners.discard(self)
+            if not hub.owners:
+                hub.retire()
+                if hub.task is not None:
+                    hub.task.cancel()
+                    tasks.append(hub.task)
+        self._hubs.clear()
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
         try:
