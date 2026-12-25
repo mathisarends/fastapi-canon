@@ -1,7 +1,7 @@
 import {
   HttpError, ProblemError, EventStreamParseError, TransportError,
   type Client, type RequestOptions, type RequestValidationProblem,
-} from "./generated/index.js";
+} from "./generated/src/index.js";
 
 export async function consumeWithErrors(
   client: Client,

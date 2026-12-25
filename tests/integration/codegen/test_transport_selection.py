@@ -220,6 +220,25 @@ def test_typescript_client_name_cannot_hide_imports_or_exports(
     assert not (tmp_path / "sdk").exists()
 
 
+@pytest.mark.parametrize(
+    "name",
+    ["RequestOptions", "RunEventType", "StreamPromptErrorBody", "StreamPromptParams"],
+)
+def test_typescript_client_name_cannot_hide_event_exports(
+    tmp_path: Path, name: str
+) -> None:
+    path = _project(
+        tmp_path,
+        "typescript",
+        'transports = ["sse"]',
+        app="examples.sse.agent_runs:app",
+    )
+    path.write_text(path.read_text().replace("ProjectsClient", name))
+    with pytest.raises(ClientNameError, match=name):
+        generate(load_config(path))
+    assert not (tmp_path / "sdk").exists()
+
+
 def _project(
     root: Path,
     language: str,

@@ -106,9 +106,9 @@ event streams.
 The operation ID `runs.events` becomes `client.runs.events`:
 
 ```python
-from generated.streams import Client
+from myapp.generated import ApiClient
 
-async with Client("http://localhost:8000") as client:
+async with ApiClient("http://localhost:8000") as client:
     async for event in client.runs.events(run_id="demo"):
         print(event.message)
 ```

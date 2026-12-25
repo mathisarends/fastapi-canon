@@ -3,13 +3,18 @@ version = 2
 app = "examples.sse.agent_runs:app"
 
 [codegen.targets.typescript]
-generator = "sse"
+transports = ["sse"]
+language = "typescript"
 output = "generated"
+package-name = "@example/agent-runs"
 strict = true
 allow-diagnostics = "accepted-diagnostics.json"
 
 [codegen.targets.python]
-generator = "sse"
+transports = ["sse"]
 language = "python"
-output = "generated_python"
+output = "../../.."
+package = "examples.sse.agent_runs.generated_python"
+client-name = "Client"
+python-http-client = "httpx"
 strict = true

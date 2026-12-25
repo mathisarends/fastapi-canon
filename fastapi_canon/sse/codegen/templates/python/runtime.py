@@ -370,21 +370,24 @@ class Transport:
                                         continue
                         # Exclude input and arbitrary validator context from public
                         # diagnostics. The original cause remains available explicitly.
-                        details = exc.errors(
+                        validation_errors = exc.errors(
                             include_input=False,
                             include_context=False,
                             include_url=False,
                         )
                         category: Literal["invalid_json", "invalid_event_schema"] = (
                             "invalid_json"
-                            if any(error["type"] == "json_invalid" for error in details)
+                            if any(
+                                error["type"] == "json_invalid"
+                                for error in validation_errors
+                            )
                             else "invalid_event_schema"
                         )
                         raise EventStreamParseError(
                             payload,
                             operation_id=operation_id,
                             category=category,
-                            validation_errors=details,
+                            validation_errors=validation_errors,
                         ) from exc
                 if canon_stream:
                     raise TransportError("SSE connection ended without canon.complete")

@@ -1,0 +1,39 @@
+{
+  "files": [
+    ".canon-app-sdk.json",
+    "package.json",
+    "src/client.ts",
+    "src/context.ts",
+    "src/index.ts",
+    "src/models.ts",
+    "src/namespaces/_root.ts",
+    "src/problems.ts",
+    "src/runtime/auth.ts",
+    "src/runtime/fields.ts",
+    "src/runtime/http-errors.ts",
+    "src/runtime/problem.ts",
+    "src/runtime/sse/_root/api.ts",
+    "src/runtime/sse/_root/index.ts",
+    "src/runtime/sse/client.ts",
+    "src/runtime/sse/index.ts",
+    "src/runtime/sse/transport/errors.ts",
+    "src/runtime/sse/transport/problem.ts",
+    "src/runtime/sse/transport/sse.ts",
+    "src/runtime/sse/types.ts",
+    "tsconfig.json"
+  ],
+  "generation": {
+    "generator": "fastapi-canon",
+    "generator_version": "0.46.0",
+    "schema_sha256": "34b0a7b121fcf2d1794ef71515e03ed9a4f93ad6d4e7766d25aff189cc0e0b2b",
+    "schema_hash_encoding": "canonical-json-v1",
+    "target": "typescript",
+    "python_http_client": null
+  },
+  "operations": {
+    "sse:nested_events": {
+      "route": "GET /nested/{item_id}",
+      "client": "nestedEvents"
+    }
+  }
+}

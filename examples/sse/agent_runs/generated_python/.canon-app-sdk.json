@@ -1,0 +1,41 @@
+{
+  "files": [
+    "examples/sse/agent_runs/generated_python/.canon-app-sdk.json",
+    "examples/sse/agent_runs/generated_python/__init__.py",
+    "examples/sse/agent_runs/generated_python/auth.py",
+    "examples/sse/agent_runs/generated_python/client.py",
+    "examples/sse/agent_runs/generated_python/formats.py",
+    "examples/sse/agent_runs/generated_python/http.py",
+    "examples/sse/agent_runs/generated_python/models.py",
+    "examples/sse/agent_runs/generated_python/namespaces/__init__.py",
+    "examples/sse/agent_runs/generated_python/namespaces/_root.py",
+    "examples/sse/agent_runs/generated_python/problem.py",
+    "examples/sse/agent_runs/generated_python/py.typed",
+    "examples/sse/agent_runs/generated_python/sse/__init__.py",
+    "examples/sse/agent_runs/generated_python/sse/_root/__init__.py",
+    "examples/sse/agent_runs/generated_python/sse/_root/api.py",
+    "examples/sse/agent_runs/generated_python/sse/client.py",
+    "examples/sse/agent_runs/generated_python/sse/models.py",
+    "examples/sse/agent_runs/generated_python/sse/problem.py",
+    "examples/sse/agent_runs/generated_python/sse/py.typed",
+    "examples/sse/agent_runs/generated_python/sse/runtime.py"
+  ],
+  "generation": {
+    "generator": "fastapi-canon",
+    "generator_version": "0.46.0",
+    "schema_sha256": "92f894ef4926b8d8f6c39fd34216871d8e9d540b29b492dbad6355ee20a13b18",
+    "schema_hash_encoding": "canonical-json-v1",
+    "target": "python",
+    "python_http_client": "httpx"
+  },
+  "operations": {
+    "sse:stream_run_events": {
+      "route": "GET /v1/runs/{run_id}/events",
+      "client": "stream_run_events"
+    },
+    "sse:stream_prompt": {
+      "route": "POST /v1/runs/{run_id}/events",
+      "client": "stream_prompt"
+    }
+  }
+}

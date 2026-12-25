@@ -2,12 +2,36 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from types import TracebackType
+from functools import partial
+from typing import Self
 
 import httpx
 
-from .runtime import Transport
-from ._root.api import Api as _Root
+from .auth import ClientAuth
+from .http import DEFAULT, Http, Timeout
+from .namespaces._root import Api as _Root
+from .sse import Client as StreamClient
+
+
+class Context:
+    def __init__(
+        self,
+        base_url: str,
+        auth: ClientAuth | None,
+        *,
+        headers: Mapping[str, str] | None,
+        http_client: httpx.AsyncClient | None,
+        timeout_seconds: Timeout,
+    ) -> None:
+        self.http = Http(base_url, headers, http_client, auth, timeout_seconds)
+        self.auth = self.http.auth
+        self.sse = StreamClient(
+            base_url, headers=headers, http_client=self.http.client,
+            open_stream=partial(self.http.open_stream, transport="sse"),
+        )
+
+    async def aclose(self) -> None:
+        await self.http.aclose()
 
 
 class Client(_Root):
@@ -15,22 +39,23 @@ class Client(_Root):
         self,
         base_url: str,
         *,
+        auth: ClientAuth | None = None,
         headers: Mapping[str, str] | None = None,
         http_client: httpx.AsyncClient | None = None,
+        timeout_seconds: Timeout = DEFAULT,
     ) -> None:
-        self._transport = Transport(base_url, headers=headers, http_client=http_client)
-        super().__init__(self._transport)
+        self._ctx = Context(
+            base_url,
+            auth,
+            headers=headers, http_client=http_client, timeout_seconds=timeout_seconds,
+        )
+        super().__init__(self._ctx)
 
     async def aclose(self) -> None:
-        await self._transport.aclose()
+        await self._ctx.aclose()
 
-    async def __aenter__(self) -> Client:
+    async def __aenter__(self) -> Self:
         return self
 
-    async def __aexit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
+    async def __aexit__(self, *args: object) -> None:
         await self.aclose()

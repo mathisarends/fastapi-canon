@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 import re
-from collections.abc import AsyncGenerator, AsyncIterator, Mapping
+from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager, suppress
 from enum import Enum
 from functools import cache, partialmethod
-from typing import Any, Literal
+from typing import Any, Literal, cast
 from urllib.parse import quote
 
 import {{ http_client }}{{ " as httpx" if http_client != "httpx" else "" }}
@@ -21,7 +21,7 @@ from .problem import HttpError as HttpError
 {% endif %}
 from .problem import ProblemError, ProtocolError, TransportError, parse_problem
 {% if sse %}
-from .sse.runtime import HttpError as HttpError
+from .sse.runtime import DEFAULT_TIMEOUT, HttpError as HttpError
 {% endif %}
 
 Response = httpx.Response
@@ -86,15 +86,15 @@ def _representations(case: Any) -> dict[str, Any]:
     if case is None or case is Response:
         return {}
     if isinstance(case, dict):
-        return case
+        return cast(dict[str, Any], case)
     return {"application/json": case}
 
 
 def _query(values: Mapping[str, object] | None) -> list[tuple[str, str]]:
-    pairs = []
+    pairs: list[tuple[str, str]] = []
     for name, value in (values or {}).items():
         if isinstance(value, list):
-            pairs.extend((name, _scalar(item)) for item in value)
+            pairs.extend((name, _scalar(item)) for item in cast(list[object], value))
         elif value is not None:
             pairs.append((name, _scalar(value)))
     return pairs
@@ -155,7 +155,14 @@ class Http:
     async def open_stream(
         self, method: str, url: str, *, headers: httpx.Headers,
         transport: Literal["http", "sse"] = "http", **options: Any,
-    ) -> AsyncIterator[httpx.Response]:
+    ) -> AsyncGenerator[httpx.Response, None]:
+{% if sse %}
+        if transport == "sse" and options.get("timeout") is httpx.USE_CLIENT_DEFAULT:
+            if self.timeout_seconds is not DEFAULT:
+                options["timeout"] = self.timeout_seconds
+            elif self._owned:
+                options["timeout"] = DEFAULT_TIMEOUT
+{% endif %}
         context = AuthContext(transport, url)
         for attempt in range(2):
             credentials, version = await self.auth.credentials(context)
@@ -278,7 +285,8 @@ class Http:
 
 
 def _media(response: httpx.Response) -> str:
-    return response.headers.get("content-type", "").partition(";")[0].strip().lower()
+    content_type: str = response.headers.get("content-type", "")
+    return content_type.partition(";")[0].strip().lower()
 
 
 async def _failure(response: httpx.Response) -> None:

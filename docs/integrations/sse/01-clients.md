@@ -1,7 +1,7 @@
 # TypeScript and Python clients
 
-For one client with HTTP, SSE and WebSockets, use the [app SDK](../../06-codegen.md).
-This page covers the standalone SSE clients. [Generate them](02-codegen.md) first.
+[Generate an SDK with SSE](02-codegen.md) and import from its package root.
+Use the same methods in an [SDK with several transports](../../06-codegen.md).
 
 ## Iterate over events
 
@@ -9,7 +9,7 @@ A discriminated union gets an enum named after the union and its tag. `RunEvent`
 with the tag `type` becomes `RunEventType`.
 
 ```typescript
-import { createClient, RunEventType } from "./generated/index.js";
+import { createClient, RunEventType } from "@example/runs";
 
 const client = createClient({
   baseUrl: "http://localhost:8000",
@@ -21,15 +21,15 @@ for await (const event of client.streamRunEvents(
 )) {
   switch (event.type) {
     case RunEventType.TOKEN_DELTA: console.log(event.text); break;
-    case RunEventType.RUN_COMPLETED: console.log(event.run_id); break;
+    case RunEventType.RUN_COMPLETED: console.log(event.runId); break;
   }
 }
 ```
 
 ```python
-from myapp.generated import Client, RunEventType
+from myapp.generated import ApiClient, RunEventType
 
-async with Client(
+async with ApiClient(
     "http://localhost:8000", headers={"Authorization": "Bearer demo-token"}
 ) as client:
     async for event in client.stream_run_events(run_id="demo"):
@@ -42,9 +42,9 @@ async with Client(
 
 | | TypeScript | Python |
 | --- | --- | --- |
-| Parameter names | camelCase | snake_case |
+| Parameters and model fields | camelCase | snake_case |
 | POST body | `streamPrompt({ runId, body: { prompt: "Hello" } })` | `stream_prompt(run_id="demo", body=RunRequest(prompt="Hello"))` |
-| Omit an optional parameter | `null` or `undefined` | `None` |
+| Omit an optional parameter | Omit the key | `None` |
 | Validation of parameters and events | Static types only | Pydantic |
 
 ## Cancel and clean up
@@ -62,28 +62,20 @@ async with aclosing(client.stream_run_events(run_id="demo")) as events:
         break
 ```
 
-Neither client retries an event stream.
+To close the SDK, call `await client.close()` in TypeScript or
+`await client.aclose()` in Python. Use `async with` to close it on exit.
 
 ## Python HTTP library
 
-To use HTTPX2, set `python-http-client` on your target:
-
-```toml
-[codegen.targets.python]
-generator = "sse"
-language = "python"
-output = "myapp/generated"
-python-http-client = "httpx2"
-```
-
+Python uses HTTPX2 by default. For HTTPX, set `python-http-client = "httpx"`.
 Inject a client from the same library:
 
 ```python
 import httpx2
-from myapp.generated import Client
+from myapp.generated import ApiClient
 
 async with httpx2.AsyncClient(timeout=30) as http:
-    async with Client("http://localhost:8000", http_client=http) as client:
+    async with ApiClient("http://localhost:8000", http_client=http) as client:
         async for event in client.stream_run_events(run_id="demo"):
             print(event)
 ```
@@ -94,6 +86,7 @@ You close an injected client yourself.
 | --- | --- |
 | Default client | 10 seconds to connect. Reads are unlimited so that quiet event streams stay open. |
 | Injected client | Its own timeout |
+| Client override | `ApiClient(url, timeout_seconds=seconds)` |
 | One request | `RequestOptions(timeout_seconds=seconds)`, or `None` to disable it |
 
 <a id="http-error-contracts"></a>
@@ -114,7 +107,7 @@ Requests start with the iteration, so catch HTTP errors around the **loop**. In
 Python, narrow a known problem with
 `isinstance(error.problem, RequestValidationProblem)`.
 
-Events such as `RUN_FAILED` are ordinary members of your union, not exceptions.
+Handle application events such as `RUN_FAILED` in the loop.
 
 ### Log parse errors safely
 
@@ -129,7 +122,7 @@ Python's `EventStreamParseError` has these fields:
 
 ```python
 try:
-    async for event in client.runs.run_events(run_id="run_abc"):
+    async for event in client.stream_run_events(run_id="run_abc"):
         handle(event)
 except EventStreamParseError as error:
     record_failure(error.operation_id, error.category, error.validation_errors)
@@ -144,7 +137,7 @@ the status, then validate the body against the generated `<Operation>ErrorBody`
 type:
 
 ```typescript
-import { isHttpError, type StreamRunEventsErrorBody } from "./generated/index.js";
+import { isHttpError, type StreamRunEventsErrorBody } from "@example/runs";
 
 function decodeValidationError(
   error: unknown,
@@ -157,8 +150,7 @@ function decodeValidationError(
 
 ```python
 from pydantic import TypeAdapter, ValidationError
-from myapp.generated import HttpError
-from myapp.generated.models import StreamRunEventsErrorBody
+from myapp.generated import HttpError, StreamRunEventsErrorBody
 
 error_body = TypeAdapter(StreamRunEventsErrorBody)
 

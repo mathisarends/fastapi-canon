@@ -1,0 +1,43 @@
+{
+  "files": [
+    ".canon-app-sdk.json",
+    "package.json",
+    "src/client.ts",
+    "src/context.ts",
+    "src/index.ts",
+    "src/models.ts",
+    "src/namespaces/_root.ts",
+    "src/problems.ts",
+    "src/runtime/auth.ts",
+    "src/runtime/fields.ts",
+    "src/runtime/http-errors.ts",
+    "src/runtime/problem.ts",
+    "src/runtime/sse/_root/api.ts",
+    "src/runtime/sse/_root/index.ts",
+    "src/runtime/sse/client.ts",
+    "src/runtime/sse/index.ts",
+    "src/runtime/sse/transport/errors.ts",
+    "src/runtime/sse/transport/problem.ts",
+    "src/runtime/sse/transport/sse.ts",
+    "src/runtime/sse/types.ts",
+    "tsconfig.json"
+  ],
+  "generation": {
+    "generator": "fastapi-canon",
+    "generator_version": "0.46.0",
+    "schema_sha256": "92f894ef4926b8d8f6c39fd34216871d8e9d540b29b492dbad6355ee20a13b18",
+    "schema_hash_encoding": "canonical-json-v1",
+    "target": "typescript",
+    "python_http_client": null
+  },
+  "operations": {
+    "sse:stream_run_events": {
+      "route": "GET /v1/runs/{run_id}/events",
+      "client": "streamRunEvents"
+    },
+    "sse:stream_prompt": {
+      "route": "POST /v1/runs/{run_id}/events",
+      "client": "streamPrompt"
+    }
+  }
+}

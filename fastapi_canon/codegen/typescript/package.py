@@ -3,7 +3,7 @@ from typing import Any
 
 from fastapi_canon.codegen.errors import ClientNameError
 from fastapi_canon.codegen.identifiers import typescript_identifier as identifier
-from fastapi_canon.codegen.models import websocket_types
+from fastapi_canon.codegen.models import SdkModels, websocket_types
 from fastapi_canon.codegen.problems import websocket_errors
 from fastapi_canon.codegen.writer import json_file
 from fastapi_canon.errors import ConfigurationError
@@ -14,12 +14,24 @@ from .transports import Transports
 
 
 def index_module(
-    documents: dict[str, Any], transports: Transports, *, client_name: str
+    documents: dict[str, Any],
+    transports: Transports,
+    *,
+    models: SdkModels,
+    client_name: str,
 ) -> str:
     if any(f"WebSocket{name}" == client_name for name in transports.websocket_errors):
         raise ClientNameError(
             f"WebSocket error collides with client-name: {client_name}"
         )
+    exports = models.reserved | {client_name}
+    runtime = exports - set(models.names.values())
+    for name in transports.stream_types:
+        if name in exports:
+            raise ClientNameError(f"Duplicate TypeScript SDK export: {name}")
+    for name in transports.stream_enums:
+        if name in runtime:
+            raise ClientNameError(f"Duplicate TypeScript SDK export: {name}")
     websocket = "websocket" in transports.flags
     lines = [
         *import_lines(["createClient", f"type {client_name}"], "./client.js", "export"),
@@ -56,14 +68,23 @@ def index_module(
         ),
     ]
     if "http" in transports.flags:
-        lines.append('export { HttpError, type HttpOptions } from "./runtime/http.js";')
-    elif "sse" in transports.flags:
-        lines.append('export { HttpError } from "./runtime/http-errors.js";')
+        lines.append('export type { HttpOptions } from "./runtime/http.js";')
+    if transports.flags.intersection({"http", "sse"}):
+        lines += import_lines(
+            ["HttpError", "isHttpError"], "./runtime/http-errors.js", "export"
+        )
     if "sse" in transports.flags:
         lines += import_lines(
             ["EventStreamError", "EventStreamParseError"],
             "./runtime/http-errors.js",
             "export",
+        )
+        if transports.stream_enums:
+            lines += import_lines(
+                transports.stream_enums, "./runtime/sse/types.js", "export"
+            )
+        lines += import_lines(
+            sorted(transports.stream_types), "./runtime/sse/index.js", "export type"
         )
     if websocket:
         lines += import_lines(

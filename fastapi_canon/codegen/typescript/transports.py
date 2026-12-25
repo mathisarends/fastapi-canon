@@ -1,6 +1,11 @@
 from urllib.parse import unquote
 
-from fastapi_canon.codegen.identifiers import typescript_identifier as identifier
+from fastapi_canon.codegen.identifiers import (
+    schema_name,
+)
+from fastapi_canon.codegen.identifiers import (
+    typescript_identifier as identifier,
+)
 from fastapi_canon.codegen.schema_emitter import SharedModels
 from fastapi_canon.codegen.streams import SdkStreams
 
@@ -16,6 +21,8 @@ class Transports:
         self.files: dict[str, str] = {}
         self.operations: list[SdkOperation] = []
         self.flags: set[str] = set()
+        self.stream_enums: tuple[str, ...] = ()
+        self.stream_types: list[str] = []
         self.websocket_errors: tuple[str, ...] = ()
 
 
@@ -34,10 +41,15 @@ def sse_transport(result: Transports, streams: SdkStreams) -> None:
     files["transport/errors.ts"] = 'export * from "../../http-errors.js";\n'
     files["transport/problem.ts"] = 'export * from "../../problem.js";\n'
     include_runtime(result, "sse", files)
+    result.stream_enums = ir.enum_names
+    result.stream_types.append("RequestOptions")
     for op in ir.operations:
         path = (*map(identifier, op.namespace), op.name)
         arguments = []
+        if op.errors:
+            result.stream_types.append(schema_name(op.operation_id) + "ErrorBody")
         if op.parameters or op.body:
+            result.stream_types.append(input_name(op))
             required = any(p.required for p in op.parameters) or (
                 op.body and op.body.required
             )

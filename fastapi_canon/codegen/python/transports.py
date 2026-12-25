@@ -61,7 +61,7 @@ def stream_transport(
             PythonMethod(
                 source="sse:" + operation.operation_id,
                 path=path,
-                binding=f"ctx.stream(ctx.sse.{'.'.join(path)})",
+                binding=f"ctx.sse.{'.'.join(path)}",
             )
         )
 

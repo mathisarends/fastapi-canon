@@ -34,8 +34,8 @@ schemas:
 uv run --locked fastapi-canon contracts export --app examples.streams.app:app --output-dir contracts
 ```
 
-[Generate a client](../../docs/06-codegen.md) with `sse` for event streams alone
-or `app-sdk` for event streams and HTTP together.
+[Generate a client](../../docs/06-codegen.md) with `transports = ["sse"]` for event streams alone
+or `transports = ["http", "sse"]` to include HTTP operations.
 
 ## Tests
 

@@ -11,7 +11,7 @@
     "test": "pnpm run test:sse",
     "test:sse": "tsc -p tests/typescript/sse/tsconfig.json && node --test tests/typescript/sse/dist/tests/typescript/sse/*.test.js",
     "test:coverage": "pnpm run test:coverage:sse",
-    "test:coverage:sse": "tsc -p tests/typescript/sse/tsconfig.json && node --test --experimental-test-coverage --test-coverage-include=**/examples/sse/agent_runs/generated/transport/*.js --test-coverage-lines=95 --test-coverage-branches=90 --test-coverage-functions=90 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage-typescript.lcov tests/typescript/sse/dist/tests/typescript/sse/*.test.js"
+    "test:coverage:sse": "tsc -p tests/typescript/sse/tsconfig.json && node --test --experimental-test-coverage --test-coverage-include=**/examples/sse/agent_runs/generated/src/runtime/sse/transport/*.js --test-coverage-include=**/examples/sse/agent_runs/generated/src/runtime/http-errors.js --test-coverage-include=**/examples/sse/agent_runs/generated/src/runtime/problem.js --test-coverage-lines=95 --test-coverage-branches=90 --test-coverage-functions=90 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage-typescript.lcov tests/typescript/sse/dist/tests/typescript/sse/*.test.js"
   },
   "type": "module",
   "devDependencies": {

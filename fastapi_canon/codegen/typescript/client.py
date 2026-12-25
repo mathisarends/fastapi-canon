@@ -43,6 +43,6 @@ def typescript_files(
         **runtime_files(transports.flags, models, documents),
         "src/models.ts": types.definitions(),
         "src/index.ts": index_module(
-            documents, transports, client_name=target.client_name
+            documents, transports, models=models, client_name=target.client_name
         ),
     }

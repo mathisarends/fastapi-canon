@@ -3,12 +3,17 @@ version = 2
 app = "tests.fixtures.sse.models_app:app"
 
 [codegen.targets.typescript]
-generator = "sse"
+transports = ["sse"]
+language = "typescript"
 output = "generated"
+package-name = "@example/sse-fixtures"
 strict = true
 
 [codegen.targets.python]
-generator = "sse"
+transports = ["sse"]
 language = "python"
-output = "generated_python"
+output = "../../.."
+package = "tests.fixtures.sse.generated_python"
+client-name = "Client"
+python-http-client = "httpx"
 strict = true

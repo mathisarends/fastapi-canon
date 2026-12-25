@@ -1,14 +1,14 @@
-import type { RunEvent, RunRequest } from "../../../examples/sse/agent_runs/generated/types.js";
-import { createClient } from "../../../examples/sse/agent_runs/generated/index.js";
-import { RunEventType } from "../../../examples/sse/agent_runs/generated/index.js";
+import type { RunEvent, RunRequest } from "../../../examples/sse/agent_runs/generated/src/index.js";
+import { createClient } from "../../../examples/sse/agent_runs/generated/src/index.js";
+import { RunEventType } from "../../../examples/sse/agent_runs/generated/src/index.js";
 
 export function describe(event: RunEvent): string {
   switch (event.type) {
-    case RunEventType.RUN_STARTED: return event.run_id;
-    case RunEventType.RUN_COMPLETED: return event.run_id;
+    case RunEventType.RUN_STARTED: return event.runId;
+    case RunEventType.RUN_COMPLETED: return event.runId;
     case RunEventType.TOKEN_DELTA: {
-      // @ts-expect-error Tokens have no run_id.
-      event.run_id;
+      // @ts-expect-error Tokens have no runId.
+      event.runId;
       return event.text;
     }
     case RunEventType.RUN_FAILED: return event.message;
