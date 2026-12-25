@@ -24,7 +24,11 @@ from starlette.routing import Route
 from starlette.types import Scope as ASGIScope
 
 from fastapi_canon import Composition, Feature, Router
-from fastapi_canon.integrations.opentelemetry import Instrumentation, Telemetry
+from fastapi_canon.integrations.opentelemetry import (
+    Instrumentation,
+    SdkProviders,
+    Telemetry,
+)
 from tests.fixtures.telemetry import SpanCapture
 
 
@@ -146,8 +150,7 @@ async def request_with_http_exclusion(
     app = Composition(
         features=(scenario.feature,),
         telemetry=Telemetry(
-            tracer_provider=capture.provider,
-            meter_provider=meter,
+            sdk=SdkProviders(tracer_provider=capture.provider, meter_provider=meter),
             tracing=native_signals,
             metrics=native_signals,
             port_metrics=True,
@@ -327,8 +330,7 @@ async def test_parallel_applications_reuse_features_without_exclusion_leaks(
     excluded = Composition(
         features=(scenario.feature,),
         telemetry=Telemetry(
-            tracer_provider=capture.provider,
-            meter_provider=meter,
+            sdk=SdkProviders(tracer_provider=capture.provider, meter_provider=meter),
             port_metrics=True,
             logs=False,
             exclude=lambda scope: True,
@@ -368,8 +370,7 @@ async def test_mounted_http_application_keeps_inherited_exclusion(
     inner = _application(scenario.feature, capture, meter)
     outer = Composition(
         telemetry=Telemetry(
-            tracer_provider=capture.provider,
-            meter_provider=meter,
+            sdk=SdkProviders(tracer_provider=capture.provider, meter_provider=meter),
             logs=False,
             exclude=lambda scope: True,
         ),
@@ -398,8 +399,7 @@ def _application(
     return Composition(
         features=(feature,),
         telemetry=Telemetry(
-            tracer_provider=capture.provider,
-            meter_provider=meter,
+            sdk=SdkProviders(tracer_provider=capture.provider, meter_provider=meter),
             port_metrics=True,
             logs=False,
             exclude=lambda scope: scope["path"].startswith("/excluded"),

@@ -304,6 +304,16 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   `SocketBinding`. Use `str` for a protocol name. Replace `bind_sockets` and
   `load_binding` with the target's `bindings` list. Register plugins in the
   `fastapi_canon.websockets.socket_bindings` group instead of importing `ENTRY_POINT_GROUP`.
+- Move `tracer_provider=`, `meter_provider=` and `logger_provider=` from
+  `Telemetry` into `Telemetry(sdk=SdkProviders(...))`. Import both types from
+  `fastapi_canon.integrations.opentelemetry`. Use `telemetry.sdk` on a resolved
+  configuration to read its providers. Keep `shutdown=` on `Telemetry` only
+  for cleanup outside an SDK factory.
+- Replace `fastapi_canon.websockets.adapters.opentelemetry.OpenTelemetry(...)`
+  with `Telemetry(...).websocket_middleware(...)`. Set `tracing=`, `metrics=`
+  and `sdk=` on `Telemetry`. Pass booleans for `connection_spans=`,
+  `propagate_baggage=` and `record_exceptions=` and a callable or `None` for
+  `exclude=` on the middleware.
 
 ### Added
 

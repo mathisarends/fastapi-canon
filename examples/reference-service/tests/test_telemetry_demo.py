@@ -6,7 +6,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from fastapi_canon.integrations.database import Database
-from fastapi_canon.integrations.opentelemetry import Telemetry
+from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
 from starlette.types import Lifespan
 from telemetry import SpanCapture
 
@@ -28,7 +28,9 @@ def test_cross_service_trace() -> None:
         def telemetry(name: str) -> tuple[Telemetry, Lifespan[FastAPI]]:
             capture = tasks if name == "tasks" else notifier
             return Telemetry(
-                tracer_provider=capture.provider, logs=False, metrics=False
+                sdk=SdkProviders(tracer_provider=capture.provider),
+                logs=False,
+                metrics=False,
             ), lifespan
 
         notifier_app = demo.create_notifier_app(telemetry=telemetry)

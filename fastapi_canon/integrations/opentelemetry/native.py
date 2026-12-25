@@ -17,7 +17,7 @@ from starlette.types import ASGIApp, Lifespan, Receive, Scope, Send
 from fastapi_canon.error.delivery import install_problem_observer
 from fastapi_canon.errors import FeatureConfigurationError
 
-from .declarations import Telemetry
+from .declarations import Telemetry, sdk_providers
 from .ports import excluded
 
 _CONFIGURATION_FIELDS = frozenset(
@@ -65,7 +65,7 @@ def install(
     app.add_middleware(_RequestContext, options=options)
     if options.problem_details:
         install_problem_observer(app, _problem)
-    if options.sdk is None:
+    if not callable(options.sdk):
         _use_providers(app, options)
         return None
     if container is None:
@@ -84,18 +84,19 @@ def install(
 def _use_providers(app: FastAPI, options: Telemetry) -> None:
     if options.tracing or options.metrics:
         app.state.canon_websocket_telemetry = cache(options.websocket_middleware)
+    providers = sdk_providers(options)
     app._telemetry.update(
         {
             "tracing": options.tracing,
             "metrics": options.metrics,
             "logs": options.logs,
             "tracer_provider": (
-                _ProblemProvider(options.tracer_provider)
+                _ProblemProvider(providers.tracer_provider)
                 if options.problem_details
-                else options.tracer_provider
+                else providers.tracer_provider
             ),
-            "meter_provider": options.meter_provider,
-            "logger_provider": options.logger_provider,
+            "meter_provider": providers.meter_provider,
+            "logger_provider": providers.logger_provider,
         }
     )
 

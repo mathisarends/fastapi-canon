@@ -10,7 +10,7 @@ from weakref import WeakKeyDictionary, WeakSet, ref
 
 from fastapi_canon.errors import FeatureConfigurationError
 
-from .declarations import Telemetry
+from .declarations import Telemetry, sdk_providers
 from .resources import (
     claim_resource,
     is_claimed,
@@ -288,7 +288,8 @@ def _tracer(telemetry: Telemetry) -> Tracer | None:
     from opentelemetry import trace
 
     return trace.get_tracer(
-        "fastapi_canon.sqlalchemy", tracer_provider=telemetry.tracer_provider
+        "fastapi_canon.sqlalchemy",
+        tracer_provider=sdk_providers(telemetry).tracer_provider,
     )
 
 
@@ -298,7 +299,8 @@ def _meter(telemetry: Telemetry) -> Meter | None:
     from opentelemetry import metrics
 
     return metrics.get_meter(
-        "fastapi_canon.sqlalchemy", meter_provider=telemetry.meter_provider
+        "fastapi_canon.sqlalchemy",
+        meter_provider=sdk_providers(telemetry).meter_provider,
     )
 
 

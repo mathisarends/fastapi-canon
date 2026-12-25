@@ -53,7 +53,11 @@ def _verify() -> None:
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
     from fastapi_canon import Composition, Feature, Router
-    from fastapi_canon.integrations.opentelemetry import Instrumentation, Telemetry
+    from fastapi_canon.integrations.opentelemetry import (
+        Instrumentation,
+        SdkProviders,
+        Telemetry,
+    )
     from opentelemetry import trace
     from opentelemetry.sdk.metrics import MeterProvider
     from opentelemetry.sdk.metrics.export import Histogram, InMemoryMetricReader
@@ -91,8 +95,7 @@ def _verify() -> None:
         app = FastAPI(telemetry={"auto_configure": True})
         configuration = app._telemetry
         options = Telemetry(
-            tracer_provider=tracer,
-            meter_provider=meter,
+            sdk=SdkProviders(tracer_provider=tracer, meter_provider=meter),
             logs=False,
             port_metrics=True,
             exclude=exclude,

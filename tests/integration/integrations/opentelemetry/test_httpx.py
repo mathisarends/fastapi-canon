@@ -20,7 +20,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.opentelemetry import Telemetry
+from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
 from fastapi_canon.integrations.opentelemetry.httpx import instrument_httpx
 from tests.fixtures.lifetimes import cancelling
 from tests.fixtures.telemetry import SpanCapture
@@ -44,7 +44,9 @@ async def test_async_http_client_ownership_privacy_propagation_and_cleanup(
     app = Starlette(routes=[Route("/{path}", endpoint)])
     global_provider = trace.get_tracer_provider()
     with SpanCapture() as capture:
-        options = Telemetry(tracer_provider=capture.provider, metrics=False)
+        options = Telemetry(
+            sdk=SdkProviders(tracer_provider=capture.provider), metrics=False
+        )
         async with (
             asyncio.timeout(5),
             module.AsyncClient(
@@ -126,7 +128,9 @@ def test_sync_http_client_detaches_after_exception_and_preserves_foreign_instrum
             transport=module.WSGITransport(app=application), base_url="http://test"
         ) as client,
     ):
-        options = Telemetry(tracer_provider=capture.provider, metrics=False)
+        options = Telemetry(
+            sdk=SdkProviders(tracer_provider=capture.provider), metrics=False
+        )
         with (
             pytest.raises(ValueError, match="owner failure"),
             instrument_httpx(client, options),
@@ -161,8 +165,7 @@ async def test_http_adapter_respects_independent_signal_settings(
     meter, reader = meter_reader
     with SpanCapture() as capture:
         options = Telemetry(
-            tracer_provider=capture.provider,
-            meter_provider=meter,
+            sdk=SdkProviders(tracer_provider=capture.provider, meter_provider=meter),
             tracing=tracing,
             metrics=metrics,
         )
@@ -193,7 +196,9 @@ async def test_http_adapter_detaches_after_task_cancellation() -> None:
 
     app = Starlette(routes=[Route("/{path}", endpoint)])
     with SpanCapture() as capture:
-        options = Telemetry(tracer_provider=capture.provider, metrics=False)
+        options = Telemetry(
+            sdk=SdkProviders(tracer_provider=capture.provider), metrics=False
+        )
         async with (
             asyncio.timeout(5),
             httpx2.AsyncClient(
@@ -235,7 +240,7 @@ def test_disabled_adapters_and_standalone_configuration_import_no_optional_runti
                 if fullname.split('.')[0] in {'opentelemetry', 'httpx', 'httpx2', 'sqlalchemy'}:
                     raise ModuleNotFoundError('optional runtime unavailable', name=fullname)
         sys.meta_path.insert(0, BlockOptional())
-        from fastapi_canon.integrations.opentelemetry import Telemetry
+        from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
         from fastapi_canon.integrations.opentelemetry.httpx import instrument_httpx
         from fastapi_canon.integrations.opentelemetry.sqlalchemy import SqlAlchemyEngines, instrument_sqlalchemy
         options = Telemetry.disabled()

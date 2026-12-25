@@ -12,7 +12,7 @@ Most protections are optional. Decide on each one before you deploy.
 | [Message size](13-deployment-and-testing.md#message-size-and-transport-buffering) | 1 MiB | `Limits(max_message_bytes=...)` and your ASGI server |
 | [Credential expiry](03-connections-and-lifecycle.md#authentication-and-credential-expiry) | None | `expires_at=` on `@authenticated` |
 | [Graceful shutdown](13-deployment-and-testing.md#drain-before-stopping-an-asgi-server) | Closes at shutdown | `Inject[Drain]` before the server stops |
-| [Remote baggage](09-observability.md#baggage) | Off | `OpenTelemetry(propagate_baggage=True)` |
+| [Remote baggage](09-observability.md#baggage) | Off | `Telemetry().websocket_middleware(propagate_baggage=True)` |
 
 Limits apply to one connection. See
 [capacity across connections](01-methods-and-namespaces.md#capacity-across-connections) for a

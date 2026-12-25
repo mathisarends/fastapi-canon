@@ -37,9 +37,7 @@ if TYPE_CHECKING:
     from opentelemetry.metrics import MeterProvider
     from opentelemetry.trace import TracerProvider
 
-    from fastapi_canon.websockets.adapters.opentelemetry import (
-        OpenTelemetry,
-    )
+    from fastapi_canon.websockets import ConnectionScope, Middleware, RequestScope
 
 
 @runtime_checkable
@@ -128,16 +126,12 @@ class Telemetry(TelemetryIntegration):
     tracing: bool = True
     metrics: bool = True
     logs: bool = True
-    tracer_provider: TracerProvider | None = None
-    meter_provider: MeterProvider | None = None
-    logger_provider: LoggerProvider | None = None
     resources: Sequence[ResourceInstrumentation] | None = None
     shutdown: Callable[[], None] | None = None
-    sdk: SdkFactory | None = None
+    sdk: SdkProviders | SdkFactory | None = None
 
     def __post_init__(self) -> None:
         self._validate_options()
-        _reject_borrowed_with_sdk(self)
         object.__setattr__(self, "resources", _resources(self.resources))
 
     @classmethod
@@ -150,7 +144,7 @@ class Telemetry(TelemetryIntegration):
         from dishka import Provider, Scope
 
         provider = Provider(component=component)
-        if self.sdk is None:
+        if not callable(self.sdk):
             provider.provide(lambda: self, provides=Telemetry, scope=Scope.APP)
             return provider
         if component == "":
@@ -162,21 +156,35 @@ class Telemetry(TelemetryIntegration):
         provider.provide(_owned(self), provides=Telemetry, scope=Scope.APP)
         return provider
 
-    def websocket_middleware(self) -> OpenTelemetry:
-        if self.sdk is not None:
-            raise FeatureConfigurationError(
-                "websocket_middleware() needs explicit providers; "
-                "Telemetry(sdk=...) creates them only when the app starts"
-            )
-        from fastapi_canon.websockets.adapters.opentelemetry import (
-            OpenTelemetry,
-        )
+    def websocket_middleware(
+        self,
+        *,
+        connection_spans: bool = False,
+        propagate_baggage: bool = False,
+        record_exceptions: bool = False,
+        exclude: Callable[[ConnectionScope | RequestScope], bool] | None = None,
+    ) -> Middleware:
+        providers = sdk_providers(self)
+        for name, value in (
+            ("connection_spans", connection_spans),
+            ("propagate_baggage", propagate_baggage),
+            ("record_exceptions", record_exceptions),
+        ):
+            if not isinstance(value, bool):
+                raise FeatureConfigurationError(f"{name} must be a bool")
+        if exclude is not None and not callable(exclude):
+            raise FeatureConfigurationError("exclude must be callable or None")
+        from fastapi_canon.websockets.adapters.opentelemetry import WebSocketTelemetry
 
-        return OpenTelemetry(
+        return WebSocketTelemetry(
             tracing=self.tracing,
             metrics=self.metrics,
-            tracer_provider=self.tracer_provider,
-            meter_provider=self.meter_provider,
+            tracer_provider=providers.tracer_provider,
+            meter_provider=providers.meter_provider,
+            connection_spans=connection_spans,
+            propagate_baggage=propagate_baggage,
+            record_exceptions=record_exceptions,
+            exclude=exclude,
         )
 
     def finalizer(self) -> Callable[[], None] | None:
@@ -190,7 +198,7 @@ class Telemetry(TelemetryIntegration):
         resources = self._resource_providers(context.providers)
         components = dict.fromkeys(
             (
-                *([""] if self.sdk is not None else []),
+                *([""] if callable(self.sdk) else []),
                 *(provider.component for provider in (*context.providers, *resources)),
             )
         )
@@ -257,9 +265,15 @@ class Telemetry(TelemetryIntegration):
             value = getattr(self, name)
             if value is not None and not callable(value):
                 raise FeatureConfigurationError(f"{name} must be callable or None")
-        if self.sdk is not None:
+        if self.sdk is not None and not isinstance(self.sdk, SdkProviders):
             if not callable(self.sdk):
-                raise FeatureConfigurationError("sdk must be a factory or None")
+                raise FeatureConfigurationError(
+                    "sdk must be SdkProviders, a factory or None"
+                )
+            if self.shutdown is not None:
+                raise FeatureConfigurationError(
+                    "an SDK factory handles its own shutdown"
+                )
             takes_service(self.sdk)
 
     def _resource_providers(
@@ -319,6 +333,15 @@ def instrumented_methods(
     )
 
 
+def sdk_providers(options: Telemetry) -> SdkProviders:
+    if callable(options.sdk):
+        raise FeatureConfigurationError(
+            "pass explicit providers or use Telemetry from the running app "
+            "when the SDK is a factory"
+        )
+    return options.sdk or SdkProviders()
+
+
 def _instrumentation(part: Instrumentation | DeclaredPort) -> Instrumentation:
     return Instrumentation(part.port) if isinstance(part, DeclaredPort) else part
 
@@ -334,20 +357,6 @@ def _resources(
             "resources must contain ResourceInstrumentation instances"
         )
     return items
-
-
-def _reject_borrowed_with_sdk(options: Telemetry) -> None:
-    borrowed = (
-        options.tracer_provider,
-        options.meter_provider,
-        options.logger_provider,
-        options.shutdown,
-    )
-    if options.sdk is not None and any(item is not None for item in borrowed):
-        raise FeatureConfigurationError(
-            "sdk owns the providers; remove tracer_provider, meter_provider, "
-            "logger_provider and shutdown"
-        )
 
 
 def _opener(
@@ -381,13 +390,7 @@ def _owned(options: Telemetry) -> Callable[[SdkProviders], Telemetry]:
     from dishka import FromComponent
 
     def owned(providers: SdkProviders) -> Telemetry:
-        return replace(
-            options,
-            sdk=None,
-            tracer_provider=providers.tracer_provider,
-            meter_provider=providers.meter_provider,
-            logger_provider=providers.logger_provider,
-        )
+        return replace(options, sdk=providers)
 
     owned.__annotations__ = {
         "providers": Annotated[SdkProviders, FromComponent("")],

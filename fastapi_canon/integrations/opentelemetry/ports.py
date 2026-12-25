@@ -25,6 +25,7 @@ from .declarations import (
     Instrumentation,
     Telemetry,
     instrumented_methods,
+    sdk_providers,
 )
 
 type Registrations = Parts[Instrumentation]
@@ -34,12 +35,13 @@ excluded: ContextVar[bool] = ContextVar("canon.telemetry.excluded", default=Fals
 
 class PortTelemetry:
     def __init__(self, telemetry: Telemetry) -> None:
+        providers = sdk_providers(telemetry)
         self.tracer = trace.get_tracer(
-            "fastapi_canon", tracer_provider=telemetry.tracer_provider
+            "fastapi_canon", tracer_provider=providers.tracer_provider
         )
         self.histogram = (
             metrics.get_meter(
-                "fastapi_canon", meter_provider=telemetry.meter_provider
+                "fastapi_canon", meter_provider=providers.meter_provider
             ).create_histogram("canon.port.duration", unit="s")
             if telemetry.port_metrics
             else None

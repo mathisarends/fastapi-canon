@@ -4,7 +4,7 @@ from copy import deepcopy
 from textwrap import dedent
 
 from fastapi_canon import Router
-from fastapi_canon.websockets.adapters.opentelemetry import OpenTelemetry
+from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
 from fastapi_canon.websockets.codegen import TypeScriptClientOptions
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
@@ -204,7 +204,12 @@ async def test_typescript_middleware_wire_metadata_server_parent_and_controls(
         return {"names": []}
 
     server = server_for(
-        router, middleware=[OpenTelemetry(tracer_provider=provider, metrics=False)]
+        router,
+        middleware=[
+            Telemetry(
+                sdk=SdkProviders(tracer_provider=provider), metrics=False
+            ).websocket_middleware()
+        ],
     )
     assert (await server.handle(request)).result == {"names": []}
     span = exporter.get_finished_spans()[0]

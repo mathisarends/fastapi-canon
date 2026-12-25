@@ -18,7 +18,7 @@ To configure a single connection yourself, pass `middleware=`:
 from collections.abc import AsyncIterator
 
 from fastapi_canon import Router
-from fastapi_canon.websockets.adapters.opentelemetry import OpenTelemetry
+from fastapi_canon.integrations.opentelemetry import Telemetry
 
 router = Router(prefix="/media", namespace="media")
 
@@ -26,7 +26,7 @@ router = Router(prefix="/media", namespace="media")
 @router.stream(
     "/frames",
     media_type="application/octet-stream",
-    middleware=[OpenTelemetry()],
+    middleware=[Telemetry().websocket_middleware(connection_spans=True)],
 )
 async def frames() -> AsyncIterator[bytes]:
     yield b"frame"
@@ -37,15 +37,21 @@ instrumentation on that connection.
 
 ## Configure signals and providers
 
+Use global providers with `Telemetry()` or supply existing providers. An SDK
+factory opens at application startup. Use automatic instrumentation for it.
+
 ```python
-telemetry = OpenTelemetry(
+from fastapi_canon.integrations.opentelemetry import SdkProviders
+
+telemetry = Telemetry(
+    sdk=SdkProviders(tracer_provider=tracer, meter_provider=meter),
     tracing=True,
     metrics=True,
+)
+middleware = telemetry.websocket_middleware(
     connection_spans=False,
     propagate_baggage=False,
     record_exceptions=False,
-    tracer_provider=None,
-    meter_provider=None,
     exclude=None,
 )
 ```
@@ -234,7 +240,7 @@ You can also pass `metadata` in the options of a single call.
 ### Baggage
 
 Canon ignores remote baggage by default. Enable it with
-`OpenTelemetry(propagate_baggage=True)` and add `baggage` to the keys your client
+`Telemetry().websocket_middleware(propagate_baggage=True)` and add `baggage` to the keys your client
 sends. Baggage is untrusted: never use it for authorization or copy it into logs.
 
 [Back to documentation](../../04-websockets.md)

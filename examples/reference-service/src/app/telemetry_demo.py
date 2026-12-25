@@ -9,7 +9,7 @@ from dishka import Provider, Scope, provide
 from fastapi import FastAPI
 from fastapi_canon import Composition, ErrorOptions, Feature, Inject, Router
 from fastapi_canon.integrations.database import Database
-from fastapi_canon.integrations.opentelemetry import Telemetry
+from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
 from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.sdk._logs import LoggerProvider
@@ -69,7 +69,7 @@ def _telemetry(name: str) -> tuple[Telemetry, Lifespan[FastAPI]]:
 
     return (
         Telemetry(
-            tracer_provider=provider,
+            sdk=SdkProviders(tracer_provider=provider),
             metrics=False,
             logs=False,
             exclude=lambda scope: scope["path"] in {"/health", "/ready"},

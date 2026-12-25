@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fastapi_canon import Composition, Feature, inspect_app
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.opentelemetry import Telemetry
+from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
 from tests.fixtures.telemetry import SpanCapture
 
 
@@ -35,9 +35,11 @@ def test_composition_binds_borrowed_configuration_per_app_and_component() -> Non
         name="resources", providers=[Resources(), Resources(component="billing")]
     )
     with SpanCapture() as first, SpanCapture() as second:
-        first_options = Telemetry(tracer_provider=first.provider, logs=False)
+        first_options = Telemetry(
+            sdk=SdkProviders(tracer_provider=first.provider), logs=False
+        )
         second_options = Telemetry(
-            tracer_provider=second.provider, tracing=False, logs=False
+            sdk=SdkProviders(tracer_provider=second.provider), tracing=False, logs=False
         )
         first_app = Composition(features=(shared,), telemetry=first_options).build(
             FastAPI()

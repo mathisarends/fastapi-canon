@@ -73,7 +73,7 @@ def _attached_context(parent: context.Context | None) -> Generator[None, None, N
             context.detach(token)
 
 
-class OpenTelemetry(Middleware):
+class WebSocketTelemetry(Middleware):
     def __init__(
         self,
         *,

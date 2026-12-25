@@ -22,10 +22,9 @@ from structlog.contextvars import bind_contextvars, bound_contextvars, get_conte
 from fastapi_canon import Composition, Feature, Router, Service, WebSocket, inspect_app
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration
-from fastapi_canon.integrations.opentelemetry import Telemetry
+from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
 from fastapi_canon.integrations.settings import Settings
 from fastapi_canon.logging import Logging, Redaction, RequestLogging
-from fastapi_canon.websockets.adapters.opentelemetry import OpenTelemetry
 from tests.fixtures.telemetry import SpanCapture
 
 logger = structlog.get_logger(__name__)
@@ -188,7 +187,9 @@ async def test_concurrent_events_and_access_records_share_request_and_trace(
             service="playlists",
             logging=Logging(),
             telemetry=Telemetry(
-                tracer_provider=capture.provider, metrics=False, logs=False
+                sdk=SdkProviders(tracer_provider=capture.provider),
+                metrics=False,
+                logs=False,
             ),
         )
         composition.build(app)
@@ -245,7 +246,9 @@ def test_websocket_logging_and_telemetry_follow_the_application(
 ) -> None:
     with SpanCapture() as capture:
         telemetry = Telemetry(
-            tracer_provider=capture.provider, metrics=False, logs=False
+            sdk=SdkProviders(tracer_provider=capture.provider),
+            metrics=False,
+            logs=False,
         )
         endpoint = WebSocket(
             "/ws",
@@ -314,9 +317,9 @@ def test_websocket_routes_carry_the_composition_prefix(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     with SpanCapture() as capture:
-        tracing = OpenTelemetry(
-            tracer_provider=capture.provider, metrics=False, connection_spans=True
-        )
+        tracing = Telemetry(
+            sdk=SdkProviders(tracer_provider=capture.provider), metrics=False
+        ).websocket_middleware(connection_spans=True)
         tasks = Router(
             namespace="tasks",
             websocket=WebSocket("/ws/{tenant}", middleware=[tracing]),
@@ -380,7 +383,7 @@ def test_excluded_websocket_does_not_create_websocket_spans() -> None:
 
     with SpanCapture() as capture:
         telemetry = Telemetry(
-            tracer_provider=capture.provider,
+            sdk=SdkProviders(tracer_provider=capture.provider),
             exclude=lambda scope: scope["type"] == "websocket",
         )
         app = Composition(

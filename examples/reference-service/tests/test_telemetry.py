@@ -3,7 +3,7 @@ from uuid import UUID
 import pytest
 from fastapi.testclient import TestClient
 from fastapi_canon.integrations.database import Database
-from fastapi_canon.integrations.opentelemetry import Telemetry
+from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
 from telemetry import SpanCapture
 
 from app.main import create_app
@@ -15,7 +15,9 @@ def test_endpoint_trace_contracts_and_payload_privacy() -> None:
     with SpanCapture() as capture:
         app = create_app(
             database=Database.for_test(),
-            telemetry=Telemetry(tracer_provider=capture.provider, logs=False),
+            telemetry=Telemetry(
+                sdk=SdkProviders(tracer_provider=capture.provider), logs=False
+            ),
         )
         with TestClient(app) as client:
             client.headers["Authorization"] = "Bearer local-development-token"

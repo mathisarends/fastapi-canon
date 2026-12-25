@@ -23,6 +23,7 @@ from fastapi_canon.integrations.database import Database
 from fastapi_canon.integrations.opentelemetry import (
     Instrumentation,
     ResourceInstrumentation,
+    SdkProviders,
     Telemetry,
 )
 from fastapi_canon.integrations.opentelemetry.httpx import (
@@ -93,8 +94,8 @@ async def test_resource_instrumentation_applies_to_the_effective_engine(
     database = Database(url="sqlite+aiosqlite:///default.db")
     with SpanCapture() as capture:
         telemetry = Telemetry(
+            sdk=SdkProviders(tracer_provider=capture.provider),
             resources=[recorded],
-            tracer_provider=capture.provider,
             metrics=False,
             logs=False,
         )
@@ -150,8 +151,9 @@ async def test_http_request_shares_configuration_exclusions_and_resource_lifetim
                 ),
             ),
             telemetry=Telemetry(
-                tracer_provider=capture.provider,
-                meter_provider=meter,
+                sdk=SdkProviders(
+                    tracer_provider=capture.provider, meter_provider=meter
+                ),
                 port_metrics=True,
                 logs=False,
                 exclude=lambda scope: scope["path"] == "/excluded",
@@ -218,7 +220,7 @@ async def test_resource_selection_and_manual_instrumentation(
         app = Composition(
             features=[Feature(name="resources", providers=[Dependencies])],
             telemetry=Telemetry(
-                tracer_provider=capture.provider,
+                sdk=SdkProviders(tracer_provider=capture.provider),
                 metrics=False,
                 logs=False,
                 resources=resources,

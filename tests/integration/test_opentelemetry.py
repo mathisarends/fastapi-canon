@@ -23,6 +23,7 @@ from fastapi_canon import Composition, Error, ErrorOptions, Feature, Router, Web
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations.opentelemetry import (
     Instrumentation,
+    SdkProviders,
     Telemetry,
 )
 from tests.fixtures.telemetry import SpanCapture
@@ -158,7 +159,9 @@ def application(options: Telemetry, *, expected: bool = True) -> FastAPI:
 def test_trace_tree_attributes_parent_context_and_cleanup() -> None:
     global_provider = trace.get_tracer_provider()
     with SpanCapture() as capture:
-        app = application(Telemetry(tracer_provider=capture.provider, logs=False))
+        app = application(
+            Telemetry(sdk=SdkProviders(tracer_provider=capture.provider), logs=False)
+        )
         key = UUID(int=1)
         parent = "00-12345678901234567890123456789012-1234567890123456-01"
         with TestClient(app) as client:
@@ -231,7 +234,9 @@ def test_expected_and_unexpected_failures(
     port_event: str,
 ) -> None:
     with SpanCapture() as capture:
-        app = application(Telemetry(tracer_provider=capture.provider, logs=False))
+        app = application(
+            Telemetry(sdk=SdkProviders(tracer_provider=capture.provider), logs=False)
+        )
         with TestClient(app, raise_server_exceptions=False) as client:
             assert client.get(f"/items/{UUID(int=1)}?fail={fail}").status_code == status
         server = capture.one("GET /items/{key}")
@@ -261,7 +266,9 @@ def test_expected_and_unexpected_failures(
 )
 def test_builtin_problem_outcomes(path: str, status: int, code: str) -> None:
     with SpanCapture() as capture:
-        app = application(Telemetry(tracer_provider=capture.provider, logs=False))
+        app = application(
+            Telemetry(sdk=SdkProviders(tracer_provider=capture.provider), logs=False)
+        )
         with TestClient(app, raise_server_exceptions=False) as client:
             assert client.get(path).status_code == status
         server = next(span for span in capture.spans if span.kind is SpanKind.SERVER)
@@ -285,7 +292,9 @@ def test_exclusion_and_operation_switch() -> None:
 
         app = application(
             Telemetry(
-                tracer_provider=capture.provider, operation_spans=False, exclude=exclude
+                sdk=SdkProviders(tracer_provider=capture.provider),
+                operation_spans=False,
+                exclude=exclude,
             )
         )
         with TestClient(app) as client:
@@ -303,8 +312,9 @@ def test_metrics_only_no_arguments_in_metric_labels() -> None:
     with SpanCapture() as capture:
         app = application(
             Telemetry(
-                tracer_provider=capture.provider,
-                meter_provider=provider,
+                sdk=SdkProviders(
+                    tracer_provider=capture.provider, meter_provider=provider
+                ),
                 tracing=False,
                 port_metrics=True,
             )
@@ -363,7 +373,7 @@ def test_combined_groups_keep_expected_failures_independent() -> None:
     with SpanCapture() as capture:
         app = Composition(
             features=(feature,),
-            telemetry=Telemetry(tracer_provider=capture.provider),
+            telemetry=Telemetry(sdk=SdkProviders(tracer_provider=capture.provider)),
         ).build(FastAPI())
 
         async def run() -> None:
@@ -401,7 +411,7 @@ def test_declared_client_errors_are_expected_without_explicit_types(
     with SpanCapture() as capture:
         app = Composition(
             features=(feature,),
-            telemetry=Telemetry(tracer_provider=capture.provider),
+            telemetry=Telemetry(sdk=SdkProviders(tracer_provider=capture.provider)),
         ).build(FastAPI())
 
         async def run() -> None:
@@ -446,11 +456,11 @@ def test_feature_reuse_keeps_providers_and_app_telemetry_isolated() -> None:
     with SpanCapture() as first, SpanCapture() as second:
         first_app = Composition(
             features=(feature,),
-            telemetry=Telemetry(tracer_provider=first.provider),
+            telemetry=Telemetry(sdk=SdkProviders(tracer_provider=first.provider)),
         ).build(FastAPI())
         second_app = Composition(
             features=(feature,),
-            telemetry=Telemetry(tracer_provider=second.provider),
+            telemetry=Telemetry(sdk=SdkProviders(tracer_provider=second.provider)),
         ).build(FastAPI())
         disabled = Composition(
             features=(feature,),
@@ -492,7 +502,9 @@ def test_feature_reuse_keeps_providers_and_app_telemetry_isolated() -> None:
 
 def test_inherited_async_call_preserves_result_and_parentage() -> None:
     with SpanCapture() as capture:
-        app = callable_application(Telemetry(tracer_provider=capture.provider))
+        app = callable_application(
+            Telemetry(sdk=SdkProviders(tracer_provider=capture.provider))
+        )
         key = UUID(int=1)
         with TestClient(app) as client:
             response = client.get(f"/callable/{key}")
@@ -518,7 +530,9 @@ def test_async_call_keeps_exception_classification_and_privacy(
     fail: str, status: int, event: str, span_status: StatusCode
 ) -> None:
     with SpanCapture() as capture:
-        app = callable_application(Telemetry(tracer_provider=capture.provider))
+        app = callable_application(
+            Telemetry(sdk=SdkProviders(tracer_provider=capture.provider))
+        )
         with TestClient(app, raise_server_exceptions=False) as client:
             assert (
                 client.get(f"/callable/{UUID(int=1)}?fail={fail}").status_code == status
@@ -536,7 +550,9 @@ def test_async_call_keeps_exception_classification_and_privacy(
 
 def test_async_call_cancellation_propagates_without_error() -> None:
     with SpanCapture() as capture:
-        app = callable_application(Telemetry(tracer_provider=capture.provider))
+        app = callable_application(
+            Telemetry(sdk=SdkProviders(tracer_provider=capture.provider))
+        )
 
         async def cancel() -> None:
             async with app.state.dishka_container() as request:
@@ -555,8 +571,9 @@ def call_with_port_metrics(meter: MeterProvider, exclude: bool) -> None:
     with SpanCapture() as capture:
         app = callable_application(
             Telemetry(
-                tracer_provider=capture.provider,
-                meter_provider=meter,
+                sdk=SdkProviders(
+                    tracer_provider=capture.provider, meter_provider=meter
+                ),
                 tracing=False,
                 metrics=False,
                 logs=False,
@@ -673,7 +690,7 @@ def test_duplicate_instrumentation_is_rejected(
 
 def test_websocket_controllers_export_independent_traces_before_disconnect() -> None:
     with SpanCapture() as capture:
-        options = Telemetry(tracer_provider=capture.provider)
+        options = Telemetry(sdk=SdkProviders(tracer_provider=capture.provider))
         router = Router(
             namespace="tasks",
             websocket=WebSocket("/ws", middleware=(options.websocket_middleware(),)),
@@ -759,7 +776,7 @@ def test_provider_scopes_caching_and_original_cleanup() -> None:
                     instrumentation=[Instrumentation(port=Repository)],
                 ),
             ),
-            telemetry=Telemetry(tracer_provider=capture.provider),
+            telemetry=Telemetry(sdk=SdkProviders(tracer_provider=capture.provider)),
         ).build(FastAPI())
 
         async def resolve() -> None:
@@ -783,8 +800,9 @@ def test_request_exclusion_suppresses_port_spans_and_metrics() -> None:
     with SpanCapture() as capture:
         app = application(
             Telemetry(
-                tracer_provider=capture.provider,
-                meter_provider=meter,
+                sdk=SdkProviders(
+                    tracer_provider=capture.provider, meter_provider=meter
+                ),
                 port_metrics=True,
                 exclude=lambda scope: True,
             )
@@ -804,7 +822,7 @@ def test_request_exclusion_suppresses_port_spans_and_metrics() -> None:
 
 def test_cancellation_propagates_without_error() -> None:
     with SpanCapture() as capture:
-        app = application(Telemetry(tracer_provider=capture.provider))
+        app = application(Telemetry(sdk=SdkProviders(tracer_provider=capture.provider)))
 
         async def cancel() -> None:
             async with app.state.dishka_container() as request:
@@ -824,7 +842,7 @@ def test_opt_out_of_problem_enrichment_and_port_spans() -> None:
     with SpanCapture() as capture:
         app = application(
             Telemetry(
-                tracer_provider=capture.provider,
+                sdk=SdkProviders(tracer_provider=capture.provider),
                 problem_details=False,
                 port_spans=False,
             )
@@ -847,7 +865,7 @@ def test_globals_set_in_lifespan_are_resolved_lazily() -> None:
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
         from fastapi_canon import Composition, Feature
-        from fastapi_canon.integrations.opentelemetry import Telemetry
+        from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
         from tests.fixtures.telemetry import SpanCapture
         from opentelemetry import trace
 
@@ -901,7 +919,7 @@ def test_named_components_keep_feature_ownership() -> None:
                     ],
                 ),
             ),
-            telemetry=Telemetry(tracer_provider=capture.provider),
+            telemetry=Telemetry(sdk=SdkProviders(tracer_provider=capture.provider)),
         ).build(FastAPI())
 
         async def resolve() -> None:
@@ -934,7 +952,7 @@ def test_declarations_and_disabled_composition_import_no_otel_runtime() -> None:
         for name in tuple(sys.modules):
             if name.startswith("opentelemetry"):
                 del sys.modules[name]
-        from fastapi_canon.integrations.opentelemetry import Telemetry, Instrumentation
+        from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry, Instrumentation
         class Port:
             async def run(self): pass
         class Dependencies(Provider):
