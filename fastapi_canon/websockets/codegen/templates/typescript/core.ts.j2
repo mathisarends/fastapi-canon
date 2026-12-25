@@ -1,4 +1,5 @@
-import {
+{% if app_sdk %}import { decodeFields, encodeFields } from "../fields.js";
+{% endif %}import {
   ApiError,
   type ApiErrorOptions,
   closeErrorCode,
@@ -1301,12 +1302,15 @@ export class WebSocketRefusedError extends WebSocketFailedError {}
         ));
       if (call !== undefined) call.transport = transport;
       if (controller.signal.aborted) throw controller.signal.reason;
-      return transport.request(route.method, payload, {
-        ...options,
+{% if app_sdk %}      const params = encodeFields("params", route.method, payload);
+      const result = await transport.request(route.method, params, {
+{% else %}      return transport.request(route.method, payload, {
+{% endif %}        ...options,
         metadata: hasMetadata ? metadata : undefined,
         signal: controller.signal,
       });
-    })();
+{% if app_sdk %}      return decodeFields("result", route.method, result);
+{% endif %}    })();
     return withTimeout(
       operation,
       this.#retryAttemptTimeoutMs,
@@ -1601,8 +1605,11 @@ export class WebSocketRefusedError extends WebSocketFailedError {}
         const result = await this.#controlRequest(
           transport,
           `${route.method}.open`,
-          params === undefined ? undefined : withoutUndefined(params),
-          route.connection,
+{% if app_sdk %}          params === undefined
+            ? undefined
+            : encodeFields("params", route.method, withoutUndefined(params)),
+{% else %}          params === undefined ? undefined : withoutUndefined(params),
+{% endif %}          route.connection,
           signal,
         );
         if (
@@ -1685,8 +1692,9 @@ export class WebSocketRefusedError extends WebSocketFailedError {}
           if (!("payload" in values)) {
             throw new WebSocketTransportError("Stream message has no payload");
           }
-          yield values.payload as Payload;
-        }
+{% if app_sdk %}          yield decodeFields("payload", route.method, values.payload) as Payload;
+{% else %}          yield values.payload as Payload;
+{% endif %}        }
         if (!this.#closed && !signal?.aborted)
           throw new WebSocketTransportError(
             "Message stream ended without completion",

@@ -232,6 +232,12 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   For example, use `get({ projectId: 42, includeMembers: true })` and
   `xRequestId` for `X-Request-ID`. Resolve conflicting aliases in the contract.
   URLs and header names sent to the service stay unchanged.
+- Use camelCase in TypeScript SDK models, request bodies, response fields,
+  error extensions, stream events and typed WebSocket messages. For example,
+  replace `api.projects.cancel({ project_id: 1 })` with
+  `api.projects.cancel({ projectId: 1 })` and `result.owner_id` with
+  `result.ownerId`. Regenerate the SDK after resolving any field collisions.
+  Keep dictionary keys, validation paths and raw JSON messages unchanged.
 
 ### Added
 

@@ -5,7 +5,7 @@ from urllib.parse import unquote
 from pydantic import JsonValue
 
 from fastapi_canon.codegen.errors import ClientNameError, UnsupportedContractError
-from fastapi_canon.codegen.identifiers import schema_name
+from fastapi_canon.codegen.identifiers import schema_name, typescript_fields
 from fastapi_canon.codegen.models import SdkModels
 from fastapi_canon.codegen.schema_emitter import SchemaEmitter
 from fastapi_canon.sse.codegen import resolve_pointer, resolve_ref
@@ -33,7 +33,8 @@ class SchemaTypes:
         for raw, name in sorted(models.names.items()):
             schema = models.schemas[raw]
             if base := models.embedded.get(raw):
-                keys = " | ".join(json.dumps(key) for key in schema["properties"])
+                properties = typescript_fields(schema["properties"], owner=name)
+                keys = " | ".join(json.dumps(key) for key in properties.values())
                 shape = f"globalThis.Pick<{models.names[base]}, {keys}> & {{status?: never; [key: string]: unknown}}"
             else:
                 shape = self.expression(schema, prefix="")
@@ -70,8 +71,13 @@ class SchemaTypes:
             return {"anyOf": [node, {"type": "null"}]}
         if "properties" in node:
             hidden = "writeOnly" if use == "output" else "readOnly"
+            names = typescript_fields(
+                node["properties"], owner=node.get("title", "object")
+            )
+            if "required" in node:
+                node["required"] = [names.get(key, key) for key in node["required"]]
             node["properties"] = {
-                key: value
+                names[key]: value
                 for key, value in node["properties"].items()
                 if hidden not in self._annotations(value)
             }

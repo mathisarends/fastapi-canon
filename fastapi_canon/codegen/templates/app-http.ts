@@ -1,3 +1,4 @@
+import { decodeFields, encodeFields } from "./fields.js";
 import { HttpError } from "./http-errors.js";
 export { HttpError } from "./http-errors.js";
 import {
@@ -23,6 +24,7 @@ export interface HttpConfig {
 
 /** The caller's options with what a generated method adds to them. */
 export interface HttpRequest extends HttpOptions {
+  operation?: string;
   /** Query parameters by wire name; an array repeats its name. */
   query?: Record<string, unknown>;
   /** Header parameters by wire name; they replace the caller's headers. */
@@ -138,7 +140,13 @@ export function createHttp(config: HttpConfig, lifetime: AbortSignal) {
       }
       throw error;
     }
-    return (await decoded(method, response, { accept, signal })) as T;
+    const value = await decoded(method, response, { accept, signal });
+    return decodeFields(
+      "response",
+      request.operation ?? "",
+      value,
+      `${response.status}:${mediaType(response)}`,
+    ) as T;
   }
   const verb =
     (method: string) =>
@@ -234,6 +242,7 @@ function requestBody(
     value = value.value;
   }
   const media = name.split(";")[0]!.trim().toLowerCase();
+  value = encodeFields("body", request.operation ?? "", value, media);
   if (media === "multipart/form-data") {
     const form = new FormData();
     for (const [k, v] of formFields(value)) {

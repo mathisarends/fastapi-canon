@@ -1,5 +1,6 @@
 import json
 import re
+from dataclasses import replace
 from importlib.resources import files
 from itertools import chain
 
@@ -136,14 +137,22 @@ def generate_typescript(
     def event_policy(operation: Operation) -> str | None:
         return _event_policy(contract, operation)
 
+    def public_type(item: Type, prefix: str = "") -> str:
+        value = _client_fields(item) if shared_models is not None else item
+        return _render_type(value, prefix)
+
+    def error_type(operation: Operation) -> str:
+        types = {public_type(error.type, prefix="Types.") for error in operation.errors}
+        return " | ".join(sorted(types))
+
     add_filters(
         env,
-        ts_type=_render_type,
+        ts_type=public_type,
         json=json.dumps,
         pascal=pascal,
         input_name=input_name,
         required=_required,
-        error_type=_error_type,
+        error_type=error_type,
         path=_path,
         operation_doc=documentation,
         event_policy=event_policy,
@@ -181,7 +190,7 @@ def generate_typescript(
                     f"export type {name} = {type_.target};"
                 )
             case _:
-                declarations.append(f"export type {name} = {_render_type(type_)};")
+                declarations.append(f"export type {name} = {public_type(type_)};")
     output["types.ts"] = "\n".join([_HEADER, _JSON, "", *declarations]) + "\n"
     for template in ("sse.ts", "errors.ts"):
         output[f"transport/{template}"] = (
@@ -246,6 +255,7 @@ def generate_typescript(
             functions.append("setHeader")
         output[f"{directory}/api.ts"] = env.get_template("typescript/api.ts.j2").render(
             operations=operations,
+            app_sdk=shared_models is not None,
             functions=functions,
             factory=factory,
             children=children,
@@ -338,6 +348,24 @@ def _required(operation: Operation) -> bool:
     )
 
 
-def _error_type(operation: Operation) -> str:
-    types = {_render_type(error.type, prefix="Types.") for error in operation.errors}
-    return " | ".join(sorted(types))
+def _client_fields(item: Type) -> Type:
+    match item:
+        case Array():
+            return Array(_client_fields(item.item))
+        case Union():
+            return replace(item, members=tuple(map(_client_fields, item.members)))
+        case Intersection():
+            return Intersection(tuple(map(_client_fields, item.members)))
+        case Object():
+            fields = tuple(
+                replace(
+                    field, name=identifier(field.name), type=_client_fields(field.type)
+                )
+                for field in item.fields
+            )
+            additional = (
+                _client_fields(item.additional) if item.additional is not None else None
+            )
+            return replace(item, fields=fields, additional=additional)
+        case _:
+            return item

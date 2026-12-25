@@ -123,6 +123,13 @@ parameters and external references.
 To feed another generator with Canon's method names, read `operations` in
 `.canon-app-sdk.json`. It maps each operation to its route and client method.
 
+## Field names
+
+Pass `api.projects.get({ projectId: 42, includeMembers: true })` for
+`project_id` and `include_members`. Read declared fields like `project.ownerId`
+in responses, events and error extensions. Keep dictionary keys as supplied,
+for example `project.labels["external_id"]`. Validation paths use wire names.
+
 ## Problems
 
 Import `ApiError` from the SDK root. When `error instanceof ApiError`, branch on
@@ -138,7 +145,7 @@ switch (problem?.code) {
   case "home_rejected":
     return show(problem.reason);
   case "device_not_found":
-    return show(problem.device_id);
+    return show(problem.deviceId);
 }
 ```
 

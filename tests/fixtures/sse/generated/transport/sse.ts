@@ -35,6 +35,7 @@ export interface StreamRequest {
   headers?: HeadersInit | undefined;
   body?: string | undefined;
   events?: EventPolicy | undefined;
+  decode?: (value: unknown) => unknown;
   canonStream?: boolean | undefined;
 }
 
@@ -336,7 +337,7 @@ export async function* stream<T>(
           }
           if (idleTimeout !== undefined) clearTimeout(idleTimeout);
           if (item.done) return;
-          yield item.value;
+          yield request.decode ? request.decode(item.value) as T : item.value;
         }
       } finally {
         await iterator.return?.();

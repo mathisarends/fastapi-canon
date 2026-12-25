@@ -103,7 +103,7 @@ def render_files(
     if ir.binary_streams:
         files["streams.ts"] = renderer.streams()
     if ir.sockets:
-        files["sockets.ts"] = renderer.sockets()
+        files["sockets.ts"] = renderer.sockets(app_sdk=shared_models is not None)
     for binding in bound.values():
         files[f"bindings/{binding.module}.ts"] = renderer.module(binding.source.strip())
     files["transport.ts"] = renderer.transport()
@@ -227,9 +227,10 @@ class _Renderer:
             )
         )
 
-    def sockets(self) -> str:
+    def sockets(self, *, app_sdk: bool) -> str:
         body = self._template(
             "sockets",
+            app_sdk=app_sdk,
             sockets=self._ir.sockets,
         )
         bound = [

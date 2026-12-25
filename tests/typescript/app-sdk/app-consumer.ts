@@ -36,7 +36,7 @@ export async function useApplication(
     { projectId: project.id, xStreamTag: "test" },
     { signal },
   );
-  const params: CancelPayload = { project_id: project.id };
+  const params: CancelPayload = { projectId: project.id };
   await api.projects.cancel(params, { signal });
   const code: "project_missing" = problemCodes.projectMissing;
   // @ts-expect-error The server expects a numeric project ID.

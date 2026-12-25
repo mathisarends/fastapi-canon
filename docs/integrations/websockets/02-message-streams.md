@@ -87,7 +87,7 @@ in your application.
 ## Generated TypeScript
 
 ```typescript
-await using updates = await client.jobs.progress({ job_id: "report" });
+await using updates = await client.jobs.progress({ jobId: "report" });
 for await (const update of updates) {
   console.log(update.percent);
 }
@@ -143,7 +143,7 @@ async with client.jobs.progress(job_id="report", on_reopen=load_snapshot) as upd
 
 ```typescript
 await using updates = await client.jobs.progress(
-  { job_id: "report" },
+  { jobId: "report" },
   { onReopen: loadSnapshot },
 );
 await loadSnapshot();
