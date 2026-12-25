@@ -50,7 +50,7 @@ app = Composition(
 Agents see one endpoint at `/mcp` with the tool `portfolio_get_portfolio`;
 injected parameters are hidden from the input schema. Each call gets its own
 request scope. The endpoint opens only when the composition enables `Mcp()`.
-`Composition(prefix="/api/v1")` moves it to `/api/v1/mcp`.
+`Composition(prefix="/api/v1")` serves `/api/v1/mcp`.
 
 `@mcp.resource("portfolio://{portfolio_id}")` and `@mcp.prompt` declare resources
 and prompts. The router namespace becomes part of each name, with `_` for dots.
