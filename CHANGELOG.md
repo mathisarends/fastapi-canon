@@ -334,6 +334,11 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   and `middleware.dependencies` with `providers.http`, `providers.websocket`,
   `providers.webrtc`, `providers.mcp`, `providers.lifespan` and
   `providers.middleware` respectively. Keep the existing colon-separated details.
+- In the reference service, import `composition` from `app.main`. Replace
+  `create_app(database=db, telemetry=options)` with
+  `create_app(selected)` in tests, where `selected = composition.for_test(
+  features=["tasks"], database=db, telemetry=options)`.
+  Set `DATABASE_URL` before importing the service.
 
 ### Added
 

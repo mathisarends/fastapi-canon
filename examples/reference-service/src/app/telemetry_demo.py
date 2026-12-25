@@ -3,11 +3,12 @@ import os
 from abc import ABC, abstractmethod
 from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from dataclasses import replace
 
 import httpx2
 from dishka import Provider, Scope, provide
 from fastapi import FastAPI
-from fastapi_canon import Composition, ErrorOptions, Feature, Inject, Router
+from fastapi_canon import Composition, Feature, Inject, Router
 from fastapi_canon.integrations.database import Database
 from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
 from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
@@ -20,8 +21,7 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.sdk.trace.sampling import ParentBased, TraceIdRatioBased
 from starlette.types import Lifespan
 
-from .main import FEATURES, configured_database
-from .presentation import health
+from .main import composition, create_app
 from .telemetry_logging import export_python_logs
 
 logger = logging.getLogger(__name__)
@@ -106,18 +106,14 @@ def create_tasks_app(  # smelt: ignore[visibility/prefer-private-symbol] -- exte
     notifier_client: NotifierClientFactory = _notifier_client,
 ) -> FastAPI:
     options, lifecycle = telemetry("tasks")
-    app = FastAPI(title="Canon telemetry: tasks", lifespan=lifecycle)
-    app.include_router(health.router)
-    composition = Composition(
-        features=(*FEATURES, _notification_feature(notifier_client)),
-        database=database if database is not None else configured_database(),
+    plan = replace(
+        composition,
+        features=(*composition.features, _notification_feature(notifier_client)),
+        database=database if database is not None else composition.database,
         telemetry=options,
         request_logging=True,
-        errors=ErrorOptions(type_base="https://api.example.test/problems"),
-        prefix="/api/v1",
     )
-    composition.build(app)
-    return app
+    return create_app(plan, title="Canon telemetry: tasks", lifespan=lifecycle)
 
 
 # smelt: ignore-next[visibility/prefer-private-symbol] -- external API
@@ -126,12 +122,12 @@ def create_notifier_app(
     telemetry: TelemetryFactory = _telemetry,
 ) -> FastAPI:
     options, lifecycle = telemetry("notifier")
-    composition = Composition(
+    notifier = Composition(
         features=(Feature(name="notifications", routers=(_notifier_router(),)),),
         telemetry=options,
         request_logging=True,
     )
-    return composition.build(
+    return notifier.build(
         FastAPI(title="Canon telemetry: notifier", lifespan=lifecycle)
     )
 

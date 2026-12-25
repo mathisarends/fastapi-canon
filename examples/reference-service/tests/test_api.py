@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from collections.abc import AsyncIterator
 from pathlib import Path
 from uuid import UUID
@@ -11,22 +13,42 @@ from httpx import ASGITransport, AsyncClient
 
 from app.application import CurrentUser
 from app.features.tasks.application import TaskService
-from app.main import create_app
+from app.main import composition, create_app
+
+
+def test_composition_passes_preflight() -> None:
+    assert (
+        main(
+            [
+                "check",
+                "composition",
+                "--composition",
+                "app.main:composition",
+                "--require-complete",
+            ]
+        )
+        == 0
+    )
 
 
 def test_checked_in_migrations_match_the_task_model(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'deployment.db'}")
-    command = ["db", "--app", "app.main:create_app"]
-    assert main([*command, "upgrade", "head"]) == 0
-    assert main([*command, "check"]) == 0
+    deployment = tmp_path / "deployment.db"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{deployment}")
+    command = [sys.executable, "-m", "fastapi_canon", "db"]
+    service = Path(__file__).resolve().parents[1]
+    subprocess.run([*command, "upgrade", "head"], cwd=service, check=True, timeout=30)
+    assert deployment.is_file()
+    subprocess.run([*command, "check"], cwd=service, check=True, timeout=30)
 
 
 @pytest.fixture
 def application(monkeypatch: pytest.MonkeyPatch) -> FastAPI:
     monkeypatch.setenv("AUTHENTICATION_LOCAL_USER_ID", str(UUID(int=1)))
-    return create_app(database=Database.for_test())
+    return create_app(
+        composition.for_test(features=["tasks"], database=Database.for_test())
+    )
 
 
 @pytest.fixture
