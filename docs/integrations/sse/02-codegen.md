@@ -48,11 +48,10 @@ Save the document as `contracts/openapi.json` next to the configuration and omit
 | --- | --- |
 | `projects.events` | `client.projects.events` |
 | `projects.members.updates` | `client.projects.members.updates` |
-| `events` with the tag `projects` | `client.projects.events` |
-| `events` without a tag | `client.streams.events` |
+| `events`, with or without tags | `client.events` |
 
-A few top-level groups, such as `client` and `runtime`, are reserved. Generation
-fails with the conflicting name.
+Set `Router(namespace="projects")` to place the stream under `client.projects`.
+Avoid names that collide with another operation or namespace.
 
 To generate only some event streams, set `include-operations = ["operation_id"]` on the
 target.
@@ -103,7 +102,7 @@ async for event in client.runs.run_events(run_id="run_abc", options=options):
 ```
 
 ```typescript
-for await (const event of client.agentRuns.streamRunEvents(
+for await (const event of client.streamRunEvents(
   { runId: "run_abc" }, { unknownEvents: "ignore" },
 )) {
   handle(event);

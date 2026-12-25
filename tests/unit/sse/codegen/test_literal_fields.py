@@ -64,7 +64,7 @@ def test_readable_typescript_preserves_union_intersection_precedence(tmp_path):
         tmp_path,
         generate_typescript(contract),
         'import type { Client } from "./index.js";\n'
-        'type Event = ReturnType<Client["streams"]["events"]> '
+        'type Event = ReturnType<Client["events"]> '
         "extends AsyncIterable<infer E> ? E : never;\n"
         'export const valid: Event = "text";\n'
         "// @ts-expect-error: number is excluded by the intersection\n"

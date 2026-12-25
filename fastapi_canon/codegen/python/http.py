@@ -15,6 +15,7 @@ from fastapi_canon.codegen.http_contract import (
     http_endpoints,
 )
 from fastapi_canon.codegen.identifiers import (
+    operation_path,
     python_identifier,
     schema_name,
 )
@@ -25,11 +26,10 @@ from fastapi_canon.sse.codegen import (
     PythonModels,
     Reference,
     Scalar,
-    client_path,
     resolve_ref,
 )
 
-FEATURE_IMPORTS = {
+NAMESPACE_IMPORTS = {
     "collections.abc": ("AsyncIterable", "AsyncIterator", "Mapping"),
     "contextlib": ("AbstractAsyncContextManager", "asynccontextmanager"),
     "types": ("NoneType",),
@@ -52,7 +52,7 @@ _FEATURE_NAMES = {
     "Future",
     "WebSocketClient",
     "WebSocketConnectionState",
-    *chain.from_iterable(FEATURE_IMPORTS.values()),
+    *chain.from_iterable(NAMESPACE_IMPORTS.values()),
 }
 
 
@@ -153,7 +153,7 @@ class _HttpMethod:
         endpoint = self._endpoint
         source = endpoint.source
         hint = schema_name(source)
-        group, member = client_path(source, endpoint.tags)
+        path = operation_path(source)
         signature = []
         parameters: dict[str, list[str]] = {"path": [], "query": [], "header": []}
         if endpoint.request:
@@ -199,7 +199,7 @@ class _HttpMethod:
         )
         return PythonMethod(
             source="http:" + source,
-            path=tuple(map(python_identifier, (*group, member))),
+            path=tuple(map(python_identifier, path)),
             imports=frozenset(self._imports),
             models=frozenset(self._model_names),
             signature=tuple(signature),

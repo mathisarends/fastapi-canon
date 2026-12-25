@@ -41,6 +41,13 @@ await assert.rejects(offline.terminal.connect(), (error) => {
 });
 await offline.close();
 try {
+  assert.equal(await api.health(), "available");
+  assert.equal(await api.jobs.signal(), "ready");
+  const ticks = [];
+  for await (const tick of api.ticks()) ticks.push(tick.data);
+  assert.deepEqual(ticks, ["tick"]);
+  assert.equal(sockets.length, 0);
+  assert.equal(await api.ping(), "pong");
   assert.deepEqual(await api.jobs.list(), ["build"]);
   assert.equal(sockets.length, 1);
 

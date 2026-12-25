@@ -6,8 +6,8 @@ from fastapi_canon.codegen.models import SdkModels
 from fastapi_canon.codegen.operations import SdkOperations
 
 from .contracts import render_transports
-from .features import features
 from .namespace import namespace
+from .namespaces import namespaces
 from .operations import http_operations
 from .package import index_module, package_files
 from .runtime import runtime_files
@@ -33,7 +33,7 @@ def typescript_files(
     return {
         **transports.files,
         **package_files(target.options.get("package-name", "app-client")),
-        **features(namespace(operations, names)),
+        **namespaces(namespace(operations, names)),
         **runtime_files(transports.flags, models),
         "src/models.ts": types.definitions(),
         "src/index.ts": index_module(documents, transports),

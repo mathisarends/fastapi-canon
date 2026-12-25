@@ -105,7 +105,7 @@ def websocket_transport(
             arguments = (Argument(text=f"...args: Parameters<{method}>"),)
             passed = "...args"
         body = call(
-            "return this.websocket().then",
+            "return Resource.context(this).websocket().then",
             [f"(c) => c.{member}({passed})"],
             BODY_INDENT,
         )
@@ -114,7 +114,7 @@ def websocket_transport(
             session, connection = op.session, op.connection
         result.operations.append(
             SdkOperation(
-                path=path if len(path) > 1 else ("websocket", *path),
+                path=path,
                 source="websocket:" + op.wire_name,
                 session=None
                 if session is None

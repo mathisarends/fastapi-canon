@@ -13,7 +13,7 @@ for (const mode of ["break", "abort"] as const) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 3000);
   try {
-    const events = client.compat.openStream({ streamId: id }, { signal: controller.signal });
+    const events = client.openStream({ streamId: id }, { signal: controller.signal });
     if (mode === "break") {
       for await (const event of events) {
         if (event.n !== 1) throw new Error("Wrong first event");
@@ -44,22 +44,22 @@ for (const mode of ["break", "abort"] as const) {
   }
 }
 
-for await (const event of client.fixtures.nestedEvents({ itemId: 42, labels: ["a b", "c&d"], xTrace: "trace" })) {
+for await (const event of client.nestedEvents({ itemId: 42, labels: ["a b", "c&d"], xTrace: "trace" })) {
   if (event.type === "nested" && (event.metadata.labels.join("|") !== "a b|c&d" || event.metadata.note !== "trace")) {
     throw new Error("Wire values changed");
   }
 }
-for await (const event of client.compat.created()) {
+for await (const event of client.created()) {
   if (event.n !== 2) throw new Error("Custom success status failed");
 }
 
 for (const input of [{}, { limit: null, xLimit: null }, { limit: 2, xLimit: 3 }]) {
-  for await (const event of client.compat.nullableParameters(input)) {
+  for await (const event of client.nullableParameters(input)) {
     if (event.n !== ((input.limit ?? 0) + (input.xLimit ?? 0))) throw new Error("Nullable parameter serialization failed");
   }
 }
-assert.throws(() => client.compat.requiredNullableParameters({ limit: null, xLimit: 1 }), /Required query parameter limit/);
-assert.throws(() => client.compat.requiredNullableParameters({ limit: 1, xLimit: null }), /Required header parameter x-limit/);
-for await (const event of client.compat.requiredNullableParameters({ limit: 2, xLimit: 3 })) {
+assert.throws(() => client.requiredNullableParameters({ limit: null, xLimit: 1 }), /Required query parameter limit/);
+assert.throws(() => client.requiredNullableParameters({ limit: 1, xLimit: null }), /Required header parameter x-limit/);
+for await (const event of client.requiredNullableParameters({ limit: 2, xLimit: 3 })) {
   assert.equal(event.n, 5);
 }

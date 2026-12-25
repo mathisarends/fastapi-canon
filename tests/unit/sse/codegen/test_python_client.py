@@ -66,9 +66,7 @@ async def test_failed_error_body_preserves_status_response_and_cause(chunks):
         Client("http://example.test", http_client=http) as client,
     ):
         with pytest.raises(HttpError) as raised:
-            _ = [
-                event async for event in client.agent_runs.stream_run_events(run_id="x")
-            ]
+            _ = [event async for event in client.stream_run_events(run_id="x")]
         assert raised.value.status == 503
         assert raised.value.response.headers["X-Error"] == "upstream"
         assert isinstance(raised.value.__cause__, httpx.ReadError)
@@ -93,9 +91,7 @@ async def test_http_errors_keep_json_text_empty_details_and_close(payload, detai
         Client("http://example.test", http_client=http) as client,
     ):
         with pytest.raises(HttpError) as raised:
-            _ = [
-                event async for event in client.agent_runs.stream_run_events(run_id="x")
-            ]
+            _ = [event async for event in client.stream_run_events(run_id="x")]
         assert raised.value.details == details
         assert raised.value.status == 403
         assert source.closed
@@ -110,9 +106,7 @@ async def test_error_diagnostics_stop_at_64_kib_and_close():
         Client("http://example.test", http_client=http) as client,
     ):
         with pytest.raises(HttpError) as raised:
-            _ = [
-                event async for event in client.agent_runs.stream_run_events(run_id="x")
-            ]
+            _ = [event async for event in client.stream_run_events(run_id="x")]
         assert raised.value.details == "x" * 65536
         assert raised.value.__cause__ is None
         assert source.closed
@@ -140,9 +134,7 @@ async def test_unusable_answers_close_responses(media, payload, message):
         Client("http://example.test", http_client=http) as client,
     ):
         with pytest.raises(ProtocolError, match=message):
-            _ = [
-                event async for event in client.agent_runs.stream_run_events(run_id="x")
-            ]
+            _ = [event async for event in client.stream_run_events(run_id="x")]
         assert source.closed
 
 
@@ -155,9 +147,7 @@ async def test_connect_failure_retains_original_cause():
         Client("http://example.test", http_client=http) as client,
     ):
         with pytest.raises(TransportError) as raised:
-            _ = [
-                event async for event in client.agent_runs.stream_run_events(run_id="x")
-            ]
+            _ = [event async for event in client.stream_run_events(run_id="x")]
         assert isinstance(raised.value.__cause__, httpx.ConnectError)
 
 
@@ -173,7 +163,7 @@ async def test_read_failure_after_an_event_closes_response():
         ) as http,
         Client("http://example.test", http_client=http) as client,
     ):
-        events = client.agent_runs.stream_run_events(run_id="x")
+        events = client.stream_run_events(run_id="x")
         assert (await anext(events)).run_id == "ok"
         with pytest.raises(TransportError) as raised:
             await anext(events)
@@ -287,9 +277,7 @@ async def test_python_generated_requests_models_errors_and_client_ownership():
         ) as client:
             events = [
                 event
-                async for event in client.agent_runs.stream_run_events(
-                    run_id="a/b ?", delay=0
-                )
+                async for event in client.stream_run_events(run_id="a/b ?", delay=0)
             ]
             assert events[0].type == "run.completed"
             assert isinstance(events[0].type, StrEnum)
@@ -298,7 +286,7 @@ async def test_python_generated_requests_models_errors_and_client_ownership():
             assert requests[-1].url.raw_path == b"/v1/runs/a%2Fb%20%3F/events?delay=0"
             events = [
                 event
-                async for event in client.agent_runs.stream_prompt(
+                async for event in client.stream_prompt(
                     run_id="ok", body=RunRequest(prompt="Hello")
                 )
             ]
@@ -308,10 +296,7 @@ async def test_python_generated_requests_models_errors_and_client_ownership():
         assert not http.is_closed
         async with Client("http://example.test", http_client=http) as client:
             with pytest.raises(HttpError) as raised:
-                _ = [
-                    event
-                    async for event in client.agent_runs.stream_run_events(run_id="x")
-                ]
+                _ = [event async for event in client.stream_run_events(run_id="x")]
             assert raised.value.status == 403
             assert raised.value.details == {"detail": "Denied"}
 
@@ -348,7 +333,7 @@ async def test_request_timeouts_inherit_override_or_disable(options, expected):
             len(
                 [
                     event
-                    async for event in client.agent_runs.stream_run_events(
+                    async for event in client.stream_run_events(
                         run_id="ok", options=options
                     )
                 ]
@@ -378,9 +363,7 @@ async def test_python_stream_close_cancellation_and_validation():
                     with pytest.raises(EventStreamParseError):
                         _ = [
                             event
-                            async for event in client.agent_runs.stream_run_events(
-                                run_id="x"
-                            )
+                            async for event in client.stream_run_events(run_id="x")
                         ]
                 assert source.closed
         source = Chunks(
@@ -398,12 +381,12 @@ async def test_python_stream_close_cancellation_and_validation():
             ) as http,
             Client("http://example.test", http_client=http) as client,
         ):
-            events = client.agent_runs.stream_run_events(run_id="x")
+            events = client.stream_run_events(run_id="x")
             assert (await anext(events)).type == "token.delta"
             await events.aclose()
             assert source.closed
             source.closed = False
-            events = client.agent_runs.stream_run_events(run_id="x")
+            events = client.stream_run_events(run_id="x")
             await anext(events)
             task = asyncio.create_task(anext(events))
             await asyncio.sleep(0)

@@ -15,6 +15,7 @@ from .generators import (
     load_generator,
 )
 from .identifiers import (
+    operation_path,
     pascal_case,
     python_identifier,
     schema_name,
@@ -40,6 +41,7 @@ __all__ = [
     "UnsupportedContractError",
     "contract_kinds",
     "load_generator",
+    "operation_path",
     "pascal_case",
     "problem_runtime",
     "python_identifier",

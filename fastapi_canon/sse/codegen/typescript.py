@@ -197,22 +197,22 @@ def generate_typescript(
             .joinpath(f"templates/{template}")
             .read_text(encoding="utf-8")
         )
-    grouped: dict[tuple[str, ...], list[Operation]] = {}
+    by_namespace: dict[tuple[str, ...], list[Operation]] = {}
     directories: dict[tuple[str, ...], str] = {}
     for operation in contract.operations:
-        keys = tuple(identifier(part) for part in operation.group)
+        keys = tuple(identifier(part) for part in operation.namespace)
         parts = operation.directory.split("/")
         for depth in range(1, len(keys) + 1):
-            grouped.setdefault(keys[:depth], [])
+            by_namespace.setdefault(keys[:depth], [])
             directories[keys[:depth]] = "/".join(parts[:depth])
-        grouped[keys].append(operation)
+        by_namespace.setdefault(keys, []).append(operation)
     factories = {
         keys: "create" + "".join(key[:1].upper() + key[1:] for key in keys) + "Api"
-        for keys in grouped
+        for keys in by_namespace
     }
     if len(set(factories.values())) != len(factories):
-        raise ContractError("Client group factory name collision")
-    groups: list[dict[str, str]] = []
+        raise ContractError("Client namespace factory name collision")
+    namespaces: list[dict[str, str]] = []
     exports = [
         _HEADER,
         'export { createClient } from "./client.js";',
@@ -226,20 +226,20 @@ def generate_typescript(
         "EventStreamError, EventStreamParseError } "
         'from "./transport/errors.js";',
     ]
-    for keys, operations in sorted(grouped.items()):
+    for keys, operations in sorted(by_namespace.items()):
         operations.sort(key=lambda operation: operation.name)
-        directory = directories[keys]
+        directory = f"namespaces/{directories[keys]}" if keys else "_root"
         factory = factories[keys]
         if len(keys) == 1:
-            groups.append(dict(name=keys[0], factory=factory, directory=directory))
+            namespaces.append(dict(name=keys[0], factory=factory, directory=directory))
         children = [
             dict(
                 name=child[-1],
                 factory=factories[child],
                 directory=directories[child].rsplit("/", 1)[-1],
             )
-            for child in sorted(grouped)
-            if len(child) == len(keys) + 1 and child[:-1] == keys
+            for child in sorted(by_namespace)
+            if len(child) > 1 and child[:-1] == keys
         ]
         functions = ["stream"]
         locations = {
@@ -257,13 +257,13 @@ def generate_typescript(
             functions=functions,
             factory=factory,
             children=children,
-            root="../" * len(keys),
+            root="../" * (len(keys) + 1),
         )
         if operations:
             output[f"{directory}/index.ts"] = _HEADER + 'export * from "./api.js";\n'
             exports.append(f'export type * from "./{directory}/api.js";')
     output["client.ts"] = env.get_template("typescript/client.ts.j2").render(
-        groups=groups
+        namespaces=namespaces, root=factories.get(())
     )
     output["index.ts"] = "\n".join(exports) + "\n"
     return output

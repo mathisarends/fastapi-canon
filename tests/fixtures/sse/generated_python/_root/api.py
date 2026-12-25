@@ -10,7 +10,7 @@ from .. import models as Models
 from ..runtime import RequestOptions, Transport, append_query, encode_path, set_header, validate_parameter as _validate_parameter
 
 
-class FixturesApi:
+class Api:
     _nested_events_x_trace_adapter = TypeAdapter(Models.NestedEventsXTrace)
     _nested_events_item_id_adapter = TypeAdapter(int)
     _nested_events_labels_adapter = TypeAdapter(Models.NestedEventsLabels)

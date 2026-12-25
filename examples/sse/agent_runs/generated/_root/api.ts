@@ -21,7 +21,7 @@ export type StreamRunEventsErrorBody = Types.InternalServerProblem | Types.Reque
 /** @deprecated Use StreamRunEventsErrorBody for response bodies. */
 export type StreamRunEventsError = StreamRunEventsErrorBody;
 
-export function createAgentRunsApi(client: ClientOptions) {
+export function createApi(client: ClientOptions) {
   return {
     /**
      * Stream Prompt

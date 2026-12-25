@@ -31,8 +31,11 @@ from .websocket.internal import ClientConnection
 from .websocket.sockets import SOCKETS, SocketName, resolve_socket_endpoint
 {% endif %}
 {% endif %}
-{% for feature, name in features.items() %}
-from .features.{{ feature }} import {{ name }}
+{% if root %}
+from .namespaces._root import Api as _Root
+{% endif %}
+{% for namespace, name in namespaces.items() %}
+from .namespaces.{{ namespace }} import {{ name }}
 {% endfor %}
 
 
@@ -140,7 +143,7 @@ class Context:
 {% endif %}
 
 
-class {{ target.client_name }}:
+class {{ target.client_name }}{% if root %}(_Root){% endif %}:
     def __init__(
         self,
         base_url: str,
@@ -160,8 +163,11 @@ class {{ target.client_name }}:
 {% endif %}
             timeout_seconds=timeout_seconds,
         )
-{% for feature, name in features.items() %}
-        self.{{ feature }} = {{ name }}(self._ctx)
+{% if root %}
+        super().__init__(self._ctx)
+{% endif %}
+{% for namespace, name in namespaces.items() %}
+        self.{{ namespace }} = {{ name }}(self._ctx)
 {% endfor %}
 
     async def aclose(self) -> None:

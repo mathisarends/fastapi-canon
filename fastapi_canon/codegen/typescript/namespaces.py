@@ -18,32 +18,43 @@ _IMPORTS = {
 }
 
 
-def features(tree: Namespace) -> dict[str, str]:
+def namespaces(tree: Namespace) -> dict[str, str]:
     imports = import_lines(["makeContext", "type ClientOptions"], "./context.js")
     fields = []
     members = []
     result = {}
-    for feature, methods in sorted(tree.items()):
-        assert isinstance(methods, dict)
-        api = _class_name((feature,))
-        imports += import_lines([api], f"./features/{feature}.js")
-        fields.append(f"  readonly {feature}: {api};")
-        members.append(f"    {feature}: new {api}(ctx),")
-        result[f"src/features/{feature}.ts"] = _feature(feature, methods)
+    root: Namespace = {}
+    for namespace, methods in sorted(tree.items()):
+        if isinstance(methods, SdkOperation):
+            root[namespace] = methods
+            fields.append(f'  readonly {namespace}: Root["{namespace}"];')
+            members.append(f"    {namespace}: root.{namespace}.bind(root),")
+        else:
+            assert isinstance(methods, dict)
+            api = _class_name((namespace,))
+            imports += import_lines([api], f"./namespaces/{namespace}.js")
+            fields.append(f"  readonly {namespace}: {api};")
+            members.append(f"    {namespace}: new {api}(ctx),")
+            result[f"src/namespaces/{namespace}.ts"] = _namespace((namespace,), methods)
+    if root:
+        imports += import_lines(["Api as Root"], "./namespaces/_root.js")
+        result["src/namespaces/_root.ts"] = _namespace((), root)
     result["src/client.ts"] = "\n".join(
         [
             *imports,
             "",
-            "export interface Client {",
+            "export interface Client extends AsyncDisposable {",
             *fields,
             "  close(): Promise<void>;",
             "}",
             "",
             "export function createClient(config: ClientOptions): Client {",
             "  const ctx = makeContext(config);",
+            *(["  const root = new Root(ctx);"] if root else []),
             "  return {",
             *members,
             "    close: ctx.close,",
+            "    [Symbol.asyncDispose]: ctx.close,",
             "  };",
             "}",
             "",
@@ -52,10 +63,10 @@ def features(tree: Namespace) -> dict[str, str]:
     return result
 
 
-def _feature(feature: str, methods: Namespace) -> str:
+def _namespace(path: tuple[str, ...], methods: Namespace) -> str:
     used: set[str] = set()
     classes: dict[str, list[str]] = {}
-    _class((feature,), methods, classes=classes, used=used)
+    _class(path, methods, classes=classes, used=used)
     if "path" in used:
         used.discard("http")
     context = ["Resource"]

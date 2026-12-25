@@ -57,7 +57,7 @@ def test_ir_and_types_are_typed_and_streams_only():
         "stream_run_events",
         "stream_prompt",
     }
-    assert all(op.group == ("agentRuns",) for op in contract.operations)
+    assert all(op.namespace == () for op in contract.operations)
     event = next(
         declaration
         for declaration in contract.declarations
@@ -69,7 +69,7 @@ def test_ir_and_types_are_typed_and_streams_only():
     files = generate_typescript(contract)
     assert files == generate_typescript(build_ir(export_schema(app)))
     assert '"token.delta"' in files["types.ts"]
-    assert "AsyncIterable<Types.RunEvent>" in files["agent-runs/api.ts"]
+    assert "AsyncIterable<Types.RunEvent>" in files["_root/api.ts"]
     assert "health" not in files["client.ts"]
     assert "any" not in files["types.ts"]
     assert "unknown" not in files["types.ts"]
@@ -81,7 +81,7 @@ def test_included_operations_limit_the_generated_streams(tmp_path):
     sdk = {"generator": "sse", "language": "python", "output": "sdk"}
     selected = {**sdk, "include-operations": ["stream_run_events"]}
     assert run_generate(tmp_path, {"sdk": selected}) == 0
-    client = (tmp_path / "sdk/agent_runs/api.py").read_text()
+    client = (tmp_path / "sdk/_root/api.py").read_text()
     assert "stream_run_events" in client and "stream_prompt" not in client
     assert run_generate(tmp_path, {"sdk": selected}, "--check") == 0
     unknown = {**sdk, "include-operations": ["missing"]}

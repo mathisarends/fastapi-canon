@@ -98,13 +98,11 @@ async def test_source_forbid_policy_reaches_request_validation_and_stream_errors
             sdk.Client("http://example.test", http_client=native) as client,
         ):
             with pytest.raises(ValidationError):
-                client.streams.events(body={"name": "ok", "extra": 1})
+                client.events(body={"name": "ok", "extra": 1})
             assert requests == []
             with pytest.raises(sdk.EventStreamParseError):
                 _ = [
                     event
-                    async for event in client.streams.events(
-                        body=sdk.models.Event(name="ok")
-                    )
+                    async for event in client.events(body=sdk.models.Event(name="ok"))
                 ]
             assert len(requests) == 1

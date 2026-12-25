@@ -71,7 +71,7 @@ def stream_transport(
     for name, text in files.items():
         transports.files[f"sse/{name}"] = text
     for operation in contract.operations:
-        path = tuple(map(python_identifier, (*operation.group, operation.name)))
+        path = tuple(map(python_identifier, (*operation.namespace, operation.name)))
         transports.methods.append(
             PythonMethod(
                 source="sse:" + operation.operation_id,

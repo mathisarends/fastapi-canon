@@ -22,10 +22,10 @@ export function describe(event: RunEvent): string {
 const client = createClient({ baseUrl: "http://example.test" });
 if (false) {
   // @ts-expect-error Path parameters are required.
-  client.agentRuns.streamRunEvents({});
+  client.streamRunEvents({});
   // @ts-expect-error Path parameters preserve string types.
-  client.agentRuns.streamRunEvents({ runId: 1 });
+  client.streamRunEvents({ runId: 1 });
   // @ts-expect-error POST request bodies are required.
-  client.agentRuns.streamPrompt({ runId: "a" });
+  client.streamPrompt({ runId: "a" });
 }
 export const validBody: RunRequest = { prompt: "Hello" };

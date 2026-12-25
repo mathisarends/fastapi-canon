@@ -1,6 +1,7 @@
 import keyword
 from collections.abc import Iterable, Mapping, Set
 from dataclasses import dataclass
+from typing import NamedTuple
 
 from fastapi_canon.codegen.errors import ClientNameError
 from fastapi_canon.codegen.identifiers import schema_name
@@ -9,9 +10,9 @@ from fastapi_canon.codegen.operations import SdkOperations
 from fastapi_canon.codegen.problems import websocket_errors
 from fastapi_canon.codegen.templating import python_import
 
-from .http import FEATURE_IMPORTS, PythonMethod, python_string
+from .http import NAMESPACE_IMPORTS, PythonMethod, python_string
 
-type _Group = dict[str, PythonMethod | _Group]
+type _Namespace = dict[str, PythonMethod | _Namespace]
 _ROOT = (
     "ApiError",
     "ValidationIssue",
@@ -37,33 +38,51 @@ _RESERVED = frozenset(
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class FeatureModules:
+class NamespaceModules:
+    root: bool
     classes: Mapping[str, str]
     files: Mapping[str, str]
 
 
-def feature_modules(
+def namespace_modules(
     methods: list[PythonMethod], names: SdkOperations, *, package: str, client: str
-) -> FeatureModules:
-    tree = _groups(methods, names)
-    features = {}
+) -> NamespaceModules:
+    tree = _namespaces(methods, names)
+    namespaces = {}
     files = {}
-    for feature, members in sorted(tree.items()):
-        assert isinstance(members, dict)
-        classes: dict[str, list[str]] = {}
-        imports = _FeatureImports()
-        features[feature] = _class((feature,), members, classes, imports=imports)
-        files[f"features/{feature}.py"] = imports.render(package) + "".join(
-            "\n\n" + "\n".join(lines) + "\n" for lines in classes.values()
-        )
-    if client in _RESERVED or client in features.values():
+    root: _Namespace = {}
+    for namespace, members in sorted(tree.items()):
+        if isinstance(members, PythonMethod):
+            root[namespace] = members
+        else:
+            namespaces[namespace], files[f"namespaces/{namespace}.py"] = _module(
+                (namespace,), members, package
+            )
+    if root:
+        files["namespaces/_root.py"] = _module((), root, package).contents
+    if client in _RESERVED or client in namespaces.values():
         raise ClientNameError(f"Reserved Python SDK client-name: {client}")
-    if len(set(features.values())) != len(features):
-        raise ClientNameError("Python feature class names collide")
-    return FeatureModules(classes=features, files=files)
+    if len(set(namespaces.values())) != len(namespaces):
+        raise ClientNameError("Python namespace class names collide")
+    return NamespaceModules(root=bool(root), classes=namespaces, files=files)
 
 
-class _FeatureImports:
+class _Module(NamedTuple):
+    name: str
+    contents: str
+
+
+def _module(path: tuple[str, ...], members: _Namespace, package: str) -> _Module:
+    classes: dict[str, list[str]] = {}
+    imports = _NamespaceImports()
+    name = _class(path, members, classes, imports=imports)
+    contents = imports.render(package) + "".join(
+        "\n\n" + "\n".join(lines) + "\n" for lines in classes.values()
+    )
+    return _Module(name, contents)
+
+
+class _NamespaceImports:
     def __init__(self) -> None:
         self.used = {"TYPE_CHECKING"}
         self.models: set[str] = set()
@@ -73,7 +92,7 @@ class _FeatureImports:
         self.used.update(method.imports)
         self.models.update(method.models)
         for module, names in method.annotations.items():
-            shared = names & set(FEATURE_IMPORTS.get(module, ()))
+            shared = names & set(NAMESPACE_IMPORTS.get(module, ()))
             self.used.update(shared)
             if names - shared:
                 self.annotations.setdefault(module, set()).update(names - shared)
@@ -89,7 +108,7 @@ class _FeatureImports:
         local = []
         if "_models" in self.used:
             local.append(f"from {package} import models as _models")
-        for module, names in FEATURE_IMPORTS.items():
+        for module, names in NAMESPACE_IMPORTS.items():
             selected = [name for name in names if name in self.used]
             if not selected:
                 continue
@@ -128,25 +147,19 @@ class _FeatureImports:
         return "\n".join(lines) + "\n"
 
 
-class _SessionGroup(dict[str, PythonMethod | _Group]):
+class _SessionNamespace(dict[str, PythonMethod | _Namespace]):
     pass
 
 
-def _groups(methods: list[PythonMethod], names: SdkOperations) -> _Group:
-    tree: _Group = {}
+def _namespaces(methods: list[PythonMethod], names: SdkOperations) -> _Namespace:
+    tree: _Namespace = {}
     for method in methods:
         source = method.source
         path = names.resolve(source, method.path, method.session)
         name = ".".join(path)
-        if (
-            len(path) < 2
-            or path[0] == "aclose"
-            or any(
-                not part.isidentifier()
-                or keyword.iskeyword(part)
-                or part.startswith("_")
-                for part in path
-            )
+        if path[0] == "aclose" or any(
+            not part.isidentifier() or keyword.iskeyword(part) or part.startswith("_")
+            for part in path
         ):
             raise ClientNameError(f"Invalid Python client name for {source}: {name!r}")
         if root := method.session:
@@ -160,10 +173,10 @@ def _groups(methods: list[PythonMethod], names: SdkOperations) -> _Group:
         node = tree
         for index, part in enumerate(path[:-1]):
             dedicated = bool(method.session) and index == len(method.session)
-            child = node.setdefault(part, _SessionGroup() if dedicated else {})
+            child = node.setdefault(part, _SessionNamespace() if dedicated else {})
             if (
                 not isinstance(child, dict)
-                or isinstance(child, _SessionGroup) != dedicated
+                or isinstance(child, _SessionNamespace) != dedicated
             ):
                 raise ClientNameError(f"Client namespace collision at {name}")
             node = child
@@ -175,25 +188,26 @@ def _groups(methods: list[PythonMethod], names: SdkOperations) -> _Group:
         if method.url:
             names.reserve(name + "_url", source)
             node[path[-1] + "_url"] = method.url
-    folded_names = {name.casefold() for name in tree}
-    if len(folded_names) != len(tree):
+    directories = [name for name, value in tree.items() if isinstance(value, dict)]
+    folded = {name.casefold() for name in directories}
+    if len(folded) != len(directories):
         raise ClientNameError(
-            "Python feature files collide on a case-insensitive filesystem"
+            "Python namespace files collide on a case-insensitive filesystem"
         )
     return tree
 
 
 def _class(
     path: tuple[str, ...],
-    group: _Group,
+    members: _Namespace,
     classes: dict[str, list[str]],
     *,
-    imports: _FeatureImports,
+    imports: _NamespaceImports,
     session: bool = False,
 ) -> str:
-    dedicated_group = isinstance(group, _SessionGroup)
-    parts = path[:-1] if dedicated_group else path
-    suffix = "Session" if dedicated_group else "Api"
+    dedicated_namespace = isinstance(members, _SessionNamespace)
+    parts = path[:-1] if dedicated_namespace else path
+    suffix = "Session" if dedicated_namespace else "Api"
     name = "".join(schema_name(part) for part in parts) + suffix
     if name in classes:
         raise ClientNameError(f"Python client class name collision at {name}")
@@ -203,17 +217,17 @@ def _class(
         f"class {name}:",
         f"    def __init__(self, {param}) -> None:",
     ]
-    if dedicated_group:
+    if dedicated_namespace:
         lines.append("        self._websocket = websocket")
-    operations = [item for item in group.values() if isinstance(item, PythonMethod)]
+    operations = [item for item in members.values() if isinstance(item, PythonMethod)]
     if any(item.verb for item in operations):
         lines.append("        self._http = ctx.http")
     if any(item.socket for item in operations):
         lines.append("        self._ctx = ctx")
     methods: list[str] = []
-    for key, entry in sorted(group.items()):
+    for key, entry in sorted(members.items()):
         if isinstance(entry, dict):
-            dedicated = isinstance(entry, _SessionGroup)
+            dedicated = isinstance(entry, _SessionNamespace)
             child = _class(
                 (*path, key),
                 entry,
@@ -245,7 +259,7 @@ def _class(
         else:
             imports.add(entry)
             methods.extend(_http_method(key, entry))
-    if dedicated_group:
+    if dedicated_namespace:
         lines.extend(
             [
                 "",
@@ -265,14 +279,14 @@ def _class(
     return name
 
 
-def _connections(group: _Group) -> str:
-    names = sorted(_session_connections(group))
+def _connections(members: _Namespace) -> str:
+    names = sorted(_session_connections(members))
     return "(" + "".join(python_string(name) + ", " for name in names) + ")"
 
 
-def _session_connections(group: _Group) -> set[str]:
+def _session_connections(members: _Namespace) -> set[str]:
     connections: set[str] = set()
-    for entry in group.values():
+    for entry in members.values():
         if isinstance(entry, dict):
             connections |= _session_connections(entry)
         elif entry.connection:

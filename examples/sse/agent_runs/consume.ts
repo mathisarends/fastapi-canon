@@ -5,7 +5,7 @@ const client = createClient({
   headers: { Authorization: "Bearer demo-token" },
 });
 
-for await (const event of client.agentRuns.streamRunEvents({ runId: "demo" })) {
+for await (const event of client.streamRunEvents({ runId: "demo" })) {
   switch (event.type) {
     case RunEventType.RUN_STARTED:
       console.log(`Started ${event.run_id}`);

@@ -4,6 +4,13 @@ import re
 from .errors import ClientNameError
 
 
+def operation_path(operation_id: str) -> tuple[str, ...]:
+    parts = tuple(operation_id.split("."))
+    if not all(parts):
+        raise ClientNameError(f"Invalid operation path: {operation_id!r}")
+    return parts
+
+
 def schema_name(value: str) -> str:
     name = pascal_case(value)
     if not name:

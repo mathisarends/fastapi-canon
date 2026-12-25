@@ -124,7 +124,7 @@ async def test_native_client_types_timeout_headers_models_and_ownership(http_bac
         async with sdk.Client("http://example.test", http_client=native) as client:
             events = [
                 event
-                async for event in client.agent_runs.stream_prompt(
+                async for event in client.stream_prompt(
                     run_id="a b",
                     body=sdk.models.RunRequest(prompt="Hello"),
                     options=sdk.RequestOptions(
@@ -169,9 +169,7 @@ async def stream_failure(
         sdk.Client("http://example.test", http_client=native) as client,
     ):
         with pytest.raises(sdk.ApiError) as raised:
-            _ = [
-                event async for event in client.agent_runs.stream_run_events(run_id="x")
-            ]
+            _ = [event async for event in client.stream_run_events(run_id="x")]
     return raised.value
 
 
@@ -215,9 +213,7 @@ async def test_backend_connect_error_is_transport_failure(http_backend):
         sdk.Client("http://example.test", http_client=native) as client,
     ):
         with pytest.raises(sdk.TransportError) as raised:
-            _ = [
-                event async for event in client.agent_runs.stream_run_events(run_id="x")
-            ]
+            _ = [event async for event in client.stream_run_events(run_id="x")]
     assert isinstance(raised.value.__cause__, http.ConnectError)
 
 

@@ -8,7 +8,7 @@ from .operations import Argument, SdkOperation, operation_doc
 from .schema import SchemaTypes
 
 MODELS = "../../models.js"
-SIGNAL = "this.signal(options?.signal)"
+SIGNAL = "Resource.context(this).signal(options?.signal)"
 
 
 class Transports:
@@ -41,7 +41,7 @@ def sse_transport(result: Transports, types: SchemaTypes) -> None:
     files["transport/problem.ts"] = 'export * from "../../problem.js";\n'
     include_runtime(result, "sse", files)
     for op in ir.operations:
-        path = (*map(identifier, op.group), op.name)
+        path = (*map(identifier, op.namespace), op.name)
         arguments = []
         if op.parameters or op.body:
             required = any(p.required for p in op.parameters) or (
@@ -50,7 +50,7 @@ def sse_transport(result: Transports, types: SchemaTypes) -> None:
             default = "" if required else " = {}"
             arguments.append(Argument(text=f"input: Sse.{input_name(op)}{default}"))
         options = {Code(text="...options"): None, "signal": Code(text=SIGNAL)}
-        stream = "return this.sse." + ".".join(path)
+        stream = "return Resource.context(this).sse." + ".".join(path)
         result.operations.append(
             SdkOperation(
                 path=path,

@@ -17,7 +17,7 @@ from examples.sse.agent_runs.generated_python.models import (
 
 async def consume_with_errors(client: Client, run_id: str) -> None:
     try:
-        async for event in client.agent_runs.stream_run_events(run_id=run_id):
+        async for event in client.stream_run_events(run_id=run_id):
             if event.type == "run.failed":
                 print(event.message)
             else:

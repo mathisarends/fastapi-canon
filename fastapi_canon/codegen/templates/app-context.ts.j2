@@ -68,8 +68,8 @@ export abstract class Resource {
     this.#context = parent instanceof Resource ? parent.#context : parent;
   }
 
-  protected get http(): Http {
-    return this.#context.http;
+  protected static context(resource: Resource): Context {
+    return resource.#context;
   }
 {% if "webrtc" in flags %}
 
@@ -78,22 +78,7 @@ export abstract class Resource {
   }
 {% endif %}
 
-  /** Combine a caller's signal with the client's lifetime. */
-  protected signal(signal?: AbortSignal): AbortSignal {
-    return this.#context.signal(signal);
-  }
-{% if "sse" in flags %}
-
-  protected get sse(): Context["sse"] {
-    return this.#context.sse;
-  }
-{% endif %}
 {% if "websocket" in flags %}
-
-  protected websocket(): Promise<WebSocketClient> {
-    return this.#context.websocket();
-  }
-
   /** Open a dedicated WebSocket connection for a session class. */
   protected static connection(resource: Resource, connections: ConnectionOptions["openConnections"], options?: WebSocketConnectOptions): Promise<Connection> {
     return resource.#context.connect(connections, options);

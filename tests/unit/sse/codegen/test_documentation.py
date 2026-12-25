@@ -14,7 +14,7 @@ def test_endpoint_prose_is_preserved_without_changing_generated_python_source():
     )
     contract = build_ir(document)
     files = generate_python(contract)
-    tree = ast.parse(files["streams/api.py"])
+    tree = ast.parse(files["_root/api.py"])
     api = next(node for node in tree.body if isinstance(node, ast.ClassDef))
     method = next(
         node
@@ -40,7 +40,7 @@ def test_generated_jsdoc_documents_runtime_limits_and_escapes_comment_endings():
         description="Read events. */ This must remain documentation.", deprecated=True
     )
     files = generate_typescript(build_ir(document))
-    api = files["streams/api.ts"]
+    api = files["_root/api.ts"]
     assert "Read events. *\\/ This must remain documentation." in api
     assert "@deprecated" in api
     assert "HTTP GET /events." in api

@@ -51,7 +51,7 @@ def _app() -> FastAPI:
     return Composition(features=(feature,)).build(FastAPI())
 
 
-async def test_python_client_groups_follow_operation_namespaces(tmp_path):
+async def test_python_client_uses_only_operation_namespaces(tmp_path):
     app = _app()
     files = generate_python(build_ir(export_schema(app)))
     with load_package(tmp_path, files) as sdk:
@@ -68,7 +68,7 @@ async def test_python_client_groups_follow_operation_namespaces(tmp_path):
                 for stream in (
                     client.projects.events(project_id=1),
                     client.projects.members.updates(project_id=2),
-                    client.agent.follow(),
+                    client.follow(),
                 )
                 async for event in stream
             ]
@@ -79,9 +79,14 @@ async def test_python_client_groups_follow_operation_namespaces(tmp_path):
     ]
 
 
-def test_typescript_client_groups_follow_operation_namespaces(tmp_path):
+def test_typescript_client_uses_only_operation_namespaces(tmp_path):
     document = export_schema(_app())
-    document["paths"]["/agent/follow"]["get"]["operationId"] = "default.delete"
+    document["paths"]["/extra"] = {
+        "get": {
+            **document["paths"]["/agent/follow"]["get"],
+            "operationId": "default.delete",
+        }
+    }
     files = generate_typescript(build_ir(document))
     result = compile_typescript(
         tmp_path,
@@ -91,9 +96,10 @@ def test_typescript_client_groups_follow_operation_namespaces(tmp_path):
         "export const streams = [\n"
         "  client.projects.events({ projectId: 1 }),\n"
         "  client.projects.members.updates({ projectId: 2 }),\n"
+        "  client.follow(),\n"
         "  client.default.delete(),\n"
         "];\n"
-        "// @ts-expect-error: the namespace is a group, not a method prefix\n"
+        "// @ts-expect-error: the namespace already identifies the resource\n"
         "client.projects.projectsEvents({ projectId: 1 });\n",
     )
     assert result.returncode == 0, result.stdout + result.stderr
@@ -103,7 +109,7 @@ def test_typescript_client_groups_follow_operation_namespaces(tmp_path):
     ("operation_ids", "message"),
     [
         (("projects.members", "projects.members.updates"), "share a name"),
-        (("client.events",), "Reserved event stream group"),
+        (("projects.foo", "projects.bar", "projects"), "share a name"),
     ],
 )
 def test_client_paths_reject_ambiguous_generated_names(operation_ids, message):

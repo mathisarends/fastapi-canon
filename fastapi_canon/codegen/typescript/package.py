@@ -7,8 +7,8 @@ from fastapi_canon.codegen.problems import websocket_errors
 from fastapi_canon.codegen.writer import json_file
 from fastapi_canon.errors import ConfigurationError
 
-from .features import import_lines
 from .layout import WIDTH, literal
+from .namespaces import import_lines
 from .transports import Transports
 
 
