@@ -132,7 +132,7 @@ def _check_namespace(
     feature: str,
     namespace: str,
 ) -> None:
-    name = f"mcp.dependencies:{feature}:{namespace}"
+    name = f"providers.mcp:{feature}:{namespace}"
     failed = False
     for server in servers:
         for component in server.components:

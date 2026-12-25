@@ -805,7 +805,7 @@ def test_cli_reports_the_same_coverage_for_a_composition_and_its_app(
     report = _report(result)
     assert report["complete"] is False
     assert {
-        "name": "websocket.method_dependencies:projects:/projects/messages:messages",
+        "name": "providers.websocket:projects:/projects/messages:messages",
         "status": "skipped",
     } in report["checks"]
 

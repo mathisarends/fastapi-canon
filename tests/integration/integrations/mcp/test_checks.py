@@ -88,7 +88,7 @@ def test_tool_without_a_provider_fails_before_startup() -> None:
     assert issue.feature_names == ("sonos",)
     assert issue.locations == ("MCP sonos (tool 'play')", f"{__name__}.Config")
     assert {check.name: check.status for check in report.checks}[
-        "mcp.dependencies:sonos:sonos"
+        "providers.mcp:sonos:sonos"
     ] == "failed"
     with pytest.raises(FeatureConfigurationError, match=r"tool 'play'.*Config"):
         composition.build(FastAPI())
@@ -113,7 +113,7 @@ def test_complete_app_passes_the_dependency_check() -> None:
     assert report.issues == ()
     assert report.complete
     assert {check.name: check.status for check in report.checks}[
-        "mcp.dependencies:sonos:sonos"
+        "providers.mcp:sonos:sonos"
     ] == "passed"
 
 
@@ -123,7 +123,7 @@ def test_mounted_server_needs_no_dependency_check() -> None:
     assert report.issues == ()
     assert report.complete
     assert [
-        check.name for check in report.checks if "mcp.dependencies" in check.name
+        check.name for check in report.checks if "providers.mcp" in check.name
     ] == []
 
 
@@ -279,7 +279,7 @@ def test_gated_router_operations_need_no_mcp_authentication() -> None:
 
     assert report.issues == ()
     assert {check.name: check.status for check in report.checks}[
-        "mcp.dependencies:catalog:catalog"
+        "providers.mcp:catalog:catalog"
     ] == "passed"
 
 

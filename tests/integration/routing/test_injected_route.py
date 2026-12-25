@@ -483,8 +483,7 @@ def test_external_containers_are_not_replaced_or_resolved_by_preflight() -> None
     report = composition.check(app)
     assert not report.has_errors
     assert any(
-        check.name.startswith("http.endpoint_dependencies:")
-        and check.status == "skipped"
+        check.name.startswith("providers.http:") and check.status == "skipped"
         for check in report.checks
     )
     composition.build(app)

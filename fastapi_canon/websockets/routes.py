@@ -103,7 +103,7 @@ class RegisteredRoute(IntegrationRoute):
             return ()
 
     def check(self, context: RouteContext) -> None:
-        prefix = f"websocket.method_dependencies:{context.feature}:{context.path}"
+        prefix = f"providers.websocket:{context.feature}:{context.path}"
         try:
             requirements = tuple(self._roots())
         except Exception:  # noqa: BLE001 -- user handler signatures may fail inspection
