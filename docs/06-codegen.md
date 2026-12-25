@@ -215,14 +215,15 @@ uv run fastapi-canon generate --offline
 uv run fastapi-canon generate --check --diff
 ```
 
+Repeat `--target` to select outputs. Otherwise all run, including external commands.
+
 Commit clients, manifests and contracts. Use `--offline` or omit `app` for saved contracts.
 `--check --diff` leaves clients unchanged and exits with `0` for clean, `1` for drift
 or `2` for errors. Regeneration preserves handwritten files.
 Configure [SSE diagnostics](integrations/sse/02-codegen.md#source-diagnostics-and-ci-policy) separately.
 
 If `--diff` reports that only line endings differ, run `uv run fastapi-canon generate`.
-To keep Git from converting LF to CRLF on checkout, add the generated paths
-to `.gitattributes`. For the example above, use these rules.
+Keep LF on checkout with these `.gitattributes` rules.
 
 ```gitattributes
 contracts/** text eol=lf

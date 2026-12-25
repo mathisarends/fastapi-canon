@@ -38,13 +38,12 @@ def generate(
     config: Configuration,
     *,
     targets: tuple[str, ...] = (),
-    native: bool = False,
     offline: bool = False,
     check: bool = False,
     diff: bool = False,
 ) -> tuple[StepResult, ...]:
     check = check or diff
-    selected = _select_targets(config, targets, native=native)
+    selected = _select_targets(config, targets)
     root = config.path.parent
     contracts: dict[Path, str] = {}
     reference = None if offline else config.app
@@ -196,19 +195,8 @@ def _bundle_contracts(
 
 
 def _select_targets(
-    config: Configuration, targets: tuple[str, ...], *, native: bool
+    config: Configuration, targets: tuple[str, ...]
 ) -> tuple[TargetConfig, ...]:
-    if native and targets:
-        raise ConfigurationError(
-            "Select either native targets or named targets, not both"
-        )
-    if native:
-        selected = tuple(
-            target for target in config.targets if target.generator != "external"
-        )
-        if not selected:
-            raise ConfigurationError("Configuration has no native generation targets")
-        return selected
     selected = tuple(
         target for target in config.targets if not targets or target.name in targets
     )

@@ -270,6 +270,9 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
 - In the Projects example, generate `python` and `web`. Import `ProjectsClient`
   and `ProblemError` from the shared package. Replace separate socket connections
   and `problemOf` with `createClient` and `problemFrom` in TypeScript.
+- Replace `generate --native` with named targets such as
+  `generate --target web --target python`. In Python, pass `targets=("web", "python")`
+  to `generate()`. Omitting the selection runs all targets, including external commands.
 
 ### Added
 

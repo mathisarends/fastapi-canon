@@ -40,7 +40,7 @@ def generated_project(generated_template: Path, tmp_path: Path) -> Path:
     return shutil.copytree(generated_template, tmp_path / "project")
 
 
-def test_generate_and_read_only_check_use_specialized_manifests(project: Path) -> None:
+def test_generate_and_read_only_check_use_the_same_sdk_manifest(project: Path) -> None:
     generated = _run(project)
     assert generated.returncode == 0, generated.stderr + generated.stdout
     report = json.loads(generated.stdout)
@@ -51,8 +51,8 @@ def test_generate_and_read_only_check_use_specialized_manifests(project: Path) -
         "websocket",
     ]
     assert "private app output" not in generated.stdout + generated.stderr
-    assert (project / "streams/.fastapi-canon-sse.json").is_file()
-    assert (project / "websocket/.canon-websockets-sdk.json").is_file()
+    assert (project / "streams/.canon-app-sdk.json").is_file()
+    assert (project / "websocket/.canon-app-sdk.json").is_file()
     assert (project / "websocket/namespaces/projects.py").is_file()
     before = _artifacts(project)
     checked = _run(project, "--check")
@@ -64,7 +64,7 @@ def test_generate_and_read_only_check_use_specialized_manifests(project: Path) -
 
 
 @pytest.mark.parametrize(
-    "target,filename", [("streams", "models.py"), ("websocket", "models.py")]
+    "target,filename", [("streams", "models.py"), ("websocket", "websocket/models.py")]
 )
 def test_diff_selects_one_target_and_preserves_all_files(
     generated_project: Path, target: str, filename: str
@@ -156,7 +156,7 @@ def test_external_error_does_not_hide_other_target_results(project: Path) -> Non
     assert (project / "websocket/client.py").is_file()
 
 
-def test_native_check_runs_native_targets_without_external_commands(
+def test_named_targets_skip_unselected_external_commands(
     project: Path,
 ) -> None:
     (project / "external.py").write_text(
@@ -165,8 +165,9 @@ def test_native_check_runs_native_targets_without_external_commands(
     )
     _external_config(project, "http", "external.py")
 
-    assert _run(project, "--native").returncode == 0
-    checked = _run(project, "--native", "--check")
+    selection = ("--target", "streams", "--target", "websocket")
+    assert _run(project, *selection).returncode == 0
+    checked = _run(project, *selection, "--check")
 
     assert checked.returncode == 0, checked.stdout + checked.stderr
     steps = json.loads(checked.stdout)["steps"]
@@ -174,36 +175,24 @@ def test_native_check_runs_native_targets_without_external_commands(
     assert not (project / "external-ran.txt").exists()
 
 
-def test_native_with_explicit_target_is_a_usage_error(
-    project: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    result = _generate_from_config(
-        project / "fastapi-canon.toml", "--native", "--target", "websocket"
-    )
-
-    assert result == 2
-    report = json.loads(capsys.readouterr().out)
-    assert report["status"] == "error"
-    assert report["steps"] == []
+def test_removed_native_flag_is_a_usage_error(project: Path) -> None:
+    result = _run(project, "--native")
+    assert result.returncode == 2
+    assert "--native" in result.stderr
     assert not (project / "contracts").exists()
 
 
-def test_native_without_native_targets_is_a_usage_error(
+def test_selection_rejects_an_unknown_target_before_writing(
     project: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    (project / "fastapi-canon.toml").write_text(
-        '[codegen]\nversion = 2\napp = "application:create_app"\n'
-        'contracts = "contracts"\n',
-        encoding="utf-8",
+    result = _generate_from_config(
+        project / "fastapi-canon.toml", "--target", "streams", "--target", "other"
     )
-    _external_config(project, "http", "external.py")
-
-    result = _generate_from_config(project / "fastapi-canon.toml", "--native")
-
     assert result == 2
     report = json.loads(capsys.readouterr().out)
-    assert "no native generation targets" in report["error"]
+    assert "Unknown generation target" in report["error"]
     assert report["steps"] == []
+    assert not (project / "contracts").exists()
 
 
 def test_old_configuration_fails_before_writing(
@@ -226,10 +215,14 @@ def test_old_configuration_fails_before_writing(
 @pytest.mark.parametrize(
     ("old", "new", "message"),
     [
-        ('generator = "sse"', 'generator = "missing"', "Unknown generator 'missing'"),
+        (
+            'transports = ["sse"]',
+            'generator = "missing"',
+            "Unknown generator 'missing'",
+        ),
         (
             'client-name = "ProjectsClient"',
-            'client-name = "ProjectsClient"\nstrict = true',
+            'client-name = "ProjectsClient"\npackage-name = "not-python"',
             "does not accept",
         ),
     ],
@@ -253,10 +246,10 @@ def test_strict_sse_diagnostics_can_be_reviewed_before_any_generation(
 ) -> None:
     application = project / "application.py"
     application.write_text(
-        "from datetime import datetime\n"
+        "from datetime import date\n"
         + application.read_text().replace(
             "async def events(project: Inject[Project])",
-            "async def events(project: Inject[Project], since: datetime | None = None)",
+            "async def events(project: Inject[Project], since: date | None = None)",
         ),
         encoding="utf-8",
     )
@@ -280,7 +273,7 @@ def test_strict_sse_diagnostics_can_be_reviewed_before_any_generation(
                 "allow": [
                     {
                         "id": item["id"],
-                        "reason": "Reviewed date-time format; the server validates it.",
+                        "reason": "The server validates the date format.",
                     }
                     for item in diagnostics
                 ]
@@ -358,25 +351,27 @@ def test_sse_selection_never_hides_live_contract_drift(generated_project: Path) 
     assert json.loads(checked.stdout)["steps"][-1]["status"] == "blocked"
 
 
-def test_native_preflight_failure_leaves_contracts_and_clients_unwritten(
+def test_sdk_preflight_failure_leaves_contracts_and_clients_unwritten(
     project: Path,
 ) -> None:
     _remove_websocket(project)
     result = _run(project)
     assert result.returncode == 2
-    assert "registered openrpc contract" in json.loads(result.stdout)["error"]
+    assert (
+        "registered or saved contract for openrpc" in json.loads(result.stdout)["error"]
+    )
     assert not (project / "contracts").exists()
     assert not (project / "streams").exists()
     assert not (project / "websocket").exists()
 
 
-def test_specialized_ownership_removes_stale_files_and_preserves_handwritten_files(
+def test_sdk_ownership_removes_stale_files_and_preserves_handwritten_files(
     generated_project: Path,
 ) -> None:
     output = generated_project / "streams"
-    manifest = output / ".fastapi-canon-sse.json"
+    manifest = output / ".canon-app-sdk.json"
     value = json.loads(manifest.read_text(encoding="utf-8"))
-    value["files"].append("obsolete.py")
+    value["files"].append("streams/obsolete.py")
     manifest.write_text(json.dumps(value), encoding="utf-8")
     stale = output / "obsolete.py"
     stale.write_text("# obsolete\n", encoding="utf-8")
@@ -403,13 +398,14 @@ version = 2
 app = "application:create_app"
 contracts = "contracts"
 [codegen.targets.streams]
-generator = "sse"
+transports = ["sse"]
 language = "python"
-output = "streams"
+output = "."
+package = "streams"
 [codegen.targets.websocket]
-generator = "websockets"
+transports = ["websocket"]
 language = "python"
-output = "websocket"
+output = "."
 package = "websocket"
 client-name = "ProjectsClient"
 """,
