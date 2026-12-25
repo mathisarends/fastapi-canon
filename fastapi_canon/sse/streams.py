@@ -227,7 +227,7 @@ async def stream_cleanup() -> AsyncGenerator[AsyncExitStack]:
         yield stack
 
 
-def _check_options(options: APIRouteOptions) -> None:
+def _check_options(options: Mapping[str, object]) -> None:
     if "response_model" in options:
         raise ConfigurationError(
             "Omit response_model for event streams, which infer it from the event type"
@@ -254,21 +254,18 @@ def _changed_serialization(options: Mapping[str, object]) -> str | None:
     return next((name for name in _MODEL_FILTERS if options.get(name)), None)
 
 
-def _stream_methods(methods: Sequence[str] | None) -> list[str]:
+def _stream_methods(methods: object) -> list[str]:
     if methods is None:
         return ["GET"]
-    if (
-        not isinstance(methods, Sequence)
-        or not methods
-        or not all(
-            isinstance(method, str) and method.upper() in {"GET", "POST"}
-            for method in methods
-        )
-    ):
-        raise ConfigurationError(
-            "Event stream methods must be a sequence of GET and POST strings"
-        )
-    return list(dict.fromkeys(method.upper() for method in methods))
+    message = "Event stream methods must be a sequence of GET and POST strings"
+    if not isinstance(methods, Sequence) or not methods:
+        raise ConfigurationError(message)
+    selected: list[str] = []
+    for method in cast(Sequence[object], methods):
+        if not isinstance(method, str) or method.upper() not in {"GET", "POST"}:
+            raise ConfigurationError(message)
+        selected.append(method.upper())
+    return list(dict.fromkeys(selected))
 
 
 def _method_operation(
