@@ -3,10 +3,11 @@ from typing import Any
 
 from fastapi_canon.codegen.generators import TargetConfig
 from fastapi_canon.codegen.models import SdkModels
+from fastapi_canon.codegen.openapi import PythonModels
 from fastapi_canon.codegen.operations import SdkOperations
 from fastapi_canon.codegen.problems import problem_runtime
 from fastapi_canon.codegen.templating import template_environment
-from fastapi_canon.sse.codegen import Contract, PythonModels
+from fastapi_canon.sse.codegen import Contract
 
 from .http import PythonHttp, python_string
 from .namespaces import namespace_modules, package_exports

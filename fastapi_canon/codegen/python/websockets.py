@@ -6,7 +6,8 @@ from typing import TYPE_CHECKING, Any
 
 from fastapi_canon.codegen import TargetConfig, UnsupportedContractError
 from fastapi_canon.codegen.models import SdkModels
-from fastapi_canon.sse.codegen import Contract, PythonModels
+from fastapi_canon.codegen.openapi import PythonModels
+from fastapi_canon.sse.codegen import Contract
 
 from .http import PythonMethod, mapping, python_string
 from .transports import PROBLEM_EXPORTS, PythonTransports, exports, stream_transport
@@ -47,7 +48,7 @@ def websocket_transport(
     models: PythonModels,
     catalog: SdkModels,
 ) -> None:
-    from fastapi_canon.codegen.identifiers import pascal_case
+    from fastapi_canon.codegen import pascal_case
     from fastapi_canon.websockets.codegen import (
         PythonClientOptions,
     )
@@ -129,7 +130,7 @@ def websocket_transport(
 
 
 def _url_method(op: SocketDecl, path: tuple[str, ...]) -> PythonMethod:
-    from fastapi_canon.codegen.identifiers import python_identifier as parameter
+    from fastapi_canon.codegen import python_identifier as parameter
     from fastapi_canon.websockets.codegen.python import (
         Imports,
         query_parameter,

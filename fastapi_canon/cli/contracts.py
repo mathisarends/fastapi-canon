@@ -51,7 +51,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         with open_application(reference, root=root) as app:
             contracts = export_contracts(app, kinds=kinds, base_url=args.base_url)
         if contracts.openapi is not None:
-            from fastapi_canon.sse.codegen import validate_contract
+            from fastapi_canon.codegen.openapi import validate_contract
 
             validate_contract(contracts.openapi)
         missing = set(args.kind or ()) - contracts.documents.keys()

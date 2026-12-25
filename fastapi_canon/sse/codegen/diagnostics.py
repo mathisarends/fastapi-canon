@@ -9,18 +9,18 @@ from typing import Any, cast
 from urllib.parse import unquote
 
 from fastapi_canon.codegen import ClientLanguage, GenerationMetadata, TargetConfig
-
-# smelt: ignore-next[architecture/import-cycle] -- factory cycle
-from .ir import (
-    Contract,
-    Operation,
-)
-from .openapi import (
+from fastapi_canon.codegen.openapi import (
     ContractError,
     Document,
     ParameterKey,
     is_event_stream,
     resolve_pointer,
+)
+
+# smelt: ignore-next[architecture/import-cycle] -- factory cycle
+from .ir import (
+    Contract,
+    Operation,
 )
 
 _UNSUPPORTED = {

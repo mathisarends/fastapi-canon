@@ -7,11 +7,11 @@ from pydantic import JsonValue
 
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.openapi import retain_referenced_schemas
-from fastapi_canon.sse.codegen import is_event_stream, resolve_ref
 
 from .errors import ClientNameError, GenerationError, UnsupportedContractError
 from .generators import TargetConfig
 from .http_contract import HTTP_METHODS, success_media
+from .openapi import is_event_stream, resolve_ref
 
 
 class SdkOperations:

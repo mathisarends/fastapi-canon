@@ -41,7 +41,7 @@ The dependency map and source policies are enforced by [Smelt](../smelt.yml).
 | Contracts | Exports the installed application's contracts without starting its runtime |
 | SSE and WebSockets | Own their transport contracts and runtimes independently |
 | Integrations | Extend composition with database, MCP, WebRTC signaling and telemetry lifecycles |
-| Generation | Builds app SDKs and coordinates standalone and external generators. Reads exported contracts, never live routers. |
+| Generation | Builds SDKs from exported contracts. HTTP and SSE share OpenAPI parsing, validation and Python models in `codegen/openapi`. Targets select transports or external generators. |
 | CLI | Adapts commands to composition, analysis, export and generation |
 | Analysis | Checks source without importing application code; standard library only |
 

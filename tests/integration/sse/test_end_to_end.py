@@ -13,12 +13,8 @@ import pytest
 from examples.sse.agent_runs.generated_python import Client
 from examples.sse.agent_runs.generated_python.models import RunRequest
 from fastapi_canon.codegen import write_generated_files
-from fastapi_canon.sse.codegen import (
-    build_ir,
-    export_schema,
-    generate_python,
-    generate_typescript,
-)
+from fastapi_canon.codegen.openapi import export_schema
+from fastapi_canon.sse.codegen import build_ir, generate_python, generate_typescript
 from pydantic import ValidationError
 from tests.fixtures.sse.integration_app import app
 from tests.unit.sse.codegen.helpers import load_package

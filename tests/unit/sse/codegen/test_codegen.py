@@ -4,14 +4,8 @@ from pathlib import Path
 import pytest
 from examples.sse.agent_runs import app
 from fastapi_canon.codegen.cli import main
-from fastapi_canon.sse.codegen import (
-    ContractError,
-    Reference,
-    Union,
-    build_ir,
-    export_schema,
-    generate_typescript,
-)
+from fastapi_canon.codegen.openapi import ContractError, Reference, Union, export_schema
+from fastapi_canon.sse.codegen import build_ir, generate_typescript
 from tests.fixtures.generation import run_generate, save_contract, stream_sdk
 
 

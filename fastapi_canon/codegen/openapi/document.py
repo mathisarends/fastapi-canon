@@ -1,4 +1,5 @@
 import json
+from collections.abc import Sequence
 from importlib.resources import files
 from typing import Any, NamedTuple, cast
 from urllib.parse import unquote
@@ -51,11 +52,7 @@ def resolve_pointer(document: Document, ref: str) -> Any:
     try:
         for part in unquote(ref[2:]).split("/"):
             key = part.replace("~1", "/").replace("~0", "~")
-            target = (
-                cast(list[Any], target)[int(key)]
-                if isinstance(target, list)
-                else target[key]
-            )
+            target = target[int(key) if isinstance(target, list) else key]
     except (KeyError, TypeError, IndexError, ValueError) as exc:
         raise ContractError(f"Unresolved reference: {ref}") from exc
     return target
@@ -150,7 +147,7 @@ def validate_contract(document: Document) -> None:
                     else:
                         walk(value, f"{path}/{key}")
             case list():
-                for index, value in enumerate(cast(list[Any], node)):
+                for index, value in enumerate(cast(Sequence[Any], node)):
                     walk(value, f"{path}/{index}")
             case _:
                 pass

@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 from fastapi_canon.codegen import write_generated_files
-from fastapi_canon.sse.codegen import Reference, generate_python, generate_typescript
+from fastapi_canon.codegen.openapi import Reference
+from fastapi_canon.sse.codegen import generate_python, generate_typescript
 from pydantic import TypeAdapter, ValidationError
 from tests.unit.sse.codegen.helpers import load_models, schema_contract
 
