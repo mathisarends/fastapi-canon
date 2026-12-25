@@ -1,5 +1,6 @@
 import logging
 from time import perf_counter
+from typing import NamedTuple
 from uuid import uuid4
 
 from fastapi import FastAPI
@@ -63,7 +64,7 @@ class _RequestLogging:
 
         def record(event: str) -> None:
             duration_ms = (perf_counter() - started) * 1000
-            route = _route_template(scope)
+            route, operation = _route_fields(scope)
             level = logging.INFO
             if self._options is not None:
                 threshold = self._options.slow_ms
@@ -86,6 +87,8 @@ class _RequestLogging:
                 "method": scope["method"],
                 "route": route,
                 "status": status,
+                "operation": operation,
+                "outcome": _outcome(completed, status),
                 "duration_ms": duration_ms,
                 **correlation,
             }
@@ -117,10 +120,23 @@ class _RequestLogging:
                 record("http.request.aborted")
 
 
-def _route_template(scope: Scope) -> str | None:
+class _RouteFields(NamedTuple):
+    route: str | None
+    operation: str | None
+
+
+def _route_fields(scope: Scope) -> _RouteFields:
     route = scope.get("route")
-    if route is None:
-        return None
     context = scope.get("fastapi", {}).get("effective_route_context")
     path = getattr(context, "path_format", None) or getattr(route, "path_format", None)
-    return path if isinstance(path, str) else None
+    operation = getattr(context, "unique_id", None) or getattr(route, "unique_id", None)
+    return _RouteFields(
+        path if isinstance(path, str) else None,
+        operation if isinstance(operation, str) else None,
+    )
+
+
+def _outcome(completed: bool, status: int | None) -> str:
+    if not completed:
+        return "aborted"
+    return "error" if status is not None and status >= 400 else "ok"

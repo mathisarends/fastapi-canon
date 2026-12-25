@@ -64,6 +64,11 @@ All notable changes to `fastapi-canon` are documented in this file.
   visible in listings. Keep endpoint authentication on [`Mcp(auth=...)`](docs/12-mcp.md#authentication).
 - In MCP middleware, catch `DeclaredMcpError` instead of `DeclaredToolError`.
   It covers tools, resources and prompts.
+- Update [access log](docs/10-observability.md#request-logging) queries to use
+  `operation` for the WebSocket method name and `outcome` for its result.
+  WebSocket `method` is `WEBSOCKET`. Only HTTP records carry `status`.
+  Remove `operation`, `outcome`, `job_id` and `job_name` from custom logging
+  fields and `include_extra` or rename them.
 
 ### Added
 

@@ -183,7 +183,7 @@ async def test_concurrent_events_and_access_records_share_request_and_trace(
     app = FastAPI()
     barrier = asyncio.Barrier(2)
 
-    @app.get("/lists/{item}")
+    @app.get("/lists/{item}", operation_id="playlists.create")
     async def create(item: str) -> str:
         await barrier.wait()
         with tracer.start_as_current_span(item):
@@ -243,6 +243,7 @@ async def test_concurrent_events_and_access_records_share_request_and_trace(
         assert access["span_id"] != created["span_id"]
         assert access["event"] == "http.request.completed"
         assert access["route"] == "/lists/{item}" and access["status"] == 200
+        assert access["operation"] == "playlists.create" and access["outcome"] == "ok"
         assert access["duration_ms"] >= 0
 
 
@@ -291,11 +292,15 @@ def test_websocket_logging_and_telemetry_follow_the_application(
         records = [json.loads(line) for line in output.splitlines()]
         created, request, connection = [r for r in records if "connection_id" in r]
         assert created["event"] == "task.created"
-        assert (
-            request["event"] == "websocket.request"
-            and request["method"] == "tasks.create"
-        )
+        assert request["event"] == "websocket.request"
+        assert request["operation"] == "tasks.create"
         assert connection["event"] == "websocket.connection"
+        assert connection["operation"] is None
+        assert request["outcome"] == "ok"
+        assert connection["outcome"] in {"ok", "cancelled"}
+        for record in (request, connection):
+            assert record["method"] == "WEBSOCKET"
+            assert "status" not in record
         assert (
             created["connection_id"]
             == request["connection_id"]

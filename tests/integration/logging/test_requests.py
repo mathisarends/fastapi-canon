@@ -50,13 +50,19 @@ def application(*, enabled: bool = True) -> FastAPI:
 
 
 @pytest.mark.parametrize(
-    ("path", "status", "route", "code"),
+    ("path", "status", "route", "code", "outcome"),
     [
-        ("/tasks/1?secret=hidden", 200, "/tasks/{task_id}", None),
-        ("/tasks/0", 404, "/tasks/{task_id}", "task_not_found"),
-        ("/absent?secret=hidden", 404, None, "http_404"),
-        ("/tasks/invalid", 422, "/tasks/{task_id}", "request_validation_error"),
-        ("/tasks/-1", 500, "/tasks/{task_id}", "internal_server_error"),
+        ("/tasks/1?secret=hidden", 200, "/tasks/{task_id}", None, "ok"),
+        ("/tasks/0", 404, "/tasks/{task_id}", "task_not_found", "error"),
+        ("/absent?secret=hidden", 404, None, "http_404", "error"),
+        (
+            "/tasks/invalid",
+            422,
+            "/tasks/{task_id}",
+            "request_validation_error",
+            "error",
+        ),
+        ("/tasks/-1", 500, "/tasks/{task_id}", "internal_server_error", "error"),
     ],
 )
 def test_completion_fields(
@@ -65,6 +71,7 @@ def test_completion_fields(
     status: int,
     route: str | None,
     code: str | None,
+    outcome: str,
 ) -> None:
     caplog.set_level(logging.INFO, logger="fastapi_canon.access")
     with TestClient(application(), raise_server_exceptions=False) as client:
@@ -77,6 +84,8 @@ def test_completion_fields(
     assert record.method == "GET"
     assert record.route == route
     assert record.status == status
+    assert record.outcome == outcome
+    assert (record.operation is None) == (route is None)
     assert record.duration_ms >= 0
     assert record.exc_info is None
     assert getattr(record, "problem_code", None) == code
@@ -97,7 +106,7 @@ def test_included_router_logs_complete_template_without_telemetry(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     caplog.set_level(logging.INFO, logger="fastapi_canon.access")
-    router = Router()
+    router = Router(namespace="tasks")
 
     @router.get("/tasks/{task_id:int}")
     async def task(task_id: int) -> int:
@@ -113,6 +122,7 @@ def test_included_router_logs_complete_template_without_telemetry(
     records = [r for r in caplog.records if r.name == "fastapi_canon.access"]
     assert len(records) == 1
     assert records[0].route == "/api/v1/tasks/{task_id}"
+    assert records[0].operation == "tasks.task"
 
 
 def test_stream_duration_stops_before_background_tasks(
@@ -169,6 +179,7 @@ def test_stream_failure_after_headers_is_aborted(
     records = [r for r in caplog.records if r.name == "fastapi_canon.access"]
     assert len(records) == 1
     assert records[0].event == "http.request.aborted"
+    assert records[0].outcome == "aborted"
     assert records[0].status == 200 and records[0].route == "/stream"
     assert records[0].exc_info is None
     assert not hasattr(records[0], "problem_code")
@@ -214,6 +225,7 @@ async def test_send_failure_records_only_successfully_sent_status(
     records = [r for r in caplog.records if r.name == "fastapi_canon.access"]
     assert len(records) == 1
     assert records[0].event == "http.request.aborted"
+    assert records[0].outcome == "aborted"
     assert records[0].status == sent_status
 
 
