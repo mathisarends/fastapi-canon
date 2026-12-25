@@ -101,7 +101,7 @@ class SocketTransport(Protocol):
 
     async def send(self, message: SocketMessage) -> None: ...
 
-    async def close(self) -> None: ...
+    async def aclose(self) -> None: ...
 
 
 type SocketOpener = Callable[[SocketEndpoint], Awaitable[SocketTransport]]
@@ -147,14 +147,14 @@ class Socket(Generic[_IncomingT, _OutgoingT]):
             )
         await self._transport.send(frame)
 
-    async def close(self) -> None:
-        await self._transport.close()
+    async def aclose(self) -> None:
+        await self._transport.aclose()
 
     async def __aenter__(self) -> Self:
         return self
 
     async def __aexit__(self, *args: object) -> None:
-        await self.close()
+        await self.aclose()
 
 
 @asynccontextmanager
@@ -260,7 +260,7 @@ class SocketConnectionStream:
             self._raise_closed(error)
             raise
 
-    async def close(self) -> None:
+    async def aclose(self) -> None:
         if self._closed:
             return
         self._closed = True

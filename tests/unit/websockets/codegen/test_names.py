@@ -130,7 +130,8 @@ def test_typescript_resolves_wire_connection_names_and_preserves_public_helpers(
 
 @pytest.mark.parametrize("language", ["python", "typescript"])
 @pytest.mark.parametrize(
-    "name", ["close", "closed", "state", "states", "droppedStreamMessages"]
+    "name",
+    ["close", "closed", "state", "states", "droppedStreamMessages", "withTransports"],
 )
 def test_root_operations_cannot_shadow_client_lifecycle(
     document: dict[str, Any],
@@ -138,10 +139,13 @@ def test_root_operations_cannot_shadow_client_lifecycle(
     name,
 ) -> None:
     collision = deepcopy(document)
+    python_names = {
+        "close": "aclose",
+        "droppedStreamMessages": "dropped_stream_messages",
+        "withTransports": "with_transports",
+    }
     collision["methods"][0]["name"] = (
-        "dropped_stream_messages"
-        if language == "python" and name == "droppedStreamMessages"
-        else name
+        python_names.get(name, name) if language == "python" else name
     )
     collision["methods"] = [collision["methods"][0]]
 

@@ -70,6 +70,7 @@ or bytes as `body`. A 204 returns `None`. For downloads, iterate
 
 OpenAPI `uuid` becomes `uuid.UUID`, and `date-time` becomes a timezone-aware `datetime.datetime`.
 
+Outside a context manager, call `await api.aclose()` or `await terminal.aclose()`.
 HTTP and SSE share `headers` and a pool. Close any injected `http_client`
 yourself. For HTTPX, set `python-http-client = "httpx"`. Use `websocket_headers` for WebSockets.
 

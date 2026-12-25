@@ -5,19 +5,6 @@ from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from types import ModuleType
-from typing import Protocol
-
-
-class Closable(Protocol):
-    async def close(self) -> None: ...
-
-
-@asynccontextmanager
-async def closed_on_exit[T: Closable](resource: T) -> AsyncIterator[T]:
-    try:
-        yield resource
-    finally:
-        await resource.close()
 
 
 @asynccontextmanager

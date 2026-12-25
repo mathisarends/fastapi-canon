@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import aclosing
 from types import SimpleNamespace
 
 import pytest
@@ -9,7 +10,6 @@ from pydantic import BaseModel, TypeAdapter
 
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import app_for
-from tests.unit.websockets.codegen.helpers import closed_on_exit
 from tests.unit.websockets.codegen.transport_pool import Clock, Transport, pool
 
 
@@ -39,7 +39,7 @@ async def test_shared_connect_attempt_survives_one_waiter_cancellation(pool_runt
         assert await second is transport
         assert calls == 1
         assert source.state == "connected"
-        await source.close()
+        await source.aclose()
         assert not source._connecting
         assert not asyncio.all_tasks() - before
 
@@ -95,7 +95,7 @@ async def test_close_interrupts_connect_or_backoff_without_later_state_changes(
         await prepare(pool_runtime, source, transport, clock)
         waiting = asyncio.create_task(source.get("a"))
         await entered.wait()
-        await source.close()
+        await source.aclose()
         with pytest.raises(pool_runtime.WebSocketConnectionLostError):
             await waiting
         assert source.state == "closed" and await source.closed is None
@@ -156,7 +156,7 @@ async def test_full_jitter_caps_delay_and_exhaustion_preserves_last_error(
         "reconnecting",
         "closed",
     ]
-    await source.close()
+    await source.aclose()
     assert not asyncio.all_tasks() - before
 
 
@@ -176,7 +176,7 @@ async def test_initial_failure_is_terminal_and_never_retried(pool_runtime, perma
     assert raised.value is error
     assert await source.closed is error
     assert calls == 1 and source.state == "closed"
-    await source.close()
+    await source.aclose()
 
 
 async def test_lazy_reconnect_retries_a_transient_first_connection(pool_runtime):
@@ -207,7 +207,7 @@ async def test_lazy_reconnect_retries_a_transient_first_connection(pool_runtime)
         ("reconnecting", transient),
         ("connected", None),
     ]
-    await source.close()
+    await source.aclose()
 
 
 async def test_lazy_reconnect_stops_at_a_permanent_first_failure(pool_runtime):
@@ -224,7 +224,7 @@ async def test_lazy_reconnect_stops_at_a_permanent_first_failure(pool_runtime):
         await source.get("a")
     assert raised.value is denied
     assert calls == 1 and source.state == "closed"
-    await source.close()
+    await source.aclose()
 
 
 async def test_eager_failure_interrupts_other_openers(pool_runtime):
@@ -295,7 +295,7 @@ async def test_classifier_override_and_callback_failures_preserve_cleanup(
     release.set()
     assert await source.get("a") is not transport
     assert source.state == "connected" and not source.closed.done()
-    await source.close()
+    await source.aclose()
     assert await source.closed is None and not source._connecting
     assert "WebSocket state callback failed" in caplog.text
 
@@ -314,7 +314,7 @@ async def test_zero_reconnect_budget_stops_without_an_attempt(pool_runtime):
     error = pool_runtime.WebSocketConnectionLostError(sent=False, close_code=1001)
     transport.closed.set_result(error)
     assert await source.closed is error and calls == 1
-    await source.close()
+    await source.aclose()
 
 
 async def test_borrowed_source_stays_open_while_local_client_closed_resolves(
@@ -327,11 +327,11 @@ async def test_borrowed_source_stays_open_while_local_client_closed_resolves(
     await source.get("a")
     core = pool_runtime.WebSocketClientCore(source, close_transport=False)
     closed = core.closed
-    await core.close()
+    await core.aclose()
     assert await closed is None
     assert core.state == "closed"
     assert source.state == "connected" and not source.closed.done()
-    await source.close()
+    await source.aclose()
 
 
 async def test_terminal_server_does_not_replace_other_server_transport(pool_runtime):
@@ -362,7 +362,7 @@ async def test_terminal_server_does_not_replace_other_server_transport(pool_runt
     assert sorted(calls) == ["a", "b"]
     with pytest.raises(TypeError):
         source.states["b"] = "closed"
-    await source.close()
+    await source.aclose()
 
 
 async def test_request_deadline_bounds_shared_connection_wait_and_wire_work(
@@ -408,7 +408,7 @@ async def test_request_deadline_bounds_shared_connection_wait_and_wire_work(
         assert cancelled.is_set()
         with pytest.raises(RuntimeError, match="finished"):
             attempt.reschedule(asyncio.get_running_loop().time())
-        await core.close()
+        await core.aclose()
 
 
 def accept_next_handshake(factory):
@@ -483,7 +483,7 @@ async def test_proactive_recovery_refreshes_headers_or_surfaces_permanent_reject
             headers=headers,
             on_state_change=lambda *event: states.put_nowait(event),
         )
-        async with closed_on_exit(client):
+        async with aclosing(client):
             assert (await client.greeting.say(name="first")).text == "first"
             assert (await states.get())[1] == "connecting"
             assert (await states.get())[1] == "connected"

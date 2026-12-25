@@ -105,7 +105,7 @@ class BinaryInputEnd(BaseModel):
 class BinaryStreamTransport(Protocol):
     async def receive(self) -> bytes: ...
 
-    async def close(self) -> None: ...
+    async def aclose(self) -> None: ...
 
 
 class BinaryInputTransport(BinaryStreamTransport, Protocol):
@@ -145,14 +145,14 @@ class BinaryReceiver:
         except WebSocketClosedError:
             raise StopAsyncIteration from None
 
-    async def close(self) -> None:
-        await self._transport.close()
+    async def aclose(self) -> None:
+        await self._transport.aclose()
 
     async def __aenter__(self) -> Self:
         return self
 
     async def __aexit__(self, error_type: object, *args: object) -> None:
-        await self.close()
+        await self.aclose()
 
 
 class BinaryChannel(BinaryReceiver):
@@ -228,8 +228,8 @@ class BinarySender:
             "The server sent a frame on a client-to-server binary stream"
         )
 
-    async def close(self) -> None:
-        await self._transport.close()
+    async def aclose(self) -> None:
+        await self._transport.aclose()
 
     async def __aenter__(self) -> Self:
         return self
@@ -239,7 +239,7 @@ class BinarySender:
             if error_type is None:
                 await self.end()
         finally:
-            await self.close()
+            await self.aclose()
 
 
 @asynccontextmanager
@@ -257,7 +257,7 @@ async def open_binary_stream[StreamT: _ManagedBinaryStream](
     if endpoint.direction != "server-to-client" and not (
         hasattr(transport, "send") and hasattr(transport, "end_input")
     ):
-        await transport.close()
+        await transport.aclose()
         raise WebSocketOpenerError(
             f"The binary stream {endpoint.name.value!r} sends frames, "
             "but its opener returned a transport without send() "
@@ -369,7 +369,7 @@ class BinaryWebSocketStream:
             self._raise_closed(error)
             raise
 
-    async def close(self) -> None:
+    async def aclose(self) -> None:
         if self._closed:
             return
         self._closed = True

@@ -142,7 +142,7 @@ async def test_delivery_certainty_and_default_disabled(
     transport = Flaky()
     source = SimpleNamespace(
         get=lambda _: asyncio.sleep(0, transport),
-        close=transport.close,
+        aclose=transport.aclose,
         retry_delay_seconds=lambda _: 0,
     )
     core = pool_runtime.WebSocketClientCore(source, retry_attempts=1)
@@ -151,13 +151,13 @@ async def test_delivery_certainty_and_default_disabled(
     )
     await requests(pool_runtime, core, route, error)
     assert count == 1 + retries
-    await core.close()
+    await core.aclose()
     count = 0
     disabled = pool_runtime.WebSocketClientCore(source)
     with pytest.raises(pool_runtime.WebSocketConnectionLostError):
         await disabled.request(route)
     assert count == 1
-    await disabled.close()
+    await disabled.aclose()
 
 
 async def expire_deadline(runtime, core, task, total):
@@ -173,7 +173,7 @@ async def cancel_retry(runtime, core, task, total):
 
 
 async def close_client(runtime, core, task, total):
-    await core.close()
+    await core.aclose()
     with pytest.raises(runtime.WebSocketConnectionLostError):
         await task
 
@@ -209,7 +209,7 @@ async def test_retry_backoff_stays_within_logical_deadline_and_cleans_up(
 
         source = SimpleNamespace(
             get=acquire,
-            close=transport.close,
+            aclose=transport.aclose,
             request_timeout_seconds=5,
             retry_delay_seconds=delay,
         )
@@ -222,7 +222,7 @@ async def test_retry_backoff_stays_within_logical_deadline_and_cleans_up(
         await delayed.wait()
         await finish(pool_runtime, core, task, total)
         assert calls == 1
-        await core.close()
+        await core.aclose()
         assert not asyncio.all_tasks() - before
 
 
@@ -250,7 +250,7 @@ async def test_per_attempt_timeout_can_retry_without_resetting_total_budget(
 
         source = SimpleNamespace(
             get=acquire,
-            close=transport.close,
+            aclose=transport.aclose,
             request_timeout_seconds=5,
             retry_delay_seconds=lambda _: 0,
         )
@@ -269,4 +269,4 @@ async def test_per_attempt_timeout_can_retry_without_resetting_total_budget(
         assert attempts == 2
         assert not total.expired()
         assert clock.timers.qsize() == 1
-        await core.close()
+        await core.aclose()

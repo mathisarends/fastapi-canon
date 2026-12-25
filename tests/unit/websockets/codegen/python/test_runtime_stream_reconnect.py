@@ -12,7 +12,7 @@ from pydantic import TypeAdapter
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.client_sockets import ControlledSocket
-from tests.unit.websockets.codegen.helpers import cancelled_on_exit, closed_on_exit
+from tests.unit.websockets.codegen.helpers import cancelled_on_exit
 from tests.unit.websockets.codegen.transport_pool import pool
 from tests.unit.websockets.conftest import GreetingSaid
 
@@ -59,7 +59,7 @@ class StreamTransport:
         self.closed.set_result(error)
         self.messages.put_nowait(error)
 
-    async def close(self):
+    async def aclose(self):
         if not self.closed.done():
             self.closed.set_result(None)
 
@@ -129,7 +129,7 @@ async def test_ten_reconnects_share_one_pump_and_retire_old_hubs(pool_runtime):
     core = pool_runtime.WebSocketClientCore(source)
 
     left, right = updates(core, pool_runtime), updates(core, pool_runtime)
-    async with closed_on_exit(core), aclosing(right), aclosing(left):
+    async with aclosing(core), aclosing(right), aclosing(left):
         async with asyncio.timeout(3):
             for generation in range(11):
                 calls = [
@@ -197,7 +197,7 @@ async def test_overflow_callback_failure_is_reported_once_and_delivery_continues
             == 1
         )
         await stream.aclose()
-        await core.close()
+        await core.aclose()
 
 
 async def test_subscriber_overflow_counts_are_cumulative(pool_runtime):
@@ -216,7 +216,7 @@ async def test_subscriber_overflow_counts_are_cumulative(pool_runtime):
             on_stream_overflow=lambda *event: events.append(event),
         )
         stream = updates(core, pool_runtime)
-        async with closed_on_exit(core), aclosing(stream):
+        async with aclosing(core), aclosing(stream):
             first = asyncio.create_task(anext(stream))
             await transport.started.wait()
             transport.emit(1)
@@ -243,7 +243,7 @@ async def test_stream_overflow_fails_by_default_and_preserves_other_consumers(
     )
     async with (
         asyncio.timeout(2),
-        closed_on_exit(core),
+        aclosing(core),
         updates(core, pool_runtime) as slow,
         updates(core, pool_runtime) as fast,
     ):
@@ -272,7 +272,7 @@ async def test_lossy_transport_never_discards_terminal_messages(
         socket, stream_queue_size=1, stream_overflow="drop_oldest"
     )
     transport.start_stream_messages()
-    async with closed_on_exit(transport), asyncio.timeout(2):
+    async with aclosing(transport), asyncio.timeout(2):
         for params in (terminal, {"payload": 2}):
             socket.inbox.put_nowait(
                 json.dumps(
@@ -315,7 +315,7 @@ async def test_transport_overflow_counts_drops_and_reports_its_buffer(
         on_stream_overflow=callback,
     )
     transport.start_stream_messages()
-    async with closed_on_exit(transport):
+    async with aclosing(transport):
         for value in (1, 2, 3):
             socket.inbox.put_nowait(
                 json.dumps(
@@ -370,12 +370,12 @@ async def test_close_wakes_consumers_waiting_for_recovery_without_ending_shared_
         with pytest.raises(asyncio.CancelledError):
             await a
         await one.aclose()
-        await core.close()
+        await core.aclose()
         with pytest.raises(StopAsyncIteration):
             await asyncio.wait_for(b, 1)
         await two.aclose()
         assert source.closed.done() is not borrowed
-        await source.close()
+        await source.aclose()
         assert not core._hubs
         assert not asyncio.all_tasks() - before
 
@@ -397,4 +397,4 @@ async def test_without_reconnect_stream_failure_is_preserved(pool_runtime):
             await call
         assert not core._hubs
         await stream.aclose()
-        await core.close()
+        await core.aclose()

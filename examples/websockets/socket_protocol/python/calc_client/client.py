@@ -36,7 +36,7 @@ class CalculatorClient:
             | WebSocketTransportSource
         ),
         *,
-        close_transport: bool = True,
+        close_transport: bool = False,
         middleware: Iterable[WebSocketClientMiddleware] = (),
         stream_queue_size: int = 100,
         stream_overflow: Literal["error", "drop_oldest"] = "error",
@@ -82,7 +82,7 @@ class CalculatorClient:
         cls,
         transports: ClientTransport | Mapping[ConnectionName, ClientTransport],
         *,
-        close_transport: bool = True,
+        close_transport: bool = False,
         middleware: Iterable[WebSocketClientMiddleware] = (),
         stream_queue_size: int = 100,
         stream_overflow: Literal["error", "drop_oldest"] = "error",
@@ -197,6 +197,7 @@ class CalculatorClient:
         return ClientConnection(
             client_factory=lambda transports: cls(
                 transports,
+                close_transport=True,
                 middleware=middleware,
                 on_stream_overflow=on_stream_overflow,
                 retry_attempts=retry_attempts,
@@ -214,11 +215,11 @@ class CalculatorClient:
             eager=not lazy,
         )
 
-    async def close(self) -> None:
-        await self._core.close()
+    async def aclose(self) -> None:
+        await self._core.aclose()
 
     async def __aenter__(self) -> Self:
         return self
 
     async def __aexit__(self, *args: object) -> None:
-        await self.close()
+        await self.aclose()

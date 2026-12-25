@@ -176,12 +176,12 @@ def validate(
             ),
         )
     client_members = [
-        NameBinding("<client.close>", "close"),
+        NameBinding("<client.aclose>", "aclose"),
         NameBinding("<client.closed>", "closed"),
         NameBinding("<client.state>", "state"),
         NameBinding("<client.states>", "states"),
         NameBinding("<client.dropped_stream_messages>", "dropped_stream_messages"),
-        NameBinding("<client.from_transport>", "from_transport"),
+        NameBinding("<client.with_transports>", "with_transports"),
         *(NameBinding(node.segment, identifier(node.segment)) for node in nodes),
         *(
             NameBinding(route.wire_name, identifier(route.operation_name))
@@ -200,13 +200,6 @@ def validate(
             for socket in view.sockets
         ),
     ]
-    if ir.connections:
-        client_members.extend(
-            [
-                NameBinding("<client.from_transports>", "from_transports"),
-                NameBinding("<client.from_transport_map>", "from_transport_map"),
-            ]
-        )
     client_members.append(NameBinding("<client.connect>", "connect"))
     connect_options = [
         *(NameBinding(option, option) for option in _CONNECT_OPTIONS),

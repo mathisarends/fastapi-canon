@@ -648,6 +648,12 @@ async def test_dedicated_websocket_sessions_are_scoped_to_the_python_client(
             async with session.output() as output:
                 assert await anext(output) == sdk.Chunk(data="$ ")
             assert await session.tabs.count() == 1
+            async with api.terminal.connect() as second:
+                assert not hasattr(second, "close")
+                await second.aclose()
+                await second.aclose()
+                assert second.closed.done()
+            assert await session.write(data="again") == "again"
             await api.aclose()
             assert session.closed.done()
 

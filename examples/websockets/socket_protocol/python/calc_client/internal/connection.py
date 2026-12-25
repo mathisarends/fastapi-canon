@@ -18,7 +18,7 @@ from .transport import ClientTransport, validate_stream_options
 
 
 class _Closable(Protocol):
-    async def close(self) -> None: ...
+    async def aclose(self) -> None: ...
 
 
 class _ConnectionEndpoint[ConnectionT: str](Protocol):
@@ -290,7 +290,7 @@ class WebSocketTransportPool[ConnectionT: str]:
                 delay = min(self._reconnect_max_delay_seconds, delay * 2)
                 continue
             if self._closing.is_set():
-                await transport.close()
+                await transport.aclose()
                 raise WebSocketConnectionLostError(
                     sent=False, reason="The WebSocket client is closed"
                 )
@@ -317,12 +317,12 @@ class WebSocketTransportPool[ConnectionT: str]:
         try:
             await asyncio.gather(*waiters)
         except BaseException:
-            await self.close()
+            await self.aclose()
             raise
         finally:
             await asyncio.gather(*waiters, return_exceptions=True)
 
-    async def close(self) -> None:
+    async def aclose(self) -> None:
         if self._closing.is_set():
             return
         self._closing.set()
@@ -338,7 +338,7 @@ class WebSocketTransportPool[ConnectionT: str]:
         transports = tuple(self._transports.values())
         self._transports.clear()
         await asyncio.gather(
-            *(transport.close() for transport in transports), return_exceptions=True
+            *(transport.aclose() for transport in transports), return_exceptions=True
         )
 
     def _connection_name(self, connection: str | None) -> ConnectionT:
@@ -394,4 +394,4 @@ class ClientConnection[ClientT: _Closable, ConnectionT: str]:
 
     async def __aexit__(self, *args: object) -> None:
         if self._client is not None:
-            await self._client.close()
+            await self._client.aclose()

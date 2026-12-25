@@ -102,7 +102,7 @@ async def test_bad_client_metadata_is_observed_and_never_sent_or_retried(
     with pytest.raises(ValueError) as raised:
         await core.request(pool_runtime.WebSocketRouteInfo("ping", TypeAdapter(str)))
     assert seen == [raised.value] and not sent
-    await core.close()
+    await core.aclose()
 
 
 async def test_contract_capability_and_current_transport_typing(
@@ -126,7 +126,7 @@ class Adapter:
         return None
     async def stream_messages(self) -> AsyncIterator[dict[str, Any]]:
         yield {}
-    async def close(self) -> None:
+    async def aclose(self) -> None:
         pass
 
 transport: ClientTransport = Adapter()
@@ -162,13 +162,13 @@ client = WebSocketClientCore(transport)
     core = pool_runtime.WebSocketClientCore(adapter, middleware=[Inject()])
     with pytest.raises(ValueError, match="contract does not support"):
         await core.request(pool_runtime.WebSocketRouteInfo("ping", TypeAdapter(str)))
-    await core.close()
+    await core.aclose()
     core = pool_runtime.WebSocketClientCore(Transport())
     assert (
         await core.request(pool_runtime.WebSocketRouteInfo("ping", TypeAdapter(str)))
         == "ok"
     )
-    await core.close()
+    await core.aclose()
 
 
 async def test_subscription_controls_each_carry_middleware_metadata(pool_runtime):
@@ -206,4 +206,4 @@ async def test_subscription_controls_each_carry_middleware_metadata(pool_runtime
         ("updates.open", {"traceparent": "context"}),
         ("updates.cancel", {"traceparent": "context"}),
     ]
-    await core.close()
+    await core.aclose()

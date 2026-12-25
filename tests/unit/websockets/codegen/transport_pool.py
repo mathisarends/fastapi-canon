@@ -14,7 +14,7 @@ class Transport:
         if False:
             yield {}
 
-    async def close(self):
+    async def aclose(self):
         if not self.closed.done():
             self.closed.set_result(None)
 

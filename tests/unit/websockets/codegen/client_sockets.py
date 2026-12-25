@@ -76,9 +76,9 @@ class LoopbackSocket:
     async def send(self, message: str | bytes) -> None:
         await self._client.send(message)
 
-    async def close(self) -> None:
+    async def aclose(self) -> None:
         await self._factory.close()
 
 
 class UnusedTransport:
-    async def close(self) -> None: ...
+    async def aclose(self) -> None: ...

@@ -1,6 +1,7 @@
 import asyncio
 import importlib
 import json
+from contextlib import aclosing
 from copy import deepcopy
 from pathlib import Path
 from types import ModuleType
@@ -9,7 +10,8 @@ from typing import Any
 import pytest
 from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
 
-from tests.unit.websockets.codegen.helpers import closed_on_exit, imported_package
+from tests.unit.websockets.codegen.client_sockets import UnusedTransport
+from tests.unit.websockets.codegen.helpers import imported_package
 
 
 class FakeSocket:
@@ -67,7 +69,7 @@ async def test_stream_messages_without_listener_do_not_close_transport(
         socket_factory=network,
         stream_queue_size=2,
     )
-    async with closed_on_exit(transport):
+    async with aclosing(transport):
         socket = network.sockets[0]
         for _ in range(1000):
             socket._replies.put_nowait(
@@ -117,7 +119,7 @@ async def test_closed_signal_reports_unexpected_transport_failure(
 ) -> None:
     network = FakeNetwork()
     client = await client_module.GreetingClient.connect(socket_factory=network)
-    async with closed_on_exit(client):
+    async with aclosing(client):
         assert not client.closed.done()
         network.sockets[0]._replies.put_nowait("not json")
         failure = await asyncio.wait_for(client.closed, 1)
@@ -128,7 +130,7 @@ async def test_closed_signal_completes_on_explicit_close(
     client_module: ModuleType,
 ) -> None:
     client = await client_module.GreetingClient.connect(socket_factory=FakeNetwork())
-    await client.close()
+    await client.aclose()
     assert await asyncio.wait_for(client.closed, 1) is None
 
 
@@ -148,7 +150,7 @@ async def test_reconnect_opens_a_fresh_socket_after_disconnect(
         reconnect_initial_delay_seconds=0.001,
         on_state_change=changed,
     )
-    async with closed_on_exit(client):
+    async with aclosing(client):
         assert (await client.greeting.say(name="first")).text == "ok"
         network.sockets[0]._replies.put_nowait(ConnectionResetError("dropped"))
         await asyncio.wait_for(recovered.wait(), 1)
@@ -183,7 +185,7 @@ async def test_reconnecting_call_fails_after_the_request_timeout_seconds(
         reconnect_initial_delay_seconds=0.001,
         request_timeout_seconds=0.05,
     )
-    async with closed_on_exit(client):
+    async with aclosing(client):
         reachable = False
         network.sockets[0]._replies.put_nowait(ConnectionResetError("dropped"))
         async with asyncio.timeout(1):
@@ -203,7 +205,7 @@ async def test_connect_forwards_headers_to_websocket_factories(
         headers={"Authorization": "Bearer secret"},
         lazy=True,
     )
-    async with closed_on_exit(client):
+    async with aclosing(client):
         await client.greeting.say(name="Mathis")
 
     assert network.headers == [{"Authorization": "Bearer secret"}]
@@ -352,7 +354,7 @@ async def test_with_transports_forwards_stream_variables(
 
     async def stream_opener(endpoint: Any) -> Any:
         opened.append(endpoint.url)
-        return FakeSocket(endpoint.url, None)
+        return UnusedTransport()
 
     client = client_module.GreetingClient.with_transports(
         {}, stream_opener=stream_opener, variables={"host": "stage.example.com"}

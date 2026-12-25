@@ -143,12 +143,12 @@ class LoopbackStream:
         end = self._package.BinaryInputEnd(type="end")
         await self._client.send(end.model_dump_json())
 
-    async def close(self) -> None:
+    async def aclose(self) -> None:
         await self._factory.close()
 
 
 class UnusedTransport:
-    async def close(self) -> None: ...
+    async def aclose(self) -> None: ...
 
 
 def _client(package: ModuleType, recording: Recording, opened: list | None = None):
@@ -209,7 +209,7 @@ async def test_explicit_upload_completion_is_not_read_again_on_exit(
             self.completed += 1
             raise client_package.WebSocketClosedError("done")
 
-        async def close(self): ...
+        async def aclose(self): ...
 
     transport = Transport()
     async with client_package.BinarySender(transport) as sink:
@@ -244,7 +244,7 @@ async def test_sink_end_gives_up_when_the_server_never_closes(
             await self.closed.wait()
             raise client_package.WebSocketClosedError("closed")
 
-        async def close(self) -> None:
+        async def aclose(self) -> None:
             self.closed.set()
 
     transport = SilentTransport()
@@ -330,7 +330,7 @@ async def test_openers_without_send_cannot_open_input_streams(
         async def receive(self) -> bytes:
             return b""
 
-        async def close(self) -> None:
+        async def aclose(self) -> None:
             self.closed = True
 
     transport = ReceiveOnly()
