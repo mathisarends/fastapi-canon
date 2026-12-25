@@ -57,6 +57,9 @@ All notable changes to `fastapi-canon` are documented in this file.
   `x-canon-binary-streams`. Export contracts again. The generator rejects the old keys.
 - Regenerate WebSocket clients. Their binary stream endpoints use `media_type` and
   `input_media_type`, or `mediaType` and `inputMediaType` in TypeScript.
+- Move MCP and WebSocket operations from the router returned by
+  `Composition(router_factory=...)` to a router in `Feature(routers=[...])`.
+  Keep only shared settings on the root router. See [composition](docs/05-composition.md).
 
 ### Added
 

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from inspect import iscoroutine
 from typing import TYPE_CHECKING, NamedTuple
@@ -24,7 +24,12 @@ from fastapi_canon.error import ErrorCatalog
 from fastapi_canon.errors import ErrorConfigurationError, FeatureConfigurationError
 from fastapi_canon.traversal import iter_contract_mounts, iter_contract_routes
 
-from .configuration import CompositionConfig, composition_routers, owned_routers
+from .configuration import (
+    CompositionConfig,
+    composition_routers,
+    owned_routers,
+    prepare_routers,
+)
 from .introspection import FeatureSource, describe_composition, operation_headers
 from .providers import reject_duplicate_contributions
 from .responses import raw_get_response_issues
@@ -44,35 +49,6 @@ def prepare_feature_routers(
         composition.router_factory,
         lambda prefix: validate_websocket_paths(app, composition, prefix),
     )
-
-
-def prepare_routers(
-    routers: tuple[APIRouter, ...],
-    router_factory: Callable[[], APIRouter] | None,
-    validate_paths: Callable[[str], None],
-) -> tuple[APIRouter, ...]:
-    if router_factory is None:
-        validate_paths("")
-        return routers
-    try:
-        wrapper: object = router_factory()
-    except Exception as error:
-        msg = "router_factory failed"
-        raise FeatureConfigurationError(msg) from error
-    if not isinstance(wrapper, APIRouter):
-        msg = f"router_factory returned {type(wrapper).__name__}, expected APIRouter"
-        raise FeatureConfigurationError(msg)
-    if wrapper.routes:
-        msg = "router_factory must return a fresh APIRouter without routes"
-        raise FeatureConfigurationError(msg)
-    validate_paths(wrapper.prefix)
-    try:
-        for router in routers:
-            wrapper.include_router(router)
-    except Exception as error:
-        msg = f"composition router failed to include feature routers: {error}"
-        raise FeatureConfigurationError(msg) from error
-    return (wrapper,)
 
 
 def validate_websocket_paths(

@@ -193,6 +193,26 @@ def test_router_factory_must_return_a_fresh_router() -> None:
     assert tuple(app.routes) == original_routes
 
 
+@pytest.mark.parametrize("transport", ["mcp", "ws"])
+def test_router_factory_rejects_operations_outside_a_feature(transport: str) -> None:
+    def root() -> Router:
+        router = Router()
+
+        async def probe() -> str:
+            return "ok"
+
+        if transport == "mcp":
+            router.mcp.tool()(probe)
+        else:
+            router.ws.method()(probe)
+        return router
+
+    with pytest.raises(
+        FeatureConfigurationError, match=r"router_factory.*feature router"
+    ):
+        Composition(router_factory=root).build(FastAPI())
+
+
 def test_composition_is_idempotent_for_same_declarations() -> None:
     router = APIRouter()
     feature = Feature(name="catalog", routers=[router])

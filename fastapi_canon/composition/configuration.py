@@ -26,7 +26,7 @@ from fastapi_canon.service import Service, as_service
 from .background import Background, BackgroundPlan
 from .bundle import Bundle
 from .feature import ErrorOptions, Feature, unique_provider_sources
-from .routers import prefixed_router
+from .routers import has_operations, prefixed_router
 from .settings import (
     SharedWebSocket,
     contribution_name,
@@ -186,6 +186,38 @@ def require_enabled_integrations(composition: CompositionConfig) -> None:
                 "but the composition does not enable its integration",
                 missing_integration_hint(McpIntegration),
             )
+
+
+def prepare_routers(
+    routers: tuple[APIRouter, ...],
+    router_factory: Callable[[], APIRouter] | None,
+    validate_paths: Callable[[str], None],
+) -> tuple[APIRouter, ...]:
+    if router_factory is None:
+        validate_paths("")
+        return routers
+    try:
+        wrapper: object = router_factory()
+    except Exception as error:
+        msg = "router_factory failed"
+        raise FeatureConfigurationError(msg) from error
+    if not isinstance(wrapper, APIRouter):
+        msg = f"router_factory returned {type(wrapper).__name__}, expected APIRouter"
+        raise FeatureConfigurationError(msg)
+    if has_operations(wrapper):
+        msg = (
+            "router_factory must return a fresh APIRouter without routes or "
+            "operations. Declare them on a feature router."
+        )
+        raise FeatureConfigurationError(msg)
+    validate_paths(wrapper.prefix)
+    try:
+        for router in routers:
+            wrapper.include_router(router)
+    except Exception as error:
+        msg = f"composition router failed to include feature routers: {error}"
+        raise FeatureConfigurationError(msg) from error
+    return (wrapper,)
 
 
 def root_factory(
