@@ -113,7 +113,6 @@ def _write(
             ".fastapi-streams.json",
         ),
         check=check,
-        protect_unowned=True,
         remove_empty_directories=True,
     )
 

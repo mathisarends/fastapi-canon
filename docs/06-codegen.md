@@ -223,7 +223,7 @@ Use `--offline` or omit all three for saved contracts.
 
 Commit clients, manifests and contracts.
 `--check --diff` leaves clients unchanged and exits with `0` for clean, `1` for drift
-or `2` for errors. Regeneration preserves handwritten files.
+or `2` for errors. Regeneration preserves handwritten files. After an interruption, keep any `.pending` file and rerun generation.
 Configure [SSE diagnostics](integrations/sse/02-codegen.md#source-diagnostics-and-ci-policy) separately.
 
 If `--diff` reports that only line endings differ, run `uv run fastapi-canon generate`.
