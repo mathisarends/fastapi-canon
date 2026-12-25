@@ -340,3 +340,28 @@ async def test_raises_keeps_the_input_schema() -> None:
 def test_invalid_declarations_fail_at_registration(raises: list[Any]) -> None:
     with pytest.raises(ErrorConfigurationError, match="raises"):
         Router(namespace="portfolio").mcp.tool(raises=raises)
+
+
+async def test_union_paths_use_only_wire_keys_and_indices() -> None:
+    class PrivateOwner(BaseModel):
+        account_number: int = Field(alias="list[id]")
+
+    class PrivateTeam(BaseModel):
+        team_id: int
+
+    router = Router(namespace="portfolio")
+
+    @router.mcp.tool()
+    async def add(owners: list[PrivateOwner | PrivateTeam]) -> str:
+        pytest.fail("invalid inputs should not reach the handler")
+
+    is_error, text = await call(masked(router), owners=[{"list[id]": "sensitive"}])
+    assert is_error
+    payload = json.loads(text)
+    assert payload["code"] == "validation_error"
+    assert {tuple(i["path"]) for i in payload["issues"]} == {
+        ("arguments", "owners", 0, "list[id]"),
+        ("arguments", "owners", 0, "team_id"),
+    }
+    assert "Private" not in text
+    assert "sensitive" not in text

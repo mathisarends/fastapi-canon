@@ -90,7 +90,10 @@ streams on `router.ws`. Use sequences for `include=` and `raises=`.
   Rename conflicting codes. JSON-RPC keeps `-32603` and `-32602`.
 - Read `issues` on HTTP, SSE and MCP and `error.data.details.issues` on JSON-RPC.
   Use `path` (wire keys and indices), `code` and `message`. Handle `required`,
-  `invalid_format` for dates and times, and `invalid_email`.
+  `invalid_format` for dates and times, and `invalid_email`. Remove union branch
+  names from path matches, including WebSocket params and MCP tool arguments.
+  When constructing `InvalidParamsError` manually, pass the original `params=`
+  to distinguish wire aliases from model names.
 - Handle `validation_error` for invalid typed messages and `internal_error` for
   socket and binary stream failures. Invalid handshakes return 422 where supported
   or close with `1008` and `validation_error`. To keep a custom `WebSocketRequestValidationError`

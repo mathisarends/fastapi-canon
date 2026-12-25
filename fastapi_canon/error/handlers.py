@@ -303,7 +303,7 @@ def _request_validation_handler(registry: ErrorCatalog) -> ExceptionHandler:
             raise exception
         issues = validation_issues(
             exception.errors(),
-            body=exception.body
+            inputs=exception.body
             if isinstance(exception, RequestValidationError)
             else None,
         )

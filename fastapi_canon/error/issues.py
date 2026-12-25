@@ -141,7 +141,7 @@ def validation_issues(
     errors: Iterable[Mapping[str, object]],
     *,
     source: str | None = None,
-    body: object = None,
+    inputs: object = None,
 ) -> list[ValidationIssue]:
     entries = [(error, _location(error)) for error in errors]
     union_prefixes: set[tuple[str | int, ...]] = set()
@@ -153,8 +153,24 @@ def validation_issues(
     for error, location in entries:
         code, message = _description(error)
         path: list[str | int] = [source] if source is not None else []
-        if location[:1] == ("body",) and isinstance(body, dict | list):
-            path.extend(_body_location(location, body, missing=code == "required"))
+        if source is not None and inputs is not None:
+            path.extend(_input_location(location, inputs, missing=code == "required"))
+        elif (
+            source is None
+            and location[:1] == ("body",)
+            and error.get("type") != "json_invalid"
+        ):
+            path.append("body")
+            path.extend(
+                _input_location(location[1:], inputs, missing=code == "required")
+            )
+        elif (
+            source is None
+            and location
+            and location[0] in {"query", "path", "header", "cookie"}
+        ):
+            path.extend(location[:2])
+            path.extend(part for part in location[2:] if isinstance(part, int))
         else:
             for position, part in enumerate(location):
                 if location[:position] not in union_prefixes:
@@ -163,15 +179,15 @@ def validation_issues(
     return issues
 
 
-def _body_location(
-    location: tuple[str | int, ...], body: object, *, missing: bool
+def _input_location(
+    location: tuple[str | int, ...], value: object, *, missing: bool
 ) -> list[str | int]:
-    path: list[str | int] = ["body"]
-    for index, key in enumerate(location[1:], start=1):
-        if isinstance(body, dict) and key in body:
-            body = body.get(key)
-        elif isinstance(body, list) and isinstance(key, int) and 0 <= key < len(body):
-            body = body[key]
+    path: list[str | int] = []
+    for index, key in enumerate(location):
+        if isinstance(value, Mapping) and key in value:
+            value = value.get(key)
+        elif isinstance(value, list) and isinstance(key, int) and 0 <= key < len(value):
+            value = value[key]
         elif not (missing and index == len(location) - 1):
             continue
         path.append(key)
