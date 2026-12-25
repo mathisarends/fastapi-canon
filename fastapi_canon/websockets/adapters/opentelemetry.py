@@ -2,6 +2,8 @@ import asyncio
 from collections.abc import AsyncGenerator, Callable, Generator, Mapping
 from contextlib import asynccontextmanager, contextmanager, nullcontext
 from contextvars import ContextVar
+from copy import copy
+from typing import Self
 
 from fastapi_canon.errors import MissingDependencyError
 
@@ -73,6 +75,60 @@ def _attached_context(parent: context.Context | None) -> Generator[None, None, N
             context.detach(token)
 
 
+class _Instruments:
+    def __init__(self, meter_provider: MeterProvider | None) -> None:
+        meter = otel_metrics.get_meter(
+            "fastapi_canon.websockets", meter_provider=meter_provider
+        )
+        self.requests = meter.create_counter("canon.websocket.calls", unit="{call}")
+        self.active_requests = meter.create_up_down_counter(
+            "canon.websocket.calls.active", unit="{call}"
+        )
+        self.request_duration = meter.create_histogram(
+            "canon.websocket.calls.duration", unit="s"
+        )
+        self.connections = meter.create_counter(
+            "canon.websocket.connections", unit="{connection}"
+        )
+        self.active_connections = meter.create_up_down_counter(
+            "canon.websocket.connections.active", unit="{connection}"
+        )
+        self.connection_duration = meter.create_histogram(
+            "canon.websocket.connections.duration", unit="s"
+        )
+        self.streams = meter.create_counter("canon.websocket.streams", unit="{stream}")
+        self.active_streams = meter.create_up_down_counter(
+            "canon.websocket.streams.active", unit="{stream}"
+        )
+        self.stream_duration = meter.create_histogram(
+            "canon.websocket.streams.duration", unit="s"
+        )
+        self._frames = meter.create_counter(
+            "canon.websocket.stream.frames", unit="{frame}"
+        )
+        self._bytes = meter.create_counter("canon.websocket.stream.bytes", unit="By")
+        self._notifications = meter.create_counter(
+            "canon.websocket.notifications", unit="{notification}"
+        )
+        self._slow_consumers = meter.create_counter(
+            "canon.websocket.slow_consumers", unit="{connection}"
+        )
+
+    def opened(self, attributes: _Attributes) -> None:
+        self.active_connections.add(1, attributes)
+        self.connections.add(1, {**attributes, "canon.websocket.outcome": "accepted"})
+
+    def frame(self, attributes: _Attributes, size: int) -> None:
+        self._frames.add(1, attributes)
+        self._bytes.add(size, attributes)
+
+    def notification(self, name: str) -> None:
+        self._notifications.add(1, {"rpc.method": name})
+
+    def slow_consumer(self, attributes: _Attributes) -> None:
+        self._slow_consumers.add(1, attributes)
+
+
 class WebSocketTelemetry(Middleware):
     def __init__(
         self,
@@ -101,42 +157,21 @@ class WebSocketTelemetry(Middleware):
         self._tracer = trace.get_tracer(
             "fastapi_canon.websockets", tracer_provider=tracer_provider
         )
-        meter = otel_metrics.get_meter(
-            "fastapi_canon.websockets", meter_provider=meter_provider
-        )
-        self._requests = meter.create_counter("canon.websocket.calls", unit="{call}")
-        self._active_requests = meter.create_up_down_counter(
-            "canon.websocket.calls.active", unit="{call}"
-        )
-        self._request_duration = meter.create_histogram(
-            "canon.websocket.calls.duration", unit="s"
-        )
-        self._connections = meter.create_counter(
-            "canon.websocket.connections", unit="{connection}"
-        )
-        self._active_connections = meter.create_up_down_counter(
-            "canon.websocket.connections.active", unit="{connection}"
-        )
-        self._connection_duration = meter.create_histogram(
-            "canon.websocket.connections.duration", unit="s"
-        )
-        self._streams = meter.create_counter("canon.websocket.streams", unit="{stream}")
-        self._active_streams = meter.create_up_down_counter(
-            "canon.websocket.streams.active", unit="{stream}"
-        )
-        self._stream_duration = meter.create_histogram(
-            "canon.websocket.streams.duration", unit="s"
-        )
-        self._frames = meter.create_counter(
-            "canon.websocket.stream.frames", unit="{frame}"
-        )
-        self._bytes = meter.create_counter("canon.websocket.stream.bytes", unit="By")
-        self._notifications = meter.create_counter(
-            "canon.websocket.notifications", unit="{notification}"
-        )
-        self._slow_consumers = meter.create_counter(
-            "canon.websocket.slow_consumers", unit="{connection}"
-        )
+        self._instruments = _Instruments(meter_provider)
+        self._inherit_tracer = tracer_provider is None
+        self._inherit_meter = meter_provider is None
+
+    def _with_defaults(self, installed: Middleware) -> Self:
+        if not isinstance(installed, WebSocketTelemetry):
+            return self
+        bound = copy(self)
+        if self._inherit_tracer:
+            bound._tracer = installed._tracer
+            bound._tracing = self._tracing and installed._tracing
+        if self._inherit_meter:
+            bound._instruments = installed._instruments
+            bound._metrics = self._metrics and installed._metrics
+        return bound
 
     @contextmanager
     def _span(
@@ -237,10 +272,10 @@ class WebSocketTelemetry(Middleware):
                         }
                         if self._metrics:
                             if not outcome.accepted:
-                                self._connections.add(1, result)
+                                self._instruments.connections.add(1, result)
                             if outcome.accepted:
-                                self._active_connections.add(-1, attributes)
-                                self._connection_duration.record(
+                                self._instruments.active_connections.add(-1, attributes)
+                                self._instruments.connection_duration.record(
                                     outcome.accepted_duration_seconds or 0.0,
                                     _close_attributes(result, outcome.close_code),
                                 )
@@ -266,7 +301,7 @@ class WebSocketTelemetry(Middleware):
         if scope.endpoint is not None:
             attributes.update(_endpoint_attributes(scope))
         if self._metrics:
-            self._active_requests.add(1, attributes)
+            self._instruments.active_requests.add(1, attributes)
         parent = None
         links: tuple[Link, ...] = ()
         if scope.metadata is not None:
@@ -283,7 +318,7 @@ class WebSocketTelemetry(Middleware):
                 yield
             finally:
                 if self._metrics:
-                    self._active_requests.add(-1, attributes)
+                    self._instruments.active_requests.add(-1, attributes)
                 outcome = scope.outcome
                 if outcome is not None:
                     self._finish(
@@ -307,8 +342,10 @@ class WebSocketTelemetry(Middleware):
                         "canon.websocket.outcome": outcome_name,
                     }
                     if self._metrics:
-                        self._requests.add(1, result)
-                        self._request_duration.record(outcome.duration_seconds, result)
+                        self._instruments.requests.add(1, result)
+                        self._instruments.request_duration.record(
+                            outcome.duration_seconds, result
+                        )
 
     @asynccontextmanager
     async def stream(self, scope: StreamScope) -> AsyncGenerator[None, None]:
@@ -317,7 +354,7 @@ class WebSocketTelemetry(Middleware):
             return
         attributes = _stream_attributes(scope)
         if self._metrics:
-            self._active_streams.add(1, attributes)
+            self._instruments.active_streams.add(1, attributes)
         with self._span(
             scope.endpoint.stream.name, SpanKind.INTERNAL, attributes
         ) as span:
@@ -325,7 +362,7 @@ class WebSocketTelemetry(Middleware):
                 yield
             finally:
                 if self._metrics:
-                    self._active_streams.add(-1, attributes)
+                    self._instruments.active_streams.add(-1, attributes)
                 outcome = scope.outcome
                 if outcome is not None:
                     self._finish(
@@ -336,17 +373,16 @@ class WebSocketTelemetry(Middleware):
                     )
                     if self._metrics:
                         result = _close_attributes(attributes, outcome.close_code)
-                        self._streams.add(1, result)
-                        self._stream_duration.record(outcome.duration_seconds, result)
+                        self._instruments.streams.add(1, result)
+                        self._instruments.stream_duration.record(
+                            outcome.duration_seconds, result
+                        )
 
     async def connection_opened(self, connection: Connection) -> None:
         state = current_serving()
         if self._metrics and not self._excluded.get() and state is not None:
             attributes = _endpoint_attributes(state.scope)
-            self._active_connections.add(1, attributes)
-            self._connections.add(
-                1, {**attributes, "canon.websocket.outcome": "accepted"}
-            )
+            self._instruments.opened(attributes)
 
     async def stream_frame_sent(self, connection: Connection, size: int) -> None:
         await self._frame(size, "outbound")
@@ -356,22 +392,21 @@ class WebSocketTelemetry(Middleware):
 
     async def notification_sent(self, name: str, size: int) -> None:
         if self._metrics and not self._excluded.get():
-            self._notifications.add(1, {"rpc.method": name})
+            self._instruments.notification(name)
 
     async def slow_consumer_closed(self, connection: Connection) -> None:
         state = current_serving()
         if self._metrics and not self._excluded.get() and state is not None:
-            self._slow_consumers.add(1, _endpoint_attributes(state.scope))
+            self._instruments.slow_consumer(_endpoint_attributes(state.scope))
 
     async def _frame(self, size: int, direction: str) -> None:
         state = current_serving()
         if self._metrics and not self._excluded.get() and state is not None:
-            attributes = {
+            attributes: _Attributes = {
                 **_endpoint_attributes(state.scope),
                 "canon.websocket.direction": direction,
             }
-            self._frames.add(1, attributes)
-            self._bytes.add(size, attributes)
+            self._instruments.frame(attributes, size)
 
 
 def _stream_attributes(scope: StreamScope) -> _Attributes:

@@ -2,6 +2,7 @@ import asyncio
 import subprocess
 import sys
 from collections.abc import AsyncIterator
+from contextlib import contextmanager
 
 import pytest
 from fastapi import FastAPI
@@ -788,3 +789,81 @@ async def test_refused_handshakes_are_counted_by_code(providers):
     (span,) = exporter.get_finished_spans()
     assert span.status.status_code is StatusCode.ERROR
     assert span.attributes["error.type"] == "http_400"
+
+
+def _configured_router(options):
+    router = Router(namespace="media")
+
+    @router.stream(
+        "/frames",
+        media_type="application/octet-stream",
+        middleware=[options.websocket_middleware(connection_spans=True)],
+    )
+    async def frames() -> AsyncIterator[bytes]:
+        yield b"frame"
+
+    return router
+
+
+def _read_stream(router, telemetry):
+    feature = Feature(name="media", routers=[router])
+    app = Composition(features=[feature], telemetry=telemetry).build(FastAPI())
+    with TestClient(app) as client, client.websocket_connect("/frames") as socket:
+        assert socket.receive_bytes() == b"frame"
+        assert socket.receive()["code"] == 1000
+
+
+def _socket_spans(exporter):
+    return [
+        span.name
+        for span in exporter.get_finished_spans()
+        if span.instrumentation_scope.name == "fastapi_canon.websockets"
+    ]
+
+
+@pytest.mark.parametrize("use_factory", [False, True])
+def test_configured_stream_uses_installed_providers_once(providers, use_factory):
+    sdk, exporter, reader = providers
+
+    @contextmanager
+    def open_sdk():
+        yield sdk
+
+    _read_stream(
+        _configured_router(Telemetry()), Telemetry(sdk=open_sdk if use_factory else sdk)
+    )
+    assert _socket_spans(exporter) == ["media.frames", "WS /frames"]
+    assert total(reader, "canon.websocket.stream.frames") == 1
+    assert total(reader, "canon.websocket.streams") == 1
+
+
+@pytest.fixture
+def custom_tracer():
+    other = InMemorySpanExporter()
+    tracer = TracerProvider()
+    tracer.add_span_processor(SimpleSpanProcessor(other))
+    custom = Telemetry(sdk=SdkProviders(tracer_provider=tracer))
+    yield custom, other
+    tracer.shutdown()
+
+
+def test_reused_middleware_keeps_apps_and_explicit_providers_separate(
+    providers, custom_tracer
+):
+    sdk, exporter, reader = providers
+    custom, other = custom_tracer
+    router = _configured_router(Telemetry())
+    _read_stream(router, Telemetry(sdk=sdk))
+    _read_stream(router, custom)
+    _read_stream(_configured_router(custom), Telemetry(sdk=sdk))
+    assert _socket_spans(exporter) == ["media.frames", "WS /frames"]
+    assert _socket_spans(other) == ["media.frames", "WS /frames"] * 2
+    assert total(reader, "canon.websocket.streams") == 2
+
+
+def test_connection_and_app_signal_settings_are_respected(providers):
+    sdk, exporter, reader = providers
+    _read_stream(_configured_router(Telemetry(metrics=False)), Telemetry(sdk=sdk))
+    _read_stream(_configured_router(Telemetry()), Telemetry(sdk=sdk, tracing=False))
+    assert _socket_spans(exporter) == ["media.frames", "WS /frames"]
+    assert total(reader, "canon.websocket.streams") == 1
