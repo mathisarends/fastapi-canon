@@ -7,8 +7,8 @@
    Keep `Mcp(auth=...)` for endpoint authentication.
 2. Update [check commands](../CHANGELOG.md#commands-and-check-reports) and
    [SDK targets](../CHANGELOG.md#sdk-targets-and-files). Keep old manifests
-   in place until the first generation finishes.
-3. Check the app. Preview SDK changes, then regenerate. Exit 1 from `generate --check` indicates drift.
+   through the first generation.
+3. Check the app and regenerate. `generate --check` exits 1 on drift.
 
    ```console
    fastapi-canon check composition --app app.main:app
@@ -97,6 +97,10 @@ Apply the [replacements](../CHANGELOG.md#0460---2026-12-25) for `McpServer`, the
 - Connect tests that used `Client(server)` to
   [the app's `/mcp`](12-mcp.md#test-a-tool) and call tools by their exposed
   names, such as `portfolio_get_portfolio`.
+
+## Upgrade to 0.47.0
+
+[Migrate](../CHANGELOG.md#0470---2026-12-25) and [regenerate](#update-an-application).
 
 ## Upgrade to 0.46.0
 
@@ -555,8 +559,8 @@ use. The base install includes SSE and WebSockets.
 Canon has no replacement for `fastapi-webrtc`.
 
 ```console
-uv add "fastapi-canon~=0.46.0"
-uv add --dev "fastapi-canon[codegen]~=0.46.0"
+uv add "fastapi-canon~=0.47.0"
+uv add --dev "fastapi-canon[codegen]~=0.47.0"
 ```
 
 Install the selected HTTP backend and `websockets` in Python projects that use

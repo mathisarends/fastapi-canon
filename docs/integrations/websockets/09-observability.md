@@ -6,7 +6,7 @@ OpenTelemetry support or write your own middleware.
 ## Enable OpenTelemetry
 
 ```bash
-uv add "fastapi-canon[otel]~=0.46.0"
+uv add "fastapi-canon[otel]~=0.47.0"
 ```
 
 [Add `Telemetry`](../../10-observability.md) to `Composition`, and Canon instruments
