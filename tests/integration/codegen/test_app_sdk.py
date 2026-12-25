@@ -951,3 +951,53 @@ def _http_contract() -> dict[str, Any]:
             }
         },
     }
+
+
+def test_recursive_union_work_and_forward_compatible_enums(tmp_path: Path) -> None:
+    config = _project(tmp_path)
+    document = _http_contract()
+    schemas = document["components"]["schemas"]
+    props: dict[str, Any] = {
+        "author": {"anyOf": [{"type": "null"}, {"$ref": "#/components/schemas/Author"}]}
+    }
+    schemas["Author"] = {
+        "type": "object",
+        "properties": {"display_name": _STRING, "role": {"enum": ["admin", "member"]}},
+        "required": ["display_name", "role"],
+    }
+    for key in ("tagged", "untyped"):
+        child: dict[str, Any] = {
+            "type": "object",
+            "properties": {
+                "leaf_id": {"type": "integer"},
+                "restart": {"$ref": f"#/components/schemas/{key}12"},
+            },
+        }
+        for depth in range(13):
+            variants = []
+            for choice in ("left", "right"):
+                fields = {"next_step": child}
+                if key == "tagged":
+                    fields["variant"] = {"const": choice}
+                else:
+                    fields[choice] = _STRING
+                variants.append(
+                    {"type": "object", "properties": fields, "required": ["next_step"]}
+                )
+            name = f"{key}{depth}"
+            schemas[name] = {"anyOf": variants}
+            child = {"$ref": f"#/components/schemas/{name}"}
+        props[key] = child
+    media = {"application/json": {"schema": {"type": "object", "properties": props}}}
+    document["paths"]["/tree"] = {
+        "post": {
+            "operationId": "wire.tree",
+            "requestBody": {"required": True, "content": media},
+            "responses": {"200": {"description": "tree", "content": media}},
+        }
+    }
+    (tmp_path / "contracts/openapi.json").write_text(json.dumps(document))
+    generate(load_config(config), offline=True)
+    _build(tmp_path)
+    runtime = _node(tmp_path, "projection.mjs")
+    assert runtime.returncode == 0, runtime.stdout + runtime.stderr
