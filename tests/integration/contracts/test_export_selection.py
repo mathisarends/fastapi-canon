@@ -28,7 +28,7 @@ from fastapi_canon.websockets.errors import ProtocolDefinitionError
     ("second_name", "second_version", "conflict"),
     [
         ("control", 1, "Ambiguous WebSocket endpoint"),
-        ("other", 2, "different protocol versions"),
+        ("other", 2, "different contract versions"),
     ],
 )
 def test_feature_selection_precedes_websocket_contract_validation(

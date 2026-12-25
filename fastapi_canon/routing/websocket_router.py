@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
 
 class WebSocketOptions(TypedDict, total=False):
-    version: int
+    version: int | None
     middleware: Sequence[Middleware]
     limits: Limits | None
 

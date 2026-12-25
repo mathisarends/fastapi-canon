@@ -16,6 +16,9 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 - `fastapi-canon explain` uses current API names and working guide links, for
   example `fastapi-canon explain canon.providers.E002`, which now covers WebRTC sessions.
+- Sockets, binary streams and router-owned connections without `version=` use the
+  [contract version](docs/integrations/websockets/01-services.md#contract-version)
+  of `Composition(websocket=WebSocket(version=2))`. Regenerate clients whose version changes.
 
 ## 0.46.0 - 2026-12-25
 

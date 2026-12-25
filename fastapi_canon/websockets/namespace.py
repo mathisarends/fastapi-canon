@@ -26,6 +26,7 @@ from .options import (
     NamespaceConnection,
     SocketDeclaration,
     SocketDeclarationOptions,
+    checked_version,
 )
 from .protocol import (
     ServiceProtocol,
@@ -421,7 +422,7 @@ class WebSocket(WebSocketSettings):
         self.connection = connection
         self.raises = WebSocketNamespace(raises=options.get("raises", ())).raises
         self.requires = options.get("requires", ())
-        self.version = options.get("version", 1)
+        self.version = checked_version(options.get("version"))
         self.middleware = tuple(options.get("middleware", ()))
         self.limits = options.get("limits")
 

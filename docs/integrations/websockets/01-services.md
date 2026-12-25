@@ -123,8 +123,8 @@ if a method is missing.
 | `Composition(websocket=WebSocket(...))` | The same one, with your path and settings |
 | `Router(websocket=WebSocket(...))` | One for this router and the routers it includes |
 
-A router's path continues its prefix. Set the endpoint name, subprotocol, summary
-and version on the `WebSocket`. A [gate](06-dependencies.md#dishka) in `requires=`
+A router's path continues its prefix. Set the endpoint name, subprotocol
+and summary on the `WebSocket`. A [gate](06-dependencies.md#dishka) in `requires=`
 can supply a value once per connection.
 
 ```python
@@ -136,7 +136,6 @@ project = Router(
         name="project",
         subprotocol="ws.v2",
         summary="Project control API.",
-        version=2,
     ),
     include=[tasks],
 )
@@ -173,10 +172,17 @@ The [`app-sdk`](../../06-codegen.md#websocket-connections) offers these operatio
 on a session from `api.terminal.connect()`. With the standalone clients, open a
 separate client for each session.
 
-## Protocol version
+## Contract version
 
-Pass `version=2` to the `WebSocket` when you change the wire contract. It appears
-as `2.0.0` in OpenRPC.
+Set the version once on the composition when you change the wire contract. Sockets,
+binary streams and router-owned connections use it and it appears as `2.0.0` in OpenRPC:
+
+```python
+composition = Composition(
+    features=[Feature(name="tasks", routers=[tasks])],
+    websocket=WebSocket(version=2),
+)
+```
 
 ## Request deadlines
 
