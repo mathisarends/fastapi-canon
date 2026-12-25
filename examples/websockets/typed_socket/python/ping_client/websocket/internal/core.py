@@ -39,6 +39,7 @@ from .metadata import (
 )
 from .transport import (
     ClientTransport,
+    buffer_full,
     can_drop_payload,
     validate_request_metadata,
     validate_stream_options,
@@ -798,7 +799,7 @@ class WebSocketClientCore:
                         or subscriber.stream_id not in (None, values["streamId"])
                     ):
                         continue
-                    if subscriber.queue.full():
+                    if await buffer_full(subscriber.queue):
                         oldest = subscriber.queue.get_nowait()
                         self._overflow(subscriber)
                         if self._stream_overflow == "error" or not can_drop_payload(
@@ -815,6 +816,7 @@ class WebSocketClientCore:
                             continue
                     subscriber.queue.put_nowait(message)
                     subscriber.ready.set()
+                await asyncio.sleep(0)
         except asyncio.CancelledError:
             raise
         except BaseException as error:  # noqa: BLE001 -- receive failures terminate every subscriber

@@ -153,6 +153,8 @@ for await (const update of updates) apply(update);
 The callback runs once per reopen. The message stream waits for it before it delivers the
 next message. Alternatively, accept a cursor as a parameter.
 
+Read updates as they arrive. Set `stream_queue_size` or `streamQueueSize`
+to bound pending messages, regardless of the total length of a stream.
 By default, a full queue raises `WebSocketTransportError` with code
 `stream_overflow`. A full consumer queue ends that stream. A full connection
 queue closes the transport.

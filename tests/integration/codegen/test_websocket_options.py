@@ -363,3 +363,54 @@ async def test_closing_borrowed_session_sends_cancellation_without_waiting_for_a
         assert transport.cancelled == ["active"]
         assert await api.ping() == "from adapter"
     assert not transport.closes
+
+
+class BurstSocket(SilentSocket):
+    def __init__(self) -> None:
+        super().__init__()
+        self.burst = [str(n) for n in range(1200)]
+
+    async def send(self, message: str) -> None:
+        request = json.loads(message)
+        if request.get("method") == "jobs.updates.open":
+            self.reply(request["id"], result={"streamId": "active"})
+            for value in self.burst:
+                self.emit({"payload": {"data": value}})
+            self.emit({"complete": True})
+        elif request.get("method") == "jobs.updates.cancel":
+            self.reply(request["id"], result=None)
+        elif request.get("method") == "ping":
+            self.reply(request["id"], result="still connected")
+
+    def emit(self, values: dict[str, object]) -> None:
+        self.inbox.put_nowait(
+            json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "method": "jobs.updates",
+                    "params": {"streamId": "active", **values},
+                }
+            )
+        )
+
+
+@pytest.mark.parametrize("size", [100, 1])
+async def test_ready_consumer_drains_a_burst_and_can_keep_using_the_connection(
+    sdk: ModuleType, size: int
+) -> None:
+    socket = BurstSocket()
+    overflows: list[str] = []
+    options = sdk.WebSocketOptions(
+        socket_factory=socket.open,
+        stream_queue_size=size,
+        on_stream_overflow=lambda method, dropped, queue: overflows.append(queue),
+    )
+    async with (
+        asyncio.timeout(10),
+        sdk.ApiClient("https://example.test", websocket=options) as api,
+        api.jobs.updates() as stream,
+    ):
+        assert [item.data async for item in stream] == socket.burst
+        assert not overflows
+        assert await api.ping() == "still connected"
+    assert socket.closed

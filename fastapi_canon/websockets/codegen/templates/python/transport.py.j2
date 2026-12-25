@@ -17,6 +17,7 @@ from .internal import (
     WebSocketTransportError,
 )
 from .internal.transport import (
+    buffer_full,
     can_drop_payload,
     validate_request_metadata,
     validate_stream_options,
@@ -342,7 +343,7 @@ class WebSocketTransport:
                         or not isinstance(params.get("streamId"), str)
                     ):
                         continue
-                    if self._stream_messages.full():
+                    if await buffer_full(self._stream_messages):
                         oldest = self._stream_messages.get_nowait()
                         self._overflow()
                         if self._stream_overflow == "error" or not can_drop_payload(
@@ -357,6 +358,7 @@ class WebSocketTransport:
                     self._stream_messages.put_nowait(message)
                 else:
                     raise WebSocketTransportError("Invalid JSON-RPC message")
+                await asyncio.sleep(0)
         except asyncio.CancelledError:
             return
         except Exception as error:  # noqa: BLE001 -- reader failures fail every pending call
