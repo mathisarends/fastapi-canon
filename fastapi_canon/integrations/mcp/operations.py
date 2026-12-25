@@ -18,8 +18,8 @@ from fastapi_canon.routing import (
     mcp_groups,
 )
 
+from .components import OperationServer, operation_handler
 from .options import McpOptions
-from .server import OperationServer, operation_handler
 
 DUPLICATE_NAME = "canon.mcp.E004"
 DUPLICATE_NAME_HINT = (
@@ -28,7 +28,7 @@ DUPLICATE_NAME_HINT = (
 
 
 @dataclass(frozen=True, slots=True)
-class DeclaredMount:
+class OperationSource:
     feature: str
     server: FastMCP
     namespace: str | None
@@ -36,9 +36,9 @@ class DeclaredMount:
     operations: tuple[McpOperationInfo, ...] = ()
 
 
-def declared_mounts(context: IntegrationContext) -> tuple[DeclaredMount, ...]:
+def mounted_sources(context: IntegrationContext) -> tuple[OperationSource, ...]:
     return tuple(
-        DeclaredMount(
+        OperationSource(
             feature,
             mount.server,
             mount.namespace,
@@ -48,11 +48,11 @@ def declared_mounts(context: IntegrationContext) -> tuple[DeclaredMount, ...]:
     )
 
 
-def router_mounts(
+def router_sources(
     context: IntegrationContext, options: McpOptions
-) -> tuple[DeclaredMount, ...]:
+) -> tuple[OperationSource, ...]:
     owners = {id(router): feature for feature, router in context.feature_routers}
-    mounts: list[DeclaredMount] = []
+    sources: list[OperationSource] = []
     for group in mcp_groups(context.routers):
         feature = next(
             (owners[id(router)] for router in group.ancestors if id(router) in owners),
@@ -91,8 +91,10 @@ def router_mounts(
             )
             for operation in group.operations
         )
-        mounts.append(DeclaredMount(feature, server, namespace, declaration, described))
-    return tuple(mounts)
+        sources.append(
+            OperationSource(feature, server, namespace, declaration, described)
+        )
+    return tuple(sources)
 
 
 def exposed_name(name: str, namespace: str | None) -> str:

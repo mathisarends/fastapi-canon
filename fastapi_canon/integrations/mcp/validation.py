@@ -116,7 +116,7 @@ def icon_items(icons: Iterable[Any]) -> tuple[Any, ...]:
     return items
 
 
-def mount_path(path: str) -> str:
+def endpoint_path(path: str) -> str:
     if (
         not isinstance(path, str)
         or not path.startswith("/")

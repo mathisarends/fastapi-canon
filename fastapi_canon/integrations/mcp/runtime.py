@@ -19,11 +19,11 @@ from .dependencies import application_container, operation_scope
 
 if TYPE_CHECKING:
     from .configuration import McpRuntime
-    from .operations import DeclaredMount
+    from .operations import OperationSource
     from .options import McpOptions, MountOptions
 
 
-def prepare_mcp_server(
+def prepare_endpoint(
     name: str,
     options: McpOptions,
     *,
@@ -62,15 +62,15 @@ def prepare_mcp_server(
 
 def install_mcp(
     app: FastAPI,
-    mounts: Sequence[DeclaredMount],
+    sources: Sequence[OperationSource],
     options: McpOptions,
     *,
     path: str,
     container: AsyncContainer | None,
     server: FastMCP,
 ) -> Lifespan[FastAPI]:
-    for mount in mounts:
-        server.mount(mount.server, namespace=mount.namespace)
+    for source in sources:
+        server.mount(source.server, namespace=source.namespace)
     mcp_app = server.http_app(path="/", stateless_http=options.stateless_http)
     app.mount(path, mcp_app)
     if container is None:
@@ -84,16 +84,16 @@ def validate_mounts(mounts: Sequence[MountOptions], *, masked: bool) -> None:
     for mount in mounts:
         if mount.server.auth is not None:
             raise FeatureConfigurationError(
-                "Configure MCP HTTP authentication on Mcp(auth=...), not a mounted feature server"
+                "Configure MCP HTTP authentication on Mcp(auth=...), not on a mounted server"
             )
         if masked and not mount.server._mask_error_details:
             raise FeatureConfigurationError(
-                f"Mcp(mask_error_details=True) cannot mask MCP server "
+                f"Mcp(mask_error_details=True) cannot mask mounted server "
                 f"{mount.server.name!r}; create it with mask_error_details=True"
             )
         if mount.namespace in namespaces or id(mount.server) in servers:
             raise FeatureConfigurationError(
-                "Duplicate MCP namespace or server contribution"
+                "Mount each MCP server once, with its own McpMount(namespace=)"
             )
         namespaces.add(mount.namespace)
         servers.add(id(mount.server))

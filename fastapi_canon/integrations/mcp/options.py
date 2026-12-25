@@ -7,10 +7,10 @@ from typing import TYPE_CHECKING, Literal
 from fastapi_canon.integration import McpIntegration, McpPart
 
 from .validation import (
+    endpoint_path,
     extension_items,
     icon_items,
     middleware_items,
-    mount_path,
     validate_auth,
     validate_cache,
     validate_factories,
@@ -73,7 +73,7 @@ class McpOptions(McpIntegration):
             website_url=self.website_url,
         )
         object.__setattr__(self, "icons", icon_items(self.icons))
-        object.__setattr__(self, "path", mount_path(self.path))
+        object.__setattr__(self, "path", endpoint_path(self.path))
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

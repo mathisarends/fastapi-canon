@@ -14,7 +14,7 @@ from .declarations import normalize_raises, reject_direct_options
 from .gates import GateStep, Requirements, gate_steps
 
 
-class McpOptions(TypedDict, total=False):
+class McpOperationOptions(TypedDict, total=False):
     version: str | int | None
     title: str | None
     description: str | None
@@ -24,11 +24,11 @@ class McpOptions(TypedDict, total=False):
     auth: object
 
 
-class PromptOptions(McpOptions, total=False):
+class PromptOptions(McpOperationOptions, total=False):
     pass
 
 
-class ToolOptions(McpOptions, total=False):
+class ToolOptions(McpOperationOptions, total=False):
     output_schema: dict[str, JsonValue] | None
     annotations: object
     app: object
@@ -37,7 +37,7 @@ class ToolOptions(McpOptions, total=False):
     run_in_thread: bool
 
 
-class ResourceOptions(McpOptions, total=False):
+class ResourceOptions(McpOperationOptions, total=False):
     name: str | None
     mime_type: str | None
     annotations: object
@@ -51,7 +51,7 @@ class McpOperation:
     function: Callable[..., Any]
     gates: tuple[GateStep, ...]
     raises: tuple[AnyError, ...]
-    options: McpOptions
+    options: McpOperationOptions
     declared_name: str | None = None
     uri: str | None = None
 
@@ -168,7 +168,7 @@ class McpRoutes:
         *,
         requires: Requirements,
         raises: Sequence[AnyError],
-        options: McpOptions,
+        options: McpOperationOptions,
         name: str | None = None,
         uri: str | None = None,
     ) -> Callable[[Handler], Handler]:
@@ -200,7 +200,7 @@ class McpRoutes:
         *,
         gates: tuple[GateStep, ...],
         raises: tuple[AnyError, ...],
-        options: McpOptions,
+        options: McpOperationOptions,
         name: str | None = None,
         uri: str | None = None,
     ) -> Handler:

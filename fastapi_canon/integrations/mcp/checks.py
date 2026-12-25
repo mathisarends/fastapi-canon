@@ -12,42 +12,44 @@ from fastapi_canon.error.broad import broad_error_issue
 from fastapi_canon.integration import IntegrationContext
 from fastapi_canon.routing import gate_names
 
+from .components import OperationServer, local_components
 from .dependencies import injected_types
 from .operations import (
     DUPLICATE_NAME,
     DUPLICATE_NAME_HINT,
-    DeclaredMount,
+    OperationSource,
     exposed_name,
     exposed_uri,
 )
-from .server import OperationServer, local_components
 from .tool_errors import mapped_errors
 
 
 def check_dependencies(
-    context: IntegrationContext, mounts: Sequence[DeclaredMount]
+    context: IntegrationContext, sources: Sequence[OperationSource]
 ) -> None:
     checked: dict[_Namespace, list[OperationServer]] = {}
-    for mount in mounts:
-        if isinstance(mount.server, OperationServer):
-            owner = _Namespace(mount.feature, mount.namespace or "")
-            checked.setdefault(owner, []).append(mount.server)
+    for source in sources:
+        if isinstance(source.server, OperationServer):
+            owner = _Namespace(source.feature, source.namespace or "")
+            checked.setdefault(owner, []).append(source.server)
     for owner, servers in checked.items():
         _check_namespace(context, servers, feature=owner.feature, namespace=owner.name)
 
 
-def check_names(context: IntegrationContext, mounts: Sequence[DeclaredMount]) -> None:
+def check_names(
+    context: IntegrationContext, sources: Sequence[OperationSource]
+) -> None:
     owners: dict[_ExposedName, _Owner] = {}
     failed = False
-    for mount in mounts:
-        if mount.server.transforms or mount.server.local_provider.transforms:
+    for source in sources:
+        if source.server.transforms or source.server.local_provider.transforms:
             continue
-        for component in local_components(mount.server):
+        for component in local_components(source.server):
             kind, name = _identity(component)
             exposed = _ExposedName(
-                kind, _exposed_name(component, mount.namespace), component.version
+                kind, _exposed_name(component, source.namespace), component.version
             )
-            owner = _Owner(mount.feature, f"{name!r} on {mount.declaration}")
+            owner = _Owner(source.feature, f"{name!r} on {source.declaration}")
             previous = owners.setdefault(exposed, owner)
             if previous is owner:
                 continue
@@ -67,12 +69,14 @@ def check_names(context: IntegrationContext, mounts: Sequence[DeclaredMount]) ->
     context.record(CheckResult("mcp.names", "failed" if failed else "passed"))
 
 
-def check_errors(context: IntegrationContext, mounts: Sequence[DeclaredMount]) -> None:
-    for mount in mounts:
-        feature = mount.feature
+def check_errors(
+    context: IntegrationContext, sources: Sequence[OperationSource]
+) -> None:
+    for source in sources:
+        feature = source.feature
         errors: dict[AnyError, None] = {}
-        if isinstance(mount.server, OperationServer):
-            for component in mount.server.components:
+        if isinstance(source.server, OperationServer):
+            for component in source.server.components:
                 handler = getattr(component, "fn", None)
                 errors.update(dict.fromkeys(mapped_errors(handler)))
         for error in errors:
@@ -88,7 +92,7 @@ def check_authentication(context: IntegrationContext, path: str) -> None:
         context.report(
             CheckIssue(
                 "canon.mcp.W001",
-                f"The root router requires {', '.join(gates)}, but the MCP mount "
+                f"The root router requires {', '.join(gates)}, but the MCP endpoint "
                 f"at {path} has no authentication",
                 "Pass Mcp(auth=...) or Mcp(auth_factory=...).",
                 severity="warning",

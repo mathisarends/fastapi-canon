@@ -178,7 +178,7 @@ def test_root_gates_without_mcp_authentication_warn() -> None:
     [issue] = report.issues
     assert (issue.code, issue.severity) == ("canon.mcp.W001", "warning")
     assert issue.message == (
-        "The root router requires signed_in, but the MCP mount at /mcp "
+        "The root router requires signed_in, but the MCP endpoint at /mcp "
         "has no authentication"
     )
     assert issue.hint == "Pass Mcp(auth=...) or Mcp(auth_factory=...)."
@@ -199,7 +199,7 @@ def test_the_warning_and_the_mount_show_the_composition_prefix() -> None:
     [issue] = check_app(app).issues
 
     assert issue.code == "canon.mcp.W001"
-    assert "the MCP mount at /api/v1/agent has no authentication" in issue.message
+    assert "the MCP endpoint at /api/v1/agent has no authentication" in issue.message
     assert issue.locations == ("MCP /api/v1/agent",)
     assert inspect_app(app).mcp_endpoints == (
         McpEndpointInfo("/api/v1/agent", authenticated=False),
