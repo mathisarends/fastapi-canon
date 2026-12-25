@@ -1,7 +1,6 @@
 import asyncio
 import importlib
 import json
-import shutil
 import socket
 import subprocess
 import sys
@@ -12,6 +11,8 @@ from types import ModuleType
 import pytest
 import uvicorn
 from examples.websockets.typed_socket.ping import app
+
+from .sdk import run_typescript_example
 
 EXAMPLE = Path(__file__).parents[3] / "examples/websockets" / "typed_socket"
 
@@ -53,7 +54,7 @@ def ping_client() -> Iterator[ModuleType]:
 async def test_python_typed_socket_round_trip(
     base_url: str, ping_client: ModuleType
 ) -> None:
-    async with ping_client.TypedSocketClient.connect(base_url=base_url) as client:
+    async with ping_client.TypedSocketClient(base_url) as client:
         assert await client.messages.health()
         async with client.messages.ping() as socket:
             with pytest.raises(ValueError, match="outgoing"):
@@ -70,10 +71,10 @@ async def test_python_typed_socket_round_trip(
 
 
 RUNNER = """
-import { TypedSocketClient, WebSocketFailedError } from "./generated";
+import { createClient, WebSocketFailedError } from "@example/typed-socket";
 
 async function main(baseUrl: string): Promise<void> {
-  await using client = await TypedSocketClient.connect({ baseUrl });
+  await using client = createClient({ baseUrl });
   if (!(await client.messages.health())) throw new Error("health failed");
   await using socket = await client.messages.ping();
   await socket.send({ type: "ping", value: 41 });
@@ -105,6 +106,7 @@ async function main(baseUrl: string): Promise<void> {
     if (!(error instanceof WebSocketFailedError)) throw error;
     if (error.closeCode !== 1002 || error.code !== "validation_error") throw error;
   }
+  console.log(value);
 }
 
 void main("__BASE_URL__");
@@ -157,44 +159,7 @@ async def consume(client: TypedSocketClient) -> None:
 async def test_typescript_typed_socket_round_trip(
     base_url: str, tmp_path: Path
 ) -> None:
-    pnpm = shutil.which("pnpm.cmd") or shutil.which("pnpm")
-    node = shutil.which("node")
-    if pnpm is None or node is None:
-        pytest.skip("Node.js and pnpm are required")
-    shutil.copytree(EXAMPLE / "typescript", tmp_path / "generated")
-    runner = tmp_path / "runner.ts"
-    runner.write_text(RUNNER.replace("__BASE_URL__", base_url), encoding="utf-8")
-    compiled = tmp_path / "compiled"
-    result = subprocess.run(
-        [
-            pnpm,
-            "exec",
-            "tsc",
-            "--strict",
-            "--target",
-            "ES2022",
-            "--module",
-            "Node16",
-            "--moduleResolution",
-            "Node16",
-            "--lib",
-            "ES2022,DOM,ESNext.Disposable",
-            "--skipLibCheck",
-            "--outDir",
-            str(compiled),
-            str(runner),
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=120,
+    result = await run_typescript_example(
+        EXAMPLE, tmp_path, RUNNER.replace("__BASE_URL__", base_url)
     )
-    assert result.returncode == 0, result.stdout + result.stderr
-    behavior = await asyncio.create_subprocess_exec(
-        node,
-        str(compiled / "runner.js"),
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.STDOUT,
-    )
-    output, _ = await asyncio.wait_for(behavior.communicate(), 30)
-    assert behavior.returncode == 0, output.decode()
+    assert result == "42"

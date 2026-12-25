@@ -247,6 +247,11 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   Import `WebSocketOptions` and connection types from the SDK root. Rename
   conflicting models with `model-names`. For HTTP helpers include `http` in
   `transports` and regenerate.
+- To generate a WebSocket-only SDK, use `transports = ["websocket"]`.
+  Move Python `output` to the parent of `package`. Construct `TasksClient(url)`
+  or call TypeScript `createClient({ baseUrl })`. Import socket bindings from
+  `<package>.websocket.bindings` or `<package-name>/bindings/<module>`.
+  Move handwritten `tsconfig.json` files aside before generating an npm package.
 
 ### Added
 

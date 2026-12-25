@@ -1,0 +1,46 @@
+export { createClient, type TypedSocketClient } from "./client.js";
+export type {
+  ClientOptions,
+  WebSocketOptions,
+  WebSocketConnectOptions,
+} from "./context.js";
+export type {
+  ClientAuth,
+  AuthContext,
+  AuthCredentials,
+} from "./runtime/auth.js";
+export type * from "./models.js";
+export { problemFrom, type ProblemByCode } from "./problems.js";
+export {
+  ApiError,
+  ProblemError,
+  ProtocolError,
+  TransportError,
+  type Problem,
+  type ValidationIssue,
+} from "./runtime/problem.js";
+export type {
+  WebSocketClientCall,
+  WebSocketClientCallOutcome,
+  WebSocketClientMiddleware,
+  WebSocketConnectionState,
+  WebSocketStreamInfo,
+  WebSocketStreamOverflowHandler,
+  ConnectionName,
+  Endpoint,
+  WebSocketRequestOptions,
+} from "./runtime/websocket/index.js";
+export {
+  WebSocketError,
+  WebSocketConnectError,
+  WebSocketConnectionLostError,
+  WebSocketRemoteError,
+  WebSocketRequestTimeoutError,
+  WebSocketResponseValidationError,
+  WebSocketTransportError,
+  WebSocketClosedError,
+  WebSocketFailedError,
+  WebSocketRefusedError,
+  WebSocketOpenerError,
+} from "./runtime/websocket/index.js";
+export const problemCodes = {} as const;

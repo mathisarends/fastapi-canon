@@ -16,7 +16,9 @@ class AuthContext:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ClientAuth:
     get_credentials: Callable[[AuthContext], Awaitable[Mapping[str, str]]] | None = None
-    on_credentials_expired: Callable[[AuthContext], Awaitable[bool | None]] | None = None
+    on_credentials_expired: Callable[[AuthContext], Awaitable[bool | None]] | None = (
+        None
+    )
 
 
 class AuthSession:
@@ -51,6 +53,7 @@ class AuthSession:
         if version != self.version:
             return True
         if self._refreshing is None:
+
             async def refresh() -> bool:
                 try:
                     if await callback(context) is False:

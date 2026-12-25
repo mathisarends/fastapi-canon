@@ -186,17 +186,23 @@ class WebSocketTransportPool[ConnectionT: str]:
         self._transports.pop(name, None)
         error = result.result()
 {% if app_sdk %}        if (
-            self._auth and isinstance(error, WebSocketConnectionLostError)
-            and error.close_code == 1008 and error.reason == "credentials_expired"
+            self._auth
+            and isinstance(error, WebSocketConnectionLostError)
+            and error.close_code == 1008
+            and error.reason == "credentials_expired"
         ):
             now = asyncio.get_running_loop().time()
             latest = self._renewed.get(name)
-            # Do not keep refreshing credentials that the connection rejects immediately.
+            # Stop renewing credentials that the peer rejects immediately.
             if (
-                latest and latest[0] == self._auth.version
+                latest
+                and latest[0] == self._auth.version
                 and now - latest[1] < 60
                 and now - self._opened_at[name] < self._reconnect_max_delay_seconds
-            ) or (self.reconnect and (not self._retryable(error) or self._max_attempts == 0)):
+            ) or (
+                self.reconnect
+                and (not self._retryable(error) or self._max_attempts == 0)
+            ):
                 self._terminal(name, error)
                 return
             self._expired[name] = error
@@ -285,10 +291,15 @@ class WebSocketTransportPool[ConnectionT: str]:
             try:
                 async with waiting:
 {% if app_sdk %}                    if self._auth and (expired := self._expired.pop(name, None)):
-                        if not await self._auth.renew(AuthContext("websocket", endpoint.url), self._versions[name]):
+                        if not await self._auth.renew(
+                            AuthContext("websocket", endpoint.url), self._versions[name]
+                        ):
                             self._terminal(name, expired)
                             raise expired
-                        self._renewed[name] = (self._auth.version, asyncio.get_running_loop().time())
+                        self._renewed[name] = (
+                            self._auth.version,
+                            asyncio.get_running_loop().time(),
+                        )
                     transport, self._versions[name] = await self._transport_factory(
 {% else %}                    transport = await self._transport_factory(
 {% endif %}                        endpoint.url,

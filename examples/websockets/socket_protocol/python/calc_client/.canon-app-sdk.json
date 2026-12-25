@@ -1,0 +1,47 @@
+{
+  "files": [
+    "calc_client/.canon-app-sdk.json",
+    "calc_client/__init__.py",
+    "calc_client/auth.py",
+    "calc_client/client.py",
+    "calc_client/namespaces/__init__.py",
+    "calc_client/namespaces/calculator.py",
+    "calc_client/problem.py",
+    "calc_client/py.typed",
+    "calc_client/websocket/__init__.py",
+    "calc_client/websocket/bindings/__init__.py",
+    "calc_client/websocket/bindings/calc.py",
+    "calc_client/websocket/client.py",
+    "calc_client/websocket/endpoints.py",
+    "calc_client/websocket/errors.py",
+    "calc_client/websocket/internal/__init__.py",
+    "calc_client/websocket/internal/connection.py",
+    "calc_client/websocket/internal/core.py",
+    "calc_client/websocket/internal/errors.py",
+    "calc_client/websocket/internal/metadata.py",
+    "calc_client/websocket/internal/problem.py",
+    "calc_client/websocket/internal/transport.py",
+    "calc_client/websocket/internal/unset.py",
+    "calc_client/websocket/namespaces/__init__.py",
+    "calc_client/websocket/namespaces/calculator.py",
+    "calc_client/websocket/routes.py",
+    "calc_client/websocket/sockets.py",
+    "calc_client/websocket/transport.py"
+  ],
+  "generation": {
+    "generator": "fastapi-canon",
+    "generator_version": "0.46.0",
+    "schema_sha256": "6a376cd1a84e66b606053b35b67c64bd90502a2f0c4b4fc89b9dac3fb8e348af",
+    "schema_hash_encoding": "canonical-json-v1",
+    "target": "python",
+    "python_http_client": "httpx2"
+  },
+  "operations": {
+    "websocket:calculator.operations": {
+      "client": "calculator.operations"
+    },
+    "websocket:calculator.session": {
+      "client": "calculator.session"
+    }
+  }
+}

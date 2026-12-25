@@ -3,15 +3,17 @@ version = 2
 app = "calculator:app"
 
 [codegen.targets.python]
-generator = "websockets"
+transports = ["websocket"]
 language = "python"
-output = "python/calc_client"
+output = "python"
 package = "calc_client"
 client-name = "CalculatorClient"
 bindings = ["calc_binding:BINDING"]
 
 [codegen.targets.typescript]
-generator = "websockets"
+transports = ["websocket"]
+language = "typescript"
 output = "typescript"
+package-name = "@example/socket-protocol"
 client-name = "CalculatorClient"
 bindings = ["calc_binding:BINDING"]

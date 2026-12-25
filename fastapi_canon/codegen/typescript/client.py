@@ -36,7 +36,7 @@ def typescript_files(
         transports.flags.add("http")
     return {
         **transports.files,
-        **package_files(target.package_name),
+        **package_files(target.package_name, bindings=bool(target.bindings)),
         **namespaces(
             namespace(transports.operations, names), client_name=target.client_name
         ),

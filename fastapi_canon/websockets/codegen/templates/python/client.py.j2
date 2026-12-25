@@ -194,35 +194,61 @@ def socket_variables(options: WebSocketOptions) -> dict[str, str]:
             stream_queue_size: int,
             stream_overflow: str,
         ) -> {{ "tuple[ClientTransport, int]" if app_sdk else "ClientTransport" }}:
-{% if app_sdk %}            return await handshake(endpoint_url, lambda headers: WebSocketTransport.open(
+{% if app_sdk %}            return await handshake(
+                endpoint_url,
+                lambda headers: WebSocketTransport.open(
+                    endpoint_url,
+                    subprotocols=subprotocols,
+                    request_timeout_seconds=request_timeout_seconds,
+                    stream_queue_size=stream_queue_size,
+                    stream_overflow=stream_overflow,
+                    headers=headers,
+                    socket_factory=socket_factory,
+                    on_stream_overflow=on_stream_overflow,
+                ),
+            )
 {% else %}            return await WebSocketTransport.open(
-{% endif %}                endpoint_url,
+                endpoint_url,
                 subprotocols=subprotocols,
                 request_timeout_seconds=request_timeout_seconds,
                 stream_queue_size=stream_queue_size,
                 stream_overflow=stream_overflow,
-                headers={{ "headers" if app_sdk else "await resolve_headers()" }},
+                headers=await resolve_headers(),
                 socket_factory=socket_factory,
                 on_stream_overflow=on_stream_overflow,
-            ){{ ")" if app_sdk else "" }}
-{% if binary_streams %}
+            )
+{% endif %}{% if binary_streams %}
         async def open_stream(endpoint: BinaryStreamEndpoint) -> BinaryStreamTransport:
-{% if app_sdk %}            opened, _ = await handshake(endpoint.url, lambda headers: BinaryWebSocketStream.open(
+{% if app_sdk %}            opened, _ = await handshake(
+                endpoint.url,
+                lambda headers: BinaryWebSocketStream.open(
+                    endpoint,
+                    headers=headers,
+                    socket_factory=stream_socket_factory,
+                ),
+            )
+            return opened
 {% else %}            return await BinaryWebSocketStream.open(
-{% endif %}                endpoint,
-                headers={{ "headers" if app_sdk else "await resolve_headers()" }},
+                endpoint,
+                headers=await resolve_headers(),
                 socket_factory=stream_socket_factory,
-            ){{ ")" if app_sdk else "" }}
-{% if app_sdk %}            return opened
+            )
 {% endif %}{% endif %}{% if sockets %}
         async def open_socket_transport(endpoint: SocketEndpoint) -> SocketTransport:
-{% if app_sdk %}            opened, _ = await handshake(endpoint.url, lambda headers: SocketConnectionStream.open(
+{% if app_sdk %}            opened, _ = await handshake(
+                endpoint.url,
+                lambda headers: SocketConnectionStream.open(
+                    endpoint,
+                    headers=headers,
+                    socket_factory=socket_connection_factory,
+                ),
+            )
+            return opened
 {% else %}            return await SocketConnectionStream.open(
-{% endif %}                endpoint,
-                headers={{ "headers" if app_sdk else "await resolve_headers()" }},
+                endpoint,
+                headers=await resolve_headers(),
                 socket_factory=socket_connection_factory,
-            ){{ ")" if app_sdk else "" }}
-{% if app_sdk %}            return opened
+            )
 {% endif %}{% endif %}
         pool = WebSocketTransportPool(
 {% if connections | length == 1 %}            endpoints=resolve_endpoints(variables, overrides),

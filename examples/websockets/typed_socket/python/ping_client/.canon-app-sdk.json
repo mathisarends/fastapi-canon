@@ -1,0 +1,49 @@
+{
+  "files": [
+    "ping_client/.canon-app-sdk.json",
+    "ping_client/__init__.py",
+    "ping_client/auth.py",
+    "ping_client/client.py",
+    "ping_client/namespaces/__init__.py",
+    "ping_client/namespaces/messages.py",
+    "ping_client/problem.py",
+    "ping_client/py.typed",
+    "ping_client/websocket/__init__.py",
+    "ping_client/websocket/client.py",
+    "ping_client/websocket/endpoints.py",
+    "ping_client/websocket/errors.py",
+    "ping_client/websocket/internal/__init__.py",
+    "ping_client/websocket/internal/connection.py",
+    "ping_client/websocket/internal/core.py",
+    "ping_client/websocket/internal/errors.py",
+    "ping_client/websocket/internal/metadata.py",
+    "ping_client/websocket/internal/problem.py",
+    "ping_client/websocket/internal/transport.py",
+    "ping_client/websocket/internal/unset.py",
+    "ping_client/websocket/models.py",
+    "ping_client/websocket/namespaces/__init__.py",
+    "ping_client/websocket/namespaces/messages.py",
+    "ping_client/websocket/routes.py",
+    "ping_client/websocket/sockets.py",
+    "ping_client/websocket/transport.py"
+  ],
+  "generation": {
+    "generator": "fastapi-canon",
+    "generator_version": "0.46.0",
+    "schema_sha256": "ec6fc4fdbaf9e2e5f53e18176327060aeafd9b3a0e4b2bb8850a71b2610a6f24",
+    "schema_hash_encoding": "canonical-json-v1",
+    "target": "python",
+    "python_http_client": "httpx2"
+  },
+  "operations": {
+    "websocket:messages.health": {
+      "client": "messages.health"
+    },
+    "websocket:messages.ping": {
+      "client": "messages.ping"
+    },
+    "websocket:messages.session": {
+      "client": "messages.session"
+    }
+  }
+}
