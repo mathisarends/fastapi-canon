@@ -11,19 +11,19 @@ from structlog.stdlib import ProcessorFormatter
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.service import Service, as_service
 
-from .config import Logging
+from .config import LoggingConfig
 from .context import log_context
 from .formatting import APPLICATION_LOGGER, formatter_factory
 from .jobs import correlated_jobs
 
 _lock = RLock()
 _owners = 0
-_active: tuple[Logging, Service] | None = None
+_active: tuple[LoggingConfig, Service] | None = None
 _cleanup = ExitStack()
 
 
 @contextmanager
-def activate_logging(config: Logging, *, service: str | Service) -> Iterator[None]:
+def activated(config: LoggingConfig, service: str | Service) -> Iterator[None]:
     global _active, _owners
     service = as_service(service)
     with _lock:
@@ -53,7 +53,7 @@ def level_number(level: str) -> int:
     return logging.getLevelNamesMapping()[level]
 
 
-def _install(config: Logging, service: Service, stack: ExitStack) -> None:
+def _install(config: LoggingConfig, service: Service, stack: ExitStack) -> None:
     root = logging.getLogger()
     handler = OutputHandler(sys.stdout if config.stream == "stdout" else sys.stderr)
     stack.callback(handler.close)
