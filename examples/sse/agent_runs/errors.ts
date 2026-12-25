@@ -17,7 +17,7 @@ export async function consumeWithErrors(
     if (options.signal?.aborted) throw error;
     const problem = decodeValidationError(error);
     if (problem !== undefined) {
-      console.error("Invalid stream parameters", problem.errors.map(item => item.detail));
+      console.error("Invalid stream parameters", problem.issues.map(item => item.message));
       return;
     }
     if (error instanceof ProblemError) {
@@ -44,11 +44,13 @@ export function decodeValidationError(error: unknown): RequestValidationProblem 
 
 function isValidationProblem(value: unknown): value is RequestValidationProblem {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  if (!("code" in value) || value.code !== "request_validation_error") return false;
+  if (!("code" in value) || value.code !== "validation_error") return false;
   if (!("status" in value) || value.status !== 422) return false;
-  return "errors" in value && Array.isArray(value.errors) && value.errors.every((item: unknown) => {
+  return "issues" in value && Array.isArray(value.issues) && value.issues.every((item: unknown) => {
     if (typeof item !== "object" || item === null || Array.isArray(item)) return false;
     return "code" in item && typeof item.code === "string"
-      && "detail" in item && typeof item.detail === "string";
+      && "message" in item && typeof item.message === "string"
+      && "path" in item && Array.isArray(item.path)
+      && item.path.every((part: unknown) => typeof part === "string" || Number.isInteger(part));
   });
 }

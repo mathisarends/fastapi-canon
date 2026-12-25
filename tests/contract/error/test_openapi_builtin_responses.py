@@ -74,9 +74,7 @@ def test_builtin_problem_mapping_matches_runtime_discriminator(
     builtin_component = (
         "RequestValidationProblem" if status == 422 else "InternalServerProblem"
     )
-    expected_code = (
-        "request_validation_error" if status == 422 else "internal_server_error"
-    )
+    expected_code = "validation_error" if status == 422 else "internal_error"
     with TestClient(app, raise_server_exceptions=False) as client:
         response = client.post("/items", json={} if status == 422 else {"name": "bad"})
         domain_response = client.post("/items", json={"name": "first"})

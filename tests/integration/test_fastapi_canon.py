@@ -63,8 +63,8 @@ def test_composition_normalizes_without_domain_registries() -> None:
     with TestClient(app, raise_server_exceptions=False) as client:
         for path, status, code in (
             ("/items/1", 401, "http_401"),
-            ("/items/invalid", 422, "request_validation_error"),
-            ("/broken", 500, "internal_server_error"),
+            ("/items/invalid", 422, "validation_error"),
+            ("/broken", 500, "internal_error"),
         ):
             response = client.get(path)
             assert response.status_code == status
@@ -161,9 +161,7 @@ def test_framework_and_domain_errors_share_discriminated_contracts(status: int) 
     schema = document["paths"]["/items/{item_id}"]["get"]["responses"][str(status)][
         "content"
     ]["application/problem+json"]["schema"]
-    builtin_code = (
-        "request_validation_error" if status == 422 else "internal_server_error"
-    )
+    builtin_code = "validation_error" if status == 422 else "internal_error"
     assert set(schema["discriminator"]["mapping"]) == {"item_missing", builtin_code}
     with TestClient(app, raise_server_exceptions=False) as client:
         for path in ("/items/1", "/items/invalid" if status == 422 else "/items/0"):
@@ -211,7 +209,7 @@ def test_application_error_options_validate_at_declaration(
         ErrorOptions(**{parameter: value})  # type: ignore[arg-type]  # Invalid option value under test.
 
 
-@pytest.mark.parametrize("code", ["request_validation_error", "internal_server_error"])
+@pytest.mark.parametrize("code", ["validation_error", "internal_error"])
 def test_domain_codes_cannot_shadow_framework_problems(code: str) -> None:
     error = Error(error=Missing, status=400, code=code, title="Conflicting problem")
     registry = ErrorRegistry(errors=[error], type_base="urn:test:problems")

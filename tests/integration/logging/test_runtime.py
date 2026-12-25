@@ -440,7 +440,7 @@ def test_exclude_only_success_and_keep_failure_problem_code(
     assert ok.status_code == 200 and ok.headers["x-request-id"]
     record = json.loads(capsys.readouterr().out)
     assert record["level"] == "error" and record["status"] == 500
-    assert record["problem_code"] == "internal_server_error"
+    assert record["problem_code"] == "internal_error"
     assert record["request_id"] == failed.headers["x-request-id"]
 
 

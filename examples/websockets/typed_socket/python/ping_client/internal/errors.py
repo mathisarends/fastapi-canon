@@ -45,7 +45,7 @@ class WebSocketMethodNotFoundError(WebSocketRemoteError):
 
 
 class WebSocketInvalidParamsError(WebSocketRemoteError):
-    code = "invalid_params"
+    code = "validation_error"
 
 
 class WebSocketInternalError(WebSocketRemoteError):

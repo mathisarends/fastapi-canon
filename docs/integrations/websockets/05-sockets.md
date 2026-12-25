@@ -47,8 +47,8 @@ async def ping(message: Ping) -> Pong:
 
 | Invalid message | Close code |
 | --- | --- |
-| From the client | 1002 |
-| From your handler | 1011 |
+| From the client | 1002 `validation_error` |
+| From your handler | 1011 `internal_error` |
 
 The close reason never contains the payload or validation details.
 
@@ -202,7 +202,7 @@ Failures before the handler runs reject the handshake. Later failures close the 
 | The handler returns | 1000 |
 | `await socket.close(code, reason=...)` | the given code and reason |
 | An error in `raises=` | [the code for its status](03-connections-and-lifecycle.md#report-connection-failures), with `code` as the reason |
-| Any other exception | 1011 `Internal error` |
+| Any other exception | 1011 `internal_error` |
 
 Canon also unwraps exceptions from an `asyncio.TaskGroup`. Clients never see the text
 of an exception.

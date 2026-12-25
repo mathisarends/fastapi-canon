@@ -117,7 +117,7 @@ try {
       assert.equal(problem.status, status);
       if (status === undefined) assert.ok(error instanceof ProblemError);
       assert.deepEqual(problemFrom(error, "project_missing"), problem);
-      assert.equal(problemFrom(error, "request_validation_error"), null);
+      assert.equal(problemFrom(error, "validation_error"), null);
       return true;
     });
   }

@@ -27,7 +27,9 @@ async def consume_with_errors(client: Client, run_id: str) -> None:
             ProblemError[Problem | StreamRunEventsErrorBody], sys.exception()
         ).problem
         if isinstance(problem, RequestValidationProblem):
-            print("Invalid stream parameters", [e.detail for e in problem.errors])
+            print(
+                "Invalid stream parameters", [issue.message for issue in problem.issues]
+            )
             return
         print("Request failed", problem.code, problem.title)
         raise

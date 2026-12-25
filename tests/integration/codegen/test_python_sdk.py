@@ -213,8 +213,8 @@ async def test_http_package_executes_typed_requests_and_releases_downloads(
             with pytest.raises(sdk.RequestValidationError) as failure:
                 await api.items.notes.save(**args, page=0)
             problem = failure.value.problem
-            assert (problem.status, problem.code) == (422, "request_validation_error")
-            assert problem.errors[0].parameter == "page"
+            assert (problem.status, problem.code) == (422, "validation_error")
+            assert problem.issues[0].path == ["query", "page"]
             assert problem.detail is None and problem.instance is None
             assert await api.files.send_data(body=b"\x00\xff") is None
             async with api.files.download() as response:
@@ -505,7 +505,7 @@ async def use(api: Service) -> None:
             assert_type(event, ProjectEvent)
         assert_type(await api.projects.cancel(project_id=1), None)
     except RequestValidationError as error:
-        assert_type(error.problem.errors[0].detail, str)
+        assert_type(error.problem.issues[0].message, str)
 """,
     )
     assert checked.returncode == 0, checked.stdout + checked.stderr

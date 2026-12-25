@@ -279,7 +279,7 @@ def test_inherited_422_includes_automatic_validation() -> None:
             "propertyName": "code",
             "mapping": {
                 "invalid_input": "#/components/schemas/InvalidInputProblem",
-                "request_validation_error": "#/components/schemas/RequestValidationProblem",
+                "validation_error": "#/components/schemas/RequestValidationProblem",
             },
         },
     }

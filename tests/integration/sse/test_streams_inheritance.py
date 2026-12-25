@@ -96,7 +96,7 @@ def test_inherited_stream_errors_stay_local_to_each_inclusion() -> None:
     with TestClient(second) as client:
         undeclared = client.get("/events")
     assert '"code": "project_missing"' in inherited.text
-    assert '"code": "internal_server_error"' in undeclared.text
+    assert '"code": "internal_error"' in undeclared.text
     assert (
         second.openapi()["paths"]["/events"]["get"]["x-canon-stream"]["problems"] == []
     )

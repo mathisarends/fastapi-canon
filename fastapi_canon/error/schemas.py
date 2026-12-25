@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from fastapi_canon.errors import ErrorConfigurationError
 
 from .contracts import AnyError, ErrorCatalog
+from .issues import ValidationIssue
 from .problem import Problem
 from .types import CODE_PATTERN, JsonValue, ProblemSchema
 
@@ -83,37 +84,23 @@ def request_validation_schema(registry: ErrorCatalog) -> ProblemSchema:
     if registry.type_base is None:
         msg = "type_base is required for the request validation schema"
         raise ErrorConfigurationError(msg)
-    code = "request_validation_error"
+    code = "validation_error"
     schema = problem_schema(
         "RequestValidationProblem",
         type_uri=f"{registry.type_base}/{code}",
         status=422,
         code=code,
     )
-    schema["properties"]["errors"] = {
+    schema["properties"]["issues"] = {
         "type": "array",
-        "items": {
-            "type": "object",
-            "properties": {
-                "code": {"type": "string"},
-                "detail": {"type": "string"},
-                "pointer": {"type": "string"},
-                "parameter": {"type": "string"},
-                "in": {
-                    "type": "string",
-                    "enum": ["path", "query", "header", "cookie"],
-                },
-            },
-            "required": ["code", "detail"],
-            "additionalProperties": False,
-        },
+        "items": ValidationIssue.model_json_schema(),
     }
-    schema["required"].append("errors")
+    schema["required"].append("issues")
     return schema
 
 
 def internal_error_schema(registry: ErrorCatalog) -> ProblemSchema:
-    code = "internal_server_error"
+    code = "internal_error"
     return problem_schema(
         "InternalServerProblem",
         type_uri=f"{registry.type_base}/{code}",

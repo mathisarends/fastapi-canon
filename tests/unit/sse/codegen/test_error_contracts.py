@@ -38,11 +38,11 @@ class MissingProblem(BaseModel):
 
 
 VALIDATION = {
-    "type": "urn:fastapi-canon:problem/request_validation_error",
+    "type": "urn:fastapi-canon:problem/validation_error",
     "title": "Request validation failed",
-    "code": "request_validation_error",
+    "code": "validation_error",
     "status": 422,
-    "errors": [{"code": "too_short", "detail": "Invalid", "in": "path"}],
+    "issues": [{"code": "too_short", "message": "Invalid", "path": ["path"]}],
 }
 
 
@@ -71,7 +71,7 @@ async def test_python_consumer_example_handles_validation_problems(capsys):
 @pytest.mark.parametrize(
     ("body", "media_type", "expected"),
     [
-        ({**VALIDATION, "errors": [{}]}, "application/problem+json", ProtocolError),
+        ({**VALIDATION, "issues": [{}]}, "application/problem+json", ProtocolError),
         ({**VALIDATION, "code": "other"}, "application/problem+json", ProtocolError),
         (
             {**VALIDATION, "type": "urn:unknown"},

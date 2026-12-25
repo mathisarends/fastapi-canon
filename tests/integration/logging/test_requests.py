@@ -59,10 +59,10 @@ def application(*, enabled: bool = True) -> FastAPI:
             "/tasks/invalid",
             422,
             "/tasks/{task_id}",
-            "request_validation_error",
+            "validation_error",
             "error",
         ),
-        ("/tasks/-1", 500, "/tasks/{task_id}", "internal_server_error", "error"),
+        ("/tasks/-1", 500, "/tasks/{task_id}", "internal_error", "error"),
     ],
 )
 def test_completion_fields(
@@ -273,14 +273,14 @@ def test_consumed_exceptions_retain_one_diagnostic(
     with TestClient(app) as client:
         response = client.get("/broken")
     assert response.status_code == 500
-    assert response.json()["code"] == "internal_server_error"
+    assert response.json()["code"] == "internal_error"
     diagnostics = [r for r in caplog.records if r.exc_info]
     assert len(diagnostics) == 1
     assert diagnostics[0].name == "fastapi_canon.error.handlers"
     records = [r for r in caplog.records if r.name == "fastapi_canon.access"]
     assert len(records) == 1
     assert records[0].status == 500
-    assert records[0].problem_code == "internal_server_error"
+    assert records[0].problem_code == "internal_error"
     assert records[0].exc_info is None
 
 

@@ -96,9 +96,7 @@ def problem_schema(
 def internal_problem(registry: ErrorCatalog | None) -> Problem:
     base = registry.type_base if registry is not None else None
     return Problem(
-        type=f"{base}/internal_server_error"
-        if base
-        else "urn:fastapi-canon:internal_server_error",
+        type=f"{base}/internal_error" if base else "urn:fastapi-canon:internal_error",
         title="Internal Server Error",
-        code="internal_server_error",
+        code="internal_error",
     )

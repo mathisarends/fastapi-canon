@@ -17,8 +17,8 @@ class AgentRunsApi:
     _stream_prompt_problem_adapters: dict[str, TypeAdapter[Any]] = {
     }
     _stream_prompt_http_problem_adapters: dict[str, TypeAdapter[Any]] = {
-        'urn:fastapi-canon:problem/request_validation_error': TypeAdapter(Models.RequestValidationProblem),
-        'urn:fastapi-canon:problem/internal_server_error': TypeAdapter(Models.InternalServerProblem),
+        'urn:fastapi-canon:problem/validation_error': TypeAdapter(Models.RequestValidationProblem),
+        'urn:fastapi-canon:problem/internal_error': TypeAdapter(Models.InternalServerProblem),
     }
     _stream_run_events_run_id_adapter = TypeAdapter(str)
     _stream_run_events_delay_adapter = TypeAdapter(Models.StreamRunEventsDelay)
@@ -26,8 +26,8 @@ class AgentRunsApi:
     _stream_run_events_problem_adapters: dict[str, TypeAdapter[Any]] = {
     }
     _stream_run_events_http_problem_adapters: dict[str, TypeAdapter[Any]] = {
-        'urn:fastapi-canon:problem/request_validation_error': TypeAdapter(Models.RequestValidationProblem),
-        'urn:fastapi-canon:problem/internal_server_error': TypeAdapter(Models.InternalServerProblem),
+        'urn:fastapi-canon:problem/validation_error': TypeAdapter(Models.RequestValidationProblem),
+        'urn:fastapi-canon:problem/internal_error': TypeAdapter(Models.InternalServerProblem),
     }
 
     def __init__(self, transport: Transport) -> None:

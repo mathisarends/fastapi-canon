@@ -73,11 +73,11 @@ test("problemFrom reads problems and rejects other failures", () => {
 });
 
 const validation = {
-  type: "urn:fastapi-canon:problem/request_validation_error",
+  type: "urn:fastapi-canon:problem/validation_error",
   title: "Request validation failed",
-  code: "request_validation_error",
+  code: "validation_error",
   status: 422,
-  errors: [{ code: "greater_than_equal", detail: "Input should be >= 0", in: "query", parameter: "delay" }],
+  issues: [{ code: "too_small", message: "Value too small", path: ["query", "delay"] }],
 };
 
 test("consumer example handles validation problems and rethrows other failures", async t => {
@@ -87,7 +87,7 @@ test("consumer example handles validation problems and rethrows other failures",
     fetch: async () => new Response(JSON.stringify(body), { status: 422, headers: { "Content-Type": contentType } }),
   });
   await consumeWithErrors(makeClient(validation, "application/problem+json"), "demo");
-  const other = { ...validation, code: "other_problem", errors: undefined };
+  const other = { ...validation, code: "other_problem", issues: undefined };
   await assert.rejects(() => consumeWithErrors(makeClient(other, "application/problem+json"), "demo"), ProblemError);
   for (const unexpected of [[], "<html>Bad gateway</html>", null, validation]) {
     await assert.rejects(() => consumeWithErrors(makeClient(unexpected, "application/json"), "demo"), HttpError);
@@ -99,8 +99,8 @@ test("consumer decoder accepts only well-formed validation problems", () => {
   for (const problem of [
     { ...validation, code: "other_problem" },
     { ...validation, status: 400 },
-    { ...validation, errors: [{}] },
-    { ...validation, errors: "invalid" },
+    { ...validation, issues: [{}] },
+    { ...validation, issues: "invalid" },
   ]) {
     assert.equal(decodeValidationError(new ProblemError(problem)), undefined);
   }

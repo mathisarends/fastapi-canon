@@ -1100,7 +1100,7 @@ async def test_writer_failure_closes_connection_and_finishes_middleware() -> Non
     )
     await asyncio.wait_for(task, 1)
 
-    assert socket.closed == (ConnectionClose.INTERNAL_ERROR, "Internal error")
+    assert socket.closed == (ConnectionClose.INTERNAL_ERROR, "internal_error")
     assert (
         instrumentation.closed[-1].outcome.close_code == ConnectionClose.INTERNAL_ERROR
     )

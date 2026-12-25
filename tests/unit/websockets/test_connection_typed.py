@@ -70,7 +70,7 @@ async def test_typed_connection_revalidates_mutated_output_and_releases_handler(
     async with WebSocketTestClient(app_for(app), "/invalid") as client:
         assert await client.closed() == (
             ConnectionClose.INTERNAL_ERROR,
-            "Invalid outgoing socket message",
+            "internal_error",
         )
         await asyncio.wait_for(released.wait(), 1)
 

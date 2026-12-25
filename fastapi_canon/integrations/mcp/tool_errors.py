@@ -1,4 +1,5 @@
 import json
+import logging
 from collections.abc import (
     AsyncGenerator,
     Awaitable,
@@ -8,6 +9,7 @@ from collections.abc import (
     Sequence,
 )
 from contextlib import aclosing, contextmanager
+from contextvars import ContextVar
 from functools import wraps
 from inspect import (
     Parameter,
@@ -18,17 +20,24 @@ from inspect import (
     signature,
 )
 from logging import ERROR, WARNING
+from threading import Event
 from typing import Any, get_type_hints
 
 from fastmcp.exceptions import FastMCPError, PromptError, ResourceError, ToolError
+from fastmcp.exceptions import ValidationError as ArgumentError
+from fastmcp.server.middleware import Middleware, MiddlewareContext
 from mcp import MCPError
+from pydantic import ValidationError
 
 from fastapi_canon.diagnostics import McpKind
 from fastapi_canon.error import AnyError
+from fastapi_canon.error.issues import ValidationIssue, validation_issues
 from fastapi_canon.error.rendering import render_problem_payload
 from fastapi_canon.error.types import JsonValue
 
 from .admission import GateInputError
+
+logger = logging.getLogger(__name__)
 
 _ERRORS = "__canon_mcp_errors__"
 
@@ -72,10 +81,7 @@ def map_errors(
     errors: Sequence[AnyError],
     *,
     kind: McpKind = "tool",
-    gated: bool = False,
 ) -> Callable[..., Any]:
-    if not errors and not gated:
-        return function
     exceptions = {error.error: error for error in errors}
     wrapper = _wrapper(function, _Translation(kind, exceptions))
     sig = signature(function)
@@ -106,6 +112,11 @@ def mapped_errors(handler: object) -> tuple[AnyError, ...]:
     return getattr(handler, _ERRORS, ())
 
 
+_HANDLER_ENTERED: ContextVar[Event | None] = ContextVar(
+    "mcp_handler_entered", default=None
+)
+
+
 class _Translation:
     def __init__(self, kind: McpKind, errors: dict[type[Exception], AnyError]) -> None:
         self._kind = kind
@@ -113,21 +124,30 @@ class _Translation:
 
     @contextmanager
     def __call__(self) -> Iterator[None]:
+        entered = _HANDLER_ENTERED.get()
+        if entered is not None:
+            entered.set()
         try:
             yield
         except (FastMCPError, MCPError):
             raise
         except GateInputError as rejected:
             raise _REJECTED[self._kind](
-                _rejected_inputs(rejected), log_level=WARNING
+                _rejected_inputs(validation_issues(rejected.errors)), log_level=WARNING
             ) from rejected
         except Exception as exception:
             declared = (self._errors.get(base) for base in type(exception).__mro__)
             error = next((error for error in declared if error is not None), None)
             if error is None:
-                raise
+                logger.exception("Undeclared failure in MCP %s", self._kind)
+                raise _internal_failure(self._kind) from exception
+            try:
+                payload = _payload(error, exception)
+            except Exception as rendering:
+                logger.exception("Failed to render MCP error %s", error.code)
+                raise _internal_failure(self._kind) from rendering
             failure = _DECLARED[self._kind]
-            raise failure(error, _payload(error, exception)) from exception
+            raise failure(error, payload) from exception
 
 
 def _wrapper(
@@ -174,19 +194,67 @@ async def _awaited(result: Awaitable[Any], translated: _Translation) -> Any:
         return await result
 
 
-def _rejected_inputs(rejected: GateInputError) -> str:
-    errors = [
-        {
-            "loc": [str(part) for part in error.get("loc", ())],
-            "msg": str(error.get("msg", "")),
-            "type": str(error.get("type", "")),
-        }
-        for error in rejected.errors
-    ]
+class ArgumentFailures(Middleware):
+    async def on_call_tool(
+        self, context: MiddlewareContext[Any], call_next: Any
+    ) -> Any:
+        return await _invoke("tool", context, call_next)
+
+    async def on_read_resource(
+        self, context: MiddlewareContext[Any], call_next: Any
+    ) -> Any:
+        return await _invoke("resource", context, call_next)
+
+    async def on_get_prompt(
+        self, context: MiddlewareContext[Any], call_next: Any
+    ) -> Any:
+        return await _invoke("prompt", context, call_next)
+
+
+async def _invoke(
+    kind: McpKind, context: MiddlewareContext[Any], call_next: Any
+) -> Any:
+    entered = Event()
+    token = _HANDLER_ENTERED.set(entered)
+    try:
+        return await call_next(context)
+    except (ArgumentError, PromptError, ResourceError) as invalid:
+        cause = invalid.__cause__
+        if entered.is_set() or not (
+            isinstance(invalid, ArgumentError)
+            or isinstance(cause, ValueError | TypeError)
+        ):
+            raise
+        if isinstance(cause, ValidationError):
+            issues = validation_issues(
+                cause.errors(
+                    include_url=False, include_context=False, include_input=False
+                ),
+                source="arguments",
+            )
+        else:
+            issues = [
+                ValidationIssue(
+                    path=["arguments"],
+                    code="invalid_value",
+                    message="Invalid arguments",
+                )
+            ]
+        raise _REJECTED[kind](_rejected_inputs(issues), log_level=WARNING) from None
+    finally:
+        _HANDLER_ENTERED.reset(token)
+
+
+def _internal_failure(kind: McpKind) -> FastMCPError:
+    payload = {"code": "internal_error", "detail": "Internal server error"}
+    return _REJECTED[kind](json.dumps(payload), log_level=ERROR)
+
+
+def _rejected_inputs(issues: list[ValidationIssue]) -> str:
     payload = {
-        "code": "request_validation_error",
-        "detail": str(rejected),
-        "errors": errors,
+        "code": "validation_error",
+        "detail": "Request validation failed",
+        "issues": [issue.model_dump(mode="json") for issue in issues],
     }
     return json.dumps(payload, ensure_ascii=False)
 

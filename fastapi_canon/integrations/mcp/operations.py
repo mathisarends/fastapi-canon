@@ -20,6 +20,7 @@ from fastapi_canon.routing import (
 
 from .components import OperationServer, operation_handler
 from .options import McpOptions
+from .tool_errors import ArgumentFailures
 
 DUPLICATE_NAME = "canon.mcp.E004"
 DUPLICATE_NAME_HINT = (
@@ -64,6 +65,7 @@ def router_sources(
         server = OperationServer(
             group.namespace or feature,
             mask_error_details=options.mask_error_details,
+            middleware=[ArgumentFailures()],
             session_state_store=options.session_state_store,
             on_duplicate="error",
         )

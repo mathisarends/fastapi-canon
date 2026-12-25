@@ -125,7 +125,7 @@ async def test_text_and_binary_messages_pass_through_unchanged() -> None:
     [
         ("missing", ConnectionClose.POLICY_VIOLATION, "browser_not_found"),
         ("fail", ConnectionClose.INTERNAL_ERROR, "cdp_unavailable"),
-        ("crash", ConnectionClose.INTERNAL_ERROR, "Internal error"),
+        ("crash", ConnectionClose.INTERNAL_ERROR, "internal_error"),
     ],
 )
 async def test_failures_close_with_declared_errors(
@@ -177,7 +177,7 @@ async def test_errors_declared_by_another_socket_stay_internal() -> None:
         await client.send_message("missing")
         assert await client.closed() == (
             ConnectionClose.INTERNAL_ERROR,
-            "Internal error",
+            "internal_error",
         )
 
 

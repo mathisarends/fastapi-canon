@@ -214,9 +214,9 @@ def test_trace_tree_attributes_parent_context_and_cleanup() -> None:
         pytest.param(
             "unexpected",
             500,
-            "internal_server_error",
+            "internal_error",
             StatusCode.ERROR,
-            "internal_server_error",
+            "internal_error",
             "exception",
             id="unexpected",
         ),
@@ -255,8 +255,8 @@ def test_expected_and_unexpected_failures(
     ("path", "status", "code"),
     [
         ("/http", 403, "http_403"),
-        ("/items/invalid", 422, "request_validation_error"),
-        ("/broken", 500, "internal_server_error"),
+        ("/items/invalid", 422, "validation_error"),
+        ("/broken", 500, "internal_error"),
     ],
 )
 def test_builtin_problem_outcomes(path: str, status: int, code: str) -> None:

@@ -344,8 +344,14 @@ async def test_gate_input_missing_from_the_request_is_reported() -> None:
     failed, text = await call(app, "tenants")
 
     assert failed
-    assert json.loads(text)["code"] == "request_validation_error"
-    assert json.loads(text)["errors"][0]["loc"] == ["header", "x-tenant"]
+    assert json.loads(text)["code"] == "validation_error"
+    assert json.loads(text)["issues"] == [
+        {
+            "code": "required",
+            "message": "Field required",
+            "path": ["header", "x-tenant"],
+        }
+    ]
 
 
 def test_gate_input_needs_a_matching_argument() -> None:

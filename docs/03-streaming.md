@@ -53,7 +53,7 @@ fail with an HTTP status (authentication, missing resources) belongs in a
 
 Declare public generator failures in `raises=` and let Canon send the terminal
 event. A registered error missing from the event stream's `raises=` sends a generic
-`internal_server_error`; the server log identifies the missing declaration.
+[`internal_error`](02-errors.md#built-in-errors). Check the server log for the missing declaration.
 
 ## Report a failed job
 

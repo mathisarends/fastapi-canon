@@ -146,7 +146,7 @@ def test_http_exception_and_request_validation_are_normalized(
         assert response.headers["content-type"] == "application/problem+json"
     for response in (invalid_path, invalid_body):
         assert response.status_code == 422
-        assert response.json()["code"] == "request_validation_error"
+        assert response.json()["code"] == "validation_error"
         assert "private input" not in response.text
 
 

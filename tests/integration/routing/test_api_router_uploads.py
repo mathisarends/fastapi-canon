@@ -79,7 +79,7 @@ async def test_missing_upload_fields_use_canonical_validation_problems() -> None
         assert response.headers["content-type"] == "application/problem+json"
         problem = response.json()
         assert problem["status"] == 422
-        assert problem["code"] == "request_validation_error"
-        assert problem["errors"] == [
-            {"code": "missing", "detail": "Field required", "pointer": "#/title"}
+        assert problem["code"] == "validation_error"
+        assert problem["issues"] == [
+            {"code": "required", "message": "Field required", "path": ["body", "title"]}
         ]

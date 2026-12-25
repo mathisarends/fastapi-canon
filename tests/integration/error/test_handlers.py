@@ -6,7 +6,7 @@ from fastapi import APIRouter, FastAPI, HTTPException, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from fastapi_canon.error import (
@@ -124,10 +124,10 @@ def test_domain_callback_failure_returns_safe_internal_problem() -> None:
 
     assert response.status_code == 500
     assert response.json() == {
-        "type": "https://api.example.com/problems/internal_server_error",
+        "type": "https://api.example.com/problems/internal_error",
         "title": "Internal Server Error",
         "status": 500,
-        "code": "internal_server_error",
+        "code": "internal_error",
     }
     assert "secret" not in response.text
 
@@ -168,7 +168,7 @@ class RequestBody(BaseModel):
     value: int = Field(alias="a/b~c")
 
 
-def test_request_validation_uses_json_pointer_without_rejected_input() -> None:
+def test_request_validation_preserves_literal_path_segments_without_input() -> None:
     app = FastAPI()
 
     @app.post("/body")
@@ -180,9 +180,13 @@ def test_request_validation_uses_json_pointer_without_rejected_input() -> None:
         response = client.post("/body", json={"a/b~c": "secret"})
 
     assert response.status_code == 422
-    error = response.json()["errors"][0]
-    assert error["pointer"] == "#/a~1b~0c"
-    assert error["code"] == "int_parsing"
+    assert response.json()["code"] == "validation_error"
+    error = response.json()["issues"][0]
+    assert error == {
+        "path": ["body", "a/b~c"],
+        "message": "Expected an integer",
+        "code": "invalid_integer",
+    }
     assert "input" not in error
     assert "secret" not in response.text
 
@@ -199,12 +203,41 @@ def test_request_validation_identifies_query_parameter() -> None:
         response = client.get("/query")
 
     assert response.status_code == 422
-    assert response.json()["errors"][0] == {
-        "code": "missing",
-        "detail": "Field required",
-        "parameter": "limit",
-        "in": "query",
+    assert response.json()["issues"][0] == {
+        "code": "required",
+        "message": "Field required",
+        "path": ["query", "limit"],
     }
+
+
+class Password(BaseModel):
+    value: str
+
+    @field_validator("value")
+    @classmethod
+    def validate_password(cls, value: str) -> str:
+        raise ValueError(f"Rejected input: {value}")
+
+
+def test_request_validation_never_echoes_a_validator_exception() -> None:
+    app = FastAPI()
+
+    @app.post("/passwords")
+    async def passwords(body: list[Password]) -> None:
+        del body
+
+    make_registry().install(app)
+    with TestClient(app) as client:
+        response = client.post("/passwords", json=[{"value": "private-token"}])
+
+    assert "private-token" not in response.text
+    assert response.json()["issues"] == [
+        {
+            "path": ["body", 0, "value"],
+            "code": "invalid_value",
+            "message": "Invalid value",
+        }
+    ]
 
 
 def test_response_validation_is_a_safe_internal_problem() -> None:
@@ -219,7 +252,7 @@ def test_response_validation_is_a_safe_internal_problem() -> None:
         response = client.get("/invalid")
 
     assert response.status_code == 500
-    assert response.json()["code"] == "internal_server_error"
+    assert response.json()["code"] == "internal_error"
     assert "validation" not in response.text.lower()
 
 
@@ -235,7 +268,7 @@ def test_unhandled_exception_is_a_safe_internal_problem() -> None:
         response = client.get("/failure")
 
     assert response.status_code == 500
-    assert response.json()["code"] == "internal_server_error"
+    assert response.json()["code"] == "internal_error"
     assert "password" not in response.text
 
 

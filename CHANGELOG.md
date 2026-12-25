@@ -117,6 +117,18 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
 - On `ErrorOptions` and `ErrorRegistry.install()`, replace
   `include_validation_error` and `include_unhandled_error` with
   `include_validation_errors` and `include_unhandled_errors`.
+- Regenerate contracts and clients and update [built-in error](docs/02-errors.md#built-in-errors)
+  checks. Replace `internal_server_error` with `internal_error` and both
+  `request_validation_error` and `invalid_params` with `validation_error`.
+  Update problem type URIs and rename conflicting application codes. JSON-RPC
+  retains the protocol numbers `-32603` and `-32602`.
+- Read `issues` in HTTP, SSE and MCP failures and `error.data.details.issues`
+  for JSON-RPC. Use `path`, `code` and `message` in place of pointers, parameter
+  fields or raw validator fields. Handle `required` for a missing field.
+  Typed sockets close with `validation_error` on bad input. Internal failures
+  close sockets and binary streams with `internal_error`.
+- Parse the JSON error message for undeclared failures and invalid arguments
+  on router MCP operations, including those without gates or declared errors.
 
 ### Added
 

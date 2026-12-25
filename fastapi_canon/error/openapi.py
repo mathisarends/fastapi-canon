@@ -250,7 +250,7 @@ def _compile_document(
                     components,
                     responses,
                     422,
-                    code="request_validation_error",
+                    code="validation_error",
                     component="RequestValidationProblem",
                     title="Request validation failed",
                 )
@@ -259,7 +259,7 @@ def _compile_document(
                 components,
                 responses,
                 500,
-                code="internal_server_error",
+                code="internal_error",
                 component="InternalServerProblem",
                 title="Internal Server Error",
             )

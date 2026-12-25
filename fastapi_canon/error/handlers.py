@@ -28,6 +28,7 @@ from .delivery import (
     internal_error_response,
     problem_response,
 )
+from .issues import validation_issues
 from .openapi import install_openapi
 from .rendering import render_problem
 from .types import JsonValue
@@ -119,9 +120,9 @@ def install_handlers(
         )
     builtin_codes = set()
     if include_validation_errors:
-        builtin_codes.add("request_validation_error")
+        builtin_codes.add("validation_error")
     if include_validation_errors or include_unhandled_errors:
-        builtin_codes.add("internal_server_error")
+        builtin_codes.add("internal_error")
     for error in registry.errors:
         if error.code in builtin_codes:
             raise ErrorConfigurationError(
@@ -239,7 +240,7 @@ def _domain_handler(registry: ErrorCatalog) -> ExceptionHandler:
             return await connection_response(
                 connection,
                 internal_error_response(registry, connection),
-                code="internal_server_error",
+                code="internal_error",
             )
         return await connection_response(
             connection,
@@ -273,15 +274,13 @@ def _request_validation_handler(registry: ErrorCatalog) -> ExceptionHandler:
     async def handler(request: Request | WebSocket, exception: Exception) -> Response:
         if not isinstance(exception, RequestValidationError):
             raise exception
-        errors: list[JsonValue] = []
-        for error in exception.errors():
-            errors.append(_validation_error(error))
+        issues = validation_issues(exception.errors())
         payload: dict[str, JsonValue] = {
-            "type": builtin_type(registry, "request_validation_error"),
+            "type": builtin_type(registry, "validation_error"),
             "title": "Request validation failed",
             "status": 422,
-            "code": "request_validation_error",
-            "errors": errors,
+            "code": "validation_error",
+            "issues": [issue.model_dump(mode="json") for issue in issues],
         }
         return problem_response(request, payload, 422)
 
@@ -306,27 +305,6 @@ def _unhandled_handler(registry: ErrorCatalog) -> ExceptionHandler:
         return internal_error_response(registry, request)
 
     return cast(ExceptionHandler, handler)
-
-
-def _validation_error(error: dict[str, object]) -> JsonValue:
-    location = error.get("loc")
-    parts = tuple(location) if isinstance(location, tuple | list) else ()
-    source = parts[0] if parts else None
-    result: dict[str, JsonValue] = {
-        "code": str(error.get("type", "validation_error")),
-        "detail": str(error.get("msg", "Invalid input")),
-    }
-    if source == "body":
-        pointer = "#/" + "/".join(_escape_pointer(part) for part in parts[1:])
-        result["pointer"] = pointer.rstrip("/") or "#"
-    elif source in {"path", "query", "header", "cookie"} and len(parts) > 1:
-        result["parameter"] = str(parts[1])
-        result["in"] = cast(str, source)
-    return result
-
-
-def _escape_pointer(value: object) -> str:
-    return str(value).replace("~", "~0").replace("/", "~1")
 
 
 def _ensure_handler_available(app: FastAPI, exception_class: type[Exception]) -> None:

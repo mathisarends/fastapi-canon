@@ -46,7 +46,7 @@ engine:
 | --- | --- |
 | Unknown product | Feature-defined `404 product_not_found` problem |
 | Insufficient stock | Feature-defined `409 product_unavailable` problem, including typed extension members |
-| Invalid request body | Built-in normalized `422 request_validation_error` problem |
+| Invalid request body | Built-in normalized `422 validation_error` problem |
 
 The [catalog router](features/catalog/router.py) declares `product_not_found`
 once for every operation under `/products/{product_id}`. Only reservations

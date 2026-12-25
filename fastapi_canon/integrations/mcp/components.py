@@ -43,7 +43,7 @@ def operation_handler(
         operation=operation,
         prepare_background_result=prepare_result if kind == "tool" else None,
     )
-    handler = map_errors(injected, errors, kind=kind, gated=bool(gates))
+    handler = map_errors(injected, errors, kind=kind)
     return handler
 
 

@@ -45,10 +45,10 @@ def internal_error_response(
     return problem_response(
         request,
         {
-            "type": builtin_type(registry, "internal_server_error"),
+            "type": builtin_type(registry, "internal_error"),
             "title": "Internal Server Error",
             "status": 500,
-            "code": "internal_server_error",
+            "code": "internal_error",
         },
         500,
     )

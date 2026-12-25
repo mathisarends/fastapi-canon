@@ -17,6 +17,7 @@ from fastapi_canon.error.catalog import (
     resolved_registry,
 )
 from fastapi_canon.error.delivery import close_code
+from fastapi_canon.error.issues import ValidationIssue, validation_issues
 from fastapi_canon.errors import CanonError, ConfigurationError
 
 from .connection import CLOSE_BY_CODE, ConnectionClose
@@ -41,14 +42,6 @@ class ProtocolDefinitionError(ConfigurationError):
 
 class RequestMetadataError(CanonError, ValueError):
     pass
-
-
-class ValidationIssue(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    loc: list[str | int]
-    message: str
-    type: str
 
 
 class MethodNotFoundDetails(BaseModel):
@@ -106,7 +99,7 @@ class MethodNotFoundError(CallError):
 
 
 class InvalidParamsError(CallError):
-    code = "invalid_params"
+    code = "validation_error"
     title = "Invalid params"
     numeric_code = CallErrorCode.INVALID_PARAMS
 
@@ -116,7 +109,16 @@ class InvalidParamsError(CallError):
         *,
         message: str | None = None,
     ) -> None:
-        issues = [] if error is None else _validation_issues(error)
+        issues = (
+            []
+            if error is None
+            else validation_issues(
+                error.errors(
+                    include_url=False, include_input=False, include_context=False
+                ),
+                source="params",
+            )
+        )
         super().__init__(
             InvalidParamsDetails(issues=issues),
             message=_issue_message(issues) if message is None else message,
@@ -191,14 +193,5 @@ def _issue_message(issues: list[ValidationIssue]) -> str | None:
     if not issues:
         return None
     first = issues[0]
-    location = ".".join(str(part) for part in ("params", *first.loc))
+    location = ".".join(str(part) for part in first.path)
     return f"Invalid params at {location}: {first.message}"
-
-
-def _validation_issues(error: ValidationError) -> list[ValidationIssue]:
-    return [
-        ValidationIssue(
-            loc=list(issue["loc"]), message=issue["msg"], type=issue["type"]
-        )
-        for issue in error.errors(include_url=False)
-    ]

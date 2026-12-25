@@ -16,7 +16,7 @@ import fastapi_canon.cli as canon_cli
     [
         ("declared", None, 404, "missing"),
         ("undeclared", "CAN001", 404, "missing"),
-        ("unmapped", "CAN002", 500, "internal_server_error"),
+        ("unmapped", "CAN002", 500, "internal_error"),
     ],
 )
 def test_source_contract_gaps_and_runtime_error_mapping_are_distinct(

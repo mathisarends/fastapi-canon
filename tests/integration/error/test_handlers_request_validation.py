@@ -50,37 +50,61 @@ def make_app() -> FastAPI:
             "post",
             "/body",
             {"json": {"count": "private input"}},
-            {"pointer": "#/count", "code": "int_parsing"},
+            {
+                "path": ["body", "count"],
+                "code": "invalid_integer",
+                "message": "Expected an integer",
+            },
         ),
         (
             "get",
             "/path/not-an-int",
             {},
-            {"parameter": "item_id", "in": "path", "code": "int_parsing"},
+            {
+                "path": ["path", "item_id"],
+                "code": "invalid_integer",
+                "message": "Expected an integer",
+            },
         ),
         (
             "get",
             "/query",
             {},
-            {"parameter": "limit", "in": "query", "code": "missing"},
+            {
+                "path": ["query", "limit"],
+                "code": "required",
+                "message": "Field required",
+            },
         ),
         (
             "get",
             "/repeated?ids=1&ids=private input",
             {},
-            {"parameter": "ids", "in": "query", "code": "int_parsing"},
+            {
+                "path": ["query", "ids", 1],
+                "code": "invalid_integer",
+                "message": "Expected an integer",
+            },
         ),
         (
             "get",
             "/header",
             {},
-            {"parameter": "X-Request-ID", "in": "header", "code": "missing"},
+            {
+                "path": ["header", "X-Request-ID"],
+                "code": "required",
+                "message": "Field required",
+            },
         ),
         (
             "get",
             "/cookie",
             {},
-            {"parameter": "session", "in": "cookie", "code": "missing"},
+            {
+                "path": ["cookie", "session"],
+                "code": "required",
+                "message": "Field required",
+            },
         ),
     ],
 )
@@ -88,14 +112,14 @@ def test_validation_location_is_stable_and_private_input_is_omitted(
     method: str,
     path: str,
     kwargs: dict[str, Any],
-    expected: dict[str, str],
+    expected: dict[str, object],
 ) -> None:
     with TestClient(make_app()) as client:
         response = client.request(method, path, **kwargs)
-    error = response.json()["errors"][0]
+    problem = response.json()
 
     assert response.status_code == 422
     assert response.headers["content-type"] == "application/problem+json"
-    assert {name: error[name] for name in expected} == expected
-    assert "input" not in error
+    assert problem["code"] == "validation_error"
+    assert problem["issues"] == [expected]
     assert "private input" not in response.text

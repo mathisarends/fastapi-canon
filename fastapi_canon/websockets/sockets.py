@@ -178,11 +178,9 @@ class Socket(Generic[_IncomingT, _OutgoingT]):
             try:
                 frame = self._message_contract.send(message)
             except (ValidationError, PydanticSerializationError):
-                self._request_close(
-                    ConnectionClose.INTERNAL_ERROR, "Invalid outgoing socket message"
-                )
+                self._request_close(ConnectionClose.INTERNAL_ERROR, "internal_error")
                 raise Disconnect(
-                    ConnectionClose.INTERNAL_ERROR, "Invalid outgoing socket message"
+                    ConnectionClose.INTERNAL_ERROR, "internal_error"
                 ) from None
         match frame:
             case str():
@@ -234,9 +232,7 @@ class Socket(Generic[_IncomingT, _OutgoingT]):
             try:
                 value = self._message_contract.receive(message)
             except ValidationError:
-                self._request_close(
-                    ConnectionClose.PROTOCOL_ERROR, "Invalid incoming socket message"
-                )
+                self._request_close(ConnectionClose.PROTOCOL_ERROR, "validation_error")
                 return False
         await self._queue.put(cast(_IncomingT, value))
         return True

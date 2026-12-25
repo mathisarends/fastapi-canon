@@ -44,7 +44,7 @@
         "description": "RFC 9457 Problem Details with a stable application code.",
         "properties": {
           "code": {
-            "const": "internal_server_error",
+            "const": "internal_error",
             "type": "string"
           },
           "detail": {
@@ -62,7 +62,7 @@
             "type": "string"
           },
           "type": {
-            "const": "urn:fastapi-canon:problem/internal_server_error",
+            "const": "urn:fastapi-canon:problem/internal_error",
             "format": "uri-reference",
             "type": "string"
           }
@@ -120,49 +120,52 @@
         "description": "RFC 9457 Problem Details with a stable application code.",
         "properties": {
           "code": {
-            "const": "request_validation_error",
+            "const": "validation_error",
             "type": "string"
           },
           "detail": {
             "type": "string"
           },
-          "errors": {
+          "instance": {
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "issues": {
             "items": {
               "additionalProperties": false,
               "properties": {
                 "code": {
+                  "title": "Code",
                   "type": "string"
                 },
-                "detail": {
+                "message": {
+                  "title": "Message",
                   "type": "string"
                 },
-                "in": {
-                  "enum": [
-                    "path",
-                    "query",
-                    "header",
-                    "cookie"
-                  ],
-                  "type": "string"
-                },
-                "parameter": {
-                  "type": "string"
-                },
-                "pointer": {
-                  "type": "string"
+                "path": {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  },
+                  "title": "Path",
+                  "type": "array"
                 }
               },
               "required": [
-                "code",
-                "detail"
+                "path",
+                "message",
+                "code"
               ],
+              "title": "ValidationIssue",
               "type": "object"
             },
             "type": "array"
-          },
-          "instance": {
-            "format": "uri-reference",
-            "type": "string"
           },
           "status": {
             "const": 422,
@@ -172,7 +175,7 @@
             "type": "string"
           },
           "type": {
-            "const": "urn:fastapi-canon:problem/request_validation_error",
+            "const": "urn:fastapi-canon:problem/validation_error",
             "format": "uri-reference",
             "type": "string"
           }
@@ -182,7 +185,7 @@
           "title",
           "status",
           "code",
-          "errors"
+          "issues"
         ],
         "title": "RequestValidationProblem",
         "type": "object",

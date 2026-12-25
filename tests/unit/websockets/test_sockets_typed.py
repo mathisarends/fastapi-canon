@@ -165,7 +165,7 @@ async def test_invalid_queued_input_cancels_an_active_invocation_and_its_scope()
         await client.send_message('{"value":"secret"}')
         assert await client.closed() == (
             ConnectionClose.PROTOCOL_ERROR,
-            "Invalid incoming socket message",
+            "validation_error",
         )
         await asyncio.wait_for(released.wait(), 1)
 
@@ -218,7 +218,7 @@ async def test_invalid_outgoing_models_cannot_bypass_validation() -> None:
         await client.send_message('{"value":1}')
         assert await client.closed() == (
             ConnectionClose.INTERNAL_ERROR,
-            "Invalid outgoing socket message",
+            "internal_error",
         )
         assert client.socket.accepted
 
