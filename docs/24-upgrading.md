@@ -336,7 +336,7 @@ Drop the `Rpc` prefix from `RpcSocket`, `RpcSocketMessage`, `RpcSocketProtocol`,
 ### Error mappings
 
 Use `error=` in wrappers, `dataclasses.replace()` and `case Error(error=exc)`
-too. Reading `mapping.exception` still works.
+too. Read `mapping.error` instead of `mapping.exception`.
 
 Regenerate Python SSE clients. When opening a stream, branch on
 `isinstance(error.problem, YourProblem)` for known HTTP problems.

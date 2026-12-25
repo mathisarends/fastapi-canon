@@ -53,13 +53,7 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
         default="text",
         help="Output format: text (default) or a JSON snapshot/check report",
     )
-    if inspect:
-        parser.add_argument(
-            "--factory",
-            action="store_true",
-            help="Compatibility flag: synchronous app factories are accepted automatically and called without arguments",
-        )
-    else:
+    if not inspect:
         parser.add_argument(
             "--app",
             help="Check against module:app or a synchronous factory called without arguments (default: a fresh FastAPI app)",

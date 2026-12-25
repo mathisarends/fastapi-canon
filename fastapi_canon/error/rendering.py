@@ -32,10 +32,10 @@ def render_problem_payload(
     include_status: bool,
     instance: str | None = None,
 ) -> Problem:
-    if not isinstance(exception, error.exception):
+    if not isinstance(exception, error.error):
         msg = (
             f"cannot render {type(exception).__qualname__} with error for "
-            f"{error.exception.__qualname__}"
+            f"{error.error.__qualname__}"
         )
         raise ErrorConfigurationError(msg)
 

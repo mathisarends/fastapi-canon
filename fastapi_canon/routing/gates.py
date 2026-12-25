@@ -123,7 +123,7 @@ def authenticated(
         ):
             raise ConfigurationError("expires_at= must return a finite Unix timestamp")
         if timestamp <= time():
-            raise error.exception()
+            raise error.error()
         return timestamp
 
     expiry = None if expires_at is None else deadline
@@ -345,7 +345,7 @@ def _enforcer(check: _Check, denied: AnyError) -> Callable[..., Awaitable[None]]
         result: Annotated[object, Depends(check)],
     ) -> None:
         if result is not True:
-            raise denied.exception()
+            raise denied.error()
 
     enforce.__name__ = enforce.__qualname__ = f"gate_{_name(check)}"
     enforce.__dict__[_GATE_NAME] = _name(check)

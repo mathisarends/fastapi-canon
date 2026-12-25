@@ -85,10 +85,6 @@ class Error[ExceptionT: Exception]:
         self._validate_documentation()
 
     @property
-    def exception(self) -> builtins.type[ExceptionT]:
-        return self.error
-
-    @property
     def effective_schema_name(self) -> str:
         if self.schema_name is not None:
             return self.schema_name

@@ -143,7 +143,7 @@ def _errors(group: McpGroup, operation: McpOperation) -> Sequence[AnyError]:
     errors: dict[type[Exception], AnyError] = {}
     inherited = (*gate_errors(operation.gates), *reversed(group.raises))
     for error in (*operation.raises, *inherited):
-        errors.setdefault(error.exception, error)
+        errors.setdefault(error.error, error)
     return tuple(errors.values())
 
 

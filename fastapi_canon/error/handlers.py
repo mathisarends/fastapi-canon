@@ -88,7 +88,7 @@ def install_handlers(
         raise ErrorConfigurationError(msg)
 
     domain_classes = {
-        *(error.exception for error in registry.errors),
+        *(error.error for error in registry.errors),
     }
     for exception_class in domain_classes:
         _ensure_handler_available(app, exception_class)
