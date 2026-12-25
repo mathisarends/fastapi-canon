@@ -60,6 +60,7 @@ const task = await client.tasks.create({ title: "Write docs" });
 
 Clients connect on first use. Outside a context manager, close the client with
 `await client.aclose()` in Python or `await client.close()` in TypeScript.
+If cancellation interrupts `aclose()`, call it again to await the same cleanup.
 Set [credentials](03-connections-and-lifecycle.md#authentication-and-credential-expiry)
 through `auth`.
 

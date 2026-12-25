@@ -290,3 +290,24 @@ async def test_factory_preserves_actual_server_handshake_rejections():
         assert raised.value.close_code == 1008
         assert raised.value.reason == "access_denied"
         assert raised.value.problem.detail == "not allowed"
+
+
+@pytest.mark.parametrize("failure", [Disconnect(1006), ConnectionResetError()])
+async def test_peer_departure_during_accept_finishes_the_unopened_session(failure):
+    app = app_for(service)
+    sent = []
+
+    async def leaving(scope, receive, send):
+        async def send_frame(message):
+            sent.append(message["type"])
+            await factory.sockets[-1].client_disconnect(1006)
+            raise failure
+
+        await app(scope, receive, send_frame)
+
+    async with InMemorySocketFactory(leaving) as factory:
+        with pytest.raises(Disconnect) as lost:
+            await factory("ws://test/rooms")
+        assert lost.value.raw_close_code == 1006
+        assert not factory.sockets[-1].accepted
+    assert sent == ["websocket.accept"]

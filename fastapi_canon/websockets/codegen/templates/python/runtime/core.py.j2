@@ -45,6 +45,7 @@ from .transport import (
 _STREAM_ENDED = object()
 _STREAM_OPENED = object()
 _CLIENT_CLOSED = object()
+_CLOSE_CANCEL_TIMEOUT_SECONDS = 0.25
 
 
 class _RequestState:
@@ -733,19 +734,23 @@ class WebSocketClientCore:
             finally:
                 if subscriber in hub.subscribers:
                     hub.subscribers.remove(subscriber)
-                if subscription_id is not None:
+                if subscription_id is not None and not (
+                    self._closed and self._close_transport
+                ):
+                    timeout = _CLOSE_CANCEL_TIMEOUT_SECONDS if self._closed else None
                     with suppress(Exception):
-                        await self._request_attempt(
-                            WebSocketRouteInfo(
-                                method=f"{route.method}.cancel",
-                                connection=route.connection,
-                                result_adapter=TypeAdapter(Any),
-                            ),
-                            {"streamId": subscription_id},
-                            1,
-                            str(uuid4()),
-                            transport,
-                        )
+                        async with asyncio.timeout(timeout):
+                            await self._request_attempt(
+                                WebSocketRouteInfo(
+                                    method=f"{route.method}.cancel",
+                                    connection=route.connection,
+                                    result_adapter=TypeAdapter(Any),
+                                ),
+                                {"streamId": subscription_id},
+                                1,
+                                str(uuid4()),
+                                transport,
+                            )
 
     async def _stream_transport(self, connection: str | None) -> ClientTransport | None:
         opening = asyncio.create_task(self._transport_for(connection))

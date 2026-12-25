@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import importlib
 import inspect
+import json
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -17,6 +18,8 @@ from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
 from tests.fixtures.app_sdk_sessions import app
 from tests.fixtures.server import serve
+from tests.unit.websockets.codegen.client_sockets import ControlledSocket
+from tests.unit.websockets.codegen.helpers import released_on_exit
 
 
 def generate_client(root: Path, package: str, target: str) -> ModuleType:
@@ -255,3 +258,108 @@ def test_adapter_options_correspond_to_custom_transports(sdk: ModuleType) -> Non
     assert hints == parameters
     assert sdk.WebSocketAdapter.__required_keys__ == {"transports"}
     assert sdk.ClientTransport is sdk.websocket.ClientTransport
+
+
+class SilentSocket(ControlledSocket):
+    def __init__(self) -> None:
+        super().__init__()
+        self.closing = asyncio.Event()
+        self.release = asyncio.Event()
+        self.release.set()
+        self.close_calls = 0
+
+    async def open(self, url: str, **kwargs: Any) -> SilentSocket:
+        return self
+
+    async def send(self, message: str) -> None:
+        request = json.loads(message)
+        if request.get("method", "").endswith(".open"):
+            self.reply(request["id"], result={"streamId": "active"})
+
+    async def close(self) -> None:
+        self.close_calls += 1
+        self.closing.set()
+        await self.release.wait()
+        await super().close()
+
+
+async def test_client_shutdown_needs_no_reply_to_cancel_an_active_subscription(
+    sdk: ModuleType,
+) -> None:
+    socket = SilentSocket()
+    options = sdk.WebSocketOptions(
+        socket_factory=socket.open, request_timeout_seconds=None
+    )
+    async with (
+        asyncio.timeout(5),
+        sdk.ApiClient("https://example.test", websocket=options) as api,
+        api.jobs.updates() as stream,
+    ):
+        await asyncio.wait_for(api.aclose(), 1)
+        assert socket.closed
+        with pytest.raises(StopAsyncIteration):
+            await anext(stream)
+    assert socket.close_calls == 1
+
+
+@pytest.mark.parametrize("close_session", [True, False])
+async def test_cancelling_a_close_waiter_preserves_and_rejoins_socket_cleanup(
+    sdk: ModuleType, close_session: bool
+) -> None:
+    socket = SilentSocket()
+    socket.release.clear()
+    options = sdk.WebSocketOptions(socket_factory=socket.open)
+    async with (
+        asyncio.timeout(5),
+        sdk.ApiClient("https://example.test", websocket=options) as api,
+        api.terminal.connect() as session,
+    ):
+        client = session if close_session else api
+        first = asyncio.create_task(client.aclose())
+        async with released_on_exit(socket.release):
+            await socket.closing.wait()
+            first.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await first
+            second = asyncio.create_task(client.aclose())
+            await asyncio.sleep(0)
+            assert not second.done()
+        await second
+        assert socket.closed
+        assert session.closed.done()
+    assert socket.close_calls == 1
+
+
+class SilentAdapter(Adapter):
+    def __init__(self) -> None:
+        super().__init__()
+        self.cancelled: list[str] = []
+
+    async def request(self, method, params=None, *, metadata=None):
+        if method.endswith(".open"):
+            return {"streamId": "active"}
+        if method.endswith(".cancel"):
+            self.cancelled.append(params["streamId"])
+            await asyncio.Future()
+        return await super().request(method, params, metadata=metadata)
+
+    async def stream_messages(self):
+        yield await asyncio.Future()
+
+
+async def test_closing_borrowed_session_sends_cancellation_without_waiting_for_a_reply(
+    sdk: ModuleType,
+) -> None:
+    transport = SilentAdapter()
+    async with (
+        asyncio.timeout(5),
+        sdk.ApiClient(
+            "https://example.test", websocket=sdk.WebSocketAdapter(transports=transport)
+        ) as api,
+        api.terminal.connect() as session,
+        session.output(),
+    ):
+        await asyncio.wait_for(session.aclose(), 1)
+        assert transport.cancelled == ["active"]
+        assert await api.ping() == "from adapter"
+    assert not transport.closes
