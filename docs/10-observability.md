@@ -23,13 +23,9 @@ async def tasks() -> list[str]:
 Application and HTTP records share a `request_id`, returned in `X-Request-ID`.
 Tracing adds `trace_id` and `span_id`.
 
-Each request and WebSocket connection starts with an empty structlog context.
-Fields bound with `structlog.contextvars.bind_contextvars()` last for that scope.
-
-WebSocket handlers share the connection's `connection_id` and each call's
-`request_id`. `slow_ms` applies to calls and HTTP requests.
-
-For development, switch to console output and set a slow request threshold.
+Use `structlog.contextvars.bind_contextvars()` for request or connection fields.
+WebSocket calls share a `connection_id` and get individual `request_id` values.
+`slow_ms` applies to HTTP requests and WebSocket calls.
 
 ```python
 from fastapi_canon.logging import Logging, RequestLogging
@@ -57,9 +53,8 @@ app = Composition(service="tasks", logging=logs).build(FastAPI())
 
 ## Correlate background jobs
 
-With `Logging`, every periodic pass, claimed item, event and listener start gets a
-fresh context with `job_name` and `job_id`. Log a business ID once to find all jobs
-that handled it, including retries.
+`Logging` adds `job_name` and a fresh `job_id` to each pass, item, event
+or listener start. Log a business ID to find related retries.
 
 ```python
 @background.consume(claim_run)
@@ -68,14 +63,12 @@ async def execute(run: Run, execute_run: Inject[ExecuteRun]) -> None:
     await execute_run(run)
 ```
 
-To put the ID on every later record of the job, including Canon's failure record,
-call `structlog.contextvars.bind_contextvars(run_id=run.id)` in the handler instead.
+Use `structlog.contextvars.bind_contextvars(run_id=run.id)` to include it
+on later records, including failures.
 
 ## Identify a deployment
 
-Pass a `Service` to include the release and environment on every JSON record.
-Use `fields` for constant string, numeric or boolean values. Choose stderr to
-leave stdout free for command output.
+Set release, environment and constant fields. Choose stderr to reserve stdout.
 
 ```python
 from fastapi_canon import Composition, Service
@@ -86,9 +79,8 @@ logs = Logging(stream="stderr", fields={"schema_version": 1})
 app = Composition(service=service, logging=logs).build(FastAPI())
 ```
 
-JSON records include `service`, a process-specific `service_instance_id` and,
-when supplied, `service_version` and `environment`. The string shorthand
-`service="tasks"` means `Service(name="tasks")`. A service alone leaves logging off.
+JSON includes `service`, `service_instance_id` and optional `service_version`
+and `environment`. Passing `service="tasks"` alone leaves logging off.
 
 ## Protect application events
 
@@ -156,8 +148,7 @@ private data out of logs.
 
 ## Workers and commands
 
-Call `logs.activate()` with a service name or `Service` to log from a standalone
-worker or command.
+Use `logs.activate()` with a name or `Service` outside a composition.
 
 ```python
 from fastapi_canon.logging import Logging
@@ -168,8 +159,8 @@ with logs.activate("market-data"):
     run_worker()
 ```
 
-The context restores the previous settings even if the worker raises. A composition
-activates logging in its app lifespan and in `composition.container()`.
+The context restores logging on exit. Canon activates logging during app
+lifespan and in `composition.container()`.
 
 ## Uvicorn
 
@@ -177,12 +168,13 @@ Pass the same settings to Uvicorn to include its messages outside the app lifesp
 
 ```python
 import uvicorn
-from fastapi_canon.logging import uvicorn_config
+from fastapi_canon.logging import UvicornConfig, uvicorn_config
 
 if __name__ == "__main__":
+    config: UvicornConfig = uvicorn_config(logs, service=service)
     uvicorn.run(
         "app.main:app",
-        log_config=uvicorn_config(logs, service=service),
+        log_config=config,
         access_log=False,
     )
 ```
@@ -220,23 +212,31 @@ app = Composition(
 ).build(FastAPI())
 ```
 
-List a class to instrument it. Wrap it in `Instrumentation` to set options.
-Every public `async` method of an instrumented port gets a span, nested under
-FastAPI's HTTP span. Declared errors below 500 and `expected=` exceptions are not
-recorded as failures.
+List classes to trace their public async methods. Use `Instrumentation` to mark
+additional `expected=` exceptions. Declared errors below 500 already count as
+expected. Run `fastapi-canon inspect` to find each feature's `uninstrumented_ports`.
 
-**List a class in `expected=` only when it is not a declared `Error` below 500.**
-
-`fastapi-canon inspect` and `inspect_app(app)` list each feature's
-`uninstrumented_ports`: classes with `async` methods that it provides without
-instrumentation. The value is `None` when the composition has no `telemetry=`.
-Classes from installed libraries are left out.
-
-`console()` prints spans as JSON using the composition's service identity.
-A custom SDK factory may take the `Service`. `service_resource(service)` gives
-its spans the identity of your logs.
+`console()` prints JSON spans. For OTLP, install `opentelemetry-exporter-otlp-proto-http`,
+open providers in an SDK factory and
+use `service_resource(service)` to match your logs.
 
 ```python
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
+
+from fastapi_canon import Service
+from fastapi_canon.integrations.opentelemetry import (
+    SdkFactory,
+    SdkProviders,
+    Telemetry,
+    service_resource,
+)
+
+
 @contextmanager
 def otlp(service: Service) -> Iterator[SdkProviders]:
     provider = TracerProvider(resource=service_resource(service))
@@ -247,19 +247,45 @@ def otlp(service: Service) -> Iterator[SdkProviders]:
         provider.shutdown()
 
 
-Telemetry(sdk=otlp)
+sdk: SdkFactory = otlp
+Telemetry(sdk=sdk)
 ```
 
-## Useful options
+For existing providers, use `Telemetry(sdk=SdkProviders(tracer_provider=tracer))`.
+Include `meter_provider=` and `logger_provider=` as needed. Supply `shutdown=`
+on `Telemetry` for cleanup at exit or on failed builds. Factories handle their
+own cleanup.
 
-| Option | Use |
-| --- | --- |
-| `exclude=lambda scope: scope["path"] in {"/health"}` | Skip health checks |
-| `port_metrics=True` | Record port durations as metrics |
-| `Telemetry.disabled()` | Keep declarations and record nothing |
+- Skip probes with `exclude=lambda scope: scope["path"] == "/health"`.
+- Record port durations with `port_metrics=True`.
+- Use `Telemetry.disabled()` to keep declarations without recording.
 
-HTTPX clients and SQLAlchemy engines from your providers are instrumented
-automatically with `fastapi-canon[otel-httpx]` or `[otel-sqlalchemy]`.
+## Trace outbound requests and queries
+
+Install `fastapi-canon[otel-httpx,otel-sqlalchemy]` to trace provided clients
+and engines automatically. Set `resources=()` to disable discovery or select
+adapters explicitly.
+
+```python
+from fastapi_canon.integrations.opentelemetry import ResourceInstrumentation, Telemetry
+from fastapi_canon.integrations.opentelemetry.httpx import (
+    HttpxClients,
+    instrument_httpx,
+)
+from fastapi_canon.integrations.opentelemetry.sqlalchemy import (
+    SqlAlchemyEngines,
+    instrument_sqlalchemy,
+)
+
+adapters: list[ResourceInstrumentation] = [
+    HttpxClients(),
+    SqlAlchemyEngines(pool_name="jobs"),
+]
+telemetry = Telemetry(resources=adapters)
+```
+
+For resources outside your providers, wrap their use in
+`with instrument_httpx(client, telemetry), instrument_sqlalchemy(engine, telemetry):`.
 
 ## Request logging
 

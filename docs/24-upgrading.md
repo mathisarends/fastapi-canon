@@ -26,6 +26,7 @@ Apply changes in order.
 | Composition | Your own entries, `custom=[item]` | `integrations=[item]` |
 | Composition | `feature.integrations.parts`, `composition.integrations.enabled` | `feature.all_integrations`, `composition.all_integrations` |
 | Database | `integrations=[Tables(Order, Line)]`, `FeatureIntegrations(tables=[...])` | `tables=[Order, Line]` on `Feature` |
+| Telemetry | `Telemetry(tracer_provider=t)`, `OpenTelemetry()` | `Telemetry(sdk=SdkProviders(tracer_provider=t))`, `Telemetry().websocket_middleware()` |
 | Telemetry | `instrument(A, B, expected=errors)` | `instrumentation=[Instrumentation(A, expected=errors), Instrumentation(B, expected=errors)]` |
 | Logging | `Logging(service="tasks")`, `console(service_name="tasks")` | `Composition(service="tasks")` |
 | Logging | `activate_logging(logs, service=name)`, `logs.uvicorn_config(service=name)` | [`logs.activate(name)`](10-observability.md#workers-and-commands), `uvicorn_config(logs, service=name)` |
@@ -243,7 +244,7 @@ Keep `fastapi.APIRouter` unchanged. Give each instrumented port its own
 - Accept a nullable `service` object with `name`, `version` and `environment` in
   `inspect_app()` and `fastapi-canon inspect --format json` results.
 - Forward `service=` in wrappers around `ProviderContext`, `IntegrationContext`
-  and `Telemetry.provider`. Keep custom SDK factories free of arguments.
+  and `Telemetry.provider`. SDK factories may accept `Service`.
 
 ## Upgrade to 0.40.0
 

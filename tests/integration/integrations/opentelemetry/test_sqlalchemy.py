@@ -20,7 +20,7 @@ from sqlalchemy.pool import QueuePool
 from fastapi_canon import Composition, Feature
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations.database import Database
-from fastapi_canon.integrations.opentelemetry import Telemetry
+from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
 from fastapi_canon.integrations.opentelemetry.sqlalchemy import (
     SqlAlchemyEngines,
     instrument_sqlalchemy,
@@ -82,7 +82,9 @@ def test_engine_local_queries_privacy_failure_and_cleanup(
     other = sqlite_engines()
     meter, reader = meter_reader
     with SpanCapture() as capture:
-        options = Telemetry(tracer_provider=capture.provider, meter_provider=meter)
+        options = Telemetry(
+            sdk=SdkProviders(tracer_provider=capture.provider, meter_provider=meter)
+        )
         manager = instrument_sqlalchemy(
             first, options, capture_statement=capture_statement
         )
@@ -130,7 +132,9 @@ def test_suppressed_queries_still_observe_pool_usage_and_detach_independently(
     second = sqlite_engines(poolclass=QueuePool)
     meter, reader = meter_reader
     with SpanCapture() as capture:
-        options = Telemetry(tracer_provider=capture.provider, meter_provider=meter)
+        options = Telemetry(
+            sdk=SdkProviders(tracer_provider=capture.provider, meter_provider=meter)
+        )
         with instrument_sqlalchemy(second, options, pool_name="second"):
             with instrument_sqlalchemy(first, options, pool_name="first"):
                 with suppress_instrumentation(), first.connect() as connection:
@@ -162,8 +166,7 @@ async def test_async_engine_independent_signals_and_borrowed_lifetime(
     meter, reader = meter_reader
     with SpanCapture() as capture:
         options = Telemetry(
-            tracer_provider=capture.provider,
-            meter_provider=meter,
+            sdk=SdkProviders(tracer_provider=capture.provider, meter_provider=meter),
             tracing=tracing,
             metrics=metrics,
         )
@@ -202,7 +205,9 @@ def test_engine_adapter_preserves_foreign_listeners_and_rejects_duplicate_pool_n
         listening(first, "before_cursor_execute", listener),
         SpanCapture() as capture,
     ):
-        options = Telemetry(tracer_provider=capture.provider, meter_provider=meter)
+        options = Telemetry(
+            sdk=SdkProviders(tracer_provider=capture.provider, meter_provider=meter)
+        )
         with instrument_sqlalchemy(first, options):
             with (
                 pytest.raises(
@@ -238,7 +243,9 @@ async def test_async_query_cancellation_finishes_span_and_restores_context(
         listening(engine.sync_engine, "connect", connected),
         SpanCapture() as capture,
     ):
-        options = Telemetry(tracer_provider=capture.provider, metrics=False)
+        options = Telemetry(
+            sdk=SdkProviders(tracer_provider=capture.provider), metrics=False
+        )
         async with asyncio.timeout(5):
             with instrument_sqlalchemy(engine, options):
 
@@ -270,7 +277,9 @@ def test_adapter_reuses_configuration_with_fresh_engine_contexts(
     second = sqlite_engines(poolclass=QueuePool)
     meter, reader = meter_reader
     with SpanCapture() as capture:
-        options = Telemetry(tracer_provider=capture.provider, meter_provider=meter)
+        options = Telemetry(
+            sdk=SdkProviders(tracer_provider=capture.provider, meter_provider=meter)
+        )
         engines = SqlAlchemyEngines(pool_name="backend", pool_metrics=pool_metrics)
         assert engines.accepts(type(first)) and engines.accepts(AsyncEngine)
         assert not engines.accepts(QueuePool)
@@ -330,8 +339,9 @@ async def test_database_engine_is_instrumented_until_after_feature_cleanup(
             features=[Feature(name="consumer", lifespan=lifespan)],
             database=database,
             telemetry=Telemetry(
-                tracer_provider=capture.provider,
-                meter_provider=meter,
+                sdk=SdkProviders(
+                    tracer_provider=capture.provider, meter_provider=meter
+                ),
                 logs=False,
                 resources=[
                     SqlAlchemyEngines(pool_name="backend", capture_statement=True)

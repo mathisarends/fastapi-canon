@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from opentelemetry.trace import SpanKind
 
 from fastapi_canon import Composition, Feature
-from fastapi_canon.integrations.opentelemetry import Telemetry
+from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
 from tests.fixtures.telemetry import SpanCapture
 
 
@@ -35,7 +35,7 @@ async def test_overlapping_requests_correlate_with_exported_server_spans(
             features=(Feature(name="tasks"),),
             request_logging=True,
             telemetry=Telemetry(
-                tracer_provider=capture.provider,
+                sdk=SdkProviders(tracer_provider=capture.provider),
                 metrics=False,
                 logs=False,
                 problem_details=problem_details,

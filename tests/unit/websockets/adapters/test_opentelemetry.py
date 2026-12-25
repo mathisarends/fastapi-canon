@@ -7,6 +7,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from fastapi_canon import Composition, Error, Feature, Inject, Router, WebSocket
+from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
 from fastapi_canon.websockets import (
     BinaryInput,
     BinaryOutput,
@@ -15,7 +16,6 @@ from fastapi_canon.websockets import (
     RequestScope,
     Socket,
 )
-from fastapi_canon.websockets.adapters.opentelemetry import OpenTelemetry
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.groups import binary_stream
 from opentelemetry import baggage, trace
@@ -44,7 +44,7 @@ def providers():
     tracer.add_span_processor(SimpleSpanProcessor(exporter))
     reader = InMemoryMetricReader()
     meter = MeterProvider(metric_readers=[reader])
-    yield tracer, meter, exporter, reader
+    yield SdkProviders(tracer_provider=tracer, meter_provider=meter), exporter, reader
     tracer.shutdown()
     meter.shutdown()
 
@@ -77,7 +77,7 @@ async def test_per_request_contexts_are_remote_independent_and_detached(
     providers, include_baggage
 ):
     async with asyncio.timeout(10):
-        tracer, meter, exporter, _ = providers
+        sdk, exporter, _ = providers
         router = Router(namespace="trace")
         entered = asyncio.Queue()
         release = asyncio.Event()
@@ -93,10 +93,8 @@ async def test_per_request_contexts_are_remote_independent_and_detached(
         server = server_for(
             router,
             middleware=[
-                OpenTelemetry(
-                    tracer_provider=tracer,
-                    meter_provider=meter,
-                    propagate_baggage=include_baggage,
+                Telemetry(sdk=sdk).websocket_middleware(
+                    propagate_baggage=include_baggage
                 )
             ],
         )
@@ -152,7 +150,7 @@ async def test_request_metadata_overrides_handshake_and_links_connection(provide
     async with asyncio.timeout(10):
         import json
 
-        tracer, meter, exporter, _ = providers
+        sdk, exporter, _ = providers
         router = Router(namespace="trace")
 
         @router.ws.method()
@@ -160,11 +158,7 @@ async def test_request_metadata_overrides_handshake_and_links_connection(provide
             return "pong"
 
         service = ServiceDefinition(
-            middleware=[
-                OpenTelemetry(
-                    tracer_provider=tracer, meter_provider=meter, connection_spans=True
-                )
-            ]
+            middleware=[Telemetry(sdk=sdk).websocket_middleware(connection_spans=True)]
         )
         service.socket("/ws", groups=[group_of(router)])
         handshake_id, request_id = "1" * 32, "2" * 32
@@ -207,7 +201,7 @@ async def test_request_metadata_overrides_handshake_and_links_connection(provide
 
 @pytest.mark.parametrize("include_baggage", [False, True])
 async def test_remote_handshake_baggage_requires_opt_in(providers, include_baggage):
-    tracer, meter, _, _ = providers
+    sdk, _, _ = providers
     router = Router(namespace="trace")
 
     @router.ws.method()
@@ -216,11 +210,7 @@ async def test_remote_handshake_baggage_requires_opt_in(providers, include_bagga
 
     service = ServiceDefinition(
         middleware=[
-            OpenTelemetry(
-                tracer_provider=tracer,
-                meter_provider=meter,
-                propagate_baggage=include_baggage,
-            )
+            Telemetry(sdk=sdk).websocket_middleware(propagate_baggage=include_baggage)
         ]
     )
     service.socket("/ws", groups=[group_of(router)])
@@ -236,7 +226,7 @@ async def test_subscription_metadata_parents_controls_and_generator(providers):
     async with asyncio.timeout(10):
         import json
 
-        tracer, meter, exporter, _ = providers
+        sdk, exporter, _ = providers
         router = Router(namespace="updates")
         stream_parent = asyncio.get_running_loop().create_future()
 
@@ -247,7 +237,7 @@ async def test_subscription_metadata_parents_controls_and_generator(providers):
             await asyncio.Event().wait()
 
         service = ServiceDefinition(
-            middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)]
+            middleware=[Telemetry(sdk=sdk).websocket_middleware()]
         )
         service.socket("/ws", groups=[group_of(router)])
         socket = InMemorySocket("/ws")
@@ -286,10 +276,10 @@ async def test_subscription_metadata_parents_controls_and_generator(providers):
 
 
 async def test_stream_tracing_and_metrics_are_live_and_parent_child(providers):
-    tracer, meter, exporter, reader = providers
-    instrumentation = OpenTelemetry(tracer_provider=tracer, meter_provider=meter)
+    sdk, exporter, reader = providers
+    instrumentation = Telemetry(sdk=sdk).websocket_middleware()
     router = Router(namespace="media")
-    custom = tracer.get_tracer("application")
+    custom = sdk.tracer_provider.get_tracer("application")
 
     @binary_stream(group_of(router))
     async def frames(session_id: str) -> AsyncIterator[bytes]:
@@ -322,7 +312,7 @@ async def test_stream_tracing_and_metrics_are_live_and_parent_child(providers):
 
 
 async def test_duplex_counts_empty_messages_and_excludes_input_end(providers):
-    tracer, meter, exporter, reader = providers
+    sdk, exporter, reader = providers
     router = Router(namespace="voice")
 
     @binary_stream(group_of(router))
@@ -331,7 +321,7 @@ async def test_duplex_counts_empty_messages_and_excludes_input_end(providers):
             await output.send(frame)
 
     mounted_service = ServiceDefinition(
-        middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)]
+        middleware=[Telemetry(sdk=sdk).websocket_middleware()]
     )
     mounted_service.stream("/voice", echo)
     async with WebSocketTestClient(app_for(mounted_service), "/voice") as client:
@@ -363,7 +353,7 @@ async def test_duplex_counts_empty_messages_and_excludes_input_end(providers):
 
 
 async def test_declared_error_is_reported_by_its_code(providers):
-    tracer, meter, exporter, reader = providers
+    sdk, exporter, reader = providers
     router = Router(namespace="tasks")
 
     class TaskMissing(Exception):
@@ -377,7 +367,7 @@ async def test_declared_error_is_reported_by_its_code(providers):
 
     server = server_for(
         router,
-        middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)],
+        middleware=[Telemetry(sdk=sdk).websocket_middleware()],
     )
     await server.handle({"jsonrpc": "2.0", "id": 1, "method": "tasks.rename"})
     (span,) = exporter.get_finished_spans()
@@ -391,7 +381,7 @@ async def test_declared_error_is_reported_by_its_code(providers):
 async def test_stream_failures_preserve_original_exception(
     providers, record_exceptions
 ):
-    tracer, meter, exporter, reader = providers
+    sdk, exporter, reader = providers
     router = Router(namespace="media")
 
     @binary_stream(group_of(router))
@@ -401,11 +391,7 @@ async def test_stream_failures_preserve_original_exception(
 
     mounted_service = ServiceDefinition(
         middleware=[
-            OpenTelemetry(
-                tracer_provider=tracer,
-                meter_provider=meter,
-                record_exceptions=record_exceptions,
-            )
+            Telemetry(sdk=sdk).websocket_middleware(record_exceptions=record_exceptions)
         ]
     )
     mounted_service.stream("/broken", broken)
@@ -420,9 +406,9 @@ async def test_stream_failures_preserve_original_exception(
 
 
 async def test_requests_have_separate_spans_with_transport_parent(providers):
-    tracer, meter, exporter, reader = providers
+    sdk, exporter, reader = providers
     router = Router(namespace="demo")
-    custom = tracer.get_tracer("application")
+    custom = sdk.tracer_provider.get_tracer("application")
 
     @router.ws.method()
     async def ping() -> str:
@@ -432,7 +418,7 @@ async def test_requests_have_separate_spans_with_transport_parent(providers):
 
     server = server_for(
         router,
-        middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)],
+        middleware=[Telemetry(sdk=sdk).websocket_middleware()],
     )
     with custom.start_as_current_span("transport") as parent:
         result = await server.handle(
@@ -458,7 +444,7 @@ async def test_requests_have_separate_spans_with_transport_parent(providers):
 async def test_handshake_is_linked_without_parenting_calls_or_recording_unknown_names(
     providers,
 ):
-    tracer, meter, exporter, _reader = providers
+    sdk, exporter, _reader = providers
     router = Router(namespace="demo")
 
     @router.ws.method()
@@ -466,7 +452,7 @@ async def test_handshake_is_linked_without_parenting_calls_or_recording_unknown_
         return "pong"
 
     mounted_service = ServiceDefinition(
-        middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)]
+        middleware=[Telemetry(sdk=sdk).websocket_middleware()]
     )
     mounted_service.socket("/ws", groups=[group_of(router)])
     trace_id = "12345678901234567890123456789012"
@@ -496,7 +482,7 @@ async def test_handshake_is_linked_without_parenting_calls_or_recording_unknown_
     "tracing,metrics", [(False, True), (True, False), (False, False)]
 )
 async def test_signal_settings_are_independent(providers, tracing, metrics):
-    tracer, meter, exporter, reader = providers
+    sdk, exporter, reader = providers
     router = Router(namespace="demo")
 
     @router.ws.method()
@@ -506,12 +492,11 @@ async def test_signal_settings_are_independent(providers, tracing, metrics):
     server = server_for(
         router,
         middleware=[
-            OpenTelemetry(
-                tracer_provider=tracer,
-                meter_provider=meter,
+            Telemetry(
+                sdk=sdk,
                 tracing=tracing,
                 metrics=metrics,
-            )
+            ).websocket_middleware()
         ],
     )
     await server.handle({"jsonrpc": "2.0", "id": 1, "method": "demo.ping"})
@@ -520,7 +505,7 @@ async def test_signal_settings_are_independent(providers, tracing, metrics):
 
 
 async def test_excluded_connections_are_isolated(providers):
-    tracer, meter, exporter, reader = providers
+    sdk, exporter, reader = providers
     router = Router(namespace="media")
 
     @binary_stream(group_of(router))
@@ -530,10 +515,8 @@ async def test_excluded_connections_are_isolated(providers):
 
     mounted_service = ServiceDefinition(
         middleware=[
-            OpenTelemetry(
-                tracer_provider=tracer,
-                meter_provider=meter,
-                exclude=lambda scope: scope.endpoint.path == "/excluded",
+            Telemetry(sdk=sdk).websocket_middleware(
+                exclude=lambda scope: scope.endpoint.path == "/excluded"
             )
         ]
     )
@@ -560,16 +543,14 @@ async def test_excluded_connections_are_isolated(providers):
 
 
 def test_composed_apps_add_real_websocket_spans_and_clean_up(providers):
-    tracer, meter, exporter, reader = providers
+    sdk, exporter, reader = providers
     demo = Router(namespace="demo")
 
     @demo.ws.method()
     async def ping() -> str:
         return "pong"
 
-    endpoint = WebSocket(
-        middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)]
-    )
+    endpoint = WebSocket(middleware=[Telemetry(sdk=sdk).websocket_middleware()])
     feature = Feature(name="demo", routers=[demo])
     web = Composition(features=[feature], websocket=endpoint).build(FastAPI())
     with TestClient(web) as client, client.websocket_connect("/ws") as socket:
@@ -618,8 +599,10 @@ def unsampled_tracer():
 
 
 async def test_metrics_work_with_trace_sampling_disabled(providers, unsampled_tracer):
-    _, meter, _, reader = providers
-    tracer = unsampled_tracer
+    original, _, reader = providers
+    sdk = SdkProviders(
+        tracer_provider=unsampled_tracer, meter_provider=original.meter_provider
+    )
     router = Router(namespace="media")
 
     @binary_stream(group_of(router))
@@ -627,7 +610,7 @@ async def test_metrics_work_with_trace_sampling_disabled(providers, unsampled_tr
         yield b"one"
 
     mounted_service = ServiceDefinition(
-        middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)]
+        middleware=[Telemetry(sdk=sdk).websocket_middleware()]
     )
     mounted_service.stream("/media", frames)
     await serve(mounted_service, InMemorySocket("/media"))
@@ -635,7 +618,7 @@ async def test_metrics_work_with_trace_sampling_disabled(providers, unsampled_tr
 
 
 async def test_subscription_control_calls_are_instrumented(providers):
-    tracer, meter, exporter, reader = providers
+    sdk, exporter, reader = providers
     router = Router(namespace="updates")
 
     @router.ws.stream()
@@ -644,7 +627,7 @@ async def test_subscription_control_calls_are_instrumented(providers):
         await asyncio.Event().wait()
 
     mounted_service = ServiceDefinition(
-        middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)]
+        middleware=[Telemetry(sdk=sdk).websocket_middleware()]
     )
     mounted_service.socket("/ws", groups=[group_of(router)])
     async with WebSocketTestClient(app_for(mounted_service), "/ws") as client:
@@ -667,16 +650,14 @@ async def test_subscription_control_calls_are_instrumented(providers):
 
 
 async def test_request_exclusion_and_optional_connection_span(providers):
-    tracer, meter, exporter, reader = providers
+    sdk, exporter, reader = providers
     router = Router(namespace="demo")
 
     @router.ws.method()
     async def ping() -> str:
         return "pong"
 
-    instrumentation = OpenTelemetry(
-        tracer_provider=tracer,
-        meter_provider=meter,
+    instrumentation = Telemetry(sdk=sdk).websocket_middleware(
         connection_spans=True,
         exclude=lambda scope: (
             isinstance(scope, RequestScope) and scope.request.request_id == 1
@@ -698,7 +679,7 @@ async def test_request_exclusion_and_optional_connection_span(providers):
 
 @pytest.mark.parametrize("failed_send", [False, True])
 async def test_failed_sends_and_invalid_input_are_not_counted(providers, failed_send):
-    tracer, meter, exporter, reader = providers
+    sdk, exporter, reader = providers
     router = Router(namespace="media")
 
     @binary_stream(group_of(router))
@@ -712,7 +693,7 @@ async def test_failed_sends_and_invalid_input_are_not_counted(providers, failed_
             raise RuntimeError("send failed")
 
     mounted_service = ServiceDefinition(
-        middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)]
+        middleware=[Telemetry(sdk=sdk).websocket_middleware()]
     )
     mounted_service.stream("/media", frames, limits=Limits(max_message_bytes=2))
     socket = Socket("/media")
@@ -731,7 +712,7 @@ async def test_failed_sends_and_invalid_input_are_not_counted(providers, failed_
     assert span.status.status_code is StatusCode.ERROR
 
 
-def waiting_app(tracer, meter):
+def waiting_app(sdk):
     router = Router(namespace="demo")
 
     @socket_of(router)
@@ -740,19 +721,15 @@ def waiting_app(tracer, meter):
         await socket.receive()
 
     mounted_service = ServiceDefinition(
-        middleware=[
-            OpenTelemetry(
-                tracer_provider=tracer, meter_provider=meter, connection_spans=True
-            )
-        ]
+        middleware=[Telemetry(sdk=sdk).websocket_middleware(connection_spans=True)]
     )
     mounted_service.socket("/demo", wait)
     return app_for(mounted_service)
 
 
 def test_sockets_measure_live_connections_and_accepted_duration(providers):
-    tracer, meter, exporter, reader = providers
-    web = waiting_app(tracer, meter)
+    sdk, exporter, reader = providers
+    web = waiting_app(sdk)
     with TestClient(web) as client, client.websocket_connect("/demo") as socket:
         assert socket.receive_text() == "ready"
         assert total(reader, "canon.websocket.connections.active") == 1
@@ -784,8 +761,8 @@ def test_sockets_measure_live_connections_and_accepted_duration(providers):
 
 
 def test_peer_disconnects_keep_the_connection_span_successful(providers):
-    tracer, meter, exporter, reader = providers
-    web = waiting_app(tracer, meter)
+    sdk, exporter, reader = providers
+    web = waiting_app(sdk)
     with TestClient(web) as client, client.websocket_connect("/demo") as socket:
         assert socket.receive_text() == "ready"
         socket.close(1000)
@@ -796,13 +773,9 @@ def test_peer_disconnects_keep_the_connection_span_successful(providers):
 
 
 async def test_refused_handshakes_are_counted_by_code(providers):
-    tracer, meter, exporter, reader = providers
+    sdk, exporter, reader = providers
     mounted_service = ServiceDefinition(
-        middleware=[
-            OpenTelemetry(
-                tracer_provider=tracer, meter_provider=meter, connection_spans=True
-            )
-        ]
+        middleware=[Telemetry(sdk=sdk).websocket_middleware(connection_spans=True)]
     )
     mounted_service.socket(
         "/ws", groups=[group_of(Router(namespace="demo"))], subprotocol="demo.v1"

@@ -7,7 +7,7 @@ from copy import deepcopy
 
 import pytest
 from fastapi_canon import Router
-from fastapi_canon.websockets.adapters.opentelemetry import OpenTelemetry
+from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
 from fastapi_canon.websockets.codegen import PythonClientOptions
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory
@@ -44,7 +44,11 @@ async def test_python_middleware_injects_active_trace_into_real_no_params_call(
         return "pong"
 
     service = ServiceDefinition(
-        middleware=[OpenTelemetry(tracer_provider=provider, metrics=False)]
+        middleware=[
+            Telemetry(
+                sdk=SdkProviders(tracer_provider=provider), metrics=False
+            ).websocket_middleware()
+        ]
     )
     service.socket("/ws", groups=[group_of(router)])
     runtime = importlib.import_module(f"{client_module.__name__}.internal")

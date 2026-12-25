@@ -142,6 +142,22 @@ async def test_port_span_joins_the_request_trace() -> None:
     assert sdk.events == ["enter", "exit"]
 
 
+async def test_borrowed_sdk_outlives_the_app_and_calls_its_finalizer() -> None:
+    sdk = RecordingSdk()
+    with sdk() as providers:
+        options = Telemetry(
+            sdk=providers, shutdown=lambda: sdk.events.append("finalize")
+        )
+        app = Composition(features=[orders()], telemetry=options).build(FastAPI())
+
+        async with app.router.lifespan_context(app):
+            await get_orders(app)
+
+        assert sdk.events == ["enter", "finalize"]
+        assert {"GET /orders", "OrderRepository.get"} <= set(sdk.names())
+    assert sdk.events == ["enter", "finalize", "exit"]
+
+
 async def test_app_without_providers_records_http_spans() -> None:
     sdk = RecordingSdk()
     app = build(sdk, health())
@@ -237,7 +253,8 @@ async def test_standalone_container_owns_the_sdk() -> None:
 
     async with composition.container() as container:
         telemetry = await container.get(Telemetry)
-        assert isinstance(telemetry.tracer_provider, TracerProvider)
+        assert isinstance(telemetry.sdk, SdkProviders)
+        assert isinstance(telemetry.sdk.tracer_provider, TracerProvider)
 
     assert sdk.events == ["enter", "exit"]
 
@@ -257,22 +274,22 @@ async def test_sdk_must_yield_sdk_providers() -> None:
             pass
 
 
+def test_sdk_factory_owns_its_shutdown() -> None:
+    with pytest.raises(FeatureConfigurationError, match="shutdown"):
+        Telemetry(sdk=RecordingSdk(), shutdown=lambda: None)
+
+
 @pytest.mark.parametrize(
-    "options",
-    [
-        {"tracer_provider": TracerProvider()},
-        {"shutdown": lambda: None},
-    ],
-    ids=["borrowed-provider", "shutdown"],
+    "option", ["connection_spans", "record_exceptions", "propagate_baggage", "exclude"]
 )
-def test_sdk_excludes_borrowed_providers(options: dict[str, Any]) -> None:
-    with pytest.raises(FeatureConfigurationError, match="sdk owns the providers"):
-        Telemetry(sdk=RecordingSdk(), **options)
+def test_websocket_middleware_validates_settings(option: str) -> None:
+    with pytest.raises(FeatureConfigurationError, match=option):
+        Telemetry().websocket_middleware(**{option: cast(Any, "invalid")})
 
 
 def test_sdk_rejects_a_string_instead_of_a_factory() -> None:
     with pytest.raises(
-        FeatureConfigurationError, match="sdk must be a factory or None"
+        FeatureConfigurationError, match="sdk must be SdkProviders, a factory or None"
     ):
         Telemetry(sdk="console")  # type: ignore[arg-type]  # Invalid on purpose.
 

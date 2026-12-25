@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 from fastapi_canon.errors import FeatureConfigurationError, MissingDependencyError
 
-from .declarations import Telemetry
+from .declarations import Telemetry, sdk_providers
 from .resources import (
     claim_resource,
     is_claimed,
@@ -54,8 +54,9 @@ def instrument_httpx[T](
         )
     if getattr(client, "_is_instrumented_by_opentelemetry", False):
         raise FeatureConfigurationError("the HTTP client is already instrumented")
+    providers = sdk_providers(telemetry)
     provider: TracerProvider = (
-        HttpInstrumentationProvider(telemetry.tracer_provider, capture_url=capture_url)
+        HttpInstrumentationProvider(providers.tracer_provider, capture_url=capture_url)
         if telemetry.tracing
         else NoOpTracerProvider()
     )
@@ -64,7 +65,7 @@ def instrument_httpx[T](
             instrumentor.instrument_client(
                 client,
                 tracer_provider=provider,
-                meter_provider=telemetry.meter_provider
+                meter_provider=providers.meter_provider
                 if telemetry.metrics
                 else NoOpMeterProvider(),
             )

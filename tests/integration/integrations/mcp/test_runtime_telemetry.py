@@ -12,7 +12,11 @@ from pydantic import ConfigDict, Field
 
 from fastapi_canon import Composition, Feature, Router, gate
 from fastapi_canon.integrations.mcp import Mcp
-from fastapi_canon.integrations.opentelemetry import Instrumentation, Telemetry
+from fastapi_canon.integrations.opentelemetry import (
+    Instrumentation,
+    SdkProviders,
+    Telemetry,
+)
 from tests.fixtures.mcp import connected
 from tests.fixtures.telemetry import SpanCapture
 
@@ -127,7 +131,7 @@ async def test_typed_capability_authentication_over_instrumented_http(
     with SpanCapture() as capture:
         app = Composition(
             features=[feature],
-            telemetry=Telemetry(tracer_provider=capture.provider)
+            telemetry=Telemetry(sdk=SdkProviders(tracer_provider=capture.provider))
             if telemetry_enabled
             else Telemetry.disabled(),
             mcp=Mcp(auth_factory=ToolCapabilityVerifier),
