@@ -49,6 +49,8 @@ _DYNAMIC = frozenset(
         "super",
     )
 )
+_DIRECT_DECLARATIONS = frozenset({"method", "stream", "tool", "prompt"})
+_HANDLER_DECLARATIONS = _DIRECT_DECLARATIONS | {"resource", "socket"}
 LIBRARY_VALUE = "builtins.object"
 _OPAQUE_ANNOTATIONS = frozenset(
     {
@@ -335,11 +337,10 @@ class SharedSocket(NamedTuple):
     declaration: ast.expr | None
 
 
-class ToolRegistration(NamedTuple):
+class CallRegistration(NamedTuple):
     module: str
-    call: ast.Call
-    server: ast.expr
-    handler: ast.expr
+    declaration: ast.Attribute | ast.Call
+    handler: ast.expr | None
     enclosing: ast.AST | None
 
 
@@ -383,7 +384,7 @@ class SourceIndex:
         self._feature_routers: set[ast.expr] = set()
         self._shared_sockets: tuple[SharedSocket, ...] | None = None
         self._error_declarations: list[tuple[str, ast.expr]] = []
-        self._tool_registrations: list[ToolRegistration] = []
+        self._call_registrations: list[CallRegistration] = []
         self._roots: list[Path] = []
         self._references: set[str] = set()
         self._externals: dict[str, bool] = {}
@@ -479,8 +480,8 @@ class SourceIndex:
         return tuple(self._error_declarations)
 
     @property
-    def tool_registrations(self) -> tuple[ToolRegistration, ...]:
-        return tuple(self._tool_registrations)
+    def call_registrations(self) -> tuple[CallRegistration, ...]:
+        return tuple(self._call_registrations)
 
     @property
     def touched(self) -> frozenset[str]:
@@ -594,7 +595,7 @@ class SourceIndex:
                             case ast.Call() if not reference:
                                 if node not in applied:
                                     applied.add(node.func)
-                                    source._index_tool(node, module, owner)
+                                    source._index_registration(node, module, owner)
                                 source._error_declarations.extend(
                                     (module, item.value)
                                     for item in node.keywords
@@ -688,19 +689,28 @@ class SourceIndex:
         if extends and unresolved:
             self._unresolved_mounts.append((module, call.lineno))
 
-    def _index_tool(self, call: ast.Call, module: str, owner: ast.AST | None) -> None:
-        registration = call.func if isinstance(call.func, ast.Call) else call
-        target = registration.func
-        if (
-            not isinstance(target, ast.Attribute)
-            or target.attr != "tool"
-            or not call.args
-            or isinstance(call.args[0], ast.Constant)
+    def _index_registration(
+        self, call: ast.Call, module: str, owner: ast.AST | None
+    ) -> None:
+        target = call.func
+        handler = call.args[0] if call.args else None
+        declaration: ast.Attribute | ast.Call
+        if isinstance(target, ast.Call):
+            declaration = target
+        elif not isinstance(target, ast.Attribute) or (
+            target.attr not in _HANDLER_DECLARATIONS
         ):
             return
-        handler = call.args[0]
-        self._tool_registrations.append(
-            ToolRegistration(module, registration, target.value, handler, owner)
+        elif (
+            target.attr in _DIRECT_DECLARATIONS
+            and handler is not None
+            and not isinstance(handler, ast.Constant)
+        ):
+            declaration = target
+        else:
+            declaration, handler = call, None
+        self._call_registrations.append(
+            CallRegistration(module, declaration, handler, owner)
         )
 
     def _extends_included_routes(
