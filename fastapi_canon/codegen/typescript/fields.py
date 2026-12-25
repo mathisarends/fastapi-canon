@@ -11,6 +11,7 @@ from fastapi_canon.codegen.identifiers import typescript_fields, typescript_iden
 from fastapi_canon.codegen.openapi import (
     Document,
     is_event_stream,
+    problem_uri,
     resolve_pointer,
     resolve_ref,
 )
@@ -127,8 +128,8 @@ def _problems(fields: _Fields) -> None:
     schemas = fields.document.get("components", {}).get("schemas", {})
     for schema in schemas.values():
         if isinstance(schema, dict) and schema.get("x-canon-problem"):
-            uri = schema.get("properties", {}).get("type", {}).get("const")
-            if isinstance(uri, str):
+            uri = problem_uri(schema)
+            if uri is not None:
                 fields.add("problem", uri, schema)
 
 

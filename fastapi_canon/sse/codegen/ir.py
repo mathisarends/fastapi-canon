@@ -21,6 +21,7 @@ from fastapi_canon.codegen.openapi import (
     Type,
     Union,
     is_event_stream,
+    problem_uri,
     resolve_ref,
     validate_contract,
 )
@@ -310,9 +311,8 @@ def build_ir(
                 ):
                     raise ContractError("Unsupported Canon event stream profile")
                 for problem in profile.get("problems", []):
-                    schema = resolve_ref(document, problem)
-                    type_uri = schema.get("properties", {}).get("type", {}).get("const")
-                    if not isinstance(type_uri, str):
+                    type_uri = problem_uri(resolve_ref(document, problem))
+                    if type_uri is None:
                         raise ContractError("Canon problems need a constant type URI")
                     problem_bindings.append((type_uri, types.parse(problem)))
             operations.append(
