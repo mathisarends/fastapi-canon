@@ -1,7 +1,13 @@
+import asyncio
 import json
 import sys
 from collections.abc import AsyncIterator, Callable, Iterator
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import (
+    AbstractContextManager,
+    asynccontextmanager,
+    contextmanager,
+    nullcontext,
+)
 from functools import partial
 from typing import TYPE_CHECKING, Any, cast
 
@@ -16,7 +22,14 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
     InMemorySpanExporter,
 )
 
-from fastapi_canon import Composition, Feature, Router, Service, export_contracts
+from fastapi_canon import (
+    Background,
+    Composition,
+    Feature,
+    Router,
+    Service,
+    export_contracts,
+)
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations.opentelemetry import (
     Instrumentation,
@@ -444,3 +457,86 @@ def test_sdk_factory_may_import_its_annotations_for_type_checking_only() -> None
 def test_sdk_does_not_configure_websocket_middleware() -> None:
     with pytest.raises(FeatureConfigurationError, match="explicit providers"):
         Telemetry(sdk=RecordingSdk()).websocket_middleware()
+
+
+@pytest.mark.parametrize(
+    ("fail", "outcome"),
+    [(False, nullcontext()), (True, pytest.raises(RuntimeError, match="work failed"))],
+)
+async def test_standalone_run_shuts_down_after_app_services(
+    fail: bool, outcome: AbstractContextManager[object]
+) -> None:
+    events: list[str] = []
+
+    async def resource() -> AsyncIterator[str]:
+        yield "ready"
+        events.append("released")
+
+    class UseCase:
+        def __init__(self, value: str) -> None:
+            self.value = value
+
+        async def __call__(self) -> None:
+            events.append(self.value)
+            if fail:
+                raise RuntimeError("work failed")
+
+    provider = Provider()
+    provider.provide(resource, scope=Scope.APP)
+    provider.provide(UseCase, scope=Scope.REQUEST)
+    composition = Composition(
+        features=[Feature(name="jobs", providers=[provider])],
+        telemetry=Telemetry(
+            sdk=SdkProviders(), shutdown=lambda: events.append("shutdown")
+        ),
+    )
+    with outcome:
+        await composition.run(UseCase)
+    assert events == ["ready", "released", "shutdown"]
+
+
+async def test_background_shutdown_after_cancellation() -> None:
+    background = Background()
+    started = asyncio.Event()
+    events: list[str] = []
+
+    @background.task()
+    async def wait_for_work() -> None:
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            events.append("stopped")
+
+    composition = Composition(
+        features=[Feature(name="jobs", jobs=[background])],
+        telemetry=Telemetry(shutdown=lambda: events.append("shutdown")),
+    )
+    async with asyncio.timeout(5), asyncio.TaskGroup() as group:
+        task = group.create_task(composition.run_background(grace_seconds=0))
+        await started.wait()
+        task.cancel()
+    assert events == ["stopped", "shutdown"]
+
+
+async def test_invalid_standalone_graph_shuts_down_once() -> None:
+    events: list[str] = []
+
+    class Broken(Provider):
+        @provide(scope=Scope.APP)
+        def dependency(self, missing: str) -> int:
+            return len(missing)
+
+    composition = Composition(
+        features=[Feature(name="jobs", providers=[Broken])],
+        telemetry=Telemetry(shutdown=lambda: events.append("shutdown")),
+    )
+    with pytest.raises(FeatureConfigurationError):
+        async with composition.container():
+            pytest.fail("invalid graph opened")
+    assert events == ["shutdown"]
+
+
+def test_sdk_rejects_the_providers_class() -> None:
+    with pytest.raises(FeatureConfigurationError, match="SdkProviders"):
+        Telemetry(sdk=cast(Any, SdkProviders))

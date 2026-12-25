@@ -104,6 +104,10 @@ def pending_finalizers(
         or getattr(app.state, INSTALLATION_STATE_KEY, None) is not None
     ):
         return IntegrationFinalizers(ExitStack())
+    return integration_finalizers(composition)
+
+
+def integration_finalizers(composition: CompositionConfig) -> IntegrationFinalizers:
     with ExitStack() as stack:
         for integration in composition.all_integrations:
             finalizer = integration.finalizer()

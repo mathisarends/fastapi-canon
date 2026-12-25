@@ -266,6 +266,10 @@ class Telemetry(TelemetryIntegration):
             if value is not None and not callable(value):
                 raise FeatureConfigurationError(f"{name} must be callable or None")
         if self.sdk is not None and not isinstance(self.sdk, SdkProviders):
+            if isinstance(self.sdk, type) and issubclass(self.sdk, SdkProviders):
+                raise FeatureConfigurationError(
+                    "Pass an instance such as SdkProviders() for sdk"
+                )
             if not callable(self.sdk):
                 raise FeatureConfigurationError(
                     "sdk must be SdkProviders, a factory or None"
