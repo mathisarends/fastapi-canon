@@ -4,7 +4,7 @@ Run the relevant `fastapi-canon` commands with the project's import root and tar
 
 | Question | Command |
 | --- | --- |
-| Which HTTP routes are installed? | `inspect backend.app:create_app` (add `--websockets` for WebSocket mounts) |
+| Which operations and connections are installed? | `inspect backend.app:create_app` |
 | Are public errors declared? | `check errors src --strict --require-complete` parses source without importing the app |
 | Do providers resolve? | `check composition backend.app:composition` |
 | Are installed contracts valid? | `check composition --app backend.app:create_app` |

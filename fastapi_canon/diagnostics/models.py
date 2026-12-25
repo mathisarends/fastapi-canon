@@ -7,6 +7,8 @@ from fastapi_canon.service import Service
 
 from .errors import OperationLookupError
 
+type McpKind = Literal["tool", "resource", "prompt"]
+
 
 @dataclass(frozen=True, slots=True)
 class DependencyInfo:
@@ -39,24 +41,50 @@ class OperationInfo:
 
 
 @dataclass(frozen=True, slots=True)
+class McpOperationInfo:
+    feature_name: str
+    kind: McpKind
+    name: str
+    gates: tuple[str, ...] = ()
+    errors: tuple[ErrorInfo, ...] = ()
+
+    def __post_init__(self) -> None:
+        _freeze_sequences(self, "gates", "errors")
+
+
+@dataclass(frozen=True, slots=True)
 class FeatureInfo:
     name: str
     operations: tuple[OperationInfo, ...]
     providers: tuple[str, ...]
     websocket_operations: tuple[OperationInfo, ...] = ()
     uninstrumented_ports: tuple[str, ...] | None = None
+    mcp_operations: tuple[McpOperationInfo, ...] = ()
 
     def __post_init__(self) -> None:
-        _freeze_sequences(self, "operations", "providers", "websocket_operations")
+        _freeze_sequences(
+            self, "operations", "providers", "websocket_operations", "mcp_operations"
+        )
         if self.uninstrumented_ports is not None:
             _freeze_sequences(self, "uninstrumented_ports")
 
 
 @dataclass(frozen=True, slots=True)
-class MountInfo:
-    kind: str
+class McpEndpointInfo:
     path: str
     authenticated: bool
+
+
+@dataclass(frozen=True, slots=True)
+class WebSocketInfo:
+    path: str
+    kind: Literal["connection", "socket", "binary_stream"]
+    methods: tuple[str, ...] = ()
+    streams: tuple[str, ...] = ()
+    methods_added_late: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        _freeze_sequences(self, "methods", "streams", "methods_added_late")
 
 
 class _EndpointIndex:
@@ -71,10 +99,11 @@ class CompositionInfo(_EndpointIndex):
     operations: tuple[OperationInfo, ...]
     endpoints: InitVar[tuple[Callable[..., object], ...]] = ()
     service: Service | None = None
-    mounts: tuple[MountInfo, ...] = ()
+    mcp_endpoints: tuple[McpEndpointInfo, ...] = ()
+    websockets: tuple[WebSocketInfo, ...] = ()
 
     def __post_init__(self, endpoints: tuple[Callable[..., object], ...]) -> None:
-        _freeze_sequences(self, "features", "operations", "mounts")
+        _freeze_sequences(self, "features", "operations", "mcp_endpoints", "websockets")
         if endpoints and len(endpoints) != len(self.operations):
             raise ConfigurationError(
                 "Endpoint references must match the operation descriptions"

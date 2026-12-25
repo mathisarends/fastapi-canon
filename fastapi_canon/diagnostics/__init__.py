@@ -9,8 +9,11 @@ from .models import (
     ErrorInfo,
     FeatureCheck,
     FeatureInfo,
-    MountInfo,
+    McpEndpointInfo,
+    McpKind,
+    McpOperationInfo,
     OperationInfo,
+    WebSocketInfo,
     qualified_name,
 )
 
@@ -24,8 +27,11 @@ __all__ = [
     "ErrorInfo",
     "FeatureCheck",
     "FeatureInfo",
-    "MountInfo",
+    "McpEndpointInfo",
+    "McpKind",
+    "McpOperationInfo",
     "OperationInfo",
     "OperationLookupError",
+    "WebSocketInfo",
     "qualified_name",
 ]

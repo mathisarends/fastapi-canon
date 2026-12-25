@@ -114,7 +114,7 @@ async def update_settings() -> None: ...  # tasks.settings.update
 ## Connections
 
 Declare every operation before you create the `Feature`.
-[Inspect the mounts](../../23-checks-and-diagnostics.md#inspect-websocket-mounts)
+[Inspect the connections](../../23-checks-and-diagnostics.md#inspect-websocket-connections)
 if a method is missing.
 
 | Declaration | Connection |

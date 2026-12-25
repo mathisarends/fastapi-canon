@@ -2,16 +2,19 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from fastapi import APIRouter
 from fastmcp import FastMCP
 
+from fastapi_canon.diagnostics import ErrorInfo, McpKind, McpOperationInfo
 from fastapi_canon.error import AnyError
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import IntegrationContext, IntegrationError
 from fastapi_canon.routing import (
+    HttpRouter,
     McpGroup,
-    McpKind,
     McpOperation,
     gate_errors,
+    gate_names,
     mcp_groups,
 )
 
@@ -30,6 +33,7 @@ class DeclaredMount:
     server: FastMCP
     namespace: str | None
     declaration: str
+    operations: tuple[McpOperationInfo, ...] = ()
 
 
 def declared_mounts(context: IntegrationContext) -> tuple[DeclaredMount, ...]:
@@ -75,8 +79,31 @@ def router_mounts(
                 )
             declared.add(key)
             _register(server, group, operation)
-        mounts.append(DeclaredMount(feature, server, namespace, declaration))
+        described = tuple(
+            McpOperationInfo(
+                feature,
+                operation.kind,
+                exposed_name(operation.name, namespace)
+                if operation.uri is None
+                else exposed_uri(operation.uri, namespace),
+                gates=gate_names(group.dependencies(operation)),
+                errors=_described_errors(group, operation, context.root_router),
+            )
+            for operation in group.operations
+        )
+        mounts.append(DeclaredMount(feature, server, namespace, declaration, described))
     return tuple(mounts)
+
+
+def exposed_name(name: str, namespace: str | None) -> str:
+    return name if namespace is None else f"{namespace}_{name}"
+
+
+def exposed_uri(uri: str, namespace: str | None) -> str:
+    scheme, separator, path = uri.partition("://")
+    if namespace is None or not separator:
+        return uri
+    return f"{scheme}{separator}{namespace}/{path}"
 
 
 def _register(
@@ -118,6 +145,41 @@ def _errors(group: McpGroup, operation: McpOperation) -> Sequence[AnyError]:
     for error in (*operation.raises, *inherited):
         errors.setdefault(error.exception, error)
     return tuple(errors.values())
+
+
+def _described_errors(
+    group: McpGroup, operation: McpOperation, root: APIRouter | None
+) -> tuple[ErrorInfo, ...]:
+    return tuple(
+        ErrorInfo(
+            error.code,
+            error.type,
+            error.status,
+            _error_origin(error, group, operation, root=root),
+            error.title,
+        )
+        for error in _errors(group, operation)
+    )
+
+
+def _error_origin(
+    error: AnyError,
+    group: McpGroup,
+    operation: McpOperation,
+    *,
+    root: APIRouter | None,
+) -> str:
+    if error in operation.raises:
+        return "operation"
+    if error in gate_errors(operation.gates):
+        return "operation.requires"
+    for router in reversed(group.ancestors):
+        if not isinstance(router, HttpRouter) or error not in router.raises:
+            continue
+        if router is root:
+            return "composition.router_factory"
+        return "router.requires" if error in router.gate_errors else "router"
+    return "router"
 
 
 def _runs_in_background(task: object) -> bool:

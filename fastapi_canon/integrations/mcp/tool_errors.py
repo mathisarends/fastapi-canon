@@ -23,10 +23,10 @@ from typing import Any, get_type_hints
 from fastmcp.exceptions import FastMCPError, PromptError, ResourceError, ToolError
 from mcp import MCPError
 
+from fastapi_canon.diagnostics import McpKind
 from fastapi_canon.error import AnyError
 from fastapi_canon.error.rendering import render_problem_payload
 from fastapi_canon.error.types import JsonValue
-from fastapi_canon.routing import McpKind
 
 from .admission import GateInputError
 

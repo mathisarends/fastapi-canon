@@ -3,16 +3,15 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from types import FunctionType
-from typing import Any, Literal, TypedDict, Unpack, overload
+from typing import Any, TypedDict, Unpack, overload
 
+from fastapi_canon.diagnostics import McpKind
 from fastapi_canon.error import AnyError
 from fastapi_canon.error.types import JsonValue
 from fastapi_canon.errors import ConfigurationError, ErrorConfigurationError
 
 from .declarations import normalize_raises
 from .gates import GateStep, Requirements, gate_steps
-
-type McpKind = Literal["tool", "resource", "prompt"]
 
 
 class McpOptions(TypedDict, total=False):

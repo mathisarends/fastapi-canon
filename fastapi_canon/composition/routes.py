@@ -15,7 +15,8 @@ from fastapi_canon.diagnostics import (
     CheckReport,
     CheckResult,
     CompositionInfo,
-    MountInfo,
+    McpEndpointInfo,
+    McpOperationInfo,
     OperationInfo,
     qualified_name,
 )
@@ -159,7 +160,8 @@ def describe_features(
     validation_router: APIRouter,
     registry: ErrorCatalog | None,
     uninstrumented_ports: Mapping[str, tuple[str, ...]] | None,
-    mounts: tuple[MountInfo, ...] = (),
+    mcp_endpoints: tuple[McpEndpointInfo, ...] = (),
+    mcp_operations: tuple[McpOperationInfo, ...] = (),
 ) -> CompositionInfo:
     return describe_composition(
         tuple(
@@ -177,7 +179,8 @@ def describe_features(
         registry,
         application_router=app.router,
         service=composition.service,
-        mounts=mounts,
+        mcp_endpoints=mcp_endpoints,
+        mcp_operations=mcp_operations,
         shared_websocket=(
             None
             if composition.shared_websocket is None

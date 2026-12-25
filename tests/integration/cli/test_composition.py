@@ -53,13 +53,13 @@ def test_cli_inspect_uses_the_installed_snapshot_as_json(
     )
     assert result.returncode == 0, result.stderr
     document = json.loads(result.stdout)
-    assert document["schema_version"] == 1
+    assert document["schema_version"] == 3
     assert document["operations"][0]["path"] == "/projects/{project_id}"
     assert document["operations"][0]["feature_name"] == "projects"
     assert document["operations"][0]["operation_id"] == "projects.get"
 
 
-def test_cli_inspect_websocket_reports_methods_for_each_mounted_snapshot(
+def test_cli_inspect_lists_every_websocket_path_and_late_methods(
     tmp_path: Path,
 ) -> None:
     (tmp_path / "websocket_app.py").write_text(
@@ -127,7 +127,6 @@ def test_cli_inspect_websocket_reports_methods_for_each_mounted_snapshot(
             "fastapi_canon",
             "inspect",
             "websocket_app:create_app",
-            "--websockets",
             "--format",
             "json",
         ],
@@ -138,39 +137,36 @@ def test_cli_inspect_websocket_reports_methods_for_each_mounted_snapshot(
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout) == {
-        "schema_version": 2,
-        "websocket_mounts": [
-            {
-                "kind": "namespace",
-                "streams": ["projects.updates"],
-                "path": "/api/projects/first",
-                "methods": ["projects.read", "tasks.list_tasks"],
-                "methods_added_after_mount": ["projects.update", "tasks.archive"],
-            },
-            {
-                "kind": "namespace",
-                "streams": [],
-                "path": "/api/projects/second",
-                "methods": ["members.invite"],
-                "methods_added_after_mount": [],
-            },
-            {
-                "path": "/api/projects/messages",
-                "kind": "socket",
-                "streams": [],
-                "methods": [],
-                "methods_added_after_mount": [],
-            },
-            {
-                "path": "/api/projects/frames",
-                "kind": "binary_stream",
-                "streams": [],
-                "methods": [],
-                "methods_added_after_mount": [],
-            },
-        ],
-    }
+    assert json.loads(result.stdout)["websockets"] == [
+        {
+            "kind": "connection",
+            "streams": ["projects.updates"],
+            "path": "/api/projects/first",
+            "methods": ["projects.read", "tasks.list_tasks"],
+            "methods_added_late": ["projects.update", "tasks.archive"],
+        },
+        {
+            "kind": "connection",
+            "streams": [],
+            "path": "/api/projects/second",
+            "methods": ["members.invite"],
+            "methods_added_late": [],
+        },
+        {
+            "path": "/api/projects/messages",
+            "kind": "socket",
+            "streams": [],
+            "methods": [],
+            "methods_added_late": [],
+        },
+        {
+            "path": "/api/projects/frames",
+            "kind": "binary_stream",
+            "streams": [],
+            "methods": [],
+            "methods_added_late": [],
+        },
+    ]
 
 
 @pytest.mark.parametrize(
@@ -882,6 +878,8 @@ def test_cli_inspect_prints_the_gates_of_each_operation(tmp_path: Path) -> None:
         "Feature llm",
         "  GET /options [llm.list_options]",
         "    gates: none",
+        "WebSocket connection /sessions/ws",
+        "  method: chat.read",
     ]
 
 
@@ -894,3 +892,77 @@ def test_cli_inspect_exports_the_gates_of_each_operation_as_json(
     assert sessions["websocket_operations"][0]["gates"] == ["signed_in"]
     assert sessions["websocket_operations"][0]["operation_id"] == "chat.read"
     assert llm["operations"][0]["gates"] == []
+
+
+def _inspect_mcp_app(tmp_path: Path, output: str) -> str:
+    (tmp_path / "mcp_app.py").write_text(
+        dedent("""
+        from fastapi import FastAPI
+        from fastapi_canon import Composition, Error, Feature, Router, gate
+        from fastapi_canon.integrations.mcp import Mcp
+
+        class RoomMissing(Exception): ...
+
+        room_missing = Error(error=RoomMissing, status=404, code="room_missing")
+
+        @gate
+        def owner() -> bool:
+            return True
+
+        rooms = Router(namespace="rooms")
+
+        @rooms.mcp.tool(requires=owner, raises=[room_missing])
+        async def play(room: str) -> str:
+            return room
+
+        app = Composition(
+            features=[Feature(name="rooms", routers=[rooms])], mcp=Mcp()
+        ).build(FastAPI())
+        """),
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "fastapi_canon",
+            "inspect",
+            "mcp_app:app",
+            "--format",
+            output,
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    return result.stdout
+
+
+def test_cli_inspect_prints_mcp_operations_and_the_endpoint(tmp_path: Path) -> None:
+    assert _inspect_mcp_app(tmp_path, "text").splitlines() == [
+        "Feature rooms",
+        "  MCP tool rooms_play",
+        "    gates: owner",
+        "    error: room_missing 404 (operation)",
+        "    error: forbidden 403 (operation.requires)",
+        "MCP endpoint /mcp (no authentication)",
+    ]
+
+
+def test_cli_inspect_exports_mcp_operations_as_json(tmp_path: Path) -> None:
+    document = json.loads(_inspect_mcp_app(tmp_path, "json"))
+
+    [operation] = document["features"][0]["mcp_operations"]
+    assert (operation["kind"], operation["name"], operation["gates"]) == (
+        "tool",
+        "rooms_play",
+        ["owner"],
+    )
+    assert [error["code"] for error in operation["errors"]] == [
+        "room_missing",
+        "forbidden",
+    ]
+    assert document["mcp_endpoints"] == [{"path": "/mcp", "authenticated": False}]

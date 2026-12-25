@@ -54,7 +54,6 @@ from .mcp_groups import (
     mcp_groups,
 )
 from .mcp_routes import (
-    McpKind,
     McpOperation,
     McpRoutes,
 )
@@ -74,7 +73,6 @@ __all__ = [
     "IncludeRouterOptions",
     "Inject",
     "McpGroup",
-    "McpKind",
     "McpOperation",
     "McpRoutes",
     "Requirements",
