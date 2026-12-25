@@ -216,6 +216,12 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   `operation_names` and `model_names` as typed attributes in SDK tooling.
   Remove duplicate filter entries. Use `transports` to select the SDK protocols
   and keep only model aliases from those contracts.
+- Replace Python SDK `ClientAuth(get_headers=...)` and `websocket_headers=`
+  with `ClientAuth(get_credentials=...)`. Return a header mapping for each
+  `AuthContext.transport`. Use `on_credentials_expired` to renew credentials
+  or return `False` to keep the original rejection. A socket or binary stream
+  can now retry its opening handshake once after renewal.
+  For `transports = ["websocket"]`, drop HTTP-only constructor arguments.
 
 ### Added
 

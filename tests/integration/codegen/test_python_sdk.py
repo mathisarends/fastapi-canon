@@ -402,7 +402,7 @@ async def test_python_sdk_renews_a_shared_session(tmp_path: Path) -> None:
         return guard
 
     server.add_middleware(authenticate)
-    auth = sdk.ClientAuth(get_headers=credentials, on_credentials_expired=refresh)
+    auth = sdk.ClientAuth(get_credentials=credentials, on_credentials_expired=refresh)
     async with (
         asyncio.timeout(15),
         serve(server) as base,
@@ -429,6 +429,173 @@ async def test_python_sdk_renews_a_shared_session(tmp_path: Path) -> None:
         await api.projects.cancel(project_id=1)
         assert expired[1:] == ["websocket", "websocket"]
         assert seen[-1] == ("/ws", "Bearer 3")
+
+
+async def test_socket_and_binary_handshakes_share_credentials_without_http(
+    tmp_path: Path,
+) -> None:
+    package = "ws_credentials_sdk"
+    config = _project(
+        tmp_path,
+        "tests.fixtures.app_sdk_sockets:mixed",
+        package,
+        'transports = ["websocket"]',
+    )
+    generate(load_config(config))
+    sdk = _import(tmp_path, package)
+    attempts: list[str] = []
+    credentials_seen: list[tuple[str, str]] = []
+    refreshes: list[str] = []
+    challenged = asyncio.Event()
+
+    async def credentials(context: Any) -> dict[str, str]:
+        credentials_seen.append((context.transport, context.url))
+        return {"Authorization": f"Bearer {len(refreshes)}"}
+
+    async def expire(context: Any) -> None:
+        refreshes.append(context.url)
+
+    async def guard(scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "websocket":
+            ws = WebSocket(scope, receive, send)
+            attempts.append(ws.headers["authorization"])
+            if attempts[-1] == "Bearer 0":
+                if len(attempts) == 2:
+                    challenged.set()
+                await challenged.wait()
+                await ws.send_denial_response(Response(status_code=401))
+                return
+        await mixed(scope, receive, send)
+
+    auth = sdk.ClientAuth(get_credentials=credentials, on_credentials_expired=expire)
+    async with (
+        asyncio.timeout(10),
+        serve(guard) as base,
+        sdk.Service(base, auth=auth) as api,
+    ):
+
+        async def message() -> str:
+            async with api.sessions.chat(room="main") as socket:
+                return await socket.receive()
+
+        async def frame() -> bytes:
+            async with api.screen.snapshots(room="main") as frames:
+                return await frames.receive()
+
+        assert await asyncio.gather(message(), frame()) == ["main", b"main"]
+        assert attempts == ["Bearer 0", "Bearer 0", "Bearer 1", "Bearer 1"]
+        assert len(refreshes) == 1
+        assert sorted(credentials_seen) == sorted(
+            [
+                ("websocket", f"{base}/sessions/main"),
+                ("websocket", f"{base}/snapshots/main"),
+            ]
+            * 2
+        )
+
+
+def test_websocket_only_sdk_can_be_imported_without_an_http_library(
+    tmp_path: Path,
+) -> None:
+    package = "ws_only_client"
+    config = _project(
+        tmp_path,
+        "tests.fixtures.app_sdk_sessions:app",
+        package,
+        'transports = ["websocket"]',
+    )
+    generate(load_config(config))
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; sys.modules['httpx']=sys.modules['httpx2']=None; from ws_only_client import Service,ClientAuth",
+        ],
+        cwd=tmp_path / "clients",
+        timeout=15,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert not (tmp_path / "clients" / package / "http.py").exists()
+
+
+@pytest.mark.parametrize(("renewed", "attempts"), [(False, 1), (None, 2)])
+async def test_socket_renewal_can_be_declined_and_only_retries_the_handshake_once(
+    tmp_path: Path, renewed: bool | None, attempts: int
+) -> None:
+    package = f"declined_socket_{attempts}"
+    config = _project(
+        tmp_path,
+        "tests.fixtures.app_sdk_sockets:app",
+        package,
+        'transports = ["websocket"]',
+    )
+    generate(load_config(config))
+    sdk = _import(tmp_path, package)
+    opened: list[str] = []
+    expired: list[str] = []
+
+    async def reject(scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "websocket":
+            opened.append(scope["path"])
+            await WebSocket(scope, receive, send).send_denial_response(
+                Response(status_code=401)
+            )
+            return
+        await sockets(scope, receive, send)
+
+    async def renew(context: Any) -> bool | None:
+        expired.append(context.transport)
+        return renewed
+
+    auth = sdk.ClientAuth(on_credentials_expired=renew)
+    async with (
+        asyncio.timeout(10),
+        serve(reject) as base,
+        sdk.Service(base, auth=auth) as api,
+    ):
+        with pytest.raises(sdk.WebSocketConnectError) as raised:
+            async with api.sessions.chat(room="main"):
+                pytest.fail("the server rejected every handshake")
+        assert raised.value.status == 401
+        assert expired == ["websocket"]
+        assert opened == ["/sessions/main"] * attempts
+
+
+async def test_declined_http_renewal_preserves_the_original_denial(
+    tmp_path: Path,
+) -> None:
+    config = _project(
+        tmp_path,
+        "examples.canonical_errors.app:create_app",
+        "denied_client",
+        'transports = ["http"]',
+    )
+    generate(load_config(config))
+    sdk = _import(tmp_path, "denied_client")
+    attempts: list[str] = []
+    renewals: list[str] = []
+
+    async def reject(request: httpx2.Request) -> httpx2.Response:
+        attempts.append(request.method)
+        return httpx2.Response(401, text="Access denied")
+
+    async def decline(context: Any) -> bool:
+        renewals.append(context.transport)
+        return False
+
+    auth = sdk.ClientAuth(on_credentials_expired=decline)
+    async with (
+        httpx2.AsyncClient(transport=httpx2.MockTransport(reject)) as http,
+        sdk.Service("https://example.test", auth=auth, http_client=http) as api,
+    ):
+        with pytest.raises(sdk.HttpError) as raised:
+            await api.projects.get(project_id=1)
+        assert raised.value.status == 401
+        assert raised.value.response.text == "Access denied"
+        assert attempts == ["GET"]
+        assert renewals == ["http"]
 
 
 async def test_python_sdk_never_replays_a_write(tmp_path: Path) -> None:

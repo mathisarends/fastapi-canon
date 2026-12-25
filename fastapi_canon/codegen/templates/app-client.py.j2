@@ -13,10 +13,14 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 {% endif %}
 
-import {{ target.http_client }} as httpx
+{% if "http" in flags %}
+import {{ target.http_client }}{{ " as httpx" if target.http_client != "httpx" else "" }}
 
 from .auth import ClientAuth
 from .http import DEFAULT, Http, Timeout
+{% else %}
+from .auth import AuthSession, ClientAuth
+{% endif %}
 {% if "sse" in flags %}
 from .sse import Client as StreamClient
 {% endif %}
@@ -41,17 +45,21 @@ from .namespaces.{{ namespace }} import {{ name }}
 
 class Context:
     def __init__(
-        self, base_url: str, headers: Mapping[str, str] | None, http_client: httpx.AsyncClient | None,
-        auth: ClientAuth | None,
-{% if "websocket" in flags %}
-        websocket_headers: Mapping[str, str] | None,
-{% endif %}
+        self, base_url: str, auth: ClientAuth | None,
+{% if "http" in flags %}
         *,
+        headers: Mapping[str, str] | None,
+        http_client: httpx.AsyncClient | None,
         timeout_seconds: Timeout,
+{% endif %}
     ) -> None:
+{% if "http" in flags %}
         self.http = Http(base_url, headers, http_client, auth, timeout_seconds)
+        self.auth = self.http.auth
+{% else %}
+        self.auth = AuthSession(auth)
+{% endif %}
 {% if "websocket" in flags %}
-        self._websocket_headers = websocket_headers
 {% if "websocket_base" in flags %}
         self._socket_url = base_url.rstrip("/").replace("https://", "wss://", 1).replace("http://", "ws://", 1)
 {% endif %}
@@ -63,7 +71,7 @@ class Context:
 {% if "sse" in flags %}
         self.sse = StreamClient(
             base_url, headers=headers, http_client=self.http.client,
-            open_stream=partial(self.http.auth.stream, transport="sse"),
+            open_stream=partial(self.http.open_stream, transport="sse"),
         )
 {% endif %}
 {% if "sse" in flags %}
@@ -73,7 +81,7 @@ class Context:
     ) -> Callable[P, AsyncGenerator[T, None]]:
         @wraps(method)
         async def events(*args: P.args, **kwargs: P.kwargs) -> AsyncGenerator[T, None]:
-            if self.http.closed:
+            if self.auth.closed:
                 raise RuntimeError("The client is closed")
             async with aclosing(method(*args, **kwargs)) as source:
                 async for event in source:
@@ -93,7 +101,7 @@ class Context:
 {% if "websocket_base" in flags %}
             base_url=self._socket_url,
 {% endif %}
-            headers=self._websocket_headers, lazy=lazy, auth=self.http.auth,
+            lazy=lazy, auth=self.auth,
             open_connections=open_connections,
         )
 {% endif %}
@@ -116,10 +124,10 @@ class Context:
 
     @asynccontextmanager
     async def session(self, connections: tuple[{{ "str" if "dedicated_only" in flags else "ConnectionName" }}, ...]) -> AsyncIterator[WebSocketClient]:
-        if self.http.closed:
+        if self.auth.closed:
             raise RuntimeError("The client is closed")
         async with self._connect(lazy=False, open_connections=connections) as websocket:
-            if self.http.closed:
+            if self.auth.closed:
                 raise RuntimeError("The client is closed")
             self._sessions.add(websocket)
             try:
@@ -131,7 +139,7 @@ class Context:
     async def aclose(self) -> None:
 {% if "websocket" in flags %}
         try:
-            await self.http.aclose()
+            await self.{{ "http" if "http" in flags else "auth" }}.aclose()
         finally:
 {% if "sessions" in flags %}
             for session in tuple(self._sessions):
@@ -139,7 +147,7 @@ class Context:
 {% endif %}
             await self.websocket.aclose()
 {% else %}
-        await self.http.aclose()
+        await self.{{ "http" if "http" in flags else "auth" }}.aclose()
 {% endif %}
 
 
@@ -148,20 +156,18 @@ class {{ target.client_name }}{% if root %}(_Root){% endif %}:
         self,
         base_url: str,
         *,
+        auth: ClientAuth | None = None,
+{% if "http" in flags %}
         headers: Mapping[str, str] | None = None,
         http_client: httpx.AsyncClient | None = None,
-        auth: ClientAuth | None = None,
         timeout_seconds: Timeout = DEFAULT,
-{% if "websocket" in flags %}
-        websocket_headers: Mapping[str, str] | None = None,
 {% endif %}
     ) -> None:
         self._ctx = Context(
-            base_url, headers, http_client, auth,
-{% if "websocket" in flags %}
-            websocket_headers,
+            base_url, auth,
+{% if "http" in flags %}
+            headers=headers, http_client=http_client, timeout_seconds=timeout_seconds,
 {% endif %}
-            timeout_seconds=timeout_seconds,
         )
 {% if root %}
         super().__init__(self._ctx)

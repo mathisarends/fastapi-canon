@@ -54,8 +54,8 @@ use the new snapshot.
 
 ## One Python package
 
-Add `clients/python` to the import path. Install Pydantic 2 and `httpx2` on
-Python 3.12+, plus `websockets` for WebSocket clients.
+Add `clients/python` to the import path. Install Pydantic 2 on Python 3.12+,
+`httpx2` for HTTP and SSE, and `websockets` for WebSockets.
 
 ```python
 from projects_client import ProjectsClient
@@ -77,7 +77,7 @@ OpenAPI `uuid` becomes `uuid.UUID`, and `date-time` becomes a timezone-aware `da
 
 Outside a context manager, call `await api.aclose()` or `await terminal.aclose()`.
 HTTP and SSE share `headers` and a pool. Close any injected `http_client`
-yourself. For HTTPX, set `python-http-client = "httpx"`. Use `websocket_headers` for WebSockets.
+yourself. For HTTPX, set `python-http-client = "httpx"`.
 
 Set `timeout_seconds` to limit every HTTP call of a client on a shared pool:
 
@@ -94,14 +94,14 @@ For rotating credentials, pass async callbacks to the same client.
 ```python
 from projects_client import ClientAuth
 
-auth = ClientAuth(get_headers=read_headers, on_credentials_expired=renew_session)
+auth = ClientAuth(get_credentials=read_headers, on_credentials_expired=renew_session)
 async with ProjectsClient(base_url, http_client=http, auth=auth) as api:
     project = await api.projects.get(project_id=1)
 ```
 
-Both callbacks receive an `AuthContext` with `transport` and `url`. Renew with the
-underlying HTTP client. Concurrent requests share one refresh, and an expired WebSocket
-socket reconnects on the next call.
+Both callbacks receive `AuthContext` with `transport` and `url`. Return a header
+mapping from `read_headers`. Renew with the underlying HTTP client or return
+`False` to decline. Concurrent requests share one refresh.
 
 GET, HEAD and a rejected WebSocket handshake retry once on 401. Writes and sent WebSocket
 calls are never replayed. A browser hides that status. See the

@@ -35,6 +35,9 @@ def python_files(
         catalog=catalog,
     )
 
+    if "openapi" in target.sdk_contracts:
+        transports.flags.add("http")
+
     modules = namespace_modules(
         [*http.methods, *transports.methods],
         names,
@@ -56,14 +59,13 @@ def python_files(
         root=modules.root,
         flags=transports.flags,
     )
-    files["auth.py"] = env.get_template("app-auth.py.j2").render(
-        http_client=target.http_client,
-    )
-    files["http.py"] = env.get_template("app-http.py.j2").render(
-        http_client=target.http_client,
-        sse="sse" in transports.flags,
-        problems=problems,
-    )
+    files["auth.py"] = env.get_template("app-auth.py.j2").render()
+    if "http" in transports.flags:
+        files["http.py"] = env.get_template("app-http.py.j2").render(
+            http_client=target.http_client,
+            sse="sse" in transports.flags,
+            problems=problems,
+        )
     files["formats.py"] = env.get_template("app-formats.py.j2").render()
     files["problem.py"] = problem_runtime("python")
     files["namespaces/__init__.py"] = ""
