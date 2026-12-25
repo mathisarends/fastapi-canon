@@ -26,6 +26,7 @@ from fastapi_canon.codegen.cli import main
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
 from fastapi_canon.errors import CanonError
+from tests.fixtures.app_sdk_enums import app as enums
 from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.fixtures.app_sdk_sockets import app as sockets
 from tests.fixtures.app_sdk_sockets import mixed
@@ -1320,6 +1321,53 @@ def test_http_string_enums_have_the_same_type_with_and_without_sse(
     assert project.status is sdk.ProjectStatus.READY
     assert project.visibility is sdk.ProjectVisibility.PUBLIC
     assert project.model_dump(mode="json") == body
+
+
+async def test_python_sdk_names_every_string_enum_value(tmp_path: Path) -> None:
+    config = _project(
+        tmp_path, "tests.fixtures.app_sdk_enums:app", "enum_names_client", ""
+    )
+    generate(load_config(config))
+    sdk = _import(tmp_path, "enum_names_client")
+    expected = {
+        "order": {"CREATED_AT": "created_at", "CREATED_AT_1": "-created_at"},
+        "reverse": {"CREATED_AT": "created_at", "CREATED_AT_1": "-created_at"},
+        "operator": {"VALUE_1": "1", "VALUE_2": "<", "VALUE_3": ">"},
+        "unit": {"MB": "MB", "MB_1": "mb"},
+        "style": {"A_B": "a_b", "A_B_1": "a_b_1", "A_B_2": "a-b"},
+        "prefix": {"VALUE": "value", "VALUE_1": ""},
+        "special": {
+            "CLASS_": "class",
+            "CLASS__1": "-class",
+            "MRO": "mro",
+            "NAME": "_name_",
+            "VALUE_1o": "1º",
+            "SS": "ss",
+            "SS_1": "ß",
+            "A": "A",
+            "A_1": "\uff21",
+        },
+    }
+    async with (
+        asyncio.timeout(15),
+        serve(enums) as base,
+        sdk.Service(base.replace("ws://", "http://")) as api,
+    ):
+        for field, members in expected.items():
+            enum = getattr(sdk, f"Search{field.title()}")
+            assert {member.name: member.value for member in enum} == members
+            for member in enum:
+                search = sdk.Search(**{field: member})
+                assert search.model_dump(mode="json", exclude_unset=True) == {
+                    field: member.value
+                }
+                saved = await api.searches.run(sort=sdk.Sort.NAME_1, body=search)
+                assert getattr(saved["-name"], field) is member
+                stream = api.searches.events(sort=sdk.Sort.NAME, body=search)
+                assert [getattr(event, field) async for event in stream] == [member]
+        defaults = (await api.searches.run(body=sdk.Search()))["name"]
+        assert defaults.order is sdk.SearchOrder.CREATED_AT
+        assert defaults.reverse is sdk.SearchReverse.CREATED_AT_1
 
 
 def test_http_field_enum_cannot_silently_adopt_a_different_stream_enum(
