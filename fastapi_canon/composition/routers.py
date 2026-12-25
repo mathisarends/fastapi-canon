@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from fastapi import APIRouter
 
+from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.routing import HttpRouter
 from fastapi_canon.routing.api_router import Router
 from fastapi_canon.routing.webrtc_router import webrtc_sessions
@@ -23,16 +24,26 @@ if TYPE_CHECKING:
 from .inputs import WebSocket
 
 
-def has_operations(router: APIRouter) -> bool:
-    if router.routes or any(webrtc_sessions((router,))):
-        return True
-    return bool(
-        (isinstance(router, HttpRouter) and router.mcp.operations)
-        or (
-            isinstance(router, WebSocketRouter)
-            and websocket_bindings(router).has_operations
-        )
+def validate_root_router(router: APIRouter) -> None:
+    sockets = (
+        websocket_bindings(router) if isinstance(router, WebSocketRouter) else None
     )
+    if sockets is not None and sockets.owned is not None:
+        raise FeatureConfigurationError(
+            "router_factory cannot own a WebSocket. Use Composition(websocket=...) "
+            "or declare the connection on a feature router."
+        )
+    has_mcp = isinstance(router, HttpRouter) and router.mcp.operations
+    if (
+        router.routes
+        or any(webrtc_sessions((router,)))
+        or has_mcp
+        or (sockets is not None and sockets.has_operations)
+    ):
+        raise FeatureConfigurationError(
+            "router_factory must return a fresh APIRouter without routes or "
+            "operations. Declare them on a feature router."
+        )
 
 
 def prefixed_router(prefix: str) -> Callable[[], APIRouter]:

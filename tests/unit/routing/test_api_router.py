@@ -214,3 +214,32 @@ def test_missing_parentheses_suggest_a_valid_declaration(
 def test_positional_name_suggests_the_keyword(operation: Callable[..., object]) -> None:
     with pytest.raises(ConfigurationError, match="name="):
         operation("read")
+
+
+@pytest.mark.parametrize(
+    "invalid", [5, "invalid", [5], [{}]], ids=["scalar", "string", "entry", "mapping"]
+)
+def test_invalid_include_is_a_configuration_error(invalid: Any) -> None:
+    with pytest.raises(ConfigurationError, match="include"):
+        Router(include=invalid)
+
+
+def test_include_router_rejects_non_routers_before_accessing_routes() -> None:
+    invalid: Any = 5
+    with pytest.raises(ConfigurationError, match="router"):
+        Router().include_router(invalid)
+
+
+@pytest.mark.parametrize(
+    "invalid", [5, "invalid", [5], [{}]], ids=["scalar", "string", "entry", "mapping"]
+)
+@pytest.mark.parametrize("kind", ["method", "stream", "connection"])
+def test_invalid_websocket_error_declarations_fail_at_declaration(
+    kind: str,
+    invalid: Any,
+) -> None:
+    with pytest.raises(ConfigurationError, match="raises"):
+        if kind == "connection":
+            WebSocket(raises=invalid)
+        else:
+            getattr(Router().ws, kind)(raises=invalid)

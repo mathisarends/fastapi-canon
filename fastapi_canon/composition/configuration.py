@@ -22,7 +22,7 @@ from .background import Background, BackgroundPlan
 from .bundle import Bundle
 from .feature import ErrorOptions, Feature, unique_provider_sources
 from .inputs import Database, Logging, Mcp, Telemetry, WebRTC, WebSocket
-from .routers import has_operations, prefixed_router
+from .routers import prefixed_router, validate_root_router
 from .settings import (
     SharedWebSocket,
     contribution_name,
@@ -200,12 +200,7 @@ def prepare_routers(
     if not isinstance(wrapper, APIRouter):
         msg = f"router_factory returned {type(wrapper).__name__}, expected APIRouter"
         raise FeatureConfigurationError(msg)
-    if has_operations(wrapper):
-        msg = (
-            "router_factory must return a fresh APIRouter without routes or "
-            "operations. Declare them on a feature router."
-        )
-        raise FeatureConfigurationError(msg)
+    validate_root_router(wrapper)
     validate_paths(wrapper.prefix)
     try:
         for router in routers:

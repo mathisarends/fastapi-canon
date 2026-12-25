@@ -789,3 +789,16 @@ def test_feature_with_exception_handlers_stays_hashable() -> None:
 
     assert first == second
     assert hash(first) == hash(second)
+
+
+def test_router_factory_rejects_an_owned_websocket_without_operations() -> None:
+    app = FastAPI()
+    routes = tuple(app.routes)
+    composition = Composition(
+        router_factory=lambda: Router(websocket=WebSocket("/discarded")),
+    )
+    with pytest.raises(
+        FeatureConfigurationError, match=r"router_factory.*[Ww]eb[Ss]ocket"
+    ):
+        composition.build(app)
+    assert tuple(app.routes) == routes
