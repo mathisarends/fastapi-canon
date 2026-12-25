@@ -55,6 +55,7 @@ class GateRequirements:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AdmissionDependency(Dependency):
     errors: tuple[AnyError, ...]
+    operation_errors: tuple[AnyError, ...] = ()
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -232,15 +233,20 @@ def gate_requirements(requires: Requirements, *, path: str) -> GateRequirements:
     return GateRequirements(dependencies=dependencies, raises=gate_errors(steps))
 
 
-def admission_dependency(errors: tuple[AnyError, ...]) -> AdmissionDependency:
+def admission_dependency(
+    errors: tuple[AnyError, ...], *, operation_errors: tuple[AnyError, ...] = ()
+) -> AdmissionDependency:
     async def admit(connection: HTTPConnection) -> AsyncGenerator[None]:
-        if not isinstance(connection, FastAPIWebSocket):
+        admit_socket = getattr(
+            connection.scope.get("endpoint"), "__canon_admission__", None
+        )
+        if not isinstance(connection, FastAPIWebSocket) or admit_socket is None:
             yield
             return
-        async with connection.scope["endpoint"].__canon_admission__(connection):
+        async with admit_socket(connection):
             yield
 
-    return AdmissionDependency(admit, errors=errors)
+    return AdmissionDependency(admit, errors=errors, operation_errors=operation_errors)
 
 
 def gate_steps(requires: Requirements) -> tuple[GateStep, ...]:

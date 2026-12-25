@@ -22,7 +22,7 @@ class SharedConnection(NamedTuple):
 
 def mount_router_websockets(routers: Sequence[APIRouter]) -> None:
     for router, _ in canon_routers(routers):
-        _mount_owned(router, raises=())
+        _mount_owned(router)
 
 
 def shared_websocket(
@@ -63,15 +63,14 @@ def _shared_endpoint(settings: object) -> WebSocket:
     return settings
 
 
-def _mount_owned(router: WebSocketRouter, *, raises: tuple[AnyError, ...]) -> None:
-    gated = router.gate_errors
-    raises = (*raises, *(error for error in router.raises if error not in gated))
-    _mount(router, raises)
+def _mount_owned(router: WebSocketRouter) -> None:
+    _mount(router)
     for child, _ in websocket_bindings(router).children:
-        _mount_owned(child, raises=raises)
+        _mount_owned(child)
 
 
-def _mount(owner: WebSocketRouter, inherited: tuple[AnyError, ...]) -> None:
+def _mount(owner: WebSocketRouter) -> None:
+    inherited = owner.declared_raises
     bindings = websocket_bindings(owner)
     socket = bindings.owned
     if socket is None or bindings.mounted:

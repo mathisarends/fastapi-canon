@@ -38,14 +38,15 @@ The repository raises `TaskNotFound` and needs no Canon import. Message streams 
 
 ## Share errors
 
-Set `raises=` on a router for errors that all its methods and message streams
-share. Methods add their own:
+Set `raises=` on a router to share errors across its sockets, binary streams,
+methods and message streams. Add operation-specific errors on the decorator.
 
 ```python
 tasks = Router(namespace="tasks", raises=[permission_denied])
 ```
 
-Routers it includes inherit these errors. `raises=` on a `WebSocket` covers every
+Included routers inherit these errors, including errors from the root router
+returned by `router_factory`. `raises=` on a `WebSocket` covers every
 operation on that connection. The most specific exception class wins.
 Use one `Error` per exception class; a second one fails at startup.
 

@@ -163,7 +163,8 @@ class HttpRouter(APIRouter):
         self.error_registry: ErrorRegistry | None = None
         self._included_error_registries: list[ErrorRegistry] = []
         self._mcp_routes = McpRoutes()
-        self.raises = normalize_raises(raises, parameter="raises")
+        self.declared_raises = normalize_raises(raises, parameter="raises")
+        self.raises = self.declared_raises
         self.http_statuses = _normalize_http_statuses(http_statuses)
         self.declared_dependencies = tuple(kwargs.get("dependencies") or ())
         if gates.dependencies:

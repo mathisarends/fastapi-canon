@@ -26,6 +26,7 @@ from fastapi_canon.websockets.endpoints import (
     SocketEndpoint,
     StreamEndpoint,
     contract_version,
+    mounted_errors,
 )
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 from fastapi_canon.websockets.groups import request_name
@@ -77,9 +78,13 @@ def application_websocket_contract(
         endpoint = getattr(handler, ENDPOINT_ATTRIBUTE, None)
         if endpoint is not None:
             default_name = getattr(handler, DEFAULT_ENDPOINT_NAME_ATTRIBUTE, False)
-            mounted.append((replace(endpoint, path=path), default_name))
+            dependencies = getattr(route, "dependencies", ())
+            errors_for_mount = mounted_errors(endpoint, dependencies)
+            mounted.append(
+                (replace(endpoint, path=path, raises=errors_for_mount), default_name)
+            )
             errors: list[AnyError] = []
-            for dependency in getattr(route, "dependencies", ()):
+            for dependency in dependencies:
                 if isinstance(dependency, AdmissionDependency):
                     errors.extend(dependency.errors)
             if errors:
@@ -125,12 +130,17 @@ def application_websocket_contract(
                             item,
                             connection=endpoint.name,
                             request_name=request_name(item.name),
+                            raises=endpoint.errors_for(item.raises),
                         )
                         for item in protocol.methods
                         if item.name not in skipped
                     )
                     subscriptions.extend(
-                        replace(item, connection=endpoint.name)
+                        replace(
+                            item,
+                            connection=endpoint.name,
+                            raises=endpoint.errors_for(item.raises),
+                        )
                         for item in protocol.subscriptions
                         if item.name not in skipped
                     )

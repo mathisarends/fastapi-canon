@@ -60,12 +60,10 @@ class RouterMount:
         gates = admission_requirements(
             requires, path=router.prefix + path, inherited=router.raises, raises=raises
         )
-        gated = router.gate_errors
-        inherited = (error for error in router.raises if error not in gated)
         return cls(
             path=path,
             dependencies=gates.dependencies,
-            raises=tuple(dict.fromkeys((*inherited, *raises))),
+            raises=tuple(dict.fromkeys((*router.declared_raises, *raises))),
             **options,
         )
 

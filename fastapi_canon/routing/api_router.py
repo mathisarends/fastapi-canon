@@ -43,8 +43,13 @@ class Router(WebRTCRouter):
     ) -> None:
         kwargs.setdefault("route_class", InjectedRoute)
         super().__init__(websocket=websocket, **kwargs)
-        if self.gate_dependencies:
-            self.dependencies.insert(0, admission_dependency(self.raises))
+        if self.gate_dependencies or self.declared_raises:
+            self.dependencies.insert(
+                0,
+                admission_dependency(
+                    self.raises, operation_errors=self.declared_raises
+                ),
+            )
         for router in _children(include):
             self.include_router(router)
 
