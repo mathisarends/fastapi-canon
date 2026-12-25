@@ -15,7 +15,11 @@ from tests.fixtures.websocket_calls import group_of, server_for
 from tests.fixtures.websockets import CamelModel, app_for
 from tests.unit.websockets.deadlines import ControlledDeadlines
 from tests.unit.websockets.tasks import serve, served
-from tests.unit.websockets.testing import InMemorySocket, WebSocketTestClient
+from tests.unit.websockets.testing import (
+    CallFailed,
+    InMemorySocket,
+    WebSocketTestClient,
+)
 
 
 @pytest.mark.parametrize("interrupt", ["timeout", "cancel"])
@@ -492,3 +496,38 @@ async def test_stream_cleanup_runs_before_its_scope_closes(exit_path, terminals)
         await settled.wait()
     assert order == ["handler_finally", "scope_closed"]
     assert sent == terminals
+
+
+@pytest.mark.parametrize("method", ["owners.save", "owners.updates.open"])
+async def test_union_paths_use_only_wire_keys_and_indices(method: str) -> None:
+    class PrivateOwner(CamelModel):
+        account_number: int
+
+    class PrivateTeam(CamelModel):
+        team_id: int
+
+    class Params(CamelModel):
+        owners: list[PrivateOwner | PrivateTeam]
+
+    router = Router(namespace="owners")
+
+    @router.ws.method()
+    async def save(params: Params) -> None:
+        pytest.fail("invalid inputs should not reach the handler")
+
+    @router.ws.stream()
+    async def updates(params: Params) -> AsyncIterator[SessionEvent]:
+        yield SessionEvent(value="unexpected")
+
+    service = ServiceDefinition()
+    service.socket("/ws", groups=[group_of(router)])
+    async with WebSocketTestClient(app_for(service), "/ws") as client:
+        with pytest.raises(CallFailed) as failure:
+            await client.request(method, {"owners": [{"accountNumber": "sensitive"}]})
+    assert failure.value.code == "validation_error"
+    assert "Private" not in str(failure.value)
+    assert "sensitive" not in str(failure.value)
+    assert {tuple(i["path"]) for i in failure.value.details["issues"]} == {
+        ("params", "owners", 0, "accountNumber"),
+        ("params", "owners", 0, "teamId"),
+    }

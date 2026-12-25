@@ -245,6 +245,7 @@ async def _invoke(
                     include_url=False, include_context=False, include_input=False
                 ),
                 source="arguments",
+                inputs=getattr(context.message, "arguments", None),
             )
         else:
             issues = [

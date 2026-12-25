@@ -287,4 +287,4 @@ def _params(
             )
         return cast(BaseModel, validated)
     except ValidationError as error:
-        raise InvalidParamsError(error) from error
+        raise InvalidParamsError(error, params=raw) from error

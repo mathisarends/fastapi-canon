@@ -154,7 +154,7 @@ def _validated_params(
                 validated.model_dump(by_alias=False), by_name=True
             )
     except ValidationError as error:
-        raise InvalidParamsError(error) from error
+        raise InvalidParamsError(error, params=raw_params) from error
     return cast(BaseModel, validated)
 
 

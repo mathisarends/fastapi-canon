@@ -107,6 +107,7 @@ class InvalidParamsError(CallError):
         self,
         error: ValidationError | None = None,
         *,
+        params: dict[str, object] | None = None,
         message: str | None = None,
     ) -> None:
         issues = (
@@ -117,6 +118,7 @@ class InvalidParamsError(CallError):
                     include_url=False, include_input=False, include_context=False
                 ),
                 source="params",
+                inputs=params,
             )
         )
         super().__init__(

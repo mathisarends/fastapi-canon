@@ -175,10 +175,9 @@ a list can produce this entry.
 {"path": ["body", "people", 0, "age"], "code": "invalid_integer", "message": "Expected an integer"}
 ```
 
-Use the wire field names and array indices in `path` to locate the input. The first
-segment identifies the source, such as `body`, `query`, `header`, `path`, `cookie`,
-`params` for JSON-RPC or `arguments` for MCP. Custom validator text and rejected
-values stay out of the issue.
+Read `path` as a source followed by wire keys and array indices. Sources include
+`body`, `query`, `header`, `path`, `cookie`, `params` for JSON-RPC and `arguments`
+for MCP. Union type names, validator text and rejected values stay out of the issue.
 
 Check for `invalid_format` on date and time
 inputs, and `invalid_email` on email addresses.

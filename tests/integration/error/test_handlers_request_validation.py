@@ -207,3 +207,39 @@ def test_dates_times_and_email_have_specific_safe_issue_codes() -> None:
         "at": "invalid_format",
         "recipient": "invalid_email",
     }
+
+
+def test_query_union_paths_keep_repeated_wire_aliases_and_hide_type_names() -> None:
+    app = FastAPI()
+
+    @app.get("/items")
+    def items(keys: Annotated[list[int | bool], Query(alias="list[id]")]) -> None:
+        pytest.fail("invalid inputs should not reach the handler")
+
+    ErrorRegistry(errors=[], type_base="https://example.test/problems").install(app)
+    with TestClient(app) as client:
+        rejected = client.get("/items", params={"list[id]": ["1", "bad"]})
+    assert rejected.status_code == 422
+    assert {tuple(i["path"]) for i in rejected.json()["issues"]} == {
+        ("query", "list[id]", 1)
+    }
+
+
+def test_scalar_body_rejected_by_a_union_has_no_model_in_the_path() -> None:
+    class PrivateOwner(BaseModel):
+        name: str
+
+    class PrivateTeam(BaseModel):
+        code: int
+
+    app = FastAPI()
+
+    @app.post("/items")
+    def save(owner: PrivateOwner | PrivateTeam) -> None:
+        pytest.fail("invalid inputs should not reach the handler")
+
+    ErrorRegistry(errors=[], type_base="https://example.test/problems").install(app)
+    with TestClient(app) as client:
+        rejected = client.post("/items", json="private-input")
+    assert rejected.status_code == 422
+    assert {tuple(i["path"]) for i in rejected.json()["issues"]} == {("body",)}
