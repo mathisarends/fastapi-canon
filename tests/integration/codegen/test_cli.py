@@ -191,6 +191,8 @@ def test_selection_rejects_an_unknown_target_before_writing(
     assert result == 2
     report = json.loads(capsys.readouterr().out)
     assert "Unknown generation target" in report["error"]
+    assert "other" in report["error"]
+    assert "streams" in report["error"] and "websocket" in report["error"]
     assert report["steps"] == []
     assert not (project / "contracts").exists()
 

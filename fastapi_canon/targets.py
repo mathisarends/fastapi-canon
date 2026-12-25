@@ -72,8 +72,9 @@ def resolve_reference(reference: str) -> Any:
     try:
         value: Any = import_module(module)
     except (Exception, SystemExit) as error:  # noqa: BLE001 -- application imports may fail arbitrarily
+        hint = _import_hint(module, error)
         raise ConfigurationError(
-            f"Cannot import {reference!r} ({type(error).__name__}); check the module path and move runtime configuration into lifespan or runtime dependencies"
+            f"Cannot import {reference!r} ({type(error).__name__}). {hint}"
         ) from None
     try:
         for part in attributes:
@@ -83,6 +84,34 @@ def resolve_reference(reference: str) -> Any:
             f"Cannot resolve attribute in {reference!r} ({type(error).__name__}); check each dotted attribute"
         ) from None
     return value
+
+
+def _import_hint(module: str, error: BaseException) -> str:
+    if (
+        isinstance(error, ModuleNotFoundError)
+        and error.name
+        and (module == error.name or module.startswith(error.name + "."))
+    ):
+        return "Check the module path and the configured project directory."
+    if isinstance(error, SyntaxError) and error.filename:
+        location = f"{Path(error.filename).name}:{error.lineno}"
+    else:
+        frame = error.__traceback__
+        while frame and frame.tb_next:
+            frame = frame.tb_next
+        if not frame:
+            return "Check the code that runs during import."
+        location = f"{Path(frame.tb_frame.f_code.co_filename).name}:{frame.tb_lineno}"
+    match error:
+        case ModuleNotFoundError():
+            return f"Check the dependencies imported at {location}."
+        case TypeError():
+            return f"Check the call or expression at {location} during import."
+        case _:
+            return (
+                f"Check the code at {location}. Move runtime configuration into "
+                "lifespan or runtime dependencies."
+            )
 
 
 def _resolve_factory(value: Any, reference: str) -> Any:

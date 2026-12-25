@@ -22,7 +22,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         description="Export contracts once and generate clients for the selected targets.",
         epilog=(
             "Live sources import application code. The lifespan is never entered. "
-            "--app overrides codegen.app, which overrides the project app. "
+            "--app overrides the project app, which overrides codegen.app. "
             "Without an app, saved contracts are read. "
             "Exit codes: 0 success, 1 drift, 2 invalid configuration or generator error. "
             "With several --config files, the highest status wins. "

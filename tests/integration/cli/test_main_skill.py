@@ -30,6 +30,10 @@ def test_install_bundled_skill_in_consumer_project(tmp_path: Path, agent: str) -
         "references/transports.md",
     }
     assert "name: fastapi-canon" in (skill / "SKILL.md").read_text("utf-8")
+    commands = (skill / "references/testing.md").read_text("utf-8")
+    assert "inspect --app backend.app:create_app" in commands
+    resources = (skill / "references/resources.md").read_text("utf-8")
+    assert "Inject[ServiceScope[T]]" in resources
 
 
 def test_install_refuses_existing_destination_without_changing_it(

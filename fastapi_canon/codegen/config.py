@@ -5,7 +5,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import cast
 
-from fastapi_canon.configuration import read_configuration
+from fastapi_canon.configuration import configured_app, read_configuration
 from fastapi_canon.errors import ConfigurationError
 
 from .generators import (
@@ -35,10 +35,11 @@ def load_config(path: Path) -> Configuration:
         raise ConfigurationError(
             "Use codegen version = 2; version 1 domain SDK generation was removed. See docs/06-codegen.md for migration."
         )
-    app = raw.get("app", document.app)
-    if app is not None and (not isinstance(app, str) or not app):
+    app = configured_app(document)
+    if app is not None and (not isinstance(app, str) or not app.strip()):
+        key = "app" if document.app is not None else "codegen.app"
         raise ConfigurationError(
-            "codegen.app must name an application or zero-argument factory"
+            f"{key} must name an application or zero-argument factory"
         )
     root = path.parent
     contracts = _path(root, raw.get("contracts", "contracts"))

@@ -104,7 +104,7 @@ def test_generate_help_explains_selection_json_and_exit_policy(
     assert "text (default)" in text and "versioned json" in text
     assert "implies --check" in text
     assert "without importing application code" in text
-    assert "--app overrides codegen.app, which overrides the project app" in text
+    assert "--app overrides the project app, which overrides codegen.app" in text
     assert "without an app, saved contracts are read" in text
     assert "live sources import application code" in text
     assert "lifespan is never entered" in text
