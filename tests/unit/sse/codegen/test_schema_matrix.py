@@ -7,9 +7,13 @@ from pathlib import Path
 import pytest
 from fastapi_canon.codegen import write_generated_files
 from fastapi_canon.codegen.openapi import Reference
-from fastapi_canon.sse.codegen import generate_python, generate_typescript
+from fastapi_canon.sse.codegen import build_ir, generate_python
 from pydantic import TypeAdapter, ValidationError
-from tests.unit.sse.codegen.helpers import load_models, schema_contract
+from tests.unit.sse.codegen.helpers import (
+    load_models,
+    schema_document,
+    typescript_sdk,
+)
 
 ROOT = Path(__file__).parents[4]
 CASES = [
@@ -240,14 +244,15 @@ def generated_matrix(tmp_path_factory):
     root = tmp_path_factory.mktemp("schema_matrix")
     generated = {}
     for name, schema, components, valid, invalid in CASES:
-        contract = schema_contract(schema, components)
+        document = schema_document(schema, components)
+        contract = build_ir(document)
         python = generate_python(contract)
         write_generated_files(root / name / "python", python)
         write_generated_files(
             root / name / "python_httpx2",
             generate_python(contract, http_client="httpx2"),
         )
-        write_generated_files(root / name / "typescript", generate_typescript(contract))
+        typescript_sdk(root / name / "typescript", document).write()
         event = contract.operations[0].event
         event_name = event.name if isinstance(event, Reference) else "EventsEvent"
         generated[name] = (root / name / "python", python, event_name, valid, invalid)
@@ -282,8 +287,8 @@ def test_every_generated_package_passes_strict_typechecking(generated_matrix):
         if not name.startswith("required_"):
             continue
         consumer = (
-            'import type { Client } from "./index.js";\n'
-            'type Event = ReturnType<Client["events"]> '
+            'import type { ApiClient } from "./index.js";\n'
+            'type Event = ReturnType<ApiClient["events"]> '
             "extends AsyncIterable<infer E> ? E : never;\n"
             f"export const valid: Event = {json.dumps(valid)};\n"
             "// @ts-expect-error: required undeclared key must be present\n"
@@ -295,7 +300,9 @@ def test_every_generated_package_passes_strict_typechecking(generated_matrix):
                 "// @ts-expect-error: required key uses additionalProperties type\n"
                 f"export const wrong: Event = {json.dumps(wrong)};\n"
             )
-        (root / name / "typescript/consumer.ts").write_text(consumer, encoding="utf-8")
+        (root / name / "typescript/src/consumer.ts").write_text(
+            consumer, encoding="utf-8"
+        )
         for backend in ("python", "python_httpx2"):
             arguments = ", ".join(f"{key}={value!r}" for key, value in valid.items())
             (root / name / backend / "consumer.py").write_text(
@@ -316,6 +323,7 @@ def test_every_generated_package_passes_strict_typechecking(generated_matrix):
                 "compilerOptions": {
                     "strict": True,
                     "exactOptionalPropertyTypes": True,
+                    "lib": ["ES2022", "DOM", "DOM.Iterable", "ESNext.Disposable"],
                     "target": "ES2022",
                     "module": "ESNext",
                     "moduleResolution": "Bundler",

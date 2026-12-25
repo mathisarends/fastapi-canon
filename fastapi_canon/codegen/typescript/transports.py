@@ -38,8 +38,6 @@ def sse_transport(result: Transports, streams: SdkStreams) -> None:
     files = generate_typescript(
         ir, shared_models=SharedModels(module=MODELS, names=exports)
     )
-    files["transport/errors.ts"] = 'export * from "../../http-errors.js";\n'
-    files["transport/problem.ts"] = 'export * from "../../problem.js";\n'
     include_runtime(result, "sse", files)
     result.stream_enums = ir.enum_names
     result.stream_types.append("RequestOptions")

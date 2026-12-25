@@ -1,13 +1,14 @@
 import importlib.util
-import json
 import shutil
 import subprocess
 import sys
 from collections.abc import AsyncIterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
+import fastapi_canon.codegen.generators as generators
 from fastapi import APIRouter, FastAPI
 from fastapi.sse import EventSourceResponse
 from fastapi_canon import export_contracts
@@ -35,13 +36,17 @@ def event_document(event_type):
 
 
 def schema_contract(schema, components=None):
+    return build_ir(schema_document(schema, components))
+
+
+def schema_document(schema, components=None):
     document = event_document(str)
     media = document["paths"]["/events"]["get"]["responses"]["200"]["content"]
     media["text/event-stream"]["itemSchema"]["properties"]["data"]["contentSchema"] = (
         schema
     )
     document["components"] = {"schemas": components or {}}
-    return build_ir(document)
+    return document
 
 
 @contextmanager
@@ -77,32 +82,21 @@ def load_package(tmp_path, files):
                 sys.modules.pop(key)
 
 
-def compile_typescript(tmp_path, files, consumer):
-    write_modules(tmp_path, files)
-    (tmp_path / "consumer.ts").write_text(consumer, encoding="utf-8")
-    (tmp_path / "tsconfig.json").write_text(
-        json.dumps(
-            {
-                "compilerOptions": {
-                    "strict": True,
-                    "target": "ES2022",
-                    "module": "ESNext",
-                    "moduleResolution": "Bundler",
-                    "skipLibCheck": True,
-                    "noEmit": True,
-                },
-                "include": ["**/*.ts"],
-            }
-        ),
-        encoding="utf-8",
-    )
+def typescript_sdk(path: Path, document: dict[str, Any]) -> generators.Rendering:
+    target = generators.TargetConfig(name="streams", output=path, transports=("sse",))
+    return generators.load_generator("app-sdk").render(target, document, path)
+
+
+def compile_typescript(tmp_path, document, consumer):
+    typescript_sdk(tmp_path, document).write()
+    (tmp_path / "src/consumer.ts").write_text(consumer, encoding="utf-8")
     compiler = Path(__file__).parents[4] / "node_modules/typescript/bin/tsc"
     node = shutil.which("node")
     assert node and compiler.is_file(), (
         "Run pnpm install --frozen-lockfile --ignore-scripts before acceptance tests"
     )
     return subprocess.run(
-        [node, str(compiler), "-p", str(tmp_path / "tsconfig.json")],
+        [node, str(compiler), "-p", str(tmp_path / "tsconfig.json"), "--noEmit"],
         capture_output=True,
         text=True,
         timeout=60,

@@ -5,6 +5,7 @@ from tests.unit.sse.codegen.helpers import (
     compile_typescript,
     load_models,
     schema_contract,
+    schema_document,
 )
 
 
@@ -52,7 +53,7 @@ def test_single_constant_fields_remain_literals_and_preserve_python_defaults(tmp
 
 
 def test_readable_typescript_preserves_union_intersection_precedence(tmp_path):
-    contract = schema_contract(
+    document = schema_document(
         {
             "allOf": [
                 {"anyOf": [{"type": "string"}, {"type": "integer"}]},
@@ -62,12 +63,27 @@ def test_readable_typescript_preserves_union_intersection_precedence(tmp_path):
     )
     result = compile_typescript(
         tmp_path,
-        generate_typescript(contract),
-        'import type { Client } from "./index.js";\n'
-        'type Event = ReturnType<Client["events"]> '
+        document,
+        'import type { ApiClient } from "./index.js";\n'
+        'type Event = ReturnType<ApiClient["events"]> '
         "extends AsyncIterable<infer E> ? E : never;\n"
         'export const valid: Event = "text";\n'
         "// @ts-expect-error: number is excluded by the intersection\n"
         "export const invalid: Event = 42;\n",
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_stream_transport_renders_the_sdk_field_and_stream_hooks():
+    contract = schema_contract(
+        {
+            "type": "object",
+            "properties": {"event_id": {"type": "integer"}},
+            "required": ["event_id"],
+        }
+    )
+    python = generate_python(contract)
+    assert "open_stream: OpenStream | None" in python["client.py"]
+    typescript = generate_typescript(contract)
+    assert "eventId: number" in typescript["_root/api.ts"]
+    assert 'decodeFields("event", "events", value)' in typescript["_root/api.ts"]

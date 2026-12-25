@@ -41,7 +41,6 @@ def generate_python(
     http_import = (
         "import httpx2 as httpx" if http_client == "httpx2" else "import httpx"
     )
-    app_sdk = models is not None
     if models is None:
         models = PythonModels(contract.declarations)
     by_namespace: dict[tuple[str, ...], list[Operation]] = {}
@@ -146,9 +145,7 @@ def generate_python(
             functions.append("RequestOptions")
         params = list(chain.from_iterable(op.parameters for op in operations))
         validator = "validate_parameter"
-        if not app_sdk or any(
-            python_identifier(param.name) == validator for param in params
-        ):
+        if any(python_identifier(param.name) == validator for param in params):
             validator = "_validate_parameter"
         if params:
             functions.append(
@@ -190,7 +187,6 @@ def generate_python(
         namespaces=namespaces,
         root=classes.get(()),
         http_import=http_import,
-        app_sdk=app_sdk,
     )
     output["problem.py"] = problem_runtime("python")
     output["runtime.py"] = runtime_source(http_client=http_client)

@@ -4,7 +4,7 @@ from dataclasses import replace
 from importlib.resources import files
 from itertools import chain
 
-from fastapi_canon.codegen import SharedModels, problem_runtime, schema_name
+from fastapi_canon.codegen import SharedModels, schema_name
 from fastapi_canon.codegen import typescript_identifier as identifier
 from fastapi_canon.codegen.openapi import (
     Array,
@@ -137,8 +137,7 @@ def generate_typescript(
         return _event_policy(contract, operation)
 
     def public_type(item: Type, prefix: str = "") -> str:
-        value = _client_fields(item) if shared_models is not None else item
-        return _render_type(value, prefix)
+        return _render_type(_client_fields(item), prefix)
 
     def error_type(operation: Operation) -> str:
         types = {public_type(error.type, prefix="Types.") for error in operation.errors}
@@ -156,7 +155,13 @@ def generate_typescript(
         operation_doc=documentation,
         event_policy=event_policy,
     )
-    output: dict[str, str] = {"transport/problem.ts": problem_runtime("typescript")}
+    output = {
+        "transport/errors.ts": 'export * from "../../http-errors.js";\n',
+        "transport/problem.ts": 'export * from "../../problem.js";\n',
+        "transport/sse.ts": files(__package__)
+        .joinpath("templates/sse.ts")
+        .read_text(encoding="utf-8"),
+    }
     declarations: list[str] = []
     for declaration in contract.declarations:
         name, type_ = declaration.name, declaration.type
@@ -191,12 +196,6 @@ def generate_typescript(
             case _:
                 declarations.append(f"export type {name} = {public_type(type_)};")
     output["types.ts"] = "\n".join([_HEADER, _JSON, "", *declarations]) + "\n"
-    for template in ("sse.ts", "errors.ts"):
-        output[f"transport/{template}"] = (
-            files(__package__)
-            .joinpath(f"templates/{template}")
-            .read_text(encoding="utf-8")
-        )
     by_namespace: dict[tuple[str, ...], list[Operation]] = {}
     directories: dict[tuple[str, ...], str] = {}
     for operation in contract.operations:
@@ -254,7 +253,6 @@ def generate_typescript(
             functions.append("setHeader")
         output[f"{directory}/api.ts"] = env.get_template("typescript/api.ts.j2").render(
             operations=operations,
-            app_sdk=shared_models is not None,
             functions=functions,
             factory=factory,
             children=children,
