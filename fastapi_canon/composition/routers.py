@@ -6,13 +6,22 @@ from typing import TYPE_CHECKING
 
 from fastapi import APIRouter
 
+from fastapi_canon.routing import HttpRouter
 from fastapi_canon.routing.api_router import Router
-from fastapi_canon.routing.websocket_router import canon_routers
+from fastapi_canon.routing.websocket_router import WebSocketRouter, canon_routers
 
 from .settings import SharedWebSocket
 
 if TYPE_CHECKING:
     from fastapi_canon.integration import WebSocketSettings
+
+
+def has_operations(router: APIRouter) -> bool:
+    return bool(
+        router.routes
+        or (isinstance(router, HttpRouter) and router.mcp.operations)
+        or (isinstance(router, WebSocketRouter) and router.declares_operations)
+    )
 
 
 def prefixed_router(prefix: str) -> Callable[[], APIRouter]:

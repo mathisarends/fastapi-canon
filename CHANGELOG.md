@@ -6,6 +6,9 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+- Move MCP and WebSocket operations from the router returned by
+  `Composition(router_factory=...)` to a router in `Feature(routers=[...])`.
+  Keep only shared settings on the root router. See [composition](docs/05-composition.md).
 - Rerun `fastapi-canon check errors src --strict --require-complete` and declare
   the reported errors. It now follows [functions registered by a call](docs/07-error-checking.md#transports),
   such as `router.ws.method(complete)` and `router.mcp.resource(uri)(read)`.

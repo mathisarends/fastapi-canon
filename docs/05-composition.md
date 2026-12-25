@@ -212,6 +212,8 @@ composition = Composition(
 
 For a custom root router, replace `prefix=` with
 `router_factory=lambda: Router(prefix="/api/v1", requires=signed_in)`.
+Return a fresh router with shared settings only. Declare HTTP routes, WebSocket
+operations and MCP tools, resources and prompts on a feature router.
 
 ### Health and readiness routes
 
