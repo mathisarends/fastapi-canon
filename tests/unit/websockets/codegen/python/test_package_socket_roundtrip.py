@@ -7,7 +7,7 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
-from fastapi_canon import Error, Inject
+from fastapi_canon import Error, Inject, Router
 from fastapi_canon.websockets import (
     BinarySocket,
     ConnectionClose,
@@ -17,7 +17,6 @@ from fastapi_canon.websockets import (
 )
 from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import WebSocketNamespace
 
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websocket_calls import socket_of
@@ -33,8 +32,8 @@ class BrowserNotFound(Exception):
 BROWSER_NOT_FOUND = Error(error=BrowserNotFound, status=404, code="browser_not_found")
 
 
-browser = WebSocketNamespace("browser")
-tabs = browser.namespace("tabs")
+browser = Router(namespace="browser")
+tabs = Router(namespace="browser.tabs")
 
 
 @socket_of(browser, "cdp")
@@ -58,7 +57,7 @@ async def tab_cdp(tab_id: str, socket: Inject[TextSocket]) -> None:
     await socket.send(tab_id)
 
 
-@socket_of(WebSocketNamespace("display"), "rfb")
+@socket_of(Router(namespace="display"), "rfb")
 async def rfb(socket: Inject[BinarySocket]) -> None:
     async for frame in socket:
         await socket.send(frame[::-1])

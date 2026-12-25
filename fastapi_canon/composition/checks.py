@@ -316,7 +316,7 @@ class _CheckComposition:
                 f.name for f in self.composition.all_features if f.exception_handlers
             ),
             "http.routers": tuple(
-                f.name for f in self.composition.all_features if f.all_routers
+                f.name for f in self.composition.all_features if f.routers
             ),
             "errors": tuple(
                 f.name

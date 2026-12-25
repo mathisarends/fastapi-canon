@@ -28,7 +28,7 @@ from fastapi_canon.websockets.endpoints import (
     contract_version,
 )
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
-from fastapi_canon.websockets.namespace import request_name
+from fastapi_canon.websockets.groups import request_name
 from fastapi_canon.websockets.protocol import (
     MethodDefinition,
     ServiceProtocol,
@@ -118,7 +118,7 @@ def application_websocket_contract(
         match endpoint:
             case MethodEndpoint():
                 skipped = hidden.get(endpoint.path, ())
-                for namespace in endpoint.namespaces:
+                for namespace in endpoint.groups:
                     protocol = namespace.freeze()
                     methods.extend(
                         replace(

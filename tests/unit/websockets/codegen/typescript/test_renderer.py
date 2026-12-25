@@ -16,10 +16,10 @@ from fastapi_canon.websockets.codegen import (
 )
 from fastapi_canon.websockets.codegen.writer import MANIFEST
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import WebSocketNamespace
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
 from tests.fixtures.contracts import contract_of
+from tests.fixtures.websocket_calls import group_of
 
 
 def options() -> TypeScriptClientOptions:
@@ -473,14 +473,14 @@ def test_generated_typescript_passes_strict_type_checking(
 
 
 def test_contracts_without_models_do_not_export_a_models_module() -> None:
-    channel = WebSocketNamespace("control")
+    router = Router(namespace="control")
 
-    @channel.method
+    @router.ws.method
     async def ping() -> str:
         return "pong"
 
     service = ServiceDefinition()
-    service.socket("/ws", namespaces=[channel])
+    service.socket("/ws", groups=[group_of(router)])
     document = contract_of(service, title="Control", base_url="ws://localhost")
 
     files = render_typescript_client(document.to_openrpc(), options())

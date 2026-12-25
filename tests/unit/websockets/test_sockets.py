@@ -4,7 +4,7 @@ from uuid import UUID
 
 import pytest
 from dishka import Scope
-from fastapi_canon import Error, Inject, gate
+from fastapi_canon import Error, Inject, Router, gate
 from fastapi_canon.websockets import (
     BinarySocket,
     ConnectionClose,
@@ -17,11 +17,10 @@ from fastapi_canon.websockets import (
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.endpoints import SocketEndpoint
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
-from fastapi_canon.websockets.namespace import WebSocketNamespace
 from pydantic import BaseModel
 
 from tests.fixtures.contracts import contract_of
-from tests.fixtures.websocket_calls import socket_of
+from tests.fixtures.websocket_calls import group_of, socket_of
 from tests.fixtures.websockets import app_for, provided
 from tests.unit.websockets.testing import (
     WebSocketTestClient,
@@ -87,7 +86,7 @@ async def relay(socket: Socket, upstream: Upstream) -> None:
         upstream.released.set()
 
 
-browser = WebSocketNamespace("browser")
+browser = Router(namespace="browser")
 
 
 @socket_of(browser, "cdp", summary="Proxy the Chrome DevTools Protocol.")
@@ -166,7 +165,7 @@ async def test_dependency_failures_after_acceptance_use_declared_closes() -> Non
 
 
 async def test_errors_declared_by_another_socket_stay_internal() -> None:
-    @socket_of(WebSocketNamespace("other"), "undeclared")
+    @socket_of(Router(namespace="other"), "undeclared")
     async def undeclared(socket: Inject[Socket], upstream: Inject[Upstream]) -> None:
         await relay(socket, upstream)
 
@@ -195,10 +194,10 @@ async def test_pre_acceptance_failures_reject_the_handshake() -> None:
 
 
 async def test_handlers_close_with_explicit_codes() -> None:
-    channel = WebSocketNamespace("browser")
+    router = Router(namespace="browser")
     cleaned = asyncio.Event()
 
-    @socket_of(channel, "cdp")
+    @socket_of(router, "cdp")
     async def proxy(socket: Inject[Socket]) -> None:
         try:
             await socket.close(ConnectionClose.POLICY_VIOLATION, reason="Busy")
@@ -214,11 +213,11 @@ async def test_handlers_close_with_explicit_codes() -> None:
 
 
 async def test_text_sockets_exchange_only_text() -> None:
-    channel = WebSocketNamespace("browser")
+    router = Router(namespace="browser")
     handles: list[object] = []
     rejected: list[TypeError] = []
 
-    @socket_of(channel, "cdp")
+    @socket_of(router, "cdp")
     async def proxy(socket: Inject[TextSocket]) -> None:
         handles.append(socket)
         try:
@@ -244,11 +243,11 @@ async def test_text_sockets_exchange_only_text() -> None:
 
 
 async def test_binary_sockets_exchange_only_bytes() -> None:
-    channel = WebSocketNamespace("display")
+    router = Router(namespace="display")
     handles: list[object] = []
     rejected: list[TypeError] = []
 
-    @socket_of(channel, "rfb")
+    @socket_of(router, "rfb")
     async def relay(socket: Inject[BinarySocket]) -> None:
         handles.append(socket)
         try:
@@ -305,10 +304,10 @@ async def test_middleware_counts_messages_in_both_directions() -> None:
 
 
 async def test_path_variables_are_validated_before_acceptance() -> None:
-    channel = WebSocketNamespace("browser")
+    router = Router(namespace="browser")
     seen: list[UUID] = []
 
-    @socket_of(channel, "page")
+    @socket_of(router, "page")
     async def page(browser_id: UUID, socket: Inject[Socket]) -> None:
         seen.append(browser_id)
 
@@ -347,33 +346,33 @@ def test_contract_exports_sockets_outside_json_rpc_methods() -> None:
 
 
 def test_sockets_must_inject_the_socket_once() -> None:
-    channel = WebSocketNamespace("browser")
+    router = Router(namespace="browser")
 
     with pytest.raises(ProtocolDefinitionError, match="exactly once"):
 
-        @socket_of(channel)
+        @socket_of(router)
         async def missing() -> None: ...
 
 
 def test_sockets_must_be_coroutines_returning_none() -> None:
-    channel = WebSocketNamespace("browser")
+    router = Router(namespace="browser")
 
     with pytest.raises(ProtocolDefinitionError, match="async function"):
 
-        @socket_of(channel)
+        @socket_of(router)
         def blocking(socket: Inject[Socket]) -> None: ...
 
     with pytest.raises(ProtocolDefinitionError, match="return None"):
 
-        @socket_of(channel)
+        @socket_of(router)
         async def returning(socket: Inject[Socket]) -> bytes:
             return b""
 
 
 def test_socket_path_parameters_must_be_path_variables() -> None:
-    channel = WebSocketNamespace("browser")
+    router = Router(namespace="browser")
 
-    @socket_of(channel)
+    @socket_of(router)
     async def page(browser_id: str, socket: Inject[Socket]) -> None: ...
 
     with pytest.raises(ProtocolDefinitionError, match="browser_id"):
@@ -388,31 +387,31 @@ def test_sockets_can_only_be_mounted_once() -> None:
 
 
 def test_socket_names_share_the_operation_namespace() -> None:
-    channel = WebSocketNamespace("browser")
+    router = Router(namespace="browser")
 
-    @channel.method("cdp")
+    @router.ws.method("cdp")
     async def method() -> None: ...
 
     with pytest.raises(ProtocolDefinitionError, match="Duplicate WebSocket operation"):
 
-        @socket_of(channel, "cdp")
+        @socket_of(router, "cdp")
         async def socket(socket: Inject[Socket]) -> None: ...
 
 
 def test_service_sockets_take_channels_or_a_socket_handler() -> None:
-    channel = WebSocketNamespace("terminal")
+    router = Router(namespace="terminal")
 
-    @socket_of(channel)
+    @socket_of(router)
     async def shell(socket: Inject[Socket]) -> None: ...
 
     async def undecorated(socket: Inject[Socket]) -> None: ...
 
     service = ServiceDefinition()
-    with pytest.raises(ProtocolDefinitionError, match=r"namespaces=... or a"):
+    with pytest.raises(ProtocolDefinitionError, match=r"router\.ws or a handler"):
         service.socket("/ws")
-    with pytest.raises(ProtocolDefinitionError, match="either namespaces"):
-        service.socket("/shell", shell, namespaces=(WebSocketNamespace("other"),))
-    with pytest.raises(ProtocolDefinitionError, match="only applies to JSON-RPC"):
+    with pytest.raises(ProtocolDefinitionError, match=r"both router\.ws operations"):
+        service.socket("/shell", shell, groups=[group_of(Router(namespace="other"))])
+    with pytest.raises(ProtocolDefinitionError, match=r"only applies to router\.ws"):
         service.socket("/shell", shell, path_model=BaseModel)
     with pytest.raises(ProtocolDefinitionError, match=r"@router\.socket\(\)"):
         service.socket("/shell", undecorated)
@@ -431,10 +430,10 @@ CDP = SocketProtocol(
 
 
 async def test_a_declared_protocol_is_exported_and_visible_to_the_handler() -> None:
-    channel = WebSocketNamespace("browser")
+    router = Router(namespace="browser")
     seen: list[SocketProtocol | None] = []
 
-    @socket_of(channel, "cdp", protocol=CDP)
+    @socket_of(router, "cdp", protocol=CDP)
     async def cdp(socket: Inject[Socket]) -> None:
         seen.append(socket.protocol)
         for _ in range(2):
@@ -484,4 +483,4 @@ def test_protocol_declarations_are_validated() -> None:
     async def proxy(socket: Inject[Socket]) -> None: ...
 
     with pytest.raises(ProtocolDefinitionError, match="SocketProtocol"):
-        socket_of(WebSocketNamespace("browser"), protocol="cdp")(proxy)
+        socket_of(Router(namespace="browser"), protocol="cdp")(proxy)

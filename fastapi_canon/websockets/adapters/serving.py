@@ -15,6 +15,7 @@ from fastapi_canon.routing import (
     admission_scope,
     finish_admission,
 )
+from fastapi_canon.websockets.closing import CLOSE_CODES, close_reason
 from fastapi_canon.websockets.connection import (
     ConnectionClose,
     Disconnect,
@@ -28,7 +29,6 @@ from fastapi_canon.websockets.middleware import (
 )
 from fastapi_canon.websockets.options import ServeOptions
 from fastapi_canon.websockets.runtime import serve
-from fastapi_canon.websockets.websocket import CLOSE_CODES, close_reason
 
 from .dishka import application_options
 

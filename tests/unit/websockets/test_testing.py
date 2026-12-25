@@ -6,7 +6,6 @@ from fastapi_canon import Composition, Error, Feature, Router, WebSocket, gate
 from fastapi_canon.websockets import ConnectionClose
 from fastapi_canon.websockets.connection import Disconnect
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.testing import (
     HandshakeRejected,
     InMemorySocket,
@@ -15,18 +14,19 @@ from fastapi_canon.websockets.testing import (
     WebSocketTestClient,
 )
 
+from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import app_for
 
-control_channel = WebSocketNamespace("control")
+control_router = Router(namespace="control")
 
 
-@control_channel.method("ping")
+@control_router.ws.method("ping")
 async def ping() -> None:
     return None
 
 
 service = ServiceDefinition()
-service.socket("/rooms", namespaces=(control_channel,), name="rooms")
+service.socket("/rooms", groups=[group_of(control_router)], name="rooms")
 
 
 async def test_requests_reach_the_endpoint() -> None:

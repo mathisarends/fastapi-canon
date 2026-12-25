@@ -2,6 +2,7 @@ import asyncio
 from types import SimpleNamespace
 
 import pytest
+from fastapi_canon import Router
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     TypeScriptClientOptions,
@@ -11,31 +12,31 @@ from fastapi_canon.websockets.codegen import (
 )
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
-from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.openrpc import render_openrpc
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 from pydantic import TypeAdapter
 
 from tests.fixtures.contracts import WEBSOCKET_SERVER
+from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.transport_pool import Clock, Transport
 
 
 def test_idempotency_round_trips_contract_and_both_generated_metadata(tmp_path):
-    channel = WebSocketNamespace("reads")
+    router = Router(namespace="reads")
 
-    @channel.method(idempotent=True)
+    @router.ws.method(idempotent=True)
     async def value() -> int:
         return 1
 
-    @channel.method()
+    @router.ws.method()
     async def mutate() -> None:
         pass
 
     document = render_openrpc(
-        channel.protocol, title="Reads", servers=(WEBSOCKET_SERVER,)
+        group_of(router).protocol, title="Reads", servers=(WEBSOCKET_SERVER,)
     )
-    assert channel.protocol.method("reads.value").idempotent
+    assert group_of(router).protocol.method("reads.value").idempotent
     assert document["methods"][0]["x-canon-idempotent"] is True
     assert "x-canon-idempotent" not in document["methods"][1]
     ir = build_ir(document)
@@ -49,7 +50,7 @@ def test_idempotency_round_trips_contract_and_both_generated_metadata(tmp_path):
     assert "idempotent=True" in (tmp_path / "python/routes.py").read_text()
     assert "idempotent: true" in (tmp_path / "typescript/routes.ts").read_text()
     with pytest.raises(ProtocolDefinitionError, match="idempotent"):
-        WebSocketNamespace("invalid").method(idempotent=1)
+        Router(namespace="invalid").ws.method(idempotent=1)
 
 
 async def retries_the_lost_response(client_module, client, route):
@@ -71,16 +72,16 @@ async def test_retry_after_execution_and_lost_response(
     client_module, pool_runtime, idempotent, requests, expected_executions
 ):
     executions = 0
-    channel = WebSocketNamespace("reads")
+    router = Router(namespace="reads")
 
-    @channel.method(idempotent=idempotent)
+    @router.ws.method(idempotent=idempotent)
     async def value() -> int:
         nonlocal executions
         executions += 1
         return 42
 
     service = ServiceDefinition()
-    service.socket("/ws", namespaces=[channel])
+    service.socket("/ws", groups=[group_of(router)])
 
     def configure(socket, attempt):
         if attempt == 1:

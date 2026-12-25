@@ -1,17 +1,18 @@
 from decimal import Decimal
 
 import pytest
+from fastapi_canon import Router
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.dispatch import Dispatcher
 from fastapi_canon.websockets.errors import (
     InvalidParamsError,
     MethodNotFoundError,
 )
-from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.protocol import ServiceProtocol
 from fastapi_canon.websockets.testing import WebSocketTestClient
 from pydantic import BaseModel, Field
 
+from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import Services, app_for
 from tests.unit.websockets.conftest import (
     GreetingMethod,
@@ -117,12 +118,12 @@ def test_foreign_model_params_keep_declared_class_and_field_names() -> None:
     class ForeignParams(BaseModel):
         user_id: int
 
-    channel = WebSocketNamespace("foreign")
+    router = Router(namespace="foreign")
 
-    @channel.method()
+    @router.ws.method()
     async def accept(params: ForeignParams) -> None: ...
 
-    invocation = Dispatcher(channel.protocol).parse_request(
+    invocation = Dispatcher(group_of(router).protocol).parse_request(
         _request("foreign.accept", {"user_id": 7})
     )
     assert type(invocation.params) is ForeignParams
@@ -145,14 +146,14 @@ class PriceView(BaseModel):
 async def test_results_are_serialized_as_the_declared_model(
     returned: BaseModel,
 ) -> None:
-    channel = WebSocketNamespace("catalog")
+    router = Router(namespace="catalog")
 
-    @channel.method()
+    @router.ws.method()
     async def price() -> PriceView:
         return returned  # type: ignore[return-value]  # Handlers may return rows.
 
     service = ServiceDefinition()
-    service.socket("/catalog", namespaces=(channel,), name="catalog")
+    service.socket("/catalog", groups=[group_of(router)], name="catalog")
 
     async with WebSocketTestClient(app_for(service), "/catalog") as client:
         result = await client.request("catalog.price")

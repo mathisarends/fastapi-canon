@@ -7,7 +7,7 @@ from typing import Self
 from uuid import UUID
 
 import pytest
-from fastapi_canon import Inject
+from fastapi_canon import Inject, Router
 from fastapi_canon.websockets import (
     BinaryInput,
     BinaryOutput,
@@ -17,13 +17,14 @@ from fastapi_canon.websockets import (
 from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
 from fastapi_canon.websockets.connection import Disconnect
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import WebSocketNamespace, binary_stream
+from fastapi_canon.websockets.groups import binary_stream
 from fastapi_canon.websockets.testing import (
     InMemoryClientSocket,
     InMemorySocketFactory,
 )
 
 from tests.fixtures.contracts import contract_of
+from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import app_for
 
 PACKAGE = "media_client"
@@ -36,11 +37,11 @@ class Recording:
         self.finished = asyncio.Event()
 
 
-uploads = WebSocketNamespace("uploads")
-voice = WebSocketNamespace("voice")
+uploads = Router(namespace="uploads")
+voice = Router(namespace="voice")
 
 
-@binary_stream(uploads, "audio", input_media_type="audio/pcm")
+@binary_stream(group_of(uploads), "audio", input_media_type="audio/pcm")
 async def upload_audio(
     frames: Inject[BinaryInput], recording: Inject[Recording]
 ) -> None:
@@ -54,7 +55,9 @@ async def upload_audio(
         recording.finished.set()
 
 
-@binary_stream(voice, "media", media_type="audio/opus", input_media_type="audio/pcm")
+@binary_stream(
+    group_of(voice), "media", media_type="audio/opus", input_media_type="audio/pcm"
+)
 async def media(
     voice_session_id: UUID,
     frames: Inject[BinaryInput],

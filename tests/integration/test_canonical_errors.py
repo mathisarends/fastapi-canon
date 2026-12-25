@@ -170,7 +170,7 @@ def test_nested_plain_router_keeps_declarations_isolated_between_applications() 
     from examples.canonical_errors.app import feature as projects
 
     parent = APIRouter(prefix="/nested")
-    for router in projects.all_routers:
+    for router in projects.routers:
         parent.include_router(router)
     feature = Feature(name="projects", routers=[parent])
     first = Composition(

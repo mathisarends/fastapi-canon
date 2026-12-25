@@ -28,7 +28,7 @@ from .websocket_router import WebSocketRouter
 if TYPE_CHECKING:
     from fastapi_canon.error import AnyError
     from fastapi_canon.response import CanonResponse
-    from fastapi_canon.websockets.namespace import WebSocket
+    from fastapi_canon.websockets.websocket import WebSocket
 
 
 class Router(WebSocketRouter):

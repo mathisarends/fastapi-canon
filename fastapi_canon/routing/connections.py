@@ -8,11 +8,11 @@ from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 from fastapi_canon.integration import WebSocketSettings, attached_route
 from fastapi_canon.traversal import iter_contract_routes
 from fastapi_canon.websockets.adapters import RouterOperations, mount_websocket
-from fastapi_canon.websockets.namespace import WebSocket
 from fastapi_canon.websockets.routes import RegisteredRoute
+from fastapi_canon.websockets.websocket import WebSocket
 
 from .gates import GateStep
-from .websocket_router import WebSocketRouter, canon_routers
+from .websocket_router import WebSocketRouter, canon_routers, websocket_bindings
 
 
 class SharedConnection(NamedTuple):
@@ -41,7 +41,7 @@ def shared_websocket(
         return None
     router = WebSocketRouter()
     registries = mount_websocket(router, endpoint, operations)
-    router.mounted_websocket(registries)
+    websocket_bindings(router).register(registries)
     for _, route in iter_contract_routes(router.routes):
         declared = attached_route(getattr(route, "endpoint", None))
         if isinstance(declared, RegisteredRoute):
@@ -67,20 +67,21 @@ def _mount_owned(router: WebSocketRouter, *, raises: tuple[AnyError, ...]) -> No
     gated = router.gate_errors
     raises = (*raises, *(error for error in router.raises if error not in gated))
     _mount(router, raises)
-    for child, _ in router.websocket_children:
+    for child, _ in websocket_bindings(router).children:
         _mount_owned(child, raises=raises)
 
 
 def _mount(owner: WebSocketRouter, inherited: tuple[AnyError, ...]) -> None:
-    socket = owner.owned_websocket
-    if socket is None or owner.websocket_mounted:
+    bindings = websocket_bindings(owner)
+    socket = bindings.owned
+    if socket is None or bindings.mounted:
         return
     operations: list[RouterOperations] = []
-    if socket.session or owner.declares_operations:
-        operations.append(RouterOperations(owner.websocket_group, (), inherited))
-    for child, guarded in owner.websocket_children:
+    if socket.session or bindings.has_operations:
+        operations.append(RouterOperations(bindings.group, (), inherited))
+    for child, guarded in bindings.children:
         operations.extend(_operations(child, guarded, gates=(), raises=inherited))
-    owner.mounted_websocket(mount_websocket(owner, socket, operations))
+    bindings.register(mount_websocket(owner, socket, operations))
 
 
 def _operations(
@@ -90,15 +91,16 @@ def _operations(
     gates: tuple[GateStep, ...],
     raises: tuple[AnyError, ...],
 ) -> Iterator[RouterOperations]:
-    if router.owned_websocket is not None:
+    bindings = websocket_bindings(router)
+    if bindings.owned is not None:
         return
     gates = (*gates, *router.gate_steps)
     raises = (*raises, *router.raises)
     entries: list[RouterOperations] = []
-    if router.declares_operations:
-        entries.append(RouterOperations(router.websocket_group, gates, raises))
+    if bindings.has_operations:
+        entries.append(RouterOperations(bindings.group, gates, raises))
     guarded = guarded or bool(router.declared_dependencies)
-    for child, dependencies in router.websocket_children:
+    for child, dependencies in bindings.children:
         entries.extend(
             _operations(child, guarded or dependencies, gates=gates, raises=raises)
         )

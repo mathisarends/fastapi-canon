@@ -83,6 +83,9 @@ All notable changes to `fastapi-canon` are documented in this file.
   `CanonResponse`. Feature, protocol, integration and response failures no longer
   inherit from `ErrorConfigurationError`, which is specific to error declarations
   and catalogs. Catch `MissingDependencyError` separately for missing extras.
+- Read `feature.routers` instead of `feature.all_routers`. Declare methods and
+  message streams with `router.ws` and include children with `Router(include=[...])`.
+  WebSocket mount state and operation groups are private.
 
 ### Added
 

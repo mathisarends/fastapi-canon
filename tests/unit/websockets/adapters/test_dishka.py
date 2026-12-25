@@ -12,7 +12,7 @@ from fastapi_canon import Composition, Feature, Gate, Inject, Router, gate
 from fastapi_canon.websockets import Socket
 from fastapi_canon.websockets.adapters.dishka import DishkaResolver
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import WebSocketNamespace
+from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import app_with, router_for
 
 
@@ -107,14 +107,14 @@ def owners_app(router: Router, released: list[int] | None = None) -> FastAPI:
 
 
 def test_applications_sharing_a_router_use_their_own_container() -> None:
-    channel = WebSocketNamespace("demo")
+    channel = Router(namespace="demo")
 
-    @channel.method()
+    @channel.ws.method()
     async def name(tenant: Inject[Tenant]) -> str:
         return tenant.name
 
     mounted_service = ServiceDefinition()
-    mounted_service.socket("/ws", namespaces=(channel,))
+    mounted_service.socket("/ws", groups=[group_of(channel)])
     router = router_for(mounted_service)
 
     names = []

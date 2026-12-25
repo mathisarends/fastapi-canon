@@ -2,11 +2,12 @@ import asyncio
 import json
 from contextlib import asynccontextmanager
 
+from fastapi_canon import Router
 from fastapi_canon.websockets import Limits, Middleware
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 
+from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import app_for
 
 
@@ -22,9 +23,9 @@ async def test_ping_bypasses_saturated_handlers_and_observation():
                 middleware_calls.append(scope)
                 yield
 
-        channel = WebSocketNamespace("test")
+        router = Router(namespace="test")
 
-        @channel.method()
+        @router.ws.method()
         async def work() -> None:
             entered.set()
             await release.wait()
@@ -33,7 +34,7 @@ async def test_ping_bypasses_saturated_handlers_and_observation():
             limits=Limits(max_concurrency=1, max_pending_requests=1),
             middleware=[RequestRecorder()],
         )
-        service.socket("/ws", namespaces=[channel])
+        service.socket("/ws", groups=[group_of(router)])
         async with InMemorySocketFactory(app_for(service)) as factory:
             client = await factory("ws://test/ws")
             await client.send(

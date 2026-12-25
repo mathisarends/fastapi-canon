@@ -1,18 +1,45 @@
-from types import MappingProxyType
+from __future__ import annotations
 
-from .connection import (
-    CLOSE_BY_CODE,
-    ConnectionClose,
-)
+from typing import Unpack
 
-CLOSE_CODES = MappingProxyType(
-    {close: code for code, close in CLOSE_BY_CODE.items()}
-    | {ConnectionClose.OTHER: 1008}
-)
-MAX_CLOSE_REASON_BYTES = 123
+from fastapi_canon.integration import WebSocketSettings
+
+from .errors import ProtocolDefinitionError
+from .groups import OperationGroup, endpoint_path_variables
+from .options import SocketDeclarationOptions, check_option_names, checked_version
 
 
-def close_reason(reason: str) -> str:
-    return reason.encode("utf-8")[:MAX_CLOSE_REASON_BYTES].decode(
-        "utf-8", errors="ignore"
-    )
+class WebSocket(WebSocketSettings):
+    def __init__(
+        self,
+        path: str = "/ws",
+        *,
+        name: str | None = None,
+        summary: str | None = None,
+        subprotocol: str | None = None,
+        session: bool = False,
+        **options: Unpack[SocketDeclarationOptions],
+    ) -> None:
+        _validate_socket(path, options)
+        if not isinstance(session, bool):
+            raise ProtocolDefinitionError("WebSocket session must be a bool")
+        self._path = path
+        self.name = name
+        self.summary = summary
+        self.subprotocol = subprotocol
+        self.session = session
+        self.raises = OperationGroup(raises=options.get("raises", ())).raises
+        self.requires = options.get("requires", ())
+        self.version = checked_version(options.get("version"))
+        self.middleware = tuple(options.get("middleware", ()))
+        self.limits = options.get("limits")
+
+    @property
+    def path(self) -> str:
+        return self._path
+
+
+def _validate_socket(path: str, options: SocketDeclarationOptions) -> None:
+    if path != "":
+        endpoint_path_variables(path)
+    check_option_names(options, SocketDeclarationOptions.__optional_keys__)

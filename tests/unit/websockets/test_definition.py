@@ -4,12 +4,12 @@ from fastapi_canon.errors import ErrorConfigurationError
 from fastapi_canon.websockets import Limits
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
-from fastapi_canon.websockets.namespace import WebSocketNamespace
+from fastapi_canon.websockets.groups import OperationGroup
 
 
 def test_endpoints_match_and_decode_their_path() -> None:
     endpoint = ServiceDefinition().socket(
-        "/items/{item_id}", namespaces=(WebSocketNamespace("items"),)
+        "/items/{item_id}", groups=(OperationGroup("items"),)
     )
     assert endpoint.match("/items/a%20b") == {"item_id": "a b"}
     assert endpoint.match("/items") is None
@@ -18,36 +18,34 @@ def test_endpoints_match_and_decode_their_path() -> None:
 @pytest.mark.parametrize("path", ["websocket", "/ws/", "/a//b", "/ws?q=1", "/ws#x"])
 def test_invalid_paths(path: str) -> None:
     with pytest.raises(ProtocolDefinitionError):
-        ServiceDefinition().socket(path, namespaces=(WebSocketNamespace("channel"),))
+        ServiceDefinition().socket(path, groups=(OperationGroup("channel"),))
 
 
 def test_channel_cannot_be_mounted_twice() -> None:
-    channel = WebSocketNamespace("control")
+    channel = OperationGroup("control")
     service = ServiceDefinition()
-    service.socket("/one", namespaces=(channel,))
+    service.socket("/one", groups=(channel,))
     with pytest.raises(ProtocolDefinitionError, match="only be mounted once"):
-        service.socket("/two", namespaces=(channel,))
+        service.socket("/two", groups=(channel,))
 
 
 def test_service_freezes_channels() -> None:
-    channel = WebSocketNamespace("control")
+    channel = OperationGroup("control")
     service = ServiceDefinition()
-    service.socket("/ws", namespaces=(channel,))
+    service.socket("/ws", groups=(channel,))
     service.freeze()
     with pytest.raises(ProtocolDefinitionError, match="frozen"):
-        service.socket("/other", namespaces=(WebSocketNamespace("other"),))
+        service.socket("/other", groups=(OperationGroup("other"),))
 
 
 def test_endpoints_inherit_and_override_limits() -> None:
     default_limits = Limits(max_concurrency=4)
     endpoint_limits = Limits(max_concurrency=2)
     service = ServiceDefinition(limits=default_limits)
-    inherited = service.socket(
-        "/one", namespaces=(WebSocketNamespace("one"),), name="one"
-    )
+    inherited = service.socket("/one", groups=(OperationGroup("one"),), name="one")
     overridden = service.socket(
         "/two",
-        namespaces=(WebSocketNamespace("two"),),
+        groups=(OperationGroup("two"),),
         name="two",
         limits=endpoint_limits,
     )
@@ -57,21 +55,21 @@ def test_endpoints_inherit_and_override_limits() -> None:
 
 
 def test_mounting_a_root_channel_includes_its_children() -> None:
-    root = WebSocketNamespace("voice")
+    root = OperationGroup("voice")
     turn = root.namespace("turn")
 
     @turn.method()
     async def start() -> None: ...
 
     service = ServiceDefinition()
-    service.socket("/ws", namespaces=(root,))
+    service.socket("/ws", groups=(root,))
 
     assert service.protocol.methods[0].name == "voice.turn.start"
 
 
 def test_method_names_collide_across_channels() -> None:
-    first = WebSocketNamespace("room")
-    second = WebSocketNamespace("room")
+    first = OperationGroup("room")
+    second = OperationGroup("room")
 
     @first.method("play")
     async def play() -> None: ...
@@ -80,14 +78,14 @@ def test_method_names_collide_across_channels() -> None:
     async def play_again() -> None: ...
 
     service = ServiceDefinition()
-    service.socket("/ws", namespaces=(first, second))
+    service.socket("/ws", groups=(first, second))
 
     with pytest.raises(ProtocolDefinitionError, match="Duplicate WebSocket operation"):
         service.freeze()
 
 
 def test_overlapping_raises_preserve_per_method_errors() -> None:
-    rooms = WebSocketNamespace("rooms")
+    rooms = OperationGroup("rooms")
     missing = Error(error=KeyError, status=404, code="missing")
     locked = Error(error=PermissionError, status=403, code="locked")
 
@@ -98,7 +96,7 @@ def test_overlapping_raises_preserve_per_method_errors() -> None:
     async def update() -> None: ...
 
     service = ServiceDefinition()
-    service.socket("/ws", namespaces=(rooms,))
+    service.socket("/ws", groups=(rooms,))
 
     assert {
         method.name: [error.code for error in method.raises]
@@ -107,8 +105,8 @@ def test_overlapping_raises_preserve_per_method_errors() -> None:
 
 
 def test_distinct_error_declarations_cannot_share_a_code_across_channels() -> None:
-    rooms = WebSocketNamespace("rooms")
-    users = WebSocketNamespace("users")
+    rooms = OperationGroup("rooms")
+    users = OperationGroup("users")
 
     @rooms.method(raises=[Error(error=KeyError, status=404, code="missing")])
     async def read_room() -> None: ...
@@ -117,7 +115,7 @@ def test_distinct_error_declarations_cannot_share_a_code_across_channels() -> No
     async def read_user() -> None: ...
 
     service = ServiceDefinition()
-    service.socket("/ws", namespaces=(rooms, users))
+    service.socket("/ws", groups=(rooms, users))
 
     with pytest.raises(ErrorConfigurationError, match=r"conflicting .*missing"):
         service.freeze()

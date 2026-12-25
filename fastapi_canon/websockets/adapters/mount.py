@@ -9,9 +9,8 @@ from fastapi_canon.error import AnyError
 from fastapi_canon.error.contributions import RegistryContributions
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.routing import GateStep, HttpRouter
-from fastapi_canon.websockets.namespace import (
-    WebSocket,
-    WebSocketNamespace,
+from fastapi_canon.websockets.groups import (
+    OperationGroup,
     adopt_snapshots,
     binary_stream,
     combine_snapshots,
@@ -23,13 +22,14 @@ from fastapi_canon.websockets.path_params import (
     path_input_names,
 )
 from fastapi_canon.websockets.protocol import ServiceProtocol
+from fastapi_canon.websockets.websocket import WebSocket
 
 from .registration import RouterMount, mount_endpoint
 
 
 @dataclass(frozen=True, slots=True)
 class RouterOperations:
-    group: WebSocketNamespace
+    group: OperationGroup
     gates: tuple[GateStep, ...]
     raises: tuple[AnyError, ...]
 
@@ -70,7 +70,7 @@ def mount_websocket(
     )
     mounted = mount.definition().socket(
         router.prefix + path,
-        namespaces=[snapshot],
+        groups=[snapshot],
         name=mount.endpoint_name(router.prefix),
         path_model=_websocket_path_model(protocol),
         subprotocol=mount.subprotocol,
@@ -80,7 +80,7 @@ def mount_websocket(
         router,
         mounted,
         mount,
-        source_namespaces=tuple(entry.group for entry in operations),
+        source_groups=tuple(entry.group for entry in operations),
     )
 
 
@@ -93,7 +93,7 @@ def mount_stream(
     input_media_type: str | None,
     summary: str | None,
 ) -> RegistryContributions:
-    namespace = WebSocketNamespace(router.namespace or "")
+    namespace = OperationGroup(router.namespace or "")
     declare = binary_stream(
         namespace,
         media_type=media_type,
@@ -117,7 +117,7 @@ def mount_socket(
     handler: Callable[..., Any],
     **declaration: Unpack[SocketDeclaration],
 ) -> RegistryContributions:
-    declare_socket(WebSocketNamespace(router.namespace or ""), handler, **declaration)
+    declare_socket(OperationGroup(router.namespace or ""), handler, **declaration)
     endpoint = mount.definition().socket(
         router.prefix + mount.path,
         handler,

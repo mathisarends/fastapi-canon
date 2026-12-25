@@ -8,7 +8,11 @@ from fastapi import APIRouter
 
 from fastapi_canon.routing import HttpRouter
 from fastapi_canon.routing.api_router import Router
-from fastapi_canon.routing.websocket_router import WebSocketRouter, canon_routers
+from fastapi_canon.routing.websocket_router import (
+    WebSocketRouter,
+    canon_routers,
+    websocket_bindings,
+)
 
 from .settings import SharedWebSocket
 
@@ -20,7 +24,10 @@ def has_operations(router: APIRouter) -> bool:
     return bool(
         router.routes
         or (isinstance(router, HttpRouter) and router.mcp.operations)
-        or (isinstance(router, WebSocketRouter) and router.declares_operations)
+        or (
+            isinstance(router, WebSocketRouter)
+            and websocket_bindings(router).has_operations
+        )
     )
 
 
@@ -52,4 +59,6 @@ def shared_socket(
 
 
 def _declare_websockets(routers: Sequence[APIRouter]) -> bool:
-    return any(router.declares_websocket for router, _ in canon_routers(routers))
+    return any(
+        websocket_bindings(router).declared for router, _ in canon_routers(routers)
+    )

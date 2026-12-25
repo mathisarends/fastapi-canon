@@ -18,6 +18,7 @@ from fastapi_canon.error.delivery import close_code
 from fastapi_canon.errors import CanonError, CanonStateError, ConfigurationError
 from fastapi_canon.traversal import iter_contract_routes
 
+from .closing import CLOSE_CODES
 from .connection import (
     ConnectionClose,
     Disconnect,
@@ -33,7 +34,6 @@ from .streams import (
     InputEndMessage,
     InputMessageType,
 )
-from .websocket import CLOSE_CODES
 
 _CLOSED = object()
 

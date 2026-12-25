@@ -22,7 +22,8 @@ if TYPE_CHECKING:
         SocketProtocol,
         WebSocketRoutes,
     )
-    from fastapi_canon.websockets.namespace import WebSocket, WebSocketNamespace
+    from fastapi_canon.websockets.groups import OperationGroup
+    from fastapi_canon.websockets.websocket import WebSocket
 
 
 class WebSocketOptions(TypedDict, total=False):
@@ -38,54 +39,25 @@ class WebSocketRouter(HttpRouter):
         websocket: WebSocket | None = None,
         **kwargs: Unpack[RouterOptions],
     ) -> None:
-        self.owned_websocket = _declared_websocket(websocket, kwargs.get("namespace"))
-        self.websocket_mounted = False
-        self._websocket_routes: WebSocketRoutes | None = None
-        self._group: WebSocketNamespace | None = None
-        self._included: list[FastAPIRouter] = []
+        owned = _declared_websocket(websocket, kwargs.get("namespace"))
         super().__init__(**kwargs)
+        self._sockets = WebSocketBindings(
+            self.namespace, owned, self._included_error_registries
+        )
+        self._websocket_routes: WebSocketRoutes | None = None
 
     @property
     def ws(self) -> WebSocketRoutes:
         if self._websocket_routes is None:
             from fastapi_canon.websockets import WebSocketRoutes
 
-            self._websocket_routes = WebSocketRoutes(self.websocket_group)
+            self._websocket_routes = WebSocketRoutes(self._sockets.group)
         return self._websocket_routes
-
-    @property
-    def websocket_group(self) -> WebSocketNamespace:
-        if self._group is None:
-            from fastapi_canon.websockets.namespace import WebSocketNamespace
-
-            owned = self.owned_websocket
-            self._group = WebSocketNamespace(
-                self.namespace or "", session=owned is not None and owned.session
-            )
-        return self._group
-
-    @property
-    def declares_operations(self) -> bool:
-        group = self._group
-        return group is not None and bool(group.routes or group.streams)
-
-    @property
-    def websocket_children(self) -> tuple[IncludedRouter, ...]:
-        return tuple(canon_routers(self._included))
-
-    @property
-    def declares_websocket(self) -> bool:
-        return (
-            self.owned_websocket is not None
-            or self._group is not None
-            or any(child.router.declares_websocket for child in self.websocket_children)
-        )
 
     @property
     def error_registries(self) -> tuple[ErrorRegistry, ...]:
         registries = super().error_registries
-        group = self._group
-        registry = None if group is None else group.error_registry
+        registry = self._sockets.registry
         if registry is None or any(registry is item for item in registries):
             return registries
         return (*registries, registry)
@@ -145,11 +117,7 @@ class WebSocketRouter(HttpRouter):
             self._check_websocket_route(prefix + path, route.endpoint)
             existing.add(key)
         super().include_router(router, **options)
-        self._included.append(router)
-
-    def mounted_websocket(self, registries: Sequence[ErrorRegistry]) -> None:
-        self.websocket_mounted = True
-        self._included_error_registries.extend(registries)
+        self._sockets.include(router)
 
     def stream[Stream: Callable[..., Any]](
         self,
@@ -240,9 +208,67 @@ class WebSocketRouter(HttpRouter):
             )
 
 
+class WebSocketBindings:
+    def __init__(
+        self,
+        namespace: str | None,
+        owned: WebSocket | None,
+        registries: list[ErrorRegistry],
+    ) -> None:
+        self.owned = owned
+        self._included: list[FastAPIRouter] = []
+        self.mounted = False
+        self._namespace = namespace
+        self._registries = registries
+        self._group: OperationGroup | None = None
+
+    @property
+    def group(self) -> OperationGroup:
+        if self._group is None:
+            from fastapi_canon.websockets.groups import OperationGroup
+
+            self._group = OperationGroup(
+                self._namespace or "",
+                session=self.owned is not None and self.owned.session,
+            )
+        return self._group
+
+    @property
+    def registry(self) -> ErrorRegistry | None:
+        return None if self._group is None else self._group.error_registry
+
+    @property
+    def has_operations(self) -> bool:
+        group = self._group
+        return group is not None and bool(group.routes or group.streams)
+
+    @property
+    def children(self) -> tuple[IncludedRouter, ...]:
+        return tuple(canon_routers(self._included))
+
+    @property
+    def declared(self) -> bool:
+        return (
+            self.owned is not None
+            or self._group is not None
+            or any(websocket_bindings(child.router).declared for child in self.children)
+        )
+
+    def include(self, router: FastAPIRouter) -> None:
+        self._included.append(router)
+
+    def register(self, registries: Sequence[ErrorRegistry]) -> None:
+        self.mounted = True
+        self._registries.extend(registries)
+
+
 class IncludedRouter(NamedTuple):
     router: WebSocketRouter
     dependencies: bool
+
+
+def websocket_bindings(router: WebSocketRouter) -> WebSocketBindings:
+    return router._sockets
 
 
 def canon_routers(
@@ -269,7 +295,7 @@ def _declared_websocket(
 ) -> WebSocket | None:
     if websocket is None:
         return None
-    from fastapi_canon.websockets.namespace import WebSocket
+    from fastapi_canon.websockets.websocket import WebSocket
 
     raw: object = websocket
     if not isinstance(raw, WebSocket):

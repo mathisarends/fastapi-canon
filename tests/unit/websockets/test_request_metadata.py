@@ -2,17 +2,17 @@ import asyncio
 from contextlib import asynccontextmanager
 
 import pytest
+from fastapi_canon import Router
 from fastapi_canon.websockets import Middleware
 from fastapi_canon.websockets.codegen import build_ir
 from fastapi_canon.websockets.envelopes import RequestEnvelope
-from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.request_metadata import (
     REQUEST_METADATA_CAPABILITY,
     validate_request_metadata,
 )
 from pydantic import BaseModel, ValidationError
 
-from tests.fixtures.websocket_calls import server_for
+from tests.fixtures.websocket_calls import group_of, server_for
 
 
 @pytest.mark.parametrize(
@@ -29,9 +29,9 @@ from tests.fixtures.websocket_calls import server_for
 )
 async def test_invalid_metadata_is_rejected_before_handler_or_scope_adoption(metadata):
     calls, observed = [], []
-    channel = WebSocketNamespace("demo")
+    router = Router(namespace="demo")
 
-    @channel.method()
+    @router.ws.method()
     async def ping() -> str:
         calls.append(True)
         return "pong"
@@ -42,7 +42,7 @@ async def test_invalid_metadata_is_rejected_before_handler_or_scope_adoption(met
             observed.append(scope.metadata)
             yield
 
-    server = server_for(channel, middleware=[Observe()])
+    server = server_for(router, middleware=[Observe()])
     result = await server.handle(
         {"jsonrpc": "2.0", "method": "demo.ping", "id": 1, "meta": metadata}
     )
@@ -52,12 +52,12 @@ async def test_invalid_metadata_is_rejected_before_handler_or_scope_adoption(met
 
 async def test_metadata_is_immutable_independent_of_named_params_and_batch_members():
     observed = []
-    channel = WebSocketNamespace("demo")
+    router = Router(namespace="demo")
 
     class Params(BaseModel):
         name: str
 
-    @channel.method()
+    @router.ws.method()
     async def greet(params: Params) -> str:
         await asyncio.sleep(0)
         return params.name
@@ -70,7 +70,7 @@ async def test_metadata_is_immutable_independent_of_named_params_and_batch_membe
                 scope.metadata["traceparent"] = "changed"
             yield
 
-    server = server_for(channel, middleware=[Observe()])
+    server = server_for(router, middleware=[Observe()])
     requests = [
         {
             "jsonrpc": "2.0",
@@ -88,20 +88,22 @@ async def test_metadata_is_immutable_independent_of_named_params_and_batch_membe
 
 
 def test_metadata_wire_schema_and_exact_capability_negotiation():
-    channel = WebSocketNamespace("demo")
+    router = Router(namespace="demo")
 
-    @channel.method()
+    @router.ws.method()
     async def ping() -> None:
         pass
 
     from fastapi_canon.websockets.openrpc import render_openrpc
 
-    document = render_openrpc(channel.protocol, title="Demo")
+    document = render_openrpc(group_of(router).protocol, title="Demo")
     assert document["x-canon-request-metadata"] == REQUEST_METADATA_CAPABILITY
     assert build_ir(document).request_metadata
     document["x-canon-request-metadata"]["allowedKeys"].append("other")
     assert (
-        render_openrpc(channel.protocol, title="Demo")["x-canon-request-metadata"]
+        render_openrpc(group_of(router).protocol, title="Demo")[
+            "x-canon-request-metadata"
+        ]
         == REQUEST_METADATA_CAPABILITY
     )
     schema = next(

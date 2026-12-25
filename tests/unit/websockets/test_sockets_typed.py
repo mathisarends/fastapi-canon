@@ -7,11 +7,10 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import pytest
-from fastapi_canon import Error, Inject
+from fastapi_canon import Error, Inject, Router
 from fastapi_canon.websockets import ConnectionClose, SocketProtocol
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
-from fastapi_canon.websockets.namespace import WebSocketNamespace
 from pydantic import BaseModel, Field, field_serializer
 
 from tests.fixtures.contracts import contract_of
@@ -20,10 +19,10 @@ from tests.fixtures.websockets import app_for, provided
 from tests.unit.websockets.testing import WebSocketTestClient
 from tests.unit.websockets.typed_messages import Ping, Pong
 
-channel = WebSocketNamespace("messages")
+router = Router(namespace="messages")
 
 
-@socket_of(channel, "ping")
+@socket_of(router, "ping")
 async def ping(message: Ping) -> Pong:
     assert isinstance(message, Ping)
     return Pong(value=message.value + 1)
@@ -60,9 +59,9 @@ async def test_message_calls_are_sequential_with_paths_and_invocation_scopes() -
         finally:
             released.append(invocation)
 
-    channel = WebSocketNamespace("scoped")
+    router = Router(namespace="scoped")
 
-    @socket_of(channel)
+    @socket_of(router)
     async def handle(payload: Ping, multiplier: int, offset: Inject[Offset]) -> Pong:
         calls.append(payload.value)
         if payload.value == 1:
@@ -97,9 +96,9 @@ async def test_disconnect_cancels_a_message_call_and_releases_its_scope() -> Non
         finally:
             released.set()
 
-    channel = WebSocketNamespace("cancel")
+    router = Router(namespace="cancel")
 
-    @socket_of(channel)
+    @socket_of(router)
     async def handle(message: Ping, offset: Inject[Offset]) -> Pong:
         started.set()
         await asyncio.Future()
@@ -120,9 +119,9 @@ async def test_message_handler_exceptions_close_with_declared_errors() -> None:
     class Denied(Exception):
         pass
 
-    channel = WebSocketNamespace("rejections")
+    router = Router(namespace="rejections")
 
-    @socket_of(channel)
+    @socket_of(router)
     async def handle(message: Ping) -> Pong:
         raise Denied("secret")
 
@@ -149,9 +148,9 @@ async def test_invalid_queued_input_cancels_an_active_invocation_and_its_scope()
         finally:
             released.set()
 
-    channel = WebSocketNamespace("invalid")
+    router = Router(namespace="invalid")
 
-    @socket_of(channel)
+    @socket_of(router)
     async def handle(message: Ping, offset: Inject[Offset]) -> Pong:
         started.set()
         await asyncio.Future()
@@ -172,9 +171,9 @@ async def test_invalid_queued_input_cancels_an_active_invocation_and_its_scope()
 
 
 async def test_none_response_is_json_null() -> None:
-    channel = WebSocketNamespace("null")
+    router = Router(namespace="null")
 
-    @socket_of(channel)
+    @socket_of(router)
     async def handle(message: Ping) -> None:
         pass
 
@@ -205,7 +204,7 @@ async def test_invalid_messages_close_without_reaching_the_handler(message) -> N
 
 
 async def test_invalid_outgoing_models_cannot_bypass_validation() -> None:
-    broken = WebSocketNamespace("broken")
+    broken = Router(namespace="broken")
 
     @socket_of(broken)
     async def invalid(message: Ping) -> Pong:
@@ -239,7 +238,7 @@ type Incoming = Annotated[Ping | Pong, Field(discriminator="type")]
 
 
 async def test_discriminated_unions_are_preserved() -> None:
-    union = WebSocketNamespace("union")
+    union = Router(namespace="union")
     received = []
 
     @socket_of(union)
@@ -264,9 +263,9 @@ class AliasedOutput(BaseModel):
 
 
 async def test_serialization_aliases_and_serializers_define_the_output() -> None:
-    channel = WebSocketNamespace("aliases")
+    router = Router(namespace="aliases")
 
-    @socket_of(channel)
+    @socket_of(router)
     async def handle(message: Ping) -> AliasedOutput:
         return AliasedOutput(value=3)
 
@@ -288,7 +287,7 @@ def test_typed_sockets_reject_incompatible_encoding() -> None:
     with pytest.raises(ProtocolDefinitionError, match="JSON"):
 
         @socket_of(
-            WebSocketNamespace("encoding"),
+            Router(namespace="encoding"),
             protocol=SocketProtocol("x", encoding="cbor"),
         )
         async def cbor(message: Ping) -> Pong: ...
@@ -297,23 +296,23 @@ def test_typed_sockets_reject_incompatible_encoding() -> None:
 def test_message_handler_annotations_and_parameters_are_required() -> None:
     with pytest.raises(ProtocolDefinitionError, match="concrete"):
 
-        @socket_of(WebSocketNamespace("unknown"))
+        @socket_of(Router(namespace="unknown"))
         async def unknown(message: Any) -> Pong: ...
 
     with pytest.raises(ProtocolDefinitionError, match="return annotations"):
 
-        @socket_of(WebSocketNamespace("missing"))
+        @socket_of(Router(namespace="missing"))
         async def missing(message: Ping): ...
 
     with pytest.raises(ProtocolDefinitionError, match="required"):
 
-        @socket_of(WebSocketNamespace("default"))
+        @socket_of(Router(namespace="default"))
         async def default(message: int = 0) -> int:
             return message
 
     with pytest.raises(ProtocolDefinitionError, match="passable by name"):
 
-        @socket_of(WebSocketNamespace("positional"))
+        @socket_of(Router(namespace="positional"))
         async def positional(message: Ping, /) -> Pong: ...
 
     with pytest.raises(ProtocolDefinitionError, match="also be a path variable"):

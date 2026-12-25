@@ -23,7 +23,6 @@ from fastapi_canon import (
 )
 from fastapi_canon.websockets import Connection, Socket
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
-from fastapi_canon.websockets.namespace import WebSocketNamespace
 from tests.fixtures.websocket_calls import server_for
 
 
@@ -345,9 +344,9 @@ def test_websocket_preflight_sees_injections_used_only_for_stream_admission() ->
 
 
 async def test_standalone_websocket_rejection_uses_the_declared_error() -> None:
-    channel = WebSocketNamespace()
+    channel = Router()
 
-    @channel.method(requires=owner)
+    @channel.ws.method(requires=owner)
     async def read(project_id: int) -> int:
         return project_id
 

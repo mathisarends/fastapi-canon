@@ -5,11 +5,12 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from textwrap import dedent
 
+from fastapi_canon import Router
 from fastapi_canon.websockets.connection import Disconnect
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 
+from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.helpers import all_cancelled_on_exit
 
@@ -411,9 +412,9 @@ async def test_typescript_abort_and_timeout_cancel_a_real_server(
         )
         entered, stopped = asyncio.Event(), asyncio.Event()
         cancellations = []
-        channel = WebSocketNamespace("cancellation")
+        router = Router(namespace="cancellation")
 
-        @channel.method()
+        @router.ws.method()
         async def work() -> None:
             entered.set()
             try:
@@ -422,12 +423,12 @@ async def test_typescript_abort_and_timeout_cancel_a_real_server(
                 stopped.set()
                 raise
 
-        @channel.method()
+        @router.ws.method()
         async def ping() -> str:
             return "pong"
 
         service = ServiceDefinition()
-        service.socket("/ws", namespaces=[channel])
+        service.socket("/ws", groups=[group_of(router)])
         before = asyncio.all_tasks()
         relays: list[asyncio.Task[None]] = []
 
