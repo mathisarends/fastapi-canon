@@ -93,7 +93,8 @@ async with ProjectsClient(base_url, http_client=http, auth=auth) as api:
 
 Both callbacks receive `AuthContext` with `transport` and `url`. Return a header
 mapping from `read_headers`. Renew with the underlying HTTP client or return
-`False` to decline. Concurrent requests share one refresh.
+`False` to decline this request. Concurrent requests share a successful
+refresh. After a decline, the next request can renew independently.
 
 On 401, renewal retries GET, HEAD and rejected handshakes once. For browsers, see the
 [TypeScript client](26-typescript-client.md#authentication).

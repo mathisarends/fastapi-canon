@@ -336,7 +336,10 @@ you register handlers after creating a `Feature`.
 - Replace Python SDK `ClientAuth(get_headers=...)` and `websocket_headers=`
   with `ClientAuth(get_credentials=...)`. Return a header mapping for each
   `AuthContext.transport`. Use `on_credentials_expired` to renew credentials
-  or return `False` to keep the original rejection. A socket or binary stream
+  or return `False` to keep this request's rejection. Concurrent requests can
+  still renew. Handle `RuntimeError` when closing a Python client during
+  renewal. Explicit task cancellation still raises `CancelledError`.
+  A socket or binary stream
   can now retry its opening handshake once after renewal.
   For `transports = ["websocket"]`, drop HTTP-only constructor arguments.
 - Regenerate Python clients and replace `await client.close()` and
