@@ -15,6 +15,7 @@ on an error. Call `check` to read the findings without installing anything:
 ```python
 from fastapi import FastAPI
 from fastapi_canon import Composition, Feature, Router
+from fastapi_canon.diagnostics import CheckReport
 
 projects = Router(namespace="projects", prefix="/projects")
 
@@ -26,7 +27,7 @@ async def get(project_id: int) -> dict[str, int]:
 
 composition = Composition(features=(Feature(name="projects", routers=[projects]),))
 app = FastAPI()
-report = composition.check(app)
+report: CheckReport = composition.check(app)
 
 for issue in report.issues:
     print(issue.code, issue.message, issue.feature_names, issue.locations)
@@ -41,8 +42,8 @@ checks HTTP and WebSocket routes you added afterwards.
 
 ## Findings and coverage
 
-Each `CheckIssue` has a `code`, a `severity` (`error` or `warning`), a `message`
-and a `hint`. Each named check ends with one status:
+Read `report.issues` for each `CheckIssue` with its `code`, `severity`,
+`message` and `hint`. Each `CheckResult` in `report.checks` has a status.
 
 | Status | Meaning |
 | --- | --- |
@@ -86,11 +87,8 @@ check was skipped or incomplete.
 | `canon.logging.W001` | An `exclude_success` entry matches no route of the built app. |
 | `canon.checks.E001` | A feature check failed to return valid findings. |
 
-Run `fastapi-canon explain canon.routing.E002` for an example and a fix.
-
-The checks cover configuration, not behavior. They do not prove that a handler
-works. To control which operations are public,
-[test their gates](#test-which-operations-are-public).
+Use `fastapi-canon explain canon.routing.E002` for a fix.
+[Test gates](#test-which-operations-are-public) to check public access.
 
 ### Path conflicts
 
@@ -123,27 +121,26 @@ Containers you installed yourself and route classes with their own injection are
 
 ## WebSocket method dependency preflight
 
-Every service a WebSocket method, message stream or WebSocket gate injects needs an APP,
-SESSION or REQUEST binding. Register missing services in `Feature(providers=[...])`.
+WebSocket methods, message streams and gates accept APP, SESSION or REQUEST
+bindings in `Feature(providers=[...])`. Canon supplies `Connection`, path models
+and gate values. Binary streams and sockets are `skipped`.
 
-Canon supplies `Connection`, path models and gate values.
-Binary streams and sockets are `skipped`.
-
-A [WebRTC session](11-webrtc.md) generator needs an APP or SESSION binding. Its gates
-and ICE provider also accept REQUEST.
+[WebRTC](11-webrtc.md) generators require APP or SESSION. Gates and ICE providers
+also accept REQUEST.
 
 ## MCP dependency preflight
 
-Every service an MCP tool, resource, prompt or one of its gates injects needs an
-APP, SESSION or REQUEST binding. Mounted `FastMCP` servers are not checked.
+MCP operations and gates accept APP, SESSION or REQUEST bindings.
+Canon skips mounted `FastMCP` servers.
 
 ## Inspect the installed composition
 
 ```python
 from fastapi_canon import inspect_app
+from fastapi_canon.diagnostics import CompositionInfo, OperationInfo
 
-description = inspect_app(composition.build(app))
-operation = description.operation(get)
+description: CompositionInfo = inspect_app(composition.build(app))
+operation: OperationInfo = description.operation(get)
 
 assert operation.feature_name == "projects"
 assert operation.path == "/projects/{project_id}"
@@ -156,14 +153,14 @@ for problem in operation.errors:
     print(problem.code, problem.status, problem.title, problem.origin)
 ```
 
-Look up an operation by its endpoint function, or by ID with
-`operation_by_id("projects.get")`. Both raise `OperationLookupError` unless
-exactly one operation matches. `origin` names the place that declared a
-dependency or error, such as `router` or `operation.requires`.
+Look up an endpoint or call `description.operation_by_id("projects.get")`.
+Both raise `OperationLookupError` unless exactly one operation matches.
+Read `DependencyInfo.origin` or `ErrorInfo.origin` to find the declaration,
+such as `router` or `operation.requires`.
 
-The snapshot covers the routes of your features. `description.service` holds
-the configured [service identity](10-observability.md#identify-a-deployment)
-or `None`. JSON exports include the service name, version and environment.
+`description.features` lists `FeatureInfo` records. `description.service`
+holds the [service identity](10-observability.md#identify-a-deployment)
+or `None`.
 
 ## Test which operations are public
 
@@ -190,19 +187,25 @@ def test_only_these_operations_are_public() -> None:
     assert public_mcp == {"catalog_search"}
 ```
 
-`websocket_operations` holds methods, message streams, sockets, binary streams and WebRTC sessions.
-`mcp_operations` holds router tools, resources and prompts with the exposed `name`,
-`kind`, `gates` and `errors`. `inspect_app(app).mcp_endpoints` lists `path` and
-`authenticated`.
+- `websocket_operations` covers methods, message streams, sockets, binary streams
+  and WebRTC sessions.
+- `mcp_operations` lists `McpOperationInfo` records. Filter by `kind`
+  (`McpKind`) and inspect `name`, `gates` and `errors`.
+- `description.mcp_endpoints` gives each `McpEndpointInfo` with `path` and
+  `authenticated`.
 
-Plain `Depends` checks, mounted `FastMCP` servers and routes
-outside your features are not covered.
+Check plain `Depends`, mounted `FastMCP` servers and routes outside features separately.
 
 ## Add a feature check
 
 ```python
 from fastapi_canon import Feature
-from fastapi_canon.diagnostics import CheckContext, CheckIssue
+from fastapi_canon.diagnostics import (
+    CheckContext,
+    CheckIssue,
+    FeatureCheck,
+    qualified_name,
+)
 
 
 def check_export(context: CheckContext) -> list[CheckIssue]:
@@ -211,6 +214,7 @@ def check_export(context: CheckContext) -> list[CheckIssue]:
     return [
         CheckIssue(
             code="reports.W001",
+            locations=(qualified_name(check_export),),
             severity="warning",
             message="No report export operation is configured.",
             hint="Declare reports.export if report downloads are required.",
@@ -218,7 +222,8 @@ def check_export(context: CheckContext) -> list[CheckIssue]:
     ]
 
 
-reports = Feature(name="reports", checks=[check_export])
+checks: list[FeatureCheck] = [check_export]
+reports = Feature(name="reports", checks=checks)
 ```
 
 Keep checks synchronous and free of I/O, and use your own code prefix. A check
@@ -247,12 +252,11 @@ inputs. Read `applications[].report` in the
 
 ### Inspect WebSocket connections
 
-`inspect_app(app).websockets` and `fastapi-canon inspect` list each Canon
-WebSocket path with a `kind` of `connection`, `socket` or `binary_stream`.
-
-A `connection` lists its router operations as `methods` and `streams`.
-`methods_added_late` holds methods declared after their `Feature` or `Composition`
-was created. Declare them earlier so clients can call them.
+Read `inspect_app(app).websockets` for `WebSocketInfo` records with `path` and
+`kind` (`connection`, `socket` or `binary_stream`).
+Each connection lists `methods` and `streams`.
+Declare `methods_added_late` before creating the `Feature` or `Composition`
+so clients can call them.
 
 ## Explain diagnostic codes
 

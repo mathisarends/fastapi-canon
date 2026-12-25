@@ -170,5 +170,11 @@ check-command = ["pnpm", "--dir", "frontend", "run", "api:check"]
 ```
 
 Commands run without a shell. The external tool owns its output.
-For a Python generator plugin, register a `fastapi_canon.codegen.generators.Generator`
-under the `fastapi_canon.generators` entry-point group.
+For a Python plugin, implement `Generator` from `fastapi_canon.codegen.generators`.
+Register it under the `fastapi_canon.generators` entry-point group.
+
+- Set `contract` to the document kind and `settings` to the allowed keys by language.
+- In `render(target, document, contracts)`, read the `TargetConfig` and return
+  `Rendering(files=files, write=write)`. Key `files` by relative output path.
+- Have `write(check=True)` report changed paths without modifying files.
+  With `check=False`, apply the changes and return the paths.
