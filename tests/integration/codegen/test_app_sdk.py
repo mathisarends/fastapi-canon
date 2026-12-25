@@ -979,6 +979,31 @@ def test_recursive_union_work_and_forward_compatible_enums(tmp_path: Path) -> No
         "properties": {"display_name": _STRING, "role": {"enum": ["admin", "member"]}},
         "required": ["display_name", "role"],
     }
+    schemas["Card"] = {
+        "type": "object",
+        "properties": {
+            "payment_kind": {"const": "card"},
+            "currency": {"const": "EUR"},
+            "country": {"const": "DE"},
+            "card_id": _STRING,
+        },
+    }
+    schemas["Bank"] = {
+        "type": "object",
+        "properties": {
+            "payment_kind": {"const": "bank"},
+            "currency": _STRING,
+            "country": _STRING,
+            "bank_id": _STRING,
+        },
+    }
+    mapping = {"card": "#/components/schemas/Card", "bank": "#/components/schemas/Bank"}
+    methods = [{"$ref": ref} for ref in mapping.values()]
+    props["payment"] = {
+        "oneOf": methods,
+        "discriminator": {"propertyName": "payment_kind", "mapping": mapping},
+    }
+    props["receipt"] = {"anyOf": methods}
     for key in ("tagged", "untyped"):
         child: dict[str, Any] = {
             "type": "object",

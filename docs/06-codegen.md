@@ -4,8 +4,7 @@ Install `fastapi-canon[codegen]`. Clients group operations by namespace.
 
 ## Configure
 
-Save one or both targets beside the [quickstart](01-quickstart.md) app
-in `fastapi-canon.toml`.
+Save targets in `fastapi-canon.toml` beside the [quickstart](01-quickstart.md) app.
 In `pyproject.toml`, prefix tables with `tool.fastapi-canon.`
 
 ```toml
@@ -25,8 +24,8 @@ output = "clients/web"
 package-name = "@example/projects"
 ```
 
-Run `uv run fastapi-canon generate`. Select `transports = ["http", "sse"]`
-or omit it for all transports. `client-name` names the Python class or TypeScript interface.
+Run `uv run fastapi-canon generate`. Omit `transports = ["http", "sse"]`
+to include all transports. `client-name` names the Python class or TypeScript interface.
 
 For `--offline` save `openapi.json` (HTTP, SSE), `openrpc.json` (WebSocket)
 and `webrtc.json` (TypeScript WebRTC) as needed. Supply a complete OpenAPI
@@ -126,10 +125,9 @@ try {
 }
 ```
 
-Use camelCase for parameters and model fields, including Unicode names such
-as `maßEinheit`. Put request data in `body`.
-Dictionary keys and wire names stay unchanged. `api.close()` cancels
-active requests and event streams.
+Use camelCase parameters and fields (`maßEinheit`). Preserve dictionary keys,
+wire names and tag values, e.g. `body: { paymentKind: "bank", bankId: 42 }`.
+`api.close()` cancels requests and streams.
 
 ## WebSocket connections
 

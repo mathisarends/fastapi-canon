@@ -7,6 +7,7 @@ interface Shape {
   dictionary?: number;
   all?: number[];
   one?: number[];
+  tag?: [wire: string, name: string, choices: [string, number][]];
   values?: unknown[];
   kind?: string;
 }
@@ -27,6 +28,20 @@ const shapes: Readonly<Record<number, Shape>> = {
     "one": [
       3,
       19
+    ],
+    "tag": [
+      "type",
+      "type",
+      [
+        [
+          "done",
+          19
+        ],
+        [
+          "nested",
+          3
+        ]
+      ]
     ]
   },
   "3": {
@@ -283,7 +298,7 @@ function select(
     result.push(node);
     node.all?.forEach(visit);
     if (!node.one?.length) return;
-    const matches = candidates(node.one, value, projection.encode);
+    const matches = candidates(node, value, projection.encode);
     let selected = matches[0];
     if (matches.length > 1) {
       let best = -Infinity;
@@ -320,11 +335,17 @@ function compatible(node: Shape, value: unknown, encode: boolean): boolean {
 
 // Compare literal fields across all variants before inspecting any nested member.
 function candidates(
-  indices: number[],
+  union: Shape,
   value: object,
   encode: boolean,
 ): number[] {
   const record = value as Record<string, unknown>;
+  if (union.tag) {
+    const [wire, name, choices] = union.tag;
+    const tag = record[encode ? name : wire];
+    const selected = choices.find(([key]) => key === tag);
+    if (selected) return [selected[1]];
+  }
   function literalMatches(index: number, seen: Set<number>): number {
     const node = shapes[index];
     if (!node || seen.has(index)) return 0;
@@ -334,19 +355,21 @@ function candidates(
     for (const [wire, name, child] of node.fields ?? []) {
       const literals = shapes[child]?.values;
       const key = encode ? name : wire;
-      if (
-        literals &&
-        Object.prototype.hasOwnProperty.call(record, key) &&
-        literals.includes(record[key])
-      )
-        rank++;
+      if (!literals || !Object.prototype.hasOwnProperty.call(record, key))
+        continue;
+      if (!literals.includes(record[key])) return -1;
+      rank++;
     }
-    for (const part of node.all ?? []) rank += literalMatches(part, seen);
+    for (const part of node.all ?? []) {
+      const child = literalMatches(part, seen);
+      if (child < 0) return child;
+      rank += child;
+    }
     return rank;
   }
   let best = -Infinity;
   const matches: number[] = [];
-  for (const index of indices) {
+  for (const index of union.one ?? []) {
     const rank = literalMatches(index, new Set());
     if (rank > best) {
       best = rank;
@@ -398,7 +421,7 @@ function evaluate(
   if (node.one?.length) {
     const variants =
       value !== null && typeof value === "object"
-        ? candidates(node.one, value, projection.encode)
+        ? candidates(node, value, projection.encode)
         : node.one;
     let best = -Infinity;
     for (const child of variants)
