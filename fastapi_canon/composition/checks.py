@@ -363,7 +363,7 @@ class _CheckComposition:
 
     def _providers(self) -> None:
         reject_duplicate_contributions(
-            self.composition.all_features, "background", "background group"
+            self.composition.all_features, "jobs", "background group"
         )
         routers = (
             self.routers
@@ -553,9 +553,9 @@ class _CheckComposition:
             self._validation_app,
             flatten_handlers(self.composition),
             registry=self._require_registry(),
-            include_validation_error=options.include_validation_error,
+            include_validation_errors=options.include_validation_errors,
             include_http_exceptions=options.include_http_exceptions,
-            include_unhandled_error=options.include_unhandled_error,
+            include_unhandled_errors=options.include_unhandled_errors,
         )
         self.issues.extend(findings)
         document = self._validation_app.openapi_schema

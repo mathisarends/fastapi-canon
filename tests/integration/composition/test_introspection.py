@@ -522,7 +522,7 @@ def test_operations_list_their_effective_gates_on_every_transport() -> None:
     class User:
         pass
 
-    @authenticated(error=Error(error=NotAuthenticated, status=401, code="login"))
+    @authenticated(denied=Error(error=NotAuthenticated, status=401, code="login"))
     async def signed_in() -> User:
         return User()
 

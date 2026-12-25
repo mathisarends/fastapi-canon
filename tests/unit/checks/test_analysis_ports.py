@@ -23,7 +23,7 @@ class Conflict(Exception):
 missing = Error(error=Missing, status=404, code="missing", title="Missing")
 conflict = Error(error=Conflict, status=409, code="conflict", title="Conflict")
 router = Router()
-feature = Feature(name='api', routers=[router], errors=[missing, conflict])
+feature = Feature(name='api', routers=[router], raises=[missing, conflict])
 
 class Repository(ABC):
     @abstractmethod

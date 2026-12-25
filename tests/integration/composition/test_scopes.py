@@ -49,7 +49,7 @@ def test_overlapping_streams_open_fresh_scopes_with_their_own_actor() -> None:
     class LoginRequired(Exception):
         pass
 
-    @authenticated(error=Error(error=LoginRequired, status=401, code="login_required"))
+    @authenticated(denied=Error(error=LoginRequired, status=401, code="login_required"))
     async def signed_in(
         connection: HTTPConnection, resource: Inject[Resource]
     ) -> Actor:
@@ -140,7 +140,7 @@ async def test_scoped_worker_uses_the_overridden_use_case() -> None:
     services.provide(Read)
     replacement = Provider(scope=Scope.REQUEST)
     replacement.provide(Replacement, provides=Read)
-    feature = Feature(name="jobs", providers=[services], background=[background])
+    feature = Feature(name="jobs", providers=[services], jobs=[background])
     composition = Composition(features=[feature])
     async with asyncio.timeout(5):
         await composition.override(replacement).run_background()
@@ -208,7 +208,7 @@ def test_scoped_worker_rejects_unavailable_use_cases(binding: str) -> None:
     async def listen(read: Inject[Scoped[Read]]) -> None:
         await read()
 
-    feature = Feature(name="jobs", providers=[services], background=[background])
+    feature = Feature(name="jobs", providers=[services], jobs=[background])
     with pytest.raises(FeatureConfigurationError, match=r"listen.*APP"):
         Composition(features=[feature]).build(FastAPI())
 

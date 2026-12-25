@@ -12,7 +12,17 @@ from fastapi_canon import Composition, Feature
 @pytest.mark.parametrize(
     ("target", "names"),
     [
-        (Feature, ("tables", "instrumentation", "mcp", "integrations")),
+        (
+            Feature,
+            (
+                "tables",
+                "instrumentation",
+                "mcp_mounts",
+                "raises",
+                "jobs",
+                "integrations",
+            ),
+        ),
         (
             Composition,
             (

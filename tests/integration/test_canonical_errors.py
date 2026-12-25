@@ -148,7 +148,7 @@ def test_sse_logs_registered_error_missing_from_raises(
         raise ProjectMissing("private failure")
 
     app = Composition(
-        features=[Feature(name="events", routers=[router], errors=[project_missing])]
+        features=[Feature(name="events", routers=[router], raises=[project_missing])]
     ).build(FastAPI())
     with TestClient(app) as client:
         response = client.get("/events")

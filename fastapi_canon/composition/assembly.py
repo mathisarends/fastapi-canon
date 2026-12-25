@@ -77,9 +77,9 @@ def apply_composition(
         app.add_exception_handler(exception, handler)
     registry.install(
         app,
-        include_validation_error=composition.errors.include_validation_error,
+        include_validation_errors=composition.errors.include_validation_errors,
         include_http_exceptions=composition.errors.include_http_exceptions,
-        include_unhandled_error=composition.errors.include_unhandled_error,
+        include_unhandled_errors=composition.errors.include_unhandled_errors,
     )
     integrations(app, container, prepared.installers, before_routes=False)
     if prepared.installers:
@@ -89,7 +89,7 @@ def apply_composition(
     )
     background_lifespans: tuple[ApplicationLifespan, ...] = ()
     if background is not None and any(
-        feature.background for feature in composition.all_features
+        feature.jobs for feature in composition.all_features
     ):
         plan = background_plan(composition)
         background_lifespans = (plan.lifespan(container, background),)

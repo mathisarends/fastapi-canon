@@ -16,7 +16,7 @@ async def reconcile() -> None:
     print("Checking inventory")
 
 
-feature = Feature(name="inventory", background=[background])
+feature = Feature(name="inventory", jobs=[background])
 composition = Composition(features=[feature])
 app = composition.build(FastAPI())
 ```
@@ -66,7 +66,7 @@ async def welcome(event: UserCreated, send: Inject[SendWelcomeEmail]) -> None:
     await send(user_id=event.user_id)
 ```
 
-Register the group with `Feature(background=[background])`. One source feeds
+Register the group with `Feature(jobs=[background])`. One source feeds
 all `.on()` handlers in the group. Canon matches the exact event class and
 runs matching handlers in registration order in one REQUEST scope. The first
 failure stops dispatch. Unknown types, handler errors and scope cleanup

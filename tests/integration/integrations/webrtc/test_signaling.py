@@ -50,7 +50,7 @@ class Denied(Exception):
     pass
 
 
-@authenticated(error=Error(error=Denied, status=401, code="not_signed_in"))
+@authenticated(denied=Error(error=Denied, status=401, code="not_signed_in"))
 async def signed_in() -> User:
     return User(42)
 
@@ -316,7 +316,7 @@ async def test_connected_viewer_cannot_outlive_its_credentials() -> None:
     viewer = Viewer()
 
     @authenticated(
-        error=Error(error=Denied, status=401, code="not_signed_in"),
+        denied=Error(error=Denied, status=401, code="not_signed_in"),
         # smelt: ignore-next[tests/nondeterministic-data] -- The live socket must expire after admission and within the test deadline.
         expires_at=lambda user: time() + 2,
     )
@@ -352,7 +352,7 @@ async def test_connected_viewer_cannot_outlive_its_credentials() -> None:
 async def test_root_router_protects_and_prefixes_signaling() -> None:
     lifecycle: list[str] = []
 
-    @authenticated(error=Error(error=Denied, status=401, code="not_signed_in"))
+    @authenticated(denied=Error(error=Denied, status=401, code="not_signed_in"))
     async def session_cookie(connection: HTTPConnection) -> User:
         if "cookie" not in connection.headers:
             raise Denied

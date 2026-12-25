@@ -106,7 +106,7 @@ def test_application_catalog_reuses_composition_resolution() -> None:
         error=Missing, status=404, code="item_missing", title="Item missing"
     )
     app = Composition(
-        features=(Feature(name="items", errors=[missing]),),
+        features=(Feature(name="items", raises=[missing]),),
         errors=ErrorOptions(type_base="https://api.example.test/problems"),
     ).build(FastAPI())
     registry = app_registry(app)

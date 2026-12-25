@@ -299,7 +299,7 @@ def test_fastapi_validation_schemas_stay_while_a_response_references_them(
     async def endpoint(limit: int = Query(gt=0)) -> None:
         return None
 
-    registry.install(app, include_validation_error=status == "400")
+    registry.install(app, include_validation_errors=status == "400")
     document = app.openapi()
 
     validate(document)
@@ -446,6 +446,6 @@ def test_invalid_static_extension_example_fails_compilation() -> None:
 
 def test_validation_schema_is_not_added_when_normalization_is_disabled() -> None:
     app, registry = installed_app()
-    registry.install(app, include_validation_error=False)
+    registry.install(app, include_validation_errors=False)
 
     assert "RequestValidationProblem" not in app.openapi()["components"]["schemas"]

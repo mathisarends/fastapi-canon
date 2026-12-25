@@ -44,7 +44,7 @@ class User:
     pass
 
 
-@authenticated(error=Error(error=LoginRequired, status=401, code="login_required"))
+@authenticated(denied=Error(error=LoginRequired, status=401, code="login_required"))
 async def signed_in() -> User:
     return User()
 
@@ -75,7 +75,7 @@ def sonos(*providers: type[Provider], router: Router | None = None) -> Feature:
 
 def mounted() -> Feature:
     mount = McpMount(server=FastMCP("Plain"), namespace="plain")
-    return Feature(name="plain", providers=[ConfigProvider], mcp=[mount])
+    return Feature(name="plain", providers=[ConfigProvider], mcp_mounts=[mount])
 
 
 def test_tool_without_a_provider_fails_before_startup() -> None:

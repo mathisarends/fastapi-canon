@@ -73,7 +73,7 @@ class Services(Provider):
 missing = Error(error=ProjectMissing, status=404, code="project_missing")
 
 
-@authenticated(error=Error(error=LoginRequired, status=401, code="login_required"))
+@authenticated(denied=Error(error=LoginRequired, status=401, code="login_required"))
 def signed_in(connection: HTTPConnection) -> Account:
     if "access" not in connection.cookies:
         raise LoginRequired

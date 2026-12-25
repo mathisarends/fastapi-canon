@@ -802,7 +802,7 @@ def _inspect_gated_app(tmp_path: Path, output: str) -> str:
         class LoginRequired(Exception): ...
         class User: ...
 
-        @authenticated(error=Error(error=LoginRequired, status=401, code="login_required"))
+        @authenticated(denied=Error(error=LoginRequired, status=401, code="login_required"))
         async def signed_in() -> User:
             return User()
 

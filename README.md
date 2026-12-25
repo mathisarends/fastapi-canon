@@ -46,7 +46,7 @@ and WebSockets. [Errors guide →](https://github.com/mathisarends/fastapi-canon
 You decide how users log in. Canon makes sure the rule applies everywhere.
 
 ```python
-@authenticated(error=login_required)
+@authenticated(denied=login_required)
 async def signed_in(
     connection: HTTPConnection, auth: Inject[Authentication]
 ) -> Account:

@@ -178,7 +178,7 @@ def test_router_registry_collisions_are_rejected(scope: str) -> None:
             Router(raises=[FORBIDDEN, other])
         else:
             Composition(
-                features=(Feature(name="other", errors=[other]),),
+                features=(Feature(name="other", raises=[other]),),
                 router_factory=lambda: Router(
                     raises=[AUTHENTICATION_REQUIRED, FORBIDDEN]
                 ),

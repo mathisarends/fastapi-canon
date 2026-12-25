@@ -100,13 +100,13 @@ type Requirements = Gate | Sequence[Gate]
 
 def authenticated(
     *,
-    error: AnyError,
+    denied: AnyError,
     expires_at: Callable[[Any], float] | None = None,
     raises: Sequence[AnyError] = (),
 ) -> Callable[[Callable[..., object]], Gate]:
-    _validate_error(error, status=401)
+    _validate_error(denied, status=401)
     declared = tuple(
-        dict.fromkeys((error, *normalize_raises(raises, parameter="raises")))
+        dict.fromkeys((denied, *normalize_raises(raises, parameter="raises")))
     )
     if expires_at is not None and (
         not callable(expires_at) or inspect.iscoroutinefunction(expires_at)
@@ -123,7 +123,7 @@ def authenticated(
         ):
             raise ConfigurationError("expires_at= must return a finite Unix timestamp")
         if timestamp <= time():
-            raise error.error()
+            raise denied.error()
         return timestamp
 
     expiry = None if expires_at is None else deadline
@@ -383,4 +383,4 @@ def _name(function: _Check) -> str:
 
 def _validate_error(error: AnyError, *, status: int) -> None:
     if not isinstance(error, Error) or error.status != status:
-        raise ErrorConfigurationError(f"Expected an Error with status {status}")
+        raise ErrorConfigurationError(f"denied= expects an Error with status {status}")

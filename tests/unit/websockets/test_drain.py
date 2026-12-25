@@ -295,7 +295,7 @@ async def test_drain_rechecks_handshake_after_authentication_race():
             pass
 
         @authenticated(
-            error=Error(error=PermissionError, status=401, code="login_required")
+            denied=Error(error=PermissionError, status=401, code="login_required")
         )
         async def signed_in() -> Login:
             entered.set()

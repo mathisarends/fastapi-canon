@@ -72,7 +72,7 @@ async def test_composed_asgi_client_runs_auth_di_errors_and_cleanup(
     async def admitted() -> int:
         return 7
 
-    @authenticated(error=Error(error=SignInRequired, status=401, code="sign_in"))
+    @authenticated(denied=Error(error=SignInRequired, status=401, code="sign_in"))
     async def authenticate(
         socket: FastAPIWebSocket, admission: Annotated[int, Depends(admitted)]
     ) -> str:

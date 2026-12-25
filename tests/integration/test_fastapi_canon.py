@@ -89,7 +89,7 @@ def test_nested_routers_and_listed_errors_contribute_together() -> None:
     parent.include_router(child)
     root = Router()
     root.include_router(parent)
-    feature = Feature(name="items", routers=[root], errors=[missing])
+    feature = Feature(name="items", routers=[root], raises=[missing])
     app = Composition(features=[feature]).build(FastAPI())
 
     with TestClient(app) as client:
@@ -299,7 +299,7 @@ def websocket_failure_messages(accepted: bool, denial: bool) -> list[Message]:
         raise Missing
 
     app = Composition(
-        features=[Feature(name="socket", routers=[router], errors=[missing])]
+        features=[Feature(name="socket", routers=[router], raises=[missing])]
     ).build(FastAPI())
     messages: list[Message] = []
 

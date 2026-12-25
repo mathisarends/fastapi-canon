@@ -26,7 +26,7 @@ Omit these options when the defaults fit.
 
 ## Access and files
 
-- For shared access, put `requires=` on the parent router. Use `@authenticated`
+- For shared access, put `requires=` on the parent router. Use `@authenticated(denied=...)`
   to supply a typed identity and `@gate()` to check permissions. A gate that
   returns a class instead of `bool` supplies it through `Inject[T]`.
 - Use FastAPI `UploadFile` for multipart, `BinaryBody` for raw request bodies and

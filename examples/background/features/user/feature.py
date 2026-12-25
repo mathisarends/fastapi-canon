@@ -9,7 +9,7 @@ from .presentation.router import router
 feature = Feature(
     name="user",
     routers=[router],
-    background=[background],
+    jobs=[background],
     providers=[UserProvider],
     tables=[users, pending],
 )

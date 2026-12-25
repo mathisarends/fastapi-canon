@@ -16,7 +16,7 @@ bearer = HTTPBearer(
 )
 
 
-@authenticated(error=authentication_required)
+@authenticated(denied=authentication_required)
 async def signed_in(
     credentials: Annotated[
         HTTPAuthorizationCredentials | None,

@@ -78,7 +78,7 @@ class OrderProvider(Provider):
     count_orders = provide(CountOrders, scope=Scope.REQUEST)
 
 
-@authenticated(error=login_required)
+@authenticated(denied=login_required)
 async def signed_in(
     connection: HTTPConnection, authentication: Inject[Authentication]
 ) -> Identity:

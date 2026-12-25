@@ -65,7 +65,7 @@ def test_factory_error_mappings_and_helpers(
     global_declaration = declaration if location == "global" else ""
     local_declaration = declaration if location == "local" else "pass"
     listed = (
-        "feature = Feature(name='api', errors=[missing])"
+        "feature = Feature(name='api', raises=[missing])"
         if mapping == "registered"
         else ""
     )

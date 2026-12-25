@@ -25,7 +25,7 @@ class Missing(Exception):
 
 missing = Error(error=Missing, status=404, code="missing", title="Missing")
 router = Router()
-feature = Feature(name="api", routers=[router], errors=[missing])
+feature = Feature(name="api", routers=[router], raises=[missing])
 """
 
 
@@ -70,7 +70,7 @@ async def complete(service: Service) -> None:
 @pytest.mark.parametrize("shared", [False, True])
 @pytest.mark.parametrize("listed", [False, True])
 def test_shared_and_local_contracts(tmp_path: Path, shared: bool, listed: bool) -> None:
-    base = PRELUDE if listed else PRELUDE.replace(", errors=[missing]", "")
+    base = PRELUDE if listed else PRELUDE.replace(", raises=[missing]", "")
     prelude = (
         base.replace(
             "router = Router(",
@@ -255,13 +255,13 @@ def test_mro_uses_most_specific_registered_mapping(tmp_path: Path) -> None:
     report = analyze(
         tmp_path,
         PRELUDE.replace(
-            'feature = Feature(name="api", routers=[router], errors=[missing])', ""
+            'feature = Feature(name="api", routers=[router], raises=[missing])', ""
         ).replace("router = Router()", "")
         + """
 class Specific(Missing): pass
 specific = Error(error=Specific, status=409, code='specific', title='Specific')
 router = Router(raises=[missing])
-feature = Feature(name="api", routers=[router], errors=[specific])
+feature = Feature(name="api", routers=[router], raises=[specific])
 
 @router.get('/')
 def endpoint() -> None:
@@ -791,7 +791,7 @@ from fastapi_canon import authenticated, gate
 class Account: pass
 class LoginRequired(Exception): pass
 login = Error(error=LoginRequired, status=401, code="login_required")
-@authenticated(error=login)
+@authenticated(denied=login)
 async def signed_in() -> Account:
     raise LoginRequired()
 @gate(requires=signed_in)
@@ -817,7 +817,7 @@ from fastapi_canon import authenticated
 class Account: pass
 class LoginRequired(Exception): pass
 login = Error(error=LoginRequired, status=401, code="login_required")
-@authenticated(error=login, raises=[missing])
+@authenticated(denied=login, raises=[missing])
 async def signed_in() -> Account:
     raise Missing()
 secured = Router(requires=signed_in)
@@ -998,7 +998,7 @@ from fastapi_canon import Router, authenticated, gate
 class Account: pass
 class LookupFailed(Exception): pass
 
-@authenticated(error=errors.login_required)
+@authenticated(denied=errors.login_required)
 async def signed_in() -> Account:
     raise errors.LoginRequired()
 

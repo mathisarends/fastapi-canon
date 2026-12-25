@@ -848,7 +848,6 @@ class CheckContracts:
                 if isinstance(decorator, ast.Call):
                     self._gate_error(
                         decorator,
-                        "error" if kind == "fastapi_canon.authenticated" else "denied",
                         predicate.module,
                         operation=operation,
                         declared=declared,
@@ -886,7 +885,6 @@ class CheckContracts:
     def _gate_error(
         self,
         call: ast.Call,
-        keyword: str,
         module: str,
         *,
         operation: _CheckOperation,
@@ -894,7 +892,7 @@ class CheckContracts:
     ) -> None:
         if any(item.arg is None for item in call.keywords):
             self._unknown(operation, "expanded keyword arguments may change the gate")
-        error = keyword_value(call, keyword)
+        error = keyword_value(call, "denied")
         if error is not None:
             declared.update(
                 self._errors(ast.List(elts=[error], ctx=ast.Load()), module, operation)

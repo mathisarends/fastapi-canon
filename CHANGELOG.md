@@ -109,6 +109,15 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
 | `Feature(webrtc=[video])` | `Feature(routers=[router])`. Remove duplicate prefixes, gates and errors. |
 | Viewer group from `Feature.name` | Set `Router(namespace=...)` to retain that group. Read the full ID from `webrtc.json` session `name`. |
 
+- Rename [feature arguments](docs/05-composition.md#integrations) and attributes
+  `errors`, `mcp` and `background` to `raises`, `mcp_mounts` and `jobs`, respectively.
+  Keep `Composition(errors=..., mcp=...)` and `build(app, background=...)`.
+- Replace `@authenticated(error=login_required)` with
+  `@authenticated(denied=login_required)`. Keep `Error(error=ExceptionClass, ...)`.
+- On `ErrorOptions` and `ErrorRegistry.install()`, replace
+  `include_validation_error` and `include_unhandled_error` with
+  `include_validation_errors` and `include_unhandled_errors`.
+
 ### Added
 
 - Install `fastapi-canon[settings]` and inherit from

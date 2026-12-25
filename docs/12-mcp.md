@@ -77,7 +77,7 @@ portfolio_feature = Feature(
     name="portfolio",
     routers=[router],
     providers=[PortfolioProvider],
-    mcp=[McpMount(server=skills, namespace="portfolio")],
+    mcp_mounts=[McpMount(server=skills, namespace="portfolio")],
 )
 ```
 

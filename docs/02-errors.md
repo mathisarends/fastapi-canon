@@ -99,7 +99,7 @@ lookup or permission check and its errors on an [access gate](05-composition.md#
 Use router-level `raises=` when only the errors are shared. Add errors specific
 to one operation on its decorator.
 
-Use `Feature(errors=[...])` for runtime mappings such as global dependency
+Use `Feature(raises=[...])` for runtime mappings such as global dependency
 failures. The problem schemas appear in OpenAPI under `components.schemas`.
 Use `raises=` to link them to an operation's responses so generated clients
 can identify its specific problem types.
@@ -118,9 +118,9 @@ your own handler:
 
 | Flag | With `False` |
 | --- | --- |
-| `include_validation_error` | FastAPI's 422 response |
+| `include_validation_errors` | FastAPI's 422 response |
 | `include_http_exceptions` | FastAPI's `HTTPException` response |
-| `include_unhandled_error` | No handler for `Exception` |
+| `include_unhandled_errors` | No handler for `Exception` |
 
 ## A readiness 503
 

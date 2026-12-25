@@ -59,7 +59,7 @@ def application(
         name="portfolio",
         routers=routers,
         providers=[lambda: Services(events, identifier_prefix=f"{path}:")],
-        mcp=mounts,
+        mcp_mounts=mounts,
     )
     options = Mcp(path=path, **settings)
     return Composition(features=[feature], mcp=options).build(FastAPI(title="Maximus"))

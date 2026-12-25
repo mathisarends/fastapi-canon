@@ -37,7 +37,7 @@ def analyze(
                 "router = Router()",
                 "missing = Error(error=Missing, status=404, code='missing', title='Missing')\n"
                 "router = Router()\n"
-                "feature = Feature(name='api', routers=[router], errors=[missing])",
+                "feature = Feature(name='api', routers=[router], raises=[missing])",
             )
         if mapping == "declared":
             body = body.replace(

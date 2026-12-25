@@ -47,7 +47,7 @@ def expiring_app(*, middleware=()):
         await asyncio.Future()
 
     @authenticated(
-        error=Error(error=PermissionError, status=401, code="login_required"),
+        denied=Error(error=PermissionError, status=401, code="login_required"),
         expires_at=lambda login: FUTURE,
     )
     async def signed_in() -> Login:

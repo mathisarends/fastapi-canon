@@ -64,14 +64,14 @@ def test_feature_requires_a_diagnostic_name(name: str) -> None:
 @pytest.mark.parametrize(
     ("errors", "message"),
     [
-        ("missing", "errors must be a sequence"),
+        ("missing", "raises must be a sequence"),
         ([object()], "Error instance"),
-        (ErrorRegistry(errors=[]), "errors must be a sequence"),
+        (ErrorRegistry(errors=[]), "raises must be a sequence"),
     ],
 )
 def test_feature_errors_accept_only_error_lists(errors: object, message: str) -> None:
     with pytest.raises(FeatureConfigurationError, match=message):
-        Feature(name="items", errors=errors)  # type: ignore[arg-type]  # Verify invalid runtime declarations.
+        Feature(name="items", raises=errors)  # type: ignore[arg-type]  # Verify invalid runtime declarations.
 
 
 def test_composition_rejects_duplicate_feature_names() -> None:
@@ -562,7 +562,7 @@ def test_error_registries_are_merged_for_runtime_and_openapi() -> None:
         raise NotFoundError
 
     app = Composition(
-        features=(Feature(name="items", routers=[router], errors=[error]),),
+        features=(Feature(name="items", routers=[router], raises=[error]),),
         errors=ErrorOptions(type_base="https://example.test/problems"),
     ).build(FastAPI())
 
@@ -612,14 +612,14 @@ def test_replace_keeps_explicit_errors_and_follows_replaced_routers() -> None:
     declared = Error(error=RouterDeclaredError, status=409, code="item_conflict")
     router = Router()
     router.get("/items", operation_id="items.list", raises=[declared])(lambda: None)
-    feature = Feature(name="items", routers=[router], errors=[listed])
+    feature = Feature(name="items", routers=[router], raises=[listed])
 
     without_providers = replace(feature, providers=())
     without_routers = replace(feature, routers=())
 
     assert without_providers == feature
     assert set(without_providers.error_registry or ()) == {listed, declared}
-    assert without_routers.errors == (listed,)
+    assert without_routers.raises == (listed,)
     assert tuple(without_routers.error_registry or ()) == (listed,)
 
 
@@ -705,11 +705,11 @@ def test_error_collision_does_not_install_routers() -> None:
                 Feature(
                     name="first",
                     routers=[router],
-                    errors=[first],
+                    raises=[first],
                 ),
                 Feature(
                     name="second",
-                    errors=[second],
+                    raises=[second],
                 ),
             ),
             errors=ErrorOptions(type_base="https://example.test/problems"),

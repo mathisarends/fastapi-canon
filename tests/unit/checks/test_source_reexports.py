@@ -36,7 +36,7 @@ def test_reexported_router_keeps_its_error_contract(
     (package / "__init__.py").write_text(
         "from .router import router\n", encoding="utf-8"
     )
-    catalog = "catalog = Feature(name='app', errors=[missing])"
+    catalog = "catalog = Feature(name='app', raises=[missing])"
     arguments = "raises=[missing]" if contract == "declared" else ""
     (package / "router.py").write_text(
         dedent(f"""
