@@ -82,6 +82,20 @@ async def talk(
 - Each message is one frame. Canon adds no framing, so put metadata such as
   sequence numbers in your own header.
 
+For a single read, catch `InputEnded` when the client finishes without a
+further frame. The output side can still send a reply.
+
+```python
+from fastapi_canon.websockets import BinaryInput, InputEnded
+
+
+async def first_frame(frames: BinaryInput) -> bytes | None:
+    try:
+        return await frames.receive()
+    except InputEnded:
+        return None
+```
+
 ## Path variables
 
 Other handler parameters are path variables. Canon validates them before accepting

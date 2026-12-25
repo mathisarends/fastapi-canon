@@ -19,7 +19,7 @@ from fastapi_canon.integrations.webrtc import (
     WebRTC,
     signaling_peer,
 )
-from fastapi_canon.websockets.connection import Disconnect
+from fastapi_canon.websockets import Disconnect
 from fastapi_canon.websockets.testing import HandshakeRejected, InMemorySocketFactory
 from tests.fixtures.server import serve
 from tests.fixtures.webrtc import Viewer

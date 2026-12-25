@@ -298,6 +298,12 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   and `WebRTC`. Use `Instrumentation` and `McpMount` for feature contributions.
   Replace imports of `WebSocketSettings` with `from fastapi_canon import WebSocket`.
   Runtime signatures use forward references for optional integrations.
+- Catch `Disconnect` and `InputEnded` from `fastapi_canon.websockets`. Import
+  test helpers explicitly from `fastapi_canon.websockets.testing`.
+  In `websockets.codegen.bindings` use `BindingContext`, `ProtocolBinding` and
+  `SocketBinding`. Use `str` for a protocol name. Replace `bind_sockets` and
+  `load_binding` with the target's `bindings` list. Register plugins in the
+  `fastapi_canon.websockets.socket_bindings` group instead of importing `ENTRY_POINT_GROUP`.
 
 ### Added
 

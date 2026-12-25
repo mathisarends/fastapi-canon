@@ -10,15 +10,13 @@ from fastapi_canon.websockets import (
     BinaryOutput,
     Connection,
     ConnectionClose,
+    InputEnded,
     Limits,
 )
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 from fastapi_canon.websockets.groups import binary_stream
-from fastapi_canon.websockets.streams import (
-    InputEnded,
-    StreamDirection,
-)
+from fastapi_canon.websockets.streams import StreamDirection
 
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websocket_calls import group_of

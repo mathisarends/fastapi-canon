@@ -15,12 +15,9 @@ from fastapi_canon.routing import (
     admission_scope,
     finish_admission,
 )
+from fastapi_canon.websockets import Disconnect
 from fastapi_canon.websockets.closing import CLOSE_CODES, close_reason
-from fastapi_canon.websockets.connection import (
-    ConnectionClose,
-    Disconnect,
-    Handshake,
-)
+from fastapi_canon.websockets.connection import ConnectionClose, Handshake
 from fastapi_canon.websockets.endpoints import AnyEndpoint
 from fastapi_canon.websockets.middleware import (
     Middleware,

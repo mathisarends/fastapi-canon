@@ -32,7 +32,6 @@ def websocket_transport(
         TypeScriptClientOptions,
         build_ir,
     )
-    from fastapi_canon.websockets.codegen.bindings import load_binding
     from fastapi_canon.websockets.codegen.ir import (
         BinaryStreamDecl,
         MessageStreamDecl,
@@ -42,6 +41,7 @@ def websocket_transport(
         named_error_codes,
         named_types,
     )
+    from fastapi_canon.websockets.codegen.options import load_binding
     from fastapi_canon.websockets.codegen.typescript import (
         call_signature,
         render_files,

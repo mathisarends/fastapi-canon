@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi_canon.codegen import python_identifier as identifier
 from fastapi_canon.codegen import schema_name
-from fastapi_canon.websockets.codegen.bindings import SocketBinding, SocketProtocolName
+from fastapi_canon.websockets.codegen.bindings import SocketBinding
 from fastapi_canon.websockets.codegen.ir import (
     BinaryStreamDecl,
     ConnectionDecl,
@@ -17,7 +17,10 @@ from fastapi_canon.websockets.codegen.ir import (
     SocketDecl,
     TypeExpr,
 )
-from fastapi_canon.websockets.codegen.options import PythonClientOptions
+from fastapi_canon.websockets.codegen.options import (
+    PythonClientOptions,
+    SocketProtocolName,
+)
 
 from .annotations import parameter_annotation, type_alias, type_annotation
 from .naming import api_class_name, constant

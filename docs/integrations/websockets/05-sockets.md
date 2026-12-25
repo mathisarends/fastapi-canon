@@ -250,6 +250,7 @@ Write a binding to wrap the default `Socket` in a protocol session.
 ```python
 from fastapi_canon.websockets.codegen.bindings import (
     BindingContext,
+    ProtocolBinding,
     SocketBinding,
 )
 
@@ -263,7 +264,7 @@ class CalcBinding:
         return SocketBinding("calc", TYPESCRIPT_SOURCE, "openCalc", "CalcSession")
 
 
-BINDING = CalcBinding()
+BINDING: ProtocolBinding = CalcBinding()
 ```
 
 Import binding types from `<package>.websocket.bindings.<module>` in Python

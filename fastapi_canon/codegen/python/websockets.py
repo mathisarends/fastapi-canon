@@ -54,7 +54,6 @@ def websocket_transport(
     from fastapi_canon.websockets.codegen import (
         build_ir as websocket_ir,
     )
-    from fastapi_canon.websockets.codegen.bindings import load_binding
     from fastapi_canon.websockets.codegen.ir import (
         BinaryStreamDecl,
         MessageStreamDecl,
@@ -63,6 +62,7 @@ def websocket_transport(
         connect_variables,
         named_error_codes,
     )
+    from fastapi_canon.websockets.codegen.options import load_binding
     from fastapi_canon.websockets.codegen.python import (
         python_path,
         render_files,

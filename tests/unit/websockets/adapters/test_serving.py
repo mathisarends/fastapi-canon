@@ -28,10 +28,10 @@ from fastapi_canon.websockets import (
     BinaryOutput,
     Connection,
     ConnectionClose,
+    Disconnect,
     Socket,
 )
 from fastapi_canon.websockets.adapters.serving import FastApiSocket
-from fastapi_canon.websockets.connection import Disconnect
 from pydantic import BaseModel
 from starlette.requests import HTTPConnection
 from starlette.testclient import WebSocketDenialResponse

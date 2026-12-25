@@ -10,11 +10,7 @@ from fastapi_canon.codegen import (
     schema_name,
     typescript_identifier,
 )
-from fastapi_canon.websockets.codegen.bindings import (
-    SocketBinding,
-    SocketProtocolName,
-    bind_sockets,
-)
+from fastapi_canon.websockets.codegen.bindings import SocketBinding
 from fastapi_canon.websockets.codegen.ir import (
     ClientIr,
     EnumDecl,
@@ -30,7 +26,11 @@ from fastapi_canon.websockets.codegen.names import (
     walk_namespaces,
     walk_namespaces_postorder,
 )
-from fastapi_canon.websockets.codegen.options import TypeScriptClientOptions
+from fastapi_canon.websockets.codegen.options import (
+    SocketProtocolName,
+    TypeScriptClientOptions,
+    bind_sockets,
+)
 from fastapi_canon.websockets.codegen.templating import render_template
 
 from .naming import (

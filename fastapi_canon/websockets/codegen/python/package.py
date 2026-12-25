@@ -1,7 +1,6 @@
-from fastapi_canon.websockets.codegen.bindings import bind_sockets
 from fastapi_canon.websockets.codegen.ir import ClientIr
 from fastapi_canon.websockets.codegen.names import client_view
-from fastapi_canon.websockets.codegen.options import PythonClientOptions
+from fastapi_canon.websockets.codegen.options import PythonClientOptions, bind_sockets
 
 from .client import render_api, render_client
 from .exports import render_namespaces_init, render_package_init
