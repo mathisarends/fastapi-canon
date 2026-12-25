@@ -430,8 +430,11 @@ async def test_malformed_gate_input_rejects_before_credentials_and_subscription(
     ).build(FastAPI())
     async with asyncio.timeout(10), serve(app) as base:
         with pytest.raises(InvalidStatus) as rejected:
-            await connect(f"{base}/watch/malformed")
-        assert rejected.value.response.status_code == 403
+            await connect(f"{base}/watch/private-token-123")
+        denial = rejected.value.response
+        assert denial.status_code == 422
+        assert json.loads(denial.body)["code"] == "validation_error"
+        assert b"private-token" not in denial.body
         assert effects == []
         async with connect(f"{base}/watch/42") as client:
             await client.recv()

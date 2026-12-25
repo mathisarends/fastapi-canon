@@ -2,8 +2,15 @@ from collections.abc import Callable
 from typing import cast
 
 import pytest
-from fastapi import APIRouter, FastAPI, HTTPException, Query
-from fastapi.exceptions import RequestValidationError
+from fastapi import (
+    APIRouter,
+    FastAPI,
+    HTTPException,
+    Query,
+    WebSocket,
+    WebSocketDisconnect,
+)
+from fastapi.exceptions import RequestValidationError, WebSocketRequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, Field, field_validator
@@ -315,7 +322,12 @@ def test_install_rejects_custom_domain_handler() -> None:
 
 @pytest.mark.parametrize(
     "exception_class",
-    [StarletteHTTPException, RequestValidationError, Exception],
+    [
+        StarletteHTTPException,
+        RequestValidationError,
+        WebSocketRequestValidationError,
+        Exception,
+    ],
 )
 def test_install_rejects_custom_framework_handler(
     exception_class: type[Exception],
@@ -387,3 +399,20 @@ def test_install_accepts_route_from_merged_feature_registry() -> None:
     }
     schema = app.openapi()["components"]["schemas"]["SessionNotFoundProblem"]
     assert schema["properties"]["type"]["const"] == response.json()["type"]
+
+
+def test_disabling_validation_problems_still_redacts_default_socket_denials() -> None:
+    app = FastAPI()
+
+    @app.websocket("/events")
+    async def events(socket: WebSocket, token: int) -> None:
+        pytest.fail("invalid inputs should block the handshake")
+
+    make_registry().install(app, include_validation_errors=False)
+    with (
+        TestClient(app) as client,
+        pytest.raises(WebSocketDisconnect) as denied,
+        client.websocket_connect("/events?token=sensitive-token"),
+    ):
+        pytest.fail("the handshake was accepted")
+    assert (denied.value.code, denied.value.reason) == (1008, "validation_error")

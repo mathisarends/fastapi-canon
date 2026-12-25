@@ -120,6 +120,11 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
 
 #### Error codes and validation
 
+- Treat invalid WebSocket handshake inputs as 422 problems where HTTP denials
+  are supported. Handle `1008` with reason `validation_error` on the close path.
+  To keep a custom `WebSocketRequestValidationError` handler, disable
+  `include_validation_errors` and redact rejected values in your handler.
+
 - Regenerate contracts and clients and update [built-in error](docs/02-errors.md#built-in-errors)
   checks. Replace `internal_server_error` with `internal_error` and both
   `request_validation_error` and `invalid_params` with `validation_error`.

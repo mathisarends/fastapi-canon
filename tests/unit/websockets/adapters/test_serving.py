@@ -714,3 +714,25 @@ async def _socket_failing_with(error: Exception) -> FastApiSocket:
     websocket = FastAPIWebSocket(scope, receive, send)
     await websocket.accept()
     return FastApiSocket(websocket)
+
+
+@pytest.mark.parametrize("endpoint", ["events", "terminal", "output"])
+async def test_invalid_handshake_inputs_do_not_reach_asgi_close_reasons(
+    endpoint: str,
+) -> None:
+    app = job_app()
+    raw = RawConnection("/jobs/private-token-123/" + endpoint)
+    async with asyncio.timeout(3), app.router.lifespan_context(app):
+        await raw.run(app)
+    assert raw.messages == [
+        {"type": "websocket.close", "code": 1008, "reason": "validation_error"}
+    ]
+
+
+@pytest.mark.parametrize("endpoint", ["events", "terminal", "output"])
+def test_handshake_validation_denials_are_safe_problems(endpoint: str) -> None:
+    denied = denied_handshake(job_app(), "/jobs/private-token-123/" + endpoint)
+    assert denied.status_code == 422
+    assert denied.json()["code"] == "validation_error"
+    assert denied.json()["issues"][0]["path"] == ["path", "job_id"]
+    assert "private-token" not in denied.text
