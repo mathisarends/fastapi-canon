@@ -10,7 +10,7 @@ from structlog.typing import EventDict, Processor, WrappedLogger
 
 from fastapi_canon.service import Service
 
-from .config import Logging, Redaction
+from .config import LoggingConfig, Redaction
 from .tracing import trace_fields
 
 APPLICATION_LOGGER = "fastapi_canon.app"
@@ -27,7 +27,7 @@ _ACCESS_FIELDS = (
 
 
 def formatter_factory(
-    config: Logging, service: Service
+    config: LoggingConfig, service: Service
 ) -> Callable[[], ProcessorFormatter]:
     return partial(
         _formatter,
