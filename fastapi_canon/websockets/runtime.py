@@ -33,6 +33,8 @@ async def _serve_websocket(
     opened = await accept_connection(
         endpoint, socket, options, path_model=endpoint.path_model
     )
+    if opened is None:
+        return
     async with accepted(socket, opened.connection):
         await opened.notify("connection_opened", opened.connection)
         websocket_session = CallSession(opened, endpoint.limits)
@@ -45,6 +47,8 @@ async def _serve_stream(
     opened = await accept_connection(
         endpoint, socket, options, path_model=endpoint.stream.path_model
     )
+    if opened is None:
+        return
     async with accepted(socket, opened.connection):
         await opened.notify("connection_opened", opened.connection)
         async with (
@@ -62,6 +66,8 @@ async def _serve_socket(
     opened = await accept_connection(
         endpoint, socket, options, path_model=endpoint.socket.path_model
     )
+    if opened is None:
+        return
     async with accepted(socket, opened.connection):
         await opened.notify("connection_opened", opened.connection)
         socket_session = SocketSession(opened, endpoint.limits)
