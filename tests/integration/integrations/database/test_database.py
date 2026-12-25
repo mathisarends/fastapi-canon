@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from dishka import AsyncContainer, Provider, Scope, provide
+from dishka import Provider, Scope, provide
 from dishka.integrations.fastapi import DishkaRoute, FromDishka, inject
 from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
@@ -277,10 +277,6 @@ async def test_service_scopes_use_fresh_sessions_and_commit_before_returning(
 
     class Services(Provider):
         writer = provide(Writer, scope=Scope.REQUEST)
-
-        @provide(scope=Scope.APP)
-        def writer_scope(self, container: AsyncContainer) -> ServiceScope[Writer]:
-            return ServiceScope(container, Writer)
 
     app = Composition(
         features=[Feature(name="services", providers=[Services])],

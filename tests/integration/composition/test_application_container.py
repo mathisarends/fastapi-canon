@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 import pytest
-from dishka import AsyncContainer, Provider, Scope, provide
+from dishka import Provider, Scope, provide
 from dishka.exceptions import NoFactoryError
 from fastapi import APIRouter, FastAPI
 
@@ -47,10 +47,6 @@ class ScopedGreetingProvider(Provider):
     @provide(scope=Scope.REQUEST)
     def greeting(self) -> Greeting:
         return Greeting("scoped")
-
-    @provide(scope=Scope.APP)
-    def greeting_scope(self, container: AsyncContainer) -> ServiceScope[Greeting]:
-        return ServiceScope(container, Greeting)
 
 
 def _finalized_resource(events: list[str]) -> Provider:

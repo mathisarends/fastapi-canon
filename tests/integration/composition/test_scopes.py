@@ -77,10 +77,6 @@ def test_overlapping_streams_open_fresh_scopes_with_their_own_actor() -> None:
             finally:
                 resource.closed = True
 
-        @provide(scope=Scope.APP)
-        def reads(self, container: AsyncContainer) -> ServiceScope[Read]:
-            return ServiceScope(container, Read)
-
     router = Router(requires=signed_in, websocket=WebSocket("/ws"))
 
     @router.get("/events", response_class=EventSourceResponse)
@@ -133,8 +129,12 @@ async def test_scoped_worker_uses_the_overridden_use_case() -> None:
     results: list[str] = []
 
     @background.task()
-    async def listen(read: Inject[Scoped[Read]]) -> None:
+    async def listen(
+        read: Inject[Scoped[Read]], services: Inject[ServiceScope[Read]]
+    ) -> None:
         results.append(await read())
+        async with services() as service:
+            results.append(await service())
 
     services = Provider(scope=Scope.REQUEST)
     services.provide(Read)
@@ -144,7 +144,7 @@ async def test_scoped_worker_uses_the_overridden_use_case() -> None:
     composition = Composition(features=[feature])
     async with asyncio.timeout(5):
         await composition.override(replacement).run_background()
-    assert results == ["replacement"]
+    assert results == ["replacement", "replacement"]
 
 
 @pytest.mark.parametrize("override", [False, True])
@@ -164,6 +164,10 @@ async def test_scoped_alias_respects_explicit_component_bindings(
         def custom(self, container: AsyncContainer) -> Scoped[Read]:
             return Scoped(container, Read, component="named")
 
+        @provide(scope=Scope.APP)
+        def services(self, container: AsyncContainer) -> ServiceScope[Read]:
+            return ServiceScope(container, Read, component="named")
+
     services = Provider(scope=Scope.REQUEST)
     services.provide(Read)
     named = Provider(component="named", scope=Scope.REQUEST)
@@ -179,10 +183,18 @@ async def test_scoped_alias_respects_explicit_component_bindings(
         explicit = await container.get(Scoped[Read])
         automatic = await container.get(Scoped[Read], component="named")
         assert await explicit() == await automatic() == "named"
+        readers = await container.get(ServiceScope[Read])
+        linked = await container.get(ServiceScope[Read], component="named")
+        async with readers() as first, linked() as second:
+            assert isinstance(first, Named) and isinstance(second, Named)
+            assert first is not second
 
 
 @pytest.mark.parametrize("binding", ["missing", "action", "context"])
-def test_scoped_worker_rejects_unavailable_use_cases(binding: str) -> None:
+@pytest.mark.parametrize("scoped", [False, True])
+def test_scoped_worker_rejects_unavailable_use_cases(
+    binding: str, scoped: bool
+) -> None:
     class Actor:
         pass
 
@@ -204,9 +216,17 @@ def test_scoped_worker_rejects_unavailable_use_cases(binding: str) -> None:
         )
     background = Background()
 
-    @background.task()
-    async def listen(read: Inject[Scoped[Read]]) -> None:
-        await read()
+    if scoped:
+
+        @background.task()
+        async def listen(read: Inject[Scoped[Read]]) -> None:
+            await read()
+    else:
+
+        @background.task()
+        async def listen_with_scope(readers: Inject[ServiceScope[Read]]) -> None:
+            async with readers() as reader:
+                await reader()
 
     feature = Feature(name="jobs", providers=[services], jobs=[background])
     with pytest.raises(FeatureConfigurationError, match=r"listen.*APP"):

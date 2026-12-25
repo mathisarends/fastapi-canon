@@ -115,9 +115,12 @@ def _is_async_use_case(use_case: type) -> bool:
 @dataclass(frozen=True, slots=True)
 class _ScopedFactory:
     target: DependencyKey
+    wrapper: type[Scoped[object]] | type[ServiceScope[object]]
 
-    def __call__(self, container: AsyncContainer) -> Scoped[object]:
-        return Scoped(
+    def __call__(
+        self, container: AsyncContainer
+    ) -> Scoped[object] | ServiceScope[object]:
+        return self.wrapper(
             container, self.target.type_hint, component=self.target.component or ""
         )
 
@@ -157,17 +160,22 @@ def scoped_factories(
         )
     factories = {}
     for target in available | aliases.keys():
-        use_case = target.type_hint
-        if not isinstance(use_case, type) or not _is_async_use_case(use_case):
+        service = target.type_hint
+        if not isinstance(service, type):
             continue
         source = target
         seen: set[DependencyKey] = set()
         while source in aliases and source not in seen:
             seen.add(source)
             source = aliases[source]
-        if source in available:
-            key = target.replace(Scoped[use_case])  # type: ignore[valid-type]  # The registered class forms a runtime Dishka key.
-            factories[key] = _ScopedFactory(target)
+        if source not in available:
+            continue
+        wrappers = (
+            (ServiceScope, Scoped) if _is_async_use_case(service) else (ServiceScope,)
+        )
+        for wrapper in wrappers:
+            key = target.replace(wrapper[service])
+            factories[key] = _ScopedFactory(target, wrapper)
     return factories
 
 

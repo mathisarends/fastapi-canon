@@ -3,7 +3,7 @@
 from collections.abc import AsyncIterator
 from typing import Annotated, Literal
 
-from dishka import AsyncContainer, Provider, Scope, provide
+from dishka import Provider, Scope, provide
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel, Field
@@ -59,10 +59,6 @@ class RunProvider(Provider):
     @provide(scope=Scope.REQUEST)
     def run_service(self) -> RunService:
         return RunService()
-
-    @provide(scope=Scope.APP)
-    def run_scope(self, container: AsyncContainer) -> ServiceScope[RunService]:
-        return ServiceScope(container, RunService)
 
 
 authentication_required = Error(

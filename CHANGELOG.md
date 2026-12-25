@@ -323,6 +323,9 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
 
 ### Added
 
+- Inject `ServiceScope[T]` for a registered service class without declaring
+  another provider. Use `async with services() as service:` to share one
+  request scope across calls. Explicit scope providers still take precedence.
 - Install `fastapi-canon[settings]` and inherit from
   [`fastapi_canon.integrations.settings.Settings`](docs/10-observability.md#protect-application-events)
   to register `SecretStr` and `SecretBytes` values automatically. Validation
