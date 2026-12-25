@@ -74,7 +74,7 @@ group them as `client.tasks.create(...)`.
 database to exercise the task routes and public `/health` endpoint.
 
 ```python
-from fastapi_canon.integrations.database import Database
+from fastapi_canon.integrations import Database
 
 from app.main import composition, create_app
 

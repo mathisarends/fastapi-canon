@@ -8,7 +8,7 @@ from typing import cast
 from fastapi_canon.configuration import configured_app, read_configuration
 from fastapi_canon.errors import ConfigurationError
 
-from .generators import (
+from .registry import (
     HttpClient,
     SdkTransport,
     TargetConfig,

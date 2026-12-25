@@ -19,8 +19,8 @@ from sqlalchemy.pool import QueuePool
 
 from fastapi_canon import Composition, Feature
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.database import Database
-from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
+from fastapi_canon.integrations import Database, Telemetry
+from fastapi_canon.integrations.opentelemetry import SdkProviders
 from fastapi_canon.integrations.opentelemetry.sqlalchemy import (
     SqlAlchemyEngines,
     instrument_sqlalchemy,

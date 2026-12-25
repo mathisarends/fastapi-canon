@@ -1,4 +1,4 @@
-from fastapi_canon.codegen.generators import TargetConfig
+from fastapi_canon.codegen import TargetConfig
 from fastapi_canon.codegen.identifiers import python_identifier
 from fastapi_canon.codegen.openapi import PythonModels
 from fastapi_canon.codegen.templating import python_import

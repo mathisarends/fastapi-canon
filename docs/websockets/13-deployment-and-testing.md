@@ -50,7 +50,7 @@ routes, including authentication, middleware and Dishka scopes:
 ```python
 from fastapi import FastAPI
 from fastapi_canon import Composition, Feature, Router
-from fastapi_canon.websockets.testing import WebSocketTestClient
+from fastapi_canon.testing import WebSocketTestClient
 
 system = Router(namespace="system")
 
@@ -114,7 +114,8 @@ or a browser.
 `SocketFaults` controls one direction of an in-memory socket:
 
 ```python
-from fastapi_canon.websockets.testing import InMemorySocket, SocketFaults
+from fastapi_canon.testing import SocketFaults
+from fastapi_canon.websockets.testing import InMemorySocket
 
 socket = InMemorySocket(
     "/ws",
@@ -139,11 +140,8 @@ socket.server_to_client.hold()
 ```python
 from tasks_client import TasksClient, WebSocketOptions
 
-from fastapi_canon.websockets.testing import (
-    HandshakeRejected,
-    InMemoryClientSocket,
-    InMemorySocketFactory,
-)
+from fastapi_canon.testing import InMemorySocketFactory
+from fastapi_canon.websockets.testing import HandshakeRejected, InMemoryClientSocket
 
 
 def configure(socket, attempt):

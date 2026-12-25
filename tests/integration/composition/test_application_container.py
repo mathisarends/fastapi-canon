@@ -10,7 +10,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi_canon import Composition, Feature, ServiceScope
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration, ProviderContext
-from fastapi_canon.integrations.opentelemetry import Telemetry
+from fastapi_canon.integrations import Telemetry
 
 
 @dataclass(frozen=True)

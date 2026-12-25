@@ -8,7 +8,7 @@ Structured JSON logs with request IDs and masked secrets.
 import structlog
 from fastapi import FastAPI
 from fastapi_canon import Composition
-from fastapi_canon.logging import Logging
+from fastapi_canon.integrations import Logging
 
 logger = structlog.get_logger(__name__)
 app = Composition(service="tasks", logging=Logging()).build(FastAPI())
@@ -24,7 +24,7 @@ Records of one request share a `request_id`, returned in `X-Request-ID`. Add fie
 `structlog.contextvars.bind_contextvars(run_id=run.id)`.
 
 ```python
-from fastapi_canon.logging import Logging, RequestLogging
+from fastapi_canon.integrations import Logging, RequestLogging
 
 logs = Logging(
     format="console",
@@ -49,7 +49,7 @@ app = Composition(service="tasks", logging=logs).build(FastAPI())
 
 ```python
 from fastapi_canon import Composition, Service
-from fastapi_canon.logging import Logging
+from fastapi_canon.integrations import Logging
 
 service = Service(name="tasks", version="1.4.2", environment="production")
 logs = Logging(stream="stderr", fields={"schema_version": 1})
@@ -62,7 +62,7 @@ Install `fastapi-canon[settings]`. Loading `Settings` masks its secrets in every
 
 ```python
 from pydantic import SecretStr
-from fastapi_canon.integrations.settings import Settings
+from fastapi_canon.integrations import Settings
 
 
 class BrokerSettings(Settings, env_prefix="BROKER_"):
@@ -77,7 +77,7 @@ shorter than eight characters are not masked. Add your own rules:
 
 ```python
 import re
-from fastapi_canon.logging import Logging, Redaction
+from fastapi_canon.integrations import Logging, Redaction
 
 logs = Logging(
     include_extra=["attempt"],
@@ -124,7 +124,7 @@ async def execute(run: Run, execute_run: Inject[ExecuteRun]) -> None:
 Activate logging outside a composition:
 
 ```python
-from fastapi_canon.logging import Logging
+from fastapi_canon.integrations import Logging
 
 logs = Logging(exclusive=True)
 

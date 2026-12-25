@@ -25,12 +25,8 @@ from sqlmodel import Field, SQLModel
 
 from fastapi_canon import Composition, Feature
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.integrations.database import (
-    AlembicMigrations,
-    Database,
-    MigrationError,
-    installed_database,
-)
+from fastapi_canon.integrations import AlembicMigrations, Database
+from fastapi_canon.integrations.database import MigrationError, installed_database
 
 
 async def test_generated_sqlmodel_revision_runs_with_the_rendered_string_type(

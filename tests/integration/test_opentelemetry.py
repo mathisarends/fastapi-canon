@@ -21,11 +21,8 @@ from starlette.types import Scope as ASGIScope
 import fastapi_canon.integrations.opentelemetry as telemetry_api
 from fastapi_canon import Composition, Error, ErrorOptions, Feature, Router, WebSocket
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.opentelemetry import (
-    Instrumentation,
-    SdkProviders,
-    Telemetry,
-)
+from fastapi_canon.integrations import Instrumentation, Telemetry
+from fastapi_canon.integrations.opentelemetry import SdkProviders
 from tests.fixtures.telemetry import SpanCapture
 
 
@@ -865,7 +862,8 @@ def test_globals_set_in_lifespan_are_resolved_lazily() -> None:
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
         from fastapi_canon import Composition, Feature
-        from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
+        from fastapi_canon.integrations import Telemetry
+        from fastapi_canon.integrations.opentelemetry import SdkProviders
         from tests.fixtures.telemetry import SpanCapture
         from opentelemetry import trace
 
@@ -952,7 +950,8 @@ def test_declarations_and_disabled_composition_import_no_otel_runtime() -> None:
         for name in tuple(sys.modules):
             if name.startswith("opentelemetry"):
                 del sys.modules[name]
-        from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry, Instrumentation
+        from fastapi_canon.integrations import Telemetry, Instrumentation
+        from fastapi_canon.integrations.opentelemetry import SdkProviders
         class Port:
             async def run(self): pass
         class Dependencies(Provider):

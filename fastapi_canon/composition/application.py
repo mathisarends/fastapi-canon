@@ -24,12 +24,12 @@ from .bundle import (
 from .configuration import (
     CompositionConfig,
     OverrideSource,
+    TestSettings,
     composition_service,
     error_options,
     extend_overrides,
     requested_integrations,
     root_factory,
-    unique_overrides,
 )
 from .feature import (
     ErrorOptions,
@@ -49,6 +49,8 @@ from .runtime import (
 )
 from .settings import AppSettings, Inherit, app_services, enabled_kinds
 
+_DEFAULT_TEST_SETTINGS = TestSettings()
+
 
 @dataclass(frozen=True, slots=True, init=False)
 class Composition(CompositionConfig):
@@ -62,7 +64,6 @@ class Composition(CompositionConfig):
         service: str | Service | None = None,
         logging: Logging | None = None,
         request_logging: bool = False,
-        overrides: Sequence[OverrideSource] = (),
         middleware: Sequence[Middleware] = (),
         outer_middleware: Sequence[Middleware] = (),
         prefix: str = "",
@@ -73,6 +74,7 @@ class Composition(CompositionConfig):
         mcp: Mcp | None = None,
         webrtc: WebRTC | None = None,
         integrations: Sequence[Integration] = (),
+        _testing: TestSettings = _DEFAULT_TEST_SETTINGS,
     ) -> None:
         object.__setattr__(self, "service", composition_service(service, logging))
         object.__setattr__(self, "logging", logging)
@@ -105,15 +107,10 @@ class Composition(CompositionConfig):
             "router_factory",
             root_factory(prefix=prefix, router_factory=router_factory),
         )
-        object.__setattr__(
-            self,
-            "overrides",
-            unique_overrides(overrides),
-        )
+        object.__setattr__(self, "_testing", _testing)
         object.__setattr__(
             self, "middleware", unique_instances(middleware, Middleware, "middleware")
         )
-        object.__setattr__(self, "declared", None)
         object.__setattr__(
             self,
             "outer_middleware",
@@ -141,11 +138,7 @@ class Composition(CompositionConfig):
 
     def override(self, *sources: OverrideSource) -> Composition:
         overrides = extend_overrides(self.overrides, sources)
-        copy = object.__new__(Composition)
-        for name in Composition.__dataclass_fields__:
-            object.__setattr__(copy, name, getattr(self, name))
-        object.__setattr__(copy, "overrides", overrides)
-        return copy
+        return replace(self, _testing=replace(self._testing, overrides=overrides))
 
     def for_test(
         self,
@@ -172,7 +165,8 @@ class Composition(CompositionConfig):
         services = app_services(settings)
         enabled = enabled_kinds(services.all_integrations)
         projection = ProjectSelection(selected, enabled)
-        selection = replace(
+        declared = self if self.declared is None else self.declared
+        return replace(
             self,
             bundles=tuple(map(projection.bundle, self.bundles)),
             features=tuple(map(projection.feature, self.features)),
@@ -181,11 +175,8 @@ class Composition(CompositionConfig):
             mcp=services.mcp,
             webrtc=services.webrtc,
             integrations=services.integrations,
+            _testing=replace(self._testing, declared=declared),
         )
-        object.__setattr__(
-            selection, "declared", self if self.declared is None else self.declared
-        )
-        return selection
 
     def container(self) -> AbstractAsyncContextManager[AsyncContainer]:
         return standalone_container(self)

@@ -19,7 +19,7 @@ from collections.abc import AsyncIterator
 from fastapi import FastAPI
 
 from fastapi_canon import Composition, Feature, Inject, Router
-from fastapi_canon.integrations.webrtc import Peer
+from fastapi_canon.integrations import Peer
 
 
 router = Router(namespace="trackers", prefix="/trackers")
@@ -85,7 +85,7 @@ and `video` as `sendonly`, `recvonly`, `sendrecv` or `inactive`.
 ## Configure ICE servers
 
 ```python
-from fastapi_canon.integrations.webrtc import IceServer, WebRTC
+from fastapi_canon.integrations import IceServer, WebRTC
 
 
 def ice_servers(user: Inject[User]) -> list[IceServer]:
@@ -132,7 +132,7 @@ Match the upstream `offerer`, `audio` and `video`. Test a route in process the s
 
 ```python
 from fastapi_canon.integrations.webrtc import Answer, Offer, signaling_peer
-from fastapi_canon.websockets.testing import InMemorySocketFactory
+from fastapi_canon.testing import InMemorySocketFactory
 
 
 async def check_video() -> None:

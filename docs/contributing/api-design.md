@@ -7,7 +7,9 @@
 4. **Canon assembles.** Applications declare. They do not mount, serve or export by hand.
 5. **Short names.** The import path names the package, so names carry no `Canon` prefix.
    `CanonResponse` keeps it, because `Response` would hide FastAPI's class.
-6. **Small facades.** Export a name only when a guide shows it.
+6. **Small facades.** Give each public name one import path with at most three dots.
+   Use `fastapi_canon` for apps, `fastapi_canon.integrations` for infrastructure and
+   `fastapi_canon.testing` for tests. Show each name in a [guide](../21-public-api.md).
 
 ```python
 @router.get("/{task_id}", requires=signed_in, raises=[task_missing])

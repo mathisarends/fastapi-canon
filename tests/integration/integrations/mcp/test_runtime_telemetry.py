@@ -11,12 +11,8 @@ from fastmcp.utilities.asgi_transport import StreamingASGITransport
 from pydantic import ConfigDict, Field
 
 from fastapi_canon import Composition, Feature, Router, gate
-from fastapi_canon.integrations.mcp import Mcp
-from fastapi_canon.integrations.opentelemetry import (
-    Instrumentation,
-    SdkProviders,
-    Telemetry,
-)
+from fastapi_canon.integrations import Instrumentation, Mcp, Telemetry
+from fastapi_canon.integrations.opentelemetry import SdkProviders
 from tests.fixtures.mcp import connected
 from tests.fixtures.telemetry import SpanCapture
 

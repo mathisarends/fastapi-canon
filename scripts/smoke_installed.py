@@ -372,8 +372,8 @@ def _generation_from_saved_contract() -> None:
 
 
 def _websocket_codegen(app: FastAPI) -> None:
+    from fastapi_canon.testing import InMemorySocketFactory
     from fastapi_canon.websockets.schema import export_websocket_contract
-    from fastapi_canon.websockets.testing import InMemorySocketFactory
 
     document = export_websocket_contract(app, base_url="ws://test")
     assert document is not None

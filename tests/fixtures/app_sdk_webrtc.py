@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 from fastapi import FastAPI, Query
 
 from fastapi_canon import Composition, Feature, Router
-from fastapi_canon.integrations.webrtc import Peer
+from fastapi_canon.integrations import Peer
 
 sessions = Router(namespace="sessions")
 cameras = Router(namespace="cameras")

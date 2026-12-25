@@ -17,7 +17,8 @@ from fastapi_canon import (
     gate,
 )
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
-from fastapi_canon.websockets.testing import CallFailed, WebSocketTestClient
+from fastapi_canon.testing import WebSocketTestClient
+from fastapi_canon.websockets.testing import CallFailed
 
 
 class LoginRequired(Exception):

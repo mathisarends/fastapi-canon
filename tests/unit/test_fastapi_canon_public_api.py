@@ -1,11 +1,15 @@
 import ast
 import re
+import subprocess
+import sys
 from collections.abc import Iterator
 from importlib import import_module
 from pathlib import Path
 from typing import NamedTuple
 
 import pytest
+
+from fastapi_canon import integrations, testing
 
 _DOCS = Path(__file__).resolve().parents[2] / "docs"
 _API = (_DOCS / "21-public-api.md").read_text(encoding="utf-8")
@@ -31,6 +35,60 @@ def _documented_imports() -> Iterator[_Import]:
 _IMPORTS = tuple(_documented_imports())
 
 
+def test_public_names_have_one_short_import_path() -> None:
+    names = [name for _, group, _ in _IMPORTS for name in group]
+    assert len(names) == len(set(names))
+    assert all(path.count(".") <= 3 for path, _, _ in _IMPORTS)
+
+
+def test_infrastructure_and_test_entry_points() -> None:
+    assert set(integrations.__all__) == {
+        "AlembicMigrations",
+        "Database",
+        "IceServer",
+        "Instrumentation",
+        "Logging",
+        "Mcp",
+        "McpMount",
+        "Peer",
+        "Redaction",
+        "RequestLogging",
+        "Settings",
+        "Telemetry",
+        "WebRTC",
+    }
+    assert set(testing.__all__) == {
+        "InMemorySocketFactory",
+        "Services",
+        "SocketFaults",
+        "WebSocketTestClient",
+        "running",
+    }
+
+
+def test_application_imports_do_not_load_unrelated_integrations() -> None:
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            "import sys\n"
+            "from fastapi_canon import Composition, Router\n"
+            "from fastapi_canon.integrations import Logging\n"
+            "from fastapi_canon.testing import running\n"
+            "assert not {'fastapi_canon.integrations.database', 'fastapi_canon.integrations.mcp', "
+            "'fastapi_canon.integrations.opentelemetry', 'fastapi_canon.integrations.webrtc', "
+            "'fastapi_canon.websockets.testing', 'pydantic_settings', 'sqlalchemy', "
+            "'fastmcp', 'alembic', 'jinja2'} & sys.modules.keys()",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 @pytest.mark.parametrize(
     "namespace",
     [
@@ -38,11 +96,13 @@ _IMPORTS = tuple(_documented_imports())
         "fastapi_canon.contracts",
         "fastapi_canon.diagnostics",
         "fastapi_canon.error",
+        "fastapi_canon.integrations",
         "fastapi_canon.integrations.database",
         "fastapi_canon.integrations.mcp",
         "fastapi_canon.integrations.opentelemetry",
         "fastapi_canon.integrations.webrtc",
         "fastapi_canon.logging",
+        "fastapi_canon.testing",
         "fastapi_canon.websockets",
         "fastapi_canon.websockets.codegen.bindings",
         "fastapi_canon.websockets.testing",
@@ -109,6 +169,15 @@ def test_guide_examples_use_public_imports() -> None:
             ),
         ),
         ("contracts", ("OPENAPI", "route_exporters", "export_contracts")),
+        ("integrations.database", ("Database", "AlembicMigrations")),
+        ("integrations.mcp", ("Mcp", "McpMount")),
+        ("integrations.opentelemetry", ("Instrumentation", "Telemetry")),
+        ("integrations.webrtc", ("IceServer", "Peer", "WebRTC")),
+        ("logging", ("Logging", "Redaction", "RequestLogging")),
+        (
+            "websockets.testing",
+            ("InMemorySocketFactory", "SocketFaults", "WebSocketTestClient"),
+        ),
     ],
 )
 def test_implementation_details_are_not_reexported(

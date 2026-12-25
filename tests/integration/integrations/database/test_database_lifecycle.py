@@ -15,11 +15,8 @@ from sqlalchemy import Column, MetaData, String, Table, event, text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from fastapi_canon import Composition, Feature
-from fastapi_canon.integrations.database import (
-    AlembicMigrations,
-    Database,
-    MigrationError,
-)
+from fastapi_canon.integrations import AlembicMigrations, Database
+from fastapi_canon.integrations.database import MigrationError
 
 
 @pytest.mark.parametrize(

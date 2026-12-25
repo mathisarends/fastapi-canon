@@ -18,7 +18,7 @@ from examples.database.outbox import (
 )
 from examples.database.projects import DeleteProject, ProjectDeleted, create_app
 from fastapi_canon import Composition, Feature
-from fastapi_canon.integrations.database import Database
+from fastapi_canon.integrations import Database
 
 
 @pytest.fixture

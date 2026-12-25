@@ -5,7 +5,8 @@ from pydantic import SecretBytes, SecretStr
 
 from fastapi_canon import Composition
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.logging import Logging, Redaction, RequestLogging, register_secrets
+from fastapi_canon.integrations import Logging, Redaction, RequestLogging
+from fastapi_canon.logging import register_secrets
 
 
 def test_logging_constructor_annotations_resolve() -> None:

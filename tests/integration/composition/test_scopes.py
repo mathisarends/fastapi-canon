@@ -32,7 +32,7 @@ from fastapi_canon import (
     authenticated,
 )
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.webrtc import Peer
+from fastapi_canon.integrations import Peer
 from fastapi_canon.websockets import Socket
 from tests.fixtures.webrtc import Viewer
 

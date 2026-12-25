@@ -9,7 +9,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import URL, select
 
 from fastapi_canon import Composition, Feature
-from fastapi_canon.integrations.database import Database
+from fastapi_canon.integrations import Database
 
 from .features.user.application.ports import SendMail
 from .features.user.feature import feature

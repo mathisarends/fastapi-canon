@@ -1,6 +1,6 @@
 from typing import ForwardRef
 
-from fastapi_canon.logging import Logging as Logging
+from fastapi_canon.logging.activation import Logging as Logging
 
 Database = ForwardRef("Database", module="fastapi_canon.integrations.database.database")
 Instrumentation = ForwardRef(
