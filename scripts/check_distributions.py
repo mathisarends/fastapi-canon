@@ -54,6 +54,7 @@ def _main() -> None:
         ("fastapi-canon" + (f"[{extras}]" if extras else ""),)
         for extras in (
             "",
+            "settings",
             "uploads",
             "otel",
             "otel-httpx",
@@ -103,6 +104,7 @@ def _main() -> None:
                 "-I",
                 str(_ROOT / "scripts/smoke_installed.py"),
                 "fastapi-canon",
+                *(["--settings"] if "settings" in extras else []),
                 *(
                     ["--otel"]
                     if extras & {"otel", "otel-httpx", "otel-sqlalchemy"}

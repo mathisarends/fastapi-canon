@@ -95,29 +95,32 @@ when supplied, `service_version` and `environment`. The string shorthand
 
 ## Protect application events
 
-Register secrets in your shared Pydantic settings class. Running JSON and
-console loggers pick up new values, including in formatted exceptions.
+Install `fastapi-canon[settings]`. Inherit from `Settings` and mark credentials
+with `SecretStr` or `SecretBytes`.
 
 ```python
-from pydantic import BaseModel, SecretStr
-from fastapi_canon.logging import register_secrets
+from pydantic import SecretStr
+from fastapi_canon.integrations.settings import Settings
 
 
-class Settings(BaseModel):
+class BrokerSettings(Settings, env_prefix="BROKER_"):
     api_key: SecretStr
 
-    def model_post_init(self, context: object, /) -> None:
-        super().model_post_init(context)
-        register_secrets(self)
+
+settings = BrokerSettings()
 ```
 
-Canon remembers `SecretStr` and `SecretBytes` values from nested models and
-containers for the process lifetime, including rotated values. Register in each
-worker. Values shorter than eight characters or bytes after trimming are skipped.
-Keep short secrets and per-request data out of logs.
+Set `BROKER_API_KEY` in each worker. Loading settings registers wrapped secrets,
+including nested values, with running and future Canon loggers. JSON and console
+output mask them in formatted exceptions too. `Settings` hides inputs in
+validation error messages by default.
 
-- For one service credential, call `register_secrets(api_key)` with a
-  `SecretStr` or `SecretBytes`.
+Registration lasts for the process lifetime, including rotated values. It skips
+values shorter than eight characters or bytes after trimming. Keep short
+secrets and per-request data out of logs.
+
+- For existing Pydantic models or individual wrapped credentials, call
+  `register_secrets(value)` from `fastapi_canon.logging`.
 - For fixed values use `Redaction(secrets=[settings.api_key])`. This skips `None`
   and rejects short secrets. Matching covers JSON, URL, HTML and `repr` escaping.
 - Already tracking secrets? Pass `Redaction(secret_source=loaded_secrets)`.

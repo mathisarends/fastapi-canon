@@ -14,6 +14,7 @@ scope.
 
 | Extra | Purpose |
 | --- | --- |
+| `settings` | Load Pydantic settings and register secrets for log redaction |
 | `uploads` | Multipart parser for single/multiple HTTP file uploads and form fields |
 | `otel` | Native FastAPI telemetry, observed Dishka ports and WebSocket middleware |
 | `otel-httpx`, `otel-sqlalchemy` | Automatic Dishka resource telemetry and explicit per-client/per-engine adapters |
@@ -33,6 +34,7 @@ scope.
 | Tests of a running app | `fastapi_canon.testing.running`, `Services` | [Testing](14-testing.md) |
 | Background handlers and shutdown | `fastapi_canon.Background`, `BackgroundOptions` | [Background](13-background.md) |
 | Service identity and structured logging | `fastapi_canon.Service`, `fastapi_canon.logging.Logging`, `RequestLogging`, `Redaction`, `register_secrets`, `activate_logging`, `uvicorn_config` | [Observability](10-observability.md#structured-logging) |
+| Service settings | `fastapi_canon.integrations.settings.Settings` | [Protect application events](10-observability.md#protect-application-events) |
 | Injected services and gate values | `fastapi_canon.Inject` | [Dependency injection](integrations/websockets/06-dependencies.md) |
 | Composition checks and installed descriptions | `Composition.check(app)`, `fastapi_canon.check_app(app)`, `fastapi_canon.inspect_app(app)`; values `fastapi_canon.diagnostics.CheckReport`, `CheckIssue`, `CheckContext`, `CompositionInfo`, `FeatureInfo`, `OperationInfo`, `McpOperationInfo`, `WebSocketInfo`, `McpEndpointInfo` | [System checks](23-checks-and-diagnostics.md) |
 | Database ownership, feature tables, migrations and locks | `fastapi_canon.integrations.database.Database`, `AlembicMigrations`, `AcquireTransactionLock`, `installed_database`, `InstalledDatabase`, `run_migrations` | [Databases](09-database.md) |

@@ -56,6 +56,10 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Added
 
+- Install `fastapi-canon[settings]` and inherit from
+  [`fastapi_canon.integrations.settings.Settings`](docs/10-observability.md#protect-application-events)
+  to register `SecretStr` and `SecretBytes` values automatically. Validation
+  messages hide inputs by default.
 - [Register settings secrets](docs/10-observability.md#protect-application-events)
   with `register_secrets(settings)` or pass an existing source to
   `Redaction(secret_source=loaded_secrets)`. Running loggers pick up new values.

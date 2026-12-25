@@ -23,12 +23,12 @@ from fastapi_canon import Composition, Feature, Router, Service, WebSocket, insp
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration
 from fastapi_canon.integrations.opentelemetry import Telemetry
+from fastapi_canon.integrations.settings import Settings
 from fastapi_canon.logging import (
     Logging,
     Redaction,
     RequestLogging,
     activate_logging,
-    register_secrets,
 )
 from fastapi_canon.websockets.adapters.opentelemetry import OpenTelemetry
 from tests.fixtures.telemetry import SpanCapture
@@ -155,21 +155,17 @@ def test_secrets_are_masked_in_application_fields_and_exceptions(
 def test_running_handlers_mask_settings_loaded_and_rotated_after_startup(
     capsys: pytest.CaptureFixture[str], fmt: Literal["json", "console"]
 ) -> None:
-    class Settings(BaseModel):
+    class WorkerSettings(Settings):
         signing: SecretStr
-
-        def model_post_init(self, context: object, /) -> None:
-            super().model_post_init(context)
-            register_secrets(self)
 
     logs = Logging(format=fmt, exclusive=True)
     with activate_logging(logs, service="worker"):
         logger.info("worker.started")
-        previous = Settings(signing=SecretStr(f"original/{fmt} key"))
+        previous = WorkerSettings(signing=SecretStr(f"original/{fmt} key"))
         logging.getLogger("client").warning(
             "sent %s", previous.signing.get_secret_value()
         )
-        current = Settings(signing=SecretStr(f"replacement/{fmt} key"))
+        current = WorkerSettings(signing=SecretStr(f"replacement/{fmt} key"))
         try:
             encoded = quote(previous.signing.get_secret_value(), safe="")
             raise RuntimeError(f"rejected {encoded}")

@@ -923,6 +923,9 @@ postgres = [
     { name = "asyncpg" },
     { name = "sqlalchemy", extra = ["asyncio"] },
 ]
+settings = [
+    { name = "pydantic-settings" },
+]
 sqlite = [
     { name = "aiosqlite" },
     { name = "anyio" },
@@ -940,7 +943,7 @@ uploads = [
 [package.dev-dependencies]
 dev = [
     { name = "build" },
-    { name = "fastapi-canon", extra = ["codegen", "mcp", "mcp-tasks", "migrations", "otel", "postgres", "sqlite", "sqlmodel", "uploads"] },
+    { name = "fastapi-canon", extra = ["codegen", "mcp", "mcp-tasks", "migrations", "otel", "postgres", "settings", "sqlite", "sqlmodel", "uploads"] },
     { name = "fastapi-canon-reference", extra = ["otel"] },
     { name = "house-policy" },
     { name = "httpx" },
@@ -991,6 +994,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.11.2,<3" },
     { name = "pydantic", marker = "extra == 'mcp'", specifier = ">=2.12,<3" },
     { name = "pydantic-core", specifier = ">=2.33" },
+    { name = "pydantic-settings", marker = "extra == 'settings'", specifier = ">=2.8,<3" },
     { name = "python-multipart", marker = "extra == 'uploads'", specifier = ">=0.0.20,<1" },
     { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'database'", specifier = ">=2.0.38,<3" },
     { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'otel-sqlalchemy'", specifier = ">=2.0,<3" },
@@ -998,12 +1002,12 @@ requires-dist = [
     { name = "structlog", specifier = ">=25.5,<27" },
     { name = "typing-extensions", specifier = ">=4.12.2" },
 ]
-provides-extras = ["uploads", "database", "sqlite", "postgres", "sqlmodel", "migrations", "otel", "otel-httpx", "otel-sqlalchemy", "codegen", "mcp", "mcp-tasks"]
+provides-extras = ["settings", "uploads", "database", "sqlite", "postgres", "sqlmodel", "migrations", "otel", "otel-httpx", "otel-sqlalchemy", "codegen", "mcp", "mcp-tasks"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "build", specifier = ">=1.2" },
-    { name = "fastapi-canon", extras = ["codegen", "mcp", "mcp-tasks", "migrations", "otel", "postgres", "sqlite", "sqlmodel", "uploads"], editable = "." },
+    { name = "fastapi-canon", extras = ["codegen", "mcp", "mcp-tasks", "migrations", "otel", "postgres", "settings", "sqlite", "sqlmodel", "uploads"], editable = "." },
     { name = "fastapi-canon-reference", extras = ["otel"], editable = "examples/reference-service" },
     { name = "house-policy", git = "https://github.com/mathisarends/smelt?subdirectory=policies&tag=v0.34.0" },
     { name = "httpx", specifier = ">=0.28" },
