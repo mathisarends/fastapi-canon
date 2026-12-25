@@ -6,7 +6,10 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, cast
 
-from .names import client_path, identifier, slug
+from fastapi_canon.codegen import schema_name
+from fastapi_canon.codegen import typescript_identifier as identifier
+
+from .names import client_path, slug
 from .openapi import (
     ContractError,
     Document,
@@ -283,7 +286,7 @@ def build_ir(
                 raise ContractError(
                     f"SSE data needs application/json contentSchema: {path}"
                 )
-            public_name = identifier(operation_id, upper=True)
+            public_name = schema_name(operation_id)
             if public_name in public_names:
                 raise ContractError(f"Operation identifier collision: {public_name}")
             public_names.add(public_name)
@@ -510,8 +513,8 @@ class OpenApiTypes:
             target = resolve_pointer(self.document, ref)
             if isinstance(target, dict):
                 resolve_ref(self.document, cast(Document, target))
-            name = identifier(
-                ref.rsplit("/", 1)[-1].replace("~1", "/").replace("~0", "~"), upper=True
+            name = schema_name(
+                ref.rsplit("/", 1)[-1].replace("~1", "/").replace("~0", "~")
             )
             if name == "JsonValue":
                 if target == {} or target is True:

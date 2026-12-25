@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from itertools import chain
 
+from fastapi_canon.codegen import schema_name
 from fastapi_canon.websockets.codegen.bindings import SocketBinding, SocketProtocolName
 from fastapi_canon.websockets.codegen.ir import (
     ClientIr,
@@ -20,13 +21,7 @@ from fastapi_canon.websockets.codegen.templating import render_template
 
 from .annotations import parameter_annotation, type_annotation
 from .filters import socket_binding, template_filters
-from .naming import (
-    api_class_name,
-    constant,
-    model_names,
-    namespaces_module,
-    schema_name,
-)
+from .naming import api_class_name, constant, model_names, namespaces_module
 from .source import Imports, collapse_blank_lines, render_module, runtime_module
 
 

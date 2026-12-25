@@ -4,8 +4,12 @@ from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from fastapi_canon.codegen.errors import UnsupportedContractError
-from fastapi_canon.codegen.schema_emitter import SharedModels
+from fastapi_canon.codegen import (
+    SharedModels,
+    UnsupportedContractError,
+    schema_name,
+    typescript_identifier,
+)
 
 from .layout import BODY_INDENT, Code, call
 from .operations import Argument, SdkOperation, operation_doc
@@ -41,8 +45,6 @@ def websocket_transport(
     from fastapi_canon.websockets.codegen.typescript import (
         call_signature,
         render_files,
-        schema_name,
-        typescript_identifier,
     )
 
     document = types.models.transport_document(document, websocket=True)
@@ -133,10 +135,7 @@ def websocket_transport(
 
 
 def _socket_url(op: SocketDecl, path: tuple[str, ...]) -> SdkOperation:
-    from fastapi_canon.websockets.codegen.typescript import (
-        input_value,
-        typescript_identifier,
-    )
+    from fastapi_canon.websockets.codegen.typescript import input_value
 
     inputs = (*op.call_variables, *op.query)
     required = any(variable.required for variable in op.call_variables)

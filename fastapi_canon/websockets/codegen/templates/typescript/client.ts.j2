@@ -75,7 +75,7 @@ export class {{ client_name }} {
   /** Open every declared connection unless lazy is true. */
   static async connect(
     options: {
-{% for variable in variables %}      readonly {{ variable.name | property }}?: {{ variable | connection_variable_type }} | undefined;
+{% for variable in variables %}      readonly {{ variable.name | identifier }}?: {{ variable | connection_variable_type }} | undefined;
 {% endfor %}{% if connections | length == 1 %}      readonly url?: string | URL | undefined;
 {% endif %}{% if connections %}      readonly connections?: EndpointOverrides | undefined;
 {% endif %}      readonly lazy?: boolean | undefined;
@@ -123,7 +123,7 @@ export class {{ client_name }} {
   ): Promise<{{ client_name }}> {
     options.signal?.throwIfAborted();
 {% if variables %}    const variables: Record<string, string | undefined> = {
-{% for variable in variables %}      {{ variable.name | property }}: options.{{ variable.name | property }},
+{% for variable in variables %}      {{ variable.name | property }}: options.{{ variable.name | identifier }},
 {% endfor %}    };
 {% else %}    const variables: Record<string, string | undefined> = {};
 {% endif %}

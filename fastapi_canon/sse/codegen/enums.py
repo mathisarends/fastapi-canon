@@ -1,6 +1,11 @@
 from dataclasses import replace
 from typing import NamedTuple
 
+from fastapi_canon.codegen import (
+    python_identifier,
+    schema_name,
+)
+
 from .ir import (
     Contract,
     Declaration,
@@ -16,7 +21,6 @@ from .ir import (
     Type,
     Union,
 )
-from .names import identifier, python_identifier
 from .openapi import ContractError
 
 
@@ -27,7 +31,7 @@ def with_enums(contract: Contract) -> Contract:
     operations: list[Operation] = []
     for operation in contract.operations:
         if isinstance(operation.event, Union) and operation.event.discriminator:
-            name = identifier(operation.operation_id, upper=True) + "Event"
+            name = schema_name(operation.operation_id) + "Event"
             if name in declarations:
                 raise ContractError(f"Event alias name collision: {name}")
             declarations[name] = operation.event
@@ -85,7 +89,7 @@ def with_enums(contract: Contract) -> Contract:
                 if members:
                     candidates.append(
                         _EnumCandidate(
-                            name + identifier(type_.discriminator, upper=True),
+                            name + schema_name(type_.discriminator),
                             fields,
                             values,
                         )
@@ -137,7 +141,7 @@ def with_enums(contract: Contract) -> Contract:
                 if isinstance(part, LiteralType) and isinstance(part.value, str)
             }
             if len(values) > 1 and len(values) == len(literals):
-                enum_name = name + identifier(field.name, upper=True)
+                enum_name = name + schema_name(field.name)
                 enum = StringEnum(_members(values))
                 if enum_name in declarations and declarations[enum_name] != enum:
                     raise ContractError(f"Enum type name collision: {enum_name}")

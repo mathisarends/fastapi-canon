@@ -12,7 +12,7 @@ export const FixtureEventType = {
   NESTED: "nested",
 } as const;
 export type FixtureEventType = (typeof FixtureEventType)[keyof typeof FixtureEventType];
-export type HTTPValidationError = {
+export type HttpValidationError = {
   detail?: Array<ValidationError>;
 };
 export type Metadata = {

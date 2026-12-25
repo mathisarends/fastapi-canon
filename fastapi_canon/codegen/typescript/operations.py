@@ -14,9 +14,10 @@ from fastapi_canon.codegen.http_contract import (
     HttpRequest,
     http_endpoints,
 )
+from fastapi_canon.codegen.identifiers import typescript_identifier as identifier
 from fastapi_canon.codegen.schema_emitter import property_name
 from fastapi_canon.errors import CanonError
-from fastapi_canon.sse.codegen import client_path, identifier
+from fastapi_canon.sse.codegen import client_path
 
 from .layout import BODY_INDENT, Code, call
 from .schema import SchemaTypes

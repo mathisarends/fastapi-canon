@@ -8,7 +8,7 @@ from .ir import (
     Union,
     build_ir,
 )
-from .names import client_path, identifier, python_identifier
+from .names import client_path
 from .openapi import (
     ContractError,
     Document,
@@ -42,10 +42,8 @@ __all__ = [
     "export_schema",
     "generate_python",
     "generate_typescript",
-    "identifier",
     "input_name",
     "is_event_stream",
-    "python_identifier",
     "resolve_pointer",
     "resolve_ref",
     "validate_contract",

@@ -40,6 +40,7 @@ def websocket_transport(
     models: PythonModels,
     catalog: SdkModels,
 ) -> None:
+    from fastapi_canon.codegen.identifiers import pascal_case
     from fastapi_canon.websockets.codegen import (
         PythonClientOptions,
     )
@@ -54,7 +55,6 @@ def websocket_transport(
         connect_variables,
         named_error_codes,
     )
-    from fastapi_canon.websockets.codegen.names import pascal_case
     from fastapi_canon.websockets.codegen.python import (
         python_path,
         render_files,
@@ -119,13 +119,11 @@ def websocket_transport(
 
 
 def _url_method(op: SocketDecl, path: tuple[str, ...]) -> PythonMethod:
+    from fastapi_canon.codegen.identifiers import python_identifier as parameter
     from fastapi_canon.websockets.codegen.python import (
         Imports,
         query_parameter,
         variable_annotation,
-    )
-    from fastapi_canon.websockets.codegen.python import (
-        python_identifier as parameter,
     )
 
     imports = Imports()

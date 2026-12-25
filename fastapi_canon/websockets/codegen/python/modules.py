@@ -1,6 +1,7 @@
 from collections.abc import Mapping
 from itertools import chain
 
+from fastapi_canon.codegen import schema_name
 from fastapi_canon.websockets.codegen.bindings import SocketBinding, SocketProtocolName
 from fastapi_canon.websockets.codegen.ir import (
     ClientIr,
@@ -14,7 +15,7 @@ from fastapi_canon.websockets.codegen.templating import render_template
 
 from .annotations import field_line
 from .filters import UNTYPED_SOCKETS, template_filters
-from .naming import model_names, schema_name
+from .naming import model_names
 from .source import Imports, collapse_blank_lines, render_module, runtime_module
 
 

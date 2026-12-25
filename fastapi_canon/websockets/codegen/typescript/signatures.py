@@ -2,6 +2,7 @@ import json
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
+from fastapi_canon.codegen import schema_name, typescript_identifier
 from fastapi_canon.websockets.codegen.ir import (
     BinaryStreamDecl,
     EnumLiteralType,
@@ -18,7 +19,7 @@ from fastapi_canon.websockets.codegen.ir import (
     UnionType,
 )
 
-from .naming import property_key, schema_name, typescript_identifier
+from .naming import property_key
 from .syntax import TS_WIDTH, connection_variable_type
 
 

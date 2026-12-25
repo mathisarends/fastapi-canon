@@ -68,16 +68,16 @@ export const connections = {
 {% endif %}  },
 {% endfor %}} as const satisfies Record<string, WebSocketConnectionInfo>;
 
-{% for connection in connections %}function {{ connection.name | identifier }}({% if connection.variables %}
-  variables: {
-{% for variable in connection.variables %}    {{ variable.name | property }}?: {{ variable | connection_variable_type }} | undefined;
-{% endfor %}  } = {},
-{% endif %}): Endpoint {
-  return endpoint({{ connection.name | literal }}{% if connection.variables %}, variables{% endif %});
-}
-
-{% endfor %}export const endpoints = {
-{% for connection in connections %}  {{ connection.name | identifier }},
+export const endpoints = {
+{% for connection in connections %}  {{ connection.name | identifier }}({% if connection.variables %}
+    variables: {
+{% for variable in connection.variables %}      {{ variable.name | identifier }}?: {{ variable | connection_variable_type }} | undefined;
+{% endfor %}    } = {},
+  {% endif %}): Endpoint {
+    return endpoint({{ connection.name | literal }}{% if connection.variables %}, {
+{% for variable in connection.variables %}      {{ variable.name | property }}: variables.{{ variable.name | identifier }},
+{% endfor %}    }{% endif %});
+  },
 {% endfor %}} as const;
 
 const _connectionsByWireName: Readonly<

@@ -22,7 +22,7 @@ class DoneEvent(BaseModel):
 
 type FixtureEvent = Annotated[NestedEvent | DoneEvent, Field(discriminator='type')]
 
-class HTTPValidationError(BaseModel):
+class HttpValidationError(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
     detail: list[ValidationError] | None = None
 
@@ -63,7 +63,7 @@ class NestedEvent(BaseModel):
             raise ValueError('Field may be omitted but cannot be null')
         return value
 
-type NestedEventsError = HTTPValidationError
+type NestedEventsError = HttpValidationError
 
 type NestedEventsErrorBody = NestedEventsError
 
@@ -90,7 +90,7 @@ type ValidationErrorCtx = dict[str, JsonValue]
 
 DoneEvent.model_rebuild()
 
-HTTPValidationError.model_rebuild()
+HttpValidationError.model_rebuild()
 
 Metadata.model_rebuild()
 

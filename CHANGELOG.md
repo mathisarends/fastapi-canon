@@ -194,6 +194,16 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
 - WebSocket clients now borrow injected transports. Set `close_transport=True`
   or `closeTransport: true` when the client should close them. Clients created
   with `connect()` still close their own connections.
+- Regenerate SDKs and use TypeScript member names such as
+  `api.projects.delete()` in place of `_delete()` or `delete_()`. Acronyms
+  now follow the same casing in each transport, for example `parseUrl` in
+  TypeScript and `parse_url` in Python. Update generated type imports such
+  as `HTTPValidationError` to `HttpValidationError`. Use `value_1st` for Python names
+  beginning with a digit. Use camelCase in TypeScript `connect()` and
+  `endpoints.*()` arguments, keeping the URL template unchanged.
+- Rename URL variables which map to a WebSocket connect option such as
+  `lazy`, `reconnect` or `url`. Generation now reports collisions before it
+  writes a client.
 
 ### Added
 

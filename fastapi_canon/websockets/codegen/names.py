@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from itertools import chain
@@ -98,29 +97,6 @@ def assert_unique_names(
                 f"identifier {identifier!r}"
             )
         identifiers[identifier] = source
-
-
-def snake_case(value: str) -> str:
-    parts = _words(value)
-    return "_".join(part.lower() for part in parts)
-
-
-def camel_case(value: str) -> str:
-    parts = _words(value)
-    if not parts:
-        return ""
-    first, *rest = parts
-    return first.lower() + "".join(part[:1].upper() + part[1:].lower() for part in rest)
-
-
-def pascal_case(value: str) -> str:
-    return "".join(part[:1].upper() + part[1:].lower() for part in _words(value))
-
-
-def _words(value: str) -> tuple[str, ...]:
-    separated = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", value)
-    separated = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", separated)
-    return tuple(part for part in re.split(r"[^A-Za-z0-9]+", separated) if part)
 
 
 def _namespace(members: Iterable[_Member], path: tuple[str, ...]) -> NamespaceViewNode:

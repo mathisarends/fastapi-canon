@@ -1,7 +1,7 @@
 from urllib.parse import unquote
 
+from fastapi_canon.codegen.identifiers import typescript_identifier as identifier
 from fastapi_canon.codegen.schema_emitter import SharedModels
-from fastapi_canon.sse.codegen import identifier
 
 from .layout import BODY_INDENT, Code, call
 from .operations import Argument, SdkOperation, operation_doc

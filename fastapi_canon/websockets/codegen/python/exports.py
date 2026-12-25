@@ -1,16 +1,13 @@
 from __future__ import annotations
 
+from fastapi_canon.codegen import python_identifier as identifier
+from fastapi_canon.codegen import schema_name
 from fastapi_canon.websockets.codegen.ir import ClientIr, named_error_codes
 from fastapi_canon.websockets.codegen.names import NamespaceViewNode
 from fastapi_canon.websockets.codegen.options import PythonClientOptions
 from fastapi_canon.websockets.codegen.templating import render_template
 
-from .naming import (
-    api_class_name,
-    identifier,
-    namespaces_module,
-    schema_name,
-)
+from .naming import api_class_name, namespaces_module
 from .source import Imports, literal, render_module, runtime_module
 from .validation import SOCKET_EXPORTS
 

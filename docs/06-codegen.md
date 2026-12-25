@@ -164,10 +164,10 @@ You own that connection. The client's auth, reconnection and `close()` do not co
 
 ## Names
 
-`projects.get` becomes `api.projects.get`. An undotted HTTP or SSE operation
-uses its first tag, falling back to `http` or `streams`. Override names per target.
-Inspect `operations` in the package's `.canon-app-sdk.json` to trace a route
-and operation ID to its generated method. Use the same keys for overrides.
+Use `api.projects.delete()` in both languages and `api.projects.getById()`
+or Python's `api.projects.get_by_id()`. Undotted HTTP and SSE operations use
+the first tag or `streams`. Override names per target.
+Find method names and override keys under `operations` in `.canon-app-sdk.json`.
 
 ```toml
 [codegen.targets.web.operation-names]

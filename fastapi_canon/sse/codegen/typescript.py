@@ -3,7 +3,8 @@ import re
 from importlib.resources import files
 from itertools import chain
 
-from fastapi_canon.codegen import SharedModels, problem_runtime
+from fastapi_canon.codegen import SharedModels, problem_runtime, schema_name
+from fastapi_canon.codegen import typescript_identifier as identifier
 
 from .documentation import operation_doc
 from .ir import (
@@ -21,7 +22,6 @@ from .ir import (
     Type,
     Union,
 )
-from .names import identifier
 from .openapi import ContractError
 from .templating import add_filters, environment
 
@@ -118,7 +118,7 @@ def generate_typescript(
         )
         if operation.errors:
             names.extend(
-                identifier(operation.operation_id, upper=True) + suffix
+                schema_name(operation.operation_id) + suffix
                 for suffix in ("Error", "ErrorBody")
             )
         for name in names:
@@ -128,7 +128,7 @@ def generate_typescript(
     env = environment()
 
     def pascal(value: str) -> str:
-        return identifier(value, upper=True)
+        return schema_name(value)
 
     def documentation(operation: Operation) -> str:
         return operation_doc(operation, "typescript")
@@ -270,7 +270,7 @@ def generate_typescript(
 
 
 def input_name(operation: Operation) -> str:
-    return identifier(operation.operation_id, upper=True) + "Params"
+    return schema_name(operation.operation_id) + "Params"
 
 
 def _event_policy(contract: Contract, operation: Operation) -> str | None:

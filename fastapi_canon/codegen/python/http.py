@@ -14,6 +14,10 @@ from fastapi_canon.codegen.http_contract import (
     HttpRequest,
     http_endpoints,
 )
+from fastapi_canon.codegen.identifiers import (
+    python_identifier,
+    schema_name,
+)
 from fastapi_canon.errors import CanonError
 from fastapi_canon.sse.codegen import (
     STRING_FORMATS,
@@ -22,8 +26,6 @@ from fastapi_canon.sse.codegen import (
     Reference,
     Scalar,
     client_path,
-    identifier,
-    python_identifier,
     resolve_ref,
 )
 
@@ -150,7 +152,7 @@ class _HttpMethod:
     def render(self) -> PythonMethod:
         endpoint = self._endpoint
         source = endpoint.source
-        hint = identifier(source, upper=True)
+        hint = schema_name(source)
         group, member = client_path(source, endpoint.tags)
         signature = []
         parameters: dict[str, list[str]] = {"path": [], "query": [], "header": []}
@@ -163,7 +165,7 @@ class _HttpMethod:
             if name in self._names:
                 raise ClientNameError(f"Reserved or duplicate Python argument: {name}")
             self._names.add(name)
-            annotation = self._annotation(p.schema, hint + identifier(wire, upper=True))
+            annotation = self._annotation(p.schema, hint + schema_name(wire))
             default = "" if p.required else " | None = None"
             signature.append(f"{name}: {annotation}{default}")
             value = name

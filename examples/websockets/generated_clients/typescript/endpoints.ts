@@ -96,34 +96,34 @@ export const connections = {
   },
 } as const satisfies Record<string, WebSocketConnectionInfo>;
 
-function browser(
-  variables: {
-    baseUrl?: string | undefined;
-  } = {},
-): Endpoint {
-  return endpoint("browser", variables);
-}
-
-function production(
-  variables: {
-    baseUrl?: string | undefined;
-  } = {},
-): Endpoint {
-  return endpoint("production", variables);
-}
-
-function streaming(
-  variables: {
-    baseUrl?: string | undefined;
-  } = {},
-): Endpoint {
-  return endpoint("streaming", variables);
-}
-
 export const endpoints = {
-  browser,
-  production,
-  streaming,
+  browser(
+    variables: {
+      baseUrl?: string | undefined;
+    } = {},
+  ): Endpoint {
+    return endpoint("browser", {
+      baseUrl: variables.baseUrl,
+    });
+  },
+  production(
+    variables: {
+      baseUrl?: string | undefined;
+    } = {},
+  ): Endpoint {
+    return endpoint("production", {
+      baseUrl: variables.baseUrl,
+    });
+  },
+  streaming(
+    variables: {
+      baseUrl?: string | undefined;
+    } = {},
+  ): Endpoint {
+    return endpoint("streaming", {
+      baseUrl: variables.baseUrl,
+    });
+  },
 } as const;
 
 const _connectionsByWireName: Readonly<

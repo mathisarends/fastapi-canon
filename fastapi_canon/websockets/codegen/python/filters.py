@@ -4,6 +4,8 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, fields
 from typing import Any
 
+from fastapi_canon.codegen import python_identifier as identifier
+from fastapi_canon.codegen import schema_name
 from fastapi_canon.websockets.codegen.bindings import SocketBinding, SocketProtocolName
 from fastapi_canon.websockets.codegen.ir import (
     BinaryStreamDecl,
@@ -18,7 +20,7 @@ from fastapi_canon.websockets.codegen.ir import (
 from fastapi_canon.websockets.codegen.options import PythonClientOptions
 
 from .annotations import parameter_annotation, type_alias, type_annotation
-from .naming import api_class_name, constant, identifier, schema_name
+from .naming import api_class_name, constant
 from .source import Imports, docstring, literal, tuple_literal
 
 UNTYPED_SOCKETS: dict[tuple[str, ...], str] = {

@@ -63,16 +63,16 @@ export const connections = {
   },
 } as const satisfies Record<string, WebSocketConnectionInfo>;
 
-function websocket(
-  variables: {
-    baseUrl?: string | undefined;
-  } = {},
-): Endpoint {
-  return endpoint("websocket", variables);
-}
-
 export const endpoints = {
-  websocket,
+  websocket(
+    variables: {
+      baseUrl?: string | undefined;
+    } = {},
+  ): Endpoint {
+    return endpoint("websocket", {
+      baseUrl: variables.baseUrl,
+    });
+  },
 } as const;
 
 const _connectionsByWireName: Readonly<

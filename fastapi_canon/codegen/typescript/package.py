@@ -2,10 +2,10 @@ import re
 from typing import Any
 
 from fastapi_canon.codegen.errors import ClientNameError
+from fastapi_canon.codegen.identifiers import typescript_identifier as identifier
 from fastapi_canon.codegen.problems import websocket_errors
 from fastapi_canon.codegen.writer import json_file
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.sse.codegen import identifier
 
 from .features import import_lines
 from .layout import WIDTH, literal

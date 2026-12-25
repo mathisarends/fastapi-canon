@@ -3,11 +3,11 @@ from collections.abc import Iterable, Mapping, Set
 from dataclasses import dataclass
 
 from fastapi_canon.codegen.errors import ClientNameError
+from fastapi_canon.codegen.identifiers import schema_name
 from fastapi_canon.codegen.models import AUTH_TYPES
 from fastapi_canon.codegen.operations import SdkOperations
 from fastapi_canon.codegen.problems import websocket_errors
 from fastapi_canon.codegen.templating import python_import
-from fastapi_canon.sse.codegen import identifier
 
 from .http import FEATURE_IMPORTS, PythonMethod, python_string
 
@@ -194,7 +194,7 @@ def _class(
     dedicated_group = isinstance(group, _SessionGroup)
     parts = path[:-1] if dedicated_group else path
     suffix = "Session" if dedicated_group else "Api"
-    name = "".join(identifier(part, upper=True) for part in parts) + suffix
+    name = "".join(schema_name(part) for part in parts) + suffix
     if name in classes:
         raise ClientNameError(f"Python client class name collision at {name}")
     arg = "websocket" if session else "ctx"
