@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Awaitable, Callable, Iterable, Iterator, Sequence
-from typing import TYPE_CHECKING, Any, NamedTuple, TypedDict, Unpack
+from typing import TYPE_CHECKING, Any, NamedTuple, Unpack
 
 from fastapi import APIRouter as FastAPIRouter
 from fastapi import WebSocket as FastAPIWebSocket
@@ -10,15 +10,14 @@ from starlette.routing import WebSocketRoute
 
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.traversal import iter_contract_routes
+from fastapi_canon.websocket_kwargs import WebSocketTransportKwargs
 
 from .gates import Requirements
-from .http import HttpRouter, IncludeRouterOptions, RouteDependency, RouterOptions
+from .http import HttpRouter, HttpRouterKwargs, IncludeRouterKwargs, RouteDependency
 
 if TYPE_CHECKING:
     from fastapi_canon.error import AnyError, ErrorRegistry
     from fastapi_canon.websockets import (
-        Limits,
-        Middleware,
         SocketProtocol,
         WebSocketRoutes,
     )
@@ -26,10 +25,9 @@ if TYPE_CHECKING:
     from fastapi_canon.websockets.websocket import WebSocket
 
 
-class WebSocketOptions(TypedDict, total=False):
-    version: int | None
-    middleware: Sequence[Middleware]
-    limits: Limits | None
+class RouterKwargs(HttpRouterKwargs, total=False):
+    include: Sequence[FastAPIRouter]
+    websocket: WebSocket | None
 
 
 class WebSocketRouter(HttpRouter):
@@ -37,7 +35,7 @@ class WebSocketRouter(HttpRouter):
         self,
         *,
         websocket: WebSocket | None = None,
-        **kwargs: Unpack[RouterOptions],
+        **kwargs: Unpack[HttpRouterKwargs],
     ) -> None:
         owned = _declared_websocket(websocket, kwargs.get("namespace"))
         super().__init__(**kwargs)
@@ -95,7 +93,7 @@ class WebSocketRouter(HttpRouter):
         super().add_websocket_route(path, endpoint, name=name)
 
     def include_router(
-        self, router: FastAPIRouter, **options: Unpack[IncludeRouterOptions]
+        self, router: FastAPIRouter, **options: Unpack[IncludeRouterKwargs]
     ) -> None:
         existing: set[str] | None = None
         prefix = self.prefix + options.get("prefix", "")
@@ -130,7 +128,7 @@ class WebSocketRouter(HttpRouter):
         requires: Requirements = (),
         raises: Sequence[AnyError] = (),
         subprotocol: str | None = None,
-        **options: Unpack[WebSocketOptions],
+        **options: Unpack[WebSocketTransportKwargs],
     ) -> Callable[[Stream], Stream]:
         from fastapi_canon.websockets.adapters import RouterMount, mount_stream
 
@@ -168,7 +166,7 @@ class WebSocketRouter(HttpRouter):
         requires: Requirements = (),
         raises: Sequence[AnyError] = (),
         subprotocol: str | None = None,
-        **options: Unpack[WebSocketOptions],
+        **options: Unpack[WebSocketTransportKwargs],
     ) -> Callable[[Handler], Handler]:
         from fastapi_canon.websockets.adapters import RouterMount, mount_socket
 

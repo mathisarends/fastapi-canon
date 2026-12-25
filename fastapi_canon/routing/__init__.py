@@ -28,12 +28,12 @@ from .gates import (
     unbound_inputs,
 )
 from .http import (
-    APIRouteOptions,
+    APIRouteKwargs,
     HttpRouter,
-    IncludeRouterOptions,
+    IncludeRouterKwargs,
+    NativeAPIRouteKwargs,
     RouteDependency,
-    RouteOptions,
-    RouterOptions,
+    RouteKwargs,
     route_provenance,
 )
 from .injection import (
@@ -61,7 +61,7 @@ from .mcp_routes import (
 
 __all__ = [
     "ADMISSION",
-    "APIRouteOptions",
+    "APIRouteKwargs",
     "AdmissionDependency",
     "AuthenticationDependency",
     "BinaryBody",
@@ -71,15 +71,15 @@ __all__ = [
     "GateStep",
     "GateValues",
     "HttpRouter",
-    "IncludeRouterOptions",
+    "IncludeRouterKwargs",
     "Inject",
     "McpGroup",
     "McpOperation",
     "McpRoutes",
+    "NativeAPIRouteKwargs",
     "Requirements",
     "RouteDependency",
-    "RouteOptions",
-    "RouterOptions",
+    "RouteKwargs",
     "ScopeFactory",
     "SessionGateValues",
     "ValueDependency",

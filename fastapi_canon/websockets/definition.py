@@ -9,6 +9,7 @@ from types import FunctionType
 from typing import Any, Unpack, overload
 
 from fastapi_canon.routing import normalize_raises
+from fastapi_canon.websocket_kwargs import WebSocketTransportKwargs
 
 from .connection import Limits
 from .endpoints import (
@@ -24,9 +25,8 @@ from .groups import (
     request_name,
 )
 from .options import (
-    DefinitionOptions,
-    EndpointOptions,
-    SocketOptions,
+    EndpointKwargs,
+    SocketKwargs,
     check_option_names,
     checked_version,
 )
@@ -42,8 +42,8 @@ from .protocol import (
 
 
 class ServiceDefinition:
-    def __init__(self, **options: Unpack[DefinitionOptions]) -> None:
-        check_option_names(options, DefinitionOptions.__optional_keys__)
+    def __init__(self, **options: Unpack[WebSocketTransportKwargs]) -> None:
+        check_option_names(options, WebSocketTransportKwargs.__optional_keys__)
         self._stated_version = checked_version(options.get("version"))
         self._middleware = tuple(options.get("middleware", ()))
         self._limits = options.get("limits") or Limits()
@@ -76,7 +76,7 @@ class ServiceDefinition:
         /,
         *,
         groups: Sequence[OperationGroup],
-        **options: Unpack[SocketOptions],
+        **options: Unpack[SocketKwargs],
     ) -> MethodEndpoint: ...
 
     @overload
@@ -85,7 +85,7 @@ class ServiceDefinition:
         path: str,
         handler: Callable[..., Any],
         /,
-        **options: Unpack[EndpointOptions],
+        **options: Unpack[EndpointKwargs],
     ) -> SocketEndpoint: ...
 
     def socket(
@@ -95,9 +95,9 @@ class ServiceDefinition:
         /,
         *,
         groups: Sequence[OperationGroup] | None = None,
-        **options: Unpack[SocketOptions],
+        **options: Unpack[SocketKwargs],
     ) -> MethodEndpoint | SocketEndpoint:
-        check_option_names(options, SocketOptions.__optional_keys__)
+        check_option_names(options, SocketKwargs.__optional_keys__)
         if handler is None:
             if groups is None:
                 raise ProtocolDefinitionError(
@@ -119,9 +119,9 @@ class ServiceDefinition:
         path: str,
         stream: Callable[..., Any],
         /,
-        **options: Unpack[EndpointOptions],
+        **options: Unpack[EndpointKwargs],
     ) -> StreamEndpoint:
-        check_option_names(options, EndpointOptions.__optional_keys__)
+        check_option_names(options, EndpointKwargs.__optional_keys__)
         variables = self._declare(path, options)
         marker = getattr(stream, "__canon_stream__", None)
         if not isinstance(stream, FunctionType) or marker is None:
@@ -217,7 +217,7 @@ class ServiceDefinition:
         self,
         path: str,
         groups: Sequence[OperationGroup],
-        options: SocketOptions,
+        options: SocketKwargs,
     ) -> MethodEndpoint:
         variables = self._declare(path, options)
         path_model = options.get("path_model")
@@ -244,7 +244,7 @@ class ServiceDefinition:
         self,
         path: str,
         handler: Callable[..., Any],
-        options: EndpointOptions,
+        options: EndpointKwargs,
     ) -> SocketEndpoint:
         self.ensure_mutable()
         marker = getattr(handler, "__canon_socket__", None)
@@ -286,7 +286,7 @@ class ServiceDefinition:
         self._mounted_sockets.add(handler)
         return endpoint
 
-    def _declare(self, path: str, options: EndpointOptions) -> tuple[str, ...]:
+    def _declare(self, path: str, options: EndpointKwargs) -> tuple[str, ...]:
         self.ensure_mutable()
         return _validate_endpoint(
             self._endpoints,
@@ -295,7 +295,7 @@ class ServiceDefinition:
             subprotocol=options.get("subprotocol"),
         )
 
-    def _endpoint_middleware(self, options: EndpointOptions) -> tuple[Any, ...]:
+    def _endpoint_middleware(self, options: EndpointKwargs) -> tuple[Any, ...]:
         return (*self._middleware, *options.get("middleware", ()))
 
     def _check_groups(self, groups: Sequence[OperationGroup]) -> None:
@@ -315,7 +315,7 @@ def endpoint_name_for_path(path: str) -> str:
     return f"websocket_{value}" if value else "websocket_root"
 
 
-def _name_for(path: str, options: EndpointOptions) -> str:
+def _name_for(path: str, options: EndpointKwargs) -> str:
     name = options.get("name")
     return name if name is not None else _endpoint_name(path)
 

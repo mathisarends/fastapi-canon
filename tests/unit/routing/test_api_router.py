@@ -2,22 +2,28 @@ import inspect
 import subprocess
 import sys
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Unpack, get_args, get_type_hints, is_typeddict
 
 import pytest
 from fastapi import APIRouter
 
 from fastapi_canon import (
-    APIRouteOptions,
-    IncludeRouterOptions,
-    RouteOptions,
+    APIRouteKwargs,
+    CanonResponse,
+    IncludeRouterKwargs,
+    RouteKwargs,
     Router,
+    RouterKwargs,
     WebSocket,
-    WebSocketOptions,
+    WebSocketKwargs,
 )
+from fastapi_canon.error import AnyError
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.routing.http import FastAPIRouterOptions
-from fastapi_canon.websockets.options import SocketDeclarationOptions
+from fastapi_canon.routing.http import (
+    FastAPIRouterKwargs,
+    NativeAPIRouteKwargs,
+    NativeRouteKwargs,
+)
 
 
 def test_core_router_import_keeps_transports_lazy() -> None:
@@ -25,7 +31,7 @@ def test_core_router_import_keeps_transports_lazy() -> None:
         [
             sys.executable,
             "-c",
-            "import sys; from fastapi_canon import Router, APIRouteOptions, WebSocketOptions, IncludeRouterOptions, RouteOptions; "
+            "import sys; from fastapi_canon import Router, APIRouteKwargs, WebSocketKwargs, IncludeRouterKwargs, RouteKwargs, RouterKwargs; "
             "router = Router(); "
             "assert 'fastapi_canon.sse.streams' not in sys.modules; "
             "assert 'fastapi_canon.websockets' not in sys.modules; "
@@ -44,14 +50,77 @@ def test_router_rejects_a_websocket_of_another_type() -> None:
         Router(websocket=object())  # type: ignore[arg-type]  # Invalid argument under test.
 
 
-def test_router_and_websocket_declarations_share_their_mount_options() -> None:
-    admission = {"raises", "requires"}
-    declared = set(SocketDeclarationOptions.__annotations__)
+@pytest.mark.parametrize(
+    ("kwargs", "callable_"),
+    [
+        (RouterKwargs, Router.__init__),
+        (APIRouteKwargs, Router.api_route),
+        (IncludeRouterKwargs, Router.include_router),
+        (WebSocketKwargs, WebSocket.__init__),
+        *(
+            (RouteKwargs, getattr(Router, name))
+            for name in (
+                "get",
+                "put",
+                "post",
+                "delete",
+                "options",
+                "head",
+                "patch",
+                "trace",
+            )
+        ),
+    ],
+)
+def test_kwargs_cover_all_forwarded_keywords(
+    kwargs: type, callable_: Callable[..., Any]
+) -> None:
+    annotations = get_type_hints(
+        callable_,
+        localns={
+            "WebSocket": WebSocket,
+            "CanonResponse": CanonResponse,
+            "AnyError": AnyError,
+            **{p.__name__: p for p in getattr(callable_, "__type_params__", ())},
+        },
+    )
+    forwarded = next(
+        p
+        for p in inspect.signature(callable_).parameters.values()
+        if p.kind is inspect.Parameter.VAR_KEYWORD
+    )
+    (unpacked,) = get_args(annotations[forwarded.name])
+    explicit = _keywords(callable_) - {"path", "router"}
+    assert set(kwargs.__annotations__) == explicit | set(unpacked.__annotations__)
+    assert is_typeddict(kwargs)
+    assert not vars(kwargs)["__required_keys__"]
 
-    assert set(WebSocketOptions.__annotations__) == declared - admission
-    for decorator in (Router.stream, Router.socket):
-        assert admission <= _keywords(decorator)
-        assert "dependencies" not in _keywords(decorator)
+
+@pytest.mark.parametrize("decorator", [Router.stream, Router.socket])
+def test_socket_handlers_support_admission(decorator: Callable[..., Any]) -> None:
+    assert {"raises", "requires"} <= _keywords(decorator)
+    assert "dependencies" not in _keywords(decorator)
+
+
+def test_typed_wrappers_forward_canon_and_native_settings() -> None:
+    def connection(**options: Unpack[WebSocketKwargs]) -> WebSocket:
+        return WebSocket("/session", **options)
+
+    def build(**options: Unpack[RouterKwargs]) -> Router:
+        return Router(**options)
+
+    def route(router: Router, **options: Unpack[RouteKwargs]) -> None:
+        router.get("/me", **options)(lambda: "Ada")
+
+    router = build(
+        namespace="users",
+        websocket=connection(session=True, version=2),
+        include=[Router()],
+    )
+    route(
+        router, raises=[], requires=[], response=CanonResponse.json(), summary="Profile"
+    )
+    assert router.routes
 
 
 def test_native_decorator_remains_available_beside_the_websocket_option() -> None:
@@ -86,10 +155,10 @@ def test_adapter_options_are_rejected_before_registration(name: str) -> None:
 @pytest.mark.parametrize(
     "options,function",
     [
-        (FastAPIRouterOptions, APIRouter.__init__),
-        (IncludeRouterOptions, APIRouter.include_router),
-        (RouteOptions, APIRouter.get),
-        (APIRouteOptions, APIRouter.api_route),
+        (FastAPIRouterKwargs, APIRouter.__init__),
+        (IncludeRouterKwargs, APIRouter.include_router),
+        (NativeRouteKwargs, APIRouter.get),
+        (NativeAPIRouteKwargs, APIRouter.api_route),
     ],
 )
 def test_http_options_match_fastapi(

@@ -36,7 +36,7 @@ from fastapi_canon.error import AnyError, ErrorRegistry
 from fastapi_canon.error.catalog import app_registry, internal_problem, problem_for
 from fastapi_canon.error.openapi import inherited_contract
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.routing import APIRouteOptions
+from fastapi_canon.routing import NativeAPIRouteKwargs
 from fastapi_canon.traversal import iter_contract_routes
 
 logger = logging.getLogger(__name__)
@@ -52,11 +52,11 @@ _SYNC = (Iterator, Iterable, Generator)
 
 
 def stream_operations(
-    options: APIRouteOptions,
+    options: NativeAPIRouteKwargs,
     errors: Sequence[AnyError],
     *,
     generate_id: Callable[[APIRoute], str],
-) -> tuple[APIRouteOptions, ...]:
+) -> tuple[NativeAPIRouteKwargs, ...]:
     _check_options(options)
     extra = dict(options.get("openapi_extra") or {})
     if "x-canon-stream" in extra:
@@ -65,7 +65,7 @@ def stream_operations(
         "version": 1,
         "errorIds": [str(id(error)) for error in errors],
     }
-    shared: APIRouteOptions = {
+    shared: NativeAPIRouteKwargs = {
         "response_description": "Event stream of JSON events",
         **options,
         "openapi_extra": extra,
@@ -269,9 +269,12 @@ def _stream_methods(methods: object) -> list[str]:
 
 
 def _method_operation(
-    options: APIRouteOptions, method: str, *, generate_id: Callable[[APIRoute], str]
-) -> APIRouteOptions:
-    operation: APIRouteOptions = {**options, "methods": [method]}
+    options: NativeAPIRouteKwargs,
+    method: str,
+    *,
+    generate_id: Callable[[APIRoute], str],
+) -> NativeAPIRouteKwargs:
+    operation: NativeAPIRouteKwargs = {**options, "methods": [method]}
     explicit = options.get("operation_id")
     if explicit is not None:
         operation["operation_id"] = f"{explicit}_{method.lower()}"

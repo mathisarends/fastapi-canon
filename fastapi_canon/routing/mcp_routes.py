@@ -14,7 +14,7 @@ from .declarations import normalize_raises, reject_direct_options
 from .gates import GateStep, Requirements, gate_steps
 
 
-class McpOperationOptions(TypedDict, total=False):
+class McpOperationKwargs(TypedDict, total=False):
     version: str | int | None
     title: str | None
     description: str | None
@@ -23,11 +23,11 @@ class McpOperationOptions(TypedDict, total=False):
     meta: dict[str, JsonValue] | None
 
 
-class PromptOptions(McpOperationOptions, total=False):
+class PromptKwargs(McpOperationKwargs, total=False):
     pass
 
 
-class ToolOptions(McpOperationOptions, total=False):
+class ToolKwargs(McpOperationKwargs, total=False):
     output_schema: dict[str, JsonValue] | None
     annotations: object
     app: object
@@ -36,7 +36,7 @@ class ToolOptions(McpOperationOptions, total=False):
     run_in_thread: bool
 
 
-class ResourceOptions(McpOperationOptions, total=False):
+class ResourceKwargs(McpOperationKwargs, total=False):
     name: str | None
     mime_type: str | None
     annotations: object
@@ -50,7 +50,7 @@ class McpOperation:
     function: Callable[..., Any]
     gates: tuple[GateStep, ...]
     raises: tuple[AnyError, ...]
-    options: McpOperationOptions
+    options: McpOperationKwargs
     declared_name: str | None = None
     uri: str | None = None
 
@@ -82,7 +82,7 @@ class McpRoutes:
         *,
         requires: Requirements = (),
         raises: Sequence[AnyError] = (),
-        **options: Unpack[ToolOptions],
+        **options: Unpack[ToolKwargs],
     ) -> Callable[[Handler], Handler]: ...
 
     def tool(
@@ -92,7 +92,7 @@ class McpRoutes:
         *,
         requires: Requirements = (),
         raises: Sequence[AnyError] = (),
-        **options: Unpack[ToolOptions],
+        **options: Unpack[ToolKwargs],
     ) -> Any:
         if isinstance(name, FunctionType):
             reject_direct_options(
@@ -115,7 +115,7 @@ class McpRoutes:
         *,
         requires: Requirements = (),
         raises: Sequence[AnyError] = (),
-        **options: Unpack[ResourceOptions],
+        **options: Unpack[ResourceKwargs],
     ) -> Callable[[Handler], Handler]:
         if not isinstance(uri, str) or not uri:
             raise ConfigurationError("An MCP resource needs a URI")
@@ -134,7 +134,7 @@ class McpRoutes:
         *,
         requires: Requirements = (),
         raises: Sequence[AnyError] = (),
-        **options: Unpack[PromptOptions],
+        **options: Unpack[PromptKwargs],
     ) -> Callable[[Handler], Handler]: ...
 
     def prompt(
@@ -144,7 +144,7 @@ class McpRoutes:
         *,
         requires: Requirements = (),
         raises: Sequence[AnyError] = (),
-        **options: Unpack[PromptOptions],
+        **options: Unpack[PromptKwargs],
     ) -> Any:
         if isinstance(name, FunctionType):
             reject_direct_options(
@@ -167,7 +167,7 @@ class McpRoutes:
         *,
         requires: Requirements,
         raises: Sequence[AnyError],
-        options: McpOperationOptions,
+        options: McpOperationKwargs,
         name: str | None = None,
         uri: str | None = None,
     ) -> Callable[[Handler], Handler]:
@@ -204,7 +204,7 @@ class McpRoutes:
         *,
         gates: tuple[GateStep, ...],
         raises: tuple[AnyError, ...],
-        options: McpOperationOptions,
+        options: McpOperationKwargs,
         name: str | None = None,
         uri: str | None = None,
     ) -> Handler:

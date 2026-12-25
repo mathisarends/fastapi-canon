@@ -28,24 +28,18 @@ class ServeOptions:
     drain: Drain = field(default_factory=Drain)
 
 
-class DefinitionOptions(TypedDict, total=False):
-    version: int | None
-    middleware: Sequence[Middleware]
-    limits: Limits | None
-
-
-class StreamOptions(TypedDict, total=False):
+class StreamKwargs(TypedDict, total=False):
     summary: str | None
     raises: Sequence[AnyError]
     requires: Requirements
 
 
-class MethodOptions(StreamOptions, total=False):
+class MethodKwargs(StreamKwargs, total=False):
     timeout_seconds: float | None
     idempotent: bool
 
 
-class EndpointOptions(TypedDict, total=False):
+class EndpointKwargs(TypedDict, total=False):
     name: str | None
     middleware: Sequence[Middleware]
     limits: Limits | None
@@ -54,7 +48,7 @@ class EndpointOptions(TypedDict, total=False):
     raises: Sequence[AnyError]
 
 
-class SocketOptions(EndpointOptions, total=False):
+class SocketKwargs(EndpointKwargs, total=False):
     path_model: type[BaseModel] | None
 
 
@@ -62,16 +56,6 @@ class SocketDeclaration(TypedDict, total=False):
     name: str | None
     protocol: SocketProtocol | None
     summary: str | None
-
-
-class MountOptions(DefinitionOptions, total=False):
-    name: str | None
-    subprotocol: str | None
-
-
-class SocketDeclarationOptions(DefinitionOptions, total=False):
-    raises: Sequence[AnyError]
-    requires: Requirements
 
 
 def checked_version(version: object) -> int | None:

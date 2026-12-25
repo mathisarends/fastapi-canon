@@ -3,10 +3,11 @@ from __future__ import annotations
 from typing import Unpack
 
 from fastapi_canon.integration import WebSocketSettings
+from fastapi_canon.websocket_kwargs import ConnectionKwargs
 
 from .errors import ProtocolDefinitionError
 from .groups import OperationGroup, endpoint_path_variables
-from .options import SocketDeclarationOptions, check_option_names, checked_version
+from .options import check_option_names, checked_version
 
 
 class WebSocket(WebSocketSettings):
@@ -18,7 +19,7 @@ class WebSocket(WebSocketSettings):
         summary: str | None = None,
         subprotocol: str | None = None,
         session: bool = False,
-        **options: Unpack[SocketDeclarationOptions],
+        **options: Unpack[ConnectionKwargs],
     ) -> None:
         _validate_socket(path, options)
         if not isinstance(session, bool):
@@ -39,7 +40,7 @@ class WebSocket(WebSocketSettings):
         return self._path
 
 
-def _validate_socket(path: str, options: SocketDeclarationOptions) -> None:
+def _validate_socket(path: str, options: ConnectionKwargs) -> None:
     if path != "":
         endpoint_path_variables(path)
-    check_option_names(options, SocketDeclarationOptions.__optional_keys__)
+    check_option_names(options, ConnectionKwargs.__optional_keys__)

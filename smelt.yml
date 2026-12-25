@@ -178,6 +178,7 @@ architecture:
               opentelemetry]
       modules:
         - fastapi_canon.websockets
+        - fastapi_canon.websocket_kwargs
     telemetry:
       may_depend_on: [values, responses, adapters, routing, extension, websocket]
       third_party:

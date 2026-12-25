@@ -14,7 +14,6 @@ if TYPE_CHECKING:
         Router,
         Scoped,
         ServiceScope,
-        WebSocketOptions,
         check_app,
         inspect_app,
     )
@@ -22,17 +21,18 @@ if TYPE_CHECKING:
     from .error import Error
     from .response import CanonResponse, ResponseHeaders
     from .routing import (
-        APIRouteOptions,
+        APIRouteKwargs,
         BinaryBody,
         Gate,
-        IncludeRouterOptions,
+        IncludeRouterKwargs,
         Inject,
-        RouteOptions,
-        RouterOptions,
+        RouteKwargs,
         authenticated,
         gate,
     )
+    from .routing.websocket_router import RouterKwargs
     from .service import Service
+    from .websocket_kwargs import WebSocketKwargs
     from .websockets.websocket import WebSocket
 else:
 
@@ -41,6 +41,10 @@ else:
             raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
         if name == "WebSocket":
             module = "websockets.websocket"
+        elif name == "RouterKwargs":
+            module = "routing.websocket_router"
+        elif name == "WebSocketKwargs":
+            module = "websocket_kwargs"
         elif name == "export_contracts":
             module = "contracts"
         elif name == "Service":
@@ -50,13 +54,12 @@ else:
         elif name in {"CanonResponse", "ResponseHeaders"}:
             module = "response"
         elif name in {
-            "APIRouteOptions",
+            "APIRouteKwargs",
             "BinaryBody",
             "Gate",
-            "IncludeRouterOptions",
+            "IncludeRouterKwargs",
             "Inject",
-            "RouteOptions",
-            "RouterOptions",
+            "RouteKwargs",
             "authenticated",
             "gate",
         }:
@@ -69,7 +72,7 @@ else:
 
 
 __all__ = [
-    "APIRouteOptions",
+    "APIRouteKwargs",
     "Background",
     "BackgroundOptions",
     "BinaryBody",
@@ -80,17 +83,17 @@ __all__ = [
     "ErrorOptions",
     "Feature",
     "Gate",
-    "IncludeRouterOptions",
+    "IncludeRouterKwargs",
     "Inject",
     "ResponseHeaders",
-    "RouteOptions",
+    "RouteKwargs",
     "Router",
-    "RouterOptions",
+    "RouterKwargs",
     "Scoped",
     "Service",
     "ServiceScope",
     "WebSocket",
-    "WebSocketOptions",
+    "WebSocketKwargs",
     "__version__",
     "authenticated",
     "check_app",

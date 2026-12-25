@@ -16,13 +16,8 @@ from .gates import (
     admission_dependency,
     gate_requirements,
 )
-from .http import APIRouteOptions as APIRouteOptions
-from .http import IncludeRouterOptions as IncludeRouterOptions
-from .http import RouteOptions as RouteOptions
-from .http import RouterOptions as RouterOptions
-from .http import distinct_errors
+from .http import HttpRouterKwargs, NativeAPIRouteKwargs, distinct_errors
 from .injected_route import InjectedRoute, inject_endpoint
-from .websocket_router import WebSocketOptions as WebSocketOptions
 from .websocket_router import WebSocketRouter
 
 if TYPE_CHECKING:
@@ -37,7 +32,7 @@ class Router(WebSocketRouter):
         *,
         include: Sequence[FastAPIRouter] = (),
         websocket: WebSocket | None = None,
-        **kwargs: Unpack[RouterOptions],
+        **kwargs: Unpack[HttpRouterKwargs],
     ) -> None:
         kwargs.setdefault("route_class", InjectedRoute)
         super().__init__(websocket=websocket, **kwargs)
@@ -74,7 +69,7 @@ class Router(WebSocketRouter):
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
         response: CanonResponse | None = None,
-        **kwargs: Unpack[APIRouteOptions],
+        **kwargs: Unpack[NativeAPIRouteKwargs],
     ) -> Callable[[CallableT], CallableT]:
         response_class = kwargs.get("response_class")
         if not (
