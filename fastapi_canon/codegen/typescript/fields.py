@@ -194,6 +194,8 @@ class _Fields:
             return 0
         if known := self._indices.get(id(schema)):
             return known[1]
+        if schema.keys() == {"$ref"}:
+            return self._shape(resolve_pointer(self.document, schema["$ref"]))
         node = _Shape()
         index = len(self._shapes)
         self._shapes.append(node)
