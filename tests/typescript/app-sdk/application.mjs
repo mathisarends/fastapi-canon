@@ -11,6 +11,7 @@ import {
   HttpError,
   TransportError,
   ProblemError,
+  ProtocolError,
   problemCodes,
   problemFrom,
   WebSocketError,
@@ -157,4 +158,42 @@ try {
   assert.deepEqual(await other.projects.get({ projectId: 1 }), { id: 1 });
 } finally {
   await Promise.all([api.close(), other.close(), writer.close(), session.close()]);
+}
+
+
+const missing = {
+  code: "project_missing",
+  type: "https://api.example.com/problems/project_missing",
+  title: "Project missing",
+  replacement: null,
+};
+for (const [body, media, kind, code] of [
+  [missing, "application/problem+json", ProblemError, "project_missing"],
+  [{ ...missing, status: 404 }, "application/problem+json", ProblemError, "project_missing"],
+  [{ ...missing, type: "urn:unknown" }, "application/problem+json", ProblemError, "project_missing"],
+  [{ ...missing, code: "other" }, "application/problem+json", ProtocolError, "protocol_error"],
+  [{ ...missing, status: 410 }, "application/problem+json", ProtocolError, "protocol_error"],
+  [{ code: 42 }, "application/problem+json", ProtocolError, "protocol_error"],
+  [missing, "application/json", HttpError, "http_404"],
+]) {
+  const parity = createClient({
+    baseUrl,
+    fetch: async () => Response.json(body, { status: 404, headers: { "content-type": media } }),
+  });
+  try {
+    for (const run of [
+      () => parity.projects.get({ projectId: 0 }),
+      () => Array.fromAsync(parity.projects.events({ projectId: 0, xStreamTag: "test" })),
+    ]) {
+      await assert.rejects(run, (error) => {
+        assert.ok(error instanceof kind);
+        assert.equal(error.status, 404);
+        assert.equal(error.code, code);
+        if (error instanceof ProblemError) assert.equal(error.problem.status, 404);
+        return true;
+      });
+    }
+  } finally {
+    await parity.close();
+  }
 }

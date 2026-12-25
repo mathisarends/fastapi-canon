@@ -97,7 +97,16 @@ export class ProtocolError extends ApiError {
   }
 }
 
-export function parseProblem(value: unknown, embedded = false): Problem {
+const httpProblems = new Map<string, [string, number, string[]]>([
+  ["urn:fastapi-canon:problem/internal_error", ["internal_error", 500, []]],
+  ["urn:fastapi-canon:problem/validation_error", ["validation_error", 422, ["issues"]]],
+]);
+
+export function parseProblem(
+  value: unknown,
+  embedded = false,
+  httpStatus?: number,
+): Problem {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new ProtocolError("Invalid problem object");
   }
@@ -115,6 +124,28 @@ export function parseProblem(value: unknown, embedded = false): Problem {
     (p.instance !== undefined && typeof p.instance !== "string")
   ) {
     throw new ProtocolError("Invalid problem members");
+  }
+  if (
+    httpStatus !== undefined &&
+    p.status !== undefined &&
+    p.status !== httpStatus
+  ) {
+    throw new ProtocolError("Problem status differs from HTTP response");
+  }
+  if (httpStatus !== undefined) {
+    const binding = httpProblems.get(p.type);
+    if (binding) {
+      const [code, status, required] = binding;
+      if (
+        p.code !== code ||
+        httpStatus !== status ||
+        required.some((key) => !Object.prototype.hasOwnProperty.call(p, key)) ||
+        (code === "validation_error" &&
+          (!Array.isArray(p.issues) || !p.issues.every(isIssue)))
+      ) {
+        throw new ProtocolError("Invalid declared HTTP problem");
+      }
+    }
   }
   return decodeFields("problem", p.type, p) as Problem;
 }

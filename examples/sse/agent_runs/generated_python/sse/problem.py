@@ -1,4 +1,6 @@
+from ..http_errors import PROBLEMS as PROBLEMS
 from ..problem import ApiError as ApiError
+from ..problem import HttpError as HttpError
 from ..problem import Problem as Problem
 from ..problem import ProblemError as ProblemError
 from ..problem import ProtocolError as ProtocolError

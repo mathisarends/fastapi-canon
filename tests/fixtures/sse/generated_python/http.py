@@ -13,8 +13,9 @@ import httpx
 from pydantic import TypeAdapter, ValidationError
 
 from .auth import AuthContext, AuthSession, ClientAuth
-from .problem import ProblemError, ProtocolError, TransportError, parse_problem
-from .sse.runtime import DEFAULT_TIMEOUT, HttpError as HttpError
+from .http_errors import PROBLEMS
+from .problem import HttpError, ProtocolError, TransportError
+from .sse.runtime import DEFAULT_TIMEOUT
 
 Response = httpx.Response
 type FormValue = str | int | float | bool | bytes | tuple[str, bytes, str]
@@ -27,9 +28,6 @@ class Unset(Enum):
 UNSET = Unset.VALUE
 DEFAULT = UNSET
 type Timeout = float | httpx.Timeout | Unset | None
-
-
-_PROBLEMS: dict[str, tuple[type[ProblemError[Any]], TypeAdapter[Any]]] = {}
 
 
 @cache
@@ -267,21 +265,8 @@ async def _failure(response: httpx.Response) -> None:
         await response.aread()
     except (httpx.TransportError, httpx.DecodingError) as exc:
         raise HttpError(response, None) from exc
-    if _media(response) != "application/problem+json":
-        try:
-            details = response.json()
-        except ValueError:
-            details = response.text
-        raise HttpError(response, details)
     try:
-        data = response.json()
-        problem = parse_problem(data)
-        if problem.status is not None and problem.status != response.status_code:
-            raise ProtocolError("Problem status differs from HTTP response")
-        binding = _PROBLEMS.get(problem.type)
-        if binding is None:
-            raise ProblemError(problem)
-        error, decoder = binding
-        raise error(decoder.validate_python(data))
-    except ValueError as exc:
-        raise ProtocolError("Invalid HTTP problem response") from exc
+        details = response.json()
+    except ValueError:
+        details = response.text or None
+    raise PROBLEMS.http(response, details)

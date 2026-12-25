@@ -3,11 +3,10 @@ from importlib.resources import files as resource_files
 from typing import Any
 
 from fastapi_canon.codegen.models import SdkModels
-from fastapi_canon.codegen.problems import problem_runtime
 from fastapi_canon.codegen.templating import template_environment
 
 from .fields import fields_module
-from .problems import problems_module
+from .problems import http_problem_types, problems_module
 
 
 def runtime_files(
@@ -19,7 +18,9 @@ def runtime_files(
         "src/problems.ts": problems_module(models),
         "src/runtime/auth.ts": env.get_template("app-auth.ts.j2").render(flags=flags),
         "src/runtime/fields.ts": fields_module(documents),
-        "src/runtime/problem.ts": problem_runtime("typescript", app_sdk=True),
+        "src/runtime/problem.ts": env.get_template("problem.ts.j2").render(
+            app_sdk=True, http_problems=http_problem_types(models)
+        ),
     }
     if "http" in flags:
         files["src/runtime/http.ts"] = env.get_template("app-http.ts").render()

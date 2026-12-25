@@ -6,6 +6,7 @@
     "examples/sse/agent_runs/generated_python/client.py",
     "examples/sse/agent_runs/generated_python/formats.py",
     "examples/sse/agent_runs/generated_python/http.py",
+    "examples/sse/agent_runs/generated_python/http_errors.py",
     "examples/sse/agent_runs/generated_python/models.py",
     "examples/sse/agent_runs/generated_python/namespaces/__init__.py",
     "examples/sse/agent_runs/generated_python/namespaces/_root.py",

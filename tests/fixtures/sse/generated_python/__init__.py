@@ -1,7 +1,6 @@
 from .auth import AuthContext as AuthContext
 from .auth import ClientAuth as ClientAuth
 from .client import Client as Client
-from .http import HttpError as HttpError
 from .models import DoneEvent as DoneEvent
 from .models import FixtureEvent as FixtureEvent
 from .models import FixtureEventType as FixtureEventType
@@ -17,6 +16,7 @@ from .models import NestedEventsXTrace as NestedEventsXTrace
 from .models import ValidationError as ValidationError
 from .models import ValidationErrorCtx as ValidationErrorCtx
 from .problem import ApiError as ApiError
+from .problem import HttpError as HttpError
 from .problem import Problem as Problem
 from .problem import ProblemError as ProblemError
 from .problem import ProtocolError as ProtocolError

@@ -1,7 +1,8 @@
 from .auth import AuthContext as AuthContext
 from .auth import ClientAuth as ClientAuth
 from .client import Client as Client
-from .http import HttpError as HttpError
+from .http_errors import InternalServerError as InternalServerError
+from .http_errors import RequestValidationError as RequestValidationError
 from .models import InternalServerProblem as InternalServerProblem
 from .models import RequestValidationProblem as RequestValidationProblem
 from .models import (
@@ -20,6 +21,7 @@ from .models import StreamRunEventsError as StreamRunEventsError
 from .models import StreamRunEventsErrorBody as StreamRunEventsErrorBody
 from .models import TokenDelta as TokenDelta
 from .problem import ApiError as ApiError
+from .problem import HttpError as HttpError
 from .problem import Problem as Problem
 from .problem import ProblemError as ProblemError
 from .problem import ProtocolError as ProtocolError
@@ -37,11 +39,13 @@ __all__ = [
     "EventStreamError",
     "EventStreamParseError",
     "HttpError",
+    "InternalServerError",
     "InternalServerProblem",
     "Problem",
     "ProblemError",
     "ProtocolError",
     "RequestOptions",
+    "RequestValidationError",
     "RequestValidationProblem",
     "RequestValidationProblemIssuesItem",
     "RunCompleted",

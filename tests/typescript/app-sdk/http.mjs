@@ -387,7 +387,7 @@ try {
   );
   await assert.rejects(
     result("malformed"),
-    (error) => error instanceof HttpError && problemFrom(error) === null,
+    (error) => error instanceof ProtocolError && error.status === 400 && problemFrom(error) === null,
   );
   await assert.rejects(result("json-error"), (error) => {
     assert.ok(error instanceof HttpError);

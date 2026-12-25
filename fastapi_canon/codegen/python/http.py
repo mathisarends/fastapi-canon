@@ -28,6 +28,7 @@ from fastapi_canon.codegen.openapi import (
     resolve_ref,
 )
 from fastapi_canon.errors import CanonError
+from fastapi_canon.sse.codegen import Contract
 
 NAMESPACE_IMPORTS = {
     "collections.abc": ("AsyncIterable", "AsyncIterator", "Mapping"),
@@ -47,7 +48,7 @@ NAMESPACE_IMPORTS = {
         "parameter",
     ),
 }
-_FEATURE_NAMES = {
+_NAMESPACE_IMPORTS = {
     "Context",
     "Future",
     "WebSocketClient",
@@ -115,6 +116,41 @@ class PythonHttp:
             location = f"{endpoint.method.upper()} {endpoint.path}"
             raise located(error, location) from error
         return rendered
+
+
+class ProblemType(NamedTuple):
+    uri: str
+    model: str
+    name: str
+    embedded: str | None
+
+
+def problem_types(http: PythonHttp, streams: Contract) -> list[ProblemType]:
+    problems = http.problems.copy()
+    embedded: dict[str, str] = {}
+    for operation in streams.operations:
+        for uri, payload in operation.http_problems:
+            if (
+                isinstance(payload, Reference)
+                and problems.setdefault(uri, payload.name) != payload.name
+            ):
+                raise UnsupportedContractError(
+                    f"Conflicting HTTP problem models for {uri}"
+                )
+        for uri, payload in operation.problems:
+            if (
+                isinstance(payload, Reference)
+                and embedded.setdefault(uri, payload.name) != payload.name
+            ):
+                raise UnsupportedContractError(
+                    f"Conflicting event stream problem models for {uri}"
+                )
+    return [
+        ProblemType(
+            uri, model, model.removesuffix("Problem") + "Error", embedded.get(uri)
+        )
+        for uri, model in sorted(problems.items())
+    ]
 
 
 def _merge_models(models: PythonModels, types: OpenApiTypes, shared: set[str]) -> None:
@@ -322,7 +358,7 @@ class _HttpMethod:
             value = self._models.add(hint, value)
         name = value.name
         if (
-            name in _FEATURE_NAMES
+            name in _NAMESPACE_IMPORTS
             or name.endswith(("Api", "Session"))
             or not name[0].isupper()
         ):
