@@ -56,7 +56,9 @@ before regenerating, then update [names and fields](#sdk-namespaces-and-fields),
 - Regenerate WebSocket clients. Their binary stream endpoints use `media_type` and
   `input_media_type`, or `mediaType` and `inputMediaType` in TypeScript.
 
-Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer clients.
+Move WebRTC sessions onto [routers](docs/11-webrtc.md) before constructing
+`Composition` and regenerate viewer clients. Check for duplicate sessions if
+you register handlers after creating a `Feature`.
 
 | Before | Replacement |
 | --- | --- |

@@ -40,7 +40,8 @@ feature = Feature(
 app = Composition(features=[feature]).build(FastAPI())
 ```
 
-Declare sessions on a router. Each session inherits its prefix, namespace,
+Declare sessions on a feature router before creating `Composition`. Each
+session inherits the router’s prefix, namespace,
 [gates](05-composition.md#access-gates) and errors. Override the local name with
 `name=`. Gates run before issuing ICE credentials or opening the subscription.
 Sessions share a 10-second connection timeout and no ICE servers by default.

@@ -50,11 +50,14 @@ def prefixed_router(prefix: str) -> Callable[[], APIRouter]:
     return partial(Router, prefix=prefix)
 
 
-def router_contributions(routers: Sequence[APIRouter]) -> tuple[IntegrationPart, ...]:
+def prepare_connections(routers: Sequence[APIRouter]) -> None:
     if _declare_websockets(routers):
         from fastapi_canon.routing.connections import mount_router_websockets
 
         mount_router_websockets(routers)
+
+
+def router_sessions(routers: Sequence[APIRouter]) -> tuple[IntegrationPart, ...]:
     return tuple(webrtc_sessions(routers))
 
 

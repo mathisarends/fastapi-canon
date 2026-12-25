@@ -34,7 +34,7 @@ from .errors import (
 )
 from .inputs import Instrumentation, McpMount, WebSocket
 from .lifespans import DeclaredLifespan, lifespan_injection
-from .routers import router_contributions, shared_socket
+from .routers import prepare_connections, router_sessions, shared_socket
 from .settings import SharedWebSocket, feature_contributions, sequence_items
 
 
@@ -48,7 +48,8 @@ class Feature:
     instrumentation: tuple[type | Instrumentation, ...]
     mcp_mounts: tuple[McpMount, ...]
     integrations: tuple[IntegrationPart, ...]
-    all_integrations: tuple[IntegrationPart, ...] = field(
+    _include_webrtc: bool = field(init=False, repr=False, compare=False)
+    _builtin_parts: tuple[IntegrationPart, ...] = field(
         init=False, repr=False, compare=False
     )
     raises: tuple[AnyError, ...]
@@ -77,7 +78,8 @@ class Feature:
         feature_name = _validate_feature_name(name)
         owner = f"feature {feature_name!r}"
         declared_routers = unique_instances(routers, APIRouter, f"{owner} routers")
-        sessions = router_contributions(declared_routers)
+        prepare_connections(declared_routers)
+        object.__setattr__(self, "_include_webrtc", True)
         declared = declared_errors(raises, owner=owner)
         object.__setattr__(self, "name", feature_name)
         object.__setattr__(self, "routers", declared_routers)
@@ -95,7 +97,6 @@ class Feature:
             tables=tables,
             instrumentation=instrumentation,
             mcp_mounts=mcp_mounts,
-            sessions=sessions,
             integrations=integrations,
         )
         for item in fields(contributions):
@@ -112,6 +113,11 @@ class Feature:
         feature_error_registry(
             feature_name, declared_routers, declared, parts=self.all_integrations
         )
+
+    @property
+    def all_integrations(self) -> tuple[IntegrationPart, ...]:
+        sessions = router_sessions(self.routers) if self._include_webrtc else ()
+        return (*self._builtin_parts, *sessions, *self.integrations)
 
     @property
     def error_registry(self) -> ErrorRegistry | None:
@@ -184,12 +190,7 @@ def feature_for_test(
             integrations=integrations,
         )
         if WebRTCIntegration not in enabled:
-            active = tuple(
-                part
-                for part in projected.all_integrations
-                if integration_kind(part.integration) in enabled
-            )
-            object.__setattr__(projected, "all_integrations", active)
+            object.__setattr__(projected, "_include_webrtc", False)
         return projected
     registry = feature.error_registry
     return Feature(
