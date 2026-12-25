@@ -23,7 +23,7 @@ from fastapi_canon.websockets.codegen.names import (
     walk_namespaces,
 )
 
-from .naming import api_class_name, model_field_name
+from .naming import api_class_name, constant, model_field_name
 
 _CONNECT_OPTIONS = (
     "middleware",
@@ -231,6 +231,19 @@ def validate(
     assert_unique_names("root client", client_members)
     _assert_unique_package_exports(ir, nodes, client_name=client_name, app_sdk=app_sdk)
     validate_namespace_names(nodes, identifier)
+    assert_unique_names(
+        "Python WebSocket route constants",
+        [
+            *(
+                NameBinding(route.wire_name, route.method_member)
+                for route in ir.operations
+            ),
+            *(
+                NameBinding(stream.wire_name, constant(stream.wire_name))
+                for stream in ir.message_streams
+            ),
+        ],
+    )
     for node in nodes:
         assert_unique_names(
             f"Python namespace module {identifier(node.segment)!r}",

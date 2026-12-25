@@ -270,6 +270,10 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
 
 #### SDK namespaces and fields
 
+- If two WebSocket names generate the same route key, rename one operation
+  with `name=` or change its router namespace and regenerate. Generation
+  now rejects collisions such as `task.list_items` and `task_list.items`.
+
 - Use `Router(namespace="projects")` or a dotted operation ID to generate
   `api.projects.get()`. Unqualified operations are now direct members such as
   `api.health()`. Remove tag-based, `http`, `streams` and `websocket` prefixes

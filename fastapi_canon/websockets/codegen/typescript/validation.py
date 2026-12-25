@@ -20,7 +20,7 @@ from fastapi_canon.websockets.codegen.names import (
     walk_namespaces,
 )
 
-from .naming import VALID_IDENTIFIER, api_class_name
+from .naming import VALID_IDENTIFIER, api_class_name, route_key
 
 _CONNECT_OPTIONS = (
     "middleware",
@@ -159,6 +159,17 @@ def validate(
     assert_unique_names("connect options", connect_options)
     assert_unique_names("root client", client_members)
     validate_namespace_names(nodes, typescript_identifier)
+    assert_unique_names(
+        "TypeScript WebSocket routes",
+        (NameBinding(route.wire_name, route_key(route)) for route in ir.operations),
+    )
+    assert_unique_names(
+        "TypeScript WebSocket message streams",
+        (
+            NameBinding(stream.wire_name, route_key(stream))
+            for stream in ir.message_streams
+        ),
+    )
     for node in nodes:
         assert_unique_names(
             f"TypeScript namespace module {typescript_identifier(node.segment)!r}",

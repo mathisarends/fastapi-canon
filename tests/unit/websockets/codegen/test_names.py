@@ -230,3 +230,27 @@ def test_python_wire_model_does_not_change_other_payloads(document, tmp_path):
     with imported_package(tmp_path, options.package) as client:
         assert client.WireModel(names=["Ada"]).names == ["Ada"]
         assert client.Zulu(text="hi").text == "hi"
+
+
+@pytest.mark.parametrize("language", ["python", "typescript"])
+def test_distinct_stream_paths_cannot_share_a_flat_route_key(document, language):
+    contract = deepcopy(document)
+    stream = contract["x-canon-streams"][0]
+    contract["x-canon-streams"] = [
+        dict(stream, name=name) for name in ("task.list_items", "task_list.items")
+    ]
+    with pytest.raises(
+        UnsupportedSchemaError, match=r"task.list_items.*task_list.items"
+    ):
+        if language == "python":
+            render_python_runtime(contract, PythonClientOptions(package="client"))
+        else:
+            render_typescript_runtime(contract, TypeScriptClientOptions())
+
+
+def test_python_stream_cannot_overwrite_a_method_constant(document, options):
+    contract = deepcopy(document)
+    contract["methods"][0]["name"] = "task.list_items"
+    contract["x-canon-streams"][0]["name"] = "task_list.items"
+    with pytest.raises(UnsupportedSchemaError, match="TASK_LIST_ITEMS"):
+        render_python_runtime(contract, options)
