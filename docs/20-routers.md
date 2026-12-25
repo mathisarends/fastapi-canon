@@ -100,7 +100,7 @@ app = Composition(
 - Give every remaining parameter a name. Wrap functions that take `*args` or
   positional-only arguments.
 - A custom `route_class` replaces Canon's injection.
-- The [dependency preflight](23-checks-and-diagnostics.md#http-and-sse-endpoint-dependency-preflight)
+- The [dependency check](23-checks-and-diagnostics.md#http-and-sse-endpoint-dependency-checks)
   reports missing bindings before startup.
 
 ## Operation names

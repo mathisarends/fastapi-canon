@@ -88,7 +88,7 @@ def test_lists_projects() -> None:
 
 Overrides replace bindings from features or an integration's `providers()`.
 Use a Dishka decorator in `final_providers()` to wrap an effective binding.
-Rebinding an existing dependency in this phase fails preflight.
+Rebinding an existing dependency in this phase fails the composition check.
 
 ## Select features
 

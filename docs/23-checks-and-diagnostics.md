@@ -106,7 +106,7 @@ Parameter names and an explicit `str` converter do not make two paths different:
 | `GET /items/latest` and `GET /items/{id}` | Allowed |
 | An HTTP and a WebSocket route on one path | Allowed |
 
-## HTTP and SSE endpoint dependency preflight
+## HTTP and SSE endpoint dependency checks
 
 Canon checks that every `Inject[T]` in an endpoint, dependency or
 [gate](05-composition.md#access-gates) has a binding in the right scope:
@@ -124,18 +124,18 @@ short REQUEST scopes inside the stream. Values from
 Containers you installed yourself and route classes with their own injection are
 `skipped`. Routes that inject nothing need no check.
 
-## WebSocket method dependency preflight
+## WebSocket method dependency checks
 
 WebSocket methods, message streams and gates accept APP, SESSION or REQUEST
 bindings in `Feature(providers=[...])`. Canon supplies `Connection`, path models
 and gate values. Binary streams and sockets are `skipped`.
 
-## WebRTC dependency preflight
+## WebRTC dependency checks
 
 [WebRTC sessions](11-webrtc.md) require APP or SESSION services.
 Gates and ICE providers also accept REQUEST.
 
-## MCP dependency preflight
+## MCP dependency checks
 
 MCP operations and gates accept APP, SESSION or REQUEST bindings.
 Canon skips mounted `FastMCP` servers.
@@ -250,7 +250,7 @@ Follow the [application target rules](22-contracts.md#application-target-rules).
 | --- | --- |
 | `--fail-on warning` | Warnings also exit with 1. The default is `error`. |
 | `--require-complete` | Skipped or incomplete checks exit with 1. |
-| `--config fastapi-canon.toml` | Checks the app in `[checks.composition] app`. Repeat it for [several applications](07-error-checking.md#several-applications). |
+| `--config fastapi-canon.toml` | Reads `checks.composition.app`, then `app`, then `codegen.app`. Pass `--app` to override one config. Repeat `--config` for [several applications](07-error-checking.md#several-applications). |
 
 Both checks exit with 0 for success, 1 for a policy failure and 2 for invalid
 inputs. Read `applications[].report` in the

@@ -37,7 +37,7 @@ not released yet.
 | 20 | [Routers](20-routers.md): every router and response option |
 | 21 | [Public API](21-public-api.md): import paths |
 | 22 | [Contract export](22-contracts.md): OpenAPI and OpenRPC documents |
-| 23 | [Checks and diagnostics](23-checks-and-diagnostics.md): preflight checks and codes |
+| 23 | [Checks and diagnostics](23-checks-and-diagnostics.md): composition checks and codes |
 | 24 | [Upgrading](24-upgrading.md): migration steps per release |
 | 25 | [Compatibility](25-compatibility.md): tested dependency versions |
 | 26 | [TypeScript client](26-typescript-client.md): credentials and HTTP |

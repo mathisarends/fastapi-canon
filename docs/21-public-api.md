@@ -149,7 +149,7 @@ composition = Composition(service="tasks", integrations=[Audit()])
 | Command | Responsibility |
 | --- | --- |
 | `fastapi-canon inspect --app module:app` | Show the installed composition |
-| `fastapi-canon check composition --composition module:composition` | Preflight a composition. Use `--app` to check an installed app. |
+| `fastapi-canon check composition --composition module:composition` | Check a composition. Use `--app` for an installed app. |
 | `fastapi-canon check errors src` | Analyze declared errors without importing the app |
 | `fastapi-canon explain CAN003` | Explain a diagnostic |
 | `fastapi-canon contracts export --output-dir contracts` | Export registered application contracts |

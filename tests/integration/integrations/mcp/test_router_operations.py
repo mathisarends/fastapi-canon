@@ -186,6 +186,61 @@ async def test_tool_receives_the_values_of_router_and_operation_gates() -> None:
     assert await call(app, "projects_inspect", project_id=1) == (False, "ada:ada:1")
 
 
+async def test_one_membership_gate_protects_http_websocket_and_mcp() -> None:
+    @authenticated(denied=login_required)
+    def caller(connection: HTTPConnection, verifier: Inject[Verifier]) -> User:
+        token = connection.headers.get("authorization", "").removeprefix("Bearer ")
+        return verifier.verify(token)
+
+    @gate(requires=caller, raises=[access_denied])
+    def project_member(project_id: int, user: Inject[User]) -> Project:
+        if project_id != 42 or user.name != "ada":
+            raise AccessDenied
+        return Project(project_id, user.name)
+
+    router = Router(namespace="projects", requires=caller)
+
+    @router.get("/projects/{project_id}", requires=project_member)
+    @router.ws.method(name="read", requires=project_member)
+    @router.mcp.tool(name="lookup", requires=project_member)
+    async def get(project_id: int, project: Inject[Project]) -> str:
+        return f"{project.owner}:{project.identifier}"
+
+    app = application(router)
+    with TestClient(app, headers={"Authorization": "Bearer ada"}) as client:
+        denied = client.get("/projects/7")
+        assert denied.status_code == 403
+        assert denied.json()["code"] == "access_denied"
+        assert client.get("/projects/42").json() == "ada:42"
+        with client.websocket_connect("/ws") as socket:
+            for project_id in (7, 42):
+                socket.send_json(
+                    {
+                        "id": project_id,
+                        "jsonrpc": "2.0",
+                        "method": "projects.read",
+                        "params": {"project_id": project_id},
+                    }
+                )
+                reply = socket.receive_json()
+                if project_id == 7:
+                    assert reply["error"]["data"]["problem"]["code"] == "access_denied"
+                else:
+                    assert reply["result"] == "ada:42"
+
+    async with connected(app, auth="ada") as agent:
+        assert [item.name for item in await agent.list_tools()] == ["projects_lookup"]
+        rejected = await agent.call_tool(
+            "projects_lookup", {"project_id": 7}, raise_on_error=False
+        )
+        assert rejected.is_error
+        (failure,) = rejected.content
+        assert isinstance(failure, TextContent)
+        assert json.loads(failure.text)["code"] == "access_denied"
+        granted = await agent.call_tool("projects_lookup", {"project_id": 42})
+        assert granted.data == "ada:42"
+
+
 async def test_one_gate_protects_the_route_and_the_tool() -> None:
     app = application(projects_router())
 
