@@ -3,8 +3,8 @@
 
 from pydantic import TypeAdapter
 
-from automation_client.websocket.internal import WebSocketRouteInfo, WebSocketStreamInfo
-from automation_client.websocket.models import (
+from .internal import WebSocketRouteInfo, WebSocketStreamInfo
+from .models import (
     BrowserScreencastStartParams,
     BrowserTabsOpenParams,
     Tab,

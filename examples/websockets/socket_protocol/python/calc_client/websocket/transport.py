@@ -7,7 +7,8 @@ from collections.abc import AsyncIterator, Awaitable, Mapping
 from contextlib import suppress
 from typing import Any, Protocol, Self
 
-from calc_client.websocket.internal import (
+from .errors import error_from_response
+from .internal import (
     ApiError,
     ProtocolError,
     WebSocketConnectError,
@@ -17,13 +18,11 @@ from calc_client.websocket.internal import (
     WebSocketStreamOverflowHandler,
     WebSocketTransportError,
 )
-from calc_client.websocket.internal.transport import (
+from .internal.transport import (
     can_drop_payload,
     validate_request_metadata,
     validate_stream_options,
 )
-
-from .errors import error_from_response
 
 type JsonObject = dict[str, Any]
 _STREAM_ENDED = object()

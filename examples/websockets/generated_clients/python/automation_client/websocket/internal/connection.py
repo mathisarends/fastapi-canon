@@ -9,8 +9,7 @@ from math import isfinite
 from types import MappingProxyType
 from typing import Any, Protocol
 
-from automation_client.auth import AuthContext, AuthSession
-
+from ...auth import AuthContext, AuthSession
 from .errors import (
     WebSocketConnectError,
     WebSocketConnectionLostError,

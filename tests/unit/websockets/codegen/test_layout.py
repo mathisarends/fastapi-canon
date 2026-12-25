@@ -41,7 +41,7 @@ def test_nested_apis_share_top_level_namespace_modules(
     assert "class Tasks:" in python_files["namespaces/tasks.py"]
     assert "self.status = TasksStatus(core)" in python_files["namespaces/tasks.py"]
     assert "from .tasks import Tasks" in python_files["namespaces/__init__.py"]
-    assert "from task_client.namespaces import Tasks" in python_files["client.py"]
+    assert "from .namespaces import Tasks" in python_files["client.py"]
     assert "task_client.namespaces.tasks.status" not in "".join(python_files.values())
     assert {name for name in typescript_files if name.startswith("namespaces/")} == {
         "namespaces/index.ts",

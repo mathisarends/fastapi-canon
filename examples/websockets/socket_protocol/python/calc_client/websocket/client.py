@@ -5,9 +5,9 @@ import asyncio
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from typing import Literal, Required, Self, TypedDict
 
-from calc_client.auth import AuthContext, AuthSession
-from calc_client.websocket.endpoints import ConnectionName, Endpoint, resolve_endpoints
-from calc_client.websocket.internal import (
+from ..auth import AuthContext, AuthSession
+from .endpoints import ConnectionName, Endpoint, resolve_endpoints
+from .internal import (
     ClientConnection,
     ClientTransport,
     WebSocketClientCore,
@@ -18,15 +18,15 @@ from calc_client.websocket.internal import (
     WebSocketTransportPool,
     WebSocketTransportSource,
 )
-from calc_client.websocket.namespaces import Calculator
-from calc_client.websocket.sockets import (
+from .namespaces import Calculator
+from .sockets import (
     SocketConnectionFactory,
     SocketConnectionStream,
     SocketEndpoint,
     SocketOpener,
     SocketTransport,
 )
-from calc_client.websocket.transport import WebSocketFactory, WebSocketTransport
+from .transport import WebSocketFactory, WebSocketTransport
 
 type WebSocketStateHandler = Callable[
     [ConnectionName, WebSocketConnectionState, BaseException | None], None

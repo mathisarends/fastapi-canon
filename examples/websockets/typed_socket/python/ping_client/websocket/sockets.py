@@ -12,7 +12,7 @@ from pydantic import TypeAdapter, ValidationError
 from pydantic_core import PydanticSerializationError
 from typing_extensions import TypeVar
 
-from ping_client.websocket.internal import (
+from .internal import (
     WebSocketClosedError,
     WebSocketConnectError,
     WebSocketConnectionVariable,
@@ -21,7 +21,7 @@ from ping_client.websocket.internal import (
     WebSocketRefusedError,
     resolve_url_template,
 )
-from ping_client.websocket.models import Ping, Pong
+from .models import Ping, Pong
 
 
 class SocketName(StrEnum):

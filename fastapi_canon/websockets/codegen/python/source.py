@@ -10,10 +10,11 @@ from fastapi_canon.websockets.codegen.templating import render_template
 
 
 class Imports:
-    def __init__(self, relative_to: str | None = None) -> None:
+    def __init__(self, relative_to: str | None = None, *, level: int = 1) -> None:
         self._modules: dict[str, set[str]] = {}
         self._plain: set[str] = set()
         self._relative_to = relative_to
+        self._prefix = "." * level
 
     def add(self, module: str, *names: str) -> None:
         if names:
@@ -47,9 +48,9 @@ class Imports:
         if package is None:
             return module
         if module == package:
-            return "."
+            return self._prefix
         if module.startswith(f"{package}."):
-            return f".{module[len(package) + 1 :]}"
+            return self._prefix + module[len(package) + 1 :]
         return module
 
 

@@ -10,7 +10,7 @@ from typing import Any, Generic, Literal, Protocol, Self, cast
 
 from typing_extensions import TypeVar
 
-from calc_client.websocket.internal import (
+from .internal import (
     WebSocketClosedError,
     WebSocketConnectError,
     WebSocketConnectionVariable,

@@ -54,9 +54,9 @@ def test_a_saved_contract_generates_both_languages_without_an_application(
     assert run_generate(project, targets) == 0
     package = project / "python/greeting_client"
     assert "class GreetingClient:" in (package / "client.py").read_text("utf-8")
-    assert "from greeting_client.models import" in (
-        package / "namespaces/greeting.py"
-    ).read_text("utf-8")
+    assert "from ..models import" in (package / "namespaces/greeting.py").read_text(
+        "utf-8"
+    )
     client = (project / "typescript/client.ts").read_text("utf-8")
     assert "export class GreetingClient" in client
     assert run_generate(project, targets, "--check") == 0

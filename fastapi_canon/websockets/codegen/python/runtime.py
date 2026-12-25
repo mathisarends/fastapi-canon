@@ -3,7 +3,7 @@ from fastapi_canon.websockets.codegen.ir import ClientIr
 from fastapi_canon.websockets.codegen.options import PythonClientOptions
 from fastapi_canon.websockets.codegen.templating import render_template
 
-from .source import Imports, literal, render_module, runtime_module
+from .source import Imports, literal, render_module
 
 
 def render_runtime(
@@ -32,7 +32,6 @@ def render_runtime(
 def render_websocket_transport(options: PythonClientOptions) -> str:
     body = render_template(
         "python/transport.py.j2",
-        runtime_module=runtime_module(options),
     ).rstrip()
     return render_module(options, Imports(), body)
 
@@ -159,6 +158,5 @@ def _render_runtime_module(
         f"python/runtime/{name}.py.j2",
         app_sdk=app_sdk,
         dedicated_only=dedicated_only,
-        app_package=options.package.rpartition(".")[0],
     ).rstrip()
     return render_module(options, Imports(), body)

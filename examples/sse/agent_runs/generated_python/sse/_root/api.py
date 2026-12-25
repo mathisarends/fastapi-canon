@@ -6,8 +6,8 @@ from typing import Any
 
 from pydantic import TypeAdapter
 
-from examples.sse.agent_runs.generated_python.sse import models as Models
-from examples.sse.agent_runs.generated_python.sse.runtime import (
+from .. import models as Models
+from ..runtime import (
     RequestOptions,
     Transport,
     append_query,

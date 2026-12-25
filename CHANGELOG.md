@@ -265,6 +265,8 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   `.canon-app-sdk.json`. In Python, handle invalid arguments at the method call.
   SDK-owned event streams allow idle reads and use a 10-second connect timeout.
   Pass `timeout_seconds` on the client or request to override it.
+- Regenerate Python SDKs to use package-relative imports. Import a client and its
+  error types through the same package path, including any application prefix.
 
 ### Added
 

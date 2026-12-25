@@ -5,13 +5,9 @@ import asyncio
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from typing import Literal, Required, Self, TypedDict
 
-from automation_client.auth import AuthContext, AuthSession
-from automation_client.websocket.endpoints import (
-    ConnectionName,
-    Endpoint,
-    resolve_endpoints,
-)
-from automation_client.websocket.internal import (
+from ..auth import AuthContext, AuthSession
+from .endpoints import ConnectionName, Endpoint, resolve_endpoints
+from .internal import (
     ClientConnection,
     ClientTransport,
     WebSocketClientCore,
@@ -22,22 +18,22 @@ from automation_client.websocket.internal import (
     WebSocketTransportPool,
     WebSocketTransportSource,
 )
-from automation_client.websocket.namespaces import Browser, Tasks
-from automation_client.websocket.sockets import (
+from .namespaces import Browser, Tasks
+from .sockets import (
     SocketConnectionFactory,
     SocketConnectionStream,
     SocketEndpoint,
     SocketOpener,
     SocketTransport,
 )
-from automation_client.websocket.streams import (
+from .streams import (
     BinaryStreamEndpoint,
     BinaryStreamOpener,
     BinaryStreamTransport,
     BinaryWebSocketFactory,
     BinaryWebSocketStream,
 )
-from automation_client.websocket.transport import WebSocketFactory, WebSocketTransport
+from .transport import WebSocketFactory, WebSocketTransport
 
 type WebSocketStateHandler = Callable[
     [ConnectionName, WebSocketConnectionState, BaseException | None], None

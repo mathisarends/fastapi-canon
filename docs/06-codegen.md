@@ -255,7 +255,9 @@ package = "browser_client.kernel"
 client-name = "KernelClient"
 ```
 
-Python targets may share `output`, including `"."`, for sibling packages.
+Import `KernelClient` from `clients.browser_client.kernel` in your application or
+`browser_client.kernel` with `clients` on your import path. Sibling packages
+may share `output`, including `"."`.
 Use separate configurations for nested packages.
 
 Two apps in one package keep their configuration files side by side, each with its
