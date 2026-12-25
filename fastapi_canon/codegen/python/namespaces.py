@@ -89,11 +89,14 @@ class _NamespaceImports:
     def __init__(self) -> None:
         self.used = {"TYPE_CHECKING"}
         self.models: set[str] = set()
+        self.forms: set[str] = set()
         self.annotations: dict[str, set[str]] = {}
 
     def add(self, method: PythonMethod) -> None:
         self.used.update(method.imports)
         self.models.update(method.models)
+        if method.form:
+            self.forms.add(method.form)
         for module, names in method.annotations.items():
             shared = names & set(NAMESPACE_IMPORTS.get(module, ()))
             self.used.update(shared)
@@ -111,6 +114,8 @@ class _NamespaceImports:
         local = []
         if "_models" in self.used:
             local.append("from .. import models as _models")
+        if self.forms:
+            local.append(python_import("..forms", sorted(self.forms)))
         for module, names in NAMESPACE_IMPORTS.items():
             selected = [name for name in names if name in self.used]
             if not selected:
@@ -340,6 +345,7 @@ def package_exports(
     client: str,
     *,
     models: Iterable[str],
+    forms: Iterable[str],
     flags: Set[str],
     websocket_exports: Mapping[str, str],
     websocket_problems: tuple[str, ...],
@@ -350,6 +356,7 @@ def package_exports(
         "client": (client,),
         "problem": _ROOT,
         "models": tuple(sorted(models)),
+        "forms": tuple(forms),
     }
     if "http" in flags:
         groups["problem"] = (*_ROOT, "HttpError")
