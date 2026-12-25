@@ -1,4 +1,4 @@
-from fastapi_canon.codegen import problem_runtime
+from fastapi_canon.codegen import python_problem_runtime
 from fastapi_canon.websockets.codegen.ir import ClientIr
 from fastapi_canon.websockets.codegen.options import PythonClientOptions
 from fastapi_canon.websockets.codegen.templating import render_template
@@ -11,7 +11,7 @@ def render_runtime(ir: ClientIr, options: PythonClientOptions) -> dict[str, str]
         "internal/__init__.py": _render_runtime_init(ir, options),
         "internal/core.py": _render_runtime_module(options, "core"),
         "internal/problem.py": render_module(
-            options, Imports(), problem_runtime("python").split("\n", 1)[1]
+            options, Imports(), python_problem_runtime().split("\n", 1)[1]
         ),
         "internal/errors.py": _render_runtime_module(options, "errors"),
         "internal/metadata.py": _render_runtime_module(options, "metadata"),

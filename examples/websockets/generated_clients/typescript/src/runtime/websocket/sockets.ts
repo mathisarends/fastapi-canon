@@ -72,7 +72,11 @@ export class Socket<
     if (!this.#json) return message as Incoming;
     try {
       if (typeof message !== "string") throw new Error("Expected JSON text");
-      return decodeFields("receive", this.endpoint.name, JSON.parse(message)) as Incoming;
+      return decodeFields(
+        "receive",
+        this.endpoint.name,
+        JSON.parse(message),
+      ) as Incoming;
     } catch {
       await this.close();
       throw new TypeError("Invalid incoming socket JSON");

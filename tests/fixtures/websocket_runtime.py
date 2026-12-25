@@ -58,9 +58,27 @@ def write_python_runtime(
     write_modules(output_dir, render_python_package(document, options))
 
 
+def render_typescript_package(
+    document: dict[str, Any],
+    options: TypeScriptClientOptions,
+    *,
+    folder: str = "websocket",
+) -> dict[str, str]:
+    modules = render_typescript_runtime(document, options)
+    shared = shared_runtime(document, "typescript")
+    return {
+        "fields.ts": shared["src/runtime/fields.ts"],
+        "problem.ts": shared["src/runtime/problem.ts"],
+        **{f"{folder}/{path}": source for path, source in modules.items()},
+    }
+
+
 def write_typescript_runtime(
     document: dict[str, Any],
     output_dir: Path,
     options: TypeScriptClientOptions,
 ) -> None:
-    write_modules(output_dir, render_typescript_runtime(document, options))
+    write_modules(
+        output_dir.parent,
+        render_typescript_package(document, options, folder=output_dir.name),
+    )

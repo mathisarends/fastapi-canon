@@ -605,7 +605,7 @@ def test_generated_typescript_clients_execute_problem_and_stream_lifecycle(
     import subprocess
 
     from fastapi_canon.websockets.codegen import TypeScriptClientOptions
-    from tests.fixtures.websocket_runtime import render_typescript_runtime
+    from tests.fixtures.websocket_runtime import render_typescript_package
     from tests.unit.sse.codegen.helpers import typescript_sdk
 
     node = shutil.which("node")
@@ -614,11 +614,9 @@ def test_generated_typescript_clients_execute_problem_and_stream_lifecycle(
         pytest.skip("TypeScript execution requires the workspace Node dependencies")
     sdk_files = {
         "sse": typescript_sdk(tmp_path / "sse", export_schema(create_app())).files,
-        "websocket": dict(
-            render_typescript_runtime(
-                _example_openrpc(),
-                TypeScriptClientOptions(client_name="ProjectsClient"),
-            )
+        "runtime": render_typescript_package(
+            _example_openrpc(),
+            TypeScriptClientOptions(client_name="ProjectsClient"),
         ),
     }
     paths = []
@@ -656,8 +654,8 @@ def test_generated_typescript_clients_execute_problem_and_stream_lifecycle(
     runner.write_text(
         r"""const assert = require("node:assert/strict");
 const sse = require("./js/sse/src/index.js");
-const websocket = require("./js/websocket/index.js");
-const websocketErrors = require("./js/websocket/errors.js");
+const websocket = require("./js/runtime/websocket/index.js");
+const websocketErrors = require("./js/runtime/websocket/errors.js");
 const payload = {type: "https://api.example.com/problems/project_missing", title: "Project not found", code: "project_missing", replacement: null, future: true};
 const collect = async (stream) => { const values = []; for await (const v of stream) values.push(v); return values; };
 const client = (wire, status = 200, type = "text/event-stream") => sse.createClient({baseUrl: "https://test", fetch: async () => new Response(wire, {status, headers: {"content-type": type}})});

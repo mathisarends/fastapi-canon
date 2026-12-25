@@ -5,7 +5,7 @@ from fastapi_canon.codegen.generators import TargetConfig
 from fastapi_canon.codegen.models import SdkModels
 from fastapi_canon.codegen.openapi import PythonModels
 from fastapi_canon.codegen.operations import SdkOperations
-from fastapi_canon.codegen.problems import problem_runtime
+from fastapi_canon.codegen.problems import python_problem_runtime
 from fastapi_canon.codegen.templating import template_environment
 from fastapi_canon.sse.codegen import Contract
 
@@ -65,7 +65,7 @@ def python_files(
             problems=problems
         )
         files["formats.py"] = env.get_template("app-formats.py.j2").render()
-    files["problem.py"] = problem_runtime("python")
+    files["problem.py"] = python_problem_runtime()
     files["namespaces/__init__.py"] = ""
     files["py.typed"] = ""
     error_names = [problem.name for problem in problems]

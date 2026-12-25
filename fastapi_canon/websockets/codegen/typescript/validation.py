@@ -39,6 +39,9 @@ _CONNECT_OPTIONS = (
     "streamOverflow",
     "requestTimeoutMs",
     "connections",
+    "openConnections",
+    "renewals",
+    "transports",
     "socketFactory",
     "reconnectMaxAttempts",
     "reconnectShouldRetry",
@@ -53,7 +56,6 @@ def validate(
     view: NamespaceViewNode,
     *,
     client_name: str,
-    app_sdk: bool,
 ) -> None:
     nodes = view.children
     if not ir.connections and not ir.dedicated_only:
@@ -133,11 +135,6 @@ def validate(
             for variable in connect_variables(ir)
         ),
     ]
-    if app_sdk:
-        connect_options.extend(
-            NameBinding(f"<connect.{option}>", option)
-            for option in ("openConnections", "renewals", "transports")
-        )
     if len(ir.connections) == 1:
         connect_options.append(NameBinding("<connect.url>", "url"))
     if ir.binary_streams:

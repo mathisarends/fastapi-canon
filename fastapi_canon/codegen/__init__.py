@@ -23,7 +23,7 @@ from .identifiers import (
     typescript_identifier,
 )
 from .metadata import GenerationMetadata
-from .problems import problem_runtime
+from .problems import python_problem_runtime
 from .schema_emitter import SharedModels
 from .templating import python_import, template_environment
 from .writer import write_generated_files
@@ -45,9 +45,9 @@ __all__ = [
     "load_generator",
     "operation_path",
     "pascal_case",
-    "problem_runtime",
     "python_identifier",
     "python_import",
+    "python_problem_runtime",
     "schema_name",
     "snake_case",
     "template_environment",

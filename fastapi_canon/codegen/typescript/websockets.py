@@ -67,7 +67,6 @@ def websocket_transport(
         ),
         shared_models=SharedModels(module=MODELS, names=types.models.websocket_names()),
     )
-    files["problem.ts"] = 'export * from "../problem.js";\n'
     include_runtime(result, "websocket", files)
     if any(v.name == "baseUrl" for v in connect_variables(ir)):
         result.flags.add("websocketBase")

@@ -1,5 +1,5 @@
-{% if app_sdk %}import { decodeFields, encodeFields } from "../fields.js";
-{% endif %}import {
+import { decodeFields, encodeFields } from "../fields.js";
+import {
   ApiError,
   type ApiErrorOptions,
   closeErrorCode,
@@ -650,12 +650,12 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
     const expired =
       this.#onCredentialsExpired !== undefined && credentialsExpired(error);
     const renewable = expired && this.#renewals.available(name, applied);
-{% if app_sdk %}    if (!this.reconnect && renewable) {
+    if (!this.reconnect && renewable) {
       this.#pendingRenewals.set(name, applied);
       this.#transition(name, "reconnecting", error);
       return;
     }
-{% endif %}    if (
+    if (
       error === undefined ||
       expired !== renewable ||
       !this.reconnect ||
@@ -1363,15 +1363,14 @@ export class WebSocketRefusedError extends WebSocketFailedError {}
         ));
       if (call !== undefined) call.transport = transport;
       if (controller.signal.aborted) throw controller.signal.reason;
-{% if app_sdk %}      const params = encodeFields("params", route.method, payload);
+      const params = encodeFields("params", route.method, payload);
       const result = await transport.request(route.method, params, {
-{% else %}      return transport.request(route.method, payload, {
-{% endif %}        ...options,
+        ...options,
         metadata: hasMetadata ? metadata : undefined,
         signal: controller.signal,
       });
-{% if app_sdk %}      return decodeFields("result", route.method, result);
-{% endif %}    })();
+      return decodeFields("result", route.method, result);
+    })();
     return withTimeout(
       operation,
       this.#retryAttemptTimeoutMs,
@@ -1671,11 +1670,10 @@ export class WebSocketRefusedError extends WebSocketFailedError {}
         const result = await this.#controlRequest(
           transport,
           `${route.method}.open`,
-{% if app_sdk %}          params === undefined
+          params === undefined
             ? undefined
             : encodeFields("params", route.method, withoutUndefined(params)),
-{% else %}          params === undefined ? undefined : withoutUndefined(params),
-{% endif %}          route.connection,
+          route.connection,
           signal,
         );
         if (
@@ -1776,13 +1774,12 @@ export class WebSocketRefusedError extends WebSocketFailedError {}
           if (!("payload" in values)) {
             throw new WebSocketTransportError("Stream message has no payload");
           }
-{% if app_sdk %}          yield decodeFields(
+          yield decodeFields(
             "payload",
             route.method,
             values.payload,
           ) as Payload;
-{% else %}          yield values.payload as Payload;
-{% endif %}        }
+        }
         if (!this.#closed && !signal?.aborted)
           throw new WebSocketTransportError(
             "Message stream ended without completion",

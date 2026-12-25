@@ -1,5 +1,5 @@
-{% if app_sdk %}import { decodeFields, encodeFields } from "../fields.js";
-{% endif %}import {
+import { decodeFields, encodeFields } from "../fields.js";
+import {
   WebSocketClosedError,
   WebSocketConnectError,
   WebSocketFailedError,
@@ -68,9 +68,12 @@ export class Socket<
     if (!this.#json) return message as Incoming;
     try {
       if (typeof message !== "string") throw new Error("Expected JSON text");
-{% if app_sdk %}      return decodeFields("receive", this.endpoint.name, JSON.parse(message)) as Incoming;
-{% else %}      return JSON.parse(message) as Incoming;
-{% endif %}    } catch {
+      return decodeFields(
+        "receive",
+        this.endpoint.name,
+        JSON.parse(message),
+      ) as Incoming;
+    } catch {
       await this.close();
       throw new TypeError("Invalid incoming socket JSON");
     }
@@ -86,11 +89,10 @@ export class Socket<
 
   /** Send one message, encoding typed payloads as JSON text. */
   async send(message: Outgoing): Promise<void> {
-{% if app_sdk %}    const frame = this.#json
+    const frame = this.#json
       ? JSON.stringify(encodeFields("send", this.endpoint.name, message))
       : message;
-{% else %}    const frame = this.#json ? JSON.stringify(message) : message;
-{% endif %}    if (this.#json && typeof frame !== "string") {
+    if (this.#json && typeof frame !== "string") {
       throw new TypeError("Invalid outgoing socket JSON");
     }
     const messageType: SocketMessageType =

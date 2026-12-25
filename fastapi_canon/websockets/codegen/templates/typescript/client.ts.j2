@@ -1,12 +1,13 @@
 {% from "typescript/macros.ts.j2" import operation, message_stream, stream, socket_method with context %}{% for line in imports %}{{ line }}
 {% endfor %}
-{% if app_sdk and sockets %}export function connectionVariables(
+{% if sockets %}export function connectionVariables(
   options: NonNullable<Parameters<typeof {{ client_name }}.connect>[0]>,
 ): Record<string, string | undefined> {
-  return {
+{% if variables %}  return {
 {% for variable in variables %}    {{ variable.name | property }}: options.{{ variable.name | identifier }},
 {% endfor %}  };
-}
+{% else %}  return {};
+{% endif %}}
 
 {% endif %}export class {{ client_name }} {
 {% for node in nodes %}  readonly {{ node.segment | identifier }}: {{ node.path | api_class }};
@@ -87,9 +88,9 @@
 {% endfor %}{% if connections | length == 1 %}      readonly url?: string | URL | undefined;
 {% endif %}{% if connections %}      readonly connections?: EndpointOverrides | undefined;
 {% endif %}      readonly lazy?: boolean | undefined;
-{% if app_sdk %}      /** Connections to open up front instead of all of them. */
+      /** Connections to open up front instead of all of them. */
       readonly openConnections?: readonly {{ "ConnectionName" if connections else "string" }}[] | undefined;
-{% endif %}      /** Cancels eager connection establishment. */
+      /** Cancels eager connection establishment. */
       readonly signal?: AbortSignal | undefined;
       readonly requestTimeoutMs?: number | null | undefined;
       readonly heartbeatIntervalMs?: number | null | undefined;
@@ -103,10 +104,10 @@
       readonly onCredentialsExpired?: ConstructorParameters<
         typeof WebSocketTransportPool
       >[0]["onCredentialsExpired"];
-{% if app_sdk %}      readonly renewals?: ConstructorParameters<
+      readonly renewals?: ConstructorParameters<
         typeof WebSocketTransportPool
       >[0]["renewals"];
-{% endif %}      readonly reconnect?: boolean | undefined;
+      readonly reconnect?: boolean | undefined;
       readonly reconnectInitialDelayMs?: number | undefined;
       readonly reconnectMaxDelayMs?: number | undefined;
       readonly reconnectMaxAttempts?: number | null | undefined;
@@ -130,7 +131,7 @@
     } = {},
   ): Promise<{{ client_name }}> {
     options.signal?.throwIfAborted();
-{% if app_sdk and sockets %}    const variables = connectionVariables(options);
+{% if sockets %}    const variables = connectionVariables(options);
 {% elif variables %}    const variables: Record<string, string | undefined> = {
 {% for variable in variables %}      {{ variable.name | property }}: options.{{ variable.name | identifier }},
 {% endfor %}    };
@@ -145,8 +146,8 @@
       reconnect: options.reconnect,
       lazy: options.lazy,
       onCredentialsExpired: options.onCredentialsExpired,
-{% if app_sdk %}      renewals: options.renewals,
-{% endif %}      reconnectInitialDelayMs: options.reconnectInitialDelayMs,
+      renewals: options.renewals,
+      reconnectInitialDelayMs: options.reconnectInitialDelayMs,
       reconnectMaxDelayMs: options.reconnectMaxDelayMs,
       reconnectMaxAttempts:
         options.reconnectMaxAttempts === undefined &&
@@ -183,7 +184,7 @@
       options.signal?.addEventListener("abort", abort, { once: true });
       try {
         options.signal?.throwIfAborted();
-        await pool.openAll({% if app_sdk %}options.openConnections{% endif %});
+        await pool.openAll(options.openConnections);
         options.signal?.throwIfAborted();
       } catch (error) {
         await pool.close();
