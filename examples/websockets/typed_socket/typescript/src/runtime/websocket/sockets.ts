@@ -283,8 +283,6 @@ export class SocketConnectionStream implements SocketTransport {
   }
 
   receive(): Promise<SocketMessage> {
-    if (this.#closed)
-      return Promise.reject(new WebSocketClosedError("The socket is closed"));
     return this.#messages.receive();
   }
 
@@ -298,8 +296,8 @@ export class SocketConnectionStream implements SocketTransport {
   async close(): Promise<void> {
     if (this.#closed) return;
     this.#closed = true;
+    this.#messages.cancel();
     this.#socket.close();
-    this.#end();
   }
 
   #end(): void {
@@ -336,6 +334,7 @@ class SocketMessageQueue {
   }
 
   push(value: SocketMessage): void {
+    if (this.#failure !== undefined) return;
     const waiter = this.#waiters.shift();
     if (waiter !== undefined) waiter.resolve(value);
     else {
@@ -346,6 +345,11 @@ class SocketMessageQueue {
       }
       this.#values.push(value);
     }
+  }
+
+  cancel(): void {
+    this.#values.length = 0;
+    this.fail(new WebSocketClosedError("The socket is closed"));
   }
 
   fail(error: unknown): void {

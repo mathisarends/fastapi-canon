@@ -353,6 +353,9 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
 
 #### WebSocket connections and streams
 
+- In TypeScript, handle `WebSocketRefusedError` or `WebSocketFailedError`
+  after the last buffered socket message when the server closes abnormally.
+
 - On a closed client, catch `WebSocketConnectionLostError` when starting
   a message stream. Iteration over an already closed stream still ends normally.
 

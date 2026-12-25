@@ -237,7 +237,8 @@ for await (const message of socket) {
 }
 ```
 
-Leaving the block closes the socket. The loop ends when the server closes normally.
+Leaving the block closes the socket. Read buffered messages before handling
+a server close. A normal close ends the loop.
 Other closes raise the [same errors as binary streams](04-binary-streams.md#binary-stream-errors):
 `WebSocketRefusedError` (1008) or `WebSocketFailedError`. Read `error.code` for the
 Canon code and `error.close_code` or `error.closeCode` for the number.
