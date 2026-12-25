@@ -8,7 +8,13 @@ See the [upgrade guide](24-upgrading.md) and
 ## Package versions
 
 The [base install](24-upgrading.md#transports) includes SSE and WebSockets.
-All integrations share the Canon version.
+All integrations share the Canon version. Check the installed package in Python.
+
+```python
+from fastapi_canon import __version__
+
+print(__version__)
+```
 
 Before 1.0, a minor release can contain breaking changes. Bound the requirement
 to the minor version you tested, and raise it with the

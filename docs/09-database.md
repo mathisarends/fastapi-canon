@@ -1,6 +1,5 @@
 # 9. Database
 
-Let Canon own the engine, per-request transactions and Alembic migrations.
 Install `fastapi-canon[postgres,migrations]` or `fastapi-canon[sqlite,migrations]`;
 add `sqlmodel` for SQLModel sessions.
 
@@ -48,11 +47,9 @@ database = Database(
 worker = Composition(features=[payments], database=database)
 ```
 
-Only table declarations come from `schema_features`, and each runtime table
-keeps its owner. Target this `Database` in the CLI.
-
-Even without Alembic, `Composition.check()` checks ownership, a shared naming
-convention and foreign key targets.
+`schema_features` supplies table declarations. Each runtime table keeps its owner.
+Target this `Database` in the CLI. `Composition.check()` verifies ownership,
+naming conventions and foreign keys.
 
 ### Isolated tests
 
@@ -66,22 +63,18 @@ with TestClient(app) as client:
     response = client.get("/orders")
 ```
 
-Each test engine gets its own temporary SQLite file. Include foreign key
-targets in the selection.
+SQLite gives each test engine a temporary file. Include foreign key targets.
 
-If your models use named schemas, pass `Database.for_test(flatten_schemas=True)`
-for SQLite. `sales.orders` becomes `orders` and can still reference `users`.
-Query with the original models and write raw SQL with unqualified table names.
+For named schemas on SQLite, pass `Database.for_test(flatten_schemas=True)`.
+`sales.orders` becomes `orders`. Keep using the original models and unqualified
+raw SQL. `Composition.check()` reports name collisions ignoring ASCII case.
 
-Table names must be unique across the selected schemas, ignoring ASCII case.
-`Composition.check()` reports collisions with their owners.
+For PostgreSQL, use `Database.for_test(url=test_url)` with a dedicated database
+and permission to create schemas. Each engine gets a private schema.
+Close transactions before teardown. `SchemaCleanupError` names any remaining schema.
 
-For PostgreSQL use `Database.for_test(url=test_url)` with a dedicated test
-database and permission to create schemas. Each engine gets a private schema.
-Close all transactions before teardown. Canon names a schema it could not drop.
-
-PostgreSQL tests and SQLite tests without flattening require unqualified
-table names. [Test migrations](#test-migrations) separately.
+PostgreSQL and unflattened SQLite tests require unqualified table names.
+[Test migrations](#test-migrations) separately.
 
 ## One transaction per request
 
@@ -124,9 +117,8 @@ assert client.get("/connections").json() == []
 
 ## Short scopes for workers and streams
 
-To release the database connection before waiting for a model, a client or
-the next event, register a use case with an async `__call__` at REQUEST scope.
-Inject it as `Inject[Scoped[T]]`.
+Register an async callable at REQUEST scope. Inject `Scoped[T]` to release
+its connection between calls.
 
 ```python
 from dishka import Provider, Scope, provide
@@ -270,6 +262,9 @@ fastapi-canon db --app app.main:create_app upgrade head
 
 From synchronous code, call
 `run_migrations("app.main:create_app", "upgrade", "head")`.
+Catch `MigrationError` for migration failures or `DatabaseStateError` for
+database lifecycle failures. In a custom Alembic `env.py`, import and call
+`run_alembic_environment()` from `fastapi_canon.integrations.database`.
 
 `fastapi-canon db tables` lists owners and foreign keys offline. Autogeneration
 refuses to drop a table or column until you pass its name.
@@ -302,12 +297,12 @@ migrations = AlembicMigrations(
 ### Test migrations
 
 ```python
-from fastapi_canon.integrations.database import installed_database
+from fastapi_canon.integrations.database import InstalledDatabase, installed_database
 
 
 @pytest.fixture
 async def migrated(app: FastAPI) -> AsyncIterator[AsyncEngine]:
-    installed = installed_database(app)
+    installed: InstalledDatabase | None = installed_database(app)
     assert installed is not None and installed.migrations is not None
     async with installed.database.open_engine() as engine:
         await installed.migrations.upgrade(engine)
