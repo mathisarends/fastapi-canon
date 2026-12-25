@@ -277,7 +277,7 @@ app = Composition(features=[projects], telemetry=Telemetry()).build(FastAPI())
 | [Database](09-database.md) | `tables=`, optional | `database=`, required |
 | [Telemetry](10-observability.md) | `instrumentation=`, optional | `telemetry=`, required |
 | [MCP](12-mcp.md) | `@router.mcp.*` or `mcp=` | `mcp=`, required |
-| [WebRTC](11-webrtc.md) | `webrtc=`, required | `webrtc=`, optional |
+| [WebRTC](11-webrtc.md) | `@router.webrtc(path)` | `webrtc=`, optional |
 | [Your own](21-public-api.md#custom-integrations) | `integrations=[part]` | `integrations=[service]`, optional with `auto_enable` |
 
 A feature that uses an integration without its required setting fails with

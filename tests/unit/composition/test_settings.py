@@ -122,7 +122,6 @@ def test_for_test_shares_an_automatic_integration_with_its_source() -> None:
         pytest.param("tables", Service, "tables must be a sequence", id="bare-table"),
         pytest.param("instrumentation", [Service()], "must be a class", id="instance"),
         pytest.param("mcp", [Mcp()], r"mcp\[0\] cannot be a Mcp", id="app-mcp"),
-        pytest.param("webrtc", [WebRTC()], "cannot be a WebRTC", id="app-webrtc"),
         pytest.param("integrations", [Service()], "integration part", id="no-owner"),
         pytest.param(
             "integrations",

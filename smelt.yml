@@ -50,7 +50,7 @@ architecture:
       modules: [fastapi_canon]
     tooling:
       may_depend_on: [facade, values, responses, adapters, routing, extension, logging, composition, contracts,
-            integration-config, integrations, sse, websocket, telemetry, generation, cli, analysis, persistence, mcp, settings]
+            integration-config, sse, websocket, telemetry, generation, cli, analysis, persistence, mcp, settings]
       third_party:
         allow: [packaging, fastapi, pydantic, pydantic_core, typing_extensions, starlette, dishka, 
               httpx, httpx2, jsonschema, jinja2, pytest, uvicorn, anyio, opentelemetry, sqlalchemy, 
@@ -59,7 +59,7 @@ architecture:
         - scripts
     showcase:
       may_depend_on: [facade, values, responses, adapters, routing, extension, logging, composition, contracts,
-            integration-config, integrations, sse, websocket, telemetry, generation, cli, analysis, reference-composition,
+            integration-config, sse, websocket, telemetry, generation, cli, analysis, reference-composition,
             persistence, mcp]
       third_party:
         allow: [fastapi, pydantic, pydantic_core, typing_extensions, starlette, dishka, 
@@ -124,6 +124,7 @@ architecture:
         - fastapi_canon.composition
         - fastapi_canon.routing.api_router
         - fastapi_canon.routing.websocket_router
+        - fastapi_canon.routing.webrtc_router
         - fastapi_canon.routing.connections
         - fastapi_canon.routing.injected_route
     analysis:
@@ -144,14 +145,8 @@ architecture:
       third_party:
         allow: [pydantic, pydantic_settings, structlog, opentelemetry]
       modules: [fastapi_canon.integrations.settings]
-    integrations:
-      may_depend_on: [values, responses, adapters, routing, extension]
-      third_party:
-        allow: [dishka, fastapi, starlette, pydantic, typing_extensions, pydantic_core]
-      modules:
-        - fastapi_canon.integrations.webrtc
     integration-config:
-      may_depend_on: [values, responses, adapters, routing, extension, logging, composition, integrations,
+      may_depend_on: [values, responses, adapters, routing, extension, logging, composition,
             persistence, telemetry, websocket, mcp, sse]
       third_party:
         allow: [dishka, fastapi, starlette, pydantic, typing_extensions, pydantic_core, sqlalchemy,
@@ -179,6 +174,7 @@ architecture:
       modules:
         - fastapi_canon.websockets
         - fastapi_canon.websocket_kwargs
+        - fastapi_canon.integrations.webrtc
     telemetry:
       may_depend_on: [values, responses, adapters, routing, extension, websocket]
       third_party:
@@ -295,7 +291,7 @@ architecture:
       modules: [app.presentation, app.authentication.presentation, app.features.tasks.presentation]
     reference-composition:
       may_depend_on: [facade, values, responses, adapters, routing, extension, logging, composition, contracts,
-            integration-config, integrations, telemetry, sse, websocket, persistence, mcp, reference-domain, reference-application,
+            integration-config, telemetry, sse, websocket, persistence, mcp, reference-domain, reference-application,
             authentication-application, tasks-application, reference-infrastructure,
             reference-presentation]
       third_party:

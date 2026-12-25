@@ -138,6 +138,7 @@ def describe_features(
     uninstrumented_ports: Mapping[str, tuple[str, ...]] | None,
     mcp_endpoints: tuple[McpEndpointInfo, ...] = (),
     mcp_operations: tuple[McpOperationInfo, ...] = (),
+    websocket_operations: tuple[OperationInfo, ...] = (),
 ) -> CompositionInfo:
     return describe_composition(
         tuple(
@@ -157,6 +158,7 @@ def describe_features(
         service=composition.service,
         mcp_endpoints=mcp_endpoints,
         mcp_operations=mcp_operations,
+        websocket_operations=websocket_operations,
         shared_websocket=(
             None
             if composition.shared_websocket is None

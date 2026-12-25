@@ -20,8 +20,7 @@ from fastapi_canon.integration import (
     SqlTable,
     TelemetryIntegration,
     TelemetryPart,
-    WebRtcIntegration,
-    WebRtcPart,
+    WebRTCIntegration,
     integration_kind,
 )
 
@@ -38,7 +37,6 @@ class FeatureContributions:
     tables: tuple[type | SqlTable, ...]
     instrumentation: tuple[type | TelemetryPart, ...]
     mcp: tuple[McpPart, ...]
-    webrtc: tuple[WebRtcPart, ...]
     integrations: tuple[IntegrationPart, ...]
     all_integrations: tuple[IntegrationPart, ...]
 
@@ -58,7 +56,7 @@ class AppServices:
     database: DatabaseIntegration | None
     telemetry: TelemetryIntegration | None
     mcp: McpIntegration | None
-    webrtc: WebRtcIntegration | None
+    webrtc: WebRTCIntegration | None
     integrations: tuple[Integration, ...]
     all_integrations: tuple[Integration, ...]
 
@@ -67,13 +65,12 @@ _FEATURE_OPTIONS: Mapping[type[Integration], str] = {
     DatabaseIntegration: "tables",
     TelemetryIntegration: "instrumentation",
     McpIntegration: "mcp",
-    WebRtcIntegration: "webrtc",
 }
 _APP_OPTIONS: Mapping[type[Integration], str] = {
     DatabaseIntegration: "database",
     TelemetryIntegration: "telemetry",
     McpIntegration: "mcp",
-    WebRtcIntegration: "webrtc",
+    WebRTCIntegration: "webrtc",
 }
 
 
@@ -83,13 +80,12 @@ def feature_contributions(
     tables: Sequence[type | SqlTable],
     instrumentation: Sequence[type | TelemetryPart],
     mcp: Sequence[McpPart],
-    webrtc: Sequence[WebRtcPart],
+    sessions: Sequence[IntegrationPart],
     integrations: Sequence[IntegrationPart],
 ) -> FeatureContributions:
     rows = _sequence(tables, f"{owner} tables")
     ports = _sequence(instrumentation, f"{owner} instrumentation")
     mounts = _instances(mcp, McpPart, f"{owner} mcp")
-    sessions = _instances(webrtc, WebRtcPart, f"{owner} webrtc")
     custom = _custom_parts(integrations, f"{owner} integrations")
     parts: list[IntegrationPart] = []
     if rows:
@@ -101,7 +97,6 @@ def feature_contributions(
         tables=rows,
         instrumentation=ports,
         mcp=mounts,
-        webrtc=sessions,
         integrations=custom,
         all_integrations=tuple(parts),
     )
@@ -111,7 +106,7 @@ class AppSettings(TypedDict):
     database: DatabaseIntegration | None
     telemetry: TelemetryIntegration | None
     mcp: McpIntegration | None
-    webrtc: WebRtcIntegration | None
+    webrtc: WebRTCIntegration | None
     integrations: Sequence[Integration]
 
 
@@ -142,7 +137,7 @@ def app_services(
         database=cast(DatabaseIntegration | None, configured.get("database")),
         telemetry=cast(TelemetryIntegration | None, configured.get("telemetry")),
         mcp=cast(McpIntegration | None, configured.get("mcp")),
-        webrtc=cast(WebRtcIntegration | None, configured.get("webrtc")),
+        webrtc=cast(WebRTCIntegration | None, configured.get("webrtc")),
         integrations=tuple(custom),
         all_integrations=(*ordered, *custom),
     )
@@ -187,6 +182,10 @@ def _custom_parts(
         if not isinstance(owner, type) or not issubclass(owner, Integration):
             raise FeatureConfigurationError(
                 f"{name}[{index}] must be an integration part"
+            )
+        if integration_kind(owner) is WebRTCIntegration:
+            raise FeatureConfigurationError(
+                "Use @router.webrtc(path) to declare a session"
             )
         option = _FEATURE_OPTIONS.get(integration_kind(owner))
         if option is not None:

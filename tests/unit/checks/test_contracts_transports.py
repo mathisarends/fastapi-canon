@@ -11,7 +11,7 @@ import fastapi_canon.cli as canon_cli
 PRELUDE = """
 from collections.abc import AsyncIterator
 from fastapi_canon import Error, Feature, Router, gate
-from fastapi_canon.integrations.webrtc import Peer, webrtc
+from fastapi_canon.integrations.webrtc import Peer
 
 class Missing(Exception):
     pass
@@ -41,7 +41,7 @@ async def handler(message: int) -> int:
     raise Missing()
 """,
     "webrtc": """
-@webrtc("/video", {raises})
+@router.webrtc("/video", {raises})
 async def handler() -> AsyncIterator[Peer]:
     raise Missing()
     yield
@@ -75,6 +75,7 @@ OWNERS = {
     "message stream": 'Router(namespace="jobs"',
     "binary stream": 'Router(namespace="media"',
     "socket": 'Router(namespace="media"',
+    "webrtc": 'Router(namespace="media"',
     "tool": 'Router(namespace="jobs"',
 }
 
@@ -169,6 +170,17 @@ def admit() -> bool:
     )
 
     assert [code for _, code, _ in gaps(report)] == ["CAN001"]
+
+
+def test_parent_router_errors_cover_webrtc_sessions(
+    analyze: Callable[..., dict[str, Any]],
+) -> None:
+    report = analyze(
+        HANDLERS["webrtc"].format(raises="")
+        + "\nparent = Router(raises=[missing], include=[router])\n"
+    )
+    assert gaps(report) == []
+    assert report["incomplete_operations"] == 0
 
 
 def test_parent_router_errors_cover_mcp_operations(
@@ -313,7 +325,7 @@ def register(path: str) -> None:
     async def frames() -> AsyncIterator[bytes]:
         yield b""
 
-    @webrtc(path)
+    @router.webrtc(path)
     async def video() -> AsyncIterator[Peer]:
         yield
 
@@ -513,7 +525,7 @@ CALL_FORMS = {
     "binary stream": ('jobs.stream("/frames")(handler)', "websocket", "stream"),
     "socket": ('jobs.socket("/ping")(handler)', "websocket", "message"),
     "route": ('jobs.get("/")(handler)', "http", "message"),
-    "webrtc": ('session = webrtc("/video")(handler)', "webrtc", "stream"),
+    "webrtc": ('session = router.webrtc("/video")(handler)', "webrtc", "stream"),
 }
 CALLED_HANDLERS = {
     "message": """
@@ -571,7 +583,7 @@ def test_calls_in_another_module_use_its_aliases_and_errors(
         "jobs.ws.method()(partial(handler))",
         "jobs.ws.stream()(partial(handler))",
         'jobs.get("/")(partial(handler))',
-        'webrtc("/video")(partial(handler))',
+        'router.webrtc("/video")(partial(handler))',
         "register = jobs.ws.method()\nregister(handler)",
         'register = jobs.mcp.resource("jobs://all")\nregister(handler)',
         "create_router().ws.method()(handler)",

@@ -18,7 +18,7 @@ from .gates import (
 )
 from .http import HttpRouterKwargs, NativeAPIRouteKwargs, distinct_errors
 from .injected_route import InjectedRoute, inject_endpoint
-from .websocket_router import WebSocketRouter
+from .webrtc_router import WebRTCRouter
 
 if TYPE_CHECKING:
     from fastapi_canon.error import AnyError
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from fastapi_canon.websockets.websocket import WebSocket
 
 
-class Router(WebSocketRouter):
+class Router(WebRTCRouter):
     def __init__(
         self,
         *,

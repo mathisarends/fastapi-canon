@@ -8,6 +8,7 @@ from fastapi import APIRouter
 
 from fastapi_canon.routing import HttpRouter
 from fastapi_canon.routing.api_router import Router
+from fastapi_canon.routing.webrtc_router import webrtc_sessions
 from fastapi_canon.routing.websocket_router import (
     WebSocketRouter,
     canon_routers,
@@ -17,13 +18,14 @@ from fastapi_canon.routing.websocket_router import (
 from .settings import SharedWebSocket
 
 if TYPE_CHECKING:
-    from fastapi_canon.integration import WebSocketSettings
+    from fastapi_canon.integration import IntegrationPart, WebSocketSettings
 
 
 def has_operations(router: APIRouter) -> bool:
+    if router.routes or any(webrtc_sessions((router,))):
+        return True
     return bool(
-        router.routes
-        or (isinstance(router, HttpRouter) and router.mcp.operations)
+        (isinstance(router, HttpRouter) and router.mcp.operations)
         or (
             isinstance(router, WebSocketRouter)
             and websocket_bindings(router).has_operations
@@ -35,12 +37,12 @@ def prefixed_router(prefix: str) -> Callable[[], APIRouter]:
     return partial(Router, prefix=prefix)
 
 
-def mount_websockets(routers: Sequence[APIRouter]) -> None:
-    if not _declare_websockets(routers):
-        return
-    from fastapi_canon.routing.connections import mount_router_websockets
+def router_contributions(routers: Sequence[APIRouter]) -> tuple[IntegrationPart, ...]:
+    if _declare_websockets(routers):
+        from fastapi_canon.routing.connections import mount_router_websockets
 
-    mount_router_websockets(routers)
+        mount_router_websockets(routers)
+    return tuple(webrtc_sessions(routers))
 
 
 def shared_socket(

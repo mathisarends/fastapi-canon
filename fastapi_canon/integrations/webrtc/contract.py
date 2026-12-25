@@ -53,6 +53,7 @@ class WebRTCExporter:
 @dataclass(frozen=True, slots=True)
 class MountedSession(IntegrationRoute):
     feature: str
+    name: str
     factory: Callable[..., object]
     offerer: Offerer
     audio: Direction
@@ -88,7 +89,7 @@ class MountedSession(IntegrationRoute):
             )
         return SessionContract(
             feature=self.feature,
-            name=self.factory.__name__,
+            name=self.name,
             path=template,
             parameters=parameters,
             query=query,

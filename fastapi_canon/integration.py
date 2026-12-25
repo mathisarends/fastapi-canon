@@ -6,7 +6,13 @@ from typing import TYPE_CHECKING, Any, ClassVar, Protocol, runtime_checkable
 
 from dishka import Scope
 
-from .diagnostics import CheckIssue, CheckResult, McpEndpointInfo, McpOperationInfo
+from .diagnostics import (
+    CheckIssue,
+    CheckResult,
+    McpEndpointInfo,
+    McpOperationInfo,
+    OperationInfo,
+)
 from .errors import ConfigurationError
 from .service import Service
 
@@ -68,7 +74,7 @@ class McpIntegration(BuiltinIntegration):
     __slots__ = ()
 
 
-class WebRtcIntegration(BuiltinIntegration):
+class WebRTCIntegration(BuiltinIntegration):
     __slots__ = ()
 
 
@@ -84,11 +90,6 @@ class TelemetryPart:
 class McpPart:
     __slots__ = ()
     integration: ClassVar[type[Integration]] = McpIntegration
-
-
-class WebRtcPart:
-    __slots__ = ()
-    integration: ClassVar[type[Integration]] = WebRtcIntegration
 
 
 class SqlTable(Protocol):
@@ -174,6 +175,7 @@ class Installer:
     before_features: bool = False
     mcp_endpoints: tuple[McpEndpointInfo, ...] = ()
     mcp_operations: tuple[McpOperationInfo, ...] = ()
+    websocket_operations: tuple[OperationInfo, ...] = ()
 
 
 class IntegrationError(ConfigurationError):

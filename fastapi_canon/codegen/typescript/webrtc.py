@@ -29,7 +29,7 @@ def webrtc_transport(
 
 
 def _viewer(session: dict[str, Any], types: SchemaTypes) -> SdkOperation:
-    feature, name, path = session["feature"], session["name"], session["path"]
+    name, path = session["name"], session["path"]
     inputs = [
         f"{property_name(key)}: {types.expression(schema, use='input')}"
         for key, schema in session["parameters"].items()
@@ -49,8 +49,8 @@ def _viewer(session: dict[str, Any], types: SchemaTypes) -> SdkOperation:
     if query:
         target["query"] = {key: Code(text=input_expression(key)) for key in query}
     return SdkOperation(
-        path=(identifier(feature), identifier(name)),
-        source=f"webrtc:{feature}.{name}",
+        path=tuple(identifier(part) for part in name.split(".")),
+        source=f"webrtc:{name}",
         arguments=(*arguments, Argument(text="options?: ViewerOptions")),
         returns="Promise<ViewerSession>",
         body=(call("return Resource.view", ["this", "options", target], BODY_INDENT),),

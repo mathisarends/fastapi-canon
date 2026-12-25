@@ -56,6 +56,7 @@ def describe_composition(
     service: Service | None = None,
     mcp_endpoints: tuple[McpEndpointInfo, ...] = (),
     mcp_operations: tuple[McpOperationInfo, ...] = (),
+    websocket_operations: tuple[OperationInfo, ...] = (),
     shared_websocket: APIRouter | None = None,
 ) -> CompositionInfo:
     sources: list[_SourceRoute] = []
@@ -118,7 +119,10 @@ def describe_composition(
                 gates=gate_names(route.dependencies),
             )
         )
-    sockets = _websocket_operations(features, prepared_router, shared_websocket)
+    sockets = (
+        *_websocket_operations(features, prepared_router, shared_websocket),
+        *websocket_operations,
+    )
     return CompositionInfo(
         service=service,
         mcp_endpoints=mcp_endpoints,

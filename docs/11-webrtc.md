@@ -19,11 +19,14 @@ from collections.abc import AsyncIterator
 
 from fastapi import FastAPI
 
-from fastapi_canon import Composition, Feature, Inject
-from fastapi_canon.integrations.webrtc import Peer, webrtc
+from fastapi_canon import Composition, Feature, Inject, Router
+from fastapi_canon.integrations.webrtc import Peer
 
 
-@webrtc("/trackers/{tracker_id}", video="sendonly", requires=can_view)
+router = Router(namespace="trackers", prefix="/trackers")
+
+
+@router.webrtc("/{tracker_id}", video="sendonly", requires=can_view)
 async def video(tracker_id: int, trackers: Inject[Trackers]) -> AsyncIterator[Peer]:
     async with trackers.subscribe(tracker_id) as peer:
         yield peer
@@ -32,18 +35,15 @@ async def video(tracker_id: int, trackers: Inject[Trackers]) -> AsyncIterator[Pe
 feature = Feature(
     name="trackers",
     providers=[TrackerProvider],
-    webrtc=[video],
+    routers=[router],
 )
 app = Composition(features=[feature]).build(FastAPI())
 ```
 
-Register the decorated function in `Feature(webrtc=[...])` to enable
-signaling. All endpoints share one default configuration with no ICE servers
-and a 10-second connection timeout.
-
-Declare [gates](05-composition.md#access-gates) on `@webrtc`. Endpoints also
-inherit the composition's [shared prefix and root gates](05-composition.md#a-shared-prefix).
-They run before ICE credentials are issued or the subscription opens.
+Declare sessions on a router. Each session inherits its prefix, namespace,
+[gates](05-composition.md#access-gates) and errors. Override the local name with
+`name=`. Gates run before issuing ICE credentials or opening the subscription.
+Sessions share a 10-second connection timeout and no ICE servers by default.
 
 Check the browser Origin [in a gate](05-composition.md#trusted-origins) when
 using cookies. Declare application errors with `raises=`
@@ -54,7 +54,7 @@ the peer and connecting it. Expiry rejects the handshake with HTTP 503 or
 closes an accepted socket with 1013. Each disconnect after connecting gets a
 fresh recovery timeout.
 
-Use APP or SESSION services in the generator. Gates and ICE providers can
+Use APP or SESSION services in the session. Gates and ICE providers can
 use a short REQUEST scope. The build fails if one of them needs a missing service.
 
 Make peer calls cancellable. When the viewer leaves, Canon cancels pending
@@ -78,7 +78,7 @@ console.log(stats?.codec, stats?.width, stats?.height);
 The browser only receives media, including when the peer declares `sendrecv`.
 Pass path and query arguments together using their wire names. Pass `signal`,
 `timeoutMs`, `iceTransportPolicy: "relay"` or `onTrack` as a second argument.
-For routes without inputs, pass only the options. Setup includes authentication
+For sessions without inputs, pass only the options. Setup includes authentication
 and defaults to the exported server timeout.
 
 Use cookies or a query ticket for `webrtc`. Keep its name distinct from query
@@ -105,12 +105,12 @@ the viewer.
 
 ## Implement a peer
 
-Implement `Peer` structurally on your adapter. The peer owns its WebRTC engine,
+Implement `Peer` on your adapter. The peer owns its WebRTC engine,
 its tracks and any SDP restrictions.
 
 | Method | Contract |
 | --- | --- |
-| `events()` | Yield local `Offer`, `Answer`, `IceCandidate`, `IceComplete` and `ConnectionState` events in order. Finish the iterator to close signaling. |
+| `events()` | Yield `PeerEvent` values including `Offer`, `Answer`, `IceCandidate`, `IceComplete` and `ConnectionState` events in order. Finish the iterator to close signaling. |
 | `await set_remote_description(description)` | Apply the browser's description. For an incoming offer, produce an answer through `events()`. |
 | `await add_ice_candidate(candidate)` | Apply the browser's candidate. `None` ends remote gathering. |
 
@@ -126,8 +126,8 @@ including `TimeoutError`, close signaling with 1011 and reach the server log.
 
 ## Relay and test from Python
 
-`signaling_peer` speaks this signaling as a `Peer` over any pair of send and
-receive functions. Yield it to relay the session of another Canon endpoint:
+Call `signaling_peer` with send and receive functions. Yield its `SignalingPeer`
+to relay another Canon session.
 
 ```python
 from websockets.asyncio.client import connect
@@ -135,7 +135,7 @@ from websockets.asyncio.client import connect
 from fastapi_canon.integrations.webrtc import signaling_peer
 
 
-@webrtc("/sessions/{session_id}/view", video="sendonly")
+@router.webrtc("/sessions/{session_id}/view", video="sendonly")
 async def view(session_id: int, workers: Inject[Workers]) -> AsyncIterator[Peer]:
     async with connect(workers.signaling_url(session_id)) as worker:
         yield await signaling_peer(send=worker.send, receive=worker.recv)

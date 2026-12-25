@@ -1,4 +1,4 @@
-from .declarations import WebRTC, webrtc
+from .declarations import WebRTC
 from .peer import (
     Answer,
     ConnectionState,
@@ -8,7 +8,7 @@ from .peer import (
     Peer,
     PeerEvent,
 )
-from .remote import signaling_peer
+from .remote import SignalingPeer, signaling_peer
 from .signaling import IceServer
 
 __all__ = [
@@ -20,7 +20,7 @@ __all__ = [
     "Offer",
     "Peer",
     "PeerEvent",
+    "SignalingPeer",
     "WebRTC",
     "signaling_peer",
-    "webrtc",
 ]

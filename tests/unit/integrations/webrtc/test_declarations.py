@@ -5,10 +5,12 @@ from fastapi import FastAPI, WebSocket
 
 from fastapi_canon import Composition, Feature, Inject, Router, gate
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.webrtc import IceServer, Peer, WebRTC, webrtc
+from fastapi_canon.integrations.webrtc import IceServer, Peer, WebRTC
+
+trackers = Router(namespace="trackers")
 
 
-@webrtc("/trackers/{tracker_id}", video="sendonly")
+@trackers.webrtc("/trackers/{tracker_id}", video="sendonly")
 async def video(tracker_id: int, peer: Inject[Peer]) -> AsyncIterator[Peer]:
     yield peer
 
@@ -26,27 +28,35 @@ def issue_servers(secrets: Inject[Secrets]) -> list[IceServer]:
     return []
 
 
+def viewers(*, secured: bool = False) -> Router:
+    router = Router()
+    router.webrtc("/view", requires=trusted if secured else ())(no_viewers)
+    return router
+
+
 async def no_viewers() -> AsyncIterator[Peer]:
     for peer in tuple[Peer, ...]():
         yield peer
 
 
 def test_features_share_one_default_integration() -> None:
-    @webrtc("/voice", audio="sendrecv")
+    calls = Router(namespace="calls")
+
+    @calls.webrtc("/voice", audio="sendrecv")
     async def voice(peer: Inject[Peer]) -> AsyncIterator[Peer]:
         yield peer
 
     composition = Composition(
         features=[
-            Feature(name="trackers", webrtc=[video]),
-            Feature(name="calls", webrtc=[voice]),
+            Feature(name="trackers", routers=[trackers]),
+            Feature(name="calls", routers=[calls]),
         ]
     )
     assert composition.all_integrations == (WebRTC(),)
 
 
 def test_for_test_can_disable_automatic_signaling() -> None:
-    feature = Feature(name="trackers", webrtc=[video])
+    feature = Feature(name="trackers", routers=[trackers])
     isolated = Composition(features=[feature]).for_test(
         features=["trackers"], webrtc=None
     )
@@ -54,8 +64,38 @@ def test_for_test_can_disable_automatic_signaling() -> None:
     assert isolated.all_features[0].all_integrations == ()
 
 
+def test_root_router_cannot_declare_webrtc_sessions() -> None:
+    production = Composition(
+        features=[Feature(name="other", routers=[Router()])],
+        router_factory=viewers,
+    )
+    with pytest.raises(FeatureConfigurationError, match="feature router"):
+        production.build(FastAPI())
+
+
+def test_session_names_must_be_unique_across_features() -> None:
+    other = Router()
+    other.webrtc("/second")(no_viewers)
+    production = Composition(
+        features=[
+            Feature(name="one", routers=[viewers()]),
+            Feature(name="two", routers=[other]),
+        ]
+    )
+    with pytest.raises(
+        FeatureConfigurationError, match="Duplicate WebRTC session name"
+    ):
+        production.build(FastAPI())
+
+
+@pytest.mark.parametrize("name", ["", "one.two", "has space"])
+def test_name_override_is_a_local_identifier(name: str) -> None:
+    with pytest.raises(FeatureConfigurationError, match="identifier"):
+        Router().webrtc("/live", name=name)(no_viewers)
+
+
 def test_missing_peer_dependency_fails_at_build_time() -> None:
-    feature = Feature(name="trackers", webrtc=[video])
+    feature = Feature(name="trackers", routers=[trackers])
     with pytest.raises(FeatureConfigurationError, match=r"cannot inject.*Peer"):
         Composition(features=[feature]).build(FastAPI())
 
@@ -69,7 +109,7 @@ def test_missing_peer_dependency_fails_at_build_time() -> None:
                 features=[
                     Feature(
                         name="trackers",
-                        webrtc=[webrtc("/view", requires=trusted)(no_viewers)],
+                        routers=[viewers(secured=True)],
                     )
                 ]
             ),
@@ -82,7 +122,7 @@ def test_missing_peer_dependency_fails_at_build_time() -> None:
                 features=[
                     Feature(
                         name="trackers",
-                        webrtc=[webrtc("/view")(no_viewers)],
+                        routers=[viewers()],
                     )
                 ],
             ),
@@ -94,7 +134,7 @@ def test_missing_peer_dependency_fails_at_build_time() -> None:
                 features=[
                     Feature(
                         name="trackers",
-                        webrtc=[webrtc("/view")(no_viewers)],
+                        routers=[viewers()],
                     )
                 ],
                 webrtc=WebRTC(ice_servers=issue_servers),
@@ -120,7 +160,7 @@ def test_signaling_cannot_shadow_existing_websocket(prefix: str) -> None:
     async def device(socket: WebSocket) -> None:
         await socket.close()
 
-    feature = Feature(name="viewers", webrtc=[video])
+    feature = Feature(name="viewers", routers=[trackers])
     composition = Composition(prefix=prefix, features=[feature])
     with pytest.raises(FeatureConfigurationError, match="Duplicate WebSocket path"):
         composition.build(app)

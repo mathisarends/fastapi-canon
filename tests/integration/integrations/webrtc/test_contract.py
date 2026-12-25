@@ -12,11 +12,13 @@ from pydantic import BaseModel
 from fastapi_canon import (
     Bundle,
     Composition,
+    Error,
     Feature,
     Inject,
     Router,
     export_contracts,
     gate,
+    inspect_app,
 )
 from fastapi_canon.contracts import ContractSelection
 from fastapi_canon.integrations.webrtc import (
@@ -24,13 +26,45 @@ from fastapi_canon.integrations.webrtc import (
     Peer,
     PeerEvent,
     WebRTC,
-    webrtc,
 )
 from fastapi_canon.websockets import Socket
 from fastapi_canon.websockets.codegen import (
     TypeScriptClientOptions,
     generate_typescript_client,
 )
+
+
+def test_nested_sessions_use_router_contracts_without_consuming_the_handler() -> None:
+    class Busy(Exception):
+        pass
+
+    @gate()
+    def permitted(ticket: int) -> bool:
+        return ticket > 0
+
+    busy = Error(error=Busy, code="busy", status=409)
+    child = Router(namespace="media.trackers", prefix="/{ticket}", requires=permitted)
+    parent = Router(prefix="/media", raises=[busy])
+    parent.include_router(child, prefix="/live")
+
+    @child.webrtc("/watch", name="video", video="sendonly")
+    async def watch(ticket: int) -> AsyncIterator[Peer]:
+        for peer in tuple[Peer, ...]():
+            yield peer
+
+    assert callable(watch)
+    feature = Feature(name="renamable", routers=[parent])
+    app = Composition(prefix="/v1", features=[feature]).build(FastAPI())
+    (session,) = export_contracts(app).documents["webrtc"]["sessions"]
+    assert session["feature"] == "renamable"
+    assert session["name"] == "media.trackers.video"
+    assert session["path"] == "/v1/media/live/{ticket}/watch"
+    assert session["parameters"] == {"ticket": {"type": "integer"}}
+    (operation,) = inspect_app(app).features[0].websocket_operations
+    assert operation.operation_id == session["name"]
+    assert operation.path == session["path"]
+    assert any("permitted" in gate_name for gate_name in operation.gates)
+    assert [error.code for error in operation.errors] == ["busy", "forbidden"]
 
 
 class LiveSession(BaseModel):
@@ -41,7 +75,10 @@ def test_export_mounted_viewer_without_opening_peer_or_issuing_credentials() -> 
     def unexpected_peer() -> Peer:
         raise AssertionError("Export opened a peer")
 
-    @webrtc("/cameras/{camera_id:int}", video="sendonly")
+    camera_router = Router(namespace="assets")
+    session_router = Router(namespace="sessions")
+
+    @camera_router.webrtc("/cameras/{camera_id:int}", video="sendonly")
     async def watch(
         camera_id: int,
         quality: Literal["sd", "hd"],
@@ -49,15 +86,17 @@ def test_export_mounted_viewer_without_opening_peer_or_issuing_credentials() -> 
     ) -> AsyncIterator[Peer]:
         yield unexpected_peer()
 
-    @webrtc("/sessions/{session_id}/video", offerer="browser", video="sendonly")
+    @session_router.webrtc(
+        "/sessions/{session_id}/video", offerer="browser", video="sendonly"
+    )
     async def video(session_id: str) -> AsyncIterator[Peer]:
         yield unexpected_peer()
 
     def servers() -> list[IceServer]:
         raise AssertionError("Export requested credentials")
 
-    cameras = Feature(name="cameras", webrtc=[watch])
-    sessions = Feature(name="sessions", webrtc=[video])
+    cameras = Feature(name="cameras", routers=[camera_router])
+    sessions = Feature(name="sessions", routers=[session_router])
     bundle = Bundle(name="viewer", features=[cameras])
     child = Composition(
         features=[sessions],
@@ -69,7 +108,7 @@ def test_export_mounted_viewer_without_opening_peer_or_issuing_credentials() -> 
     app.mount("/api", child)
     expected = {
         "feature": "cameras",
-        "name": "watch",
+        "name": "assets.watch",
         "path": "/api/v1/cameras/{camera_id}",
         "parameters": {"camera_id": {"type": "integer"}},
         "query": {
@@ -108,14 +147,16 @@ def test_export_mounted_viewer_without_opening_peer_or_issuing_credentials() -> 
 
 
 def test_query_alias_cannot_hide_a_viewer_path_argument() -> None:
-    @webrtc("/live/{room}", video="sendonly")
+    router = Router()
+
+    @router.webrtc("/live/{room}", video="sendonly")
     async def watch(
         room: str, other: Annotated[str, Query(alias="room")]
     ) -> AsyncIterator[Peer]:
         for peer in tuple[Peer, ...]():
             yield peer
 
-    feature = Feature(name="live", webrtc=[watch])
+    feature = Feature(name="live", routers=[router])
     app = Composition(features=[feature]).build(FastAPI())
     with pytest.raises(ValueError, match="room"):
         export_contracts(app)
@@ -126,14 +167,17 @@ def test_export_includes_the_query_inputs_of_a_viewer_gate() -> None:
     def permitted(quality: Annotated[Literal["sd", "hd"], Query()] = "sd") -> bool:
         return bool(quality)
 
-    @webrtc("/live/{room}", video="sendonly", requires=permitted)
+    router = Router()
+
+    @router.webrtc("/live/{room}", video="sendonly", requires=permitted)
     async def watch(room: str) -> AsyncIterator[Peer]:
         for peer in tuple[Peer, ...]():
             yield peer
 
-    feature = Feature(name="live", webrtc=[watch])
+    feature = Feature(name="live", routers=[router])
     app = Composition(features=[feature]).build(FastAPI())
     (session,) = export_contracts(app).documents["webrtc"]["sessions"]
+    assert session["name"] == "watch"
     assert session["query"] == {
         "quality": {
             "schema": {"type": "string", "enum": ["sd", "hd"], "default": "sd"},

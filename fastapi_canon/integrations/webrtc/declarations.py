@@ -1,18 +1,20 @@
+from __future__ import annotations
+
 import inspect
 import math
 import re
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import ClassVar
 
 from dishka import AsyncContainer
 from fastapi import APIRouter, FastAPI, WebSocket
 from fastapi.params import Depends as Dependency
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 from starlette.routing import WebSocketRoute, compile_path
 
+from fastapi_canon.diagnostics import ErrorInfo, OperationInfo
 from fastapi_canon.error import AnyError, ErrorRegistry
-from fastapi_canon.error.contributions import RegistryContributions
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import (
     Installer,
@@ -20,15 +22,16 @@ from fastapi_canon.integration import (
     IntegrationContext,
     IntegrationRoute,
     RouteContext,
-    WebRtcIntegration,
-    WebRtcPart,
+    WebRTCIntegration,
     attach_route,
 )
 from fastapi_canon.routing import (
+    HttpRouter,
     Requirements,
     admission_requirements,
     admission_scope,
     finish_admission,
+    gate_names,
 )
 from fastapi_canon.traversal import iter_contract_routes
 
@@ -57,7 +60,7 @@ _OFFERER_ADAPTER = TypeAdapter(Offerer)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class WebRTC(WebRtcIntegration):
+class WebRTC(WebRTCIntegration):
     auto_enable: ClassVar[bool] = True
     ice_servers: _Servers | _Source = ()
     connection_timeout_seconds: float = 10
@@ -71,33 +74,87 @@ class WebRTC(WebRtcIntegration):
         for declared in (context.app.router, *context.routers):
             paths.update(_websocket_paths(declared))
         root = context.root_router or APIRouter()
-        router = APIRouter(prefix=root.prefix)
+        router = APIRouter()
+        operations: list[OperationInfo] = []
+        names: set[str] = set()
         for feature, part in context.parts:
             if not isinstance(part, Session):
-                raise FeatureConfigurationError("WebRTC requires a @webrtc declaration")
-            path = root.prefix + part.path
+                raise FeatureConfigurationError(
+                    "Use @router.webrtc(path) to declare a session"
+                )
+            part = part.inherit(
+                root.prefix,
+                root.dependencies,
+                root.raises if isinstance(root, HttpRouter) else (),
+            )
+            path = part.path
             key = _path_key(path)
             if key in paths:
                 raise FeatureConfigurationError(f"Duplicate WebSocket path: {path}")
             paths.add(key)
-            _mount(router, part, self, feature=feature, inherited=root.dependencies)
+            if part.name in names:
+                raise FeatureConfigurationError(
+                    f"Duplicate WebRTC session name: {part.name}"
+                )
+            names.add(part.name)
+            operations.append(part.describe(feature))
+            _mount(router, part, self, feature=feature)
 
         def install(app: FastAPI, container: AsyncContainer | None) -> None:
             app.include_router(router)
 
-        return Installer(install)
+        return Installer(install, websocket_operations=tuple(operations))
 
 
 @dataclass(frozen=True, slots=True)
-class Session(IntegrationRoute, WebRtcPart):
+class Session(IntegrationRoute):
     integration: ClassVar[type[Integration]] = WebRTC
     path: str
+    name: str
     factory: _Factory
     dependencies: tuple[Dependency, ...]
-    error_registries: RegistryContributions
+    raises: tuple[AnyError, ...]
     offerer: Offerer
     audio: Direction
     video: Direction
+
+    @property
+    def error_registries(self) -> tuple[ErrorRegistry, ...]:
+        return (ErrorRegistry(errors=self.raises),) if self.raises else ()
+
+    def inherit(
+        self,
+        prefix: str,
+        dependencies: Sequence[Dependency],
+        raises: Sequence[AnyError],
+    ) -> Session:
+        errors = tuple(dict.fromkeys((*raises, *self.raises)))
+        admission = admission_requirements(
+            (), path=prefix + self.path, inherited=errors
+        )
+        return replace(
+            self,
+            path=prefix + self.path,
+            dependencies=(
+                *admission.dependencies,
+                *dependencies,
+                *self.dependencies[1:],
+            ),
+            raises=errors,
+        )
+
+    def describe(self, feature: str) -> OperationInfo:
+        return OperationInfo(
+            feature_name=feature,
+            operation_id=self.name,
+            path=self.path,
+            methods=("WEBSOCKET",),
+            gates=gate_names(self.dependencies),
+            errors=tuple(
+                ErrorInfo(e.code, e.type, e.status, "webrtc", e.title)
+                for e in self.raises
+            ),
+        )
 
     def check(self, context: RouteContext) -> None:
         options = context.integration
@@ -105,35 +162,51 @@ class Session(IntegrationRoute, WebRtcPart):
         check_session(context, self.factory, source if callable(source) else None)
 
 
-def webrtc(
+def declare_session(
+    router: HttpRouter,
     path: str,
+    factory: _Factory,
     *,
-    audio: Direction = "inactive",
-    video: Direction = "inactive",
-    offerer: Offerer = "peer",
-    requires: Requirements = (),
-    raises: Sequence[AnyError] = (),
-) -> Callable[[_Factory], Session]:
-    if not path.startswith("/"):
-        raise FeatureConfigurationError("A WebRTC session path must start with /")
-    gates = admission_requirements(requires, path=path, inherited=(), raises=raises)
-
-    def decorate(factory: _Factory) -> Session:
-        if not inspect.isasyncgenfunction(factory):
-            raise FeatureConfigurationError(
-                "A WebRTC session must yield one Peer from an async generator"
-            )
+    name: str | None,
+    audio: Direction,
+    video: Direction,
+    offerer: Offerer,
+    requires: Requirements,
+    raises: Sequence[AnyError],
+) -> Session:
+    if not isinstance(path, str) or not path.startswith("/"):
+        raise FeatureConfigurationError(
+            'Use @router.webrtc("/path") with a path starting with /.'
+        )
+    if not inspect.isasyncgenfunction(factory):
+        raise FeatureConfigurationError(
+            "A WebRTC session must yield one Peer from an async generator"
+        )
+    local = factory.__name__ if name is None else name
+    if not isinstance(local, str) or not local.isidentifier() or local.startswith("_"):
+        raise FeatureConfigurationError(
+            "A WebRTC session name must be a public identifier"
+        )
+    operation = f"{router.namespace}.{local}" if router.namespace else local
+    path = router.prefix + path
+    gates = admission_requirements(
+        requires, path=path, inherited=router.raises, raises=raises
+    )
+    try:
         return Session(
             path,
+            operation,
             factory,
-            gates.dependencies,
-            (ErrorRegistry(errors=gates.raises),) if gates.raises else (),
+            (gates.dependencies[0], *router.dependencies, *gates.dependencies[1:]),
+            gates.raises,
             _OFFERER_ADAPTER.validate_python(offerer),
             _DIRECTION_ADAPTER.validate_python(audio),
             _DIRECTION_ADAPTER.validate_python(video),
         )
-
-    return decorate
+    except ValidationError as error:
+        raise FeatureConfigurationError(
+            f"Invalid WebRTC session settings for {operation}: {error}"
+        ) from error
 
 
 def _mount(
@@ -142,7 +215,6 @@ def _mount(
     options: WebRTC,
     *,
     feature: str,
-    inherited: Sequence[Dependency],
 ) -> None:
     async def static_servers() -> _Servers:
         servers = options.ice_servers
@@ -181,6 +253,7 @@ def _mount(
         endpoint,
         MountedSession(
             feature=feature,
+            name=part.name,
             factory=part.factory,
             offerer=part.offerer,
             audio=part.audio,
@@ -191,8 +264,8 @@ def _mount(
     router.add_api_websocket_route(
         part.path,
         endpoint,
-        name=part.factory.__name__,
-        dependencies=[part.dependencies[0], *inherited, *part.dependencies[1:]],
+        name=part.name,
+        dependencies=part.dependencies,
     )
 
 
