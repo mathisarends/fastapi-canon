@@ -9,6 +9,7 @@ from collections.abc import (
     Sequence,
 )
 from contextlib import aclosing, contextmanager
+from contextvars import ContextVar
 from functools import wraps
 from inspect import (
     Parameter,
@@ -19,6 +20,7 @@ from inspect import (
     signature,
 )
 from logging import ERROR, WARNING
+from threading import Event
 from typing import Any, get_type_hints
 
 from fastmcp.exceptions import FastMCPError, PromptError, ResourceError, ToolError
@@ -110,6 +112,11 @@ def mapped_errors(handler: object) -> tuple[AnyError, ...]:
     return getattr(handler, _ERRORS, ())
 
 
+_HANDLER_ENTERED: ContextVar[Event | None] = ContextVar(
+    "mcp_handler_entered", default=None
+)
+
+
 class _Translation:
     def __init__(self, kind: McpKind, errors: dict[type[Exception], AnyError]) -> None:
         self._kind = kind
@@ -117,6 +124,9 @@ class _Translation:
 
     @contextmanager
     def __call__(self) -> Iterator[None]:
+        entered = _HANDLER_ENTERED.get()
+        if entered is not None:
+            entered.set()
         try:
             yield
         except (FastMCPError, MCPError):
@@ -204,10 +214,17 @@ class ArgumentFailures(Middleware):
 async def _invoke(
     kind: McpKind, context: MiddlewareContext[Any], call_next: Any
 ) -> Any:
+    entered = Event()
+    token = _HANDLER_ENTERED.set(entered)
     try:
         return await call_next(context)
-    except ArgumentError as invalid:
+    except (ArgumentError, PromptError, ResourceError) as invalid:
         cause = invalid.__cause__
+        if entered.is_set() or not (
+            isinstance(invalid, ArgumentError)
+            or isinstance(cause, ValueError | TypeError)
+        ):
+            raise
         if isinstance(cause, ValidationError):
             issues = validation_issues(
                 cause.errors(
@@ -223,7 +240,9 @@ async def _invoke(
                     message="Invalid arguments",
                 )
             ]
-        raise _REJECTED[kind](_rejected_inputs(issues), log_level=WARNING) from invalid
+        raise _REJECTED[kind](_rejected_inputs(issues), log_level=WARNING) from None
+    finally:
+        _HANDLER_ENTERED.reset(token)
 
 
 def _internal_failure(kind: McpKind) -> FastMCPError:
