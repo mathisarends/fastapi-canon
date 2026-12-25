@@ -368,6 +368,7 @@ def verify_published(report: ReleaseReport, root: Path = ROOT) -> None:
         (f"fastapi-canon{extras}=={report.version}",)
         for extras in (
             "",
+            "[settings]",
             "[uploads]",
             "[otel]",
             "[otel-httpx]",
@@ -403,6 +404,8 @@ def verify_published(report: ReleaseReport, root: Path = ROOT) -> None:
             _run(["uv", "pip", "check", "--python", str(python)])
             selected = [report.package]
             extras = Requirement(requirements[0]).extras
+            if "settings" in extras:
+                selected.append("--settings")
             if extras & {"otel", "otel-httpx", "otel-sqlalchemy"}:
                 selected.append("--otel")
             if "otel-httpx" in extras:

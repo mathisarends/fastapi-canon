@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from io import StringIO
 from threading import Event
 from typing import Literal
+from urllib.parse import quote
 from uuid import UUID
 
 import httpx
@@ -22,6 +23,7 @@ from fastapi_canon import Composition, Feature, Router, Service, WebSocket, insp
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration
 from fastapi_canon.integrations.opentelemetry import Telemetry
+from fastapi_canon.integrations.settings import Settings
 from fastapi_canon.logging import (
     Logging,
     Redaction,
@@ -147,6 +149,32 @@ def test_secrets_are_masked_in_application_fields_and_exceptions(
     assert "sample-" not in output
     assert "provider.call" in output and "attempt=2" in output
     assert "RuntimeError" in output and "[REDACTED]" in output
+
+
+@pytest.mark.parametrize("fmt", ["json", "console"])
+def test_running_handlers_mask_settings_loaded_and_rotated_after_startup(
+    capsys: pytest.CaptureFixture[str], fmt: Literal["json", "console"]
+) -> None:
+    class WorkerSettings(Settings):
+        signing: SecretStr
+
+    logs = Logging(format=fmt, exclusive=True)
+    with activate_logging(logs, service="worker"):
+        logger.info("worker.started")
+        previous = WorkerSettings(signing=SecretStr(f"original/{fmt} key"))
+        logging.getLogger("client").warning(
+            "sent %s", previous.signing.get_secret_value()
+        )
+        current = WorkerSettings(signing=SecretStr(f"replacement/{fmt} key"))
+        try:
+            encoded = quote(previous.signing.get_secret_value(), safe="")
+            raise RuntimeError(f"rejected {encoded}")
+        except RuntimeError:
+            logger.exception("call.failed", detail=current.signing.get_secret_value())
+    output = capsys.readouterr().out
+    assert "original" not in output and "replacement" not in output
+    assert "sent [REDACTED]" in output and "rejected [REDACTED]" in output
+    assert "call.failed" in output and output.count("[REDACTED]") == 3
 
 
 async def test_concurrent_events_and_access_records_share_request_and_trace(

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+import re
+from collections.abc import Mapping, Sequence
 from dataclasses import fields, is_dataclass
 from typing import Any
 from uuid import UUID
@@ -8,8 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel, SecretBytes, SecretStr
 from structlog.typing import EventDict, WrappedLogger
 
-from .config import Redaction
-from .literals import REDACTED, MaskKnownSecrets
+from .literals import REDACTED, MaskKnownSecrets, SecretSource, supplied_secrets
 from .names import SecretNames
 from .text import TextMask
 
@@ -18,16 +18,51 @@ _FLAG_TYPES = (bool, float, type(None))
 
 
 class MaskSecrets:
-    def __init__(self, options: Redaction) -> None:
-        self._names = SecretNames(options.keys, options.query_params)
-        self._text = TextMask(
-            self._names, MaskKnownSecrets(options.secrets), options.patterns
-        )
+    def __init__(
+        self,
+        names: SecretNames,
+        patterns: Sequence[re.Pattern[str]],
+        secrets: Sequence[SecretStr | SecretBytes | None],
+        *,
+        source: SecretSource | None,
+    ) -> None:
+        self._names = names
+        self._patterns = patterns
+        self._secrets = secrets
+        self._source = source
+        self._mask: _EventMask | None = None
 
     def __call__(
         self, logger: WrappedLogger, method: str, event: EventDict
     ) -> EventDict:
+        try:
+            supplied = supplied_secrets(self._source)
+            mask = self._mask
+            if mask is None or not mask.current(supplied):
+                known = MaskKnownSecrets(self._secrets, supplied)
+                mask = _EventMask(self._names, known, self._patterns)
+                self._mask = mask
+        except Exception:  # noqa: BLE001 -- A failed secret source must not expose the original event.
+            return {"event": REDACTED}
+        return mask(event)
+
+
+class _EventMask:
+    def __init__(
+        self,
+        names: SecretNames,
+        known: MaskKnownSecrets,
+        patterns: Sequence[re.Pattern[str]],
+    ) -> None:
+        self._names = names
+        self._known = known
+        self._text = TextMask(names, known, patterns)
+
+    def __call__(self, event: EventDict) -> EventDict:
         return self._mapping(event, (id(event),))
+
+    def current(self, supplied: frozenset[SecretStr | SecretBytes]) -> bool:
+        return self._known.current(supplied)
 
     def _mapping(
         self, items: Mapping[Any, object], parents: tuple[int, ...]
@@ -59,13 +94,13 @@ class MaskSecrets:
                 return value
             case int() | float():
                 text = str(value)
-                return value if self._text.known(text) == text else REDACTED
+                return value if self._known(text) == text else REDACTED
             case SecretStr() | SecretBytes():
                 return REDACTED
             case _ if id(value) in parents or len(parents) >= _MAX_DEPTH:
                 return REDACTED
             case UUID():
-                return self._text.known(str(value))
+                return self._known(str(value))
             case Mapping():
                 return self._mapping(value, (*parents, id(value)))
             case tuple():
